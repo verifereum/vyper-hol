@@ -7,7 +7,11 @@ Ancestors
   ptrDiscipline frameRawProjection ctxLookupAgree dftGasToListReplay
   gasOracleReplay contextActiveInstProps contextCodegenRel venomExecProofs venomWfProps
   venomExecSemantics venomInstProps venomInst venomWf venomState
-  finite_map list option
+  fmpStageReclaimSound unitTransformDefs frameAllocationOwnership
+  frameCfgBoundary concretizePtrDallocaRuntimeBlock tupleLoadProps fmpRestoreEraseShape
+  ctxLookupAgreeHelpers
+  fmpStageOpBase fmpWfDefs o1LowerDloadRelocationKernel
+  words arithmetic finite_map list option
 
 Theorem fmp_stretch_root_wf:
   fmp_stretch_root D X X' vs' fmp eom ==>
@@ -154,4 +158,156 @@ Proof
   simp[fmp_stretch_entry_def, fmp_src_root_def, ld_shared_agree_def] >>
   rpt conj_tac >>
   fs[EL_APPEND_EQN, ld_shared_agree_def, fmp_src_root_def]
+QED
+
+Theorem frame_reachable_internal_entry_fields[local]:
+  EVERY wf_function C.ctx_functions /\
+  frame_reachable vs C (f::stk) PG G tn fn inst s /\ fn_entry_state fn s ==>
+  s.vs_fmp = f.cf_state.vs_fmp /\ LENGTH PG = LENGTH s.vs_params /\ G = FEMPTY
+Proof
+  strip_tac >>
+  pop_assum (strip_assume_tac o PURE_REWRITE_RULE [fn_entry_state_def]) >>
+  qpat_x_assum `frame_reachable _ _ (_::_) _ _ _ _ _ _`
+    (strip_assume_tac o ONCE_REWRITE_RULE [frame_reachable_cases]) >>
+  gvs[]
+  >- (drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+      `wf_function fn` by fs[EVERY_MEM] >>
+      drule_all active_terminator_cfg_transition >> simp[]) >>
+  gvs[setup_callee_def, AllCaseEqs()] >>
+  drule fmp_enters_block_frontier >> strip_tac >>
+  drule ptr_dalloca_runtime_block_params >> strip_tac >>
+  drule tupleLoadPropsTheory.eval_operands_length >> simp[]
+QED
+
+
+
+
+Theorem fmp_stretch_internal_entry_fields[local]:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  ~fn_is_context_entry X g /\
+  fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn p fl g g' ei s t ==>
+  wf_function g /\ fn_entry_state g s /\
+  w2n fmp <= fmp_frame_base (w2n fmp) stk /\
+  fmp_frame_base (w2n fmp) stk = w2n s.vs_fmp /\ G = FEMPTY /\
+  param_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
+               b + z <= fmp_frame_base (w2n fmp) stk) PG
+Proof
+  strip_tac >> drule fmp_stretch_root_wf >> strip_tac >>
+  qpat_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o SRULE [fmp_stretch_entry_def, LET_THM]) >>
+  qpat_assum `!gs. ?stk_gs. stack_gas_variant _ _ /\ _`
+    (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
+  rename1 `stack_gas_variant stk stk1` >>
+  qabbrev_tac `root = (fmp_src_root vs' fmp gs) with vs_gas_readings := p ++ s.vs_gas_readings` >>
+  `frame_reachable root X stk1 PG G tn g ei s` by
+    (fs[Abbr `root`] >> gvs[venom_state_component_equality]) >>
+  `MEM g X.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
+  `wf_function g` by fs[EVERY_MEM] >>
+  `stk1 <> []` by
+    (strip_tac >> drule frame_reachable_entry_frame >> simp[] >>
+     fs[fn_is_context_entry_def] >> metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+  `fmp_frame_base (w2n fmp) stk = fmp_frame_base (w2n fmp) stk1` by
+    metis_tac[fmp_stack_gas_variant_base] >>
+  `fmp_frame_base (w2n fmp) stk1 = w2n s.vs_fmp /\
+   LENGTH PG = LENGTH s.vs_params /\ G = FEMPTY` by
+    (Cases_on `stk1` >> fs[fmp_frame_base_def] >>
+     drule_all frame_reachable_internal_entry_fields >> simp[]) >>
+  `w2n fmp <= w2n s.vs_fmp` by
+    fs[fmp_frontier_rel_def] >>
+  simp[param_sites_def] >>
+  Cases >> simp[] >> rpt strip_tac >>
+  rename1 `MEM (SOME (b,z)) PG` >>
+  qpat_x_assum `MEM (SOME (b,z)) PG` (strip_assume_tac o PURE_REWRITE_RULE [MEM_EL]) >>
+  rename1 `n < LENGTH PG` >>
+  `fmp_value_rel sm (SOME (b,z)) {} (EL n s.vs_params) (EL n t.vs_params)` by
+    (qpat_x_assum `!k. k < LENGTH (fn_user_param_insts g) ==> _`
+       (qspec_then `n` mp_tac) >>
+     asm_rewrite_tac [] >> metis_tac[]) >>
+  `?c id. FLOOKUP sm (b,z) = SOME (c,id)` by
+    (qpat_x_assum `fmp_value_rel _ _ _ _ _` mp_tac >>
+     Cases_on `FLOOKUP sm (b,z)` >> simp[fmp_value_rel_def, ld_value_agree_def,
+       FLOOKUP_fmp_ld_sites] >> PairCases_on `x` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  Cases_on `fl` >> gvs[fmp_stretch_floor_def, FLOOKUP_EMPTY] >>
+  qpat_x_assum `fmp_sites_ok sm _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [fmp_sites_ok_def]) >>
+  qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> 0 < z /\ _`
+    (drule_then strip_assume_tac) >> simp[]
+QED
+
+Theorem fmp_stack_gas_variant_saved_bound[local]:
+  !stk stk'. stack_gas_variant stk stk' ==>
+    (EVERY (\f. w2n f.cf_state.vs_fmp <= lim) stk <=>
+     EVERY (\f. w2n f.cf_state.vs_fmp <= lim) stk')
+Proof
+  Induct >> Cases_on `stk'` >> simp[stack_gas_variant_def] >>
+  rpt gen_tac >> strip_tac >> fs[stack_gas_variant_def] >>
+  qpat_assum `_ = _ with cf_state := _`
+    (mp_tac o AP_TERM (Term `\f. f.cf_state.vs_fmp`)) >> simp[] >> metis_tac[]
+QED
+
+Theorem fmp_stretch_source_no_wrap:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn i s ==>
+  dalloca_no_wrap i s
+Proof
+  strip_tac >> drule fmp_stretch_root_wf >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  fs[fmp_stage_input_def, o1_static_inv_def] >>
+  qpat_x_assum `mem_inv (static_mem_ok _) _ _` mp_tac >>
+  simp[mem_inv_raw_reachable, static_mem_ok_def] >> metis_tac[]
+QED
+
+Theorem fmp_stretch_saved_floor:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
+       PG G tn fn i (s with vs_gas_readings := zs)) ==>
+  EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base (w2n fmp) stk) stk
+Proof
+  strip_tac >>
+  qpat_assum `!zs. ?stk_zs. _` (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
+  rename1 `stack_gas_variant stk stk1` >>
+  qabbrev_tac `root = fmp_src_root vs' fmp (p ++ s.vs_gas_readings)` >>
+  `frame_reachable root X stk1 PG G tn fn i s` by
+    (fs[Abbr `root`] >> gvs[venom_state_component_equality]) >>
+  `root.vs_vars = FEMPTY /\ root.vs_fmp = fmp` by
+    fs[Abbr `root`, fmp_src_root_def, fmp_stretch_root_def, o1_initial_state_ok_def] >>
+  `fmp_stage_input D X root` by fs[Abbr `root`, fmp_stretch_root_def] >>
+  `EVERY (\fn. pre_fmp_syntax_ok fn /\
+              EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) X.ctx_functions` by
+    (fs[fmp_stage_input_def, o1_static_inv_def, fmp_free_ctx_def,
+        EVERY_MEM] >> metis_tac[]) >>
+  `!stk PG G tn fn i s. frame_reachable root X stk PG G tn fn i s ==>
+       dalloca_no_wrap i s` by
+    (unabbrev_all_tac >> rpt strip_tac >> drule_all fmp_stretch_source_no_wrap >> simp[]) >>
+  drule_all fmp_source_reachable_saved_bound >>
+  `fmp_frame_base (w2n fmp) stk1 = fmp_frame_base (w2n fmp) stk` by
+    metis_tac[fmp_stack_gas_variant_base] >>
+  fs[] >>
+  metis_tac[fmp_stack_gas_variant_saved_bound]
+QED
+
+Theorem fmp_stretch_internal_entry_sites:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  ~fn_is_context_entry X g /\
+  fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+    sm lo stk PG G tn p fl g g' ei s t ==>
+  source_frame_sites (w2n fmp) stk PG G g s
+Proof
+  strip_tac >>
+  drule_all fmp_stretch_internal_entry_fields >> strip_tac >>
+  qpat_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o SRULE [fmp_stretch_entry_def, LET_THM]) >>
+  `!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
+        PG G tn g ei (s with vs_gas_readings := zs)` by
+    (rpt gen_tac >>
+     qpat_assum `!zs. ?stk_zs. stack_gas_variant _ _ /\ _`
+       (qspec_then `zs` strip_assume_tac) >>
+     qexists_tac `stk_gs` >> gvs[fmp_src_root_def, venom_state_component_equality]) >>
+  drule_all fmp_stretch_saved_floor >> strip_tac >>
+  gvs[] >> irule source_frame_sites_entry >> simp[]
 QED
