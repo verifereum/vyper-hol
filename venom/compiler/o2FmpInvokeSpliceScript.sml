@@ -8,7 +8,7 @@ Ancestors
   frameReachableGasReplay gasCount removeUnusedGasProofs rich_list
   gasOracleReplay ptrDiscipline venomExecSemantics venomState venomInst
   venomWf venomOperandProps venomFnScheduleRunner list finite_map option
-  o1PassContract words
+  o1PassContract o2FmpSourceSites fmpStageReclaimSound words
 
 Theorem fmp_invoke_setup_result[local]:
   i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
@@ -186,7 +186,7 @@ Proof
   fs[] >> metis_tac[fmp_stack_gas_variant_equiv]
 QED
 
-Theorem fmp_stretch_invoke_splice:
+Theorem fmp_stretch_invoke_splice_sites:
   lookup_function fn.fn_name X.ctx_functions = SOME fn /\
   lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
@@ -241,6 +241,9 @@ Theorem fmp_stretch_invoke_splice:
                 tn1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
                 (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
               fmp_stretch_floor sm raw0 lo eom (f::stk1) s1.vs_fmp fl /\
+              (source_frame_sites raw0 stk PG G fn s ==>
+               source_frame_sites raw0 stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
+                 fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)) /\
               (?pre.
                 (s1.vs_gas_readings <> [] ==>
                  !k s1'. step_inst k X ivk (s with vs_gas_readings := rs) = OK s1' ==>
@@ -427,6 +430,13 @@ Proof
        simp[Abbr `src_frame`, stack_gas_variant_def,
             REWRITE_RULE [stack_gas_variant_def] fmp_stack_gas_variant_refl] >>
      metis_tac[fmp_stack_gas_variant_floor]) >>
+  conj_tac
+  >- (strip_tac >>
+      `MEM fn X.ctx_functions` by metis_tac[lookup_function_MEM] >>
+      `source_frame_sites (w2n fmp) stk PG G fn (s with vs_gas_readings := rs)` by simp[] >>
+      `active_inst fn ivk (s with vs_gas_readings := rs)` by
+        simp[contextCodegenRelTheory.active_inst_def] >>
+      drule_all fmp_stretch_invoke_result_sites >> simp[]) >>
   rename1 `invoke_result ivk.inst_outputs (s with vs_gas_readings := rs) source_res = OK s1` >>
   rename1 `invoke_result ivk.inst_outputs t target_res = OK t1` >>
   `step_inst ks X ivk (s with vs_gas_readings := rs) = OK s1` by
@@ -438,4 +448,96 @@ Proof
     `G` |-> `DRESTRICT G (COMPL (set ivk.inst_outputs))`] fmp_invoke_replay) >>
   impl_tac >- (fs[Abbr `vr`] >> metis_tac[fmp_stack_gas_variant_equiv]) >>
   simp[]
+QED
+
+
+Theorem fmp_runs_rel_project[local]:
+  runs_rel R f g /\ (!r r'. R r r' ==> R' r r') ==> runs_rel R' f g
+Proof
+  simp[runs_rel_def] >> metis_tac[]
+QED
+
+Theorem fmp_stretch_invoke_splice:
+  lookup_function fn.fn_name X.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
+  out.fpo_function = fn' /\ fmp_lowering_view X' fn observed /\
+  fmp_stretch_callees X X' vs' fmp eom fn /\
+  active_inst fn ivk s /\ active_inst fn' ivk' t /\
+  ivk.inst_opcode = INVOKE /\
+  decode_invoke ivk = SOME (nm,ops) /\
+  X.ctx_entry <> SOME nm /\ ~s.vs_halted /\
+  eval_operands ops s = SOME args /\
+  f = <| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
+         cf_prov := G; cf_tvar := tn.t_var |> /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  fmp_stretch_floor sm raw0 lo eom (f::stk) s.vs_fmp fl /\
+  (!seed. fl = SOME seed ==> fmp0 <= seed) /\
+  (~fn_is_context_entry X fn ==>
+     ?h rest. stk = h::rest /\
+       fmp_frontier_rel (case fl of NONE => fmp0 | SOME seed => seed)
+         raw0 elo h.cf_state.vs_fmp /\
+       (fmp_sig_flag (\sig. sig.fms_has_fmp_param) fn' ==> fl <> NONE)) /\
+  (fn_is_context_entry X fn ==>
+     stk = [] /\
+     case fl of
+       NONE =>
+         fmp_stage_entry_phase infos observed.cu_context fn s.vs_current_bb s.vs_inst_idx <>
+           FmpAfterUse
+     | SOME n =>
+         n = seed /\
+         fmp_stage_entry_phase infos observed.cu_context fn s.vs_current_bb s.vs_inst_idx =
+           FmpAfterUse /\
+         fmp_entry_floor_witness infos observed.cu_context runner fn fn' fmp0
+           s.vs_current_bb seed) /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn ivk (s with vs_gas_readings := zs)) ==>
+  ?rs. (t.vs_gas_readings = [] ==> rs = []) /\
+    !D. fmp_stretch_root D X X' vs' fmp eom /\
+        fmp_focus_rel_at infos observed.cu_context runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk) elo lo T
+          fn fn' PG G tn
+          (s with vs_gas_readings := t.vs_gas_readings) t fl ==>
+      runs_rel
+        (\r r'. case (r,r') of
+          (OK s1, OK t1) =>
+            ?stk1 tn1 next.
+              stack_gas_variant stk stk1 /\
+              active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+              frame_reachable (fmp_src_root vs' fmp (p ++ rs)) X stk1 PG
+                (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
+                (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+              fmp_focus_rel_at infos observed.cu_context runner seed D sm fmp0 raw0 eom (fmp_frame_base raw0 stk1) elo lo F
+                fn fn' PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
+                tn1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+                (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+              fmp_stretch_floor sm raw0 lo eom (f::stk1) s1.vs_fmp fl /\
+              (?pre.
+                (s1.vs_gas_readings <> [] ==>
+                 !k s1'. step_inst k X ivk (s with vs_gas_readings := rs) = OK s1' ==>
+                   pre = gas_prefix
+                     (gas_count_step k X ivk (s with vs_gas_readings := rs)) rs) /\
+                (s1.vs_gas_readings = [] ==>
+                 t1.vs_gas_readings = [] /\ ?m. pre = rs ++ REPLICATE m 0w) /\
+                !zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+                  frame_reachable (fmp_src_root vs' fmp (p ++ pre ++ zs)) X stk_zs PG
+                    (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
+                    (s1 with <|vs_inst_idx := SUC s.vs_inst_idx; vs_gas_readings := zs|>))
+        | (Halt se, Halt te) => dead_result_rel D r r'
+        | (Abort ab se, Abort ab' te) =>
+            ab' = ab /\ se.vs_returndata = te.vs_returndata /\
+            LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+        | _ => F)
+        (\k. step_inst k X ivk (s with vs_gas_readings := rs))
+        (\k. step_inst k X' ivk' t)
+Proof
+  strip_tac >>
+  drule_all fmp_stretch_invoke_splice_sites >> strip_tac >>
+  qexists_tac `rs` >> simp[] >>
+  qx_gen_tac `D1` >> strip_tac >>
+  irule fmp_runs_rel_project >>
+  qpat_assum `!D. _ ==> runs_rel _ _ _` (qspec_then `D1` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (irule_at Any) >>
+  Cases >> Cases >> simp[] >> metis_tac[]
 QED
