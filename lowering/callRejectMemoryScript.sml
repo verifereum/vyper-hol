@@ -4834,7 +4834,7 @@ Proof
      simp[]
 QED
 
-Theorem grouped_selected_legacy_job_origin[local]:
+Theorem grouped_selected_legacy_job_origin:
   compile_group_dispatch_linear groups fl sf = (jobs,sd) /\
   compile_external_jobs jobs sd = ((),sx) /\ EVERY group_job_label_ok jobs /\
   fn_has_code sf sd fn /\ fn_has_code sd sx fn /\ EVERY group_entry_labels_ok groups /\
