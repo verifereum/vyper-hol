@@ -32,33 +32,35 @@ Proof
   `p + (if dec_info_needs_offset (type_to_abi_dec_info sf ce ty)
         then abi_head_word (DROP (p+ao) xs) else ao) <= L` by
     (metis_tac[abi_valid_source_member_position]) >>
-  `hi <> Lit 0w /\ p < dimword (:256) /\ L < dimword (:256) /\
-   B+L < dimword (:256) /\
+  `hi <> Lit 0w /\ B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs /\
-   eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ eval_operand dst s = SOME (n2w d) /\
+   eval_operand base_op s = SOME 0w /\ eval_operand hi s = SOME (n2w (B+L)) /\
    EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi]` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
-       abi_decode_source_def] >>
-  `dec_info_needs_offset (type_to_abi_dec_info sf ce ty) ==>
-   p+ao+32 <= L` by
-    (drule abi_decoder_coherent_dynamic >> strip_tac >>
+       abi_decode_source_def, eval_operand_def] >>
+  qabbrev_tac `dyn = dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+  qabbrev_tac `off = abi_head_word (DROP (p+ao) xs)` >>
+  `dyn ==> p+ao+32 <= L` by
+    (qunabbrev_tac `dyn` >> drule abi_decoder_coherent_dynamic >> strip_tac >>
      fs[abi_decoder_needs_offset_iff, abi_member_head_size_def] >>
-     Cases_on `type_to_abi_dec_info sf ce ty = DecComplex T []` >> gvs[] >>
-     strip_tac >> gvs[]) >>
-  `dec_info_needs_offset (type_to_abi_dec_info sf ce ty) ==>
-   abi_decode_load MLOAD (n2w (B+(p+ao)):bytes32) s =
-     n2w (abi_head_word (DROP (p+ao) xs))` by
-    (metis_tac[abi_checked_offset_load]) >>
-  drule abi_decode_member_setup_reentry >>
-  disch_then (drule_at (Pat `eval_operand src s = _`)) >>
-  disch_then (drule_at (Pat `eval_operand dst s = _`)) >>
-  disch_then (qspecl_then [`abi_head_word (DROP (p+ao) xs)`, `ceiling`, `B`] mp_tac) >>
-  (impl_tac >- (simp[abi_decode_source_opcode_def] >> fs[EVERY_DEF] >>
-    strip_tac >> gvs[] >>
-    qexists_tac `LENGTH xs` >> simp[LESS_MOD] >> decide_tac)) >>
+     Cases_on `type_to_abi_dec_info sf ce ty = DecComplex T []` >> gvs[] >> strip_tac >> gvs[]) >>
+  `dyn ==> abi_decode_load MLOAD (n2w (0 + ((B+p)+ao)):bytes32) s = n2w off /\
+           B+p+off < dimword (:256) /\ B+p+off <= B+L` by
+    (strip_tac >>
+     `p+ao+32 <= L /\ p+off <= L` by fs[] >> conj_tac
+     >- (simp[Abbr `off`, GSYM ADD_ASSOC] >> irule (cj 1 abi_checked_offset_load) >>
+         goal_assum (drule_at Any) >> simp[] >> decide_tac) >>
+     decide_tac) >>
+  mp_tac (Q.INST [`opc` |-> `MLOAD`, `st'` |-> `en`, `sb` |-> `B+p`,
+     `B` |-> `0`, `payload_off` |-> `off`, `limit_st` |-> `ceiling`]
+    abi_decode_member_setup_reentry) >>
+  (impl_tac >- (fs[abi_decode_source_opcode_def, EVERY_DEF] >> strip_tac >>
+    qexists_tac `B+L` >> simp[LESS_MOD] >> fs[])) >>
   strip_tac >> goal_assum (drule_at Any) >> simp[] >>
-  irule abi_malformed_member_setup_entry >> goal_assum (drule_at Any) >> simp[] >>
-  conj_tac >- (Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
-    fs[AC ADD_ASSOC ADD_COMM] >> decide_tac) >> metis_tac[]
+  `B+(p + if dyn then off else ao) = B+p+(if dyn then off else ao)` by
+    simp_tac bool_ss [ADD_ASSOC] >>
+  mp_tac (Q.INST [`child_pos` |-> `p + if dyn then off else ao`,
+    `childsz` |-> `type_memory_bytes ce ty`] abi_malformed_member_setup_entry) >>
+  asm_simp_tac bool_ss []
 QED

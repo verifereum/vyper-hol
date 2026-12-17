@@ -33,18 +33,23 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `abi_malformed_entry`
     (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_malformed_entry_def]) >>
-  `L < dimword (:256)` by
+  `B+L < dimword (:256) /\ B+p+H <= B+L /\
+   eval_operand src s = SOME (n2w (B+p)) /\
+   eval_operand hi s = SOME (n2w (B+L)) /\
+   abi_decoder_operand_live st.cs_next_var src /\
+   abi_decoder_operand_live st.cs_next_var hi` by
     (fs[abi_malformed_allocated_window_def] >> decide_tac) >>
-  `abi_decoder_operand_live st.cs_next_var src /\
-   abi_decoder_operand_live st.cs_next_var hi` by fs[] >>
   `?actual. run_inst_seq (emitted_insts st middle) s = OK actual /\
      fresh_vars_wrt ceiling actual /\
      abi_decoder_address_frame st.cs_next_var s actual /\
      inst_extends st middle` by
     (qpat_x_assum `_ \/ _` strip_assume_tac
-     >- (drule abi_decoder_complex_guard_reentry >>
-         disch_then (qspecl_then [`p`, `ceiling`, `s`] mp_tac) >>
-         impl_tac >- (simp[] >> qexists_tac `L` >> simp[]) >> simp[]) >>
+     >- (mp_tac (Q.INST [`initial` |-> `s`, `sb` |-> `B+p`,
+           `head_sz` |-> `H`, `st'` |-> `middle`, `limit_st` |-> `ceiling`]
+           abi_decoder_complex_guard_reentry) >>
+         impl_tac >- (asm_simp_tac bool_ss [] >>
+                      qexists_tac `B+L` >> asm_rewrite_tac[]) >>
+         simp[]) >>
      drule_all abi_decode_complex_end_guard_reentry >> simp[]) >>
   `EVERY (\i. (fresh_write_op i.inst_opcode \/
                abi_decode_source_opcode i.inst_opcode) /\
@@ -121,9 +126,6 @@ Proof
   `local_ptrs_reserved cenv middle` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `st` >>
      fs[abi_malformed_entry_def]) >>
-  `EVERY (abi_decoder_operand_live middle.cs_next_var) [base_op;hi;src;dst]` by
-    (fs[abi_malformed_entry_def, EVERY_MEM] >> rpt strip_tac >>
-     irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]) >>
   `abi_malformed_entry HZ ctx func cenv cx es middle
     (abi_malformed_scratch_sites middle en func) dstid live
     base_op hi src dst B L xs p d n t` by
