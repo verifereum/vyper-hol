@@ -172,9 +172,9 @@ Theorem joint_trace_call_not_static_prefix:
   EL k (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn inst s oms0 om0 hs0 h0 /\
   ALL_DISTINCT (fn_labels fn) /\
   active_inst lastfn lastinst laststate /\
-  MEM lastinst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
-  ~in_static_abort_prefix fn s \/
-  (laststate.vs_call_ctx.cc_static /\ MEM lastinst.inst_opcode [CREATE; CREATE2])
+  MEM lastinst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~(laststate.vs_call_ctx.cc_static /\ MEM lastinst.inst_opcode [CREATE; CREATE2]) ==>
+  ~in_static_abort_prefix fn s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `in_static_abort_prefix fn s` >> simp[] >>
   fs[in_static_abort_prefix_def, static_abort_at_def] >>
@@ -398,6 +398,15 @@ Proof
 QED
 
 (* ===== One recording step ===== *)
+
+Theorem step_inst_create_ok_nonstatic:
+  step_inst fuel ctx inst t = OK t' /\ MEM inst.inst_opcode [CREATE; CREATE2] ==>
+  ~t.vs_call_ctx.cc_static
+Proof
+  simp[MEM] >> rpt strip_tac >>
+  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  gvs[eval_operands_def]
+QED
 
 Theorem step_inst_request_outcomes:
   inst.inst_opcode <> INVOKE /\ step_inst fuel C inst s = OK t /\
