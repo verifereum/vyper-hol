@@ -620,7 +620,8 @@ Theorem sccp_process_eq:
             NONE => [] | SOME bb => bb.bb_instructions)
          (sccp_joined fn st lbl))
 Proof
-  rw[df_process_block_def, df_joined_val_def] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating,
+     dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   simp_tac std_ss [LET_THM, direction_case_def] >>
   simp[sccp_joined_def, LET_THM] >>
   Cases_on `fn_entry_label fn` >> simp[sccp_edge_transfer_def]
@@ -1203,7 +1204,8 @@ Theorem sccp_joined_eq:
     (cfg_analyze fn) st lbl = sccp_joined fn st lbl
 Proof
   Cases_on `fn_entry_label fn` >>
-  simp[df_joined_val_def, sccp_joined_def, LET_THM, direction_case_def]
+  simp[dfAnalyzeProofsTheory.df_joined_val_accumulating,
+       sccp_joined_def, LET_THM, direction_case_def]
 QED
 
 Theorem sccp_worklist_step_eq:
