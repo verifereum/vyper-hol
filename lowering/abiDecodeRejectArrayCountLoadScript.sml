@@ -7,9 +7,9 @@ Ancestors
   venomState abiDecoderContract abiDecoderDynarrayMemoryPrefix
   abiDecoderDynarrayBound abiDecoderGuards abiDecoderGuard abiDecoderRange
   ptrSafeRun decodeAbortDefs decodeStopReach decodeAbortBlock fragGasOrigin fragExec
-  venomExecProps unitShapeDefs
+  venomExecProps unitShapeDefs decoderNavigationPtr stateFrame
   venomExecSemantics venomInst compileEnv
-  emitHelper emitHelperProps finite_map words arithmetic list rich_list
+  emitHelper emitHelperProps bodyPtrDefs exprLoweringProps reasonCopySourcePtr finite_map words arithmetic list rich_list
 
 (* These closed premises are discharged by the corresponding local cuts in
    FirstFailure. Keeping them as premises avoids importing the consumer. *)
@@ -191,7 +191,8 @@ Theorem abi_decode_dynarray_absolute_prefix_code[local]:
   abi_decoder_operand_live sa.cs_next_var (Var hi) ==>
   ?load_id clamp_id len_ok_id len_assert_id data_id avail_id end_id past_id
        end_ok_id end_assert_id count_var over len_ok payload avail endp past end_ok.
-    addr = Var src /\
+    addr = Var src /\ load_id = sa.cs_next_id /\
+    count_var = STRING #"%" (toString sa.cs_next_var) /\
     sb.cs_current_bb = sa.cs_current_bb /\
     sb.cs_current_insts = sa.cs_current_insts ++ ^dynarray_load_check_code /\
     ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
@@ -207,10 +208,10 @@ Proof
     fresh_var_def, fresh_id_def, emit_def] >>
   strip_tac >> gvs[] >>
   map_every (fn n => qexists_tac `sa.cs_next_id + ^(numSyntax.term_of_int n)`)
-    [0,1,2,3,4,5,6,7,8,9] >>
+    [1,2,3,4,5,6,7,8,9] >>
   map_every (fn n => qexists_tac
     `STRING #"%" (toString (sa.cs_next_var + ^(numSyntax.term_of_int n)))`)
-    [0,1,2,3,4,5,6,7] >>
+    [1,2,3,4,5,6,7] >>
   qpat_x_assum `abi_decoder_operand_live _ (Var src)` mp_tac >>
   qpat_x_assum `abi_decoder_operand_live _ (Var hi)` mp_tac >>
   simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
@@ -537,3 +538,156 @@ Proof
   qpat_assum `code = _` (fn eq =>
     qpat_assum `pure_decode_run (code ++ rest) t` (ACCEPT_TAC o SRULE [eq]))
 QED
+
+Theorem malformed_dynarray_readable_head_revert:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off+32 <= hi_off /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\
+  abi_decode_ptr_window G tn s src (n2w (b+src_off)) (hi_off-src_off) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\ b+src_off+32 <= s.vs_alloca_next /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  op_taint tn (Var hi) = {} /\ ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  n = w2n (mload (b+src_off) s) /\
+  (max_count < n \/ hi_off < src_off+32+n*stride) ==>
+  ?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_dynarray_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`, `avail_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `count_var`, `over`, `len_ok`,
+     `payload`, `avail`, `endp`, `past`, `end_ok`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `?v sl. emit_op MLOAD [Var src] sa = (v,sl)` by metis_tac[pairTheory.PAIR] >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  `v = Var count_var` by simp[] >>
+  `sl.cs_current_bb = sa.cs_current_bb` by metis_tac[emit_op_same_blocks, same_blocks_def] >>
+  `?bb suffix. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+      bb.bb_instructions = sa.cs_current_insts ++ ^dynarray_load_check_code ++ suffix` by
+    (qpat_assum `fn_has_code sa sb func`
+       (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+     simp[IS_PREFIX_APPEND, APPEND_ASSOC] >> metis_tac[]) >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  `cs_extends sa sl /\ cs_extends sl sb` by
+    (conj_tac >- metis_tac[emit_op_extends_next_var] >>
+     irule cs_extends_same_block >> imp_res_tac emit_op_same_blocks >> fs[inst_extends_def, same_blocks_def, IS_PREFIX_APPEND, APPEND_ASSOC]) >>
+  `fn_has_code sa sl func` by metis_tac[fn_has_code_split] >>
+  `b+src_off < dimword (:256) /\ src_off <= cap` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `lookup_var src s = SOME (n2w (b+src_off)) /\ ptr_covers G tn src s 32 /\
+   op_taint tn (Var src) = {} /\
+   (!i. w2n (n2w (b+src_off):bytes32) <= i /\
+        i < w2n (n2w (b+src_off):bytes32) + 32 ==> i NOTIN tn.t_mem)` by
+    (qpat_assum `abi_decode_ptr_window _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [abi_decode_ptr_window_def]) >>
+     simp[] >> rpt conj_tac
+     >- (irule ptr_covers_mono >> qexists_tac `hi_off-src_off` >> simp[])
+     >- fs[ptr_covers_def]
+     >> rpt strip_tac >> qpat_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
+  `not_fresh_at sa src /\ not_fresh_at sa hi` by
+    fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
+  qabbrev_tac `u = update_var count_var (mload (b+src_off) s) s` >>
+  `run_inst_seq (emitted_insts sa sl) s = OK u` by
+    simp[Abbr `u`, run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,
+      exec_read1_def, eval_operand_def, w2n_n2w, LESS_MOD] >>
+  drule_all emit_mload_clean_endpoint_ptr_origin_core_exact_frame >>
+  disch_then (qspecl_then [`ARB`, `cx`, `ctx`, `PG`, `ARB`]
+    (qx_choosel_then [`H0`, `tn0`] (map_every assume_tac o CONJUNCTS))) >>
+  qabbrev_tac `t = u with vs_inst_idx := LENGTH sl.cs_current_insts` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,H0,tn0)` by
+    (rpt gen_tac >> simp[Abbr `t`, NoAsms] >>
+     qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+       (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `func`] mp_tac) >>
+     simp[w2n_n2w, LESS_MOD]) >>
+  suspend "after_load"
+QED
+
+Resume malformed_dynarray_readable_head_revert[after_load]:
+  `lookup_block t.vs_current_bb func.fn_blocks = SOME bb` by
+    (simp_tac (srw_ss()) [Abbr `t`, Abbr `u`, update_var_def] >>
+     qpat_assum `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` ACCEPT_TAC) >>
+  `t.vs_inst_idx = SUC (LENGTH sa.cs_current_insts)` by
+    simp[Abbr `t`, ADD1] >>
+  `DROP t.vs_inst_idx bb.bb_instructions = TL ^dynarray_load_check_code ++ suffix` by
+    (qpat_assum `t.vs_inst_idx = _` (pure_once_rewrite_tac o single) >>
+     qpat_assum `bb.bb_instructions = _` SUBST1_TAC >>
+     PURE_REWRITE_TAC [rich_listTheory.DROP_SUC, GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
+     simp[]) >>
+  `!blk. MEM blk func.fn_blocks /\ blk.bb_label = t.vs_current_bb ==> blk = bb` by
+    (rpt strip_tac >>
+     `lookup_block t.vs_current_bb func.fn_blocks = SOME blk` by
+       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
+     metis_tac[optionTheory.SOME_11]) >>
+  `!v i. MEM i (fn_insts func) /\ MEM v i.inst_outputs /\
+       ~MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI] ==> ~retpc_var func v` by
+    (map_every qx_gen_tac [`arg`,`opinst`] >> strip_tac >> strip_tac >>
+     qpat_assum `retpc_shape_ok func`
+       (mp_tac o Q.SPECL [`opinst`,`arg`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >> fs[]) >>
+  `~retpc_var func src /\ ~retpc_var func hi` by
+    (conj_tac >> qpat_assum `!v i. MEM i (fn_insts func) /\ _ ==> ~retpc_var func v` irule
+     >- (qpat_assum `?i. MEM i (fn_insts func) /\ _ /\ MEM src i.inst_outputs`
+           (qx_choose_then `producer` strip_assume_tac) >>
+         qexists_tac `producer` >> simp[])
+     >> qpat_assum `?i. MEM i (fn_insts func) /\ _ /\ MEM hi i.inst_outputs`
+          (qx_choose_then `producer` strip_assume_tac) >>
+     qexists_tac `producer` >> simp[]) >>
+  `~retpc_var func count_var` by
+    (first_x_assum irule >>
+     qexists_tac `mk_inst load_id MLOAD [Var src] [count_var]` >>
+     simp[mk_inst_def] >>
+     irule lookup_block_fn_insts >>
+     qexistsl_tac [`bb`, `s.vs_current_bb`] >> simp[MEM_APPEND, mk_inst_def]) >>
+  `lookup_var src t = SOME (n2w (b+src_off)) /\ lookup_var hi t = SOME (n2w (b+hi_off)) /\
+   FLOOKUP H0 src = SOME (b,cap) /\ FLOOKUP H0 hi = SOME (b,cap) /\
+   op_taint tn0 (Var src) = {} /\ op_taint tn0 (Var hi) = {}` by
+    (simp[Abbr `t`, lookup_var_def] >> fs[GSYM lookup_var_def] >>
+     qpat_assum `!x. not_fresh_at sa x ==> lookup_var x u = _ /\ _`
+       (fn th => map_every (fn x => mp_tac (Q.SPEC x th)) [`src`,`hi`]) >> simp[]) >>
+  `lookup_var count_var t = SOME (mload (b+src_off) s) /\
+   FLOOKUP H0 count_var = NONE /\ op_taint tn0 (Var count_var) = {}` by
+    (qpat_assum `v = Var count_var` SUBST_ALL_TAC >> fs[Abbr `t`, Abbr `u`, op_prov_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `decode_stop H0 tn0 func t` by
+    (mp_tac (Q.INST [`code` |-> `TL ^dynarray_load_check_code`,
+       `n` |-> `mload (b+src_off) s`, `rest` |-> `suffix`,
+       `s` |-> `t`, `G` |-> `H0`, `tn` |-> `tn0`]
+       abi_decode_dynarray_stop_after_count) >> simp[] >> disch_then irule >>
+     qpat_assum `n = w2n _` SUBST_ALL_TAC >>
+     qpat_assum `max_count < w2n _ \/ _` mp_tac >>
+     simp_tac bool_ss [AC MULT_COMM MULT_ASSOC, AC ADD_COMM ADD_ASSOC]) >>
+  `~t.vs_halted /\ allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+   t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
+   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables` by
+    (simp[Abbr `t`, Abbr `u`, update_var_def, allocas_from_def, allocas_below_fmp_def] >>
+     fs[allocas_from_def, allocas_below_fmp_def]) >>
+  drule_all decode_stop_at_block >> strip_tac >>
+  mp_tac (Q.INST [`tb` |-> `bb`, `fuel` |-> `0`, `s` |-> `t`]
+    decode_abort_prefix_block_replay) >> simp[] >>
+  disch_then (qx_choose_then `post` strip_assume_tac) >>
+  drule_all decode_abort_prefix_gas_path >> strip_tac >>
+  Cases_on `ghost_run 0 ctx func PG H0 tn0 t` >>
+  rename1 `ghost_run 0 ctx func PG H0 tn0 t = (H,z)` >>
+  `post.vs_accounts = t.vs_accounts /\ post.vs_transient = t.vs_transient /\
+   post.vs_call_ctx = t.vs_call_ctx /\ post.vs_immutables = t.vs_immutables` by
+    (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
+     simp[revert_state_def, set_returndata_def]) >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (t,H0,tn0) [] (Abort Revert_abort post,H,z)` by
+    (rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
+     qexists_tac `0` >> simp[]) >>
+  qexistsl_tac [`post`,`H`,`z`] >> simp[] >>
+  rpt gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
+QED
+Finalise malformed_dynarray_readable_head_revert
