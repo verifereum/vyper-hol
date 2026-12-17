@@ -43,14 +43,15 @@ Theorem return_default_intervals_code:
   (if skip then comp_return () else compile_extcodesize_check addr) de = ((),ck) /\
   emit_inst JMP [Label xl] [] ck = ((),dj) /\
   new_block cl dj = (old2,cs) /\
-  compile_return_value_decode lo cap cs = (hi,hs) /\
-  compile_abi_decode_to_buf dst (Lit 0w) MLOAD base_op hi info hs = ((),he) /\
+  compile_return_value_decode lo cap cs = (bound,bs) /\
+  emit_op ADD [base_op;bound] bs = (hi,hs) /\
+  compile_abi_decode_to_buf dst base_op MLOAD (Lit 0w) hi info hs = ((),he) /\
   emit_inst JMP [Label xl] [] he = ((),cj) /\
   new_block xl cj = (old3,b) /\ fn_has_code a b func ==>
   fn_has_code a a2 func /\ fn_has_code a5 a6 func /\
   fn_has_code ds de func /\ fn_has_code de ck func /\
-  fn_has_code ck dj func /\ fn_has_code cs hs func /\
-  fn_has_code hs he func /\ fn_has_code he cj func
+  fn_has_code ck dj func /\ fn_has_code cs bs func /\
+  fn_has_code hs he func /\ fn_has_code he cj func /\ fn_has_code bs hs func
 Proof
   strip_tac >>
   `cs_extends a a1` by
@@ -68,8 +69,9 @@ Proof
      pairarg_tac >> gvs[] >>
      metis_tac[ci_mono_emit_op, ci_mono_emit_void, ci_mono_def,
                pairTheory.SND, cs_extends_trans]) >>
-  `cs_extends cs hs` by
-    metis_tac[ci_mono_compile_return_value_decode, ci_mono_def, pairTheory.SND] >>
+  `cs_extends cs bs /\ cs_extends bs hs` by
+    metis_tac[ci_mono_compile_return_value_decode, ci_mono_emit_op,
+      ci_mono_def, pairTheory.SND] >>
   `cs_extends hs he` by
     metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND] >>
   imp_res_tac cs_extends_trans >>
