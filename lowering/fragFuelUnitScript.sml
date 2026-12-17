@@ -286,7 +286,7 @@ Proof
             new_block fallback_lbl;
             (case set_fallback_package_target rpolicy.rpol_target
                   (package_fallback_fn tops T (K global_nonreentrant_slot) fb) of
-               NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+               NONE => compile_empty_revert
              | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                      fb_ty) =>
                  compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
@@ -319,7 +319,7 @@ Proof
   simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
   `rpolicy.rpol_frontend_dispatch = Linear` by fs[lowering_policy_ok_def] >>
   qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  pop_assum (fn th => REWRITE_TAC [th, compile_generate_runtime_linear_split]) >>
+  pop_assum (fn th => REWRITE_TAC [th, fragFuelRuntimeTheory.compile_generate_runtime_linear_split]) >>
   strip_tac >>
   mp_tac (INST_TYPE [alpha |-> ``:expr``, beta |-> ``:expr list``]
             fuel_okS_runtime_unit_prefix) >>
@@ -327,16 +327,18 @@ Proof
   strip_tac >>
   `fuel_okS (\st. T) UNIV {} {}
      (do fallback_lbl <- fresh_label "fallback";
-        compile_selector_dispatch_linear
-          (MAP (\(sel, lbl, z). (sel, lbl))
-             (build_selectors (type_env tops) exts)) fallback_lbl;
-        compile_external_fn_bodies
-          (MAP (set_external_package_target rpolicy.rpol_target o
-                package_external_fn tops T (K global_nonreentrant_slot)) exts);
+        (do method_id <- compile_linear_dispatch_prefix fallback_lbl;
+            compile_linear_fn_checks method_id
+              (MAP (\(sel, lbl, z). (sel, lbl))
+                 (build_selectors (type_env tops) exts))
+              (MAP (set_external_package_target rpolicy.rpol_target o
+                    package_external_fn tops T (K global_nonreentrant_slot)) exts);
+            emit_inst JMP [Label fallback_lbl] []
+         od);
         new_block fallback_lbl;
         (case set_fallback_package_target rpolicy.rpol_target
               (package_fallback_fn tops T (K global_nonreentrant_slot) fb) of
-           NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+           NONE => compile_empty_revert
          | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                  fb_ty) =>
              compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
@@ -358,7 +360,7 @@ Proof
      simp[initial_compile_state_def, all_blocks_def] >>
      simp[jump_label_ok_def]) >>
   pop_assum (assume_tac o REWRITE_RULE
-    [compile_generate_runtime_linear_split, empty_internal_suffix_state]) >>
+    [fragFuelRuntimeTheory.compile_generate_runtime_linear_split, empty_internal_suffix_state]) >>
   drule split_unit_fns_stable >>
   disch_then (qspecl_then [`ctx`, `data`] assume_tac) >>
   rpt strip_tac >> first_x_assum irule >> rpt conj_tac >>

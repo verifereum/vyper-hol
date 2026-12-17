@@ -4,6 +4,7 @@ Ancestors
   dispatchedValuePrefix sourceUnitExecutionMods e2eModsDefs vyperLoweringCorrect
   loweringStateRelDefs vyperTypeContractSoundness compileEnv entryRejectCode
   moduleLoweringProps venomInst gasShadowUnit gasShadowState fragGasOrigin
+  runtimeBodyStartDefs venomExecProofs alist
   ptrSafeRun ptrDiscipline venomExecSemantics venomState fragExec
   vyperStorageFootprint vyperContext vyperInterpreter words finite_map list
 
@@ -12,8 +13,13 @@ Theorem linked_installed_reject_certificate:
   venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME "__entry" /\
   EVERY (\(s,l). s < 2 ** 32) selectors /\
-  compile_selector_dispatch_linear selectors fl ds = ((),de) /\
-  fn_has_code ds de fn /\ ds.cs_current_bb = "__entry" /\
+  EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) selectors /\
+  linear_runtime_dispatch_prefix fl ds mid de /\
+  linear_runtime_fallback_open selectors packages fl mid de fallback_open /\
+  fn_has_code ds de fn /\ fn_has_code ds fallback_open fn /\
+  (!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==>
+    phi_prefix_length bb.bb_instructions = 0) /\
+  ds.cs_current_bb = "__entry" /\
   ds.cs_current_insts = [] /\
   compile_entry_checks mc F opened = ((),checked) /\
   fn_has_code opened checked fn /\ opened.cs_current_insts = [] /\
@@ -45,18 +51,19 @@ Proof
    allocas_from 0 ss /\ allocas_below_fmp ss` by
     fs[Abbr `ss`, initial_venom_state_rel_mods_def, fresh_vars_wrt_def,
        allocas_from_def, allocas_below_fmp_def] >>
-  `?preabort. vars_pc_only ss preabort /\
-    gas_origin_path T (gas_explicit_sites unit.cu_context shadow_ctx)
-      unit.cu_context fn ss []
-      (Abort Revert_abort (revert_state (set_returndata [] preabort)))` by
-    (irule installed_dispatch_value_reject_origin >>
-     simp[] >> conj_tac >- (qexists_tac `0` >> simp[]) >>
-     qexistsl_tac [`checked`, `fl`, `mc`, `opened`, `selectors`, `ds`, `de`] >>
-     fs[]) >>
-  `!D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss` by
-    (irule installed_dispatch_value_reject_ptr >>
-     simp[] >> qexistsl_tac [`checked`, `fl`, `mc`, `opened`, `selectors`, `ds`, `de`] >>
-     fs[]) >>
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  `(?preabort. vars_pc_only ss preabort /\
+     !explicit. gas_origin_path T explicit unit.cu_context fn ss []
+       (Abort Revert_abort (revert_state (set_returndata [] preabort)))) /\
+   !D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss` by
+    (irule installed_linear_value_reject >> simp[] >> conj_tac
+     >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`checked`, `de`, `fl`, `fallback_open`, `mid`, `mc`,
+       `opened`, `packages`, `selectors`, `ds`] >> fs[]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `!explicit. gas_origin_path T explicit _ _ _ _ _`
+    (qspec_then `gas_explicit_sites unit.cu_context shadow_ctx` assume_tac) >>
   suspend "certificate"
 QED
 

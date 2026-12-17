@@ -65,6 +65,12 @@ Proof
   simp[compile_store_at_loc_def, dalloca_windows_imm_store, dalloca_windows_emit_helpers]
 QED
 
+Theorem dalloca_windows_empty_revert:
+  preserves_dalloca_windows window compile_empty_revert
+Proof
+  simp[compile_empty_revert_def] >> windows_tac []
+QED
+
 Theorem dalloca_windows_nonreentrant:
   preserves_dalloca_windows window (compile_nonreentrant_lock key tr view) /\
   preserves_dalloca_windows window (compile_nonreentrant_unlock key tr view)

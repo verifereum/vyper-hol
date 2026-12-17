@@ -153,12 +153,14 @@ Theorem fuel_okS_runtime_unit_prefix:
       set_fallback_package_target tgt (package_fallback_fn tps ut nk fb_fn) ==>
     fuel_okS (\st. T) UNIV {} {}
       (do fallback_lbl <- fresh_label "fallback";
-          compile_selector_dispatch_linear
-            (MAP (\(sel, lbl, z). (sel, lbl)) selectors) fallback_lbl;
-          compile_external_fn_bodies external_fns;
+          (do method_id <- compile_linear_dispatch_prefix fallback_lbl;
+              compile_linear_fn_checks method_id
+                (MAP (\(sel, lbl, z). (sel, lbl)) selectors) external_fns;
+              emit_inst JMP [Label fallback_lbl] []
+           od);
           new_block fallback_lbl;
           (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+             NONE => compile_empty_revert
            | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                    fb_ty) =>
                compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
@@ -185,7 +187,7 @@ Theorem fuel_okS_grouped_runtime_unit_prefix:
           compile_external_jobs jobs;
           new_block fallback_lbl;
           (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+             NONE => compile_empty_revert
            | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                    fb_ty) =>
                compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans

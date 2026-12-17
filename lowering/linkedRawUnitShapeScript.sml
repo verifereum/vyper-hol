@@ -22,7 +22,7 @@ Proof
       pairarg_tac >> gvs[AllCaseEqs()] >> strip_tac >>
       gvs[mk_raw_function_def] >>
       drule package_internal_blocks_raw_defaults >>
-      simp[EVERY_MEM, function_raw_metadata_defaults_def]) >>
+      simp[EVERY_MAP, EVERY_MEM, function_raw_metadata_defaults_def]) >>
   drule run_lowering_context_ok >> strip_tac >>
   drule lowering_context_ok_defs_reach_uses >>
   drule run_lowering_eom_none >> drule run_lowering_fmp_unsealed >>
@@ -47,7 +47,7 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()] >> strip_tac >>
   gvs[mk_raw_function_def] >>
   drule package_internal_blocks_raw_defaults >>
-  simp[EVERY_MEM, function_raw_metadata_defaults_def]
+  simp[EVERY_MAP, EVERY_MEM, function_raw_metadata_defaults_def]
 QED
 
 Theorem lower_vyper_runtime_unit_global_reserved_mods:

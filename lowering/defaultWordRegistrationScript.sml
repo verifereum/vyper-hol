@@ -28,8 +28,8 @@ Proof
 QED
 
 Theorem default_word_registration_step_footprint:
-  compile_alloc_buffer 32 st = (buf,allocated) /\
-  emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] allocated = (src,first) /\
+  emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] st = (src,head_st) /\
+  compile_alloc_buffer 32 head_st = (buf,first) /\
   compile_abi_decode_to_buf buf.buf_operand src CALLDATALOAD (Lit 0w) (Lit 0w)
     (type_to_abi_dec_info sf ce ty) first = ((),decoded) /\
   abi_decoder_coherent ce env sf ty tv /\ is_word_type ty /\
@@ -39,7 +39,7 @@ Theorem default_word_registration_step_footprint:
   fn_has_code st first fn /\ fn_has_code first decoded fn /\
   alloca_inv s /\ alloca_frontier_inv_from k ctx fn site s /\
   fn_inst_ids_distinct fn /\ k + unit_alloca_budget ctx < dimword (:256) /\
-  FLOOKUP s.vs_allocas st.cs_next_id = NONE /\
+  FLOOKUP s.vs_allocas head_st.cs_next_id = NONE /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
@@ -53,10 +53,10 @@ Theorem default_word_registration_step_footprint:
     val_in_memory tv x s.vs_alloca_next out.vs_memory /\
     value_has_type tv x /\ val_wf tv x /\
     abi_decode_frame s.vs_alloca_next 32 s out /\
-    FLOOKUP out.vs_allocas st.cs_next_id = SOME (s.vs_alloca_next,32) /\
+    FLOOKUP out.vs_allocas head_st.cs_next_id = SOME (s.vs_alloca_next,32) /\
     out.vs_alloca_next = s.vs_alloca_next + 32 /\
     s.vs_alloca_next + 32 < dimword (:256) /\
-    (!id. id <> st.cs_next_id ==> FLOOKUP out.vs_allocas id = FLOOKUP s.vs_allocas id) /\
+    (!id. id <> head_st.cs_next_id ==> FLOOKUP out.vs_allocas id = FLOOKUP s.vs_allocas id) /\
     (!op. abi_decoder_operand_live st.cs_next_var op ==>
        eval_operand op out = eval_operand op s) /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\
@@ -215,10 +215,10 @@ QED
 
 Finalise default_word_registration_step_footprint
 
-(* Preserve the legacy contract and its inferred polymorphism exactly. *)
+(* The complete registration step without dynamic allocation. *)
 Theorem default_word_registration_step:
-  compile_alloc_buffer 32 st = (buf,allocated) /\
-  emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] allocated = (src,first) /\
+  emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] st = (src,head_st) /\
+  compile_alloc_buffer 32 head_st = (buf,first) /\
   compile_abi_decode_to_buf buf.buf_operand src CALLDATALOAD (Lit 0w) (Lit 0w)
     (type_to_abi_dec_info sf ce ty) first = ((),decoded) /\
   abi_decoder_coherent ce env sf ty tv /\ is_word_type ty /\
@@ -228,7 +228,7 @@ Theorem default_word_registration_step:
   fn_has_code st first fn /\ fn_has_code first decoded fn /\
   alloca_inv s /\ alloca_frontier_inv_from k ctx fn site s /\
   fn_inst_ids_distinct fn /\ k + unit_alloca_budget ctx < dimword (:256) /\
-  FLOOKUP s.vs_allocas st.cs_next_id = NONE /\
+  FLOOKUP s.vs_allocas head_st.cs_next_id = NONE /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx /\
   alloca_history fn s /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\
@@ -240,10 +240,10 @@ Theorem default_word_registration_step:
     val_in_memory tv x s.vs_alloca_next out.vs_memory /\
     value_has_type tv x /\ val_wf tv x /\
     abi_decode_frame s.vs_alloca_next 32 s out /\
-    FLOOKUP out.vs_allocas st.cs_next_id = SOME (s.vs_alloca_next,32) /\
+    FLOOKUP out.vs_allocas head_st.cs_next_id = SOME (s.vs_alloca_next,32) /\
     out.vs_alloca_next = s.vs_alloca_next + 32 /\
     s.vs_alloca_next + 32 < dimword (:256) /\
-    (!id. id <> st.cs_next_id ==> FLOOKUP out.vs_allocas id = FLOOKUP s.vs_allocas id) /\
+    (!id. id <> head_st.cs_next_id ==> FLOOKUP out.vs_allocas id = FLOOKUP s.vs_allocas id) /\
     (!op. abi_decoder_operand_live st.cs_next_var op ==>
        eval_operand op out = eval_operand op s) /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\

@@ -44,9 +44,17 @@ fun ci_mono_chain_tac rws =
     simp (ci_mono_comp_return :: rws)
   end;
 
+Theorem ci_mono_compile_empty_revert[local]:
+  !sa. ci_mono sa (SND (compile_empty_revert sa))
+Proof
+  simp[compile_empty_revert_def] >>
+  ci_mono_chain_tac [ci_mono_compile_alloc_buffer, ci_mono_emit_inst]
+QED
+
 val ci_mono_grows_rws = [
   ci_mono_emit_op, ci_mono_emit_void, ci_mono_emit_inst, ci_mono_fresh_var,
   ci_mono_fresh_label, ci_mono_new_block, ci_mono_compile_alloc_buffer,
+  ci_mono_compile_empty_revert,
   ci_mono_unwrap_value, ci_mono_compile_snapshot_vv, ci_mono_compile_store_memory,
   ci_mono_compile_copy_memory, ci_mono_compile_word_copy_loop,
   ci_mono_compile_store_bytestring, ci_mono_compile_keccak256_key,
@@ -450,16 +458,20 @@ QED
 Resume compile_stmt_ci_mono[range]:
   first_x_assum (qspec_then `is_signed_type fty` assume_tac) >>
   gvs[] >> gen_tac >> simp[Once compile_stmt_def] >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
-  range_ci_step >- irule ci_mono_emit_inst >>
+  match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_expr_sa] >>
+  rpt gen_tac >> BETA_TAC >>
+  match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_expr_sa] >>
+  rpt gen_tac >> BETA_TAC >>
   match_mp_tac ci_mono_bind >> conj_tac
   >- (gen_tac >> Cases_on `start_e` >>
       simp[ci_mono_emit_op, ci_mono_comp_return] >>
       Cases_on `end_e` >> simp[ci_mono_emit_op, ci_mono_comp_return] >>
       rpt BasicProvers.TOP_CASE_TAC >> simp[ci_mono_emit_op, ci_mono_comp_return]) >>
   rpt gen_tac >> BETA_TAC >>
+  rpt (FIRST [match_mp_tac ci_mono_bind, match_mp_tac ci_mono_ignore_bind] >> conj_tac
+       >- simp[ci_mono_stmt_helpers, ci_mono_fresh_label, ci_mono_new_block,
+               ci_mono_emit_inst, ci_mono_fresh_var] >>
+       rpt gen_tac >> BETA_TAC) >>
   match_mp_tac ci_mono_ignore_bind >> conj_tac
   >- (gen_tac >> Cases_on `start_e` >>
       simp[ci_mono_stmt_helpers, ci_mono_comp_return] >>

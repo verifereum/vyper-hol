@@ -325,7 +325,7 @@ Proof
   strip_tac >> rewrite_tac[rb_stmt_contract_for_def] >>
   ho_match_mp_tac compile_stmt_ind >> rpt strip_tac >>
   simp[Once compile_stmt_def, rb_step_return_for, rb_emit_inst_for,
-       rb_loop_ok_for_def]
+       rb_loop_ok_for_def, rb_compile_empty_revert_for]
   >- suspend "expr"
   >- suspend "annassign"
   >- suspend "assign"
@@ -425,7 +425,7 @@ Resume compile_stmts_label_checks[assert_bare]:
   ntac 2 (irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_empty_revert_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_new_block_for, rb_step_return_for]
 QED
 Resume compile_stmts_label_checks[assert_unreachable]:
@@ -589,7 +589,9 @@ Resume compile_stmts_label_checks[log]:
   irule rb_step_bind_for >> qexists_tac `EVERY (rb_operand_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_compile_log_saved_topics_for] >> gen_tac >> strip_tac >>
   rpt (irule rb_bind_return_for >> BETA_TAC) >>
-  IF_CASES_TAC >- simp[rb_emit_inst_for, rich_listTheory.EVERY_REVERSE] >>
+  IF_CASES_TAC
+  >- (irule rb_bind_alloc_buffer_for >> BETA_TAC >>
+      simp[rb_buffer_ok_for_def, rb_emit_inst_for, rich_listTheory.EVERY_REVERSE]) >>
   simp[] >> irule rb_step_bind_for >> qexists_tac `(rb_buffer_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_compile_alloc_buffer_for] >>
   gen_tac >> simp[rb_buffer_ok_for_def] >> strip_tac >>
@@ -639,6 +641,13 @@ Resume compile_stmts_label_checks[range]:
   ntac 2 (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
     (reverse conj_tac >- (irule rb_lower_value_for >> gvs[rb_expr_contract_for_def])) >>
     gen_tac >> strip_tac) >>
+  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
+  reverse conj_tac
+  >- (Cases_on `start_e` >> simp[rb_emit_op_for, rb_step_return_for] >>
+      Cases_on `end_e` >> simp[rb_emit_op_for, rb_step_return_for] >>
+      CASE_TAC >> simp[rb_emit_op_for, rb_step_return_for] >>
+      CASE_TAC >> simp[rb_emit_op_for, rb_step_return_for]) >>
+  gen_tac >> strip_tac >>
   irule rb_step_bind_for >> qexists_tac `(rb_env_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_declare_local_for] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_local_alloca_for] >>
@@ -647,13 +656,7 @@ Resume compile_stmts_label_checks[range]:
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
   irule rb_bind_fresh_var_for >> BETA_TAC >> gen_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac
-  >- (Cases_on `start_e` >> simp[rb_emit_op_for, rb_step_return_for] >>
-      Cases_on `end_e` >> simp[rb_emit_op_for, rb_step_return_for] >>
-      CASE_TAC >> simp[rb_emit_op_for, rb_step_return_for] >>
-      CASE_TAC >> simp[rb_emit_op_for, rb_step_return_for]) >>
-  gen_tac >> strip_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (Cases_on `start_e` >> simp[rb_compile_range_bound_checks_for, rb_step_return_for] >>
       Cases_on `end_e` >> simp[rb_compile_range_bound_checks_for, rb_step_return_for] >>
       CASE_TAC >> simp[rb_compile_range_bound_checks_for, rb_step_return_for] >>

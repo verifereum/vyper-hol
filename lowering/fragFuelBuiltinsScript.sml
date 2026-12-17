@@ -198,7 +198,7 @@ Theorem fuel_ok_compile_send:
   !to v gas Wv E. fuel_ok Wv {} E (compile_send to v gas)
 Proof
   rpt gen_tac >> simp_tac std_ss [compile_send_def] >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any] >>
+  fuel_auto [fuel_ok_compile_alloc_buffer, fuel_ok_emit_op, fuel_ok_emit_void_any] >>
   simp[is_terminator_def]
 QED
 

@@ -1,8 +1,8 @@
 (* A piece of S1 (loweringRuntimeCorrect's lower_vyper_runtime_unit_correct). *)
 Theory externalEntryValueRevert
 Ancestors
-  sourceEntrySelection entryValueRejectFacts entrySourcePackages entryRejectCode entryPrefixPtr entryValueRevertPtr
-  entryChecksLayout entryChecksPassPtr
+  sourceEntrySelection dispatchedValueEntry entryPtrSeamPrefix constSubst runtimeBodyStartDefs entryValueRejectFacts entrySourcePackages entryRejectCode entryPrefixPtr entryValueRevertPtr
+  entryChecksLayout entryChecksPassPtr entryStateRel entryDispatchProps
   fragGasOriginPtr fragGasOrigin fragGasPathPtr gasEvents gasCount memSafeRun instMemFrontier
   loweringStateRelDefs ptrDiscipline ptrSafeRun actualEntryAllocationFrame
   moduleLoweringProps
@@ -133,58 +133,51 @@ Proof
   strip_tac >>
   drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
   drule_all entry_value_reject_callvalue >> strip_tac >>
-  drule_all lower_runtime_named_source_packages >> strip_tac >>
-  drule_all run_lowering_entry_label >> strip_tac >>
-  drule_all run_lowering_selected_entry_code >> strip_tac >>
-  drule_all source_selected_linear_dispatch_target >>
-  disch_then (qspec_then `fl` assume_tac) >>
-  `compile_entry_checks mc F sc = ((),sk)` by
-    (qpat_x_assum `compile_entry_checks _ _ _ = _` mp_tac >> simp[]) >>
-  drule_all compile_entry_checks_nonpayable_head >> strip_tac >>
-  `phi_prefix_length bb.bb_instructions = 0` by
-    (Cases_on `bb.bb_instructions` >>
-     gvs[get_instruction_def, phi_prefix_length_def]) >>
+  drule_all lower_vyper_runtime_unit_entry_label >> strip_tac >>
+  drule source_typing_ok_external_names_distinct >> strip_tac >>
+  drule_all lookup_function_external_raw_member >>
+  simp[subst_consts_fn_def, subst_consts_expr_def, stringTheory.STRCAT_EQNS] >> strip_tac >>
+  drule_all source_member_entry_check_code_nr >>
+  disch_then (qx_choosel_then
+    [`fb`,`ds`,`mid`,`de`,`opened`,`checked`,`mc`,`ce`,`pa`,`key`,`tr`,`view`,`pbody`,`rt`]
+    strip_assume_tac) >>
+  drule_all source_selected_linear_dispatch_target >> strip_tac >>
+  mp_tac (Q.INST [`pkg` |-> `("fn_" ++ tx.function_name,ce,pa,mc,mut = Payable,nr,key,tr,view,pbody,rt)`,
+    `efn` |-> `fn`, `elbl` |-> `"__entry"`]
+    source_linear_selected_ptr_endpoint) >>
+  impl_tac >-
+    (qpat_assum `linear_runtime_selected_open _ _ _ _ _ _` mp_tac >>
+     simp[stringTheory.STRCAT_EQNS] >> fs[]) >>
+  disch_then (qx_choosel_then [`tt`,`G'`,`tn'`] strip_assume_tac) >>
   qabbrev_tac `ss = vs with <|vs_prev_bb := NONE;
     vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
-  `allocas_below_fmp ss` by
-    (irule initial_entry_allocas_below_fmp >>
-     goal_assum (drule_at Any) >> simp[Abbr `ss`, vars_pc_only_def]) >>
-  `fresh_vars_wrt sf ss /\ ~ss.vs_halted /\ allocas_from 0 ss /\
-   LENGTH ss.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (drule_all initial_entry_dispatch_scalars >>
-     disch_then (qspecl_then [`0`, `"__entry"`, `sf`] mp_tac) >>
-     simp[Abbr `ss`]) >>
-  `EVERY (\(sel,lbl). sel < 2 ** 32)
-    (MAP (\(sel,lbl,z). (sel,lbl)) sels)` by
-    (qspecl_then [`type_env tops`, `FST (classify_functions tops)`]
-       mp_tac entryDispatchPropsTheory.linear_selectors_lt >> simp[]) >>
-  drule compile_selector_dispatch_linear_ptr_endpoint >>
-  disch_then (qspecl_then [`entry_taint`, `ss`, `0`, `fn`] mp_tac) >>
-  disch_then (qspecl_then [`unit.cu_context`, `[]`, `FEMPTY`] mp_tac) >>
-  (impl_tac >-
-    (simp[Abbr `ss`] >> rpt strip_tac >> gvs[])) >>
-  strip_tac >>
-  `fresh_vars_wrt sc tt` by
-    (gvs[fresh_vars_wrt_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
   `allocas_from 0 tt /\ tt.vs_call_ctx.cc_callvalue <> 0w` by
     (drule vars_pc_only_allocas >>
-     drule vars_pc_only_fields >> simp[Abbr `ss`] >>
-     fs[allocas_from_def] >> metis_tac[]) >>
+     fs[initial_venom_state_rel_def, allocas_from_def] >> simp[Abbr `ss`]) >>
   `vars_pc_only vs tt` by
     (irule vars_pc_only_trans >> qexists_tac `ss` >>
      conj_tac >- simp[Abbr `ss`, vars_pc_only_def] >> simp[]) >>
   `allocas_below_fmp tt` by
     (drule initial_entry_allocas_below_fmp >> disch_then irule >> simp[]) >>
-  drule_all entryDispatchPtrTheory.compile_selector_dispatch_linear_layout >> strip_tac >>
-  qexistsl_tac [`fn`, `sc`, `sk`, `mc`, `tt`, `G'`, `tn'`] >>
-  simp[block_is_terminated_def, Abbr `ss`] >>
-  rpt strip_tac >>
-  irule ptr_safe_blocks_nonphi_run >>
-  conj_tac >- metis_tac[] >>
-  simp[] >>
-  qexistsl_tac [`b0`, `mk_inst sf.cs_next_id CALLDATASIZE []
-    [STRING #"%" (toString sf.cs_next_var)]`] >>
-  gvs[mk_inst_def]
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  drule_all entryDispatchPtrTheory.compile_linear_dispatch_prefix_layout >> strip_tac >>
+  `compile_entry_checks mc F opened = ((),checked)` by
+    (qpat_assum `mut <> Payable` (fn nonpayable =>
+       qpat_assum `compile_entry_checks mc _ opened = _`
+         (ACCEPT_TAC o REWRITE_RULE [EQF_INTRO nonpayable]))) >>
+  `!D. (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] G' tn' tt) ==>
+      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint ss` by
+    (rpt strip_tac >> irule ptr_safe_blocks_nonphi_run >>
+     conj_tac >-
+       (qpat_assum `!D. _ ==> !fuel. ptr_safe_run D _ fuel _ _ _ _ _ _`
+          (qspec_then `D` mp_tac) >> simp[]) >>
+     simp[Abbr `ss`] >>
+     qexistsl_tac [`b0`, `mk_inst ds.cs_next_id CALLDATASIZE []
+       [STRING #"%" (toString ds.cs_next_var)]`] >>
+     gvs[mk_inst_def]) >>
+  qexistsl_tac [`opened`, `checked`, `mc`, `tt`, `G'`, `tn'`] >>
+  fs[Abbr `ss`]
 QED
 
 Theorem nonpayable_check_joint_reject:

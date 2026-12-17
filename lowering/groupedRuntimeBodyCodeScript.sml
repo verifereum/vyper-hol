@@ -7,7 +7,7 @@ Ancestors
   entryRawFunction loweringShapeDefs fragExec emitHelper vyperCompiler venomInst
   gasShadowRunLowering gasShadowUnitGuards gasShadowRuntimeDispatch gasShadowUnitExtract
   gasShadowUnit compileVyper bodyFullShadowInternalRun loweringShapeProps vyperLoweringCorrect
-  gasShadowRuntimeKwargEnv gasShadowRuntimeRegisterEnv gasShadowCompileStmtBase
+  gasShadowRuntimeKwargEnv gasShadowRuntimeRegisterEnv gasShadowCompileStmtBase stmtLowering
 
 val shadow_group = ``\group. case group of
   ExternalSingle selector package =>
@@ -106,6 +106,19 @@ Proof
   >> simp[] >> qexists_tac `shadow_se` >> simp[] >> metis_tac[cs_extends_trans]
 QED
 
+Theorem group_entry_labels_ok_shadow:
+  EVERY group_entry_labels_ok groups ==>
+  EVERY group_entry_labels_ok (MAP ^shadow_group groups)
+Proof
+  simp_tac pure_ss [EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+  strip_tac >> qx_gen_tac `group` >> strip_tac >>
+  qpat_assum `!e. MEM e groups ==> _` (drule_then mp_tac) >>
+  Cases_on `group`
+  >- (rename1 `ExternalSingle _ pkg` >> PairCases_on `pkg` >>
+      simp[group_entry_labels_ok_def, gas_shadow_external_package_def]) >>
+  simp[group_entry_labels_ok_def]
+QED
+
 Theorem grouped_shadow_entry_dispatch:
   run_grouped_lowering groups ips fb rp "__entry" = SOME unit /\
   EVERY group_entry_labels_ok groups /\
@@ -135,14 +148,14 @@ Theorem grouped_shadow_entry_dispatch:
     new_block fallback sx = (sx.cs_current_bb,sn) /\
     sn.cs_current_bb = fallback /\ sn.cs_current_insts = [] /\
     (case fb of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+       NONE => compile_empty_revert
      | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se) /\
     fn_has_code sn se fn /\
     new_block fallback shx = (shx.cs_current_bb,shn) /\
     shn.cs_current_bb = fallback /\ shn.cs_current_insts = [] /\
     (case OPTION_MAP gas_shadow_fallback_package fb of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+       NONE => compile_empty_revert
      | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she) /\
     fn_has_code shn she shadow_fn /\ gas_shadow_state sn shn
@@ -163,12 +176,7 @@ Proof
   Cases_on `lookup_function "__entry" shadow_unit.cu_context.ctx_functions` >>
   fs[optionTheory.OPTREL_def] >> rename1 `gas_shadow_function fn shadow_fn` >>
   `EVERY group_entry_labels_ok (MAP ^shadow_group groups)` by
-    (fs[EVERY_MAP, EVERY_MEM] >> gen_tac >> strip_tac >>
-     qpat_assum `!e. MEM e groups ==> _` (drule_then mp_tac) >>
-     Cases_on `group`
-     >- (rename1 `ExternalSingle _ pkg` >> PairCases_on `pkg` >>
-         simp[group_entry_labels_ok_def, gas_shadow_external_package_def]) >>
-     simp[group_entry_labels_ok_def]) >>
+    (irule group_entry_labels_ok_shadow >> simp[]) >>
   mp_tac (Q.INST [`groups` |-> `groups`, `ips` |-> `ips`, `fb` |-> `fb`,
     `rp` |-> `rp`, `unit` |-> `unit`, `fn` |-> `fn`]
     (SPEC_ALL run_grouped_lowering_dispatch_code)) >>
@@ -190,8 +198,7 @@ Proof
   `shjobs = MAP ^shadow_job jobs /\ gas_shadow_state sd shd` by
     (drule_then (mp_tac o SPEC_ALL)
       (Q.SPECL [`groups`,`fallback`,`sf`,`sf`]
-        (Q.SPEC `gasShadowModuleDefs$gas_shadow_external_package`
-          (GEN_ALL (Q.INST [`sd` |-> `T`] gas_shadow_compile_group_dispatch_linear)))) >>
+        (Q.INST [`sd` |-> `T`] gas_shadow_compile_group_dispatch_linear)) >>
      asm_rewrite_tac[FST,SND]) >>
   pop_assum strip_assume_tac >>
   `gas_shadow_state sx shx` by

@@ -484,8 +484,10 @@ Resume log_scalar_member_child_run[dynamic]:
   qexists_tac `[(d+ho,32);(d+(hl+LENGTH (FLAT (abi_tuple_tails pre pvs))),LENGTH (enc ty av));(p,32)]` >>
   simp_tac bool_ss [] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
   simp_tac std_ss [MEM, pairTheory.PAIR_EQ, DISJ_IMP_THM, FORALL_AND_THM] >>
-  conj_tac >- (qexistsl_tac [`d`, `outcap`] >> simp[] >> fs[Excl "enc_def"]) >>
-  conj_tac >- (qexistsl_tac [`d`, `outcap`] >> simp[] >> fs[Excl "enc_def"]) >>
+  qpat_assum `T ==> ho + 32 <= hl /\ _`
+    (strip_assume_tac o SIMP_RULE bool_ss []) >>
+  conj_tac >- (qexistsl_tac [`d`, `outcap`] >> simp[] >> decide_tac) >>
+  conj_tac >- (qexistsl_tac [`d`, `outcap`] >> simp[] >> decide_tac) >>
   qexistsl_tac [`p`, `32`] >> simp[]
 QED
 

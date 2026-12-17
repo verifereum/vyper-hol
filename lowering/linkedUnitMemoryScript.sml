@@ -28,7 +28,7 @@ Proof
      strip_tac >> gvs[] >>
      simp[lookup_function_def, listTheory.FIND_thm, mk_raw_function_def] >>
      drule package_internal_blocks_raw_defaults >>
-     simp[EVERY_MEM, function_raw_metadata_defaults_def]) >>
+     simp[EVERY_MAP, EVERY_MEM, function_raw_metadata_defaults_def]) >>
   drule run_lowering_context_ok >>
   drule run_lowering_entry >>
   drule run_lowering_eom_none >>
