@@ -1132,8 +1132,8 @@ Theorem abi_valid_allocated_finite_loop_joint:
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) =
     DecDynArray di abi_sz mem_sz dyn maxn /\
   (dyn \/ dec_info_needs_clamp di) /\
-  abi_decode_array_loop_init (Var output) (Var source) MLOAD (Lit 0w) hi maxn abi_sz
-    start = ((Var ip,cnt),loop_st) /\
+  abi_decode_memory_array_loop_init (Var output) (Var source) (Lit 0w) hi maxn abi_sz
+      start = ((Var ip,cnt),loop_st) /\
   compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi
     di abi_sz mem_sz (Var ip) cnt loop_st = ((),en) /\
   abi_decoder_operand_live loop_st.cs_next_var (Var ip) /\
@@ -1187,7 +1187,8 @@ Theorem abi_valid_allocated_finite_loop_joint:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abiDecoderArrayInitTheory.abi_decode_array_loop_init_shape >> strip_tac >>
+  drule_all abiDecoderPrimitiveArrayMemoryInitTheory.abi_decode_memory_array_loop_init_shape >> strip_tac >>
+  drule_all abiDecoderPrimitiveArrayMemoryInitTheory.abi_decode_memory_array_loop_init_counters >> strip_tac >>
   drule_all abiDecoderRecursiveArrayTheory.abi_decoder_recursive_loop_end >> strip_tac >>
   `fn_has_code loop_st en func` by
     (`cs_extends start loop_st` by (irule cs_extends_same_block >> simp[]) >>
