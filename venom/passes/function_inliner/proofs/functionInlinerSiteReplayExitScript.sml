@@ -1262,11 +1262,12 @@ Proof
   metis_tac[o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok]
 QED
 
-Theorem inl_site_replay_forward_exit:
+Theorem inl_site_replay_projected_forward_exit:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   o1_run_state_ok vs /\ ptr_discipline lo C vs /\
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) inst.inst_operands) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\ rfp_cut_safe_at fn s /\
   joint_segment C (JointConfig stk PG G tn fn inst s oms om hs h) w qe /\
@@ -1276,7 +1277,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H` by
-    fs[inl_site_boundary_def] >>
+    fs[inl_site_boundary_projected_def] >>
   drule_all inl_replay_source_facts >> strip_tac >>
   `inst.inst_opcode = RETURNDATACOPY` by
     (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
@@ -1289,12 +1290,29 @@ Proof
      drule_all frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `exec_block 0 C bb s = r` by
     (irule inl_replay_forward_source >> fs[wf_function_def] >> metis_tac[]) >>
-  drule_at (Pat `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) inl_site_forward_result >>
+  drule_at (Pat `inl_site_boundary_projected _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+    inl_site_projected_forward_result >>
   disch_then irule >> simp[] >>
   conj_tac >- (qexists_tac `P` >> simp[]) >>
   conj_tac >- (qexistsl_tac [`0`, `sz`] >> simp[] >>
                pure_once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`id`, `ist`, `ist'`] >> simp[]
+QED
+
+Theorem inl_site_replay_forward_exit:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\ rfp_cut_safe_at fn s /\
+  joint_segment C (JointConfig stk PG G tn fn inst s oms om hs h) w qe /\
+  decoration_finish C r qe /\ ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+  inl_target_result D C' vs r
+Proof
+  mp_tac (Q.INST [`discarded` |-> `\serial. {}`]
+    (SPEC_ALL inl_site_replay_projected_forward_exit)) >>
+  simp[inl_fit_empty_boundary]
 QED
 
 Definition inl_exit_opcode_def:

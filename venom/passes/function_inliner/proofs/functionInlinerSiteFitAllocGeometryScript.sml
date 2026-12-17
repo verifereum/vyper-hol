@@ -120,41 +120,6 @@ Proof
   metis_tac[inl_fit_target_entry_cache,LESS_EQ_TRANS]
 QED
 
-Triviality inl_fit_empty_saved_projection:
-  inl_saved_frame_projected (\serial. {}) f cf ofr <=> inl_saved_frame f cf ofr
-Proof
-  simp[inl_saved_frame_projected_def, inl_saved_frame_def, inl_frame_projection_def,
-       DRESTRICT_UNIV, functionInlinerDecodeHeadroomTheory.inl_decode_mask_tvar_empty] >>
-  metis_tac[]
-QED
-
-Triviality inl_fit_empty_saved_activations:
-  !suspended a stk U.
-  inl_saved_activations_projected (\serial. {}) vs C lo D site sites dyn a stk U suspended <=>
-  inl_saved_activations vs C lo D site sites dyn a stk U suspended
-Proof
-  Induct >> simp[inl_saved_activations_projected_def,inl_saved_activations_def] >>
-  gen_tac >> PairCases_on `h` >> Cases_on `h1` >>
-  simp[inl_saved_activations_projected_def,inl_saved_activations_def,
-       inl_fit_empty_saved_projection] >>
-  Cases_on `t` >> simp[]
-QED
-
-Theorem inl_fit_empty_boundary:
-  inl_site_boundary_projected (\serial. {}) vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn <=>
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn
-Proof
-  simp[inl_site_boundary_projected_def,inl_site_boundary_def,
-       inl_frame_projection_def,DRESTRICT_UNIV,
-       functionInlinerDecodeHeadroomTheory.inl_decode_mask_tvar_empty] >>
-  EQ_TAC >> strip_tac >> asm_rewrite_tac[] >>
-  Cases_on `fs` >> fs[inl_fit_empty_saved_activations] >>
-  Cases_on `t` >> fs[inl_fit_empty_saved_activations,inl_fit_empty_saved_projection]
-QED
-
 Triviality inl_fit_saved_site_end_projected:
   !suspended child stk U a aid b c z.
   inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U suspended /\

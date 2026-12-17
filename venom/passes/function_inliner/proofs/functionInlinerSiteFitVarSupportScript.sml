@@ -93,23 +93,6 @@ Proof
   simp[functionInlinerSiteStepTheory.inl_effect_outputs_def]
 QED
 
-Theorem inl_first_cut_projected_operands:
-  inl_frame_projection discarded f s G H tv /\
-  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
-  !op. MEM op i.inst_operands ==>
-    eval_operand op f.if_state = eval_operand op s /\
-    op_prov f.if_prov op = op_prov G op /\
-    op_prov f.if_occ op = op_prov H op /\
-    op_taint (entry_taint with t_var := f.if_tvar) op =
-      op_taint (entry_taint with t_var := tv) op
-Proof
-  strip_tac >> Cases >> fs[inl_frame_projection_def, eval_operand_def,
-    op_prov_def, op_taint_def, FLOOKUP_DRESTRICT] >>
-  rpt strip_tac >> rename1 `MEM (Var v) i.inst_operands` >>
-  `v NOTIN discarded` by metis_tac[] >>
-  simp[inl_decode_mask_tvar_unmasked]
-QED
-
 Theorem inl_boundary_projected_access:
   inl_frame_projection discarded f s G H tn.t_var /\
   (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\

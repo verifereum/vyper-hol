@@ -3039,6 +3039,41 @@ Definition inl_site_boundary_def:
      | _ => F)
 End
 
+Triviality inl_fit_empty_saved_projection:
+  inl_saved_frame_projected (\serial. {}) f cf ofr <=> inl_saved_frame f cf ofr
+Proof
+  simp[inl_saved_frame_projected_def, inl_saved_frame_def, inl_frame_projection_def,
+       DRESTRICT_UNIV, functionInlinerDecodeHeadroomTheory.inl_decode_mask_tvar_empty] >>
+  metis_tac[]
+QED
+
+Triviality inl_fit_empty_saved_activations:
+  !suspended a stk U.
+  inl_saved_activations_projected (\serial. {}) vs C lo D site sites dyn a stk U suspended <=>
+  inl_saved_activations vs C lo D site sites dyn a stk U suspended
+Proof
+  Induct >> simp[inl_saved_activations_projected_def,inl_saved_activations_def] >>
+  gen_tac >> PairCases_on `h` >> Cases_on `h1` >>
+  simp[inl_saved_activations_projected_def,inl_saved_activations_def,
+       inl_fit_empty_saved_projection] >>
+  Cases_on `t` >> simp[]
+QED
+
+Theorem inl_fit_empty_boundary:
+  inl_site_boundary_projected (\serial. {}) vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn <=>
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn
+Proof
+  simp[inl_site_boundary_projected_def,inl_site_boundary_def,
+       inl_frame_projection_def,DRESTRICT_UNIV,
+       functionInlinerDecodeHeadroomTheory.inl_decode_mask_tvar_empty] >>
+  EQ_TAC >> strip_tac >> asm_rewrite_tac[] >>
+  Cases_on `fs` >> fs[inl_fit_empty_saved_activations] >>
+  Cases_on `t` >> fs[inl_fit_empty_saved_activations,inl_fit_empty_saved_projection]
+QED
+
 Definition inl_target_result_def:
   inl_target_result D C' vs r <=>
     ?fuel. dead_result_rel D r (run_context fuel C' vs) /\
@@ -3820,6 +3855,23 @@ Proof
   metis_tac[frameRelocationGuardedValuesTheory.word_agree_except_empty]
 QED
 
+Theorem inl_first_cut_projected_operands:
+  inl_frame_projection discarded f s G H tv /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
+  !op. MEM op i.inst_operands ==>
+    eval_operand op f.if_state = eval_operand op s /\
+    op_prov f.if_prov op = op_prov G op /\
+    op_prov f.if_occ op = op_prov H op /\
+    op_taint (entry_taint with t_var := f.if_tvar) op =
+      op_taint (entry_taint with t_var := tv) op
+Proof
+  strip_tac >> Cases >> fs[inl_frame_projection_def, eval_operand_def,
+    op_prov_def, op_taint_def, FLOOKUP_DRESTRICT] >>
+  rpt strip_tac >> rename1 `MEM (Var v) i.inst_operands` >>
+  `v NOTIN discarded` by metis_tac[] >>
+  simp[inl_decode_mask_tvar_unmasked]
+QED
+
 Triviality inl_forward_size_value:
   occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -3827,7 +3879,8 @@ Triviality inl_forward_size_value:
   taint_ok fn tn inst s /\ active_inst fn inst s /\ opaque_use_ok fn /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [p; Lit 0w; szop] /\
   inl_R lo D tn sites dyn clone_ids (f::fs) t /\
-  f.if_state = s /\ f.if_fn = fn /\ f.if_prov = G /\ f.if_occ = H /\ f.if_tvar = tn.t_var /\
+  f.if_fn = fn /\ inl_frame_projection omitted f s G H tn.t_var /\
+  (!v. v IN omitted ==> ~MEM (Var v) inst.inst_operands) /\
   eval_operand szop s = SOME x ==>
   eval_operand (inl_map_operand f.if_var szop) t = SOME x
 Proof
@@ -3844,15 +3897,22 @@ Proof
   `!v. szop = Var v ==> ~retpc_var fn v` by
     (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
      simp[] >> qexistsl_tac [`inst`, `s`] >> simp[retpc_use_ok_def] >> metis_tac[]) >>
-  mp_tac (Q.INST [`op` |-> `szop`] (SPEC_ALL inl_scalar_operand_value)) >>
-  impl_tac >- fs[] >>
+  `op_prov f.if_prov szop = NONE /\ op_prov f.if_occ szop = NONE /\
+   op_taint (tn with t_var := f.if_tvar) szop = {} /\ eval_operand szop f.if_state = SOME x` by
+    (mp_tac (Q.INST [`tv` |-> `tn.t_var`, `discarded` |-> `omitted`, `i` |-> `inst`]
+       (SPEC_ALL inl_first_cut_projected_operands)) >> simp[] >>
+     disch_then (qspec_then `szop` mp_tac) >> Cases_on `szop` >> fs[op_taint_def]) >>
+  mp_tac (Q.INST [`op` |-> `szop`, `tn` |-> `tn with t_var := f.if_tvar`,
+    `G` |-> `f.if_prov`, `H` |-> `f.if_occ`] (SPEC_ALL inl_scalar_operand_value)) >>
+  impl_tac >- simp[inl_R_var_taint] >>
   simp[]
 QED
 
-Theorem inl_site_forward_result:
+Theorem inl_site_projected_forward_result:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) inst.inst_operands) /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
   taint_ok fn tn inst s /\ wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
@@ -3864,8 +3924,9 @@ Theorem inl_site_forward_result:
   inl_target_result D C' vs r
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
   `revert_forward_pair (bb with bb_instructions := DROP s.vs_inst_idx bb.bb_instructions)
      0 sz` by
     (qpat_assum `rfp_cut_safe_at fn s`
@@ -3905,6 +3966,7 @@ Proof
        metis_tac[inl_revert_forward_head] >>
      pop_assum strip_assume_tac >>
      mp_tac (Q.INST [`t` |-> `a.ia_state`, `x` |-> `y`,
+         `omitted` |-> `discarded owner`,
          `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_forward_size_value)) >>
      simp[]) >>
   qabbrev_tac `ren = f.if_var` >>
@@ -3915,6 +3977,24 @@ Proof
   qexistsl_tac [`a`, `Abort tag t'`] >> simp[] >>
   irule inl_active_result_exit >>
   simp[finite_block_iff] >> metis_tac[]
+QED
+
+Theorem inl_site_forward_result:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn inst s /\ wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\ rfp_cut_safe_at fn s /\
+  exec_block fuel C bb s = r /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+  inl_target_result D C' vs r
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_site_projected_forward_result)) >>
+  simp[inl_fit_empty_boundary] >> metis_tac[]
 QED
 
 Theorem inl_site_boundary_frontier:
