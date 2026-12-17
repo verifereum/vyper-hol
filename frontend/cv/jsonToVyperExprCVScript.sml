@@ -1,6 +1,7 @@
 Theory jsonToVyperExprCV
 Ancestors
   jsonToVyperExpr jsonToVyperTypeCV jsonAST vyperAST list option cv cv_rep
+  vyperTypeSystem
 Libs
   cv_transLib jsonToVyperCVLib wordsLib Omega
 
@@ -51,6 +52,8 @@ val () = cv_auto_trans origin_retype_def;
 val () = cv_auto_trans expr_origin_key_def;
 val () = cv_auto_trans lookup_origin_entry_def;
 val () = cv_auto_trans lookup_origin_pair_def;
+val () = cv_auto_trans arg_type_fits_def;
+val () = cv_auto_trans fold_origin_at_use_def;
 val () = cv_auto_trans membership_operand_def;
 
 val () = cv_auto_trans find_keyword_def;
@@ -82,14 +85,19 @@ Proof
 QED
 
 
-val translate_expr_with_policy_compute = save_thm
-  ("translate_expr_with_policy_compute",
-   PURE_REWRITE_RULE [OPTION_MAP_as_case, optionTheory.OPTION_BIND_eq_case]
-     translate_expr_with_policy_def);
+val translate_expr_with_policy_equations =
+  PURE_REWRITE_RULE [OPTION_MAP_as_case, optionTheory.OPTION_BIND_eq_case]
+    translate_expr_with_policy_def;
+
+(* Retain shared subexpressions while registering the recursive evaluator. *)
+val _ = save_thm ("translate_expr_with_policy_compute",
+  translate_expr_with_policy_equations
+  |> PURE_REWRITE_RULE [boolTheory.LET_THM]
+  |> CONV_RULE (DEPTH_CONV BETA_CONV));
 
 val translate_expr_with_policy_compute_ind =
   jsonToVyperCVLib.register_first_order_induction
-    "translate_expr_with_policy_exec" translate_expr_with_policy_compute
+    "translate_expr_with_policy_exec" translate_expr_with_policy_equations
     (WF_REL_TAC `measure (λx. case x of
        | INL (_, _, e) => json_expr_size e
        | INR (INL (_, _, es)) => list_size json_expr_size es
@@ -101,7 +109,7 @@ val translate_expr_with_policy_compute_ind =
 
 val translate_expr_with_policy_pre_def = cv_auto_trans_pre_rec
   "translate_expr_with_policy_pre translate_expr_list_with_policy_pre translate_kwargs_with_policy_pre resolved_origin_expr_pre resolved_origin_list_pre"
-  translate_expr_with_policy_compute
+  translate_expr_with_policy_equations
   (WF_REL_TAC `measure (λx. case x of
        | INL (_, _, e) => cv_size e
        | INR (INL (_, _, es)) => cv_size es
