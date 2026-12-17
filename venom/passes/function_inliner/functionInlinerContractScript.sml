@@ -1,16 +1,10 @@
 Theory functionInlinerContract
 Ancestors
+  fcgReachableContext functionInlinerRestoreContract
   functionInlinerDefs functionInlinerPtrCheck o1PassContract ptrDiscipline
   contextRawReachable unitTransformDefs lowerDloadDefs vyperCompiler
   decodeAbortDefs unitMemInv callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
   venomExecSemantics venomWf venomInst venomState list string words
-
-Definition reachable_ctx_def:
-  reachable_ctx C =
-    C with ctx_functions :=
-      FILTER (\fn. fcg_is_reachable (fcg_analyze C) fn.fn_name)
-        C.ctx_functions
-End
 
 (* A round can remove a callee still named by an unvisited caller. Keep
    function-local well-formedness and uniqueness on the full context. *)
@@ -72,7 +66,7 @@ Definition inliner_input_guard_def:
        revert_forward_pair
          (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)) /\
     EVERY (\fn.
-      EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn) /\
+      inl_restore_discipline fn /\
       LENGTH (fn_entry_insts fn) < dimword (:256) /\
       ~isPREFIX "inl" fn.fn_name /\
       EVERY (\bb. ~isPREFIX "inl" bb.bb_label) fn.fn_blocks /\
@@ -170,7 +164,7 @@ Definition function_inliner_pass_correct_stmt_def:
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
       mem_inv (\ctx fn inst s.
         s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-        (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+        inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s) C' vs ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv D C' vs
 End
 

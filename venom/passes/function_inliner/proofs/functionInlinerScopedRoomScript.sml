@@ -1,5 +1,6 @@
 Theory functionInlinerScopedRoom
 Ancestors
+  functionInlinerRestoreContract
   functionInlinerSiteFitHistory functionInlinerSiteFitStatic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   functionInlinerSiteInv functionInlinerRestoreDiscipline functionInlinerSiteShape
@@ -10,19 +11,6 @@ Ancestors
   unitMemInv unitTransformDefs contextRawReachable frameRawProjection
   frameJointTransition frameFiniteJointDecoration
   venomInst venomState venomWf list arithmetic words
-
-Definition inl_room_decoder_position_def:
-  inl_room_decoder_position fn s <=>
-    ?bb m.
-      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
-      (EL m bb.bb_instructions).inst_opcode = ASSERT /\
-      !k. s.vs_inst_idx <= k /\ k < m ==>
-        pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
-        (EL k bb.bb_instructions).inst_opcode = ASSERT \/
-        (k = s.vs_inst_idx /\
-         MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])
-End
 
 Definition inl_room_history_restore_def:
   inl_room_history_restore h pair q n opening a mids closing r <=>
@@ -235,19 +223,6 @@ Proof
   qexistsl_tac [`marks'`,`tmarks'`,`q`,`tq`] >>
   simp[lower_event_allocates_def, lower_event_consumes_def, lower_event_sets_fmp_def]
 QED
-
-Definition inl_room_fmp_position_def:
-  inl_room_fmp_position pending_extend fn inst s <=>
-    inst.inst_opcode = DALLOCA \/
-    (inl_room_decoder_position fn s /\ ~pending_extend)
-End
-
-Definition inl_scoped_headroom_at_def:
-  inl_scoped_headroom_at pending_extend C fn inst s <=>
-    s.vs_alloca_next < 2 ** 254 /\
-    (ctx_has_dalloca C /\ inl_room_fmp_position pending_extend fn inst s ==>
-     w2n s.vs_fmp < 2 ** 254)
-End
 
 Theorem inl_room_decoder_position_splice:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\

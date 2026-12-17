@@ -1,5 +1,6 @@
 Theory functionInlinerRemovalShape
 Ancestors
+  fcgReachableContext
   functionInlinerRemovalAgree functionInlinerSiteInv functionInlinerContract
   functionInlinerDefs fcgCorrectnessProof fcgDefs ctxLookupAgree
   venomWf venomInst o1PassContract o1FnScheduleDecompHelpers o1ComposeSupport

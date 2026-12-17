@@ -1,5 +1,6 @@
 Theory functionInlinerCandidateReach
 Ancestors
+  fcgReachableContext
   functionInlinerSiteShape functionInlinerSiteRun functionInlinerSiteLayout
   functionInlinerOrigin functionInlinerWf functionInlinerDefs functionInlinerContract
   fcgAnalysisProps fcgDefs fmpAnalysisProps fmpLowerProps o1PassContract

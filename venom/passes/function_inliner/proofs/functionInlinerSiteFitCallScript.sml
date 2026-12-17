@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitCall
 Ancestors
+  fcgReachableContext
   functionInlinerSiteFitHistory functionInlinerSiteFitBoundary contextActiveInstProps
   functionInlinerSiteFitDynamic functionInlinerSiteFitAllocNext
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteLayout

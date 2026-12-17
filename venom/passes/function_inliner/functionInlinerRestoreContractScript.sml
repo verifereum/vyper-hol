@@ -1,5 +1,6 @@
 Theory functionInlinerRestoreContract
 Ancestors
+  decodeAbortDefs ptrDiscipline arithmetic words
   extendRestoreGeometry loweringCallBudgetHistory pointerConfinedDefs
   venomInst venomWf venomState list pred_set relation
 
@@ -38,4 +39,39 @@ Definition inl_restore_discipline_def:
         inl_restore_confined fn opening a mids closing r /\
         (EL a opening.bb_instructions).inst_outputs = [v] /\
         inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})
+End
+
+Definition inl_room_decoder_position_def:
+  inl_room_decoder_position fn s <=>
+    ?bb m.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
+      (EL m bb.bb_instructions).inst_opcode = ASSERT /\
+      !k. s.vs_inst_idx <= k /\ k < m ==>
+        pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
+        (EL k bb.bb_instructions).inst_opcode = ASSERT \/
+        (k = s.vs_inst_idx /\
+         MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])
+End
+
+Definition inl_room_fmp_position_def:
+  inl_room_fmp_position pending_extend fn inst s <=>
+    inst.inst_opcode = DALLOCA \/
+    (inl_room_decoder_position fn s /\ ~pending_extend)
+End
+
+Definition inl_scoped_headroom_at_def:
+  inl_scoped_headroom_at pending_extend C fn inst s <=>
+    s.vs_alloca_next < 2 ** 254 /\
+    (ctx_has_dalloca C /\ inl_room_fmp_position pending_extend fn inst s ==>
+     w2n s.vs_fmp < 2 ** 254)
+End
+
+Definition inl_restore_interior_at_def:
+  inl_restore_interior_at fn s <=>
+    ?opening a mids closing r bb.
+      extend_restore_ok fn.fn_blocks opening a mids closing r /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      inl_restore_inside opening a mids closing r bb s.vs_inst_idx
 End

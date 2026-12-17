@@ -1,5 +1,6 @@
 Theory functionInlinerFirstSplice
 Ancestors
+  fcgReachableContext
   functionInlinerSiteShape functionInlinerOrigin functionInlinerWf
   functionInlinerDefs functionInlinerContract fcgCorrectnessProof fcgDefs
   ctxLookupAgreeHelpers fmpLowerProps unitShapeDefs o1PassContract

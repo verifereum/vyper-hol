@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
+  fcgReachableContext
   ptrSafeRun[qualified]
   functionInlinerSiteReachSync contextActiveInstProps
   functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachSync
 Ancestors
+  fcgReachableContext
   functionInlinerSeedMargin
   memLocDefs codegenRel
   simplifyCfgFramePrefixes simplifyCfgMergeSemantics

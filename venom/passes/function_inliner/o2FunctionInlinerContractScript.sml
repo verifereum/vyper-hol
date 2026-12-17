@@ -72,7 +72,7 @@ Definition function_inliner_pass_correct_stmt_at_def:
       inliner_input_memory_ok C vs /\
       mem_inv (\ctx fn inst s.
         s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
-        (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C' vs ==>
+        inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn inst s) C' vs ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv_at shape D C' vs
 End
 

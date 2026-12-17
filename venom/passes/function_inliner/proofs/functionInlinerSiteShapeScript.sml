@@ -1,5 +1,6 @@
 Theory functionInlinerSiteShape
 Ancestors
+  fcgReachableContext
   o1ScheduleDecompHelpers contextActiveInstProps
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound

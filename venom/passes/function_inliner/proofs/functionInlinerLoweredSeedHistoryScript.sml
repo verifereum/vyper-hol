@@ -173,7 +173,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `inl_room_decoder_position _ _`
     (strip_assume_tac o REWRITE_RULE
-      [functionInlinerScopedRoomTheory.inl_room_decoder_position_def]) >>
+      [functionInlinerRestoreContractTheory.inl_room_decoder_position_def]) >>
   gvs[] >>
   qabbrev_tac `end_idx = start + LENGTH steps` >>
   `end_idx < LENGTH bb.bb_instructions` by

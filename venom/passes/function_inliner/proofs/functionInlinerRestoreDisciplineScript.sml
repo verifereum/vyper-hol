@@ -1,5 +1,6 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
+  fcgReachableContext
   extendRestoreGeometry functionInlinerRestoreContract
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
