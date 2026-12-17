@@ -229,7 +229,7 @@ Resume le_path_dominated_generation[earlier]:
   metis_tac[]
 QED
 
-Finalise le_path_dominated_generation
+Finalise le_path_dominated_generation[local]
 
 Theorem le_frame_block_lookup[local]:
   le_frame_block p fn row /\ j < LENGTH (SND row) ==>
