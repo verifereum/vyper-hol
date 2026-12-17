@@ -64,7 +64,8 @@ Proof
       IF_CASES_TAC >- (simp[] >> metis_tac[]) >>
       simp[] >> strip_tac >>
       drule le_invalidate_lookup_origin >> simp[]) >>
-  IF_CASES_TAC >> simp[]
+  rpt (IF_CASES_TAC >> simp[]) >> strip_tac >>
+  drule le_invalidate_lookup_origin >> simp[]
 QED
 
 Theorem le_transfer_multivalue_origin:
@@ -229,7 +230,10 @@ Proof
   Cases_on `(case ctx.lctx_addr_space of
       AddrSp_Memory => Eff_MEMORY | AddrSp_Storage => Eff_STORAGE |
       AddrSp_Transient => Eff_TRANSIENT | _ => Eff_MEMORY)
-        IN write_effects inst.inst_opcode` >> simp[]
+        IN write_effects inst.inst_opcode` >> simp[] >>
+  Cases_on `ctx.lctx_addr_space = AddrSp_Memory /\
+    (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY)` >> simp[] >>
+  metis_tac[le_invalidate_uniform_lookup]
 QED
 
 Theorem le_fold_lookup_classification:

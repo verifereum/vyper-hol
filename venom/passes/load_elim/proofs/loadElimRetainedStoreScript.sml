@@ -5,7 +5,9 @@ Ancestors memAliasProofs
   loadElimDefs basePtrDefs memLocDefs venomMemDefs venomState
   finite_map pred_set words memAliasProps venomEffects
   venomExecSemantics mem2varBlockSimHelpers deadStoreElimProofs
-  loadElimGenerationSound
+  loadElimGenerationSound loadElimMemoryRel regularCallEmitSim passSharedDefs
+  deadStoreElimCopySteps deadStoreElimExternalCopySteps
+  deadStoreElimReturnDataCopySteps deadStoreElimAccountCopySteps
 
 Theorem le_invalidation_member_nonalias:
   !dfg.
@@ -165,4 +167,93 @@ Proof
   `le_key_address space key t = le_key_address space key s` by
     (irule le_absolute_key_same_bindings >> simp[]) >>
   simp[le_key_read_def]
+QED
+
+Triviality le_mload_disjoint_copy:
+  regions_disjoint (a,32) (dst,LENGTH bytes) ==>
+  mload a (write_memory_with_expansion dst bytes s) = mload a s
+Proof
+  strip_tac >>
+  `venomState$read_memory a 32 (write_memory_with_expansion dst bytes s) =
+    venomState$read_memory a 32 s` by
+    (irule listTheory.LIST_EQ >> simp[read_memory_length] >> rpt strip_tac >>
+     simp[read_memory_read_byte, read_byte_write_memory_with_expansion] >>
+     fs[regions_disjoint_def] >> IF_CASES_TAC >> gvs[] >> decide_tac) >>
+  gvs[mload_def, venomStateTheory.read_memory_def]
+QED
+
+Triviality le_copy_step_destination:
+  (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+  step_inst fuel C inst s = OK t ==>
+  ?dst size b n bytes.
+    eval_operand dst s = SOME b /\ eval_operand size s = SOME n /\
+    bp_get_write_location dfg bp inst AddrSp_Memory =
+      bp_segment_from_ops dfg bp
+        <|iao_ofst := dst; iao_size := SOME size; iao_max_size := SOME size|> /\
+    LENGTH bytes = w2n n /\ t = write_memory_with_expansion (w2n b) bytes s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `inst.inst_opcode = EXTCODECOPY`
+  >- (drule_all dse_extcodecopy_ok_shape >> strip_tac >>
+      qexistsl [`op_dst`, `szop`, `a`, `n`, `bytes`] >>
+      simp[] >> irule dse_copy_write_location >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = MCOPY`
+  >- (drule_all dse_mcopy_ok_shape >> strip_tac >>
+      qexistsl [`op_dst`, `szop`, `a`, `n`,
+                `venomState$read_memory (w2n b) (w2n n) s`] >>
+      simp[read_memory_length] >> irule dse_copy_write_location >> simp[] >>
+      metis_tac[]) >>
+  Cases_on `inst.inst_opcode = RETURNDATACOPY`
+  >- (drule_all dse_returndatacopy_ok_shape >> strip_tac >>
+      qexistsl [`op_dst`, `szop`, `a`, `n`, `bytes`] >>
+      simp[] >> irule dse_copy_write_location >> simp[] >> metis_tac[]) >>
+  `!opc. is_copy_opcode opc <=>
+       opc IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY}` by
+    (Cases >> simp[is_copy_opcode_def]) >>
+  `inst.inst_opcode IN {CALLDATACOPY; CODECOPY; DLOADBYTES}` by fs[] >>
+  drule_all dse_external_copy_ok_shape >> strip_tac >>
+  qexistsl [`op_dst`, `szop`, `a`, `n`, `bytes`] >>
+  simp[] >> irule dse_copy_write_location >> fs[] >> metis_tac[]
+QED
+
+Theorem le_retained_copy_read_step:
+  (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+  (!v. bp_get_ptrs bp v = []) /\ wf_alias_sets aliases /\
+  le_absolute_key AddrSp_Memory key /\
+  key IN FDOM (load_invalidate dfg aliases bp AddrSp_Memory ll
+    (LK_Loc (bp_get_write_location dfg bp inst AddrSp_Memory))) /\
+  le_key_address AddrSp_Memory key s = SOME a /\
+  step_inst fuel C inst s = OK t ==>
+  le_read_address AddrSp_Memory a t = le_read_address AddrSp_Memory a s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all le_copy_step_destination >>
+  disch_then (qspecl_then [`dfg`, `bp`] strip_assume_tac) >>
+  rename1 `eval_operand szop s = SOME n` >>
+  Cases_on `w2n n = 0`
+  >- (gvs[le_read_address_def] >> irule le_mload_disjoint_copy >>
+      simp[regions_disjoint_def]) >>
+  drule le_invalidation_member_nonalias >> strip_tac >>
+  qabbrev_tac `rd = load_key_to_memloc dfg bp AddrSp_Memory key` >>
+  qabbrev_tac `wr = bp_get_write_location dfg bp inst AddrSp_Memory` >>
+  `~ma_may_alias aliases rd wr` by
+    fs[Abbr `rd`, Abbr `wr`, load_key_to_memloc_def] >>
+  `rd.ml_alloca = NONE /\ rd.ml_size <> SOME 0` by
+    (unabbrev_all_tac >> irule le_empty_key_location_fields >> simp[]) >>
+  `bp_ptr_from_op bp dst = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
+  `wr.ml_alloca = NONE /\ (wr.ml_size = NONE \/ wr.ml_size = SOME (w2n n)) /\
+    (wr.ml_offset = NONE \/ wr.ml_offset = SOME (w2n b))` by
+    (unabbrev_all_tac >> Cases_on `dst` >> Cases_on `szop` >>
+     gvs[bp_segment_from_ops_def, ml_undefined_def, eval_operand_def]) >>
+  `IS_SOME rd.ml_offset /\ IS_SOME wr.ml_offset` by
+    (irule le_nonalias_absolute_offsets >> simp[] >> metis_tac[]) >>
+  `memloc_runtime_region rd s = SOME (a,addr_space_word_scale AddrSp_Memory)` by
+    (qpat_x_assum `IS_SOME rd.ml_offset` mp_tac >> simp[Abbr `rd`] >>
+     strip_tac >> irule le_empty_key_fixed_runtime >> simp[]) >>
+  `rd.ml_offset = SOME a /\ rd.ml_size = SOME 32` by
+    gvs[memloc_runtime_region_def, addr_space_word_scale_def, AllCaseEqs()] >>
+  `wr.ml_offset = SOME (w2n b)` by gvs[] >>
+  `~may_overlap rd wr` by metis_tac[ma_may_alias_iff] >>
+  simp[le_read_address_def] >> irule le_mload_disjoint_copy >>
+  Cases_on `wr.ml_size` >> gvs[may_overlap_def, regions_disjoint_def]
 QED

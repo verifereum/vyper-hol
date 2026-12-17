@@ -43,29 +43,6 @@ Proof
   simp[] >> strip_tac >> gvs[write_effects_def, empty_effects_def]
 QED
 
-Theorem le_configured_retained_other_read:
-  le_configured_context ctx /\
-  MEM ctx.lctx_addr_space [AddrSp_Memory;AddrSp_Storage;AddrSp_Transient] /\
-  FLOOKUP (unwrap_load_lattice (load_transfer ctx inst initial)) key = SOME ops /\
-  ctx.lctx_config.lc_store <> SOME inst.inst_opcode /\
-  step_inst fuel C inst s = OK t ==>
-  le_read_address ctx.lctx_addr_space a t = le_read_address ctx.lctx_addr_space a s
-Proof
-  strip_tac >> drule_all le_configured_mutable_store_exists >> strip_tac >>
-  Cases_on `inst.inst_opcode = ctx.lctx_config.lc_load`
-  >- (`?eff. MEM (ctx.lctx_addr_space,eff)
-        [(AddrSp_Memory,Eff_MEMORY); (AddrSp_Storage,Eff_STORAGE);
-         (AddrSp_Transient,Eff_TRANSIENT)]` by (gvs[] >> simp[]) >>
-      drule_all le_configured_load_no_mutable_write >> strip_tac >>
-      drule_all le_mutable_no_write_read >> simp[]) >>
-  `inst.inst_opcode <> st` by metis_tac[] >>
-  drule_all le_retained_nonstore_no_write_effect >> strip_tac >>
-  gvs[]
-  >- (drule_all le_memory_read_no_write_step >> simp[])
-  >- (drule_all le_storage_read_no_write_step >> simp[]) >>
-  drule_all le_transient_read_no_write_step >> simp[]
-QED
-
 Theorem le_configured_retained_step_read_local:
   le_configured_context ctx /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -96,7 +73,26 @@ Proof
               (normalize_operand ctx.lctx_dfg []) inst))` by
             (irule le_retained_store_invalidation_member >> simp[] >> metis_tac[]) >>
           irule le_retained_store_read_step >> metis_tac[]) >>
-      drule_all le_configured_retained_other_read >> simp[]) >>
+      Cases_on `inst.inst_opcode = ctx.lctx_config.lc_load`
+      >- (`?eff. MEM (ctx.lctx_addr_space,eff)
+            [(AddrSp_Memory,Eff_MEMORY); (AddrSp_Storage,Eff_STORAGE);
+             (AddrSp_Transient,Eff_TRANSIENT)]` by (gvs[] >> simp[]) >>
+          drule_all le_configured_load_no_mutable_write >> strip_tac >>
+          drule_all le_mutable_no_write_read >> simp[]) >>
+      drule le_configured_mutable_store_exists >> simp[] >> strip_tac >>
+      `inst.inst_opcode <> st` by metis_tac[] >>
+      drule_all le_retained_nonstore_effect >> strip_tac
+      >- (gvs[]
+          >- (drule_all le_memory_read_no_write_step >> simp[])
+          >- (drule_all le_storage_read_no_write_step >> simp[]) >>
+          drule_all le_transient_read_no_write_step >> simp[]) >>
+      gvs[] >>
+      `key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp
+        AddrSp_Memory (unwrap_load_lattice initial)
+        (LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)))` by
+        fs[FLOOKUP_DEF] >>
+      drule_at (Pat `key IN FDOM _`) le_retained_copy_read_step >>
+      simp[le_read_address_def] >> disch_then irule >> metis_tac[]) >>
   `ctx.lctx_addr_space = AddrSp_Calldata \/ ctx.lctx_addr_space = AddrSp_Data` by
     (fs[le_configured_context_def] >>
      gvs[memory_config_def, storage_config_def, transient_config_def,
