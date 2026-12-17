@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from functools import cached_property
 from typing import Literal
 from unittest.mock import patch
@@ -15,6 +16,7 @@ from tests.evm_backends.base_env import DeploymentOrigin, EvmError
 from tests.evm_backends.pyevm_env import PyEvmEnv
 from tests.exports import TestExporter
 
+from bytecode_state_outcomes import Outcome, instrument_outcomes
 from bytecode_state_snapshot import SnapshotAccountDB, capture
 
 __all__ = ["SnapshotPyEvmEnv"]
@@ -24,8 +26,10 @@ _GENESIS_TIMESTAMP = 1_700_000_000 - 12
 
 class SnapshotPyEvmEnv(PyEvmEnv):
     def __init__(self, gas_limit: int, account_keys: list[PrivateKey], tracing: bool,
-                 block_number: int, evm_version: str, exporter: TestExporter) -> None:
+                 block_number: int, evm_version: str, exporter: TestExporter,
+                 *, supplied_outcomes: bool = False) -> None:
         self._logs: list[tuple[Address, tuple[int, ...], bytes]] = []
+        self._outcomes: list[Outcome] | None = [] if supplied_outcomes else None
         self._operation_computation = None
         self._operation_exception = None
         self._operation_checkpoint = None
@@ -40,6 +44,9 @@ class SnapshotPyEvmEnv(PyEvmEnv):
         # balance, code, storage or fork-initialization write can occur.
         vm = self._chain.get_vm()
         state_class = vm.get_state_class().configure(account_db_class=SnapshotAccountDB)
+        if self._outcomes is not None:
+            state_class = state_class.configure(computation_class=instrument_outcomes(
+                state_class.computation_class, self._outcomes))
         vm_class = type(vm).configure(_state_class=state_class)
         return vm_class(
             header=vm.get_header(),
@@ -49,13 +56,22 @@ class SnapshotPyEvmEnv(PyEvmEnv):
         )
 
     def full_state_snapshot(self):
-        return capture(self._state, self._logs)
+        return asdict(capture(self._state, self._logs))
 
     def record_checkpoint(self, boundary: Literal["deployment", "call"], index: int) -> None:
         """Append a checkpoint to the current export item using the same read as its deployed code."""
         snapshot = self.full_state_snapshot()
         del snapshot["schema_version"]
         traces = self.exporter.current_item.traces
+        if self._outcomes is not None:
+            if boundary == "deployment":
+                # Replay consumes the top-level deployer's nonce after the constructor.
+                sender = self.deployer.lower()
+                for outcome in self._outcomes:
+                    for account in outcome.state.accounts:
+                        if account.address == sender:
+                            account.nonce -= 1
+            traces[-1]["outcomes"] = [asdict(outcome) for outcome in self._outcomes]
         if boundary == "deployment":
             deployment = traces[-1]
             address = deployment["deployed_address"].lower()
@@ -82,6 +98,8 @@ class SnapshotPyEvmEnv(PyEvmEnv):
 
     @contextmanager
     def _execution_operation(self) -> Iterator[None]:
+        if self._outcomes is not None:
+            self._outcomes.clear()
         self._operation_computation = None
         self._operation_exception = None
         self._operation_checkpoint = self._state.snapshot()

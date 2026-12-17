@@ -184,7 +184,7 @@ class ReferenceProgram:
         self._experimental_codegen = experimental_codegen
         self._deployment: Deploy | None = None
 
-    def deploy(self, name: str) -> ReferenceRun:
+    def deploy(self, name: str, *, supplied_outcomes: bool = False) -> ReferenceRun:
         if _CHECKOUT is None:
             raise OracleError("verify_vyper(checkout, hol_root) must succeed before deployment")
         from tests.exports import TestExporter, TracedItem
@@ -211,6 +211,7 @@ class ReferenceProgram:
             block_number=1,
             evm_version="prague",
             exporter=MemoryExporter(),
+            supplied_outcomes=supplied_outcomes,
         )
         env.timestamp = 1_700_000_000
         env.blob_hashes = []
