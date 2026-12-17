@@ -3,7 +3,7 @@ Ancestors
   requestCutSelectedReplay callGuardGasLinkProof requestCutReplayJoin
   requestCutCoveredInvariants requestCutReplaySuffix
   requestCutFrontierObservation requestCutAbortObservation[qualified]
-  createHaltDefs dftGasAheadDefs venomCallOracleDefs
+  createHaltDefs createHaltRun dftGasAheadDefs venomCallOracleDefs
   decodeAbortDefs dftGasOracleDefs dftDefs staticAbortDefs unitMemInv
   o1PassContract e2eRequestCutDefs venomEffects venomExecSemantics
   venomInst venomState extCallOracle list words
@@ -344,6 +344,7 @@ val independence_text =
       (mk_var ("M", el 1 tys), mk_var ("fn", el 2 tys), mk_var ("bb", el 3 tys))
   in ``
     !^M ^fn0 ^bb j n s b c fuel ctx inst c'.
+      EVERY inst_wf ^bb.bb_instructions /\
       create_halt_run ^M ^fn0 ^bb j {} (s with vs_outcomes := TAKE n s.vs_outcomes) /\
       RTC ^(window_step M fn0 bb) (s with vs_outcomes := TAKE n s.vs_outcomes) b /\
       b.vs_inst_idx = j /\
@@ -410,6 +411,63 @@ val retained_guard_text =
     mk_imp (mk_conj (hyps, stage9_cut_inv base), mk_disj (goal, excused9 base))
   end;
 
+(* Where the window arm has EVERY inst_wf for the excused block: from the
+   codegen obligations, for a function of a reachable configuration. *)
+val window_inst_wf_text =
+  let
+    val (fn0, s0) = (var_named window_hyps "fn0", var_named window_hyps "s0")
+    val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
+  in ``
+    ^window_hyps /\ lookup_block ^s0.vs_current_bb ^fn0.fn_blocks = SOME ^bb ==>
+    EVERY inst_wf ^bb.bb_instructions``
+  end;
+
+(* Monotonicity of the window run in its predicate, asking the implication
+   only where the predicate is consulted (creates and memory reads) and only
+   at states from which the run under the stronger predicate still holds. *)
+val mono_on_run_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val (M1, M2, f, bb) =
+      (mk_var ("M1", el 1 tys), mk_var ("M2", el 1 tys),
+       mk_var ("fn", el 2 tys), mk_var ("bb", el 3 tys))
+  in ``
+    !^M1 ^M2 ^f ^bb j tv1 tv2 s.
+      EVERY inst_wf ^bb.bb_instructions /\
+      (!i u tu.
+         u.vs_current_bb = s.vs_current_bb /\
+         u.vs_initial_fmp = s.vs_initial_fmp /\
+         get_instruction ^bb u.vs_inst_idx = SOME i /\
+         (MEM i.inst_opcode [CREATE; CREATE2] \/
+          Eff_MEMORY IN read_effects i.inst_opcode) /\
+         create_halt_run ^M1 ^f ^bb j tu u /\ ^M1 ^f i u ==>
+         ^M2 ^f i u) /\
+      tv2 SUBSET tv1 /\ create_halt_run ^M1 ^f ^bb j tv1 s ==>
+      create_halt_run ^M2 ^f ^bb j tv2 s``
+  end;
+
+(* The instance the two trace helpers need: from the chain's exemption at a
+   configuration to the codegen one. The ctx-wide EVERY inst_wf is a gained
+   hypothesis; the last premise is the fact no hypothesis gives. *)
+val mono_instance_text =
+  let
+    val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
+  in ``
+    ^consumer_hyps /\
+    EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
+    (!^bb jx tu u i.
+       lookup_block s1.vs_current_bb fn1.fn_blocks = SOME ^bb /\
+       u.vs_current_bb = s1.vs_current_bb /\
+       u.vs_initial_fmp = s1.vs_initial_fmp /\
+       get_instruction ^bb u.vs_inst_idx = SOME i /\
+       create_halt_run (lowered_mem_fact eom ctx) fn1 ^bb jx tu u ==>
+       ~decodeAbortDefs$decode_read_at fn1 i u) /\
+    create_halt_exempt (lowered_mem_fact eom ctx) fn1
+      (s1 with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes) ==>
+    create_halt_exempt (\(fn:ir_function) i u. source_memory_reads_disjoint cplan i u) fn1
+      (s1 with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes)``
+  end;
+
 val () = List.app (uncurry print_text)
   [("request_cut_dft_cfg_invariants", dft_cfg_invariants_text),
    ("request_cut_covered_invariants", covered_invariants_text),
@@ -429,5 +487,8 @@ val () = List.app (uncurry print_text)
    ("window arm, matching request at the cut", window_request_text),
    ("create request independent of replaced reads", independence_text),
    ("request_cut_frontier_guards_reloc", frontier_guards_text),
-   ("request_cut_retained_memory_guard", retained_guard_text)];
+   ("request_cut_retained_memory_guard", retained_guard_text),
+   ("window arm: EVERY inst_wf for the excused block", window_inst_wf_text),
+   ("create_halt_run monotone on the run", mono_on_run_text),
+   ("monotonicity instance for the trace helpers", mono_instance_text)];
 
