@@ -1,11 +1,12 @@
 Theory gasOriginGhostSitePlacement
 Ancestors
-  fragGasOriginPtr ghostSitePlacement ptrSafeRun ptrDiscipline
+  fragGasOrigin fragGasOriginPtr ghostSitePlacement ptrSafeRun ptrDiscipline
   venomMemProps venomMemDefs venomExecProofs venomExecSemantics
   ctxLookupAgreeHelpers venomFnInstsProofs venomMemProofs
   fragGasFocus frameActivationSeparation
   fragGasSeqPtr exprLoweringProps instIdxIndep runtimeProvenanceSources
   venomState venomInst fragExec finite_map list arithmetic
+  callLayoutDefs unitShapeDefs venomWf venomInstProofs
 
 Theorem ghost_sites_placed_ghost_step[local]:
   ghost_sites_placed ctx G s /\ alloca_inv s /\
@@ -171,6 +172,119 @@ Theorem gas_origin_ptr_path_empty_ghost_sites_placed:
 Proof
   strip_tac >>
   drule gas_origin_ptr_path_ghost_sites_placed >> simp[]
+QED
+
+Theorem terminator_step_bb_succs[local]:
+  bb_well_formed bb /\ get_instruction bb idx = SOME inst /\
+  is_terminator inst.inst_opcode /\
+  step_inst_base inst s = OK t /\ ~t.vs_halted ==>
+  MEM t.vs_current_bb (bb_succs bb)
+Proof
+  rw[bb_well_formed_def, get_instruction_def, AllCaseEqs()] >>
+  drule_all venomExecProofsTheory.step_inst_base_term_succs >>
+  `idx = PRE (LENGTH bb.bb_instructions)` by metis_tac[] >>
+  Cases_on `bb.bb_instructions` >> gvs[bb_succs_def, LAST_EL]
+QED
+
+Theorem gas_origin_edge_after_entry_index[local]:
+  EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
+  gas_origin_edge memory explicit ctx fn s marks (OK t) /\
+  (s.vs_current_bb = (HD fn.fn_blocks).bb_label ==> k <= s.vs_inst_idx) /\
+  t.vs_current_bb = (HD fn.fn_blocks).bb_label ==>
+  k <= t.vs_inst_idx
+Proof
+  rw[gas_origin_edge_def, exit_result_def] >> gvs[] >>
+  `bb_well_formed bb /\
+   ~MEM (HD fn.fn_blocks).bb_label (bb_succs bb)` by
+    (fs[first_block_no_preds_def, EVERY_MEM] >> metis_tac[lookup_block_MEM])
+  >- (drule_all_then strip_assume_tac step_preserves_control_flow >>
+      gvs[] >> decide_tac)
+  >- (drule_then assume_tac eval_phis_preserves_current_bb >>
+      imp_res_tac is_terminator_not_invoke >>
+      fs[step_inst_non_invoke] >>
+      drule_all terminator_step_bb_succs >> simp[])
+  >- (rename1 `step_inst fuel ctx inst s = OK (jump_to lbl s)` >>
+      `step_inst_base inst s = OK (jump_to lbl s)` by
+        metis_tac[step_inst_non_invoke] >>
+      `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
+      drule_all terminator_step_bb_succs >> fs[jump_to_def]) >>
+  qpat_assum `OK _ = step_inst _ _ _ _` (fn eq =>
+    qpat_x_assum `exit_result _`
+      (mp_tac o PURE_REWRITE_RULE [GSYM eq, exit_result_def]) >> simp[])
+QED
+
+Theorem gas_origin_path_after_entry_index[local]:
+  !memory explicit ctx fn s marks r.
+    gas_origin_path memory explicit ctx fn s marks r ==>
+    !k t. r = OK t /\ EVERY bb_well_formed fn.fn_blocks /\
+      first_block_no_preds fn /\
+      (s.vs_current_bb = (HD fn.fn_blocks).bb_label ==> k <= s.vs_inst_idx) /\
+      t.vs_current_bb = (HD fn.fn_blocks).bb_label ==> k <= t.vs_inst_idx
+Proof
+  ho_match_mp_tac gas_origin_path_ind >> simp[exit_result_def] >>
+  metis_tac[gas_origin_edge_after_entry_index]
+QED
+
+(* A path starting at a non-PARAM instruction cannot enter or go back
+   to the user PARAM prefix of the first block. *)
+Theorem gas_origin_ptr_path_after_params_ghost_sites_placed:
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
+  EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
+  canonical_param_prefix fn /\
+  (s.vs_current_bb = (HD fn.fn_blocks).bb_label ==>
+    ?inst. get_instruction (HD fn.fn_blocks) s.vs_inst_idx = SOME inst /\
+           inst.inst_opcode <> PARAM) ==>
+  ghost_sites_placed ctx H t
+Proof
+  strip_tac >>
+  qpat_x_assum `canonical_param_prefix _`
+    (qx_choosel_then [`entry`, `rest`, `users`, `fmp`, `retpc`, `body_code`]
+       (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [canonical_param_prefix_iff]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (fmp ++ retpc ++ body_code)` by
+    (gvs[no_param_insts_def, EVERY_MEM] >> rpt strip_tac >> gvs[] >>
+     res_tac >> fs[is_param_opcode_iff]) >>
+  `s.vs_current_bb = entry.bb_label ==> LENGTH users <= s.vs_inst_idx` by
+    (strip_tac >> CCONTR_TAC >>
+     `s.vs_inst_idx < LENGTH users` by decide_tac >>
+     fs[get_instruction_def, EL_APPEND_EQN, EVERY_EL, AllCaseEqs()] >>
+     metis_tac[]) >>
+  drule gas_origin_ptr_path_ghost_sites_placed_at_params >> simp[] >>
+  impl_tac
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      rpt gen_tac >> strip_tac >>
+      `MEM bb (entry::rest)` by metis_tac[lookup_block_MEM] >>
+      `MEM inst bb.bb_instructions` by
+        (qpat_assum `get_instruction bb q.vs_inst_idx = SOME inst`
+           (mp_tac o REWRITE_RULE [get_instruction_def]) >>
+         simp[AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+      `bb = entry` by
+        (CCONTR_TAC >> fs[no_param_insts_def, EVERY_MEM] >>
+         res_tac >> fs[is_param_opcode_iff]) >>
+      `q.vs_current_bb = entry.bb_label` by metis_tac[lookup_block_label] >>
+      `LENGTH users <= q.vs_inst_idx` by
+        (qpat_assum `gas_origin_ptr_path _ (s,G,tn) pre (OK q,Gq,tq)`
+           (mp_tac o CONJUNCT1 o MATCH_MP gas_origin_ptr_path_projections) >>
+         disch_then (qspecl_then [`LENGTH users`, `q`] mp_tac o
+           MATCH_MP gas_origin_path_after_entry_index) >>
+         simp[]) >>
+      `MEM inst (fmp ++ retpc ++ body_code)` by
+        (qabbrev_tac `tail_code = fmp ++ retpc ++ body_code` >>
+         `entry.bb_instructions = users ++ tail_code` by
+           (simp[Abbr `tail_code`, APPEND_ASSOC]) >>
+         `~(q.vs_inst_idx < LENGTH users)` by decide_tac >>
+         qpat_assum `get_instruction bb q.vs_inst_idx = SOME inst`
+           (mp_tac o PURE_REWRITE_RULE [get_instruction_def]) >>
+         qpat_assum `bb = entry` (fn bb_eq =>
+           qpat_assum `entry.bb_instructions = users ++ tail_code` (fn code =>
+             pure_rewrite_tac [bb_eq, code])) >>
+         simp[EL_APPEND_EQN, AllCaseEqs()] >> strip_tac >>
+         `q.vs_inst_idx - LENGTH users < LENGTH tail_code` by decide_tac >>
+         metis_tac[EL_MEM]) >>
+      qpat_assum `EVERY _ (fmp ++ retpc ++ body_code)`
+        (mp_tac o Q.SPEC `inst` o REWRITE_RULE [EVERY_MEM]) >>
+      simp[]) >>
+  simp[]
 QED
 
 Theorem gas_origin_ptr_path_intcall_ghost_sites_placed:
