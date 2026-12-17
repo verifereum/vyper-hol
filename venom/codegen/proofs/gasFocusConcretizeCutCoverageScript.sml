@@ -1044,7 +1044,12 @@ Resume focus_concretize_cut_coverage_ptr_safe[memory]:
      conj_tac
      >- (`fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
          irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-     fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF, AllCaseEqs()] >> metis_tac[]) >>
+     simp[SUBSET_DEF] >> rpt strip_tac >>
+     rename1 `v IN FDOM TG` >>
+     qpat_assum `ptr_static_support P a.po_fn TG`
+       (qspecl_then [`v`, `TG ' v`] match_mp_tac o
+        PURE_REWRITE_RULE [ptr_static_support_def]) >>
+     simp[FLOOKUP_DEF]) >>
   Cases_on `MEM a.po_inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE]`
   >- (drule_all ptr_focus_storage_step >> strip_tac >> goal_assum (drule_at Any)) >>
   `!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>

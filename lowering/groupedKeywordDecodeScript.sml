@@ -55,7 +55,11 @@ Theorem compile_init_kwargs_omitted_parts:
     lower_value compile_expr ce ty default_e sa = (value,mid) /\
     (if is_word_type ty then emit_void MSTORE [dst; value]
      else if is_bytestring_type ty then compile_store_bytestring value dst
-     else emit_void MCOPY [dst; value; Lit (n2w (type_memory_bytes ce ty))]) mid =
+     else
+       if same_memory_layout ce (lowered_value_type ce default_e) ty then
+         emit_void MCOPY [dst; value; Lit (n2w (type_memory_bytes ce ty))]
+       else compile_store_memory_typed ce dst ty value
+         (lowered_value_type ce default_e)) mid =
     ((),last) /\
     compile_init_kwargs ce vars off 0 hi last = ((),sb)
 Proof

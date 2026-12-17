@@ -28,7 +28,6 @@ Theorem mm_local_stage_correct:
   fn_entry_label fn' = fn_entry_label fn0 /\
   (!fuel ctx eom s L.
     fn_entry_state fn s /\ LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-    eom < dimword (:256) /\
     (k = 0 ==> (EL index fn0.fn_blocks).bb_label NOTIN L) /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
