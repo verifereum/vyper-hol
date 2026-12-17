@@ -24,7 +24,7 @@ val dynarray_load_check_code = ``[
   mk_inst end_ok_id ISZERO [Var past] [end_ok];
   mk_inst end_assert_id ASSERT [Var end_ok] []]``
 
-Theorem abi_decode_dynarray_absolute_prefix_code[local]:
+Theorem abi_decode_dynarray_absolute_prefix_code:
   abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
     max_count stride sa = (addr,sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\

@@ -24,7 +24,7 @@ Proof
   disch_then (fn th =>
     mk_asm "entry" (CONJUNCT1 th) >> map_every assume_tac (CONJUNCTS th)) >>
   qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC >>
-  qpat_x_assum `base_op = Var input` SUBST_ALL_TAC >>
+  qpat_x_assum `base_op = Lit 0w` SUBST_ALL_TAC >>
   qpat_x_assum `ip = Var counter` SUBST_ALL_TAC >>
   qpat_x_assum `?p. dst = Var p /\ _` (qx_choose_then `dst_name` strip_assume_tac) >>
   qpat_x_assum `dst = Var dst_name` SUBST_ALL_TAC >>
@@ -48,12 +48,15 @@ Proof
   disch_then (qx_choose_then `sa` (qx_choose_then `sb` (qx_choose_then `sc`
     (qx_choose_then `sd` (qx_choose_then `se` (qx_choose_then `header_sf`
       (qx_choose_then `sg` (qx_choose_then `header_idx` strip_assume_tac)))))))) >>
+  qpat_x_assum `compile_abi_dec_addr (Lit 0w) src sb = (addr,sc)`
+    (map_every (SUBST_ALL_TAC o SYM) o CONJUNCTS o
+      REWRITE_RULE [abiDecoderRangeTheory.compile_abi_dec_addr_zero, pairTheory.PAIR_EQ]) >>
   `cs_extends sa final_st` by
     (irule compileEnvTheory.cs_extends_trans >> qexists_tac `loop_body` >> simp[]) >>
   `cs_extends sg final_st` by
     (irule compileEnvTheory.cs_extends_trans >> qexists_tac `loop_body` >> simp[]) >>
   RULE_ASSUM_TAC (REWRITE_RULE [pairTheory.FST,pairTheory.SND]) >>
-  rename1 `compile_abi_decode_dyn_loop (Var dst_name) src MLOAD (Var input) hi ei asz msz
+  rename1 `compile_abi_decode_dyn_loop (Var dst_name) src MLOAD (Lit 0w) hi ei asz msz
     (Var counter) cnt start = ((),final_st)` >>
   drule abi_decoder_loop_prefix_facts >> strip_tac >>
   `start.cs_next_var <= loop_body.cs_next_var /\ start.cs_next_id <= loop_body.cs_next_id` by decide_tac >>
@@ -63,7 +66,7 @@ Proof
   disch_then (assume_tac o CONJUNCT1) >>
   `start.cs_next_var <= final_st.cs_next_var` by decide_tac >>
   `phi_prefix_length (abi_decode_position_header_insts (start.cs_next_id+1)
-    (Var counter) src MLOAD (Var input) start.cs_next_var
+    (Var counter) src MLOAD (Lit 0w) start.cs_next_var
     (FST (SND labels)) (SND (SND labels))) = 0` by
     simp[abi_decode_position_header_insts_def, abi_decode_header_insts_def,
          phi_prefix_length_def, venomInstTheory.mk_inst_def] >>
@@ -78,7 +81,7 @@ Proof
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `origin` >> simp[]) >>
   mp_tac (abi_decode_loop_entry_jump_joint |> SPEC_ALL |>
           Q.INST [`dst` |-> `dst_name`, `opc` |-> `MLOAD`,
-                  `base_op` |-> `Var input`, `ip` |-> `Var counter`] |> BETA_RULE) >>
+                  `base_op` |-> `Lit 0w`, `ip` |-> `Var counter`] |> BETA_RULE) >>
   (impl_tac >- (BETA_TAC >> asm "entry" assume_tac >> asm_rewrite_tac[])) >>
   disch_then (CONJUNCTS_THEN2 (mk_asm "initial_path") (mk_asm "initial_inv")) >>
   asm_x "entry" kall_tac >>
@@ -91,7 +94,7 @@ Proof
      irule (REWRITE_RULE [pairTheory.FST,pairTheory.SND]
        (Q.INST [`ops` |-> `(Var iv,child_src,child_dst)`] (SPEC_ALL abi_decoder_loop_phase_entry))) >>
      goal_assum (drule_at Any) >>
-     qexistsl_tac [`asz`,`Var input`,`child_dst`,`child_src`,`ei`,`Var dst_name`,
+     qexistsl_tac [`asz`,`Lit 0w`,`child_dst`,`child_src`,`ei`,`Var dst_name`,
        `returned`,`hi`,`Var counter`,`iv`,`child`,`msz`,`MLOAD`,`src`,`loop_body`] >>
      qpat_assum `Abbrev (hdr = _)` (ONCE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      asm_rewrite_tac[]) >>
@@ -102,7 +105,7 @@ Proof
        `start.cs_next_id`,`start.cs_current_insts`] >>
      simp[venomInstTheory.basic_block_accessors]) >>
   pop_assum (mk_asm "initial_observer") >>
-  rename1 `abi_decode_array_element_setup (Var counter) src (Var dst) MLOAD (Var input)
+  rename1 `abi_decode_array_element_setup (Var counter) src (Var dst) MLOAD (Lit 0w)
     hi ei asz msz loop_body = ((Var iv,child_src,child_dst),child)` >>
   qabbrev_tac `Inv = \k s G tn. (^loop_inv) start hdr sin Gin tnin k s G tn /\
     (^input_origin) s /\ (^taint_decreases) tnin tn /\ j <= k /\
@@ -178,6 +181,14 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[header]:
      qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es s /\ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[bodyFullAbiDecodeOwnedStatePropsTheory.owned_decoder_allocas_below_fmp]) >>
+  Q.SUBGOAL_THEN
+    `?sp b cap. src = Var sp /\ FLOOKUP G input = SOME (b,cap) /\
+      FLOOKUP G sp = SOME (b,cap)` assume_tac
+  >- (qpat_x_assum `?sp hp b cap. src = Var sp /\ hi = Var hp /\
+         ~retpc_var fn sp /\ ~retpc_var fn hp /\ FLOOKUP G input = _ /\ _`
+       (qx_choose_then `sp` (qx_choose_then `hp`
+         (qx_choose_then `b` (qx_choose_then `cap` strip_assume_tac)))) >>
+     qexistsl_tac [`sp`,`b`,`cap`] >> asm_rewrite_tac[]) >>
   mp_tac (abi_decode_loop_header_observed |> SPEC_ALL |>
     Q.INST [`j` |-> `k`, `idx` |-> `header_idx`, `sf` |-> `header_sf`,
             `exit_lbl` |-> `SND (SND (labels:string # string # string))`,
@@ -261,7 +272,7 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[iterate]:
     simp[not_fresh_at_def] >>
   pop_assum (mk_asm "anchor_fresh") >>
   mp_tac (abi_decode_loop_observed_recursive_call_typed |> SPEC_ALL |>
-    Q.INST [`ip` |-> `Var counter`, `dst` |-> `Var dst_name`, `base_op` |-> `Var input`,
+    Q.INST [`ip` |-> `Var counter`, `dst` |-> `Var dst_name`, `base_op` |-> `Lit 0w`,
             `opc` |-> `MLOAD`, `idx` |-> `Var iv`, `body_st` |-> `loop_body`] |>
     Q.INST [`dst_name` |-> `dst`] |> BETA_RULE) >>
   (impl_tac >- (conj_tac >- (rewrite_tac[] >> asm_x "child_ih" ACCEPT_TAC) >>
@@ -350,7 +361,7 @@ Resume abi_decode_dyn_loop_word_frame_split_entry[successor]:
       `nv` |-> `STRING #"%" (toString returned.cs_next_var)`,
       `hdr_bb` |-> `<|bb_label := hdr; bb_instructions :=
         abi_decode_position_header_insts (start.cs_next_id + 1) (Var counter) src MLOAD
-          (Var input) start.cs_next_var loop_body.cs_current_bb
+          (Lit 0w) start.cs_next_var loop_body.cs_current_bb
           (SND (SND (loop_labels:string # string # string)))|>`] |>
     REWRITE_RULE [compileEnvTheory.compile_state_accfupds, obs_eq, locals_eq, fresh_eq])))))) >>
   impl_tac >- suspend "body_pre" >>

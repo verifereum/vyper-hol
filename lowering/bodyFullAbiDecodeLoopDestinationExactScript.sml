@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeLoopDestinationExact
 Ancestors
-  bodyFullAbiDecodeLeafCases bodyFullAbiDecodeMemberPrefix decoderArraySetupPtr
+  bodyFullAbiDecodeLeafCases decoderArraySetupPtr
   calldataDynOwned bodyPtrBopScalarOutcome stateFrame freshWrites
   abiDecodePtrBytesTail instSeqPtrLo fragGasSeqPtr fragExecMem abiDecodePtrHead
   loweringShapeRules fragGasOriginPtrLoop bodyFullAbiDecodeFiniteObserved fragGasPath

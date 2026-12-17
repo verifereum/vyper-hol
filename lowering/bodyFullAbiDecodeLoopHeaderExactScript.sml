@@ -309,33 +309,10 @@ Proof
   simp[FLOOKUP_DRESTRICT, ptrDisciplineTheory.op_taint_def, FLOOKUP_UPDATE]
 QED
 
-(* Lift the count load's raw run without changing its normalized endpoint. *)
-Theorem abi_decode_loop_count_observed[local]:
-  emit_op ADD [Var input;src] sb = (addr,sc) /\
-  emit_op MLOAD [addr] sc = (count_op,sd) /\
-  fn_has_code sb sd obs /\ ~u.vs_halted /\
-  u.vs_current_bb = sb.cs_current_bb /\
-  u.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  run_inst_seq (emitted_insts sb sd) u = OK raw ==>
-  gas_path ctx obs u 0 (OK (raw with vs_inst_idx := LENGTH sd.cs_current_insts))
-Proof
-  strip_tac >>
-  `sd.cs_current_bb = sb.cs_current_bb /\
-   sd.cs_current_insts = sb.cs_current_insts ++ emitted_insts sb sd /\
-   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-     (emitted_insts sb sd) /\
-   LENGTH (FILTER (\i. i.inst_opcode = GAS) (emitted_insts sb sd)) = 0` by
-    gvs[emit_op_eq, emitted_insts_def, APPEND_ASSOC, DROP_APPEND1,
-        mk_inst_def, is_terminator_def] >>
-  drule_all abi_decode_finite_success_observed >>
-  disch_then (qspec_then `ctx` ACCEPT_TAC)
-QED
-
 (* The concrete header segments select one endpoint before any horizon. *)
 Theorem abi_decode_loop_header_joint_exact:
   emit_op MLOAD [Var counter] sa = (Var idx,sb) /\
-  compile_abi_dec_addr (Var input) src sb = (addr,sc) /\
-  emit_op MLOAD [addr] sc = (count_op,sd) /\
+  emit_op MLOAD [src] sb = (count_op,sd) /\
   emit_op LT [Var idx;count_op] sd = (lt,se) /\
   emit_op ISZERO [lt] se = (done,sf) /\
   emit_inst JNZ [done;Label exit_lbl;Label body_lbl] [] sf = ((),sg) /\
@@ -354,8 +331,10 @@ Theorem abi_decode_loop_header_joint_exact:
   mem_word_at cell s.vs_memory = n2w j /\
   (!i. cell <= i /\ i < cell+32 ==> i NOTIN tn.t_mem) /\
   cell+32 <= s.vs_alloca_next /\ cell < dimword (:256) /\
-  eval_operand src s = SOME (n2w srcoff) /\ op_taint tn src = {} /\
-  eval_operand hi s = SOME (n2w h) /\
+  eval_operand src s = SOME (n2w (w2n input_word+srcoff)) /\ op_taint tn src = {} /\
+  eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
+  (?sp b cap. src = Var sp /\ FLOOKUP G input = SOME (b,cap) /\
+    FLOOKUP G sp = SOME (b,cap)) /\
   srcoff+32+n*asz <= h /\ h <= LENGTH input_bytes /\
   w2n input_word+LENGTH input_bytes < dimword (:256) /\
   mem_word_at (w2n input_word+srcoff) s.vs_memory = n2w n /\
@@ -370,8 +349,8 @@ Theorem abi_decode_loop_header_joint_exact:
     t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_labels = s.vs_labels /\
     tnf.t_mem = tn.t_mem /\
-    eval_operand src t = SOME (n2w srcoff) /\
-    eval_operand hi t = SOME (n2w h) /\
+    eval_operand src t = SOME (n2w (w2n input_word+srcoff)) /\
+    eval_operand hi t = SOME (n2w (w2n input_word+h)) /\
     (!p. not_fresh_at sa p ==>
       lookup_var p t = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
       op_taint tnf (Var p) = op_taint tn (Var p))
@@ -399,24 +378,56 @@ Proof
      conj_tac >> rpt strip_tac >>
      qpat_assum `!x. not_fresh_at sa x ==> not_fresh_at sb x` irule >>
      metis_tac[]) >>
-  `eval_operand src u = SOME (n2w srcoff) /\ op_taint tnf src = {}` by
-    (Cases_on `src` >> gvs[eval_operand_def, ptrDisciplineTheory.op_taint_def]) >>
-  `srcoff+32 <= LENGTH input_bytes` by decide_tac >>
+  qpat_x_assum `src = Var sp` SUBST_ALL_TAC >>
+  `not_fresh_at sa sp /\ not_fresh_at sb sp` by metis_tac[] >>
+  `lookup_var sp u = SOME (n2w (w2n input_word+srcoff)) /\
+   FLOOKUP Gf sp = SOME (b,cap) /\ op_taint tnf (Var sp) = {}` by
+    (qpat_assum `!x. not_fresh_at sa x ==> lookup_var x u = _ /\ _`
+       (mp_tac o Q.SPEC `sp`) >> fs[eval_operand_def]) >>
+  `w2n input_word+srcoff+32 <= w2n input_word+LENGTH input_bytes /\
+   w2n input_word+srcoff < dimword (:256)` by decide_tac >>
+  `b <= w2n input_word /\ w2n input_word+LENGTH input_bytes <= b+cap /\
+   (!i. w2n input_word <= i /\ i < w2n input_word+LENGTH input_bytes ==> i NOTIN tn.t_mem)` by
+    (qpat_assum `(^owned_decoder_state) sa s G tn`
+       (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+     qpat_assum `abi_decode_ptr_window G tn s input input_word _` mp_tac >>
+     qpat_assum `FLOOKUP G input = SOME (b,cap)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def, ptr_covers_def] >>
+     rpt strip_tac >> gvs[]) >>
+  `w2n (n2w (w2n input_word+srcoff):256 word) = w2n input_word+srcoff` by simp[] >>
+  `ptr_covers Gf tnf sp u 32` by
+    (simp[ptr_covers_def] >> qexistsl_tac [`n2w (w2n input_word+srcoff)`,`b`,`cap`] >>
+     asm_rewrite_tac[] >> decide_tac) >>
+  `!i. w2n (n2w (w2n input_word+srcoff):256 word) <= i /\
+       i < w2n (n2w (w2n input_word+srcoff):256 word)+32 ==> i NOTIN tnf.t_mem` by
+    (asm_rewrite_tac[] >> gen_tac >> disch_then strip_assume_tac >>
+     qpat_assum `!i. w2n input_word <= i /\ _ ==> i NOTIN tn.t_mem` irule >>
+     decide_tac) >>
+  `w2n (n2w (w2n input_word+srcoff):256 word)+32 <= u.vs_alloca_next` by
+    (qpat_assum `(^owned_decoder_state) sa s G tn`
+       (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
+     asm_rewrite_tac[] >> decide_tac) >>
   `allocas_from lo u` by
-    (simp[ptrDisciplineTheory.allocas_from_def] >>
-     qpat_x_assum `allocas_from lo s` mp_tac >>
-     simp[ptrDisciplineTheory.allocas_from_def]) >>
+    (qpat_x_assum `allocas_from lo s` mp_tac >>
+     asm_rewrite_tac[ptrDisciplineTheory.allocas_from_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (`allocas_below_fmp u <=> allocas_below_fmp s` by
        simp[ptrDisciplineTheory.allocas_below_fmp_def] >> simp[]) >>
-  drule_all abi_decode_owned_relative_load_exact >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
-  `emit_op ADD [Var input;src] sb = (addr,sc)` by
-    gvs[abiEncoderTheory.compile_abi_dec_addr_def] >>
+  `?out. count_op = Var out` by
+    (qpat_x_assum `emit_op MLOAD [Var sp] sb = _` mp_tac >>
+     simp[emit_op_eq] >> strip_tac >>
+     qpat_assum `Var _ = count_op` (SUBST1_TAC o SYM) >> simp[]) >>
+  qpat_x_assum `count_op = Var out` SUBST_ALL_TAC >>
+  mp_tac (SPEC_ALL abi_decode_loop_counter_load_exact |>
+    Q.INST [`sa` |-> `sb`, `sb` |-> `sd`, `counter` |-> `sp`,
+      `s` |-> `u`, `G` |-> `Gf`, `tn` |-> `tnf`,
+      `a` |-> `n2w (w2n input_word+srcoff)`]) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (qx_choose_then `t` (qx_choose_then `Gf'` (qx_choose_then `tnf'` strip_assume_tac))) >>
   `sb.cs_next_var <= sd.cs_next_var /\ not_fresh_at sb idx` by
     (qpat_assum `emit_op MLOAD _ sa = _` mp_tac >>
-     qpat_assum `emit_op ADD _ sb = _` mp_tac >>
-     qpat_assum `emit_op MLOAD _ sc = _` mp_tac >>
+     qpat_assum `emit_op MLOAD _ sb = _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[emit_op_eq, not_fresh_at_def] >> rpt strip_tac >> gvs[]) >>
   `!x. not_fresh_at sb x ==> not_fresh_at sd x` by
@@ -432,32 +443,18 @@ Proof
      qpat_assum `!x. not_fresh_at sb x ==> not_fresh_at sd x` irule >>
      metis_tac[]) >>
   `lookup_var idx t = SOME (n2w j) /\ FLOOKUP Gf' idx = NONE /\
-   op_taint tnf' (Var idx) = {} /\
-   eval_operand count_op t = SOME (n2w n)` by
-    (fs[eval_operand_def, ptrDisciplineTheory.op_prov_def,
-        valueEncodingPropsTheory.mem_word_at_eq_mload] >>
-     gvs[mload_def]) >>
+   op_taint tnf' (Var idx) = {} /\ eval_operand (Var out) t = SOME (n2w n)` by
+    (qpat_assum `!x. not_fresh_at sb x ==> lookup_var x t = _ /\ _`
+       (mp_tac o Q.SPEC `idx`) >>
+     simp[eval_operand_def, ptrDisciplineTheory.op_prov_def] >>
+     fs[eval_operand_def, ptrDisciplineTheory.op_prov_def,
+        valueEncodingPropsTheory.mem_word_at_eq_mload, mload_def]) >>
   `allocas_from lo t` by
-    (simp[ptrDisciplineTheory.allocas_from_def] >>
-     qpat_x_assum `allocas_from lo u` mp_tac >>
-     simp[ptrDisciplineTheory.allocas_from_def]) >>
+    (qpat_x_assum `allocas_from lo u` mp_tac >>
+     asm_rewrite_tac[ptrDisciplineTheory.allocas_from_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
-    (strip_tac >>
-     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` (drule_then assume_tac) >>
-     qpat_assum `run_inst_seq (emitted_insts sb sd) u = OK _` assume_tac >>
-     qpat_assum `t = _ with vs_inst_idx := _` SUBST1_TAC >>
-     `!us pc. allocas_below_fmp (us with vs_inst_idx := pc) <=> allocas_below_fmp us` by
-       simp[ptrDisciplineTheory.allocas_below_fmp_def] >>
-     PURE_ASM_REWRITE_TAC [] >>
-     irule fragGasSeqPtrContextTheory.run_inst_seq_allocas_below_fmp >>
-     goal_assum (drule_at Any) >> simp[] >>
-     `inst_extends sb sc /\ inst_extends sc sd` by
-       (conj_tac >> irule inst_extends_emit_op >> metis_tac[]) >>
-     `emitted_insts sb sd = emitted_insts sb sc ++ emitted_insts sc sd` by
-       (irule emitted_insts_append >> fs[inst_extends_def]) >>
-     qpat_assum `emit_op ADD _ sb = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-     qpat_assum `emit_op MLOAD _ sc = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-     simp[mk_inst_def, is_terminator_def, is_alloca_op_def]) >>
+    (`allocas_below_fmp t <=> allocas_below_fmp u` by
+       simp[ptrDisciplineTheory.allocas_below_fmp_def] >> simp[]) >>
   drule_all abi_decode_loop_owned_branch_exact >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `!p. not_fresh_at sa p ==> not_fresh_at sb p /\ not_fresh_at sd p` by
@@ -465,13 +462,19 @@ Proof
   `!p. not_fresh_at sa p ==>
     lookup_var p t' = lookup_var p s /\ FLOOKUP Gf'' p = FLOOKUP G p /\
     op_taint tnf'' (Var p) = op_taint tn (Var p)` by metis_tac[] >>
-  `eval_operand src t' = SOME (n2w srcoff) /\
-   eval_operand hi t' = SOME (n2w h)` by
+  `eval_operand (Var sp) t' = SOME (n2w (w2n input_word+srcoff)) /\
+   eval_operand hi t' = SOME (n2w (w2n input_word+h))` by
     (conj_tac
-     >- (qpat_x_assum `eval_operand src s = _` mp_tac >>
-         Cases_on `src` >> simp[eval_operand_def] >> metis_tac[]) >>
+     >- (qpat_assum `!p. not_fresh_at sa p ==> lookup_var p t' = lookup_var p s /\ _`
+           (mp_tac o Q.SPEC `sp`) >>
+         qpat_x_assum `eval_operand (Var sp) s = _` mp_tac >>
+         asm_rewrite_tac[eval_operand_def] >> simp[]) >>
      qpat_x_assum `eval_operand hi s = _` mp_tac >>
-     Cases_on `hi` >> simp[eval_operand_def] >> metis_tac[]) >>
+     Cases_on `hi` >> simp[eval_operand_def] >>
+     rename1 `lookup_var hp t' = _` >>
+     `not_fresh_at sa hp` by simp[] >>
+     qpat_assum `!p. not_fresh_at sa p ==> lookup_var p t' = lookup_var p s /\ _`
+       (mp_tac o Q.SPEC `hp`) >> simp[]) >>
   qexistsl_tac [`t'`,`Gf''`,`tnf''`] >>
   conj_tac >- suspend "observer" >>
   asm_rewrite_tac[] >> rpt strip_tac >>
@@ -483,18 +486,16 @@ QED
 
 Resume abi_decode_loop_header_joint_exact[observer]:
   rpt strip_tac >>
-  `cs_extends sa sb /\ cs_extends sb sc /\ cs_extends sc sd /\
+  `cs_extends sa sb /\ cs_extends sb sd /\
    cs_extends sd se /\ cs_extends se sf /\ cs_extends sf sg` by
     metis_tac[typed_copy_emit_op_mono, ci_mono_def, cs_extends_emit_inst] >>
-  `cs_extends sb sd /\ cs_extends sd sg /\ cs_extends sb sg` by
+  `cs_extends sd sg /\ cs_extends sb sg` by
     metis_tac[cs_extends_trans] >>
   `fn_has_code sa sb obs /\ fn_has_code sb sd obs /\ fn_has_code sd sg obs` by
     metis_tac[fn_has_code_split] >>
   `gas_path ctx obs s 0 (OK u)` by simp[] >>
   `gas_path ctx obs t 0 (OK t')` by simp[] >>
-  `gas_path ctx obs u 0 (OK t)` by
-    (qpat_x_assum `fn_has_code sb sd fn` kall_tac >>
-     drule_all abi_decode_loop_count_observed >> simp[]) >>
+  `gas_path ctx obs u 0 (OK t)` by simp[] >>
   qpat_assum `gas_path ctx obs s 0 (OK u)` mp_tac >>
   qpat_assum `gas_path ctx obs u 0 (OK t)` mp_tac >>
   qpat_assum `gas_path ctx obs t 0 (OK t')` mp_tac >>

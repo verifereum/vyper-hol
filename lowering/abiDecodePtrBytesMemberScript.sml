@@ -464,7 +464,7 @@ val bytes_load_check_code = ``[
   mk_inst end_ok_id ISZERO [Var past] [end_ok];
   mk_inst end_assert_id ASSERT [Var end_ok] []]``
 
-Theorem abi_decode_bytes_absolute_prefix_code[local]:
+Theorem abi_decode_bytes_absolute_prefix_code:
   compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
     (DecBytestring max_len) sa = ((),sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\

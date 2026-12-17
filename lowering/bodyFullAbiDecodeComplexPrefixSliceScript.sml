@@ -72,6 +72,10 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
   `cs_extends sb finish'` by
     (`compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dyn infos)
         start = ((),finish')` by metis_tac[] >>
+     `hi <> Lit 0w` by
+       (qpat_assum `?sp hp off h ib isz. src = Var sp /\ hi = Var hp /\ _`
+          (qx_choosel_then [`sp`,`hp`,`off`,`h`,`ib`,`isz`] strip_assume_tac) >>
+        simp[]) >>
      drule_all abi_decode_complex_memory_bounded_split >> strip_tac >>
      `sb = sb'` by gvs[] >>
      metis_tac[cj 2 cs_appends_abi_decode_mutual, cs_appends_def]) >>
@@ -84,37 +88,26 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
      conj_tac >- simp[] >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   pop_assum strip_assume_tac >>
-  `!op. op IN {src;hi;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))} ==>
-     op_prov G op = NONE /\ op_taint tn op = {}` by
-    (pure_rewrite_tac [pred_setTheory.IN_INSERT, pred_setTheory.NOT_IN_EMPTY] >>
-     rpt strip_tac >> gvs[] >>
-     simp[ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+  `sb.cs_current_insts = start.cs_current_insts ++ emitted_insts start sb` by
+    fs[inst_extends_def] >>
+  drule bop_scalar_seq_opcodes >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
+             ~is_terminator i.inst_opcode) (emitted_insts start sb)` by
+    fs[EVERY_MEM] >>
+  `!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)` by
     (qpat_assum `?H. V H` strip_assume_tac >>
-     qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (qspec_then `H` (mp_tac o CONJUNCT1 o UNDISCH)) >>
-     disch_then (ACCEPT_TAC o MATCH_MP
-       bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  `allocas_from lo s` by
-    (qpat_x_assum `?H. V H` strip_assume_tac >>
-     qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (qspec_then `H` mp_tac) >>
-     simp[bodyPtrDefsTheory.ghost_inv_at_def] >>
-     metis_tac[bodyPtrDefsTheory.ghost_inv_at_def]) >>
-  drule_all bodyFullAbiDecodeScalarObservedTheory.member_scalar_revert_observed >>
-  disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
-  `t = u` by
-    (qpat_x_assum `?H. V H` strip_assume_tac >>
      qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ (Abort Revert_abort t,_,_)`
-       (qspec_then `H` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ _ (Abort Revert_abort u,_,_)`
-       (qspec_then `DF H` mp_tac) >>
-     qpat_assum `V H` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[] >> rpt strip_tac >>
-     imp_res_tac gas_origin_ptr_path_projections >>
-     `Abort Revert_abort t = Abort Revert_abort u` suffices_by simp[] >>
-     irule (cj 3 gas_path_ptr_exit_unique) >> simp[exit_result_def] >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
+       (drule_then assume_tac) >>
+     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)`
+       (fn th =>
+         let val dead = fst (pairSyntax.dest_pair (hd (snd (strip_comb (concl th)))))
+         in mp_tac (INST [mk_var ("D",type_of dead) |-> dead]
+           (Q.INST [`sa` |-> `start`, `code` |-> `emitted_insts start sb`,
+             `t` |-> `raw`, `r` |-> `t`, `sb` |-> `sb`, `fn` |-> `fn`]
+             abi_decode_revert_observed))
+         end) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then ACCEPT_TAC) >>
   disj1_tac >> qexistsl_tac [`t`, `Gf`, `tnf`] >>
   conj_tac >- asm_rewrite_tac[] >>
   conj_tac

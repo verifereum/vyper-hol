@@ -204,7 +204,7 @@ Proof
   simp[]
 QED
 
-Theorem allocated_dynamic_source_origin[local]:
+Theorem allocated_dynamic_source_origin:
   compile_getelemptr_abi (Var source) T ao MLOAD (Lit 0w) (Var hi) sa = (out,sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
