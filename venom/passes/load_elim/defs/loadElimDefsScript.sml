@@ -10,21 +10,20 @@
  *   - Multiple values → insert PHI at join block (0:N prepend),
  *     replace load with ASSIGN from PHI output (1:1 transform)
  *
- * Uses the analysis_function_transform_prepend framework:
- *   0:N prepend: PHI instructions at join blocks (fresh vars, no-op)
- *   1:N per-inst: load→ASSIGN, redundant store→NOP
+ * Inserts PHIs before the first instruction of each join block and
+ * transforms loads and stores at their original analysis indices.
  *
  * TOP-LEVEL:
  *   load_config, load_lattice, load_transfer, load_analyze
  *   load_elim_inst — per-instruction 1:1 transform
  *   load_phi_prepend — 0:N PHI insertion at join blocks
- *   load_elim_function — runs 5 effect types
+ *   load_elim_function_supplied — runs all 5 effect types with the caller's supply
  *)
 
 Theory loadElimDefs
 Ancestors
   passTransform dfAnalyzeDefs dfgDefs passSharedDefs venomEffects
-  memAliasDefs memLocDefs cfgDefs
+  memAliasDefs memLocDefs cfgDefs irSupply
 
 (* ===== Analysis configuration ===== *)
 
@@ -266,7 +265,12 @@ Definition load_transfer_def:
                              | AddrSp_Storage => Eff_STORAGE
                              | AddrSp_Transient => Eff_TRANSIENT
                              | _ => Eff_MEMORY in  (* unreachable: dload/calldata have lc_store=NONE *)
-             if space_eff IN write_effects op then FEMPTY
+             if space_eff IN write_effects op then
+               if addr_sp = AddrSp_Memory /\
+                  (is_copy_opcode op \/ op = EXTCODECOPY) then
+                 let loc = bp_get_write_location ctx.lctx_dfg bp inst addr_sp in
+                 load_invalidate ctx.lctx_dfg ctx.lctx_aliases bp addr_sp ll (LK_Loc loc)
+               else FEMPTY
              else ll
        | NONE => ll))  (* read-only: no stores, no barrier *)
 End
@@ -344,13 +348,17 @@ Definition mk_phi_ops_from_pairs_def:
     Label lbl :: Var var :: mk_phi_ops_from_pairs rest
 End
 
-(* Fresh PHI output variable name derived from load instruction ID *)
+(* The pass reader represents Python's %n as the decimal string n. *)
 Definition fresh_phi_var_def:
-  fresh_phi_var (load_id : num) = STRCAT "$le_phi_" (toString load_id)
+  fresh_phi_var su =
+    case seek_fresh_name "" su.irs_used_vars su.irs_next_var
+                         (LENGTH su.irs_used_vars) of
+      (name,k) =>
+        (name, su with <| irs_next_var := SUC k;
+                         irs_used_vars := name :: su.irs_used_vars |>)
 End
 
-(* Fresh PHI instruction ID. Must be distinct from all existing IDs.
-   Python uses self.updater.add_before which generates a truly fresh ID.
+(* Fresh HOL PHI instruction ID. Python instruction objects have no ID field.
    We use max_inst_id + load_id + 1 to guarantee uniqueness:
    max_inst_id is the largest ID in the function, so adding any positive
    offset ensures no collision. *)
@@ -362,7 +370,7 @@ End
    Returns NONE if any predecessor lacks a single variable value
    (matching Python's early returns in _handle_load). *)
 Definition compute_phi_action_def:
-  compute_phi_action max_id ir_cfg (result : load_lattice df_state)
+  compute_phi_action su max_id ir_cfg (result : load_lattice df_state)
                      (key : load_key) bb_lbl inst =
     let join_lbl = find_join_block ir_cfg {} bb_lbl in
     let preds = cfg_preds_of ir_cfg join_lbl in
@@ -373,25 +381,28 @@ Definition compute_phi_action_def:
     (* All predecessors must provide a single variable *)
     if EVERY (\pv. IS_SOME (SND pv)) pred_results
     then
-      let phi_out = fresh_phi_var inst.inst_id in
+      let (phi_out,su') = fresh_phi_var su in
+      let phi_id = fresh_phi_id max_id inst.inst_id in
       let phi_ops = mk_phi_ops_from_pairs
         (MAP (\pv. (FST pv, THE (SND pv))) pred_results) in
-      SOME <| pa_join_lbl := join_lbl;
-              pa_phi_id := fresh_phi_id max_id inst.inst_id;
+      SOME (<| pa_join_lbl := join_lbl;
+              pa_phi_id := phi_id;
               pa_phi_out := phi_out;
               pa_phi_ops := phi_ops;
               pa_load_id := inst.inst_id;
-              pa_load_lbl := bb_lbl |>
+              pa_load_lbl := bb_lbl |>,
+            su' with <| irs_next_inst := MAX su'.irs_next_inst (SUC phi_id);
+                       irs_used_inst_ids := phi_id :: su'.irs_used_inst_ids |>)
     else NONE
 End
 
 (* Collect all PHI actions for multi-value loads in the function. *)
 Definition collect_phi_actions_def:
-  collect_phi_actions max_id ctx ir_cfg (result : load_lattice df_state) fn =
+  collect_phi_actions su max_id ctx ir_cfg (result : load_lattice df_state) fn =
     let norm = normalize_operand ctx.lctx_dfg [] in
     let bp = ctx.lctx_bp in
     let addr_sp = ctx.lctx_addr_space in
-    FLAT (MAP (\bb.
+    let candidates = FLAT (MAP (\bb.
       FLAT (MAPi (\idx inst.
         if inst.inst_opcode = ctx.lctx_config.lc_load then
           (case (inst.inst_operands, inst.inst_outputs) of
@@ -401,17 +412,19 @@ Definition collect_phi_actions_def:
                                (df_at NONE result bb.bb_label idx))
                              key of
                   SOME vs =>
-                    if LENGTH vs > 1 then
-                      (case compute_phi_action max_id ir_cfg result
-                              key bb.bb_label inst of
-                         SOME pa => [pa]
-                       | NONE => [])
-                    else []
+                    if LENGTH vs > 1 then [(key,bb.bb_label,inst)] else []
                 | NONE => [])
            | _ => [])
         else [])
        bb.bb_instructions))
-      fn.fn_blocks)
+      fn.fn_blocks) in
+    (* Inserting before the current first instruction reverses the order
+       of the PHIs at each join. *)
+    FOLDL (\(acc,s) (key,lbl,inst).
+      case compute_phi_action s max_id ir_cfg result key lbl inst of
+        NONE => (acc,s)
+      | SOME (action,s') => (action::acc,s'))
+      ([],su) candidates
 End
 
 (* ===== 0:N Prepend: PHI insertion ===== *)
@@ -516,16 +529,21 @@ Definition mk_load_context_def:
        lctx_dfg := dfg |>
 End
 
-(* Run one effect type: analyze, compute PHIs, apply 0:N + 1:1 transform *)
+Definition load_elim_block_def:
+  load_elim_block ctx result actions bb =
+    let replaced = analysis_block_transform NONE result
+      (\ll inst. [load_elim_inst ctx actions ll inst]) bb in
+    replaced with bb_instructions :=
+      load_phi_prepend actions bb.bb_label ++ replaced.bb_instructions
+End
+
+(* Run one effect type: analyze, compute PHIs, apply the block transform. *)
 Definition load_elim_one_def:
-  load_elim_one ctx ir_cfg fn =
+  load_elim_one su ctx ir_cfg fn =
     let result = load_analyze ctx fn in
-    let max_id = fn_max_inst_id fn in
-    let actions = collect_phi_actions max_id ctx ir_cfg result fn in
-    let prepend = load_phi_prepend actions in
-    let f = \ll inst.
-      [load_elim_inst ctx actions ll inst] in
-    analysis_function_transform_prepend NONE result prepend f fn
+    let max_id = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) in
+    let (actions,su') = collect_phi_actions su max_id ctx ir_cfg result fn in
+    (function_map_transform (load_elim_block ctx result actions) fn,su')
 End
 
 (* Fresh variables introduced by PHI insertion for a given set of actions *)
@@ -536,10 +554,10 @@ End
 
 (* Fresh variables from a single load_elim_one round *)
 Definition load_elim_one_fresh_def:
-  load_elim_one_fresh ctx ir_cfg fn =
+  load_elim_one_fresh su ctx ir_cfg fn =
     let result = load_analyze ctx fn in
-    let max_id = fn_max_inst_id fn in
-    load_elim_fresh_vars (collect_phi_actions max_id ctx ir_cfg result fn)
+    let max_id = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) in
+    load_elim_fresh_vars (FST (collect_phi_actions su max_id ctx ir_cfg result fn))
 End
 
 (* Run all five effect types.
@@ -551,32 +569,47 @@ End
    indices (our lattice is keyed by (label, index), not object identity).
    Re-analysis is sound because PHIs/ASSIGNs/NOPs from other rounds
    have no memory effects and don't match the current round's opcodes. *)
-Definition load_elim_function_def:
-  load_elim_function fn =
+Definition load_elim_function_supplied_def:
+  load_elim_function_supplied su fn =
     let ir_cfg = cfg_analyze fn in
     let bp = bp_analyze ir_cfg fn in
     let mem_aliases = memory_alias_analyze bp fn in
     let sto_aliases = storage_alias_analyze bp fn in
     let trs_aliases = transient_alias_analyze bp fn in
-    let fn1 = load_elim_one
+    let (fn1,s1) = load_elim_one su
                 (mk_load_context bp mem_aliases
                    (dfg_build_function fn) memory_config)
                 ir_cfg fn in
-    let fn2 = load_elim_one
+    let (fn2,s2) = load_elim_one s1
                 (mk_load_context bp trs_aliases
                    (dfg_build_function fn1) transient_config)
                 ir_cfg fn1 in
-    let fn3 = load_elim_one
+    let (fn3,s3) = load_elim_one s2
                 (mk_load_context bp sto_aliases
                    (dfg_build_function fn2) storage_config)
                 ir_cfg fn2 in
-    let fn4 = load_elim_one
+    let (fn4,s4) = load_elim_one s3
                 (mk_load_context bp mem_aliases
                    (dfg_build_function fn3) dload_config)
                 ir_cfg fn3 in
-    clear_nops_function
-      (load_elim_one
-        (mk_load_context bp mem_aliases
-           (dfg_build_function fn4) calldataload_config)
-        ir_cfg fn4)
+    load_elim_one s4
+      (mk_load_context bp mem_aliases
+         (dfg_build_function fn4) calldataload_config)
+      ir_cfg fn4
+End
+
+Definition load_elim_census_supply_def:
+  load_elim_census_supply fn = <|
+    irs_next_inst := SUC (fn_max_inst_id fn);
+    irs_next_var := 1;
+    irs_next_label := 0;
+    irs_used_inst_ids := fn_ir_inst_ids fn;
+    irs_used_vars := fn_ir_vars fn;
+    irs_used_labels := fn_ir_labels fn
+  |>
+End
+
+Definition load_elim_function_def:
+  load_elim_function fn =
+    FST (load_elim_function_supplied (load_elim_census_supply fn) fn)
 End

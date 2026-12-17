@@ -22,6 +22,7 @@ Ancestors
   fmpPruneDefs[qualified,ignore_grammar]
   livenessDefs[qualified,ignore_grammar]
   literalsCodesizeDefs[qualified,ignore_grammar]
+  loadElimDefs[qualified,ignore_grammar]
   mem2varDefs[qualified,ignore_grammar]
   mmTransformSupply[qualified,ignore_grammar]
   overflowElimDefs[qualified,ignore_grammar]
@@ -406,6 +407,9 @@ Definition execute_configured_fn_pass_def:
         | VP_FmpPrune =>
             OPTION_MAP (\fn'. fn_pass_output fn' s)
               (fmpPruneDefs$fmp_prune_function fn)
+        | VP_LoadElimination =>
+            (case loadElimDefs$load_elim_function_supplied s fn of
+               (fn',s') => SOME (fn_pass_output fn' s'))
         | VP_Mem2Var =>
             OPTION_MAP (\(fn',s'). fn_pass_output fn' s')
               (mem2varDefs$m2v_transform_function_supply s fn)
