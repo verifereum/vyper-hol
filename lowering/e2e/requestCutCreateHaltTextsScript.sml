@@ -68,8 +68,8 @@ fun with_exemption c =
       [_] => changed c (map_matching is_cut_lam exempt_lam c)
     | lams => raise Fail ("cut predicates found: " ^ Int.toString (length lams));
 
-(* The core's GAS-ahead premise, at the event key of the scheduled stage's
-   raw-to-event cover. *)
+(* The core's GAS-ahead premise, counted to the requests left before the
+   cut, at the event key of the scheduled stage's raw-to-event cover. *)
 fun is_cover_exists t =
   is_exists t andalso
   (let val (vs, body) = strip_exists t
@@ -90,7 +90,11 @@ fun gas_ahead_cover cover =
     val args = snd (strip_comb ev)
     val (orc, vs0, p, d, f) = (el 1 args, el 2 args, el 4 args, el 5 args, el 6 args)
     val t = rand (el 8 args)
-    val ev' = ``^ev /\ (~(^vs0).vs_call_ctx.cc_static ==> gas_ahead_agree ^orc ^p ^d ^f ^t)``
+    val k = snd (numSyntax.dest_leq (valOf (List.find (fn x =>
+              numSyntax.is_leq x andalso aconv (fst (numSyntax.dest_leq x)) ``LENGTH ^t.vs_requests``)
+              (strip_conj hyp))))
+    val ev' = ``^ev /\ (~(^vs0).vs_call_ctx.cc_static ==>
+                  gas_ahead_agree_upto ^orc ^p ^d ^f ^t (^k - LENGTH ^t.vs_requests))``
   in list_mk_forall (xs, mk_imp (hyp, list_mk_exists (vs, ev'))) end;
 
 fun with_gas_ahead c =
@@ -502,4 +506,13 @@ val () = List.app (fn (l, t) =>
 
 val () = if sees_codegen_pred signed_link_exempting
          then raise Fail "the signed link sees the code generation predicate" else ();
+
+(* No text keeps the unbounded GAS-ahead premise. *)
+val unbounded_gas_ahead =
+  List.filter (fn (_, t) => can (find_term (same_const ``gas_ahead_agree``)) t) all_texts;
+
+val () = List.app (fn (l, _) => print ("NAMES gas_ahead_agree: " ^ l ^ "\n")) unbounded_gas_ahead;
+
+val () = if null unbounded_gas_ahead then ()
+         else raise Fail "a text keeps the unbounded GAS-ahead premise";
 
