@@ -63,6 +63,7 @@ Theorem lower_word_args_by_type_sim_full_kept:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
@@ -77,6 +78,7 @@ Theorem lower_word_args_by_type_sim_full_kept:
         typed_args_post H ctx func cenv cx es sa s0 mid todo xs vs t /\
         t.vs_current_bb = sm.cs_current_bb /\
         t.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G t /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx mid G tn t /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
@@ -252,6 +254,7 @@ Proof
         typed_args_post H ctx func cenv cx mid s1 t fin rest ys vs u /\
         u.vs_current_bb = sm.cs_current_bb /\
         u.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G u /\
         alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx fin G tn u /\
         ghost_kept_at lo cenv mid s1 G1 tn1 t G tn /\
@@ -352,6 +355,7 @@ Theorem lower_word_args_by_type_sim_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\
@@ -408,6 +412,7 @@ Theorem lower_word_args_sim_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+    ghost_sites_placed ctx G0 s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\

@@ -32,6 +32,7 @@ Theorem bool_chain_full_head_kept:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -45,6 +46,7 @@ Theorem bool_chain_full_head_kept:
       res = INL (BoolV b) /\ expr_post H ctx func cenv cx e es sa sc s ee (BoolV b) op u /\
       eval_operand op u = SOME (if b then 1w else 0w) /\
       u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+      ghost_sites_placed ctx G' u /\
       ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) op G' tn' u /\
@@ -92,6 +94,7 @@ Theorem bool_chain_full_head:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -105,6 +108,7 @@ Theorem bool_chain_full_head:
       res = INL (BoolV b) /\ expr_post H ctx func cenv cx e es sa sc s ee (BoolV b) op u /\
       eval_operand op u = SOME (if b then 1w else 0w) /\
       u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+      ghost_sites_placed ctx G' u /\
       ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) op G' tn' u /\
@@ -136,6 +140,7 @@ Theorem bool_chain_full_head_singleton:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -149,6 +154,7 @@ Theorem bool_chain_full_head_singleton:
       res = INL (BoolV b) /\ expr_post H ctx func cenv cx e es sa sc s ee (BoolV b) op u /\
       eval_operand op u = SOME (if b then 1w else 0w) /\
       u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
+      ghost_sites_placed ctx G' u /\
       ~u.vs_halted /\ alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) op G' tn' u /\
