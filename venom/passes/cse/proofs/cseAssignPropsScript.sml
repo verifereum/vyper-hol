@@ -64,7 +64,7 @@ Proof
     `inst.inst_opcode = src.inst_opcode` by
       metis_tac[cseReplayPropsTheory.mk_expr_root_inversion] >> simp[]) >>
  `~is_alloca_op inst.inst_opcode` by
-   (drule_all cseHistoryPropsTheory.cse_prefix_exec_control >> strip_tac >>
+   (drule_all cseExecutionPropsTheory.cse_prefix_exec_control >> strip_tac >>
     `MEM inst (fn_insts fn)` by
       (simp[venomInstTheory.fn_insts_def] >>
        irule venomInstTheory.fmp_fn_insts_blocks_intro >>

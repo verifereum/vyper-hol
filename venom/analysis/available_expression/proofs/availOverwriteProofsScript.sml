@@ -425,11 +425,8 @@ Proof
   metis_tac[avail_transfer_fold_source_origin, pairTheory.FST]
 QED
 
-Theorem avail_analyze_prefix_scan:
-  wf_function fn ∧ avail_analyze fn = SOME result ∧
-  ctx = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> ∧
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre ∧ lookup_block lbl fn.fn_blocks = SOME bb ⇒
-  ∃scan.
+Definition avail_scan_matches_def:
+  avail_scan_matches ctx fn result lbl bb scan ⇔
     FST (scan 0) = avail_block_input (cfg_analyze fn) (fn_entry_label fn) result lbl ∧
     FST (scan (LENGTH bb.bb_instructions)) = avail_block_output result lbl ∧
     ∀idx inst. get_instruction bb idx = SOME inst ⇒
@@ -438,8 +435,20 @@ Theorem avail_analyze_prefix_scan:
        ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1 ⇒
        FLOOKUP result.aw_snapshots inst.inst_id =
          SOME <|as_exprs := FST (scan idx); as_reps := (SND (scan idx)).aw_reps|>)
+End
+
+Definition avail_scan_def:
+  avail_scan ctx fn result lbl bb = @scan. avail_scan_matches ctx fn result lbl bb scan
+End
+
+Theorem avail_analyze_prefix_scan:
+  wf_function fn ∧ avail_analyze fn = SOME result ∧
+  ctx = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> ∧
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre ∧ lookup_block lbl fn.fn_blocks = SOME bb ⇒
+  avail_scan_matches ctx fn result lbl bb (avail_scan ctx fn result lbl bb)
 Proof
-  strip_tac >> gvs[] >> drule_all avail_analyze_block_scan >> strip_tac >>
+  strip_tac >> simp[avail_scan_def] >> SELECT_ELIM_TAC >>
+  simp[avail_scan_matches_def] >> gvs[] >> drule_all avail_analyze_block_scan >> strip_tac >>
   qmatch_asmsub_abbrev_tac `FOLDL (avail_transfer_inst ctx) _ _ = _` >>
   qabbrev_tac `input = avail_block_input (cfg_analyze fn) (fn_entry_label fn) result lbl` >>
   qexists_tac `λidx. FOLDL (avail_transfer_inst ctx) (input, seed)

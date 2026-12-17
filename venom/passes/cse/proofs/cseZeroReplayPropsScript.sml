@@ -270,7 +270,7 @@ Proof
     qexistsl [`sb`, `m`, `u`, `v`] >> simp[]) >>
  `cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v])
     (CseExec m sb (v with vs_inst_idx := SUC u.vs_inst_idx))` by
-   (irule cseHistoryPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
+   (irule cseExecutionPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
  qpat_assum `step_inst m ctx src u = OK v`
    (mp_then Any mp_tac cseObservationPropsTheory.cse_step_read_observations) >>
  simp[] >> strip_tac >>
@@ -401,7 +401,7 @@ Proof
     metis_tac[]) >>
  `cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v])
     (CseExec m sb (v with vs_inst_idx := SUC u.vs_inst_idx))` by
-   (irule cseHistoryPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
+   (irule cseExecutionPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
  qpat_assum `step_inst m ctx src u = OK v`
    (mp_then Any mp_tac cseObservationPropsTheory.cse_step_read_observations) >>
  simp[] >> strip_tac >>

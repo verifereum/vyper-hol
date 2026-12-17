@@ -28,7 +28,7 @@ Theorem cse_prefix_inst_replacement:
 Proof
  strip_tac >>
  `MEM inst (fn_insts fn)` by
-   (drule_all cseHistoryPropsTheory.cse_prefix_exec_control >> strip_tac >>
+   (drule_all cseExecutionPropsTheory.cse_prefix_exec_control >> strip_tac >>
     simp[venomInstTheory.fn_insts_def] >>
     irule venomInstTheory.fmp_fn_insts_blocks_intro >>
     gvs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
