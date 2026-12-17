@@ -182,6 +182,43 @@ Proof
  strip_tac >> cseReplayLib.selected_base_tac >> gvs[AllCaseEqs()]
 QED
 
+Theorem cse_mcopy_footprint_replay:
+ venomState$read_memory src sz u = venomState$read_memory src sz s /\
+ venomState$read_memory dst sz (mcopy dst src sz u) =
+   venomState$read_memory dst sz s /\
+ dst + sz <= LENGTH s.vs_memory ==>
+ mcopy dst src sz s = s
+Proof
+ strip_tac >>
+ `venomState$read_memory dst sz s = venomState$read_memory src sz s` by
+   metis_tac[mcopy_padded_read, venomStateTheory.read_memory_def] >>
+ simp[mcopy_def, GSYM venomStateTheory.read_memory_def] >>
+ irule write_memory_with_expansion_identity >>
+ `LENGTH (venomState$read_memory src sz s) = sz` by
+   simp[venomStateTheory.read_memory_def, listTheory.LENGTH_TAKE_EQ, listTheory.LENGTH_DROP] >>
+ `sz <= LENGTH (DROP dst s.vs_memory)` by simp[listTheory.LENGTH_DROP] >>
+ fs[venomStateTheory.read_memory_def, listTheory.LENGTH_DROP, listTheory.TAKE_APPEND1]
+QED
+
+Theorem cse_selected_MCOPY_replay:
+ src.inst_opcode = MCOPY /\ inst.inst_opcode = MCOPY /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!dst ofs sz.
+   MAP (\op. eval_operand op u) src.inst_operands =
+     [SOME dst; SOME ofs; SOME sz] ==>
+   venomState$read_memory (w2n ofs) (w2n sz) u =
+     venomState$read_memory (w2n ofs) (w2n sz) s /\
+   venomState$read_memory (w2n dst) (w2n sz) v =
+     venomState$read_memory (w2n dst) (w2n sz) s /\
+   w2n dst + w2n sz <= LENGTH s.vs_memory) ==>
+ t = s
+Proof
+ strip_tac >> cseReplayLib.selected_base_tac >> gvs[AllCaseEqs()] >>
+ irule cse_mcopy_footprint_replay >> metis_tac[]
+QED
+
 Theorem cse_zero_two_state_replay:
  inst_wf src /\ inst_wf inst /\ src.inst_opcode = inst.inst_opcode /\
  ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
