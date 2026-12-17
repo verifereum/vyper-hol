@@ -1299,3 +1299,29 @@ val pin_cross_stage_text = ``
     (s9 with vs_outcomes := TAKE n s9.vs_outcomes) ==>
   RQ8 = RQ9 /\ SZ8 = SZ9``;
 val () = print_text "pinned walks agree across the stage-8/9 cursor pair" pin_cross_stage_text;
+
+(* The read redrafted on the plan session's pick: the walk pinned at free RQ
+   and SZ is a hypothesis (supplied by create_halt_run_pin at stage 8 and the
+   stage 8 to 9 transport); the conclusion is the resume part and the trace. *)
+val window_read_pinned_text =
+  let
+    val (hyp, c) = dest_imp read_opcode_text
+    val (evs, body) = strip_exists c
+    val smid = el 3 evs and off = el 4 evs and read_size = el 5 evs
+    val [p, env, own, s, fnv, i] =
+      map (var_named read_opcode_text) ["p", "env", "own", "s", "fn", "i"]
+    val bbv = mk_var ("bb", optionSyntax.dest_option (snd (strip_fun (type_of ``lookup_block``))))
+    val Mv = ``M:ir_function -> instruction -> venom_state -> bool``
+    val window =
+      ``~(^s).vs_call_ctx.cc_static /\ ~M ^fnv ^i ^s /\
+        lookup_block (^s).vs_current_bb (^fnv).fn_blocks = SOME ^bbv /\
+        isPREFIX (^s).vs_requests RQ /\
+        create_halt_run ^(pinned_at Mv RQv SZv) ^fnv ^bbv j {}
+          (^s with vs_outcomes := TAKE (LENGTH RQ - LENGTH (^s).vs_requests) (^s).vs_outcomes)``
+    val trace =
+      ``!w. asm_own_read_trace ^(window_exit_sz RQv SZv) ^window_cond ^p ^env ^own
+              (j - (^s).vs_inst_idx) (own_decode_read_result ^off ^read_size w ^smid)``
+  in mk_imp (mk_conj (hyp, window), list_mk_exists (evs, mk_conj (body, trace))) end;
+val () = print_text "protected read, pinned walk as hypothesis" window_read_pinned_text;
+val () = if can (find_term (same_const ``create_halt_run``)) (snd (dest_imp window_read_pinned_text))
+         then raise Fail "the read's conclusion still names a walk" else ();
