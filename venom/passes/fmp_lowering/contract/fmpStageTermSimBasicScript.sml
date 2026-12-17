@@ -1,6 +1,9 @@
 Theory fmpStageTermSimBasic
 Ancestors
-  fmpStageOpBase fmpStageRel ptrDiscipline o1PassContract
+  fmpStageOpBase fmpStageRel fmpStageFocus fmpStageOpSimMemSupport
+  ptrDiscipline ptrStaticDiscipline o1PassContract
+  dftGasRequestObservation concretizePtrObservationInterface
+  contextActiveInstProps finite_map words passSharedFrame
   o1LowerDloadShared contextCodegenRel venomExecSemantics venomState venomInst
   pred_set list pointerConfinedDefs memLocDefs unitShapeDefs passSimulationDefs
 
@@ -39,6 +42,59 @@ Proof
    gvs[halt_state_def, set_returndata_def, step_taint_def, store_taint_def,
        adopt_reset_def, imm_taint_def, ret_taint_def, ld_shared_agree_def] >>
    qexists_tac `tn` >> simp[])
+QED
+
+Theorem fmp_abort_requests:
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  inst.inst_opcode <> INVOKE /\
+  step_inst k C inst s = Abort a se /\ step_inst k' C' inst t = Abort a' te ==>
+  LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+Proof
+  strip_tac >>
+  `se.vs_requests = s.vs_requests /\ te.vs_requests = t.vs_requests` by
+    metis_tac[step_inst_abort_requests] >>
+  fs[ld_shared_agree_def]
+QED
+
+Theorem fmp_focus_revert_abort:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo
+    restored fn fn' PG G tn s t floor /\
+  lo < dimword (:256) /\ access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
+  taint_ok fn tn inst s /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = REVERT /\ step_inst fuel C inst s = Abort Revert_abort se ==>
+  ?te. step_inst fuel C' inst t = Abort Revert_abort te /\
+       te.vs_returndata = se.vs_returndata /\
+       LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+Proof
+  strip_tac >> fs[fmp_focus_rel_at_def] >>
+  qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  rename1 `inst.inst_operands = [addr; sizeop]` >>
+  rename1 `eval_operand addr s = SOME x` >>
+  rename1 `eval_operand sizeop s = SOME len` >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (qpat_x_assum `ptr_use_static_ok _ _ _` mp_tac >>
+     simp[ptr_use_static_ok_def, ptr_use_ok_def]) >>
+  `op_prov G sizeop = NONE` by metis_tac[ptr_terminal_length_prov] >>
+  `op_taint tn sizeop = {} /\ op_taint tn addr = {}` by
+    (fs[taint_ok_def] >> metis_tac[]) >>
+  `MEM sizeop inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by
+    simp[retpc_use_ok_def] >>
+  `!v. sizeop = Var v ==> ~retpc_var fn v` by
+    metis_tac[opaque_use_ok_retpc_use, active_inst_mem_fn_insts] >>
+  `eval_operand sizeop t = SOME len` by
+    (`inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM sizeop inst.inst_operands` by simp[] >>
+     drule_all fmp_frame_operand_at >> simp[] >>
+     metis_tac[fmpStagePointRangesTheory.fmp_mem_value_clean]) >>
+  `?ops. mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr` by simp[mem_read_ops_def] >>
+  `MEM addr inst.inst_operands /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN] /\
+    MEM (w2n x,w2n len) (source_memory_read_ranges inst s)` by
+    simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+  drule_all fmp_frame_clean_read >> strip_tac >>
+  gvs[GSYM read_memory_def, revert_state_def, set_returndata_def, ld_shared_agree_def]
 QED
 
 Theorem basic_revert_operand[local]:

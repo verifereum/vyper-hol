@@ -18,7 +18,7 @@ Ancestors
   fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
-  fmpStageOpBase fmpStageRel
+  fmpStageOpBase fmpStageRel fmpStageFocus fmpStageTermSimBasic
   fmpStageSourceRestore
   fmpStageRetpcMarks fmpStageDallocaMarks
   ptrStaticDiscipline o1PassContract ptrDiscipline
@@ -99,52 +99,6 @@ Proof
   first_x_assum (qspec_then `kf` assume_tac) >>
   `t1.vs_inst_idx = t.vs_inst_idx + n` by gvs[fmp_target_run_def] >>
   drule fmp_target_run_exec_block >> simp[]
-QED
-
-Theorem fmp_ordinary_revert_read[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
-  inst.inst_operands = [off; sz] /\
-  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
-  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
-      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
-Proof
-  strip_tac >>
-  `inst.inst_opcode <> SETFMP` by simp[] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\
-    ~decode_stop G tn fn s` by
-    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     metis_tac[]) >>
-  drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
-  `taint_ok fn tn inst s` by metis_tac[] >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (`ptr_use_static_ok P (fn_pv P fn) inst` by
-       metis_tac[fmpStageOpBaseTheory.fmp_static_use_retained, EVERY_MEM] >>
-     fs[ptr_use_ok_def, ptrStaticDisciplineTheory.ptr_use_static_ok_def]) >>
-  `op_prov G sz = NONE` by
-    metis_tac[concretizePtrObservationInterfaceTheory.ptr_terminal_length_prov] >>
-  `op_taint tn sz = {} /\ op_taint tn off = {}` by
-    (gvs[taint_ok_def] >> metis_tac[]) >>
-  `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by
-    gvs[unitShapeDefsTheory.retpc_use_ok_def] >>
-  `MEM sz inst.inst_operands /\ MEM off inst.inst_operands` by simp[] >>
-  `!v. sz = Var v ==> ~retpc_var fn v` by
-    metis_tac[fmpStageOpSimMemReadsTheory.fmp_mem_operand_non_retpc] >>
-  `eval_operand sz t = SOME l` by
-    (drule_all fmpStageOpSimMemSupportTheory.fmp_mem_operand_clean >> simp[]) >>
-  `?ops. mem_read_ops inst = SOME ops /\ ops.iao_ofst = off` by
-    simp[memLocDefsTheory.mem_read_ops_def] >>
-  `MEM (w2n x,w2n l) (source_memory_read_ranges inst s)` by
-    simp[contextCodegenRelTheory.source_memory_read_ranges_def,
-         contextCodegenRelTheory.memory_range_of_operands_def] >>
-  `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
-  drule_all fmpStageOpSimMemSupportTheory.fmp_mem_clean_read >>
-  strip_tac >> qexists_tac `y` >> simp[]
 QED
 
 Theorem fmp_payload_forward_slice[local]:
@@ -280,13 +234,24 @@ Theorem fmp_step_revert_payload[local]:
   te.vs_returndata = se.vs_returndata
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = REVERT`
-  >- (qpat_x_assum `step_inst k C inst s = _` mp_tac >>
-      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-      strip_tac >> gvs[] >> drule_all fmp_ordinary_revert_read >> strip_tac >>
-      qpat_x_assum `step_inst k C' inst t = _` mp_tac >>
-      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, GSYM read_memory_def,
-           revert_state_def, set_returndata_def] >>
-      strip_tac >> gvs[]) >>
+  >- (`frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+        (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+         gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+      drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
+      `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
+        fs[o1_fn_shape_def, fn_shape_ok_def, make_ssa_input_ok_def] >>
+      `taint_ok fn tn inst s` by metis_tac[] >>
+      `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
+      `ptr_use_static_ok P (fn_pv P fn) inst` by
+        (irule fmpStageOpBaseTheory.fmp_static_use_retained >> fs[EVERY_MEM]) >>
+      drule fmp_mem_frontier_bound >> strip_tac >>
+      qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>
+      drule_all fmp_stage_frame_access_ceiling >> strip_tac >> gvs[] >>
+      drule_all fmp_focus_revert_abort >>
+      disch_then (qspec_then `C'` strip_assume_tac) >>
+      gvs[]) >>
   `~is_terminator inst.inst_opcode` by
     (drule step_inst_abort_opcodes >> rpt strip_tac >> gvs[is_terminator_def] >>
      qpat_x_assum `step_inst k C inst s = _` mp_tac >>
@@ -330,10 +295,7 @@ Theorem fmp_step_abort_requests[local]:
   step_inst k' C' inst t = Abort a' te ==>
   LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
 Proof
-  strip_tac >>
-  `se.vs_requests = s.vs_requests /\ te.vs_requests = t.vs_requests` by
-    metis_tac[dftGasRequestObservationTheory.step_inst_abort_requests] >>
-  gvs[fmp_stage_rel_def, ld_shared_agree_def]
+  strip_tac >> fs[fmp_stage_rel_def] >> drule_all fmp_abort_requests >> simp[]
 QED
 
 Theorem fmp_forward_abort_requests[local]:
