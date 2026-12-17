@@ -1,6 +1,6 @@
 Theory asmOwnProtectedBoundSplice
 Ancestors
-  asmOwnProtectedBoundTransport asmOwnProtectedSplice
+  asmOwnProtectedBoundTransport asmOwnProtectedSpliceSite asmOwnProtectedSplice
   asmOwnProtectedWindow asmOptOwnPruneUnreachable asmOwnSpliceStep asmSpliceWithinOwn
   asmSpliceOwn asmSplice asmSymWithin asmSymPc asmSymSem asmSem asmWf list arithmetic
   asmOwnMarkedChunks asmOwnProtectedWithin asmSymSemWithin finalizerContract

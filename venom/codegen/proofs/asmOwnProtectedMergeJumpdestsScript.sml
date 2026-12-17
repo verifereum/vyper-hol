@@ -1,7 +1,7 @@
 (* Protected read/exit traces survive merge-jumpdests label renaming. *)
 Theory asmOwnProtectedMergeJumpdests
 Ancestors
-  asmOwnProtectedRename asmOwnMarkedChunks asmOwnProtectedHandoff
+  asmOwnProtectedRename asmOwnProtectedWindow asmOwnMarkedChunks asmOwnProtectedHandoff
   asmOwnDecodeReadRename asmFinalizerPrefixRename asmOptMergeJumpdests
   asmSymSem asmSem asmWf asmOptimizer asmIR list
 
@@ -17,10 +17,17 @@ Proof
   irule asm_own_protected_trace_if_handoffs >> qexists `rn_rel x y` >>
   qexistsl_tac [`p`, `sym_init start`] >>
   conj_tac
-  >- (match_mp_tac (BETA_RULE (Q.INST
-        [`Mark` |-> `\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"`]
-        (SPEC_ALL asm_own_marked_prefix_if_chunks))) >>
-      match_mp_tac asm_own_protected_rename_chunks >> simp[]) >>
+  >- (rpt gen_tac >> strip_tac >>
+      mp_tac (Q.SPECL [`p`, `q`, `env`, `own`, `rn_rel x y`,
+                       `asm_own_protected_mark`] asm_own_marked_prefix_if_chunks) >>
+      (impl_tac >- (match_mp_tac asm_own_protected_rename_chunks >> simp[])) >>
+      disch_then (qspecl_then [`n`, `u`, `v`] mp_tac) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      conj_tac
+      >- (gen_tac >> disch_tac >> first_x_assum irule >>
+          fs[asm_own_protected_mark_def]) >>
+      first_assum ACCEPT_TAC) >>
   conj_tac >- (rpt strip_tac >> irule own_decode_read_result_rename >> simp[] >>
                goal_assum ACCEPT_TAC) >>
   conj_tac >- simp[rn_rel_def] >>

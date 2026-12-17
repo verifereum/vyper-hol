@@ -8,7 +8,7 @@ Ancestors
   symbolResolve arithmetic list
 
 val unmarked_prefix = BETA_RULE (Q.INST
-  [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY" \/ x = AsmOp "SHA3"`]
+  [`Mark` |-> `asm_own_protected_mark`]
   own_straight_prefix_unmarked);
 
 Theorem iszero_pair_protected_window[local]:
@@ -21,16 +21,16 @@ Proof
     (qx_choose_then `name` SUBST_ALL_TAC)
   >- gvs[asm_returns_zero_or_one_def] >>
   `AsmOp name <> AsmOp "JUMP" /\ AsmOp name <> AsmOp "JUMPI" /\
-   name <> "MLOAD" /\ name <> "MCOPY" /\ name <> "SHA3"`
-    by gvs[asm_returns_zero_or_one_def] >>
+   ~asm_own_protected_mark (AsmOp name)`
+    by gvs[asm_returns_zero_or_one_def, asm_own_protected_mark_def] >>
   irule asm_own_protected_window_from_results >>
   simp[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def, asm_inst_size_def] >>
   qexistsl_tac [`3`, `1`] >> simp[] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
-      match_mp_tac (REWRITE_RULE [DE_MORGAN_THM] unmarked_prefix) >>
+      match_mp_tac unmarked_prefix >>
       simp[] >>
       qx_gen_tac `k` >> strip_tac >>
-      `k = 0 \/ k = 1 \/ k = 2` by decide_tac >> gvs[]) >>
+      `k = 0 \/ k = 1 \/ k = 2` by decide_tac >> gvs[asm_own_protected_mark_def]) >>
   rpt gen_tac >> strip_tac >>
   match_mp_tac (SIMP_RULE (srw_ss()) [] (BETA_RULE iszero_pair_window_results)) >> simp[]
 QED

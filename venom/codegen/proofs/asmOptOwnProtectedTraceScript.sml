@@ -1,7 +1,7 @@
 (* Compose site-checked protected trace transport across the finalizer. *)
 Theory asmOptOwnProtectedTrace
 Ancestors
-  asmOwnProtectedSplice asmOwnMarkedChunks asmOwnProtectedHandoff
+  asmOwnProtectedSpliceSite asmOwnProtectedSplice asmOwnMarkedChunks asmOwnProtectedHandoff
   asmOwnProtectedPeephole asmOwnProtectedControl asmOwnProtectedDelete
   asmOwnProtectedMergeJumpdests asmOptOwnMergeJumpdests asmOptNonemptyCompose
   asmOwnProtectedTrace asmOwnDecodeReadValue asmOwnProtectedWindow asmSymOwnCode asmSymSem
@@ -30,13 +30,25 @@ Proof
   rpt gen_tac >> strip_tac >> simp[protected_program_rel_def] >> strip_tac >>
   conj_tac >- (gvs[asm_own_protected_window_def] >> drule_all asm_splice_static_wf_src >> simp[]) >>
   rpt gen_tac >> strip_tac >> irule asm_own_protected_trace_if_handoffs >>
-  qexists `asm_own_protected_splice_rel pre pat repl post` >>
+  qexists `asm_own_protected_splice_rel pre pat (repl:asm_inst list) post` >>
   qexistsl_tac [`pre ++ pat ++ post`, `sym_init start`] >>
   conj_tac
-  >- (match_mp_tac (BETA_RULE (Q.INST
-        [`Mark` |-> `\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"`]
-        (SPEC_ALL asm_own_marked_prefix_if_chunks))) >>
-      rpt strip_tac >> irule asm_own_protected_splice_chunks >> simp[]) >>
+  >- (rpt gen_tac >> strip_tac >>
+      mp_tac (Q.SPECL [`pre ++ pat ++ post : asm_inst list`,
+                       `pre ++ repl ++ post : asm_inst list`, `env`, `own`,
+                       `asm_own_protected_splice_rel pre pat (repl:asm_inst list) post`,
+                       `asm_own_protected_mark`] asm_own_marked_prefix_if_chunks) >>
+      (impl_tac >- (map_every qx_gen_tac [`src`, `dst`] >> strip_tac >>
+        mp_tac (Q.SPECL [`pre`, `pat`, `repl`, `post`, `env`, `own`, `src`, `dst`]
+          asm_own_protected_splice_chunks) >>
+        asm_rewrite_tac [])) >>
+      disch_then (qspecl_then [`n`, `u`, `v`] mp_tac) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      conj_tac
+      >- (gen_tac >> disch_tac >> first_x_assum irule >>
+          fs[asm_own_protected_mark_def]) >>
+      first_assum ACCEPT_TAC) >>
   conj_tac >- (rpt strip_tac >>
       `!w. asm_own_protected_splice_rel pre pat repl post
          (own_decode_read_result off read_size w a) (own_decode_read_result off read_size w b)` by
