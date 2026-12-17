@@ -2,7 +2,7 @@ Theory functionInlinerSiteReachBranchPhiInputs
 Ancestors
   functionInlinerSiteReachBranch functionInlinerSiteFitVarSupport
   functionInlinerSiteFitDynamic functionInlinerSiteGuard functionInlinerSiteRun
-  frameRawProjection frameCfgBoundary frameOriginHistoryCompletedWrites
+  frameRawProjection frameCfgBoundary frameOriginHistoryCompletedWrites reachableNonhalted
   simplifyCfgAvailability simplifyCfgMergeEntry o1ContractSimplifyCfgSrcFrame
   blockPrefixEquiv functionInlinerWf cfgNormBase venomWfProps dfAnalyzeProofs cfgTransform
   o1PassContract contextRawReachable contextCodegenRelProps venomExecProofs ctxLookupAgreeHelpers
@@ -318,16 +318,15 @@ Proof
   rpt strip_tac >> irule source_branch_phi_ready >> metis_tac[]
 QED
 
-Triviality aligned_branch_phi_fields:
+Triviality branch_phi_fields:
   inl_site_layout C C' id ist ist' site /\
-  inl_site_frame_position site f fs a /\ f.if_fn = s.rc_fn /\
-  f.if_state = s.rc_state /\ a.ia_fn = t.rc_fn /\ a.ia_state = t.rc_state /\
-  lookup_block s.rc_state.vs_current_bb s.rc_fn.fn_blocks = SOME pb /\
-  s.rc_state.vs_inst_idx = PRE (LENGTH pb.bb_instructions) /\ MEM l (bb_succs pb) /\
-  lookup_block l s.rc_fn.fn_blocks = SOME sb /\
-  lookup_block ((if fs = [] then I else STRCAT site.site_prefix) l) t.rc_fn.fn_blocks = SOME tb /\
+  inl_site_frame_position site f fs a /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME pb /\
+  f.if_state.vs_inst_idx = PRE (LENGTH pb.bb_instructions) /\ MEM l (bb_succs pb) /\
+  lookup_block l f.if_fn.fn_blocks = SOME sb /\
+  lookup_block ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_fn.fn_blocks = SOME tb /\
   (!i. MEM i sb.bb_instructions /\ i.inst_opcode = PHI ==>
-    EVERY (\op. !lab. op = Label lab ==> MEM lab (fn_labels s.rc_fn)) i.inst_operands) ==>
+    EVERY (\op. !lab. op = Label lab ==> MEM lab (fn_labels f.if_fn)) i.inst_operands) ==>
   (fs = [] /\ f.if_fn = site.site_caller /\ l = site.site_block.bb_label ==>
    phi_prefix_length sb.bb_instructions <= site.site_index) /\
   (?edit.
@@ -335,12 +334,12 @@ Triviality aligned_branch_phi_fields:
     MAP (inline_inst_fields o edit) (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions) /\
     !i. MEM i sb.bb_instructions /\ i.inst_opcode = PHI /\ phi_well_formed i.inst_operands ==>
       (edit i).inst_outputs = MAP f.if_var i.inst_outputs /\
-      resolve_phi t.rc_state.vs_current_bb (edit i).inst_operands =
-      OPTION_MAP (inl_map_operand f.if_var) (resolve_phi s.rc_state.vs_current_bb i.inst_operands))
+      resolve_phi a.ia_state.vs_current_bb (edit i).inst_operands =
+      OPTION_MAP (inl_map_operand f.if_var) (resolve_phi f.if_state.vs_current_bb i.inst_operands))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `fs`
-  >- (Cases_on `s.rc_fn = site.site_caller`
+  >- (Cases_on `f.if_fn = site.site_caller`
       >- (fs[inl_site_frame_position_def] >>
           `lookup_block l site.site_target.fn_blocks = SOME tb` by metis_tac[] >>
           drule_all caller_phi_prefix_fields >> strip_tac >>
@@ -370,6 +369,48 @@ Proof
   irule clone_phi_selector >> metis_tac[]
 QED
 
+Theorem inl_reach_branch_phi_inputs:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f fs a /\
+  active_inst f.if_fn i f.if_state /\
+  EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable vs C stk PG G staint f.if_fn i f.if_state /\
+  wf_function f.if_fn /\ fn_inst_wf f.if_fn /\ fn_defs_reach_uses f.if_fn /\
+  (!bb j. MEM bb f.if_fn.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==>
+    EVERY (\op. !name. op = Label name ==> MEM name (fn_labels f.if_fn)) j.inst_operands) /\
+  MEM i.inst_opcode [JMP; JNZ] /\ ~tp.vs_halted /\
+  enters_block a.ia_fn tp target /\
+  tp = jump_to ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_state /\
+  lookup_block ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_fn.fn_blocks = SOME tb /\
+  step_inst 0 C i f.if_state = OK (jump_to l f.if_state) ==>
+  ?sb. lookup_block l f.if_fn.fn_blocks = SOME sb /\
+    (fs = [] /\ f.if_fn = site.site_caller /\ l = site.site_block.bb_label ==>
+      phi_prefix_length sb.bb_instructions <= site.site_index) /\
+    LIST_REL (inl_reach_phi_selection (f with if_state := jump_to l f.if_state) tp)
+      (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+      (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)
+Proof
+  simp[LET_THM] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `~f.if_state.vs_halted` by metis_tac[frame_reachable_not_halted] >>
+  drule_all aligned_source_branch >> strip_tac >>
+  `?post. eval_phis tp tb.bb_instructions = OK post` by
+    (qpat_x_assum `enters_block _ _ _` mp_tac >>
+     qpat_assum `tp = jump_to _ _` (fn th => PURE_REWRITE_TAC[th]) >>
+     simp[enters_block_def, jump_to_def] >> metis_tac[]) >>
+  `!i. MEM i sb.bb_instructions /\ i.inst_opcode = PHI ==>
+       EVERY (\op. !lab. op = Label lab ==> MEM lab (fn_labels f.if_fn)) i.inst_operands` by
+    metis_tac[lookup_block_MEM] >>
+  drule_all branch_phi_fields >> strip_tac >>
+  qexists `sb` >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `tp = jump_to _ _` SUBST_ALL_TAC >>
+  irule branch_phi_prefix >> conj_tac >- (qexists `post` >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qexistsl [`edit`, `f.if_state.vs_current_bb`, `a.ia_state.vs_current_bb`] >>
+      simp[jump_to_def, lookup_var_def] >> metis_tac[lookup_var_def]) >>
+  qexists `f.if_fn` >> simp[] >> metis_tac[lookup_block_MEM]
+QED
+
 Theorem inl_reach_aligned_branch_phi_inputs:
   inl_site_layout C C' id ist ist' site /\
   inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
@@ -391,22 +432,10 @@ Proof
   drule_all aligned_branch_context >> strip_tac >>
   conj_tac >- simp[] >> rpt gen_tac >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `~s.rc_state.vs_halted` by fs[jump_to_def] >>
-  drule_all aligned_source_branch >> strip_tac >>
-  `?post. eval_phis tp tb.bb_instructions = OK post` by
-    (qpat_x_assum `enters_block _ _ _` mp_tac >>
-     qpat_assum `tp = jump_to _ _` (fn th => PURE_REWRITE_TAC[th]) >>
-     simp[enters_block_def, jump_to_def] >> metis_tac[]) >>
-  `!i. MEM i sb.bb_instructions /\ i.inst_opcode = PHI ==>
-       EVERY (\op. !lab. op = Label lab ==> MEM lab (fn_labels s.rc_fn)) i.inst_operands` by
-    metis_tac[lookup_block_MEM] >>
-  drule_all aligned_branch_phi_fields >> strip_tac >>
-  qexists `sb` >> conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `tp = jump_to _ _` SUBST_ALL_TAC >>
-  irule branch_phi_prefix >> conj_tac >- (qexists `post` >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (qexistsl [`edit`, `s.rc_state.vs_current_bb`, `t.rc_state.vs_current_bb`] >>
-      simp[jump_to_def, lookup_var_def] >> metis_tac[lookup_var_def]) >>
-  qexists `s.rc_fn` >> simp[] >> metis_tac[lookup_block_MEM]
+  mp_tac (Q.INST [`f` |-> `w.rw_frame`, `fs` |-> `w.rw_coframes`,
+    `a` |-> `w.rw_activation`, `target` |-> `tn`, `i` |-> `s.rc_inst`,
+    `stk` |-> `s.rc_stack`, `PG` |-> `s.rc_params`,
+    `G` |-> `s.rc_prov`, `staint` |-> `s.rc_taint`]
+    (SPEC_ALL inl_reach_branch_phi_inputs)) >>
+  simp[] >> disch_then irule >> metis_tac[]
 QED
