@@ -1,7 +1,7 @@
 Theory dftCreateCoreExtendedTexts
 Ancestors
   dftCreateHaltedPositions dftCreateWalkReference dftCreateHaltCore dftPacketReservedGas
-  dftCreateRowsStageTexts createHaltDefs dftGasAheadDefs venomInst venomState list rich_list
+  dftCreateRowsStageTexts createHaltRun createHaltDefs dftGasAheadDefs venomInst venomState list rich_list
 
 (* The oracle's values at the GAS reads ahead in the block, up to the first
    INVOKE, past those that still have a reading. *)
@@ -168,6 +168,21 @@ val lowered_inv_under_requests_text =
   in if aconv (subst [ng |-> og] restated) c then restated
      else raise Fail "lowered_inv_under_requests: back-substitution differs" end;
 
+(* create_halt_exempt_exec_block_abort (createHaltRunScript.sml:562): the
+   abort is of the block run from the state with the exemption's own pad. *)
+val create_halt_exempt_exec_block_abort_old =
+  concl (SPEC_ALL create_halt_exempt_exec_block_abort);
+val create_halt_exempt_exec_block_abort_text = ``
+  create_halt_exempt M fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  EVERY inst_wf bb.bb_instructions ==>
+  ?pad a u. exec_block fuel ctx bb (s with vs_gas_readings := s.vs_gas_readings ++ pad) =
+            Abort a u``;
+val () =
+  if aconv (fst (dest_imp create_halt_exempt_exec_block_abort_old))
+           (fst (dest_imp create_halt_exempt_exec_block_abort_text)) then ()
+  else raise Fail "create_halt_exempt_exec_block_abort: hypotheses differ";
+
 val texts =
   [("create_halt_exempt_def (new equation)", create_halt_exempt_new_text),
    ("dft_create_halt_core", dft_create_halt_core_text),
@@ -179,7 +194,8 @@ val texts =
    ("halted_stop_tie", halted_stop_tie_text),
    ("halted_request_bound", halted_request_bound_text),
    ("halted_real_walk", halted_real_walk_text),
-   ("lowered_inv_under_requests (not among the six points)", lowered_inv_under_requests_text)];
+   ("lowered_inv_under_requests (not among the six points)", lowered_inv_under_requests_text),
+   ("create_halt_exempt_exec_block_abort", create_halt_exempt_exec_block_abort_text)];
 val () = List.app (uncurry print_text) texts;
 val () = List.app (fn (n, t) => if type_of t = bool andalso null (type_vars_in_term t) then ()
                                 else raise Fail (n ^ ": not a closed-type boolean")) texts;
