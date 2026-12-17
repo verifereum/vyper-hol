@@ -12,7 +12,7 @@ Ancestors
   fragGasSeqPtr fragGasOriginPtr stateFrame allocasBelowFmpUpdatesProps instIdxIndep
   venomExecProps[qualified] unitShapeDefs
 
-Theorem abi_decode_loop_select_segments[local]:
+Theorem abi_decode_loop_select_segments:
   compile_abi_decode_dyn_elem_ptr MLOAD (Lit 0w) head data hi asz sa =
     (child,sb) /\ hi <> Lit 0w ==>
   ?off cut cmp.
