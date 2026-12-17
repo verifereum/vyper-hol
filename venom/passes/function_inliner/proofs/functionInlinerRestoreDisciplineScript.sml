@@ -18,47 +18,6 @@ Ancestors
   unitShapeDefs stackPlanTypes decodeAbortDefs functionInlinerDecodeHeadroom
   functionInlinerDefs venomInst venomState venomWf arithmetic list rich_list pred_set relation
 
-Definition extend_decode_window_ok_def:
-  extend_decode_window_ok func b0 a mids bk r <=>
-    extend_restore_ok func.fn_blocks b0 a mids bk r ==>
-    !v. (EL a b0.bb_instructions).inst_outputs = [v] ==>
-      let P = pointer_derived_vars func {v} in
-      let slices =
-        if b0 = bk then [(b0,SUC a,r)]
-        else (b0,SUC a,LENGTH b0.bb_instructions)::
-             MAP (\bb. (bb,0,LENGTH bb.bb_instructions)) mids ++ [(bk,0,r)]
-      in
-      EVERY (\(bb,lo,hi).
-        let at = \j. EL j bb.bb_instructions in
-        let reads = \j. ?x. x IN P /\ MEM (Var x) (at j).inst_operands in
-        let barrier = \j.
-          ~(pure_decode_opcode (at j).inst_opcode \/
-            (at j).inst_opcode = ASSERT \/
-            ((at j).inst_opcode = NOP /\ (at j).inst_operands = [] /\
-             (at j).inst_outputs = []))
-        in
-        (!j. lo <= j /\ j < hi /\ (at j).inst_opcode = ASSERT ==>
-             ?b. lo <= b /\ b < j /\ barrier b /\
-                 !p. b < p /\ p <= j ==> ~reads p) /\
-        (!k j. lo <= k /\ k < j /\ j < hi /\
-               MEM (at k).inst_opcode [MLOAD; ILOAD; SHA3] /\ reads k /\
-               (at j).inst_opcode = ASSERT /\
-               (!p. k < p /\ p < j ==> ~barrier p) ==>
-           ?len other total fits w.
-             j = k + 3 /\
-             (at k).inst_opcode = MLOAD /\
-             (at k).inst_operands = [Var v] /\
-             (at k).inst_outputs = [len] /\
-             (at (k + 1)).inst_opcode = ADD /\
-             (at (k + 1)).inst_operands = [other; Var len] /\
-             (at (k + 1)).inst_outputs = [total] /\
-             (at (k + 2)).inst_opcode = LT /\
-             (at (k + 2)).inst_operands = [Var total; Lit w] /\
-             (at (k + 2)).inst_outputs = [fits] /\
-             (at j).inst_operands = [Var fits] /\
-             (at j).inst_outputs = [])) slices
-End
-
 Triviality inl_has_decode_assert_head:
   inl_has_decode_assert (h::code) ==> inl_decode_suffix_opcode h
 Proof
@@ -4583,7 +4542,7 @@ Proof
   disch_then (qspec_then `(bb,lo,hi)` mp_tac) >>
   impl_tac >- (Cases_on `opening = closing` >> fs[]) >>
   simp[inl_decode_suffix_opcode_def] >>
-  disch_then (assume_tac o CONJUNCT1) >>
+  disch_then assume_tac >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!j. lo <= j /\ _ ==> _` (qspec_then `j` mp_tac) >>
   simp[] >> metis_tac[]

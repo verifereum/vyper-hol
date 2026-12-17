@@ -30,12 +30,37 @@ Definition inl_restore_redefined_before_use_def:
       ~MEM (Var v) inst.inst_operands
 End
 
+Definition extend_decode_window_ok_def:
+  extend_decode_window_ok func b0 a mids bk r <=>
+    extend_restore_ok func.fn_blocks b0 a mids bk r ==>
+    !v. (EL a b0.bb_instructions).inst_outputs = [v] ==>
+      let P = pointer_derived_vars func {v} in
+      let slices =
+        if b0 = bk then [(b0,SUC a,r)]
+        else (b0,SUC a,LENGTH b0.bb_instructions)::
+             MAP (\bb. (bb,0,LENGTH bb.bb_instructions)) mids ++ [(bk,0,r)]
+      in
+      EVERY (\(bb,lo,hi).
+        let at = \j. EL j bb.bb_instructions in
+        let reads = \j. ?x. x IN P /\ MEM (Var x) (at j).inst_operands in
+        let barrier = \j.
+          ~(pure_decode_opcode (at j).inst_opcode \/
+            (at j).inst_opcode = ASSERT \/
+            ((at j).inst_opcode = NOP /\ (at j).inst_operands = [] /\
+             (at j).inst_outputs = []))
+        in
+        (!j. lo <= j /\ j < hi /\ (at j).inst_opcode = ASSERT ==>
+             ?b. lo <= b /\ b < j /\ barrier b /\
+                 !p. b < p /\ p <= j ==> ~reads p)) slices
+End
+
 Definition inl_restore_discipline_def:
   inl_restore_discipline fn <=>
     !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
         (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
       ?opening a mids v.
         extend_restore_ok fn.fn_blocks opening a mids closing r /\
+        extend_decode_window_ok fn opening a mids closing r /\
         inl_restore_confined fn opening a mids closing r /\
         (EL a opening.bb_instructions).inst_outputs = [v] /\
         inl_restore_redefined_before_use fn closing r (pointer_derived_vars fn {v})
