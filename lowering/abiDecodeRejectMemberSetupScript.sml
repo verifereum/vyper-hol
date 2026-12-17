@@ -4,7 +4,7 @@ Ancestors
   abiDecoderMemberSetup abiDecoderMemberCode exprSimAbiDecodeCompositePrefix
   emitHelper emitHelperProps compileEnv fragExec exprSimAccounts
   abiDecoderReentryAddress abiDecoderReentryPointer abiDecoderReentry abiDecodeStaticProps
-  decoderNavigationPtr loweringStateRelDefs fragGasOriginPtr bodyPtrDefs
+  decoderNavigationPtr abiDecodePtrRead loweringStateRelDefs fragGasOriginPtr bodyPtrDefs
   allocaHistory venomState words arithmetic ptrDiscipline finite_map
   ghostPcTransportPtr abiEncoderPathProps decoderMemberPrefixPtr
   abiMalformedRecursiveInterface abiDecodePtrMemberFrame decoderGhostFramePtr
@@ -38,15 +38,18 @@ QED
 
 (* Static navigation changes just the temporary and the physical PC. *)
 Theorem malformed_table_static_position[local]:
-  compile_getelemptr_abi pos F ao MLOAD (Var source) hi sa = (out,sb) /\
-  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  compile_getelemptr_abi (Var source) F ao MLOAD (Lit 0w) hi sa = (out,sb) /\
+  fn_has_code sa sb func /\ retpc_shape_ok func /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
-  op_prov G pos = NONE /\ allocas_from lo s /\
+  lookup_var source s = SOME (n2w p) /\ p < dimword (:256) /\
+  op_taint tn (Var source) = {} /\ not_fresh_at sa source /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
-  ?r H u. eval_operand out r = SOME (n2w (p+ao)) /\
-    op_taint u out = {} /\ op_prov H out = NONE /\
+  ?r H u y. out = Var y /\ eval_operand out r = SOME (n2w (p+ao)) /\
+    op_taint u out = {} /\ op_prov H out = op_prov G (Var source) /\
+    (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM y i.inst_outputs) /\
     r = s with <|vs_vars := r.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|> /\
     fresh_vars_wrt ceiling r /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
@@ -60,20 +63,18 @@ Proof
   `eval_operand (Lit (n2w ao)) s = SOME (n2w ao) /\
    op_taint tn (Lit (n2w ao)) = {} /\ op_prov G (Lit (n2w ao)) = NONE` by
     simp[eval_operand_def, op_taint_def, op_prov_def] >>
-  drule_all (SIMP_RULE bool_ss [] (Q.INST [`opc` |-> `ADD`] abi_decoder_binary_reentry)) >>
-  strip_tac >>
-  qmatch_asmsub_abbrev_tac `OK t` >>
-  drule_all (SRULE [] (Q.SPEC `ADD` emit_scalar_binop_endpoint_ptr_origin_core)) >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ctx`,`PG`,`ARB`]
-    (qx_choose_then `H` (qx_choose_then `u` strip_assume_tac))) >>
-  qexistsl_tac [`t with vs_inst_idx := LENGTH sb.cs_current_insts`,`H`,`u`] >>
-  simp[] >>
-  `eval_operand out t = SOME (n2w (p+ao))` by fs[word_add_n2w] >>
-  simp[fresh_vars_wrt_inst_idx, word_add_n2w] >>
-  conj_tac
-  >- simp[Abbr `t`, update_var_def] >>
-  simp[lookup_var_def] >>
-  gvs[lookup_var_def]
+  drule_all abi_decode_pointer_add_origin >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`y`,`r`,`H`,`u`] strip_assume_tac)) >>
+  `op_prov H (Var source) = op_prov G (Var source)` by simp[op_prov_def] >>
+  `fresh_vars_wrt ceiling r` by
+    (drule emitted_insts_emit_op >> strip_tac >> gvs[fresh_vars_wrt_def] >>
+     rpt strip_tac >>
+     `n <> sa.cs_next_var` by decide_tac >>
+     qpat_assum `!n. _ ==> _ NOTIN FDOM s.vs_vars` (qspec_then `n` mp_tac) >>
+     simp[ASCIInumbersTheory.toString_inj]) >>
+  qexistsl_tac [`r`,`H`,`u`,`y`] >>
+  fs[abi_decode_end_operand_def, w2n_n2w, LESS_MOD, venom_state_component_equality] >>
+  qexists_tac `i` >> simp[]
 QED
 
 Theorem malformed_table_destination_add[local]:
@@ -170,26 +171,27 @@ QED
 (* The dynamic premise concerns only the source slice at the incoming triple.
    A successful nonwrap guard need not place the child inside the window. *)
 Theorem malformed_table_member_setup_cut:
-  abi_decode_member_setup (Var output) pos MLOAD (Var source) hi dyn ao vo st = (ops,en) /\
+  abi_decode_member_setup (Var output) (Var source) MLOAD (Lit 0w) hi dyn ao vo st = (ops,en) /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
-    (Var source) hi pos (Var output) B L xs b d outsz s /\
+    (Lit 0w) hi (Var source) (Var output) B L xs b d outsz s /\
   fn_has_code st en func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts /\
   alloca_history func s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
-  abi_decode_ptr_window G tn s source (n2w B) L /\ ptr_covers G tn output s outsz /\
-  op_taint tn pos = {} /\ op_prov G pos = NONE /\
-  op_taint tn hi = {} /\ op_prov G hi = NONE /\
+  abi_decode_ptr_window G tn s source (n2w (B+b)) (L-b) /\ ptr_covers G tn output s outsz /\
+  abi_decode_end_operand G tn (Var source) hi /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   vo + k <= outsz /\ b + ao + (if dyn then 32 else 0) <= L /\
-  (!mid out. dyn /\ compile_getelemptr_abi pos T ao MLOAD (Var source) hi st = (out,mid) /\
+  (!mid out. dyn /\ compile_getelemptr_abi (Var source) T ao MLOAD (Lit 0w) hi st = (out,mid) /\
     fn_has_code st mid func /\ mid.cs_next_var <= ceiling.cs_next_var ==>
     (?r G1 tn1. r.vs_accounts = s.vs_accounts /\ r.vs_transient = s.vs_transient /\
       r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort r,G1,tn1)) \/
-    (b + abi_head_word (DROP (b+ao) xs) < dimword (:256) /\
-     ?r G1 tn1. eval_operand out r = SOME (n2w (b + abi_head_word (DROP (b+ao) xs))) /\
-      op_taint tn1 out = {} /\ op_prov G1 out = NONE /\
+    (b + abi_head_word (DROP (b+ao) xs) <= L /\
+     ?r G1 tn1 y. out = Var y /\
+      eval_operand out r = SOME (n2w (B+(b + abi_head_word (DROP (b+ao) xs)))) /\
+      op_taint tn1 out = {} /\ op_prov G1 out = op_prov G (Var source) /\
+      (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM y i.inst_outputs) /\
       r = s with <|vs_vars := r.vs_vars; vs_inst_idx := LENGTH mid.cs_current_insts|> /\
       fresh_vars_wrt ceiling r /\
       tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -202,14 +204,18 @@ Theorem malformed_table_member_setup_cut:
     r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort r,G1,tn1)) \/
-  (?t H1 u x. SND ops = Var x /\
+  (?t H1 u x y. SND ops = Var x /\ FST ops = Var y /\
     abi_malformed_entry H ctx func cenv cx es en sites dstid live
-      (Var source) hi (FST ops) (Var x) B L xs
+      (Lit 0w) hi (FST ops) (Var x) B L xs
       (b + (if dyn then abi_head_word (DROP (b+ao) xs) else ao)) (d+vo) k t /\
     abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
-    ptr_covers H1 u x t k /\ abi_decode_ptr_window H1 u t source (n2w B) L /\
-    op_taint u (FST ops) = {} /\ op_prov H1 (FST ops) = NONE /\
-    op_taint u hi = {} /\ op_prov H1 hi = NONE /\
+    ptr_covers H1 u x t k /\
+    abi_decode_ptr_window H1 u t y
+      (n2w (B+(b + (if dyn then abi_head_word (DROP (b+ao) xs) else ao))))
+      (L-(b + (if dyn then abi_head_word (DROP (b+ao) xs) else ao))) /\
+    abi_decode_end_operand H1 u (Var y) hi /\
+    FLOOKUP H1 y = FLOOKUP G source /\
+    (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM y i.inst_outputs) /\
     ~t.vs_halted /\ t.vs_current_bb = en.cs_current_bb /\
     t.vs_inst_idx = LENGTH en.cs_current_insts /\ fresh_vars_wrt ceiling t /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
@@ -228,17 +234,19 @@ Proof
    st.cs_next_var <= en.cs_next_var` by
     (Cases_on `dyn` >> Cases_on `hi = Lit 0w` >> gvs[] >> decide_tac) >>
   `B + L < dimword (:256) /\ d + outsz < dimword (:256) /\
-   eval_operand pos s = SOME (n2w b) /\ lookup_var output s = SOME (n2w d) /\
-   EVERY (abi_decoder_operand_live st.cs_next_var) [Var source;hi;pos;Var output]` by
+   lookup_var source s = SOME (n2w (B+b)) /\ lookup_var output s = SOME (n2w d) /\
+   retpc_shape_ok func /\
+   EVERY (abi_decoder_operand_live st.cs_next_var) [Lit 0w;hi;Var source;Var output]` by
     fs[abi_malformed_entry_def,abi_malformed_allocated_window_def,eval_operand_def] >>
   qabbrev_tac `q = b + (if dyn then abi_head_word (DROP (b+ao) xs) else ao)` >>
   `(?r G1 tn1. r.vs_accounts = s.vs_accounts /\ r.vs_transient = s.vs_transient /\
       r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort r,G1,tn1)) \/
-   (q < dimword (:256) /\
-    ?r G1 tn1. eval_operand (FST ops) r = SOME (n2w q) /\
-      op_taint tn1 (FST ops) = {} /\ op_prov G1 (FST ops) = NONE /\
+   (q <= L /\
+    ?r G1 tn1 y. FST ops = Var y /\ eval_operand (FST ops) r = SOME (n2w (B+q)) /\
+      op_taint tn1 (FST ops) = {} /\ op_prov G1 (FST ops) = op_prov G (Var source) /\
+      (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM y i.inst_outputs) /\
       r = s with <|vs_vars := r.vs_vars; vs_inst_idx := LENGTH mid.cs_current_insts|> /\
       fresh_vars_wrt ceiling r /\
       tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -252,8 +260,11 @@ Proof
          simp[Abbr `q`]) >>
      disj2_tac >> simp[Abbr `q`] >>
      conj_tac >- (fs[] >> decide_tac) >>
+     `B+b < dimword (:256) /\ op_taint tn (Var source) = {} /\ not_fresh_at st source` by
+       (fs[abi_decode_ptr_window_def, ptr_covers_def, abi_decoder_operand_live_def,
+           abi_decoder_older_vars_def, not_fresh_at_def] >> decide_tac) >>
      drule_all malformed_table_static_position >>
-     disch_then (qspec_then `PG` mp_tac) >> simp[]) >-
+     disch_then (qspec_then `PG` mp_tac) >> simp[GSYM ADD_ASSOC]) >-
     (disj1_tac >> qexistsl_tac [`r`,`G1`,`tn1`] >> simp[]) >>
   qpat_x_assum `!mid out. dyn /\ compile_getelemptr_abi _ _ _ _ _ _ _ = _ /\ _ ==> _` kall_tac >>
   `not_fresh_at st output /\ not_fresh_at st source /\
@@ -285,8 +296,8 @@ Proof
       FLOOKUP H1 x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)` by
     (rpt strip_tac >> `not_fresh_at mid x'` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
      fs[]) >>
-  `eval_operand (FST ops) t = SOME (n2w q) /\
-   op_taint u (FST ops) = {} /\ op_prov H1 (FST ops) = NONE` by
+  `eval_operand (FST ops) t = SOME (n2w (B+q)) /\
+   op_taint u (FST ops) = {} /\ op_prov H1 (FST ops) = op_prov G (Var source)` by
     (`t.vs_labels = r.vs_labels` by
        (qpat_assum `t = r with <|vs_vars := _; vs_inst_idx := _|>`
           (fn th => once_rewrite_tac [th]) >> simp[]) >>
@@ -294,10 +305,10 @@ Proof
      gvs[eval_operand_def, op_taint_def, op_prov_def,
          abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def] >>
      qpat_assum `!x. not_fresh_at mid x ==> _` (drule_then strip_assume_tac) >> simp[]) >>
-  `op_taint u hi = {} /\ op_prov H1 hi = NONE` by
+  `abi_decode_end_operand H1 u (Var y) hi` by
     (Cases_on `hi` >>
-     gvs[op_taint_def, op_prov_def, abi_decoder_operand_live_def,
-         abi_decoder_older_vars_def, GSYM not_fresh_at_def]) >>
+     gvs[abi_decode_end_operand_def, op_taint_def, op_prov_def,
+         abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def]) >>
   `stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv st` by
     fs[abi_malformed_entry_def] >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t` by
@@ -310,19 +321,61 @@ Proof
     (drule_all malformed_table_setup_history >> simp[]) >>
   `local_ptrs_reserved cenv en` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
-  `EVERY (abi_decoder_operand_live en.cs_next_var) [Var source;hi;FST ops;Var x]` by
-    (fs[] >> metis_tac[abiDecoderReentryTheory.abi_decoder_operand_live_mono]) >>
-  `abi_malformed_entry H ctx func cenv cx es en sites dstid live (Var source) hi
+  `abi_decoder_operand_live st.cs_next_var hi` by
+    (qhdtm_assum `abi_malformed_entry` mp_tac >>
+     simp_tac bool_ss [abi_malformed_entry_def, listTheory.EVERY_DEF]) >>
+  `abi_decoder_operand_live en.cs_next_var hi` by
+    (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
+     qexists_tac `st.cs_next_var` >> asm_simp_tac bool_ss []) >>
+  `EVERY (abi_decoder_operand_live en.cs_next_var) [Lit 0w;hi;FST ops;Var x]` by
+    (`abi_decoder_operand_live en.cs_next_var (Lit 0w)` by
+       simp[abi_decoder_operand_live_def] >>
+     `abi_decoder_operand_live en.cs_next_var (FST ops) /\
+      abi_decoder_operand_live en.cs_next_var (SND ops)` by
+       (drule abi_decode_member_setup_counters >> simp[]) >>
+     qpat_assum `SND ops = Var x` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     asm_simp_tac bool_ss [listTheory.EVERY_DEF]) >>
+  `abi_malformed_entry H ctx func cenv cx es en sites dstid live (Lit 0w) hi
      (FST ops) (Var x) B L xs q (d+vo) k t` by
     (irule abi_malformed_child_entry >>
      `d <= d+vo /\ d+vo+k <= d+outsz /\ d+vo+k < dimword (:256)` by decide_tac >>
      `eval_operand (Var x) t = SOME (n2w (d+vo))` by metis_tac[] >>
      simp[] >>
      qhdtm_assum `abi_malformed_entry` (irule_at Any) >> simp[] >> decide_tac) >>
-  `abi_decode_ptr_window H1 u t source (n2w B) L` by
-    (irule abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_frame >>
-     qpat_assum `!x. not_fresh_at st x ==> _` (qspec_then `source` mp_tac) >>
-     simp[] >> metis_tac[]) >>
+  `b <= q` by simp[Abbr `q`] >>
+  `B+b < dimword (:256) /\ B+q < dimword (:256)` by decide_tac >>
+  `lookup_var y t = SOME (n2w (B+q)) /\
+   op_taint u (Var y) = {} /\ FLOOKUP H1 y = FLOOKUP G source` by
+    (qpat_assum `FST ops = Var y` (fn th =>
+       map_every (fn pat => qpat_assum pat (mp_tac o REWRITE_RULE [th]))
+         [`eval_operand (FST ops) t = _`,`op_taint u (FST ops) = _`,
+          `op_prov H1 (FST ops) = _`]) >>
+     simp_tac (srw_ss()) [eval_operand_def, op_prov_def]) >>
+  `?ib cap. FLOOKUP G source = SOME (ib,cap) /\
+            ib <= B+b /\ B+L <= ib+cap` by
+    (qhdtm_assum `abi_decode_ptr_window`
+       (strip_assume_tac o PURE_REWRITE_RULE
+          [abi_decode_ptr_window_def, ptr_covers_def]) >>
+     rename1 `FLOOKUP G source = SOME (ib,cap)` >>
+     qexistsl_tac [`ib`,`cap`] >>
+     `w = (n2w (B+b):bytes32)` by
+       (qpat_assum `lookup_var source s = SOME w` mp_tac >>
+        qpat_assum `lookup_var source s = SOME (n2w (B+b))`
+          (fn th => PURE_REWRITE_TAC [th, optionTheory.SOME_11]) >>
+        metis_tac[]) >>
+     gvs[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  `abi_decode_ptr_window H1 u t y (n2w (B+q)) (L-q)` by
+    (simp_tac bool_ss [abi_decode_ptr_window_def, ptr_covers_def] >>
+     asm_simp_tac bool_ss [w2n_n2w, LESS_MOD] >>
+     conj_tac >-
+       (qexistsl_tac [`n2w (B+q):bytes32`,`ib`,`cap`] >>
+        asm_simp_tac bool_ss [w2n_n2w, LESS_MOD] >> decide_tac) >>
+     qhdtm_assum `abi_decode_ptr_window`
+       (strip_assume_tac o PURE_REWRITE_RULE [abi_decode_ptr_window_def]) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!i. w2n _ <= i /\ _ ==> i NOTIN tn.t_mem`
+       irule >>
+     asm_simp_tac bool_ss [w2n_n2w, LESS_MOD] >> decide_tac) >>
   `~t.vs_halted /\ t.vs_current_bb = en.cs_current_bb /\
    t.vs_inst_idx = LENGTH en.cs_current_insts /\ allocas_from lo t /\
    lo <= t.vs_alloca_next /\ t.vs_accounts = s.vs_accounts /\
@@ -332,6 +385,6 @@ Proof
        (fn th => once_rewrite_tac [th]) >>
      simp[allocas_from_def] >>
      qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
-  disj2_tac >> qexistsl_tac [`t`,`H1`,`u`,`x`] >> simp[] >>
+  disj2_tac >> qexistsl_tac [`t`,`H1`,`u`,`x`,`y`] >> simp[Abbr `q`] >>
   metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]
 QED

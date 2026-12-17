@@ -270,7 +270,7 @@ Proof
   `H = SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys))` by
     (drule_all abi_decoder_member_infos_layout >> simp[Abbr `H`]) >>
   `mid.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
-  `p+H < dimword (:256)` by
+  `B+p+H < dimword (:256)` by
     (drule_all abi_malformed_entry_nowrap >> strip_tac >>
      drule_all abi_malformed_member_head_capacity >> decide_tac) >>
   drule_all abi_malformed_aggregate_end_guard_fragment >> disch_then assume_tac >>

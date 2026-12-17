@@ -330,7 +330,6 @@ QED
 Theorem extcall_return_size_route:
   compile_return_value_decode low cap a = (hi,b) /\ fn_has_code a b func /\
   low < dimword (:256) /\ cap < dimword (:256) /\
-  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   entry.vs_returndata = bs /\ LENGTH bs < dimword (:256) /\
   ~entry.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\ allocas_from lo entry /\
   entry.vs_current_bb = a.cs_current_bb /\
@@ -346,8 +345,9 @@ Theorem extcall_return_size_route:
         (t,G,tn) [] (OK u,Gf,tm)) /\
       (!H. abi_return_decode_ready H ctx func cenv cx ee a sites dstid live
          base_op dst B cap bs dest n entry ==>
-        abi_malformed_entry H ctx func cenv cx ee b sites dstid live
-          base_op hi (Lit 0w) dst B (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest n u) /\
+        abi_return_decode_ready H ctx func cenv cx ee b sites dstid live
+          base_op dst B cap bs dest n u) /\
+      eval_operand hi u = SOME (n2w (LENGTH (TAKE cap bs))) /\
       op_prov Gf hi = NONE /\ op_taint tm hi = {} /\
       u.vs_current_bb = b.cs_current_bb /\
       u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted /\
@@ -397,6 +397,8 @@ Proof
     (qpat_assum `v = entry with vs_vars := _`
        (strip_assume_tac o SRULE [venom_state_component_equality]) >>
      fs[same_blocks_def, allocas_from_def, Abbr `u`] >> metis_tac[]) >>
+  `eval_operand hi u = SOME (n2w (LENGTH (TAKE cap bs)))` by
+    fs[Abbr `u`, instIdxIndepTheory.eval_op_inst_idx, LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF] >>
   qexistsl_tac [`u`,`Gf`,`tm`] >> simp[] >>
   conj_tac
   >- (irule size_route_path_append >> goal_assum (drule_at Any) >> simp[Abbr `u`]) >>
@@ -429,91 +431,4 @@ Proof
   rpt strip_tac >> irule ghost_kept_at_clean_suffix >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[freshWritesTheory.not_fresh_at_mono]
-QED
-
-Theorem extcall_return_payload_end:
-  emit_op ADD [Var src;bound] sa = (hi,sb) /\
-  fn_has_code sa sb func /\ retpc_shape_ok func /\
-  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  allocas_from lo s /\ lo <= s.vs_alloca_next /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  lookup_var src s = SOME ro /\ eval_operand bound s = SOME (n2w L) /\
-  op_prov G bound = NONE /\ op_taint tn bound = {} /\
-  op_taint tn (Var src) = {} /\ not_fresh_at sa src ==>
-  ?v t G' tn'.
-    hi = Var v /\ ~retpc_var func v /\ not_fresh_at sb v /\
-    eval_operand hi t = SOME (n2w (w2n ro+L)) /\
-    abi_decode_end_operand G' tn' (Var src) hi /\
-    t = (s with vs_vars := t.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
-    sb.cs_current_bb = sa.cs_current_bb /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-       (s,G,tn) [] (OK t,G',tn')) /\
-    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
-      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
-    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule emitted_insts_emit_op >> strip_tac >>
-  qabbrev_tac `v = STRING #"%" (toString sa.cs_next_var)` >>
-  drule emit_op_same_blocks >> strip_tac >>
-  `sb.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
-  drule inst_extends_emit_op >> strip_tac >>
-  `MEM (mk_inst sa.cs_next_id ADD [Var src;bound] [v]) (fn_insts func)` by
-    (irule fn_has_code_current_member >> qexistsl_tac [`sa`,`sb`] >>
-     simp[Abbr `v`]) >>
-  `~retpc_var func v` by
-    (strip_tac >> fs[unitShapeDefsTheory.retpc_shape_ok_def] >> res_tac >>
-     fs[mk_inst_def]) >>
-  `not_fresh_at sb v` by
-    simp[Abbr `v`, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
-  mp_tac (Q.INST [`opc` |-> `ADD`, `f` |-> `word_add`, `left` |-> `Var src`,
-    `right` |-> `bound`, `out` |-> `v`, `a` |-> `ro`, `b` |-> `n2w L`,
-    `D` |-> `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`,
-    `fn` |-> `func`] logInstSeqPtrTheory.emit_copy_len_binop_seq_ptr) >>
-  (impl_tac >- simp[Abbr `v`, eval_operand_def]) >>
-  disch_then (qx_choosel_then [`G'`,`tn'`,`u`] strip_assume_tac) >>
-  `abi_decode_end_operand G' tn' (Var src) hi` by
-    (irule abi_decode_end_operand_add >>
-     qexistsl_tac [`<|d_stor := K (K {}); d_trans := K (K {});
-       d_imm := K {}; d_ret := K {}|>`, `G`, `PG`, `ro`, `ctx`, `func`,
-       `bound`, `n2w L`, `s`, `sa`, `sb`, `tn`] >>
-     simp[eval_operand_def]) >>
-  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
-     d_imm := K {}; d_ret := K {}|> lo ctx func PG G tn
-     (emitted_insts sa sb) s G' tn'` by
-    (irule inst_seq_ptr_zero_to_lo >>
-     ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexists_tac `<|d_stor := K (K {}); d_trans := K (K {});
-       d_imm := K {}; d_ret := K {}|>` >> asm_rewrite_tac [] >> simp[]) >>
-  `u = update_var v (ro + n2w L) s` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = OK u` mp_tac >>
-     simp[Abbr `v`, run_inst_seq_def, mk_inst_def, step_inst_base_opcode_eqs,
-          exec_pure2_def, eval_operand_def]) >>
-  `tn'.t_imm = tn.t_imm` by
-    (qpat_x_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _` mp_tac >>
-     fs[Abbr `v`, inst_seq_ptr_def, mk_inst_def, step_inst_base_opcode_eqs,
-        exec_pure2_def, eval_operand_def, step_taint_def, imm_taint_def,
-        adopt_reset_def, update_var_def]) >>
-  qabbrev_tac `t = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-      (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
-     simp[Abbr `t`, NoAsms] >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
-     simp[same_blocks_def] >> qexists_tac `sa` >>
-     simp[Abbr `v`, mk_inst_def, is_terminator_def, run_inst_seq_mem_ok_def,
-          below_frontier_no_ranges, memSafeRunTheory.inst_dload_in_section_other,
-          step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def,
-          memSafeRunTheory.dalloca_no_wrap_non_dalloca, same_blocks_def] >>
-     rpt strip_tac >> fs[listTheory.APPEND_EQ_SING, mk_inst_def,
-                          memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-  `!x i. lookup_var x (u with vs_inst_idx := i) = lookup_var x u` by
-    simp[lookup_var_def] >>
-  `u = s with vs_vars := u.vs_vars` by simp[update_var_def] >>
-  qexistsl_tac [`v`,`t`,`G'`,`tn'`] >>
-  qpat_x_assum `u = update_var _ _ _` kall_tac >>
-  simp[Abbr `t`, eval_operand_def, GSYM wordsTheory.word_add_n2w, wordsTheory.n2w_w2n]
-  >> qpat_assum `u = s with vs_vars := _` (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th])))
-  >> simp[venom_state_component_equality]
 QED
