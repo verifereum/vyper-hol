@@ -48,16 +48,17 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
                      (abi_static_size cenv.ce_struct_fields
                         (if needs_external_call_wrap ret_type
                          then TupleT [ret_type] else ret_type)) cap)
-         (\hi_op. comp_ignore_bind
-            (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD
-               buf_op hi_op
+         (\bound. comp_bind (emit_op ADD [buf_op;bound]) (\hi_op. comp_ignore_bind
+            (compile_abi_decode_to_buf r.buf_operand buf_op MLOAD
+               (Lit 0w) hi_op
                (type_to_abi_dec_info cenv.ce_struct_fields cenv
                   (if needs_external_call_wrap ret_type
                    then TupleT [ret_type] else ret_type)))
-            (comp_return r.buf_operand)))) sr = (result_op, sb) /\
+            (comp_return r.buf_operand))))) sr = (result_op, sb) /\
     vv = (if ret_type = NoneT then StackValue ann result_op
           else LocatedValue ann (mk_ptr result_op LocMemory)) /\
     fn_has_code sr sb func /\ fn_inst_ids_distinct func /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
     local_ptrs_reserved cenv sa /\
     MEM func ctx.ctx_functions /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -242,14 +243,15 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
        (\r. comp_bind (compile_return_value_decode
               (abi_static_size cenv.ce_struct_fields
                 (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)) cap)
-       (\hi_op. comp_ignore_bind
-          (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi_op
+       (\bound. comp_bind (emit_op ADD [buf;bound]) (\hi_op. comp_ignore_bind
+          (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi_op
             (type_to_abi_dec_info cenv.ce_struct_fields cenv
               (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)))
-          (comp_return r.buf_operand)))) sr = (result_op,sb) /\
+          (comp_return r.buf_operand))))) sr = (result_op,sb) /\
   vv = (if ret_type = NoneT then StackValue ann result_op
         else LocatedValue ann (mk_ptr result_op LocMemory)) /\
   fn_has_code sr sb func /\ local_ptrs_reserved cenv sa /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   MEM func ctx.ctx_functions /\ (!H. dead_lo_ok H (DF H) lo cenv cx) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_ext_call cx stat skip (fname,arg_types,ret_type) opts (target_v::rest))

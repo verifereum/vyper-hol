@@ -6,6 +6,7 @@ Ancestors
   bodyFullExtCallReturnSizedDecode bodyFullExtCallReturnSizeRoute
   bodyFullExtCallReturnDefaultValue bodyFullExtCallReturnVoid
   bodyFullExtCallReturnSource extcallReturnEntryBridge extcallReturnDefaultRouting
+  bodyFullGhostFrame bodyFullUnwrapRun
   extcallReturnDefaultControlJoint extcallReturnInterface
   exprExtReturnDecodeMetadata exprExtReturnDecodeCoherence
   bodyFullAllocaFresh fragGasEmitCtrl exprSimBopRestWordIterate
@@ -21,14 +22,13 @@ Ancestors
   exprSimHypsDefs[qualified]
 
 Theorem extcall_return_full_lo_frame:
-  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi pos output
+  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
     B L xs p d dstid live ceiling s G tn lo PG.
     abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-      st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
-    abi_decode_ptr_window G tn s source (n2w B) L /\
+      st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    op_prov G pos = NONE /\ op_prov G hi = NONE /\
-    op_taint tn pos = {} /\ op_taint tn hi = {} /\
+    abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
       abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
@@ -38,7 +38,7 @@ Theorem extcall_return_full_lo_frame:
       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G',tn')) /\
       ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-      abi_decode_ptr_window G' tn' u source (n2w B) L /\
+      abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
       (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
          val_in_memory tv v d mem) /\
       (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
@@ -51,11 +51,11 @@ Theorem extcall_return_full_lo_frame:
               (abi_malformed_scratch_sites st en func) s u a 1 ==>
            (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
       alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next) ==>
-  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi pos output
+  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi output
     B L xs p d dstid live ceiling s G tn lo PG bytes.
     abi_decoder_coherent ce env sf ty tv /\
     abi_decode_bytes_widths env ty /\
-    compile_abi_decode_to_buf (Var output) pos MLOAD (Var source) hi
+    compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
       (type_to_abi_dec_info sf ce ty) st = ((),en) /\
     fn_has_code st en func /\ fn_inst_ids_distinct func /\
     (?av. has_type (vyper_to_abi_type env ty) av) /\
@@ -63,7 +63,7 @@ Theorem extcall_return_full_lo_frame:
     abi_size_bound sf ty < dimword (:256) /\
     abi_malformed_entry H0 ctx func cenv cx es st
       (abi_malformed_scratch_sites st en func) dstid live
-      (Var source) hi pos (Var output) B L xs p d (type_memory_bytes ce ty) s /\
+      (Lit 0w) hi (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
     (case type_to_abi_dec_info sf ce ty of DecPrimWord clamp => p+32 <= L | _ => T) /\
     fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
     ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
@@ -72,10 +72,9 @@ Theorem extcall_return_full_lo_frame:
       else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
     ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
       abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
-    abi_decode_ptr_window G tn s source (n2w B) L /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    op_prov G pos = NONE /\ op_prov G hi = NONE /\
-    op_taint tn pos = {} /\ op_taint tn hi = {} /\
+    abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
@@ -111,16 +110,17 @@ Theorem extcall_return_full_lo_frame:
                      (abi_static_size cenv.ce_struct_fields
                         (if needs_external_call_wrap ret_type
                          then TupleT [ret_type] else ret_type)) cap)
-         (\hi_op. comp_ignore_bind
-            (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD
-               buf_op hi_op
+         (\bound. comp_bind (emit_op ADD [buf_op;bound]) (\hi_op. comp_ignore_bind
+            (compile_abi_decode_to_buf r.buf_operand buf_op MLOAD
+               (Lit 0w) hi_op
                (type_to_abi_dec_info cenv.ce_struct_fields cenv
                   (if needs_external_call_wrap ret_type
                    then TupleT [ret_type] else ret_type)))
-            (comp_return r.buf_operand)))) sr = (result_op, sb) /\
+            (comp_return r.buf_operand))))) sr = (result_op, sb) /\
     vv = (if ret_type = NoneT then StackValue ann result_op
           else LocatedValue ann (mk_ptr result_op LocMemory)) /\
     fn_has_code sr sb func /\ fn_inst_ids_distinct func /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
     local_ptrs_reserved cenv sa /\
     MEM func ctx.ctx_functions /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -285,16 +285,10 @@ Resume extcall_return_full_lo_frame[has_horizon]:
              qpat_assum `compile_default_return_path _ _ _ _ _ _ _ _ _ _ _ ar = _`
                (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o AP_TERM ``SND : operand # compile_state -> compile_state``) >>
              simp[REWRITE_RULE[ci_mono_def] ci_mono_compile_default_return_path]) >>
-         pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+         ntac 3 (pairarg_tac >> simp[]) >>
          disch_then (SUBST_ALL_TAC o GSYM o CONJUNCT2) >>
-         irule cs_extends_trans >> qexists_tac `cs'` >>
-         conj_tac
-         >- (qpat_assum `compile_return_value_decode _ _ ar = _`
-               (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o AP_TERM ``SND : operand # compile_state -> compile_state``) >>
-             simp[REWRITE_RULE[ci_mono_def] ci_mono_compile_return_value_decode]) >>
-         qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ cs' = _`
-           (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o AP_TERM ``SND : unit # compile_state -> compile_state``) >>
-         simp[REWRITE_RULE[ci_mono_def] (cj 1 ci_mono_compile_abi_decode)]) >>
+         metis_tac[ci_mono_def, cs_extends_trans, pairTheory.SND,
+           ci_mono_compile_return_value_decode, ci_mono_emit_op, cj 1 ci_mono_compile_abi_decode]) >>
       `fn_has_code sr ar func` by
         (irule fn_has_code_mid >> simp[] >>
          qexistsl_tac [`sb`,`sr`] >> simp[cs_extends_refl]) >>
@@ -325,11 +319,13 @@ Resume extcall_return_full_lo_frame[has_horizon]:
       `fn_has_code ar sb func` by
         (irule fn_has_code_mid >> simp[] >> qexistsl_tac [`sb`,`sr`] >> simp[cs_extends_refl]) >>
       Q.SUBGOAL_THEN `result_op = Var q /\
-       ?k hi hs de p Gp tp.
-         compile_return_value_decode (abi_static_size cenv.ce_struct_fields rt) cap k = (hi,hs) /\
-         compile_abi_decode_to_buf buf.buf_operand (Lit 0w) MLOAD buf_op hi
+       ?k bound size_st hi hs de p Gp tp.
+         compile_return_value_decode (abi_static_size cenv.ce_struct_fields rt) cap k = (bound,size_st) /\
+         emit_op ADD [buf_op;bound] size_st = (hi,hs) /\
+         compile_abi_decode_to_buf buf.buf_operand buf_op MLOAD (Lit 0w) hi
            (type_to_abi_dec_info cenv.ce_struct_fields cenv rt) hs = ((),de) /\
-         fn_has_code k hs func /\ fn_has_code hs de func /\ ci_mono ar k /\
+         fn_has_code k size_st func /\ fn_has_code size_st hs func /\
+         fn_has_code hs de func /\ ci_mono ar k /\
          (de = sb \/ ?xl cj old. emit_inst JMP [Label xl] [] de = ((),cj) /\
             fn_has_code de cj func /\ new_block xl cj = (old,sb)) /\
          (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK p,Gp,tp)) /\
@@ -353,29 +349,42 @@ Resume extcall_return_full_lo_frame[has_horizon]:
                  simp_tac (srw_ss()) [nr, al, comp_bind_def, comp_ignore_bind_def,
                                      comp_return_def, LET_THM, pairTheory.UNCURRY])) >>
              namedCases_on `compile_return_value_decode (abi_static_size cenv.ce_struct_fields rt) cap ar`
-               ["hi hs"] >>
-             qpat_assum `compile_return_value_decode _ _ ar = (hi,hs)`
+               ["bound size_st"] >>
+             qpat_assum `compile_return_value_decode _ _ ar = (bound,size_st)`
                (fn th => simp_tac (srw_ss()) [th]) >>
-             namedCases_on `compile_abi_decode_to_buf buf.buf_operand (Lit 0w) MLOAD buf_op hi
+             namedCases_on `emit_op ADD [buf_op;bound] size_st` ["hi hs"] >>
+             qpat_assum `emit_op ADD [buf_op;bound] size_st = (hi,hs)`
+               (fn th => simp_tac (srw_ss()) [th]) >>
+             namedCases_on `compile_abi_decode_to_buf buf.buf_operand buf_op MLOAD (Lit 0w) hi
                (type_to_abi_dec_info cenv.ce_struct_fields cenv rt) hs` ["ignored de"] >>
              Cases_on `ignored` >>
              qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ hs = ((),de)`
                (fn th => simp_tac (srw_ss()) [th]) >>
              disch_then (CONJUNCTS_THEN2 assume_tac SUBST_ALL_TAC) >>
-             `cs_extends ar hs` by
+             `cs_extends ar size_st` by
                (qpat_assum `compile_return_value_decode _ _ ar = _`
                   (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o AP_TERM ``SND : operand # compile_state -> compile_state``) >>
                 simp[REWRITE_RULE[ci_mono_def] ci_mono_compile_return_value_decode]) >>
+             `cs_extends size_st hs` by
+               (qpat_assum `emit_op ADD [buf_op;bound] size_st = (hi,hs)` mp_tac >>
+                POP_ASSUM_LIST (K ALL_TAC) >>
+                metis_tac[ci_mono_emit_op,ci_mono_def,pairTheory.SND]) >>
              `cs_extends hs sb` by
                (qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ hs = _`
                   (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o AP_TERM ``SND : unit # compile_state -> compile_state``) >>
                 simp[REWRITE_RULE[ci_mono_def] (cj 1 ci_mono_compile_abi_decode)]) >>
-             `fn_has_code ar hs func /\ fn_has_code hs sb func` by
-               (conj_tac >> irule fn_has_code_mid >> simp[] >> qexistsl_tac [`sb`,`ar`] >> simp[cs_extends_refl]) >>
+             `cs_extends ar hs /\ cs_extends size_st sb` by
+               (conj_tac
+                >- (irule cs_extends_trans >> qexists_tac `size_st` >> simp[]) >>
+                irule cs_extends_trans >> qexists_tac `hs` >> simp[]) >>
+             `fn_has_code ar size_st func /\ fn_has_code size_st hs func /\ fn_has_code hs sb func` by
+               (rpt conj_tac >> irule fn_has_code_mid >> simp[] >>
+                qexistsl_tac [`sb`,`ar`] >> simp[cs_extends_refl]) >>
              conj_tac >-
                (qpat_assum `buf.buf_operand = result_op` (SUBST1_TAC o SYM) >>
                 first_assum ACCEPT_TAC) >>
-             qexistsl_tac [`ar`,`hi`,`hs`,`sb`,`a`,`J`,`tm`] >> gvs[ci_mono_refl]) >>
+             qexistsl_tac [`ar`,`bound`,`size_st`,`hi`,`hs`,`sb`,`a`,`J`,`tm`] >>
+             gvs[ci_mono_refl]) >>
          `returnData <> []` by
            (qpat_assum `~(T /\ returnData = [])` mp_tac >> simp_tac bool_ss []) >>
          `compile_default_return_path cenv ret_type default_ty buf_op buf.buf_operand
@@ -449,7 +458,7 @@ Resume extcall_return_full_lo_frame[has_horizon]:
             simp[markerLib.L "shell_state", markerLib.L "shell_ghost"]) >>
          `ghost_kept_at lo cenv es sa G0 tn0 s0 J' tm' /\ wb_frame cenv es ee sa s0 u` by
            simp[markerLib.L "shell_kept", markerLib.L "shell_writeback"] >>
-         qexistsl_tac [`cs`,`hi`,`hs`,`he`,`u`,`J'`,`tm'`] >>
+         qexistsl_tac [`cs`,`bound`,`bs`,`hi`,`hs`,`he`,`u`,`J'`,`tm'`] >>
          simp[IgnAsm `result_op = buf.buf_operand`,allocas_from_def] >>
          conj_tac >- (disj2_tac >> qexistsl_tac [`xl`,`cj`,`old3`] >> simp[]) >>
          first_assum (ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
@@ -499,11 +508,16 @@ Resume extcall_return_full_lo_frame[has_horizon]:
       disch_then (qspecl_then
         [`abi_malformed_scratch_sites hs de func`,`type_memory_bytes cenv ret_type`,
          `live`,`ee`,`sr.cs_next_id`,`Var q`,`w2n w`,`cx`,`cenv`,`Var source`,`w2n ro`]
-        (qx_choose_then `u` (qx_choose_then `Gu` (qx_choose_then `tu` strip_assume_tac)))) >>
-      `k.cs_next_id <= hs.cs_next_id /\ k.cs_next_var <= hs.cs_next_var` by
+        (qx_choosel_then [`u0`,`Gsize`,`tsize`] strip_assume_tac)) >>
+      `k.cs_next_id <= size_st.cs_next_id /\ k.cs_next_var <= size_st.cs_next_var` by
         (qpat_assum `compile_return_value_decode _ _ k = _`
           (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o AP_TERM ``SND : operand # compile_state -> compile_state``) >>
          simp[REWRITE_RULE[ci_mono_def] ci_mono_compile_return_value_decode]) >>
+      `size_st.cs_next_id <= hs.cs_next_id /\ size_st.cs_next_var <= hs.cs_next_var` by
+        (qpat_assum `emit_op ADD [buf_op;bound] size_st = (hi,hs)` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >>
+         metis_tac[ci_mono_emit_op,ci_mono_def,pairTheory.SND]) >>
+      `k.cs_next_id <= hs.cs_next_id /\ k.cs_next_var <= hs.cs_next_var` by decide_tac >>
       qpat_assum `ci_mono ar k` (strip_assume_tac o REWRITE_RULE [ci_mono_def]) >>
       `not_fresh_at sr source` by
         (qpat_assum `EVERY (safe_operand sr) _` mp_tac >>
@@ -578,24 +592,66 @@ Resume extcall_return_full_lo_frame[has_horizon]:
               abiDecoderReentryTheory.abi_decoder_older_vars_def,
               GSYM loweringStateRelDefsTheory.not_fresh_at_def]) >>
       `!H. valid_horizon cx st0 H ee.storage_trace ==>
+         abi_return_decode_ready H ctx func cenv cx ee size_st (abi_malformed_scratch_sites hs de func)
+           sr.cs_next_id live (Var source) (Var q) (w2n ro) cap returnData (w2n w)
+           (type_memory_bytes cenv ret_type) u0` by
+        (gen_tac >> strip_tac >> first_assum irule >> first_assum irule >> simp[]) >>
+      `not_fresh_at size_st source /\ not_fresh_at size_st q` by
+        (conj_tac >> irule not_fresh_at_mono >> qexists_tac `k` >> simp[]) >>
+      `lookup_var source u0 = SOME ro /\ op_taint tsize (Var source) = {}` by
+        (qpat_assum `!x. not_fresh_at k x ==> lookup_var x u0 = _ /\ _`
+           (qspec_then `source` mp_tac) >>
+         simp[] >> strip_tac >>
+         qpat_assum `EVERY (\op. op_taint tn op = {}) _`
+           (strip_assume_tac o BETA_RULE o REWRITE_RULE [EVERY_DEF]) >>
+         qpat_assum `buf_op = Var source` SUBST_ALL_TAC >> fs[eval_operand_def]) >>
+      `lo <= u0.vs_alloca_next` by
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> ghost_inv_at _ lo _ _ _ _ G tn t`
+           (drule_then (mp_tac o REWRITE_RULE [ghost_inv_at_def])) >>
+         strip_tac >> decide_tac) >>
+      `ctx_has_dalloca ctx ==> allocas_below_fmp u0` by
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> abi_return_decode_ready _ _ _ _ _ _ size_st _ _ _ _ _ _ _ _ _ _ _`
+           (drule_then (mp_tac o CONJUNCT1 o REWRITE_RULE [abi_return_decode_ready_def])) >>
+         disch_then (ACCEPT_TAC o MATCH_MP
+           bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+      qpat_assum `buf_op = Var source` (fn th =>
+        qpat_assum `emit_op ADD [buf_op;bound] size_st = (hi,hs)`
+          (assume_tac o PURE_REWRITE_RULE [th])) >>
+      drule_all extcall_return_absolute_endpoint >>
+      disch_then (qspec_then `PG` (qx_choosel_then [`u`,`Gu`,`tu`] strip_assume_tac)) >>
+      `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,Gu,tu)` by
+        (qx_gen_tac `D` >>
+         qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK u0,Gsize,tsize)`
+           (qspec_then `D` mp_tac) >>
+         qpat_assum `!D explicit. gas_origin_ptr_path _ (u0,Gsize,tsize) [] (OK u,Gu,tu)`
+           (qspecl_then [`D`,`explicit`] mp_tac) >>
+         POP_ASSUM_LIST (K ALL_TAC) >>
+         metis_tac[gas_origin_ptr_path_append,listTheory.APPEND]) >>
+      `!H. valid_horizon cx st0 H ee.storage_trace ==>
         abi_malformed_entry H ctx func cenv cx ee hs (abi_malformed_scratch_sites hs de func)
-          sr.cs_next_id live (Var source) hi (Lit 0w) (Var q) (w2n ro)
+          sr.cs_next_id live (Lit 0w) hi (Var source) (Var q) (w2n ro)
           (LENGTH (TAKE cap returnData)) (TAKE cap returnData) 0 (w2n w)
           (type_memory_bytes cenv ret_type) u` by
         (gen_tac >> strip_tac >> first_assum irule >> first_assum irule >> simp[]) >>
       `lookup_var source u = lookup_var source t /\ FLOOKUP Gu source = FLOOKUP G source /\
        op_taint tu (Var source) = op_taint tn (Var source)` by
-        (qpat_assum `!x. not_fresh_at k x ==> lookup_var x u = lookup_var x p /\ _`
+        (qpat_assum `!x. not_fresh_at size_st x ==> lookup_var x u = lookup_var x u0 /\ _`
            (qspec_then `source` mp_tac) >>
-         (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> asm_rewrite_tac[]) >>
+         qpat_assum `!x. not_fresh_at k x ==> lookup_var x u0 = lookup_var x p /\ _`
+           (qspec_then `source` mp_tac) >>
+         simp[] >> rpt strip_tac >> asm_rewrite_tac[]) >>
       `!i. i < t.vs_alloca_next ==> (i IN tu.t_mem <=> i IN tn.t_mem)` by
-        (qpat_assum `tu.t_mem = tp.t_mem` SUBST1_TAC >>
+        (qpat_assum `tu.t_mem = tsize.t_mem` SUBST1_TAC >>
+         qpat_assum `tsize.t_mem = tp.t_mem` SUBST1_TAC >>
          qpat_assum `tp.t_mem = tm.t_mem` SUBST1_TAC >>
          qpat_assum `!i. i IN tm.t_mem <=> _` (fn th => pure_rewrite_tac [th]) >>
          gen_tac >> strip_tac >>
          `~(t.vs_alloca_next <= i)` by decide_tac >> asm_rewrite_tac[]) >>
       `ptr_covers Gu tu q u (type_memory_bytes cenv ret_type)` by
-        (first_assum irule >> asm_rewrite_tac[]) >>
+        (`ptr_covers Gsize tsize q u0 (type_memory_bytes cenv ret_type)` by
+           (first_assum irule >> asm_rewrite_tac[]) >>
+         irule decoderGhostFramePtrTheory.ptr_covers_frame >> qexistsl_tac [`Gsize`,`u0`,`tsize`] >>
+         simp[]) >>
       `sa.cs_next_var <= k.cs_next_var /\ sa.cs_next_var <= hs.cs_next_var /\
        sa.cs_next_id <= hs.cs_next_id /\ sr.cs_next_id < sb.cs_next_id` by
         (`hs.cs_next_id <= de.cs_next_id` by
@@ -621,8 +677,15 @@ Resume extcall_return_full_lo_frame[has_horizon]:
          POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
       `alloca_history func u /\ wb_frame cenv es ee sa s0 u /\
        s0.vs_alloca_next <= u.vs_alloca_next` by
-        (conj_tac >- (first_assum irule >> asm_rewrite_tac[]) >>
-         conj_tac >- (first_assum irule >> asm_rewrite_tac[]) >>
+        (conj_tac >-
+           (qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) [] (OK u,Gu,tu)`
+              (qspec_then `ARB:dead`
+                (mp_then Any mp_tac bodyFullPathHistoryTheory.body_full_path_alloca_history)) >>
+            simp[]) >>
+         conj_tac >-
+           (irule wb_frame_readonly_tail >>
+            qexistsl_tac [`size_st`,`u0`] >> simp[] >>
+            first_assum irule >> asm_rewrite_tac[]) >>
          decide_tac) >>
       `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at k x) /\
        (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at k x)` by
@@ -633,19 +696,27 @@ Resume extcall_return_full_lo_frame[has_horizon]:
          qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ p /\ _`
            (drule_then strip_assume_tac) >>
          conj_tac >- first_assum ACCEPT_TAC >>
-         first_assum irule >> asm_rewrite_tac[]) >>
+         irule ghost_inv_at_exterior_frame >>
+         qexistsl_tac [`Gsize`,`ee`,`u0`,`sa`,`tsize`] >>
+         simp[] >>
+         rpt strip_tac >>
+         `not_fresh_at size_st x` by
+           (irule not_fresh_at_mono >> qexists_tac `sa` >> simp[] >> decide_tac) >>
+         simp[]) >>
       `ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu` by
         (irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
          goal_assum (drule_at (Pat `ghost_kept_at lo cenv es sa G0 tn0 s0 Gp tp`)) >>
          reverse conj_tac >- asm_rewrite_tac[pred_setTheory.SUBSET_REFL] >>
          qx_gen_tac `x` >> strip_tac >>
-         `not_fresh_at k x` by
-           (irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
-         qpat_assum `!x. not_fresh_at k x ==> lookup_var x u = lookup_var x p /\ _`
-           (qspec_then `x` mp_tac) >> simp[]) >>
-      `compile_abi_decode_to_buf (Var q) (Lit 0w) MLOAD (Var source) hi
+         `not_fresh_at k x /\ not_fresh_at size_st x` by
+           (conj_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[] >> decide_tac) >>
+         qpat_assum `!x. not_fresh_at k x ==> lookup_var x u0 = lookup_var x p /\ _`
+           (qspec_then `x` mp_tac) >>
+         qpat_assum `!x. not_fresh_at size_st x ==> lookup_var x u = lookup_var x u0 /\ _`
+           (qspec_then `x` mp_tac) >> simp[] >> rpt strip_tac >> asm_rewrite_tac[]) >>
+      `compile_abi_decode_to_buf (Var q) (Var source) MLOAD (Lit 0w) hi
          (type_to_abi_dec_info cenv.ce_struct_fields cenv rt) hs = ((),de)` by
-        (qpat_assum `compile_abi_decode_to_buf buf.buf_operand _ _ buf_op _ _ hs = _` mp_tac >>
+        (qpat_assum `compile_abi_decode_to_buf buf.buf_operand buf_op _ _ _ _ hs = _` mp_tac >>
          qpat_assum `buf.buf_operand = Var q` (fn bo =>
            qpat_assum `buf_op = Var source` (fn src => rewrite_tac [bo,src]))) >>
       suspend "after_size"
@@ -750,7 +821,7 @@ Resume extcall_return_full_lo_frame[decode_success]:
       `ee with gas_obs := [] = ee` by simp[vyperStateTheory.evaluation_state_component_equality] >>
       `u.vs_memory = t.vs_memory` by
         (map_every (fn eq => qpat_assum eq (PURE_REWRITE_TAC o single))
-           [`u.vs_memory = p.vs_memory`,`p.vs_memory = a.vs_memory`,
+           [`u.vs_memory = u0.vs_memory`,`u0.vs_memory = p.vs_memory`,`p.vs_memory = a.vs_memory`,
             `a.vs_memory = t.vs_memory`] >> REFL_TAC) >>
       `!H. valid_horizon cx st0 H ee.storage_trace ==>
         !i. i < lo ==> mem_bytes_at i 1 z.vs_memory = mem_bytes_at i 1 t.vs_memory /\
@@ -838,14 +909,13 @@ Finalise extcall_return_full_lo_frame
 
 
 Theorem extcall_return_full:
-  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi pos output
+  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
     B L xs p d dstid live ceiling s G tn lo PG.
     abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-      st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
-    abi_decode_ptr_window G tn s source (n2w B) L /\
+      st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    op_prov G pos = NONE /\ op_prov G hi = NONE /\
-    op_taint tn pos = {} /\ op_taint tn hi = {} /\
+    abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
       abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
@@ -855,7 +925,7 @@ Theorem extcall_return_full:
       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G',tn')) /\
       ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-      abi_decode_ptr_window G' tn' u source (n2w B) L /\
+      abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
       (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
          val_in_memory tv v d mem) /\
       (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
@@ -868,11 +938,11 @@ Theorem extcall_return_full:
               (abi_malformed_scratch_sites st en func) s u a 1 ==>
            (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
       alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next) ==>
-  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi pos output
+  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi output
     B L xs p d dstid live ceiling s G tn lo PG bytes.
     abi_decoder_coherent ce env sf ty tv /\
     abi_decode_bytes_widths env ty /\
-    compile_abi_decode_to_buf (Var output) pos MLOAD (Var source) hi
+    compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
       (type_to_abi_dec_info sf ce ty) st = ((),en) /\
     fn_has_code st en func /\ fn_inst_ids_distinct func /\
     (?av. has_type (vyper_to_abi_type env ty) av) /\
@@ -880,7 +950,7 @@ Theorem extcall_return_full:
     abi_size_bound sf ty < dimword (:256) /\
     abi_malformed_entry H0 ctx func cenv cx es st
       (abi_malformed_scratch_sites st en func) dstid live
-      (Var source) hi pos (Var output) B L xs p d (type_memory_bytes ce ty) s /\
+      (Lit 0w) hi (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
     (case type_to_abi_dec_info sf ce ty of DecPrimWord clamp => p+32 <= L | _ => T) /\
     fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
     ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
@@ -889,10 +959,9 @@ Theorem extcall_return_full:
       else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
     ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
       abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
-    abi_decode_ptr_window G tn s source (n2w B) L /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    op_prov G pos = NONE /\ op_prov G hi = NONE /\
-    op_taint tn pos = {} /\ op_taint tn hi = {} /\
+    abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
@@ -928,16 +997,17 @@ Theorem extcall_return_full:
                      (abi_static_size cenv.ce_struct_fields
                         (if needs_external_call_wrap ret_type
                          then TupleT [ret_type] else ret_type)) cap)
-         (\hi_op. comp_ignore_bind
-            (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD
-               buf_op hi_op
+         (\bound. comp_bind (emit_op ADD [buf_op;bound]) (\hi_op. comp_ignore_bind
+            (compile_abi_decode_to_buf r.buf_operand buf_op MLOAD
+               (Lit 0w) hi_op
                (type_to_abi_dec_info cenv.ce_struct_fields cenv
                   (if needs_external_call_wrap ret_type
                    then TupleT [ret_type] else ret_type)))
-            (comp_return r.buf_operand)))) sr = (result_op, sb) /\
+            (comp_return r.buf_operand))))) sr = (result_op, sb) /\
     vv = (if ret_type = NoneT then StackValue ann result_op
           else LocatedValue ann (mk_ptr result_op LocMemory)) /\
     fn_has_code sr sb func /\ fn_inst_ids_distinct func /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
     local_ptrs_reserved cenv sa /\
     MEM func ctx.ctx_functions /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
