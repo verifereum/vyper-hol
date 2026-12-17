@@ -2,6 +2,7 @@ Theory abiDecodePtrBytesMember
 Ancestors
   loweringStateRelDefs
   abiDecodePtrBytesTail abiDecodePtrRead abiDecodePtrPrims abiDecodePtrScalarFrame
+  abiDecodePtrHead
   abiDecodePtrBytesPrefixLive abiDecoderBytesMemoryTailShape
   abiDecoderBytesBound abiDecoderRange abiDecoderGuard abiDecoderGuards abiDecoderContract
   emitHelperProps exprLoweringProps
@@ -817,4 +818,94 @@ Proof
     `id3` |-> `data_id`, `id4` |-> `end_id`, `id5` |-> `past_id`,
     `id6` |-> `end_ok_id`, `id7` |-> `end_assert_id`] abi_decode_bytes_bound_or_stop) >>
   gvs[Abbr `code`, ALL_DISTINCT] >> decide_tac
+QED
+
+Theorem abi_decode_end_check_pass_ptr:
+  compile_abi_decode_end_check (Var endpoint) (Var hi) sa = ((),sb) /\
+  fresh_vars_wrt sa s /\ lookup_var endpoint s = SOME q /\
+  lookup_var hi s = SOME h /\ FLOOKUP G endpoint = SOME (b,sz) /\
+  abi_decode_end_operand G tn (Var endpoint) (Var hi) /\
+  0 < sz /\ b <= w2n q /\ w2n q <= w2n h /\ w2n h <= b+sz /\
+  op_taint tn (Var endpoint) = {} /\ ~ctx_has_dalloca ctx ==>
+  ?u G' tn'.
+    run_inst_seq (emitted_insts sa sb) s = OK u /\
+    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
+    u = s with vs_vars := u.vs_vars /\
+    (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `FLOOKUP G hi = SOME (b,sz) /\ op_taint tn (Var hi) = {}` by
+    fs[abi_decode_end_operand_def, op_prov_def] >>
+  `b <= w2n h /\ w2n q <= b+sz` by decide_tac >>
+  drule compile_abi_decode_end_check_sequence >>
+  disch_then (qspecl_then [`s`,`q`,`h`] mp_tac) >>
+  simp[eval_operand_def] >>
+  disch_then (qx_choose_then `u` (assume_tac o CONJUNCT1)) >>
+  qpat_x_assum `compile_abi_decode_end_check _ _ _ = _` mp_tac >>
+  simp[compile_abi_decode_end_check_def, comp_bind_def, comp_ignore_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  rename1 `emit_op GT [Var endpoint;Var hi] sa = (over,c1)` >>
+  rename1 `emit_op ISZERO [over] c1 = (ok,c2)` >>
+  `?bad. over = Var bad /\ emitted_insts sa c1 =
+       [mk_inst sa.cs_next_id GT [Var endpoint;Var hi] [bad]] /\
+       !x. not_fresh_at sa x ==> x <> bad /\ not_fresh_at c1 x` by
+    (qpat_assum `emit_op GT _ _ = _`
+       (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+     qexists_tac `STRING #"%" (toString sa.cs_next_var)` >>
+     simp[not_fresh_at_def] >> rpt strip_tac >>
+     first_x_assum irule >> simp[]) >>
+  gvs[] >>
+  mp_tac (Q.INST [`opc` |-> `GT`, `left` |-> `endpoint`, `right` |-> `hi`,
+    `x` |-> `q`, `y` |-> `h`, `out` |-> `bad`, `sb` |-> `c1`]
+    abi_decode_same_site_compare_pass) >>
+  (impl_tac >- (simp[] >> decide_tac)) >>
+  disch_then (qx_choosel_then [`v`, `G1`, `tn1`] strip_assume_tac) >>
+  `emitted_insts sa sb = emitted_insts sa c1 ++ emitted_insts c1 sb /\
+    emitted_insts c1 sb = emitted_insts c1 c2 ++ emitted_insts c2 sb` by
+    (imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+     metis_tac[emitted_insts_append, inst_extends_def, inst_extends_trans]) >>
+  `run_inst_seq (emitted_insts c1 sb) v = OK u` by
+    (qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = OK u` mp_tac >>
+     qpat_assum `emitted_insts sa sb = _` (fn th => pure_once_rewrite_tac [th]) >>
+     qpat_assum `run_inst_seq (emitted_insts sa c1) s = OK v`
+       (fn th => pure_once_rewrite_tac [MATCH_MP run_inst_seq_append th]) >>
+     simp[]) >>
+  qabbrev_tac `R = {x | not_fresh_at sa x}` >>
+  qabbrev_tac `A = {Var bad}` >>
+  `bop_scalar_seq R A (emitted_insts c1 sb) (ok INSERT A)` by
+    (qpat_assum `emitted_insts c1 sb = _` SUBST1_TAC >>
+     irule bop_scalar_seq_append >> qexists_tac `ok INSERT A` >>
+     conj_tac
+     >- (irule bop_scalar_seq_emit_op >>
+         conj_tac >- (simp[Abbr `R`] >> metis_tac[]) >>
+         qexistsl_tac [`ISZERO`,`[Var bad]`] >> simp[Abbr `A`]) >>
+     irule bop_scalar_seq_emit_assert >> qexistsl_tac [`ok`,`ASSERT`] >> simp[]) >>
+  drule_all bop_scalar_seq_runtime_frame >> strip_tac >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts c1 sb)` by
+    (drule bop_scalar_seq_opcodes >> simp[EVERY_CONJ]) >>
+  qabbrev_tac `v' = v with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `run_inst_seq (emitted_insts c1 sb) v' =
+    OK (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+    simp[Abbr `v'`, run_inst_seq_inst_idx, instIdxIndepTheory.exec_result_map_def] >>
+  `!op. op IN A ==> op_prov G1 op = NONE /\ op_taint tn1 op = {}` by
+    simp[Abbr `A`] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp v'` by simp[] >>
+  drule_at (Pat `run_inst_seq _ v' = _`) bop_scalar_seq_run >>
+  disch_then drule_all >>
+  disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
+  qexistsl_tac [`G'`, `tn'`] >>
+  `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
+    (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
+     irule inst_seq_ptr_append_run >>
+     conj_tac >- simp[mk_inst_def, is_terminator_def] >>
+     qexistsl_tac [`G1`,`v`,`tn1`] >>
+     ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+     qpat_assum `emitted_insts sa c1 = [_]` (fn th =>
+       pure_rewrite_tac [th, LENGTH, GSYM ADD1, ADD_CLAUSES]) >>
+     qunabbrev_tac `v'` >> first_assum ACCEPT_TAC) >>
+  simp[] >> fs[Abbr `R`, lookup_var_def, op_taint_def, update_var_def] >>
+  qpat_assum `u = _` SUBST1_TAC >> simp[]
 QED
