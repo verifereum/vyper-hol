@@ -29,6 +29,7 @@ Ancestors
   concretizePtrObservationInterface passSharedFrame
   fmpStageOpFrame fmpStageOpSimPureCopy o1LowerDloadJointAssign
   fmpStageOpFrameForwardFetch fmpStageOpFrameForwardScalars
+  fmpStageOpFrameForwardAbort
   frameViewFacts unitShapeDefs o1LowerDloadRelocationKernel opcodeClass
   livenessDefs pointerConfinedDefs
   dftGasToListReachBoundary returndataForwardReadback lowerDloadConfiguredOrigins
@@ -99,29 +100,6 @@ Proof
   first_x_assum (qspec_then `kf` assume_tac) >>
   `t1.vs_inst_idx = t.vs_inst_idx + n` by gvs[fmp_target_run_def] >>
   drule fmp_target_run_exec_block >> simp[]
-QED
-
-Theorem fmp_payload_forward_slice[local]:
-  revert_forward_pair bb s.vs_inst_idx j /\
-  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_operands = [dst;src;sz] /\
-  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-     eval_operand p s = eval_operand q s) /\
-  exec_block k C bb s = Abort Revert_abort se ==>
-  ?off len. eval_operand src s = SOME off /\ eval_operand sz s = SOME len /\
-    se.vs_returndata = TAKE (w2n len) (DROP (w2n off) s.vs_returndata)
-Proof
-  strip_tac >> drule lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >>
-  strip_tac >>
-  `DROP s.vs_inst_idx bb.bb_instructions = a::(mid ++ b::post) /\
-   TAKE s.vs_inst_idx bb.bb_instructions = pre` by
-    (simp[DROP_APPEND, rich_listTheory.TAKE_APPEND] >>
-     `LENGTH pre - (LENGTH pre + SUC (LENGTH mid)) = 0` by decide_tac >> simp[]) >>
-  `get_instruction bb s.vs_inst_idx = SOME a /\
-   DROP (SUC s.vs_inst_idx) bb.bb_instructions = mid ++ b::post` by
-    (`s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
-     drule rich_listTheory.DROP_BY_DROP_SUC >> gvs[get_instruction_def]) >> gvs[] >>
-  irule exec_block_returndatacopy_assign_revert >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
 QED
 
 Theorem fmp_payload_forward_read[local]:
