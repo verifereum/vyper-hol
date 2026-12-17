@@ -8,6 +8,8 @@ Ancestors
   o1PassContract e2eRequestCutDefs venomEffects venomExecSemantics
   venomInst venomState extCallOracle list words
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
+  guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
+  requestCutFrontierGuards requestCutRetainedGuard relation
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -26,6 +28,11 @@ fun map_matching p f t =
 
 fun print_text label t =
   (if type_of t = bool then () else raise Fail ("not a proposition: " ^ label);
+   case List.find (fn v => List.exists (fn w => fst (dest_var w) = fst (dest_var v) andalso
+                                                type_of w <> type_of v) (free_vars t))
+                  (free_vars t) of
+       SOME v => raise Fail (label ^ ": two free variables named " ^ fst (dest_var v))
+     | NONE => ();
    print ("TEXT " ^ label ^ "\n" ^ term_to_string t ^ "\nEND TEXT\n"));
 
 fun cut_bound cut =
@@ -184,13 +191,224 @@ val consumer_guard_goal = ``
   ^consumer_hyps ==>
   ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1``;
 
-(* The conjunct the chain does not give: the memory fact at a configuration
-   the exemption excuses. *)
-val consumer_open_conjunct = ``
-  ^consumer_hyps /\
-  create_halt_exempt (lowered_mem_fact eom ctx) fn1
-    (s1 with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes) ==>
-  lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1``;
+(* The codegen consumers through the window arm. Their conclusions stay as
+   they are; the stage-9 invariant they take is in its exempting form, and
+   the guard is asked only at configurations of the trace before the first
+   one excused under outcomes clipped to the cut. *)
+val consumer_opt_text = with_exemption (concl codegen_request_cut_outcome_opt_own);
+val consumer_identity_text = with_exemption (concl codegen_request_cut_outcome_identity);
+
+fun var_named t n =
+  case List.find (fn v => fst (dest_var v) = n) (free_vars t) of
+      SOME v => v
+    | NONE => raise Fail ("no free variable " ^ n);
+
+fun is_config_eq t =
+  is_eq t andalso
+  same_const (fst (strip_comb (lhs t))) ``EL`` andalso
+  same_const (fst (strip_comb (rhs t))) ``JointConfig``;
+
+fun config_parts eqn =
+  let val args = snd (strip_comb (rhs eqn))
+  in (rand (rator (lhs eqn)), el 5 args, el 7 args) end;
+
+fun codegen_exempt cpl k fn0 s0 = ``
+  create_halt_exempt (\(fn:ir_function) i u. source_memory_reads_disjoint ^cpl i u) ^fn0
+    (^s0 with vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes)``;
+
+(* No configuration at or before the one named by el is excused. *)
+fun none_excused_upto cpl k el =
+  let
+    val (j, _, _) = config_parts el
+    val olds = j :: snd (strip_comb (rhs el))
+    val news = map (fn v => mk_var (fst (dest_var v) ^ "0", type_of v)) olds
+    val el0 = Term.subst (ListPair.map (op |->) (olds, news)) el
+    val (j0, fn0, s0) = config_parts el0
+  in
+    list_mk_forall (news, mk_imp (mk_conj (``^j0 <= ^j``, el0),
+                                  mk_neg (codegen_exempt cpl k fn0 s0)))
+  end;
+
+fun is_guard_row t =
+  is_forall t andalso length (fst (strip_forall t)) = 12 andalso
+  is_imp_only (snd (strip_forall t)) andalso
+  List.exists is_config_eq (strip_conj (fst (dest_imp (snd (strip_forall t)))));
+
+fun first_excused_row cpl k row =
+  let
+    val (vs, body) = strip_forall row
+    val (ant, c) = dest_imp body
+    val el = valOf (List.find is_config_eq (strip_conj ant))
+  in list_mk_forall (vs, mk_imp (mk_conj (ant, none_excused_upto cpl k el), c)) end;
+
+fun with_first_excused cpl_name k_name th =
+  let
+    val (vs, body) = strip_forall (concl th)
+    val (cpl, k) = (var_named body cpl_name, var_named body k_name)
+  in
+    case find_terms is_guard_row body of
+        [_] => list_mk_forall (vs,
+                 changed body (map_matching is_guard_row (first_excused_row cpl k) body))
+      | rows => raise Fail ("guard rows found: " ^ Int.toString (length rows))
+  end;
+
+val alignment_opt_text = with_first_excused "cpl" "s" codegen_request_step_alignment_opt_own;
+val alignment_identity_text = with_first_excused "cpl" "s" codegen_request_step_alignment;
+
+(* The helpers give the guard only at configurations before the first
+   excused one. *)
+fun helper_text hyps goal cpl k =
+  let val el = valOf (List.find is_config_eq (strip_conj hyps))
+  in mk_imp (mk_conj (hyps, none_excused_upto cpl k el), goal) end;
+
+val trace_guard_reloc_text =
+  helper_text consumer_hyps
+    ``~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1``
+    (var_named consumer_hyps "cplan") (var_named consumer_hyps "t");
+
+val trace_memory_text =
+  let val (hyps, goal) = dest_imp (with_exemption (concl request_cut_trace_memory))
+  in helper_text hyps goal (var_named hyps "cplan") (var_named hyps "t") end;
+
+(* The window arm: the trace has the guard before configuration j0, which is
+   excused under the clip. The window is a run of the excused block in
+   which a memory read the window's predicate does not cover may return any
+   word and an assertion is passed over. *)
+fun window_step M f bb = ``
+  \a b. ?i u. get_instruction ^bb a.vs_inst_idx = SOME i /\
+    ((MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+      (!e c. block_step ^bb a <> (Error e, c)) /\ b = next_inst a) \/
+     (~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+      block_step ^bb a = (OK u, F) /\
+      (b = u \/
+       ?out w. Eff_MEMORY IN read_effects i.inst_opcode /\ ~^M ^f i a /\
+               i.inst_outputs = [out] /\ b = update_var out w u)))``;
+
+val window_hyps =
+  let
+    val (hyps, _) = dest_imp (concl codegen_request_source_window_own)
+    val (cpl, k) = (var_named hyps "cpl", var_named hyps "s")
+    fun before_j0 row =
+      let
+        val (vs, body) = strip_forall row
+        val (ant, c) = dest_imp body
+        val ant' = list_mk_conj (map (fn x =>
+                     if numSyntax.is_leq x then ``^(fst (numSyntax.dest_leq x)) < (j0:num)`` else x) (strip_conj ant))
+      in list_mk_forall (vs, mk_imp (ant', c)) end
+    val hyps' = changed hyps (map_matching is_guard_row before_j0 hyps)
+    val (es, q0, qs) = (var_named hyps "es", var_named hyps "q0", var_named hyps "qs")
+    val excused = ``
+      j0 <= LENGTH ^es /\
+      EL j0 (^q0::^qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0``
+    val el0 = List.last (strip_conj excused)
+    val (_, fn0, s0) = config_parts el0
+  in
+    list_mk_conj [hyps', excused, codegen_exempt cpl k fn0 s0]
+  end;
+
+val window_common_text =
+  let
+    val (cpl, k, fn0, s0) =
+      (var_named window_hyps "cpl", var_named window_hyps "s",
+       var_named window_hyps "fn0", var_named window_hyps "s0")
+    val M = ``\(fn:ir_function) i u. source_memory_reads_disjoint ^cpl i u``
+    val clip = ``^s0 with vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes``
+    val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
+  in ``
+    ^window_hyps ==>
+    ?n sk op ^bb b.
+      sym_steps_own prog env vs0.vs_code n
+        (sym_init (entry_asm_state vs0 es0)) = SymOK sk /\
+      sk.sym_base.as_pc < LENGTH prog /\ EL sk.sym_base.as_pc prog = AsmOp op /\
+      MEM op ["CREATE"; "CREATE2"] /\
+      sk.sym_base.as_requests = ^k.vs_requests /\
+      sk.sym_base.as_outcomes = ^k.vs_outcomes /\
+      lookup_block ^s0.vs_current_bb ^fn0.fn_blocks = SOME ^bb /\
+      create_halt_run ^M ^fn0 ^bb ^k.vs_inst_idx {} ^clip /\
+      RTC ^(window_step M fn0 bb) ^clip b /\ b.vs_inst_idx = ^k.vs_inst_idx /\
+      get_instruction ^bb ^k.vs_inst_idx = SOME inst /\
+      !sk'. sym_step_own prog env vs0.vs_code (AsmOp op) sk = SymOK sk' ==>
+        ?b'. step_inst fuel unit.cu_context inst (b with vs_outcomes := ^k.vs_outcomes) = OK b' /\
+             sk'.sym_base.as_requests = b'.vs_requests``
+  end;
+
+val window_request_text =
+  mk_imp (window_hyps, snd (dest_imp (concl codegen_request_source_window_own)));
+
+(* On a window, the request the named create makes does not depend on the
+   words the replaced reads return. *)
+val independence_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val (M, fn0, bb) =
+      (mk_var ("M", el 1 tys), mk_var ("fn", el 2 tys), mk_var ("bb", el 3 tys))
+  in ``
+    !^M ^fn0 ^bb j n s b c fuel ctx inst c'.
+      create_halt_run ^M ^fn0 ^bb j {} (s with vs_outcomes := TAKE n s.vs_outcomes) /\
+      RTC ^(window_step M fn0 bb) (s with vs_outcomes := TAKE n s.vs_outcomes) b /\
+      b.vs_inst_idx = j /\
+      RTC (\x y. block_step ^bb x = (OK y, F)) s c /\ c.vs_inst_idx = j /\
+      get_instruction ^bb j = SOME inst /\
+      step_inst fuel ctx inst c = OK c' ==>
+      ?b'. step_inst fuel ctx inst (b with vs_outcomes := c.vs_outcomes) = OK b' /\
+           b'.vs_requests = c'.vs_requests``
+  end;
+
+(* The frontier and retained guards: the scheduled read is excused under the
+   clip, or the guard holds as before. The excused arm comes from the
+   stage-9 invariant in its exempting form. *)
+fun stage9_cut_inv base = ``
+  mem_inv (\ctx fn inst t.
+    (LENGTH t.vs_requests <= ^(var_named base "k") /\ ~in_static_abort_prefix fn t) ==>
+    lowered_mem_ok ^(var_named base "eom") (w2n t.vs_initial_fmp) ctx fn inst t \/
+    create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ctx) fn
+      (t with vs_outcomes := TAKE (^(var_named base "k") - LENGTH t.vs_requests) t.vs_outcomes))
+    ^(var_named base "C9") ^(var_named base "initial")``;
+
+fun excused9 base = ``
+  ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") /\
+  create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
+    ^(var_named base "fn9")
+    (^(var_named base "s9") with vs_outcomes :=
+       TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
+         ^(var_named base "s9").vs_outcomes)``;
+
+fun is_observation_premise t =
+  is_imp_only t andalso
+  can (find_term (same_const ``inv_memory_observation``)) (fst (dest_imp t)) andalso
+  is_conj (snd (dest_imp t)) andalso is_disj (fst (dest_conj (snd (dest_imp t))));
+
+val frontier_guards_text =
+  let
+    val base = concl request_cut_frontier_guards_reloc
+    val (hyps, goal) = dest_imp base
+    val halted = ``
+      ~initial.vs_call_ctx.cc_static /\
+      ?fn7 bb create s n ws.
+        fn8 = dft_fn fn7 /\ s.vs_current_bb = s8.vs_current_bb /\
+        lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+        get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst8 /\
+        raw_reachable v7 C7 fn7 create (s with vs_gas_readings := ws) /\
+        ev_reachable orc initial C7 p d fn7 create s /\
+        MEM create.inst_opcode [CREATE; CREATE2] /\
+        ev_step orc p d 0 C7 create s =
+          Abort ExHalt_abort (halt_state (set_returndata [] s))``
+    fun add_arm t =
+      let val (a, c) = dest_imp t
+          val (arms, ev) = dest_conj c
+      in mk_imp (a, mk_conj (mk_disj (arms, halted), ev)) end
+    val hyps' = changed hyps (map_matching is_observation_premise add_arm hyps)
+  in
+    mk_imp (mk_conj (hyps', stage9_cut_inv base), mk_disj (goal, excused9 base))
+  end;
+
+val retained_guard_text =
+  let
+    val base = concl request_cut_retained_memory_guard
+    val (hyps, goal) = dest_imp base
+  in
+    mk_imp (mk_conj (hyps, stage9_cut_inv base), mk_disj (goal, excused9 base))
+  end;
 
 val () = List.app (uncurry print_text)
   [("request_cut_dft_cfg_invariants", dft_cfg_invariants_text),
@@ -201,6 +419,15 @@ val () = List.app (uncurry print_text)
    ("request_cut_frontier_observation", frontier_observation_text),
    ("request_cut_retained_observation_decode", retained_observation_decode_text),
    ("request_cut_retained_abort_observation", retained_abort_observation_text),
-   ("request_cut_trace_guard_reloc at an exempted configuration", consumer_guard_goal),
-   ("open conjunct of the codegen consumer", consumer_open_conjunct)];
+   ("codegen_request_cut_outcome_opt_own", consumer_opt_text),
+   ("codegen_request_cut_outcome_identity", consumer_identity_text),
+   ("codegen_request_step_alignment_opt_own", alignment_opt_text),
+   ("codegen_request_step_alignment", alignment_identity_text),
+   ("request_cut_trace_guard_reloc", trace_guard_reloc_text),
+   ("request_cut_trace_memory", trace_memory_text),
+   ("window arm, common part", window_common_text),
+   ("window arm, matching request at the cut", window_request_text),
+   ("create request independent of replaced reads", independence_text),
+   ("request_cut_frontier_guards_reloc", frontier_guards_text),
+   ("request_cut_retained_memory_guard", retained_guard_text)];
 
