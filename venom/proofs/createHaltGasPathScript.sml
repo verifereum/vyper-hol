@@ -2,7 +2,7 @@ Theory createHaltGasPath
 Ancestors
   venomExecProofs venomExecSemantics venomState venomCallOracleDefs gasOracleReplay
   stateEquiv instIdxIndep gasCount venomInst venomEffects list rich_list relation
-  pair option words arithmetic
+  pair option words arithmetic createHaltDefs createHaltRunPin
 
 Theorem block_step_continue_inst_idx:
   block_step bb a = (OK u, F) ==> u.vs_inst_idx = a.vs_inst_idx + 1
@@ -179,4 +179,91 @@ Proof
   Cases_on `i.inst_opcode = GAS` >> fs[LENGTH_DROP]
   >- (`0 < LENGTH x.vs_gas_readings` by (Cases_on `x.vs_gas_readings` >> fs[]) >> decide_tac) >>
   decide_tac
+QED
+
+Overload append_readings[local] =
+  ``\pad (s:venom_state). s with vs_gas_readings := s.vs_gas_readings ++ pad``
+
+Theorem create_halt_run_unpad:
+  (!f i u. (M : ir_function -> instruction -> venom_state -> bool) f i
+     (u with vs_gas_readings := u.vs_gas_readings ++ pad) <=> M f i u) /\
+  LENGTH (FILTER (\i. i.inst_opcode = GAS)
+    (TAKE (j - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions))) <=
+    LENGTH s.vs_gas_readings /\
+  create_halt_run M fn bb j tv (s with vs_gas_readings := s.vs_gas_readings ++ pad) ==>
+  create_halt_run M fn bb j tv s
+Proof
+  qid_spec_tac `tv` >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  `s.vs_inst_idx <= j` by
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) create_halt_run_index_le >> simp[]) >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- (qpat_x_assum `create_halt_run M _ _ _ _ _`
+        (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `i.inst_opcode = GAS ==> s.vs_gas_readings <> []` by
+    (strip_tac >> strip_tac >>
+     Cases_on `s.vs_inst_idx = j`
+     >- (qpat_x_assum `create_halt_run M _ _ _ _ _`
+           (mp_tac o ONCE_REWRITE_RULE[create_halt_run_def]) >> gvs[]) >>
+     `s.vs_inst_idx < j` by decide_tac >>
+     mp_tac (Q.INST [`u` |-> `next_inst s`] gas_count_advance) >>
+     BETA_TAC >> simp[next_inst_def, ADD1] >>
+     qpat_x_assum `LENGTH (FILTER _ (TAKE _ _)) <= _` mp_tac >>
+     PURE_REWRITE_TAC [ASSUME ``s.vs_gas_readings = []``, LENGTH] >> decide_tac) >>
+  `!u ts. u.vs_inst_idx = s.vs_inst_idx + 1 /\
+     u.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) s.vs_gas_readings /\
+     s.vs_inst_idx < j /\ create_halt_run M fn bb j ts (append_readings pad u) ==>
+     create_halt_run M fn bb j ts u` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!y:num. _` (qspec_then `u.vs_inst_idx` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (qspec_then `u` mp_tac) >>
+     impl_tac >- REFL_TAC >>
+     disch_then (qspec_then `ts` mp_tac) >>
+     impl_tac
+     >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         drule_all gas_count_advance >> BETA_TAC >>
+         qpat_x_assum `LENGTH (FILTER _ (TAKE (j - s.vs_inst_idx) _)) <= _` mp_tac >>
+         Cases_on `i.inst_opcode = GAS` >> fs[LENGTH_DROP] >> decide_tac) >>
+     disch_then ACCEPT_TAC) >>
+  qpat_x_assum `!y:num. _` kall_tac >>
+  `!z. M fn i (append_readings pad z) <=> M fn i z` by metis_tac[] >>
+  `block_step bb (append_readings pad s) =
+    case block_step bb s of
+      (OK u,b) => (OK (append_readings pad u),b)
+    | (Halt u,b) => (Halt (append_readings pad u),b)
+    | (Abort a u,b) => (Abort a (append_readings pad u),b)
+    | (IntRet ret u,b) => (IntRet ret (append_readings pad u),b)
+    | (Error e,b) => (Error e,b)` by
+    (BETA_TAC >> irule block_step_gas_readings_append >> simp[]) >>
+  ONCE_REWRITE_TAC [create_halt_run_def] >>
+  qpat_x_assum `create_halt_run M _ _ _ _ _`
+    (mp_tac o ONCE_REWRITE_RULE[create_halt_run_def]) >>
+  BETA_TAC >> simp[] >>
+  Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,done)` >>
+  Cases_on `res` >> simp[] >>
+  Cases_on `s.vs_inst_idx = j` >> simp[] >>
+  `s.vs_inst_idx < j` by decide_tac >>
+  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE` >> fs[]
+  >>~- ([`create_halt_run M fn bb j tv (next_inst s)`],
+    strip_tac >>
+    qpat_assum `!u ts. _` (qspecl_then [`next_inst s`,`tv`] mp_tac) >>
+    fs[next_inst_def, venom_state_fupdcanon, MEM, ADD1]) >>
+  rename1 `block_step bb s = (OK u,done)` >>
+  Cases_on `done` >> simp[] >>
+  drule_then assume_tac block_step_continue_inst_idx >>
+  drule_all_then assume_tac block_step_continue_gas >>
+  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2`
+  >- (simp[] >> rpt strip_tac >> metis_tac[]) >>
+  simp[] >>
+  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> simp[]
+  >- (Cases_on `i.inst_outputs` >> simp[] >>
+      rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> simp[] >>
+      rpt strip_tac >>
+      qpat_assum `!u ts. _` (qspecl_then [`update_var out w u`,`out INSERT tv`] mp_tac) >>
+      fs[update_var_def, venom_state_fupdcanon]) >>
+  rpt strip_tac >> metis_tac[]
 QED
