@@ -12,6 +12,7 @@ Ancestors
   emitHelperProps venomExecSemantics venomExecProofs venomInst venomInstProofs
   venomState instIdxIndep vyperInterpreter vyperTypeContract vyperState
   list rich_list arithmetic finite_map pred_set words
+  staticWriteExit fragGasSeqAbortCursor venomRunBounded
 
 Theorem compile_nonreentrant_lock_transient_same_block:
   compile_nonreentrant_lock nkey T iv st = ((),st') ==>
@@ -503,6 +504,19 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem transient_lock_exhalt_is_store:
+  MEM inst (transient_lock_code key view sa) /\
+  step_inst_base inst reached = Abort ExHalt_abort stopped ==>
+  inst = mk_inst (sa.cs_next_id + 4) TSTORE [Lit (n2w key); Lit 1w] [] /\
+  stopped = halt_state (set_returndata [] reached)
+Proof
+  Cases_on `view` >>
+  simp[transient_lock_code_def] >> rpt strip_tac >>
+  gvs[mk_inst_def, step_inst_base_opcode_eqs, eval_operands_def,
+      eval_operand_def, exec_read1_def, exec_pure1_def, exec_pure2_def,
+      exec_write2_def, AllCaseEqs()]
+QED
+
 Theorem nonreentrant_entry_abort_joint_with_view:
   is_view_mut mut = (mut = View) /\
   cx.nonreentrant_slot = SOME nkey /\ nkey < dimword (:256) /\
@@ -522,6 +536,10 @@ Theorem nonreentrant_entry_abort_joint_with_view:
        gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (Abort a s_abort, G_abort, tn_abort)) /\
     expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
+    static_write_result_ok ctx (INR exc : unit + exception) (Abort a s_abort) /\
+    (!H : (bool # 'a word # type_value) list # num list.
+       static_write_request_agreement H cx.txn.target ctx
+         es_abort.requests (Abort a s_abort)) /\
     ((tload (n2w nkey) s_reg = 1w /\ a = Revert_abort /\
       exc = Error (RuntimeError "nonreentrant lock")) \/
      (tload (n2w nkey) s_reg <> 1w /\ mut <> View /\ cx.txn.is_static /\
@@ -599,8 +617,8 @@ Proof
     isPREFIX (transient_lock_code nkey (mut = View) sa)
       (DROP s_reg.vs_inst_idx bb.bb_instructions)` by
     metis_tac[compile_nonreentrant_lock_transient_prefix] >>
-  `EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
-      ~is_terminator i.inst_opcode)
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+      i.inst_opcode <> GAS)
     (transient_lock_code nkey (mut = View) sa)` by
     (Cases_on `mut = View` >>
      simp[transient_lock_code_def, mk_inst_def, is_terminator_def]) >>
@@ -616,28 +634,14 @@ Proof
         (transient_lock_code nkey (mut = View) sa)` by
        (Cases_on `mut = View` >> simp[transient_lock_code_def, mk_inst_def]) >>
      fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM, dalloca_no_wrap_non_dalloca]) >>
-  mp_tac (Q.INST [`D` |-> `ARB:dead`, `lo` |-> `0`,
-    `explicit` |-> `{}`, `PG` |-> `[]`]
-    (Q.SPECL [`transient_lock_code nkey (mut = View) sa`, `s_reg`, `t`,
-       `a`, `G_reg`, `tn_reg`, `G'`, `tn'`, `ctx`, `func`, `bb`]
-       sha_zero_origin_abort)) >>
+  mp_tac (Q.SPECL [`transient_lock_code nkey (mut = View) sa`, `s_reg`, `a`,
+    `t`, `ctx`, `func`, `bb`] run_inst_seq_abort_origin_ptr_cursor) >>
   (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
                 simp[])) >>
-  disch_then (qx_choose_then `j` assume_tac) >>
+  disch_then (qx_choose_then `j` strip_assume_tac) >>
   `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
     (s_reg,G_reg,tn_reg) [] (Abort a (t with vs_inst_idx := j),G',tn')` by
-    (rpt gen_tac >>
-     mp_tac (Q.INST [`lo` |-> `0`, `PG` |-> `[]`]
-       (Q.SPECL [`transient_lock_code nkey (mut = View) sa`, `s_reg`, `t`,
-         `a`, `G_reg`, `tn_reg`, `G'`, `tn'`, `ctx`, `func`, `bb`]
-         sha_zero_origin_abort)) >>
-     (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
-                   simp[])) >>
-     disch_then (qx_choose_then `k` assume_tac) >>
-     `(t with vs_inst_idx := k) = (t with vs_inst_idx := j)` by
-       (irule sha_origin_abort_endpoint_unique >>
-        goal_assum (drule_at Any) >> metis_tac[]) >>
-     metis_tac[]) >>
+    (rpt gen_tac >> first_x_assum irule >> simp[]) >>
   `gas_origin_path T {} ctx func s_reg [] (Abort a (t with vs_inst_idx := j)) /\
    gas_path_ptr (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
      (Abort a (t with vs_inst_idx := j))` by
@@ -650,6 +654,31 @@ Proof
     (drule gas_origin_path_erase >> simp[gas_marked_path_def]) >>
   `a = Revert_abort \/ (a = ExHalt_abort /\ t.vs_call_ctx.cc_static)` by
     metis_tac[] >>
+  `static_write_result_ok ctx (INR exc : unit + exception)
+     (Abort a (t with vs_inst_idx := j))` by
+    (Cases_on `a` >> simp[] >>
+     `exc = Error (RuntimeError "write in static context")` by gvs[] >>
+     drule_all transient_lock_exhalt_is_store >> strip_tac >>
+     `MEM func ctx.ctx_functions` by
+       (fs[stmt_state_rel_def, alloca_room_def] >>
+        drule_then ACCEPT_TAC venomInstTheory.lookup_function_MEM) >>
+     simp[static_write_result_ok_inr] >> rpt strip_tac >>
+     drule_all static_write_abort_at_cursor >> simp[mk_inst_def, inst_create_size_ok_def]) >>
+  `es_abort.requests = es_reg.requests /\ t.vs_requests = s_reg.vs_requests` by
+    (Cases_on `tload (n2w nkey) s_reg = 1w` >> Cases_on `mut = View` >>
+     Cases_on `cx.txn.is_static` >>
+     gvs[lock_if_nr_def, acquire_nonreentrant_lock_execution, check_not_static_def,
+         vyperStateTheory.check_def, vyperStateTheory.assert_def, vyperStateTheory.ignore_bind_def,
+         vyperStateTheory.bind_def, vyperStateTheory.return_def, vyperStateTheory.raise_def,
+         transient_lock_code_execution, transient_lock_checked_state_def,
+         revert_state_def, halt_state_def, set_returndata_def, update_var_def]) >>
+  `!H : (bool # 'a word # type_value) list # num list.
+     static_write_request_agreement H cx.txn.target ctx es_abort.requests
+     (Abort a (t with vs_inst_idx := j))` by
+    (gen_tac >> irule static_write_request_agreement_abort >>
+     qpat_assum `!H. stmt_state_rel _ _ _ _ _ _ _ /\ _`
+       (qspec_then `H` strip_assume_tac) >>
+     fs[stmt_state_rel_def, state_rel_def]) >>
   qexistsl_tac [`a`, `t with vs_inst_idx := j`, `G'`, `tn'`] >>
   simp[] >> fs[exprSimDefsTheory.expr_exit_def]
 QED

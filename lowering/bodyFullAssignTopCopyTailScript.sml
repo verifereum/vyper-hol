@@ -2,7 +2,7 @@
 Theory bodyFullAssignTopCopyTail
 Ancestors
   keyUpdateFold[qualified,ignore_grammar]
-  stmtSimAssignStorage augAssignFullStore augAssignFullStoreGhost
+  stmtSimAssignStorage augAssignFullStore augAssignFullStoreGhost staticWriteExit
   bodyMemoryDefs bodySimFull gasOutcomeFull gasOutcomeFullCompose accountsRelProps stmtSimProps
   allocaHistory exprLoweringProps vyperTyping loweringPosts stmtSimDefs
   vyperStorageFootprint vyperStorageBackend vyperState emitHelper
@@ -55,7 +55,7 @@ Theorem body_assign_slots_full_static_exit:
       op_taint tnf (Var x) = op_taint tn (Var x)) /\
     t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
     t.vs_alloca_next = s.vs_alloca_next /\ tnf.t_mem = tn.t_mem /\
-    t.vs_call_ctx.cc_static /\
+    t.vs_call_ctx.cc_static /\ t.vs_requests = s.vs_requests /\
     (type_slot_size tv = 0 ==>
      ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -70,6 +70,9 @@ Theorem body_assign_slots_full_static_exit:
        get_instruction bb t.vs_inst_idx = SOME inst /\
        inst.inst_opcode = (if tr then TSTORE else SSTORE) /\
        step_inst_base inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))) /\
+     (MEM func ctx.ctx_functions ==>
+      static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+        (Abort ExHalt_abort (halt_state (set_returndata [] t)))) /\
      write_storage_slot cx tr dw tv v ee =
        (INR (Error (RuntimeError "write in static context")),ee) /\
      exit_result (Abort ExHalt_abort (halt_state (set_returndata [] t))) /\
@@ -88,6 +91,10 @@ Proof
   impl_tac >- (pure_asm_rewrite_tac[] >> simp[]) >>
   disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
     (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
+  `t.vs_requests = s.vs_requests` by
+    (qpat_assum `store_copy_normalize _ _ = _`
+       (mp_tac o BETA_RULE o AP_TERM ``\z:venom_state. z.vs_requests``) >>
+     simp[NoAsms, store_copy_normalize_def]) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >>
   Cases_on `type_slot_size tv = 0` >> simp[]
   >- (qpat_x_assum `type_slot_size tv = 0 ==> local_ptrs_reserved _ _ /\ _`
@@ -106,6 +113,13 @@ Proof
          simp[NoAsms, store_copy_normalize_def]) >>
       rpt strip_tac >> irule ghost_inv_at_exterior_frame >>
       qexistsl_tac [`G`,`ee`,`s`,`sa`,`tn`] >> simp[]) >>
+  `MEM func ctx.ctx_functions ==>
+     static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+       (Abort ExHalt_abort (halt_state (set_returndata [] t)))` by
+    (strip_tac >> irule storage_static_result_ok_at_cursor >>
+     qpat_assum `type_slot_size tv <> 0 ==> _` (drule_then strip_assume_tac) >>
+     goal_assum (drule_at (Pat `get_instruction _ _ = SOME _`)) >>
+     qexistsl_tac [`func`, `tr`] >> simp[]) >>
   gvs[write_storage_slot_eq, exit_result_def, stmt_exit_ptr_def,
        exprSimDefsTheory.expr_exit_def, halt_exit_not_halt, halt_state_def, set_returndata_def]
 QED

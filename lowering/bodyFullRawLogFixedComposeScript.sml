@@ -12,7 +12,7 @@ Ancestors
   contextRawReachable ptrDiscipline unitMemInv
   exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeInitialDomainMods
-  bodyAugGuardedPrefixMods bodyFullValueBindPath createSizeExit
+  bodyAugGuardedPrefixMods bodyFullValueBindPath createSizeExit staticWriteExit
 
 (* Reanchor the scalar child's frame across the scratch allocation. *)
 Theorem raw_log_fixed_data_reanchor:
@@ -164,6 +164,11 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
     ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
       u.vs_call_ctx.cc_static /\
+      (MEM func ctx.ctx_functions ==>
+        static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : value + exception)
+          (Abort ExHalt_abort u) /\
+        static_write_request_agreement H cx.txn.target ctx ee.requests
+          (Abort ExHalt_abort u)) /\
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort ExHalt_abort u,G2,tn2)) ==>
   (!DF lo d ctx shadow_ctx PG func shadow_func cenv cx data es sd data_op sm
@@ -498,6 +503,11 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
   >- (asm_x "tail_endpoint" kall_tac >>
     `?uf Gf tnf. !H. valid_horizon cx st0 H mid.storage_trace ==>
        uf.vs_call_ctx.cc_static /\
+       (MEM func ctx.ctx_functions ==>
+         static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : value + exception)
+           (Abort ExHalt_abort uf) /\
+         static_write_request_agreement H cx.txn.target ctx mid.requests
+           (Abort ExHalt_abort uf)) /\
        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (t,G1,tn1) [] (Abort ExHalt_abort uf,Gf,tnf)` by
     (asm "static_tail_endpoint" (fn th => match_mp_tac
@@ -535,7 +545,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
     gen_tac >> disch_tac >>
     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> uf.vs_call_ctx.cc_static /\ _`
       (drule_then strip_assume_tac) >>
-    simp[create_size_exit_ok_static]) >>
+    gvs[create_size_exit_ok_static]) >>
   asm_x "static_tail_endpoint" kall_tac >>
   `?uf Gf tnf. !H. valid_horizon cx st0 H mid.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

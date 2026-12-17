@@ -77,9 +77,15 @@ Proof
      pairarg_tac >> simp[]) >>
   qspecl_then [`sa.cs_next_id`, `s0`] (qx_choose_then `t` assume_tac)
     emitHelperPropsTheory.step_invalid >>
-  `create_size_exit_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
-       (Abort ExHalt_abort t)` by
-    (irule fragGasEmitCtrlTheory.emit_abort_create_size_exit_ok >>
+  `!H : (bool # bytes32 # type_value) list # num list.
+        create_size_exit_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
+           (Abort ExHalt_abort t) /\
+        staticWriteExit$static_write_result_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
+           (Abort ExHalt_abort t) /\
+        staticWriteExit$static_write_request_agreement H cx.txn.target ctx es.requests
+           (Abort ExHalt_abort t)` by
+    (gen_tac >>
+     irule fragGasEmitCtrlTheory.emit_abort_exit_facts >>
      qexistsl_tac [`func`, `INVALID`, `[]`, `s0`, `sa`, `sb`] >> simp[]) >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
   (reverse conj_tac >- simp[]) >>
@@ -98,6 +104,7 @@ QED
 
 (* An assertion with no reason: the condition's joint simulation at
    BaseT BoolT, by its case at the expr_body_pre its statement gives. *)
+
 Theorem body_assert_bare_full[local]:
   !cx e ak.
     (ak = AssertBare \/ ak = AssertUnreachable) /\ body_expr_full_ok_mods mods exps cx e ==>

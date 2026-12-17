@@ -21,6 +21,7 @@ Ancestors
   gasOutcomeFull gasOutcomeFullMods fragGasOriginPtrExec fragGasOriginPtr fragGasOrigin
   gasExemptCert gasExemptCertMods sourceExemptMods gasStorage fragExec fragExecPtr vyperStorageTrace
   vyperStorageFootprint ptrSafeRun ptrDiscipline vyperState venomState
+  gasExemptCallContext
 
 (* A framed source extends its start's storage trace. *)
 Theorem storage_trace_frame_extends[local]:
@@ -106,6 +107,7 @@ Theorem unit_execution_compose_horizon_mods:
     (!gx err ee cr am' rqs obs.
        (!tail. source (es0 with gas_obs := gx ++ tail) =
                (INR (Error err), ee with gas_obs := tail)) /\
+       ~vs0.vs_call_ctx.cc_static /\
        unspecified_behaviour_exempt_mods mods err /\
        CT gx = (cr, am', rqs, obs) ==>
        EX (cr, am', rqs)) /\
@@ -265,8 +267,9 @@ Proof
          qexistsl_tac [`G''`, `tn''`] >>
          irule gas_origin_ptr_path_append >> metis_tac[]) >>
       fs[] >> metis_tac[gas_origin_ptr_path_exit_safe]) >>
-  (* an exempt error *)
+  (* An exempt error is reached within a nonstatic call frame. *)
   disj2_tac >>
+  drule gas_exempt_cert_nonstatic_mods >> simp[] >> strip_tac >>
   drule gas_exempt_cert_execution_mods >> strip_tac >>
   qabbrev_tac `gx = gas_explicit marks s0.vs_gas_readings` >>
   `!tail. source (es0 with gas_obs := gx ++ tail) =
@@ -280,8 +283,11 @@ Proof
   PairCases_on `rest` >> rename1 `CT gx = (cr, am', rqs, obs)` >>
   `!tail. CT (gx ++ tail) = CT gx` by metis_tac[] >>
   qexistsl_tac [`cr`, `am'`, `rqs`, `obs`] >> simp[] >> disj1_tac >>
-  conj_tac >- metis_tac[] >>
   `valid_horizon cx st0 H es0.storage_trace` by metis_tac[] >>
+  `vs0.vs_call_ctx = s0.vs_call_ctx` by
+    (qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==> _`
+       (drule_then (ACCEPT_TAC o SYM o MATCH_MP gas_origin_ptr_path_ok_call_ctx o cj 1))) >>
+  conj_tac >- metis_tac[] >>
   metis_tac[entry_focus_prefix]
 QED
 
@@ -306,6 +312,7 @@ Theorem unit_execution_compose_mods:
     (!gx err ee cr am' rqs obs.
        (!tail. source (es0 with gas_obs := gx ++ tail) =
                (INR (Error err), ee with gas_obs := tail)) /\
+       ~vs0.vs_call_ctx.cc_static /\
        unspecified_behaviour_exempt_mods mods err /\
        CT gx = (cr, am', rqs, obs) ==>
        EX (cr, am', rqs)) /\

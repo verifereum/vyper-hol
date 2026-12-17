@@ -1,7 +1,7 @@
 (* The exceptional default-expression endpoint, before binding arguments. *)
 Theory groupedDefaultExitResult
 Ancestors
-  groupedEntryExit groupedDefaultBinding groupedDefaultOutcome sourceUnitExecution
+  groupedEntryExit groupedDefaultBinding groupedDefaultOutcome sourceUnitExecution staticWriteExit
   loweringHalt exprSimDefs fragGasOriginPtr gasSummary gasExplicitSites
   e2eDefs vyperInterpreter vyperState vyperContext vyperStorageFootprint
   venomInst venomState fragExec ptrDiscipline
@@ -53,14 +53,16 @@ val exception_input = ``
        FEMPTY,entry_taint) [] (OK s,G,tn)) /\
   ((?r J tz. exit_result r /\
       create_size_exit_ok unit.cu_context (INR ex : value list + exception) r /\
+      static_write_result_ok unit.cu_context (INR ex : value list + exception) r /\
       !H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
         gas_origin_ptr_path
           (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
           (s,G,tn) marks (r,J,tz) /\
+        static_write_request_agreement H tx.target unit.cu_context ee.requests r /\
         expr_exit (INR ex : value list + exception) r /\
         halt_exit H cx (ee with gas_obs := []) (INR ex : value list + exception) r) \/
    (?err H leaf leaf_pg leaf_g leaf_tn finish.
-      ex = Error err /\ unspecified_behaviour_exempt tops err /\
+      ex = Error err /\ ~tx.is_static /\ unspecified_behaviour_exempt tops err /\
       valid_horizon cx (initial_state am []) H es.storage_trace /\
       gas_origin_ptr_focus
         (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
@@ -138,6 +140,8 @@ Resume grouped_default_exception_result_trace[matched]:
       metis_tac[storage_trace_domain_def]) >>
   `create_size_exit_ok unit.cu_context (INR ex : value + exception) r` by
     fs[createSizeExitTheory.create_size_exit_ok_inr] >>
+  `static_write_result_ok unit.cu_context (INR ex : value + exception) r` by
+    fs[static_write_result_ok_inr] >>
   qsuff_tac `source_unit_execution_correct_with shadow_ctx marks tops ret am tx unit vs /\
     !tail. FST (call_external (SOME vs.vs_outcomes)
       (gas_explicit marks vs.vs_gas_readings ++ tail) am tx) <>
@@ -157,6 +161,7 @@ Resume grouped_default_exception_result_trace[matched]:
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac >- (irule grouped_default_exit_rel >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`J`,`tz`] >>
   qpat_assum `cx = _` (fn th => pure_rewrite_tac [SYM th]) >>
   simp[]
