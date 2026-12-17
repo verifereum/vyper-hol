@@ -7,10 +7,11 @@ Ancestors
   o1LowerDloadShared contextCodegenRel venomExecSemantics venomState venomInst
   pred_set list pointerConfinedDefs memLocDefs unitShapeDefs passSimulationDefs
 
-Theorem basic_stop_sink[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+Theorem fmp_frame_stop_sink:
+  taint_within D C vs /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  s.vs_returndata = t.vs_returndata /\
   (inst.inst_opcode = STOP \/ inst.inst_opcode = SINK) /\
   step_inst fuel C inst s = Halt s1 ==>
   ?t1. step_inst fuel C' inst t = Halt t1 /\
@@ -20,8 +21,6 @@ Proof
   `inst.inst_opcode <> INVOKE` by gvs[] >>
   `final_taint vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
     (simp[final_taint_def] >> metis_tac[]) >>
-  `taint_within D C vs` by
-    fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
   `(step_taint inst s s1 tn).t_stor SUBSET
       D.d_stor s1.vs_call_ctx.cc_address
         (s1.vs_accounts s1.vs_call_ctx.cc_address).storage /\
@@ -30,8 +29,6 @@ Proof
         (s1.vs_transient s1.vs_call_ctx.cc_address) /\
    (step_taint inst s s1 tn).t_imm SUBSET D.d_imm s1.vs_immutables` by
     (fs[taint_within_def] >> metis_tac[]) >>
-  `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-   s.vs_returndata = t.vs_returndata` by fs[fmp_stage_rel_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
   simp[step_inst_non_invoke] >>
   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >> strip_tac >> gvs[] >>
@@ -138,7 +135,8 @@ Proof
          simp[step_inst_non_invoke] >>
          asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
          metis_tac[]) >>
-      gvs[] >> metis_tac[basic_stop_sink]) >>
+      gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, fmp_stage_rel_def] >>
+      metis_tac[fmp_frame_stop_sink]) >>
   `inst.inst_opcode = REVERT ==>
    !op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
      ?y. eval_operand op t = SOME y` by
