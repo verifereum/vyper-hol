@@ -10,11 +10,12 @@ Ancestors
   exprSimAbiGasBridge venomExecSemantics exprOpenFirstOperand exprSimHyps stateRelProj
   bodyFullAbiDecodeCallerCollisionInterface vyperTyping
   bodyFullAbiDecodeCallerSetupCut bodyFullAbiDecodeGuardedCut bodyFullAbiDecodeCutPath
+  bodyFullAbiDecodeBuiltinAnchor abiBuiltinDecodeSetup
   exprSimAbiDecodeOblivious abiBuiltinDecodeCorrect externalEntryShape pair
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyInvSplit[qualified] exprSimHypsDefs[qualified] gasOutcomeFullMods[qualified]
 Libs
-  markerLib
+  markerLib bodyFullAbiDecodeRuntimeLoopSyntaxLib
 
 Theorem abi_decode_caller_pointer_actual[local]:
   ann = ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
@@ -197,6 +198,80 @@ val caller_guarded_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz 
     (THE (case FST ops of Var x => SOME x | _ => NONE))
     (n2w (b+32)) d outsz
     (abi_builtin_decode_output_site st min_size max_size)``;
+
+val cut_guarded_to_buf_entry =
+  inst [alpha |-> ``:256``] bodyFullAbiDecodeRuntimeLoopSyntaxLib.guarded_to_buf_entry;
+
+val caller_cut_guarded_root_entry = ``\ready final ops t G' tn' env sf ty tv outsz b st min_size max_size d.
+  (\live protected input output input_word output_base output_cap output_id.
+    (^cut_guarded_to_buf_entry) (FST ops) (FST (SND ops)) MLOAD (Lit 0w)
+      (SND (SND ops)) (type_to_abi_dec_info sf ce ty) env sf ty tv
+      live protected ready final t G' tn' output_base)
+    [] [] (THE (case FST (SND ops) of Var x => SOME x | _ => NONE))
+    (THE (case FST ops of Var x => SOME x | _ => NONE))
+    (n2w (b+32)) d outsz
+    (abi_builtin_decode_output_site st min_size max_size)``;
+
+Theorem caller_cut_guarded_root_entry[local]:
+  abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
+  b+32+LENGTH input_bytes < dimword (:256) /\
+  (^caller_setup_success) data st ready ops s G tn b min_size max_size outsz t G' tn' d /\
+  (^caller_guarded_root_entry) ready final ops t G' tn' env sf ty tv outsz b st min_size max_size s d ==>
+  (^caller_cut_guarded_root_entry) ready final ops t G' tn' env sf ty tv outsz b st min_size max_size d
+Proof
+  BETA_TAC >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (CONJUNCTS_THEN2 assume_tac
+      (CONJUNCTS_THEN2
+        (qx_choosel_then [`output`, `input`] (map_every assume_tac o CONJUNCTS))
+        mp_tac))) >>
+  asm_simp_tac (srw_ss()) [] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `w2n (n2w (b+32):256 word) = b+32` by simp[] >>
+  `eval_operand (Var input) t = SOME (n2w (b+32))` by
+    (simp_tac (srw_ss()) [eval_operand_def] >>
+     first_assum (ACCEPT_TAC o CONJUNCT1 o
+       REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def])) >>
+  `!clamp. type_to_abi_dec_info sf ce ty = DecPrimWord clamp ==>
+     abi_member_head_size (vyper_to_abi_type env ty) <= LENGTH input_bytes` by
+    (qpat_x_assum `?off h. eval_operand (Var input) t = SOME (n2w off) /\ _`
+       (qx_choosel_then [`off`, `h`] (map_every assume_tac o CONJUNCTS)) >>
+     `off = b+32 /\ h = b+32+LENGTH input_bytes` by
+       (conj_tac
+        >- (qpat_x_assum `eval_operand (Var input) t = SOME (n2w off)` mp_tac >>
+            simp[wordsTheory.n2w_11, LESS_MOD]) >>
+        `h < dimword (:256)` by
+          (qpat_assum `h <= (b+32) MOD dimword (:256)+LENGTH input_bytes` mp_tac >>
+           qpat_assum `w2n (n2w (b+32):256 word) = b+32`
+             (mp_tac o REWRITE_RULE [wordsTheory.w2n_n2w]) >>
+           qpat_assum `b+32+LENGTH input_bytes < dimword (:256)` mp_tac >>
+           POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+        qpat_assum `b+32+LENGTH input_bytes = h MOD dimword (:256)` mp_tac >>
+        asm_simp_tac (srw_ss()) [LESS_MOD]) >>
+     rpt strip_tac >>
+     qpat_assum `_ ==> off + abi_member_head_size _ <= h` mp_tac >>
+     (impl_tac >- (qexists_tac `clamp` >> first_assum ACCEPT_TAC)) >>
+     decide_tac) >>
+  mp_tac (Q.INST [`info` |-> `type_to_abi_dec_info (sf:string |-> (string # type # num) list) ce ty`,
+                   `last_st` |-> `final:compile_state`, `func` |-> `fn:ir_function`,
+                   `dst` |-> `output:string`] (SPEC_ALL abi_builtin_decode_ready_anchors_end)) >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  asm_simp_tac (srw_ss()) [] >>
+  conj_tac >-
+    (qexistsl_tac [`0`, `LENGTH input_bytes`] >> simp[] >>
+     conj_tac >- (rpt strip_tac >> gvs[]) >>
+     qpat_assum `t.vs_current_bb = _` (fn label =>
+       qpat_assum `t.vs_inst_idx = _` (fn cursor =>
+         qpat_assum `(?maxn. _ = DecBytestring maxn) ==> !bb v. _`
+           (mp_tac o REWRITE_RULE [label, cursor]))) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  conj_tac >-
+    (qpat_assum `FST (SND ops) = Var input` (fn src =>
+       qpat_assum `abi_decoder_operand_live ready.cs_next_var (FST (SND ops))`
+         (ACCEPT_TAC o REWRITE_RULE [src]))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
 
 (* These ML terms are syntax only. All producer parameters are universally
    closed independently of the particular caller being proved below. *)
@@ -459,6 +534,18 @@ Proof
   drule abiBuiltinDecodeSetupTheory.abi_builtin_decode_setup_shape >> strip_tac >>
   `cs_extends start ready` by
     (irule abiEncoderChildContextTheory.abi_encoder_straight_extends >> simp[]) >>
+  qpat_assum `(?output input. op_prov Gs (Var input) = _ /\ _) /\ _`
+    (assume_tac o CONJUNCT1) >>
+  asm_x "guarded_entry" (CONJUNCTS_THEN2 (mk_asm "guarded_root") (mk_asm "guarded_side")) >>
+  asm "guarded_root" (fn th =>
+    mp_tac (PART_MATCH (rand o rand o rand o lhand)
+      (BETA_RULE (SPEC_ALL caller_cut_guarded_root_entry)) (concl th))) >>
+  (impl_tac >-
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     asm "guarded_root" ACCEPT_TAC)) >>
+  disch_then (fn th => asm "guarded_side" (mk_asm "guarded_entry" o CONJ th)) >>
   asm "guarded_entry" (fn th =>
     let
       val producer = Q.INST [`V` |-> `\H. valid_horizon cx st0 H es1.storage_trace`]

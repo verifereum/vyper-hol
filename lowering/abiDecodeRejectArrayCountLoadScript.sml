@@ -59,6 +59,44 @@ Proof
        ALL_DISTINCT, ASCIInumbersTheory.toString_inj]
 QED
 
+Theorem abi_decode_dynarray_absolute_anchor_code:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  lookup_block sa.cs_current_bb func.fn_blocks = SOME bb ==>
+  (?rest. bb.bb_instructions = sa.cs_current_insts ++ rest) /\
+  MEM (Var src) (EL (LENGTH sa.cs_current_insts) bb.bb_instructions).inst_operands /\
+  ~writes_between bb.bb_instructions hi
+    (LENGTH sa.cs_current_insts) (LENGTH sa.cs_current_insts+7)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_dynarray_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`, `avail_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `count_var`, `over`, `len_ok`,
+     `payload`, `avail`, `endp`, `past`, `end_ok`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `fn_has_code sa sb func`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+  simp[IS_PREFIX_APPEND] >>
+  disch_then (qx_choose_then `suffix` assume_tac) >>
+  `bb.bb_instructions = sa.cs_current_insts ++ (^dynarray_load_check_code ++ (suffix))` by
+    simp[APPEND_ASSOC] >>
+  simp[EL_APPEND_EQN, mk_inst_def] >>
+  strip_tac >>
+  qpat_x_assum `writes_between _ _ _ _`
+    (qx_choose_then `i` strip_assume_tac o REWRITE_RULE [writes_between_def]) >>
+  `i = LENGTH sa.cs_current_insts \/
+   i = LENGTH sa.cs_current_insts+1 \/
+   i = LENGTH sa.cs_current_insts+2 \/
+   i = LENGTH sa.cs_current_insts+3 \/
+   i = LENGTH sa.cs_current_insts+4 \/
+   i = LENGTH sa.cs_current_insts+5 \/
+   i = LENGTH sa.cs_current_insts+6` by decide_tac >>
+  gvs[EL_APPEND_EQN, mk_inst_def, ALL_DISTINCT]
+QED
+
 Theorem abi_decode_dynarray_read_window_anchored[local]:
   insts = pre ++ ^dynarray_load_check_code ++ rest /\
   ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
