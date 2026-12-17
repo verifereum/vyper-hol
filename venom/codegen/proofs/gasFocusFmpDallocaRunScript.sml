@@ -9,6 +9,7 @@ Ancestors
   livenessProofs venomWfProps cfgWf cfgHelpers
   venomExecSemantics venomInst venomState passSimulationDefs
   finite_map pred_set words list rich_list
+Overload ceil32[local] = “venomLayout$ceil32”
 
 Theorem focus_fmp_dalloca_restored_run:
   wf_function fn /\ make_ssa_input_ok fn /\ fn.fn_fmp_signature = NONE /\
