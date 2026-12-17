@@ -177,11 +177,24 @@ Theorem inv_lookup_normalized_observation_oracle:
   s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
   inv_ev_ftrace orc p d ctx consumed s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+  (?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
     sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    sS.vs_outcomes = sT.vs_outcomes /\ sS.vs_requests = sT.vs_requests
+    ?source_extra target_extra.
+      LENGTH source_extra =
+        LENGTH (FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
+      LENGTH target_extra =
+        LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
+      sS.vs_requests ++ source_extra = sT.vs_requests ++ target_extra /\
+      DROP (LENGTH source_extra) sS.vs_outcomes =
+        DROP (LENGTH target_extra) sT.vs_outcomes) \/
+  (?done create rest sH.
+    srcpre = done ++ create::rest /\
+    inv_ev_ftrace orc p d ctx done s0 sH /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 ctx create sH =
+      Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
   cheat
 QED
