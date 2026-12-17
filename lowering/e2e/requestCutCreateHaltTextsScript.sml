@@ -15,7 +15,7 @@ Ancestors
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
-  asmOptMergeJumpdests
+  asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1357,3 +1357,27 @@ val () = List.app (uncurry print_text)
    ("protected exit closed (instance of closed_all)", protected_closed_text)];
 val () = if List.all (fn c => is_const (fst (strip_comb c))) [``rn_rel x y a b``, ``sym_with_pc pc u``]
          then () else raise Fail "rn_rel or sym_with_pc is not a constant";
+
+(* ===== Round 12: the stop's requests against the halting create's =====
+   Without k: no request producer swaps with the halting create (each reads
+   all effects, which the create writes), so the producers run before the
+   stop are a source-order prefix of those before the create. *)
+val stop_requests_prefix_text = ``
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost)) /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (pre ++ x::(post ++ inst::srcpost)) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  ALL_DISTINCT (pre ++ x::(post ++ inst::srcpost)) /\
+  PERM (consumed ++ inst::later) (pre ++ x::(post ++ inst::srcpost)) /\
+  ~MEM x consumed /\ MEM x.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C consumed s0 tOracle /\
+  inv_ev_ftrace orc p d C pre s0 sX ==>
+  isPREFIX tOracle.vs_requests sX.vs_requests``;
+val () = print_text "stop requests prefix of the halting create's" stop_requests_prefix_text;
+val () = if List.all (fn c => is_const (fst (strip_comb c)))
+              [``inv_ev_ftrace orc p d C l s0 t``, ``dft_fn_rel fn fn'``]
+         then () else raise Fail "inv_ev_ftrace or dft_fn_rel is not a constant";
