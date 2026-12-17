@@ -149,11 +149,11 @@ Definition supported_iterator_def:
              | _ => T)) /\
   supported_iterator tops ty (Array e) n =
     (case e of
-       Name (ArrayT elem (Fixed m)) name => elem = ty /\ n = m
-     | Name (ArrayT elem (Dynamic c)) name => elem = ty /\ c <= n
+       Name (ArrayT elem (Fixed m)) name => arg_type_fits elem ty /\ n = m
+     | Name (ArrayT elem (Dynamic c)) name => arg_type_fits elem ty /\ c <= n
      | Name _ _ => F
      | TopLevelName (ArrayT elem bd) nid =>
-         elem = ty /\ bound_length bd <= n /\
+         arg_type_fits elem ty /\ bound_length bd <= n /\
          (FST nid <> NONE \/ IS_SOME (supported_immutable_type tops nid) \/
           supported_storage_value tops nid (ArrayT elem bd) \/
           supported_constant_type tops nid = SOME (ArrayT elem bd))
@@ -166,7 +166,9 @@ Definition supported_iterator_def:
                     SOME (_,_,_,_,_,ret,_) => ret = t
                   | NONE => F)
              | _ => T) /\
-            ?bd. expr_type e = ArrayT ty bd /\ bound_length bd <= n)
+            (case expr_type e of
+               ArrayT elem bd => arg_type_fits elem ty /\ bound_length bd <= n
+             | _ => F))
 End
 
 Definition supported_stmt_def:
@@ -226,7 +228,7 @@ QED
 
 Theorem supported_array_iteration_contract:
   supported_iterator tops ty (Array (Name (ArrayT elem (Fixed m)) xs)) n <=>
-    elem = ty /\ n = m
+    arg_type_fits elem ty /\ n = m
 Proof
   simp[supported_iterator_def]
 QED

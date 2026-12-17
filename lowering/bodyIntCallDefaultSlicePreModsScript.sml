@@ -85,6 +85,8 @@ Theorem intcall_default_slice_pre_mods:
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rawfn name args dflts ret ss) tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+    (mut,nr,rawfn,name,args,dflts,ret,ss)) /\
   supported_pure_exprs tops dflts /\
   get_module_code cx src = SOME tops /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\

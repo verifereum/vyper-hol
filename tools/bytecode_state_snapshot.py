@@ -1,108 +1,56 @@
-"""Read-only full-world-state-v1 capture for the pinned py-evm 0.12.1b1.
+"""Read-only state capture from the pinned py-evm backend."""
 
-Trie keys are hashes, not enumerable original addresses/slots. Keep write preimages
-from an empty local world, and validate every enumerated trie leaf against them.
-Private DB layouts below are deliberately version-specific and fail closed.
-"""
-
+from collections.abc import Iterator
+from copy import copy
 
 import rlp
+from eth.abc import DatabaseAPI
 from eth.constants import BLANK_ROOT_HASH, EMPTY_SHA3
-from eth.db.accesslog import KeyAccessLoggerAtomicDB, KeyAccessLoggerDB
+from eth.db.accesslog import KeyAccessLoggerAtomicDB
 from eth.db.account import AccountDB
-from eth.db.atomic import AtomicDB
-from eth.db.backends.memory import MemoryDB
 from eth.db.batch import BatchDB
-from eth.db.diff import DiffMissingError
 from eth.db.journal import DELETE_WRAPPED, REVERT_TO_WRAPPED, JournalDB
-from eth.db.storage import AccountStorageDB
 from eth.rlp.accounts import Account
-from eth.vm.transient_storage import TransientStorage
 from eth_hash.auto import keccak
+from eth_utils import int_to_big_endian
 from trie import HexaryTrie
 from trie.iter import NodeIterator
 
 
-
-class _ReadDB:
-    """A read-only view that never enters caches, access loggers or remote DBs."""
-
-    def __init__(self, db):
-        self.db = db
-        kind = type(db)
-        if kind is MemoryDB:
-            if type(db.kv_store) is not dict:
-                raise RuntimeError("Complete state snapshots require a finite in-memory dictionary")
-            self.parent = None
-        elif kind in (AtomicDB, KeyAccessLoggerAtomicDB, KeyAccessLoggerDB, BatchDB):
-            self.parent = _ReadDB(db.wrapped_db)
-        elif kind is JournalDB:
-            self.parent = _ReadDB(db._wrapped_db)
-        else:
-            raise RuntimeError(
-                f"Complete state snapshots require a finite in-memory backend; "
-                f"unsupported database {kind.__name__}"
-            )
-
-    def __getitem__(self, key):
-        db = self.db
-        kind = type(db)
-        if kind is MemoryDB:
-            return db.kv_store[key]
-        if kind is BatchDB:
-            try:
-                return db._track_diff[key]
-            except DiffMissingError as missing:
-                if missing.is_deleted and not db._read_through_deletes:
-                    raise KeyError(key) from missing
-        elif kind is JournalDB:
-            journal = db._journal
-            value = journal._current_values.get(key)
-            if value is DELETE_WRAPPED or value is REVERT_TO_WRAPPED:
-                raise KeyError(key)
-            if value is not None:
-                return value
-            if journal._ignore_wrapped_db:
-                raise KeyError(key)
-        return self.parent[key]
+def _without_access_log(db: DatabaseAPI) -> DatabaseAPI:
+    # Copy the wrapper, keeping its pending writes and bypassing the logger on reads.
+    if isinstance(db, BatchDB):
+        batch = copy(db)
+        batch.wrapped_db = _without_access_log(db.wrapped_db)
+        return batch
+    if isinstance(db, JournalDB):
+        journal = copy(db)
+        journal._wrapped_db = _without_access_log(db._wrapped_db)
+        return journal
+    if isinstance(db, KeyAccessLoggerAtomicDB):
+        return db.wrapped_db
+    return db
 
 
-def _overlay(values, db):
-    """Apply the entire logical journal, including clear and local deletions."""
-    if type(db) is not JournalDB:
-        raise RuntimeError("Unsupported py-evm journal layout")
+def _overlay(values: dict[bytes, bytes], db: JournalDB) -> None:
     journal = db._journal
     if journal._ignore_wrapped_db:
         values.clear()
     for key, value in journal._current_values.items():
         if value is DELETE_WRAPPED or value is REVERT_TO_WRAPPED:
             values.pop(key, None)
-        elif type(value) is bytes:
-            values[key] = value
         else:
-            raise RuntimeError("Unsupported py-evm journal value")
+            values[key] = value
 
 
-def _leaves(db, root):
-    # A fresh trie owns its traversal state. Its reads bypass every source wrapper
-    # with read-side effects; neither roots nor journals are flushed to enumerate.
-    try:
-        yield from NodeIterator(HexaryTrie(_ReadDB(db), root_hash=root)).items()
-    except KeyError as exc:
-        raise RuntimeError("Incomplete backing trie; cannot export complete state") from exc
-    except RuntimeError:
-        raise
-    except Exception as exc:
-        raise RuntimeError("Incomplete or invalid backing trie; cannot export complete state") from exc
+def _leaves(db: DatabaseAPI, root: bytes) -> Iterator[tuple[bytes, bytes]]:
+    return NodeIterator(HexaryTrie(_without_access_log(db), root_hash=root)).items()
 
 
 class SnapshotAccountDB(AccountDB):
     """AccountDB with monotone write preimages, retained across persist and revert."""
 
     def __init__(self, db, state_root=BLANK_ROOT_HASH):
-        if state_root != BLANK_ROOT_HASH:
-            raise RuntimeError("Complete state tracking must start from an empty state root")
-        _ReadDB(db)  # Reject a remote/custom backing store before any writes.
         self._snapshot_addresses = {}
         self._snapshot_slots = {}
         super().__init__(db, state_root)
@@ -119,10 +67,6 @@ class SnapshotAccountDB(AccountDB):
         self._remember_address(address)
         self._snapshot_slots.setdefault(address, {})[keccak(slot.to_bytes(32, "big"))] = slot
 
-    def delete_account(self, address):
-        super().delete_account(address)
-        self._remember_address(address)
-
 
 def _storage(account_db, address, account):
     store = account_db._account_stores.get(address)
@@ -130,8 +74,6 @@ def _storage(account_db, address, account):
         db = account_db._raw_store_db
         root = account.storage_root
     else:
-        if type(store) is not AccountStorageDB:
-            raise RuntimeError("Unsupported py-evm storage layout")
         lookup = store._storage_lookup
         if lookup._write_trie is None:
             db, root = lookup._db, lookup._starting_root_hash
@@ -139,12 +81,8 @@ def _storage(account_db, address, account):
             db, root = lookup._write_trie.db, lookup._write_trie.root_hash
 
     preimages = account_db._snapshot_slots.get(address, {})
-    values = {}
-    for hashed, encoded in _leaves(db, root):
-        if hashed not in preimages:
-            raise RuntimeError("Unknown storage preimage; cannot export complete state")
-        slot = preimages[hashed]
-        values[slot.to_bytes(max(1, (slot.bit_length() + 7) // 8), "big")] = encoded
+    values = {int_to_big_endian(preimages[hashed]): encoded
+              for hashed, encoded in _leaves(db, root)}
     if store is not None:
         _overlay(values, store._locked_changes)
         _overlay(values, store._journal_storage)
@@ -152,8 +90,6 @@ def _storage(account_db, address, account):
     result = []
     for key, encoded in values.items():
         slot = int.from_bytes(key, "big")
-        if not 0 <= slot < 2**256:
-            raise RuntimeError("Invalid storage slot")
         value = rlp.decode(encoded, sedes=rlp.sedes.big_endian_int) if encoded else 0
         if value:
             result.append({"slot": slot, "value": value})
@@ -165,18 +101,11 @@ def _transient(state):
     transient = getattr(state, "_transient_storage", None)
     if transient is None:
         return []
-    if type(transient) is not TransientStorage:
-        raise RuntimeError("Unsupported py-evm transient storage layout")
     db = transient._db
-    if type(db) is not JournalDB or type(db._wrapped_db) is not MemoryDB:
-        raise RuntimeError("Unsupported py-evm transient database")
-    _ReadDB(db)
     values = dict(db._wrapped_db.kv_store)
     _overlay(values, db)
     result = []
-    for key, encoded in sorted(values.items()):
-        if not 21 <= len(key) <= 52:
-            raise RuntimeError("Invalid transient storage key")
+    for key, encoded in values.items():
         value = int.from_bytes(encoded, "big")
         if value:
             result.append({
@@ -190,15 +119,11 @@ def _transient(state):
 def capture(state, logs):
     """Export detached canonical state and cumulative committed raw EVM log triples."""
     account_db = state._account_db
-    if type(account_db) is not SnapshotAccountDB:
-        raise RuntimeError("SnapshotAccountDB must be installed before state writes")
-    # Validate the backing store even for a blank world and bytecode-free state.
-    code_db = _ReadDB(account_db._journaldb)
-    values = {}
-    for hashed, encoded in _leaves(account_db._trie._db.db, account_db.state_root):
-        if hashed not in account_db._snapshot_addresses:
-            raise RuntimeError("Unknown account preimage; cannot export complete state")
-        values[account_db._snapshot_addresses[hashed]] = encoded
+    code_db = _without_access_log(account_db._journaldb)
+    values = {
+        account_db._snapshot_addresses[hashed]: encoded
+        for hashed, encoded in _leaves(account_db._batchtrie, account_db.state_root)
+    }
     _overlay(values, account_db._journaltrie)
 
     accounts = []
@@ -207,18 +132,7 @@ def capture(state, logs):
         encoded = values.get(address)
         account = rlp.decode(encoded, sedes=Account) if encoded else Account()
         storage = _storage(account_db, address, account)
-        if account.code_hash == EMPTY_SHA3 or account.code_hash == b"\x00" * 32:
-            code = b""
-        else:
-            try:
-                code = code_db[account.code_hash]
-            except KeyError as exc:
-                raise RuntimeError(
-                    f"Missing bytecode for local account 0x{address.hex()}; "
-                    "cannot export complete state"
-                ) from exc
-            if keccak(code) != account.code_hash:
-                raise RuntimeError("Bytecode hash mismatch; cannot export complete state")
+        code = b"" if account.code_hash == EMPTY_SHA3 else code_db[account.code_hash]
         if account.balance or account.nonce or code or storage:
             accounts.append({
                 "address": "0x" + address.hex(),

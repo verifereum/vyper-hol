@@ -112,14 +112,100 @@ Proof
   simp[mk_nop_inst_def, mem_write_ops_def, mem_read_ops_def]
 QED
 
+Theorem bp_guard_preserved_by_producer_lookup[local]:
+  !d e b. (!v i. dfg_get_def d v = SOME i ==> dfg_get_def e v = SOME i) ==>
+     !seen v. ~bp_may_include_untracked_root d b seen v ==>
+              ~bp_may_include_untracked_root e b seen v
+Proof
+  rpt gen_tac >> disch_tac >>
+  `!n seen v. n = CARD (FDOM d.dfg_defs DIFF set seen) ==>
+     ~bp_may_include_untracked_root d b seen v ==>
+     ~bp_may_include_untracked_root e b seen v` suffices_by metis_tac[] >>
+  completeInduct_on `n` >> rpt gen_tac >> disch_tac >>
+  once_rewrite_tac[bp_may_include_untracked_root_def] >>
+  Cases_on `MEM v seen \/ bp_get_ptrs b v = []` >> simp[] >>
+  Cases_on `dfg_get_def d v` >> simp[] >>
+  rename1 `dfg_get_def d v = SOME i` >>
+  `dfg_get_def e v = SOME i` by metis_tac[] >> simp[] >>
+  `CARD (FDOM d.dfg_defs DIFF set (v::seen)) < n` by
+    (qpat_x_assum `n = _` SUBST1_TAC >> simp[Excl "CARD_DIFF"] >>
+     irule pred_setTheory.CARD_PSUBSET >>
+     simp[pred_setTheory.FINITE_DIFF, pred_setTheory.PSUBSET_DEF,
+          pred_setTheory.SUBSET_DEF, pred_setTheory.EXTENSION] >>
+     qexists_tac `v` >> fs[dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF]) >>
+  `!u. ~bp_may_include_untracked_root d b (v::seen) u ==>
+       ~bp_may_include_untracked_root e b (v::seen) u` by metis_tac[] >>
+  Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
+  >~ [`i.inst_opcode = ASSIGN`]
+  >- (namedCases_on `i.inst_operands` ["", "src rest"] >> simp[] >>
+      Cases_on `src` >> simp[] >> Cases_on `rest` >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem bp_ptrs_bounded_dse:
+  (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+             inst.inst_id IN ids ==> inst.inst_outputs = []) /\
   bp_ptrs_bounded bp fn s ==>
   bp_ptrs_bounded bp (dse_single_pass ids sp fn) s
 Proof
-  simp[bp_ptrs_bounded_def, dse_single_pass_def,
-       function_map_transform_def, block_map_transform_def, MEM_MAP] >>
-  rpt strip_tac >> gvs[MEM_MAP] >>
-  metis_tac[dse_inst_mem_ops]
+  strip_tac >>
+  `!vs d i. (dfg_add_uses d vs i).dfg_defs = d.dfg_defs` by
+    simp[fmap_eq_flookup, GSYM dfgDefsTheory.dfg_get_def_def,
+         dfgCorrectnessProofTheory.dfg_add_uses_get_def] >>
+  `!vs d e i. d.dfg_defs = e.dfg_defs ==>
+     (dfg_add_defs d vs i).dfg_defs =
+     (dfg_add_defs e vs i).dfg_defs` by
+    (Induct >> simp[dfgDefsTheory.dfg_add_defs_def] >> metis_tac[]) >>
+  `!is d e.
+     d.dfg_defs = e.dfg_defs /\
+     (!i. MEM i is /\ i.inst_id IN ids ==> i.inst_outputs = []) ==>
+     (dfg_build_insts_rev d (MAP (dse_inst ids sp) is)).dfg_defs =
+     (dfg_build_insts_rev e is).dfg_defs` by
+    (Induct >> simp[dfgDefsTheory.dfg_build_insts_rev_def] >> rpt strip_tac >>
+     first_x_assum irule >> conj_tac
+     >- metis_tac[] >>
+     simp[dfgDefsTheory.dfg_add_inst_def, dse_inst_def] >> IF_CASES_TAC
+     >- (`h.inst_outputs = []` by metis_tac[] >>
+         simp[mk_nop_inst_def, dfgDefsTheory.dfg_add_defs_def]) >>
+     metis_tac[]) >>
+  `fn_insts (dse_single_pass ids sp fn) = MAP (dse_inst ids sp) (fn_insts fn)` by
+    (simp[dse_single_pass_def, function_map_transform_def, fn_insts_def] >>
+     qspec_tac (`fn.fn_blocks`, `bbs`) >> Induct >>
+     simp[fn_insts_blocks_def, block_map_transform_def]) >>
+  `(dfg_build_function (dse_single_pass ids sp fn)).dfg_defs =
+   (dfg_build_function fn).dfg_defs` by
+    (simp[dfgDefsTheory.dfg_build_function_def, dfgDefsTheory.dfg_build_insts_def,
+          GSYM MAP_REVERSE] >>
+     first_x_assum irule >> simp[] >>
+     metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]) >>
+  `!ops. IS_SOME (bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops).ml_alloca ==>
+     bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops =
+     bp_segment_from_ops (dfg_build_function fn) bp ops` by
+    (qabbrev_tac `d = dfg_build_function (dse_single_pass ids sp fn)` >>
+     qabbrev_tac `e = dfg_build_function fn` >>
+     `!v. ~bp_may_include_untracked_root d bp [] v ==>
+          ~bp_may_include_untracked_root e bp [] v` by
+       (`!v i. dfg_get_def d v = SOME i ==> dfg_get_def e v = SOME i` by
+          simp[dfgDefsTheory.dfg_get_def_def] >>
+        metis_tac[bp_guard_preserved_by_producer_lookup]) >>
+     gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
+     rename1 `ops.iao_ofst = Var v` >>
+     Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
+     rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
+     Cases_on `ptr` >> Cases_on `bp_may_include_untracked_root d bp [] v` >> simp[]) >>
+  fs[bp_ptrs_bounded_def] >> rpt gen_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qpat_x_assum `MEM bb (dse_single_pass _ _ _).fn_blocks`
+    (strip_assume_tac o SRULE [dse_single_pass_def, function_map_transform_def, MEM_MAP]) >>
+  qpat_x_assum `bb = _` SUBST_ALL_TAC >>
+  qpat_x_assum `MEM inst (block_map_transform _ _).bb_instructions`
+    (strip_assume_tac o SRULE [block_map_transform_def, MEM_MAP]) >>
+  qpat_x_assum `inst = _` SUBST_ALL_TAC >>
+  drule dse_inst_mem_ops >> strip_tac >>
+  qpat_assum `!ops. IS_SOME _ ==> _ = _` drule >>
+  disch_then SUBST_ALL_TAC >>
+  qpat_x_assum `!bb inst ops. MEM bb fn.fn_blocks /\ _ ==> _` irule >>
+  metis_tac[]
 QED
 
 Theorem dse_inst_accesses:
@@ -154,11 +240,15 @@ Proof
   `bp_analyze (cfg_analyze fn) (dse_single_pass ids sp fn) =
    bp_analyze (cfg_analyze fn) fn` by
     (irule bp_analyze_dse_sound >> metis_tac[]) >>
+  `!bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\
+           i.inst_id IN ids ==> i.inst_outputs = []` by
+    (rpt strip_tac >>
+     `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+     drule_all all_dead_stores_occurrence >> strip_tac >> simp[]) >>
+  `bp_ptrs_bounded (bp_analyze (cfg_analyze fn) fn) (dse_single_pass ids sp fn) t` by
+    (irule bp_ptrs_bounded_dse >> fs[dse_occ_safe_def] >> first_assum ACCEPT_TAC) >>
   gvs[dse_occ_safe_def, cfg_analyze_dse_single_pass] >>
-  rpt conj_tac
-  >- metis_tac[]
-  >- (irule bp_ptrs_bounded_dse >> simp[]) >>
-  irule dse_inst_accesses >> simp[]
+  metis_tac[dse_inst_accesses]
 QED
 
 (* A successful block carries pending regions to any subsequently fetched
@@ -408,16 +498,48 @@ Proof
 QED
 
 Theorem bp_ptrs_bounded_clear_nops:
-  bp_ptrs_bounded bp fn s ==>
+  ssa_form fn /\ bp_ptrs_bounded bp fn s ==>
   bp_ptrs_bounded bp (clear_nops_function fn) s
 Proof
-  simp[bp_ptrs_bounded_def, clear_nops_function_def,
-       clear_nops_block_def, MEM_MAP, MEM_FILTER] >>
-  rpt strip_tac >> gvs[MEM_MAP, MEM_FILTER] >> metis_tac[]
+  strip_tac >>
+  `!v i. dfg_get_def (dfg_build_function (clear_nops_function fn)) v = SOME i ==>
+         dfg_get_def (dfg_build_function fn) v = SOME i` by
+    (rpt strip_tac >>
+     drule dfgAnalysisPropsTheory.dfg_build_function_correct >> strip_tac >>
+     `MEM i (fn_insts fn)` by
+       metis_tac[passSharedPropsTheory.clear_nops_fn_insts_subset] >>
+     drule_all dfgAnalysisPropsTheory.dfg_build_function_defs_complete >>
+     strip_tac >>
+     metis_tac[dfgAnalysisPropsTheory.dfg_build_function_correct,
+               allocaRemapSSATheory.ssa_unique_output]) >>
+  `!ops. IS_SOME (bp_segment_from_ops (dfg_build_function (clear_nops_function fn)) bp ops).ml_alloca ==>
+     bp_segment_from_ops (dfg_build_function (clear_nops_function fn)) bp ops =
+     bp_segment_from_ops (dfg_build_function fn) bp ops` by
+    (qabbrev_tac `d = dfg_build_function (clear_nops_function fn)` >>
+     qabbrev_tac `e = dfg_build_function fn` >>
+     `!v. ~bp_may_include_untracked_root d bp [] v ==>
+          ~bp_may_include_untracked_root e bp [] v` by
+       metis_tac[bp_guard_preserved_by_producer_lookup] >>
+     gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
+     rename1 `ops.iao_ofst = Var v` >>
+     Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
+     rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
+     Cases_on `ptr` >> Cases_on `bp_may_include_untracked_root d bp [] v` >> simp[]) >>
+  fs[bp_ptrs_bounded_def] >> rpt gen_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qpat_x_assum `MEM bb (clear_nops_function _).fn_blocks`
+    (strip_assume_tac o SRULE [clear_nops_function_def, MEM_MAP]) >>
+  qpat_x_assum `bb = _` SUBST_ALL_TAC >>
+  qpat_x_assum `MEM inst (clear_nops_block _).bb_instructions`
+    (strip_assume_tac o SRULE [clear_nops_block_def, MEM_FILTER]) >>
+  qpat_assum `!ops. IS_SOME _ ==> _ = _` drule >>
+  disch_then SUBST_ALL_TAC >>
+  qpat_x_assum `!bb inst ops. MEM bb fn.fn_blocks /\ _ ==> _` irule >>
+  metis_tac[]
 QED
 
 Theorem dse_occ_safe_clear_nops:
-  wf_function fn /\ dse_safety_agrees s t /\ s.vs_call_ctx = t.vs_call_ctx /\
+  wf_function fn /\ ssa_form fn /\ dse_safety_agrees s t /\ s.vs_call_ctx = t.vs_call_ctx /\
   s.vs_halted = t.vs_halted /\ dse_occ_safe fn inst s ==>
   dse_occ_safe (clear_nops_function fn) inst t
 Proof
@@ -430,7 +552,7 @@ Proof
 QED
 
 Theorem dse_certificate_clear_nops:
-  wf_function fn /\ dse_run_certificate fn fuel ctx s r ==>
+  wf_function fn /\ ssa_form fn /\ dse_run_certificate fn fuel ctx s r ==>
   ?r'. dse_run_certificate (clear_nops_function fn) fuel ctx s r' /\
     !sp. lift_result (dse_equiv sp) (dse_equiv sp) (dse_equiv sp) r r'
 Proof

@@ -72,12 +72,10 @@ Resume nonbytes_expr_val_at_memory_window_separation[same_path_root]:
     (qpat_x_assum `local_region _ _ _ dest b' sz` mp_tac >>
      simp[local_region_def] >> metis_tac[]) >>
   gvs[local_path_at_def] >>
-  `layout_height stv = layout_height dtv` by
-    (irule (cj 1 arg_type_fits_layout_height) >>
-     qexistsl_tac [`sty`, `get_tenv cx`, `dty`] >>
-     gvs[vyperTypeSystemTheory.type_widens_to_def]) >>
-  `stv <> dtv` by metis_tac[type_widens_to_evaluate_equal] >>
-  drule_all mem_path_equal_height_windows >> strip_tac >> gvs[] >> decide_tac
+  `w2n sw - w2n b'' + type_memory_size stv <= k \/
+   k + type_memory_size dtv <= w2n sw - w2n b''` by
+    (irule widening_mem_path_windows >> metis_tac[]) >>
+  decide_tac
 QED
 
 Finalise nonbytes_expr_val_at_memory_window_separation

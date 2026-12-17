@@ -46,7 +46,6 @@ Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShado
   exprBodyPreProps[qualified] exprBodyPreCallSafetyProps[qualified]
   bodyIntCallOmittedDefaultsMods[qualified] bodyIntCallArgMetadataMods[qualified]
   bodyIntCallSuppliedDefaultsProps[qualified] bodyIntCallSuppliedCodeProps
-  bodyIntCallImportedAllocSelection[qualified]
   bodyIntCallSuppliedEntryProps[qualified]
   compileUnit intCallAllocationProps[qualified]
   bodyFullPredsMods[qualified]
@@ -7145,6 +7144,51 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem args_invoke_target_lookup[local]:
+  lowering_context_ok ctx /\ MEM caller ctx.ctx_functions /\
+  fn_has_code st emitted caller /\
+  ((?u. emit_void INVOKE (Label lbl :: ops) st = (u,emitted)) \/
+   (?n outs. emit_multi_op INVOKE (Label lbl :: ops) n st = (outs,emitted))) ==>
+  ?callee. lookup_function lbl ctx.ctx_functions = SOME callee
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?bb inst. lookup_block st.cs_current_bb caller.fn_blocks = SOME bb /\
+    get_instruction bb (LENGTH st.cs_current_insts) = SOME inst /\
+    inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (lbl,ops)` by
+    (mp_tac (Q.INST [`fn` |-> `caller`, `t` |-> `(ARB : venom_state) with
+       <|vs_current_bb := st.cs_current_bb; vs_inst_idx := LENGTH st.cs_current_insts|>`]
+       args_invoke_code_at_cursor) >> simp[]) >>
+  `MEM inst (fn_insts caller)` by
+    metis_tac[fragFuelTheory.lookup_block_get_instruction_fn_insts] >>
+  `ctx_distinct_fn_names ctx /\ wf_invoke_targets ctx` by
+    fs[vyperCompilerTheory.lowering_context_ok_def,
+       venomWfTheory.ctx_distinct_fn_names_def,
+       vyperCompilerTheory.wf_invoke_targets_check_eq] >>
+  drule_all vyperCompilerTheory.invoke_target_resolves_uniquely >>
+  strip_tac >> fs[venomExecSemanticsTheory.decode_invoke_def] >>
+  qexists_tac `callee` >>
+  qpat_assum `label = lbl` (fn eq =>
+    qpat_assum `lookup_function label ctx.ctx_functions = SOME callee`
+      (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))
+QED
+
+Theorem args_multi_invoke_code[local]:
+  fn_has_code st finished caller /\
+  emit_multi_op INVOKE (Label lbl::ops) n st = (outs,mid) /\
+  store_multi_results buf outs 0 mid = (rets,finished) ==>
+  fn_has_code st mid caller
+Proof
+  strip_tac >>
+  `cs_extends st mid` by
+    (qspecl_then [`INVOKE`,`Label lbl::ops`,`n`,`st`,`K T`]
+       mp_tac externalEntryShapeTheory.emit_multi_op_labels >> simp[]) >>
+  `cs_extends mid finished` by
+    (qspecl_then [`buf`,`outs`,`0`,`mid`,`K T`]
+       mp_tac externalEntryShapeTheory.store_multi_results_labels >> simp[]) >>
+  irule (cj 1 fn_has_code_split) >> simp[] >>
+  qexists_tac `finished` >> simp[]
+QED
+
 Theorem args_staged_provenance[local]:
   LENGTH tys = LENGTH ops /\
   EVERY (\ty. IS_SOME (evaluate_type tenv ty)) tys /\
@@ -7895,6 +7939,8 @@ Theorem intcall_args_defaults_source_setup[local]:
   ALOOKUP mods src = SOME tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  fn_allocs_ok_unit mods
+    (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) /\
   ((src = NONE /\ mods = [(NONE,tops)]) \/
     MEM (src,name) (linked_live_functions mods exps)) /\
   expr_sim_inv_mods mods cenv cx tenv ee /\
@@ -8132,6 +8178,8 @@ Theorem intcall_args_defaults_stage_setup:
   ALOOKUP mods src = SOME tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  fn_allocs_ok_unit mods
+    (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) /\
   ((src = NONE /\ mods = [(NONE,tops)]) \/
     MEM (src,name) (linked_live_functions mods exps)) /\
   expr_sim_inv_mods mods cenv cx tenv ee /\
@@ -8381,6 +8429,8 @@ Theorem intcall_args_supplied_stage_setup:
     expr_sim_inv_mods mods cenv cx tenv es0 /\ env_consistent tenv cx es0 /\ tenv.type_defs = get_tenv cx /\
     LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es) (TAKE (LENGTH es) (MAP SND args)) /\
     EVERY (supported_default_expression tops) dflts /\
+    fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+      (mut,nr,rr,name,args,dflts,ret,ss)) /\
     EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args) /\
     EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
     type_memory_bytes cenv ret < 2 ** 64 /\ rc' <= 2 /\ rbs < 2 ** 64 /\
@@ -8658,42 +8708,63 @@ Proof
     (qpat_assum `LIST_REL _ (MAP SND args) pvs` mp_tac >>
      simp[NoAsms, LIST_REL_EL_EQN] >>
      disch_then (irule o CONJUNCT2) >> simp[]) >>
+  `lowering_context_ok ctx` by
+    drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_lowering_context >>
+  `cenv.ce_is_ctor <=> cx.in_deploy` by
+    drule_then ACCEPT_TAC bodyInvMetadataPropsTheory.contract_inv_constructor >>
+  qabbrev_tac `lbl = internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+    (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
+    cenv.ce_is_ctor` >>
+  `?callee. lookup_function lbl ctx.ctx_functions = SOME callee` by
+    (Cases_on `0 < rc'`
+     >- (qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = _ /\ _`
+           (drule_then strip_assume_tac) >>
+         rename1 `emit_multi_op INVOKE (Label lbl :: _) rc' st3 = (_,mid)` >>
+         drule_all_then assume_tac args_multi_invoke_code >>
+         mp_tac (Q.INST [`caller` |-> `func`, `st` |-> `st3`, `emitted` |-> `mid`,
+           `ops` |-> `sup_ops ++ def_ops`] args_invoke_target_lookup) >>
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                      disj2_tac >> goal_assum (drule_at Any)) >>
+         disch_then ACCEPT_TAC) >>
+     `rc' = 0` by decide_tac >>
+     Cases_on `0 < rbs`
+     >- (qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb u. compile_alloc_buffer _ sa = _ /\ _`
+           (drule_all_then strip_assume_tac) >>
+         rename1 `emit_void INVOKE (Label lbl :: rb.buf_operand :: _) st3 = _` >>
+         mp_tac (Q.INST [`caller` |-> `func`, `st` |-> `st3`, `emitted` |-> `sm`,
+           `ops` |-> `rb.buf_operand :: (sup_ops ++ def_ops)`] args_invoke_target_lookup) >>
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                      disj1_tac >> goal_assum (drule_at Any)) >>
+         disch_then ACCEPT_TAC) >>
+     `rbs = 0` by decide_tac >>
+     qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\ _`
+       (drule_all_then strip_assume_tac) >>
+     mp_tac (Q.INST [`caller` |-> `func`, `st` |-> `st3`, `emitted` |-> `sm`,
+       `ops` |-> `sup_ops ++ def_ops`] args_invoke_target_lookup) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                  disj1_tac >> goal_assum (drule_at Any)) >>
+     disch_then ACCEPT_TAC) >>
+  `lookup_function
+     (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+       (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy)
+     ctx.ctx_functions = SOME callee` by
+    (qpat_assum `lookup_function lbl ctx.ctx_functions = SOME callee` mp_tac >>
+     qpat_assum `Abbrev (lbl = _)`
+       (pure_rewrite_tac o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     map_every (fn pat => qpat_assum pat (pure_rewrite_tac o single))
+       [`cenv.ce_func_ids (nsid_to_string (src,name)) = _`,
+        `cenv.ce_func_param_types (nsid_to_string (src,name)) = _`,
+        `cenv.ce_is_ctor <=> cx.in_deploy`] >>
+     simp[NoAsms]) >>
+  `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+      (mut,nr,rr,name,args,dflts,ret,ss))` by
+    drule_all_then ACCEPT_TAC intCallAllocationPropsTheory.selected_decl_allocs >>
   `EVERY (\ty. type_memory_bytes cenv ty < 2 ** 64) (MAP SND args) /\
    type_memory_bytes cenv ret < 2 ** 64` by
-    (`fn_allocs_ok_unit mods
-        (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss))` by
-       (`?policy unit.
-           if cx.in_deploy then
-             ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
-           else lower_vyper_runtime_unit_mods mods exps policy = SOME unit` by
-          (qpat_assum `contract_inv mods exps ctx cenv cx`
-             (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
-           qpat_x_assum `?p u. (if cx.in_deploy then _ else _) /\ _` strip_assume_tac >>
-           rpt (goal_assum (drule_at Any))) >>
-        rename1 `if cx.in_deploy then
-                    ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
-                  else lower_vyper_runtime_unit_mods mods exps policy = SOME unit` >>
-        Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
-        rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors)` >>
-        match_mp_tac (Q.INST [`caller` |-> `cenv`, `ctx` |-> `ctx`,
-            `cx` |-> `cx`, `exps` |-> `exps`, `exts` |-> `exts`,
-            `ints` |-> `ints`, `fb` |-> `fb`, `ctor` |-> `ctor`,
-            `imp_ctors` |-> `imp_ctors`, `policy` |-> `policy`, `unit` |-> `unit`]
-          intCallAllocationPropsTheory.selected_classified_allocs) >>
-        rpt conj_tac >- first_assum ACCEPT_TAC
-        >- first_assum ACCEPT_TAC
-        >- first_assum ACCEPT_TAC >>
-        qpat_assum `vis = Internal \/ _` strip_assume_tac
-        >- (qpat_x_assum `vis = Internal` SUBST_ALL_TAC >>
-            drule_all bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-            disch_then (qspec_then `exps` mp_tac) >> simp[]) >>
-        qpat_x_assum `vis = Deploy` SUBST_ALL_TAC >>
-        drule_all_then (qspec_then `exps` mp_tac)
-          bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified >>
-        simp[]) >>
-     qpat_assum `fn_allocs_ok_unit mods _`
+    (qpat_assum `fn_allocs_ok_unit mods _`
        (assume_tac o REWRITE_RULE [constSubstModsTheory.subst_consts_fn_mods_def]) >>
      drule_all_then ACCEPT_TAC intcall_args_allocation_bounds_mods) >>
+  qunabbrev_tac `lbl` >>
   `rbs < 2 ** 64 /\ buf_n < dimword (:256)` by
     (qpat_assum `type_memory_bytes cenv ret < _` mp_tac >>
      qpat_assum `rc' <= 2` mp_tac >>
@@ -9175,15 +9246,7 @@ Proof
       emit_multi_op INVOKE (Label lbl::ops) rc' st3 = (outs,mid) /\
       store_multi_results rbuf outs 0 mid = (rets,sm) ==>
       fn_has_code st3 mid func` by
-    (rpt strip_tac >>
-     `cs_extends st3 mid` by
-       (qspecl_then [`INVOKE`,`Label lbl::ops`,`rc'`,`st3`,`K T`]
-          mp_tac externalEntryShapeTheory.emit_multi_op_labels >> simp[]) >>
-     `cs_extends mid sm` by
-       (qspecl_then [`rbuf`,`outs`,`0`,`mid`,`K T`]
-          mp_tac externalEntryShapeTheory.store_multi_results_labels >> simp[]) >>
-     irule (cj 1 fn_has_code_split) >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `sm` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC args_multi_invoke_code) >>
   `(rc' <> 0 \/ rbs = 0) ==>
       ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
         get_instruction bb u.vs_inst_idx = SOME inst /\

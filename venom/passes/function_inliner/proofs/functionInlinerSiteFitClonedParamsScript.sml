@@ -54,7 +54,7 @@ Proof
   fs[inl_fit_call_arguments_def]
 QED
 
-Triviality inl_fit_cloned_param_write:
+Theorem inl_fit_cloned_param_write:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ i.inst_operands = [Lit idx] /\
   i.inst_outputs = [v] /\ j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\
@@ -81,6 +81,22 @@ Proof
   gvs[source_memory_write_ranges_def, inl_effect_outputs_def,
       occurrence_out_def, out_prov_def, out_taint_def, eval_operand_def] >>
   metis_tac[]
+QED
+
+Theorem inl_fit_cloned_param_operand:
+  inl_vars_agree sites dyn g t /\ g.if_var = I /\ eval_operand op g.if_state = SOME x /\
+  ~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var g.if_fn u) /\
+  op_taint (entry_taint with t_var := g.if_tvar) op = {} ==>
+  ?y. eval_operand op t = SOME y /\
+      inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
+        (op_prov g.if_occ op) (op_prov g.if_prov op) {} x y
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `op` >> fs[is_label_operand_def, eval_operand_def, op_prov_def]
+  >- simp[inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def] >>
+  qpat_x_assum `inl_vars_agree sites dyn g t`
+    (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
+  disch_then (qspecl_then [`s`,`x`] mp_tac) >> simp[]
 QED
 
 Theorem inl_fit_cloned_param_effect:
@@ -157,16 +173,7 @@ Resume inl_fit_cloned_param_effect[parameter]:
   `~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var g.if_fn u) /\
    op_taint (entry_taint with t_var := g.if_tvar) op = {}` by
     (qpat_assum `!u. op = Var u ==> _` mp_tac >> simp[]) >>
-  `?y. eval_operand op a.ia_state = SOME y /\
-       inl_value_agree_bounded sites dyn (w2n a.ia_state.vs_fmp)
-         (op_prov g.if_occ op) (op_prov g.if_prov op) {} (EL s.vs_inst_idx s.vs_params) y` by
-    (qpat_x_assum `Abbrev (op = _)` kall_tac >>
-     Cases_on `op` >> fs[is_label_operand_def, eval_operand_def, op_prov_def]
-     >- simp[inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def] >>
-     rename1 `lookup_var var g.if_state = SOME _` >>
-     qpat_x_assum `inl_vars_agree sites dyn g a.ia_state`
-       (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
-     disch_then (qspecl_then [`var`, `EL s.vs_inst_idx s.vs_params`] mp_tac) >> simp[]) >>
+  drule_all inl_fit_cloned_param_operand >> strip_tac >>
   irule inl_fit_cloned_param_write >> simp[] >>
   simp[EL_MAP] >>
   qpat_assum `g.if_occ = _` (pure_once_rewrite_tac o single o SYM) >>

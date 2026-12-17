@@ -217,7 +217,7 @@ End
    rewrite_sites: set of (instruction_index) in the same block.
    src_loc: memory location being read by the copy. *)
 Definition icf_has_src_clobber_def:
-  icf_has_src_clobber (aliases : alias_sets) (bp : bp_result)
+  icf_has_src_clobber dfg (aliases : alias_sets) (bp : bp_result)
                       (bb_insts : instruction list)
                       (copy_idx : num)
                       (invoke_idxs : num list)
@@ -231,7 +231,7 @@ Definition icf_has_src_clobber_def:
         let inst = EL (copy_idx + 1 + i) bb_insts in
         if Eff_MEMORY NOTIN write_effects inst.inst_opcode then F
         else
-          let write_loc = bp_get_write_location bp inst AddrSp_Memory in
+          let write_loc = bp_get_write_location dfg bp inst AddrSp_Memory in
           ma_may_alias aliases src_loc write_loc)
       (COUNT_LIST (invoke_idx - copy_idx - 1)))
     invoke_idxs

@@ -2896,7 +2896,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
   conj_tac
   >- (simp[Abbr `result`, contextTheory.mk_ptr_def, expr_type_def,
            post_value_type_def, vyperTypeSystemTheory.expr_writes_ok_def] >>
-      strip_tac >> disj2_tac >>
+      strip_tac >> disj2_tac >> disj1_tac >>
       qpat_assum `fin = mid with scopes := updated_scopes` (fn eq =>
         qpat_assum `vv_detached_local cenv cx ann fin (LAST vs) _ _`
           (ACCEPT_TAC o REWRITE_RULE [eq, contextTheory.mk_ptr_def,

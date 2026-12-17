@@ -224,11 +224,14 @@ Proof
          optimize_round_preserves_predicate) >>
        qpat_x_assum `Abbrev (M_R = _)` (rewrite_tac o single o
          REWRITE_RULE [markerTheory.Abbrev_def]) >>
-       conj_tac >- accept_own_certificate prune_unreachable_abort_certificate_mode >>
-       conj_tac >- accept_own_certificate merge_iszero_abort_certificate_mode >>
+       conj_tac >- (normalize_own_certificate_goal >>
+                   match_own_certificate prune_unreachable_abort_certificate_mode) >>
+       conj_tac >- (normalize_own_certificate_goal >> match_own_certificate merge_iszero_abort_certificate_mode) >>
        conj_tac >- accept_own_certificate merge_jumpdests_abort_certificate_mode >>
-       conj_tac >- accept_own_certificate prune_inefficient_jumps_abort_certificate_mode >>
-       conj_tac >- accept_own_certificate optimize_inefficient_jumps_abort_certificate_mode >>
+       conj_tac >- (normalize_own_certificate_goal >>
+                   match_own_certificate prune_inefficient_jumps_abort_certificate_mode) >>
+       conj_tac >- (normalize_own_certificate_goal >>
+                   match_own_certificate optimize_inefficient_jumps_abort_certificate_mode) >>
        conj_tac >- accept_own_certificate prune_unused_jumpdests_abort_certificate_mode >>
        normalize_own_certificate_goal >>
        match_own_certificate stack_peephole_abort_certificate_mode) >>

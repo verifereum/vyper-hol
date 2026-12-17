@@ -70,7 +70,9 @@ Theorem nonslot_length_frame_kept:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -174,7 +176,9 @@ Resume nonslot_length_frame_kept[resources]:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -263,7 +267,9 @@ Theorem nonslot_length_frame:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>

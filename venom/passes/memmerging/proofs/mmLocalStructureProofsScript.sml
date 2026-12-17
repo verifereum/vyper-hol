@@ -1,6 +1,7 @@
-(* Local memmerging phase: prefix structure and SSA preservation. *)
+(* Scan certificates and structure of the local phase prefix. *)
 Theory mmLocalStructureProofs
 Ancestors
+  mmLocalPrefix mmDfgProofs mmSupplySsaProofs
   passSharedList venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner allocaRemapSSA o1MakeSsaCfg makeSsaCurrentWfSsa
@@ -8,46 +9,42 @@ Ancestors
   simplifyCfgPhiSemantics simplifyCfgFixupStatic basePtrProofs mmTraceProofs frameViewMemory dftCommutation
   regularMemorySim rangeAnalysisProofs dftIndexedExec removeUnusedProofs analysisSimProofsBase
   venomTransformStructureProps venomWriteReplayProps venomExecutionReplayProps irSupplyFreshProps
+  alist arithmetic irSupply mmWfProofs
 Libs
   wordsLib finite_mapLib stepInstBaseLib
-
-Definition mm_local_phase_def:
-  mm_local_phase dfg phase (b,t) =
-    case phase of
-      NONE => transform_block_memzero_supply dfg t b
-    | SOME m => transform_block_mode_supply dfg m t b
-End
-
-Definition mm_local_prefix_def:
-  mm_local_prefix fn0 supply index k =
-    FOLDL (\bt phase. mm_local_phase (dfg_build_function fn0) phase bt)
-      (EL index fn0.fn_blocks,supply)
-      (TAKE k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-End
-
-Theorem mm_local_prefix_zero:
-  mm_local_prefix fn0 supply index 0 = (EL index fn0.fn_blocks,supply)
-Proof
-  simp[mm_local_prefix_def]
-QED
 
 Theorem mm_local_prefix_suc:
   k < 4 ==>
   mm_local_prefix fn0 supply index (SUC k) =
-  mm_local_phase (dfg_build_function fn0)
+  mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (mm_local_prefix fn0 supply index k)
 Proof
-  simp[mm_local_prefix_def, TAKE_SUC_BY_TAKE, FOLDL_SNOC]
+  strip_tac >>
+  simp[mm_local_prefix_def, mm_local_prefix_dfg_def] >>
+  qpat_abbrev_tac `prev = mm_local_prefix_state fn0 supply index k` >>
+  `mm_local_prefix_state fn0 supply index (SUC k) =
+     mm_local_phase_step prev
+       (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])`
+    by simp[Abbr `prev`, mm_local_prefix_state_def, TAKE_SUC_BY_TAKE, FOLDL_SNOC] >>
+  PairCases_on `prev` >>
+  Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
+  simp[mm_local_phase_step_def, mm_local_phase_def, transform_block_mode_supply_def] >>
+  pairarg_tac >> simp[]
 QED
+
+Definition mm_local_inst_covered_def:
+  mm_local_inst_covered s i <=>
+    MEM i.inst_id s.irs_used_inst_ids /\ i.inst_id < s.irs_next_inst /\
+    list_subset (irSupply$inst_ir_vars i) s.irs_used_vars /\
+    list_subset (irSupply$inst_ir_labels i) s.irs_used_labels
+End
 
 Theorem mm_local_phase_label[local]:
   mm_local_phase dfg phase (bb,s) = (cc,t) ==> cc.bb_label = bb.bb_label
 Proof
-  Cases_on `phase` >>
-  simp[mm_local_phase_def, transform_block_memzero_supply_def,
-       transform_block_mode_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
+  Cases_on `phase` >> simp[mm_local_phase_def] >> strip_tac >>
+  metis_tac[transform_block_memzero_supply_label, transform_block_mode_supply_label]
 QED
 
 Definition mm_local_group_roles_def:
@@ -341,7 +338,7 @@ Proof
   simp[memzero_barrier_def, APPEND_ASSOC]
 QED
 
-Theorem mm_local_memzero_barrier_localization[local]:
+Theorem mm_local_memzero_barrier_localization:
   bb.bb_instructions = pre ++ [i] ++ post /\
   is_volatile_memory i /\ ~is_zero_store i /\
   ~is_calldatasize_copy dfg i /\
@@ -629,7 +626,7 @@ Proof
   first_x_assum irule >> metis_tac[mm_local_inst_unique]
 QED
 
-Theorem mm_local_scan_projected_unique[local]:
+Theorem mm_local_scan_projected_unique:
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   (!v li. dfg_get_def dfg v = SOME li ==> ~proj li.inst_id) ==>
   ALL_DISTINCT (FILTER proj
@@ -825,7 +822,7 @@ Proof
   `MEM st.inst_id earlier` by metis_tac[MEM_REVERSE, MEM] >>
   qpat_x_assum `~MEM _ (nop_ids_of_group _ _ _ _)` mp_tac >>
   simp[nop_ids_of_group_def, MEM_FILTER, MEM_REVERSE] >>
-  gvs[]
+  Cases_on `mode` >> gvs[mode_load_opcode_def]
 QED
 
 Theorem mm_local_retained_store_rep:
@@ -851,7 +848,7 @@ QED
 
 Theorem mm_local_deleted_load_users[local]:
   dfg_get_inst_by_id dfg id = SOME load /\
-  load.inst_opcode IN {MLOAD; CALLDATALOAD; DLOAD} /\
+  load.inst_opcode = mode_load_opcode mode /\
   load.inst_outputs = [v] /\
   MEM id (nop_ids_of_group dfg mode insts cg) ==>
   EVERY (\u. MEM u.inst_id cg.cg_inst_ids) (dfg_get_uses dfg v)
@@ -863,7 +860,7 @@ QED
 
 Theorem mm_local_deleted_load_certificate[local]:
   dfg_get_inst_by_id dfg id = SOME load /\
-  load.inst_opcode IN {MLOAD; CALLDATALOAD; DLOAD} /\
+  load.inst_opcode = mode_load_opcode mode /\
   load.inst_outputs = [v] /\
   MEM id (nop_ids_of_groups dfg mode insts groups) ==>
   ?cg rep. MEM cg groups /\
@@ -877,6 +874,29 @@ Proof
   drule mm_local_deleted_load_users >> simp[] >> strip_tac >>
   drule mm_local_deleted_unpinned >> strip_tac >>
   metis_tac[]
+QED
+
+Theorem mm_local_phase_expansion[local]:
+  mm_local_phase dfg phase (bb,sk) = (bb',sk') ==>
+  (phase = NONE ==>
+    mm_flat_map_supply
+      (UNCURRY apply_memzero_inst_supply
+        (memzero_group_edits (scan_block_memzero dfg bb).mz_flushed))
+      sk bb.bb_instructions = (bb'.bb_instructions,sk')) /\
+  (!mode. phase = SOME mode ==>
+    ?dfg'. FOLDL
+      (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) mode)
+      (bb.bb_instructions,dfg,sk) (scan_block dfg mode bb).ss_flushed =
+      (bb'.bb_instructions,dfg',sk'))
+Proof
+  Cases_on `phase`
+  >- (simp[mm_local_phase_def, transform_block_memzero_supply_def] >>
+      pairarg_tac >> simp[AllCaseEqs()] >> strip_tac >> gvs[]) >>
+  simp[mm_local_phase_def, transform_block_mode_supply_def, mm_transform_mode_def] >>
+  Cases_on `FOLDL (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) x)
+    (bb.bb_instructions,dfg,sk) (scan_block dfg x bb).ss_flushed` >>
+  rename1 `FOLDL _ _ _ = (insts,tail)` >> Cases_on `tail` >>
+  simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem mm_local_phase_other_load_origin[local]:
@@ -903,7 +923,7 @@ Proof
   `k < 4` by decide_tac >>
   Cases_on `mm_local_prefix fn0 supply index k` >>
   rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   `k = 0 \/ k = 1 \/ k = 2 \/ k = 3` by decide_tac >>
@@ -953,7 +973,7 @@ Proof
      MEM i.inst_id (MAP (\j. j.inst_id) (EL index fn0.fn_blocks).bb_instructions) \/
      (supply.irs_next_inst <= i.inst_id /\ i.inst_id < sp.irs_next_inst))`
     by (first_x_assum irule >> simp[]) >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   drule_all mm_local_phase_ids >> strip_tac >>
@@ -996,7 +1016,7 @@ Proof
   `k < 4` by decide_tac >>
   Cases_on `mm_local_prefix fn0 supply index k` >>
   rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   `MEM i prev.bb_instructions` by
@@ -1007,87 +1027,40 @@ Proof
   first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
+Theorem mm_local_prefix_label:
+  !k bb sk. k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) ==>
+    bb.bb_label = (EL index fn0.fn_blocks).bb_label
+Proof
+  Induct >> simp[mm_local_prefix_zero] >> rpt gen_tac >> strip_tac >>
+  `k < 4 /\ k <= 4` by decide_tac >>
+  Cases_on `mm_local_prefix fn0 supply index k` >>
+  rename1 `mm_local_prefix _ _ _ k = (prev,sp)` >>
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
+    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
+    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
+  drule_all mm_local_phase_label >>
+  first_x_assum (qspecl_then [`prev`,`sp`] mp_tac) >> simp[]
+QED
+
 Theorem mm_local_prefix_wf_last:
-  !fn0 supply index k bb sk.
-  fn_inst_wf fn0 /\ wf_function fn0 /\ ssa_form fn0 /\
+  wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  EVERY (\i. i.inst_id < supply.irs_next_inst)
-    (EL index fn0.fn_blocks).bb_instructions /\
   mm_local_prefix fn0 supply index k = (bb,sk) ==>
   bb_well_formed bb /\
   LAST bb.bb_instructions = LAST (EL index fn0.fn_blocks).bb_instructions /\
   bb.bb_label = (EL index fn0.fn_blocks).bb_label
 Proof
-  ntac 3 gen_tac >> Induct_on `k`
-  >- (simp[mm_local_prefix_zero] >> rpt strip_tac >>
-      gvs[wf_function_def] >> metis_tac[MEM_EL]) >>
-  rpt gen_tac >> strip_tac >>
-  `k < 4` by decide_tac >>
-  Cases_on `mm_local_prefix fn0 supply index k` >>
-  rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `bb_well_formed prev /\
-   LAST prev.bb_instructions = LAST (EL index fn0.fn_blocks).bb_instructions /\
-   prev.bb_label = (EL index fn0.fn_blocks).bb_label` by
-    (first_x_assum irule >> simp[]) >>
-  `mm_local_phase (dfg_build_function fn0)
-    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
-  `fn_inst_ids_distinct fn0 /\ MEM (EL index fn0.fn_blocks) fn0.fn_blocks` by
-    (gvs[wf_function_def] >> metis_tac[MEM_EL]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) prev.bb_instructions)` by
-    (irule mm_local_prefix_id_distinct >>
-     qexistsl [`fn0`, `index`, `k`, `sp`, `supply`] >>
-     simp[] >> metis_tac[mmWfProofsTheory.fn_inst_ids_distinct_block]) >>
-  `!i. MEM i prev.bb_instructions /\
-       i.inst_id = (LAST prev.bb_instructions).inst_id ==>
-       i = LAST prev.bb_instructions` by
-    (gvs[bb_well_formed_def] >>
-     metis_tac[mmWfProofsTheory.all_distinct_map_inv, MEM_LAST_NOT_NIL]) >>
-  `MEM (LAST prev.bb_instructions) (fn_insts fn0)` by
-    (irule venomFnInstsProofsTheory.MEM_fn_insts >>
-     qexists_tac `EL index fn0.fn_blocks` >> simp[] >>
-     `bb_well_formed (EL index fn0.fn_blocks)` by
-       metis_tac[wf_function_def] >>
-     qpat_x_assum `bb_well_formed (EL index _)` mp_tac >>
-     simp[bb_well_formed_def] >> metis_tac[MEM_LAST_NOT_NIL]) >>
-  `k <= 4` by decide_tac >>
-  `!i. MEM i prev.bb_instructions /\ i.inst_opcode = PHI ==>
-       MEM i (fn_insts fn0)` by
-    (rpt strip_tac >> irule venomFnInstsProofsTheory.MEM_fn_insts >>
-     qexists_tac `EL index fn0.fn_blocks` >> simp[] >>
-     metis_tac[mm_local_prefix_phi_origin]) >>
-  `bb.bb_label = prev.bb_label` by metis_tac[mm_local_phase_label] >>
-  Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]`
-  >- (gvs[mm_local_phase_def] >>
-      metis_tac[transform_block_memzero_supply_wf,
-        transform_block_memzero_supply_last]) >>
-  rename1 `EL k _ = SOME mode` >>
-  `MEM (SOME mode) (DROP k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])` by
-    (`k = 0 \/ k = 1 \/ k = 2 \/ k = 3` by decide_tac >> gvs[]) >>
-  `!i. MEM i prev.bb_instructions /\ i.inst_opcode = mode_load_opcode mode /\
-       i.inst_outputs <> [] ==> MEM i (fn_insts fn0)` by
-    (rpt strip_tac >> irule venomFnInstsProofsTheory.MEM_fn_insts >>
-     qexists_tac `EL index fn0.fn_blocks` >> simp[] >>
-     metis_tac[mm_local_pending_load_origin]) >>
-  gvs[mm_local_phase_def] >>
-  `!p i. MEM p prev.bb_instructions /\ p.inst_opcode = PHI /\
-    MEM i prev.bb_instructions /\ i.inst_id = p.inst_id ==> i = p` by
-    metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
-  conj_tac
-  >- (irule transform_block_mode_supply_wf >>
-      qexistsl [`prev`, `dfg_build_function fn0`, `fn0`, `mode`, `sp`, `sk`] >>
-      simp[]) >>
-  `LAST bb.bb_instructions = LAST prev.bb_instructions` suffices_by simp[] >>
-  drule_at (Pat `transform_block_mode_supply _ _ _ _ = _`)
-    transform_block_mode_supply_last >>
-  disch_then (qspec_then `fn0` mp_tac) >> simp[]
+  strip_tac >>
+  drule_all mm_local_prefix_label >> strip_tac >> simp[] >>
+  irule mm_local_prefix_supply_wf_last >>
+  goal_assum (drule_at Any) >>
+  fs[ir_supply_covers_fn_def] >>
+  metis_tac[mm_outputs_covered_fn, ir_supply_covers_fn_def]
 QED
 
 Theorem mm_local_prefix_cfg_shape[local]:
-  fn_inst_wf fn0 /\ wf_function fn0 /\ ssa_form fn0 /\
+  wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  EVERY (\i. i.inst_id < supply.irs_next_inst)
-    (EL index fn0.fn_blocks).bb_instructions /\
   mm_local_prefix fn0 supply index k = (bb,sk) ==>
   MAP (\b. (b.bb_label, bb_succs b)) (LUPDATE bb index fn0.fn_blocks) =
   MAP (\b. (b.bb_label, bb_succs b)) fn0.fn_blocks
@@ -1108,10 +1081,8 @@ Proof
 QED
 
 Theorem mm_local_prefix_cfg_transport[local]:
-  fn_inst_wf fn0 /\ wf_function fn0 /\ ssa_form fn0 /\
+  wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  EVERY (\i. i.inst_id < supply.irs_next_inst)
-    (EL index fn0.fn_blocks).bb_instructions /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks ==>
   fn_labels fn = fn_labels fn0 /\
@@ -1143,7 +1114,7 @@ Proof
   simp[]
 QED
 
-Theorem mm_local_flat_map_supply_member[local]:
+Theorem mm_local_flat_map_supply_member:
   !xs s ys t q.
   mm_flat_map_supply f s xs = (ys,t) /\ MEM q xs /\
   (!r out z. f r q = (out,z) ==> MEM q out) ==> MEM q ys
@@ -1228,6 +1199,34 @@ Proof
   gvs[EL_APPEND_EQN] >> decide_tac
 QED
 
+Theorem mm_local_use_order_transport:
+  (!s i out t j v.
+    f s i = (out,t) /\ j < LENGTH out /\ MEM v (inst_uses (EL j out)) ==>
+    (EL j out = i /\ MEM v (inst_uses i)) \/
+    (?a. a < j /\ MEM v (EL a out).inst_outputs)) /\
+  mm_flat_map_supply f s xs = (ys,t) /\
+  (!q u v. MEM q xs /\ MEM v q.inst_outputs /\
+    MEM u ys /\ MEM v (inst_uses u) ==>
+    !r out z. f r q = (out,z) ==> MEM q out) ==>
+  !j v. j < LENGTH ys /\ MEM v (inst_uses (EL j ys)) ==>
+    (?a. a < j /\ MEM v (EL a ys).inst_outputs) \/
+    (?b. b < LENGTH xs /\ EL j ys = EL b xs /\
+      !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
+          ?k. k < j /\ EL k ys = EL a xs)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  drule mm_local_flat_map_supply_use_order >> disch_then drule_all >> strip_tac
+  >- (disj2_tac >> qexists_tac `b` >> simp[] >> rpt strip_tac >>
+      `MEM (EL a xs) (TAKE b xs)` by
+        (simp[MEM_EL] >> qexists_tac `a` >> simp[LENGTH_TAKE, EL_TAKE]) >>
+      `MEM (EL a xs) xs /\ MEM (EL j ys) ys` by metis_tac[EL_MEM, arithmeticTheory.LESS_TRANS] >>
+      qpat_assum `!q. MEM q (TAKE b xs) /\ _ ==> _`
+        (qspec_then `EL a xs` mp_tac) >>
+      impl_tac >- metis_tac[] >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem mm_local_mode_old_use:
   apply_groups_inst_supply mode ns rm s i = (out,t) ==>
   (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
@@ -1272,19 +1271,95 @@ Proof
   simp[MEM_APPEND] >> metis_tac[]
 QED
 
+Theorem mm_local_copy_group_old_vars[local]:
+  (!u cg i out w. apply_groups_inst_supply mode [] [(i.inst_id,cg)] u i = (out,w) ==>
+    (!v. MEM v u.irs_used_vars ==> MEM v w.irs_used_vars) /\
+    (!j v. MEM j out /\ MEM v (vars j) /\ MEM v u.irs_used_vars ==> j = i)) /\
+  (!i. vars (mk_nop_from i) = []) /\
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
+  (!j v. MEM j ys /\ MEM v (vars j) /\ MEM v s.irs_used_vars ==> MEM j xs)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `mm_apply_copy_group _ _ _ _ = _` mp_tac >>
+  simp[mm_apply_copy_group_def] >>
+  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs)` >> simp[] >>
+  rename1 `FIND _ _ = SOME rep` >>
+  `MEM rep xs` by metis_tac[FIND_MEM, MEM_REVERSE] >>
+  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+  first_x_assum drule >> strip_tac >> simp[] >>
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >>
+  qpat_x_assum `MEM j (if _ then _ else _)` mp_tac >>
+  rpt IF_CASES_TAC >> simp[] >-
+    (strip_tac >> `j = rep` by metis_tac[] >> simp[]) >>
+  strip_tac >> gvs[]
+QED
+
+Theorem mm_local_copy_groups_old_vars[local]:
+  (!u cg i out w. apply_groups_inst_supply mode [] [(i.inst_id,cg)] u i = (out,w) ==>
+    (!v. MEM v u.irs_used_vars ==> MEM v w.irs_used_vars) /\
+    (!j v. MEM j out /\ MEM v (vars j) /\ MEM v u.irs_used_vars ==> j = i)) /\
+  (!i. vars (mk_nop_from i) = []) ==>
+  !groups xs dfg s ys g t.
+    FOLDL (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) mode)
+      (xs,dfg,s) groups = (ys,g,t) ==>
+    (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
+    (!j v. MEM j ys /\ MEM v (vars j) /\ MEM v s.irs_used_vars ==> MEM j xs)
+Proof
+  strip_tac >> Induct >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `mid = mm_apply_copy_group
+    (\m reps. apply_groups_inst_supply m [] reps) mode (xs,dfg,s) h` >>
+  PairCases_on `mid` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `(_,_,_) = mm_apply_copy_group _ _ _ _` (assume_tac o SYM) >>
+  qpat_assum `mm_apply_copy_group _ _ _ _ = _` (fn eq =>
+    qpat_x_assum `FOLDL _ _ _ = _` (assume_tac o REWRITE_RULE [eq])) >>
+  drule_all mm_local_copy_group_old_vars >> strip_tac >>
+  first_x_assum drule >> strip_tac >> metis_tac[]
+QED
+
+Theorem mm_local_phase_old_vars[local]:
+  (!mode u cg i out w.
+    apply_groups_inst_supply mode [] [(i.inst_id,cg)] u i = (out,w) ==>
+    (!v. MEM v u.irs_used_vars ==> MEM v w.irs_used_vars) /\
+    (!j v. MEM j out /\ MEM v (vars j) /\ MEM v u.irs_used_vars ==> j = i)) /\
+  (!ns rm u i out w. apply_memzero_inst_supply ns rm u i = (out,w) ==>
+    (!v. MEM v u.irs_used_vars ==> MEM v w.irs_used_vars) /\
+    (!j v. MEM j out /\ MEM v (vars j) /\ MEM v u.irs_used_vars ==> j = i)) /\
+  (!i. vars (mk_nop_from i) = []) /\
+  mm_local_phase dfg phase (bb,s) = (cc,t) ==>
+  (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
+  (!i v. MEM i cc.bb_instructions /\ MEM v (vars i) /\
+    MEM v s.irs_used_vars ==> MEM i bb.bb_instructions)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule mm_local_phase_expansion >> strip_tac >>
+  Cases_on `phase`
+  >- (gvs[] >> Cases_on `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed` >>
+      gvs[] >> drule_at (Pat `mm_flat_map_supply _ _ _ = _`) mm_local_list_old_vars >>
+      disch_then (qspec_then `vars` irule) >>
+      qpat_assum `!ns rm u i out w. _` (qspecl_then [`q`,`r`] ACCEPT_TAC)) >>
+  gvs[] >>
+  drule_at (Pat `FOLDL _ _ _ = _`) mm_local_copy_groups_old_vars >>
+  disch_then (qspec_then `vars` irule) >>
+  simp[] >> qpat_assum `!mode u cg i out w. _` (qspec_then `x` ACCEPT_TAC)
+QED
+
 Theorem mm_local_phase_old_use[local]:
   mm_local_phase dfg phase (bb,s) = (cc,t) ==>
   (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
   (!i v. MEM i cc.bb_instructions /\ MEM v (venomInst$inst_uses i) /\
     MEM v s.irs_used_vars ==> MEM i bb.bb_instructions)
 Proof
-  Cases_on `phase` >>
-  simp[mm_local_phase_def, transform_block_memzero_supply_def,
-       transform_block_mode_supply_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  drule_at (Pat `mm_flat_map_supply _ _ _ = _`)
-    (Q.ISPEC `venomInst$inst_uses` mm_local_list_old_vars) >>
-  (impl_tac >- metis_tac[mm_local_memzero_old_use, mm_local_mode_old_use]) >>
-  simp[]
+  strip_tac >>
+  drule_at (Pat `mm_local_phase _ _ _ = _`) mm_local_phase_old_vars >>
+  disch_then (qspec_then `venomInst$inst_uses` irule) >>
+  rpt conj_tac
+  >- simp[mk_nop_from_def, venomInstTheory.inst_uses_def, venomInstTheory.operand_vars_def]
+  >- (rpt gen_tac >> MATCH_ACCEPT_TAC mm_local_memzero_old_use) >>
+  rpt gen_tac >> MATCH_ACCEPT_TAC mm_local_mode_old_use
 QED
 
 Theorem mm_local_prefix_old_use[local]:
@@ -1300,7 +1375,7 @@ Proof
   `k < 4` by decide_tac >>
   Cases_on `mm_local_prefix fn0 supply index k` >>
   rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   `(!v. MEM v supply.irs_used_vars ==> MEM v sp.irs_used_vars) /\
@@ -1315,51 +1390,6 @@ Theorem mm_local_prefix_used_vars_mono:
   MEM v supply.irs_used_vars ==> MEM v sk.irs_used_vars
 Proof
   metis_tac[mm_local_prefix_old_use]
-QED
-
-Theorem mm_local_prefix_old_use_origin[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) /\
-  MEM v supply.irs_used_vars ==> MEM i (EL index fn0.fn_blocks).bb_instructions
-Proof
-  metis_tac[mm_local_prefix_old_use]
-QED
-
-Theorem mm_local_prefix_original_use_origin[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) ==>
-  MEM i (EL index fn0.fn_blocks).bb_instructions
-Proof
-  rpt strip_tac >> irule mm_local_prefix_old_use_origin >>
-  gvs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem mm_local_prefix_original_consumer[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
-  index < LENGTH fn0.fn_blocks /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) ==>
-  MEM i (fn_insts fn0)
-Proof
-  rpt strip_tac >>
-  drule_all mm_local_prefix_original_use_origin >> strip_tac >>
-  irule venomFnInstsProofsTheory.MEM_fn_insts >>
-  qexists_tac `EL index fn0.fn_blocks` >> simp[EL_MEM]
-QED
-
-Theorem mm_local_prefix_original_uses[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
-  index < LENGTH fn0.fn_blocks /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) ==>
-  MEM i (dfg_get_uses (dfg_build_function fn0) v)
-Proof
-  rpt strip_tac >>
-  irule dfgAnalysisPropsTheory.dfg_build_function_uses_complete >>
-  conj_tac
-  >- (drule_all mm_local_prefix_original_consumer >> simp[]) >>
-  gvs[venomInstTheory.inst_uses_def]
 QED
 
 Theorem mm_local_scan_lookup_step:
@@ -1492,14 +1522,13 @@ Theorem mm_local_phase_old_output_var[local]:
   (!i v. MEM i cc.bb_instructions /\ MEM v i.inst_outputs /\
     MEM v s.irs_used_vars ==> MEM i bb.bb_instructions)
 Proof
-  Cases_on `phase` >>
-  simp[mm_local_phase_def, transform_block_memzero_supply_def,
-       transform_block_mode_supply_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  drule_at (Pat `mm_flat_map_supply _ _ _ = _`)
-    (Q.ISPEC `\i:instruction. i.inst_outputs` mm_local_list_old_vars) >>
-  (impl_tac >- metis_tac[mm_local_memzero_old_output_var,
-                       mm_local_mode_old_output_var]) >>
-  metis_tac[]
+  strip_tac >>
+  drule_at (Pat `mm_local_phase _ _ _ = _`) mm_local_phase_old_vars >>
+  disch_then (qspec_then `\i:instruction. i.inst_outputs` (irule o CONV_RULE (DEPTH_CONV BETA_CONV))) >>
+  rpt conj_tac
+  >- simp[mk_nop_from_def]
+  >- (rpt gen_tac >> MATCH_ACCEPT_TAC mm_local_memzero_old_output_var) >>
+  rpt gen_tac >> MATCH_ACCEPT_TAC mm_local_mode_old_output_var
 QED
 
 Theorem mm_local_prefix_old_output_var[local]:
@@ -1515,7 +1544,7 @@ Proof
   `k < 4` by decide_tac >>
   Cases_on `mm_local_prefix fn0 supply index k` >>
   rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   `(!v. MEM v supply.irs_used_vars ==> MEM v sp.irs_used_vars) /\
@@ -1552,10 +1581,8 @@ Proof
 QED
 
 Theorem mm_local_prefix_group_roles_elim:
-  wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
-  index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) /\
-  MEM cg (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  mm_dfg_matches dfg insts /\ EVERY (\i. MEM i insts) bb.bb_instructions /\
+  MEM cg (scan_block dfg mode bb).ss_flushed /\
   MEM id cg.cg_inst_ids ==>
   (?st dst v. MEM st bb.bb_instructions /\ st.inst_id = id /\
     st.inst_opcode = MSTORE /\ st.inst_operands = [Lit dst; Var v]) \/
@@ -1567,14 +1594,14 @@ Theorem mm_local_prefix_group_roles_elim:
     q.inst_opcode = mode_load_opcode mode /\
     q.inst_operands = [Lit addr] /\ q.inst_outputs = [v] /\
     st.inst_opcode = MSTORE /\ st.inst_operands = [Lit dst; Var v] /\
-    dfg_get_def (dfg_build_function fn0) v = SOME q /\ q.inst_id = id /\
+    dfg_get_def dfg v = SOME q /\ q.inst_id = id /\
     MEM st.inst_id cg.cg_inst_ids)
 Proof
   rpt strip_tac >> drule_all mm_local_scan_group_roles_elim >> strip_tac
   >- metis_tac[]
   >- metis_tac[] >>
-  `MEM q bb.bb_instructions /\ MEM v q.inst_outputs` by simp[MEM_APPEND] >>
-  drule_all mm_local_prefix_producer_identify >> strip_tac >>
+  `MEM q insts` by (fs[EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+  `dfg_get_def dfg v = SOME q` by metis_tac[mm_dfg_matches_defines, MEM] >>
   gvs[] >> metis_tac[]
 QED
 
@@ -1595,12 +1622,10 @@ Proof
 QED
 
 Theorem mm_local_prefix_load_not_rep:
-  wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
-  index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches dfg insts /\ EVERY (\i. MEM i insts) bb.bb_instructions /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode = mode_load_opcode mode /\
-  MEM cg (scan_block (dfg_build_function fn0) mode bb).ss_flushed ==>
+  MEM cg (scan_block dfg mode bb).ss_flushed ==>
   rep_of_group bb.bb_instructions cg <> SOME (q.inst_id,cg)
 Proof
   strip_tac >> strip_tac >>
@@ -1617,23 +1642,389 @@ Proof
 QED
 
 Theorem mm_local_prefix_load_rep_absent[local]:
-  wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
-  index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches dfg insts /\ EVERY (\i. MEM i insts) bb.bb_instructions /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode = mode_load_opcode mode ==>
   ALOOKUP (rep_map_of_groups bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed) q.inst_id = NONE
+    (scan_block dfg mode bb).ss_flushed) q.inst_id = NONE
 Proof
   strip_tac >> simp[alistTheory.ALOOKUP_NONE, rep_map_of_groups_def,
     MEM_MAP, MEM_FILTER] >> rpt strip_tac >>
   spose_not_then strip_assume_tac >>
-  rename1 `MEM group (scan_block (dfg_build_function fn0) mode bb).ss_flushed` >>
+  rename1 `MEM group (scan_block dfg mode bb).ss_flushed` >>
   Cases_on `rep_of_group bb.bb_instructions group` >> gvs[] >>
   rename1 `rep_of_group bb.bb_instructions group = SOME result` >>
   PairCases_on `result` >> gvs[] >>
   drule mm_local_rep_member >> strip_tac >> gvs[] >>
   metis_tac[mm_local_prefix_load_not_rep]
+QED
+
+Theorem mm_local_insert_sorted_mem:
+  !cs c h. MEM h (insert_sorted cs c) <=> h = c \/ MEM h cs
+Proof
+  Induct >> simp[insert_sorted_def] >> rpt gen_tac >>
+  IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem mm_local_insert_sorted_order:
+  !cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
+    SORTED (\a b. a.cg_dst <= b.cg_dst) (insert_sorted cs c)
+Proof
+  Induct >> simp[insert_sorted_def] >>
+  rpt gen_tac >>
+  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
+  strip_tac >> IF_CASES_TAC >>
+  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def,
+       mm_local_insert_sorted_mem] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS,
+       arithmeticTheory.LESS_IMP_LESS_OR_EQ, arithmeticTheory.NOT_LESS]
+QED
+
+Theorem mm_local_merge_adjacent_lower_bound[local]:
+  !cs. EVERY (\g. d <= g.cg_dst) cs ==>
+    EVERY (\g. d <= g.cg_dst) (merge_adjacent cs)
+Proof
+  ho_match_mp_tac mm_local_merge_every >> simp[copy_merge_def]
+QED
+
+Theorem mm_local_merge_adjacent_order[local]:
+  !cs. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
+    SORTED (\a b. a.cg_dst <= b.cg_dst) (merge_adjacent cs)
+Proof
+  recInduct merge_adjacent_ind >> simp[merge_adjacent_def] >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on `copy_can_merge c1 c2`
+  >- (gvs[] >> first_x_assum match_mp_tac >>
+      gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def,
+          copy_merge_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  gvs[] >>
+  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
+  mp_tac (Q.SPEC `c2::rest`
+    (Q.INST [`d` |-> `c1.cg_dst`] mm_local_merge_adjacent_lower_bound)) >>
+  simp[EVERY_MEM] >>
+  gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Theorem mm_local_add_copy_order:
+  SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
+  SORTED (\a b. a.cg_dst <= b.cg_dst) (add_copy cs c)
+Proof
+  simp[add_copy_def] >>
+  metis_tac[mm_local_insert_sorted_order, mm_local_merge_adjacent_order]
+QED
+
+Theorem mm_local_zero_inst_certificate[local]:
+  SORTED (\a b. a.cg_dst <= b.cg_dst) mz.mz_copies /\
+  EVERY P (mz.mz_flushed ++ mz.mz_copies) /\
+  (!cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\
+    EVERY P cs /\ P c ==> EVERY P (add_copy cs c)) /\
+  (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
+    P (copy_memzero (w2n dst) 32 [i.inst_id])) /\
+  (!dst v len. is_calldatasize_copy dfg i /\
+    i.inst_operands = [Lit dst; Var v; Lit len] ==>
+    P (copy_memzero (w2n dst) (w2n len) [i.inst_id])) ==>
+  SORTED (\a b. a.cg_dst <= b.cg_dst) (scan_inst_memzero dfg mz i).mz_copies /\
+  EVERY P ((scan_inst_memzero dfg mz i).mz_flushed ++
+    (scan_inst_memzero dfg mz i).mz_copies)
+Proof
+  strip_tac >> simp[scan_inst_memzero_def] >>
+  Cases_on `is_zero_store i`
+  >- (fs[is_zero_store_def] >>
+      rpt (CASE_TAC >> gvs[operand_lit_val_def, memzero_barrier_def, EVERY_APPEND]) >>
+      gvs[oneline operand_lit_val_def, AllCaseEqs()] >>
+      metis_tac[mm_local_add_copy_order]) >>
+  Cases_on `is_calldatasize_copy dfg i`
+  >- (fs[is_calldatasize_copy_def] >>
+      rpt (CASE_TAC >> gvs[operand_lit_val_def, memzero_barrier_def, EVERY_APPEND]) >>
+      gvs[oneline operand_lit_val_def, oneline operand_var_def, AllCaseEqs()] >>
+      rename1 `i.inst_operands = [Lit dst; src; Lit len]` >>
+      Cases_on `src` >> gvs[] >> metis_tac[mm_local_add_copy_order]) >>
+  gvs[] >> IF_CASES_TAC >>
+  gvs[memzero_barrier_def, EVERY_APPEND]
+QED
+
+Theorem mm_local_zero_fold_certificate:
+  !xs mz. SORTED (\a b. a.cg_dst <= b.cg_dst) mz.mz_copies /\
+  EVERY P (mz.mz_flushed ++ mz.mz_copies) /\
+  (!cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\
+    EVERY P cs /\ P c ==> EVERY P (add_copy cs c)) /\
+  EVERY (\i.
+    (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
+      P (copy_memzero (w2n dst) 32 [i.inst_id])) /\
+    (!dst v len. is_calldatasize_copy dfg i /\
+      i.inst_operands = [Lit dst; Var v; Lit len] ==>
+      P (copy_memzero (w2n dst) (w2n len) [i.inst_id]))) xs ==>
+  SORTED (\a b. a.cg_dst <= b.cg_dst)
+    (FOLDL (scan_inst_memzero dfg) mz xs).mz_copies /\
+  EVERY P ((FOLDL (scan_inst_memzero dfg) mz xs).mz_flushed ++
+    (FOLDL (scan_inst_memzero dfg) mz xs).mz_copies)
+Proof
+  Induct_on `xs` >- simp[] >>
+  pure_rewrite_tac[FOLDL, EVERY_DEF] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >>
+  metis_tac[mm_local_zero_inst_certificate]
+QED
+
+Theorem mm_local_zero_producer_emit:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  MEM q bb.bb_instructions /\ inst_wf q /\ q.inst_outputs <> [] ==>
+  UNCURRY apply_memzero_inst_supply
+    (memzero_group_edits (scan_block_memzero dfg bb).mz_flushed) r q = ([q],r)
+Proof
+  strip_tac >>
+  `!cg. MEM cg (scan_block_memzero dfg bb).mz_flushed ==>
+    ~MEM q.inst_id cg.cg_inst_ids` by
+    (rpt strip_tac >> drule_all mm_local_memzero_group_roles >> strip_tac >>
+     `i = q` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
+     gvs[is_zero_store_def, is_calldatasize_copy_def, inst_wf_def]) >>
+  Cases_on `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed` >>
+  drule_all mmWfProofsTheory.mm_memzero_group_edits_avoids >>
+  simp[apply_memzero_inst_supply_def]
+QED
+
+Theorem mm_local_zero_uses_transport:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  EVERY inst_wf bb.bb_instructions /\ mm_local_phase dfg NONE (bb,s) = (cc,t) ==>
+  (!j v. j < LENGTH cc.bb_instructions /\ MEM v (inst_uses (EL j cc.bb_instructions)) ==>
+    (?a. a < j /\ MEM v (EL a cc.bb_instructions).inst_outputs) \/
+    (?b. b < LENGTH bb.bb_instructions /\ EL j cc.bb_instructions = EL b bb.bb_instructions /\
+      !a. a < b /\ MEM v (EL a bb.bb_instructions).inst_outputs ==>
+          ?k. k < j /\ EL k cc.bb_instructions = EL a bb.bb_instructions)) /\
+  (!q v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs ==>
+    MEM q cc.bb_instructions)
+Proof
+  strip_tac >>
+  drule (cj 1 mm_local_phase_expansion) >> simp[] >>
+  qabbrev_tac `emit = UNCURRY apply_memzero_inst_supply
+    (memzero_group_edits (scan_block_memzero dfg bb).mz_flushed)` >>
+  strip_tac >>
+  `!q v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs ==>
+     !r. emit r q = ([q],r)` by
+    (rpt strip_tac >> simp[Abbr `emit`] >> irule mm_local_zero_producer_emit >>
+     fs[EVERY_MEM] >> metis_tac[MEM]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      irule (INST_TYPE [alpha |-> ``:ir_supply``] mm_local_use_order_transport) >>
+      simp[] >> qexistsl_tac [`emit`, `s`, `t`] >> simp[] >> conj_tac
+      >- (rpt strip_tac >>
+          qpat_assum `!q v. MEM q bb.bb_instructions /\ _ ==> _` drule_all >>
+          disch_then (qspec_then `r` mp_tac) >> simp[]) >>
+      simp[Abbr `emit`] >>
+      Cases_on `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed` >>
+      simp[] >> rpt strip_tac >> drule_all mm_local_memzero_chunk_use >> simp[]) >>
+  rpt strip_tac >>
+  `!r. emit r q = ([q],r)` by metis_tac[] >>
+  drule mm_local_flat_map_supply_member >>
+  disch_then (qspec_then `q` mp_tac) >> simp[]
+QED
+
+Theorem mm_local_prefix_inst_wf:
+  !fn0 supply index k bb sk.
+  fn_inst_wf fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
+  mm_local_prefix fn0 supply index k = (bb,sk) ==>
+  fn_inst_wf (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)
+Proof
+  ntac 3 gen_tac >> Induct_on `k`
+  >- simp[mm_local_prefix_zero, LUPDATE_SAME] >>
+  rpt gen_tac >> strip_tac >>
+  `k < 4` by decide_tac >>
+  Cases_on `mm_local_prefix fn0 supply index k` >>
+  rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
+  `fn_inst_wf (fn0 with fn_blocks := LUPDATE prev index fn0.fn_blocks)` by
+    (first_x_assum irule >> simp[]) >>
+  `EVERY inst_wf prev.bb_instructions` by
+    (gvs[fn_inst_wf_compute, EVERY_MEM] >> metis_tac[MEM_LUPDATE]) >>
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
+    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
+    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
+     gvs[mm_local_phase_def] >>
+     metis_tac[transform_block_mode_supply_inst_wf,
+       transform_block_memzero_supply_inst_wf]) >>
+  gvs[fn_inst_wf_compute, EVERY_MEM, MEM_LUPDATE] >> metis_tac[]
+QED
+
+Theorem mm_copy_emit_filter_id[local]:
+  !lo mode ns reps s i out t.
+    lo <= s.irs_next_inst /\
+    apply_groups_inst_supply mode ns reps s i = (out,t) ==>
+    FILTER (\id. id < lo) (MAP (\j. j.inst_id) out) =
+    FILTER (\id. id < lo) [i.inst_id] /\
+    s.irs_next_inst <= t.irs_next_inst
+Proof
+  rw[apply_groups_inst_supply_def, AllCaseEqs()] >>
+  gvs[mk_nop_from_def, mk_bulk_copy_inst_def, mk_load_inst_def,
+      mk_mstore_from_load_def, fresh_inst_id_def, fresh_ir_var_def, AllCaseEqs()] >>
+  decide_tac
+QED
+
+Theorem mm_copy_flat_map_filter_ids[local]:
+  !xs s ys t.
+    lo <= s.irs_next_inst /\
+    mm_flat_map_supply (apply_groups_inst_supply mode ns reps) s xs = (ys,t) ==>
+    FILTER (\id. id < lo) (MAP (\i. i.inst_id) ys) =
+    FILTER (\id. id < lo) (MAP (\i. i.inst_id) xs)
+Proof
+  Induct >> simp[mm_flat_map_supply_def, AllCaseEqs()] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule_all mm_copy_emit_filter_id >> strip_tac >>
+  `lo <= s1.irs_next_inst` by decide_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  Cases_on `h.inst_id < lo` >> simp[MAP_APPEND, FILTER_APPEND_DISTRIB]
+QED
+
+Theorem mm_copy_group_filter_ids:
+  ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\ lo <= s.irs_next_inst /\
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  FILTER (\id. id < lo) (MAP (\i. i.inst_id) ys) =
+  FILTER (\id. id < lo) (MAP (\i. i.inst_id) xs)
+Proof
+  strip_tac >> drule_all mm_copy_group_supply_flat_map >> strip_tac >>
+  metis_tac[mm_copy_flat_map_filter_ids]
+QED
+
+Theorem mm_find_mem_id_filter[local]:
+  !xs. OPTION_MAP (\i:instruction. i.inst_id)
+    (FIND (\i. MEM i.inst_id ids) xs) =
+    oHD (FILTER (\id. MEM id ids) (MAP (\i. i.inst_id) xs))
+Proof
+  Induct >> simp[FIND_thm, oHD_def] >> rpt strip_tac >>
+  IF_CASES_TAC >> simp[oHD_def]
+QED
+
+Theorem mm_copy_group_rep_id:
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep ==>
+  rep_of_group xs cg = SOME (rep.inst_id,cg)
+Proof
+  strip_tac >>
+  mp_tac (Q.SPEC `REVERSE xs`
+    (Q.INST [`ids` |-> `cg.cg_inst_ids`] mm_find_mem_id_filter)) >>
+  simp[sort_ids_by_block_def, rep_of_group_def, MAP_REVERSE, FILTER_REVERSE] >>
+  Cases_on `REVERSE (FILTER (\id. MEM id cg.cg_inst_ids) (MAP (\i. i.inst_id) xs))` >>
+  simp[oHD_def]
+QED
+
+Theorem mm_copy_group_rep_project:
+  EVERY (\id. id < lo) cg.cg_inst_ids /\
+  FILTER (\id. id < lo) (MAP (\i. i.inst_id) xs) =
+  FILTER (\id. id < lo) (MAP (\i. i.inst_id) orig) ==>
+  rep_of_group xs cg = rep_of_group orig cg
+Proof
+  strip_tac >>
+  `!l:num list. FILTER (\id. MEM id cg.cg_inst_ids) (FILTER (\id. id < lo) l) =
+                FILTER (\id. MEM id cg.cg_inst_ids) l` by
+    (Induct >> simp[] >> rpt strip_tac >> fs[EVERY_MEM] >>
+     rpt IF_CASES_TAC >> gvs[] >> metis_tac[]) >>
+  simp[rep_of_group_def, sort_ids_by_block_def] >>
+  qpat_x_assum `FILTER _ _ = FILTER _ _` (mp_tac o AP_TERM
+    ``FILTER (\id. MEM id cg.cg_inst_ids)``) >>
+  simp[]
+QED
+
+Theorem mm_copy_group_nop_member:
+  MEM id (nop_ids_of_group dfg mode xs cg) ==>
+  MEM id cg.cg_inst_ids
+Proof
+  simp[nop_ids_of_group_def] >>
+  Cases_on `REVERSE (sort_ids_by_block xs cg.cg_inst_ids)` >>
+  simp[MEM_FILTER, MEM_REVERSE] >> strip_tac >>
+  qpat_x_assum `REVERSE _ = _` (mp_tac o AP_TERM ``MEM (id:num)``) >>
+  simp[MEM_FILTER, sort_ids_by_block_def, MEM_REVERSE]
+QED
+
+Theorem mm_copy_group_member_origin:
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  rep.inst_id < s.irs_next_inst /\ rep.inst_id <> j.inst_id /\
+  j.inst_id < s.irs_next_inst /\ MEM j ys ==>
+  ?i. MEM i xs /\ j.inst_id = i.inst_id /\
+      (j = i \/ (MEM j.inst_id cg.cg_inst_ids /\ j = mk_nop_from i))
+Proof
+  strip_tac >>
+  qpat_x_assum `mm_apply_copy_group _ _ _ _ = _` mp_tac >>
+  simp[mm_apply_copy_group_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `FLAT _ = ys` (SUBST_ALL_TAC o SYM) >>
+  fs[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rename1 `MEM i xs` >>
+  qpat_x_assum `MEM j (if _ then _ else _)` mp_tac >>
+  IF_CASES_TAC
+  >- (strip_tac >>
+     drule_all apply_groups_inst_supply_ids >> strip_tac >> metis_tac[NOT_LESS_EQUAL]) >>
+  IF_CASES_TAC >> simp[] >> strip_tac >> gvs[mk_nop_from_def] >>
+  metis_tac[mm_copy_group_nop_member]
+QED
+
+Theorem mm_copy_group_rep_graph:
+  mm_supply_dfg_inv rest (xs,dfg,s) /\ MEM rep xs /\
+  apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep = (out,t) ==>
+  mm_supply_dfg_inv (FILTER (\i. i.inst_id <> rep.inst_id) xs ++ rest)
+    (out, mm_replace_dfg_insts dfg [rep] out,t)
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) xs)` by
+    fs[mm_supply_dfg_inv_def, MAP_APPEND, ALL_DISTINCT_APPEND] >>
+  `?pre post. xs = pre ++ rep :: post` by metis_tac[MEM_SPLIT] >>
+  `EVERY (\i. i.inst_id <> rep.inst_id) (pre ++ post)` by
+    (fs[MAP_APPEND, ALL_DISTINCT_APPEND, EVERY_MEM, MEM_MAP, MEM_APPEND] >>
+     metis_tac[]) >>
+  `FILTER (\i. i.inst_id <> rep.inst_id) xs = pre ++ post` by
+    (fs[EVERY_APPEND] >>
+     `FILTER (\i. i.inst_id <> rep.inst_id) pre = pre /\
+      FILTER (\i. i.inst_id <> rep.inst_id) post = post` by simp[FILTER_EQ_ID] >>
+     simp[FILTER_APPEND_DISTRIB]) >>
+  `PERM (xs ++ rest) ([rep] ++ (pre ++ post ++ rest))` by
+    (ONCE_REWRITE_TAC[PERM_SYM] >> simp[PERM_CONS_EQ_APPEND] >>
+     qexistsl_tac [`pre`,`post ++ rest`] >> simp[]) >>
+  irule mm_supply_rep_dfg >> simp[] >>
+  metis_tac[mm_supply_dfg_inv_perm]
+QED
+
+Theorem mm_copy_nonload_nopped:
+  rep_of_group xs cg = SOME (rep.inst_id,cg) /\
+  MEM u xs /\ u.inst_id <> rep.inst_id /\ MEM u.inst_id cg.cg_inst_ids /\
+  u.inst_opcode <> mode_load_opcode mode /\
+  dfg_get_inst_by_id g u.inst_id = SOME u /\
+  rep_pin_id g mode rep.inst_id cg <> SOME u.inst_id ==>
+  MEM u.inst_id (nop_ids_of_group g mode xs cg)
+Proof
+  simp[rep_of_group_def, nop_ids_of_group_def] >>
+  Cases_on `REVERSE (sort_ids_by_block xs cg.cg_inst_ids)` >> simp[] >>
+  strip_tac >> gvs[MEM_FILTER] >>
+  qpat_x_assum `REVERSE _ = _` (mp_tac o AP_TERM ``MEM (u:instruction).inst_id``) >>
+  simp[sort_ids_by_block_def, MEM_REVERSE, MEM_FILTER, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem mm_copy_rep_pin_has_output:
+  mm_dfg_matches g arena /\ ALL_DISTINCT (MAP (\i. i.inst_id) arena) /\
+  MEM u arena /\ u.inst_outputs = [] ==>
+  rep_pin_id g mode rid cg <> SOME u.inst_id
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `rep_pin_id _ _ _ _ = _` mp_tac >>
+  simp[rep_pin_id_def, AllCaseEqs()] >>
+  Cases_on `mode = DloadMerge` >> simp[] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `dfg_get_def g v = SOME prod` >>
+  `MEM prod arena /\ MEM v prod.inst_outputs` by metis_tac[mm_dfg_matches_def] >>
+  `prod = u` by metis_tac[all_distinct_map_inv] >> gvs[]
+QED
+
+Theorem mm_copy_emitted_use_in_graph[local]:
+  ys = FLAT (MAP (\i. if i.inst_id = rep.inst_id then out
+                      else if MEM i.inst_id ns then [mk_nop_from i]
+                      else [i]) xs) /\
+  MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==>
+  MEM u out \/ MEM u rest \/
+  (MEM u xs /\ u.inst_id <> rep.inst_id /\ ~MEM u.inst_id ns)
+Proof
+  strip_tac >> gvs[MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rename1 `MEM i xs` >>
+  qpat_x_assum `MEM u (if _ then _ else _)` mp_tac >>
+  rpt IF_CASES_TAC >> simp[] >> strip_tac >>
+  gvs[mk_nop_from_def, inst_uses_def, operand_vars_def]
 QED
 
 Theorem mm_local_surviving_store_supply[local]:
@@ -1650,37 +2041,571 @@ Proof
     venomInstTheory.operand_vars_def, venomInstTheory.operand_var_def]
 QED
 
+Theorem mm_copy_group_live_def:
+  mm_supply_dfg_inv rest (xs,dfg,s) /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  rep.inst_outputs = [] /\
+  (!j. MEM j (xs ++ rest) /\ MEM j.inst_id cg.cg_inst_ids ==>
+    (j.inst_outputs = [] \/
+     (j.inst_opcode = mode_load_opcode mode /\ ?a. j.inst_outputs = [a])) /\
+    (inst_uses j = [] \/ (MEM j xs /\ j.inst_opcode = MSTORE /\
+        j.inst_outputs = [] /\ ?dst w. j.inst_operands = [Lit dst; Var w]))) /\
+  apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep = (out,t) /\
+  g = mm_replace_dfg_insts dfg [rep] out /\
+  ns = nop_ids_of_group g mode xs cg /\
+  ys = FLAT (MAP (\i. if i.inst_id = rep.inst_id then out
+                      else if MEM i.inst_id ns then [mk_nop_from i]
+                      else [i]) xs) /\
+  MEM q xs /\ MEM v q.inst_outputs /\
+  MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==>
+  q.inst_id <> rep.inst_id /\ ~MEM q.inst_id ns
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM rep xs` by metis_tac[FIND_MEM, MEM_REVERSE] >>
+  `rep_of_group xs cg = SOME (rep.inst_id,cg)` by metis_tac[mm_copy_group_rep_id] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (xs ++ rest))` by fs[mm_supply_dfg_inv_def] >>
+  `q.inst_id <> rep.inst_id` by
+    (strip_tac >> `q = rep` by metis_tac[all_distinct_map_inv, MEM_APPEND] >> gvs[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disch_tac >>
+  `MEM q.inst_id (nop_ids_of_group g mode xs cg)` by metis_tac[] >>
+  `MEM q.inst_id cg.cg_inst_ids` by metis_tac[mm_copy_group_nop_member] >>
+  `q.inst_opcode = mode_load_opcode mode /\ q.inst_outputs = [v]` by
+    (qpat_assum `!j. MEM j (xs ++ rest) /\ _ ==> _` (qspec_then `q` mp_tac) >>
+     impl_tac >- metis_tac[MEM_APPEND] >> strip_tac >> gvs[]) >>
+  qabbrev_tac `arena = out ++ (FILTER (\i. i.inst_id <> rep.inst_id) xs ++ rest)` >>
+  `mm_dfg_matches g arena /\ ALL_DISTINCT (MAP (\i. i.inst_id) arena)` by
+    (drule_all mm_copy_group_rep_graph >>
+     simp[mm_supply_dfg_inv_def, Abbr `arena`]) >>
+  drule_all mm_copy_emitted_use_in_graph >> disch_then assume_tac >>
+  `MEM u arena` by (simp[Abbr `arena`, MEM_APPEND, MEM_FILTER] >> metis_tac[]) >>
+  `dfg_get_inst_by_id g q.inst_id = SOME q /\ MEM u (dfg_get_uses g v)` by
+    fs[mm_dfg_matches_def, Abbr `arena`, MEM_APPEND, MEM_FILTER, inst_uses_def] >>
+  `EVERY (\i. MEM i.inst_id cg.cg_inst_ids) (dfg_get_uses g v)` by
+    metis_tac[mm_local_deleted_load_users] >>
+  `MEM u.inst_id cg.cg_inst_ids` by fs[EVERY_MEM] >>
+  qpat_x_assum `MEM u out \/ _` strip_assume_tac
+  >- (`MEM v s.irs_used_vars` by
+        (fs[mm_supply_dfg_inv_def, list_subset_def, EVERY_MEM, MEM_FLAT, MEM_MAP,
+            PULL_EXISTS] >>
+         qpat_assum `!x i. _ ==> MEM x s.irs_used_vars` (qspecl_then [`v`, `q`] mp_tac) >>
+         simp[]) >>
+      `u = rep` by (drule_all mm_local_mode_old_use >> metis_tac[]) >>
+      qpat_x_assum `u = rep` SUBST_ALL_TAC >>
+      `rep.inst_opcode = MSTORE /\ ?dst. rep.inst_operands = [Lit dst; Var v]` by
+        (qpat_assum `!j. MEM j (xs ++ rest) /\ _ ==> _` (qspec_then `rep` mp_tac) >>
+         impl_tac >- simp[MEM_APPEND] >> strip_tac >>
+         gvs[inst_uses_def, operand_vars_def, operand_var_def]) >>
+      drule_all mm_local_surviving_store_supply >> strip_tac >>
+      `cg.cg_length = 32 /\ mode <> DloadMerge` by metis_tac[ALOOKUP_def] >>
+      `dfg_get_inst_by_id g rep.inst_id = SOME rep /\ dfg_get_def g v = SOME q` by
+        fs[mm_dfg_matches_def, Abbr `arena`, MEM_APPEND, MEM_FILTER] >>
+      `rep_pin_id g mode rep.inst_id cg = SOME q.inst_id` by
+        (qpat_x_assum `g = _` SUBST_ALL_TAC >> simp[rep_pin_id_def]) >>
+      drule_all mm_local_deleted_unpinned >> strip_tac >> gvs[])
+  >- (`MEM u xs` by (qpat_assum `!j. MEM j (xs ++ rest) /\ _ ==> _`
+       (qspec_then `u` mp_tac) >> impl_tac >- simp[MEM_APPEND] >> strip_tac >> gvs[]) >>
+      fs[MAP_APPEND, ALL_DISTINCT_APPEND, MEM_MAP] >> metis_tac[]) >>
+  `u.inst_opcode = MSTORE /\ u.inst_outputs = []` by
+    (qpat_assum `!j. MEM j (xs ++ rest) /\ _ ==> _` (qspec_then `u` mp_tac) >>
+     impl_tac >- simp[MEM_APPEND] >> strip_tac >> gvs[]) >>
+  `MEM u.inst_id (nop_ids_of_group g mode xs cg)` suffices_by metis_tac[] >>
+  `mode_load_opcode mode <> MSTORE` by (Cases_on `mode` >> simp[mode_load_opcode_def]) >>
+  `dfg_get_inst_by_id g u.inst_id = SOME u` by fs[mm_dfg_matches_def] >>
+  `rep_pin_id g mode rep.inst_id cg <> SOME u.inst_id` by
+    (drule_all mm_copy_rep_pin_has_output >> simp[]) >>
+  metis_tac[mm_copy_nonload_nopped]
+QED
+
+Theorem mm_copy_scan_member:
+  mm_dfg_matches seed (bb.bb_instructions ++ rest) /\
+  EVERY inst_wf bb.bb_instructions /\
+  MEM cg (scan_block seed mode bb).ss_flushed /\ MEM id cg.cg_inst_ids ==>
+  ?q. MEM q bb.bb_instructions /\ q.inst_id = id /\
+      (q.inst_outputs = [] \/
+       (q.inst_opcode = mode_load_opcode mode /\ ?a. q.inst_outputs = [a])) /\
+      (inst_uses q = [] \/ (q.inst_opcode = MSTORE /\
+        q.inst_outputs = [] /\ ?dst w. q.inst_operands = [Lit dst; Var w]))
+Proof
+  strip_tac >>
+  `EVERY (\i. MEM i (bb.bb_instructions ++ rest)) bb.bb_instructions` by
+    simp[EVERY_MEM, MEM_APPEND] >>
+  drule_all mm_local_prefix_group_roles_elim >> strip_tac
+  >- (qexists_tac `st` >> simp[] >>
+      fs[EVERY_MEM] >> first_x_assum drule >>
+      simp[inst_wf_def, LENGTH_NIL])
+  >- (rename1 `MEM cpy bb.bb_instructions` >>
+      qexists_tac `cpy` >> simp[] >>
+      fs[EVERY_MEM] >> first_x_assum drule >>
+      Cases_on `mode` >>
+      gvs[inst_wf_def, mode_copy_opcode_def, LENGTH_NIL,
+          inst_uses_def, operand_vars_def, operand_var_def]) >>
+  qexists_tac `q` >>
+  simp[MEM_APPEND, inst_uses_def, operand_vars_def, operand_var_def]
+QED
+
+Theorem mm_copy_group_rep_orig[local]:
+  mm_supply_dfg_inv rest (orig,seed,s0) /\ orig = bb.bb_instructions /\
+  EVERY inst_wf orig /\
+  MEM cg (scan_block seed mode bb).ss_flushed /\
+  FILTER (\id. id < s0.irs_next_inst) (MAP (\i. i.inst_id) xs) =
+    MAP (\i. i.inst_id) orig /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  (!i. MEM i xs /\ MEM i.inst_id cg.cg_inst_ids ==>
+    ?q. MEM q orig /\ i.inst_id = q.inst_id /\
+        (i = q \/ (q.inst_outputs <> [] /\ i = mk_nop_from q))) ==>
+  MEM rep orig /\ rep.inst_outputs = []
+Proof
+  strip_tac >>
+  `mm_dfg_matches seed (bb.bb_instructions ++ rest)` by metis_tac[mm_supply_dfg_inv_def] >>
+  `EVERY inst_wf bb.bb_instructions` by metis_tac[] >>
+  `MEM rep xs /\ MEM rep.inst_id cg.cg_inst_ids` by
+    (conj_tac >- (drule FIND_MEM >> simp[MEM_REVERSE]) >>
+     drule venomInstTheory.FIND_P >> simp[]) >>
+  drule_all mm_copy_group_rep_id >> strip_tac >>
+  `EVERY (\id. id < s0.irs_next_inst) cg.cg_inst_ids` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     drule_all mm_copy_scan_member >> strip_tac >>
+     fs[mm_supply_dfg_inv_def, EVERY_MEM, MEM_APPEND] >>
+     metis_tac[]) >>
+  `FILTER (\id. id < s0.irs_next_inst) (MAP (\i. i.inst_id) orig) =
+    MAP (\i. i.inst_id) orig` by
+    (simp[FILTER_EQ_ID, EVERY_MAP, combinTheory.o_DEF] >>
+     fs[mm_supply_dfg_inv_def, EVERY_APPEND]) >>
+  `rep_of_group orig cg = SOME (rep.inst_id,cg)` by
+    metis_tac[mm_copy_group_rep_project] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+    fs[mm_supply_dfg_inv_def, MAP_APPEND, ALL_DISTINCT_APPEND] >>
+  `EVERY (\i. MEM i (bb.bb_instructions ++ rest)) bb.bb_instructions` by
+    simp[EVERY_MEM, MEM_APPEND] >>
+  `rep_of_group bb.bb_instructions cg = SOME (rep.inst_id,cg)` by metis_tac[] >>
+  `?p. MEM p bb.bb_instructions /\ p.inst_id = rep.inst_id /\
+       (p.inst_outputs = [] \/ p.inst_opcode = mode_load_opcode mode)` by
+    (drule_all mm_copy_scan_member >> metis_tac[]) >>
+  `p.inst_outputs = []` by
+    (Cases_on `p.inst_outputs = []` >> simp[] >>
+     `p.inst_opcode = mode_load_opcode mode` by metis_tac[] >>
+     drule_all mm_local_prefix_load_not_rep >> metis_tac[]) >>
+  qpat_x_assum `!i. MEM i xs /\ _ ==> _` drule_all >> strip_tac >>
+  `q = p` by metis_tac[all_distinct_map_inv] >>
+  qpat_x_assum `q = p` SUBST_ALL_TAC >>
+  FULL_SIMP_TAC bool_ss []
+QED
+
+Theorem mm_copy_group_current_roles[local]:
+  mm_supply_dfg_inv rest (bb.bb_instructions,seed,s0) /\
+  EVERY inst_wf bb.bb_instructions /\
+  mm_supply_dfg_inv rest (xs,dfg,s) /\
+  MEM cg (scan_block seed mode bb).ss_flushed /\
+  FILTER (\id. id < s0.irs_next_inst) (MAP (\i. i.inst_id) xs) =
+    MAP (\i. i.inst_id) bb.bb_instructions /\
+  (!i. MEM i xs /\ MEM i.inst_id cg.cg_inst_ids ==>
+    ?q. MEM q bb.bb_instructions /\ i.inst_id = q.inst_id /\
+        (i = q \/ (q.inst_outputs <> [] /\ i = mk_nop_from q))) ==>
+  !i. MEM i (xs ++ rest) /\ MEM i.inst_id cg.cg_inst_ids ==>
+    (i.inst_outputs = [] \/
+     (i.inst_opcode = mode_load_opcode mode /\ ?a. i.inst_outputs = [a])) /\
+    (inst_uses i = [] \/ (MEM i xs /\ i.inst_opcode = MSTORE /\
+        i.inst_outputs = [] /\ ?dst w. i.inst_operands = [Lit dst; Var w]))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `mm_dfg_matches seed (bb.bb_instructions ++ rest)` by
+    fs[mm_supply_dfg_inv_def] >>
+  drule_all mm_copy_scan_member >> strip_tac >>
+  `MEM i.inst_id (MAP (\j. j.inst_id) xs)` by
+    (qpat_x_assum `FILTER _ _ = _` (mp_tac o AP_TERM ``MEM (i:instruction).inst_id``) >>
+     simp[MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+  `MEM i xs` by
+    (`ALL_DISTINCT (MAP (\j. j.inst_id) (xs ++ rest))` by fs[mm_supply_dfg_inv_def] >>
+     qpat_x_assum `MEM _ (MAP _ xs)`
+       (qx_choose_then `candidate` strip_assume_tac o SIMP_RULE bool_ss [MEM_MAP]) >>
+     `MEM candidate (xs ++ rest)` by simp[MEM_APPEND] >>
+     `candidate = i` by metis_tac[all_distinct_map_inv] >>
+     metis_tac[]) >>
+  qpat_x_assum `!i. MEM i xs /\ _ ==> _` drule_all >> strip_tac >>
+  `ALL_DISTINCT (MAP (\j. j.inst_id) bb.bb_instructions)` by
+    fs[mm_supply_dfg_inv_def, MAP_APPEND, ALL_DISTINCT_APPEND] >>
+  rename1 `i.inst_id = origin.inst_id` >>
+  `origin = q` by metis_tac[all_distinct_map_inv] >>
+  FULL_SIMP_TAC bool_ss [] >>
+  simp[mk_nop_from_def, inst_uses_def, operand_vars_def]
+QED
+
+Theorem mm_copy_group_live_emitter[local]:
+  mm_supply_dfg_inv rest (xs,dfg,s) /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  rep.inst_outputs = [] /\
+  (!j. MEM j (xs ++ rest) /\ MEM j.inst_id cg.cg_inst_ids ==>
+    (j.inst_outputs = [] \/
+     (j.inst_opcode = mode_load_opcode mode /\ ?a. j.inst_outputs = [a])) /\
+    (inst_uses j = [] \/ (MEM j xs /\ j.inst_opcode = MSTORE /\
+        j.inst_outputs = [] /\ ?dst w. j.inst_operands = [Lit dst; Var w]))) /\
+  apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep = (out,t) /\
+  ns = nop_ids_of_group (mm_replace_dfg_insts dfg [rep] out) mode xs cg /\
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) /\
+  MEM q xs /\ MEM v q.inst_outputs /\
+  MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==>
+  !r. apply_groups_inst_supply mode (FILTER ($<> rep.inst_id) ns)
+    [(rep.inst_id,cg)] r q = ([q],r)
+Proof
+  strip_tac >>
+  `ys = FLAT (MAP (\i. if i.inst_id = rep.inst_id then out
+                        else if MEM i.inst_id ns then [mk_nop_from i]
+                        else [i]) xs)` by
+    (qpat_x_assum `mm_apply_copy_group _ _ _ _ = _` mp_tac >>
+     simp[mm_apply_copy_group_def]) >>
+  `q.inst_id <> rep.inst_id /\ ~MEM q.inst_id ns` by
+    (irule mm_copy_group_live_def >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`cg`, `dfg`, `mm_replace_dfg_insts dfg [rep] out`,
+       `mode`, `out`, `rest`, `s`, `t`, `u`, `v`, `xs`, `ys`] >> asm_rewrite_tac[]) >>
+  rpt gen_tac >> simp[apply_groups_inst_supply_def, MEM_FILTER]
+QED
+
+Theorem mm_copy_group_pending[local]:
+  mm_supply_dfg_inv rest (xs,dfg,s) /\
+  lo <= s.irs_next_inst /\ EVERY (\i. i.inst_id < lo) orig /\
+  ALL_DISTINCT (FILTER
+    (\id. ?q. MEM q orig /\ q.inst_id = id /\ q.inst_outputs = [])
+    (mm_local_group_ids (cg::pending))) /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  MEM rep orig /\ rep.inst_outputs = [] /\
+  (!c i. MEM c pending /\ MEM i xs /\ MEM i.inst_id c.cg_inst_ids ==>
+    ?q. MEM q orig /\ i.inst_id = q.inst_id /\
+        (i = q \/ (q.inst_outputs <> [] /\ i = mk_nop_from q))) /\
+  (!c. MEM c pending ==> EVERY (\id. id < lo) c.cg_inst_ids) /\
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  !c i. MEM c pending /\ MEM i ys /\ MEM i.inst_id c.cg_inst_ids ==>
+    ?q. MEM q orig /\ i.inst_id = q.inst_id /\
+        (i = q \/ (q.inst_outputs <> [] /\ i = mk_nop_from q))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `rep.inst_id < s.irs_next_inst /\ i.inst_id < s.irs_next_inst` by
+    (simp[] >> fs[EVERY_MEM] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
+  `!rid. (?q. MEM q orig /\ q.inst_id = rid /\ q.inst_outputs = []) /\
+          MEM rid cg.cg_inst_ids ==> ~MEM rid c.cg_inst_ids` by
+    (gen_tac >> strip_tac >>
+     fs[mm_local_group_ids_def, FILTER_APPEND_DISTRIB, ALL_DISTINCT_APPEND, MEM_FILTER] >>
+     qpat_x_assum `!x. _ /\ MEM x cg.cg_inst_ids ==> _` (qspec_then `rid` mp_tac) >>
+     simp[MEM_FLAT, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+  `rep.inst_id <> i.inst_id` by
+    (drule venomInstTheory.FIND_P >> strip_tac >> metis_tac[]) >>
+  drule_all mm_copy_group_member_origin >>
+  disch_then (qx_choose_then `old` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `!c i. MEM c pending /\ _ ==> _`
+    (qspecl_then [`c`, `old`] mp_tac) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  qexists_tac `q` >> simp[] >>
+  Cases_on `q.inst_outputs = []`
+  >- (simp[] >> metis_tac[]) >>
+  `mk_nop_from (mk_nop_from q) = mk_nop_from q` by simp[mk_nop_from_def] >>
+  metis_tac[]
+QED
+
+Theorem mm_copy_group_use_transport[local]:
+  mm_supply_dfg_inv rest (xs,dfg,s) /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  rep.inst_outputs = [] /\
+  (!j. MEM j (xs ++ rest) /\ MEM j.inst_id cg.cg_inst_ids ==>
+    (j.inst_outputs = [] \/
+     (j.inst_opcode = mode_load_opcode mode /\ ?a. j.inst_outputs = [a])) /\
+    (inst_uses j = [] \/ (MEM j xs /\ j.inst_opcode = MSTORE /\
+        j.inst_outputs = [] /\ ?dst w. j.inst_operands = [Lit dst; Var w]))) /\
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  (!j v. j < LENGTH ys /\ MEM v (inst_uses (EL j ys)) ==>
+    (?a. a < j /\ MEM v (EL a ys).inst_outputs) \/
+    (?b. b < LENGTH xs /\ EL j ys = EL b xs /\
+      !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
+          ?k. k < j /\ EL k ys = EL a xs)) /\
+  (!q u v. MEM q xs /\ MEM v q.inst_outputs /\
+    MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==> MEM q ys)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) xs)` by
+    fs[mm_supply_dfg_inv_def, MAP_APPEND, ALL_DISTINCT_APPEND] >>
+  Cases_on `apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep` >>
+  rename1 `apply_groups_inst_supply _ _ _ _ _ = (out,sp)` >>
+  `t = sp` by
+    (qpat_assum `mm_apply_copy_group _ _ _ _ = _`
+       (mp_tac o REWRITE_RULE [mm_apply_copy_group_def]) >> simp[]) >>
+  qpat_x_assum `t = sp` (SUBST_ALL_TAC o SYM) >>
+  qabbrev_tac `ns = nop_ids_of_group (mm_replace_dfg_insts dfg [rep] out) mode xs cg` >>
+  qabbrev_tac `emit = apply_groups_inst_supply mode
+    (FILTER ($<> rep.inst_id) ns) [(rep.inst_id,cg)]` >>
+  `mm_flat_map_supply emit s xs = (ys,t)` by
+    (drule_all mm_copy_group_supply_flat_map_rep >> simp[Abbr `emit`, Abbr `ns`]) >>
+  `!q u v. MEM q xs /\ MEM v q.inst_outputs /\
+    MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==> !r. emit r q = ([q],r)` by
+    (rpt gen_tac >> strip_tac >>
+     `ns = nop_ids_of_group (mm_replace_dfg_insts dfg [rep] out) mode xs cg` by
+       simp[Abbr `ns`] >>
+     drule_all mm_copy_group_live_emitter >> simp[Abbr `emit`]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      irule (INST_TYPE [alpha |-> ``:ir_supply``] mm_local_use_order_transport) >> simp[] >>
+      qexistsl_tac [`emit`, `s`, `t`] >> simp[] >> conj_tac
+      >- (rpt strip_tac >>
+          `MEM u (ys ++ rest)` by simp[MEM_APPEND] >>
+          qpat_assum `!q u v. MEM q xs /\ _ ==> _` drule_all >>
+          disch_then (qspec_then `r` mp_tac) >> simp[]) >>
+      simp[Abbr `emit`] >> rpt strip_tac >>
+      drule_all mm_local_mode_chunk_use >> simp[]) >>
+  rpt strip_tac >>
+  `!r. emit r q = ([q],r)` by metis_tac[] >>
+  drule mm_local_flat_map_supply_member >>
+  disch_then (qspec_then `q` mp_tac) >> simp[]
+QED
+
+Theorem mm_copy_use_order_trans[local]:
+  (!j v. j < LENGTH ys /\ MEM v (inst_uses (EL j ys)) ==>
+    (?a. a < j /\ MEM v (EL a ys).inst_outputs) \/
+    (?b. b < LENGTH xs /\ EL j ys = EL b xs /\
+      !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
+          ?k. k < j /\ EL k ys = EL a xs)) /\
+  (!j v. j < LENGTH zs /\ MEM v (inst_uses (EL j zs)) ==>
+    (?a. a < j /\ MEM v (EL a zs).inst_outputs) \/
+    (?b. b < LENGTH ys /\ EL j zs = EL b ys /\
+      !a. a < b /\ MEM v (EL a ys).inst_outputs ==>
+          ?k. k < j /\ EL k zs = EL a ys)) ==>
+  !j v. j < LENGTH zs /\ MEM v (inst_uses (EL j zs)) ==>
+    (?a. a < j /\ MEM v (EL a zs).inst_outputs) \/
+    (?b. b < LENGTH xs /\ EL j zs = EL b xs /\
+      !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
+          ?k. k < j /\ EL k zs = EL a xs)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!k w. k < LENGTH zs /\ _ ==> _` drule_all >>
+  strip_tac >- metis_tac[] >>
+  `MEM v (inst_uses (EL b ys))` by metis_tac[] >>
+  qpat_x_assum `!k w. k < LENGTH ys /\ _ ==> _` drule_all >>
+  strip_tac
+  >- (disj1_tac >>
+      qpat_x_assum `!a. a < b /\ _ ==> _` drule_all >>
+      strip_tac >> metis_tac[]) >>
+  rename1 `c < LENGTH xs` >>
+  disj2_tac >> qexists_tac `c` >> simp[] >> rpt strip_tac >>
+  qpat_x_assum `!a. a < c /\ _ ==> _` drule_all >>
+  disch_then (qx_choose_then `mid` strip_assume_tac) >>
+  `MEM v (EL mid ys).inst_outputs` by metis_tac[] >>
+  qpat_x_assum `!a. a < b /\ _ ==> _` drule_all >>
+  strip_tac >> metis_tac[]
+QED
+
+Theorem mm_copy_group_old_use[local]:
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
+  (!u v. MEM u ys /\ MEM v (inst_uses u) /\ MEM v s.irs_used_vars ==> MEM u xs)
+Proof
+  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs)`
+  >- simp[mm_apply_copy_group_def] >>
+  rename1 `FIND _ _ = SOME rep` >>
+  `MEM rep xs` by metis_tac[FIND_MEM, MEM_REVERSE] >>
+  simp[mm_apply_copy_group_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `_ = t` (SUBST_ALL_TAC o SYM) >>
+  drule mm_local_mode_old_use >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `FLAT _ = ys` (SUBST_ALL_TAC o SYM) >>
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  qpat_x_assum `MEM _ (if _ then _ else _)` mp_tac >>
+  rpt IF_CASES_TAC >> simp[] >> rpt strip_tac >>
+  gvs[mk_nop_from_def, inst_uses_def, operand_vars_def] >>
+  metis_tac[inst_uses_def]
+QED
+
+Theorem mm_copy_groups_use_transport[local]:
+  !groups xs dfg s ys g t.
+  mm_supply_dfg_inv rest (bb.bb_instructions,seed,s0) /\
+  EVERY inst_wf bb.bb_instructions /\
+  mm_supply_dfg_inv rest (xs,dfg,s) /\
+  s0.irs_next_inst <= s.irs_next_inst /\
+  (!cg. MEM cg groups ==> MEM cg (scan_block seed mode bb).ss_flushed) /\
+  ALL_DISTINCT (FILTER
+    (\id. ?q. MEM q bb.bb_instructions /\ q.inst_id = id /\ q.inst_outputs = [])
+    (mm_local_group_ids groups)) /\
+  FILTER (\id. id < s0.irs_next_inst) (MAP (\i. i.inst_id) xs) =
+    MAP (\i. i.inst_id) bb.bb_instructions /\
+  (!c i. MEM c groups /\ MEM i xs /\ MEM i.inst_id c.cg_inst_ids ==>
+    ?q. MEM q bb.bb_instructions /\ i.inst_id = q.inst_id /\
+        (i = q \/ (q.inst_outputs <> [] /\ i = mk_nop_from q))) /\
+  FOLDL (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) mode)
+    (xs,dfg,s) groups = (ys,g,t) ==>
+  (!j v. j < LENGTH ys /\ MEM v (inst_uses (EL j ys)) ==>
+    (?a. a < j /\ MEM v (EL a ys).inst_outputs) \/
+    (?b. b < LENGTH xs /\ EL j ys = EL b xs /\
+      !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
+          ?k. k < j /\ EL k ys = EL a xs)) /\
+  (!q u v. MEM q xs /\ MEM v q.inst_outputs /\ MEM v (inst_uses u) /\
+    MEM u (ys ++ rest) ==> MEM q ys) /\
+  (!u v. MEM u ys /\ MEM v (inst_uses u) /\ MEM v s.irs_used_vars ==> MEM u xs)
+Proof
+  Induct
+  >- (simp[mm_local_group_ids_def] >> rpt strip_tac >>
+      disj2_tac >> qexists_tac `j` >> simp[] >> metis_tac[]) >>
+  pop_assum (markerLib.hide_tac "copyGroupsIH") >>
+  pure_rewrite_tac[FOLDL, MEM] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (FILTER
+    (\id. ?q. MEM q bb.bb_instructions /\ q.inst_id = id /\ q.inst_outputs = [])
+    (mm_local_group_ids groups))` by
+    fs[mm_local_group_ids_def, FILTER_APPEND_DISTRIB, ALL_DISTINCT_APPEND] >>
+  `MEM h (scan_block seed mode bb).ss_flushed /\
+    (!cg. MEM cg groups ==> MEM cg (scan_block seed mode bb).ss_flushed)` by metis_tac[] >>
+  Cases_on `FIND (\i. MEM i.inst_id h.cg_inst_ids) (REVERSE xs)`
+  >- (qpat_x_assum `FOLDL _ _ groups = _` mp_tac >>
+      simp[mm_apply_copy_group_def] >> strip_tac >>
+      markerLib.use_hidden_assum "copyGroupsIH" (qspecl_then [`xs`, `dfg`, `s`, `ys`, `g`, `t`] mp_tac) >>
+      impl_tac >- (simp[] >> metis_tac[]) >>
+      strip_tac >> rpt strip_tac >> metis_tac[MEM_APPEND]) >>
+  rename1 `FIND _ _ = SOME rep` >>
+  qabbrev_tac `mid = mm_apply_copy_group
+    (\m reps. apply_groups_inst_supply m [] reps) mode (xs,dfg,s) h` >>
+  PairCases_on `mid` >>
+  qpat_x_assum `Abbrev _` (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `!i. MEM i xs /\ MEM i.inst_id h.cg_inst_ids ==>
+        ?q. MEM q bb.bb_instructions /\ i.inst_id = q.inst_id /\
+            (i = q \/ q.inst_outputs <> [] /\ i = mk_nop_from q)` by
+    (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
+  `MEM rep bb.bb_instructions /\ rep.inst_outputs = []` by
+    (irule mm_copy_group_rep_orig >> simp[] >>
+     qexistsl_tac [`bb`, `h`, `mode`, `rest`, `s0`, `seed`, `xs`] >>
+     simp[]) >>
+  `!j. MEM j (xs ++ rest) /\ MEM j.inst_id h.cg_inst_ids ==>
+    (j.inst_outputs = [] \/
+     (j.inst_opcode = mode_load_opcode mode /\ ?a. j.inst_outputs = [a])) /\
+    (inst_uses j = [] \/ (MEM j xs /\ j.inst_opcode = MSTORE /\
+        j.inst_outputs = [] /\ ?dst w. j.inst_operands = [Lit dst; Var w]))` by
+    (mp_tac (Q.INST [`cg` |-> `h`] mm_copy_group_current_roles) >>
+     impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\
+    EVERY (\i. i.inst_id < s.irs_next_inst) xs /\
+    EVERY (\i. i.inst_id < s0.irs_next_inst) bb.bb_instructions /\
+    mm_dfg_matches seed (bb.bb_instructions ++ rest)` by
+    fs[mm_supply_dfg_inv_def, EVERY_APPEND, MAP_APPEND, ALL_DISTINCT_APPEND] >>
+  `!c. MEM c groups ==> EVERY (\id. id < s0.irs_next_inst) c.cg_inst_ids` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     `MEM c (scan_block seed mode bb).ss_flushed` by metis_tac[] >>
+     drule_all mm_copy_scan_member >> strip_tac >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `!c i. MEM c groups /\ MEM i xs /\ MEM i.inst_id c.cg_inst_ids ==>
+    ?q. MEM q bb.bb_instructions /\ i.inst_id = q.inst_id /\
+        (i = q \/ q.inst_outputs <> [] /\ i = mk_nop_from q)` by metis_tac[] >>
+  drule_all mm_copy_group_supply_ids >> strip_tac >>
+  drule_all mm_copy_group_supply_dfg >> strip_tac >>
+  drule_all mm_copy_group_filter_ids >> strip_tac >>
+  mp_tac (Q.INST [`orig` |-> `bb.bb_instructions`, `lo` |-> `s0.irs_next_inst`,
+    `pending` |-> `groups`, `cg` |-> `h`, `ys` |-> `mid0`, `g` |-> `mid1`,
+    `t` |-> `mid2`] mm_copy_group_pending) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  drule_all mm_copy_group_use_transport >> strip_tac >>
+  drule_at (Pat `mm_apply_copy_group _ _ _ _ = _`) mm_copy_group_old_use >> strip_tac >>
+  markerLib.use_hidden_assum "copyGroupsIH" (qspecl_then [`mid0`, `mid1`, `mid2`, `ys`, `g`, `t`] mp_tac) >>
+  impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
+  strip_tac >>
+  conj_tac
+  >- (mp_tac (Q.INST [`ys` |-> `mid0`, `zs` |-> `ys`] mm_copy_use_order_trans) >>
+      impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM v s.irs_used_vars` by
+        (fs[mm_supply_dfg_inv_def, list_subset_def, EVERY_MEM, MEM_FLAT, MEM_MAP,
+            PULL_EXISTS] >>
+         qpat_assum `!x i. _ ==> MEM x s.irs_used_vars` (qspecl_then [`v`, `q`] mp_tac) >>
+         simp[MEM_APPEND]) >>
+      `MEM u (mid0 ++ rest)` by (fs[MEM_APPEND] >> metis_tac[]) >>
+      `MEM q mid0` by metis_tac[] >>
+      metis_tac[]) >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Theorem mm_copy_phase_use_transport:
+  mm_supply_dfg_inv rest (bb.bb_instructions,dfg,s) /\
+  EVERY inst_wf bb.bb_instructions /\
+  mm_local_phase dfg (SOME mode) (bb,s) = (cc,t) ==>
+  (!j v. j < LENGTH cc.bb_instructions /\ MEM v (inst_uses (EL j cc.bb_instructions)) ==>
+    (?a. a < j /\ MEM v (EL a cc.bb_instructions).inst_outputs) \/
+    (?b. b < LENGTH bb.bb_instructions /\ EL j cc.bb_instructions = EL b bb.bb_instructions /\
+      !a. a < b /\ MEM v (EL a bb.bb_instructions).inst_outputs ==>
+          ?k. k < j /\ EL k cc.bb_instructions = EL a bb.bb_instructions)) /\
+  (!q u v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs /\ MEM v (inst_uses u) /\
+    MEM u (cc.bb_instructions ++ rest) ==>
+    MEM q cc.bb_instructions)
+Proof
+  strip_tac >>
+  qabbrev_tac `groups = (scan_block dfg mode bb).ss_flushed` >>
+  qabbrev_tac `result = FOLDL
+    (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) mode)
+    (bb.bb_instructions,dfg,s) groups` >>
+  PairCases_on `result` >>
+  qpat_x_assum `Abbrev (groups = _)` (assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  qpat_x_assum `Abbrev _`
+    (assume_tac o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  `cc.bb_instructions = result0 /\ t = result2` by
+    (qpat_x_assum `mm_local_phase _ _ _ = _` mp_tac >>
+     qpat_assum `groups = _` (fn eq =>
+       simp[NoAsms, mm_local_phase_def, transform_block_mode_supply_def, mm_transform_mode_def, SYM eq]) >>
+     qpat_assum `FOLDL _ _ groups = _` (fn eq => simp[NoAsms, eq]) >> strip_tac >> gvs[]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (bb.bb_instructions ++ rest)) /\
+   EVERY (\i. i.inst_id < s.irs_next_inst) bb.bb_instructions /\
+   mm_dfg_matches dfg (bb.bb_instructions ++ rest)` by
+    fs[mm_supply_dfg_inv_def, EVERY_APPEND] >>
+  `ALL_DISTINCT (FILTER
+    (\id. ?q. MEM q bb.bb_instructions /\ q.inst_id = id /\ q.inst_outputs = [])
+    (mm_local_group_ids (scan_block dfg mode bb).ss_flushed))` by
+    (irule mm_local_scan_projected_unique >>
+     conj_tac
+     >- (simp[NoAsms] >> rpt strip_tac >>
+         `MEM li (bb.bb_instructions ++ rest) /\ MEM v li.inst_outputs` by
+           metis_tac[mm_dfg_matches_def] >>
+         `MEM q (bb.bb_instructions ++ rest)` by simp[MEM_APPEND] >>
+         `li = q` by metis_tac[all_distinct_map_inv] >> gvs[]) >>
+     fs[MAP_APPEND, ALL_DISTINCT_APPEND]) >>
+  mp_tac (Q.SPECL [`groups`, `bb.bb_instructions`, `dfg`, `s`, `result0`, `result1`, `result2`]
+    (Q.INST [`seed` |-> `dfg`, `s0` |-> `s`] mm_copy_groups_use_transport)) >>
+  impl_tac >-
+    (simp[FILTER_EQ_ID, EVERY_MAP, combinTheory.o_DEF] >> rpt strip_tac >>
+     qexists_tac `i` >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem mm_local_surviving_original_store_pin[local]:
-  fn_inst_wf fn0 /\ wf_function fn0 /\ MEM u (fn_insts fn0) /\
+  inst_wf u /\ mm_dfg_matches dfg insts /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM u bb.bb_instructions /\ u.inst_opcode = MSTORE /\
   u.inst_operands = [Lit dst; Var v] /\
-  dfg_get_inst_by_id (dfg_build_function fn0) u.inst_id = SOME u /\
-  dfg_get_def (dfg_build_function fn0) v = SOME q /\
-  MEM cg (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  dfg_get_inst_by_id dfg u.inst_id = SOME u /\
+  dfg_get_def dfg v = SOME q /\
+  MEM cg (scan_block dfg mode bb).ss_flushed /\
   MEM u.inst_id cg.cg_inst_ids /\
   apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups dfg mode bb.bb_instructions
+      (scan_block dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) s u = (out,t) /\
+      (scan_block dfg mode bb).ss_flushed) s u = (out,t) /\
   MEM u out ==>
   rep_of_group bb.bb_instructions cg = SOME (u.inst_id,cg) /\
-  rep_pin_id (dfg_build_function fn0) mode u.inst_id cg = SOME q.inst_id
+  rep_pin_id dfg mode u.inst_id cg = SOME q.inst_id
 Proof
   strip_tac >>
   `MEM v (venomInst$inst_uses u)` by
     simp[venomInstTheory.inst_uses_def, venomInstTheory.operand_vars_def,
       venomInstTheory.operand_var_def] >>
   drule_all mm_local_surviving_store_supply >> strip_tac >>
-  `!x li. dfg_get_def (dfg_build_function fn0) x = SOME li ==> li.inst_id <> u.inst_id`
-    by metis_tac[venomTransformStructurePropsTheory.store_not_definition] >>
-  `!rep. rep_pin_id (dfg_build_function fn0) mode rep cg <> SOME u.inst_id` by
+  `!x li. dfg_get_def dfg x = SOME li ==> li.inst_id <> u.inst_id`
+    by (rpt strip_tac >>
+        `MEM li insts /\ MEM x li.inst_outputs` by metis_tac[mm_dfg_matches_def] >>
+        `dfg_get_inst_by_id dfg u.inst_id = SOME li` by metis_tac[mm_dfg_matches_def] >>
+        `li = u` by metis_tac[optionTheory.SOME_11] >> gvs[inst_wf_def]) >>
+  `!rep. rep_pin_id dfg mode rep cg <> SOME u.inst_id` by
     (simp[rep_pin_id_def, AllCaseEqs()] >> metis_tac[]) >>
   `rep_of_group bb.bb_instructions cg = SOME (u.inst_id,cg)` by
     (irule mm_local_retained_store_rep >> simp[] >> metis_tac[]) >>
   `ALOOKUP (rep_map_of_groups bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed) u.inst_id = SOME cg` by
+    (scan_block dfg mode bb).ss_flushed) u.inst_id = SOME cg` by
     (irule mm_local_scan_rep_lookup >> simp[] >> qexists_tac `\id. id = u.inst_id` >> simp[] >>
      metis_tac[]) >>
   `cg.cg_length = 32 /\ mode <> DloadMerge` by metis_tac[] >>
@@ -1691,38 +2616,42 @@ Theorem mm_local_prefix_used_load_not_nop[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode = mode_load_opcode mode /\
   q.inst_operands = [Lit addr] /\ q.inst_outputs = [v] /\
-  dfg_get_def (dfg_build_function fn0) v = SOME q /\
-  MEM u bb.bb_instructions /\ MEM u (dfg_get_uses (dfg_build_function fn0) v) /\
+  dfg_get_def phase_dfg v = SOME q /\
+  MEM u bb.bb_instructions /\ MEM u (dfg_get_uses phase_dfg v) /\
   MEM v (venomInst$inst_uses u) /\
   apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) s u = (out,t) /\
+      (scan_block phase_dfg mode bb).ss_flushed) s u = (out,t) /\
   MEM u out ==>
-  ~MEM q.inst_id (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+  ~MEM q.inst_id (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+    (scan_block phase_dfg mode bb).ss_flushed)
 Proof
   strip_tac >> strip_tac >>
-  `MEM q (fn_insts fn0)` by
-    metis_tac[dfgCorrectnessProofTheory.dfg_build_function_correct_proof] >>
-  `MEM u (fn_insts fn0)` by
-    metis_tac[dfgCorrectnessProofTheory.dfg_build_function_uses_sound_proof] >>
-  `dfg_get_inst_by_id (dfg_build_function fn0) q.inst_id = SOME q /\
-   dfg_get_inst_by_id (dfg_build_function fn0) u.inst_id = SOME u` by
-    metis_tac[venomTransformStructurePropsTheory.function_ids_exact] >>
-  `q.inst_opcode IN {MLOAD; CALLDATALOAD; DLOAD}` by
-    (Cases_on `mode` >> gvs[mode_load_opcode_def]) >>
+  `MEM bb (LUPDATE bb index fn0.fn_blocks)` by
+    metis_tac[MEM_EL, EL_LUPDATE, LENGTH_LUPDATE] >>
+  `dfg_get_inst_by_id phase_dfg q.inst_id = SOME q /\
+   dfg_get_inst_by_id phase_dfg u.inst_id = SOME u` by
+    (fs[mm_dfg_matches_def] >>
+     `MEM bb (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks).fn_blocks` by simp[] >>
+     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
   drule_all mm_local_deleted_load_certificate >> strip_tac >>
   `MEM u.inst_id cg.cg_inst_ids` by gvs[EVERY_MEM] >>
+  `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+      bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
   drule_all mm_local_prefix_group_roles_elim >> strip_tac
   >- (`st = u` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
       gvs[venomInstTheory.inst_uses_def, venomInstTheory.operand_vars_def,
         venomInstTheory.operand_var_def] >>
-      drule_all mm_local_surviving_original_store_pin >> strip_tac >> gvs[]) 
+      `inst_wf st` by
+        (drule_all mm_local_prefix_inst_wf >>
+         simp[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+      drule_all mm_local_surviving_original_store_pin >> strip_tac >> gvs[])
   >- (`cp' = u` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
       gvs[venomInstTheory.inst_uses_def, venomInstTheory.operand_vars_def,
         venomInstTheory.operand_var_def]) >>
@@ -1736,26 +2665,29 @@ Theorem mm_local_prefix_used_load_unchanged[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode = mode_load_opcode mode /\
   q.inst_operands = [Lit addr] /\ q.inst_outputs = [v] /\
-  dfg_get_def (dfg_build_function fn0) v = SOME q /\
-  MEM u bb.bb_instructions /\ MEM u (dfg_get_uses (dfg_build_function fn0) v) /\
+  dfg_get_def phase_dfg v = SOME q /\
+  MEM u bb.bb_instructions /\ MEM u (dfg_get_uses phase_dfg v) /\
   MEM v (venomInst$inst_uses u) /\
   apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) s u = (out,t) /\
+      (scan_block phase_dfg mode bb).ss_flushed) s u = (out,t) /\
   MEM u out ==>
   !r. apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) r q = ([q],r)
+      (scan_block phase_dfg mode bb).ss_flushed) r q = ([q],r)
 Proof
   strip_tac >>
   drule_all mm_local_prefix_used_load_not_nop >> strip_tac >>
+  `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+      bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
   drule_all mm_local_prefix_load_rep_absent >> strip_tac >>
   simp[apply_groups_inst_supply_def]
 QED
@@ -1764,14 +2696,17 @@ Theorem mm_local_prefix_nonselected_group_absent:
   wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode <> MSTORE /\
   q.inst_opcode <> mode_copy_opcode mode /\
   q.inst_opcode <> mode_load_opcode mode ==>
-  !cg. MEM cg (scan_block (dfg_build_function fn0) mode bb).ss_flushed ==>
+  !cg. MEM cg (scan_block phase_dfg mode bb).ss_flushed ==>
     ~MEM q.inst_id cg.cg_inst_ids
 Proof
-  rpt strip_tac >> drule_all mm_local_prefix_group_roles_elim >> strip_tac
+  rpt strip_tac >> `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+      bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
+  drule_all mm_local_prefix_group_roles_elim >> strip_tac
   >- (`st = q` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >> gvs[])
   >- (rename1 `MEM copy_inst bb.bb_instructions` >>
       `copy_inst = q` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >> gvs[]) >>
@@ -1832,15 +2767,16 @@ Theorem mm_local_prefix_nonselected_unchanged:
   wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode <> MSTORE /\
   q.inst_opcode <> mode_copy_opcode mode /\
   q.inst_opcode <> mode_load_opcode mode ==>
   !r. apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) r q = ([q],r)
+      (scan_block phase_dfg mode bb).ss_flushed) r q = ([q],r)
 Proof
   strip_tac >> irule mm_local_groups_absent_unchanged >>
   metis_tac[mm_local_prefix_nonselected_group_absent]
@@ -1850,15 +2786,18 @@ Theorem mm_local_prefix_group_producer_shape[local]:
   wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ inst_wf q /\ MEM v q.inst_outputs /\
-  MEM cg (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  MEM cg (scan_block phase_dfg mode bb).ss_flushed /\
   MEM q.inst_id cg.cg_inst_ids ==>
   q.inst_opcode = mode_load_opcode mode /\
   (?addr. q.inst_operands = [Lit addr]) /\ q.inst_outputs = [v] /\
-  dfg_get_def (dfg_build_function fn0) v = SOME q
+  dfg_get_def phase_dfg v = SOME q
 Proof
-  strip_tac >> drule_all mm_local_prefix_group_roles_elim >> strip_tac
+  strip_tac >> `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+      bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
+  drule_all mm_local_prefix_group_roles_elim >> strip_tac
   >- (`st = q` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
       gvs[inst_wf_def])
   >- (rename1 `MEM copy_inst bb.bb_instructions` >>
@@ -1901,31 +2840,36 @@ Theorem mm_local_prefix_external_load_unchanged[local]:
   wf_ssa fn0 /\ wf_function fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode = mode_load_opcode mode /\
   q.inst_outputs = [v] /\
-  dfg_get_inst_by_id (dfg_build_function fn0) q.inst_id = SOME q /\
-  MEM u (dfg_get_uses (dfg_build_function fn0) v) /\
+  dfg_get_inst_by_id phase_dfg q.inst_id = SOME q /\
+  MEM u (dfg_get_uses phase_dfg v) /\
   MEM u (fn_insts fn0) /\
   ~MEM u (EL index fn0.fn_blocks).bb_instructions ==>
   !r. apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) r q = ([q],r)
+      (scan_block phase_dfg mode bb).ss_flushed) r q = ([q],r)
 Proof
   strip_tac >>
   `~MEM u.inst_id (MAP (\i. i.inst_id) bb.bb_instructions)` by
     metis_tac[mm_local_prefix_external_id_absent] >>
-  `~MEM q.inst_id (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)` by
+  `~MEM q.inst_id (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)` by
     (strip_tac >>
      `q.inst_opcode IN {MLOAD; CALLDATALOAD; DLOAD}` by
        (Cases_on `mode` >> gvs[mode_load_opcode_def]) >>
      drule_all mm_local_deleted_load_certificate >> strip_tac >>
      `MEM u.inst_id cg.cg_inst_ids` by gvs[EVERY_MEM] >>
-     drule_all mm_local_prefix_group_roles_elim >> strip_tac >>
+     `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+      bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
+  drule_all mm_local_prefix_group_roles_elim >> strip_tac >>
      gvs[MEM_MAP, MEM_APPEND] >> metis_tac[]) >>
+  `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+      bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
   drule_all mm_local_prefix_load_rep_absent >> simp[apply_groups_inst_supply_def]
 QED
 
@@ -1933,40 +2877,46 @@ Theorem mm_local_prefix_used_producer_unchanged:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ inst_wf q /\ MEM v q.inst_outputs /\
   MEM v (venomInst$inst_uses u) /\
   ((MEM u bb.bb_instructions /\
     apply_groups_inst_supply mode
-      (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+      (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+        (scan_block phase_dfg mode bb).ss_flushed)
       (rep_map_of_groups bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed) s u = (out,t) /\
+        (scan_block phase_dfg mode bb).ss_flushed) s u = (out,t) /\
     MEM u out) \/
    (MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions)) ==>
   !r. apply_groups_inst_supply mode
-    (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
     (rep_map_of_groups bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed) r q = ([q],r)
+      (scan_block phase_dfg mode bb).ss_flushed) r q = ([q],r)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `?cg. MEM cg (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  Cases_on `?cg. MEM cg (scan_block phase_dfg mode bb).ss_flushed /\
     MEM q.inst_id cg.cg_inst_ids`
   >- (pop_assum strip_assume_tac >>
       drule_all mm_local_prefix_group_producer_shape >> strip_tac >>
-      `MEM v (irSupply$fn_ir_vars fn0)` by
-        (spose_not_then assume_tac >> drule venomTransformStructurePropsTheory.nonoriginal_def_absent >> simp[]) >>
+      `EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
+        bb.bb_instructions` by simp[mm_local_prefix_inst_members] >>
+      `dfg_get_inst_by_id phase_dfg q.inst_id = SOME q` by
+        fs[mm_dfg_matches_def, EVERY_MEM] >>
       qpat_x_assum `_ \/ _` strip_assume_tac
-      >- (`MEM u (dfg_get_uses (dfg_build_function fn0) v)` by
-            metis_tac[mm_local_prefix_original_uses] >>
+      >- (`MEM u (dfg_get_uses phase_dfg v)` by
+            fs[mm_dfg_matches_def, EVERY_MEM, inst_uses_def] >>
           drule_all mm_local_prefix_used_load_unchanged >> simp[]) >>
-      `MEM u (dfg_get_uses (dfg_build_function fn0) v)` by
-        (irule dfgAnalysisPropsTheory.dfg_build_function_uses_complete >>
-         gvs[venomInstTheory.inst_uses_def]) >>
-      `dfg_get_inst_by_id (dfg_build_function fn0) q.inst_id = SOME q` by
-        (drule dfgCorrectnessProofTheory.dfg_build_function_correct_proof >>
-         strip_tac >> metis_tac[venomTransformStructurePropsTheory.function_ids_exact]) >>
+      `MEM u (dfg_get_uses phase_dfg v)` by
+        (fs[mm_dfg_matches_def, inst_uses_def] >>
+         drule fn_insts_mem_block >> strip_tac >>
+         `MEM bb' (LUPDATE bb index fn0.fn_blocks)` by
+           (qpat_assum `MEM bb' fn0.fn_blocks`
+             (qx_choose_then `j` strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+            simp[MEM_LUPDATE] >> disj2_tac >> qexists_tac `j` >>
+            simp[] >> metis_tac[]) >>
+         irule MEM_fn_insts >> qexists_tac `bb'` >> simp[]) >>
       drule_all mm_local_prefix_external_load_unchanged >> simp[]) >>
   irule mm_local_groups_absent_unchanged >> metis_tac[]
 QED
@@ -2004,83 +2954,64 @@ Proof
   `i = q` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >> gvs[]
 QED
 
-Theorem mm_local_prefix_phase_producer_unchanged[local]:
+Theorem mm_local_prefix_phase_use_transport[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  MEM q bb.bb_instructions /\ inst_wf q /\ MEM v q.inst_outputs /\
-  MEM v (venomInst$inst_uses u) /\
-  f = (case EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem] of
-    NONE => apply_memzero_inst_supply
-      (nop_ids_of_groups (dfg_build_function fn0) Mem2Mem bb.bb_instructions
-        (scan_block_memzero (dfg_build_function fn0) bb).mz_flushed)
-      (rep_map_of_groups bb.bb_instructions
-        (scan_block_memzero (dfg_build_function fn0) bb).mz_flushed)
-  | SOME mode => apply_groups_inst_supply mode
-      (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
-      (rep_map_of_groups bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)) /\
-  ((MEM u bb.bb_instructions /\ f s u = (out,t) /\ MEM u out) \/
-   (MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions)) ==>
-  !r. f r q = ([q],r)
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
+  mm_local_phase phase_dfg
+    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
+    (bb,sk) = (bb',sk') ==>
+  (!j v. j < LENGTH bb'.bb_instructions /\ MEM v (inst_uses (EL j bb'.bb_instructions)) ==>
+    (?a. a < j /\ MEM v (EL a bb'.bb_instructions).inst_outputs) \/
+    (?b. b < LENGTH bb.bb_instructions /\ EL j bb'.bb_instructions = EL b bb.bb_instructions /\
+      !a. a < b /\ MEM v (EL a bb.bb_instructions).inst_outputs ==>
+          ?c. c < j /\ EL c bb'.bb_instructions = EL a bb.bb_instructions)) /\
+  (!q u v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs /\ MEM v (inst_uses u) /\
+    ((MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions) \/
+     (MEM u bb'.bb_instructions /\ u.inst_opcode = PHI)) ==>
+    MEM q bb'.bb_instructions)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `k <= 4` by decide_tac >>
+  `ssa_form fn0 /\ k <= 4` by (fs[wf_ssa_def] >> decide_tac) >>
+  drule_all mm_local_prefix_dfg_frame >> strip_tac >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (`MEM bb (LUPDATE bb index fn0.fn_blocks)` by
+       (simp[MEM_EL] >> qexists_tac `index` >> simp[EL_LUPDATE]) >>
+     drule_all mm_local_prefix_inst_wf >>
+     simp[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+  `!u. MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions ==>
+       MEM u rest` by
+    (qpat_assum `!cc. PERM _ _` (qspec_then `EL index fn0.fn_blocks` mp_tac) >>
+     qpat_assum `index < LENGTH fn0.fn_blocks` (fn lt => simp[NoAsms, LUPDATE_SAME, lt]) >>
+     disch_then (mp_tac o MATCH_MP PERM_MEM_EQ) >>
+     simp[MEM_APPEND] >> metis_tac[]) >>
+  qpat_x_assum `phase_dfg = _` SUBST_ALL_TAC >>
   Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]`
-  >- (gvs[] >> irule mm_local_memzero_producer_unchanged >>
-      simp[] >> metis_tac[MEM]) >>
-  gvs[] >> `k <= 4` by decide_tac >>
-  irule mm_local_prefix_used_producer_unchanged >> metis_tac[]
-QED
-
-Theorem mm_local_phase_expansion[local]:
-  f = (case phase of
-    NONE => apply_memzero_inst_supply
-      (nop_ids_of_groups dfg Mem2Mem bb.bb_instructions
-        (scan_block_memzero dfg bb).mz_flushed)
-      (rep_map_of_groups bb.bb_instructions (scan_block_memzero dfg bb).mz_flushed)
-  | SOME mode => apply_groups_inst_supply mode
-      (nop_ids_of_groups dfg mode bb.bb_instructions
-        (scan_block dfg mode bb).ss_flushed)
-      (rep_map_of_groups bb.bb_instructions (scan_block dfg mode bb).ss_flushed)) /\
-  mm_local_phase dfg phase (bb,sk) = (bb',sk') ==>
-  mm_flat_map_supply f sk bb.bb_instructions = (bb'.bb_instructions,sk') /\
-  (!s i out t j v. f s i = (out,t) /\ j < LENGTH out /\
-    MEM v (venomInst$inst_uses (EL j out)) ==>
-    (EL j out = i /\ MEM v (venomInst$inst_uses i)) \/
-    (?a. a < j /\ MEM v (EL a out).inst_outputs))
-Proof
-  Cases_on `phase` >>
-  simp[mm_local_phase_def, transform_block_memzero_supply_def,
-       transform_block_mode_supply_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> metis_tac[mm_local_memzero_chunk_use, mm_local_mode_chunk_use]
+  >- (`ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+        fs[mm_supply_dfg_inv_def, MAP_APPEND, ALL_DISTINCT_APPEND] >>
+      drule_all mm_local_zero_uses_transport >> strip_tac >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      rpt strip_tac >> metis_tac[]) >>
+  drule_all mm_copy_phase_use_transport >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt strip_tac >> metis_tac[MEM_APPEND]
 QED
 
 Theorem mm_local_prefix_phase_ordinary_available[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
-  mm_local_phase (dfg_build_function fn0)
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
   (!d n. fn_dominates fn d n ==> fn_dominates fn' d n) /\
   fn_dominates fn' bb'.bb_label bb'.bb_label /\
-  f = (case EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem] of
-    NONE => apply_memzero_inst_supply
-      (nop_ids_of_groups (dfg_build_function fn0) Mem2Mem bb.bb_instructions
-        (scan_block_memzero (dfg_build_function fn0) bb).mz_flushed)
-      (rep_map_of_groups bb.bb_instructions
-        (scan_block_memzero (dfg_build_function fn0) bb).mz_flushed)
-  | SOME mode => apply_groups_inst_supply mode
-      (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
-      (rep_map_of_groups bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)) /\
   j < LENGTH bb'.bb_instructions /\ (EL j bb'.bb_instructions).inst_opcode <> PHI /\
   MEM v (venomInst$inst_uses (EL j bb'.bb_instructions)) ==>
   def_available_at fn' bb' (SOME (EL j bb'.bb_instructions)) v
@@ -2090,68 +3021,49 @@ Proof
     (simp[] >> metis_tac[MEM_LUPDATE, EL_MEM, EL_LUPDATE, LENGTH_LUPDATE]) >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
     metis_tac[wf_function_def, mmWfProofsTheory.fn_inst_ids_distinct_block] >>
-  drule_all mm_local_phase_expansion >> strip_tac >>
-  drule_all mm_local_flat_map_supply_use_order >> strip_tac
-  >- (`def_available_at fn bb (SOME (EL b bb.bb_instructions)) v` by
-        (qpat_x_assum `wf_ssa fn` mp_tac >>
-         pure_rewrite_tac[wf_ssa_def, def_dominates_uses_def] >> strip_tac >>
-         qpat_x_assum `!bb inst. _` (qspecl_then [`bb`, `EL b bb.bb_instructions`] mp_tac) >>
-         simp[] >>
-         `MEM (EL b bb.bb_instructions) bb.bb_instructions` by metis_tac[EL_MEM] >>
-         `MEM (Var v) (EL b bb.bb_instructions).inst_operands` by
-           metis_tac[passSharedDefsTheory.MEM_operand_vars_eq_Var,
-                     venomInstTheory.inst_uses_def] >>
-         metis_tac[]) >>
-      qpat_x_assum `def_available_at fn bb _ v` mp_tac >>
-      pure_rewrite_tac[def_available_at_def] >> strip_tac >>
-      `bb'.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
-      Cases_on `def_bb = bb`
-      >- (qpat_x_assum `def_bb = bb` SUBST_ALL_TAC >>
-          `inst_wf def_inst` by
-            metis_tac[fn_inst_wf_def, EVERY_MEM] >>
-          `MEM (EL b bb.bb_instructions) bb.bb_instructions /\
-           MEM (EL b bb.bb_instructions) chunk` by metis_tac[EL_MEM] >>
-          `!r. f r def_inst = ([def_inst],r)` by
-            (irule mm_local_prefix_phase_producer_unchanged >>
-             conj_tac >- simp[] >>
-             goal_assum (drule_at (Pat `mm_local_prefix _ _ _ _ = _`)) >>
-             goal_assum (drule_at (Pat `MEM _ (venomInst$inst_uses _)`)) >>
-             simp[] >> metis_tac[]) >>
-          qpat_x_assum `fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks` kall_tac >>
-          qpat_x_assum `bb = bb ==> _` mp_tac >> simp[] >> strip_tac >>
-          `j' = b` by
-            metis_tac[mmCorrectnessProofsTheory.all_distinct_inst_id_idx] >>
-          `MEM def_inst (TAKE b bb.bb_instructions)` by
-            (simp[MEM_EL] >> qexists_tac `i` >> simp[LENGTH_TAKE, EL_TAKE]) >>
-          `?c. c < j /\ EL c bb'.bb_instructions = def_inst` by simp[] >>
-          qexistsl [`bb'`, `def_inst`] >> simp[] >>
-          conj_tac >- metis_tac[EL_MEM, arithmeticTheory.LESS_TRANS] >>
-          qexistsl [`c`, `j`] >> simp[]) >>
-      `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-        metis_tac[wf_function_def, venomInstTheory.fn_labels_def] >>
-      `def_bb.bb_label <> bb.bb_label` by
-        metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
-      `MEM def_bb fn'.fn_blocks` by
-        (qpat_x_assum `MEM def_bb fn.fn_blocks` mp_tac >>
-         simp[MEM_LUPDATE] >> metis_tac[]) >>
-      `def_bb <> bb'` by metis_tac[] >>
-      qpat_x_assum `fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks` kall_tac >>
-      qexistsl [`def_bb`, `def_inst`] >> simp[]) >>
-  qpat_x_assum `fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks` kall_tac >>
-  simp[def_available_at_def] >>
-  qexistsl [`bb'`, `EL a bb'.bb_instructions`] >> simp[] >>
-  conj_tac >- (irule EL_MEM >> decide_tac) >>
-  qexistsl [`a`, `j`] >> simp[]
+  drule_all mm_local_prefix_phase_use_transport >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  disch_then drule_all >> strip_tac
+  >- (qpat_x_assum `fn' = _` kall_tac >>
+      simp[def_available_at_def] >>
+      qexistsl_tac [`bb'`, `EL a bb'.bb_instructions`] >> simp[] >>
+      conj_tac >- (irule EL_MEM >> decide_tac) >>
+      qexistsl_tac [`a`, `j`] >> simp[]) >>
+  `MEM (EL b bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
+  `MEM (Var v) (EL b bb.bb_instructions).inst_operands` by
+    metis_tac[passSharedDefsTheory.MEM_operand_vars_eq_Var, inst_uses_def] >>
+  `def_available_at fn bb (SOME (EL b bb.bb_instructions)) v` by
+    metis_tac[wf_ssa_def, def_dominates_uses_def] >>
+  qpat_x_assum `def_available_at fn bb _ v` mp_tac >>
+  pure_rewrite_tac[def_available_at_def] >> strip_tac >>
+  `bb'.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
+  Cases_on `def_bb = bb`
+  >- (qpat_x_assum `def_bb = bb` SUBST_ALL_TAC >>
+      qpat_x_assum `bb = bb ==> _` mp_tac >> simp[] >> strip_tac >>
+      `j' = b` by metis_tac[mmCorrectnessProofsTheory.all_distinct_inst_id_idx] >>
+      `?c. c < j /\ EL c bb'.bb_instructions = def_inst` by metis_tac[] >>
+      pure_rewrite_tac[def_available_at_def] >>
+      qexistsl_tac [`bb'`, `def_inst`] >> simp[MEM_LUPDATE] >>
+      `c < LENGTH bb'.bb_instructions` by decide_tac >>
+      `MEM def_inst bb'.bb_instructions` by metis_tac[EL_MEM] >>
+      fs[] >> conj_tac >- metis_tac[] >> qexistsl_tac [`c`, `j`] >> simp[]) >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+    metis_tac[wf_function_def, fn_labels_def] >>
+  `def_bb.bb_label <> bb.bb_label` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
+  `MEM def_bb fn'.fn_blocks` by
+    (qpat_x_assum `MEM def_bb fn.fn_blocks` mp_tac >> simp[MEM_LUPDATE] >> metis_tac[]) >>
+  `def_bb <> bb'` by metis_tac[] >>
+  qpat_x_assum `fn' = _` kall_tac >>
+  simp[def_available_at_def] >> qexistsl [`def_bb`, `def_inst`] >> simp[]
 QED
 
 Theorem mm_local_prefix_phase_producer_retained[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  MEM q bb.bb_instructions /\ inst_wf q /\ MEM v q.inst_outputs /\
-  MEM v (venomInst$inst_uses u) /\
-  mm_local_phase (dfg_build_function fn0)
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
+  MEM q bb.bb_instructions /\ MEM v q.inst_outputs /\ MEM v (inst_uses u) /\
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   ((MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions) \/
@@ -2159,53 +3071,19 @@ Theorem mm_local_prefix_phase_producer_retained[local]:
   MEM q bb'.bb_instructions
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `f = (case EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem] of
-    NONE => apply_memzero_inst_supply
-      (nop_ids_of_groups (dfg_build_function fn0) Mem2Mem bb.bb_instructions
-        (scan_block_memzero (dfg_build_function fn0) bb).mz_flushed)
-      (rep_map_of_groups bb.bb_instructions
-        (scan_block_memzero (dfg_build_function fn0) bb).mz_flushed)
-  | SOME mode => apply_groups_inst_supply mode
-      (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
-      (rep_map_of_groups bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed))` >>
-  `mm_flat_map_supply f sk bb.bb_instructions = (bb'.bb_instructions,sk')` by
-    (irule (cj 1 mm_local_phase_expansion) >>
-     goal_assum (drule_at (Pat `mm_local_phase _ _ _ = _`)) >> simp[Abbr `f`]) >>
-  `(!xs s ys t. mm_flat_map_supply f s xs = (ys,t) /\ MEM u ys ==>
-    ?i r out z. MEM i xs /\ f r i = (out,z) /\ MEM u out)` by
-    (Induct >> simp[mm_flat_map_supply_def] >> rpt gen_tac >>
-     Cases_on `f s h` >> rename1 `f s h = (chunk,r)` >>
-     Cases_on `mm_flat_map_supply f r xs` >>
-     simp[] >> strip_tac >> gvs[MEM_APPEND] >> metis_tac[]) >>
-  `((?r out z. MEM u bb.bb_instructions /\ f r u = (out,z) /\ MEM u out) \/
-    (MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions))` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >- simp[] >>
-     `?i r out z. MEM i bb.bb_instructions /\ f r i = (out,z) /\ MEM u out` by
-       (first_x_assum irule >> metis_tac[]) >>
-     `u = i` by
-       (Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
-        gvs[Abbr `f`] >>
-        metis_tac[apply_memzero_inst_supply_phi_origin, apply_groups_inst_supply_phi_origin]) >>
-     metis_tac[]) >>
-  `!r. f r q = ([q],r)` by
-    (irule mm_local_prefix_phase_producer_unchanged >>
-     conj_tac >- simp[] >>
-     goal_assum (drule_at (Pat `mm_local_prefix _ _ _ _ = _`)) >>
-     goal_assum (drule_at (Pat `MEM _ (venomInst$inst_uses _)`)) >>
-     simp[Abbr `f`] >> metis_tac[]) >>
-  drule mm_local_flat_map_supply_member >>
-  disch_then irule >> simp[]
+  drule_all mm_local_prefix_phase_use_transport >>
+  disch_then (mp_tac o CONJUNCT2) >> disch_then drule_all >> simp[]
 QED
 
 Theorem mm_local_prefix_phase_external_available[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
-  mm_local_phase (dfg_build_function fn0)
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
@@ -2223,7 +3101,7 @@ Proof
       irSupplyTheory.block_ir_inst_ids_def, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
      metis_tac[EL_MEM, MEM_MAP]) >>
   `bb.bb_label = (EL index fn0.fn_blocks).bb_label` by
-    metis_tac[mm_local_prefix_wf_last, wf_ssa_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+    metis_tac[mm_local_prefix_label, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
   `bb'.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
   `MEM bb fn.fn_blocks` by
     (simp[] >> metis_tac[MEM_LUPDATE, EL_MEM, EL_LUPDATE, LENGTH_LUPDATE]) >>
@@ -2238,7 +3116,6 @@ Proof
   >- (qpat_x_assum `def_bb = bb` SUBST_ALL_TAC >>
       `MEM def_inst bb'.bb_instructions` by
         (irule mm_local_prefix_phase_producer_retained >>
-         (conj_tac >- metis_tac[fn_inst_wf_def, EVERY_MEM]) >>
          goal_assum (drule_at (Pat `mm_local_prefix _ _ _ _ = _`)) >>
          goal_assum (drule_at (Pat `MEM _ (venomInst$inst_uses _)`)) >>
          simp[] >> metis_tac[fn_inst_wf_def, EVERY_MEM]) >>
@@ -2257,9 +3134,11 @@ Theorem mm_local_prefix_phase_endpoint_available[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   fn_inst_wf fn /\ wf_function fn /\
-  mm_local_phase (dfg_build_function fn0)
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
@@ -2279,7 +3158,7 @@ Proof
       irSupplyTheory.block_ir_inst_ids_def, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
      metis_tac[EL_MEM, MEM_MAP]) >>
   `bb.bb_label = (EL index fn0.fn_blocks).bb_label` by
-    metis_tac[mm_local_prefix_wf_last, wf_ssa_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+    metis_tac[mm_local_prefix_label, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
   `bb'.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
   `MEM bb fn.fn_blocks` by
     (simp[] >> metis_tac[MEM_LUPDATE, EL_MEM, EL_LUPDATE, LENGTH_LUPDATE]) >>
@@ -2292,7 +3171,6 @@ Proof
   >- (qexists_tac `bb'` >> simp[] >>
       conj_tac >- (simp[] >> metis_tac[MEM_LUPDATE, EL_MEM, EL_LUPDATE, LENGTH_LUPDATE]) >>
       irule mm_local_prefix_phase_producer_retained >>
-      (conj_tac >- metis_tac[fn_inst_wf_def, EVERY_MEM]) >>
       goal_assum (drule_at (Pat `mm_local_prefix _ _ _ _ = _`)) >>
       goal_assum (drule_at (Pat `MEM _ (venomInst$inst_uses _)`)) >>
       gvs[] >> metis_tac[]) >>
@@ -2304,9 +3182,11 @@ Theorem mm_local_prefix_phase_phi_transport[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   fn_inst_wf fn /\ wf_function fn /\
-  mm_local_phase (dfg_build_function fn0)
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
@@ -2326,7 +3206,7 @@ Proof
       irSupplyTheory.block_ir_inst_ids_def, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
      metis_tac[EL_MEM, MEM_MAP]) >>
   `bb.bb_label = (EL index fn0.fn_blocks).bb_label` by
-    metis_tac[mm_local_prefix_wf_last, wf_ssa_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+    metis_tac[mm_local_prefix_label, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
   `bb'.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
   qpat_x_assum `phi_edge_uses_wf _ _ _` mp_tac >>
   pure_rewrite_tac[phi_edge_uses_wf_def] >> strip_tac >>
@@ -2363,9 +3243,11 @@ Theorem mm_local_prefix_phase_dominates_uses[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\ all_reachable fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
-  mm_local_phase (dfg_build_function fn0)
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks ==>
@@ -2380,7 +3262,7 @@ Proof
       irSupplyTheory.block_ir_inst_ids_def, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
      metis_tac[EL_MEM, MEM_MAP]) >>
   `bb.bb_label = (EL index fn0.fn_blocks).bb_label` by
-    metis_tac[mm_local_prefix_wf_last] >>
+    metis_tac[mm_local_prefix_label] >>
   `bb'.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
   `fn_cfg_edge fn = fn_cfg_edge fn0 /\
     (!d n. fn_dominates fn d n <=> fn_dominates fn0 d n)` by
@@ -2449,13 +3331,6 @@ Proof
     metis_tac[wf_ssa_def, def_dominates_uses_def] >>
   irule mm_local_prefix_phase_external_available >> metis_tac[]
 QED
-
-Definition mm_local_inst_covered_def:
-  mm_local_inst_covered s i <=>
-    MEM i.inst_id s.irs_used_inst_ids /\ i.inst_id < s.irs_next_inst /\
-    list_subset (irSupply$inst_ir_vars i) s.irs_used_vars /\
-    list_subset (irSupply$inst_ir_labels i) s.irs_used_labels
-End
 
 Theorem mm_local_inst_covered_mono[local]:
   ir_supply_extends s t /\ mm_local_inst_covered s i ==>
@@ -2534,17 +3409,65 @@ Proof
   simp[EVERY_APPEND] >> gvs[EVERY_MEM] >> metis_tac[mm_local_inst_covered_mono]
 QED
 
+Theorem mm_local_copy_group_resources[local]:
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  ir_supply_extends s t /\
+  (EVERY (mm_local_inst_covered s) xs ==> EVERY (mm_local_inst_covered t) ys)
+Proof
+  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs)`
+  >- simp[mm_apply_copy_group_def, ir_supply_extends_refl] >>
+  rename1 `FIND _ _ = SOME rep` >>
+  simp[mm_apply_copy_group_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `_ = t` (SUBST_ALL_TAC o SYM) >>
+  drule mm_local_mode_resources >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  `mm_local_inst_covered s rep` by
+    (drule FIND_MEM >> simp[MEM_REVERSE] >> fs[EVERY_MEM]) >>
+  gvs[EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `MEM i xs` >>
+  qpat_x_assum `MEM _ (if _ then _ else _)` mp_tac >>
+  rpt IF_CASES_TAC >> simp[] >> strip_tac >>
+  `mm_local_inst_covered st' i` by
+    (irule mm_local_inst_covered_mono >> qexists_tac `s` >> simp[]) >>
+  gvs[mm_local_inst_covered_def, mk_nop_from_def, irSupplyTheory.inst_ir_vars_def,
+      irSupplyTheory.inst_ir_labels_def, irSupplyTheory.operand_ir_labels_def, inst_uses_def,
+      operand_vars_def, list_subset_def]
+QED
+
+Theorem mm_local_copy_groups_resources[local]:
+  !groups xs dfg s ys g t.
+  FOLDL (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) mode)
+    (xs,dfg,s) groups = (ys,g,t) ==>
+  ir_supply_extends s t /\
+  (EVERY (mm_local_inst_covered s) xs ==> EVERY (mm_local_inst_covered t) ys)
+Proof
+  Induct >- simp[ir_supply_extends_refl] >> simp[FOLDL] >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `mid = mm_apply_copy_group
+    (\m reps. apply_groups_inst_supply m [] reps) mode (xs,dfg,s) h` >>
+  PairCases_on `mid` >>
+  qpat_x_assum `Abbrev _` (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule mm_local_copy_group_resources >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  metis_tac[ir_supply_extends_trans]
+QED
+
 Theorem mm_local_phase_resources[local]:
   mm_local_phase dfg phase (bb,s) = (cc,t) ==>
   ir_supply_extends s t /\ cc.bb_label = bb.bb_label /\
   (EVERY (mm_local_inst_covered s) bb.bb_instructions ==>
     EVERY (mm_local_inst_covered t) cc.bb_instructions)
 Proof
-  Cases_on `phase` >>
-  simp[mm_local_phase_def, transform_block_mode_supply_def,
-    transform_block_memzero_supply_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  drule_at (Pat `mm_flat_map_supply _ _ _ = _`) mm_local_list_resources >>
-  (impl_tac >- metis_tac[mm_local_mode_resources, mm_local_zero_resources]) >> simp[]
+  strip_tac >> `cc.bb_label = bb.bb_label` by metis_tac[mm_local_phase_label] >>
+  drule mm_local_phase_expansion >> strip_tac >>
+  Cases_on `phase` >> fs[]
+  >- (Cases_on `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed` >>
+      fs[] >>
+      drule_at (Pat `mm_flat_map_supply _ _ _ = _`) mm_local_list_resources >>
+      impl_tac >- metis_tac[mm_local_zero_resources] >> simp[]) >>
+  drule mm_local_copy_groups_resources >> simp[]
 QED
 
 Theorem mm_local_prefix_resources[local]:
@@ -2564,7 +3487,7 @@ Proof
     (EVERY (mm_local_inst_covered supply) (EL index fn0.fn_blocks).bb_instructions ==>
       EVERY (mm_local_inst_covered sp) prev.bb_instructions)` by
     (first_x_assum irule >> simp[]) >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   drule mm_local_phase_resources >> strip_tac >>
@@ -2647,94 +3570,20 @@ Proof
   Cases_on `(EL index fn0.fn_blocks).bb_instructions` >> gvs[]
 QED
 
-Theorem mm_local_prefix_frame[local]:
-  !fn0 supply index k bb sk L R.
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ALL_DISTINCT (L ++ FLAT (MAP (\i. i.inst_outputs)
-    (EL index fn0.fn_blocks).bb_instructions) ++ R) /\
-  list_subset (L ++ FLAT (MAP (\i. i.inst_outputs)
-    (EL index fn0.fn_blocks).bb_instructions) ++ R) supply.irs_used_vars ==>
-  ALL_DISTINCT (L ++ FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions) ++ R) /\
-  list_subset (L ++ FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions) ++ R) sk.irs_used_vars
-Proof
-  ntac 3 gen_tac >> Induct_on `k`
-  >- simp[mm_local_prefix_zero] >>
-  rpt gen_tac >> strip_tac >>
-  `k < 4` by decide_tac >>
-  Cases_on `mm_local_prefix fn0 supply index k` >>
-  rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `ALL_DISTINCT (L ++ FLAT (MAP (\i. i.inst_outputs) prev.bb_instructions) ++ R) /\
-   list_subset (L ++ FLAT (MAP (\i. i.inst_outputs) prev.bb_instructions) ++ R) sp.irs_used_vars` by
-    (first_x_assum irule >> simp[]) >>
-  `mm_local_phase (dfg_build_function fn0)
-    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
-  Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
-  gvs[mm_local_phase_def] >>
-  metis_tac[mmSupplySsaProofsTheory.mm_mode_supply_context,
-    mmSupplySsaProofsTheory.mm_memzero_supply_context_block]
-QED
-
 Theorem mm_local_prefix_ssa_form[local]:
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  wf_function fn0 /\
   index < LENGTH fn0.fn_blocks /\ ssa_form fn0 /\
   ir_supply_covers_fn supply fn0 ==>
   ssa_form (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)
 Proof
-  strip_tac >>
-  `list_subset (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn0))) supply.irs_used_vars` by
-    (simp[venomInstTheory.fn_insts_def] >> irule mmSupplySsaProofsTheory.mm_outputs_covered_blocks >>
-     gvs[ir_supply_covers_fn_def, irSupplyTheory.fn_ir_vars_def]) >>
-  mp_tac (Q.SPECL [`fn0`,`supply`,`index`,`k`,`bb`,`sk`,
-    `FLAT (MAP (\b. FLAT (MAP (\i. i.inst_outputs) b.bb_instructions))
-      (TAKE index fn0.fn_blocks))`,
-    `FLAT (MAP (\b. FLAT (MAP (\i. i.inst_outputs) b.bb_instructions))
-      (DROP (SUC index) fn0.fn_blocks))`] mm_local_prefix_frame) >>
-  (impl_tac >-
-    (simp[] >>
-     `FLAT (MAP (\b. FLAT (MAP (\i. i.inst_outputs) b.bb_instructions)) fn0.fn_blocks) =
-       FLAT (MAP (\b. FLAT (MAP (\i. i.inst_outputs) b.bb_instructions)) (TAKE index fn0.fn_blocks)) ++
-       FLAT (MAP (\i. i.inst_outputs) (EL index fn0.fn_blocks).bb_instructions) ++
-       FLAT (MAP (\b. FLAT (MAP (\i. i.inst_outputs) b.bb_instructions)) (DROP (SUC index) fn0.fn_blocks))` by
-       (irule (BETA_RULE (Q.INST
-         [`p` |-> `\b:basic_block. FLAT (MAP (\i. i.inst_outputs) b.bb_instructions)`]
-         (INST_TYPE [alpha |-> ``:basic_block``, beta |-> ``:string``]
-           mm_flat_projection_split))) >> simp[]) >>
-     pop_assum (fn th => REWRITE_TAC[GSYM th]) >>
-     gvs[ssa_form_def, venomInstTheory.fn_insts_def, mmWfProofsTheory.block_outputs_projection])) >>
-  strip_tac >>
-  simp[ssa_form_def, venomInstTheory.fn_insts_def, mmWfProofsTheory.block_outputs_projection] >>
-  `LUPDATE bb index fn0.fn_blocks = TAKE index fn0.fn_blocks ++ bb :: DROP (SUC index) fn0.fn_blocks` by
-    (irule passSharedListTheory.lupdate_take_drop >> simp[]) >>
-  asm_rewrite_tac[] >> simp[MAP_APPEND,FLAT_APPEND]
-
-QED
-
-Theorem mm_local_prefix_inst_wf:
-  !fn0 supply index k bb sk.
-  fn_inst_wf fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) ==>
-  fn_inst_wf (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)
-Proof
-  ntac 3 gen_tac >> Induct_on `k`
-  >- simp[mm_local_prefix_zero, LUPDATE_SAME] >>
-  rpt gen_tac >> strip_tac >>
-  `k < 4` by decide_tac >>
-  Cases_on `mm_local_prefix fn0 supply index k` >>
-  rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `fn_inst_wf (fn0 with fn_blocks := LUPDATE prev index fn0.fn_blocks)` by
-    (first_x_assum irule >> simp[]) >>
-  `EVERY inst_wf prev.bb_instructions` by
-    (gvs[fn_inst_wf_compute, EVERY_MEM] >> metis_tac[MEM_LUPDATE]) >>
-  `mm_local_phase (dfg_build_function fn0)
-    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
-     gvs[mm_local_phase_def] >>
-     metis_tac[transform_block_mode_supply_inst_wf,
-       transform_block_memzero_supply_inst_wf]) >>
-  gvs[fn_inst_wf_compute, EVERY_MEM, MEM_LUPDATE] >> metis_tac[]
+  strip_tac >> drule_all mm_local_prefix_dfg_frame >> strip_tac >>
+  qpat_x_assum `!cc. PERM _ _` (qspec_then `bb` mp_tac) >>
+  disch_then (mp_tac o MATCH_MP (Q.ISPEC `\i:instruction. i.inst_outputs` PERM_MAP)) >>
+  rewrite_tac[ssa_form_def] >>
+  disch_then (SUBST1_TAC o MATCH_MP ALL_DISTINCT_PERM o MATCH_MP PERM_FLAT) >>
+  fs[mm_supply_dfg_inv_def] >>
+  fs[MAP_APPEND, FLAT_APPEND]
 QED
 
 Theorem mm_local_prefix_wf_ssa[local]:
@@ -2755,13 +3604,13 @@ Proof
   `fn_inst_wf (fn0 with fn_blocks := LUPDATE prev index fn0.fn_blocks) /\
     wf_function (fn0 with fn_blocks := LUPDATE prev index fn0.fn_blocks)` by
     metis_tac[mm_local_prefix_inst_wf, mm_local_prefix_function_wf] >>
-  `mm_local_phase (dfg_build_function fn0)
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   `def_dominates_uses (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)` by
     (irule mm_local_prefix_phase_dominates_uses >>
      goal_assum (drule_at (Pat `mm_local_prefix _ _ _ k = _`)) >> simp[] >>
-     metis_tac[]) >>
+     metis_tac[mm_local_prefix_dfg_matches]) >>
   simp[wf_ssa_def] >> irule mm_local_prefix_ssa_form >> metis_tac[]
 QED
 
@@ -2792,7 +3641,9 @@ Theorem mm_local_phase_structure:
   fn_inst_wf fn0 /\ wf_function fn0 /\ wf_ssa fn0 /\ all_reachable fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k < 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  mm_local_phase (dfg_build_function fn0)
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  phase_dfg = mm_local_prefix_dfg fn0 supply index k /\
+  mm_local_phase phase_dfg
     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
     (bb,sk) = (bb',sk') /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks ==>
@@ -2801,7 +3652,6 @@ Theorem mm_local_phase_structure:
 Proof
   strip_tac >>
   `SUC k <= 4 /\ mm_local_prefix fn0 supply index (SUC k) = (bb',sk')` by
-    (simp[mm_local_prefix_suc] >> decide_tac) >>
+    (gvs[mm_local_prefix_suc] >> decide_tac) >>
   irule mm_local_prefix_structure >> metis_tac[]
 QED
-

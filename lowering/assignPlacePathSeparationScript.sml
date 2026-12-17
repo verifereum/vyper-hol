@@ -2,6 +2,7 @@ Theory assignPlacePathSeparation
 Ancestors
   assignPlaceLayoutHeight exprSimProps loweringPosts compileEnv valueEncoding
   list arithmetic integer pair
+  placeMemoryTypeInterfaces[qualified] vyperTypeSystem[qualified]
 
 (* A selected field is either the same selected window, or a disjoint one. *)
 Theorem mem_field_offset_windows:
@@ -94,4 +95,31 @@ Proof
         (strip_assume_tac o MATCH_MP mem_path_offset_sound) >> simp[]) >>
   qpat_x_assum `mem_path_offset other t = _`
     (strip_assume_tac o MATCH_MP mem_path_offset_sound) >> simp[]
+QED
+
+Theorem widening_mem_path_windows:
+  mem_path_offset root src_path = SOME (i,src) /\
+  mem_path_offset root dst_path = SOME (j,dst) /\
+  type_widens_to tenv sty dty /\ sty <> dty /\
+  evaluate_type tenv sty = SOME stv /\ evaluate_type tenv dty = SOME dst /\
+  evaluated_type_fits src stv /\
+  evaluated_memory_layout src = evaluated_memory_layout stv ==>
+  i + type_memory_size stv <= j \/ j + type_memory_size dst <= i
+Proof
+  strip_tac >>
+  `layout_height stv = layout_height dst` by
+    (irule (cj 1 arg_type_fits_layout_height) >>
+     qexistsl_tac [`sty`, `tenv`, `dty`] >>
+     gvs[vyperTypeSystemTheory.type_widens_to_def]) >>
+  `layout_height src = layout_height dst` by
+    metis_tac[evaluated_memory_layout_height] >>
+  `type_memory_size src = type_memory_size stv` by
+    metis_tac[evaluated_memory_layout_size] >>
+  `evaluated_type_fits stv dst` by
+    (gvs[vyperTypeSystemTheory.type_widens_to_def] >>
+     metis_tac[arg_type_fits_evaluated]) >>
+  `src <> dst` by
+    metis_tac[evaluated_type_fits_antisym,
+              placeMemoryTypeInterfacesTheory.type_widens_to_evaluate_equal] >>
+  drule_all mem_path_equal_height_windows >> simp[]
 QED

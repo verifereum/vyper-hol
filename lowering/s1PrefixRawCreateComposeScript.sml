@@ -187,7 +187,10 @@ Resume raw_create_expr_prefix_from_dispatch[bytecode]:
     (conj_tac
      >- (qspecl_then [`MLOAD`,`[root]`,`sa2`] mp_tac ci_mono_emit_op >> simp[]) >>
      qspecl_then [`ADD`,`[root; Lit 32w]`,`sa3`] mp_tac ci_mono_emit_op >> simp[]) >>
-  `ci_mono sa sc` by metis_tac[ci_mono_trans] >>
+  `ci_mono sa sc` by
+    (irule ci_mono_trans >> qexists `sa1` >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule ci_mono_trans >> qexists `sa2` >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule ci_mono_trans >> qexists `sa3` >> conj_tac >> first_assum ACCEPT_TAC) >>
   `ci_mono se sf` by
     (qspecl_then [`cenv`,`expr_type amount`,`amount`,`se`]
        mp_tac ci_mono_lower_value_compile_expr >> simp[]) >>
@@ -199,7 +202,9 @@ Resume raw_create_expr_prefix_from_dispatch[bytecode]:
      conj_tac >> rpt strip_tac >> irule stmtFragPtrTheory.not_fresh_at_mono >>
      qexists `sa` >> simp[]) >>
   `if salted then ?salt. salts = [salt] /\ expr_type salt = BaseT (BytesT (Fixed 32))
-   else salts = []` by (Cases_on `salted` >> gvs[LENGTH_EQ_NUM_compute]) >>
+   else salts = []` by (Cases_on `salted` >> map_every (fn pat => qpat_assum pat mp_tac)
+     [`LENGTH salts = _`, `EVERY (\e. expr_type e = BaseT (BytesT (Fixed 32))) salts`] >>
+     POP_ASSUM_LIST kall_tac >> simp[LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[]) >>
   `!e u. MEM e (ctor ++ amount::salts) /\ expr_sim_inv cenv cx env u ==>
      expr_body_pre cenv cx env e u` by
     (rpt gen_tac >> strip_tac >> irule create_selected_operand_pre_singleton >>
@@ -444,8 +449,12 @@ Resume raw_create_expr_prefix_from_dispatch[ctor]:
   qpat_assum `ptr_covers Gz tz src z (LENGTH bs)` (irule_at Any) >>
   qpat_assum `read_memory (pbase+32) (LENGTH bs) z = bs` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`] >>
-  simp[storage_trace_frame_return] >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `ctor <> []` (fn nonempty =>
+    qpat_assum `ctor <> [] ==> bd + abi_size_bound _ _ < 2 ** 64`
+      (irule_at Any o C MP nonempty)) >>
+  qpat_assum `cenv.ce_module = NONE` (PURE_REWRITE_TAC o single) >>
+  simp[NoAsms, storage_trace_frame_return] >>
+  rpt (conj_tac >- FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC]) >>
   qx_genl_tac [`cvs`,`ctor_bytes`,`eu`,`Gu`,`tu`,`u`,`ctor_marks`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_sim_inv cenv cx env eu` by (first_assum irule >> first_assum ACCEPT_TAC) >>

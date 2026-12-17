@@ -3,7 +3,8 @@ Theory forCapturedStorageCode
 Ancestors
   bodyFullForArrayRound forIterCondition copyExecution exprPtrUnwrapRuntimeFrame
   exprSafeOperand exprSafeOperandBuiltins exprLowering emitHelperProps
-  exprLoweringProps loweringPosts stmtLowering targetPlaceSim
+  exprLoweringProps exprOpenCopies[qualified] stmtLoweringMono[qualified]
+  loweringPosts stmtLowering targetPlaceSim
   vyperTypeContract[qualified,ignore_grammar] loweringStateRelDefs
   fragExec context compileEnv emitHelper venomInst venomExecSemantics
   vyperAST rich_list list arithmetic ASCIInumbers
@@ -114,6 +115,8 @@ Theorem for_captured_storage_code:
                    else [done_var;ov;ep])) /\
       (!x. MEM x (if (case bd of Fixed _ => F | Dynamic _ => T) then [done_var;ov;tot;ep]
                   else [done_var;ov;ep]) ==> ~not_fresh_at sa0 x) /\
+      (!x. not_fresh_at sa x ==>
+        ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T) then [ov;tot;ep] else [ov;ep])) /\
       (case FST (nonslot_iter_stage c loc sty fty saA) of
          NONE =>
            compile_slot_to_memory (Var ep) (Var xd) stride (slot_loc tr) saCopy =
@@ -184,6 +187,66 @@ Proof
   metis_tac[freshWritesTheory.not_fresh_at_mono]
 QED
 
+Theorem for_captured_storage_copy_blocks:
+  (case scratch of
+     NONE =>
+       compile_slot_to_memory src dst stride (slot_loc tr) sa =
+         (slot_copy_body sa,sb)
+   | SOME p =>
+       ?mid. compile_slot_to_memory src p stride (slot_loc tr) sa =
+         (slot_copy_body sa,mid) /\
+         compile_store_memory c p dst fty sty mid = ((),sb)) /\
+  fn_has_code sa sb func /\ acyclic_struct_metadata c.ce_struct_fields ==>
+  ?mid.
+    compile_slot_to_memory src (case scratch of NONE => dst | SOME p => p) stride (slot_loc tr) sa =
+      (slot_copy_body sa,mid) /\
+    ci_mono sa mid /\
+    (case scratch of NONE => mid = sb
+     | SOME p => compile_store_memory c p dst fty sty mid = ((),sb) /\
+                 fn_has_code mid sb func) /\
+    lookup_block sa.cs_current_bb func.fn_blocks =
+      SOME <|bb_label := sa.cs_current_bb;
+             bb_instructions := sa.cs_current_insts ++ slot_copy_init_insts sa|> /\
+    lookup_block (slot_copy_cond sa) func.fn_blocks =
+      SOME <|bb_label := slot_copy_cond sa;
+             bb_instructions := slot_copy_cond_insts sa stride|> /\
+    lookup_block (slot_copy_body sa) func.fn_blocks =
+      SOME <|bb_label := slot_copy_body sa;
+             bb_instructions := slot_copy_body_insts sa src (case scratch of NONE => dst | SOME p => p)
+               (if tr then TLOAD else SLOAD)|> /\
+    ~block_is_terminated sb
+Proof
+  Cases_on `scratch` >> simp[] >> strip_tac
+  >-
+    (`sb = slot_copy_final sa src dst stride (if tr then TLOAD else SLOAD)` by
+       (qpat_assum `compile_slot_to_memory _ _ _ _ _ = _` mp_tac >>
+        Cases_on `tr` >> simp[NoAsms,slot_loc_def,copyExecutionTheory.compile_slot_to_memory_shape]) >>
+     `ci_mono sa sb` by
+       (mp_tac (Q.SPECL [`src`,`dst`,`stride`,`slot_loc tr`,`sa`]
+          (cj 3 stmtLoweringMonoTheory.ci_mono_context_helpers)) >> simp[]) >>
+     qpat_x_assum `sb = _` SUBST_ALL_TAC >>
+     drule_then strip_assume_tac slot_copy_lookup >>
+     simp[slot_copy_final_def,block_is_terminated_def]) >>
+  qexists_tac `mid` >>
+  `ci_mono sa mid` by
+    (mp_tac (Q.SPECL [`src`,`x`,`stride`,`slot_loc tr`,`sa`]
+       (cj 3 stmtLoweringMonoTheory.ci_mono_context_helpers)) >> simp[]) >>
+  `ci_mono mid sb` by
+    (mp_tac (Q.SPECL [`c`,`x`,`dst`,`fty`,`sty`,`mid`]
+       ci_mono_compile_store_memory) >> simp[]) >>
+  `fn_has_code sa mid func /\ fn_has_code mid sb func` by
+    (irule fn_has_code_split >> fs[ci_mono_def]) >>
+  `mid = slot_copy_final sa src x stride (if tr then TLOAD else SLOAD)` by
+    (qpat_assum `compile_slot_to_memory _ _ _ _ _ = _` mp_tac >>
+     Cases_on `tr` >> simp[NoAsms,slot_loc_def,copyExecutionTheory.compile_slot_to_memory_shape]) >>
+  `~block_is_terminated mid` by simp[slot_copy_final_def,block_is_terminated_def] >>
+  `~block_is_terminated sb` by
+    (mp_tac (Q.SPECL [`c`,`x`,`dst`,`fty`,`sty`,`mid`,`()`,`sb`]
+       exprOpenCopiesTheory.compile_store_memory_open) >> simp[]) >>
+  qpat_x_assum `mid = _` SUBST_ALL_TAC >>
+  drule_then strip_assume_tac slot_copy_lookup >> simp[]
+QED
+
 Theorem for_captured_storage_guard_code:
   for_nonslot_layout (c,id,fty,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
     (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,len_op,saL)
@@ -204,7 +267,8 @@ Theorem for_captured_storage_guard_code:
     (!x. len_op = Var x \/ vv_operand vv = Var x ==>
          ~MEM x (MAP name [0;1;2;3;4])) /\
     (!x. MEM x (MAP name [0;1;2;3;4]) ==>
-         not_fresh_at sa x /\ ~not_fresh_at sa0 x)
+         not_fresh_at sa x /\ ~not_fresh_at sa0 x /\
+         ~not_fresh_at (SND (nonslot_iter_stage c loc sty fty saA)) x)
 Proof
   strip_tac >>
   conj_tac >-

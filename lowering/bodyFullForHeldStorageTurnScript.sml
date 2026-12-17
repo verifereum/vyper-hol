@@ -41,8 +41,9 @@ Theorem for_held_storage_turn_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
      (INL rv,em with gas_obs := tail)) /\
@@ -55,7 +56,7 @@ Theorem for_held_storage_turn_kept:
   loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget (src,name) /\
   ~(?ty i. e = TopLevelName ty i) /\
   ALOOKUP mods src = SOME ts /\ IS_SOME (find_var_decl_by_name name ts) /\
-  (!tr slot vs cur. rv = PlaceR (StoragePlace tr slot (ArrayTV tyv bd)) /\
+  (!tr slot vs cur. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
     cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
        SOME (rv,LENGTH vs) else NONE) /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
@@ -66,7 +67,7 @@ Theorem for_held_storage_turn_kept:
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
-  (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV tyv bd)) /\
+  (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       c.ce_modules cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
@@ -86,16 +87,16 @@ Theorem for_held_storage_turn_kept:
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_at_then (Pat `eval_expr cx e _ = _`) drule_all
-    nested_storage_array_capture_mods >>
+    (Q.INST [`typ` |-> `sty`, `tyv` |-> `stv`] nested_storage_array_capture_mods) >>
   disch_then (DISJ_CASES_THEN2 assume_tac
     (qx_choosel_then [`tr`,`loc`] SUBST_ALL_TAC))
   >- (disj1_tac >> first_assum ACCEPT_TAC) >>
   disj2_tac >> qexistsl [`tr`,`loc`] >> conj_tac >- REFL_TAC >>
   drule_then (fn eq => pure_once_rewrite_tac[eq]) contract_inv_cenv_modules >>
   `!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr loc (ArrayTV tyv bd)),LENGTH vs) else NONE) /\
+       SOME (PlaceR (StoragePlace tr loc (ArrayTV stv bd)),LENGTH vs) else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-      (PlaceR (StoragePlace tr loc (ArrayTV tyv bd))) (em with gas_obs := tail) =
+      (PlaceR (StoragePlace tr loc (ArrayTV stv bd))) (em with gas_obs := tail) =
         (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
@@ -108,18 +109,15 @@ Proof
     (Q.INST [`c` |-> `c`, `mods` |-> `mods`, `e` |-> `e`,
              `loop_body` |-> `loop_body`, `keep_ctor` |-> `T`]
       for_captured_storage_continue_full_mods_kept)) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `obs` >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qexistsl [`se`,`vv`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     disj2_tac >> qexistsl [`tgt`,`(src,name)`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC))
+  >- (qexists_tac `obs` >> first_assum ACCEPT_TAC)
+  >- (qexists_tac `sty` >> conj_tac >> first_assum ACCEPT_TAC)
+  >- (qexistsl [`se`,`vv`] >>
+      (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC)) >>
+      disj2_tac >> qexistsl [`tgt`,`(src,name)`] >> rpt conj_tac >> first_assum ACCEPT_TAC)
+  >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC)
+  >- (qexists_tac `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC)
+  >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
   qexistsl [`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -154,8 +152,9 @@ Theorem for_held_storage_turn:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
      (INL rv,em with gas_obs := tail)) /\
@@ -168,7 +167,7 @@ Theorem for_held_storage_turn:
   loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget (src,name) /\
   ~(?ty i. e = TopLevelName ty i) /\
   ALOOKUP mods src = SOME ts /\ IS_SOME (find_var_decl_by_name name ts) /\
-  (!tr slot vs cur. rv = PlaceR (StoragePlace tr slot (ArrayTV tyv bd)) /\
+  (!tr slot vs cur. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
     cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
        SOME (rv,LENGTH vs) else NONE) /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
@@ -179,7 +178,7 @@ Theorem for_held_storage_turn:
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
-  (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV tyv bd)) /\
+  (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       c.ce_modules cx st0
       (bind (array_iterator_results cx (expr_type e) rv)

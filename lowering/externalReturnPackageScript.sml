@@ -176,7 +176,8 @@ Theorem return_runtime_function_size:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   classify_functions tops = (exts,ints,fb,ctor) /\
   (MEM (mut,nr,rr,fname,args,dflts,ret,ss) exts \/
-   MEM (mut,nr,rr,fname,args,dflts,ret,ss) ints \/
+   MEM (mut,nr,rr,fname,args,dflts,ret,ss)
+     (order_internals (runtime_internal_order tops ints) ints) \/
    fb = SOME (mut,nr,rr,fname,args,dflts,ret,ss)) /\
   cenv.ce_struct_fields = make_struct_fields_map tops ==>
   type_memory_bytes cenv ret < 2 ** 64

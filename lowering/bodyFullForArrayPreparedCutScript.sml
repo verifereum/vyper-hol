@@ -30,7 +30,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv cx env e es /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
-  (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u.
+  (!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv marks rv em G tn u.
      compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
      compile_stmt (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body))
        sha = ((),shb) /\
@@ -45,7 +45,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
      ci_mono sa se /\ ci_mono se sb /\
      cenv.ce_alloca_locals /\ local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\
      ret_pc_ok cenv sa s0 /\ return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
-     expr_type e = ArrayT typ bd /\ bound_length bd = n /\
+     expr_type e = ArrayT sty bd /\ bound_length bd = n /\
      evaluate_type (get_tenv cx) typ = SOME tyv /\
      expr_body_pre_mods mods cenv cx env e es /\
      (!tail. eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
@@ -116,8 +116,9 @@ Proof
   drule_then assume_tac contract_inv_alloca_locals >>
   drule_then strip_assume_tac type_stmt_for_projection >>
   `expr_writes_ok (\_. F) e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
-  `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
-    (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
+  `?sty bd. expr_type e = ArrayT sty bd /\ bound_length bd = n` by
+    (drule_then strip_assume_tac type_stmt_for_array_bound >>
+     metis_tac[vyperASTTheory.bound_length_def]) >>
   `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
     (drule_then assume_tac abi_decode_inv_type_env >>
      drule assignable_type_well_formed >>
@@ -198,7 +199,7 @@ Resume for_array_prepared_expr_cut_frag_full[normal]:
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      goal_assum (drule_at (Pat `return_buf_frame _ _ _ _`)) >>
      fs[exprLoweringPropsTheory.ci_mono_def]) >>
-  qpat_assum `!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u. _` irule >>
+  qpat_assum `!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv marks rv em G tn u. _` irule >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   suspend "loop_ih"
 QED
@@ -226,7 +227,7 @@ Resume for_array_prepared_expr_cut_frag_full[loop_ih]:
      simp[ignore_bind_def,bind_return]) >>
   conj_tac >- (qexists_tac `marks` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `bd` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexistsl [`bd`,`sty`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
     (qexistsl [`se`,`shadow_sa`,`shadow_sb`,`she`,`vv`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
