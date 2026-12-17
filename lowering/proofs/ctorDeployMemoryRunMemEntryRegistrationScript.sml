@@ -733,7 +733,7 @@ Proof
       abi_encoder_registered_effect_def, update_var_def]
 QED
 
-Theorem ctor_checked_arg_address[local]:
+Theorem ctor_checked_arg_address:
  emit_op ADD [Lit 0w; Lit (n2w off)] st = (head,first) /\
  (if dyn then
     ?rel second.
