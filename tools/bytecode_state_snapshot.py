@@ -1,10 +1,11 @@
 """Read-only state capture from the pinned py-evm backend."""
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from copy import copy
+from dataclasses import dataclass
 
 import rlp
-from eth.abc import DatabaseAPI
+from eth.abc import DatabaseAPI, StateAPI
 from eth.constants import BLANK_ROOT_HASH, EMPTY_SHA3
 from eth.db.accesslog import KeyAccessLoggerAtomicDB
 from eth.db.account import AccountDB
@@ -12,9 +13,12 @@ from eth.db.batch import BatchDB
 from eth.db.journal import DELETE_WRAPPED, REVERT_TO_WRAPPED, JournalDB
 from eth.rlp.accounts import Account
 from eth_hash.auto import keccak
+from eth_typing import Address
 from eth_utils import int_to_big_endian
 from trie import HexaryTrie
 from trie.iter import NodeIterator
+
+__all__ = ["Snapshot", "SnapshotAccountDB", "capture"]
 
 
 def _without_access_log(db: DatabaseAPI) -> DatabaseAPI:
@@ -68,7 +72,42 @@ class SnapshotAccountDB(AccountDB):
         self._snapshot_slots.setdefault(address, {})[keccak(slot.to_bytes(32, "big"))] = slot
 
 
-def _storage(account_db, address, account):
+@dataclass(frozen=True)
+class Slot:
+    slot: int
+    value: int
+
+
+@dataclass(frozen=True)
+class TransientSlot(Slot):
+    address: str
+
+
+@dataclass
+class AccountSnapshot:
+    address: str
+    balance: int
+    nonce: int
+    code: str
+    storage: list[Slot]
+
+
+@dataclass(frozen=True)
+class Log:
+    address: str
+    topics: list[str]
+    data: str
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    schema_version: int
+    accounts: list[AccountSnapshot]
+    transient_storage: list[TransientSlot]
+    logs: list[Log]
+
+
+def _storage(account_db, address, account) -> list[Slot]:
     store = account_db._account_stores.get(address)
     if store is None:
         db = account_db._raw_store_db
@@ -92,11 +131,11 @@ def _storage(account_db, address, account):
         slot = int.from_bytes(key, "big")
         value = rlp.decode(encoded, sedes=rlp.sedes.big_endian_int) if encoded else 0
         if value:
-            result.append({"slot": slot, "value": value})
-    return sorted(result, key=lambda entry: entry["slot"])
+            result.append(Slot(slot, value))
+    return sorted(result, key=lambda entry: entry.slot)
 
 
-def _transient(state):
+def _transient(state) -> list[TransientSlot]:
     # Do not access state.transient_storage: that property initializes it on read.
     transient = getattr(state, "_transient_storage", None)
     if transient is None:
@@ -108,15 +147,12 @@ def _transient(state):
     for key, encoded in values.items():
         value = int.from_bytes(encoded, "big")
         if value:
-            result.append({
-                "address": "0x" + key[:20].hex(),
-                "slot": int.from_bytes(key[20:], "big"),
-                "value": value,
-            })
-    return sorted(result, key=lambda entry: (entry["address"], entry["slot"]))
+            result.append(TransientSlot(int.from_bytes(key[20:], "big"), value,
+                                        "0x" + key[:20].hex()))
+    return sorted(result, key=lambda entry: (entry.address, entry.slot))
 
 
-def capture(state, logs):
+def capture(state: StateAPI, logs: Iterable[tuple[Address, tuple[int, ...], bytes]]) -> Snapshot:
     """Export detached canonical state and cumulative committed raw EVM log triples."""
     account_db = state._account_db
     code_db = _without_access_log(account_db._journaldb)
@@ -134,20 +170,8 @@ def capture(state, logs):
         storage = _storage(account_db, address, account)
         code = b"" if account.code_hash == EMPTY_SHA3 else code_db[account.code_hash]
         if account.balance or account.nonce or code or storage:
-            accounts.append({
-                "address": "0x" + address.hex(),
-                "balance": account.balance,
-                "nonce": account.nonce,
-                "code": code.hex(),
-                "storage": storage,
-            })
-    return {
-        "schema_version": 1,
-        "accounts": accounts,
-        "transient_storage": _transient(state),
-        "logs": [
-            {"address": "0x" + address.hex(),
-             "topics": [f"{topic:064x}" for topic in topics], "data": data.hex()}
-            for address, topics, data in logs
-        ],
-    }
+            accounts.append(AccountSnapshot("0x" + address.hex(), account.balance, account.nonce,
+                                            code.hex(), storage))
+    entries = [Log("0x" + address.hex(), [f"{topic:064x}" for topic in topics], data.hex())
+               for address, topics, data in logs]
+    return Snapshot(1, accounts, _transient(state), entries)
