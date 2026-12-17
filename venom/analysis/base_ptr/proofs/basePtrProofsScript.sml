@@ -215,43 +215,61 @@ Definition bp_dynamic_root_event_def:
       step_inst_base inst s = OK t /\ lookup_var out t = SOME (n2w base)
 End
 
+(* A dynamic root carries its history index. Static roots use the allocation map. *)
 Definition bp_root_base_def:
-  bp_root_base h s aid base <=>
-    (?size. FLOOKUP s.vs_allocas aid = SOME (base,size)) \/
-    (?n. bp_dynamic_root_event h n aid base)
+  bp_root_base h s root_event aid base <=>
+    case root_event of
+      NONE => ?size. FLOOKUP s.vs_allocas aid = SOME (base,size)
+    | SOME n => bp_dynamic_root_event h n aid base
 End
 
 Definition ptr_matches_var_at_def:
-  ptr_matches_var_at h (Ptr (Allocation aid) off) v s <=>
-    ?base delta. bp_root_base h s aid base /\
+  ptr_matches_var_at h root_event (Ptr (Allocation aid) off) v s <=>
+    ?base delta. bp_root_base h s root_event aid base /\
       (IS_SOME off ==> off = SOME delta) /\
       lookup_var v s = SOME (n2w (base + delta))
 End
 
 Definition bp_ptr_sound_at_def:
-  bp_ptr_sound_at h bp s <=>
+  bp_ptr_sound_at h origins bp s <=>
     !v. bp_get_ptrs bp v <> [] /\ IS_SOME (lookup_var v s) ==>
-      ?p. MEM p (bp_get_ptrs bp v) /\ ptr_matches_var_at h p v s
+      ?p. MEM p (bp_get_ptrs bp v) /\ ptr_matches_var_at h (origins v) p v s
+End
+
+Definition bp_inst_origins_def:
+  bp_inst_origins n bp inst origins v =
+    if bp_inst_output inst <> SOME v then origins v
+    else if MEM inst.inst_opcode [DALLOCA; BUMP] then SOME n
+    else if MEM inst.inst_opcode [ASSIGN; ADD; SUB] then
+      case FIND (\operand. case operand of Var src => bp_get_ptrs bp src <> [] | _ => F)
+                inst.inst_operands of
+        SOME (Var src) => origins src
+      | _ => NONE
+    else NONE
+End
+
+Definition bp_block_origins_def:
+  (bp_block_origins [] n bp origins = origins) /\
+  (bp_block_origins (inst::insts) n bp origins =
+     bp_block_origins insts (SUC n) (SND (bp_handle_inst bp inst))
+       (bp_inst_origins n bp inst origins))
 End
 
 Theorem bp_root_base_append[local]:
-  !h s aid base s' suffix.
-    bp_root_base h s aid base /\
+  !h s root_event aid base s' suffix.
+    bp_root_base h s root_event aid base /\
     FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid ==>
-    bp_root_base (h ++ suffix) s' aid base
+    bp_root_base (h ++ suffix) s' root_event aid base
 Proof
-  rw[bp_root_base_def]
-  >- (disj1_tac >> metis_tac[]) >>
-  disj2_tac >>
-  qexists_tac `n` >>
-  fs[bp_dynamic_root_event_def, rich_listTheory.EL_APPEND1]
+  Cases_on `root_event` >>
+  simp[bp_root_base_def, bp_dynamic_root_event_def, rich_listTheory.EL_APPEND1]
 QED
 
 Theorem ptr_matches_var_at_frame[local]:
-  ptr_matches_var_at h p v s /\ lookup_var v' s' = lookup_var v s /\
+  ptr_matches_var_at h root_event p v s /\ lookup_var v' s' = lookup_var v s /\
   (!aid off. p = Ptr (Allocation aid) off ==>
      FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ==>
-  ptr_matches_var_at (h ++ suffix) p v' s'
+  ptr_matches_var_at (h ++ suffix) root_event p v' s'
 Proof
   Cases_on `p` >> Cases_on `a` >>
   simp[ptr_matches_var_at_def] >> metis_tac[bp_root_base_append]
@@ -259,19 +277,19 @@ QED
 
 (* Frame lemma: bp_ptr_sound witness + preservation for unchanged variables. *)
 Theorem bp_ptr_sound_frame[local]:
-  ∀h suffix bp bp' v s s'.
-    bp_ptr_sound_at h bp s ∧
+  ∀h suffix origins bp bp' v s s'.
+    bp_ptr_sound_at h origins bp s ∧
     IS_SOME (lookup_var v s') ∧
     bp_get_ptrs bp' v ≠ [] ∧
     bp_get_ptrs bp' v = bp_get_ptrs bp v ∧
     lookup_var v s' = lookup_var v s ∧
     (∀aid off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ⇒
        FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ⇒
-    ∃p. MEM p (bp_get_ptrs bp' v) ∧ ptr_matches_var_at (h ++ suffix) p v s'
+    ∃p. MEM p (bp_get_ptrs bp' v) ∧ ptr_matches_var_at (h ++ suffix) (origins v) p v s'
 Proof
   rpt strip_tac >>
   `bp_get_ptrs bp v ≠ [] ∧ IS_SOME (lookup_var v s)` by gvs[] >>
-  `∃p. MEM p (bp_get_ptrs bp v) ∧ ptr_matches_var_at h p v s` by
+  `∃p. MEM p (bp_get_ptrs bp v) ∧ ptr_matches_var_at h (origins v) p v s` by
     (fs[bp_ptr_sound_at_def]) >>
   qexists_tac `p` >> gvs[] >>
   irule ptr_matches_var_at_frame >> qexistsl_tac [`s`, `v`] >> simp[] >>
@@ -347,11 +365,11 @@ Proof
 QED
 
 Theorem offset_by_ptr_matches[local]:
-  ∀h suffix alloc off v s delta out s'.
-    ptr_matches_var_at h (Ptr (Allocation alloc) off) v s /\
+  ∀h suffix root_event alloc off v s delta out s'.
+    ptr_matches_var_at h root_event (Ptr (Allocation alloc) off) v s /\
     FLOOKUP s'.vs_allocas alloc = FLOOKUP s.vs_allocas alloc /\
     lookup_var out s' = SOME (THE (lookup_var v s) + n2w delta) ==>
-    ptr_matches_var_at (h ++ suffix)
+    ptr_matches_var_at (h ++ suffix) root_event
       (offset_by (Ptr (Allocation alloc) off) (SOME delta)) out s'
 Proof
   Cases_on `off` >> rw[offset_by_def, ptr_matches_var_at_def] >>
@@ -359,11 +377,11 @@ Proof
 QED
 
 Theorem offset_by_none_ptr_matches[local]:
-  ∀h suffix alloc off v s out s'.
-    ptr_matches_var_at h (Ptr (Allocation alloc) off) v s /\
+  ∀h suffix root_event alloc off v s out s'.
+    ptr_matches_var_at h root_event (Ptr (Allocation alloc) off) v s /\
     FLOOKUP s'.vs_allocas alloc = FLOOKUP s.vs_allocas alloc /\
     IS_SOME (lookup_var out s') ==>
-    ptr_matches_var_at (h ++ suffix)
+    ptr_matches_var_at (h ++ suffix) root_event
       (offset_by (Ptr (Allocation alloc) off) NONE) out s'
 Proof
   Cases_on `off` >> rw[offset_by_def, ptr_matches_var_at_def] >>
@@ -372,17 +390,17 @@ Proof
 QED
 
 Theorem sub_offset_by_ptr_matches[local]:
-  ∀h suffix alloc off v s delta out s'.
-    ptr_matches_var_at h (Ptr (Allocation alloc) off) v s /\
+  ∀h suffix root_event alloc off v s delta out s'.
+    ptr_matches_var_at h root_event (Ptr (Allocation alloc) off) v s /\
     FLOOKUP s'.vs_allocas alloc = FLOOKUP s.vs_allocas alloc /\
     lookup_var out s' = SOME (THE (lookup_var v s) - n2w delta) ==>
-    ptr_matches_var_at (h ++ suffix)
+    ptr_matches_var_at (h ++ suffix) root_event
       (sub_offset_by (Ptr (Allocation alloc) off) (SOME delta)) out s'
 Proof
   Cases_on `off` >> rw[sub_offset_by_def, ptr_matches_var_at_def] >>
   gvs[] >> BasicProvers.EVERY_CASE_TAC >> rw[ptr_matches_var_at_def] >>
-  gvs[] >> rename1 `bp_root_base h s alloc start` >>
-  `bp_root_base (h ++ suffix) s' alloc start` by metis_tac[bp_root_base_append] >>
+  gvs[] >> rename1 `bp_root_base h s root_event alloc start` >>
+  `bp_root_base (h ++ suffix) s' root_event alloc start` by metis_tac[bp_root_base_append] >>
   qexists_tac `start` >> simp[]
   >- MATCH_ACCEPT_TAC (PURE_ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]
                         word_as_base_offset)
@@ -395,17 +413,17 @@ Proof
 QED
 
 Theorem bp_ptr_sound_map_witness[local]:
-  ∀h suffix bp s src f ptrs out s'.
-    bp_ptr_sound_at h bp s ∧
+  ∀h suffix origins bp s src f ptrs out s'.
+    bp_ptr_sound_at h origins bp s ∧
     FLOOKUP bp src = SOME ptrs ∧ ptrs ≠ [] ∧
     IS_SOME (lookup_var src s) ∧
-    (∀p. MEM p ptrs ∧ ptr_matches_var_at h p src s ⇒
-         ptr_matches_var_at (h ++ suffix) (f p) out s') ⇒
-    ∃q. MEM q (MAP f ptrs) ∧ ptr_matches_var_at (h ++ suffix) q out s'
+    (∀p. MEM p ptrs ∧ ptr_matches_var_at h (origins src) p src s ⇒
+         ptr_matches_var_at (h ++ suffix) (origins src) (f p) out s') ⇒
+    ∃q. MEM q (MAP f ptrs) ∧ ptr_matches_var_at (h ++ suffix) (origins src) q out s'
 Proof
   rpt strip_tac >>
   `bp_get_ptrs bp src ≠ []` by simp[bp_get_ptrs_def] >>
-  `∃p. MEM p (bp_get_ptrs bp src) ∧ ptr_matches_var_at h p src s` by
+  `∃p. MEM p (bp_get_ptrs bp src) ∧ ptr_matches_var_at h (origins src) p src s` by
     (fs[bp_ptr_sound_at_def]) >>
   `MEM p ptrs` by gvs[bp_get_ptrs_def] >>
   qexists_tac `f p` >> conj_tac
@@ -492,29 +510,29 @@ Theorem bp_dynamic_root_matches[local]:
   MEM inst.inst_opcode [DALLOCA; BUMP] /\
   bp_inst_output inst = SOME out /\ step_inst fuel ctx inst s = OK t /\
   IS_SOME (lookup_var out t) ==>
-  ptr_matches_var_at (h ++ [(inst,s)]) (ptr_from_alloca inst) out t
+  ptr_matches_var_at (h ++ [(inst,s)]) (SOME (LENGTH h)) (ptr_from_alloca inst) out t
 Proof
   strip_tac >>
   Cases_on `lookup_var out t` >> gvs[] >>
   rename1 `lookup_var out t = SOME v` >>
   simp[ptr_from_alloca_def, ptr_matches_var_at_def, bp_root_base_def] >>
   qexists_tac `w2n v` >> simp[wordsTheory.n2w_w2n] >>
-  disj2_tac >> qexists_tac `LENGTH h` >>
   simp[bp_dynamic_root_event_def, rich_listTheory.EL_APPEND2] >>
   qexists_tac `t` >>
   gvs[wordsTheory.n2w_w2n, step_inst_non_invoke]
 QED
 
 Theorem bp_handle_inst_sound_proof:
-  ∀h bp inst c bp' fuel ctx s s'.
-    bp_ptr_sound_at h bp s ∧
+  ∀h origins bp inst c bp' fuel ctx s s'.
+    bp_ptr_sound_at h origins bp s ∧
     bp_handle_inst bp inst = (c, bp') ∧
     step_inst fuel ctx inst s = OK s' ∧
     inst_wf inst ∧
     (∀out. MEM out inst.inst_outputs ⇒ bp_get_ptrs bp out = []) ∧
     (∀v aid off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ⇒
        FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ⇒
-    bp_ptr_sound_at (h ++ [(inst,s)]) bp' s'
+    bp_ptr_sound_at (h ++ [(inst,s)])
+      (bp_inst_origins (LENGTH h) bp inst origins) bp' s'
 Proof
   rpt strip_tac >>
   imp_res_tac step_inst_ok_imp_not_phi >>
@@ -525,7 +543,7 @@ Proof
     >- (
       `bp_get_ptrs bp' v = [ptr_from_alloca inst]` by
         gvs[bp_handle_inst_def, bp_get_ptrs_def, FLOOKUP_UPDATE] >>
-      gvs[] >> irule bp_dynamic_root_matches >> simp[] >> metis_tac[]) >>
+      gvs[bp_inst_origins_def] >> irule bp_dynamic_root_matches >> simp[] >> metis_tac[]) >>
     `bp_get_ptrs bp v = []` by metis_tac[bp_inst_output_member] >>
     `inst_output inst = SOME v` by gvs[bp_inst_output_def] >>
     imp_res_tac inst_wf_outputs_some >>
@@ -540,14 +558,17 @@ Proof
   `bp_get_ptrs bp' v = bp_get_ptrs bp v` by
     metis_tac[bp_handle_inst_other_var_proof] >>
   `¬MEM v inst.inst_outputs` by metis_tac[] >>
-  irule bp_ptr_sound_frame >> simp[] >>
-  qexistsl_tac [`bp`, `s`] >> simp[] >>
-  (conj_tac >- metis_tac[]) >>
-  irule step_inst_preserves_lookup >>
-  qexistsl_tac [`ctx`, `fuel`, `inst`] >> simp[]
+  simp[bp_inst_origins_def] >>
+  `lookup_var v s' = lookup_var v s` by
+    (irule step_inst_preserves_lookup >>
+     qexistsl_tac [`ctx`, `fuel`, `inst`] >> simp[]) >>
+  mp_tac (Q.SPECL [`h`, `[(inst,s)]`, `origins`, `bp`, `bp'`, `v`, `s`, `s'`]
+    bp_ptr_sound_frame) >>
+  impl_tac >- metis_tac[] >> simp[]
 QED
 
 Resume bp_handle_inst_sound_proof[alloca]:
+  simp[bp_inst_origins_def] >>
   gvs[venomExecSemanticsTheory.step_inst_non_invoke,
       venomExecSemanticsTheory.step_inst_base_def,
       venomExecSemanticsTheory.exec_alloca_def,
@@ -561,6 +582,7 @@ Resume bp_handle_inst_sound_proof[alloca]:
 QED
 
 Resume bp_handle_inst_sound_proof[add]:
+  simp[bp_inst_origins_def] >>
   gvs[venomExecSemanticsTheory.step_inst_non_invoke,
       venomExecSemanticsTheory.step_inst_base_def,
       venomExecSemanticsTheory.exec_pure2_def, AllCaseEqs(),
@@ -568,7 +590,8 @@ Resume bp_handle_inst_sound_proof[add]:
       venomStateTheory.update_var_def,
       venomStateTheory.lookup_var_def, venomStateTheory.eval_operand_def,
       FLOOKUP_UPDATE] >>
-  BasicProvers.EVERY_CASE_TAC >> gvs[FLOOKUP_UPDATE] >>
+  BasicProvers.EVERY_CASE_TAC >>
+  gvs[FLOOKUP_UPDATE, FIND_thm, bp_get_ptrs_def] >>
   irule bp_ptr_sound_map_witness >> simp[] >>
   qexistsl_tac [`bp`, `s`] >>
   first_assum (irule_at Any) >>
@@ -590,6 +613,7 @@ Resume bp_handle_inst_sound_proof[add]:
 QED
 
 Resume bp_handle_inst_sound_proof[sub]:
+  simp[bp_inst_origins_def] >>
   gvs[venomExecSemanticsTheory.step_inst_non_invoke,
       venomExecSemanticsTheory.step_inst_base_def,
       venomExecSemanticsTheory.exec_pure2_def, AllCaseEqs(),
@@ -597,7 +621,8 @@ Resume bp_handle_inst_sound_proof[sub]:
       venomStateTheory.update_var_def,
       venomStateTheory.lookup_var_def, venomStateTheory.eval_operand_def,
       FLOOKUP_UPDATE] >>
-  BasicProvers.EVERY_CASE_TAC >> gvs[FLOOKUP_UPDATE] >>
+  BasicProvers.EVERY_CASE_TAC >>
+  gvs[FLOOKUP_UPDATE, FIND_thm, bp_get_ptrs_def] >>
   irule bp_ptr_sound_map_witness >> simp[] >>
   qexistsl_tac [`bp`, `s`] >>
   first_assum (irule_at Any) >>
@@ -616,6 +641,7 @@ Resume bp_handle_inst_sound_proof[sub]:
 QED
 
 Resume bp_handle_inst_sound_proof[assign]:
+  simp[bp_inst_origins_def] >>
   fs[GSYM bp_get_ptrs_def] >>
   gvs[venomExecSemanticsTheory.step_inst_non_invoke,
       venomExecSemanticsTheory.step_inst_base_def, AllCaseEqs(),
@@ -624,11 +650,11 @@ Resume bp_handle_inst_sound_proof[assign]:
       venomStateTheory.lookup_var_def, FLOOKUP_UPDATE,
       venomStateTheory.eval_operand_def] >>
   (* Case split op1: only Var src case has non-empty ptrs *)
-  Cases_on `op1` >> gvs[bp_get_ptrs_def, FLOOKUP_UPDATE] >>
+  Cases_on `op1` >> gvs[bp_get_ptrs_def, FLOOKUP_UPDATE, FIND_thm] >>
   rename1 `Var src` >>
   gvs[venomStateTheory.eval_operand_def, GSYM bp_get_ptrs_def] >>
   (* bp_ptr_sound gives a matching pointer for src *)
-  `∃p. MEM p (bp_get_ptrs bp src) ∧ ptr_matches_var_at h p src s` by
+  `∃p. MEM p (bp_get_ptrs bp src) ∧ ptr_matches_var_at h (origins src) p src s` by
     (fs[bp_ptr_sound_at_def] >> first_x_assum irule >>
      simp[venomStateTheory.lookup_var_def]) >>
   qexists_tac `p` >> simp[] >>
@@ -783,10 +809,10 @@ Definition bp_block_history_def:
 End
 
 Theorem bp_process_block_sound_gen:
-  ∀n fuel ctx bb s' bp0 s0 c0 bp' h.
+  ∀n fuel ctx bb s' bp0 s0 c0 bp' h origins.
     n + s0.vs_inst_idx = LENGTH bb.bb_instructions ∧
     bb_well_formed bb ∧
-    bp_ptr_sound_at h bp0 s0 ∧
+    bp_ptr_sound_at h origins bp0 s0 ∧
     bp_process_block bp0 (DROP s0.vs_inst_idx bb.bb_instructions) = (c0, bp') ∧
     exec_block fuel ctx bb s0 = OK s' ∧
     s0.vs_inst_idx ≤ LENGTH bb.bb_instructions ∧
@@ -803,7 +829,10 @@ Theorem bp_process_block_sound_gen:
       (FILTER (λi. MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP])
         (DROP s0.vs_inst_idx bb.bb_instructions))) ⇒
     ∃suffix. bp_block_history fuel ctx (DROP s0.vs_inst_idx bb.bb_instructions)
-       s0 suffix s' ∧ bp_ptr_sound_at (h ++ suffix) bp' s'
+       s0 suffix s' ∧
+       bp_ptr_sound_at (h ++ suffix)
+         (bp_block_origins (DROP s0.vs_inst_idx bb.bb_instructions)
+            (LENGTH h) bp0 origins) bp' s'
 Proof
   Induct_on `n`
   >- (
@@ -906,13 +935,13 @@ Resume bp_process_block_sound_gen[terminator]:
   (* Establish allocas preservation BEFORE VAR_EQ_TAC eliminates s1 *)
   `s1.vs_allocas = s0.vs_allocas` by
     metis_tac[step_inst_allocas, is_terminator_not_alloca_invoke] >>
-  qexists_tac `[(inst,s0)]` >> conj_tac
-  >- (
-    `DROP s0.vs_inst_idx bb.bb_instructions = [inst]` by
-      metis_tac[rich_listTheory.DROP_EL_CONS] >>
-    qpat_assum `DROP _ _ = [inst]` SUBST1_TAC >>
-    simp[Once bp_block_history_def] >> metis_tac[]) >>
-  qspecl_then [`h`, `bp0`, `inst`, `c1`, `bp'`, `fuel`, `ctx`, `s0`, `s'`]
+  `DROP s0.vs_inst_idx bb.bb_instructions = [inst]` by
+    metis_tac[rich_listTheory.DROP_EL_CONS] >>
+  qexists_tac `[(inst,s0)]` >>
+  qpat_assum `DROP _ _ = [inst]` SUBST1_TAC >> conj_tac
+  >- (simp[Once bp_block_history_def] >> metis_tac[]) >>
+  REWRITE_TAC[bp_block_origins_def] >>
+  qspecl_then [`h`, `origins`, `bp0`, `inst`, `c1`, `bp'`, `fuel`, `ctx`, `s0`, `s'`]
     mp_tac bp_handle_inst_sound_proof >>
   impl_tac >- metis_tac[] >> simp[]
 QED
@@ -942,11 +971,13 @@ Proof
 QED
 
 Theorem bp_ptr_sound_inst_idx[local]:
-  ∀h bp s n. bp_ptr_sound_at h bp (s with vs_inst_idx := n) ⇔ bp_ptr_sound_at h bp s
+  ∀h origins bp s n.
+    bp_ptr_sound_at h origins bp (s with vs_inst_idx := n) ⇔
+    bp_ptr_sound_at h origins bp s
 Proof
   simp[bp_ptr_sound_at_def, venomStateTheory.lookup_var_def] >>
-  `∀h p v s n. ptr_matches_var_at h p v (s with vs_inst_idx := n) ⇔
-         ptr_matches_var_at h p v s` by (
+  `∀h root_event p v s n. ptr_matches_var_at h root_event p v (s with vs_inst_idx := n) ⇔
+         ptr_matches_var_at h root_event p v s` by (
     rpt gen_tac >> Cases_on `p` >> Cases_on `a` >>
     simp[ptr_matches_var_at_def, bp_root_base_def, venomStateTheory.lookup_var_def]) >>
   simp[GSYM venomStateTheory.lookup_var_def]
@@ -1003,8 +1034,9 @@ Resume bp_process_block_sound_gen[non_terminator]:
     >- (
       `inst.inst_opcode = ALLOCA ⇒ aid ≠ inst.inst_id` by metis_tac[] >>
       metis_tac[step_inst_alloca_flookup])) >>
-  `bp_ptr_sound_at (h ++ [(inst,s0)]) r1 s1` by (
-    qspecl_then [`h`, `bp0`, `inst`, `c1`, `r1`, `fuel`, `ctx`, `s0`, `s1`]
+  `bp_ptr_sound_at (h ++ [(inst,s0)])
+     (bp_inst_origins (LENGTH h) bp0 inst origins) r1 s1` by (
+    qspecl_then [`h`, `origins`, `bp0`, `inst`, `c1`, `r1`, `fuel`, `ctx`, `s0`, `s1`]
       mp_tac bp_handle_inst_sound_proof >>
     impl_tac >- metis_tac[] >> simp[]) >>
   (* Unwrap Abbrev without VAR_EQ_TAC (which hangs with this assumption set) *)
@@ -1019,10 +1051,11 @@ Resume bp_process_block_sound_gen[non_terminator]:
       ASM_REWRITE_TAC[] >>
     irule rich_listTheory.DROP_EL_CONS >> DECIDE_TAC) >>
   (* Apply IH *)
-  qpat_x_assum `!fuel ctx bb s' bp0 s0 c0 bp' h. _` (
+  qpat_x_assum `!fuel ctx bb s' bp0 s0 c0 bp' h origins. _` (
     qspecl_then [`fuel`, `ctx`, `bb`, `s'`, `r1`,
       `s1 with vs_inst_idx := SUC s0.vs_inst_idx`,
-      `c2`, `bp'`, `h ++ [(inst,s0)]`] mp_tac) >>
+      `c2`, `bp'`, `h ++ [(inst,s0)]`,
+      `bp_inst_origins (LENGTH h) bp0 inst origins`] mp_tac) >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [arithmeticTheory.ADD1]) >>
   SIMP_TAC pure_ss [venomStateTheory.venom_state_accfupds, combinTheory.K_THM, arithmeticTheory.ADD1] >>
   impl_tac
@@ -1091,15 +1124,19 @@ Resume bp_process_block_sound_gen[non_terminator]:
     qpat_assum `DROP _ _ = inst :: _` SUBST1_TAC >>
     simp[Once bp_block_history_def, arithmeticTheory.ADD1] >>
     metis_tac[]) >>
-  qpat_x_assum `bp_ptr_sound_at ((h ++ _) ++ _) _ _` mp_tac >>
-  simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND]
+  qpat_x_assum `bp_ptr_sound_at ((h ++ _) ++ _) _ _ _` mp_tac >>
+  qpat_assum `DROP _ _ = inst :: _` (fn eq => REWRITE_TAC [eq]) >>
+  qpat_assum `bp_handle_inst bp0 inst = (c1,r1)` (fn eq =>
+    simp_tac bool_ss [eq, pairTheory.SND, GSYM APPEND_ASSOC, APPEND,
+      LENGTH_APPEND, LENGTH, arithmeticTheory.ADD_CLAUSES,
+      arithmeticTheory.ADD1, bp_block_origins_def])
 QED
 
 Finalise bp_process_block_sound_gen[local];
 
 Theorem bp_process_block_sound:
-  ∀h bp bb c bp' fuel ctx s s'.
-    bp_ptr_sound_at h bp s ∧
+  ∀h origins bp bb c bp' fuel ctx s s'.
+    bp_ptr_sound_at h origins bp s ∧
     bp_process_block bp bb.bb_instructions = (c, bp') ∧
     exec_block fuel ctx bb s = OK s' ∧
     s.vs_inst_idx = 0 ∧
@@ -1115,11 +1152,12 @@ Theorem bp_process_block_sound:
     ALL_DISTINCT (MAP (λi. i.inst_id)
       (FILTER (λi. MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP]) bb.bb_instructions)) ⇒
     ∃suffix. bp_block_history fuel ctx bb.bb_instructions s suffix s' ∧
-      bp_ptr_sound_at (h ++ suffix) bp' s'
+      bp_ptr_sound_at (h ++ suffix)
+        (bp_block_origins bb.bb_instructions (LENGTH h) bp origins) bp' s'
 Proof
   rpt strip_tac >>
   qspecl_then [`LENGTH bb.bb_instructions`, `fuel`, `ctx`, `bb`,
-    `s'`, `bp`, `s`, `c`, `bp'`, `h`] mp_tac bp_process_block_sound_gen >>
+    `s'`, `bp`, `s`, `c`, `bp'`, `h`, `origins`] mp_tac bp_process_block_sound_gen >>
   fs[] >> metis_tac[]
 QED
 

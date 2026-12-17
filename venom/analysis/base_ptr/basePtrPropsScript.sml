@@ -81,15 +81,16 @@ Proof ACCEPT_TAC basePtrProofsTheory.bp_ptr_sound_init_proof
 QED
 
 Theorem bp_handle_inst_sound:
-  ∀h bp inst c bp' fuel ctx s s'.
-    bp_ptr_sound_at h bp s ∧
+  ∀h origins bp inst c bp' fuel ctx s s'.
+    bp_ptr_sound_at h origins bp s ∧
     bp_handle_inst bp inst = (c, bp') ∧
     step_inst fuel ctx inst s = OK s' ∧
     inst_wf inst ∧
     (∀out. MEM out inst.inst_outputs ⇒ bp_get_ptrs bp out = []) ∧
     (∀v aid off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ⇒
        FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ⇒
-    bp_ptr_sound_at (h ++ [(inst,s)]) bp' s'
+    bp_ptr_sound_at (h ++ [(inst,s)])
+      (bp_inst_origins (LENGTH h) bp inst origins) bp' s'
 Proof ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_sound_proof
 QED
 
