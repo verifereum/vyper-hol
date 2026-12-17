@@ -439,7 +439,7 @@ Proof
   simp[inl_R_def, LET_THM] >> metis_tac[]
 QED
 
-Theorem inl_reach_alloc_nodynamic[local]:
+Theorem inl_reach_alloc_nodynamic:
   ~ctx_has_dalloca C /\ inl_dynamic_geometry (dyn_floor C vs) dyn s t ==>
   dyn = FEMPTY
 Proof
@@ -461,7 +461,8 @@ Theorem inl_reach_alloc_static_mem[local]:
   (!d e l. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e) /\
   (FLOOKUP sites id = SOME (b,c,z) /\ freshT = {} \/
    FLOOKUP sites id = NONE /\ freshS = {a | b <= a /\ a < b+z} /\
-   !jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==> c+z <= e \/ e+l <= c) ==>
+   !jd d e l. FLOOKUP sites jd = SOME (d,e,l) /\ 0 < z /\ 0 < l ==>
+      c+z <= e \/ e+l <= c) ==>
   inl_reach_mem_taint lo (sites |+ (id,(b,c,z))) dyn tn' tt'
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
@@ -472,7 +473,8 @@ Proof
   qpat_x_assum `freshT = _ \/ _` (DISJ_CASES_THEN assume_tac) >>
   gvs[FLOOKUP_UPDATE] >> rpt conj_tac >> rpt gen_tac >>
   TRY (IF_CASES_TAC >> gvs[]) >> rpt strip_tac >>
-  TRY (qpat_assum `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==> _` drule) >>
+  TRY (qpat_assum `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) /\ _ ==> _`
+         (drule_at Any)) >>
   TRY (qpat_assum `!d e l. FLOOKUP dyn (d,l) = SOME e ==> _` drule) >> decide_tac
 QED
 
@@ -491,6 +493,63 @@ Proof
   rpt conj_tac >> rpt gen_tac >> TRY (IF_CASES_TAC >> gvs[]) >> rpt strip_tac >>
   TRY (qpat_assum `!id d e l. FLOOKUP sites id = SOME (d,e,l) ==> _` drule) >>
   TRY (qpat_assum `!d e l. FLOOKUP dyn (d,l) = SOME e ==> _` drule) >> decide_tac
+QED
+
+Theorem inl_projected_alloca_taints:
+  i.inst_opcode = ALLOCA /\ j.inst_opcode = ALLOCA /\
+  i.inst_operands = [Lit sz] /\ j.inst_operands = [Lit sz] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [w] /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp /\
+  FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) /\
+  FLOOKUP tp.vs_allocas j.inst_id = SOME (c,z) /\
+  (!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
+    FLOOKUP sites key = SOME (b,c,z) /\ FLOOKUP t.vs_allocas j.inst_id = SOME (c,z)) /\
+  (FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites key = NONE) /\
+  ld_joint_geometry (sites |+ (key,(b,c,z))) (FEMPTY : (num # num) |-> (num # num)) lo owners /\
+  (!d l e. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e) /\
+  inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt ==>
+  inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt) /\
+  inl_reach_mem_taint lo (sites |+ (key,(b,c,z))) dyn
+    (step_taint i s sp tn) (step_taint j t tp tt)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `step_taint i s sp tn = tn with
+    <|t_mem := tn.t_mem UNION new_site_bytes s sp; t_var := tn.t_var |+ (v,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  `step_taint j t tp tt = tt with
+    <|t_mem := tt.t_mem UNION new_site_bytes t tp; t_var := tt.t_var |+ (w,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  conj_tac >- fs[inl_reach_shared_taint_def] >>
+  qpat_assum `step_inst_base i s = OK sp` (mp_then Any drule_all inl_reach_alloc_fields) >>
+  strip_tac >>
+  qpat_assum `step_inst_base j t = OK tp` (mp_then Any drule_all inl_reach_alloc_fields) >>
+  strip_tac >>
+  SUBGOAL_THEN ``new_site_bytes t tp = {} \/ new_site_bytes t tp = {a | c <= a /\ a < c+z}``
+    assume_tac
+  >- (Cases_on `FLOOKUP t.vs_allocas j.inst_id` >- fs[] >>
+      PairCases_on `x` >> fs[]) >>
+  irule inl_reach_alloc_static_mem >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!d l e. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e`
+        (drule_then ACCEPT_TAC))
+  >- (qpat_assum `ld_joint_geometry _ _ lo owners` mp_tac >>
+      simp_tac (srw_ss()) [ld_joint_geometry_def] >> strip_tac >>
+      qpat_assum `!id b c z. FLOOKUP _ id = SOME (b,c,z) ==> _`
+        (qspecl_then [`key`,`b`,`c`,`z`] mp_tac) >>
+      simp[FLOOKUP_UPDATE] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`new_site_bytes s sp`,`new_site_bytes t tp`,`tn`,`tt`] >>
+  asm_simp_tac (srw_ss()) [] >>
+  Cases_on `FLOOKUP s.vs_allocas i.inst_id`
+  >- (DISJ2_TAC >> asm_simp_tac (srw_ss()) [] >>
+      rpt gen_tac >> strip_tac >>
+      `key <> jd` by metis_tac[optionTheory.NOT_SOME_NONE] >>
+      qpat_assum `ld_joint_geometry _ _ lo owners`
+        (strip_assume_tac o REWRITE_RULE [ld_joint_geometry_def]) >>
+      qpat_assum `!id jd b c z d e w. _ ==> _`
+        (qspecl_then [`key`,`jd`,`b`,`c`,`z`,`d`,`e`,`l`] mp_tac) >>
+      simp[FLOOKUP_UPDATE]) >>
+  DISJ1_TAC >> PairCases_on `x` >> metis_tac[]
 QED
 
 Theorem inl_projected_dalloca_taints:

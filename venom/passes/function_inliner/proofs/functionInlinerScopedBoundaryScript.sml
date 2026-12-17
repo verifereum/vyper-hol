@@ -2283,6 +2283,17 @@ Triviality inl_first_cut_replay_alloca:
     step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
     a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    (?sz v b c z.
+      a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
+      i.inst_operands = [Lit sz] /\ a.ia_inst.inst_operands = [Lit sz] /\
+      i.inst_outputs = [v] /\ inl_effect_outputs f fs i a.ia_inst /\
+      FLOOKUP post.vs_allocas i.inst_id = SOME (b,z) /\
+      FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
+      sites' = sites |+ ((owner,i.inst_id),(b,c,z)) /\
+      (!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
+        FLOOKUP sites (owner,i.inst_id) = SOME (b,c,z) /\
+        FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)) /\
+      (FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE)) /\
     inl_site_boundary_projected
       (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
       vs C C' lo D site q' n owner U (occurrence_sites_step owner B i post)
@@ -2387,7 +2398,38 @@ Proof
          qpat_assum `inl_R _ _ _ _ _ _ _ tp` (mp_tac o REWRITE_RULE [st,who]))) >>
      asm_simp_tac (srw_ss()) [SUBMAP_REFL, Abbr `new_sites`]) >>
   disch_then (qx_choosel_then [`f'`,`na`] strip_assume_tac) >>
-  qexistsl_tac [`f'`,`na`,`tp`,`new_sites`] >> simp[]
+  `!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
+    FLOOKUP sites (owner,i.inst_id) = SOME (b,c,z) /\
+    FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)` by
+    (rpt strip_tac >>
+     qpat_assum `inl_R _ _ _ _ _ _ (f::fs) a.ia_state`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+     qpat_assum `!aid b z. FLOOKUP f.if_state.vs_allocas aid = SOME (b,z) ==> _`
+       (qspecl_then [`i.inst_id`,`b0`,`z0`] mp_tac) >>
+     MAP_EVERY (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
+       [`f.if_state = s`,`f.if_owner = owner`] >>
+     qpat_assum `a.ia_inst.inst_id = f.if_alloca_id i.inst_id`
+       (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+     qpat_assum `FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0)`
+       (fn th => simp_tac (srw_ss()) [th]) >>
+     disch_then (qx_choose_then `c'` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+     `b0 = b /\ c' = c /\ z0 = z` by
+       (qpat_assum `FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0)` (fn eq =>
+          qpat_assum `step_inst_base i s = OK post`
+            (mp_then Any (drule_all_then (strip_assume_tac o SIMP_RULE (srw_ss()) [eq]))
+              inl_fit_alloca_result_range)) >>
+        qpat_assum `FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c',z0)` (fn eq =>
+          qpat_assum `step_inst_base a.ia_inst a.ia_state = OK tp`
+            (mp_then Any (drule_all_then (strip_assume_tac o SIMP_RULE (srw_ss()) [eq]))
+              inl_fit_alloca_result_range)) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `FLOOKUP sites (owner,i.inst_id) = SOME (b0,c',z0)` mp_tac >>
+     asm_rewrite_tac[]) >>
+  qexistsl_tac [`f'`,`na`,`tp`,`new_sites`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`sz`,`v`,`b`,`c`,`z`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  simp[Abbr `new_sites`]
 QED
 
 Triviality inl_first_cut_phis_projection:
@@ -5298,6 +5340,17 @@ Triviality inl_boundary_replay_nonrestore:
     (inl_boundary_effect_opcode i.inst_opcode ==>
       inl_effect_outputs f fs i a.ia_inst /\
       inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post)) /\
+    (i.inst_opcode = ALLOCA ==> ?sz v b c z.
+      a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
+      i.inst_operands = [Lit sz] /\ a.ia_inst.inst_operands = [Lit sz] /\
+      i.inst_outputs = [v] /\ inl_effect_outputs f fs i a.ia_inst /\
+      FLOOKUP post.vs_allocas i.inst_id = SOME (b,z) /\
+      FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
+      sites' = sites |+ ((owner,i.inst_id),(b,c,z)) /\
+      (!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
+        FLOOKUP sites (owner,i.inst_id) = SOME (b,c,z) /\
+        FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)) /\
+      (FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE)) /\
     w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
@@ -5351,6 +5404,17 @@ Proof
       (inl_boundary_effect_opcode i.inst_opcode ==>
         inl_effect_outputs f fs i a.ia_inst /\
         inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post)) /\
+      (i.inst_opcode = ALLOCA ==> ?sz v b c z.
+      a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
+      i.inst_operands = [Lit sz] /\ a.ia_inst.inst_operands = [Lit sz] /\
+      i.inst_outputs = [v] /\ inl_effect_outputs f fs i a.ia_inst /\
+      FLOOKUP post.vs_allocas i.inst_id = SOME (b,z) /\
+      FLOOKUP tp.vs_allocas a.ia_inst.inst_id = SOME (c,z) /\
+      sites' = sites |+ ((owner,i.inst_id),(b,c,z)) /\
+      (!b0 z0. FLOOKUP s.vs_allocas i.inst_id = SOME (b0,z0) ==>
+        FLOOKUP sites (owner,i.inst_id) = SOME (b,c,z) /\
+        FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)) /\
+      (FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE)) /\
       sites SUBMAP sites' /\ (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
       inl_site_boundary_projected
         (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
@@ -5583,7 +5647,7 @@ Triviality inl_boundary_ordinary_saved:
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
-     i.inst_opcode = DALLOCA ==>
+     MEM i.inst_opcode [ALLOCA;DALLOCA] ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
         inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
@@ -5671,7 +5735,7 @@ Proof
      qexists_tac `sz` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then assume_tac >>
   `inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
-     i.inst_opcode = DALLOCA ==>
+     MEM i.inst_opcode [ALLOCA;DALLOCA] ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
         inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
@@ -5683,9 +5747,11 @@ Proof
           (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)` by
     (disch_tac >> qx_genl_tac [`tPG`,`tG`,`tt`] >>
      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     `i.inst_opcode <> ALLOCA` by fs[MEM] >>
-     `sites' = sites /\ discarded' owner = discarded owner DIFF set i.inst_outputs` by
+     `discarded' owner = discarded owner DIFF set i.inst_outputs` by
        simp[Abbr `discarded'`] >>
+     `FDOM (next_inst post).vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs` by
+       (qpat_assum `FDOM post.vs_vars = _` (fn th =>
+          simp_tac (srw_ss()) [next_inst_def, th, SUBSET_REFL])) >>
      `g.if_var = f.if_var` by
        (qpat_assum `!tv. g with if_tvar := tv = _` (qspec_then `g.if_tvar` mp_tac) >>
         disch_then (mp_tac o AP_TERM ``inl_frame_if_var``) >> simp[]) >>
@@ -5696,6 +5762,51 @@ Proof
        (qpat_assum `inl_frame_projection (discarded' owner) g _ _ _ _` (fn th =>
           qpat_assum `discarded' owner = _` (mp_tac o (fn eq => SUBS [eq] th))) >>
         simp_tac bool_ss [] >> asm_rewrite_tac[]) >>
+     Cases_on `i.inst_opcode = ALLOCA`
+     >- (qpat_assum `i.inst_opcode = ALLOCA ==> ?sz v b c z. _`
+          (drule_then (qx_choosel_then [`sz`,`v`,`b`,`c`,`z`]
+            (MAP_EVERY assume_tac o CONJUNCTS))) >>
+         `a.ia_inst.inst_opcode = ALLOCA /\ dyn' = dyn` by fs[is_param_opcode_def] >>
+         `a.ia_inst.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+         `inl_reach_prov sites' dyn (occurrence_out f.if_owner HP H i post)
+            (out_prov PG G i post) (out_prov tPG tG a.ia_inst tp)` by
+           (simp_tac (srw_ss()) [inl_reach_prov_def, occurrence_out_def, out_prov_def] >>
+            asm_rewrite_tac[] >> simp[FLOOKUP_UPDATE] >>
+            asm_rewrite_tac[]) >>
+         `inl_reach_live_ghost (discarded owner) sites' dyn f tG tt.t_var` by
+           metis_tac[inl_reach_live_ghost_submaps, SUBMAP_REFL] >>
+         `out_taint tt a.ia_inst a.ia_state SUBSET out_taint tn i s` by (simp[out_taint_def] >> simp[eval_operand_def]) >>
+         `!d l e. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e` by
+           (Cases_on `ctx_has_dalloca C`
+            >- (`c+z <= dyn_floor C vs` by
+                 (qpat_assum `ctx_has_dalloca C ==> ld_dyn_floor_ok _ _ sites' _`
+                    (drule_then mp_tac) >>
+                  simp_tac (srw_ss()) [ld_dyn_floor_ok_def] >>
+                  disch_then (qspecl_then [`(owner,i.inst_id)`,`b`,`c`,`z`] mp_tac o CONJUNCT2) >>
+                  simp[FLOOKUP_UPDATE] >> strip_tac >> first_assum ACCEPT_TAC) >>
+                qpat_assum `inl_dynamic_geometry _ dyn s a.ia_state` mp_tac >>
+                qpat_assum `c+z <= dyn_floor C vs` mp_tac >>
+                rpt (pop_assum kall_tac) >>
+                simp[inl_dynamic_geometry_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+            drule_all inl_reach_alloc_nodynamic >> simp[]) >>
+         qpat_assum `dyn' = dyn` (PURE_ONCE_REWRITE_TAC o single) >>
+         conj_tac
+         >- (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+                ``(discarded:num -> string set) owner``]
+               (Q.INST [`sp` |-> `post`, `post` |-> `next_inst post`,
+                 `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `sites` |-> `sites'`]
+                 (SPEC_ALL inl_reach_live_ghost_step))) >>
+             impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+             asm_rewrite_tac[]) >>
+         mp_tac (Q.INST [`sp` |-> `post`, `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`,
+           `key` |-> `(owner,i.inst_id)`, `w` |-> `f.if_var v`,
+           `owners` |-> `owner::MAP (\u. u.of_owner) U`] (SPEC_ALL inl_projected_alloca_taints)) >>
+         impl_tac >-
+           (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            qpat_assum `sites' = _` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+            first_assum ACCEPT_TAC) >>
+         asm_rewrite_tac[]) >>
+     `sites' = sites` by simp[] >>
      Cases_on `i.inst_opcode = DALLOCA`
      >- (qpat_assum `i.inst_opcode = DALLOCA ==> ?sz. _`
           (drule_then (qx_choose_then `sz` (MAP_EVERY assume_tac o CONJUNCTS))) >>
@@ -5730,9 +5841,6 @@ Proof
             first_assum ACCEPT_TAC) >>
          `dalloca_no_wrap i s /\ dyn_floor C vs <= w2n a.ia_state.vs_fmp` by
            (fs[dalloca_no_wrap_def, eval_operands_def] >> Omega.OMEGA_TAC) >>
-         `FDOM (next_inst post).vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs` by
-           (qpat_assum `FDOM post.vs_vars = _` (fn th =>
-              simp_tac (srw_ss()) [next_inst_def, th, SUBSET_REFL])) >>
          qpat_assum `sites' = sites` (PURE_ONCE_REWRITE_TAC o single) >>
          conj_tac
          >- (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
@@ -5790,9 +5898,6 @@ Proof
               (strip_assume_tac o SIMP_RULE (srw_ss()) [LENGTH_EQ_NUM_compute]) >>
             rename1 `i.inst_outputs = [v]` >>
             qexists_tac `v` >> first_assum ACCEPT_TAC) >>
-         `FDOM (next_inst post).vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs` by
-           (qpat_assum `FDOM post.vs_vars = _` (fn th =>
-              simp_tac (srw_ss()) [next_inst_def, th, SUBSET_REFL])) >>
          `inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i post)
             (out_prov PG G i post) (out_prov tPG tG a.ia_inst tp)` by
            (qpat_assum `inl_boundary_effect_opcode i.inst_opcode`
@@ -5816,7 +5921,10 @@ Proof
            (qpat_assum `inl_boundary_effect_opcode i.inst_opcode`
               (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
          drule_all inl_reach_effect_taint_step >> simp[]) >>
-     `inl_boundary_memory_opcode i.inst_opcode` by metis_tac[] >>
+     `inl_boundary_memory_opcode i.inst_opcode` by
+       (`~MEM i.inst_opcode [ALLOCA;DALLOCA]` by simp[MEM] >>
+        qpat_x_assum `inl_boundary_memory_opcode i.inst_opcode \/ _` mp_tac >>
+        asm_rewrite_tac[]) >>
      qpat_assum `inl_boundary_memory_opcode i.inst_opcode ==> _` (drule_then strip_assume_tac) >>
      drule_then assume_tac inl_reach_memory_source_operands_defined >>
      `LIST_REL (\x y. op_taint tt y SUBSET op_taint tn x)
@@ -6277,7 +6385,7 @@ Triviality inl_boundary_ordinary_packet:
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
-     i.inst_opcode = DALLOCA ==>
+     MEM i.inst_opcode [ALLOCA;DALLOCA] ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
         inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
