@@ -24,6 +24,7 @@ Ancestors
   contextRawReachable ptrDiscipline unitMemInv
   targetPlaceSimCasesBase targetPlaceSimCases targetPlaceSim targetPlaceSimDefs
   gasShadowCompile gasShadowCompileHelpers gasShadow gasShadowState
+  ghostSitePlacement gasOriginGhostSitePlacement
   gasExemptCert stmtLoweringMono exprLoweringProps fragExec freshWrites
   bodyMemoryDefs bodyPtrDefs loweringPosts exprSimHypsDefs exprSimDefs
   compileEnv exprLowering loweringStateRelDefs gasContext bodyFullShared
@@ -75,6 +76,7 @@ Definition subscript_tail_full_def:
       t2.vs_current_bb = sn.cs_current_bb /\
       t2.vs_inst_idx = LENGTH sn.cs_current_insts /\
       alloca_history func t1 /\ alloca_history func t2 /\
+      ghost_sites_placed ctx G2 t2 /\
       s0.vs_alloca_next <= t1.vs_alloca_next /\
       t1.vs_alloca_next <= t2.vs_alloca_next /\
       (!H. valid_horizon cx st0 H mid2.storage_trace ==>
@@ -101,6 +103,7 @@ Definition subscript_tail_full_def:
           t.vs_current_bb = sb.cs_current_bb /\
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_sites_placed ctx G t /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv pv' r G tn t /\
           ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
@@ -355,6 +358,7 @@ Theorem target_subscript_ordinary_cont_full[local]:
     t1.vs_inst_idx = LENGTH sm.cs_current_insts /\
     alloca_history func t1 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t1) /\
+    ghost_sites_placed ctx G1 t1 /\
     s0.vs_alloca_next <= t1.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1 /\
     target_ptr_ok cenv pv rb G1 tn1 t1 /\
@@ -375,6 +379,7 @@ Theorem target_subscript_ordinary_cont_full[local]:
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv p r G tn t /\
@@ -671,6 +676,7 @@ Theorem target_subscript_prehash_alloc64[local]:
     (!i. i IN tu.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem) /\
     u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
     alloca_history func u /\ allocas_from lo u /\ s.vs_alloca_next <= u.vs_alloca_next /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gu u) /\
     (!H. P H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gu,tu) /\ stmt_state_rel H ctx func cenv cx es u /\
       ghost_inv_at (DF H) lo d cenv cx es Gu tu u)
@@ -774,6 +780,10 @@ Resume target_subscript_prehash_alloc64[pack]:
   `ptr_covers Gu tu p u 64 /\ allocas_from lo u` by
     (fs[Abbr `u`, ptr_covers_def, venomStateTheory.lookup_var_def,
         ptrDisciplineTheory.allocas_from_def] >> first_assum ACCEPT_TAC) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gu u` by
+    (strip_tac >> qunabbrev_tac `Gu` >> qunabbrev_tac `u` >>
+     qunabbrev_tac `ins` >> irule ghost_sites_placed_alloca >>
+     qexists_tac `s` >> simp[] >> fs[stmt_state_rel_def]) >>
   qexistsl_tac [`p`, `w`, `u`, `Gu`, `tu`] >>
   fs[Abbr `u`] >> rpt conj_tac >> rpt strip_tac >> res_tac
 QED
@@ -925,6 +935,7 @@ Theorem target_subscript_prehash_lit_tail[local]:
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_labels = s.vs_labels /\ ~t.vs_halted /\
     tm.t_mem SUBSET tn.t_mem /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,tm) /\
@@ -1000,6 +1011,19 @@ Resume target_subscript_prehash_lit_tail[pack]:
      simp[Abbr `s1`, valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint] >> decide_tac) >>
   ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- simp[Abbr `tm`, pred_setTheory.SUBSET_DEF] >>
+  conj_tac >-
+    (strip_tac >>
+     `t.vs_initial_fmp = s.vs_initial_fmp` by
+       simp[Abbr `t`, Abbr `z`, Abbr `s2`, Abbr `s1`,
+            venomStateTheory.update_var_def, target_subscript_prehash_store_fields] >>
+     `ghost_sites_placed ctx G t` by
+       (irule ghost_sites_placed_mono >> qexists_tac `s` >> simp[]) >>
+     qunabbrev_tac `HG` >> irule ghost_sites_placed_restrict >>
+     qsuff_tac `ghost_sites_placed ctx (set_prov G [q] (SOME (root,cap))) t`
+     >- simp[set_prov_def] >>
+     irule ghost_sites_placed_set_prov >> simp[] >>
+     qpat_assum `ghost_sites_placed ctx G t` (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     disch_then (qspecl_then [`p`,`root`,`cap`] mp_tac) >> simp[]) >>
   qx_gen_tac `H` >> strip_tac >> first_x_assum drule >> strip_tac >>
   conj_tac >- suspend "path" >> conj_tac >- suspend "state" >> suspend "ghost"
 QED
@@ -1199,6 +1223,7 @@ Theorem target_subscript_prehash_slot_run[local]:
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\ s.vs_alloca_next <= t.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx s tn t tm /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,HG,tm) /\ stmt_state_rel H ctx func cenv cx es t /\
       ghost_inv_at (DF H) lo d cenv cx es HG tm t)
@@ -1313,6 +1338,8 @@ Resume target_subscript_prehash_slot_run[compose]:
      qpat_assum `tm.t_mem SUBSET tu.t_mem`
        (assume_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
      metis_tac[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t` by
+    (simp[Abbr `t`] >> metis_tac[]) >>
   qexistsl_tac [`t`,`HG`,`tm`] >>
   conj_tac >-
     (qpat_assum `slot = _` SUBST1_TAC >> qpat_assum `eval_operand (Var dst) raw = _` mp_tac >>
@@ -1368,6 +1395,7 @@ Theorem target_subscript_prehash_extension_outcome[local]:
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
   alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
   wb_frame cenv es mid1 sa s0 t /\
+  ghost_sites_placed ctx G t /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
   ctor_immutable_kept lo accesses cenv cx s0 tn0 t tn /\
   (!H. valid_horizon cx st0 H mid1.storage_trace ==>
@@ -1385,7 +1413,8 @@ Theorem target_subscript_prehash_extension_outcome[local]:
         (slot,SOME (slot_loc tr),SOME (value_type_place vt)) t /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      alloca_history func t /\ ghost_sites_placed ctx G t /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv pv'
         (slot,SOME (slot_loc tr),SOME (value_type_place vt)) G tn t /\
@@ -1468,7 +1497,7 @@ Theorem target_subscript_prehash_cont_full[local]:
     (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
     (INL pv, mid1 with gas_obs := tail)) /\
   storage_trace_domain cx st0 mid1.storage_trace /\
-  ~t1.vs_halted /\ mid1.gas_obs = [] /\
+  ~t1.vs_halted /\ mid1.gas_obs = [] /\ ghost_sites_placed ctx G1 t1 /\
   (!H. valid_horizon cx st0 H mid1.storage_trace ==>
     target_post H ctx func cenv cx es sa sm s0 mid1 pv bvt rb t1 /\
     t1.vs_current_bb = sm.cs_current_bb /\
@@ -1490,6 +1519,7 @@ Theorem target_subscript_prehash_cont_full[local]:
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv p r G tn t /\
@@ -1575,6 +1605,7 @@ Resume target_subscript_prehash_cont_full[slot]:
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\ t1.vs_alloca_next <= t.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx t1 tn1 t tm /\
+    (ghost_sites_placed ctx G1 t1 ==> ghost_sites_placed ctx HG t) /\
     (!H. valid_horizon cx st0 H mid1.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t1,G1,tn1) [] (OK t,HG,tm) /\
@@ -2493,7 +2524,9 @@ Resume immutable_target_subscript_sim_full[tail_post]:
        cenv cx s0 tn0 t2 tn2` by
       (irule target_subscript_ctor_immutable_kept >>
        qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
-    fs[ctor_immutable_kept_def] >> metis_tac[]) >>
+    qpat_x_assum `ctor_immutable_kept lo (expr_accesses _ _) cenv cx s0 tn0 t2 tn2`
+      mp_tac >>
+    simp[ctor_immutable_kept_def]) >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `?xs. !tail. _ = (_, ee with gas_obs := tail)`
     (qx_choose_then `xs` assume_tac) >>
