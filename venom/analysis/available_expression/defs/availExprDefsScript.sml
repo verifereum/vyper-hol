@@ -258,7 +258,7 @@ End
 Definition avail_nonidempotent_def:
   avail_nonidempotent op <=>
     is_nonidempotent op \/ op = GAS \/ op = SETFMP \/
-    op = ALLOCA \/ op = DALLOCA \/ op = BUMP
+    op = ALLOCA \/ op = DALLOCA \/ op = BUMP \/ op = MEMTOP
 End
 
 Definition avail_transfer_inst_def:
