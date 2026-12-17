@@ -76,7 +76,7 @@ Proof
     (FOLDL load_join NONE (MAP (df_boundary NONE st') (cfg_preds_of cfg target)))`
     by (irule le_key_set_leq_fold_map >>
         simp[le_key_set_leq_refl]) >>
-  simp[df_joined_val_def, load_edge_transfer_def, SF ETA_ss] >>
+  simp[dfAnalyzeProofsTheory.df_joined_val_accumulating, load_edge_transfer_def, SF ETA_ss] >>
   Cases_on `cfg_preds_of cfg target` >> fs[] >>
   Cases_on `seed` >> simp[le_key_set_leq_refl] >>
   PairCases_on `x` >> simp[] >>

@@ -3,18 +3,10 @@
    but not whether there is another user besides an untouched instruction. *)
 Theory singleUseExpansionJoinUses
 Ancestors marker[qualified,ignore_grammar] makeSsaDefs[qualified,ignore_grammar] venomExecProofs[qualified,ignore_grammar]
-  singleUseExpansionSupplyProofs dfgAnalysisProps venomInstIdsProps
+  singleUseExpansionSupplyProofs dfgAnalysisProps dfgUpdateProps venomInstIdsProps
   dfgDefs list rich_list finite_map venomInst singleUseExpansionDefs irSupply
   singleUseExpansionJoinFold singleUseExpansionOperandSyntax venomWf
   venomFnInstsProofs venomFnScheduleRunner pair indexedLists arithmetic
-
-Theorem sue_dfg_add_use_mem[local]:
-  MEM j (dfg_get_uses (dfg_add_use g w i) v) <=>
-  MEM j (dfg_get_uses g v) \/ (v = w /\ j = i)
-Proof
-  Cases_on `v = w` >> Cases_on `MEM i (dfg_get_uses g w)` >>
-  simp[dfg_add_use_def] >> gvs[dfg_get_uses_def,FLOOKUP_UPDATE] >> metis_tac[]
-QED
 
 Theorem sue_dfg_add_use_distinct[local]:
   ALL_DISTINCT (dfg_get_uses g v) ==>
@@ -30,7 +22,7 @@ Theorem sue_dfg_add_uses[local]:
          (ALL_DISTINCT (dfg_get_uses g v) ==>
           ALL_DISTINCT (dfg_get_uses (dfg_add_uses g ws i) v))
 Proof
-  Induct >> simp[dfg_add_uses_def,sue_dfg_add_use_mem] >>
+  Induct >> simp[dfg_add_uses_def,dfg_add_use_mem] >>
   metis_tac[sue_dfg_add_use_distinct]
 QED
 

@@ -7,7 +7,7 @@ Ancestors
 
 (* Establish target reachability from the actual source entry, without yet
    asking for the allocation bounds needed by the guarded entry rule. *)
-Triviality inl_fit_target_entry:
+Theorem inl_fit_target_entry:
   joint_initial vs C q /\ inl_site_layout C C' id ist ist' site ==>
   ?fn j s. raw_reachable vs C' fn j s
 Proof

@@ -120,12 +120,13 @@ Definition supported_log_def:
     | NONE => F)
 End
 
-(* Literal ranges have exactly Num(b-a), including zero. The other range
-   branch requires a positive checked bound. An array iterable has the loop
-   type as its element type and its bound at most the AST bound (exactly it
-   for a local fixed array): a local array, an immutable or constant array, a
-   storage or transient array declared at the iterated type, or another
-   supported array expression.
+(* Literal ranges have exactly Num(b-a), including zero. Other ranges need
+   a positive AST loop bound and must also satisfy the literal range rule
+   if constant substitution makes both endpoints integer literals.
+   For arrays, arg_type_fits must hold from the source element type to the
+   declared loop variable type. A local fixed array must have length equal
+   to the AST loop bound. For other arrays the source bound may be smaller
+   than or equal to the AST loop bound.
    - A storage or transient array is read like the compiled loop reads it:
      the length once at entry and element i from its slot in iteration i
      (#1268).
@@ -149,11 +150,11 @@ Definition supported_iterator_def:
              | _ => T)) /\
   supported_iterator tops ty (Array e) n =
     (case e of
-       Name (ArrayT elem (Fixed m)) name => elem = ty /\ n = m
-     | Name (ArrayT elem (Dynamic c)) name => elem = ty /\ c <= n
+       Name (ArrayT elem (Fixed m)) name => arg_type_fits elem ty /\ n = m
+     | Name (ArrayT elem (Dynamic c)) name => arg_type_fits elem ty /\ c <= n
      | Name _ _ => F
      | TopLevelName (ArrayT elem bd) nid =>
-         elem = ty /\ bound_length bd <= n /\
+         arg_type_fits elem ty /\ bound_length bd <= n /\
          (FST nid <> NONE \/ IS_SOME (supported_immutable_type tops nid) \/
           supported_storage_value tops nid (ArrayT elem bd) \/
           supported_constant_type tops nid = SOME (ArrayT elem bd))
@@ -166,7 +167,9 @@ Definition supported_iterator_def:
                     SOME (_,_,_,_,_,ret,_) => ret = t
                   | NONE => F)
              | _ => T) /\
-            ?bd. expr_type e = ArrayT ty bd /\ bound_length bd <= n)
+            (case expr_type e of
+               ArrayT elem bd => arg_type_fits elem ty /\ bound_length bd <= n
+             | _ => F))
 End
 
 Definition supported_stmt_def:
@@ -226,7 +229,7 @@ QED
 
 Theorem supported_array_iteration_contract:
   supported_iterator tops ty (Array (Name (ArrayT elem (Fixed m)) xs)) n <=>
-    elem = ty /\ n = m
+    arg_type_fits elem ty /\ n = m
 Proof
   simp[supported_iterator_def]
 QED

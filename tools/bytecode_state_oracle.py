@@ -184,7 +184,7 @@ class ReferenceProgram:
         self._experimental_codegen = experimental_codegen
         self._deployment: Deploy | None = None
 
-    def deploy(self, name: str) -> ReferenceRun:
+    def deploy(self, name: str, *, supplied_outcomes: bool = False) -> ReferenceRun:
         if _CHECKOUT is None:
             raise OracleError("verify_vyper(checkout, hol_root) must succeed before deployment")
         from tests.exports import TestExporter, TracedItem
@@ -211,6 +211,7 @@ class ReferenceProgram:
             block_number=1,
             evm_version="prague",
             exporter=MemoryExporter(),
+            supplied_outcomes=supplied_outcomes,
         )
         env.timestamp = 1_700_000_000
         env.blob_hashes = []
@@ -291,7 +292,9 @@ class ReferenceRun:
 
     def call(self, plan: dict) -> None:
         """Checkpoint non-resource EVM failures, never setup or backend errors."""
+        from tests.evm_backends.abi_contract import ABIFunction
         from tests.evm_backends.base_env import EvmError
+        from tests.utils import python_args_to_json
 
         if self.contract is None:
             raise ValueError("Cannot call a contract whose deployment failed")
@@ -306,10 +309,15 @@ class ReferenceRun:
         if len(candidates) != 1:
             raise ValueError(f"Expected one ABI entry for {function_name!r} with {len(arguments)} arguments")
         decoded = _decode_arguments(candidates[0]["inputs"], arguments)
-        function = getattr(self.contract, function_name)
+        function = ABIFunction(candidates[0], str(self.contract))
         self.env.clear_transient_storage()
         try:
-            function(*decoded, value=plan.get("value", 0))
+            # The trace needs the raw EVM response, including an empty @raw_return.
+            self.env.message_call(
+                to=self.contract.address, data=function.prepare_calldata(*decoded),
+                value=plan.get("value", 0), is_modifying=function.is_mutable,
+                python_args=python_args_to_json(decoded, {}), function_name=function_name,
+            )
         except EvmError as error:
             if not self.env.is_execution_failure(error):
                 raise
