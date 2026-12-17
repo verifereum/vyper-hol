@@ -11,7 +11,7 @@ Ancestors
   groupedInternalLabels[qualified] entryRejectCode[qualified]
   externalEntryChecks[qualified] externalEntryShape[qualified]
   groupedEntryCounters[qualified] entryCompileIntervals[qualified]
-  fragExec exprLoweringProps
+  fragExec exprLoweringProps extendRestoreDecodeCopy functionInlinerRestoreContract venomWfProps
 
 Theorem runtime_packaged_stmt_target_step:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -1476,6 +1476,35 @@ Proof
     (qpat_assum `all_blocks b = _` (fn th => fs[peak_new_position_def, th]) >>
      metis_tac[all_blocks_def, MEM_APPEND, MEM_REVERSE]) >>
   metis_tac[runtime_region_slice_restore]
+QED
+
+Theorem runtime_region_slice_decode_windows:
+  compile_state_ok a /\ compile_state_ok b /\ a.cs_current_insts = [] /\
+  all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
+  (HD seg).bb_label = a.cs_current_bb /\
+  func.fn_blocks = all_blocks b /\ next.fn_blocks = seg /\
+  (!closing r. peak_new_position a b closing r /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening i mids. peak_restore_region a b opening i mids closing r /\
+      peak_new_position a b opening i /\
+      extend_decode_window_ok func opening i mids closing r) ==>
+  !closing r. MEM closing next.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening i mids. extend_restore_ok next.fn_blocks opening i mids closing r /\
+      extend_decode_window_ok next opening i mids closing r
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `peak_new_position a b closing r` by metis_tac[runtime_region_slice_position] >>
+  qpat_x_assum `!closing r. peak_new_position a b closing r /\ _ ==> _`
+    (qspecl_then [`closing`, `r`] mp_tac) >> simp[] >> strip_tac >>
+  `i < LENGTH opening.bb_instructions` by fs[peak_new_position_def] >>
+  `MEM opening seg` by metis_tac[runtime_region_slice_position] >>
+  qexistsl_tac [`opening`, `i`, `mids`] >>
+  conj_tac >- metis_tac[runtime_region_slice_restore] >>
+  irule extend_decode_window_restrict >> qexists_tac `func` >> simp[] >>
+  reverse conj_tac >- (fs[peak_restore_region_def] >> metis_tac[]) >>
+  simp[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+  qpat_assum `all_blocks b = _` (fn th => simp[th, MEM_APPEND] >> metis_tac[])
 QED
 
 Theorem runtime_future_label_prefix:

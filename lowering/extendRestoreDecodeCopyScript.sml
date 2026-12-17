@@ -804,3 +804,122 @@ Proof
   strip_tac >> irule extend_copy_reads_from_unique_outputs >>
   fs[extend_copy_output_frame_def] >> metis_tac[]
 QED
+
+Theorem extend_decode_window_slice_append[local]:
+  hi <= LENGTH xs /\
+  (!i x. MEM i xs /\ MEM (Var x) i.inst_operands /\ x IN Q ==> x IN P) /\
+  (!j. lo <= j /\ j < hi /\ (EL j xs).inst_opcode = ASSERT ==>
+    ?b. lo <= b /\ b < j /\
+        ~(pure_decode_opcode (EL b xs).inst_opcode \/ (EL b xs).inst_opcode = ASSERT \/
+          ((EL b xs).inst_opcode = NOP /\ (EL b xs).inst_operands = [] /\
+           (EL b xs).inst_outputs = [])) /\
+        !p. b < p /\ p <= j ==> ~(?x. x IN P /\ MEM (Var x) (EL p xs).inst_operands)) ==>
+  !j. lo <= j /\ j < hi /\ (EL j (xs ++ tail)).inst_opcode = ASSERT ==>
+    ?b. lo <= b /\ b < j /\
+        ~(pure_decode_opcode (EL b (xs ++ tail)).inst_opcode \/
+          (EL b (xs ++ tail)).inst_opcode = ASSERT \/
+          ((EL b (xs ++ tail)).inst_opcode = NOP /\ (EL b (xs ++ tail)).inst_operands = [] /\
+           (EL b (xs ++ tail)).inst_outputs = [])) /\
+        !p. b < p /\ p <= j ==> ~(?x. x IN Q /\ MEM (Var x) (EL p (xs ++ tail)).inst_operands)
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  `j < LENGTH xs` by decide_tac >>
+  first_x_assum (qspec_then `j` mp_tac) >> gvs[EL_APPEND_EQN] >> strip_tac >>
+  qexists_tac `b` >> `b < LENGTH xs` by decide_tac >>
+  simp[EL_APPEND_EQN] >> rpt strip_tac >>
+  `p < LENGTH xs` by decide_tac >>
+  fs[EL_APPEND_EQN] >> metis_tac[EL_MEM]
+QED
+
+Theorem extend_decode_window_append_blocks:
+  extend_restore_ok func.fn_blocks b0 a mids bk r /\
+  extend_decode_window_ok func b0 a mids bk r /\
+  b0'.bb_instructions = b0.bb_instructions ++ p /\
+  bk'.bb_instructions = bk.bb_instructions ++ q /\
+  (b0 = bk <=> b0' = bk') /\ (b0 <> bk ==> p = []) /\
+  (!v bb i x. (EL a b0.bb_instructions).inst_outputs = [v] /\
+      MEM bb func.fn_blocks /\ MEM i bb.bb_instructions /\ MEM (Var x) i.inst_operands /\
+      x IN pointer_derived_vars next {v} ==> x IN pointer_derived_vars func {v}) ==>
+  extend_decode_window_ok next b0' a mids bk' r
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `a < LENGTH b0.bb_instructions /\ r < LENGTH bk.bb_instructions /\
+     MEM b0 func.fn_blocks /\ MEM bk func.fn_blocks /\
+     EVERY (\bb. MEM bb func.fn_blocks) mids` by fs[extend_restore_ok_def] >>
+  qpat_x_assum `extend_decode_window_ok func _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [extend_decode_window_ok_def]) >>
+  simp[] >> strip_tac >>
+  rewrite_tac[extend_decode_window_ok_def, LET_THM] >>
+  rpt strip_tac >>
+  `(EL a b0.bb_instructions).inst_outputs = [v]` by
+    gvs[EL_APPEND_EQN] >>
+  `!bb i x. MEM bb func.fn_blocks /\ MEM i bb.bb_instructions /\
+     MEM (Var x) i.inst_operands /\ x IN pointer_derived_vars next {v} ==>
+     x IN pointer_derived_vars func {v}` by metis_tac[] >>
+  qpat_x_assum `!v. (EL a b0.bb_instructions).inst_outputs = [v] ==> _`
+    (qspec_then `v` mp_tac) >> simp[LET_THM] >>
+  Cases_on `b0 = bk` >> fs[EVERY_MAP] >> strip_tac
+  >- (mp_tac (Q.INST [`xs` |-> `bk.bb_instructions`, `tail` |-> `q`,
+                      `lo` |-> `SUC a`, `hi` |-> `r`,
+                      `P` |-> `pointer_derived_vars func {v}`,
+                      `Q` |-> `pointer_derived_vars next {v}`]
+                    extend_decode_window_slice_append) >> simp[LESS_IMP_LESS_OR_EQ] >> metis_tac[]) >>
+  rpt conj_tac
+  >- (mp_tac (Q.INST [`xs` |-> `b0.bb_instructions`, `tail` |-> `[]`,
+                      `lo` |-> `SUC a`, `hi` |-> `LENGTH b0.bb_instructions`,
+                      `P` |-> `pointer_derived_vars func {v}`,
+                      `Q` |-> `pointer_derived_vars next {v}`]
+                    extend_decode_window_slice_append) >> simp[] >> metis_tac[])
+  >- (fs[EVERY_MEM] >> gen_tac >> strip_tac >>
+       rename1 `MEM middle mids` >>
+       mp_tac (Q.INST [`xs` |-> `middle.bb_instructions`, `tail` |-> `[]`,
+                       `lo` |-> `0`, `hi` |-> `LENGTH middle.bb_instructions`,
+                       `P` |-> `pointer_derived_vars func {v}`,
+                       `Q` |-> `pointer_derived_vars next {v}`]
+                    extend_decode_window_slice_append) >> simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`xs` |-> `bk.bb_instructions`, `tail` |-> `q`,
+                  `lo` |-> `0`, `hi` |-> `r`,
+                  `P` |-> `pointer_derived_vars func {v}`,
+                  `Q` |-> `pointer_derived_vars next {v}`]
+                extend_decode_window_slice_append) >> simp[LESS_IMP_LESS_OR_EQ] >> metis_tac[]
+QED
+
+Theorem extend_decode_window_restrict:
+  extend_restore_ok func.fn_blocks b0 a mids bk r /\
+  extend_decode_window_ok func b0 a mids bk r /\
+  (!i. MEM i (fn_insts next) ==> MEM i (fn_insts func)) ==>
+  extend_decode_window_ok next b0 a mids bk r
+Proof
+  strip_tac >> irule extend_decode_window_append_blocks >> simp[] >>
+  qexistsl_tac [`b0`, `bk`, `func`, `[]`, `[]`] >> simp[] >>
+  rpt strip_tac >>
+  `pointer_derived_vars next {v} SUBSET pointer_derived_vars func {v}` suffices_by
+    (simp[SUBSET_DEF] >> metis_tac[]) >>
+  irule ptr_derived_least >> simp[] >>
+  conj_tac >- (rpt strip_tac >> irule pointer_derived_vars_closed >> simp[] >> metis_tac[]) >>
+  metis_tac[pointer_derived_vars_roots, FINITE_SING, SUBSET_DEF, IN_SING]
+QED
+
+(* A suffix can add names reachable from the root. Its edges still cannot
+   affect the old names if its pointer-producing writes use new names and
+   the earlier instructions take no such operands. *)
+Theorem extend_decode_pointer_subset_old:
+  shape_base_state st /\
+  fn_insts func = state_insts st /\ fn_insts next = state_insts st ++ tail /\
+  not_fresh_at st root /\
+  (!i x. MEM i tail /\ is_pointer_preserving_op i.inst_opcode /\ MEM x i.inst_outputs ==>
+     ~not_fresh_at st x) ==>
+  pointer_derived_vars next {root} INTER {x | not_fresh_at st x} SUBSET
+    pointer_derived_vars func {root}
+Proof
+  strip_tac >>
+  `pointer_derived_vars next {root} SUBSET
+     pointer_derived_vars func {root} UNION {x | ~not_fresh_at st x}` suffices_by
+    (simp[SUBSET_DEF] >> metis_tac[]) >>
+  irule ptr_derived_least >> simp[MEM_APPEND] >>
+  reverse conj_tac
+  >- (metis_tac[pointer_derived_vars_roots, FINITE_SING, SUBSET_DEF, IN_SING]) >>
+  rpt strip_tac >> fs[shape_base_state_def]
+  >- (disj1_tac >> irule pointer_derived_vars_closed >> simp[] >> metis_tac[]) >>
+  disj2_tac >> metis_tac[]
+QED

@@ -3780,6 +3780,45 @@ Proof
   qexistsl_tac [`b`, `bk`, `ext`] >> fs[peak_restore_region_def]
 QED
 
+Theorem peak_target_restore_decode_transport:
+  peak_restore_region a b b0 i mids bk j /\ compile_state_ok b /\ shape_base_state b /\
+  func.fn_blocks = all_blocks b /\ next.fn_blocks = all_blocks c /\
+  extend_decode_window_ok func b0 i mids bk j /\
+  peak_target_emit_step allowed b c /\
+  (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) /\
+  (!inst x. MEM inst (added_insts b c) /\ is_pointer_preserving_op inst.inst_opcode /\
+     MEM x inst.inst_outputs ==> ~not_fresh_at b x) ==>
+  ?b0' bk'. peak_restore_region a c b0' i mids bk' j /\
+    b0'.bb_label = b0.bb_label /\ bk'.bb_label = bk.bb_label /\
+    extend_decode_window_ok next b0' i mids bk' j
+Proof
+  strip_tac >> drule_all peak_target_restore_transport >> strip_tac >>
+  `compile_state_ok c /\ cs_extends b c` by fs[peak_target_emit_step_def] >>
+  `extend_restore_ok func.fn_blocks b0 i mids bk j` by fs[peak_restore_region_def] >>
+  `MEM b0 (all_blocks b) /\ MEM bk (all_blocks b) /\ i < LENGTH b0.bb_instructions` by
+    fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  `(b0 = bk <=> b0' = bk') /\ (b0 <> bk ==> p = [])` by
+    (conj_tac >- metis_tac[peak_blocks_same_label] >>
+     strip_tac >>
+     `MEM b0 b.cs_blocks` by fs[peak_restore_region_def] >>
+     `MEM b0 (all_blocks c)` by metis_tac[peak_finished_blocks_extend, peak_finished_block_in_stream] >>
+     `b0' = b0` by metis_tac[peak_blocks_same_label] >> fs[]) >>
+  qexistsl_tac [`b0'`, `bk'`] >> simp[] >>
+  irule extend_decode_window_append_blocks >>
+  qexistsl_tac [`b0`, `bk`, `func`, `p`, `q`] >> simp[] >> rpt strip_tac >>
+  `fn_insts func = state_insts b /\ fn_insts next = state_insts b ++ added_insts b c` by
+    simp[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat, GSYM state_insts_def,
+         state_insts_cs_extends] >>
+  `!bb inst. MEM bb (all_blocks b) /\ MEM inst bb.bb_instructions ==> MEM inst (state_insts b)` by
+    (simp[state_insts_def, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+  `not_fresh_at b v /\ not_fresh_at b x` by
+    (fs[shape_base_state_def] >> metis_tac[EL_MEM, MEM]) >>
+  `pointer_derived_vars next {v} INTER {y | not_fresh_at b y} SUBSET
+     pointer_derived_vars func {v}` by
+    (irule extend_decode_pointer_subset_old >> simp[] >> metis_tac[]) >>
+  fs[SUBSET_DEF]
+QED
+
 Theorem peak_target_region_step_compose:
   peak_target_region_step window allowed binds a b /\
   peak_target_region_step window allowed binds b c ==>
