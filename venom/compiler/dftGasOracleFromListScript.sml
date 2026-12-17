@@ -176,7 +176,7 @@ Proof
   drule trace_blocks_region >> simp[later_region_def]
 QED
 
-Triviality ahead_trace_block_root:
+Theorem ahead_trace_block_root:
   MEM ((p,d,id),fn',i,t) (trace_block p d fuel ctx fn bb s) ==>
   s.vs_inst_idx <= t.vs_inst_idx /\ t.vs_current_bb = s.vs_current_bb /\ fn' = fn
 Proof

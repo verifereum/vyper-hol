@@ -99,7 +99,7 @@ val finish_envelope =
          prove_read_frame read1_success_frame ``exec_read1``,
          ALL_TAC]
 
-Triviality base_success_frame_and_outputs:
+Theorem base_success_frame_and_outputs:
   inst_wf i /\ step_inst_base i s = OK u /\
   step_inst_base i t = OK v /\
   state_frame s = state_frame t /\

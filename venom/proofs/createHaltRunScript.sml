@@ -320,7 +320,7 @@ QED
 Overload halt_clip_state[local] =
   ``\n s. s with vs_outcomes := TAKE n s.vs_outcomes``
 
-Triviality halt_assert_run:
+Theorem halt_assert_run:
   get_instruction bb s.vs_inst_idx = SOME i /\ s.vs_inst_idx <> j /\
   (i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) ==>
   (create_halt_run M fn bb j tv s <=>
@@ -456,7 +456,7 @@ Proof
   simp[] >> metis_tac[halt_run_clip]
 QED
 
-Triviality halt_exec_block_step:
+Theorem halt_exec_block_step:
   get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode <> INVOKE ==>
   exec_block fuel ctx bb s =
     case block_step bb s of
@@ -475,7 +475,7 @@ Proof
   simp[next_inst_def, ADD1]
 QED
 
-Triviality halt_assert_step:
+Theorem halt_assert_step:
   get_instruction bb s.vs_inst_idx = SOME i /\
   (i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) /\
   ~(?e b. block_step bb s = (Error e,b)) ==>
