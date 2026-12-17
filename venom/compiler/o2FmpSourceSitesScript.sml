@@ -3,7 +3,13 @@ Ancestors
   o2FmpCallEntry o2FmpLoweringHandoffDefs o2PassContract o1PassContract o1PassLift
   fmpStageRel fmpStageReclaimSound fmpSourceRestoreCertificate
   fmpRestoreCheck fmpRestoreErase fmpLowerDefs contextActiveInstProps
-  ptrDiscipline venomExecSemantics venomInst venomState list finite_map words
+  fmpStageFocus fmpStageSourceRestore fmpSourceErasedPoint fmpStageFmpStepsDallocaExec
+  fmpWfDefs fmpStageOpBase fmpStageOpBaseActual fmpLowerSequenceExec
+  decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
+  unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
+  fmpStageDallocaMarks fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
+  pred_set arithmetic fmpReclaimDefs fmpSourceSiteCuts fmpRestoreEraseProps
+  livenessDefs While
 
 Theorem fmp_stretch_source_sites_static:
   fmp_stretch_root D X X' vs' fmp eom /\ MEM fn X.ctx_functions ==>
@@ -98,4 +104,148 @@ Proof
     (drule ptrDisciplineEmptyTaintTheory.bind_outputs_allocation_frame >>
      simp[adopt_return_fmp_def, merge_callee_state_def]) >>
   irule source_resumed_sites >> simp[] >> metis_tac[]
+QED
+
+
+Theorem fmp_stretch_source_restore_sites:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn i (s with vs_gas_readings := zs)) /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn i s /\ i.inst_opcode = SETFMP /\ step_inst k X i s = OK u /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+    eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl ==>
+  ?r sm1.
+    i.inst_operands = [Var r.fr_mark] /\ i.inst_outputs = [] /\
+    lookup_var r.fr_mark s = SOME u.vs_fmp /\
+    sm1 = DRESTRICT sm {key | FST key + SND key <= w2n u.vs_fmp /\
+                              sm ' key <> (r.fr_lo,r.fr_site)} /\
+    DRESTRICT sm1 {key | FST key < fmp_frame_base (w2n fmp) stk} =
+      DRESTRICT sm {key | FST key < fmp_frame_base (w2n fmp) stk} /\
+    fmp_focus_rel_at infos ctx runner seed D sm1 (w2n vs'.vs_initial_fmp) (w2n fmp)
+      eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G i u) (step_taint i s u tn)
+      (u with vs_inst_idx := SUC s.vs_inst_idx) t fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G i u)
+      fn (u with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  qpat_assum `!zs. ?stk_zs. _` (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
+  fs[] >> drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  drule_all fmp_stretch_source_sites_static >> strip_tac >>
+  `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_focus_rel_at_def, fmp_frame_rel_at_def] >>
+  `fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
+    (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     strip_tac >> res_tac >> gvs[o1_fn_shape_at_def, fn_is_context_entry_def]) >>
+  drule source_frame_sites_bounds >> strip_tac >>
+  `!env states bb.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
+     ?st. df_at NONE states s.vs_current_bb
+            (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+          fmp_source_site_cuts (strip_dalloca_restores fn) env
+            (fmp_frame_base (w2n fmp) stk)
+            (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+              s.vs_current_bb
+              (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack` by
+    (rpt strip_tac >> drule_all source_frame_sites_cuts >> simp[]) >>
+  drule_all fmp_source_restore_focus >> strip_tac >>
+  `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by simp[is_terminator_def] >>
+  drule_all fmp_stretch_source_next_sites >> strip_tac >>
+  qexists_tac `r` >> fs[]
+QED
+
+
+Theorem fmp_stretch_dalloca_size[local]:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn i s /\
+  active_inst fn i s /\ i.inst_opcode = DALLOCA /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  MEM op i.inst_operands /\ eval_operand op s = SOME sz ==>
+  eval_operand op t = SOME sz
+Proof
+  strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  drule_all fmp_stretch_source_sites_static >> strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
+    (irule frame_reachable_while_not_decode_stop >>
+     gvs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `opaque_use_ok fn` by
+    (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >> gvs[o1_fn_shape_at_def, fn_shape_ok_at_def]) >>
+  qpat_x_assum `fmp_stage_input _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
+  rename1 `EVERY (fn_static_ptr_ok ptrs) X.ctx_functions` >>
+  `taint_ok fn tn i s` by metis_tac[ptr_state_ok_def] >>
+  `FDOM G SUBSET fn_pv ptrs fn` by
+    (drule fmp_stage_prov_support >> disch_then (qspec_then `ptrs` mp_tac) >> simp[]) >>
+  `ptr_use_static_ok ptrs (fn_pv ptrs fn) i` by
+    (irule fmp_static_use_retained >> fs[EVERY_MEM]) >>
+  drule_all fmp_dalloca_size_agree_at >> simp[]
+QED
+
+Theorem fmp_stretch_dalloca_step:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
+  w2n vs'.vs_initial_fmp <= floor_seed /\ floor_seed <= lo /\
+  lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+    eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t (SOME floor_seed) /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?s1 t1 sm1 z out size_op sz plus31 mask aligned bb' ai ni mi bi tail.
+    r = OK s1 /\ (!k'. fmp_target_run k' X' fn.fn_name t 4 t1) /\
+    s1.vs_current_bb = s.vs_current_bb /\ w2n s1.vs_fmp = w2n s.vs_fmp + z /\
+    sm1 = (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) /\
+    DRESTRICT sm1 {key | FST key < (fmp_frame_base (w2n fmp) stk)} = DRESTRICT sm {key | FST key < (fmp_frame_base (w2n fmp) stk)} /\
+    fmp_focus_rel_at infos ctx runner seed D sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo (lo+z)
+      F fn fn' PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1 (SOME floor_seed) /\
+    inst.inst_outputs = [out] /\ inst.inst_operands = [size_op] /\
+    eval_operand size_op t = SOME sz /\ z = venomLayout$ceil32 (w2n sz) /\
+    w2n s.vs_fmp + z < dimword (:256) /\ lo+z < dimword (:256) /\
+    lookup_var runner t1 = SOME (n2w (lo+z)) /\
+    ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
+    EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    DROP t.vs_inst_idx bb'.bb_instructions =
+      [mk_inst ai ADD [size_op;Lit 31w] [plus31];
+       mk_inst ni NOT [Lit 31w] [mask];
+       mk_inst mi AND [Var plus31;Var mask] [aligned];
+       mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] ++ tail /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  qpat_assum `!zs. ?stk_zs. _` (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
+  fs[] >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  drule_all fmp_stretch_source_sites_static >> strip_tac >>
+  drule fmp_stretch_root_wf >> strip_tac >>
+  drule_all fmp_source_erased_reachable >> strip_tac >>
+  drule_all fmp_stretch_source_no_wrap >> strip_tac >>
+  drule source_frame_sites_bounds >> strip_tac >>
+  `w2n vs'.vs_initial_fmp <= lo /\ w2n fmp <= w2n s.vs_fmp` by decide_tac >>
+  `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+     (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn.t_var s t` by
+    fs[fmp_focus_rel_at_def] >>
+  `!op sz. MEM op inst.inst_operands /\ eval_operand op s = SOME sz ==>
+      eval_operand op t = SOME sz` by
+    (rpt strip_tac >> drule_all fmp_stretch_dalloca_size >> simp[]) >>
+  drule_all fmp_focus_dalloca_step >> strip_tac >>
+  `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
+  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
+  `step_inst k X inst s = OK s1` by fs[] >>
+  drule_all fmp_stretch_source_next_sites >> strip_tac >>
+  qexistsl_tac [`s1`, `t1`, `out`, `size_op`, `sz`, `plus31`, `mask`,
+    `aligned`, `bb'`, `ai`, `ni`, `mi`, `bi`, `tail`] >> gvs[]
 QED
