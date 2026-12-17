@@ -317,7 +317,7 @@ Theorem fwd_joined_sound_from_pred:
              cfg result lbl) v
 Proof
   rpt strip_tac >>
-  simp[df_joined_val_def, LET_THM] >>
+  simp[dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM] >>
   Cases_on `MAP (\nbr'. edge_transfer ctx nbr' lbl
                           (df_boundary NONE result nbr'))
                 (cfg_preds_of cfg lbl)` >>
@@ -759,7 +759,7 @@ Proof
       `ctx`, `entry_val`, `fn`, `lbl'`, `bb`] mp_tac) >>
     simp[Abbr `result`, Abbr `cfg`]) >>
   (* Step 4: Expand df_joined_val and case split entry vs non-entry *)
-  simp[df_joined_val_def, LET_THM] >>
+  simp[dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM] >>
   sg `entry_val = SOME (ev_lbl, ev)` >- simp[] >> simp[] >>
   Cases_on `lbl = ev_lbl`
   >- ((* Entry label: join ev base <> bottom, ev <> bottom gives left side *)

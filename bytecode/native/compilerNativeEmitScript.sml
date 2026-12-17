@@ -1265,8 +1265,9 @@ fun record_literals tm =
       | _ => NONE
   in
     case (info, chain tm []) of
-      (SOME (rty, fields, _), SOME vals) =>
+      (SOME (_, fields, _), SOME vals) =>
         if length vals = length fields then let
+          val rty = type_of tm
           val cons = hd (TypeBase.constructors_of rty)
           val cons = Term.inst (match_type (snd (strip_fun (type_of cons))) rty) cons
         in list_mk_comb (cons, List.tabulate (length fields, fn i =>
