@@ -184,12 +184,11 @@ Proof
                           if_var := I; if_alloca_id := I; if_occ := H;
                           if_prov := tG; if_tvar := ttn.t_var |>` >>
   `inliner_shape_ok C /\ fmp_free_ctx C /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C).ctx_functions` by fs[inliner_guarded_site_inv_def] >>
+    EVERY inl_restore_discipline (reachable_ctx C).ctx_functions` by
+      fs[inliner_guarded_site_inv_def] >>
   `!v b. FLOOKUP H v = NONE /\ FLOOKUP tG v = SOME (b,0) ==> b <= w2n t.vs_fmp` by
     (rpt strip_tac >> Cases_on `ctx_has_dalloca C`
-     >- (drule_all guarded_memory_dynamic_prov >>
-         simp[] >> fs[inliner_guarded_site_inv_def]) >>
+     >- (metis_tac[guarded_memory_dynamic_base]) >>
      fs[occurrence_env_ok_def, dyn_floor_def] >> res_tac >> decide_tac) >>
   `inl_R lo D ttn ((\(b,z). (b,b,z)) o_f B)
      (FUN_FMAP FST (FRANGE frame.if_prov)) {} [frame] frame.if_state` by
@@ -204,6 +203,7 @@ Proof
   conj_tac
   >- (rpt gen_tac >> strip_tac >> qexists_tac `off` >>
       simp[arithmeticTheory.ADD_COMM] >>
-      Cases_on `tops.iao_ofst` >> simp[identity_prov_refl]) >>
+      rename1 `(if writing then mem_write_ops ti else mem_read_ops ti) = SOME ops` >>
+      Cases_on `ops.iao_ofst` >> simp[identity_prov_refl]) >>
   rpt strip_tac >> map_every qexists_tac [`fuel`,`t'`] >> simp[]
 QED
