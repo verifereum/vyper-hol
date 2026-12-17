@@ -7,7 +7,7 @@
 
 Theory dominatorProofs
 Ancestors
-  dfAnalyzeProofs dominatorDefs cfgAnalysisProps dfAnalyzeProps cfgCorrectnessProof cfgHelpers dfHelperProofs dfHelperDefs
+  dfAnalyzeProofs dfOverwriteProofs dominatorDefs cfgAnalysisProps dfAnalyzeProps cfgCorrectnessProof cfgHelpers dfHelperProofs dfHelperDefs
 Libs
   listTheory finite_mapTheory pred_setTheory pairTheory
 
@@ -174,10 +174,6 @@ Definition dom_extra_inv_def:
   dom_extra_inv fn (st : string list df_state) <=>
     (* E0: all labels have boundary entries *)
     (!lbl. MEM lbl (fn_labels fn) ==> lbl IN FDOM st.ds_boundary) /\
-    (* E1: entry boundary ⊆ {entry} *)
-    (!e v. fn_entry_label fn = SOME e /\
-           FLOOKUP st.ds_boundary e = SOME v ==>
-           set v SUBSET {e}) /\
     (* E2: entry ∈ every boundary *)
     (!e lbl v. fn_entry_label fn = SOME e /\
                FLOOKUP st.ds_boundary lbl = SOME v ==>
@@ -262,7 +258,7 @@ Theorem dom_joined_invariant[local]:
 Proof
   rpt strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by fs[venomWfTheory.wf_function_def] >>
-  simp[dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def, LET_THM] >>
+  simp[dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM] >>
   BasicProvers.EVERY_CASE_TAC >>
   gvs[list_intersect_single_ad, SUBSET_REFL, list_intersect_single_subset]
   >> FIRST [
@@ -309,7 +305,7 @@ Theorem dom_joined_boundary_mono[local]:
     SUBSET set (dom_joined fn st lbl)
 Proof
   rpt strip_tac >>
-  PURE_REWRITE_TAC [dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def,
+  PURE_REWRITE_TAC [dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating,
     LET_THM, dfAnalyzeDefsTheory.direction_case_def] >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   Cases_on `cfg_preds_of (cfg_analyze fn) lbl`
@@ -360,7 +356,7 @@ Triviality dom_joined_contains_self:
     MEM lbl (dom_joined fn st lbl)
 Proof
   rpt strip_tac >>
-  PURE_REWRITE_TAC [dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def,
+  PURE_REWRITE_TAC [dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating,
                     LET_THM, dfAnalyzeDefsTheory.direction_case_def] >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   (* Establish EVERY before case-splitting MAP *)
@@ -411,7 +407,7 @@ Proof
           cfgDefsTheory.set_insert_def] >>
      IF_CASES_TAC >> simp[] >>
      imp_res_tac entry_mem_df_boundary >> fs[]) >>
-  simp[dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def, LET_THM] >>
+  simp[dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM] >>
   Cases_on `cfg_preds_of (cfg_analyze fn) lbl` >> simp[]
   >- (imp_res_tac fn_entry_mem_fn_labels >> fs[])
   >> irule foldl_list_intersect_mem_all >>
@@ -436,50 +432,21 @@ Triviality dom_process_eq[local]:
       if new_bnd = df_boundary (fn_labels fn) st lbl then st
       else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
 Proof
-  rw[dfAnalyzeDefsTheory.df_process_block_def] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating] >>
   simp_tac std_ss [LET_THM, dfAnalyzeDefsTheory.direction_case_def] >>
   rw[dom_edge_transfer_def] >>
   simp[dom_joined_def, LET_THM]
 QED
 
 (* --- Initial state satisfies invariant --- *)
-Theorem dom_init_state_inv[local]:
-  !fn.
-    wf_function fn ==>
-    let entry_val = OPTION_MAP (\lbl. (lbl, [lbl])) (fn_entry_label fn) in
-    let st0 = init_df_state (fn_labels fn)
-                (MAP (\bb. bb.bb_label) fn.fn_blocks) in
-    case entry_val of
-      NONE => dom_state_inv fn st0
-    | SOME (lbl, v) =>
-        dom_state_inv fn (st0 with ds_boundary := st0.ds_boundary |+ (lbl, v))
+Triviality dom_init_state_inv:
+  wf_function fn ==>
+  dom_state_inv fn
+    (init_df_state (fn_labels fn) (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
-  rw[] >> simp_tac std_ss [LET_THM] >>
-  `fn_entry_label fn = SOME (HD fn.fn_blocks).bb_label` by (
-    fs[venomWfTheory.wf_function_def, venomWfTheory.fn_has_entry_def] >>
-    rw[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
-    fs[NULL_EQ]) >>
-  simp[] >>
-  rw[dom_state_inv_def, dfAnalyzeDefsTheory.init_df_state_def] >>
-  Cases_on `lbl = (HD fn.fn_blocks).bb_label` >>
-  fs[FLOOKUP_UPDATE]
-  >- rw[]
-  >- (drule dfAnalyzeProofsTheory.foldl_init_flookup >> rw[] >>
-      fs[venomWfTheory.wf_function_def])
-  >- (rw[] >>
-      `MEM (HD fn.fn_blocks) fn.fn_blocks` by
-        (Cases_on `fn.fn_blocks` >>
-         fs[venomWfTheory.wf_function_def, venomWfTheory.fn_has_entry_def]) >>
-      fs[venomInstTheory.fn_labels_def, MEM_MAP] >> metis_tac[])
-  >- (drule dfAnalyzeProofsTheory.foldl_init_flookup >> rw[SUBSET_REFL])
-  (* C9: MEM lbl (df_boundary ...) *)
-  >- (simp[dfAnalyzeDefsTheory.df_boundary_def, FLOOKUP_UPDATE])
-  >- (srw_tac [][dfAnalyzeDefsTheory.df_boundary_def, FLOOKUP_UPDATE] >>
-      qspecl_then [`MAP (\bb. bb.bb_label) fn.fn_blocks`,
-                   `K (fn_labels fn)`, `FEMPTY`, `lbl`]
-        mp_tac foldl_fupdate_flookup >>
-      simp[combinTheory.K_DEF, venomInstTheory.fn_labels_def] >>
-      fs[venomWfTheory.wf_function_def, venomInstTheory.fn_labels_def])
+  rw[dom_state_inv_def, df_init_boundary] >>
+  fs[dfAnalyzeDefsTheory.init_df_state_def] >>
+  imp_res_tac foldl_fempty_val >> fs[venomWfTheory.wf_function_def]
 QED
 
 (* --- Invariant preserved by process --- *)
@@ -743,7 +710,7 @@ Triviality dom_joined_subset_fn_labels:
     set (dom_joined fn st lbl) SUBSET set (fn_labels fn)
 Proof
   rpt strip_tac >>
-  PURE_REWRITE_TAC [dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def,
+  PURE_REWRITE_TAC [dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating,
                     LET_THM, dfAnalyzeDefsTheory.direction_case_def] >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   Cases_on `cfg_preds_of (cfg_analyze fn) lbl`
@@ -762,48 +729,16 @@ Proof
 QED
 
 (* --- dom_extra_inv: initial state --- *)
-Theorem dom_extra_init[local]:
-  !fn.
-    wf_function fn ==>
-    let st0 = init_df_state (fn_labels fn)
-                (MAP (\bb. bb.bb_label) fn.fn_blocks) in
-    let st0' = case OPTION_MAP (\l. (l,[l])) (fn_entry_label fn) of
-                 NONE => st0
-               | SOME (lbl,v) =>
-                   st0 with ds_boundary := st0.ds_boundary |+ (lbl,v) in
-    dom_extra_inv fn st0'
+Triviality dom_extra_init:
+  wf_function fn ==>
+  dom_extra_inv fn
+    (init_df_state (fn_labels fn) (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
-  rpt strip_tac >> simp_tac std_ss [LET_THM, dom_extra_inv_def] >>
-  (* Helper: at init, all boundaries = fn_labels fn *)
-  `!lbl v. FLOOKUP (init_df_state (fn_labels fn)
-     (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary lbl = SOME v ==>
-     v = fn_labels fn` by
-    (rw[dfAnalyzeDefsTheory.init_df_state_def] >>
-     imp_res_tac dfAnalyzeProofsTheory.foldl_init_flookup >> fs[]) >>
-  (* Helper: at init, all fn_labels have boundary entries *)
-  `!lbl. MEM lbl (fn_labels fn) ==>
-   lbl IN FDOM (init_df_state (fn_labels fn)
-     (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary` by
-    (rw[dfAnalyzeDefsTheory.init_df_state_def,
-        venomInstTheory.fn_labels_def] >>
-     rw[foldl_fupdate_fdom]) >>
-  Cases_on `fn_entry_label fn` >> simp[]
-  >- ((* No entry — E0 from helper, E1,E2 vacuous, E3: joined ⊆ fn_labels *)
-      rpt conj_tac >> TRY (rpt gen_tac >> strip_tac >> res_tac >> rw[] >>
-      metis_tac[dom_joined_subset_fn_labels]))
-  >> (* SOME x — E0 already solved by simp[], 3 remaining: E1, E2, E3 *)
-  `MEM x (fn_labels fn)` by metis_tac[fn_entry_mem_fn_labels] >>
-  rpt conj_tac
-  >- ((* E1: entry boundary = [x], so set [x] ⊆ {x} *)
-      rw[FLOOKUP_UPDATE] >> rw[pred_setTheory.SUBSET_DEF])
-  >- ((* E2: entry ∈ every boundary *)
-      rpt gen_tac >> strip_tac >>
-      Cases_on `x = lbl` >> gvs[FLOOKUP_UPDATE, MEM] >>
-      res_tac >> fs[])
-  >> (* E3: joined ⊆ boundary for non-entry blocks *)
-  rpt gen_tac >> strip_tac >>
-  fs[FLOOKUP_UPDATE] >>
-  res_tac >> fs[] >>
+  rw[dom_extra_inv_def]
+  >- fs[dfAnalyzeDefsTheory.init_df_state_def, venomInstTheory.fn_labels_def, foldl_fupdate_fdom]
+  >- (fs[dfAnalyzeDefsTheory.init_df_state_def] >> imp_res_tac foldl_fempty_val >>
+      metis_tac[fn_entry_mem_fn_labels])
+  >> fs[dfAnalyzeDefsTheory.init_df_state_def] >> imp_res_tac foldl_fempty_val >>
   metis_tac[dom_joined_subset_fn_labels]
 QED
 
@@ -813,15 +748,12 @@ Triviality dom_extra_inv_boundary_update:
     dom_extra_inv fn st /\ MEM lbl (fn_labels fn) /\
     set new_bdy SUBSET set (df_boundary (fn_labels fn) st lbl) /\
     (!e. fn_entry_label fn = SOME e ==> MEM e new_bdy) /\
-    (fn_entry_label fn = SOME lbl ==> set new_bdy SUBSET {lbl}) /\
     (fn_entry_label fn <> SOME lbl ==>
      set (dom_joined fn st lbl) SUBSET set new_bdy)
     ==>
     dom_extra_inv fn (st with ds_boundary := st.ds_boundary |+ (lbl, new_bdy))
 Proof
   rw[dom_extra_inv_def] >> rpt strip_tac
-  (* E0 solved by rw. Remaining: E1, E2, E3 *)
-  >- ((* E1 *) Cases_on `lbl = e` >> gvs[FLOOKUP_UPDATE] >> res_tac >> fs[])
   >- ((* E2 *) Cases_on `lbl = lbl'` >> gvs[FLOOKUP_UPDATE] >> res_tac >> fs[])
   >> (* E3 *) Cases_on `lbl = lbl'` >> gvs[FLOOKUP_UPDATE]
   >- (irule SUBSET_TRANS >>
@@ -878,17 +810,7 @@ Proof
         fs[finite_mapTheory.FLOOKUP_DEF] >>
       simp[dfAnalyzeDefsTheory.df_boundary_def] >>
       fs[dom_extra_inv_def] >> res_tac)
-  >- ((* 3. entry: list_intersect(bdy, joined) ⊆ {lbl} *)
-      rpt strip_tac >>
-      irule SUBSET_TRANS >>
-      qexists_tac `set (df_boundary (fn_labels fn) st lbl)` >>
-      simp[dfHelperProofsTheory.list_intersect_set, INTER_SUBSET] >>
-      `lbl IN FDOM st.ds_boundary` by fs[dom_extra_inv_def] >>
-      `?v. FLOOKUP st.ds_boundary lbl = SOME v` by
-        fs[finite_mapTheory.FLOOKUP_DEF] >>
-      simp[dfAnalyzeDefsTheory.df_boundary_def] >>
-      fs[dom_extra_inv_def] >> res_tac >> fs[])
-  >> (* 4. list_intersect(bdy, joined) ⊆ bdy — trivial *)
+  >> (* 3. list_intersect(bdy, joined) ⊆ bdy — trivial *)
   simp[dfHelperProofsTheory.list_intersect_set, INTER_SUBSET]
 QED
 
@@ -898,8 +820,6 @@ val dom_inv_preserved' = strip_let dom_inv_preserved;
 val dom_extra_preserved' = strip_let dom_extra_preserved;
 val dom_measure_increases' = strip_let dom_measure_increases;
 val dom_measure_bounded' = strip_let dom_measure_bounded;
-val dom_init_state_inv' = strip_let dom_init_state_inv;
-val dom_extra_init' = strip_let dom_extra_init;
 val df_analyze_invariant_forward' =
   strip_let dfAnalyzeProofsTheory.df_analyze_invariant_forward;
 val df_analyze_fixpoint_forward' =
@@ -915,7 +835,7 @@ Triviality dom_extra_inv_boundary_only[local]:
     (dom_extra_inv fn s1 <=> dom_extra_inv fn s2)
 Proof
   rw[dom_extra_inv_def, dom_joined_def,
-     dfAnalyzeDefsTheory.df_joined_val_def, LET_THM,
+     dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM,
      dfAnalyzeDefsTheory.direction_case_def,
      dfAnalyzeDefsTheory.df_boundary_def]
 QED
@@ -932,27 +852,15 @@ QED
 Triviality dom_full_inv_worklist[local]:
   !fn.
     wf_function fn ==>
-    let cfg = cfg_analyze fn in
-    let bbs = fn.fn_blocks in
-    let lbls = MAP (\bb. bb.bb_label) bbs in
-    let st0 = init_df_state (fn_labels fn) lbls in
-    let st0' =
-      (case OPTION_MAP (\lbl. (lbl, [lbl])) (fn_entry_label fn) of
-         NONE => st0
-       | SOME (lbl, v) =>
-           st0 with ds_boundary := st0.ds_boundary |+ (lbl, v)) in
-    let process =
-      df_process_block Forward (fn_labels fn) list_intersect
-        dom_transfer_inst dom_edge_transfer ()
-        (OPTION_MAP (\lbl. (lbl,[lbl])) (fn_entry_label fn))
-        cfg bbs in
-    let changed =
+    dom_full_inv fn (SND (wl_iterate
       (\lbl old new.
-         df_boundary (fn_labels fn) new lbl <>
-         df_boundary (fn_labels fn) old lbl) in
-    let deps = cfg_succs_of cfg in
-    let wl0 = cfg.cfg_dfs_pre in
-    dom_full_inv fn (SND (wl_iterate changed process deps wl0 st0'))
+        df_boundary (fn_labels fn) new lbl <> df_boundary (fn_labels fn) old lbl)
+      (df_process_block Forward (fn_labels fn) list_intersect
+        dom_transfer_inst dom_edge_transfer ()
+        (OPTION_MAP (\lbl. (lbl, [lbl])) (fn_entry_label fn))
+        (cfg_analyze fn) fn.fn_blocks)
+      (cfg_succs_of (cfg_analyze fn)) (cfg_analyze fn).cfg_dfs_pre
+      (init_df_state (fn_labels fn) (MAP (\bb. bb.bb_label) fn.fn_blocks))))
 Proof
   rpt strip_tac >>
   simp_tac std_ss [LET_THM] >>
@@ -970,10 +878,7 @@ Proof
           metis_tac[dom_measure_increases'])
       >- (rpt strip_tac >> fs[dom_full_inv_def] >>
           metis_tac[dom_inv_preserved', dom_extra_preserved'])
-      >- (mp_tac (Q.SPEC `fn` dom_init_state_inv') >>
-          mp_tac (Q.SPEC `fn` dom_extra_init') >>
-          simp[dom_full_inv_def] >>
-          Cases_on `fn_entry_label fn` >> simp[])
+      >- simp[dom_full_inv_def, dom_init_state_inv, dom_extra_init]
       >- (rpt strip_tac >>
           `dom_state_inv fn x` by fs[dom_full_inv_def] >>
           metis_tac[dom_measure_bounded'])) >>
@@ -995,7 +900,7 @@ Proof
   qpat_x_assum `dom_state_inv _ _`
     (strip_assume_tac o MATCH_MP dom_state_inv_imp_bdy) >>
   simp_tac std_ss [LET_THM, dominatorDefsTheory.dom_fixpoint_def,
-                   dfAnalyzeDefsTheory.df_analyze_def,
+                   dfAnalyzeProofsTheory.df_analyze_accumulating,
                    dfAnalyzeDefsTheory.direction_case_def] >>
   (* df_populate_inst preserves ds_boundary, so boundary-only invs transfer *)
   qmatch_goalsub_abbrev_tac `df_populate_inst _ _ _ _ _ _ _ _ _ _ wl_res` >>
@@ -1025,16 +930,15 @@ Proof
   rpt strip_tac >>
   simp_tac std_ss [LET_THM, dominatorDefsTheory.dom_fixpoint_def] >>
   irule df_analyze_fixpoint_forward' >>
-  conj_tac >- fs[] >>
-  conj_tac
+  fs[] >> conj_tac
   >- (qexistsl_tac [`dom_state_inv fn`,
                      `dom_measure_bound fn`,
                      `dom_measure fn`] >>
       rpt conj_tac
+      >- metis_tac[dom_init_state_inv]
       >- metis_tac[dom_measure_bounded]
       >- metis_tac[dom_inv_preserved]
-      >- metis_tac[dom_measure_increases]
-      >- metis_tac[dom_init_state_inv])
+      >- metis_tac[dom_measure_increases])
   >> match_mp_tac df_process_deps_complete_fwd' >>
   rw[dfHelperProofsTheory.list_intersect_absorption] >>
   metis_tac[cfgAnalysisPropsTheory.cfg_edge_symmetry_uncond]
@@ -1153,6 +1057,34 @@ Proof
   fs[dom_extra_inv_def, finite_mapTheory.FLOOKUP_DEF]
 QED
 
+(* Characterize df_boundary after dom-processing a label.
+   Reusable helper for dom_gfp and other process-level reasoning. *)
+Triviality dom_process_boundary:
+  !fn lbl st c.
+    let process = df_process_block Forward (fn_labels fn) list_intersect
+          dom_transfer_inst dom_edge_transfer ()
+          (OPTION_MAP (\lbl. (lbl, [lbl])) (fn_entry_label fn))
+          (cfg_analyze fn) fn.fn_blocks in
+    df_boundary (fn_labels fn) (process lbl st) c =
+      if c = lbl then
+        list_intersect (df_boundary (fn_labels fn) st lbl)
+                       (dom_joined fn st lbl)
+      else df_boundary (fn_labels fn) st c
+Proof
+  rpt strip_tac >> simp_tac std_ss [LET_THM] >>
+  rewrite_tac[dom_process_eq] >> simp_tac std_ss [LET_THM] >>
+  pairarg_tac >> simp[] >>
+  drule identity_fold_block_values >> strip_tac >> gvs[] >>
+  IF_CASES_TAC >> gvs[]
+  >- (Cases_on `c = lbl` >> simp[] >>
+      rewrite_tac[GSYM dfAnalyzeDefsTheory.df_boundary_def] >> simp[])
+  >> simp[dfAnalyzeDefsTheory.df_boundary_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  Cases_on `c = lbl` >> simp[]
+QED
+
+val dom_process_boundary' =
+  SIMP_RULE std_ss [LET_THM] dom_process_boundary;
+
 (* At fixpoint, df_boundary for entry = {entry} *)
 Triviality dom_fixpoint_entry_boundary:
   !fn e.
@@ -1160,16 +1092,19 @@ Triviality dom_fixpoint_entry_boundary:
     set (df_boundary (fn_labels fn) (dom_fixpoint fn) e) = {e}
 Proof
   rpt strip_tac >>
-  `dom_extra_inv fn (dom_fixpoint fn)` by
-    metis_tac[dom_full_inv_fixpoint] >>
-  `MEM e (fn_labels fn)` by metis_tac[fn_entry_mem_fn_labels] >>
-  `?v. FLOOKUP (dom_fixpoint fn).ds_boundary e = SOME v` by
-    metis_tac[dom_fixpoint_flookup_some] >>
-  simp[dfAnalyzeDefsTheory.df_boundary_def] >>
-  `set v SUBSET {e}` by (fs[dom_extra_inv_def] >> res_tac) >>
-  `MEM e v` by (fs[dom_extra_inv_def] >> res_tac) >>
-  fs[pred_setTheory.EXTENSION, pred_setTheory.SUBSET_DEF] >>
-  metis_tac[]
+  `?bb. entry_block fn = SOME bb /\ bb.bb_label = e` by
+    (Cases_on `entry_block fn` >> fs[venomInstTheory.fn_entry_label_def]) >>
+  `MEM e (cfg_analyze fn).cfg_dfs_pre` by
+    (drule cfg_analyze_preorder_entry_first >>
+     Cases_on `(cfg_analyze fn).cfg_dfs_pre` >> simp[]) >>
+  drule_all dom_fixpoint_boundary_subset >> strip_tac >>
+  `set (dom_joined fn (dom_fixpoint fn) e) SUBSET {e}` by
+    simp[dom_joined_def, df_joined_val_accumulating, LET_THM,
+         dfHelperProofsTheory.list_intersect_set, INTER_SUBSET] >>
+  imp_res_tac fn_entry_mem_fn_labels >>
+  `MEM e (df_boundary (fn_labels fn) (dom_fixpoint fn) e)` by
+    metis_tac[dom_fixpoint_inv, dom_state_inv_bdy_def] >>
+  fs[EXTENSION, SUBSET_DEF] >> metis_tac[]
 QED
 
 (* At fixpoint, entry is in every label's boundary *)
@@ -1221,7 +1156,7 @@ Triviality dom_joined_set:
                        (set (cfg_preds_of (cfg_analyze fn) lbl)))
 Proof
   rpt strip_tac >>
-  simp[dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def, LET_THM] >>
+  simp[dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM] >>
   Cases_on `cfg_preds_of (cfg_analyze fn) lbl` >> fs[] >>
   (* Eliminate entry_val case: fn_entry_label ≠ SOME lbl *)
   Cases_on `fn_entry_label fn` >> simp[] >>
@@ -1414,34 +1349,6 @@ Proof
   metis_tac[dom_fixpoint_entry_in_boundary]
 QED
 
-(* Characterize df_boundary after dom-processing a label.
-   Reusable helper for dom_gfp and other process-level reasoning. *)
-Triviality dom_process_boundary:
-  !fn lbl st c.
-    let process = df_process_block Forward (fn_labels fn) list_intersect
-          dom_transfer_inst dom_edge_transfer ()
-          (OPTION_MAP (\lbl. (lbl, [lbl])) (fn_entry_label fn))
-          (cfg_analyze fn) fn.fn_blocks in
-    df_boundary (fn_labels fn) (process lbl st) c =
-      if c = lbl then
-        list_intersect (df_boundary (fn_labels fn) st lbl)
-                       (dom_joined fn st lbl)
-      else df_boundary (fn_labels fn) st c
-Proof
-  rpt strip_tac >> simp_tac std_ss [LET_THM] >>
-  rewrite_tac[dom_process_eq] >> simp_tac std_ss [LET_THM] >>
-  pairarg_tac >> simp[] >>
-  drule identity_fold_block_values >> strip_tac >> gvs[] >>
-  IF_CASES_TAC >> gvs[]
-  >- (Cases_on `c = lbl` >> simp[] >>
-      rewrite_tac[GSYM dfAnalyzeDefsTheory.df_boundary_def] >> simp[])
-  >> simp[dfAnalyzeDefsTheory.df_boundary_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  Cases_on `c = lbl` >> simp[]
-QED
-
-val dom_process_boundary' =
-  SIMP_RULE std_ss [LET_THM] dom_process_boundary;
-
 (* Greatest fixpoint property: any post-fixpoint of the dominator equation
    bounded by fn_labels is contained in the computed fixpoint.
    This is the key lemma enabling the backward direction of the
@@ -1498,28 +1405,9 @@ Proof
           >- simp[]
           >> suspend "process_bdy")
       (* 3a. dom_full_inv init *)
-      >- (mp_tac (Q.SPEC `fn` dom_init_state_inv') >>
-          mp_tac (Q.SPEC `fn` dom_extra_init') >>
-          simp[dom_full_inv_def] >>
-          Cases_on `fn_entry_label fn` >> simp[])
+      >- simp[dom_full_inv_def, dom_init_state_inv, dom_extra_init]
       (* 3b. X ⊆ boundary init *)
-      >- (Cases_on `fn_entry_label fn` >> simp[]
-          >- (rpt strip_tac >>
-              simp[dfAnalyzeDefsTheory.df_boundary_def,
-                   dfAnalyzeDefsTheory.init_df_state_def] >>
-              Cases_on `FLOOKUP (FOLDL (\m lbl. m |+ (lbl,fn_labels fn))
-                         FEMPTY (MAP (\bb. bb.bb_label) fn.fn_blocks)) c'`
-              >- simp[]
-              >> drule dfAnalyzeProofsTheory.foldl_fempty_val >> simp[])
-          >> rpt strip_tac >>
-          simp[dfAnalyzeDefsTheory.df_boundary_def,
-               dfAnalyzeDefsTheory.init_df_state_def,
-               finite_mapTheory.FLOOKUP_UPDATE] >>
-          Cases_on `c' = x` >> simp[] >>
-          Cases_on `FLOOKUP (FOLDL (\m lbl. m |+ (lbl,fn_labels fn))
-                        FEMPTY (MAP (\bb. bb.bb_label) fn.fn_blocks)) c'`
-          >- simp[]
-          >> drule dfAnalyzeProofsTheory.foldl_fempty_val >> simp[])
+      >- simp[df_init_boundary]
       (* 4. Measure bounded *)
       >> rpt strip_tac >>
       `dom_state_inv fn x` by
@@ -1531,7 +1419,7 @@ Proof
      We only need the boundary part at the df_analyze level. *)
   disch_then (strip_assume_tac o SIMP_RULE std_ss []) >>
   simp_tac std_ss [LET_THM, dominatorDefsTheory.dom_fixpoint_def,
-                   dfAnalyzeDefsTheory.df_analyze_def,
+                   dfAnalyzeProofsTheory.df_analyze_accumulating,
                    dfAnalyzeDefsTheory.direction_case_def] >>
   qmatch_goalsub_abbrev_tac `df_populate_inst _ _ _ _ _ _ _ _ _ _ wl_res` >>
   `(df_populate_inst Forward (fn_labels fn) list_intersect dom_transfer_inst
@@ -1562,7 +1450,7 @@ Resume dom_gfp[process_bdy]:
       >> simp[pred_setTheory.SUBSET_DEF] >>
       metis_tac[dom_joined_contains_self])
   >> Cases_on `cfg_preds_of (cfg_analyze fn) c' = []`
-  >- (simp[dom_joined_def, dfAnalyzeDefsTheory.df_joined_val_def, LET_THM] >>
+  >- (simp[dom_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, LET_THM] >>
       Cases_on `fn_entry_label fn` >> simp[] >>
       Cases_on `c' = x` >> gvs[])
   >> drule_all dom_joined_set >> strip_tac >>

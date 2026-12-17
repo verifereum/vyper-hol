@@ -1,6 +1,7 @@
 Theory loadElimConvergence
 Ancestors
   loadElimDefs loadElimSupportHelpers loadElimOrderHelpers loadElimSolverHelpers
+  loadElimOverwriteProofs dfOverwriteProofs worklistWfProofs
   dfAnalyzeDefs dfAnalyzeProofs cfgAnalysisProps worklistDefs worklistProofs
   venomInst finite_map pred_set list
 
@@ -40,42 +41,25 @@ QED
 
 Theorem le_load_analyze_fixpoint:
   wf_function fn ==>
-  is_fixpoint (le_solver_process ctx fn) (cfg_analyze fn).cfg_dfs_pre
+  is_fixpoint (le_overwrite_process ctx fn) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn)
 Proof
-  strip_tac >> simp[load_analyze_def, le_solver_process_def] >>
-  irule (SRULE [LET_THM] (Q.SPEC `Forward` df_analyze_fixpoint)) >>
-  conj_tac
-  >- metis_tac[le_solver_deps_complete, le_solver_process_def] >>
-  qexistsl [
-    `le_solver_inv (set (fn_labels fn)) (le_generated_keys ctx (fn_insts fn))
-       (le_generated_operands (fn_insts fn))`,
-    `CARD (set (fn_labels fn)) *
-      (1 + CARD (le_generated_keys ctx (fn_insts fn)) *
-        (CARD (le_generated_operands (fn_insts fn)) + 1))`,
-    `le_solver_leq`,
-    `le_solver_rank (set (fn_labels fn)) (le_generated_keys ctx (fn_insts fn))
-       (le_generated_operands (fn_insts fn))`] >>
-  conj_tac
-  >- metis_tac[le_solver_process_closed, le_solver_process_def] >>
-  conj_tac
-  >- metis_tac[le_solver_process_inflationary, le_solver_process_def] >>
-  conj_tac
-  >- (drule le_solver_entry_init >>
-      Cases_on `fn_entry_label fn` >> simp[fn_labels_def]) >>
-  irule le_solver_bounded_measure >> simp[]
+  strip_tac >>
+  simp[load_analyze_def, df_analyze_with_def, le_overwrite_process_def] >>
+  irule df_overwrite_fixpoint_populate >>
+  simp[GSYM le_overwrite_process_def, GSYM fn_labels_def] >>
+  irule wl_iterate_fixpoint_terminated >>
+  simp[le_overwrite_terminates, le_overwrite_changed] >>
+  simp[le_overwrite_process_def] >>
+  irule df_process_overwrite_deps_complete >> simp[cfg_edge_symmetry_uncond]
 QED
 
 Theorem le_process_changed:
   (df_boundary NONE (le_solver_process ctx fn lbl st) lbl <>
      df_boundary NONE st lbl) <=> le_solver_process ctx fn lbl st <> st
 Proof
-  rw[le_solver_process_def, df_process_block_def, df_joined_val_def,
-     df_boundary_def] >> pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[] >>
-  simp[df_state_component_equality, fmap_eq_flookup, FLOOKUP_UPDATE] >>
-  CCONTR_TAC >> fs[] >>
-  first_x_assum (qspec_then `lbl` mp_tac) >> simp[] >>
-  Cases_on `FLOOKUP st.ds_boundary lbl` >> fs[]
+  simp[le_solver_process_def, df_process_block_def] >>
+  metis_tac[df_process_block_with_changed]
 QED
 
 Theorem le_solver_iterate_supported:
@@ -106,20 +90,33 @@ Proof
   irule le_solver_bounded_measure >> simp[]
 QED
 
-Theorem le_inst_fold_boundary[local]:
-  !lbls acc.
-    (!st lbl. (f st lbl).ds_boundary = st.ds_boundary) ==>
-    (FOLDL f acc lbls).ds_boundary = acc.ds_boundary
-Proof
-  Induct >> simp[]
-QED
-
 Theorem le_populate_boundary:
   (df_populate_inst dir bottom join transfer edge_transfer ctx entry cfg bbs lbls st).
     ds_boundary = st.ds_boundary
 Proof
-  simp[df_populate_inst_def] >> irule le_inst_fold_boundary >>
-  rpt gen_tac >> pairarg_tac >> simp[] >> pairarg_tac >> simp[]
+  simp[df_populate_inst_def, df_populate_inst_with_boundary]
+QED
+
+Theorem le_analyze_boundary_result:
+  df_boundary NONE (load_analyze ctx fn) lbl =
+  df_boundary NONE
+    (SND (wl_iterate (λlbl old new. df_boundary NONE new lbl <> df_boundary NONE old lbl)
+      (le_overwrite_process ctx fn) (cfg_succs_of (cfg_analyze fn))
+      (cfg_analyze fn).cfg_dfs_pre (init_df_state NONE (fn_labels fn)))) lbl
+Proof
+  simp[load_analyze_def, df_analyze_with_def, df_boundary_def,
+       df_populate_inst_with_boundary, fn_labels_def, le_overwrite_process_def]
+QED
+
+Theorem le_analyze_boundary_unvisited:
+  wf_function fn /\ ~MEM lbl (cfg_analyze fn).cfg_dfs_pre ==>
+  df_boundary NONE (load_analyze ctx fn) lbl = NONE
+Proof
+  strip_tac >> simp[le_analyze_boundary_result] >>
+  match_mp_tac (BETA_RULE (Q.INST
+    [`P` |-> `λst. df_boundary NONE st lbl = NONE`]
+    le_overwrite_result_invariant)) >>
+  simp[df_init_boundary, le_overwrite_boundary] >> metis_tac[]
 QED
 
 Theorem le_analyze_boundary_supported:
@@ -128,11 +125,45 @@ Theorem le_analyze_boundary_supported:
     (le_generated_operands (fn_insts fn))
     (df_boundary NONE (load_analyze ctx fn) lbl)
 Proof
-  strip_tac >> drule le_solver_iterate_supported >>
-  disch_then (qspec_then `ctx` assume_tac) >>
-  drule le_solver_boundary_supported >>
-  disch_then (qspec_then `lbl` mp_tac) >>
-  simp[load_analyze_def, df_analyze_def, df_boundary_def,
-    le_populate_boundary, fn_labels_def, le_solver_process_def] >>
-  Cases_on `fn_entry_label fn` >> simp[]
+  strip_tac >>
+  simp[le_analyze_boundary_result] >>
+  qabbrev_tac `supported = le_lattice_supported
+    (le_generated_keys ctx (fn_insts fn)) (le_generated_operands (fn_insts fn))` >>
+  `!l. supported (df_boundary NONE
+     (SND (wl_iterate (λlbl old new. df_boundary NONE new lbl <> df_boundary NONE old lbl)
+       (le_overwrite_process ctx fn) (cfg_succs_of (cfg_analyze fn))
+       (cfg_analyze fn).cfg_dfs_pre (init_df_state NONE (fn_labels fn)))) l)`
+     suffices_by simp[] >>
+  match_mp_tac (BETA_RULE (Q.INST
+    [`P` |-> `λst. !l. supported (df_boundary NONE st l)`]
+    le_overwrite_result_invariant)) >>
+  simp[df_init_boundary, Abbr`supported`] >>
+  rpt strip_tac >> simp[le_overwrite_boundary] >>
+  Cases_on `l = lbl` >> gvs[] >>
+  irule le_transfer_fold_supported >> conj_tac
+  >- (rename1 `lookup_block active fn.fn_blocks` >>
+      Cases_on `lookup_block active fn.fn_blocks` >> simp[EVERY_MEM, fn_insts_def] >>
+      rpt strip_tac >> irule fmp_fn_insts_blocks_intro >>
+      metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
+  PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
+  irule df_joined_val_with_P >>
+  simp[load_edge_transfer_def, le_join_supported] >>
+  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
+  rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
+  simp[df_boundary_def]
+QED
+
+Theorem le_analyze_input_supported:
+  wf_function fn ==>
+  le_lattice_supported (le_generated_keys ctx (fn_insts fn))
+    (le_generated_operands (fn_insts fn))
+    (SOME (le_input_map fn (load_analyze ctx fn) lbl))
+Proof
+  strip_tac >> PURE_REWRITE_TAC [GSYM le_joined_with_entry] >>
+  irule df_joined_val_with_P >>
+  simp[load_edge_transfer_def, le_join_supported] >>
+  reverse conj_tac >- (Cases_on `fn_entry_label fn` >> simp[]) >>
+  rpt strip_tac >>
+  mp_tac (Q.INST [`lbl` |-> `k`] le_analyze_boundary_supported) >>
+  simp[df_boundary_def]
 QED
