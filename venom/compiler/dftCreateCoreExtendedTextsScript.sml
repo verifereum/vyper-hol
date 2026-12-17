@@ -1,7 +1,7 @@
 Theory dftCreateCoreExtendedTexts
 Ancestors
   dftCreateHaltedPositions dftCreateWalkReference dftCreateHaltCore dftPacketReservedGas
-  createHaltDefs dftGasAheadDefs venomInst venomState list rich_list
+  dftCreateRowsStageTexts createHaltDefs dftGasAheadDefs venomInst venomState list rich_list
 
 (* The oracle's values at the GAS reads ahead in the block, up to the first
    INVOKE, past those that still have a reading. *)
@@ -140,6 +140,34 @@ val halted_real_walk_text =
     val () = if aconv (last args) t then () else raise Fail "halted_real_walk: walk not on t"
   in mk_imp (ante, mk_conj (rq, list_mk_comb (f, butlast args @ [padded c (var_named c "bb'")]))) end;
 
+(* lowered_inv_under_requests as at dftCreateRowsStageTextsScript.sml:7 on the
+   rows head, then with only its gas line (:17) moved to the new premise under
+   the same guard. Not among the plan session's six points. *)
+val lowered_inv_under_requests_old = ``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  (!p d fn inst u. ev_reachable orc s C p d fn inst u /\
+    LENGTH u.vs_requests <= k ==>
+    in_static_abort_prefix fn u \/ lowered_mem_fact eom C fn inst u) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  (~s.vs_call_ctx.cc_static ==> gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests)) /\
+  LENGTH t.vs_requests <= k ==>
+  in_static_abort_prefix fn' t \/ lowered_mem_fact eom C' fn' inst t \/
+  create_halt_exempt (lowered_mem_fact eom C') fn'
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)
+``;
+val lowered_inv_under_requests_text =
+  let
+    val c = lowered_inv_under_requests_old
+    val (og, ng) = (old_premise c, new_premise c)
+    val () = expect_once "lowered_inv_under_requests premise" og c
+    val restated = subst [og |-> ng] c
+  in if aconv (subst [ng |-> og] restated) c then restated
+     else raise Fail "lowered_inv_under_requests: back-substitution differs" end;
+
 val texts =
   [("create_halt_exempt_def (new equation)", create_halt_exempt_new_text),
    ("dft_create_halt_core", dft_create_halt_core_text),
@@ -150,7 +178,8 @@ val texts =
    ("halted_positions", halted_positions_text),
    ("halted_stop_tie", halted_stop_tie_text),
    ("halted_request_bound", halted_request_bound_text),
-   ("halted_real_walk", halted_real_walk_text)];
+   ("halted_real_walk", halted_real_walk_text),
+   ("lowered_inv_under_requests (not among the six points)", lowered_inv_under_requests_text)];
 val () = List.app (uncurry print_text) texts;
 val () = List.app (fn (n, t) => if type_of t = bool andalso null (type_vars_in_term t) then ()
                                 else raise Fail (n ^ ": not a closed-type boolean")) texts;
