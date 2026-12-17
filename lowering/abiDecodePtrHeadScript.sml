@@ -108,7 +108,7 @@ Proof
   simp[]
 QED
 
-Theorem abi_decode_ptr_bound_pass_ptr[local]:
+Theorem abi_decode_ptr_bound_pass_ptr:
   compile_abi_decode_ptr_bound (Var child) (Var parent) (Var hi) sa = ((),sb) /\
   lookup_var child s = SOME q /\ lookup_var parent s = SOME p /\ lookup_var hi s = SOME h /\
   FLOOKUP G child = SOME (b,sz) /\ FLOOKUP G parent = SOME (b,sz) /\
@@ -290,7 +290,7 @@ Resume abi_decode_ptr_bound_pass_ptr[compose]:
   simp[update_var_def, venom_state_fupdcanon]
 QED
 
-Finalise abi_decode_ptr_bound_pass_ptr[local]
+Finalise abi_decode_ptr_bound_pass_ptr
 
 Theorem abi_decode_getelemptr_dynamic_split[local]:
   compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) ==>
@@ -306,7 +306,7 @@ Proof
   rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
-Theorem abi_decode_ptr_bound_fragment[local]:
+Theorem abi_decode_ptr_bound_fragment:
   compile_abi_decode_ptr_bound x y z sa = ((),sb) ==>
   inst_extends sa sb /\ same_blocks sa sb /\
   sa.cs_next_var <= sb.cs_next_var /\
