@@ -1,0 +1,206 @@
+Theory requestCutCreateHaltTexts
+Ancestors
+  requestCutSelectedReplay callGuardGasLinkProof requestCutReplayJoin
+  requestCutCoveredInvariants requestCutReplaySuffix
+  requestCutFrontierObservation requestCutAbortObservation[qualified]
+  createHaltDefs dftGasAheadDefs venomCallOracleDefs
+  decodeAbortDefs dftGasOracleDefs dftDefs staticAbortDefs unitMemInv
+  o1PassContract e2eRequestCutDefs venomEffects venomExecSemantics
+  venomInst venomState extCallOracle list words
+  guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
+
+(* Draft statement texts for the request-cut chain under the CREATE effects
+   row. Nothing here is a theorem: each text is checked to be a proposition
+   and printed. The chain texts are the existing statements with named
+   subterms replaced, so every other part stays as it is. *)
+
+fun changed c c' = if aconv c c' then raise Fail "substitution left the text unchanged" else c';
+
+(* Rewrites each subterm satisfying p, also under binders, unlike Term.subst. *)
+fun map_matching p f t =
+  if p t then f t
+  else if is_comb t then mk_comb (map_matching p f (rator t), map_matching p f (rand t))
+  else if is_abs t then
+    let val (v, b) = dest_abs t in mk_abs (v, map_matching p f b) end
+  else t;
+
+fun print_text label t =
+  (if type_of t = bool then () else raise Fail ("not a proposition: " ^ label);
+   print ("TEXT " ^ label ^ "\n" ^ term_to_string t ^ "\nEND TEXT\n"));
+
+fun cut_bound cut =
+  case find_terms (fn x => is_comb x andalso is_const (rator (rator x) handle HOL_ERR _ => x)
+                           andalso same_const (rator (rator x)) ``request_cut``) cut of
+      [x] => rand (rator x)
+    | _ => snd (numSyntax.dest_leq (hd (find_terms numSyntax.is_leq cut)));
+
+(* The cut invariant's predicate gains the create-halt exemption, read on
+   the state whose remaining outcomes are clipped to the cut. *)
+fun is_cut_lam t =
+  is_abs t andalso
+  (let val (vs, body) = strip_abs t in
+     length vs = 4 andalso is_imp_only body andalso
+     can (find_term (same_const ``lowered_mem_ok``)) (snd (dest_imp body)) andalso
+     can (find_term (same_const ``in_static_abort_prefix``)) (fst (dest_imp body))
+   end);
+
+fun exempt_lam lam =
+  let
+    val (vs, body) = strip_abs lam
+    val (ctx, f, t) = (el 1 vs, el 2 vs, el 4 vs)
+    val (cut, fact) = dest_imp body
+    val eom = hd (snd (strip_comb fact))
+    val body' =
+      ``^cut ==> ^fact \/
+          create_halt_exempt (lowered_mem_fact ^eom ^ctx) ^f
+            (^t with vs_outcomes := TAKE (^(cut_bound cut) - LENGTH ^t.vs_requests) ^t.vs_outcomes)``
+  in list_mk_abs (vs, body') end;
+
+fun with_exemption c =
+  case find_terms is_cut_lam c of
+      [_] => changed c (map_matching is_cut_lam exempt_lam c)
+    | lams => raise Fail ("cut predicates found: " ^ Int.toString (length lams));
+
+(* The core's GAS-ahead premise, at the event key of the scheduled stage's
+   raw-to-event cover. *)
+fun is_cover_exists t =
+  is_exists t andalso
+  (let val (vs, body) = strip_exists t
+       val (c, args) = strip_comb body
+   in length vs = 2 andalso same_const c ``ev_reachable`` andalso length args = 8 end);
+
+fun is_cover t =
+  is_forall t andalso length (fst (strip_forall t)) = 3 andalso
+  (let val body = snd (strip_forall t) in
+     is_imp_only body andalso is_cover_exists (snd (dest_imp body))
+   end);
+
+fun gas_ahead_cover cover =
+  let
+    val (xs, body) = strip_forall cover
+    val (hyp, ex) = dest_imp body
+    val (vs, ev) = strip_exists ex
+    val args = snd (strip_comb ev)
+    val (orc, vs0, p, d, f) = (el 1 args, el 2 args, el 4 args, el 5 args, el 6 args)
+    val t = rand (el 8 args)
+    val ev' = ``^ev /\ (~(^vs0).vs_call_ctx.cc_static ==> gas_ahead_agree ^orc ^p ^d ^f ^t)``
+  in list_mk_forall (xs, mk_imp (hyp, list_mk_exists (vs, ev'))) end;
+
+fun with_gas_ahead c =
+  case find_terms is_cover c of
+      [_] => changed c (map_matching is_cover gas_ahead_cover c)
+    | covers => raise Fail ("covers found: " ^ Int.toString (length covers));
+
+val dft_cfg_invariants_text =
+  with_gas_ahead (with_exemption (concl request_cut_dft_cfg_invariants));
+val covered_invariants_text =
+  with_gas_ahead (with_exemption (concl request_cut_covered_invariants));
+val recording_through_o1_text =
+  with_gas_ahead (with_exemption (concl request_cut_recording_through_o1));
+val selected_request_replay_text =
+  with_exemption (concl focus_finalizer_selected_request_replay_own);
+
+(* Signed and unchanged: what call_guard_gas_link_stmt would have to say for
+   the exempting chain to reach it. *)
+val signed_link_exempting =
+  with_exemption (rhs (concl call_guard_gas_link_stmt_def));
+
+(* The retained read: the input and scheduled runs differ by the creates the
+   read crossed. A memory writer crosses no create. *)
+val retained_hyps = ``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C7 p d src inst u /\
+  ev_reachable orc initial C8 p d dst inst t /\
+  dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET``;
+
+val retained_fields = ``
+  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
+  u.vs_initial_fmp = t.vs_initial_fmp /\
+  ?extra.
+    EVERY (\rq. rq.cr_kind = CreateCall \/ ?salt. rq.cr_kind = Create2Call salt) extra /\
+    (Eff_MEMORY IN write_effects inst.inst_opcode ==> extra = []) /\
+    ((u.vs_requests = t.vs_requests ++ extra /\
+      u.vs_outcomes = DROP (LENGTH extra) t.vs_outcomes) \/
+     (t.vs_requests = u.vs_requests ++ extra /\
+      t.vs_outcomes = DROP (LENGTH extra) u.vs_outcomes))``;
+
+val retained_observation_decode_text = ``
+  ^retained_hyps ==>
+  ^retained_fields /\
+  (decodeAbortDefs$decode_read_at src inst u ==> decodeAbortDefs$decode_read_at dst inst t)``;
+
+val retained_abort_observation_text = ``^retained_hyps ==> ^retained_fields``;
+
+(* The frontier observation gains a third arm: the input run halts at an
+   earlier create of the read's block. *)
+val frontier_observation_text =
+  let
+    val (hyps, goal) = dest_imp (concl request_cut_frontier_observation)
+    val halted = ``
+      ~initial.vs_call_ctx.cc_static /\
+      ?fn7 bb create s n ws.
+        fn8 = dft_fn fn7 /\ s.vs_current_bb = t.vs_current_bb /\
+        lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+        get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+        raw_reachable v7 C7 fn7 create (s with vs_gas_readings := ws) /\
+        ev_reachable orc initial C7 p d fn7 create s /\
+        MEM create.inst_opcode [CREATE; CREATE2] /\
+        ev_step orc p d 0 C7 create s =
+          Abort ExHalt_abort (halt_state (set_returndata [] s))``
+  in mk_imp (hyps, mk_disj (goal, halted)) end;
+
+(* The codegen consumer's per-configuration guard on the trace to the
+   scheduled run's recording at k = LENGTH t.vs_requests, from the stage-9
+   invariant in its exempting form. *)
+val consumer_hyps = ``
+  generate_context_plan ctx = SOME cplan /\
+  EVERY wf_function ctx.ctx_functions /\
+  vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+  (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
+  max_live_eom ctx = SOME eom /\
+  mem_inv (\ctx fn inst u.
+    (request_cut (LENGTH t.vs_requests) u /\ ~in_static_abort_prefix fn u) ==>
+    lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u \/
+    create_halt_exempt (lowered_mem_fact eom ctx) fn
+      (u with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH u.vs_requests) u.vs_outcomes))
+    ctx vs0 /\
+  code_end_offset_ok (\ctx fn inst u.
+    raw_reachable vs0 ctx fn inst u /\
+    request_cut (LENGTH t.vs_requests) u /\ ~in_static_abort_prefix fn u) ctx /\
+  joint_trace vs0 ctx q0 evs qs
+    (JointConfig stk PG G tn fn inst t oms om hs h) /\
+  active_inst fn inst t /\
+  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
+  j <= LENGTH evs /\
+  EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1``;
+
+val consumer_guard_goal = ``
+  ^consumer_hyps ==>
+  ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1``;
+
+(* The conjunct the chain does not give: the memory fact at a configuration
+   the exemption excuses. *)
+val consumer_open_conjunct = ``
+  ^consumer_hyps /\
+  create_halt_exempt (lowered_mem_fact eom ctx) fn1
+    (s1 with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes) ==>
+  lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1``;
+
+val () = List.app (uncurry print_text)
+  [("request_cut_dft_cfg_invariants", dft_cfg_invariants_text),
+   ("request_cut_covered_invariants", covered_invariants_text),
+   ("request_cut_recording_through_o1", recording_through_o1_text),
+   ("focus_finalizer_selected_request_replay_own", selected_request_replay_text),
+   ("call_guard_gas_link_stmt, exempting form (not proposed)", signed_link_exempting),
+   ("request_cut_frontier_observation", frontier_observation_text),
+   ("request_cut_retained_observation_decode", retained_observation_decode_text),
+   ("request_cut_retained_abort_observation", retained_abort_observation_text),
+   ("request_cut_trace_guard_reloc at an exempted configuration", consumer_guard_goal),
+   ("open conjunct of the codegen consumer", consumer_open_conjunct)];
+
