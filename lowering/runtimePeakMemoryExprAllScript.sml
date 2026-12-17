@@ -62,7 +62,8 @@ Proof
         dalloca_windows_bytes_ops, dalloca_windows_simple_values,
         dalloca_windows_alloc_buffer, dalloca_windows_unwrap_value,
         dalloca_windows_ptr_access, dalloca_windows_array_membership,
-        dalloca_windows_list_membership, dalloca_windows_binop]
+        dalloca_windows_list_membership, dalloca_windows_binop,
+        dalloca_windows_shift]
      val emit_rules = map DISCH_ALL (CONJUNCTS (UNDISCH dalloca_windows_emit_helpers))
      val state_step = FIRST (first_assum irule ::
        map (irule o state_rule)

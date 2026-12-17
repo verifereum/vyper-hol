@@ -63,7 +63,7 @@ Proof
   simp[compile_bytestring_widen_copy_def] >> windows_tac [dalloca_windows_copy_memory]
 QED
 
-Theorem dalloca_windows_shift[local]:
+Theorem dalloca_windows_shift:
   preserves_dalloca_windows window (compile_shift x y signed signed_amount)
 Proof
   simp[builtinMathTheory.compile_shift_def] >> windows_tac []
