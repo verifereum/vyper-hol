@@ -13,7 +13,7 @@ Ancestors
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
-  fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge
+  fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -974,15 +974,19 @@ val protected_instance_text = ``
       ^(protected_cond ``rq:call_request list``) p env own h s``;
 
 (* The window instance: a revert or a fault whose requests are a prefix of RQ,
-   the requests at the halting create, or arrival at a CREATE/CREATE2 with
-   LENGTH RQ requests recorded, so the create records request LENGTH RQ.
+   the requests at the halting create (a create that faults on static context,
+   oversized initcode or empty outcomes is a fault here), or a CREATE/CREATE2
+   with LENGTH RQ requests recorded whose step is OK and records request
+   LENGTH RQ, the form guardRequestCutOpt's request-cut outcome reads.
    Nothing reads the requests at a read, so its condition is T. *)
 fun window_exit rq = ``\p r.
   (?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests ^rq) \/
   (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests ^rq) \/
-  (?c. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
+  (?c c'. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
-       LENGTH c.sym_base.as_requests = LENGTH ^rq)``;
+       LENGTH c.sym_base.as_requests = LENGTH ^rq /\
+       sym_steps_own p env own 1 c = SymOK c' /\
+       LENGTH ^rq < LENGTH c'.sym_base.as_requests)``;
 val window_cond = ``\a:sym_state. T``;
 val window_instance_text = ``
   !RQ p env own h s.
@@ -1009,7 +1013,7 @@ fun closed_between Mark p q = ``
        a.sym_base.as_pc < LENGTH ^p /\ ^Mark (EL a.sym_base.as_pc ^p)) /\
   (!a b. Exit ^p (SymOK a) /\ b.sym_base.as_pc < LENGTH ^q /\
          EL b.sym_base.as_pc ^q = EL a.sym_base.as_pc ^p /\
-         b.sym_base.as_requests = a.sym_base.as_requests ==> Exit ^q (SymOK b)) /\
+         b = sym_with_pc b.sym_base.as_pc a ==> Exit ^q (SymOK b)) /\
   (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)``;
 
 val read_marks = ``\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"``;
@@ -1106,3 +1110,5 @@ val round8_texts =
    ("create_halt_run_index_le", halt_run_index_text),
    ("protected read with its window trace", window_read_text)];
 val () = List.app (uncurry print_text) round8_texts;
+val () = if is_const (fst (strip_comb ``sym_with_pc pc u``)) then ()
+         else raise Fail "sym_with_pc is not a constant";
