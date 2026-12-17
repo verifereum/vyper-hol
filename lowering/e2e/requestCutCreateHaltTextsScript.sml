@@ -5,7 +5,7 @@ Ancestors
   requestCutFrontierObservation requestCutAbortObservation[qualified]
   createHaltDefs createHaltRun dftGasAheadDefs venomCallOracleDefs
   decodeAbortDefs dftGasOracleDefs dftDefs staticAbortDefs unitMemInv
-  o1PassContract e2eRequestCutDefs venomEffects venomExecSemantics
+  o1PassContract gasFocusPrefixDriver e2eRequestCutDefs venomEffects venomExecSemantics
   venomInst venomState extCallOracle list words
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
@@ -59,6 +59,19 @@ fun is_cut_lam t =
      can (find_term (same_const ``in_static_abort_prefix``)) (fst (dest_imp body))
    end);
 
+(* The one padded exemption form: the state padded by pad, its remaining
+   outcomes clipped to bound. Every padded text is built from it. *)
+fun padded_exempt M f t bound pad = ``
+  create_halt_exempt ^M ^f
+    (^t with <|vs_gas_readings := ^t.vs_gas_readings ++ ^pad;
+               vs_outcomes := TAKE (^bound - LENGTH ^t.vs_requests) ^t.vs_outcomes|>)``;
+
+fun pad_named name = mk_var (name, type_of ``s.vs_gas_readings``);
+
+fun some_pad M f t bound =
+  let val pad = pad_named "pad"
+  in mk_exists (pad, padded_exempt M f t bound pad) end;
+
 fun exempt_lam lam =
   let
     val (vs, body) = strip_abs lam
@@ -74,6 +87,25 @@ fun exempt_lam lam =
 fun with_exemption c =
   case find_terms is_cut_lam c of
       [_] => changed c (map_matching is_cut_lam exempt_lam c)
+    | lams => raise Fail ("cut predicates found: " ^ Int.toString (length lams));
+
+(* The same predicate with the exemption holding under some pad; a
+   predicate already carrying the unpadded exemption has it replaced. *)
+fun exempt_lam_padded lam =
+  let
+    val (vs, body) = strip_abs lam
+    val (ctx, f, t) = (el 1 vs, el 2 vs, el 4 vs)
+    val (cut, rhs) = dest_imp body
+    val fact = if is_disj rhs then fst (dest_disj rhs) else rhs
+    val eom = hd (snd (strip_comb fact))
+  in
+    list_mk_abs (vs, mk_imp (cut, mk_disj (fact,
+      some_pad ``lowered_mem_fact ^eom ^ctx`` f t (cut_bound cut))))
+  end;
+
+fun with_padded_exemption c =
+  case find_terms is_cut_lam c of
+      [_] => changed c (map_matching is_cut_lam exempt_lam_padded c)
     | lams => raise Fail ("cut predicates found: " ^ Int.toString (length lams));
 
 (* The core's GAS-ahead premise, agreement where a reading is left
@@ -242,12 +274,8 @@ fun codegen_pred cpl = ``
   \(fn:ir_function) i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^cpl i u``;
 
 (* The exemption is stated on the state padded by pad. *)
-fun codegen_exempt cpl k fn0 s0 pad = ``
-  create_halt_exempt ^(codegen_pred cpl) ^fn0
-    (^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ ^pad;
-               vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes|>)``;
-
-fun pad_named name = mk_var (name, type_of ``s.vs_gas_readings``);
+fun codegen_exempt cpl k fn0 s0 pad =
+  padded_exempt (codegen_pred cpl) fn0 s0 ``LENGTH ^k.vs_requests`` pad;
 
 (* No configuration at or before the one named by el is excused. *)
 fun none_excused_upto cpl k el =
@@ -399,23 +427,17 @@ val independence_text =
 (* The frontier and retained guards: the scheduled read is excused under the
    clip, or the guard holds as before. The excused arm comes from the
    stage-9 invariant in its exempting form. *)
-fun stage9_cut_inv base = ``
+fun stage9_cut_inv base = with_padded_exemption ``
   mem_inv (\ctx fn inst t.
     (LENGTH t.vs_requests <= ^(var_named base "k") /\ ~in_static_abort_prefix fn t) ==>
-    lowered_mem_ok ^(var_named base "eom") (w2n t.vs_initial_fmp) ctx fn inst t \/
-    ?pad. create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ctx) fn
-      (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
-                vs_outcomes := TAKE (^(var_named base "k") - LENGTH t.vs_requests) t.vs_outcomes|>))
+    lowered_mem_ok ^(var_named base "eom") (w2n t.vs_initial_fmp) ctx fn inst t)
     ^(var_named base "C9") ^(var_named base "initial")``;
 
 (* The padded exemption at the stage-9 stop, under the free pad the
    transport carries. *)
-fun padded_exempt9 base = ``
-  create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
-    ^(var_named base "fn9")
-    (^(var_named base "s9") with <|vs_gas_readings := ^(var_named base "s9").vs_gas_readings ++ pad;
-       vs_outcomes := TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
-         ^(var_named base "s9").vs_outcomes|>)``;
+fun padded_exempt9 base =
+  padded_exempt ``lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9")``
+    (var_named base "fn9") (var_named base "s9") (var_named base "k") (pad_named "pad");
 
 fun excused9 base = ``
   ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") /\
@@ -1716,3 +1738,70 @@ val wave_focus_text = wave_text guarded_prem wave_excuse_padded;
 val () = List.app (uncurry print_text)
   [("wave statement, witness route", wave_witness_text),
    ("wave statement, focus route", wave_focus_text)];
+
+(* ===== Round 23: the chain invariants with ?pad inside the predicate ===== *)
+val dft_cfg_invariants_padded_text =
+  with_gas_ahead (with_padded_exemption (concl request_cut_dft_cfg_invariants));
+val covered_invariants_padded_text =
+  with_gas_ahead (with_padded_exemption (concl request_cut_covered_invariants));
+val recording_through_o1_padded_text =
+  with_gas_ahead (with_padded_exemption (concl request_cut_recording_through_o1));
+val trace_memory_padded_text =
+  let val (hyps, goal) = dest_imp (with_padded_exemption (concl request_cut_trace_memory))
+  in helper_text hyps goal (var_named hyps "cplan") (var_named hyps "t") end;
+
+val consumer_hyps_padded = with_padded_exemption consumer_hyps;
+
+val trace_guard_reloc_padded_text =
+  helper_text consumer_hyps_padded
+    ``~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1``
+    (var_named consumer_hyps_padded "cplan") (var_named consumer_hyps_padded "t");
+
+val () = List.app (uncurry print_text)
+  [("PADDED request_cut_dft_cfg_invariants", dft_cfg_invariants_padded_text),
+   ("PADDED request_cut_covered_invariants", covered_invariants_padded_text),
+   ("PADDED request_cut_recording_through_o1", recording_through_o1_padded_text),
+   ("PADDED request_cut_trace_memory", trace_memory_padded_text),
+   ("PADDED consumer hypotheses", consumer_hyps_padded),
+   ("PADDED request_cut_trace_guard_reloc", trace_guard_reloc_padded_text)];
+
+(* ===== Round 24: the deploy producer without its memory conjunct =====
+   The deploy's only reader of the conjunct reasons about the real run, so
+   the conjunct is dropped and that reader takes the pipeline theorem. *)
+fun drop_conjunct target c =
+  case find_terms (fn t => is_conj t andalso aconv (snd (dest_conj t)) target) c of
+      [_] => changed c (map_matching (fn t => is_conj t andalso aconv (snd (dest_conj t)) target)
+                                     (fst o dest_conj) c)
+    | cs => raise Fail ("conjunctions ending in the target: " ^ Int.toString (length cs));
+
+val producer_exit_dropped_text =
+  let val c = concl focus_producer_finalizer_own_exit
+  in drop_conjunct (var_named c "vs0" |> (fn vs0 =>
+       ``o1_lowered_inv ^(var_named c "out").po_unit.cu_context ^vs0``)) c
+  end;
+
+val () = print_text "focus_producer_finalizer_own_exit, memory conjunct dropped"
+  producer_exit_dropped_text;
+
+(* ===== Round 24: the wave statement both routes are corollaries of =====
+   The lift carries the guarded premise; the excuse holds at every position
+   meeting the replay and that premise, so at the one the lift names. *)
+val wave_shared_text =
+  let
+    val ctxv = mk_var ("ctx", type_of wave_C')
+    val ev = ``ev_reachable ^wave_orc ^wave_vs' ^ctxv p d fn inst
+                 (s with vs_gas_readings := ^wave_vs'.vs_gas_readings)``
+    val [pv, dv, fnv, instv, sv] = map (var_named ev) ["p", "d", "fn", "inst", "s"]
+    val at_pd = ``
+      ^ev /\ ^(guarded_prem [fnv, instv, sv] [pv, dv]) ==>
+      ?bb. lookup_block ^sv.vs_current_bb ^fnv.fn_blocks = SOME bb /\
+           create_halt_exempt (lowered_mem_fact eom ^ctxv) ^fnv
+             (^sv with vs_gas_readings := ^sv.vs_gas_readings ++ gas_pad ^wave_orc ^pv ^dv bb ^sv)``
+    val pred = list_mk_abs ([ctxv, fnv, instv, sv],
+      mk_disj (``lowered_mem_fact eom ^ctxv ^fnv ^instv ^sv``, list_mk_forall ([pv, dv], at_pd)))
+    val excuse = ``
+      (?eom. max_live_eom ^wave_C' = SOME eom /\ mem_inv ^pred ^wave_C' ^wave_vs') /\
+      ^wave_halt_line``
+  in wave_text guarded_prem excuse end;
+
+val () = print_text "wave statement, shared body" wave_shared_text;
