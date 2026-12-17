@@ -1135,7 +1135,15 @@ Proof
         >- (rpt gen_tac >> strip_tac >>
             Cases_on `i.inst_opcode = INVOKE` >> simp[step_inst_non_invoke] >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
-            simp[] >> BasicProvers.every_case_tac >> gvs[])
+            Cases_on `decode_invoke i` >> simp[] >>
+            rename1 `decode_invoke i = SOME invocation` >>
+            PairCases_on `invocation` >> simp[] >>
+            rename1 `decode_invoke i = SOME (callee,ops)` >>
+            Cases_on `lookup_function callee X.ctx_functions` >> simp[] >>
+            rename1 `lookup_function callee X.ctx_functions = SOME callee_fn` >>
+            Cases_on `eval_operands ops u` >> simp[] >>
+            rename1 `eval_operands ops u = SOME args` >>
+            Cases_on `setup_callee callee_fn args u` >> gvs[])
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
             qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>
