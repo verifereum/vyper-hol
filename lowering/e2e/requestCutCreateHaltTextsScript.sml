@@ -1837,11 +1837,20 @@ val pipeline_root_text = ``
     o1_pipeline rpolicy unit = SOME out /\ ^hyps_no_dead_text ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (^source_facts_text ==> ^(three_cases [payload_text]))``;
-val pipeline_plain_fuel_text = ``
+val plain_sim_text = ``ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out``;
+val pipeline_plain_text = ``
   !D lo rpolicy unit out vs_out fmp.
     o1_pipeline rpolicy unit = SOME out /\ ^pipeline_hyps_text ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
-      (^source_facts_text ==> ^(three_cases []))``;
+      (^source_facts_text ==>
+       ^(mk_disj (mk_conj (plain_sim_text, inv_or_static_text), pipeline_excuse_case_text)))``;
+val () = if aconv pipeline_plain_text kept_pipeline_correct_text then ()
+         else raise Fail "corollary is not the kept theorem";
+val () =
+  let val th = SPEC_ALL o1PassContractTheory.ctx_sim_fuel_imp_ctx_sim
+      val (a, c) = dest_imp (concl th)
+  in if aconv (subst (fst (match_term a sim_fuel_text)) c) plain_sim_text then ()
+     else raise Fail "ctx_sim_fuel_imp_ctx_sim does not bridge" end;
 
 (* Compose level: the stage-facts root over the walk, same cases. *)
 val state_facts_text =
@@ -1865,11 +1874,11 @@ val () = if List.exists (fn t => tmem dead_D (free_vars t))
               [inv_or_static_text, pipeline_excuse_case_text]
          then raise Fail "a case names D" else ();
 val () = if List.all (null o free_vars)
-              [pipeline_root_text, pipeline_plain_fuel_text]
+              [pipeline_root_text, pipeline_plain_text]
          then () else raise Fail "a closed root has a free variable";
 val () = List.app (uncurry print_text)
   [("ROOT pipeline theorem, all-dead, three cases", pipeline_root_text),
-   ("COROLLARY plain-named pipeline theorem, fuel form", pipeline_plain_fuel_text),
+   ("COROLLARY plain-named pipeline theorem (kept text): swap, projection, ctx_sim_fuel_imp_ctx_sim", pipeline_plain_text),
    ("ROOT stage facts over the walk, three cases", stage_facts_root_text),
    ("state facts", state_facts_text)];
 
@@ -1893,3 +1902,8 @@ val () = List.app (uncurry print_text)
 val () = List.app (uncurry print_text)
   [("WAVE PROOF TARGET: shared statement", wave_shared_text),
    ("WAVE COROLLARY W: full agreement in the lift, excuse on the real state", wave_witness_text)];
+
+(* Round 26: the two signed texts as they stand, for the packet's hunks. *)
+val () = List.app (uncurry print_text)
+  [("SIGNED AS IS focus_finalizer_selected_request_replay_own", concl focus_finalizer_selected_request_replay_own),
+   ("SIGNED AS IS codegen_request_cut_outcome", concl codegen_request_cut_outcome)];
