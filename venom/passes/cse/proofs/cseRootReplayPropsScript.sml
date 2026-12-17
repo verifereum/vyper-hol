@@ -77,8 +77,21 @@ Proof
  simp[] >> simp[mload_def]
 QED
 
+Theorem exec_read1_operand_output_replay[local]:
+ src.inst_outputs = [y] /\ inst.inst_outputs = [x] /\
+ exec_read1 f src u = OK v /\ exec_read1 f inst s = OK t /\
+ (!a. MAP (\op. eval_operand op u) src.inst_operands = [SOME a] ==>
+      f a u = f a s) /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands ==>
+ lookup_var x t = lookup_var y v
+Proof
+ simp[exec_read1_def, AllCaseEqs()] >> rpt strip_tac >>
+ gvs[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
 (* The dynamic boundary deliberately knows no producer IDs or expressions. *)
-Theorem cse_singleton_two_state_replay:
+Theorem cse_singleton_footprint_replay:
  inst_wf src /\ inst_wf inst /\
  src.inst_opcode = inst.inst_opcode /\
  ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
@@ -97,9 +110,18 @@ Theorem cse_singleton_two_state_replay:
  u.vs_labels = s.vs_labels /\ u.vs_code = s.vs_code /\
  u.vs_prev_hashes = s.vs_prev_hashes /\
  u.vs_initial_fmp = s.vs_initial_fmp /\
- (Eff_MEMORY IN read_effects inst.inst_opcode ==> u.vs_memory = s.vs_memory) /\
- (Eff_STORAGE IN read_effects inst.inst_opcode ==>
-    contract_storage u = contract_storage s) /\
+ (inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD ==>
+    !a. MAP (\op. eval_operand op u) src.inst_operands = [SOME a] ==>
+        mload (w2n a) u = mload (w2n a) s) /\
+ (inst.inst_opcode = SHA3 ==>
+    !a size. MAP (\op. eval_operand op u) src.inst_operands = [SOME a; SOME size] ==>
+        read_memory (w2n a) (w2n size) u = read_memory (w2n a) (w2n size) s) /\
+ (inst.inst_opcode = SLOAD ==>
+    !a. MAP (\op. eval_operand op u) src.inst_operands = [SOME a] ==>
+        sload a u = sload a s) /\
+ (inst.inst_opcode = TLOAD ==>
+    !a. MAP (\op. eval_operand op u) src.inst_operands = [SOME a] ==>
+        tload a u = tload a s) /\
  (Eff_BALANCE IN read_effects inst.inst_opcode ==>
     !addr. (lookup_account addr u.vs_accounts).balance =
            (lookup_account addr s.vs_accounts).balance) /\
@@ -108,7 +130,6 @@ Theorem cse_singleton_two_state_replay:
            (lookup_account addr s.vs_accounts).code /\
            (account_empty (lookup_account addr u.vs_accounts) <=>
             account_empty (lookup_account addr s.vs_accounts))) /\
- (Eff_TRANSIENT IN read_effects inst.inst_opcode ==> u.vs_transient = s.vs_transient) /\
  (Eff_IMMUTABLES IN read_effects inst.inst_opcode ==> u.vs_immutables = s.vs_immutables) /\
  (Eff_RETURNDATA IN read_effects inst.inst_opcode ==> u.vs_returndata = s.vs_returndata) /\
  (Eff_FMP IN read_effects inst.inst_opcode ==> u.vs_fmp = s.vs_fmp) ==>
@@ -202,324 +223,367 @@ Proof
  >> suspend "XOR_reverse"
 QED
 
-Resume cse_singleton_two_state_replay[ADD_direct]:
+Resume cse_singleton_footprint_replay[ADD_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
 
-Resume cse_singleton_two_state_replay[SUB_direct]:
+Resume cse_singleton_footprint_replay[SUB_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[MUL_direct]:
+Resume cse_singleton_footprint_replay[MUL_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[Div_direct]:
+Resume cse_singleton_footprint_replay[Div_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SDIV_direct]:
+Resume cse_singleton_footprint_replay[SDIV_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[Mod_direct]:
+Resume cse_singleton_footprint_replay[Mod_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SMOD_direct]:
+Resume cse_singleton_footprint_replay[SMOD_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[Exp_direct]:
+Resume cse_singleton_footprint_replay[Exp_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[ADDMOD_direct]:
+Resume cse_singleton_footprint_replay[ADDMOD_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure3_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[MULMOD_direct]:
+Resume cse_singleton_footprint_replay[MULMOD_direct]:
  cseReplayLib.selected_base_tac >>
  irule exec_pure3_output_replay >> metis_tac[]
 QED
 
-Resume cse_singleton_two_state_replay[EQ_direct]:
+Resume cse_singleton_footprint_replay[EQ_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[LT_direct]:
+Resume cse_singleton_footprint_replay[LT_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[GT_direct]:
+Resume cse_singleton_footprint_replay[GT_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SLT_direct]:
+Resume cse_singleton_footprint_replay[SLT_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SGT_direct]:
+Resume cse_singleton_footprint_replay[SGT_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[ISZERO_direct]:
+Resume cse_singleton_footprint_replay[ISZERO_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure1_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[AND_direct]:
+Resume cse_singleton_footprint_replay[AND_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[OR_direct]:
+Resume cse_singleton_footprint_replay[OR_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[XOR_direct]:
+Resume cse_singleton_footprint_replay[XOR_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[NOT_direct]:
+Resume cse_singleton_footprint_replay[NOT_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure1_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SHL_direct]:
+Resume cse_singleton_footprint_replay[SHL_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SHR_direct]:
+Resume cse_singleton_footprint_replay[SHR_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SAR_direct]:
+Resume cse_singleton_footprint_replay[SAR_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[SIGNEXTEND_direct]:
+Resume cse_singleton_footprint_replay[SIGNEXTEND_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
-Resume cse_singleton_two_state_replay[BYTE_direct]:
+Resume cse_singleton_footprint_replay[BYTE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
 
-Resume cse_singleton_two_state_replay[MLOAD_direct]:
- gvs[read_effects_def] >> irule selected_MLOAD_output_replay >> metis_tac[]
+Resume cse_singleton_footprint_replay[MLOAD_direct]:
+ cseReplayLib.selected_base_tac >>
+ irule exec_read1_operand_output_replay >>
+ rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[MSTORE_direct]:
+Resume cse_singleton_footprint_replay[MSTORE_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[MSTORE8_direct]:
+Resume cse_singleton_footprint_replay[MSTORE8_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[MCOPY_direct]:
+Resume cse_singleton_footprint_replay[MCOPY_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[SLOAD_direct]:
- cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
- irule exec_read1_output_replay >>
- rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >>
- simp[sload_def]
+Resume cse_singleton_footprint_replay[SLOAD_direct]:
+ cseReplayLib.selected_base_tac >>
+ irule exec_read1_operand_output_replay >>
+ rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[SSTORE_direct]:
+Resume cse_singleton_footprint_replay[SSTORE_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[TLOAD_direct]:
- cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
- irule exec_read1_output_replay >>
- rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >>
- simp[tload_def, contract_transient_def]
+Resume cse_singleton_footprint_replay[TLOAD_direct]:
+ cseReplayLib.selected_base_tac >>
+ irule exec_read1_operand_output_replay >>
+ rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[TSTORE_direct]:
+Resume cse_singleton_footprint_replay[TSTORE_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[ILOAD_direct]:
- cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
- irule exec_read1_output_replay >>
- rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >>
- simp[mload_def]
+Resume cse_singleton_footprint_replay[ILOAD_direct]:
+ cseReplayLib.selected_base_tac >>
+ irule exec_read1_operand_output_replay >>
+ rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[ISTORE_direct]:
- gvs[inst_wf_def]
-QED
-
-Resume cse_singleton_two_state_replay[NOP_direct]:
+Resume cse_singleton_footprint_replay[ISTORE_direct]:
  gvs[inst_wf_def]
 QED
 
-Resume cse_singleton_two_state_replay[GETFMP_direct]:
+Resume cse_singleton_footprint_replay[NOP_direct]:
+ gvs[inst_wf_def]
+QED
+
+Resume cse_singleton_footprint_replay[GETFMP_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def, AllCaseEqs()] >>
  simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Resume cse_singleton_two_state_replay[INITIAL_FMP_direct]:
+Resume cse_singleton_footprint_replay[INITIAL_FMP_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def, AllCaseEqs()] >>
  simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 *)
-Resume cse_singleton_two_state_replay[INITIAL_FMP_direct]:
+Resume cse_singleton_footprint_replay[INITIAL_FMP_direct]:
  cseReplayLib.selected_base_tac >>
  gvs[inst_wf_def, eval_operand_def] >>
  simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
-Resume cse_singleton_two_state_replay[CALLER_direct]:
+Resume cse_singleton_footprint_replay[CALLER_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
  irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
 
-Resume cse_singleton_two_state_replay[CALLVALUE_direct]:
+Resume cse_singleton_footprint_replay[CALLVALUE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[CALLDATALOAD_direct]:
+Resume cse_singleton_footprint_replay[CALLDATALOAD_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[CALLDATASIZE_direct]:
+Resume cse_singleton_footprint_replay[CALLDATASIZE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[CALLDATACOPY_direct]:
+Resume cse_singleton_footprint_replay[CALLDATACOPY_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[ADDRESS_direct]:
+Resume cse_singleton_footprint_replay[ADDRESS_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[ORIGIN_direct]:
+Resume cse_singleton_footprint_replay[ORIGIN_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[GASPRICE_direct]:
+Resume cse_singleton_footprint_replay[GASPRICE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
 
-Resume cse_singleton_two_state_replay[GASLIMIT_direct]:
+Resume cse_singleton_footprint_replay[GASLIMIT_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[COINBASE_direct]:
+Resume cse_singleton_footprint_replay[COINBASE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[TIMESTAMP_direct]:
+Resume cse_singleton_footprint_replay[TIMESTAMP_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[NUMBER_direct]:
+Resume cse_singleton_footprint_replay[NUMBER_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[PREVRANDAO_direct]:
+Resume cse_singleton_footprint_replay[PREVRANDAO_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[CHAINID_direct]:
+Resume cse_singleton_footprint_replay[CHAINID_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[SELFBALANCE_direct]:
+Resume cse_singleton_footprint_replay[SELFBALANCE_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
  irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[BALANCE_direct]:
+Resume cse_singleton_footprint_replay[BALANCE_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
  irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[BLOCKHASH_direct]:
+Resume cse_singleton_footprint_replay[BLOCKHASH_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[BASEFEE_direct]:
+Resume cse_singleton_footprint_replay[BASEFEE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
 
-Resume cse_singleton_two_state_replay[CODESIZE_direct]:
+Resume cse_singleton_footprint_replay[CODESIZE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[CODECOPY_direct]:
+Resume cse_singleton_footprint_replay[CODECOPY_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[EXTCODESIZE_direct]:
+Resume cse_singleton_footprint_replay[EXTCODESIZE_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
  irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[EXTCODEHASH_direct]:
+Resume cse_singleton_footprint_replay[EXTCODEHASH_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
  irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[EXTCODECOPY_direct]:
+Resume cse_singleton_footprint_replay[EXTCODECOPY_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[RETURNDATASIZE_direct]:
+Resume cse_singleton_footprint_replay[RETURNDATASIZE_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
  irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[RETURNDATACOPY_direct]:
+Resume cse_singleton_footprint_replay[RETURNDATACOPY_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[BLOBHASH_direct]:
+Resume cse_singleton_footprint_replay[BLOBHASH_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[BLOBBASEFEE_direct]:
+Resume cse_singleton_footprint_replay[BLOBBASEFEE_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read0_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
 
-Resume cse_singleton_two_state_replay[SHA3_direct]:
- cseReplayLib.selected_base_tac >> gvs[read_effects_def, AllCaseEqs()] >>
- gvs[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
+Resume cse_singleton_footprint_replay[SHA3_direct]:
+ cseReplayLib.selected_base_tac >> gvs[AllCaseEqs()] >>
+ gvs[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+ fs[read_memory_def]
 QED
 
-Resume cse_singleton_two_state_replay[ASSERT_direct]:
+Resume cse_singleton_footprint_replay[ASSERT_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[ASSERT_UNREACHABLE_direct]:
+Resume cse_singleton_footprint_replay[ASSERT_UNREACHABLE_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[DLOAD_direct]:
+Resume cse_singleton_footprint_replay[DLOAD_direct]:
  cseReplayLib.selected_base_tac >> irule exec_read1_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_read1 _ _ _ = _`)) >> simp[]
 QED
-Resume cse_singleton_two_state_replay[DLOADBYTES_direct]:
+Resume cse_singleton_footprint_replay[DLOADBYTES_direct]:
  gvs[inst_wf_def]
 QED
-Resume cse_singleton_two_state_replay[OFFSET_direct]:
+Resume cse_singleton_footprint_replay[OFFSET_direct]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >> metis_tac[]
 QED
 
-Resume cse_singleton_two_state_replay[ADD_reverse]:
+Resume cse_singleton_footprint_replay[ADD_reverse]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_pure2 _ _ _ = _`)) >>
  simp[wordsTheory.WORD_ADD_COMM]
 QED
 
-Resume cse_singleton_two_state_replay[MUL_reverse]:
+Resume cse_singleton_footprint_replay[MUL_reverse]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_pure2 _ _ _ = _`)) >>
  simp[wordsTheory.WORD_MULT_COMM]
 QED
-Resume cse_singleton_two_state_replay[EQ_reverse]:
+Resume cse_singleton_footprint_replay[EQ_reverse]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_pure2 _ _ _ = _`)) >>
  simp[EQ_SYM_EQ]
 QED
-Resume cse_singleton_two_state_replay[AND_reverse]:
+Resume cse_singleton_footprint_replay[AND_reverse]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_pure2 _ _ _ = _`)) >>
  simp[wordsTheory.WORD_AND_COMM]
 QED
-Resume cse_singleton_two_state_replay[OR_reverse]:
+Resume cse_singleton_footprint_replay[OR_reverse]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_pure2 _ _ _ = _`)) >>
  simp[wordsTheory.WORD_OR_COMM]
 QED
-Resume cse_singleton_two_state_replay[XOR_reverse]:
+Resume cse_singleton_footprint_replay[XOR_reverse]:
  cseReplayLib.selected_base_tac >> irule exec_pure2_output_replay >>
  rpt (goal_assum $ drule_at (Pat `exec_pure2 _ _ _ = _`)) >>
  simp[wordsTheory.WORD_XOR_COMM]
 QED
 
-Finalise cse_singleton_two_state_replay
+Finalise cse_singleton_footprint_replay
+
+Theorem cse_singleton_two_state_replay:
+ inst_wf src /\ inst_wf inst /\
+ src.inst_opcode = inst.inst_opcode /\
+ ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
+ ~is_terminator inst.inst_opcode /\ ~avail_nonidempotent inst.inst_opcode /\
+ ~is_alloca_op inst.inst_opcode /\
+ src.inst_outputs = [y] /\ inst.inst_outputs = [x] /\
+ step_inst m ctx src u = OK v /\ step_inst n ctx inst s = OK t /\
+ (MAP (\op. eval_operand op u) src.inst_operands =
+    MAP (\op. eval_operand op s) inst.inst_operands \/
+  (is_commutative inst.inst_opcode /\ LENGTH src.inst_operands = 2 /\
+   LENGTH inst.inst_operands = 2 /\
+   MAP (\op. eval_operand op u) src.inst_operands =
+    REVERSE (MAP (\op. eval_operand op s) inst.inst_operands))) /\
+ u.vs_call_ctx = s.vs_call_ctx /\ u.vs_tx_ctx = s.vs_tx_ctx /\
+ u.vs_block_ctx = s.vs_block_ctx /\ u.vs_data_section = s.vs_data_section /\
+ u.vs_labels = s.vs_labels /\ u.vs_code = s.vs_code /\
+ u.vs_prev_hashes = s.vs_prev_hashes /\
+ u.vs_initial_fmp = s.vs_initial_fmp /\
+ (Eff_MEMORY IN read_effects inst.inst_opcode ==> u.vs_memory = s.vs_memory) /\
+ (Eff_STORAGE IN read_effects inst.inst_opcode ==>
+    contract_storage u = contract_storage s) /\
+ (Eff_BALANCE IN read_effects inst.inst_opcode ==>
+    !addr. (lookup_account addr u.vs_accounts).balance =
+           (lookup_account addr s.vs_accounts).balance) /\
+ (Eff_EXTCODE IN read_effects inst.inst_opcode ==>
+    !addr. (lookup_account addr u.vs_accounts).code =
+           (lookup_account addr s.vs_accounts).code /\
+           (account_empty (lookup_account addr u.vs_accounts) <=>
+            account_empty (lookup_account addr s.vs_accounts))) /\
+ (Eff_TRANSIENT IN read_effects inst.inst_opcode ==> u.vs_transient = s.vs_transient) /\
+ (Eff_IMMUTABLES IN read_effects inst.inst_opcode ==> u.vs_immutables = s.vs_immutables) /\
+ (Eff_RETURNDATA IN read_effects inst.inst_opcode ==> u.vs_returndata = s.vs_returndata) /\
+ (Eff_FMP IN read_effects inst.inst_opcode ==> u.vs_fmp = s.vs_fmp) ==>
+ lookup_var x t = lookup_var y v
+Proof
+ strip_tac >> irule cse_singleton_footprint_replay >>
+ qexistsl [`ctx`, `inst`, `m`, `n`, `s`, `src`, `u`] >> simp[] >>
+ rpt conj_tac >> rpt strip_tac >>
+ fs[read_effects_def, mload_def, read_memory_def, sload_def, tload_def,
+    contract_transient_def]
+QED
 
 
 Theorem cse_singleton_history_replay:
