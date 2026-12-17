@@ -161,6 +161,7 @@ Theorem return_decode_ready_entry:
   compile_return_value_decode lo cap a = (hi,b) /\
   lo < dimword (:256) /\ cap < dimword (:256) /\
   s.vs_returndata = bs /\ LENGTH bs < dimword (:256) /\ lo <= LENGTH bs /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   abi_return_decode_ready H ctx func cenv cx es a sites dstid live base_op dst
     B cap bs d n s ==>
   ?u. run_inst_seq (emitted_insts a b) s = OK u /\

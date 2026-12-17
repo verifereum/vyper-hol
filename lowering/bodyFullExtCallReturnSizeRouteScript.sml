@@ -328,6 +328,7 @@ QED
 Theorem extcall_return_size_route:
   compile_return_value_decode low cap a = (hi,b) /\ fn_has_code a b func /\
   low < dimword (:256) /\ cap < dimword (:256) /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   entry.vs_returndata = bs /\ LENGTH bs < dimword (:256) /\
   ~entry.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\ allocas_from lo entry /\
   entry.vs_current_bb = a.cs_current_bb /\
