@@ -8,7 +8,7 @@ Ancestors
   stmtReasonLitFragMemory instMemFrontier decodeStopReach decodeAbortBlock
   decodeAbortDefs ptrSafeRun ptrDiscipline unitShapeDefs unitTransformDefs
   stateFrame bodyPtrDefs memSafeRun fragGasSeqPtr contextCodegenRel codegenRel
-  venomExecSemantics venomInst venomState words arithmetic list rich_list finite_map
+  venomExecSemantics venomExecProps venomInst venomState words arithmetic list rich_list finite_map
 
 val member_suffix = ``
   [mk_inst id0 ADD [Var parent; Var offset] [child];
@@ -76,10 +76,9 @@ Theorem malformed_dynamic_member_offset_cut:
   FLOOKUP G parent = SOME (b,cap) /\ 0 < cap /\ h <= cap /\ b+cap < dimword (:256) /\
   lookup_var hi s = SOME (n2w (b+h)) /\ p+off+32 <= h /\ b+h <= s.vs_alloca_next /\
   not_fresh_at sa parent /\ not_fresh_at sa hi /\
-  ~retpc_var func parent /\ ~retpc_var func hi /\
-  ~retpc_var func (STRING #"%" (toString (sa.cs_next_var+1))) /\
-  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
-        !blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM parent i.inst_outputs) /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   h < p + w2n (mload (b+p+off) s) ==>
   ?stop H tn1 post J tn2.
     decode_stop H tn1 func stop /\
@@ -90,6 +89,14 @@ Theorem malformed_dynamic_member_offset_cut:
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!v. (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) ==>
+       ~retpc_var func v` by
+    (gen_tac >> strip_tac >> strip_tac >>
+     qpat_assum `retpc_shape_ok func`
+       (mp_tac o Q.SPECL [`i`,`v`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+     simp[]) >>
+  `~retpc_var func parent /\ ~retpc_var func hi` by
+    (conj_tac >> first_x_assum irule >> metis_tac[]) >>
   `lookup_var parent s = SOME (n2w (b+p))` by fs[abi_decode_ptr_window_def] >>
   `b+p < dimword (:256) /\ b+h < dimword (:256)` by decide_tac >>
   `w2n (n2w (b+p):bytes32) = b+p /\
@@ -123,6 +130,20 @@ Proof
   `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
        isPREFIX (emitted_insts sa c2) (DROP s.vs_inst_idx bb.bb_instructions)` by
     (drule_all (Q.INST [`sb` |-> `c2`] (SPEC_ALL fn_has_code_code)) >> simp[] >> metis_tac[]) >>
+  `~retpc_var func offset` by
+    (drule_all (Q.INST [`sb` |-> `c2`] (SPEC_ALL fn_has_code_code)) >>
+     strip_tac >> imp_res_tac emitted_insts_emit_op >>
+     `emitted_insts sa c2 = emitted_insts sa c1 ++ emitted_insts c1 c2` by
+       (irule emitted_insts_append >> metis_tac[inst_extends_emit_op, inst_extends_def]) >>
+     qabbrev_tac `ld = mk_inst c1.cs_next_id MLOAD [addr] [offset]` >>
+     `emitted_insts c1 c2 = [ld]` by fs[Abbr `ld`] >>
+     `MEM ld (fn_insts func)` by
+       (qpat_assum `!i. MEM i (emitted_insts sa c2) ==> _` irule >>
+        simp[MEM_APPEND]) >>
+     strip_tac >>
+     qpat_assum `retpc_shape_ok func`
+       (mp_tac o Q.SPECL [`ld`,`offset`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+     simp[Abbr `ld`, mk_inst_def]) >>
   suspend "prefix"
 QED
 
@@ -178,7 +199,10 @@ Resume malformed_dynamic_member_offset_cut[prefix]:
      qpat_assum `blk.bb_instructions = _` (SUBST1_TAC o REWRITE_RULE [GSYM APPEND_ASSOC]) >>
      pure_rewrite_tac [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, APPEND] >> REFL_TAC) >>
   `!blk. MEM blk func.fn_blocks /\ blk.bb_label = stop.vs_current_bb ==> blk = bb` by
-    metis_tac[] >>
+    (rpt strip_tac >>
+     `lookup_block stop.vs_current_bb func.fn_blocks = SOME blk` by
+       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
+     metis_tac[optionTheory.SOME_11]) >>
   `FLOOKUP H parent = SOME (b,cap) /\ FLOOKUP H hi = SOME (b,cap) /\
    lookup_var parent stop = SOME (n2w (b+p)) /\
    lookup_var hi stop = SOME (n2w (b+h)) /\

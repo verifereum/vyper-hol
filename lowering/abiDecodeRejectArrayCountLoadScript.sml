@@ -7,6 +7,7 @@ Ancestors
   venomState abiDecoderContract abiDecoderDynarrayMemoryPrefix
   abiDecoderDynarrayBound abiDecoderGuards abiDecoderGuard abiDecoderRange
   ptrSafeRun decodeAbortDefs decodeStopReach decodeAbortBlock fragGasOrigin fragExec
+  venomExecProps unitShapeDefs
   venomExecSemantics venomInst compileEnv
   emitHelper emitHelperProps finite_map words arithmetic list rich_list
 
@@ -255,16 +256,17 @@ Proof
          qexists_tac `LENGTH pre+8` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC]
 QED
 
-Theorem abi_decode_dynarray_read_short_check[local]:
+Theorem abi_decode_dynarray_read_reject_check[local]:
   ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
   ALL_DISTINCT [hi; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
   lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) /\
   lookup_var count_var t = SOME len /\
-  h < p+32 /\ h < dimword (:256) /\ max_count < dimword (:256) /\
-  p+32+max_count*stride < dimword (:256) ==>
+  h < dimword (:256) /\ max_count < dimword (:256) /\
+  p+32+max_count*stride < dimword (:256) /\
+  (max_count < w2n len \/ h < p+32+w2n len*stride) ==>
   pure_decode_run (TL ^dynarray_load_check_code) t
 Proof
-  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
+  simp[ALL_DISTINCT, lookup_var_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `w2n len <= max_count` >-
     (`w2n len * stride <= max_count * stride` by simp[LE_MULT_RCANCEL] >>
      `p + (w2n len * stride + 32) < dimword (:256)` by decide_tac >>
@@ -326,11 +328,10 @@ Proof
      qexists_tac `update_var count_var (mload (w2n (n2w p : bytes32)) t) t` >>
      conj_tac >-
        simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, eval_operand_def] >>
-     gen_tac >> irule abi_decode_dynarray_read_short_check >>
-     asm_rewrite_tac [] >> conj_tac >-
-       (qexists_tac `v` >> simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
-     qexistsl_tac [`h`, `p`] >>
-     fs[ALL_DISTINCT, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+     gen_tac >> irule abi_decode_dynarray_read_reject_check >>
+     asm_rewrite_tac [] >> qexistsl_tac [`h`, `v`, `p`] >>
+     fs[ALL_DISTINCT, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     disj2_tac >> decide_tac) >>
   `b+hi_off < dimword (:256) /\ b+src_off+32+max_count*stride < dimword (:256)` by
     (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `?u. step_inst_base (mk_inst load_id MLOAD [Var src] [count_var]) s = OK u /\
@@ -382,15 +383,16 @@ Theorem malformed_dynarray_short_head_outcome:
   abi_decoder_operand_live sa.cs_next_var (Var src) /\
   abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
-    (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
     anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
   FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
   src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
   max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\ hi_off < src_off+32 /\
   lookup_var src s = SOME (n2w (b+src_off)) /\
   lookup_var hi s = SOME (n2w (b+hi_off)) /\
-  ~retpc_var func src /\ ~retpc_var func hi /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
   op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
   ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
@@ -417,7 +419,20 @@ Proof
     simp[APPEND_ASSOC] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   qpat_x_assum `!bb. lookup_block _ _ = SOME bb ==> _`
-    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+    (drule_then assume_tac) >>
+  `!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb` by
+    (rpt strip_tac >>
+     `lookup_block s.vs_current_bb func.fn_blocks = SOME blk` by
+       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
+     metis_tac[optionTheory.SOME_11]) >>
+  `!v. (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) ==>
+       ~retpc_var func v` by
+    (gen_tac >> strip_tac >> strip_tac >>
+     qpat_assum `retpc_shape_ok func`
+       (mp_tac o Q.SPECL [`i`,`v`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+     simp[]) >>
+  `~retpc_var func src /\ ~retpc_var func hi` by
+    (conj_tac >> first_x_assum irule >> metis_tac[]) >>
   `anchored_before bb.bb_instructions (LENGTH sa.cs_current_insts)
      (LENGTH sa.cs_current_insts+7) hi` by
     (qpat_assum `s.vs_inst_idx = _` (fn idx =>
