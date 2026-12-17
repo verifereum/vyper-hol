@@ -17,7 +17,7 @@ Ancestors
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
   asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
   decodeReadProtected createSizeExit dftFinitePacket dftGasFromListTraceDefs
-  o1PipelineCorrect dftWaveStaticGasContract
+  o1PipelineCorrect dftWaveStaticGasContract dftContractGas
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1805,3 +1805,33 @@ val wave_shared_text =
   in wave_text guarded_prem excuse end;
 
 val () = print_text "wave statement, shared body" wave_shared_text;
+
+(* ===== Round 24: the DFT gas-oracle lemma with the excuse case, W form =====
+   Only its lowered-invariant step needs the case; the excuse is on the real
+   state, as the witness route's wave text. *)
+val sim_gas_oracle_excuse_text =
+  let
+    val c = concl dftContractGasTheory.dft_ctx_sim_gas_oracle
+    val (C, C', vs') = (var_named c "C", var_named c "C'", var_named c "vs'")
+    val vs = mk_var ("vs", type_of vs')
+    fun is_step t =
+      is_imp_only t andalso is_app_of ``o1_lowered_inv`` (fst (dest_imp t)) andalso
+      is_app_of ``o1_lowered_inv`` (snd (dest_imp t))
+    val excuse = ``
+      (?eom. max_live_eom ^C' = SOME eom /\
+         mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                                  lowered_mem_fact eom ctx fn inst s) ^C' ^vs') /\
+      !n. terminates (run_context n ^C ^vs) ==>
+        ?u. run_context n ^C ^vs = Abort ExHalt_abort u /\
+            (oversized_create_abort ^C (Abort ExHalt_abort u) \/
+             u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+             ?fn bb inst. MEM fn ^C.ctx_functions /\
+               lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+               get_instruction bb u.vs_inst_idx = SOME inst /\
+               MEM inst.inst_opcode [CREATE; CREATE2])``
+  in
+    changed c (map_matching is_step
+      (fn t => let val (a, b) = dest_imp t in mk_imp (a, mk_disj (b, excuse)) end) c)
+  end;
+
+val () = print_text "dft_ctx_sim_gas_oracle, excuse case (W form)" sim_gas_oracle_excuse_text;
