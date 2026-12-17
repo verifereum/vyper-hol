@@ -1549,6 +1549,39 @@ Proof
   Cases_on `writing` >> fs[inl_fit_geometry_empty_cache]
 QED
 
+Triviality inl_boundary_operand_taints:
+  inl_frame_projection mask f s G H tn.t_var /\
+  inl_reach_live_ghost mask sites (dyn:(num # num) |-> num) f tG tt.t_var /\
+  inl_operands_mapped f.if_var i j /\
+  (!v. v IN mask ==> ~MEM (Var v) i.inst_operands) /\
+  IS_SOME (eval_operands i.inst_operands s) ==>
+  LIST_REL (\x y. op_taint tt y SUBSET op_taint tn x) i.inst_operands j.inst_operands
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inl_frame_projection mask _ _ _ _ _` (fn proj =>
+    qpat_assum `!v. v IN mask ==> _` (fn clean =>
+      assume_tac (MATCH_MP inl_first_cut_projected_operands (CONJ proj clean)))) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  qhdtm_x_assum `inl_operands_mapped` (assume_tac o REWRITE_RULE [inl_operands_mapped_def]) >>
+  qpat_assum `j.inst_operands = MAP _ _` (PURE_ONCE_REWRITE_TAC o single) >>
+  simp_tac std_ss [LIST_REL_MAP2] >> irule EVERY2_refl >>
+  qx_gen_tac `op` >> disch_tac >> BETA_TAC >>
+  qabbrev_tac `tm = tn with t_var := f.if_tvar` >>
+  `op_taint tm op = op_taint tn op` by
+    (qpat_assum `!op. MEM op i.inst_operands ==> _` (drule_then strip_assume_tac) >>
+     Cases_on `op` >> fs[Abbr `tm`, op_taint_def]) >>
+  `!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ v NOTIN mask` by
+    (qx_gen_tac `v` >> disch_then SUBST_ALL_TAC >>
+     conj_tac >-
+       (qpat_assum `IS_SOME (eval_operands _ _)`
+         (qspec_then `Var v` mp_tac o REWRITE_RULE [eval_operands_IS_SOME_EVERY, EVERY_MEM]) >>
+        simp[eval_operand_def, lookup_var_def, FLOOKUP_DEF]) >>
+     metis_tac[]) >>
+  `f.if_tvar = tm.t_var` by simp[Abbr `tm`] >>
+  mp_tac (Q.INST [`discarded` |-> `mask`, `tn` |-> `tm`] (SPEC_ALL inl_reach_live_operand)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
 Triviality inl_first_cut_memory_effect:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -1759,6 +1792,7 @@ Triviality inl_first_cut_replay_mapped_value:
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
     a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
     (inl_boundary_memory_opcode i.inst_opcode ==>
+     inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
      inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
     inl_site_boundary_projected
       (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
@@ -1793,7 +1827,7 @@ Proof
   impl_tac >- fs[inl_effect_outputs_def] >>
   disch_then (qx_choosel_then [`fnxt`,`anxt`,`tpost`] strip_assume_tac) >>
   qexistsl_tac [`fnxt`,`anxt`,`tpost`] >> asm_simp_tac bool_ss [] >>
-  strip_tac >>
+  disch_tac >> asm_rewrite_tac[] >>
   `step_inst fuel C i s = OK post` by metis_tac[step_inst_non_invoke] >>
   mp_tac (Q.INST [`tfuel` |-> `0`,`tp` |-> `tpost`] (SPEC_ALL inl_first_cut_memory_inputs)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
@@ -5207,6 +5241,9 @@ Triviality inl_boundary_replay_nonrestore:
      is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    (inl_boundary_memory_opcode i.inst_opcode ==>
+      inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
+      inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
     w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
@@ -5243,13 +5280,16 @@ Proof
       disch_then (qx_choosel_then [`g`,`na`,`tp`,`dyn'`,`sz`]
         (MAP_EVERY assume_tac o CONJUNCTS)) >>
       qexistsl_tac [`g`,`na`,`tp`,`sites`,`dyn'`] >>
-      simp[occurrence_sites_step_def, SUBMAP_REFL] >> metis_tac[]) >>
+      simp[occurrence_sites_step_def, SUBMAP_REFL, MEM] >> metis_tac[]) >>
   `?g na tp sites'.
       step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
       (a.ia_inst.inst_opcode = i.inst_opcode \/
        is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
       na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
       na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+      (inl_boundary_memory_opcode i.inst_opcode ==>
+        inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
+        inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
       sites SUBMAP sites' /\ (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
       inl_site_boundary_projected
         (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
@@ -5260,16 +5300,20 @@ Proof
          >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
          disch_then (qx_choosel_then [`g`,`na`,`tp`,`sites'`]
             (MAP_EVERY assume_tac o CONJUNCTS)) >>
-         qexistsl_tac [`g`,`na`,`tp`,`sites'`] >> simp[]) >>
+         qexistsl_tac [`g`,`na`,`tp`,`sites'`] >> simp[MEM]) >>
      simp[occurrence_sites_step_def, SUBMAP_REFL] >>
      Cases_on `is_param_opcode i.inst_opcode`
-     >- (mp_tac (SPEC_ALL inl_boundary_saved_reads) >>
+     >- (`~inl_boundary_memory_opcode i.inst_opcode` by
+           (qpat_assum `is_param_opcode _`
+             (mp_tac o REWRITE_RULE [is_param_opcode_iff]) >>
+            simp[MEM] >> strip_tac >> simp[]) >>
+         mp_tac (SPEC_ALL inl_boundary_saved_reads) >>
          impl_tac >- simp[] >> disch_then assume_tac >>
          mp_tac (SPEC_ALL inl_first_cut_replay_param) >> impl_tac
          >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
          disch_then (qx_choosel_then [`g`,`na`,`tp`]
            (MAP_EVERY assume_tac o CONJUNCTS)) >>
-         qexistsl_tac [`g`,`na`,`tp`] >> metis_tac[]) >>
+         qexistsl_tac [`g`,`na`,`tp`] >> fs[MEM] >> metis_tac[]) >>
      mp_tac (SPEC_ALL inl_first_cut_replay_mapped_value) >> impl_tac
      >- (rpt conj_tac >> fs[MEM]) >>
      disch_then (qx_choosel_then [`g`,`na`,`tp`]
@@ -5476,7 +5520,17 @@ Triviality inl_boundary_ordinary_saved:
     inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
-    inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner)
+    inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
+    (inl_boundary_memory_opcode i.inst_opcode ==>
+      !tPG tG tt.
+        inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
+        inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+        taint_var_bounded tt.t_var ==>
+        inl_reach_live_ghost (discarded' owner) sites' dyn' g
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var /\
+        inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+        inl_reach_mem_taint lo sites' dyn'
+          (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_boundary_source_shape >> strip_tac >>
@@ -5549,11 +5603,64 @@ Proof
   mp_tac (BETA_RULE (SPEC_ALL inl_boundary_windows_next)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then assume_tac >>
+  `inl_boundary_memory_opcode i.inst_opcode ==>
+      !tPG tG tt.
+        inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
+        inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+        taint_var_bounded tt.t_var ==>
+        inl_reach_live_ghost (discarded' owner) sites' dyn' g
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var /\
+        inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+        inl_reach_mem_taint lo sites' dyn'
+          (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)` by
+    (strip_tac >> qx_genl_tac [`tPG`,`tG`,`tt`] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA` by fs[MEM] >>
+     `sites' = sites /\ dyn' = dyn /\ discarded' owner = discarded owner DIFF set i.inst_outputs` by
+       simp[Abbr `discarded'`] >>
+     `g.if_var = f.if_var` by
+       (qpat_assum `!tv. g with if_tvar := tv = _` (qspec_then `g.if_tvar` mp_tac) >>
+        disch_then (mp_tac o AP_TERM ``inl_frame_if_var``) >> simp[]) >>
+     qpat_assum `inl_boundary_memory_opcode i.inst_opcode ==> _` (drule_then strip_assume_tac) >>
+     `f.if_owner = owner` by first_assum ACCEPT_TAC >>
+     `inl_frame_projection (discarded owner DIFF set i.inst_outputs) g (next_inst post)
+        (step_prov PG G i post) (occurrence_step f.if_owner HP H i post)
+        (step_taint i s post tn).t_var` by
+       (qpat_assum `inl_frame_projection (discarded' owner) g _ _ _ _` (fn th =>
+          qpat_assum `discarded' owner = _` (mp_tac o (fn eq => SUBS [eq] th))) >>
+        simp_tac bool_ss [] >> asm_rewrite_tac[]) >>
+     drule_then assume_tac inl_reach_memory_source_operands_defined >>
+     `LIST_REL (\x y. op_taint tt y SUBSET op_taint tn x)
+        i.inst_operands a.ia_inst.inst_operands` by
+       (mp_tac (Q.INST [`mask` |-> `discarded (owner:num)`, `j` |-> `a.ia_inst`]
+          (SPEC_ALL inl_boundary_operand_taints)) >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+     `!x y x' y'. inl_memory_demand sites dyn lo {} x y /\
+        inl_memory_demand sites dyn lo {} x' y' ==> (x = x' <=> y = y')` by
+       (qpat_assum `ld_joint_geometry sites FEMPTY lo _` mp_tac >>
+        qpat_assum `ctx_has_dalloca C ==> ld_dyn_floor_ok _ lo sites FEMPTY` mp_tac >>
+        qpat_assum `inl_dynamic_geometry _ dyn s a.ia_state` mp_tac >>
+        rpt (pop_assum kall_tac) >> metis_tac[inl_empty_mask_injective]) >>
+     asm_rewrite_tac[] >> conj_tac
+     >- (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+          ``(discarded:num -> string set) owner``]
+          (Q.INST [`sp` |-> `post`, `post` |-> `next_inst post`,
+            `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`,
+            `R` |-> `inl_memory_demand sites dyn lo {}`]
+            (SPEC_ALL inl_projected_memory_live_ghosts))) >>
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+           >- fs[inl_reach_mem_taint_demand] >> simp[next_inst_def]) >>
+         disch_then ACCEPT_TAC) >>
+     drule_all inl_projected_memory_taint_step >> simp[]) >>
+  `discarded' owner = discarded owner DIFF set i.inst_outputs` by simp[Abbr `discarded'`] >>
+  `inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner)` by
+    (BETA_TAC >>
+     qpat_assum `discarded' owner = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `post.vs_current_bb = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`g`,`na`,`tp`,`occurrence_sites_step owner B i post`,
     `occurrence_step owner HP H i post`,`sites'`,`dyn'`,`discarded'`] >>
-  simp[Abbr `discarded'`] >>
-  qpat_assum `na.ia_state = next_inst tp` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
-  first_assum ACCEPT_TAC
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality inl_boundary_windows_block:
@@ -5980,6 +6087,16 @@ Triviality inl_boundary_ordinary_packet:
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
+    (inl_boundary_memory_opcode i.inst_opcode ==>
+      !tPG tG tt.
+        inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
+        inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+        taint_var_bounded tt.t_var ==>
+        inl_reach_live_ghost (discarded' owner) sites' dyn' g
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var /\
+        inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+        inl_reach_mem_taint lo sites' dyn'
+          (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)) /\
     (i.inst_opcode = SETFMP ==>
       !tPG tG tt. inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var ==>
         inl_reach_live_ghost (discarded' owner) sites' dyn' g
@@ -6019,7 +6136,7 @@ Proof
            first_assum ACCEPT_TAC) >>
          disch_then (ACCEPT_TAC o BETA_RULE)) >>
       qexistsl_tac [`g`,`na`,`tp`,`B`,`H`,`sites`,`saved`,`discarded'`] >>
-      asm_rewrite_tac[] >> simp[]) >>
+      asm_rewrite_tac[] >> simp[MEM]) >>
   mp_tac (SPEC_ALL inl_boundary_ordinary_saved) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
