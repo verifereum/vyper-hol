@@ -7,7 +7,10 @@
  * TOP-LEVEL: the body_*_full sub-shape theorems below.
  *)
 Theory bodyFullAssignTuple
-Ancestors exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
+Ancestors
+  bodyGhostSiteFragment loweringParamPrefix[qualified] ctorCallFreeRules[qualified]
+  compilerInstructionSuffix[qualified] externalEntryShape[qualified]
+  exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
   bodyAssignCallSupport[qualified,ignore_grammar] bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   bodyLinkedCallResolution[qualified] supportedDecls[qualified]
   whitelistCheckerDecls[qualified]
@@ -2228,6 +2231,51 @@ QED
 
 Finalise tuple_immutable_normalized_prefix[local]
 
+Triviality tuple_code_interval_no_param:
+  cs_extends a b /\ cs_extends b c /\ cs_extends c d /\
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts a d) ==>
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts b c)
+Proof
+  strip_tac >>
+  `cs_extends a c` by metis_tac[cs_extends_trans] >>
+  mp_tac (Q.INST [`a` |-> `a`, `b` |-> `c`, `c` |-> `d`]
+    compilerInstructionSuffixTheory.added_insts_append) >>
+  asm_rewrite_tac[] >> disch_then (fn append =>
+    qpat_assum `EVERY _ (added_insts a d)` (mp_tac o REWRITE_RULE [append])) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`a` |-> `a`, `b` |-> `b`, `c` |-> `c`]
+    compilerInstructionSuffixTheory.added_insts_append) >>
+  asm_rewrite_tac[] >> disch_then (fn append =>
+    qpat_assum `EVERY _ (added_insts a c)` (mp_tac o REWRITE_RULE [append])) >>
+  simp[]
+QED
+
+Triviality tuple_assignment_no_param:
+  stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e) sa = (cenv',sb) /\
+  ~block_is_terminated sa ==>
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)
+Proof
+  strip_tac >>
+  `compile_stmt cenv lctx ret_ty (Assign (TupleTarget gs) e) sa = ((),sb)` by
+    (qpat_assum `stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e) sa = _` mp_tac >>
+     simp[NoAsms, stmt_env_def, declare_stmt_local_def, comp_bind_def,
+          comp_ignore_bind_def, comp_return_def] >>
+     Cases_on `compile_stmt cenv lctx ret_ty (Assign (TupleTarget gs) e) sa` >>
+     simp[NoAsms]) >>
+  `compile_stmts cenv lctx ret_ty [Assign (TupleTarget gs) e] sa = ((),sb)` by
+    (`compile_stmts cenv lctx ret_ty [] sb = ((),sb)` by
+       simp[Once compile_stmt_def, comp_return_def] >>
+     ONCE_REWRITE_TAC[compile_stmt_def] >>
+     simp[declare_stmt_local_def, comp_get_def, comp_bind_def, comp_ignore_bind_def,
+          comp_return_def]) >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+    `ce` |-> `cenv`, `lc` |-> `lctx`, `ty` |-> `ret_ty`,
+    `ss` |-> `[Assign (TupleTarget gs) e]`]
+    loweringParamPrefixTheory.compile_stmts_no_param_suffix) >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def, loweringShapeDefsTheory.added_insts_def,
+       DROP_LENGTH_NIL, EVERY_MEM, venomInstTheory.is_param_opcode_iff]
+QED
+
 (* Every target a local, a scalar top-level variable or a storage word field. *)
 Theorem body_assign_tuple_targets_word_full:
   !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -2305,6 +2353,7 @@ Proof
      metis_tac[]) >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac tuple_assignment_no_param >>
   `(EXISTS (\t. ~is_word_type t) tys ==> cenv.ce_target CapMcopy)` by simp[] >>
   drule_all tupleAssignPartsTheory.assign_tuple_targets_code_parts >>
   disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
@@ -3002,6 +3051,27 @@ Proof
     (qpat_assum `gas_marked_path T ctx func t 0 (OK u)`
        (mp_then Any mp_tac bodyMemBopRestWordPathTheory.rest_word_marked_allocation_posts) >>
      qpat_assum `s0.vs_alloca_next <= t.vs_alloca_next` mp_tac >> simp[]) >>
+  `ghost_sites_placed ctx Gf sf` by
+    (`alloca_inv t` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `fn_has_code su sb func` by
+       (mp_tac (Q.SPECL [`sa`,`su`,`sb`,`func`] fn_has_code_split) >> asm_rewrite_tac[] >> simp[]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su sb)` by
+       (mp_tac (Q.INST [`a` |-> `sa`, `b` |-> `su`, `c` |-> `sb`]
+          compilerInstructionSuffixTheory.added_insts_append) >>
+        asm_rewrite_tac[] >> disch_then (fn th =>
+          qpat_assum `EVERY _ (added_insts sa sb)` (mp_tac o REWRITE_RULE [th])) >>
+        simp[]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (r,Gf,tf)`
+       (qspec_then `DF H` (fn path =>
+         qpat_assum `r = OK sf` (fn eq =>
+           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+             qpat_assum `cs_extends su sb`
+               (mp_then (Pat `cs_extends _ _`) mp_tac
+                 (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                   ghost_sites_placed_compiled_fragment) (REWRITE_RULE [eq] path)) inv)))))) >>
+     asm_rewrite_tac[]) >>
   conj_tac >-
     (qpat_assum `r = OK sf` (SUBST1_TAC o SYM) >>
      qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (r,Gf,tf)`
@@ -6715,6 +6785,7 @@ Theorem tuple_immutable_head_target_kept[local]:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\
@@ -6798,6 +6869,7 @@ Theorem tuple_immutable_head_target:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\
@@ -7257,6 +7329,7 @@ Theorem tuple_assign_exact_store_head_with_support:
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
   values_have_types tvs vs /\ val_wf (TupleTV tvs) (ArrayV (TupleV vs)) /\
   body_base_target_full_ok_mods mods exps cx bt /\
+  ghost_sites_placed ctx Gu u /\
   (!src id. target_root bt = TopLevelNameTarget (src,id) /\
            IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))) /\
@@ -11488,6 +11561,7 @@ Theorem tuple_assign_exact_store_head_outcome:
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
   values_have_types tvs vs /\ val_wf (TupleTV tvs) (ArrayV (TupleV vs)) /\
   body_base_target_full_ok_mods mods exps cx bt /\
+  ghost_sites_placed ctx Gu u /\
   (!src id. target_root bt = TopLevelNameTarget (src,id) /\
            IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))) /\
@@ -11643,6 +11717,7 @@ Proof
   drule_all_then strip_assume_tac tuple_exact_rhs_unwrap_ready >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac tuple_assignment_no_param >>
   qpat_assum `stmt_env cenv _ _ _ sa = _`
     (mp_then Any mp_tac tupleExactShadowCodeTheory.tuple_exact_shadow_code) >>
   disch_then drule_all >>
@@ -11796,6 +11871,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ _ storeR` >>
   qabbrev_tac `accs = stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]` >>
   qabbrev_tac `storeQ = \H (res : unit + vyperState$exception) fin G tn t. res = INL () /\
+    ghost_sites_placed ctx G t /\
     (?k. bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,stops,bindings)
       (lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) ([],[],[],[],[],k,p) (sb,shadow_sb,fin,t,G,tn)) /\
@@ -11805,6 +11881,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
     bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) (todo,tys1,tvs1,vs1,ops1,k,p) (cur,shadow_cur,src,u,Gu,tu) /\
+    cs_extends sa cur /\ ghost_sites_placed ctx Gu u /\
     ctor_immutable_kept lo accs cenv cx s0 tn0 u tu /\
     (!bt. MEM (BaseTarget bt) todo ==> MEM (BaseTarget bt) gs) /\
     body_tuple_targets_full_ok_mods cenv.ce_modules exps cx todo vs1 ==>
@@ -11838,6 +11915,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
           gen_tac >> disch_tac >> conj_tac >- simp[gas_origin_ptr_path_rules] >>
           qpat_assum `src with gas_obs := [] = src` (fn eq =>
             simp[NoAsms,Abbr `storeQ`,eq]) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
           reverse conj_tac >-
             (conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
              first_assum ACCEPT_TAC) >>
@@ -11885,7 +11963,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
         simp[Once evaluate_def,ignore_bind_def] >>
       qpat_assum `assign_tuple_target_list _ (_::_) _ = bind _ _`
         (fn eq => PURE_REWRITE_TAC [eq]) >>
-      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
+      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >>
       BETA_TAC >> rpt conj_tac
       >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
       >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_unit >>
@@ -11923,6 +12001,40 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
       qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> res = INL () /\ _`
         (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
       qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
+      `cs_extends cur sm` by
+        (mp_tac (Q.SPECL [`cenv`,`[sty]`,`[BaseTarget bt]`,`[op0]`,`cur`]
+           (cj 5 externalEntryShapeTheory.stmt_list_helpers_labels)) >> simp[]) >>
+      `cs_extends sm sb /\ m.vs_current_bb = sm.cs_current_bb /\
+       m.vs_inst_idx = LENGTH sm.cs_current_insts` by
+        (qpat_assum `bodyTupleExactStoreCursor$tuple_exact_cursor_common _ _ _ _ _ _ _`
+           (strip_assume_tac o PURE_REWRITE_RULE
+             [bodyTupleExactStoreCursorTheory.tuple_exact_cursor_common_def]) >>
+         simp[] >>
+         mp_tac (Q.SPECL [`cenv`,`tys_tail`,`todo`,`ops_tail`,`sm`]
+           (cj 5 externalEntryShapeTheory.stmt_list_helpers_labels)) >> simp[]) >>
+      `fn_has_code cur sm func` by
+        (mp_tac (Q.SPECL [`cur`,`sm`,`sb`,`func`] fn_has_code_split) >> simp[]) >>
+      `cs_extends sa sm` by metis_tac[cs_extends_trans] >>
+      `ghost_sites_placed ctx Gmid m` by
+        (`alloca_inv u` by
+           (qpat_assum `!H. valid_horizon cx st0 H src.storage_trace ==>
+               bodyTupleExactStoreCursor$tuple_exact_cursor_at _ _ H src u Gu tu`
+              (qspec_then `storage_trace_horizon src.storage_trace` mp_tac) >>
+            impl_tac >- simp[GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
+            disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+              CONJUNCT1 o PURE_REWRITE_RULE
+                [bodyTupleExactStoreCursorTheory.tuple_exact_cursor_at_def])) >>
+         `EVERY (\i. i.inst_opcode <> PARAM) (added_insts cur sm)` by
+           (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
+         qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+                       gas_origin_ptr_path _ (u,Gu,tu) _ (OK m,Gmid,tmid)`
+           (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then (fn path =>
+              qpat_assum `contract_inv cenv.ce_modules exps ctx cenv cx` (fn inv =>
+                qpat_assum `cs_extends cur sm`
+                  (mp_then (Pat `cs_extends _ _`) mp_tac
+                    (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                      ghost_sites_placed_compiled_fragment) path) inv)))))) >>
+         asm_rewrite_tac[]) >>
       `ctor_immutable_kept lo accs cenv cx s0 tn0 m tmid` by
         (irule ctor_immutable_kept_accesses_mono >>
          qexists_tac `accs ++
@@ -11963,6 +12075,31 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
            MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
      irule ctor_immutable_kept_append >> qexistsl_tac [`v`,`tn'`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `cs_extends su ss /\ cs_extends sa ss` by metis_tac[cs_extends_trans] >>
+  `ghost_sites_placed ctx Gf' t'` by
+    (qpat_assum `bodyTupleExactStoreCursor$tuple_exact_store_cursor _ _ _ _ _ _ _`
+      (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE
+        [bodyTupleExactStoreCursorTheory.tuple_exact_store_cursor_def,
+         bodyTupleExactStoreCursorTheory.tuple_exact_cursor_common_def]) >>
+     `fn_has_code su ss func` by
+       (`fn_has_code su sb func` by
+          (mp_tac (Q.SPECL [`sa`,`su`,`sb`,`func`] fn_has_code_split) >>
+           simp[] >> metis_tac[cs_extends_trans]) >>
+        mp_tac (Q.SPECL [`su`,`ss`,`sb`,`func`] fn_has_code_split) >> simp[]) >>
+     `alloca_inv v` by
+       (qpat_assum `expr_post (storage_trace_horizon ee.storage_trace) _ _ _ _ _ _ _ _ _ _ _ _ _`
+         (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+           MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su ss)` by
+       (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (v,G',tn') [] (OK t',Gf',tf')`
+       (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
+          qpat_assum `contract_inv cenv.ce_modules exps ctx cenv cx` (fn inv =>
+            qpat_assum `cs_extends su ss`
+              (mp_then (Pat `cs_extends _ _`) mp_tac
+                (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                  ghost_sites_placed_compiled_fragment) path) inv))))) >>
+     asm_rewrite_tac[]) >>
   qpat_x_assum `!todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
     _ ==> gas_outcome_full_mods _ _ _ _ (assign_tuple_target_list _ todo vs1) _ storeQ storeR`
     (qspecl_then [`gs`,`tys`,`tvs`,`vs`,`elems`,`0`,`ss`,`shadow_ss`,`ee`,`t'`,`Gf'`,`tf'`] mp_tac) >>
@@ -12355,6 +12492,7 @@ Theorem tuple_widened_load_entry_kept[local]:
     tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) 0
       ss shadow_ss ee t Gf tf [] /\
+    cs_extends ss sb /\ cs_extends su ss /\
     ctor_immutable_kept lo [] cenv cx v tn' t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -12590,6 +12728,7 @@ Proof
          PURE_REWRITE_TAC [ctor_immutable_kept_def,mem,taint])) >>
      qpat_assum `ctor_immutable_kept lo [] cenv cx v tn' u tu`
        (ACCEPT_TAC o PURE_REWRITE_RULE [ctor_immutable_kept_def])) >>
+  `cs_extends su ss` by metis_tac[cs_extends_trans] >>
   qexistsl_tac [`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`uw`,`t`,`Gf`,`tf`] >>
   gvs[]
 QED
@@ -13118,6 +13257,7 @@ Theorem tuple_widened_place_head_parts:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   i < LENGTH gs /\
   (!bt. EL i gs = BaseTarget bt ==> ~immutable_root cx bt) /\
+  ghost_sites_placed ctx G s /\
   tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
     (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs ==>
   ?head r place_cs shadow_place_cs write_cs shadow_write_cs loc dty.
@@ -17586,6 +17726,28 @@ Resume tuple_assign_widened_with_immutable_paths[rhs]:
   drule_all tuple_widened_load_entry_kept >>
   disch_then (qx_choosel_then [`tys`,`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`w`,`t`,`Gf`,`tf`]
     (map_every assume_tac o CONJUNCTS)) >>
+  drule_all_then assume_tac tuple_assignment_no_param >>
+  `cs_extends sa ss` by metis_tac[cs_extends_trans] >>
+  `ghost_sites_placed ctx Gf t` by
+    (qpat_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ 0 ss _ ee t Gf tf []`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE
+         [tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def]) >>
+     `fn_has_code su ss func` by
+       (mp_tac (Q.SPECL [`su`,`ss`,`sb`,`func`] fn_has_code_split) >> simp[]) >>
+     `alloca_inv v` by
+       (qpat_assum `expr_post H0 _ _ _ _ _ _ _ _ _ _ _ _ v`
+         (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+           MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su ss)` by
+       (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (v,G',tn') [] (OK t,Gf,tf)`
+       (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
+         qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+           qpat_assum `cs_extends su ss`
+             (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP
+               (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment)
+               path) inv))))) >>
+     asm_rewrite_tac[]) >>
   `body_const_cells_agree mods cx env ee` by
     (`well_typed_expr env e` by
        (drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
@@ -17652,6 +17814,7 @@ Resume tuple_assign_widened_with_immutable_paths[store_loop]:
      tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func)
        (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
        (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
+     cs_extends sa c /\ ghost_sites_placed ctx G s /\
      ctor_immutable_kept lo accs cenv cx s0 tn0 s tn ==>
      gas_outcome_full_mods cfg cenv.ce_modules cx st0
        (assign_tuple_target_list cx (DROP i gs) (DROP i vs)) (src,s,G,tn) stmtQ stmtR` suffices_by
@@ -17883,6 +18046,35 @@ QED
 (* The same cursor advance completes an immutable or an ordinary write. *)
 val finish_widened_tuple_write =
   fn g => (
+  `cs_extends c write_cs /\ cs_extends sa write_cs` by metis_tac[cs_extends_trans] >>
+  `ghost_sites_placed ctx Gq q` by
+    (qpat_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ (SUC i) _ _ ff q _ _ _`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE
+         [tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def]) >>
+     `fn_has_code c write_cs func` by
+       (mp_tac (Q.SPECL [`c`,`write_cs`,`sb`,`func`] fn_has_code_split) >> simp[]) >>
+     `alloca_inv s` by
+       (qpat_assum `!H. valid_horizon cx st0 H src.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+          (qspec_then `storage_trace_horizon src.storage_trace` mp_tac) >>
+        impl_tac >- simp[GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
+        disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts c write_cs)` by
+       (irule tuple_code_interval_no_param >> simp[] >> qexistsl [`sa`,`sb`] >> simp[]) >>
+     `gas_origin_ptr_path (DF (storage_trace_horizon mid.storage_trace),lo,
+          gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s,G,tn) headmarks (OK q,Gq,tq)` by
+       (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+                        gas_origin_ptr_path _ (s,G,tn) headmarks (OK sp,Gp,tp)`
+          (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then (fn first =>
+             qspecl_then [`sp`,`Gp`,`tp`,`[]`,`OK q`,`Gq`,`tq`] mp_tac
+               (MATCH_MP gas_origin_ptr_path_append first)))) >>
+        simp[]) >>
+     qpat_assum `gas_origin_ptr_path _ (s,G,tn) headmarks (OK q,Gq,tq)` (fn path =>
+       qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+         qpat_assum `cs_extends c write_cs`
+           (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP
+             (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment)
+             path) inv)))) >>
+     asm_rewrite_tac[]) >>
   `ff.gas_obs = []` by
     (qpat_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ (SUC i) _ _ ff q _ _ _`
        (strip_assume_tac o REWRITE_RULE [tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def]) >>
