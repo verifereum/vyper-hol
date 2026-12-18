@@ -910,6 +910,31 @@ Proof
  fs[fn_insts_def] >> metis_tac[ssa_outputs_same_inst]
 QED
 
+Theorem cse_live_run_phi:
+ ssa_form fn ∧ MEM src (fn_insts fn) ∧ src.inst_opcode ≠ PHI ∧
+ MEM bb fn.fn_blocks ∧ eval_phis s bb.bb_instructions = OK t ∧
+ cse_live_run ctx fn fuel0 s0 events src u ⇒
+ cse_live_run ctx fn fuel0 s0 (events ++ [CsePhi n bb s t]) src u ∧
+ ∀x. MEM x src.inst_outputs ⇒ lookup_var x t = lookup_var x s
+Proof
+ strip_tac >>
+ `∀i. MEM i (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions) ⇒
+   ∀x. MEM x src.inst_outputs ⇒ ¬MEM x i.inst_outputs` by
+   (rpt strip_tac >>
+    `i.inst_opcode = PHI` by
+      (mp_tac (Q.SPEC `bb.bb_instructions` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
+       simp[EVERY_MEM] >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+    `MEM i bb.bb_instructions` by metis_tac[rich_listTheory.MEM_TAKE] >>
+    `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+    `i = src` by (fs[fn_insts_def] >> metis_tac[ssa_outputs_same_inst]) >>
+    gvs[]) >>
+ fs[cse_live_run_def, cse_last_run_def] >> conj_tac
+ >- (rename1 `events = pre ++ [CseStep m db src u v] ++ post` >>
+     qexistsl [`pre`, `m`, `db`, `v`, `post ++ [CsePhi n bb s t]`] >>
+     simp[EVERY_APPEND, cse_event_writes_def, APPEND_ASSOC] >> metis_tac[]) >>
+ rpt strip_tac >> irule cse_phi_prefix_nonoutput >> metis_tac[]
+QED
+
 Definition cse_table_point_def:
  (cse_table_point events (CseExec n bb s) p ⇔
     p = (bb.bb_label, s.vs_inst_idx)) ∧
