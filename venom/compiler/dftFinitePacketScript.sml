@@ -539,7 +539,7 @@ Definition dft_focus_packet_rel_at_def:
               EL i levels =
                 (sfi,
                  MAP (\f. case THE (FLOOKUP blocks (ai,f)) of
-                   (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
+                   (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
                      (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds ++
                    [(bbi,ei,zi)],
                  if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
@@ -3261,7 +3261,7 @@ Theorem dft_packet_selected_order_entries_at:
     SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) ==>
   ?entries rows slotss sp.
     entries = MAP (\f. case THE (FLOOKUP blocks (a,f)) of
-      (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
+      (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
     rows = MAP (\f. (FST (THE (FLOOKUP blocks (a,f))),f,
       DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)
         (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)) ds /\
@@ -3316,7 +3316,7 @@ Proof
        (gvs[EL_APPEND_EQN] >> Cases_on `r < LENGTH ds` >> gvs[]) >>
      metis_tac[EL_MEM]) >>
   qabbrev_tac `gin = (\f. case THE (FLOOKUP blocks (a,f)) of
-    (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf)` >>
+    (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf)` >>
   `gin e = hin` by simp[Abbr `gin`] >>
   `!r. r <= LENGTH ds ==>
     EL r (MAP gin ds ++ [hin]) = gin (inc + SUC r)` by
@@ -3326,8 +3326,8 @@ Proof
        (fn th => pure_once_rewrite_tac[th]) >>
      simp[EL_MAP]) >>
   `!f. MEM f order ==>
-    ?bf btf psf0 xsf ysf rhof inf hf bef cf rf closedf restf.
-      FLOOKUP blocks (a,f) = SOME (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) /\
+    ?bf btf psf xsf ysf rhof inf hf bef cf rf closedf restf.
+      FLOOKUP blocks (a,f) = SOME (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) /\
       gin f = inf` by
     (rpt strip_tac >>
      `?v. FLOOKUP blocks (a,f) = SOME v` by
@@ -3374,7 +3374,7 @@ Theorem dft_packet_selected_order_entries:
     SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) ==>
   ?entries rows slotss sp.
     entries = MAP (\f. case THE (FLOOKUP blocks (a,f)) of
-      (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
+      (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
     rows = MAP (\f. (FST (THE (FLOOKUP blocks (a,f))),f,
       DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)
         (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)) ds /\
@@ -3427,7 +3427,7 @@ Theorem dft_packet_refined_selected_order_at[local]:
     SOME (bb,bt,ps,xs,ys,rho,hin,h0,SOME (be,hbe),count,front,closed,brest) ==>
   ?entries rows slotss sp.
     entries = MAP (\f. case THE (FLOOKUP blocks (a,f)) of
-      (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
+      (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) => inf) ds ++ [hin] /\
     rows = MAP (\f. (FST (THE (FLOOKUP blocks (a,f))),f,
       DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)
         (FST (THE (FLOOKUP blocks (a,f)))).bb_instructions)) ds /\
@@ -10661,7 +10661,7 @@ Resume dft_packet_retained_call_assemble_at[call_fresh_cut]:
       old_cuts = past ++ [(p,ds,d,q,call_z)] /\
       old_levels = pre ++ [(sf,plan,NONE)] /\
       plan = MAP (\f. case THE (FLOOKUP blocks (p,f)) of
-        (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
+        (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
           (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds ++
         [(bb,d,call_z)] /\ LAST plan = (bb,d,call_z)` by
     (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
@@ -10809,7 +10809,7 @@ Resume dft_packet_retained_call_assemble_at[call_fresh_cut]:
      rpt strip_tac >>
      `old_levels = pre ++ [(sf,
         (MAP (\f. case THE (FLOOKUP blocks (p,f)) of
-          (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
+          (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
             (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) caller_rows) ++
         [(bb,d,call_z)],NONE)]` by
        (qpat_assum `plan = MAP _ caller_rows ++ _` (fn th => rewrite_tac[GSYM th]) >>
@@ -10818,7 +10818,7 @@ Resume dft_packet_retained_call_assemble_at[call_fresh_cut]:
        `plan_ok`,`levels_ok`,`old_levels`,`MAP (\(ai,ds,ei,qi,zi). ai) old_cuts`,
        `incoming0`,`root_sf`,`ent0`,
        `[]`,`0`,`pre`,`sf`,`MAP (\f. case THE (FLOOKUP blocks (p,f)) of
-        (bf,btf,psf0,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
+        (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
           (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) caller_rows`,
        `bb`,`d`,`call_z`,`ev0`,`u`] mp_tac
        dftPacketRootedOperationalTheory.dft_packet_rooted_success_operational >>
