@@ -10525,9 +10525,65 @@ Proof
   metis_tac[joint_initial_rules]
 QED
 
+Overload inl_reverse_frame_room[local] =
+  ``\vs C stk PG G tn fn i s.
+    (frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn i s /\
+     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+     (!fn inst st. raw_reachable vs C fn inst st ==>
+       inl_scoped_headroom_at (inl_restore_interior_at fn st) C fn inst st)) \/
+    inl_scoped_checked_reachable inl_restore_interior_at vs C stk PG G tn fn i s``
+
+Triviality inl_recorded_checks:
+  EVERY (lower_event_obeys (\G tn fn i s.
+    inliner_allocation_fits vs C i s /\
+    inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s /\
+    ~cut_safe_decode_stop G tn fn s)) actual <=>
+  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
+  EVERY (lower_event_obeys (\G tn fn i s.
+    inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s)) actual /\
+  EVERY (lower_event_obeys (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)) actual
+Proof
+  Induct_on `actual` >> simp[] >> Cases >> simp[lower_event_obeys_def] >> metis_tac[]
+QED
+
+Triviality inl_reverse_frame_history:
+  inl_reverse_frame_room vs C stk PG G tn fn i s /\ ~vs.vs_halted ==>
+  active_inst fn i s /\
+  ?root actual actual_marks.
+    lower_budget_entry_point vs C root /\
+    lower_budget_path F (D,lo,explicit,C) root actual actual_marks
+      <|bp_stack := stk; bp_params := PG; bp_prov := G;
+        bp_taint := tn; bp_fn := fn; bp_state := s|> /\
+    EVERY (lower_event_obeys (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)) actual /\
+    inl_reverse_target_room vs C actual
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN assume_tac) assume_tac)
+  >- (qpat_x_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _`
+        (MAP_EVERY assume_tac o CONJUNCTS) >>
+      conj_tac
+      >- (qpat_assum `frame_reachable_while _ vs C stk PG G tn fn i s` mp_tac >>
+          PURE_ONCE_REWRITE_TAC [frame_reachable_while_cases] >> rpt strip_tac >> gvs[]) >>
+      mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+        (SPEC_ALL lower_budget_reachable_while_recorded)) >>
+      asm_rewrite_tac[] >>
+      disch_then (qx_choosel_then [`root`,`actual`,`marks`] strip_assume_tac) >>
+      qexistsl_tac [`root`,`actual`,`marks`] >> simp[]) >>
+  qpat_x_assum `inl_scoped_checked_reachable _ _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [inl_scoped_checked_reachable_def]) >>
+  conj_tac
+  >- (qpat_assum `frame_reachable_while _ vs C stk PG G tn fn i s` mp_tac >>
+      PURE_ONCE_REWRITE_TAC [frame_reachable_while_cases] >> rpt strip_tac >> gvs[]) >>
+  mp_tac (Q.INST [`Q` |-> `\G tn fn i s. inliner_allocation_fits vs C i s /\
+    inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s /\
+    ~cut_safe_decode_stop G tn fn s`] (SPEC_ALL lower_budget_reachable_while_recorded)) >>
+  asm_rewrite_tac[inl_recorded_checks] >>
+  disch_then (qx_choosel_then [`root`,`actual`,`marks`] strip_assume_tac) >>
+  qexistsl_tac [`root`,`actual`,`marks`] >> simp[]
+QED
+
 Triviality inl_boundary_guarded_frame:
-  frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
-    vs C' stk PG G tn fn i s /\
+  inl_reverse_frame_room vs C' stk PG G tn fn i s /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\
   ptr_discipline lo C vs /\ fixed_region_reserved lo C /\ inliner_uncut_rfp_checked lo C vs /\
@@ -10535,9 +10591,7 @@ Triviality inl_boundary_guarded_frame:
     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
       vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
     ptr_state_ok lo K kt kfn ki st) /\
-  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
-  (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  fmp_free_ctx C' /\
   point = <|bp_stack := stk; bp_params := PG; bp_prov := G;
     bp_taint := tn; bp_fn := fn; bp_state := s|> ==>
   (?start pre q cut. joint_initial vs C start /\ joint_segment C start pre q /\
@@ -10549,16 +10603,13 @@ Triviality inl_boundary_guarded_frame:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  mp_tac (BETA_RULE (Q.INST [`C` |-> `C'`,
-    `Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
-    (SPEC_ALL lower_budget_reachable_while_recorded))) >>
-  simp[] >> disch_then (qx_choosel_then [`actual_root`,`actual`,`actual_marks`]
-    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  mp_tac (BETA_RULE (Q.INST [`C` |-> `C'`] (SPEC_ALL inl_reverse_frame_history))) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`actual_root`,`actual`,`actual_marks`]
+      (MAP_EVERY assume_tac o CONJUNCTS))) >>
   `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
   drule_all_then strip_assume_tac inl_boundary_source_entry >>
-  `active_inst fn i s` by
-    (qpat_assum `frame_reachable_while _ vs C' stk PG G tn fn i s` mp_tac >>
-     PURE_ONCE_REWRITE_TAC [frame_reachable_while_cases] >> rpt strip_tac >> gvs[]) >>
   qpat_x_assum `point = _` SUBST_ALL_TAC >>
   mp_tac (Q.INST [`active` |-> `i`, `point` |->
     `<|bp_stack := stk; bp_params := PG; bp_prov := G; bp_taint := tn;
@@ -10568,8 +10619,7 @@ Proof
     (qx_choosel_then [`pre`,`q`,`cut`] (MAP_EVERY assume_tac o CONJUNCTS))
     (DISJ_CASES_THEN assume_tac))
   >- (disj1_tac >> qexistsl_tac [`start`,`pre`,`q`,`cut`] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-      >- (BETA_TAC >> RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >> simp[]) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       mp_tac (Q.SPECL [`pre`,`start`,`q`] inl_boundary_stopped_segment) >>
       impl_tac >-
         (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
