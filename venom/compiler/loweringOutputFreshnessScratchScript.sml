@@ -1041,3 +1041,68 @@ Proof
     compile_selfdestruct_def] >>
   preserve_outputs_tac context_outputs
 QED
+
+fun package_outputs_tac packaged =
+  qpat_x_assum `extract_context_with_internals entry internal_fns st1 = SOME (ctx,data)`
+    (fn extracted =>
+      let
+        val rule = PART_MATCH (fst o dest_conj o fst o dest_imp)
+          (BETA_RULE package_nonassign_outputs) (concl extracted)
+      in
+        assume_tac extracted >>
+        mp_tac (Q.INST [`unit` |-> `<| cu_context := ^packaged; cu_data_segment := [] |>`] rule)
+      end);
+
+Triviality output_state_run_lowering:
+  ^(inst [alpha |-> ``:unit``] preserves_outputs) {}
+    (compile_generate_runtime selectors external_fns internal_fns fallback
+      rpolicy.rpol_frontend_dispatch buckets metadata dense entry_info) /\
+  run_lowering selectors external_fns internal_fns fallback rpolicy
+    buckets metadata dense entry_info entry = SOME unit ==>
+  ^unique_nonassign_outputs unit
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_lowering_def] >> pairarg_tac >> gvs[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  `ctx_inst_ids_distinct ctx` by metis_tac[lowering_context_ok_static_integrity] >>
+  first_x_assum (qspec_then `initial_compile_state entry` mp_tac) >>
+  simp[initial_compile_state_insts] >> strip_tac >>
+  package_outputs_tac ``ctx:venom_context`` >> simp[] >>
+  impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
+QED
+
+Triviality output_state_run_grouped_lowering:
+  ^(inst [alpha |-> ``:unit``] preserves_outputs) {}
+    (compile_generate_grouped_runtime groups internal_fns fallback) /\
+  run_grouped_lowering groups internal_fns fallback rpolicy entry = SOME unit ==>
+  ^unique_nonassign_outputs unit
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _` mp_tac >>
+  simp[run_grouped_lowering_def] >> pairarg_tac >> gvs[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  `ctx_inst_ids_distinct ctx` by metis_tac[lowering_context_ok_static_integrity] >>
+  first_x_assum (qspec_then `initial_compile_state entry` mp_tac) >>
+  simp[initial_compile_state_insts] >> strip_tac >>
+  package_outputs_tac ``ctx:venom_context`` >> simp[] >>
+  impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
+QED
+
+Triviality output_state_run_deploy_lowering:
+  ^(inst [alpha |-> ``:unit``] preserves_outputs) {}
+    (compile_generate_deploy has_ctor (LENGTH bytecode) imm ctor_args data_size
+      internal_fns ce stmts pay nr nk ut) /\
+  run_deploy_lowering has_ctor rpolicy bytecode imm ctor_args data_size internal_fns
+    ce stmts pay nr nk ut entry = SOME unit ==>
+  ^unique_nonassign_outputs unit
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_deploy_lowering_def] >> pairarg_tac >> gvs[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule lowering_context_ok_static_integrity >>
+  simp[ctx_inst_ids_distinct_def, install_immutable_reservation_def] >> strip_tac >>
+  first_x_assum (qspec_then `initial_compile_state entry` mp_tac) >>
+  simp[initial_compile_state_insts] >> strip_tac >>
+  package_outputs_tac ``install_immutable_reservation imm ctx`` >>
+  simp[ctx_inst_ids_distinct_def, install_immutable_reservation_def] >>
+  impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
+QED
