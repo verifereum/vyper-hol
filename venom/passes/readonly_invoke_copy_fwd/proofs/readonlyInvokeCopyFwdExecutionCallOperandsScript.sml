@@ -18,6 +18,7 @@ Theorem ricf_execution_call_family_operands:
     n a U B HP H ledger E sites maps targets tn /\
   ricf_mapped_support a B E PG G sites /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
@@ -89,6 +90,7 @@ Theorem ricf_execution_call_operands:
     n a U B HP H ledger E sites maps targets tn /\
   ricf_mapped_support a B E PG G sites /\
   ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\

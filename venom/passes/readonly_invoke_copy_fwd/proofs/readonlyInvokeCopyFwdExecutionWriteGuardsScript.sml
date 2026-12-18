@@ -23,6 +23,7 @@ Theorem ricf_execution_saved_phase_write_ranges:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
   ricf_certificate_readonly vs C log_of stk PG G tn fn inst s U B certificates /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -75,6 +76,7 @@ Theorem ricf_execution_write_ranges:
     n a U B HP H certificates E sites maps targets tn /\
   ricf_analyzed_origins vs C stk PG G tn fn inst s a U B certificates sites maps /\
   ricf_certificate_readonly vs C log_of stk PG G tn fn inst s U B certificates /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\

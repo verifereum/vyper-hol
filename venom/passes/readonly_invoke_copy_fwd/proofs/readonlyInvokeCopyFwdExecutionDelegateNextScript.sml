@@ -46,6 +46,7 @@ Theorem ricf_execution_delegate_next:
   ricf_mapped_support a B E PG G sites /\
   ricf_analyzed_origins vs C stk PG G tn fn inst s a U B ledger sites maps /\
   ricf_certificate_readonly vs C log_of stk PG G tn fn inst s U B ledger /\
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\

@@ -9,6 +9,7 @@ Ancestors
   readonlyMemoryArgsDefs
 
 Theorem ricf_execution_family:
+  EVERY (\fn. fn_hidden_fmp_param fn = NONE) C.ctx_functions /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\
   EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
