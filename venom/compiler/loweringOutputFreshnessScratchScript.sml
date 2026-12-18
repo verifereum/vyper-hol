@@ -1314,7 +1314,7 @@ Triviality output_state_expr_from_bodies:
      ^builtin_callback_outputs bfn /\ ^type_builtin_callback_outputs tfn ==>
      ^preserves_vv_outputs reserved (compile_expr_body cfn bfn tfn ce ty e)) /\
   (!cfn ce rt ty bi args reserved.
-     ^compiler_callback_outputs reserved cfn ==>
+     (!r. ^compiler_callback_outputs r cfn) ==>
      ^preserves_vv_outputs reserved (compile_builtin_dispatch_body cfn ce rt ty bi args)) /\
   (!cfn ce rt ty tb out args reserved.
      ^compiler_callback_outputs reserved cfn ==>
@@ -1354,20 +1354,36 @@ fun split_pair_result_tac (goal as (_, concl)) =
     val (_, body) = dest_forall concl
     val result = snd (dest_imp body)
     val action = rand (find_term (fn t => is_comb t andalso same_const (rator t) ``SND``) result)
-    val (scrutinee, rules) =
-      if is_cond action then (#1 (dest_cond action), [COND_CLAUSES])
-      else let val (_, scrutinee, _) = TypeBase.dest_case action in
+    fun split expression =
+      if is_cond expression then (#1 (dest_cond expression), [COND_CLAUSES])
+      else (let val (_, scrutinee, _) = TypeBase.dest_case expression in
         (scrutinee, [TypeBase.case_def_of (type_of scrutinee)])
-      end
+      end handle HOL_ERR err =>
+        case strip_comb expression of
+          (operator, [_, input]) =>
+            if same_const operator ``UNCURRY`` then split input else raise HOL_ERR err
+        | _ => raise HOL_ERR err)
+    val (scrutinee, rules) = split action
   in
     (Cases_on `^scrutinee` >> ASM_REWRITE_TAC rules) goal
   end handle HOL_ERR _ => NO_TAC goal;
+
+fun split_bound_pair_tac (goal as (_, concl)) =
+  let
+    val (operator, args) = strip_comb (preserving_action concl)
+    val [_, pair] = args
+  in
+    if same_const operator ``UNCURRY`` andalso is_var pair then
+      (Cases_on `^pair` >> PURE_REWRITE_TAC [pairTheory.UNCURRY_DEF] >> BETA_TAC) goal
+    else NO_TAC goal
+  end handle HOL_ERR _ => NO_TAC goal | Bind => NO_TAC goal;
 
 fun body_outputs_tac lemmas =
   REPEAT (FIRST [CHANGED_TAC (preserve_outputs_tac lemmas),
     CHANGED_TAC (PURE_REWRITE_TAC [expression_result_states, LET_THM,
       GSYM comp_bind_pair, pairTheory.UNCURRY_DEF] >> BETA_TAC),
     split_pair_result_tac,
+    split_bound_pair_tac,
     CHANGED_TAC (PURE_REWRITE_TAC [SND] >> REWRITE_TAC [])]);
 
 Triviality output_state_modular_names:
@@ -1424,4 +1440,77 @@ Proof
   BETA_TAC >> conj_tac >> REPEAT strip_compiler_args_tac >>
   PURE_REWRITE_TAC [compile_list_membership_in_def, compile_list_membership_notin_def] >>
   preserve_outputs_tac (output_state_membership_eqs :: CONJUNCTS output_state_membership_folds)
+QED
+
+Triviality output_state_method_id:
+  ^preserves_operand_outputs reserved (compile_method_id_runtime ty v fixed)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_method_id_runtime_def, compile_method_id_hash_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_hashing @ context_outputs) >>
+  Cases_on `ty` >> PURE_REWRITE_TAC [compile_method_id_hash_def] >>
+  TRY (rename1 `compile_method_id_hash (BaseT b) _ _` >> Cases_on `b`) >>
+  PURE_REWRITE_TAC [compile_method_id_hash_def] >>
+  TRY (rename1 `compile_method_id_hash (BaseT (BytesT b)) _ _` >> Cases_on `b`) >>
+  PURE_REWRITE_TAC [compile_method_id_hash_def] >> preserve_outputs_tac (CONJUNCTS output_state_hashing)
+QED
+
+Triviality output_state_bool_chain_callback:
+  ^compiler_callback_outputs reserved cfn /\ result IN reserved ==>
+  ^preserves_unit_outputs reserved (compile_bool_chain_ops cfn ce is_and result exit es)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  match_mp_tac (BETA_RULE output_state_bool_chain) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> disch_tac >> first_assum MATCH_ACCEPT_TAC
+QED
+
+val builtin_outputs = [output_state_binop, output_state_literal, output_state_string_digits,
+    output_state_method_id, output_state_unwrap, output_state_array_membership] @
+  context_outputs @ List.concat (map CONJUNCTS [output_state_aggregate_addresses,
+    output_state_small_builtin_dispatch, output_state_list_membership,
+    output_state_simple_builtins, output_state_builtin_math, output_state_builtin_misc,
+    output_state_hashing, output_state_byte_helpers, output_state_byte_slices]);
+
+Triviality output_state_builtin_body:
+  (!r. ^compiler_callback_outputs r cfn) ==>
+  !ce rt ty bi args. ^preserves_vv_outputs reserved (compile_builtin_dispatch_body cfn ce rt ty bi args)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  first_assum (qspec_then `reserved:string -> bool` assume_tac) >>
+  EVERY (map derive_outputs [output_state_lower_value, output_state_address_accessor,
+    output_state_tuple, output_state_array, output_state_multi_exprs, output_state_concat]) >>
+  ntac 4 gen_tac >> Cases_on `bi` >>
+  PURE_REWRITE_TAC [compile_builtin_dispatch_body_def, vyperASTTheory.builtin_case_def]
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs)
+  >- (body_outputs_tac builtin_outputs >>
+      match_mp_tac (BETA_RULE output_state_bool_chain_callback) >>
+      conj_tac >- first_assum MATCH_ACCEPT_TAC >> simp[]) >>
+  body_outputs_tac builtin_outputs
 QED
