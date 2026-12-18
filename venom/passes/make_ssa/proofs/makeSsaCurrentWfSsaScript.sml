@@ -15,6 +15,7 @@ Ancestors
   makeSsaDefs makeSsaCurrentProps venomWf cfgWf venomInst irSupply
   unitShapeDefs o1PassContract makeSsaCurrentRenameTrace list
   makeSsaCurrentSourceCuts makeSsaCurrentAllocation makeSsaCurrentTreeTrace
+  makeSsaPresortCertificate makeSsaPresortShape makeSsaOrder makeSsaOrderSsa
   makeSsaCurrentFinalBlock makeSsaCurrentTreePaths makeSsaCurrentTraceCertificate
   makeSsaCurrentAvailability venomExecProofs allocaRemapSSA
   makeSsaCurrentCleanupShape sorting venomFnScheduleRunner
@@ -1004,24 +1005,20 @@ Proof
   simp[SF ETA_ss]
 QED
 
-Theorem current_wf_named_structural_certificate:
+Theorem current_wf_presort_names_for_ssa[local]:
   wf_function fn /\ all_reachable fn /\ entry_block fn = SOME eb /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
-  ?A H events V.
-    current_structural_certificate s fn fn' s' A H events /\
+  ?fn0 A H events V.
+    current_structural_certificate s fn fn0 s' A H events /\
+    fn' = fn0 with fn_blocks := MAP make_ssa_order_block fn0.fn_blocks /\
     current_history_valid V H /\ current_annotation_separation A /\
     ALL_DISTINCT (MAP current_event_label events) /\
     EVERY (current_event_valid A V) events /\
     EVERY (current_event_names H V) events /\
-    EVERY (current_event_trace A H) events /\
-    (!ev k j. MEM ev events /\
-      k < LENGTH (A (current_event_label ev)) /\
-      j < LENGTH (EL k (A (current_event_label ev))) ==>
-      current_wf_output_at A H ev k
-        (FST (EL j (EL k (A (current_event_label ev))))))
+    EVERY (current_event_trace A H) events
 Proof
-  strip_tac >> drule_all current_make_ssa_stages >> strip_tac >>
+  strip_tac >> drule_all make_ssa_presort_stages >> strip_tac >>
   `MAP (\b. b.bb_label) ins = MAP (\b. b.bb_label) fn.fn_blocks /\
     ssa_vars_covered si (FLAT (MAP block_ir_vars ins)) /\
     ssa_vars_covered si (MAP FST defs)` by
@@ -1045,11 +1042,11 @@ Proof
     metis_tac[cj 1 current_trace_event_labels_distinct] >>
   `EVERY (current_event_trace (current_annotation_map ins annsss) H') events` by
     metis_tac[cj 1 current_tree_trace_events] >>
-  qexistsl_tac [`current_annotation_map ins annsss`, `H'`, `events`,
-    `FLAT (MAP block_ir_vars ins)`] >> simp[] >> conj_tac
-  >- (simp[current_structural_certificate_def] >> metis_tac[]) >>
-  rpt strip_tac >> irule current_wf_event_output_at >>
-  fs[EVERY_MEM] >> metis_tac[]
+  qexistsl_tac [`fn with fn_blocks :=
+    simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed`,
+    `current_annotation_map ins annsss`, `H'`, `events`,
+    `FLAT (MAP block_ir_vars ins)`] >>
+  simp[current_structural_certificate_def] >> metis_tac[]
 QED
 
 Theorem current_wf_run_ssa_form:
@@ -1060,12 +1057,14 @@ Proof
   strip_tac >> Cases_on `entry_block fn`
   >- (gvs[entry_block_def, fn_entry_label_def, make_ssa_current_fn_def,
         ssa_form_def, fn_insts_def, fn_insts_blocks_flat, NULL_EQ]) >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
+  drule_all current_wf_presort_names_for_ssa >> strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (\ev. FLAT (MAP instruction_inst_outputs
     (current_event_renamed_block ev).bb_instructions)) events))` by
     (irule (SRULE [SF ETA_ss] current_wf_events_outputs_distinct) >>
      metis_tac[]) >>
-  irule current_wf_certificate_ssa_form >> metis_tac[]
+  `ssa_form fn0` by (irule current_wf_certificate_ssa_form >> metis_tac[]) >>
+  qpat_x_assum `fn' = _` SUBST1_TAC >>
+  simp[make_ssa_order_ssa_form]
 QED
 
 Theorem current_wf_path_annotation_origin:
@@ -5719,6 +5718,47 @@ Proof
   EVAL_TAC
 QED
 
+Theorem make_ssa_current_fn_presort_wf_ssa_local[local]:
+  fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
+  fn_phis_cover_preds fn /\
+  (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+     inst.inst_opcode = PHI ==>
+     ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+     !l v. MEM (l,v) (phi_pairs inst.inst_operands) ==>
+       fn_cfg_edge fn l bb.bb_label) /\
+  fn_phi_outputs_single_def fn /\ fn_phis_non_degenerate fn /\
+  all_reachable fn /\ fn_inst_wf fn /\ wf_function fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') ==>
+  ?fn0 A H events.
+    fn' = fn0 with fn_blocks := MAP make_ssa_order_block fn0.fn_blocks /\
+    wf_function fn0 /\ fn_inst_wf fn0 /\ wf_ssa fn0 /\
+    current_structural_certificate s fn fn0 s' A H events
+Proof
+  strip_tac >>
+  `?eb. entry_block fn = SOME eb` by
+    (Cases_on `fn.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
+  pop_assum strip_assume_tac >>
+  drule_all current_wf_presort_names_for_ssa >> strip_tac >>
+  drule_all current_structural_certificate_wf >> strip_tac >>
+  qexistsl_tac [`fn0`, `A`, `H`, `events`] >> simp[] >>
+  rewrite_tac[wf_ssa_def] >> conj_tac
+  >- (`ALL_DISTINCT (FLAT (MAP (\ev. FLAT (MAP instruction_inst_outputs
+        (current_event_renamed_block ev).bb_instructions)) events))` by
+       (irule (SRULE [SF ETA_ss] current_wf_events_outputs_distinct) >>
+        metis_tac[]) >>
+      irule current_wf_certificate_ssa_form >> metis_tac[]) >>
+  qpat_x_assum `current_structural_certificate _ _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[current_wf_precleanup_certificate_stages] >> strip_tac >>
+  `current_wf_phi_context s fn renamed s' A H events` by
+    (irule current_wf_phi_context_intro >> asm_rewrite_tac[]) >>
+  Cases_on `blocks_have_leading_phi fn.fn_blocks` >>
+  gvs[simplify_current_phis_if_def]
+  >- (irule current_wf_phi_context_cleanup_dominates >> simp[current_cleanup_phis_map] >> metis_tac[]) >>
+  irule current_wf_phi_context_no_cleanup_dominates >> metis_tac[]
+QED
+
 Theorem make_ssa_current_fn_wf_ssa:
   fn_defs_reach_uses fn /\ fn_phi_operands_single_def fn /\
   fn_phis_cover_preds fn /\
@@ -5734,18 +5774,7 @@ Theorem make_ssa_current_fn_wf_ssa:
   make_ssa_current_fn s fn = (fn',s') ==>
   wf_ssa fn'
 Proof
-  strip_tac >> rewrite_tac[wf_ssa_def] >> conj_tac
-  >- (irule current_wf_run_ssa_form >> metis_tac[]) >>
-  Cases_on `entry_block fn`
-  >- (gvs[entry_block_def, fn_entry_label_def, make_ssa_current_fn_def,
-          def_dominates_uses_def, NULL_EQ]) >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
-  qpat_x_assum `current_structural_certificate _ _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[current_wf_precleanup_certificate_stages] >> strip_tac >>
-  `current_wf_phi_context s fn renamed s' A H events` by
-    (irule current_wf_phi_context_intro >> asm_rewrite_tac[]) >>
-  Cases_on `blocks_have_leading_phi fn.fn_blocks` >>
-  gvs[simplify_current_phis_if_def]
-  >- (irule current_wf_phi_context_cleanup_dominates >> simp[current_cleanup_phis_map] >> metis_tac[]) >>
-  irule current_wf_phi_context_no_cleanup_dominates >> metis_tac[]
+  strip_tac >> drule_all make_ssa_current_fn_presort_wf_ssa_local >> strip_tac >>
+  simp[] >> irule make_ssa_order_wf_ssa >>
+  fs[wf_function_def, EVERY_MEM]
 QED
