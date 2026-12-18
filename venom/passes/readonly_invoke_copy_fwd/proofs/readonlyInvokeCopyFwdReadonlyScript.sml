@@ -1,6 +1,6 @@
 (* Original-context syntactic readonly soundness.  A runtime consumer must
    establish rma_origin for its address/argument variable using the original
-   function's DFG and parameter-index map.  No claim about arbitrary runtime
+   function's definitions and parameter-index map.  No claim about arbitrary runtime
    provenance maps is made here. *)
 Theory readonlyInvokeCopyFwdReadonly
 Ancestors
@@ -14,9 +14,9 @@ Theorem ricf_readonly_function_analysis:
     MEM fn C.ctx_functions /\
     rma_is_readonly (readonly_mem_analyze C) fn.fn_name k ==>
     k < LENGTH (rma_analyze_fn C.ctx_functions (readonly_mem_analyze C)
-      (dfg_build_function fn) (collect_param_info (icf_fn_meta_of C) fn) fn) /\
+      (fn_var_defs fn) (collect_param_info (icf_fn_meta_of C) fn) fn) /\
     EL k (rma_analyze_fn C.ctx_functions (readonly_mem_analyze C)
-      (dfg_build_function fn) (collect_param_info (icf_fn_meta_of C) fn) fn)
+      (fn_var_defs fn) (collect_param_info (icf_fn_meta_of C) fn) fn)
 Proof
   rpt gen_tac >> rewrite_tac[readonly_mem_analyze_def] >> strip_tac >>
   drule_all rma_analyze_fn_equation >> strip_tac >>
@@ -31,7 +31,7 @@ Theorem ricf_readonly_origin_no_write:
     MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
     inst.inst_opcode <> INVOKE /\ mem_write_ops inst = SOME ops /\
     ops.iao_ofst = Var v ==>
-    ~rma_origin (dfg_build_function fn)
+    ~rma_origin (fn_var_defs fn)
       (collect_param_info (icf_fn_meta_of C) fn).fpi_invoke_param_index v k
 Proof
   rpt gen_tac >> strip_tac >>
@@ -49,7 +49,7 @@ Theorem ricf_readonly_origin_call:
     MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
     inst.inst_opcode = INVOKE /\ inst.inst_operands = Label name :: args /\
     j < LENGTH args /\ EL j args = Var v /\
-    rma_origin (dfg_build_function fn)
+    rma_origin (fn_var_defs fn)
       (collect_param_info (icf_fn_meta_of C) fn).fpi_invoke_param_index v k ==>
     EXISTS (\callee. callee.fn_name = name) C.ctx_functions /\
     rma_is_readonly (readonly_mem_analyze C) name j
@@ -70,12 +70,16 @@ Theorem ricf_readonly_param_origin:
     rma_is_readonly (readonly_mem_analyze C) fn.fn_name (w2n idx) /\
     MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM /\
     inst.inst_operands = [Lit idx] /\ inst.inst_outputs = [v] ==>
-    rma_origin (dfg_build_function fn)
+    rma_origin (fn_var_defs fn)
       (collect_param_info (icf_fn_meta_of C) fn).fpi_invoke_param_index v (w2n idx)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all ricf_readonly_function_analysis >> strip_tac >>
   drule_all rma_analyze_fn_readonly >> strip_tac >>
+  `MEM v inst.inst_outputs` by simp[] >>
+  drule_all fn_var_defs_mem >> strip_tac >>
   irule (cj 1 rma_origin_rules) >>
-  irule ricf_param_index_lookup >> metis_tac[]
+  conj_tac
+  >- (irule ricf_param_index_lookup >> metis_tac[]) >>
+  qexists_tac `insts` >> simp[EXISTS_MEM] >> metis_tac[]
 QED
