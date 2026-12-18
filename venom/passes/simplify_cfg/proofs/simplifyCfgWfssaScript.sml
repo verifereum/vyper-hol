@@ -5,7 +5,7 @@ Ancestors
   simplifyCfgRepairDataflow simplifyCfgChainDataflow simplifyCfgBypassDataflow
   cfgTransform simplifyCfgPhiPreds simplifyCfgShape
   venomWfProps venomWf venomInst venomExecProofs cfgWf unitShapeDefs simplifyCfgLabelProps
-  list rich_list relation
+  list rich_list relation o2UnitShapeDefs simplifyCfgReachuses simplifyCfgGraphShape
 
 
 Theorem reachable_defs_reach_uses_wf_ssa:
@@ -60,6 +60,29 @@ Proof
   irule inst_wf_fix_phi_inst >> metis_tac[]
 QED
 
+Theorem o2_label_positions_ok_jnz_inst_ok:
+  o2_label_positions_ok inst ==> scfg_jnz_inst_ok inst
+Proof
+  Cases_on `inst.inst_opcode = JNZ`
+  >- (simp[o2_label_positions_ok_def] >> Cases_on `inst.inst_operands` >>
+      simp[label_positions_ok_jnz_inst_ok]) >>
+  simp[scfg_jnz_inst_ok_def]
+QED
+
+Theorem label_positions_ok_jnz_condition_ok:
+  EVERY label_positions_ok (fn_insts fn) ==> scfg_jnz_condition_ok fn
+Proof
+  simp[EVERY_MEM, fn_insts_def, fn_insts_blocks_mem, scfg_jnz_condition_ok_def] >>
+  metis_tac[label_positions_ok_jnz_inst_ok]
+QED
+
+Theorem o2_label_positions_ok_jnz_condition_ok:
+  EVERY o2_label_positions_ok (fn_insts fn) ==> scfg_jnz_condition_ok fn
+Proof
+  simp[EVERY_MEM, fn_insts_def, fn_insts_blocks_mem, scfg_jnz_condition_ok_def] >>
+  metis_tac[o2_label_positions_ok_jnz_inst_ok]
+QED
+
 Theorem fix_all_phis_label_positions_ok:
   fn_inst_wf fn /\ EVERY label_positions_ok (fn_insts fn) ==>
   EVERY label_positions_ok (fn_insts (fix_all_phis fn))
@@ -78,6 +101,32 @@ Proof
   ho_match_mp_tac (GEN_ALL remove_unreachable_blocks_inst_property) >> simp[]
 QED
 
+Theorem remove_unreachable_blocks_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  first_block_no_preds fn /\ scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn ==>
+  wf_ssa (remove_unreachable_blocks fn) /\
+  wf_function (remove_unreachable_blocks fn) /\
+  fn_inst_wf (remove_unreachable_blocks fn) /\
+  first_block_no_preds (remove_unreachable_blocks fn) /\
+  scfg_phi_safe (remove_unreachable_blocks fn) /\
+  fn_defs_reach_uses (remove_unreachable_blocks fn) /\
+  scfg_jnz_condition_ok (remove_unreachable_blocks fn) /\
+  all_reachable (remove_unreachable_blocks fn)
+Proof
+  strip_tac >> rpt conj_tac
+  >- (fs[wf_ssa_def] >>
+      metis_tac[remove_unreachable_blocks_ssa,
+                remove_unreachable_blocks_def_dominates_uses])
+  >- metis_tac[remove_unreachable_blocks_wf]
+  >- metis_tac[remove_unreachable_blocks_fn_inst_wf]
+  >- metis_tac[remove_unreachable_blocks_first_block_no_preds]
+  >- metis_tac[remove_unreachable_blocks_phi_safe]
+  >- metis_tac[remove_unreachable_blocks_defs_reach_uses]
+  >- metis_tac[remove_unreachable_blocks_jnz_condition_ok] >>
+  metis_tac[remove_unreachable_blocks_reachable]
+QED
+
 Theorem remove_unreachable_blocks_ssa_invariant:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
   first_block_no_preds fn /\ scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
@@ -91,17 +140,33 @@ Theorem remove_unreachable_blocks_ssa_invariant:
   EVERY label_positions_ok (fn_insts (remove_unreachable_blocks fn)) /\
   all_reachable (remove_unreachable_blocks fn)
 Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  `EVERY label_positions_ok (fn_insts (remove_unreachable_blocks fn))` by
+    (metis_tac[remove_unreachable_blocks_label_positions_ok]) >>
+  drule_all remove_unreachable_blocks_ssa_invariant_jnz >> simp[]
+QED
+
+Theorem fix_all_phis_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  first_block_no_preds fn /\ scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn /\ all_reachable fn ==>
+  wf_ssa (fix_all_phis fn) /\ wf_function (fix_all_phis fn) /\
+  fn_inst_wf (fix_all_phis fn) /\ first_block_no_preds (fix_all_phis fn) /\
+  scfg_phi_safe (fix_all_phis fn) /\ fn_defs_reach_uses (fix_all_phis fn) /\
+  scfg_jnz_condition_ok (fix_all_phis fn) /\
+  all_reachable (fix_all_phis fn)
+Proof
   strip_tac >> rpt conj_tac
   >- (fs[wf_ssa_def] >>
-      metis_tac[remove_unreachable_blocks_ssa,
-                remove_unreachable_blocks_def_dominates_uses])
-  >- metis_tac[remove_unreachable_blocks_wf]
-  >- metis_tac[remove_unreachable_blocks_fn_inst_wf]
-  >- metis_tac[remove_unreachable_blocks_first_block_no_preds]
-  >- metis_tac[remove_unreachable_blocks_phi_safe]
-  >- metis_tac[remove_unreachable_blocks_defs_reach_uses]
-  >- metis_tac[remove_unreachable_blocks_label_positions_ok] >>
-  metis_tac[remove_unreachable_blocks_reachable]
+      metis_tac[fix_all_phis_ssa, fix_all_phis_def_dominates_uses])
+  >- metis_tac[fix_all_phis_wf]
+  >- metis_tac[fix_all_phis_fn_inst_wf]
+  >- metis_tac[fix_all_phis_first_block_no_preds]
+  >- metis_tac[fix_all_phis_phi_safe]
+  >- metis_tac[fix_all_phis_defs_reach_uses]
+  >- metis_tac[fix_all_phis_jnz_condition_ok] >>
+  metis_tac[fix_all_phis_all_reachable]
 QED
 
 Theorem fix_all_phis_ssa_invariant:
@@ -114,16 +179,28 @@ Theorem fix_all_phis_ssa_invariant:
   EVERY label_positions_ok (fn_insts (fix_all_phis fn)) /\
   all_reachable (fix_all_phis fn)
 Proof
-  strip_tac >> rpt conj_tac
-  >- (fs[wf_ssa_def] >>
-      metis_tac[fix_all_phis_ssa, fix_all_phis_def_dominates_uses])
-  >- metis_tac[fix_all_phis_wf]
-  >- metis_tac[fix_all_phis_fn_inst_wf]
-  >- metis_tac[fix_all_phis_first_block_no_preds]
-  >- metis_tac[fix_all_phis_phi_safe]
-  >- metis_tac[fix_all_phis_defs_reach_uses]
-  >- metis_tac[fix_all_phis_label_positions_ok] >>
-  metis_tac[fix_all_phis_all_reachable]
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  `EVERY label_positions_ok (fn_insts (fix_all_phis fn))` by
+    (metis_tac[fix_all_phis_label_positions_ok]) >>
+  drule_all fix_all_phis_ssa_invariant_jnz >> simp[]
+QED
+
+Theorem simplify_cfg_round_entry_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  first_block_no_preds fn /\ scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn ==>
+  wf_ssa (fix_all_phis (remove_unreachable_blocks fn)) /\
+  wf_function (fix_all_phis (remove_unreachable_blocks fn)) /\
+  fn_inst_wf (fix_all_phis (remove_unreachable_blocks fn)) /\
+  first_block_no_preds (fix_all_phis (remove_unreachable_blocks fn)) /\
+  scfg_phi_safe (fix_all_phis (remove_unreachable_blocks fn)) /\
+  fn_defs_reach_uses (fix_all_phis (remove_unreachable_blocks fn)) /\
+  scfg_jnz_condition_ok (fix_all_phis (remove_unreachable_blocks fn)) /\
+  all_reachable (fix_all_phis (remove_unreachable_blocks fn))
+Proof
+  strip_tac >> drule_all remove_unreachable_blocks_ssa_invariant_jnz >>
+  strip_tac >> irule fix_all_phis_ssa_invariant_jnz >> simp[]
 QED
 
 Theorem simplify_cfg_round_entry_ssa_invariant:
@@ -649,7 +726,7 @@ Proof
   `fn.fn_blocks <> [] /\ fn'.fn_blocks <> []` by
     fs[wf_function_def, fn_has_entry_def] >>
   `(HD fn'.fn_blocks).bb_label = (HD fn.fn_blocks).bb_label` by
-    (gvs[] >> irule chain_merge_entry_label >> simp[]) >>
+    (gvs[] >> irule simplifyCfgStructTheory.chain_merge_entry_label >> simp[]) >>
   `(HD fn.fn_blocks).bb_label <> b.bb_label` by
     (fs[first_block_no_preds_def, EVERY_MEM, can_merge_blocks_def] >>
      qpat_x_assum `!bb. _` (qspec_then `a` mp_tac) >> simp[]) >>
@@ -706,7 +783,7 @@ Proof
   `fn.fn_blocks <> [] /\ fn'.fn_blocks <> []` by
     fs[wf_function_def, fn_has_entry_def] >>
   `(HD fn'.fn_blocks).bb_label = (HD fn.fn_blocks).bb_label` by
-    (gvs[] >> irule chain_merge_entry_label >> simp[]) >>
+    (gvs[] >> irule simplifyCfgStructTheory.chain_merge_entry_label >> simp[]) >>
   simp[EVERY_MEM] >> qx_gen_tac `inst'` >> strip_tac >> strip_tac >>
   `?bb inst. MEM bb fn.fn_blocks /\ (HD fn'.fn_blocks).bb_label = bb.bb_label /\
     MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI /\
@@ -731,17 +808,17 @@ Proof
   fs[phi_edge_uses_wf_def] >> metis_tac[pairTheory.FST]
 QED
 
-Theorem chain_merge_ssa_invariant:
+Theorem chain_merge_ssa_invariant_jnz:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
   scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
-  EVERY label_positions_ok (fn_insts fn) /\ all_reachable fn /\
+  scfg_jnz_condition_ok fn /\ all_reachable fn /\
   MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\ can_merge_blocks fn a b /\
   fn' = (fn with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
     (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label fn.fn_blocks))
     (bb_succs (merge_blocks a b))) ==>
   wf_ssa fn' /\ wf_function fn' /\ fn_inst_wf fn' /\ first_block_no_preds fn' /\
   scfg_phi_safe fn' /\ fn_defs_reach_uses fn' /\
-  EVERY label_positions_ok (fn_insts fn') /\ all_reachable fn'
+  scfg_jnz_condition_ok fn' /\ all_reachable fn'
 Proof
   strip_tac >>
   `lookup_block a.bb_label fn.fn_blocks = SOME a /\
@@ -764,8 +841,27 @@ Proof
   `scfg_phi_safe fn'` by
     (irule wf_ssa_phi_safe >> conj_tac >- asm_rewrite_tac[] >>
      irule chain_merge_entry_no_phis >> metis_tac[]) >>
+  `scfg_jnz_condition_ok fn'` by
+    (irule chain_merge_jnz_condition_ok >> metis_tac[]) >> simp[]
+QED
+
+Theorem chain_merge_ssa_invariant:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  EVERY label_positions_ok (fn_insts fn) /\ all_reachable fn /\
+  MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\ can_merge_blocks fn a b /\
+  fn' = (fn with fn_blocks := update_succ_phi_labels b.bb_label a.bb_label
+    (replace_block a.bb_label (merge_blocks a b) (remove_block b.bb_label fn.fn_blocks))
+    (bb_succs (merge_blocks a b))) ==>
+  wf_ssa fn' /\ wf_function fn' /\ fn_inst_wf fn' /\ first_block_no_preds fn' /\
+  scfg_phi_safe fn' /\ fn_defs_reach_uses fn' /\
+  EVERY label_positions_ok (fn_insts fn') /\ all_reachable fn'
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
   `EVERY label_positions_ok (fn_insts fn')` by
-    (irule chain_merge_label_positions_ok >> metis_tac[]) >> simp[]
+    (irule chain_merge_label_positions_ok >> metis_tac[]) >>
+  drule_all chain_merge_ssa_invariant_jnz >> simp[]
 QED
 
 Theorem canon_jnz_inst_successors_exact:
@@ -786,6 +882,15 @@ Proof
   Cases_on `op` >> simp[subst_label_op_def,
     stackPlanTypesTheory.is_label_operand_def] >> IF_CASES_TAC >>
   simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem djmp_subst_label_positions_ok:
+  inst.inst_opcode = DJMP /\ o2_label_positions_ok inst ==>
+  o2_label_positions_ok (subst_label_inst old new inst)
+Proof
+  strip_tac >> Cases_on `inst.inst_operands` >>
+  gvs[o2_label_positions_ok_def, subst_label_inst_def, EVERY_MAP,
+      combinTheory.o_DEF, subst_label_op_is_label] >> fs[EVERY_MEM]
 QED
 
 Theorem bypass_source_label_positions_ok:
@@ -835,8 +940,8 @@ Proof
       label_positions_ok_def, EVERY_MAP, subst_label_op_is_label]
 QED
 
-Theorem bypass_source_successors_exact:
-  label_positions_ok inst ==>
+Theorem bypass_source_successors_exact_jnz:
+  scfg_jnz_inst_ok inst ==>
   (MEM lbl (get_successors
     (if ~is_terminator inst.inst_opcode then inst
      else canon_jnz_inst (subst_label_inst old new inst))) <=>
@@ -845,34 +950,14 @@ Theorem bypass_source_successors_exact:
 Proof
   strip_tac >> IF_CASES_TAC
   >- simp[get_successors_mem_label] >>
-  Cases_on `canon_jnz_inst (subst_label_inst old new inst) =
-            subst_label_inst old new inst`
-  >- (simp[get_successors_mem_label, subst_label_inst_def, MEM_MAP] >>
-      eq_tac >> rpt strip_tac >> gvs[]
-      >- (rename1 `MEM op inst.inst_operands` >> Cases_on `op` >>
-          gvs[subst_label_op_def] >> qexists `s` >>
-          Cases_on `s = old` >> gvs[]) >>
-      qexists `Label src` >> simp[subst_label_op_def] >>
-      Cases_on `src = old` >> gvs[]) >>
-  drule canon_jnz_inst_changed >>
-  simp[subst_label_inst_def] >> strip_tac >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  Cases_on `t` >> gvs[] >> Cases_on `t'` >> gvs[] >>
-  rename1 `inst.inst_operands = [cond; yes; no]` >>
-  Cases_on `yes` >> Cases_on `no` >>
-  gvs[label_positions_ok_def, subst_label_op_def,
-      stackPlanTypesTheory.is_label_operand_def] >>
-  rpt IF_CASES_TAC >>
-  gvs[get_successors_mem_label, subst_label_op_is_label] >>
-  Cases_on `cond` >>
-  gvs[subst_label_op_def, stackPlanTypesTheory.is_label_operand_def,
-      is_terminator_def, RIGHT_AND_OVER_OR, EXISTS_OR_THM] >>
-  rpt IF_CASES_TAC >> gvs[]
-
+  `scfg_jnz_inst_ok (subst_label_inst old new inst)` by
+    simp[scfg_jnz_inst_ok_subst_label] >>
+  ASM_SIMP_TAC std_ss [simplifyCfgReachusesTheory.canon_jnz_inst_successors_mem,
+    simplifyCfgGraphShapeTheory.subst_label_inst_successors_mem]
 QED
 
-Theorem bb_bypass_source_successors_exact:
-  bb_well_formed bb /\ EVERY label_positions_ok bb.bb_instructions ==>
+Theorem bb_bypass_source_successors_exact_jnz:
+  bb_well_formed bb /\ EVERY scfg_jnz_inst_ok bb.bb_instructions ==>
   (MEM lbl (bb_succs (bb with bb_instructions :=
     MAP (\inst. if ~is_terminator inst.inst_opcode then inst
                 else canon_jnz_inst (subst_label_inst old new inst))
@@ -880,11 +965,11 @@ Theorem bb_bypass_source_successors_exact:
    ?src. MEM src (bb_succs bb) /\ lbl = (if src = old then new else src))
 Proof
   strip_tac >> `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
-  `label_positions_ok (LAST bb.bb_instructions)` by
+  `scfg_jnz_inst_ok (LAST bb.bb_instructions)` by
     (fs[EVERY_MEM] >> first_x_assum irule >> simp[LAST_MEM]) >>
   Cases_on `bb.bb_instructions` >> gvs[bb_succs_def] >>
-  Cases_on `t` >> simp[LAST_MAP, LAST_DEF, bypass_source_successors_exact] >>
-  irule bypass_source_successors_exact >> fs[LAST_DEF]
+  Cases_on `t` >> simp[LAST_MAP, LAST_DEF, bypass_source_successors_exact_jnz] >>
+  irule bypass_source_successors_exact_jnz >> fs[LAST_DEF]
 QED
 
 Theorem do_merge_jump_surviving_block:
@@ -898,8 +983,8 @@ Proof
   simp[MEM_MAP, MEM_FILTER] >> metis_tac[]
 QED
 
-Theorem do_merge_jump_successors_exact:
-  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+Theorem do_merge_jump_successors_exact_jnz:
+  wf_function fn /\ scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   do_merge_jump fn a b lm = SOME (fn',lm') /\
   MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
@@ -913,8 +998,8 @@ Proof
   strip_tac >> drule_all do_merge_jump_block_map >> strip_tac >>
   rename1 `MEM srcbb fn.fn_blocks` >>
   `srcbb = bb` by metis_tac[same_label_same_block] >> gvs[] >>
-  `bb_well_formed bb /\ EVERY label_positions_ok bb.bb_instructions` by
-    (fs[wf_function_def, fn_insts_def, EVERY_MEM, fn_insts_blocks_mem] >>
+  `bb_well_formed bb /\ EVERY scfg_jnz_inst_ok bb.bb_instructions` by
+    (fs[wf_function_def, scfg_jnz_condition_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
   `bb' = bb with bb_instructions := bb'.bb_instructions` by
     simp[venomInstTheory.basic_block_component_equality] >>
@@ -931,8 +1016,8 @@ Proof
                    else canon_jnz_inst (subst_label_inst b.bb_label a.bb_label inst))
                   bb.bb_instructions)` by simp[MAP_MAP_o, combinTheory.o_DEF] >>
           asm_rewrite_tac[] >>
-          simp[bb_succs_bypass_source_phi, bb_bypass_source_successors_exact]) >>
-      simp[bb_bypass_source_successors_exact]) >>
+          simp[bb_succs_bypass_source_phi, bb_bypass_source_successors_exact_jnz]) >>
+      simp[bb_bypass_source_successors_exact_jnz]) >>
   Cases_on `bb.bb_label = target` >>
   simp[SF ETA_ss, bb_succs_update_phi_bypass]
 QED
@@ -962,8 +1047,8 @@ Proof
   Cases_on `bb.bb_label = a.bb_label` >> gvs[is_terminator_def]
 QED
 
-Theorem do_merge_jump_edge_sources:
-  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+Theorem do_merge_jump_edge_sources_jnz:
+  wf_function fn /\ scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   do_merge_jump fn a b lm = SOME (fn',lm') /\ bb_succs b = [target] ==>
   (fn_cfg_edge fn' pred lbl <=>
@@ -981,7 +1066,7 @@ Proof
         if srcbb.bb_label = a.bb_label then
           ?src. MEM src (bb_succs srcbb) /\ lbl = (if src = b.bb_label then target else src)
         else MEM lbl (bb_succs srcbb)` by
-        (irule do_merge_jump_successors_exact >> metis_tac[]) >>
+        (irule do_merge_jump_successors_exact_jnz >> metis_tac[]) >>
       gvs[] >> Cases_on `srcbb.bb_label = a.bb_label` >>
       fs[fn_cfg_edge_def] >> metis_tac[]) >>
   strip_tac >> Cases_on `pred = a.bb_label` >> gvs[fn_cfg_edge_def] >>
@@ -991,8 +1076,23 @@ Proof
     if bb.bb_label = a.bb_label then
       ?src. MEM src (bb_succs bb) /\ dest = (if src = b.bb_label then target else src)
     else MEM dest (bb_succs bb)` by
-    (gen_tac >> irule do_merge_jump_successors_exact >> metis_tac[]) >>
+    (gen_tac >> irule do_merge_jump_successors_exact_jnz >> metis_tac[]) >>
   qexists `bb'` >> gvs[] >> metis_tac[]
+QED
+
+Theorem do_merge_jump_edge_sources:
+  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  do_merge_jump fn a b lm = SOME (fn',lm') /\ bb_succs b = [target] ==>
+  (fn_cfg_edge fn' pred lbl <=>
+   pred <> b.bb_label /\
+   if pred = a.bb_label then
+     ?src. fn_cfg_edge fn pred src /\ lbl = (if src = b.bb_label then target else src)
+   else fn_cfg_edge fn pred lbl)
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  irule do_merge_jump_edge_sources_jnz >> metis_tac[]
 QED
 
 Theorem do_merge_jump_phi_distinct:
@@ -1034,8 +1134,8 @@ Proof
   (conj_tac >- (qexists `p` >> simp[]) >> simp[])
 QED
 
-Theorem do_merge_jump_surviving_edge:
-  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+Theorem do_merge_jump_surviving_edge_jnz:
+  wf_function fn /\ scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
   do_merge_jump fn a b lm = SOME (fn',lm') /\ bb_succs b = [target] /\
@@ -1051,7 +1151,7 @@ Proof
    if pred = a.bb_label then
      ?src. fn_cfg_edge fn pred src /\ lbl = (if src = b.bb_label then target else src)
    else fn_cfg_edge fn pred lbl` by
-    (irule do_merge_jump_edge_sources >> metis_tac[]) >>
+    (irule do_merge_jump_edge_sources_jnz >> metis_tac[]) >>
   asm_rewrite_tac[] >> Cases_on `pred = a.bb_label` >> simp[] >>
   eq_tac
   >- (strip_tac >> Cases_on `src = b.bb_label` >> gvs[]) >>
@@ -1059,8 +1159,23 @@ Proof
   qexists `b.bb_label` >> simp[]
 QED
 
-Theorem do_merge_jump_phi_coverage:
-  wf_ssa fn /\ wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+Theorem do_merge_jump_surviving_edge:
+  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
+  do_merge_jump fn a b lm = SOME (fn',lm') /\ bb_succs b = [target] /\
+  lbl <> b.bb_label ==>
+  (fn_cfg_edge fn' pred lbl <=>
+    (pred <> b.bb_label /\ fn_cfg_edge fn pred lbl) \/
+    (pred = a.bb_label /\ lbl = target))
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  irule do_merge_jump_surviving_edge_jnz >> metis_tac[]
+QED
+
+Theorem do_merge_jump_phi_coverage_jnz:
+  wf_ssa fn /\ wf_function fn /\ scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
   do_merge_jump fn a b lm = SOME (fn',lm') /\ MEM bb' fn'.fn_blocks /\
@@ -1085,15 +1200,29 @@ Proof
   `fn_cfg_edge fn' pred bb.bb_label <=>
      (pred <> b.bb_label /\ fn_cfg_edge fn pred bb.bb_label) \/
      (pred = a.bb_label /\ bb.bb_label = target)` by
-    (irule do_merge_jump_surviving_edge >> metis_tac[]) >>
+    (irule do_merge_jump_surviving_edge_jnz >> metis_tac[]) >>
   Cases_on `bb.bb_label = target`
   >- (gvs[] >> simp[update_phi_bypass_pred] >> metis_tac[]) >>
   gvs[] >> metis_tac[]
 QED
 
-Theorem do_merge_jump_phi_shape:
+Theorem do_merge_jump_phi_coverage:
+  wf_ssa fn /\ wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
+  do_merge_jump fn a b lm = SOME (fn',lm') /\ MEM bb' fn'.fn_blocks /\
+  MEM phi bb'.bb_instructions /\ phi.inst_opcode = PHI ==>
+  (fn_cfg_edge fn' pred bb'.bb_label <=>
+   ?p. MEM p (phi_pairs phi.inst_operands) /\ FST p = pred)
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  irule do_merge_jump_phi_coverage_jnz >> metis_tac[]
+QED
+
+Theorem do_merge_jump_phi_shape_jnz:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
   do_merge_jump fn a b lm = SOME (fn',lm') ==>
@@ -1111,11 +1240,29 @@ Proof
   >- (`inst_wf inst` by metis_tac[fn_inst_wf_def] >> gvs[inst_wf_def]) >>
   conj_tac
   >- (irule do_merge_jump_phi_distinct >> metis_tac[]) >>
-  gen_tac >> irule do_merge_jump_phi_coverage >> metis_tac[]
+  gen_tac >> irule do_merge_jump_phi_coverage_jnz >> metis_tac[]
 QED
 
-Theorem do_merge_jump_edge_simulation:
-  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+Theorem do_merge_jump_phi_shape:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  EVERY label_positions_ok (fn_insts fn) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
+  do_merge_jump fn a b lm = SOME (fn',lm') ==>
+  !bb inst. MEM bb fn'.fn_blocks /\ MEM inst bb.bb_instructions /\
+    inst.inst_opcode = PHI ==>
+    phi_well_formed inst.inst_operands /\
+    ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands)) /\
+    (!pred. fn_cfg_edge fn' pred bb.bb_label <=>
+      ?p. MEM p (phi_pairs inst.inst_operands) /\ FST p = pred)
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  metis_tac[do_merge_jump_phi_shape_jnz]
+QED
+
+Theorem do_merge_jump_edge_simulation_jnz:
+  wf_function fn /\ scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
   do_merge_jump fn a b lm = SOME (fn',lm') /\ bb_succs b = [target] /\
@@ -1140,13 +1287,29 @@ Proof
   >- (`dst = target` by
         (fs[fn_cfg_edge_def] >>
          `bb = b` by metis_tac[same_label_same_block] >> gvs[]) >>
-      simp[] >> irule (iffRL do_merge_jump_surviving_edge) >> metis_tac[]) >>
-  simp[] >> irule (iffRL do_merge_jump_surviving_edge) >> metis_tac[]
+      simp[] >> irule (iffRL do_merge_jump_surviving_edge_jnz) >> metis_tac[]) >>
+  simp[] >> irule (iffRL do_merge_jump_surviving_edge_jnz) >> metis_tac[]
 QED
 
-Theorem do_merge_jump_all_reachable:
+Theorem do_merge_jump_edge_simulation:
+  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
+  do_merge_jump fn a b lm = SOME (fn',lm') /\ bb_succs b = [target] /\
+  fn_cfg_edge fn src dst ==>
+  (if src = b.bb_label then a.bb_label else src) =
+    (if dst = b.bb_label then a.bb_label else dst) \/
+  fn_cfg_edge fn' (if src = b.bb_label then a.bb_label else src)
+    (if dst = b.bb_label then a.bb_label else dst)
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  irule do_merge_jump_edge_simulation_jnz >> metis_tac[]
+QED
+
+Theorem do_merge_jump_all_reachable_jnz:
   wf_function fn /\ first_block_no_preds fn /\ all_reachable fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
+  scfg_jnz_condition_ok fn /\
   lookup_block a.bb_label fn.fn_blocks = SOME a /\
   lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
   do_merge_jump fn a b lm = SOME (fn',lm') ==> all_reachable fn'
@@ -1161,7 +1324,7 @@ Proof
   `fn.fn_blocks <> [] /\ fn'.fn_blocks <> []` by
     fs[wf_function_def, fn_has_entry_def] >>
   `(HD fn'.fn_blocks).bb_label = (HD fn.fn_blocks).bb_label` by
-    (irule do_merge_jump_entry_label >> metis_tac[]) >>
+    (irule simplifyCfgStructTheory.do_merge_jump_entry_label >> metis_tac[]) >>
   `(HD fn.fn_blocks).bb_label <> b.bb_label` by
     (fs[first_block_no_preds_def, EVERY_MEM, can_bypass_jump_def] >>
      qpat_x_assum `!bb. _` (qspec_then `a` mp_tac) >> simp[] >> metis_tac[]) >>
@@ -1169,7 +1332,7 @@ Proof
     RTC (fn_cfg_edge fn') (if x = b.bb_label then a.bb_label else x)
       (if y = b.bb_label then a.bb_label else y)` by
     (ho_match_mp_tac rtc_map_simulation >> rpt strip_tac >>
-     irule do_merge_jump_edge_simulation >> metis_tac[]) >>
+     irule do_merge_jump_edge_simulation_jnz >> metis_tac[]) >>
   simp[all_reachable_def] >> qx_gen_tac `bb` >> strip_tac >>
   `MEM bb.bb_label (fn_labels fn')` by
     (simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
@@ -1184,6 +1347,18 @@ Proof
   `entry = (HD fn.fn_blocks).bb_label` by
     (Cases_on `fn.fn_blocks` >> gvs[fn_entry_label_def, entry_block_def]) >>
   first_x_assum (qspecl_then [`entry`, `bb.bb_label`] mp_tac) >> simp[]
+QED
+
+Theorem do_merge_jump_all_reachable:
+  wf_function fn /\ first_block_no_preds fn /\ all_reachable fn /\
+  EVERY label_positions_ok (fn_insts fn) /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
+  do_merge_jump fn a b lm = SOME (fn',lm') ==> all_reachable fn'
+Proof
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  irule do_merge_jump_all_reachable_jnz >> metis_tac[]
 QED
 
 Theorem canon_jnz_inst_label_positions_ok:
@@ -1229,7 +1404,7 @@ Proof
   `MEM a fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
   `fn.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
   `(HD fn'.fn_blocks).bb_label = (HD fn.fn_blocks).bb_label` by
-    (irule do_merge_jump_entry_label >> metis_tac[]) >>
+    (irule simplifyCfgStructTheory.do_merge_jump_entry_label >> metis_tac[]) >>
   `fn'.fn_blocks <> []` by
     (`fn_has_entry fn'` by metis_tac[do_merge_jump_labels_entry] >>
      fs[fn_has_entry_def]) >>
@@ -1244,6 +1419,38 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem do_merge_jump_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn /\ all_reachable fn /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  lookup_block b.bb_label fn.fn_blocks = SOME b /\ can_bypass_jump fn a b /\
+  do_merge_jump fn a b lm = SOME (fn',lm') ==>
+  wf_ssa fn' /\ wf_function fn' /\ fn_inst_wf fn' /\ first_block_no_preds fn' /\
+  scfg_phi_safe fn' /\ fn_defs_reach_uses fn' /\
+  scfg_jnz_condition_ok fn' /\ all_reachable fn'
+Proof
+  strip_tac >>
+  `MEM a fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
+  `wf_function fn'` by (irule do_merge_jump_wf >> metis_tac[]) >>
+  `fn_inst_wf fn'` by (irule do_merge_jump_fn_inst_wf >> metis_tac[]) >>
+  `first_block_no_preds fn'` by
+    (irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
+  `all_reachable fn'` by (irule do_merge_jump_all_reachable_jnz >> metis_tac[]) >>
+  `ssa_form fn'` by (irule do_merge_jump_ssa >> metis_tac[wf_ssa_def]) >>
+  `scfg_phi_preds fn` by metis_tac[wf_ssa_phi_preds] >>
+  `fn_defs_reach_uses fn'` by (irule do_merge_jump_defs_reach_uses >> metis_tac[]) >>
+  `wf_ssa fn'` by
+    (irule reachable_defs_reach_uses_wf_ssa >> simp[] >>
+     rpt gen_tac >> strip_tac >> irule do_merge_jump_phi_shape_jnz >>
+     metis_tac[]) >>
+  `scfg_phi_safe fn'` by
+    (irule wf_ssa_phi_safe >> conj_tac >- asm_rewrite_tac[] >>
+     irule do_merge_jump_entry_no_phis >> metis_tac[]) >>
+  `scfg_jnz_condition_ok fn'` by
+    (drule_all do_merge_jump_jnz_condition_ok >> simp[]) >> simp[]
+QED
+
 Theorem do_merge_jump_ssa_invariant:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
   scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
@@ -1255,25 +1462,32 @@ Theorem do_merge_jump_ssa_invariant:
   scfg_phi_safe fn' /\ fn_defs_reach_uses fn' /\
   EVERY label_positions_ok (fn_insts fn') /\ all_reachable fn'
 Proof
-  strip_tac >>
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
   `MEM a fn.fn_blocks` by metis_tac[lookup_block_member_label] >>
-  `wf_function fn'` by (irule do_merge_jump_wf >> metis_tac[]) >>
-  `fn_inst_wf fn'` by (irule do_merge_jump_fn_inst_wf >> metis_tac[]) >>
-  `first_block_no_preds fn'` by
-    (irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
-  `all_reachable fn'` by (irule do_merge_jump_all_reachable >> metis_tac[]) >>
-  `ssa_form fn'` by (irule do_merge_jump_ssa >> metis_tac[wf_ssa_def]) >>
-  `scfg_phi_preds fn` by metis_tac[wf_ssa_phi_preds] >>
-  `fn_defs_reach_uses fn'` by (irule do_merge_jump_defs_reach_uses >> metis_tac[]) >>
-  `wf_ssa fn'` by
-    (irule reachable_defs_reach_uses_wf_ssa >> simp[] >>
-     rpt gen_tac >> strip_tac >> irule do_merge_jump_phi_shape >>
-     metis_tac[]) >>
-  `scfg_phi_safe fn'` by
-    (irule wf_ssa_phi_safe >> conj_tac >- asm_rewrite_tac[] >>
-     irule do_merge_jump_entry_no_phis >> metis_tac[]) >>
   `EVERY label_positions_ok (fn_insts fn')` by
-    (drule_all do_merge_jump_label_positions_ok >> simp[]) >> simp[]
+    (drule_all do_merge_jump_label_positions_ok >> simp[]) >>
+  drule_all do_merge_jump_ssa_invariant_jnz >> simp[]
+QED
+
+Theorem try_bypass_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn /\ all_reachable fn /\
+  lookup_block a.bb_label fn.fn_blocks = SOME a /\
+  try_bypass fn lm a succs = (fn',lm',changed) ==>
+  wf_ssa fn' /\ wf_function fn' /\ fn_inst_wf fn' /\ first_block_no_preds fn' /\
+  scfg_phi_safe fn' /\ fn_defs_reach_uses fn' /\
+  scfg_jnz_condition_ok fn' /\ all_reachable fn'
+Proof
+  qid_spec_tac `changed` >> qid_spec_tac `lm'` >> qid_spec_tac `fn'` >>
+  Induct_on `succs` >- simp[try_bypass_def] >>
+  rpt gen_tac >> strip_tac >>
+  gvs[Once try_bypass_def, AllCaseEqs()]
+  >~ [`do_merge_jump _ _ _ _ = SOME _`]
+  >- (irule do_merge_jump_ssa_invariant_jnz >> goal_assum (drule_at Any) >>
+      simp[] >> metis_tac[lookup_block_member_label]) >>
+  first_x_assum irule >> simp[]
 QED
 
 Theorem try_bypass_ssa_invariant:
@@ -1294,6 +1508,40 @@ Proof
   >- (irule do_merge_jump_ssa_invariant >> goal_assum (drule_at Any) >>
       simp[] >> metis_tac[lookup_block_member_label]) >>
   first_x_assum irule >> simp[]
+QED
+
+Theorem collapse_ssa_invariant_joint_jnz:
+  (!fn lm visited lbl.
+    wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+    scfg_jnz_condition_ok fn /\ all_reachable fn ==>
+    wf_ssa (FST (collapse_dfs fn lm visited lbl)) /\
+    wf_function (FST (collapse_dfs fn lm visited lbl)) /\
+    fn_inst_wf (FST (collapse_dfs fn lm visited lbl)) /\
+    first_block_no_preds (FST (collapse_dfs fn lm visited lbl)) /\
+    scfg_phi_safe (FST (collapse_dfs fn lm visited lbl)) /\
+    fn_defs_reach_uses (FST (collapse_dfs fn lm visited lbl)) /\
+    scfg_jnz_condition_ok (FST (collapse_dfs fn lm visited lbl)) /\
+    all_reachable (FST (collapse_dfs fn lm visited lbl))) /\
+  (!fn lm visited succs.
+    wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+    scfg_jnz_condition_ok fn /\ all_reachable fn ==>
+    wf_ssa (FST (collapse_dfs_succs fn lm visited succs)) /\
+    wf_function (FST (collapse_dfs_succs fn lm visited succs)) /\
+    fn_inst_wf (FST (collapse_dfs_succs fn lm visited succs)) /\
+    first_block_no_preds (FST (collapse_dfs_succs fn lm visited succs)) /\
+    scfg_phi_safe (FST (collapse_dfs_succs fn lm visited succs)) /\
+    fn_defs_reach_uses (FST (collapse_dfs_succs fn lm visited succs)) /\
+    scfg_jnz_condition_ok (FST (collapse_dfs_succs fn lm visited succs)) /\
+    all_reachable (FST (collapse_dfs_succs fn lm visited succs)))
+Proof
+  ho_match_mp_tac collapse_property_joint >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> irule chain_merge_ssa_invariant_jnz >>
+      simp[] >> qexistsl [`a`, `b`, `fn`] >> simp[] >>
+      metis_tac[lookup_block_member_label]) >>
+  rpt gen_tac >> strip_tac >> irule try_bypass_ssa_invariant_jnz >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem collapse_ssa_invariant_joint:
@@ -1399,6 +1647,21 @@ Proof
   irule label_event_trace_sources_absent >> metis_tac[]
 QED
 
+Theorem collapse_dfs_subst_identity_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn /\ all_reachable fn /\
+  collapse_dfs fn [] visited lbl = (fn',lm',visited') ==>
+  subst_block_labels_fn lm' fn' = fn'
+Proof
+  strip_tac >>
+  qspecl_then [`fn`, `[]`, `visited`, `lbl`] mp_tac
+    (cj 1 collapse_ssa_invariant_joint_jnz) >> simp[] >> strip_tac >>
+  irule subst_block_labels_fn_absent >> simp[] >>
+  irule collapse_dfs_sources_absent >> goal_assum (drule_at Any) >>
+  fs[wf_function_def]
+QED
+
 Theorem collapse_dfs_subst_identity:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
   scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
@@ -1406,12 +1669,37 @@ Theorem collapse_dfs_subst_identity:
   collapse_dfs fn [] visited lbl = (fn',lm',visited') ==>
   subst_block_labels_fn lm' fn' = fn'
 Proof
-  strip_tac >>
-  qspecl_then [`fn`, `[]`, `visited`, `lbl`] mp_tac
-    (cj 1 collapse_ssa_invariant_joint) >> simp[] >> strip_tac >>
-  irule subst_block_labels_fn_absent >> simp[] >>
-  irule collapse_dfs_sources_absent >> goal_assum (drule_at Any) >>
-  fs[wf_function_def]
+  strip_tac >> `scfg_jnz_condition_ok fn` by
+    simp[label_positions_ok_jnz_condition_ok] >>
+  drule_all collapse_dfs_subst_identity_jnz >> simp[]
+QED
+
+Theorem simplify_cfg_round_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn ==>
+  wf_ssa (FST (simplify_cfg_round_with_labels fn)) /\
+  wf_function (FST (simplify_cfg_round_with_labels fn)) /\
+  fn_inst_wf (FST (simplify_cfg_round_with_labels fn)) /\
+  first_block_no_preds (FST (simplify_cfg_round_with_labels fn)) /\
+  scfg_phi_safe (FST (simplify_cfg_round_with_labels fn)) /\
+  fn_defs_reach_uses (FST (simplify_cfg_round_with_labels fn)) /\
+  scfg_jnz_condition_ok (FST (simplify_cfg_round_with_labels fn))
+Proof
+  strip_tac >> Cases_on `fn_entry_label fn`
+  >- simp[simplify_cfg_round_with_labels_def] >>
+  drule_all simplify_cfg_round_entry_ssa_invariant_jnz >> strip_tac >>
+  qabbrev_tac `start = fix_all_phis (remove_unreachable_blocks fn)` >>
+  Cases_on `collapse_dfs start [] [] x` >> PairCases_on `r` >>
+  `wf_ssa q /\ wf_function q /\ fn_inst_wf q /\ first_block_no_preds q /\
+   scfg_phi_safe q /\ fn_defs_reach_uses q /\
+   scfg_jnz_condition_ok q /\ all_reachable q` by
+    (qspecl_then [`start`, `[]`, `[]`, `x`] mp_tac
+      (cj 1 collapse_ssa_invariant_joint_jnz) >> simp[]) >>
+  `subst_block_labels_fn r0 q = q` by
+    (drule_at (Pat `collapse_dfs _ _ _ _ = _`) collapse_dfs_subst_identity_jnz >> simp[]) >>
+  drule_all simplify_cfg_round_entry_ssa_invariant_jnz >> strip_tac >>
+  fs[Abbr `start`] >> simp[simplify_cfg_round_with_labels_def]
 QED
 
 Theorem simplify_cfg_round_ssa_invariant:
@@ -1442,6 +1730,28 @@ Proof
   fs[Abbr `start`] >> simp[simplify_cfg_round_with_labels_def]
 QED
 
+Theorem simplify_cfg_iter_ssa_invariant_jnz:
+  !fuel fn.
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn ==>
+  wf_ssa (FST (simplify_cfg_iter_with_labels fuel fn)) /\
+  wf_function (FST (simplify_cfg_iter_with_labels fuel fn)) /\
+  fn_inst_wf (FST (simplify_cfg_iter_with_labels fuel fn)) /\
+  first_block_no_preds (FST (simplify_cfg_iter_with_labels fuel fn)) /\
+  scfg_phi_safe (FST (simplify_cfg_iter_with_labels fuel fn)) /\
+  fn_defs_reach_uses (FST (simplify_cfg_iter_with_labels fuel fn)) /\
+  scfg_jnz_condition_ok (FST (simplify_cfg_iter_with_labels fuel fn))
+Proof
+  Induct_on `fuel` >- simp[simplify_cfg_iter_with_labels_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule_all simplify_cfg_round_ssa_invariant_jnz >> strip_tac >>
+  Cases_on `simplify_cfg_round_with_labels fn` >> gvs[] >>
+  simp[simplify_cfg_iter_with_labels_def] >> IF_CASES_TAC >> simp[] >>
+  Cases_on `simplify_cfg_iter_with_labels fuel q` >> simp[] >>
+  first_x_assum (qspec_then `q` mp_tac) >> simp[]
+QED
+
 Theorem simplify_cfg_iter_ssa_invariant:
   !fuel fn.
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
@@ -1464,12 +1774,30 @@ Proof
   first_x_assum (qspec_then `q` mp_tac) >> simp[]
 QED
 
+Theorem simplify_cfg_fn_ssa_invariant_jnz:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  scfg_jnz_condition_ok fn ==>
+  wf_ssa (simplify_cfg_fn fn)
+Proof
+  strip_tac >> simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
+  drule_all simplify_cfg_iter_ssa_invariant_jnz >> simp[]
+QED
+
 Theorem simplify_cfg_fn_ssa_invariant:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
   scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
   EVERY label_positions_ok (fn_insts fn) ==>
   wf_ssa (simplify_cfg_fn fn)
 Proof
-  strip_tac >> simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
-  drule_all simplify_cfg_iter_ssa_invariant >> simp[]
+  metis_tac[simplify_cfg_fn_ssa_invariant_jnz, label_positions_ok_jnz_condition_ok]
+QED
+
+Theorem simplify_cfg_fn_ssa_invariant_o2:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) ==>
+  wf_ssa (simplify_cfg_fn fn)
+Proof
+  metis_tac[simplify_cfg_fn_ssa_invariant_jnz, o2_label_positions_ok_jnz_condition_ok]
 QED

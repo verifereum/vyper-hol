@@ -438,7 +438,7 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
-Triviality fmp_frame_frontier_bound:
+Theorem fmp_frame_frontier_bound:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
   lo = elo \/ lo < dimword (:256)
 Proof
@@ -626,6 +626,30 @@ Definition fmp_stage_point_rel_def:
          tn.t_mem s.vs_memory t.vs_memory
 End
 
+Theorem fmp_memory_ceiling_access:
+  access_ok eom G fn inst s /\
+  (!seed. floor = SOME seed /\ seed < eom ==>
+    ?ending. ending <= seed /\ access_ok ending G fn inst s) ==>
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >> Cases_on `floor` >> simp[fmp_memory_ceiling_def] >>
+  rename1 `MIN eom seed` >> Cases_on `seed < eom` >>
+  fs[arithmeticTheory.MIN_DEF, arithmeticTheory.NOT_LESS] >>
+  fs[access_ok_def] >> rpt strip_tac >>
+  imp_res_tac arithmeticTheory.LESS_EQ_LESS_TRANS >> metis_tac[]
+QED
+
+Theorem fmp_locked_floor_entry_bound:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts (SOME seed) ==>
+  ?entry src elo ending.
+    fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) /\
+    FLOOKUP entry.fn_bb_eom src.vs_current_bb = SOME ending /\ ending <= seed
+Proof
+  simp[fmp_locked_floor_def] >> strip_tac >>
+  Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
+  gvs[] >> drule fmp_entry_floor_witness_block_end >> metis_tac[]
+QED
+
 Theorem fmp_locked_floor_access:
   fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
   access_ok eom G fn inst s /\
@@ -635,19 +659,9 @@ Theorem fmp_locked_floor_access:
     ending <= eom /\ access_ok ending G fn inst s) ==>
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
-  strip_tac >>
-  Cases_on `floor` >- simp[fmp_memory_ceiling_def] >>
-  rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
-  qpat_x_assum `fmp_locked_floor _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_locked_floor_def] >> strip_tac >>
-  Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
-  gvs[] >>
-  drule fmp_entry_floor_witness_block_end >> strip_tac >>
-  `ending <= eom /\ access_ok ending G fn inst s` by metis_tac[] >>
-  `ending <= MIN eom seed` by simp[arithmeticTheory.MIN_DEF] >>
-  simp[fmp_memory_ceiling_def, access_ok_def] >>
-  fs[access_ok_def] >> rpt strip_tac >>
-  imp_res_tac arithmeticTheory.LESS_EQ_LESS_TRANS >> metis_tac[]
+  strip_tac >> irule fmp_memory_ceiling_access >> simp[] >>
+  rpt strip_tac >> qpat_x_assum `floor = SOME seed` SUBST_ALL_TAC >>
+  drule fmp_locked_floor_entry_bound >> metis_tac[]
 QED
 
 Theorem fmp_stage_point_from_access:
@@ -675,6 +689,27 @@ Definition fmp_stage_ctx_def:
     o1_inv D 3 C vs /\ fmp_variant_room (SOME fmp) C' vs' /\
     max_live_eom C = SOME eom
 End
+
+Definition fmp_stage_context_def:
+  fmp_stage_context shape walk rows D C C' vs vs' fmp eom <=>
+    walk C C' /\ dead_wf D /\ shape C /\
+    o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+    code_layout_valid vs' /\
+    vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
+    rows D C C' vs /\ fmp_variant_room (SOME fmp) C' vs' /\
+    max_live_eom C = SOME eom
+End
+
+Theorem fmp_stage_ctx_instance:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom <=>
+  fmp_stage_context o1_ctx_shape
+    (ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+      (o1_walk_view rpolicy 3))
+    (\dt src dst st. o1_pre 3 src dst /\ o1_inv dt 3 src st)
+    D C C' vs vs' fmp eom
+Proof
+  simp[fmp_stage_ctx_def, fmp_stage_context_def] >> metis_tac[]
+QED
 
 (* Why: one source step is matched by the next n instructions of the
    target's block (restores, an expansion, the root), run straight-line;

@@ -1257,10 +1257,10 @@ Proof
            indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
       rpt strip_tac >> gvs[MEM_MAP, MEM_FILTER] >> metis_tac[assert_elim_inst_invoke, MEM_EL])
   >~ [`phiTransform$transform_function _`]
-  >- (simp[phiTransformTheory.transform_function_def,
-           phiTransformTheory.transform_block_def,
-           phiTransformTheory.transform_insts_def, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      rpt strip_tac >> gvs[MEM_MAP, MEM_FILTER] >> metis_tac[phi_transform_inst_invoke])
+  >- (rpt strip_tac >>
+      metis_tac[phi_transform_inst_invoke,
+        SIMP_RULE (srw_ss()) [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+          phiTransformTheory.phi_transform_function_inst_mem])
   >~ [`literalsCodesizeDefs$lit_codesize_function _`]
   >- (simp[literalsCodesizeDefsTheory.lit_codesize_function_def,
            passTransformTheory.function_map_transform_def,

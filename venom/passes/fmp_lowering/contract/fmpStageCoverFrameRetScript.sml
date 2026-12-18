@@ -4,7 +4,7 @@
    resumed caller is not halted. *)
 Theory fmpStageCoverFrameRet
 Ancestors
-  fmpStageCoverInv fmpStageCoverCall fmpStageFmpSteps fmpStageOpBase
+  fmpStageCoverInv fmpStageCoverBack fmpStageCoverCall fmpStageFmpSteps fmpStageOpBase
   fmpStageRel ptrDiscipline o1PassContract contextCodegenRel
   lowerDloadPtrRawReachable o1ContractSimplifyCfgSrcFrame o1PassLift
   simplifyCfgAvailability unitTransformDefs passSimulationDefs venomExecSemantics venomState
@@ -74,14 +74,8 @@ Proof
   `ivk' = g.cf_inst` by
     metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   gvs[] >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-   !nm h. lookup_function nm C.ctx_functions = SOME h ==> wf_function h` by
-    (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
-        o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-     metis_tac[lookup_function_MEM]) >>
-  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
-  drule supply_frame_reach_not_halted >>
-  fs[fn_entry_state_def] >> strip_tac >>
+  `~(s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx).vs_halted` by
+    metis_tac[fmp_stage_src_live] >>
   qexistsl [`fs`, `f.cf_params`,
     `DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs))`,
     `tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs))`,
