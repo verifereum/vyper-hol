@@ -460,6 +460,25 @@ Definition cenv_avoids_operand_def:
     ce.ce_imm_alloca <> SOME (Var v)
 End
 
+Theorem cenv_avoids_operand_imm[simp]:
+  cenv_avoids_operand v ce ==> ce.ce_imm_alloca <> SOME (Var v)
+Proof
+  simp[cenv_avoids_operand_def]
+QED
+
+Triviality vv_avoids_operand_operand_ok[simp]:
+  vv_avoids_operand v vv ==> vv_operand vv <> Var v
+Proof
+  simp[vv_avoids_operand_def]
+QED
+
+Triviality cenv_avoids_operand_local_ptr:
+  cenv_avoids_operand v ce /\ FLOOKUP ce.ce_vars id = SOME (PtrVar addr n) ==>
+  addr <> Var v
+Proof
+  simp[cenv_avoids_operand_def] >> metis_tac[]
+QED
+
 Theorem emit_avoids_operand_lower_value:
   cenv_avoids_operand v ce /\ emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e) ==>
   emit_avoids_operand v (\op. op <> Var v) (lower_value cfn ce ty e)
@@ -1340,20 +1359,32 @@ Proof
   fs[vv_avoids_operand_def]
 QED
 
+Triviality emit_avoids_operand_abi_encode_value_pairs:
+  dst <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) /\
+  EVERY (vv_avoids_operand v o FST) rows ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_values_to_buf ce dst rows)
+Proof
+  simp[compile_abi_encode_values_to_buf_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_alloc_buffer, emit_avoids_operand_abi_encode_rows])
+QED
+
+Triviality every_vv_avoids_zip:
+  EVERY (vv_avoids_operand v) vals /\ LENGTH vals = LENGTH tys ==>
+  EVERY (vv_avoids_operand v o FST) (ZIP (vals,tys))
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`ps` |-> `(vals,tys)`] MEM_ZIP_MEM_MAP)) >>
+  fs[EVERY_MEM]
+QED
+
 Theorem emit_avoids_operand_abi_encode_values[simp]:
   dst <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) /\
   EVERY (vv_avoids_operand v) vals /\ LENGTH vals = LENGTH tys ==>
   emit_avoids_operand v (\x. x <> Var v)
     (compile_abi_encode_values_to_buf ce dst (ZIP (vals,tys)))
 Proof
-  strip_tac >>
-  `EVERY (vv_avoids_operand v o FST) (ZIP (vals,tys))` by
-    (simp[EVERY_MEM] >> rpt strip_tac >>
-     drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`ps` |-> `(vals,tys)`] MEM_ZIP_MEM_MAP)) >>
-     fs[EVERY_MEM]) >>
-  simp[compile_abi_encode_values_to_buf_def] >>
-  avoid_emit_tac (map avoid_bind
-    [emit_avoids_operand_alloc_buffer, emit_avoids_operand_abi_encode_rows])
+  simp[every_vv_avoids_zip, emit_avoids_operand_abi_encode_value_pairs]
 QED
 
 Triviality emit_avoids_operand_abi_payload:
@@ -2226,3 +2257,361 @@ Proof
     [emit_avoids_operand_linked_args, emit_avoids_operand_alloc_buffer,
      emit_avoids_operand_abi_encode_values])
 QED
+
+Triviality emit_avoids_operand_log_topic[simp]:
+  op <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_encode_log_topic op bytestring)
+Proof
+  simp[compile_encode_log_topic_def] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_log_topics[simp]:
+  !rows. ce.ce_imm_alloca <> SOME (Var v) /\ EVERY (vv_avoids_operand v o FST) rows ==>
+  emit_avoids_operand v (EVERY (\op. op <> Var v)) (compile_log_saved_topics ce rows)
+Proof
+  Induct >> simp[compile_log_saved_topics_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_log_saved_topics_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_unwrap, emit_avoids_operand_log_topic]) (asl,w)) >>
+  fs[vv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_clear_words[simp]:
+  !n off. dst <> Var v ==>
+  emit_avoids_operand v (K T) (clear_slot_words opc dst off n)
+Proof
+  Induct >> simp[clear_slot_words_def] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_clear_slots:
+  (!ce dst ty opc. dst <> Var v ==>
+    emit_avoids_operand v (K T) (compile_store_empty_slots ce dst ty opc)) /\
+  (!ce dst tys off opc. dst <> Var v ==>
+    emit_avoids_operand v (K T) (compile_clear_slot_members ce dst tys off opc))
+Proof
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >>
+  rpt strip_tac >>
+  TRY (rename1 `compile_store_empty_slots _ _ ty _` >> Cases_on `ty` >>
+       TRY (rename1 `compile_store_empty_slots _ _ (ArrayT _ bound) _` >> Cases_on `bound`)) >>
+  simp[Once compile_store_empty_slots_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_begin_loop, emit_avoids_operand_end_loop]) (asl,w)) >>
+  fs[] >> qexists_tac `n` >> simp[]
+QED
+
+Triviality emit_avoids_operand_stmt_exprs[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (\op. op <> Var v) (lower_value compile_expr ce ty e) /\
+  emit_avoids_operand v (\res. FST res <> Var v) (compile_get_target_ptr compile_expr ce bt) /\
+  emit_avoids_operand v (target_reference_avoids v) (compile_target_reference compile_expr ce bt)
+Proof
+  simp[emit_avoids_operand_lower_value, emit_avoids_operand_get_target,
+       emit_avoids_operand_target_reference, emit_avoids_operand_compile_expr]
+QED
+
+Triviality range_int_literals:
+  (case (start_e,end_e) of
+     (Literal _ (IntL start_n),Literal _ (IntL end_n)) => both start_n end_n
+   | _ => other) =
+  (case (expr_int_literal start_e,expr_int_literal end_e) of
+     (SOME start_n,SOME end_n) => both start_n end_n
+   | _ => other)
+Proof
+  Cases_on `start_e` >> simp[expr_int_literal_def] >>
+  TRY (rename1 `literal_CASE lit _ _ _ _ _ _` >> Cases_on `lit` >> simp[]) >>
+  Cases_on `end_e` >> simp[expr_int_literal_def] >>
+  TRY (rename1 `literal_CASE lit _ _ _ _ _ _` >> Cases_on `lit` >> simp[expr_int_literal_def])
+QED
+
+Triviality emit_avoids_operand_range_setup:
+  (first <> Var v /\ last <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v)
+      (case (start,endpt) of
+        (SOME a,SOME b) => comp_return (Lit (i2w b - i2w a))
+      | _ => emit_op SUB [last;first])) /\
+  (first <> Var v /\ last <> Var v /\ rounds <> Var v ==>
+    emit_avoids_operand v (K T)
+      (case (start,endpt) of (SOME _,SOME _) => comp_return ()
+       | _ => compile_range_bound_checks first last rounds bound signed))
+Proof
+  Cases_on `start` >> Cases_on `endpt` >> simp[]
+QED
+
+Triviality emit_avoids_operand_local_write:
+  cenv_avoids_operand v ce /\ data <> Var v ==>
+  emit_avoids_operand v (K T)
+    (case FLOOKUP ce.ce_vars id of
+       SOME (MemLoc off _) => emit_void MSTORE [Lit (n2w off);data]
+     | SOME (PtrVar ptr_op _) => emit_void MSTORE [ptr_op;data]
+     | _ => emit_void INVALID [])
+Proof
+  strip_tac >> Cases_on `FLOOKUP ce.ce_vars id` >> fs[] >>
+  rename1 `FLOOKUP ce.ce_vars id = SOME loc` >> Cases_on `loc` >>
+  fs[cenv_avoids_operand_def] >>
+  rename1 `FLOOKUP ce.ce_vars id = SOME (PtrVar dst n)` >>
+  Cases_on `dst = Var v` >> fs[] >>
+  qpat_x_assum `!id n. FLOOKUP ce.ce_vars id <> _`
+    (qspecl_then [`id`,`n`] mp_tac) >> simp[]
+QED
+
+Triviality emit_avoids_operand_iter_stage:
+  emit_avoids_operand v (optional_operand_avoids v)
+    (if stage then
+       do buf <- compile_alloc_buffer sz; comp_return (SOME buf.buf_operand) od
+     else comp_return NONE)
+Proof
+  Cases_on `stage` >> simp[] >> avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Triviality emit_avoids_operand_compile_value[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (\op. op <> Var v) (lower_value compile_expr ce ty e)
+Proof
+  simp[emit_avoids_operand_lower_value, emit_avoids_operand_compile_expr]
+QED
+
+Triviality emit_avoids_operand_return_operand:
+  src <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v)
+    (if norm then
+       do buf <- compile_alloc_buffer sz;
+          compile_store_memory_typed ce buf.buf_operand ty src sty;
+          comp_return buf.buf_operand
+       od
+     else comp_return src)
+Proof
+  strip_tac >> Cases_on `norm` >> simp[] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_alloc_buffer, cj 1 emit_avoids_operand_typed_copy])
+QED
+
+Triviality emit_avoids_operand_iter_bound:
+  len <> Var v ==>
+  emit_avoids_operand v (K T)
+    (do invalid <- emit_op GT [len;Lit (n2w capacity)];
+        valid <- emit_op ISZERO [invalid];
+        emit_void ASSERT [valid]
+     od)
+Proof
+  strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_iter_done:
+  arr_ptr <> Var v /\ idx <> Var v /\ at_end <> Var v /\
+  ce.ce_imm_alloca <> SOME (Var v) ==>
+  emit_avoids_operand v (\op. op <> Var v)
+    (do cur_len <- compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr_ptr;
+        in_bounds <- emit_op LT [idx;cur_len];
+        past_end <- emit_op ISZERO [in_bounds];
+        emit_op OR [at_end;past_end]
+     od)
+Proof
+  strip_tac >> avoid_emit_tac [avoid_bind emit_avoids_operand_ptr_load]
+QED
+
+Triviality emit_avoids_operand_iter_write:
+  cenv_avoids_operand v body_ce /\ ce.ce_imm_alloca <> SOME (Var v) /\
+  elem_ptr <> Var v /\ optional_operand_avoids v staged ==>
+  emit_avoids_operand v (K T)
+    (case FLOOKUP body_ce.ce_vars id of
+       SOME (MemLoc off _) =>
+         (case staged of
+            NONE => compile_iter_elem_copy ce elem_ptr (Lit (n2w off))
+                      (elem_size_in_location ce loc elem_ty) loc
+                      slot ty elem_ty
+          | SOME p =>
+              do compile_iter_elem_copy ce elem_ptr p
+                   (elem_size_in_location ce loc elem_ty) loc
+                   slot elem_ty elem_ty;
+                 compile_store_memory ce p (Lit (n2w off)) ty elem_ty
+              od)
+     | SOME (PtrVar dst _) =>
+         (case staged of
+            NONE => compile_iter_elem_copy ce elem_ptr dst
+                      (elem_size_in_location ce loc elem_ty) loc
+                      slot ty elem_ty
+          | SOME p =>
+              do compile_iter_elem_copy ce elem_ptr p
+                   (elem_size_in_location ce loc elem_ty) loc
+                   slot elem_ty elem_ty;
+                 compile_store_memory ce p dst ty elem_ty
+              od)
+     | _ => emit_void INVALID [])
+Proof
+  strip_tac >> Cases_on `FLOOKUP body_ce.ce_vars id` >> fs[] >>
+  rename1 `FLOOKUP body_ce.ce_vars id = SOME dst_loc` >> Cases_on `dst_loc` >>
+  fs[] >> Cases_on `staged` >> fs[] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_iter_elem_copy] >> fs[] >>
+  rename1 `FLOOKUP body_ce.ce_vars id = SOME (PtrVar dst n)` >>
+  fs[cenv_avoids_operand_def] >>
+  qpat_x_assum `!id n. FLOOKUP body_ce.ce_vars id <> _`
+    (qspecl_then [`id`,`n`] mp_tac) >> simp[]
+QED
+
+val stmt_avoid_binds = map avoid_bind (List.concat (map avoid_rules
+  [cj 1 emit_avoids_operand_compile_expr, emit_avoids_operand_stmt_exprs,
+   emit_avoids_operand_compile_value,
+   REWRITE_RULE [comp_ignore_bind_def] emit_avoids_operand_return_operand,
+   emit_avoids_operand_local_env, emit_avoids_operand_stmt_local_env,
+   emit_avoids_operand_local_alloca, emit_avoids_operand_jmp_if_open,
+   emit_avoids_operand_unwrap, emit_avoids_operand_snapshot,
+   emit_avoids_operand_assign_value, emit_avoids_operand_recheck_target,
+   emit_avoids_operand_extend_array, emit_avoids_operand_dynarray_append,
+   emit_avoids_operand_iter_elem_copy, emit_avoids_operand_store_memory,
+   emit_avoids_operand_alloc_buffer, emit_avoids_operand_reason_message,
+   emit_avoids_operand_revert_reason, emit_avoids_operand_revert_error,
+   emit_avoids_operand_unlock, emit_avoids_operand_internal_return_env,
+   emit_avoids_operand_external_return_stmt, emit_avoids_operand_range_checks,
+   emit_avoids_operand_range_setup, emit_avoids_operand_local_write,
+   emit_avoids_operand_iter_stage, emit_avoids_operand_iter_bound,
+   emit_avoids_operand_iter_done,
+   REWRITE_RULE [comp_ignore_bind_def] emit_avoids_operand_iter_write,
+   SIMP_RULE (srw_ss()) [comp_ignore_bind_def]
+     (Q.INST [`staged` |-> `SOME stage_ptr`] emit_avoids_operand_iter_write),
+   SIMP_RULE (srw_ss()) [comp_ignore_bind_def]
+     (Q.INST [`staged` |-> `NONE`] emit_avoids_operand_iter_write),
+   emit_avoids_operand_linked_args, emit_avoids_operand_log_topics,
+   emit_avoids_operand_abi_encode_value_pairs, emit_avoids_operand_ptr_load,
+   emit_avoids_operand_ptr_store, emit_avoids_operand_binop,
+   cj 1 emit_avoids_operand_typed_copy, cj 1 emit_avoids_operand_clear_slots]));
+
+fun avoid_stmt_tac (asl,w) =
+  (simp[LET_THM, rich_listTheory.EVERY_REVERSE, SF ETA_ss] >>
+   PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+   rpt (FIRST [FIRST (map irule
+                 (mapfilter avoid_bind (map ASSUME asl) @ stmt_avoid_binds @ avoid_emit_binds)),
+               irule emit_avoids_operand_return, gen_tac, disch_tac, conj_tac,
+               IF_CASES_TAC, CHANGED_TAC (PURE_REWRITE_TAC [comp_bind_assoc]),
+               CHANGED_TAC (simp[fragFuelTheory.comp_bind_return])] >>
+        BETA_TAC) >>
+   fs[]) (asl,w);
+
+Theorem emit_avoids_operand_stmts:
+  (!ce lc ty stmt. cenv_avoids_operand v ce ==>
+     emit_avoids_operand v (K T) (compile_stmt ce lc ty stmt)) /\
+  (!ce lc ty stmts. cenv_avoids_operand v ce ==>
+     emit_avoids_operand v (K T) (compile_stmts ce lc ty stmts))
+Proof
+  ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _)`] >- suspend "range"
+  >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >- suspend "array"
+  >~ [`compile_stmt _ _ _ (Log _ _)`] >- suspend "log"
+  >~ [`compile_stmt _ _ _ (Return (SOME _))`] >- suspend "return"
+  >~ [`compile_stmt _ _ _ (Return NONE)`] >- suspend "return_none"
+  >~ [`compile_stmts _ _ _ (_::_)`] >- suspend "cons"
+  >~ [`compile_stmt _ _ _ (AnnAssign _ _ _)`] >- suspend "decl"
+  >~ [`compile_stmt _ _ _ (Append _ _)`] >- suspend "append"
+  >~ [`compile_stmt _ _ _ (Extend _ _)`] >- suspend "extend"
+  >~ [`compile_stmt _ _ _ (AugAssign _ _ _ _)`] >- suspend "aug"
+  >~ [`compile_stmt _ _ _ (Assign (BaseTarget _) _)`] >- suspend "assign"
+  >> simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> fs[cenv_avoids_operand_def, vv_avoids_operand_def]
+QED
+
+Resume emit_avoids_operand_stmts[range]:
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  simp[LET_THM, range_int_literals, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> fs[]
+QED
+
+Resume emit_avoids_operand_stmts[array]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> fs[] >>
+  fs[vv_avoids_operand_def] >> avoid_stmt_tac >> fs[cenv_avoids_operand_def]
+QED
+
+Resume emit_avoids_operand_stmts[log]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  rename1 `ce.ce_event_info _ = SOME info` >> PairCases_on `info` >> simp[] >>
+  avoid_stmt_tac >>
+  rename1 `EVERY (vv_avoids_operand v) saved` >>
+  `EVERY (vv_avoids_operand v o FST) (ZIP (saved,MAP (lowered_value_type ce) args))`
+    by simp[every_vv_avoids_zip] >>
+  drule every_split_log_ops >>
+  disch_then (qspec_then `info2` strip_assume_tac) >>
+  avoid_stmt_tac >> fs[cenv_avoids_operand_def, EVERY_MEM, rich_listTheory.EVERY_REVERSE]
+QED
+
+Resume emit_avoids_operand_stmts[return]:
+  Cases_on `ce.ce_return_pc`
+  >- (simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+      avoid_stmt_tac >> fs[]) >>
+  rename1 `ce.ce_return_pc = SOME ret_loc` >> Cases_on `ret_loc` >>
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> fs[cenv_avoids_operand_def] >>
+  rename1 `ce.ce_return_pc = SOME (PtrVar pc n)` >>
+  qpat_x_assum `!n. ce.ce_return_pc <> _` (qspec_then `n` mp_tac) >> simp[]
+QED
+
+Resume emit_avoids_operand_stmts[return_none]:
+  Cases_on `ce.ce_return_pc` >-
+   (Cases_on `ce.ce_ctor_exit_label` >>
+    Cases_on `ce.ce_nonreentrant` >> rename1 `ce.ce_nonreentrant = (_,nr_info)` >>
+    PairCases_on `nr_info` >>
+    simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+    avoid_stmt_tac) >>
+  rename1 `ce.ce_return_pc = SOME ret_loc` >> Cases_on `ret_loc` >>
+  Cases_on `ce.ce_ctor_exit_label` >> Cases_on `ce.ce_nonreentrant` >>
+  rename1 `ce.ce_nonreentrant = (_,nr_info)` >> PairCases_on `nr_info` >>
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> fs[cenv_avoids_operand_def] >>
+  rename1 `ce.ce_return_pc = SOME (PtrVar pc n)` >>
+  qpat_x_assum `!n. ce.ce_return_pc <> _` (qspec_then `n` mp_tac) >> simp[]
+QED
+
+Resume emit_avoids_operand_stmts[cons]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> rename1 `~block_is_terminated open_cs`
+  >~ [`?cs. ~block_is_terminated cs`] >- (qexists_tac `open_cs` >> simp[])
+  >~ [`emit_avoids_operand v (K T) (compile_stmt env lc ty stmt)`] >-
+   (qpat_x_assum `!cs ce. ~block_is_terminated cs ==> _ ==>
+                     emit_avoids_operand v (K T) (compile_stmt ce lc ty stmt)`
+      (qspec_then `open_cs` mp_tac) >> fs[])
+  >> qpat_x_assum `!cs ce. ~block_is_terminated cs ==> _ ==>
+                    emit_avoids_operand v (K T) (compile_stmts ce lc ty stmts)`
+       (qspec_then `open_cs` mp_tac) >> fs[]
+QED
+
+Resume emit_avoids_operand_stmts[decl]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> fs[])) >>
+  avoid_stmt_tac >> drule_then assume_tac cenv_avoids_operand_imm >>
+  fs[vv_avoids_operand_def] >> fs[] >>
+  drule_all cenv_avoids_operand_local_ptr >> strip_tac >>
+  simp[]
+QED
+
+Resume emit_avoids_operand_stmts[append]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >>
+  rename1 `target_reference_avoids v ref` >> PairCases_on `ref` >>
+  fs[] >> avoid_stmt_tac >> fs[cenv_avoids_operand_def]
+QED
+
+Resume emit_avoids_operand_stmts[extend]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >>
+  rename1 `target_reference_avoids v ref` >> PairCases_on `ref` >>
+  fs[] >>
+  rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  avoid_stmt_tac >>
+  fs[cenv_avoids_operand_def, vv_avoids_operand_def, emit_avoids_operand_extend_array]
+QED
+
+Resume emit_avoids_operand_stmts[aug]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >>
+  rename1 `FST result <> Var v` >> Cases_on `FST (SND result)` >> fs[] >>
+  avoid_stmt_tac >> fs[cenv_avoids_operand_def]
+QED
+
+Resume emit_avoids_operand_stmts[assign]:
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss] >>
+  avoid_stmt_tac >> fs[pairTheory.ELIM_UNCURRY] >>
+  TRY (rename1 `FST result <> Var v` >> Cases_on `FST (SND result)` >> fs[]) >>
+  avoid_stmt_tac >>
+  fs[cenv_avoids_operand_def, vv_avoids_operand_def, emit_avoids_operand_clear_slots]
+QED
+
+Finalise emit_avoids_operand_stmts
