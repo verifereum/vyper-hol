@@ -1,14 +1,11 @@
 Theory sourceUnitEntryRun
 Ancestors
-  fragGasOrigin fragGasMode fragGasPathMem fragExec venomExecSemantics
+  fragGasOrigin fragGasMode fragGasPathMem fragExec fragContinuationPtr venomExecSemantics
 
 Theorem gas_origin_entry_exit_run_context:
   ctx.ctx_entry = SOME "__entry" /\
   lookup_function "__entry" ctx.ctx_functions = SOME func /\
   fn_entry_label func = SOME "__entry" /\
-  (!fn bb. lookup_function "__entry" ctx.ctx_functions = SOME fn /\
-           lookup_block "__entry" fn.fn_blocks = SOME bb ==>
-           phi_prefix_length bb.bb_instructions = 0) /\
   gas_origin_path T explicit ctx func
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
     marks r /\
@@ -24,7 +21,12 @@ Proof
     (Cases_on `lookup_block "__entry" func.fn_blocks` >> simp[] >>
      qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
      simp[Abbr `entry`, run_from_def] >> metis_tac[exit_result_not_error]) >>
-  `phi_prefix_length bb.bb_instructions = 0` by metis_tac[] >>
+  `~entry.vs_halted` by
+    (qpat_x_assum `gas_path_mem _ _ _ _ _` (mp_tac o ONCE_REWRITE_RULE [gas_path_mem_cases]) >>
+     simp[gas_path_mem_edge_def, Abbr `entry`] >> metis_tac[]) >>
+  `phi_prefix_length bb.bb_instructions = 0` by
+    (mp_tac (Q.SPECL [`fuel`, `ctx`, `func`, `entry`, `bb`] run_from_nonerror_no_phi) >>
+     simp[Abbr `entry`] >> metis_tac[exit_result_not_error]) >>
   `lookup_block entry.vs_current_bb func.fn_blocks = SOME bb` by simp[Abbr `entry`] >>
   `entry with vs_inst_idx := 0 = entry` by simp[Abbr `entry`] >>
   qexists_tac `SUC fuel` >>

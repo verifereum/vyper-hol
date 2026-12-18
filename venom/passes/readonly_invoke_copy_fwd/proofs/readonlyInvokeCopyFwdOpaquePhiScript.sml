@@ -70,10 +70,10 @@ Theorem ricf_opaque_frame_phis[local]:
   retpc_shape_ok fn /\
   EVERY (\inst. MEM inst (fn_insts fn) /\
     (inst.inst_opcode = PHI ==> phi_well_formed inst.inst_operands)) ins /\
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   eval_phis s ins = OK s1 ==>
   ?t1. eval_phis t ins = OK t1 /\
-    ricf_opaque_frame_agree fn D X sites PG (phis_prov s.vs_prev_bb G ins)
+    ricf_opaque_frame_agree dyn fn D X sites PG (phis_prov s.vs_prev_bb G ins)
       (tn with t_var := phis_taint s.vs_prev_bb tn ins) s1 t1
 Proof
   qid_spec_tac `G` >> qid_spec_tac `tn` >> qid_spec_tac `s1` >>
@@ -115,10 +115,10 @@ QED
 
 Theorem ricf_opaque_frame_enters_block[local]:
   retpc_shape_ok fn /\ fn_inst_wf fn /\
-  ricf_opaque_frame_agree fn D X sites PG G0 tn0 s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G0 tn0 s t /\
   enters_block fn s s1 ==>
   ?t1. enters_block fn t t1 /\
-    ricf_opaque_frame_agree fn D X sites PG (entry_prov fn s G0)
+    ricf_opaque_frame_agree dyn fn D X sites PG (entry_prov fn s G0)
       (entry_taint_vars fn s tn0) s1 t1
 Proof
   strip_tac >>
@@ -148,15 +148,15 @@ QED
 
 Theorem ricf_opaque_live_support_enters_block:
   retpc_shape_ok fn /\ fn_inst_wf fn /\
-  ricf_opaque_frame_agree fn D X sites PG G0 tn0 s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G0 tn0 s t /\
   enters_block fn s s1 /\
-  ricf_opaque_live_stack_agree D ids tn0 maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn0 maps stk targets s t /\
   ircf_cross tn0 cur s t /\ ricf_cert_crosses tn0 curs stk s t /\
   ricf_support_agree B E tn0 s t ==>
   ?t1. enters_block fn t t1 /\
-    ricf_opaque_frame_agree fn D X sites PG (entry_prov fn s G0)
+    ricf_opaque_frame_agree dyn fn D X sites PG (entry_prov fn s G0)
       (entry_taint_vars fn s tn0) s1 t1 /\
-    ricf_opaque_live_stack_agree D ids (entry_taint_vars fn s tn0)
+    ricf_opaque_live_stack_agree dyn D ids (entry_taint_vars fn s tn0)
       maps stk targets s1 t1 /\
     ircf_cross (entry_taint_vars fn s tn0) cur s1 t1 /\
     ricf_cert_crosses (entry_taint_vars fn s tn0) curs stk s1 t1 /\

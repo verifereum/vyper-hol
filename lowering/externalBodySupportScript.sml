@@ -1,7 +1,7 @@
 (* Source-side facts at the entry of the external function body that
    valid_vyper_call selects: its typing, the state send_call_value leaves,
    and the typing context that state is consistent with.  Shared by the S1
-   pieces external_body_source_ok and external_body_frame. *)
+   source-typing and frame proofs. *)
 Theory externalBodySupport
 Ancestors
   list pair finite_map rich_list externalEntryBound

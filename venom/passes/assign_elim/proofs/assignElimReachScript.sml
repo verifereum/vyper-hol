@@ -1,6 +1,6 @@
 Theory assignElimReach
 Ancestors
-  assignElimMap assignElimDefs passSharedDefs
+  assignElimMap assignElimDefs passSharedDefs venomSsaAvailability[qualified, ignore_grammar]
   o1PassLift frameCfgBoundary contextCodegenRel venomWf venomWfProps
   venomInst venomState venomExecSemantics venomExecProofs venomExecProps venomInstProofs
   finite_map list arithmetic algebraicOptDominanceProofs
@@ -58,7 +58,7 @@ Proof
   >- (rename1 `FLOOKUP (assign_elim_copy fn) v = SOME (Var w)` >>
       `def_available_at fn bb (SOME i) w` by metis_tac[assign_elim_copy_available] >>
       `MEM i bb.bb_instructions` by (gvs[] >> simp[EL_MEM]) >>
-      `~MEM w i.inst_outputs` by metis_tac[assign_elim_available_not_self] >>
+      `~MEM w i.inst_outputs` by metis_tac[venomSsaAvailabilityTheory.ssa_output_unavailable_at_definition] >>
       metis_tac[step_preserves_non_output_vars]) >>
   metis_tac[step_inst_preserves_labels_always]
 QED
@@ -202,10 +202,13 @@ Proof
       `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
         metis_tac[lookup_block_MEM, lookup_block_label] >>
       fs[active_inst_def] >>
-      `bb' = bb /\ bb'' = bb` by metis_tac[same_label_same_block] >> gvs[] >>
+      rename1 `EL s.vs_inst_idx before_bb.bb_instructions = inst` >>
+      rename1 `EL (SUC s.vs_inst_idx) after_bb.bb_instructions = _` >>
+      `before_bb = bb /\ after_bb = bb` by metis_tac[same_label_same_block] >> gvs[] >>
+      rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME current_bb` >>
       `eval_operand (Var v) s' = eval_operand src s'` by
         (irule assign_elim_copy_step >> simp[] >>
-         qexistsl [`C`,`bb`,`fn`,`fuel`,`s.vs_inst_idx`,`s`] >> simp[]) >>
+         qexistsl [`C`,`current_bb`,`fn`,`fuel`,`s.vs_inst_idx`,`s`] >> simp[]) >>
       Cases_on `src` >> gvs[eval_operand_def, lookup_var_def]) >>
   rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   rename1 `enters_block fn post entered` >>

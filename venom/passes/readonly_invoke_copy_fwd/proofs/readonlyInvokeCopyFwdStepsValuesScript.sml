@@ -24,10 +24,10 @@ Ancestors
    covered by Core and are not reproved here. *)
 
 Theorem ricf_cert_assign:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ inst.inst_opcode
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ inst.inst_opcode
   = ASSIGN /\ inst.inst_operands = [a] /\ inst.inst_outputs = [out] /\ eval_operand a s = SOME x
   ==> ?y. step_inst_base inst s = OK (update_var out x s) /\ step_inst_base inst t = OK
-  (update_var out y t) /\ ricf_cert_core D ids stk PG (ricf_effective_prov fn (update_var out x
+  (update_var out y t) /\ ricf_cert_core dyn D ids stk PG (ricf_effective_prov fn (update_var out x
   s) (set_prov G0 [out] (op_prov G0 a))) (ricf_effective_taint fn (update_var out x s) (tn0 with
   t_var := set_var_taint tn0.t_var [out] (op_taint tn0 a))) fn sites maps targets (set_prov G0
   [out] (op_prov G0 a)) (tn0 with t_var := set_var_taint tn0.t_var [out] (op_taint tn0 a)) cur
@@ -44,11 +44,11 @@ Proof
 QED
 
 Theorem ricf_cert_param:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   (inst.inst_opcode = PARAM \/ inst.inst_opcode = FMP_PARAM) /\ inst.inst_operands = [Lit idx]
   /\ inst.inst_outputs = [out] /\ w2n idx < LENGTH s.vs_params ==> step_inst_base inst s = OK
   (update_var out (EL (w2n idx) s.vs_params) s) /\ step_inst_base inst t = OK (update_var out
-  (EL (w2n idx) t.vs_params) t) /\ ricf_cert_core D ids stk PG (ricf_effective_prov fn
+  (EL (w2n idx) t.vs_params) t) /\ ricf_cert_core dyn D ids stk PG (ricf_effective_prov fn
   (update_var out (EL (w2n idx) s.vs_params) s) (set_prov G0 [out] (EL (w2n idx)
   (ricf_complete_params PG s.vs_params)))) (ricf_effective_taint fn (update_var out (EL (w2n
   idx) s.vs_params) s) (tn0 with t_var := set_var_taint tn0.t_var [out] {})) fn sites maps
@@ -70,13 +70,13 @@ Proof
 QED
 
 Theorem ricf_cert_affine:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ FLOOKUP sites
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ FLOOKUP sites
   (db,sz) = SOME (db,sb,sz) /\ ricf_value_agree sites (SOME (db,sz)) {} x y /\
   ((inst.inst_opcode = ADD /\ f = word_add) \/ (inst.inst_opcode = OFFSET /\ f = word_add) \/
   (inst.inst_opcode = SUB /\ f = word_sub)) /\ inst.inst_operands = [a;b] /\ inst.inst_outputs =
   [out] /\ eval_operand a s = SOME x /\ eval_operand a t = SOME y /\ eval_operand b s = SOME z
   /\ eval_operand b t = SOME z ==> step_inst_base inst s = OK (update_var out (f x z) s) /\
-  step_inst_base inst t = OK (update_var out (f y z) t) /\ ricf_cert_core D ids stk PG
+  step_inst_base inst t = OK (update_var out (f y z) t) /\ ricf_cert_core dyn D ids stk PG
   (ricf_effective_prov fn (update_var out (f x z) s) (set_prov G0 [out] (SOME (db,sz))))
   (ricf_effective_taint fn (update_var out (f x z) s) (tn0 with t_var := set_var_taint tn0.t_var
   [out] {})) fn sites maps targets (set_prov G0 [out] (SOME (db,sz))) (tn0 with t_var :=
@@ -94,7 +94,7 @@ Proof
 QED
 
 Theorem ricf_cert_comparison:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ FLOOKUP sites
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ FLOOKUP sites
   (db,sz) = SOME (db,sb,sz) /\ ricf_value_agree sites (SOME (db,sz)) {} x x' /\ ricf_value_agree
   sites (SOME (db,sz)) {} y y' /\ db <= w2n x /\ w2n x <= db+sz /\ db <= w2n y /\ w2n y <= db+sz
   /\ db+sz < dimword (:256) /\ sb+sz < dimword (:256) /\ ((inst.inst_opcode = EQ /\ f = (\x y.
@@ -103,7 +103,7 @@ Theorem ricf_cert_comparison:
   = [a;b] /\ inst.inst_outputs = [out] /\ eval_operand a s = SOME x /\ eval_operand a t = SOME
   x' /\ eval_operand b s = SOME y /\ eval_operand b t = SOME y' ==> step_inst_base inst s = OK
   (update_var out (f x y) s) /\ step_inst_base inst t = OK (update_var out (f x' y') t) /\
-  ricf_cert_core D ids stk PG (ricf_effective_prov fn (update_var out (f x y) s) (set_prov G0
+  ricf_cert_core dyn D ids stk PG (ricf_effective_prov fn (update_var out (f x y) s) (set_prov G0
   [out] NONE)) (ricf_effective_taint fn (update_var out (f x y) s) (tn0 with t_var :=
   set_var_taint tn0.t_var [out] {})) fn sites maps targets (set_prov G0 [out] NONE) (tn0 with
   t_var := set_var_taint tn0.t_var [out] {}) cur curs (update_var out (f x y) s) (update_var out
@@ -127,7 +127,7 @@ QED
 (* The non-exec_read0 spellings of local state reads.  The input value
    premise is at the primitive-read boundary, not a post-certificate. *)
 Theorem ricf_cert_local_read:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ((inst.inst_opcode = GETFMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_fmp)) \/
   (inst.inst_opcode = INITIAL_FMP /\
    ?bound. inst.inst_operands = [Lit bound] /\
@@ -135,7 +135,7 @@ Theorem ricf_cert_local_read:
   (inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\ f = (\s.
   s.vs_return_pc_token))) /\ inst.inst_outputs = [out] /\ ricf_value_agree sites NONE {} (f s)
   (f t) ==> step_inst_base inst s = OK (update_var out (f s) s) /\ step_inst_base inst t = OK
-  (update_var out (f t) t) /\ ricf_cert_core D ids stk PG (ricf_effective_prov fn (update_var
+  (update_var out (f t) t) /\ ricf_cert_core dyn D ids stk PG (ricf_effective_prov fn (update_var
   out (f s) s) (set_prov G0 [out] NONE)) (ricf_effective_taint fn (update_var out (f s) s) (tn0
   with t_var := set_var_taint tn0.t_var [out] {})) fn sites maps targets (set_prov G0 [out]
   NONE) (tn0 with t_var := set_var_taint tn0.t_var [out] {}) cur curs (update_var out (f s) s)
@@ -149,12 +149,12 @@ QED
 (* BUMP is a pair of local bindings; it changes no allocation or FMP field.
    The two output agreements permit scalar or inherited-pointer uses. *)
 Theorem ricf_cert_bump:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ inst.inst_opcode
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\ inst.inst_opcode
   = BUMP /\ inst.inst_operands = [a;b] /\ inst.inst_outputs = [out;next] /\ eval_operand a s =
   SOME x /\ eval_operand a t = SOME y /\ eval_operand b s = SOME z /\ eval_operand b t = SOME z'
   /\ ricf_value_agree sites p m x y /\ ricf_value_agree sites q n (x+z) (y+z') ==>
   step_inst_base inst s = OK (update_var next (x+z) (update_var out x s)) /\ step_inst_base inst
-  t = OK (update_var next (y+z') (update_var out y t)) /\ ricf_cert_core D ids stk PG
+  t = OK (update_var next (y+z') (update_var out y t)) /\ ricf_cert_core dyn D ids stk PG
   (ricf_effective_prov fn (update_var next (x+z) (update_var out x s)) (set_prov (set_prov G0
   [out] p) [next] q)) (ricf_effective_taint fn (update_var next (x+z) (update_var out x s))
   ((tn0 with t_var := set_var_taint tn0.t_var [out] m) with t_var := set_var_taint
@@ -164,7 +164,7 @@ Theorem ricf_cert_bump:
   (update_var out x s)) (update_var next (y+z') (update_var out y t))
 Proof
   strip_tac >>
-  `ricf_cert_core D ids stk PG
+  `ricf_cert_core dyn D ids stk PG
      (ricf_effective_prov fn (update_var out x s) (set_prov G0 [out] p))
      (ricf_effective_taint fn (update_var out x s)
        (tn0 with t_var := set_var_taint tn0.t_var [out] m)) fn sites maps targets

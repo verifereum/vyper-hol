@@ -10,8 +10,8 @@ Ancestors
   venomInst finite_map list pred_set
 
 Theorem ricf_frame_empty_writes[local]:
-  ricf_frame_agree D X sites PG G tn s t ==>
-  ricf_frame_agree D X sites PG G tn
+  ricf_frame_agree dyn D X sites PG G tn s t ==>
+  ricf_frame_agree dyn D X sites PG G tn
     (write_memory_with_expansion dst [] s)
     (write_memory_with_expansion target [] t)
 Proof
@@ -33,8 +33,8 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_empty_writes[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
-  ricf_opaque_frame_agree fn D X sites PG G tn
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn
     (write_memory_with_expansion dst [] s)
     (write_memory_with_expansion target [] t)
 Proof
@@ -66,9 +66,9 @@ Theorem ricf_execution_empty_write_next:
 Proof
   strip_tac >>
   qpat_x_assum `u = _` SUBST_ALL_TAC >> qpat_x_assum `v = _` SUBST_ALL_TAC >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def] >>
