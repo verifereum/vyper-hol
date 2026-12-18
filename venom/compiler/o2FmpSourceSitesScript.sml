@@ -8,7 +8,8 @@ Ancestors
   decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
   unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
   fmpStageOpFrame fmpStageOpCode fmpStageOpSimPureScalar fmpStageOpSimPureAffine
-  fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStageOpSimMemCopies fmpStageOpSimMemCalls
+  fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStageOpSimMemCopies
+  fmpStageOpSimMemCalls fmpStageOpSimMemCreates
   fmpStagePointRanges[qualified]
   o2FmpLoweringContext venomWf
   o1LowerDloadRelocationKernel o1LowerDloadShared fmpStageOpSimMemSupport
@@ -761,7 +762,59 @@ Proof
   drule_all fmp_stretch_memory_step >> simp[]
 QED
 
-Theorem fmp_stretch_external_call_step:
+Theorem fmp_focus_external_ok[local]:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY ceiling
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm)))) /\
+  s.vs_halted = t.vs_halted /\
+  (LENGTH s.vs_requests < LENGTH s1.vs_requests ==>
+    accounts_agree_except D s.vs_accounts t.vs_accounts /\
+    transient_agree_except D s.vs_transient t.vs_transient) /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  step_inst k X inst s = OK s1 ==>
+  ?t1. step_inst k X' inst t = OK t1 /\
+    (!v. ~MEM v inst.inst_outputs ==>
+      FLOOKUP s1.vs_vars v = FLOOKUP s.vs_vars v /\
+      FLOOKUP t1.vs_vars v = FLOOKUP t.vs_vars v) /\
+    (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
+      ?y. FLOOKUP t1.vs_vars v = SOME y /\
+        (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
+          (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
+    ld_memory_agree (fmp_ld_sites sm) ceiling
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+    s1.vs_returndata = t1.vs_returndata /\
+    ~s1.vs_halted /\ ~t1.vs_halted /\
+    s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
+    s1.vs_inst_idx = s.vs_inst_idx /\ s1.vs_params = s.vs_params /\
+    s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_tx_ctx = s.vs_tx_ctx /\
+    s1.vs_block_ctx = s.vs_block_ctx /\ s1.vs_data_section = s.vs_data_section /\
+    s1.vs_labels = s.vs_labels /\ s1.vs_code = s.vs_code /\
+    s1.vs_prev_hashes = s.vs_prev_hashes /\
+    s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
+    t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
+    t1.vs_inst_idx = t.vs_inst_idx /\ t1.vs_params = t.vs_params /\
+    t1.vs_call_ctx = t.vs_call_ctx /\ t1.vs_tx_ctx = t.vs_tx_ctx /\
+    t1.vs_block_ctx = t.vs_block_ctx /\ t1.vs_data_section = t.vs_data_section /\
+    t1.vs_labels = t.vs_labels /\ t1.vs_code = t.vs_code /\
+    t1.vs_prev_hashes = t.vs_prev_hashes /\
+    t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp
+Proof
+  strip_tac >> Cases_on `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL]`
+  >- (drule_all fmp_focus_calls_ok >> disch_then (qspec_then `X'` ACCEPT_TAC)) >>
+  `MEM inst.inst_opcode [CREATE; CREATE2]` by fs[MEM] >>
+  drule_all fmp_focus_creates_ok >> disch_then (qspec_then `X'` ACCEPT_TAC)
+QED
+
+Theorem fmp_stretch_external_step[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
@@ -771,7 +824,7 @@ Theorem fmp_stretch_external_call_step:
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   s.vs_gas_readings = t.vs_gas_readings /\
-  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL] /\
+  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
   elo < dimword (:256) /\ ~in_revert_forward fn s /\
@@ -822,7 +875,7 @@ Proof
          drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
          fs[fmp_stretch_root_def, fmp_stage_input_def, o1_static_inv_def, taint_within_def] >>
          metis_tac[]) >>
-      drule_all fmp_focus_calls_ok >> disch_then (qspec_then `X'` strip_assume_tac) >>
+      drule_all fmp_focus_external_ok >> disch_then (qspec_then `X'` strip_assume_tac) >>
       `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
       drule_all fmp_stretch_source_next_sites >> strip_tac >>
       `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
@@ -840,8 +893,88 @@ Proof
       qexists_tac `OK t1` >> simp[] >>
       conj_tac >- fs[ld_shared_agree_def] >>
       fs[fmp_focus_rel_at_def, ld_shared_agree_def]) >>
-  drule_all fmp_focus_calls_dead >>
-  disch_then (qspec_then `X'` strip_assume_tac) >>
+  `step_inst k X' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+   r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
+    (Cases_on `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL]`
+     >- (drule_all fmp_focus_calls_dead >> disch_then (qspec_then `X'` ACCEPT_TAC)) >>
+     `MEM inst.inst_opcode [CREATE; CREATE2]` by fs[MEM] >>
+     drule_all fmp_focus_creates_dead >> disch_then (qspec_then `X'` ACCEPT_TAC)) >>
   qexists_tac `Abort ExHalt_abort (halt_state (set_returndata [] t))` >>
   fs[halt_state_def, set_returndata_def, ld_shared_agree_def]
+QED
+
+Theorem fmp_stretch_external_call_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  elo < dimword (:256) /\ ~in_revert_forward fn s /\
+  (stk = [] ==> !z. fl = SOME z ==>
+    z <= w2n fmp /\ ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= z) /\
+  (stk <> [] ==> fmp_stretch_floor sm (w2n fmp) lo eom stk s.vs_fmp fl) /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?r'. active_inst fn' inst t /\ step_inst k X' inst t = r' /\
+    case r of
+    | OK s1 => ?t1. r' = OK t1 /\
+      s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+      fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+        (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+        PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+      source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+        fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+    | Abort ab se => ?te. r' = Abort ab te /\
+        se.vs_returndata = te.vs_returndata /\
+        LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+    | _ => F
+Proof
+  strip_tac >>
+  `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` by fs[MEM] >>
+  drule_all fmp_stretch_external_step >> simp[]
+QED
+
+Theorem fmp_stretch_create_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [CREATE; CREATE2] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  elo < dimword (:256) /\ ~in_revert_forward fn s /\
+  (stk = [] ==> !z. fl = SOME z ==>
+    z <= w2n fmp /\ ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= z) /\
+  (stk <> [] ==> fmp_stretch_floor sm (w2n fmp) lo eom stk s.vs_fmp fl) /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?r'. active_inst fn' inst t /\ step_inst k X' inst t = r' /\
+    case r of
+    | OK s1 => ?t1. r' = OK t1 /\
+      s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+      fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+        (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+        PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+      source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+        fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+    | Abort ab se => ?te. r' = Abort ab te /\
+        se.vs_returndata = te.vs_returndata /\
+        LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+    | _ => F
+Proof
+  strip_tac >>
+  `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` by fs[MEM] >>
+  drule_all fmp_stretch_external_step >> simp[]
 QED

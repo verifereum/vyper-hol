@@ -594,11 +594,11 @@ Proof
   simp[Excl "consume_call_outcome_eq"]
 QED
 
-Theorem fmp_o1_call_focus_facts[local]:
+Theorem fmp_o1_external_focus_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] ==>
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ taint_ok fn tn inst s /\
   lo < dimword (:256) /\ fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\ s.vs_halted = t.vs_halted /\
@@ -609,13 +609,10 @@ Theorem fmp_o1_call_focus_facts[local]:
     fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
     (case floor of NONE => sm = FEMPTY | SOME n => fmp_sites_ok sm n raw0 lo s.vs_fmp) /\
     access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
-    ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
-      (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm)))) /\
     ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) tn.t_mem
       s.vs_memory t.vs_memory
 Proof
   strip_tac >>
-  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
   drule_all fmp_o1_external_static >> strip_tac >>
   `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
   `!floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>
@@ -625,7 +622,7 @@ Proof
     (strip_assume_tac o SRULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
   simp[] >> conj_tac >- (qexists_tac `P` >> simp[]) >>
   qexistsl [`fn'`, `floor`, `infos`, `ctx`, `runner`, `seed`] >>
-  simp[] >> metis_tac[fmp_mem_geometry_locked]
+  simp[]
 QED
 
 Theorem fmp_mem_calls_ok[local]:
@@ -672,7 +669,11 @@ Proof
     transient_agree_except D s.vs_transient t.vs_transient` by
     (`inst.inst_opcode <> INVOKE` by fs[MEM] >>
      strip_tac >> drule_all fmp_mem_external_world >> simp[]) >>
-  drule_all fmp_o1_call_focus_facts >> strip_tac >>
+  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
+  drule_all fmp_o1_external_focus_facts >> strip_tac >>
+  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
+    metis_tac[fmp_mem_geometry_locked] >>
   drule_all fmp_focus_calls_ok >>
   disch_then (qspec_then `C'` strip_assume_tac) >>
   qexists_tac `t1` >> simp[] >>
@@ -754,7 +755,9 @@ Theorem fmp_mem_calls_dead[local]:
   step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
   r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
-  strip_tac >> drule_all fmp_o1_call_focus_facts >> strip_tac >>
+  strip_tac >>
+  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
+  drule_all fmp_o1_external_focus_facts >> strip_tac >>
   drule_all fmp_focus_calls_dead >> disch_then (qspec_then `C'` ACCEPT_TAC)
 QED
 
