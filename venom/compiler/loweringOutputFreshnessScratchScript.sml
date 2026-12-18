@@ -3,7 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -864,4 +864,66 @@ Proof
      gen_tac >> disch_tac >> first_x_assum match_mp_tac >> simp[]) >>
   RULE_ASSUM_TAC BETA_RULE >> Cases_on `es` >> PURE_ONCE_REWRITE_TAC [compile_bool_chain_ops_def] >>
   preserve_outputs_tac []
+QED
+
+Triviality output_state_arithmetic_checks:
+  (!v ty. ^preserves_unit_outputs reserved (compile_clamp v ty)) /\
+  (!x y res sg bits. ^preserves_unit_outputs reserved (compile_mul_overflow_check x y res sg bits)) /\
+  (!x y c. ^preserves_operand_outputs reserved (compile_select c x y)) /\
+  (!v ty. ^preserves_operand_outputs reserved (wrap_truncate v ty))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac
+  >- (PURE_REWRITE_TAC [compile_clamp_def, LET_THM] >>
+      Cases_on `type_bounds ty` >> ASM_REWRITE_TAC [pairTheory.UNCURRY_DEF] >>
+      preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [compile_mul_overflow_check_def] >> preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [compile_select_def] >> preserve_outputs_tac []) >>
+  PURE_REWRITE_TAC [wrap_truncate_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_clamp_and_return:
+  ^preserves_operand_outputs reserved (clamp_and_return v ty)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [clamp_and_return_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_arithmetic_checks)
+QED
+
+val arithmetic_checks = output_state_clamp_and_return :: CONJUNCTS output_state_arithmetic_checks;
+
+Triviality output_state_invalid_operand:
+  ^preserves_operand_outputs reserved (comp_ignore_bind (emit_inst INVALID [] []) (comp_return (Lit 0w)))
+Proof
+  BETA_TAC >> preserve_outputs_tac []
+QED
+
+Triviality output_state_safe_arithmetic:
+  (!x y ty. ^preserves_operand_outputs reserved (compile_safe_add x y ty)) /\
+  (!x y ty. ^preserves_operand_outputs reserved (compile_safe_sub x y ty)) /\
+  (!x y ty. ^preserves_operand_outputs reserved (compile_safe_mul x y ty)) /\
+  (!x y ty. ^preserves_operand_outputs reserved (compile_safe_div x y ty)) /\
+  (!x y d ty. ^preserves_operand_outputs reserved (compile_safe_decimal_div x y d ty)) /\
+  (!x y ty. ^preserves_operand_outputs reserved (compile_safe_mod x y ty)) /\
+  (!x y ty bl el. ^preserves_operand_outputs reserved (compile_safe_pow x y ty bl el)) /\
+  (!cmp x y ty. ^preserves_operand_outputs reserved (compile_compare cmp x y ty))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac
+  >- (PURE_REWRITE_TAC [compile_safe_add_def] >> preserve_outputs_tac arithmetic_checks)
+  >- (PURE_REWRITE_TAC [compile_safe_sub_def] >> preserve_outputs_tac arithmetic_checks)
+  >- (PURE_REWRITE_TAC [compile_safe_mul_def] >> preserve_outputs_tac arithmetic_checks)
+  >- (PURE_REWRITE_TAC [compile_safe_div_def] >> preserve_outputs_tac arithmetic_checks)
+  >- (PURE_REWRITE_TAC [compile_safe_decimal_div_def] >> preserve_outputs_tac arithmetic_checks)
+  >- (PURE_REWRITE_TAC [compile_safe_mod_def] >> preserve_outputs_tac arithmetic_checks)
+  >- (Cases_on `bl` >> Cases_on `el` >> PURE_REWRITE_TAC [compile_safe_pow_def] >> preserve_outputs_tac arithmetic_checks) >>
+  Cases_on `cmp` >>
+  PURE_REWRITE_TAC [compile_compare_def, LET_THM, vyperASTTheory.binop_case_def] >>
+  (MATCH_ACCEPT_TAC (BETA_RULE output_state_invalid_operand) ORELSE ALL_TAC) >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_binop:
+  ^preserves_operand_outputs reserved (compile_binop op x y ty bl el)
+Proof
+  BETA_TAC >> Cases_on `op` >> PURE_REWRITE_TAC [compile_binop_def, LET_THM, vyperASTTheory.binop_case_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_safe_arithmetic @
+    CONJUNCTS output_state_arithmetic_checks)
 QED
