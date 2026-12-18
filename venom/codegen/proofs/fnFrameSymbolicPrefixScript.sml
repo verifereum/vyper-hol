@@ -459,26 +459,6 @@ Proof
       entry_frame_plan_reloc_specialize, asm_sym_rel_own_canonical]
 QED
 
-Theorem normal_frame_symbolic_initial:
-  generate_context_plan unit.cu_context = SOME cpl /\
-  codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
-  codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
-  codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  joint_initial vs0 unit.cu_context q /\ focus_s7_symbolic_context unit prog /\
-  env = asm_data_env prog vs0.vs_code ==>
-  normal_frame_symbolic_plan env rpolicy unit cpl prog vs0 es0 q
-    (entry_asm_state vs0 es0) (sym_init (entry_asm_state vs0 es0))
-Proof
-  strip_tac >>
-  `asm_static_wf prog` by fs[focus_s7_symbolic_context_def] >>
-  irule normal_frame_symbolic_plan_from_own >> simp[] >>
-  qexists_tac `vs0.vs_code` >>
-  irule normal_frame_symbolic_initial_own >>
-  gvs[codegen_asm_entry_rel_def, codegen_asm_entry_rel_reloc_def,
-      code_labels_agree_refl, asm_data_env_lo_ok_canonical,
-      asm_data_env_ok_asm_data_env]
-QED
-
 Theorem frame_stack_symbolic_plan_pop_own_bounded[local]:
   frame_stack_symbolic_plan_own allow_own lo env own rpolicy unit cpl prog vs0 es0
     (f::stk) callee entry cra crest cmem csentry cret csrest clabs /\
@@ -2780,71 +2760,6 @@ Proof
   disch_then (mp_tac o MATCH_MP (SPEC_ALL normal_frame_symbolic_joint_progress_own_bounded)) >>
   disch_then (qx_choosel_then [`n`, `ast1`, `ss1`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl [`n`, `ast1`, `ss1`] >> asm_rewrite_tac[]
-QED
-
-Theorem normal_frame_symbolic_joint_progress:
-  joint_config_reachable vs0 unit.cu_context
-    (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  normal_frame_symbolic_plan env rpolicy unit cpl prog vs0 es0
-    (JointConfig stk PG G tn fn inst s oms om hs h) ast ss /\
-  ~in_revert_forward fn s /\
-  env = asm_data_env prog vs0.vs_code /\
-  focus_s7_symbolic_context unit prog /\
-  focus_s7_symbolic_guard prog cpl fn inst s /\
-  joint_transition unit.cu_context
-    (JointConfig stk PG G tn fn inst s oms om hs h) ev
-    (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ==>
-  ?n ast1 ss1.
-    asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-      prog n ast = AsmOK ast1 /\
-    sym_steps prog env n ss = SymOK ss1 /\
-    normal_frame_symbolic_plan env rpolicy unit cpl prog vs0 es0
-      (JointConfig stk' PG' G' tn' fn' inst' t oms' om' hs' h') ast1 ss1 /\
-    (0 < n \/
-     (n = 0 /\ inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-      stk' = stk /\ fn' = fn /\ t.vs_current_bb = s.vs_current_bb /\
-      t.vs_inst_idx = SUC s.vs_inst_idx /\
-      ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        LENGTH bb.bb_instructions - t.vs_inst_idx <
-          LENGTH bb.bb_instructions - s.vs_inst_idx))
-Proof
-  strip_tac >>
-  `asm_static_wf prog /\ focus_s7_symbolic_context_own F unit prog /\
-   focus_s7_symbolic_guard_own (SND (compute_label_offsets prog)) cpl fn inst s` by
-    fs[focus_s7_symbolic_context_def, focus_s7_symbolic_context_own_def,
-       focus_s7_symbolic_guard_def, focus_s7_symbolic_guard_own_def] >>
-  `!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env` by
-    metis_tac[asmDataEnvTheory.asm_data_env_header_fdom] >>
-  `s.vs_code = vs0.vs_code` by
-    (fs[joint_config_reachable_def] >>
-     drule joint_origin_history_projection >> strip_tac >>
-     drule frame_history_readonly >> simp[]) >>
-  `normal_frame_symbolic_plan_own F (SND (compute_label_offsets prog))
-      env vs0.vs_code rpolicy unit cpl prog vs0 es0
-      (JointConfig stk PG G tn fn inst s oms om hs h) ast ss` by
-    (qhdtm_x_assum `normal_frame_symbolic_plan`
-       (qx_choosel_then [`saved`, `ra`, `rest`, `mem0`, `sentry`, `ret`, `srest`, `labs0`]
-          (CONJUNCTS_THEN2 assume_tac assume_tac) o
-        REWRITE_RULE [normal_frame_symbolic_plan_def]) >>
-     rewrite_tac[normal_frame_symbolic_plan_own_def] >>
-     qexistsl [`saved`, `ra`, `rest`, `mem0`, `sentry`, `ret`, `srest`, `labs0`] >>
-     conj_tac >- metis_tac[frame_stack_symbolic_plan_to_own] >>
-     qpat_x_assum
-       `active_frame_symbolic_plan env rpolicy unit cpl prog fn s ast ra rest mem0
-          ret srest labs0 ss \/ _` strip_assume_tac
-     >- (disj1_tac >> metis_tac[active_frame_symbolic_plan_to_own]) >>
-     disj2_tac >> qexistsl [`entry`, `pc_ret`] >>
-     `ast.as_code = vs0.vs_code` by
-       gvs[entry_frame_symbolic_plan_def, entry_frame_plan_def,
-           fn_entry_state_rel_def, shared_state_rel_def, entry_bind_pairs_normal] >>
-     fs[entry_frame_symbolic_plan_def, entry_frame_symbolic_plan_own_def,
-        entry_frame_plan_reloc_specialize, asm_sym_rel_own_canonical]) >>
-  `code_labels_agree prog (SND (compute_label_offsets prog))` by
-    simp[code_labels_agree_refl] >>
-  drule_all normal_frame_symbolic_joint_progress_own >>
-  disch_then (qx_choosel_then [`n`, `ast1`, `ss1`] assume_tac) >>
-  qexistsl [`n`, `ast1`, `ss1`] >>
-  fs[sym_steps_mode_def] >> metis_tac[normal_frame_symbolic_plan_from_own]
 QED
 
 (* General symbolic simulation over agreeing code labels and fixed code bytes. *)
