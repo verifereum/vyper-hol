@@ -86,7 +86,7 @@ Ancestors
   o1LabelFlowOwnWalk
   o1LabelFlowOwnCompose
   (* symbolic layout and label flow through the O1 pipeline *)
-  o1CodeEndOffset o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
+  o1CodeEndOffset o2FmpProtectedLifetime o1LabelFlowCompose o1SymStaticPipeline o1SymStaticData
   o1LabelFlowOwnLate
   (* symbolic assembly finalizers and their codegen correctness bridge *)
   asmOptNonemptyFinalizer codegenAsmOpt
