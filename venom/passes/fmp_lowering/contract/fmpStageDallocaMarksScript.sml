@@ -6,74 +6,7 @@ Ancestors
   fmpStageFmpStepsDallocaMarkFresh fmpStageFmpStepsLedgerSaved
   fmpLowerDefs fmpStageReclaimSound o1PassContract venomPassDispatcher venomPassSchedule
   venomExecSemantics venomState venomInst finite_map words list
-  lowerDloadPtrClosure lowerDloadPtrStatic lowerDloadPtrDynamicSupport
-  ptrDiscipline unitShapeDefs pointerConfinedDefs o1LowerDloadRelocationKernel pred_set
-
-Triviality fmp_pointer_not_retpc:
-  retpc_shape_ok fn /\ v IN fn_pv P fn ==> ~retpc_var fn v
-Proof
-  strip_tac >>
-  `!x. x IN pointer_derived_vars fn (ptr_roots P fn) ==> ~retpc_var fn x` by
-    (MATCH_MP_TAC (BETA_RULE (Q.INST [`X` |-> `\x. ~retpc_var fn x`,
-       `roots` |-> `ptr_roots P fn`] pointer_derived_vars_induction)) >>
-     simp[FINITE_ptr_roots] >> conj_tac
-     >- (simp[ptr_roots_def, alloca_roots_def, inst_output_def, AllCaseEqs()] >>
-         rpt strip_tac >> fs[retpc_shape_ok_def] >>
-         rename1 `retpc_var fn reg` >>
-         qpat_assum `!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
-                      retpc_var fn x ==> _` (qspecl_then [`inst`, `reg`] mp_tac) >>
-         simp[]) >>
-     rpt gen_tac >> disch_tac >> strip_tac >>
-     fs[retpc_shape_ok_def] >>
-     qpat_assum `!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
-                  retpc_var fn x ==> _` drule_all >> strip_tac >>
-     gvs[is_pointer_preserving_op_def, MEM]) >>
-  fs[fn_pv_def]
-QED
-
-Theorem fmp_focus_live_site_bound:
-  frame_reachable vs C stk PG G tn fn inst s /\ retpc_shape_ok fn /\
-  EVERY (fn_static_ptr_ok P) C.ctx_functions /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
-    fn fn' PG G tn.t_var s t /\
-  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
-  MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-         s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) /\
-  FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
-  b+z <= w2n s.vs_fmp
-Proof
-  strip_tac >>
-  `v IN FDOM G` by fs[FLOOKUP_DEF] >>
-  `v IN fn_pv P fn` by
-    (drule fmp_stage_prov_support >>
-     disch_then (qspec_then `P` mp_tac) >> simp[SUBSET_DEF]) >>
-  `~retpc_var fn v` by metis_tac[fmp_pointer_not_retpc] >>
-  `?x. FLOOKUP s.vs_vars v = SOME x` by
-    (drule dload_frame_prov_defined >> strip_tac >>
-     `FLOOKUP s.vs_vars v <> NONE` by metis_tac[lookup_var_def] >>
-     Cases_on `FLOOKUP s.vs_vars v` >> fs[]) >>
-  `fmp_env_rel sm fn
-     (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-       s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
-     G tn.t_var s t` by
-    (qpat_x_assum `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o SRULE [fmp_frame_rel_at_def, LET_THM]) >>
-     qpat_assum `fmp_env_rel sm fn _ G tn.t_var s t` mp_tac >>
-     qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
-       (fn th => simp[NoAsms, th])) >>
-  qpat_x_assum `fmp_env_rel sm fn _ G tn.t_var s t`
-    (mp_tac o PURE_REWRITE_RULE [fmp_env_rel_def]) >>
-  disch_then (qspecl_then [`v`,`x`] mp_tac) >>
-  fs[fmp_value_rel_def, ld_value_agree_def, FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
-  strip_tac >>
-  gvs[] >>
-  qpat_x_assum `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp`
-    (strip_assume_tac o PURE_REWRITE_RULE [fmp_sites_ok_def]) >>
-  qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> 0 < z /\ _`
-    (drule_then strip_assume_tac) >>
-  first_assum ACCEPT_TAC
-QED
+  unitShapeDefs pred_set
 
 Theorem fmp_focus_dalloca_step:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\

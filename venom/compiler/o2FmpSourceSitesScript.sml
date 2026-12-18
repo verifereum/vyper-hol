@@ -1267,6 +1267,7 @@ Proof
      res_tac >>
      gvs[o1_fn_shape_at_def, fn_shape_ok_at_def, fn_is_context_entry_def,
          entry_fn_no_params_def, EVERY_MEM] >> metis_tac[is_param_opcode_def]) >>
+  `fmp_stage_root infos ctx fn <> NONE ==> ~fn_is_context_entry ctx fn` by simp[] >>
   drule_all fmp_focus_retpc_step >> strip_tac >>
   `fmp_stage_lowered infos ctx runner fn fn' /\
    s.vs_gas_readings = t.vs_gas_readings` by

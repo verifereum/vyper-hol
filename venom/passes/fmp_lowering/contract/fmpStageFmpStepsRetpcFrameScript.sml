@@ -99,7 +99,9 @@ Proof
 QED
 
 Theorem fmp_retpc_frame_preserves_at:
-  ~fn_is_context_entry ctx fn /\
+  (root <> NONE ==> ~fn_is_context_entry ctx fn) /\
+  (root = NONE /\ fn_is_context_entry ctx fn ==>
+    fmp_frontier_rel fmp0 raw0 lo s.vs_fmp) /\
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
   inst.inst_outputs = [pc] /\ retpc_var fn pc /\
@@ -403,7 +405,7 @@ Proof
   Cases_on `fmp_stage_root infos ctx fn` >> simp[]
 QED
 
-Theorem fmp_retpc_locked_floor_step[local]:
+Theorem fmp_retpc_locked_floor_step:
   ~fn_is_context_entry ctx fn /\ fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

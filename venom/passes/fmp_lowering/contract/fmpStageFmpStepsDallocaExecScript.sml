@@ -125,7 +125,7 @@ Theorem fmp_dalloca_frame_witness:
     fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo G /\
     (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)
 *)
-Theorem fmp_dalloca_frame_witness_at:
+Theorem fmp_dalloca_frame_witness_at[local]:
   wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = DALLOCA /\

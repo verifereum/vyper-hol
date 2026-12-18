@@ -64,7 +64,7 @@ Proof
   simp[MEM]
 QED
 
-Theorem fmp_focus_jump_result:
+Theorem fmp_focus_jump_result[local]:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   taint_ok fn tn inst s /\ ~s.vs_halted /\ MEM inst.inst_opcode [JMP; JNZ; DJMP] /\

@@ -4,7 +4,7 @@ Ancestors
   fmpStageFocus lowerDloadSafetyRetpcEffects fmpStageRel venomState
 
 Theorem fmp_retpc_frame_preserves_no_root_at:
-  ~fn_is_context_entry ctx fn /\
+  (fn_is_context_entry ctx fn ==> fmp_frontier_rel fmp0 raw0 lo s.vs_fmp) /\
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
   inst.inst_outputs = [pc] /\ retpc_var fn pc /\
@@ -85,6 +85,6 @@ Proof
   simp[fmp_frame_rel_at_iff] >>
   qexistsl [`infos`,`ctx`,`runner`,`0`] >>
   mp_tac (Q.INST [`seed` |-> `0`] fmp_retpc_frame_preserves_no_root_at) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
   simp[]
 QED
