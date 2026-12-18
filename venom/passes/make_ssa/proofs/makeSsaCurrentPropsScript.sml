@@ -2105,7 +2105,7 @@ Theorem make_ssa_current_fn_second_call_current_analysis:
         let bbs3 = simplify_current_phis_if had_phis bbs2 in
           (fn1 with fn_blocks := bbs3,s3)
 Proof
-  strip_tac >> simp[make_ssa_current_fn_current_analysis_eq]
+  strip_tac >> simp[make_ssa_current_fn_def]
 QED
 
 Theorem rename_current_blocks_invoke_labels_subset:
