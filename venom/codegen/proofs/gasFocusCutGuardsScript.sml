@@ -230,7 +230,7 @@ Proof
       codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Theorem focus_current_point_ranges_for[local]:
+Theorem focus_current_point_ranges_for:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
     (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\

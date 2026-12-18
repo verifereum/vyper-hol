@@ -20,11 +20,11 @@ fun prove_request_cut_frontier_cases forward_tac gas_tac primitive_tac =
   simp[] >>
   qpat_x_assum `(inst8.inst_opcode <> INVOKE /\ _) \/ _`
     (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac
-      (qx_choose_then `r` (CONJUNCTS_THEN2 assume_tac assume_tac))) assume_tac)
+      (qx_choose_then `r` (map_every assume_tac o CONJUNCTS))) assume_tac)
   >- (drule_all request_cut_cfg_terminal_step >> strip_tac >> simp[] >> metis_tac[]) >>
   qpat_x_assum `in_revert_forward fn9 s9 \/ _`
     (DISJ_CASES_THEN assume_tac) >- fs[] >>
-  qpat_x_assum `(inst9.inst_opcode <> INVOKE /\ ~is_terminator _ /\ _) \/ _`
+  qpat_x_assum `(inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/ _`
     (DISJ_CASES_THEN assume_tac)
   >- (disj2_tac >> disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `(?dst x sz src off. inst9.inst_opcode = CODECOPY /\ _) \/ _`
@@ -79,11 +79,16 @@ Theorem request_cut_frontier_cases_own:
   inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests = k /\
   step_inst fuel C inst s = OK post /\ k < LENGTH post.vs_requests /\
   ((inst8.inst_opcode <> INVOKE /\ ?r. step_inst m C8 inst8 s8 = r /\
-    ((?u. r = OK u /\ u.vs_halted) \/ (?u. r = Halt u) \/ (?a u. r = Abort a u))) \/
+    ((?u. r = OK u /\ u.vs_halted) \/ (?u. r = Halt u) \/ (?a u. r = Abort a u)) /\
+    inst9.inst_opcode <> INVOKE /\
+    ((?u. step_inst 0 unit.cu_context inst9 s9 = Halt u) \/ (?ex u. step_inst 0 unit.cu_context inst9 s9 = Abort ex u)) /\
+    ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
+    (!dst x sz src off. inst9.inst_opcode = CODECOPY /\
+        inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+        eval_operand (Var x) s9 = SOME src /\ FLOOKUP (lo_reloc prog prog') "code_end" = SOME off ==>
+        w2n (src - n2w off) < dimword (:256) DIV 2)) \/
    in_revert_forward fn9 s9 \/
-   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-    (~source_memory_reads_disjoint cpl inst9 s9 \/
-     ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
+   (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
    (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
       inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
       eval_operand (Var x) s9 = SOME src /\
@@ -98,11 +103,14 @@ Theorem request_cut_frontier_cases_own:
   k < LENGTH s9.vs_requests \/
   (~in_revert_forward fn9 s9 /\
    ((inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\
-     ?post9. step_inst 0 unit.cu_context inst9 s9 = Halt post9 \/
-             ?a. step_inst 0 unit.cu_context inst9 s9 = Abort a post9) \/
-    (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-     (~source_memory_reads_disjoint cpl inst9 s9 \/
-      ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
+     (?post9. step_inst 0 unit.cu_context inst9 s9 = Halt post9 \/
+             ?a. step_inst 0 unit.cu_context inst9 s9 = Abort a post9) /\
+     visit_memory_guard cpl inst9 s9 /\
+     (!dst x sz src off. inst9.inst_opcode = CODECOPY /\
+         inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+         eval_operand (Var x) s9 = SOME src /\ FLOOKUP (lo_reloc prog prog') "code_end" = SOME off ==>
+         w2n (src - n2w off) < dimword (:256) DIV 2)) \/
+    (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
     (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
        inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
        eval_operand (Var x) s9 = SOME src /\

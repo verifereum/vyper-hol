@@ -742,11 +742,17 @@ Theorem focus_walk_stopped_selection_own:
         (!F gs tail. N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
             raw_slots gs ==>
           ?extra. sites = gas_events_blocks F (stage 7) root_sf
-            (root_entry with vs_gas_readings := gs ++ tail) ++ extra)) \/
+            (root_entry with vs_gas_readings := gs ++ tail) ++ extra) /\
+        inst9.inst_opcode <> INVOKE /\
+        ((?u. step_inst 0 (stage 9) inst9 s9 = Halt u) \/ (?ex u. step_inst 0 (stage 9) inst9 s9 = Abort ex u)) /\
+        ~in_revert_forward fn9 s9 /\ visit_memory_guard cpl inst9 s9 /\
+        ((guarded \/ fin = asm_opt_finalizer) ==>
+          !dst x sz src off. inst9.inst_opcode = CODECOPY /\
+            inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
+            eval_operand (Var x) s9 = SOME src /\ FLOOKUP (lo_reloc prog prog') "code_end" = SOME off ==>
+            w2n (src - n2w off) < dimword (:256) DIV 2)) \/
       in_revert_forward fn9 s9 \/
-      (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
-       (~source_memory_reads_disjoint cpl inst9 s9 \/
-        ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
+      (inst9.inst_opcode <> INVOKE /\ ~visit_memory_guard cpl inst9 s9) \/
       ((guarded \/ fin = asm_opt_finalizer) /\
         ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
           inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
