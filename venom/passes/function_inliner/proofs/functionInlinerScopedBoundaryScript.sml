@@ -2,7 +2,7 @@ Theory functionInlinerScopedBoundary
 Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
-  functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachScalar
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachMemoryBytes
   functionInlinerSiteReachMemorySharedInputs functionInlinerSiteReachEffects
   functionInlinerSiteReachAllocate
@@ -1865,6 +1865,130 @@ Proof
       qpat_assum `MEM i.inst_opcode [SHA3;LOG] ==> inl_reach_memory_inputs _ _ _ _ _ _`
         (mp_tac o (fn th => MATCH_MP th (ASSUME ``MEM i.inst_opcode [SHA3;LOG]``))) >>
       simp_tac (srw_ss()) [inl_reach_memory_inputs_def, opcode]) o REWRITE_RULE [MEM])
+QED
+
+Triviality inl_boundary_affine_decoded:
+  inl_frame_projection mask f s G H tn.t_var /\
+  (!v. v IN mask ==> ~MEM (Var v) i.inst_operands) /\
+  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_fn = fn /\
+  frame_reachable vs C stk PG G tn fn i s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  occurrence_env_ok fl B owners H G /\
+  taint_ok fn (tn with t_var := f.if_tvar) i s /\
+  active_inst fn i s /\ opaque_use_ok fn /\ step_inst_base i s = OK sp /\
+  inl_scalar_affine i.inst_opcode /\ inl_operands_mapped f.if_var i j ==>
+  inl_scalar_decoded sites dyn f HP PG tn i j t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `f.if_prov = DRESTRICT G (COMPL mask) /\ f.if_occ = DRESTRICT H (COMPL mask)` by
+    fs[inl_frame_projection_def] >>
+  `occurrence_env_ok fl B owners f.if_occ f.if_prov` by
+    (drule_all inl_boundary_occurrence_env >> simp[]) >>
+  `MEM i.inst_opcode [ADD;SUB]` by fs[inl_scalar_affine_def] >>
+  `!a b. i.inst_operands = [a;b] ==>
+     op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE` by
+    (qpat_assum `inl_frame_projection mask _ _ _ _ _` (fn proj =>
+       qpat_assum `!v. v IN mask ==> _` (fn clean =>
+         assume_tac (MATCH_MP inl_first_cut_projected_operands (CONJ proj clean)))) >>
+     rpt strip_tac >> drule_all inl_fit_affine_prov >> simp[]) >>
+  `inl_R lo D (tn with t_var := f.if_tvar) sites dyn ids (f::fs) t` by
+    simp[inl_R_var_taint] >>
+  mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `rest` |-> `fs`,
+    `clone_ids` |-> `ids`, `post` |-> `sp`] (SPEC_ALL inl_fit_affine_inputs)) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`a`,`b`,`v`,`x`,`z`,`y`,`w`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_assum `inl_operands_mapped f.if_var i j`
+    (assume_tac o REWRITE_RULE [inl_operands_mapped_def]) >>
+  qpat_assum `inl_scalar_affine i.inst_opcode`
+    (strip_assume_tac o REWRITE_RULE [inl_scalar_affine_def,MEM]) >>
+  gvs[inl_scalar_decoded_def, inl_scalar_ident_def, inl_scalar_read1_def,
+      inl_scalar_affine_def, inl_scalar_binary_inputs_def, inl_scalar_compare_def,
+      inl_scalar_masked_def]
+QED
+
+Triviality inl_boundary_scalar_zero_output:
+  inl_frame_projection mask f s G H tn.t_var /\
+  inl_reach_live_ghost mask sites dyn f tG tt.t_var /\
+  (!v. v IN mask ==> ~MEM (Var v) i.inst_operands) /\
+  inl_scalar_opcode i.inst_opcode /\ inst_wf i /\ MEM i (fn_insts f.if_fn) /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+  inl_effect_outputs f fs i j /\ active_inst f.if_fn i s /\ opaque_use_ok f.if_fn /\
+  (inl_scalar_affine i.inst_opcode ==> inl_scalar_decoded sites dyn f HP PG tn i j t) /\
+  inl_reach_zero_offsets f tG t /\
+  (i.inst_opcode = PARAM ==>
+    LENGTH HP = LENGTH PG /\
+    inl_reach_zero_param_offsets HP PG tPG s.vs_params t.vs_params) /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
+  !out b c x. i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+    occurrence_out f.if_owner HP H i sp = NONE /\
+    out_prov PG G i sp = SOME (b,0) /\
+    out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
+    ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s /\ f.if_prov = DRESTRICT G (COMPL mask) /\
+   f.if_occ = DRESTRICT H (COMPL mask)` by fs[inl_frame_projection_def] >>
+  `!op. inl_scalar_affine i.inst_opcode /\ MEM op i.inst_operands /\
+        op_prov f.if_prov op = NONE ==>
+        op_prov tG (inl_map_operand f.if_var op) = NONE` by
+    (rpt strip_tac >>
+     `IS_SOME (eval_operand op s)` by
+       (qpat_assum `inl_scalar_affine i.inst_opcode ==> _`
+          (drule_then (mp_tac o CONJUNCT1 o REWRITE_RULE [inl_scalar_decoded_def])) >>
+        simp[EVERY_MEM]) >>
+     qpat_assum `IS_SOME (eval_operand op s)`
+       (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+     drule_all inl_boundary_live_operand_ghosts >>
+     qpat_assum `inl_frame_projection mask _ _ _ _ _` (fn proj =>
+       qpat_assum `!v. v IN mask ==> _` (fn clean =>
+         drule_then strip_assume_tac (MATCH_MP inl_first_cut_projected_operands (CONJ proj clean)))) >>
+     `op_prov G op = NONE` by metis_tac[] >>
+     simp[inl_reach_prov_def]) >>
+  mp_tac (Q.INST [`target` |-> `t`] (SPEC_ALL inl_scalar_zero_output)) >>
+  fs[inl_operands_mapped_def] >> simp[inl_boundary_output_prov]
+QED
+
+Triviality inl_boundary_regular_zero_output:
+  inl_frame_projection mask f s G H tn.t_var /\
+  inl_reach_live_ghost mask sites dyn f tG tt.t_var /\
+  (!v. v IN mask ==> ~MEM (Var v) i.inst_operands) /\
+  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_fn = fn /\
+  frame_reachable vs C stk PG G tn fn i s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  occurrence_env_ok fl B owners H G /\
+  taint_ok fn (tn with t_var := f.if_tvar) i s /\ active_inst fn i s /\ opaque_use_ok fn /\
+  inst_wf i /\ ~is_param_opcode i.inst_opcode /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+  inl_effect_outputs f fs i j /\ inl_reach_zero_offsets f tG t /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
+  !out b c x. i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+    occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
+    out_prov PG f.if_prov i sp = SOME (b,0) /\
+    out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
+    ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `inl_scalar_opcode i.inst_opcode`
+  >- (`i.inst_opcode <> PARAM` by (strip_tac >> fs[is_param_opcode_def]) >>
+      `inl_scalar_affine i.inst_opcode ==> inl_scalar_decoded sites dyn f HP PG tn i j t` by
+        (disch_tac >> drule_all inl_boundary_affine_decoded >> simp[]) >>
+      `out_prov PG f.if_prov i sp = out_prov PG G i sp /\
+        occurrence_out f.if_owner HP f.if_occ i sp = occurrence_out f.if_owner HP H i sp` by
+        (fs[inl_frame_projection_def] >> simp[inl_boundary_output_prov]) >>
+      `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+      mp_tac (SPEC_ALL inl_boundary_scalar_zero_output) >> simp[]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `~MEM i.inst_opcode [PARAM;ADD;SUB;ASSIGN]` by
+    (qpat_assum `~inl_scalar_opcode _` mp_tac >>
+     simp_tac (srw_ss()) [inl_scalar_opcode_def, scalar_binary_opcode_def, MEM] >>
+     metis_tac[]) >>
+  Cases_on `i.inst_opcode = ALLOCA`
+  >- (gvs[out_prov_def, occurrence_out_def]) >>
+  `i.inst_opcode = DALLOCA` by
+    (Cases_on `i.inst_opcode` >> fs[out_prov_def,MEM]) >>
+  `j.inst_outputs = [f.if_var out]` by fs[inl_effect_outputs_def] >>
+  Cases_on `lookup_var (f.if_var out) tp` >>
+  gvs[out_prov_def, wordsTheory.n2w_w2n, wordsTheory.WORD_SUB_REFL]
 QED
 
 Triviality inl_first_cut_scalar_effect:
@@ -5970,6 +6094,11 @@ Triviality inl_boundary_ordinary_saved:
       EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
       EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
         (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs) /\
+    (!tPG tG tt.
+      ~is_param_opcode i.inst_opcode /\
+      inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+      EVERY (\cf. inl_reach_zero_offsets cf (step_prov tPG tG a.ia_inst tp) na.ia_state)
+        (g::fs)) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
      MEM i.inst_opcode [ALLOCA;DALLOCA] \/
      inl_scalar_opcode i.inst_opcode ==>
@@ -6079,6 +6208,62 @@ Proof
     (rpt gen_tac >> disch_tac >>
      drule_all_then assume_tac inl_reach_live_ghost_coframes >>
      fs[EVERY_MEM] >> metis_tac[inl_reach_live_ghost_submaps]) >>
+  `!tPG tG tt.
+    ~is_param_opcode i.inst_opcode /\
+    inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+    EVERY (\cf. inl_reach_zero_offsets cf (step_prov tPG tG a.ia_inst tp) na.ia_state)
+      (g::fs)` by
+    (BETA_TAC >> qx_genl_tac [`tPG`,`tG`,`tt`] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
+       (simp[MEM] >> rpt conj_tac >> strip_tac >> fs[is_terminator_def]) >>
+     drule_all inl_first_cut_mapped_value_inst >> strip_tac >>
+     `inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
+      inl_reach_zero_offsets f tG a.ia_state /\
+      EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) (f::fs)` by
+       (qpat_assum `EVERY (\g. inl_reach_live_ghost _ _ _ g _ _ /\
+                               inl_reach_zero_offsets g _ _) (f::fs)`
+          (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE o REWRITE_RULE [EVERY_DEF]) >>
+        qpat_assum `f.if_owner = owner` (fn eq =>
+          qpat_assum `inl_reach_live_ghost (discarded f.if_owner) _ _ f _ _`
+            (assume_tac o SUBS [eq])) >>
+        simp[EVERY_DEF, EVERY_MEM] >> rpt strip_tac >> rename1 `MEM cf fs` >>
+        qpat_assum `EVERY (\g. inl_reach_live_ghost _ _ _ g _ _ /\
+                               inl_reach_zero_offsets g _ _) fs`
+          (qspec_then `cf` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+     `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
+       fs[occurrence_annotation_ok_def] >>
+     `f.if_state = s` by fs[inl_frame_projection_def] >>
+     qpat_assum `f.if_state = s` (fn eq =>
+       qpat_assum `taint_ok fn (tn with t_var := f.if_tvar) i f.if_state`
+         (assume_tac o SUBS [eq])) >>
+     `!out b c x. i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+        occurrence_out f.if_owner HP f.if_occ i post = NONE /\
+        out_prov PG f.if_prov i post = SOME (b,0) /\
+        out_prov tPG tG a.ia_inst tp = SOME (c,0) /\ lookup_var out post = SOME x ==>
+        ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c` by
+       (mp_tac (Q.INST [`mask` |-> `discarded (owner:num)`, `sp` |-> `post`,
+          `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `fl` |-> `dyn_floor C vs`,
+          `ids` |-> `inl_site_clone_ids site`, `owners` |-> `owner::MAP (\u. u.of_owner) U`]
+          (SPEC_ALL inl_boundary_regular_zero_output)) >>
+        impl_tac >-
+          (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> asm_rewrite_tac[]) >>
+        disch_then ACCEPT_TAC) >>
+     mp_tac (Q.INST [`sp` |-> `post`, `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `tfuel` |-> `0`]
+       (SPEC_ALL inl_reach_zero_offsets_step)) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> asm_rewrite_tac[]) >>
+     disch_then (qspecl_then [`SUC a.ia_state.vs_inst_idx`,`SUC s.vs_inst_idx`,`g.if_tvar`] mp_tac) >>
+     `g = f with <|if_state := next_inst post;
+          if_occ := occurrence_step owner HP f.if_occ i post;
+          if_prov := step_prov PG f.if_prov i post; if_tvar := g.if_tvar|>` by
+       (qpat_assum `!tv. g with if_tvar := tv = _` (qspec_then `g.if_tvar` mp_tac) >>
+        simp[inl_frame_component_equality]) >>
+     qpat_assum `f.if_owner = owner` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `next_inst post = _` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+     qpat_assum `g = f with <|if_state := _; if_occ := _; if_prov := _; if_tvar := _|>`
+       (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+     qpat_assum `na.ia_state = tp with vs_inst_idx := _` (PURE_ONCE_REWRITE_TAC o single) >>
+     simp_tac (srw_ss()) []) >>
   `inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
      MEM i.inst_opcode [ALLOCA;DALLOCA] \/
      inl_scalar_opcode i.inst_opcode ==>
@@ -6806,6 +6991,11 @@ Triviality inl_boundary_ordinary_packet:
         EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
         EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
           (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs) /\
+    (!tPG tG tt.
+      i.inst_opcode <> SETFMP /\ ~is_param_opcode i.inst_opcode /\
+      inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+      EVERY (\cf. inl_reach_zero_offsets cf (step_prov tPG tG a.ia_inst tp) na.ia_state)
+        (g::fs)) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
      MEM i.inst_opcode [ALLOCA;DALLOCA] \/
      inl_scalar_opcode i.inst_opcode ==>

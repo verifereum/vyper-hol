@@ -563,18 +563,23 @@ Proof
   strip_tac >> drule_all inl_eval_mapped_operand_bounded >> simp[]
 QED
 
-Theorem inl_fit_affine_effect_operands:
+Theorem inl_fit_affine_inputs:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [ADD;SUB] /\
+  MEM i.inst_opcode [ADD;SUB] /\
   (!a b. i.inst_operands = [a;b] ==>
     op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE) /\
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
   taint_ok f.if_fn tn i f.if_state /\
-  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\
   step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
-    (OK post) (step_inst_base j t)
+  ?a b v x z y w. i.inst_operands = [a;b] /\ i.inst_outputs = [v] /\
+    eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z /\
+    eval_operand (inl_map_operand f.if_var a) t = SOME y /\
+    eval_operand (inl_map_operand f.if_var b) t = SOME w /\
+    inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
+    inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w /\
+    (op_prov f.if_occ b = NONE /\ op_prov f.if_prov b = NONE \/
+     i.inst_opcode = ADD /\ op_prov f.if_occ a = NONE /\ op_prov f.if_prov a = NONE)
 Proof
   strip_tac >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
@@ -601,9 +606,31 @@ Proof
      disch_then (qspec_then `op` mp_tac) >> simp[occurrence_param_ok_def]) >>
   qpat_assum `!a b. i.inst_operands = [a;b] ==> _`
     (qspecl_then [`a`,`b`] mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  qexistsl_tac [`a`,`b`,`v`,`x`,`z`,`y`,`w`] >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem inl_fit_affine_effect_operands:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [ADD;SUB] /\
+  (!a b. i.inst_operands = [a;b] ==>
+    op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE) /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  taint_ok f.if_fn tn i f.if_state /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`fl` |-> `dyn_floor C vs`] (SPEC_ALL inl_fit_affine_inputs)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`a`,`b`,`v`,`x`,`z`,`y`,`w`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
   fs[inl_effect_outputs_def, inl_operands_mapped_def, MEM] >>
   simp[inl_effect_result_def, LET_THM] >>
-  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_affine_step) >> simp[]
+  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_affine_step) >> gvs[]
 QED
 
 Theorem inl_fit_affine_effect:

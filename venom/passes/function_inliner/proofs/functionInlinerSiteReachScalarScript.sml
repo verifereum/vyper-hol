@@ -331,6 +331,64 @@ Proof
        unitShapeDefsTheory.is_read0_opcode_def, frameRelocationScalarStepsTheory.scalar_binary_opcode_def]
 QED
 
+Theorem inl_scalar_zero_output:
+  inl_scalar_opcode i.inst_opcode /\ inst_wf i /\ MEM i (fn_insts f.if_fn) /\
+  j.inst_opcode = i.inst_opcode /\
+  j.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands /\
+  inl_effect_outputs f fs i j /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  (inl_scalar_affine i.inst_opcode ==> inl_scalar_decoded sites dyn f HP PG tn i j target) /\
+  (!op. inl_scalar_affine i.inst_opcode /\ MEM op i.inst_operands /\ op_prov f.if_prov op = NONE ==>
+    op_prov tG (inl_map_operand f.if_var op) = NONE) /\
+  inl_reach_zero_offsets f tG target /\
+  (i.inst_opcode = PARAM ==>
+    LENGTH HP = LENGTH PG /\
+    inl_reach_zero_param_offsets HP PG tPG f.if_state.vs_params target.vs_params) /\
+  step_inst_base i f.if_state = OK sp /\ step_inst_base j target = OK tp ==>
+  !out b c x. i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+    occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
+    out_prov PG f.if_prov i sp = SOME (b,0) /\
+    out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
+    ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `j.inst_outputs = [f.if_var out]` by fs[inl_effect_outputs_def] >>
+  Cases_on `i.inst_opcode = ASSIGN`
+  >- (mp_tac (Q.INST [`t` |-> `target`] (SPEC_ALL scalar_zero_assign)) >> simp[]) >>
+  Cases_on `i.inst_opcode = PARAM`
+  >- (mp_tac (SPEC_ALL scalar_zero_param) >> simp[]) >>
+  `inl_scalar_affine i.inst_opcode` by
+    (`out_prov PG f.if_prov i sp <> NONE` by simp[] >> drule_all scalar_prov_cases >> simp[]) >>
+  `?a d. i.inst_operands = [a;d]` by
+    (qpat_assum `inl_scalar_affine i.inst_opcode`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_scalar_affine_def]) >>
+     qpat_assum `i.inst_opcode = _` (fn th =>
+       qpat_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def, th])) >>
+     simp_tac (srw_ss()) [LENGTH_EQ_NUM_compute, PULL_EXISTS]) >>
+  pop_assum strip_assume_tac >>
+  `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def, inl_scalar_affine_def, MEM] >>
+  `!op v. MEM op i.inst_operands /\ op = Var v ==> ~retpc_var f.if_fn v` by
+    metis_tac[ld_active_operand_non_retpc] >>
+  qpat_assum `inl_scalar_affine i.inst_opcode ==> inl_scalar_decoded _ _ _ _ _ _ _ _ _`
+    (drule_then assume_tac) >>
+  `!op. MEM op i.inst_operands /\ op_prov f.if_prov op = NONE ==>
+    op_prov tG (inl_map_operand f.if_var op) = NONE` by simp[] >>
+  qpat_assum `inl_scalar_decoded _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_scalar_decoded_def]) >>
+  `?u v u' v'. eval_operand a f.if_state = SOME u /\
+    eval_operand d f.if_state = SOME v /\
+    eval_operand (inl_map_operand f.if_var a) target = SOME u' /\
+    eval_operand (inl_map_operand f.if_var d) target = SOME v' /\
+    inl_scalar_binary_inputs sites dyn (w2n target.vs_fmp) f tn i.inst_opcode a d u v u' v'` by
+    (qpat_assum `_ ==> !a b a' b'. _` mp_tac >> impl_tac >- simp[] >>
+     disch_then (qspecl_then [`a`,`d`,`inl_map_operand f.if_var a`,`inl_map_operand f.if_var d`]
+       mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`t` |-> `target`] (SPEC_ALL scalar_zero_affine)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
+
 (* The common post includes unchanged FMPs and parameters, so the ordinary
    packer can reuse the saved boundary at the canonical successor witness. *)
 (* The shape and decoded inputs describe the current matched instructions,
@@ -431,63 +489,32 @@ Proof
      out_prov t.rc_params t.rc_prov t.rc_inst tp = SOME (c,0) /\
      lookup_var out sp = SOME x ==>
      ?y. lookup_var (w.rw_frame.if_var out) tp = SOME y /\ x - n2w b = y - n2w c` by
-    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     `t.rc_inst.inst_outputs = [w.rw_frame.if_var out]` by fs[inl_effect_outputs_def] >>
-     qpat_assum `w.rw_frame.if_state = _` (fn th =>
-       qpat_assum `step_inst_base s.rc_inst s.rc_state = OK sp`
-         (assume_tac o REWRITE_RULE [GSYM th])) >>
-     Cases_on `s.rc_inst.inst_opcode = ASSIGN`
-     >- (irule scalar_zero_assign >> conj_tac >- fs[] >>
-         qexistsl_tac [`w.rw_occ_params`,`s.rc_params`,`s.rc_inst`,`t.rc_inst`,
-                       `sp`,`t.rc_state`,`t.rc_prov`,`t.rc_params`] >> fs[]) >>
-     Cases_on `s.rc_inst.inst_opcode = PARAM`
-     >- (`w.rw_coframes = []` by simp[] >>
-         `LENGTH w.rw_occ_params = LENGTH s.rc_params` by
-           fs[occurrence_annotation_ok_def, LIST_REL_EL_EQN] >>
-         irule (Q.INST [`HP` |-> `w.rw_occ_params`, `PG` |-> `s.rc_params`,
-                        `tPG` |-> `t.rc_params`, `i` |-> `s.rc_inst`, `j` |-> `t.rc_inst`,
-                        `sp` |-> `sp`, `target` |-> `t.rc_state`, `tG` |-> `t.rc_prov`]
-                       scalar_zero_param) >>
-         qexistsl_tac [`s`,`sp`,`t`,`w`] >> fs[]) >>
-     `inl_scalar_affine s.rc_inst.inst_opcode` by
-       (`out_prov s.rc_params s.rc_prov s.rc_inst sp <> NONE` by simp[] >>
-        drule_all scalar_prov_cases >> simp[]) >>
-     `?a d. s.rc_inst.inst_operands = [a;d]` by
-       (qpat_assum `inl_scalar_affine s.rc_inst.inst_opcode`
-          (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_scalar_affine_def]) >>
-        qpat_assum `s.rc_inst.inst_opcode = _` (fn th =>
-          qpat_assum `inst_wf s.rc_inst` (mp_tac o PURE_REWRITE_RULE [inst_wf_def, th])) >>
-        simp_tac (srw_ss()) [LENGTH_EQ_NUM_compute, PULL_EXISTS]) >>
-     `!v. ~retpc_use_ok s.rc_inst v` by
-       fs[retpc_use_ok_def, inl_scalar_affine_def, MEM] >>
-     `!op v. MEM op s.rc_inst.inst_operands /\ op = Var v ==>
-             ~retpc_var w.rw_frame.if_fn v` by
-       metis_tac[ld_active_operand_non_retpc] >>
-     qpat_assum `inl_scalar_decoded _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [inl_scalar_decoded_def]) >>
-     `?u v u' v'. eval_operand a w.rw_frame.if_state = SOME u /\
-       eval_operand d w.rw_frame.if_state = SOME v /\
-       eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME u' /\
-       eval_operand (inl_map_operand w.rw_frame.if_var d) t.rc_state = SOME v' /\
-       inl_scalar_binary_inputs w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
-         w.rw_frame s.rc_taint s.rc_inst.inst_opcode a d u v u' v'` by
-       (qpat_assum `_ ==> !a b a' b'. _` mp_tac >>
-        impl_tac >- simp[] >>
-        disch_then (qspecl_then [`a`, `d`, `inl_map_operand w.rw_frame.if_var a`,
-                                 `inl_map_operand w.rw_frame.if_var d`] mp_tac) >> simp[]) >>
-     `!op. MEM op s.rc_inst.inst_operands /\ op_prov w.rw_frame.if_prov op = NONE ==>
-       op_prov t.rc_prov (inl_map_operand w.rw_frame.if_var op) = NONE` by
-       (rpt strip_tac >>
-        `!v. op = Var v ==> v IN FDOM w.rw_frame.if_state.vs_vars` by
-          (fs[MEM] >> rpt strip_tac >> gvs[eval_operand_def, lookup_var_def, FLOOKUP_DEF]) >>
-        Cases_on `op` >> simp[op_prov_def, inl_map_operand_def] >>
-        rename1 `FLOOKUP t.rc_prov (w.rw_frame.if_var arg) = NONE` >>
-        qpat_assum `inl_reach_frame_ghost _ _ w.rw_frame _ _`
-          (mp_tac o Q.SPEC `arg` o REWRITE_RULE[inl_reach_frame_ghost_def]) >>
-        fs[op_prov_def, inl_reach_prov_def]) >>
-     irule scalar_zero_affine >>
-     rpt (goal_assum (drule_at Any)) >>
-     fs[] >> metis_tac[]) >>
+    (`!op. MEM op s.rc_inst.inst_operands /\ op_prov w.rw_frame.if_prov op = NONE ==>
+        op_prov t.rc_prov (inl_map_operand w.rw_frame.if_var op) = NONE` by
+      (rpt strip_tac >>
+       `!v. op = Var v ==> v IN FDOM w.rw_frame.if_state.vs_vars` by
+         (qx_gen_tac `v` >> disch_tac >>
+          `IS_SOME (eval_operand (Var v) w.rw_frame.if_state)` by
+            (qpat_assum `EVERY (\a. IS_SOME (eval_operand a s.rc_state)) s.rc_inst.inst_operands`
+               (mp_tac o Q.SPEC `op` o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+          fs[eval_operand_def, lookup_var_def, FLOOKUP_DEF]) >>
+       Cases_on `op` >> simp[op_prov_def, inl_map_operand_def] >>
+       rename1 `FLOOKUP t.rc_prov (w.rw_frame.if_var arg) = NONE` >>
+       qpat_assum `inl_reach_frame_ghost _ _ w.rw_frame _ _`
+         (mp_tac o Q.SPEC `arg` o REWRITE_RULE[inl_reach_frame_ghost_def]) >>
+       fs[op_prov_def, inl_reach_prov_def]) >>
+     `s.rc_inst.inst_opcode = PARAM ==>
+       LENGTH w.rw_occ_params = LENGTH s.rc_params /\
+       inl_reach_zero_param_offsets w.rw_occ_params s.rc_params t.rc_params s.rc_state.vs_params
+         t.rc_state.vs_params` by
+       (disch_tac >> `w.rw_coframes = []` by simp[] >>
+        fs[occurrence_annotation_ok_def, LIST_REL_EL_EQN]) >>
+     mp_tac (Q.INST [`f` |-> `w.rw_frame`, `fs` |-> `w.rw_coframes`, `i` |-> `s.rc_inst`,
+       `j` |-> `t.rc_inst`, `target` |-> `t.rc_state`, `sites` |-> `w.rw_sites`, `dyn` |-> `w.rw_dyn`,
+       `HP` |-> `w.rw_occ_params`, `PG` |-> `s.rc_params`, `tPG` |-> `t.rc_params`,
+       `tG` |-> `t.rc_prov`, `tn` |-> `s.rc_taint`]
+       (SPEC_ALL inl_scalar_zero_output)) >>
+     simp[]) >>
   irule scalar_advance_post >> simp[] >> metis_tac[]
 QED
 
