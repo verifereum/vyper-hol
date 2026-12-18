@@ -6,8 +6,8 @@ Ancestors
   finite_map words list pred_set
 
 Theorem ricf_cert_jump_to:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (jump_to lbl s) G0)
     (ricf_effective_taint fn (jump_to lbl s) tn0) fn
     sites maps targets G0 tn0 cur curs (jump_to lbl s) (jump_to lbl t)
@@ -24,8 +24,8 @@ Proof
 QED
 
 Theorem ricf_cert_return_boundary:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_cert_return_core D ids stk maps targets curs tn0 s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_return_core dyn D ids stk maps targets curs tn0 s t /\
   ircf_cross tn0 cur s t
 Proof
   simp[ricf_cert_core_def, ricf_live_boundary_core_def,
@@ -38,25 +38,25 @@ QED
 (* Aborted states are intentionally not compared; return values must agree
    as scalars, not as relocated addresses. *)
 Definition ricf_control_result_def:
-  ricf_control_result D ids stk PG fn sites maps targets H un cur curs r r' <=>
+  ricf_control_result dyn D ids stk PG fn sites maps targets H un cur curs r r' <=>
     case r of
       OK u => ?v. r' = OK v /\
-        ricf_cert_core D ids stk PG
+        ricf_cert_core dyn D ids stk PG
           (ricf_effective_prov fn u H) (ricf_effective_taint fn u un) fn
           sites maps targets H un cur curs u v
     | Error e => r' = Error e
     | Abort reason u => ?v. r' = Abort reason v
     | Halt u => ?v. r' = Halt v /\
-        ricf_cert_return_core D ids stk maps targets curs un u v /\
+        ricf_cert_return_core dyn D ids stk maps targets curs un u v /\
         ircf_cross un cur u v
     | IntRet ret u => ?v. r' = IntRet ret v /\
-        ricf_cert_return_core D ids stk maps targets curs un u v /\
+        ricf_cert_return_core dyn D ids stk maps targets curs un u v /\
         ircf_cross un cur u v
 End
 
 Theorem ricf_cert_control_identity:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (OK s) (OK t)
 Proof
   simp[ricf_control_result_def, ricf_cert_core_def,
@@ -65,18 +65,18 @@ Proof
 QED
 
 Theorem ricf_cert_control_jump:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (OK (jump_to lbl s)) (OK (jump_to lbl t))
 Proof
   simp[ricf_control_result_def] >> metis_tac[ricf_cert_jump_to]
 QED
 
 Theorem ricf_cert_assert:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
   MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE; INVALID; PHI] ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> drule ricf_cert_control_identity >>
@@ -91,9 +91,9 @@ Proof
 QED
 
 Theorem ricf_cert_jmp:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = JMP ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> simp[step_inst_base_opcode_eqs] >>
@@ -104,10 +104,10 @@ Proof
 QED
 
 Theorem ricf_cert_djmp:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = DJMP /\
   (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >>
@@ -131,10 +131,10 @@ Proof
 QED
 
 Theorem ricf_cert_jnz:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = JNZ /\
   (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> simp[step_inst_base_opcode_eqs] >>
@@ -150,10 +150,10 @@ Proof
 QED
 
 Theorem ricf_cert_ret:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   MEM inst.inst_opcode [RET; RETFMP] /\
   eval_operands inst.inst_operands s = eval_operands inst.inst_operands t ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >>
@@ -171,7 +171,7 @@ Theorem ricf_cert_revert:
   inst.inst_opcode = REVERT /\
   (!op. MEM op inst.inst_operands ==>
     (eval_operand op s = NONE <=> eval_operand op t = NONE)) ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> simp[step_inst_base_opcode_eqs] >>
@@ -186,9 +186,9 @@ Proof
 QED
 
 Theorem ricf_cert_halt_boundary:
-  ricf_cert_return_core D ids stk maps targets curs un s t /\
+  ricf_cert_return_core dyn D ids stk maps targets curs un s t /\
   ircf_cross un cur s t ==>
-  ricf_cert_return_core D ids stk maps targets curs un
+  ricf_cert_return_core dyn D ids stk maps targets curs un
     (halt_state (set_returndata rd s)) (halt_state (set_returndata rd t)) /\
   ircf_cross un cur (halt_state (set_returndata rd s))
     (halt_state (set_returndata rd t))
@@ -201,9 +201,9 @@ Proof
 QED
 
 Theorem ricf_cert_stop:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = STOP ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> drule ricf_cert_return_boundary >> strip_tac >>
@@ -213,13 +213,13 @@ Proof
 QED
 
 Theorem ricf_cert_return:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = RETURN /\ inst.inst_operands = [a;b] /\
   eval_operand a s = SOME off /\ eval_operand a t = SOME off' /\
   eval_operand b s = SOME sz /\ eval_operand b t = SOME sz' /\
   TAKE (w2n sz) (DROP (w2n off) s.vs_memory ++ REPLICATE (w2n sz) 0w) = rd /\
   TAKE (w2n sz') (DROP (w2n off') t.vs_memory ++ REPLICATE (w2n sz') 0w) = rd ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> drule ricf_cert_return_boundary >> strip_tac >>
@@ -229,9 +229,9 @@ Proof
 QED
 
 Theorem ricf_cert_sink:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = SINK ==>
-  ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
+  ricf_control_result dyn D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
   strip_tac >> drule ricf_cert_return_boundary >> strip_tac >>

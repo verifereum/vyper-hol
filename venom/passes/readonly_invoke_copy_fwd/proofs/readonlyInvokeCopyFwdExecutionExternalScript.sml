@@ -74,7 +74,7 @@ QED
 
 
 Theorem ricf_opaque_frame_consume_call:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
@@ -83,7 +83,7 @@ Theorem ricf_opaque_frame_consume_call:
   (!db sb sz k. (db,sb,sz) IN ricf_site_triples sites /\ k < sz ==>
     ~(ro <= db+k /\ db+k < ro + LENGTH (TAKE rs r.vs_returndata)) /\
     ~(ro <= sb+k /\ sb+k < ro + LENGTH (TAKE rs r.vs_returndata))) ==>
-  w = z /\ ricf_opaque_frame_agree fn D X sites PG G
+  w = z /\ ricf_opaque_frame_agree dyn fn D X sites PG G
     (ricf_call_taint tn rq1 s r ro rs) r u
 Proof
   strip_tac >>
@@ -100,7 +100,7 @@ Proof
 QED
 
 Theorem ricf_opaque_call_request_compatible:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   read_memory (w2n ao) (w2n az) s = read_memory (w2n ao') (w2n az) t /\
   accounts_agree_except D s.vs_accounts t.vs_accounts /\
   transient_agree_except D s.vs_transient t.vs_transient ==>
@@ -115,7 +115,7 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_consume_call[local]:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
@@ -125,7 +125,7 @@ Theorem ricf_opaque_live_stack_consume_call[local]:
     (db,sb,sz) IN ricf_site_triples (EL j maps) /\ k < sz ==>
     ~(ro <= db+k /\ db+k < ro + LENGTH (TAKE rs r.vs_returndata)) /\
     ~(ro <= sb+k /\ sb+k < ro + LENGTH (TAKE rs r.vs_returndata))) ==>
-  ricf_opaque_live_stack_agree D ids (ricf_call_taint tn rq1 s r ro rs)
+  ricf_opaque_live_stack_agree dyn D ids (ricf_call_taint tn rq1 s r ro rs)
     maps stk targets r u
 Proof
   simp[ricf_opaque_live_stack_agree_def, Excl "consume_call_outcome_eq"] >>
@@ -143,17 +143,17 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_consume_call_zero:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
   consume_call_outcome rq1 ro1 0 s = (w,r) /\
   consume_call_outcome rq2 ro2 0 t = (z,u) ==>
-  w = z /\ ricf_opaque_frame_agree fn D X sites PG G
+  w = z /\ ricf_opaque_frame_agree dyn fn D X sites PG G
     (ricf_call_taint tn rq1 s r ro1 0) r u
 Proof
   strip_tac >> Cases_on `consume_call_outcome rq2 ro1 0 t` >>
-  `w = q /\ ricf_opaque_frame_agree fn D X sites PG G
+  `w = q /\ ricf_opaque_frame_agree dyn fn D X sites PG G
     (ricf_call_taint tn rq1 s r ro1 0) r r'` by
     (irule ricf_opaque_frame_consume_call >>
      simp[Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
@@ -166,13 +166,13 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_consume_call_zero[local]:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
   consume_call_outcome rq1 ro1 0 s = (w,r) /\
   consume_call_outcome rq2 ro2 0 t = (z,u) ==>
-  ricf_opaque_live_stack_agree D ids (ricf_call_taint tn rq1 s r ro1 0)
+  ricf_opaque_live_stack_agree dyn D ids (ricf_call_taint tn rq1 s r ro1 0)
     maps stk targets r u
 Proof
   simp[ricf_opaque_live_stack_agree_def, Excl "consume_call_outcome_eq"] >>
@@ -228,16 +228,16 @@ Theorem ricf_execution_consume_call_next:
       ledger E sites maps targets (step_taint inst s (update_var out w r) tn)
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def, Excl "consume_call_outcome_eq"] >>
   Cases_on `consume_call_outcome rq2 (ro') (rs) t` >>
   rename1 `consume_call_outcome rq2 (ro') (rs) t =
     (target_result,target_state)` >>
-  `w = target_result /\ ricf_opaque_frame_agree fn D
+  `w = target_result /\ ricf_opaque_frame_agree (ctx_has_dalloca C) fn D
     (ircf_dead (ricf_original_copy_ids C) s stk) sites
     (ricf_complete_params PG s.vs_params) G
     (ricf_call_taint tn rq1 s r (ro) (rs)) r target_state` by
@@ -264,7 +264,7 @@ Proof
   `r.vs_returndata = target_state.vs_returndata` by
     (fs[ricf_opaque_frame_agree_def, ricf_frame_agree_def, Excl "consume_call_outcome_eq"] >>
      drule taint_agree_read_fields >> simp[ricf_opaque_view_def]) >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (ricf_call_taint tn rq1 s r (ro) (rs)) maps stk targets r target_state` by
     (Cases_on `rs = 0`
      >- (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`,
@@ -308,7 +308,7 @@ Proof
        (INST_TYPE [alpha |-> ``:num # num``] ricf_support_consume_call)) >>
      (impl_tac >- (gvs[Excl "consume_call_outcome_eq"] >> metis_tac[])) >>
      simp[Excl "consume_call_outcome_eq"]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) (set_prov G [out] NONE)
     (ricf_call_taint tn rq1 s r (ro) (rs)
       with t_var := set_var_taint tn.t_var [out] {})

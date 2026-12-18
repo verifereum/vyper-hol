@@ -15,7 +15,7 @@ Theorem ricf_operational_revert_forward:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   in_revert_forward fn s /\ ricf_block_edit bb bb' /\
-  ricf_frame_agree D X sites PG G tn s t /\
+  ricf_frame_agree (ctx_has_dalloca C) D X sites PG G tn s t /\
   terminates (exec_block fuel C bb s) ==>
   ?reason se. exec_block fuel C bb s = Abort reason se /\
     !fuel' C'. ?te. exec_block fuel' C' bb' t = Abort reason te

@@ -24,7 +24,7 @@ QED
    nonidentity copy is invisible to the caller even though it is not dead
    in that caller.  In particular full saved-dead containment is false. *)
 Theorem ricf_nested_copy_frontier_probe:
-  !s a D. ricf_frame_agree D (ircf_dead {7} (a with <| vs_allocas := FEMPTY; vs_alloca_next :=
+  !s a D. ricf_frame_agree F D (ircf_dead {7} (a with <| vs_allocas := FEMPTY; vs_alloca_next :=
   0; vs_vars := FEMPTY; vs_params := [] |>) []) FEMPTY [] FEMPTY entry_taint (mcopy 0 1 1
   (merge_callee_state (a with <| vs_allocas := FEMPTY; vs_alloca_next := 0; vs_vars := FEMPTY;
   vs_params := [] |>) (ricf_copy_probe_state s))) (merge_callee_state (a with <| vs_allocas :=
@@ -37,7 +37,7 @@ Theorem ricf_nested_copy_frontier_probe:
 Proof
   rpt gen_tac >> simp_tac bool_ss [LET_THM] >>
   qmatch_goalsub_abbrev_tac `merge_callee_state saved current` >>
-  `ricf_frame_agree D (ircf_dead {7} saved []) FEMPTY [] FEMPTY entry_taint
+  `ricf_frame_agree F D (ircf_dead {7} saved []) FEMPTY [] FEMPTY entry_taint
      (merge_callee_state saved current) (merge_callee_state saved current)` by
     (irule ricf_frame_agree_identity >>
      simp[taint_agree_def, o1LowerDloadSharedTheory.ld_shared_agree_refl,

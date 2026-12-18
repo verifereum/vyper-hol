@@ -51,14 +51,14 @@ Proof
         ricf_execution_nonaddress_operand)] >>
      (impl_tac >- simp[is_pointer_preserving_op_def, mem_read_ops_def,
         mem_write_ops_def]) >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
      sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def] >>
   `?v. bind_outputs [pout;nout] [bump_base;bump_base+size_word] t = SOME v /\
-    ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+    ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
       sites (ricf_complete_params PG s.vs_params)
       (DRESTRICT G (COMPL {pout;nout}))
       (tn with t_var := DRESTRICT tn.t_var (COMPL {pout;nout})) u v` by
@@ -81,7 +81,7 @@ Proof
       source_memory_write_ranges_def, range_bytes_def, update_var_def,
       FLOOKUP_DEF, occurrence_sites_step_def, taint_component_equality,
       SF CONJ_ss] >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (tn with t_var := DRESTRICT tn.t_var (COMPL {pout;nout}))
     maps stk targets u v` by
     (`tn with t_var := tn.t_var = tn` by simp[taint_component_equality] >>
