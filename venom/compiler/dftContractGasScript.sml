@@ -21,16 +21,19 @@ Theory dftContractGas
 Ancestors
   o1CtxShapeProps dftGasRequestRel decodeAbortProps
   dftGasOracleFromList dftGasOracleToList dftGasOracleSim dftGasOracleInv
-  dftGasAheadDefs dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
+  dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
   o1ContractCfgNorm gasOracleReplay dftWf dftCorrectnessFinal stackPlanGen contextCodegenRel
   o1DftStep dftSsaPreserve dftRunRel dftScheduleOrder dftDefs o1PassLift
   o1PassContract unitMemInv unitShapeDefs lowerDloadDefs venomPassDispatcher
   dftStaticEventAbort dftStaticFuel dftStaticTransport dftFrontEquiv finite_map
   venomExecSemantics venomWf venomInst venomState list
-  dftCreateHaltCore dftGasInvMemoryRanges dftGasInvTerminalReach dftGasInvOracleFrame
-  dftGasToListReachBoundary dftGasToListAbort dftGasSimLocalBoundary
-  genBlockSim[qualified] createSizeExit dftGasPadZeros createHaltZeroUnpad createHaltDefs
-  words rich_list
+  dftGasAheadDefs[qualified,ignore_grammar] dftCreateHaltCore[qualified,ignore_grammar]
+  dftGasInvMemoryRanges[qualified,ignore_grammar] dftGasInvTerminalReach[qualified,ignore_grammar]
+  dftGasInvOracleFrame[qualified,ignore_grammar] dftGasToListReachBoundary[qualified,ignore_grammar]
+  dftGasToListAbort[qualified,ignore_grammar] dftGasSimLocalBoundary[qualified,ignore_grammar]
+  genBlockSim[qualified,ignore_grammar] dftGasPadZeros[qualified,ignore_grammar]
+  createHaltZeroUnpad[qualified,ignore_grammar] createSizeExit[qualified,ignore_grammar]
+  createHaltDefs[qualified,ignore_grammar] words[qualified,ignore_grammar] rich_list[qualified,ignore_grammar]
 
 Theorem ctx_pass_stage_dft:
   ctx_pass_stage rpolicy (CFP_Simple VP_DFT) view C C' ==>
@@ -256,15 +259,15 @@ Triviality dft_source_create_stop:
     step_inst_base x st = Abort ExHalt_abort (halt_state (set_returndata [] st))
 Proof
   strip_tac >>
-  drule_all halt_bad_fact_is_observation >> strip_tac >>
+  drule_all dftCreateHaltCoreTheory.halt_bad_fact_is_observation >> strip_tac >>
   Cases_on `inst.inst_opcode = DRET`
-  >- (drule_all inv_reachable_dret_exact >> strip_tac >>
+  >- (drule_all dftGasInvTerminalReachTheory.inv_reachable_dret_exact >> strip_tac >>
       `active_inst fn inst t /\ active_inst fn' inst t` by
         metis_tac[Once ev_reachable_cases] >>
       `lowered_mem_fact eom C fn inst t` by metis_tac[] >>
       `~decode_read_at fn inst t` by
         (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
-      metis_tac[halt_observation_paired_fact]) >>
+      metis_tac[dftCreateHaltCoreTheory.halt_observation_paired_fact]) >>
   drule_all inv_reachable_memory_observation_decode_or_create_halt >>
   disch_then (qx_choosel_then [`fn`,`bb`,`bb'`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `(?sS. ev_reachable _ _ _ _ _ _ _ _ /\ _) \/ _`
@@ -274,13 +277,16 @@ Proof
   >- (`active_inst fn inst sS /\ active_inst fn' inst t` by
         metis_tac[Once ev_reachable_cases] >>
       `inst_mem_ranges inst sS = inst_mem_ranges inst t` by
-        metis_tac[inv_non_dret_ranges_cong] >>
+        metis_tac[dftGasInvMemoryRangesTheory.inv_non_dret_ranges_cong] >>
       `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>
-      metis_tac[halt_observation_paired_fact]) >>
+      metis_tac[dftCreateHaltCoreTheory.halt_observation_paired_fact]) >>
   qexistsl_tac [`fn`,`p`,`d`,`create`,`sH`] >>
   `create.inst_opcode <> GAS /\ create.inst_opcode <> INVOKE` by fs[MEM] >>
-  fs[ev_step_ordinary, step_inst_non_invoke]
+  fs[dftGasSimLocalBoundaryTheory.ev_step_ordinary, step_inst_non_invoke]
 QED
+
+Overload oversized_create_abort[local] = ``createSizeExit$oversized_create_abort``
+Overload create_halt_exempt[local] = ``createHaltDefs$create_halt_exempt``
 
 Triviality dft_create_abort_cause:
   MEM fn C.ctx_functions /\
@@ -312,11 +318,11 @@ Proof
   DISJ1_TAC >>
   Cases_on `x.inst_opcode = CREATE`
   >- (drule_all genBlockSimTheory.step_inst_create_abort >> strip_tac >>
-      simp[oversized_create_abort_def] >>
+      simp[createSizeExitTheory.oversized_create_abort_def] >>
       qexistsl_tac [`fn`,`bb`,`x`,`val_op`,`off_op`,`sz_op`,`Lit 0w`,`sz`] >> fs[]) >>
   `x.inst_opcode = CREATE2` by fs[MEM] >>
   drule_all genBlockSimTheory.step_inst_create2_abort >> strip_tac >>
-  simp[oversized_create_abort_def] >>
+  simp[createSizeExitTheory.oversized_create_abort_def] >>
   qexistsl_tac [`fn`,`bb`,`x`,`val_op`,`off_op`,`sz_op`,`salt_op`,`sz`] >> fs[]
 QED
 
@@ -349,15 +355,15 @@ Proof
     ev_context orc fuel C vs' = Abort ExHalt_abort (halt_state (set_returndata [] st))` by
     (mp_tac (Q.INST [`ctx` |-> `C`, `s` |-> `vs'`, `fn` |-> `f`, `p` |-> `p0`,
        `d` |-> `d0`, `inst` |-> `create`, `t` |-> `st`, `a` |-> `ExHalt_abort`,
-       `u` |-> `halt_state (set_returndata [] st)`] ev_reachable_primitive_abort) >>
+       `u` |-> `halt_state (set_returndata [] st)`] dftGasToListAbortTheory.ev_reachable_primitive_abort) >>
      simp[]) >>
-  `MEM f C.ctx_functions` by metis_tac[ev_reachable_function_member] >>
+  `MEM f C.ctx_functions` by metis_tac[dftGasToListReachBoundaryTheory.ev_reachable_function_member] >>
   `~st.vs_call_ctx.cc_static` by
-    (fs[o1_run_state_ok_def] >> metis_tac[inv_ev_reachable_nonstatic]) >>
+    (fs[o1_run_state_ok_def] >> metis_tac[dftGasInvOracleFrameTheory.inv_ev_reachable_nonstatic]) >>
   `active_inst f create st` by metis_tac[Once ev_reachable_cases] >>
   `wf_function f` by metis_tac[EVERY_MEM] >>
   `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
-  drule_all active_inst_lookup_distinct >> strip_tac >>
+  drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >>
   gen_tac >> strip_tac >>
   `terminates (ev_context orc n C vs')` by metis_tac[gas_res_rel_terminates] >>
   qpat_x_assum `!n. terminates (ev_context _ n _ _) ==> _` (qspec_then `n` mp_tac) >>
@@ -376,13 +382,14 @@ Theorem dft_create_exempt_unpad:
     (s with vs_gas_readings := s.vs_gas_readings ++ gas_pad orc p d bb s) ==>
   create_halt_exempt (lowered_mem_fact eom C) fn s
 Proof
-  strip_tac >> drule_all gas_pad_zeros >> strip_tac >>
-  fs[create_halt_exempt_def] >>
+  strip_tac >> drule_all dftGasPadZerosTheory.gas_pad_zeros >> strip_tac >>
+  fs[createHaltDefsTheory.create_halt_exempt_def] >>
   qexists_tac `j` >>
-  irule create_halt_run_zero_unpad >> conj_tac >- simp[] >>
-  qexists_tac `LENGTH (gas_pad orc p d bb s)` >>
-  qpat_assum `gas_pad orc p d bb s = _` (fn pad =>
-    qpat_assum `create_halt_run _ _ _ _ _ _` (ACCEPT_TAC o PURE_ONCE_REWRITE_RULE [pad]))
+  irule createHaltZeroUnpadTheory.create_halt_run_zero_unpad >> conj_tac >- simp[] >>
+  qexists_tac `LENGTH (dftGasAheadDefs$gas_pad orc p d bb s)` >>
+  qpat_assum `dftGasAheadDefs$gas_pad orc p d bb s = _` (fn pad =>
+    qpat_assum `createHaltDefs$create_halt_run _ _ _ _ _ _`
+      (ACCEPT_TAC o PURE_ONCE_REWRITE_RULE [pad]))
 QED
 
 (* Revert bytes are a separate observation from dft_res_rel.  First
@@ -1237,12 +1244,13 @@ Proof
       qabbrev_tac `k = LENGTH t.vs_requests + LENGTH t.vs_outcomes` >>
       `LENGTH t.vs_requests <= k /\ k - LENGTH t.vs_requests = LENGTH t.vs_outcomes` by
         simp[Abbr `k`] >>
-      mp_tac (Q.INST [`s` |-> `vs'`, `fn'` |-> `targetFn`] dft_create_halt_core) >>
-      impl_tac >- (fs[o1_run_state_ok_def,gas_ahead_agree_def] >> metis_tac[]) >>
+      mp_tac (Q.INST [`s` |-> `vs'`, `fn'` |-> `targetFn`]
+        dftCreateHaltCoreTheory.dft_create_halt_core) >>
+      impl_tac >- (fs[o1_run_state_ok_def,dftGasAheadDefsTheory.gas_ahead_agree_def] >> metis_tac[]) >>
       disch_then (qx_choose_then `bb` strip_assume_tac) >>
-      `t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+      `t with <|vs_gas_readings := t.vs_gas_readings ++ dftGasAheadDefs$gas_pad orc p d bb t;
                 vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|> =
-       t with vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t` by
+       t with vs_gas_readings := t.vs_gas_readings ++ dftGasAheadDefs$gas_pad orc p d bb t` by
         simp[venom_state_component_equality] >>
       fs[] >> drule_all_then ACCEPT_TAC dft_create_exempt_unpad) >>
   qpat_x_assum `~(!fn inst t. raw_reachable _ _ _ _ _ ==> _)` mp_tac >>
