@@ -53,7 +53,8 @@ Theorem ghost_step_scalar_set:
   (!x. x IN scalars UNION set inst.inst_outputs ==>
        FLOOKUP (FST (ghost_step F fuel ctx PG G tn inst s)) x = NONE)
 Proof
-  strip_tac >> drule_all ghost_step_non_invoke >>
+  strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] SUBST1_TAC) >>
   pure_rewrite_tac[pairTheory.FST] >>
   metis_tac[step_prov_scalar_set]
