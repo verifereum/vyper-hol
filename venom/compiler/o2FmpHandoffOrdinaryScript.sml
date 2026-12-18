@@ -1251,7 +1251,10 @@ Proof
      `fmp_stage_roots fr.hfr_infos fr.hfr_context fr.hfr_fn <> [] /\
       ~fmp_stage_before_root fr.hfr_infos fr.hfr_context fr.hfr_fn s.vs_current_bb s.vs_inst_idx` by
        (Cases_on `fn_is_context_entry fr.hfr_context fr.hfr_fn`
-        >- (`MEM b (fmp_entry_touch_blocks fr.hfr_infos fr.hfr_fn)` by
+        >- (`MEM s.vs_current_bb (cfg_analyze fr.hfr_fn).cfg_dfs_pre` by
+             (irule current_all_labels_dfs_pre >>
+              simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+            `MEM b (fmp_entry_touch_blocks fr.hfr_infos fr.hfr_fn)` by
              (simp[fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
               qexists_tac `i` >> simp[fmp_opcode_needs_fmp_def] >> metis_tac[EL_MEM]) >>
             `~MEM (EL s.vs_inst_idx b.bb_instructions).inst_opcode
@@ -1259,10 +1262,10 @@ Proof
             drule_all fmp_stage_entry_touch_locked >> simp[fmp_stage_before_root_def]) >>
         fs[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def] >>
         Cases_on `s.vs_current_bb = rl` >> gvs[]) >>
-     qpat_assum `fmp_frame_rel_at _ _ _ _ sm0 _ _ _ _ cut T _ _ _ _ a t1`
+     qpat_assum `fmp_frame_rel_at _ _ _ _ sm0 _ _ _ _ cut T _ _ _ _ _ a t1`
        (mp_tac o PURE_REWRITE_RULE [fmp_frame_rel_at_def, LET_THM]) >>
      Cases_on `fmp_stage_roots fr.hfr_infos fr.hfr_context fr.hfr_fn` >>
-     gvs[Abbr `a`, fmp_handoff_align_def]) >>
+     gvs[Abbr `a`, fmp_handoff_align_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
   drule_all fmp_handoff_dalloca_floor >>
   disch_then (qx_choose_then `floor` strip_assume_tac) >>
   `terminates (OK u)` by simp[terminates_def] >>
