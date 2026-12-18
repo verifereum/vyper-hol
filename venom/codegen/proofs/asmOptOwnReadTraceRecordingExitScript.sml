@@ -2,18 +2,18 @@ Theory asmOptOwnReadTraceRecordingExit
 Ancestors
   asmOptOwnReadTrace asmOwnReadTraceClosure asmOwnReadTraceRecordingExit
   asmFinalizerPrefixStatic asmOwnReadTrace asmFrameRel asmSymBridge asmSymSem
-  asmOptimizer asmWf asmSem asmIR callTrace rich_list list
+  asmOptimizer asmWf asmSem asmIR callTrace frameOutcome rich_list list
 
 Theorem accepted_finalizer_read_trace_recording_exit:
   !fin rp prog prog' E env data es0 h k RQ SZ rq RD.
-    fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
+    (fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
     asm_static_wf prog /\ E.as_pc = 0 /\
     env = asm_data_env prog' E.as_code /\
     asm_data_env_lo_ok (SND (compute_label_offsets prog')) prog' env E.as_code /\
     asm_frame_prog_ok prog' /\ asm_frame_rel prog' data es0 E es0 /\
     asm_own_read_trace
       (\p r.
-         (?out. r = SymRevert out /\ out.sym_base.as_requests <<= RQ) \/
+        ((?out. r = SymRevert out /\ out.sym_base.as_requests <<= RQ) \/
          (?out. r = SymFault out /\ out.sym_base.as_requests <<= RQ) \/
          (?c c' v off stk.
             r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
@@ -22,9 +22,12 @@ Theorem accepted_finalizer_read_trace_recording_exit:
             LENGTH c.sym_base.as_requests = LENGTH RQ /\
             c.sym_base.as_gas_readings = RD /\
             sym_steps_own p env E.as_code 1 c = SymOK c' /\
-            c'.sym_base.as_requests = RQ ++ [rq]))
+            c'.sym_base.as_requests = RQ ++ [rq])) \/
+         (?a. r = SymOK a /\ a.sym_base.as_pc < LENGTH p /\
+            EL a.sym_base.as_pc p = AsmOp "GAS" /\ a.sym_base.as_gas_readings = []))
       (\a. T) prog env E.as_code h (sym_init E) /\
-    k < LENGTH (call_requests es0) /\ LENGTH RQ <= k ==>
+    k < LENGTH (call_requests es0) /\ LENGTH RQ <= k) /\
+    (run_call es0 = SOME (r0,final) /\ ~frame_resource_starved es0 r0 final) ==>
     ?m cb cb'.
       asm_steps (SND (compute_label_offsets prog')) (build_offset_to_pc prog')
         prog' m E = AsmOK cb /\
