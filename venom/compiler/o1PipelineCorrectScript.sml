@@ -216,44 +216,6 @@ Proof
   drule raw_reachable_initial_fmp >> simp[lowered_mem_fact_def]
 QED
 
-(* The output's memory invariant: every access is static (below some
- * layout end) or dynamic (at or above the initial frame pointer). *)
-Theorem run_venom_pipeline_mem_inv:
-  !lo rpolicy unit out vs_out.
-    o1_pipeline rpolicy unit = SOME out /\
-    o1_source_unit_ok unit /\ ~ctx_has_dalloca unit.cu_context /\
-    unit_entry_no_params unit /\
-    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\ o1_run_state_ok vs_out /\
-    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-    fixed_region_reserved lo unit.cu_context /\
-    fmp_variant_room (SOME vs_out.vs_initial_fmp) out.po_unit.cu_context vs_out
-    ==>
-    ?vs_in. gas_variant vs_in vs_out /\
-      (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       mem_inv dload_offset_ok unit.cu_context vs_in /\
-       mem_inv dload_headroom_ok unit.cu_context vs_in ==>
-       ?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-             mem_inv (lowered_mem_ok eom (w2n vs_out.vs_initial_fmp))
-               out.po_unit.cu_context vs_out)
-Proof
-  rpt strip_tac >>
-  qabbrev_tac `D = <| d_stor := K (K UNIV); d_trans := K (K UNIV);
-                      d_imm := K UNIV; d_ret := K UNIV |>` >>
-  `dead_wf D` by simp[Abbr `D`, dead_wf_def] >>
-  mp_tac (Q.SPECL [`D`, `lo`, `rpolicy`, `unit`, `out`, `vs_out`,
-                   `vs_out.vs_initial_fmp`] run_venom_pipeline_correct) >>
-  impl_tac >- fs[] >>
-  strip_tac >>
-  `gas_variant vs_in vs_out`
-    by metis_tac[raw_variant_gas_variant, o1_run_state_ok_def] >>
-  qexists_tac `vs_in` >> simp[] >> strip_tac >>
-  `taint_within D unit.cu_context vs_in` by
-    simp[Abbr `D`, taint_within_def] >>
-  irule o1_lowered_inv_fixed_pointer >> metis_tac[]
-QED
-
 (* ===== S5: output codegen memory obligations ===== *)
 
 (* S5 -- Milestone 5. The output row supplied by S4, the plan's spill

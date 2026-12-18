@@ -96,66 +96,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem dft_ctx_code_end_sim_gas[local]:
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
-  o1_ctx_shape C /\ ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' ==>
-  ?vs. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
-    (o1_lowered_inv C vs /\ code_end_offset_ok (raw_reachable vs) C ==>
-     o1_lowered_inv C' vs' /\ code_end_offset_ok (raw_reachable vs') C')
-Proof
-  strip_tac >> drule_all dft_ctx_sim_gas_oracle >>
-  disch_then (qspec_then `D`
-    (qx_choosel_then [`source_state`,`orc`] strip_assume_tac)) >>
-  qexists_tac `source_state` >> simp[] >> strip_tac >>
-  `code_end_offset_ok
-    (\ctx fn inst t. ?p d. ev_reachable orc vs' ctx p d fn inst t) C` by
-    (rw[code_end_offset_ok_def] >>
-     first_x_assum drule >> strip_tac >>
-     fs[code_end_offset_ok_def] >>
-     first_x_assum irule >> goal_assum (drule_at Any) >> simp[]) >>
-  drule_all dft_ev_code_end_offset_ok >>
-  simp[code_end_offset_ok_def] >> strip_tac >> rpt strip_tac >>
-  rename1 `raw_reachable vs' C' fn inst target_state` >>
-  first_x_assum drule >> strip_tac >>
-  first_x_assum (qspecl_then
-    [`fn`, `inst`, `target_state with vs_gas_readings := vs'.vs_gas_readings`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-
-
-Theorem dft_code_end_stage_contract_gas:
-  !C C' vs'.
-    ctx_pass_stage rpolicy (EL 7 o1_fn_passes)
-      (o1_walk_view rpolicy 7) C C' /\
-    o1_pre 7 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-    o1_run_state_ok vs' ==>
-    ?vs. gas_variant vs vs' /\
-      (o1_inv D 7 C vs /\ code_end_offset_ok (raw_reachable vs) C ==>
-       ctx_sim_fuel (pass_fuel (EL 7 o1_fn_passes) C') D C C' vs vs' /\
-       o1_inv D 8 C' vs' /\ code_end_offset_ok (raw_reachable vs') C')
-Proof
-  simp[o1_stage_contract_gas_def, o1_inv_def, o1_ssa_inv_def, pass_fuel_def] >>
-  rpt strip_tac >> rename1 `o1_run_state_ok vs'` >>
-  Cases_on `EVERY wf_ssa C.ctx_functions`
-  >- (`ctx_pass_stage rpolicy (CFP_Simple VP_DFT) (o1_walk_view rpolicy 7) C C'` by
-        gvs[o1_fn_passes_def] >>
-      drule_all dft_stage_fn_rel >> strip_tac >>
-      drule ctx_pass_stage_dft >> strip_tac >>
-      `ctx_labels_bound C vs'.vs_labels` by
-        (irule dft_ctx_labels_bound >> gvs[o1_run_state_ok_def]) >>
-      drule_all dft_ctx_code_end_sim_gas >>
-      disch_then (qspec_then `D` (qx_choose_then `source_state` strip_assume_tac)) >>
-      qexists_tac `source_state` >> simp[o1_fn_passes_def] >> rpt strip_tac >>
-      `o1_lowered_inv C' vs' /\ code_end_offset_ok (raw_reachable vs') C'` by
-        metis_tac[] >>
-      simp[] >> irule dft_stage_wf_ssa >> metis_tac[]) >>
-  qexists_tac `vs'` >> simp[gas_variant_refl]
-QED
-
-(* A scheduled CODECOPY either has a real source observation or was
-   advanced into the straight prefix of a faulting static write. *)
 Theorem dft_ev_codecopy_source_static_oracle:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
