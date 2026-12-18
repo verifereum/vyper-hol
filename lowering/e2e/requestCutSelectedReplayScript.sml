@@ -773,11 +773,6 @@ val replay_endpoint_observation =
     suspend "endpoint_visit" >>
   suspend "endpoint_guard";
 
-val replay_endpoint_guard =
-  ASM_CASES_TAC endpoint_create_halt
-  >- suspend "endpoint_create_halt" >>
-  suspend "endpoint_legacy_guard";
-
 val endpoint_local_memory = ``
   ~in_static_abort_prefix fn9 s9 ==>
     lowered_mem_ok eom (w2n s9.vs_initial_fmp) (stage 9) fn9 inst9 s9 \/
@@ -804,7 +799,7 @@ val replay_endpoint_memory_gas =
      simp_tac (srw_ss()) [Abbr `orc`, Abbr `keys`, focus_gas_oracle_def] >>
      disch_then irule >> asm_rewrite_tac[]);
 
-val replay_endpoint_local_memory =
+val replay_endpoint_block =
   `?bb8. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8` by
     (`wf_function fn8` by
        (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
@@ -819,17 +814,9 @@ val replay_endpoint_local_memory =
      mp_tac (Q.SPECL [`fn8`, `inst8`, `s8`] active_inst_lookup_distinct) >>
      asm_simp_tac bool_ss [] >>
      disch_then (qx_choose_then `bb` (fn row =>
-       qexists_tac `bb` >> ACCEPT_TAC (CONJUNCT1 row)))) >>
-  `^endpoint_local_memory` by
-    (Cases_on `inst_mem_ranges inst9 s9 = []`
-     >- simp[lowered_mem_ok_def] >>
-     replay_endpoint_memory_gas >>
-     suspend "endpoint_memory");
+       qexists_tac `bb` >> ACCEPT_TAC (CONJUNCT1 row))));
 
 val replay_endpoint_legacy_guard =
-  Cases_on `~in_static_abort_prefix fn9 s9 /\
-            ~lowered_mem_ok eom (w2n s9.vs_initial_fmp) (stage 9) fn9 inst9 s9`
-  >- suspend "endpoint_canonical_exemption" >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `initial` |-> `vs0`, `p` |-> `p`, `d` |-> `d`,
     `h8` |-> `hist8`, `h9` |-> `hist9`, `current` |-> `(current0,current1)`,
@@ -1388,12 +1375,40 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_observation]:
 QED
 
 Resume focus_finalizer_selected_request_replay_own[endpoint_guard]:
-  replay_endpoint_guard
+  replay_endpoint_block >>
+  Cases_on `~in_static_abort_prefix fn9 s9 /\
+            ~lowered_mem_ok eom (w2n s9.vs_initial_fmp) (stage 9) fn9 inst9 s9`
+  >- suspend "endpoint_failing_memory" >>
+  `^endpoint_local_memory` by
+    (disch_tac >> disj1_tac >>
+     qpat_assum `~(~in_static_abort_prefix fn9 s9 /\ _)` mp_tac >>
+     asm_simp_tac bool_ss []) >>
+  replay_endpoint_legacy_guard
 QED
 
-Resume focus_finalizer_selected_request_replay_own[endpoint_legacy_guard]:
-  replay_endpoint_local_memory >>
-  suspend "endpoint_apply"
+Resume focus_finalizer_selected_request_replay_own[endpoint_failing_memory]:
+  qpat_x_assum `~in_static_abort_prefix fn9 s9 /\ ~lowered_mem_ok _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS) >>
+  `inst_mem_ranges inst9 s9 <> []` by
+    (strip_tac >>
+     qpat_assum `~lowered_mem_ok _ _ _ fn9 inst9 s9` mp_tac >>
+     qpat_assum `inst_mem_ranges inst9 s9 = []` (fn ranges =>
+       simp_tac bool_ss [lowered_mem_ok_def, ranges, EVERY_DEF])) >>
+  replay_endpoint_memory_gas >>
+  Q.SUBGOAL_THEN `(^endpoint_local_memory) \/ ^endpoint_create_halt` assume_tac
+  >- suspend "endpoint_memory" >>
+  replay_endpoint_pending_asm >>
+  conj_tac
+  >- (disj2_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      suspend "endpoint_request_agreement") >>
+  suspend "endpoint_local_invariants"
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_request_agreement]:
+  qpat_x_assum `(^endpoint_local_memory) \/ ^endpoint_create_halt`
+    (DISJ_CASES_THEN2 assume_tac assume_tac)
+  >- suspend "endpoint_canonical_exemption" >>
+  suspend "endpoint_create_halt"
 QED
 
 Resume focus_finalizer_selected_request_replay_own[endpoint_memory]:
@@ -1408,9 +1423,8 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_memory]:
     (drule_all_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
   qpat_x_assum `^endpoint_source_cover \/ ^endpoint_pair_inside \/ ^endpoint_create_halt`
     (DISJ_CASES_THEN2 assume_tac
-      (DISJ_CASES_THEN2 assume_tac
-        (fn halt => qpat_assum `~(^endpoint_create_halt)` (CONTR_TAC o C MATCH_MP halt))))
-  >- suspend "endpoint_bounded_source" >>
+      (DISJ_CASES_THEN2 assume_tac (fn halt => DISJ2_TAC >> ACCEPT_TAC halt)))
+  >- (disj1_tac >> suspend "endpoint_bounded_source") >>
   qpat_x_assum `((_ \/ in_static_abort_prefix fn8 s8 /\ _) \/ ^endpoint_create_halt)`
     (DISJ_CASES_THEN2
       (DISJ_CASES_THEN2 strip_assume_tac
@@ -1418,8 +1432,8 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_memory]:
           qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` mp_tac >>
           mp_tac (CONJUNCT1 static) >>
           POP_ASSUM_LIST (K all_tac) >> metis_tac[request_cut_cfg_static_prefix]))
-      (fn halt => qpat_assum `~(^endpoint_create_halt)` (CONTR_TAC o C MATCH_MP halt))) >>
-  suspend "endpoint_paired_inside"
+      (fn halt => DISJ2_TAC >> ACCEPT_TAC halt)) >>
+  disj1_tac >> suspend "endpoint_paired_inside"
 QED
 
 Resume focus_finalizer_selected_request_replay_own[endpoint_paired_inside]:
@@ -1545,19 +1559,7 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_bounded_source]:
   simp_tac (srw_ss()) [venom_state_fupdcanon]
 QED
 
-Resume focus_finalizer_selected_request_replay_own[endpoint_apply]:
-  replay_endpoint_legacy_guard
-QED
-
 Resume focus_finalizer_selected_request_replay_own[endpoint_canonical_exemption]:
-  qpat_x_assum `~in_static_abort_prefix fn9 s9 /\ ~lowered_mem_ok _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS) >>
-  `inst_mem_ranges inst9 s9 <> []` by
-    (strip_tac >>
-     qpat_assum `~lowered_mem_ok _ _ _ fn9 inst9 s9` mp_tac >>
-     qpat_assum `inst_mem_ranges inst9 s9 = []` (fn ranges =>
-       simp_tac bool_ss [lowered_mem_ok_def, ranges, EVERY_DEF])) >>
-  replay_endpoint_memory_gas >>
   `create_halt_exempt (lowered_mem_fact eom (stage 9)) fn9
       (s9 with <|vs_gas_readings := s9.vs_gas_readings ++
                     gas_pad orc (p:(num # num) list) (d:num) bb8 s8;
@@ -1636,15 +1638,15 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_create_halt]:
     (CONJUNCTS_THEN2 assume_tac
       (qx_choosel_then [`src_fn`, `src_bb`, `create`, `stop`, `offset`, `ws`]
         (map_every assume_tac o CONJUNCTS))) >>
-  replay_endpoint_pending_asm >>
   `s8.vs_requests = s9.vs_requests` by
     (drule cfg_norm_joint_cursor_execution_frame >> strip_tac >>
      qpat_assum `execution_frame s8 = execution_frame s9`
        (mp_tac o Q.AP_TERM `\s. s.vs_requests`) >> simp[execution_frame_def]) >>
-  conj_tac
-  >- (disj2_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      suspend "create_halt_request_agreement") >>
-  suspend "create_halt_replay_invariants"
+  Cases_on `LENGTH stop.vs_requests <= k`
+  >- (`F` suffices_by simp[] >>
+      suspend "create_halt_before_cut") >>
+  `k < LENGTH stop.vs_requests` by decide_tac >>
+  suspend "create_halt_request_agreement"
 QED
 
 Resume focus_finalizer_selected_request_replay_own[endpoint_native_stop]:
@@ -1722,11 +1724,7 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_exemption]:
     (fn wf => qpat_assum `create_halt_run (lowered_mem_fact eom (stage 9)) fn9 bb _ {} _`
       (mp_tac o MATCH_MP createHaltRunPinTheory.create_halt_run_pin o CONJ wf)) >>
   disch_then (qx_choosel_then [`pin_RQ`, `pin_SZ`, `pin_rq`, `pin_RD`] strip_assume_tac) >>
-  replay_endpoint_pending_asm >>
-  conj_tac
-  >- (disj2_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-      suspend "endpoint_local_request_agreement") >>
-  suspend "endpoint_local_invariants"
+  suspend "endpoint_local_request_agreement"
 QED
 
 Resume focus_finalizer_selected_request_replay_own[historical_root]:
