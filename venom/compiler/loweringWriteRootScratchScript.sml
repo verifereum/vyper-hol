@@ -686,6 +686,87 @@ Proof
   qexists_tac `v` >> qunabbrev_tac `inst` >> simp[]
 QED
 
+Triviality write_root_invariant_emit_add:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  emit_op ADD [Var base_var; offset] before_emit = (result,after_emit) /\
+  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
+  ^unique_nonassign_definitions func /\
+  base_var IN issued /\ base_var IN fn_pv P func /\ ^one_origin P func base_var /\
+  ((?w. offset = Lit w) \/ (?x. offset = Var x /\ x NOTIN fn_pv P func /\ x NOTIN issued)) ==>
+  ?v. result = Var v /\ v IN fn_pv P func /\ ^one_origin P func v /\
+      ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`,
+    `opc` |-> `ADD`, `operands` |-> `[Var base_var;offset]`]
+    write_root_invariant_emit_nonwrite)) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      rpt conj_tac >> simp_tac (srw_ss()) [mem_write_ops_def, mk_inst_def] >>
+      first_assum ACCEPT_TAC) >>
+  disch_then (Q.X_CHOOSE_THEN `v`
+    (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qabbrev_tac `addr = mk_inst before_emit.cs_next_id ADD [Var base_var;offset] [v]` >>
+  `!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = addr` by
+    (rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `v NOTIN ptr_roots P func` by
+    (spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss())
+        [ptr_roots_def, alloca_roots_def]) >>
+     `MEM v inst.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
+     `inst = addr` by
+       (first_assum irule >> conj_tac >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `inst.inst_opcode = _` mp_tac >>
+     simp[Abbr `addr`, mk_inst_def]) >>
+  `v IN fn_pv P func` by
+    (match_mp_tac (Q.INST [`inst` |-> `addr`, `u` |-> `base_var`] fn_pv_forward) >>
+     simp[Abbr `addr`, mk_inst_def, is_pointer_preserving_op_def]) >>
+  qexists_tac `v` >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `addr`,
+        `base_var` |-> `base_var`] one_origin_preserving_output)) >>
+      simp[Abbr `addr`, mk_inst_def, is_pointer_preserving_op_def] >>
+      qpat_x_assum `(?w. offset = Lit w) \/ _` strip_assume_tac >>
+      fs[] >> gen_tac >>
+      disch_then (CONJUNCTS_THEN2 DISJ_CASES_TAC ASSUME_TAC) >> gvs[]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `addr`] write_root_invariant_issue_unique)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[Abbr `addr`, inst_output_def, mk_inst_def] >>
+  qexistsl_tac [`base_var`, `offset`] >> simp[]
+QED
+
+Triviality write_root_invariant_emit_mload:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  emit_op MLOAD [cursor_addr] before_emit = (result,after_emit) /\
+  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
+  ^unique_nonassign_definitions func ==>
+  ?v. result = Var v /\ v NOTIN issued /\ v NOTIN fn_pv P func /\
+      ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`,
+    `opc` |-> `MLOAD`, `operands` |-> `[cursor_addr]`]
+    write_root_invariant_emit_nonwrite)) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      rpt conj_tac >> simp_tac (srw_ss()) [mem_write_ops_def, mk_inst_def] >>
+      first_assum ACCEPT_TAC) >>
+  disch_then (Q.X_CHOOSE_THEN `v`
+    (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `v` >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (match_mp_tac (Q.INST [`inst` |->
+        `mk_inst before_emit.cs_next_id MLOAD [cursor_addr] [v]`] scalar_output) >>
+      simp[is_pointer_preserving_op_def, mk_inst_def] >>
+      rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
+      simp[mk_inst_def]) >>
+  first_assum ACCEPT_TAC
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
