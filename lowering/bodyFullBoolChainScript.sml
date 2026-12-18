@@ -18,7 +18,7 @@ Ancestors
   boolChainFullHead boolChainFullFinish boolChainCountedControl
   bodyFullWordStackBuiltin boolChainSource boolChainWrapperRead boolChainCodeLayout
   gasShadowBoolChainOperands gasShadow[qualified] gasShadowState bodyFullShared[qualified]
-  bodyMemoryDefs wordArgsPtr exprSimMemDefs
+  bodyMemoryDefs wordArgsPtr exprSimMemDefs gasOriginGhostSitePlacement
   bodyFullIfExpPrepare bodyFullIfExpReach exprBodyPreProps exprSimSource
   exprSimExtract32Post exprSimWordArgs gasOutcomeFullCompose gasOutcomeFull
   vyperStorageTrace vyperStorageFootprint exprLoweringProps loweringPosts
@@ -71,7 +71,7 @@ Theorem bool_chain_ops_outcome_full_kept:
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -94,6 +94,7 @@ Theorem bool_chain_ops_outcome_full_kept:
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
       z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\
@@ -155,6 +156,13 @@ Resume bool_chain_ops_outcome_full_kept[test]:
   qabbrev_tac `z = jump_to (if b then (if p then st.cs_current_bb else ss.cs_current_bb)
                                      else (if p then ss.cs_current_bb else st.cs_current_bb)) u` >>
   strip_tac >>
+  `ghost_sites_placed ctx G1 u` by
+    (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
+       fs[storage_trace_domain_def] >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post _ _ _ _ _ c _ _ _ _ _ _ _ u /\ _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     first_assum ACCEPT_TAC) >>
+  `ghost_sites_placed ctx G1 z` by simp[Abbr `z`] >>
   `~expr_has_effect root ==> ~expr_has_effect c` by (Cases_on `p` >> fs[]) >>
   `~expr_has_effect root ==> ~expr_has_effect tail` by (Cases_on `p` >> fs[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==> valid_horizon cx st0 H es.storage_trace` by
@@ -195,6 +203,7 @@ Resume bool_chain_ops_outcome_full_kept[continue]:
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   qabbrev_tac `branch_state = jump_to st.cs_current_bb u` >>
   qunabbrev_tac `z` >>
+  `ghost_sites_placed ctx G1 branch_state` by simp[Abbr `branch_state`] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel H ctx func cenv cx es0 s0` by
     metis_tac[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -279,6 +288,7 @@ Resume bool_chain_ops_outcome_full_kept[short]:
       simp[Once evaluate_def, evaluate_literal_def, read_result_def, bind_return, return_def]) >>
   gen_tac >> strip_tac >>
   qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
+  `ghost_sites_placed ctx Gf fin` by (first_x_assum match_mp_tac >> first_assum ACCEPT_TAC) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
       (IfExp (BaseT BoolT) c (if p then tail else Literal (BaseT BoolT) (BoolL T))
                             (if p then Literal (BaseT BoolT) (BoolL F) else tail)))
@@ -314,7 +324,7 @@ Theorem bool_chain_ops_outcome_full:
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   return_buf_frame d cenv sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ghost_sites_placed ctx G s /\
   (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
@@ -337,6 +347,7 @@ Theorem bool_chain_ops_outcome_full:
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
       z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
       alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\
@@ -403,6 +414,7 @@ Resume bool_chain_expr_full_ok[outcome]:
         expr_post H ctx func cenv cx root es sa sb s0 ee (BoolV b) (Var rv) z /\
         z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
         s0.vs_alloca_next <= z.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
         ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tf /\
