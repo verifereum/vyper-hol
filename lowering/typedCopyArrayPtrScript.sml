@@ -71,7 +71,7 @@ Proof
     (irule entry_ghost_no_phi >>
      simp[venomStateTheory.jump_to_def] >> metis_tac[]) >>
   simp[ptrSafeRunTheory.ghost_run_def] >>
-  drule_all ptrSafeRunTheory.ghost_block_terminator >>
+  drule_all (Q.INST [`retaint` |-> `F`] ptrSafeRunTheory.ghost_block_terminator) >>
   disch_then (qspecl_then [`fn`, `PG`, `G`, `tn`] SUBST1_TAC) >>
   `eval_phis (jump_to lbl s) target.bb_instructions = OK (jump_to lbl s)` by
     (Cases_on `target.bb_instructions`
