@@ -44,6 +44,9 @@ Theorem ptr_safe_halt_fmp[local]:
     ctx_has_dalloca ctx /\ ~s.vs_halted /\ run_blocks fuel ctx fn s = Halt h ==>
     allocas_below_fmp h)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` kall_tac >>
+  qspec_tac (`retaint`, `retaint`) >> CONV_TAC (TOP_DEPTH_CONV FORALL_AND_CONV) >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> gen_tac >>
       Cases_on `inst.inst_opcode = INVOKE`
@@ -55,7 +58,7 @@ Proof
           `inst.inst_operands = Label x0 :: x1` by
             fs[decode_invoke_def, AllCaseEqs()] >>
           drule_all invoke_source_halt >> strip_tac >>
-          qpat_x_assum `ptr_safe_step F _ _ _ _ _ _ _ _ _ _` mp_tac >>
+          qpat_x_assum `ptr_safe_step retaint _ _ _ _ _ _ _ _ _ _` mp_tac >>
           simp[Once ptr_safe_step_def] >> strip_tac >>
           rename1 `setup_callee callee args s = SOME setup` >>
           `~setup.vs_halted` by
