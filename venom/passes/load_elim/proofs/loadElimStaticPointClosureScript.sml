@@ -69,6 +69,59 @@ Proof
   fs[le_configured_context_def]
 QED
 
+Theorem le_round_member_coordinates:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  MEM j tb.bb_instructions /\
+  actions = FST (collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx g result original fn) ==>
+  MEM j (phis_for_block actions lbl) \/
+  (?n. n < LENGTH bb.bb_instructions /\
+    j = EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n) tb.bb_instructions /\
+    (j = EL n bb.bb_instructions \/
+     ?k graph selected.
+       n = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + k /\
+       k < LENGTH orig.bb_instructions /\ set selected SUBSET set actions /\
+       j = load_elim_inst (ctx with lctx_dfg := graph) selected
+             (df_at NONE result lbl k) (EL n bb.bb_instructions)))
+Proof
+  strip_tac >>
+  qabbrev_tac `cut = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions` >>
+  mp_tac (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`, `g` |-> `g`,
+    `result` |-> `result`, `original` |-> `original`, `fn` |-> `fn`,
+    `lbl` |-> `lbl`, `bb` |-> `bb`, `orig` |-> `orig`, `omitted` |-> `cut`]
+    le_round_visited_block_coordinates) >>
+  impl_tac >- simp[Abbr `cut`] >> strip_tac >>
+  rename1 `target.bb_instructions = _ ++ _` >>
+  `target = tb` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `target = tb` SUBST_ALL_TAC >>
+  qpat_x_assum `actions = FST _` (fn th => rule_assum_tac (PURE_REWRITE_RULE [GSYM th])) >>
+  Cases_on `MEM j (phis_for_block actions lbl)`
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >>
+  qabbrev_tac `prefix = phis_for_block actions lbl` >>
+  `cut <= LENGTH bb.bb_instructions` by simp[Abbr `cut`] >>
+  `LENGTH (TAKE cut bb.bb_instructions) = cut` by (irule LENGTH_TAKE >> simp[]) >>
+  `LENGTH tail = LENGTH bb.bb_instructions - cut` by fs[LIST_REL_EL_EQN] >>
+  `LENGTH tb.bb_instructions - LENGTH bb.bb_instructions = LENGTH prefix` by
+    (simp[] >> decide_tac) >>
+  Cases_on `MEM j (TAKE cut bb.bb_instructions)`
+  >- (qpat_x_assum `MEM j (TAKE cut bb.bb_instructions)` mp_tac >>
+      PURE_REWRITE_TAC [MEM_EL] >> disch_then (qx_choose_then `n` strip_assume_tac) >>
+      `n < cut` by metis_tac[] >>
+      `n < LENGTH bb.bb_instructions` by decide_tac >>
+      qexists `n` >> simp[EL_APPEND_EQN, EL_TAKE, LENGTH_TAKE]) >>
+  `MEM j tail` by metis_tac[MEM_APPEND] >>
+  qpat_x_assum `MEM j tail` mp_tac >> rewrite_tac[MEM_EL] >>
+  disch_then (qx_choose_then `k` strip_assume_tac) >>
+  qpat_x_assum `LIST_REL _ _ tail` mp_tac >> simp[LIST_REL_EL_EQN, EL_MAPi, EL_DROP] >>
+  disch_then (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+  `cut + k < LENGTH bb.bb_instructions` by decide_tac >>
+  qexists `cut + k` >> simp[EL_APPEND_EQN, EL_TAKE, LENGTH_TAKE] >>
+  disj2_tac >> qexistsl [`graph`, `selected`] >> fs[Abbr `cut`] >> decide_tac
+QED
+
 Theorem le_round_point_available:
   wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
   MEM bb fn.fn_blocks /\ n < LENGTH bb.bb_instructions /\
@@ -127,6 +180,43 @@ Proof
   `(EL i dtail).inst_outputs = di.inst_outputs` by
     (irule le_round_coordinate_outputs >> simp[] >> qexists `ctx` >> simp[] >> metis_tac[]) >>
   qexists `EL i dtail` >> simp[EL_MEM]
+QED
+
+Theorem le_round_block_length:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb ==>
+  LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions
+Proof
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP le_round_block_coordinates) >>
+  gvs[LIST_REL_EL_EQN]
+QED
+
+Theorem le_round_original_point_available:
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions /\
+  n < LENGTH orig.bb_instructions /\
+  def_available_at fn bb (SOME (EL (LENGTH bb.bb_instructions -
+    LENGTH orig.bb_instructions + n) bb.bb_instructions)) v ==>
+  def_available_at (FST (load_elim_one su ctx g result original fn)) tb
+    (SOME (EL (LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n)
+      tb.bb_instructions)) v
+Proof
+  strip_tac >> drule_all le_round_block_length >> strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n <
+    LENGTH bb.bb_instructions` by decide_tac >>
+  `LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n =
+    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions +
+      (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n)` by decide_tac >>
+  qpat_x_assum `LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n = _`
+    SUBST1_TAC >>
+  irule le_round_point_available >> simp[]
 QED
 
 Theorem le_round_generated_output_available:
