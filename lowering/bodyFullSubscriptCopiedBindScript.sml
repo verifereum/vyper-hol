@@ -205,6 +205,7 @@ Theorem subscript_copied_bind_caller_frames:
        compile_expr ce ty obj sa = (bvv,sm) /\
        compile_snapshot_vv ce T bvv sm = (cvv,sc) /\ gas_shadow_state sm shm /\
        fn_has_code sm sc func /\ fn_inst_ids_distinct func /\ local_ptrs_reserved ce sa /\
+       MEM func ctx.ctx_functions /\
        (!H. dead_lo_ok H (DF H) lo ce cx) /\
        (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
        (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -277,7 +278,7 @@ Theorem subscript_copied_bind_caller_frames:
          (word_scale LocMemory) (elem_size_in_location ce LocMemory et)
          (is_signed_type (expr_type idx))
          (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca LocMemory) si = (dst,sb) /\
-       fn_has_code si sb func /\ fn_inst_ids_distinct func /\
+       fn_has_code si sb func /\ fn_inst_ids_distinct func /\ MEM func ctx.ctx_functions /\
        cs_extends sa sm /\ cs_extends sm sc /\ cs_extends sc si /\ cs_extends si sb /\
        local_ptrs_reserved ce si /\ local_ptrs_reserved ce sa /\
        (frames ==> wb_frame ce es fin sa s0 z /\
