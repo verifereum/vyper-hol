@@ -7,6 +7,7 @@ Ancestors
   readonlyInvokeCopyFwdProtection readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs venomExecSemantics
   indexedLists list dfgDefs venomInst finite_map readonlyMemoryArgsProps
+  readonlyMemoryArgsDefs
 
 Theorem ricf_selected_source_operand_readonly:
   ~ricf_has_mutable_sibling ctx sites sv /\ MEM (callinst,p) sites /\

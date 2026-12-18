@@ -183,31 +183,6 @@ End
 
 (* ===== Invoke Helpers ===== *)
 
-(* Get the callee function name from an INVOKE instruction.
-   Matches Python _get_invoke_callee. *)
-Definition icf_get_callee_name_def:
-  icf_get_callee_name (inst : instruction) =
-    case inst.inst_operands of
-      (Label lbl :: _) => SOME lbl
-    | _ => NONE
-End
-
-(* Resolve the callee and identify the hidden FMP operand, if present. *)
-Definition icf_invoke_layout_def:
-  icf_invoke_layout (functions : ir_function list) (inst : instruction) =
-    case icf_get_callee_name inst of
-      NONE => NONE
-    | SOME name =>
-        case FIND (\fn. fn.fn_name = name) functions of
-          NONE => NONE
-        | SOME callee =>
-            SOME (name,
-              if IS_SOME (fn_hidden_fmp_param callee) /\
-                 1 < LENGTH inst.inst_operands
-              then SOME (LENGTH inst.inst_operands - 1)
-              else NONE)
-End
-
 (* Check if invoke has a return buffer using the user operand count. *)
 Definition icf_invoke_has_ret_buf_def:
   icf_invoke_has_ret_buf (fn_meta : (string, invoke_fn_meta) fmap)

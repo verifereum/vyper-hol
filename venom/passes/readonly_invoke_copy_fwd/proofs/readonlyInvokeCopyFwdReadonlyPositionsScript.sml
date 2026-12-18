@@ -2,6 +2,7 @@ Theory readonlyInvokeCopyFwdReadonlyPositions
 Ancestors
   readonlyInvokeCopyFwdPlan venomExecSemantics invokeCopyFwdCommonDefs invokeCopyFwdTransport
   readonlyInvokeCopyFwdDefs indexedLists passSharedDefs rich_list list
+  readonlyMemoryArgsDefs
 
 (* Position zero is the call label, not an argument. *)
 Definition ricf_readonly_inst_edit_def:

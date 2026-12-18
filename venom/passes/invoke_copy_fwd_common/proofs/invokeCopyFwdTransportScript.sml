@@ -2,7 +2,8 @@
    Non-ASSIGN instructions and their use lists may change freely. *)
 Theory invokeCopyFwdTransport
 Ancestors
-  invokeCopyFwdCommonDefs readonlyMemoryArgsOrigin venomWf finite_map
+  invokeCopyFwdCommonDefs readonlyMemoryArgsDefs readonlyMemoryArgsOrigin
+  venomWf finite_map
   list pair option pred_set
 
 Theorem icf_invoke_has_ret_buf_arity[local]:

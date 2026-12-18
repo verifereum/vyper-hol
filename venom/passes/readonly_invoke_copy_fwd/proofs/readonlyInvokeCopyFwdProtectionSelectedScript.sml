@@ -7,6 +7,7 @@ Ancestors
   o1LowerDloadClosure ptrDiscipline invokeCopyFwdCommonDefs readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdDefs readonlyMemoryArgsProps invokeCopyFwdTransport
   internalReturnCopyFwdPlan dfgAnalysisProps indexedLists list pred_set finite_map
+  readonlyMemoryArgsDefs
 
 Theorem ricf_isolated_pointer_closure:
   (!inst. MEM inst (fn_insts fn) /\ MEM (Var root) inst.inst_operands ==>

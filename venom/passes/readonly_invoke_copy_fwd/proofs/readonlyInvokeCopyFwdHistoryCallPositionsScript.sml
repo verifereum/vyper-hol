@@ -5,6 +5,7 @@ Ancestors
   readonlyInvokeCopyFwdPlan
   internalReturnCopyFwdPlan invokeCopyFwdCommonDefs invokeCopyFwdTransport
   venomExecSemantics
+  readonlyMemoryArgsDefs
   indexedLists list pred_set
 
 Theorem ricf_located_event_call_position:
