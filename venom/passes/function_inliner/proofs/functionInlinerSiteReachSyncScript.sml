@@ -1291,7 +1291,7 @@ Definition inl_reach_sync_def:
     inliner_cut_safe_window t.rc_fn t.rc_state
 End
 
-Theorem inl_reach_root_source[local]:
+Theorem inl_reach_root_source:
   inliner_shape_ok C /\ C.ctx_entry = SOME name /\
   lookup_function name C.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl ==>
   wf_function fn /\ enters_block fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\ ?i. active_inst fn i (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)

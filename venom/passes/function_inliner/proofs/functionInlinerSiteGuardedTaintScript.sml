@@ -1,6 +1,6 @@
 Theory functionInlinerSiteGuardedTaint
 Ancestors
-  functionInlinerSiteReach functionInlinerSiteGuardedOffsets functionInlinerSiteShape
+  functionInlinerSiteReach functionInlinerSiteReachOperands functionInlinerSiteShape
   functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
   functionInlinerDefs functionInlinerContract o1PassContract contextRawReachable fcgDefs
   o1ContractLowerDloadTaint lowerDloadRequestObservation o1LowerDloadShared

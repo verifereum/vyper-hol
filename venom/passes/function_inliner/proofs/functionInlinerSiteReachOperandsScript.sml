@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReachOperands
 Ancestors
   words contextActiveInstProps
-  lowerDloadSafetyValues o1LowerDloadJointScalar
+  lowerDloadSafetyValues o1LowerDloadJointScalar lowerDloadPtrForward[qualified,ignore_grammar]
   functionInlinerSiteReachSync simplifyCfgAvailability simplifyCfgFramePrefixes
   frameRawProjection o1LowerDloadJointCompare frameRelocationGuardedValues
   contextCodegenRelProps fnFrameBoundaryEntryParams cfgNormSupplySim
@@ -43,7 +43,7 @@ Proof
   Cases_on `v IN FDOM s.vs_vars` >> gvs[lookup_var_def, FLOOKUP_DEF]
 QED
 
-Theorem aligned_clean_operand[local]:
+Theorem aligned_clean_operand:
   inl_R lo D tn sites dyn clone_ids (f::fs) t /\
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\ f.if_tvar = tn.t_var /\
   (!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ ~retpc_var f.if_fn v) /\
@@ -269,7 +269,7 @@ Proof
   metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
 QED
 
-Theorem aligned_position_fields[local]:
+Theorem aligned_position_fields:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   active_inst f.if_fn i f.if_state /\ i.inst_opcode <> PHI /\
@@ -481,4 +481,26 @@ Proof
    ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
   drule inl_reach_source_clean_operand >> simp[] >> metis_tac[]
+QED
+
+Theorem inliner_cut_safe_window_active_opcode:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s /\
+  inliner_cut_safe_window fn s ==>
+  inst.inst_opcode = ASSIGN \/ inst.inst_opcode = REVERT
+Proof
+  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+  gvs[inliner_cut_safe_window_def] >>
+  `i <= s.vs_inst_idx` by decide_tac >>
+  drule_all lowerDloadPtrForwardTheory.revert_forward_pair_interval_opcode >> simp[] >> metis_tac[]
+QED
+
+Theorem mapped_dload_offset:
+  i.inst_opcode = j.inst_opcode /\ MAP f i.inst_operands = j.inst_operands /\
+  ((j.inst_opcode = DLOAD /\ j.inst_operands = [top]) \/
+   (j.inst_opcode = DLOADBYTES /\ ?dst sz. j.inst_operands = [dst;top;sz])) ==>
+  ?op. MEM op i.inst_operands /\ top = f op /\
+    ((i.inst_opcode = DLOAD /\ i.inst_operands = [op]) \/
+     (i.inst_opcode = DLOADBYTES /\ ?dst sz. i.inst_operands = [dst;op;sz]))
+Proof
+  strip_tac >> gvs[MAP_EQ_CONS] >> metis_tac[]
 QED

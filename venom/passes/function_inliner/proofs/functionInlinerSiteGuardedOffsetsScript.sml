@@ -1,6 +1,6 @@
 Theory functionInlinerSiteGuardedOffsets
 Ancestors
-  functionInlinerSiteReachSync
+  functionInlinerSiteReachSync functionInlinerSiteReachOperands
   functionInlinerSiteReach functionInlinerSiteShape
   lowerDloadPtrBackward lowerDloadPtrBytesTransport lowerDloadPtrForward
   lowerDloadPtrRawReachable ptrDisciplineAgree
@@ -9,17 +9,6 @@ Ancestors
   ptrDiscipline fcgDefs allocaFrontierBound
   o1LowerDloadGhost unitShapeDefs contextCodegenRel venomInst venomWf
   venomExecSemantics venomState relation list
-
-Theorem inliner_cut_safe_window_active_opcode:
-  ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s /\
-  inliner_cut_safe_window fn s ==>
-  inst.inst_opcode = ASSIGN \/ inst.inst_opcode = REVERT
-Proof
-  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
-  gvs[inliner_cut_safe_window_def] >>
-  `i <= s.vs_inst_idx` by decide_tac >>
-  drule_all revert_forward_pair_interval_opcode >> simp[] >> metis_tac[]
-QED
 
 Theorem guarded_dload_offset_scalar[local]:
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
@@ -50,17 +39,6 @@ Proof
      `MEM (Var v) inst.inst_operands` by simp[] >>
      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
   metis_tac[dload_offset_clean, dloadbytes_scalar_clean]
-QED
-
-Theorem mapped_dload_offset[local]:
-  i.inst_opcode = j.inst_opcode /\ MAP f i.inst_operands = j.inst_operands /\
-  ((j.inst_opcode = DLOAD /\ j.inst_operands = [top]) \/
-   (j.inst_opcode = DLOADBYTES /\ ?dst sz. j.inst_operands = [dst;top;sz])) ==>
-  ?op. MEM op i.inst_operands /\ top = f op /\
-    ((i.inst_opcode = DLOAD /\ i.inst_operands = [op]) \/
-     (i.inst_opcode = DLOADBYTES /\ ?dst sz. i.inst_operands = [dst;op;sz]))
-Proof
-  strip_tac >> gvs[MAP_EQ_CONS] >> metis_tac[]
 QED
 
 Theorem inline_site_guarded_dload_offset_ok:
