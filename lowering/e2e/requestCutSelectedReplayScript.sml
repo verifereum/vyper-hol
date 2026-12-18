@@ -1512,9 +1512,16 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_bounded_source]:
          decide_tac) >>
      simp_tac (srw_ss()) []) >>
   mp_tac (Q.INST [`C` |-> `stage 7`, `C'` |-> `stage 8`, `s` |-> `vs0`,
-    `t` |-> `s8`, `fn'` |-> `fn8`, `inst` |-> `inst8`] lowered_inv_under_requests) >>
+    `t` |-> `s8`, `fn'` |-> `fn8`, `inst` |-> `inst8`] (SPEC_ALL lowered_inv_under_requests)) >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[])) >>
   disch_then assume_tac >>
+  `fn_inst_wf fn8` by
+    (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
+       (mp_tac o CONJUNCT1 o MATCH_MP contextRawReachableTheory.raw_reachable_members) >>
+     qpat_assum `o1_ctx_shape (stage 8)`
+       (mp_tac o Q.SPEC `fn8` o REWRITE_RULE [EVERY_MEM] o
+        cj 3 o REWRITE_RULE [o1_ctx_shape_def]) >>
+     POP_ASSUM_LIST (K all_tac) >> simp[o1_fn_shape_def]) >>
   mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `h8` |-> `hist8`, `h9` |-> `hist9`, `view` |-> `o1_walk_view rpolicy 8`,
     `current` |-> `(current0,current1)`,
@@ -1526,6 +1533,14 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_bounded_source]:
         (qx_choose_then `bb'` (map_every assume_tac o CONJUNCTS))) >>
       qpat_x_assum `SOME bb8 = SOME bb'`
         (SUBST_ALL_TAC o SYM o REWRITE_RULE [optionTheory.SOME_11]) >>
+      disj2_tac >>
+      irule createHaltRunTheory.create_halt_exempt_mono >>
+      conj_tac >-
+        (qpat_assum `fn_inst_wf fn8` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+      qpat_assum `create_halt_exempt _ fn8 _`
+        (EXISTS_TAC o hd o snd o strip_comb o concl) >>
       asm_simp_tac (srw_ss()) [venom_state_fupdcanon])) >>
   simp_tac (srw_ss()) [venom_state_fupdcanon]
 QED
