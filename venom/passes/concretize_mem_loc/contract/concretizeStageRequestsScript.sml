@@ -354,10 +354,10 @@ Proof
       ctx = B ==> frame_reachable F v C (MAP bf stk) PG G tn (back g) i t` by
     (ho_match_mp_tac frame_reachable_ind >>
      rpt conj_tac >> rpt gen_tac >> strip_tac >> disch_then SUBST_ALL_TAC
-     >- (simp[] >> irule (el 1 (CONJUNCTS frame_reachable_rules)) >>
+     >- (simp[] >> irule frame_reachable_entry >>
          conj_tac >- (qexists `name'` >> metis_tac[]) >>
          simp[] >> qexists `lbl'` >> simp[])
-     >- (irule (el 2 (CONJUNCTS frame_reachable_rules)) >> simp[] >>
+     >- (irule frame_reachable_next >> simp[] >>
          qexists `fuel` >>
          qpat_assum `!k j u. step_inst k B j u = step_inst k C j u`
            (once_rewrite_tac o single o GSYM) >> simp[])
@@ -365,15 +365,16 @@ Proof
           entry_taint_vars g s' tn = entry_taint_vars (back g) s' tn` by simp[] >>
          qpat_assum `entry_prov g s' G = _` (pure_once_rewrite_tac o single) >>
          qpat_assum `entry_taint_vars g s' tn = _` (pure_once_rewrite_tac o single) >>
-         irule (el 3 (CONJUNCTS frame_reachable_rules)) >>
+         irule frame_reachable_block >>
          simp[] >> qexistsl [`fuel`, `i`, `t`] >>
          qpat_assum `!k j u. step_inst k B j u = step_inst k C j u`
            (once_rewrite_tac o single o GSYM) >> simp[])
-     >- (simp[Abbr `bf`] >> irule (el 4 (CONJUNCTS frame_reachable_rules)) >>
+     >- (simp[Abbr `bf`] >>
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
          simp[])
      >> qpat_x_assum `B = B ==> frame_reachable F _ _ _ _ _ _ _ _ _`
           (assume_tac o SIMP_RULE (srw_ss()) []) >>
-     drule (el 5 (CONJUNCTS frame_reachable_rules)) >>
+     drule frame_reachable_ret >>
      simp[Abbr `bf`] >>
      disch_then (qspecl_then [`ret`, `s_end`, `s'`, `i'`, `fuel`] mp_tac) >>
      qpat_assum `!k j u. step_inst k B j u = step_inst k C j u`
