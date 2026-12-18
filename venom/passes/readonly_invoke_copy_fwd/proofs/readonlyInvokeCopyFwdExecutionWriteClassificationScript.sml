@@ -23,7 +23,7 @@ Theorem ricf_analyzed_translation_origin_write_exclusion:
   op_prov G ops.iao_ofst <> SOME key
 Proof
   strip_tac >>
-  `EVERY (readonly_origin_contract (rma_is_readonly (readonly_mem_analyze C))
+  `EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly (readonly_mem_analyze C))
     (ricf_analysis_origins C)) C.ctx_functions` by
     metis_tac[ricf_analysis_readonly_origin_contract] >>
   fs[ricf_aligned_translation_origin_def, ricf_aligned_origin_at_def] >>
@@ -132,7 +132,7 @@ Theorem ricf_analyzed_translation_origin_write_ranges:
   ~(off <= sb+k /\ sb+k < off+len)
 Proof
   strip_tac >>
-  `EVERY (readonly_origin_contract (rma_is_readonly (readonly_mem_analyze C))
+  `EVERY (readonly_origin_contract C.ctx_functions (rma_is_readonly (readonly_mem_analyze C))
     (ricf_analysis_origins C)) C.ctx_functions` by
     metis_tac[ricf_analysis_readonly_origin_contract] >>
   fs[ricf_aligned_translation_origin_def, ricf_aligned_origin_at_def] >>

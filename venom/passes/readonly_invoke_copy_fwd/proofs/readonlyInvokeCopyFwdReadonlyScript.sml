@@ -50,6 +50,7 @@ Theorem ricf_readonly_origin_call:
     MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
     inst.inst_opcode = INVOKE /\ inst.inst_operands = Label name :: args /\
     j < LENGTH args /\ EL j args = Var v /\
+    icf_invoke_layout C.ctx_functions inst <> SOME (name, SOME (SUC j)) /\
     rma_origin (fn_var_defs fn)
       (collect_param_info (icf_fn_meta_of C) fn).fpi_invoke_param_index v k ==>
     EXISTS (\callee. callee.fn_name = name) C.ctx_functions /\
