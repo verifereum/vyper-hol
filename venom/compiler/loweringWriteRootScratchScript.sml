@@ -4,10 +4,47 @@ Ancestors
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
   list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix pointerClosure
   lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure stmtLoweringMono loweringShapeRules
-  loweringOutputFreshnessScratch
+  loweringOutputFreshnessScratch compileUnit compileVyper
 
 val one_origin = ``\P func v.
   inline_ptr_single_root P func (Var v)``;
+
+val unique_nonassign_definitions = ``\func.
+  !i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\j. MEM v j.inst_outputs) (fn_insts func) = [i]``;
+
+Triviality singleton_output_definition:
+  FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [inst] /\
+  MEM j (fn_insts func) /\ MEM v j.inst_outputs ==> j = inst
+Proof
+  strip_tac >>
+  `MEM j (FILTER (\i. MEM v i.inst_outputs) (fn_insts func))` by simp[MEM_FILTER] >>
+  qpat_assum `FILTER _ _ = [inst]` (fn eq => pop_assum (mp_tac o REWRITE_RULE [eq])) >>
+  simp[]
+QED
+
+Triviality unit_output_definition_identity:
+  ^unique_nonassign_definitions func /\
+  MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs /\
+  MEM j (fn_insts func) /\ MEM v j.inst_outputs ==> j = i
+Proof
+  BETA_TAC >> strip_tac >>
+  match_mp_tac singleton_output_definition >>
+  simp[] >> first_assum irule >> simp[]
+QED
+
+Triviality unlinked_unit_nonassign_definitions:
+  (if deploy then lower_vyper_deploy_unit tops rpolicy bytecode
+   else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
+  MEM func unit.cu_context.ctx_functions ==>
+  ^unique_nonassign_definitions func
+Proof
+  Cases_on `deploy` >>
+  simp[GSYM lower_vyper_runtime_unit_mods_singleton, GSYM lower_vyper_deploy_unit_mods_singleton] >>
+  BETA_TAC >> strip_tac
+  >- (drule (BETA_RULE lowering_deploy_unique_nonassign_outputs) >> simp[]) >>
+  drule (BETA_RULE lowering_runtime_unique_nonassign_outputs) >> simp[]
+QED
 
 val address_copy_or_offset = ``\P func fixed bases inst.
   (?base. bases base /\ inst.inst_opcode = ASSIGN /\
@@ -225,17 +262,21 @@ Proof
 QED
 
 Triviality cursor_add_one_origin:
+  ^unique_nonassign_definitions func /\
   fn_ptr_ok P func /\ fn_has_code start after_add func /\
   emit_op MLOAD [cursor_addr] start = (offset,after_load) /\
   emit_op ADD [Var base_var; offset] after_load = (Var dst_var,after_add) /\
-  (!i. MEM i (fn_insts func) /\ MEM dst_var i.inst_outputs ==>
-       i = mk_inst after_load.cs_next_id ADD [Var base_var; offset] [dst_var]) /\
   ^one_origin P func base_var ==>
   ^one_origin P func dst_var
 Proof
-  strip_tac >> drule_all emitted_mload_offset_scalar >> strip_tac >>
+  BETA_TAC >> strip_tac >> drule_all emitted_mload_offset_scalar >> strip_tac >>
   rename1 `offset = Var cursor_var` >> gvs[] >>
   qabbrev_tac `addr_inst = mk_inst after_load.cs_next_id ADD [Var base_var; Var cursor_var] [dst_var]` >>
+  `!i. MEM i (fn_insts func) /\ MEM dst_var i.inst_outputs ==> i = addr_inst` by
+    (rpt strip_tac >> match_mp_tac
+       (BETA_RULE (Q.INST [`v` |-> `dst_var`] unit_output_definition_identity)) >>
+     simp[Abbr `addr_inst`, mk_inst_def] >>
+     first_assum ACCEPT_TAC) >>
   `dst_var NOTIN ptr_roots P func` by
     (spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss())
         [ptr_roots_def, alloca_roots_def]) >>
