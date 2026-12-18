@@ -9,10 +9,10 @@
  *)
 Theory fmpStageRetStep
 Ancestors
-  decodeStopReach decodeAbortDefs
+  decodeStopReach decodeAbortDefs contextActiveInstProps
   o1LowerDloadOpaque ptrStaticDiscipline pointerConfinedDefs memLocDefs pred_set
   fmpStageOpBaseActual fmpStepStructural fmpStepLayout fmpLowerDefs
-  fmpStageOpBase fmpStageControl fmpStageRel passSharedProps runInstsProps
+  fmpStageFocus fmpStageOpBase fmpStageControl fmpStageRel passSharedProps runInstsProps
   venomWf o1PassContract ptrDiscipline contextCodegenRel analysisSimDefs
   venomExecSemantics venomState venomInst finite_map list rich_list
   fmpLowerProps fmpLowerIndexedProps dftGasToListReachBoundary
@@ -39,13 +39,13 @@ Proof
   metis_tac[optionTheory.IS_SOME_EXISTS]
 QED
 
-Theorem fmp_run_ret_front_operand[local]:
+Theorem fmp_stage_ret_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = RET /\ inst.inst_operands <> [] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM op (FRONT inst.inst_operands) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
+  inst.inst_opcode = RET ==>
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
+  taint_ok fn tn inst s /\
+  ?P. ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn
 Proof
   strip_tac >>
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -56,18 +56,32 @@ Proof
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
-  `MEM op inst.inst_operands` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-     metis_tac[o1LowerDloadOpaqueTheory.ret_front_non_retpc]) >>
+  fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, make_ssa_input_ok_def] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM]) >>
   drule fmp_stage_prov_support >> disch_then (qspec_then `P` mp_tac) >>
-  simp[] >> strip_tac >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality fmp_frame_ret_front_operand_at:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
+  taint_ok fn tn inst s /\ active_inst fn inst s /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  inst.inst_opcode = RET /\ inst.inst_operands <> [] /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  MEM op (FRONT inst.inst_operands) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
+Proof
+  strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `MEM op inst.inst_operands` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    metis_tac[o1LowerDloadOpaqueTheory.ret_front_non_retpc] >>
   `op_prov G op = NONE` by metis_tac[fmp_run_ret_clean] >>
   `op_taint tn op = {}` by metis_tac[o1LowerDloadGhostTheory.ret_operand_untainted] >>
   `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by simp[] >>
-  drule_all fmp_stage_operand >> simp[] >> strip_tac >>
+  drule_all fmp_frame_operand_at >> simp[] >> strip_tac >>
   gvs[fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
       word_agree_except_bits] >>
   simp[fcpTheory.CART_EQ]
@@ -77,11 +91,13 @@ QED
    which carry no provenance (no pointer reaches RET: ptr_use_static_ok)
    and no taint (taint_ok) and aren't the return pc (opaque_use_ok), so
    the relation makes them equal; RET changes no state. *)
-Theorem fmp_stage_ret_step:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+Theorem fmp_frame_ret_step_at:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
+  taint_ok fn tn inst s /\ active_inst fn inst s /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
   inst.inst_opcode = RET /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   step_inst k C inst s = IntRet ir s1 ==>
   s1 = s /\ ir.iret_adopt_fmp = NONE /\
   ?jr. (!k'. step_inst k' C' inst t = IntRet jr t) /\
@@ -100,8 +116,8 @@ Proof
     (`IS_SOME (eval_operands inst.inst_operands s)` by simp[] >>
      fs[eval_operands_IS_SOME_EVERY, EVERY_MEM]) >>
   `?live. fmp_env_rel sm fn live G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
-    (qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
+    (qpat_x_assum `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[fmp_frame_rel_at_def] >> metis_tac[]) >>
   `!op. MEM op inst.inst_operands ==>
      (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
     metis_tac[fmp_run_operand_defined] >>
@@ -110,7 +126,23 @@ Proof
     (rpt strip_tac >>
      `IS_SOME (eval_operand op s)` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
      Cases_on `eval_operand op s` >> gvs[] >>
-     metis_tac[fmp_run_ret_front_operand]) >>
+     metis_tac[fmp_frame_ret_front_operand_at]) >>
   drule_all o1LowerDloadOpaqueTheory.ret_front_transfer >> strip_tac >>
   gvs[] >> qexists `jr` >> gvs[step_inst_non_invoke]
+QED
+
+Theorem fmp_stage_ret_step:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = RET /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = IntRet ir s1 ==>
+  s1 = s /\ ir.iret_adopt_fmp = NONE /\
+  ?jr. (!k'. step_inst k' C' inst t = IntRet jr t) /\
+       jr.iret_values = ir.iret_values /\ jr.iret_adopt_fmp = NONE
+Proof
+  strip_tac >>
+  drule_all fmp_stage_ret_facts >> strip_tac >>
+  fs[fmp_stage_rel_focus_iff, fmp_focus_rel_at_def] >>
+  drule_all fmp_frame_ret_step_at >> simp[]
 QED
