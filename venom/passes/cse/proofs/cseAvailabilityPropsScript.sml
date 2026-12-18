@@ -3009,3 +3009,43 @@ Proof
  qexists_tac `cr_new` >>
  irule (Q.INST [`bb` |-> `bb`] avail_output_update_inv) >> simp[]
 QED
+
+Theorem avail_analyze_cse_inv:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ avail_analyze fn = SOME result ⇒
+ ∃cr. avail_cse_inv fn cr result
+Proof
+ strip_tac >>
+ mp_tac (Q.INST [`invariant` |-> `λst. ∃cr. avail_cse_inv fn cr st`]
+   avail_analyze_invariant) >>
+ simp[GSYM avail_cse_ctx_def] >>
+ disch_then irule >>
+ conj_tac
+ >- metis_tac[avail_process_block_cse_inv]
+ >> qexists_tac `λn. @d. MEM d (fn_insts fn) ∧ d.inst_id = n` >>
+ irule avail_cse_inv_initial >>
+ simp[GSYM rich_listTheory.FOLDL_MAP, GSYM arithmeticTheory.LESS_EQ_IFF_LESS_SUC] >>
+ rpt strip_tac >> irule irSupplyTheory.foldl_max_bound >>
+ simp[listTheory.MEM_MAP] >> metis_tac[]
+QED
+
+Theorem avail_final_member_replay:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ avail_analyze fn = SOME result ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧
+ FLOOKUP result.aw_snapshots inst.inst_id = SOME sn ∧
+ avail_result_key result inst = SOME key ∧
+ FLOOKUP sn.as_exprs key = SOME xs ∧ MEM src xs ∧
+ step_inst n ctx inst s = OK t ⇒
+ (∀x. inst.inst_outputs = [x] ⇒
+    ∃y w. src.inst_outputs = [y] ∧ lookup_var y s = SOME w ∧ lookup_var x t = SOME w) ∧
+ (inst.inst_outputs = [] ⇒ src.inst_outputs = [] ∧ t = s)
+Proof
+ strip_tac >> drule_all avail_analyze_cse_inv >> strip_tac >>
+ drule_all avail_snapshot_member_replay >> simp[]
+QED
