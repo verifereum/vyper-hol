@@ -22,6 +22,24 @@ Definition dse_arm_tag_def:
     else "reads-only"
 End
 
+(* "dyn" when the store's location has a dynamic allocation root, and
+   "dyn-walk" when the walk, not a short cut, decides that store. *)
+Definition dse_arm_dyn_tags_def:
+  dse_arm_dyn_tags dfg bp fn bb j =
+    let inst = EL j bb.bb_instructions in
+    let loc = bp_get_write_location dfg bp inst AddrSp_Memory in
+    let others = dse_alias_others dfg bp fn bb j loc in
+    if IS_SOME (dse_dynamic_root fn loc) then
+      "dyn" ::
+      (if loc.ml_size <> SOME 0 /\ others <> [] /\
+          ~EVERY (\(lbl,j',inst').
+                    ~may_overlap
+                       (bp_get_write_location dfg bp inst' AddrSp_Memory) loc)
+                 others
+       then ["dyn-walk"] else [])
+    else []
+End
+
 Definition dse_arm_tags_def:
   dse_arm_tags fn =
     let cfg = cfg_analyze fn in
@@ -31,9 +49,10 @@ Definition dse_arm_tags_def:
       case lookup_block lbl fn.fn_blocks of
         NONE => []
       | SOME bb =>
-          MAP (dse_arm_tag dfg cfg bp fn bb)
+          FLAT (MAP (\j. dse_arm_tag dfg cfg bp fn bb j ::
+                          dse_arm_dyn_tags dfg bp fn bb j)
               (FILTER (dse_pin_dead F dfg cfg bp fn bb)
-                      (COUNT_LIST (LENGTH bb.bb_instructions))))
+                      (COUNT_LIST (LENGTH bb.bb_instructions)))))
       cfg.cfg_dfs_pre)
 End
 
