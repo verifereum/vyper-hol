@@ -522,7 +522,8 @@ val () = List.app (fn (n, th) => print_text ("7: " ^ n) (trace_consumer th))
 
 (* ===== Top-side step: at each gas top, under its hypotheses, the
    exemption whose walk predicate has the size or the oversize cause gives
-   the one with the size alone, pointwise in function and state. *)
+   the one with the size alone, pointwise in state and in a function of the
+   output context. *)
 local
   fun rename_tops t = subst [mk_var ("tops_v", ``:toplevel list``) |-> mk_var ("tops", ``:toplevel list``)] t
   val call_hyps = rename_tops ``
@@ -557,6 +558,7 @@ local
       (load_contract (SOME (MAP SND (call_trace es))) obs am tx [(NONE,tops_v)] []))``
   fun size_step C X = ``
     !eom fn s.
+      MEM fn ^C.ctx_functions /\
       create_halt_exempt (\fn' i u. lowered_mem_fact eom ^C fn' i u /\
                                     (^X \/ inst_create_size_ok i u)) fn s ==>
       create_halt_exempt (\fn' i u. lowered_mem_fact eom ^C fn' i u /\

@@ -25,7 +25,8 @@ Theorem request_cut_trace_trial:
   ~lowered_mem_fact eom unit.cu_context fn0 inst0 s0 /\
   create_halt_exempt (\fn' i u. lowered_mem_fact eom unit.cu_context fn' i u /\
                                 (X \/ inst_create_size_ok i u)) fn0 s0 /\
-  (create_halt_exempt (\fn' i u. lowered_mem_fact eom unit.cu_context fn' i u /\
+  (MEM fn0 unit.cu_context.ctx_functions /\
+   create_halt_exempt (\fn' i u. lowered_mem_fact eom unit.cu_context fn' i u /\
                                  (X \/ inst_create_size_ok i u)) fn0 s0 ==>
    create_halt_exempt (\fn' i u. lowered_mem_fact eom unit.cu_context fn' i u /\
                                  inst_create_size_ok i u) fn0 s0) ==>
@@ -52,10 +53,6 @@ Theorem request_cut_trace_trial:
       w2n SZ <= 2 * max_code_size
 Proof
   strip_tac >>
-  `create_halt_exempt (\fn' i u. lowered_mem_fact eom unit.cu_context fn' i u /\
-                                 inst_create_size_ok i u) fn0 s0` by res_tac >>
-  qpat_x_assum `create_halt_exempt _ _ _ ==> _` kall_tac >>
-  qpat_x_assum `create_halt_exempt (\fn' i u. _ /\ (_ \/ _)) fn0 s0` kall_tac >>
   `EVERY wf_function unit.cu_context.ctx_functions /\
    EVERY fn_inst_wf unit.cu_context.ctx_functions` by
     fs[codegen_context_obligations_def, codegen_ready_def, codegen_ready_fn_def, EVERY_MEM] >>
@@ -64,6 +61,10 @@ Proof
     metis_tac[joint_trace_reachable_at] >>
   drule_all_then assume_tac joint_config_raw >>
   drule_then strip_assume_tac raw_reachable_members >>
+  `create_halt_exempt (\fn' i u. lowered_mem_fact eom unit.cu_context fn' i u /\
+                                 inst_create_size_ok i u) fn0 s0` by res_tac >>
+  qpat_x_assum `MEM fn0 _ /\ _ ==> _` kall_tac >>
+  qpat_x_assum `create_halt_exempt (\fn' i u. _ /\ (_ \/ _)) fn0 s0` kall_tac >>
   drule_then assume_tac raw_reachable_initial_fmp >>
   drule_then strip_assume_tac generate_context_plan_spill_gap >>
   fs[codegen_asm_entry_rel_reloc_def, create_halt_exempt_def] >>
