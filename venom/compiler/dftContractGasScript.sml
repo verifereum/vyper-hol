@@ -263,7 +263,7 @@ Proof
   Cases_on `inst.inst_opcode = DRET`
   >- (drule_all dftGasInvTerminalReachTheory.inv_reachable_dret_exact >> strip_tac >>
       `active_inst fn inst t /\ active_inst fn' inst t` by
-        metis_tac[Once ev_reachable_cases] >>
+        metis_tac[ev_reachable_cases] >>
       `lowered_mem_fact eom C fn inst t` by metis_tac[] >>
       `~decode_read_at fn inst t` by
         (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
@@ -275,7 +275,7 @@ Proof
        (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS))
        (qx_choosel_then [`create`,`sH`,`m`] (map_every assume_tac o CONJUNCTS)))
   >- (`active_inst fn inst sS /\ active_inst fn' inst t` by
-        metis_tac[Once ev_reachable_cases] >>
+        metis_tac[ev_reachable_cases] >>
       `inst_mem_ranges inst sS = inst_mem_ranges inst t` by
         metis_tac[dftGasInvMemoryRangesTheory.inv_non_dret_ranges_cong] >>
       `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>
@@ -360,7 +360,7 @@ Proof
   `MEM f C.ctx_functions` by metis_tac[dftGasToListReachBoundaryTheory.ev_reachable_function_member] >>
   `~st.vs_call_ctx.cc_static` by
     (fs[o1_run_state_ok_def] >> metis_tac[dftGasInvOracleFrameTheory.inv_ev_reachable_nonstatic]) >>
-  `active_inst f create st` by metis_tac[Once ev_reachable_cases] >>
+  `active_inst f create st` by metis_tac[ev_reachable_cases] >>
   `wf_function f` by metis_tac[EVERY_MEM] >>
   `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
   drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >>
