@@ -135,6 +135,51 @@ Proof
   metis_tac[SUBSET_DEF]
 QED
 
+Theorem extend_window_confined_from_emission:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  fn.fn_blocks = all_blocks final /\
+  shape_base_state ready /\ cs_extends restored final /\
+  extend_copy_output_frame [] ready restored /\
+  added_insts ready restored =
+    [EL a opening.bb_instructions] ++ inl_restore_interior opening a mids closing r ++
+    [EL r closing.bb_instructions] /\
+  (!w. MEM (Var w) (EL a opening.bb_instructions).inst_operands ==>
+       not_fresh_at ready w) /\
+  (!w. ~not_fresh_at ready w /\ not_fresh_at restored w ==>
+       EVERY (\i. ~MEM (Var w) i.inst_operands) (added_insts restored final)) ==>
+  inl_restore_confined fn opening a mids closing r /\
+  pointer_derived_vars fn {root} SUBSET
+    {w | ~not_fresh_at ready w /\ not_fresh_at restored w}
+Proof
+  strip_tac >>
+  `cs_extends ready restored /\
+   (!i w. MEM i (added_insts ready restored) /\ MEM w i.inst_outputs ==>
+          ~not_fresh_at ready w /\ not_fresh_at restored w)` by
+    (qpat_assum `extend_copy_output_frame [] ready restored` mp_tac >>
+     simp_tac std_ss [extend_copy_output_frame_def, ci_mono_def, MEM] >>
+     rpt strip_tac >> res_tac) >>
+  `MEM (EL a opening.bb_instructions) (added_insts ready restored)` by simp[] >>
+  `~not_fresh_at ready root /\ not_fresh_at restored root` by metis_tac[MEM] >>
+  irule extend_copy_confined >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM i (state_insts final)` by
+        gvs[fn_insts_def, fn_insts_blocks_flat, state_insts_def] >>
+      `MEM i (state_insts ready) \/ MEM i (added_insts ready restored) \/
+       MEM i (added_insts restored final)` by metis_tac[state_insts_cs_extends, MEM_APPEND]
+      >- (qpat_x_assum `shape_base_state ready` mp_tac >>
+          simp_tac std_ss [shape_base_state_def] >> metis_tac[])
+      >- (qpat_x_assum `MEM i (added_insts ready restored)` mp_tac >>
+          asm_simp_tac std_ss [MEM_APPEND, MEM] >> metis_tac[])
+      >- (qpat_x_assum `!w. _ ==> EVERY _ (added_insts restored final)`
+            (qspec_then `w` mp_tac) >>
+          simp_tac std_ss [EVERY_MEM] >> metis_tac[])) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!i w. MEM i (added_insts ready restored) /\ _ ==> _`
+    (qspecl_then [`i`,`w`] mp_tac) >> simp[]
+QED
+
 (* An unwritten path from the restore successor can reach a private use
    only by entering the window again. The local definite-assignment fact
    then applies at that entry, even in a dead part of the function. *)
