@@ -3744,6 +3744,31 @@ val call_correct_excuse_close_text = close_tm (mk_imp (list_mk_conj [
   ``2 * max_code_size < w2n ^g_SZ \/ LENGTH ^g_RQ = LENGTH (call_requests es0)``],
   ``?exc out lgs. frame_outcome es0 r0 final (SOME exc) out lgs``));
 
+(* R58: focus_stopped_filling_replay_for with its stage-8 raw-to-ev
+   conclusion strengthened in place by gas_ahead_agree at the raw state,
+   the form dft_ctx_gas_replay_witness concludes.  Everything else is the
+   theorem's own statement. *)
+val stopped_filling_old = concl gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for;
+val stopped_filling_text =
+  let
+    val (hs, c) = dest_imp stopped_filling_old
+    val (d1, d2) = dest_disj c
+    val (orc, body) = dest_exists d1
+    val cs = strip_conj body
+    val link = List.last cs
+    val (vars, b) = strip_forall link
+    val (ante, ex) = dest_imp b
+    val (pd, inner) = strip_exists ex
+    val (fnv, sv) = (hd vars, List.last vars)
+    val (pv, dv) = (hd pd, List.last pd)
+    val () = if length vars = 3 andalso length pd = 2 andalso
+                fst (dest_var fnv) = "fn" andalso fst (dest_var sv) = "s"
+             then () else raise Fail "stopped filling link not as read"
+    val link' = list_mk_forall (vars, mk_imp (ante, list_mk_exists (pd,
+                  mk_conj (inner, ``gas_ahead_agree ^orc ^pv ^dv ^fnv ^sv``))))
+    val body' = list_mk_conj (List.take (cs, length cs - 1) @ [link'])
+  in close_tm (mk_imp (hs, mk_disj (mk_exists (orc, body'), d2))) end;
+
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
   else raise Fail ("not a closed proposition: " ^ l))
@@ -3751,4 +3776,5 @@ val () = List.app (fn (l, t) =>
    ("R54 request_cut_codegen_setup lifted", setup_lifted_text),
    ("R55 request_cut_window_outcomes, frame outcome count", window_outcomes_generic_text),
    ("R56 R54 hypotheses at the deploy gas site", setup_lifted_deploy_text),
-   ("R57 call correctness excuse arm from the general exit", call_correct_excuse_close_text)];
+   ("R57 call correctness excuse arm from the general exit", call_correct_excuse_close_text),
+   ("R58 focus_stopped_filling_replay_for, link with gas_ahead_agree", stopped_filling_text)];
