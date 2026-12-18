@@ -1,17 +1,16 @@
 (*
- * MakeSSA (make_ssa_current_fn) keeps every block's label and successors,
- * so its output has the input's CFG, entry and reachable blocks.  PHI
+ * MakeSSA (make_ssa_current_fn) keeps labels and reachable blocks. PHI
  * insertion only prepends PHIs, renaming rewrites variables and never
  * labels, and the PHI cleanup only turns leading PHIs into other
  * non-terminators; none of them changes what a block's last instruction
- * branches to.
+ * branches to. The final sort keeps each existing edge.
  *
  * Also: SSA code with distinct block labels has definite assignment
  * (wf_ssa_defs_reach_uses needs only the distinct labels of wf_function).
  *)
 Theory makeSsaCurrentCfg
 Ancestors
-  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInduct
+  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInduct makeSsaOrderControl
   venomExecProofs venomWf cfgWf venomInst venomState cfgTransform list rich_list
 
 Overload block_succs_map = ``MAP (\bb. (bb.bb_label, bb_succs bb))``
@@ -306,12 +305,19 @@ QED
 
 (* ===== The whole pass ===== *)
 
-Theorem make_ssa_current_fn_succs_map:
+Theorem make_ssa_current_fn_presort_succs[local]:
   make_ssa_current_fn s fn = (fn',s') /\ ALL_DISTINCT (fn_labels fn) ==>
-  block_succs_map fn'.fn_blocks = block_succs_map fn.fn_blocks
+  ?bbs. fn'.fn_blocks = MAP make_ssa_order_block bbs /\
+    block_succs_map bbs = block_succs_map fn.fn_blocks
 Proof
-  simp[make_ssa_current_fn_def] >> rpt CASE_TAC >> gvs[]
-  >> pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  Cases_on `fn_entry_label fn`
+  >- (simp[make_ssa_current_fn_def] >> strip_tac >>
+      `fn.fn_blocks = []` by
+        (Cases_on `fn.fn_blocks` >> gvs[fn_entry_label_def, entry_block_def]) >>
+      qexists_tac `[]` >> gvs[]) >>
+  simp[make_ssa_current_fn_def] >> simp[] >>
+  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  qexists_tac `simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) bbs2` >>
   simp[simplify_current_phis_if_succs_map] >>
   drule add_phi_nodes_supply_succs_map >> strip_tac >>
   drule (CONJUNCT1 rename_current_blocks_succs_map) >>
@@ -334,25 +340,35 @@ Proof
   gvs[fn_entry_label_def, entry_block_def]
 QED
 
-Theorem make_ssa_current_fn_cfg:
-  make_ssa_current_fn s fn = (fn',s') /\ ALL_DISTINCT (fn_labels fn) ==>
-  fn_cfg_edge fn' = fn_cfg_edge fn /\ fn_entry_label fn' = fn_entry_label fn
-Proof
-  metis_tac[make_ssa_current_fn_succs_map, succs_map_cfg_edge]
-QED
-
 Theorem make_ssa_current_fn_all_reachable:
   make_ssa_current_fn s fn = (fn',s') /\ ALL_DISTINCT (fn_labels fn) /\
   all_reachable fn ==>
   all_reachable fn'
 Proof
-  strip_tac >> drule_all make_ssa_current_fn_cfg >> strip_tac >>
+  strip_tac >> drule_all make_ssa_current_fn_presort_succs >> strip_tac >>
+  `fn_cfg_edge (fn with fn_blocks := bbs) = fn_cfg_edge fn` by
+    (irule (cj 1 succs_map_cfg_edge) >> simp[]) >>
+  `!a b. fn_cfg_edge fn a b ==> fn_cfg_edge fn' a b` by
+    (pop_assum (fn eq => rewrite_tac[GSYM eq]) >>
+     simp[fn_cfg_edge_def, MEM_MAP] >> rpt strip_tac >>
+     qexists_tac `make_ssa_order_block bb` >>
+     conj_tac >- (qexists_tac `bb` >> simp[]) >> conj_tac
+     >- simp[make_ssa_order_block_def] >>
+     irule bb_succs_make_ssa_order_block_mono >> simp[]) >>
   drule make_ssa_current_fn_labels >> strip_tac >>
+  `fn_entry_label fn' = fn_entry_label fn` by
+    (qpat_x_assum `fn'.fn_blocks = MAP make_ssa_order_block bbs` kall_tac >>
+     Cases_on `fn'.fn_blocks` >> Cases_on `fn.fn_blocks` >>
+     gvs[fn_entry_label_def, entry_block_def]) >>
   gvs[all_reachable_def, fn_reachable_def] >> rpt strip_tac >>
   `MEM bb.bb_label (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
     (qpat_x_assum `MAP _ _ = MAP _ _` (SUBST1_TAC o SYM) >>
-     simp[MEM_MAP] >> metis_tac[]) >>
-  gvs[MEM_MAP] >> metis_tac[]
+     fs[MEM_MAP] >> metis_tac[]) >>
+  fs[MEM_MAP] >>
+  qpat_x_assum `!bb. MEM bb fn.fn_blocks ==> _` drule >> strip_tac >>
+  qexists_tac `entry` >> simp[] >>
+  irule relationTheory.RTC_MONOTONE >>
+  qexists_tac `fn_cfg_edge fn` >> simp[]
 QED
 
 (* ===== Definite assignment from SSA ===== *)
