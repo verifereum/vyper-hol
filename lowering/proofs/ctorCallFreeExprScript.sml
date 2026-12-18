@@ -161,7 +161,7 @@ Proof
 
 QED
 
-Theorem outcomes_free_abi_encode_builtin[local]:
+Theorem outcomes_free_abi_encode_builtin:
   (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
          opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
          opc <> RETURNDATACOPY /\

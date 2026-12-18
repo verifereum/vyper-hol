@@ -1,7 +1,7 @@
 Theory bodyFullAbiEncodeArgs
 Ancestors
   bodyFullShadowBodyInv bodyFullExtCallPosList
-  bodyFullPreds bodySimFull
+  bodyFullPreds bodySimFull bodyGhostSiteFragment ctorCallFreeExpr[qualified]
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   exprSimAbiEncodeRuntimeInputs abiEncodeArgsCase abiEncodeEndpointMetadata abiEncodeSnapshotOperandProps
   createCtorEncoderOperandMods ghostObservationPtr[qualified] exprBodyPreProps targetPlaceSim
@@ -218,6 +218,7 @@ Proof
   qexists_tac `\H res ee G tn t.
     extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es s0 G0 tn0
       H res ee G tn t /\
+    ghost_sites_placed ctx G t /\
     ctor_immutable_kept lo (FLAT (MAP (expr_accesses mods) args)) ce cx s0 tn0 t tn` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >> first_assum (irule_at Any) >>
@@ -1539,6 +1540,27 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gpre`,`pre`,`tnpre`] >>
      asm_rewrite_tac[] >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gq`,`q`,`tq`] >> asm_rewrite_tac[]) >>
+  `ghost_sites_placed ctx Gf actual` by
+    (`EVERY (\i. i.inst_opcode <> PARAM) (added_insts st sb)` by
+       (qpat_assum `lower_abi_encode meth maxlen (compile_abi_encode_payload _ _ _ _) st = (out,sb)`
+          (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o
+           AP_TERM ``SND:operand # compile_state -> compile_state``) >>
+        rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        irule (BETA_RULE (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`]
+          ctorCallFreeExprTheory.outcomes_free_abi_encode_builtin)) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     `cs_extends st sb` by metis_tac[cs_extends_trans] >>
+     `alloca_inv t` by
+       (qpat_assum `stmt_state_rel H0 ctx func ce cx mid' t`
+          (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK actual,Gf,tf)`
+       (qspec_then `DF H0` (fn path =>
+         qpat_assum `contract_inv mods exps ctx ce cx` (fn inv =>
+           mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             (Q.INST [`sa` |-> `st`, `sb` |-> `sb`]
+               ghost_sites_placed_compiled_fragment)) path) inv)))) >>
+     asm_rewrite_tac[]) >>
   disj1_tac >> qexists_tac `vs` >> conj_tac >- first_assum ACCEPT_TAC >>
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`,`mid'`,`INL (Value (BytesV (prefix ++ bytes)))`,`actual`,`tf`] >>
