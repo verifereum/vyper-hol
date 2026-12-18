@@ -10,13 +10,6 @@ Ancestors
 
 (* The memory guard at a visit: reads and writes avoid the spill regions,
    unless the opcode is a terminator other than RETURN and REVERT. *)
-Definition visit_memory_guard_def:
-  visit_memory_guard cpl inst s <=>
-    (is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [RETURN; REVERT]) \/
-    (source_memory_reads_disjoint cpl inst s /\
-     context_source_memory_writes_disjoint cpl inst s)
-End
-
 fun print_text label t =
   if type_of t <> bool then raise Fail ("not a proposition: " ^ label)
   else if not (null (free_vars t)) then raise Fail ("free variables in " ^ label)
