@@ -242,7 +242,7 @@ Resume pin_runs_agree[body]:
   asm_rewrite_tac[]
 QED
 
-Finalise pin_runs_agree[local]
+Finalise pin_runs_agree
 
 Triviality pin_abort_operands:
   inst_wf i /\ MEM i.inst_opcode [CREATE; CREATE2] /\

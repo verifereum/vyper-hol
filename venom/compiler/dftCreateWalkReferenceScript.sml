@@ -132,7 +132,7 @@ Proof
   simp[]
 QED
 
-Triviality walk_reference_prefix:
+Theorem walk_reference_prefix:
   EVERY inst_wf bb.bb_instructions /\
   lookup_block a.vs_current_bb fn.fn_blocks = SOME bb /\
   gas_ahead_agree_upto orc p d fn a n /\ LENGTH a.vs_outcomes <= n /\
@@ -215,7 +215,7 @@ Resume walk_reference_prefix[step]:
   Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >> fs[] >> decide_tac
 QED
 
-Finalise walk_reference_prefix[local]
+Finalise walk_reference_prefix
 
 Triviality walk_outcome_suffix:
   m <= n ==> DROP m (TAKE n xs) ++ DROP n xs = DROP m xs
