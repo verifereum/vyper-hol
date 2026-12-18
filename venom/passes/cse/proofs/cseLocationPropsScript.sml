@@ -337,3 +337,56 @@ Proof
     qexistsl [`actx`, `inst`, `loc`, `s`, `src`] >> simp[]) >>
  fs[regions_disjoint_def] >> decide_tac
 QED
+
+Theorem cse_retained_memory_segment_step[local]:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\
+ ~avail_loc_conflict actx inst src /\ step_inst fuel ctx inst s = OK t /\
+ MEM (bp_segment_from_ops actx.ac_dfg actx.ac_bp access)
+   [bp_get_read_location actx.ac_dfg actx.ac_bp src AddrSp_Memory;
+    bp_get_write_location actx.ac_dfg actx.ac_bp src AddrSp_Memory] /\
+ eval_operand access.iao_ofst u = SOME a /\
+ access.iao_size = SOME size_op /\ eval_operand size_op u = SOME k ==>
+ read_memory (w2n a) (w2n k) t = read_memory (w2n a) (w2n k) s
+Proof
+ strip_tac >>
+ irule cse_retained_memory_range_step >>
+ qexistsl [`actx`, `ctx`, `fuel`, `inst`,
+           `bp_segment_from_ops actx.ac_dfg actx.ac_bp access`, `src`] >> simp[] >>
+ mp_tac (Q.INST [`bp` |-> `actx.ac_bp`, `dfg` |-> `actx.ac_dfg`,
+                 `s` |-> `u`, `offset` |-> `a`, `sz` |-> `k`]
+   (SPEC_ALL cse_absolute_segment_fields)) >> simp[]
+QED
+
+Theorem cse_retained_memory_read_step:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\
+ ~avail_loc_conflict actx inst src /\ step_inst fuel ctx inst s = OK t /\
+ MEM src.inst_opcode [MLOAD; ILOAD; SHA3; MCOPY] /\
+ mem_read_ops src = SOME access /\ eval_operand access.iao_ofst u = SOME a /\
+ access.iao_size = SOME size_op /\ eval_operand size_op u = SOME k ==>
+ read_memory (w2n a) (w2n k) t = read_memory (w2n a) (w2n k) s
+Proof
+ strip_tac >> Cases_on `src.inst_opcode = ILOAD`
+ >- (`bp_get_read_location actx.ac_dfg actx.ac_bp src AddrSp_Memory = ml_undefined` by
+       simp[bp_get_read_location_def, is_raw_fmp_opcode_def] >>
+     irule cse_retained_memory_range_step >>
+     qexistsl [`actx`, `ctx`, `fuel`, `inst`, `ml_undefined`, `src`] >>
+     simp[ml_undefined_def]) >>
+ `bp_get_read_location actx.ac_dfg actx.ac_bp src AddrSp_Memory =
+    bp_segment_from_ops actx.ac_dfg actx.ac_bp access` by
+   gvs[bp_get_read_location_def, is_raw_fmp_opcode_def, read_effects_def] >>
+ irule cse_retained_memory_segment_step >>
+ qexistsl [`access`, `actx`, `ctx`, `fuel`, `inst`, `size_op`, `src`, `u`] >> simp[]
+QED
+
+Theorem cse_retained_memory_destination_step:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\
+ ~avail_loc_conflict actx inst src /\ step_inst fuel ctx inst s = OK t /\
+ mem_write_ops src = SOME access /\ eval_operand access.iao_ofst u = SOME a /\
+ access.iao_size = SOME size_op /\ eval_operand size_op u = SOME k ==>
+ read_memory (w2n a) (w2n k) t = read_memory (w2n a) (w2n k) s
+Proof
+ strip_tac >> drule cse_memory_write_segment >>
+ disch_then (qspecl_then [`actx.ac_dfg`, `actx.ac_bp`] strip_assume_tac) >>
+ irule cse_retained_memory_segment_step >>
+ qexistsl [`access`, `actx`, `ctx`, `fuel`, `inst`, `size_op`, `src`, `u`] >> simp[]
+QED
