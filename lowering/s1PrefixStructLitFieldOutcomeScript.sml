@@ -63,7 +63,7 @@ Theorem structlit_single_field_store_outcome:
   gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0)
     (\H res ee G tn z. ?v added. res = INL [v] /\ expr_sim_inv ce cx env ee /\
-      value_has_type ftv v /\
+      value_has_type ftv v /\ ghost_sites_placed ctx G z /\
       inv' H ee sb G tn z (cells++added) (off+type_memory_size ftv) /\
       (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
         fields_in_memory [(fname,v)] [(fname,ftv)] (addr+off) m))

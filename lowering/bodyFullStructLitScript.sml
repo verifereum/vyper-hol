@@ -275,6 +275,7 @@ Theorem structlit_alloc_init_full:
       ghost_inv_at (DF H) lo d cenv cx es G tn t) /\
     wb_frame cenv es es sa s0 t /\ pure_frame cenv func es sa s0 t /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    (ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx G t) /\
     ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
     t.vs_inst_idx = LENGTH sm.cs_current_insts /\
     alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\

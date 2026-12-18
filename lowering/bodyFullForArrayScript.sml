@@ -2180,6 +2180,7 @@ Theorem for_nonslot_array_prefix_full:
       t.vs_inst_idx = LENGTH sc.cs_current_insts /\
       stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
+      ghost_sites_placed ctx G' t /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       allocas_from lo t /\ return_buf_frame d c sc t /\
       s.vs_alloca_next <= t.vs_alloca_next /\ alloca_frame c es sa s c ee t /\
@@ -2573,6 +2574,9 @@ Resume for_nonslot_array_prefix_full[length]:
   disch_then (qspecl_then [`shadow_ctx`,`PG`]
     (qx_choose_then `G2` (qx_choose_then `tn2`
       (map_every assume_tac o CONJUNCTS)) o BETA_RULE)) >>
+  `ghost_sites_placed ctx G2 t0` by
+    (qpat_assum `ghost_sites_placed ctx G1 u ==> ghost_sites_placed ctx G2 t0`
+       (drule_then ACCEPT_TAC)) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- (qpat_assum `~u.vs_halted` ACCEPT_TAC) >>
   qexistsl_tac [`G2`, `mid`, `INL (NONE,MAP Value xs)`, `t0`, `tn2`] >>

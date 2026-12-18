@@ -1211,34 +1211,7 @@ Resume subscript_unframed_array_vv_full[snapshot]:
   drule_all_then assume_tac
     exprSimSubscriptArraySourceTheory.copies_subscript_base_not_array_slot_base >>
   drule_all subscript_array_copy_snapshot_caller_frame >>
-  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
-  `ghost_sites_placed ctx Gc u` by
-    (`alloca_inv s` by
-       (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-          (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-        (impl_tac >- fs[storage_trace_domain_def]) >>
-        disch_then (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
-                    cj 1 o REWRITE_RULE [vv_post_def] o cj 1)) >>
-     `EVERY (\i. i.inst_opcode <> PARAM) (loweringShapeDefs$added_insts sm sc)` by
-       (rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
-        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `allow_params` |-> `F`,
-          `prefix_len` |-> `LENGTH (state_insts sm)`, `ce` |-> `cenv`,
-          `copy` |-> `T`, `vv` |-> `bvv`, `st` |-> `sm`]
-          ctorCallFreeValuesTheory.opcode_every_snapshot_vv) >>
-        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
-     `cs_extends sm sc` by
-       (mp_tac (Q.SPECL [`cenv`, `T`, `bvv`, `sm`]
-          exprLoweringPropsTheory.ci_mono_compile_snapshot_vv) >>
-        simp[exprLoweringPropsTheory.ci_mono_def]) >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,Gc,tnc) /\ _`
-       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-     (impl_tac >- fs[storage_trace_domain_def]) >>
-     disch_then (assume_tac o cj 1) >>
-     irule bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment >>
-     qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,Gc,tnc)` (irule_at Any) >>
-     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
-     qpat_assum `cs_extends sm sc` (irule_at Any) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`exps`,`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
   qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]
 QED
 

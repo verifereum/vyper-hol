@@ -67,6 +67,7 @@ Theorem compile_for_storage_array_frag_prefix_from_continue:
       (!tail. eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
                               (INL rv,em with gas_obs := tail)) /\
       storage_trace_domain cx st0 em.storage_trace /\
+      ghost_sites_placed ctx G u /\
       (!H. valid_horizon cx st0 H em.storage_trace ==>
          for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e (es,sa,s0,G0,tn0)
            (vv,se) H rv em G tn u) /\
