@@ -4177,6 +4177,35 @@ Proof
   simp[inliner_shape_ok_at_def] >> metis_tac[]
 QED
 
+Theorem inline_source_value_label_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [DJMP;JMP;JNZ;PHI;INVOKE] /\
+  MEM (Label l) inst.inst_operands ==> ~MEM l (fn_labels fn)
+Proof
+  strip_tac >>
+  drule_all inline_source_instruction_shape_at >> strip_tac >>
+  `inst_wf inst /\ inst_shape_ok_at shape inst` by
+    fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
+  `reserved_label l ==> ~MEM l (fn_labels fn)` by
+    (fs[fn_labels_def, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  Cases_on `shape`
+  >- (fs[] >> drule_all inline_label_positions_partition >> fs[MEM]) >>
+  Cases_on `MEM inst.inst_opcode [OFFSET;CODECOPY]`
+  >- (drule_all_then ACCEPT_TAC inline_source_data_labels) >>
+  Cases_on `inst.inst_opcode = ADD`
+  >- (fs[inst_shape_ok_at_def, inst_wf_def, LENGTH_EQ_NUM_compute] >>
+      qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+      simp[Once o2_label_positions_ok_def] >>
+      simp[Once label_positions_ok_def] >>
+      rpt (CASE_TAC >> gvs[MEM, stackPlanTypesTheory.is_label_operand_def]) >>
+      simp[Once label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def] >>
+      strip_tac >> gvs[]) >>
+  `inst_shape_ok inst` by
+    (mp_tac (Q.INST [`shape` |-> `ShapeO2`] inst_shape_ok_at_regular_opcode) >>
+     fs[MEM]) >>
+  drule_all inline_label_positions_partition >> fs[MEM]
+QED
+
 Theorem inline_one_site_syntax_from_context_at:
   inline_one_site caller callee site ist = SOME (out,ist') /\
   inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\

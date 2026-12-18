@@ -579,27 +579,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_fit_djmp_retained:
-  inliner_shape_ok_at shape C /\
-  MEM f.if_fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts f.if_fn) /\
-  inl_site_layout C C' id ist ist' site /\ inl_site_frame_position site f fs a /\
-  i.inst_opcode = DJMP ==>
-  fs = []
-Proof
-  strip_tac >> drule_all inliner_reachable_djmp_entry_at >> strip_tac >>
-  Cases_on `fs` >- simp[] >>
-  fs[inl_site_frame_position_def] >>
-  qpat_x_assum `inl_site_layout _ _ _ _ _ _`
-    (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-  `MEM call (fn_insts site.site_caller)` by
-    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-     qexists_tac `site.site_block` >>
-     conj_tac >- metis_tac[lookup_block_MEM] >>
-     qpat_x_assum `get_instruction _ _ = SOME call` mp_tac >>
-     simp_tac (srw_ss()) [get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
-  metis_tac[inliner_reachable_invoke_not_entry_at]
-QED
-
 Theorem inl_fit_match_branch_at:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
@@ -619,7 +598,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `i.inst_opcode = DJMP`
   >- (`MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-      drule_all inl_fit_djmp_retained >> strip_tac >> gvs[] >>
+      drule_all inl_site_djmp_retained >> strip_tac >> gvs[] >>
       `f.if_var = I` by fs[inl_site_frame_position_def] >>
       `!sc labels. i.inst_operands = sc::labels ==>
           eval_operand sc f.if_state = eval_operand sc a.ia_state` by
