@@ -11,7 +11,7 @@ Ancestors
   memLocDefs ptrDiscipline venomExecSemantics venomExecProofs venomState
   venomWf venomInst list option
 
-Theorem scalar_label_defined[local]:
+Theorem inl_scalar_label_defined:
   inl_scalar_opcode i.inst_opcode /\ j.inst_opcode = i.inst_opcode /\
   j.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
   label_positions_ok i /\ s.vs_labels = t.vs_labels /\
@@ -132,7 +132,7 @@ Proof
      fs[inl_available_def]) >>
   `EVERY (\a. IS_SOME (eval_operand a w.rw_frame.if_state)) s.rc_inst.inst_operands` by
     (simp[EVERY_MEM] >> Cases >> simp[eval_operand_def] >>
-     rpt strip_tac >> irule (REWRITE_RULE[eval_operand_def] scalar_label_defined) >>
+     rpt strip_tac >> irule (REWRITE_RULE[eval_operand_def] inl_scalar_label_defined) >>
      simp[] >> metis_tac[]) >>
   `MEM s.rc_inst (fn_insts s.rc_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
