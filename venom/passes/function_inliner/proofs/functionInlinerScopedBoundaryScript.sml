@@ -9389,6 +9389,12 @@ Proof
    disch_then (qspec_then `C` strip_assume_tac) >> fs[] >> res_tac)
 QED
 
+Triviality inl_boundary_active_unique:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ active_inst fn j s ==> i = j
+Proof
+  strip_tac >> imp_res_tac active_inst_block_lookup >> gvs[]
+QED
+
 Theorem inl_projected_actual_forward_window:
   inl_boundary_actual_row vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
@@ -9410,7 +9416,9 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  `actual_root = troot` by metis_tac[lower_budget_entry_point_unique] >>
+  `actual_root = troot` by
+    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C'`,`vs`] >>
+     asm_rewrite_tac[]) >>
   qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
   `!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)` by
     fs[EVERY_MEM, wf_function_def] >>
@@ -9419,14 +9427,20 @@ Proof
      drule_all_then ACCEPT_TAC lower_budget_path_current_fn_mem) >>
   `ALL_DISTINCT (fn_labels point.bp_fn)` by res_tac >>
   `!j. active_inst point.bp_fn j point.bp_state ==> j = inst` by
-    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+    (rpt strip_tac >> irule inl_boundary_active_unique >>
+     qexistsl_tac [`point.bp_fn`,`point.bp_state`] >> asm_rewrite_tac[]) >>
   `LENGTH (target ++ [ev]) <= LENGTH actual` by simp[LENGTH_APPEND] >>
   `inliner_cut_safe_window next.bp_fn next.bp_state` by
     (qpat_assum `lower_budget_path F _ troot (target ++ [ev]) _ next` mp_tac >>
      once_rewrite_tac [lower_budget_path_cases] >>
      simp_tac (srw_ss()) [pairTheory.PAIR_EQ, GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] >>
      disch_then strip_assume_tac >>
-     `point = p` by metis_tac[loweringBudgetStoreRecorderTheory.lower_budget_path_history_unique] >>
+     `point = p` by
+       (qpat_assum `lower_budget_path F _ troot target tmarks point` (fn replay =>
+        qpat_assum `lower_budget_path F _ troot target _ p` (fn prefix =>
+          ACCEPT_TAC (CONJUNCT2 (MATCH_MP
+            (SPEC_ALL loweringBudgetStoreRecorderTheory.lower_budget_path_history_unique)
+            (CONJ prefix replay)))))) >>
      qpat_x_assum `point = p` (SUBST_ALL_TAC o GSYM) >>
      qpat_assum `!j. active_inst point.bp_fn j point.bp_state ==> j = inst` imp_res_tac >>
      gvs[is_terminator_def]
@@ -9531,6 +9545,51 @@ Proof
   irule inl_boundary_ordinary_progress >> metis_tac[]
 QED
 
+(* These opcodes execute once their operands are defined. In particular
+   ALLOCA, DALLOCA and SETFMP have no execution-time room test. *)
+Overload inl_boundary_defined_opcode[local] =
+  ``\op. MEM op [ALLOCA;DALLOCA;SETFMP;RETPC_PARAM;MLOAD;MSTORE;MSTORE8;
+    MCOPY;CALLDATACOPY;SHA3;ILOAD;ISTORE;DLOADBYTES;EXTCODECOPY;SLOAD;TLOAD]``
+
+Triviality inl_boundary_defined_step:
+  inl_boundary_defined_opcode i.inst_opcode /\ inst_wf i /\
+  EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands ==>
+  ?post. step_inst_base i s = OK post
+Proof
+  simp[MEM] >> strip_tac >>
+  gvs[inst_wf_def, LENGTH_EQ_NUM_compute, optionTheory.IS_SOME_EXISTS,
+      step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def,
+      exec_alloca_def, LET_THM] >>
+  Cases_on `FLOOKUP s.vs_allocas i.inst_id` >> simp[] >>
+  rename1 `FLOOKUP s.vs_allocas i.inst_id = SOME slot` >>
+  PairCases_on `slot` >> simp[]
+QED
+
+Triviality inl_boundary_defined_progress:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  inl_boundary_defined_opcode i.inst_opcode ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_nonphi_source >>
+  drule_then assume_tac o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active >>
+  `EVERY (\op. ~is_label_operand op) i.inst_operands` by
+    (irule fnBlockBodyHelpersTheory.label_positions_ok_other >>
+     fs[MEM]) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands` by
+    (fs[EVERY_MEM] >>
+     Cases >> simp[eval_operand_def] >> strip_tac >>
+     qpat_assum `!op. MEM op i.inst_operands ==> ~is_label_operand op` drule >>
+     simp[stackPlanTypesTheory.is_label_operand_def]) >>
+  drule_all_then (qx_choose_then `post` assume_tac) inl_boundary_defined_step >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by
+    fs[MEM, is_terminator_def] >>
+  `step_inst 0 C i s = OK post` by simp[step_inst_non_invoke] >>
+  irule inl_boundary_ordinary_progress >> simp[] >> qexistsl_tac [`0`,`post`] >>
+  asm_rewrite_tac[]
+QED
+
 Triviality inl_boundary_recorded_ordinary:
   lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C root' /\
   lower_budget_path F (D,lo,explicit,C) root hist marks p /\
@@ -9541,15 +9600,23 @@ Triviality inl_boundary_recorded_ordinary:
     q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `root' = root` by metis_tac[lower_budget_entry_point_unique] >>
+  `root' = root` by
+    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C`,`vs`] >>
+     asm_rewrite_tac[]) >>
   qpat_x_assum `root' = root` SUBST_ALL_TAC >>
   `!j. active_inst p.bp_fn j p.bp_state ==> j = i` by
-    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+    (rpt strip_tac >> irule inl_boundary_active_unique >>
+     qexistsl_tac [`p.bp_fn`,`p.bp_state`] >> asm_rewrite_tac[]) >>
   qpat_x_assum `lower_budget_path F _ root (hist ++ [ev]) _ _` mp_tac >>
   once_rewrite_tac [lower_budget_path_cases] >>
   simp_tac (srw_ss()) [pairTheory.PAIR_EQ, GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] >>
   disch_then strip_assume_tac >>
-  `p = p'` by metis_tac[loweringBudgetStoreRecorderTheory.lower_budget_path_history_unique] >>
+  `p = p'` by
+    (qpat_assum `lower_budget_path F _ root hist marks p` (fn replay =>
+     qpat_assum `lower_budget_path F _ root hist _ p'` (fn prefix =>
+       ACCEPT_TAC (CONJUNCT2 (MATCH_MP
+         (SPEC_ALL loweringBudgetStoreRecorderTheory.lower_budget_path_history_unique)
+         (CONJ prefix replay)))))) >>
   qpat_x_assum `p = p'` (SUBST_ALL_TAC o GSYM) >>
   qpat_assum `!j. active_inst p.bp_fn j p.bp_state ==> j = i` imp_res_tac >>
   gvs[step_inst_non_invoke] >>
@@ -9657,7 +9724,8 @@ Theorem inl_projected_reverse_boundary:
      (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
      inl_before_first_cut q /\ (!e dst. ~joint_transition C q e dst) /\
      (case q of JointConfig stk PG G tn fn i s oms om hs h =>
-       ~(inl_scalar_opcode i.inst_opcode /\ ~is_param_opcode i.inst_opcode)) /\
+       ~(inl_scalar_opcode i.inst_opcode /\ ~is_param_opcode i.inst_opcode \/
+         inl_boundary_defined_opcode i.inst_opcode)) /\
      inl_boundary_actual_row vs C C' lo D explicit site pre q target cq /\
      LENGTH target < LENGTH actual /\
      lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
@@ -9687,7 +9755,21 @@ Proof
       `!e dst. ~joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) e dst` by
         (qpat_x_assum `~inl_before_first_cut _ \/ _` mp_tac >>
          asm_simp_tac bool_ss []) >>
-      asm_rewrite_tac[] >> CCONTR_TAC >>
+      asm_rewrite_tac[] >>
+      Cases_on `inl_boundary_defined_opcode i.inst_opcode`
+      >- (asm_simp_tac bool_ss [] >>
+          qpat_assum `inl_boundary_actual_row _ _ _ _ _ _ _ _ _ _ _`
+            (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
+              `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
+              (assume_tac o CONJUNCT1)
+              o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+          drule_all_then strip_assume_tac inl_boundary_source_shape >>
+          drule_all inl_boundary_defined_progress >>
+          disch_then (qspecl_then [`oms`,`om`,`hs`,`h`]
+            (qx_choosel_then [`new_ev`,`new_dst`] assume_tac)) >>
+          qpat_assum `!e dst. ~joint_transition C _ e dst`
+            (qspecl_then [`new_ev`,`new_dst`] mp_tac) >> simp[]) >>
+      asm_simp_tac bool_ss [] >> CCONTR_TAC >>
       qpat_x_assum `~(~inl_scalar_opcode _ \/ is_param_opcode _)`
         (strip_assume_tac o REWRITE_RULE [DE_MORGAN_THM, NOT_CLAUSES]) >>
       mp_tac (Q.INST [`point` |-> `cq`, `next_marks` |-> `marks`]
