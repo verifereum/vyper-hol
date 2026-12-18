@@ -1,50 +1,41 @@
 Theory loadElimStaticPhiClosure
 Ancestors
   loadElimStaticPhiInputs loadElimStaticPhiPlacement loadElimRoundStructure
-  loadElimCoupledExecution cfgAnalysisProps loadElimPhiCapture codegenReadyCompute
+  makeSsaCurrentWfSsa cfgAnalysisProps loadElimPhiCapture codegenReadyCompute
   loadElimRoundWf loadElimDefs loadElimOriginHelpers passTransform
   loadElimKeyShapeInvariant analysisSimDefs passSimulationDefs passSimulationProps
   loadElimReachableSSA venomWf venomInst cfgDefs list pred_set
 
 Theorem le_round_cfg_edge:
   le_configured_context ctx ==>
-  (fn_cfg_edge (load_elim_one ctx g fn) a b <=> fn_cfg_edge fn a b)
+  (fn_cfg_edge (FST (load_elim_one su ctx g result original fn)) a b <=> fn_cfg_edge fn a b)
 Proof
-  strip_tac >>
-  simp[fn_cfg_edge_def, load_elim_one_def,
-    analysis_function_transform_prepend_def, function_map_transform_def,
-    MEM_MAP] >>
-  eq_tac >> strip_tac >> gvs[]
-  >- (qexists `y` >> gvs[le_prepend_bb_succs,
-        analysis_block_transform_prepend_def]) >>
-  qexists `analysis_block_transform_prepend NONE (load_analyze ctx fn)
-    (load_phi_prepend (collect_phi_actions (fn_max_inst_id fn) ctx g
-      (load_analyze ctx fn) fn)) (\ll inst. [load_elim_inst ctx
-      (collect_phi_actions (fn_max_inst_id fn) ctx g (load_analyze ctx fn) fn)
-      ll inst]) bb` >>
-  simp[le_prepend_bb_succs] >>
-  simp[analysis_block_transform_prepend_def] >> metis_tac[]
+  strip_tac >> drule le_round_blocks_successors >>
+  disch_then (qspecl_then [`su`, `result`, `original`, `g`, `fn`] assume_tac) >>
+  simp[fn_cfg_edge_def] >> eq_tac >> strip_tac
+  >- (drule_all LIST_REL_MEM_IMP_R >> simp[] >> metis_tac[]) >>
+  drule_all LIST_REL_MEM_IMP >> simp[] >> metis_tac[]
 QED
 
 Theorem le_round_reachable:
   le_configured_context ctx ==>
-  (fn_reachable (load_elim_one ctx g fn) l <=> fn_reachable fn l)
+  (fn_reachable (FST (load_elim_one su ctx g result original fn)) l <=> fn_reachable fn l)
 Proof
   strip_tac >>
-  `fn_cfg_edge (load_elim_one ctx g fn) = fn_cfg_edge fn` by
+  `fn_cfg_edge (FST (load_elim_one su ctx g result original fn)) = fn_cfg_edge fn` by
     simp[FUN_EQ_THM, le_round_cfg_edge] >>
   simp[fn_reachable_def, le_round_entry]
 QED
 
 Theorem le_round_dominates:
   le_configured_context ctx ==>
-  (fn_dominates (load_elim_one ctx g fn) d n <=> fn_dominates fn d n)
+  (fn_dominates (FST (load_elim_one su ctx g result original fn)) d n <=> fn_dominates fn d n)
 Proof
   strip_tac >>
-  `!xs. is_fn_path (load_elim_one ctx g fn) xs <=> is_fn_path fn xs` by
+  `!xs. is_fn_path (FST (load_elim_one su ctx g result original fn)) xs <=> is_fn_path fn xs` by
     (Induct >> simp[is_fn_path_def] >> Cases_on `xs` >>
      simp[is_fn_path_def, le_round_cfg_edge]) >>
-  `fn_cfg_edge (load_elim_one ctx g fn) = fn_cfg_edge fn` by
+  `fn_cfg_edge (FST (load_elim_one su ctx g result original fn)) = fn_cfg_edge fn` by
     simp[FUN_EQ_THM, le_round_cfg_edge] >>
   simp[fn_dominates_def, fn_reachable_def, le_round_entry]
 QED
@@ -87,52 +78,56 @@ Proof
 QED
 
 Theorem le_round_endpoint_available:
-  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  fn_inst_wf fn /\ le_configured_context ctx /\
   MEM pb fn.fn_blocks /\ def_available_at fn pb NONE v ==>
-  ?pb'. MEM pb' (load_elim_one ctx (cfg_analyze fn) fn).fn_blocks /\
+  ?pb'. MEM pb' (FST (load_elim_one su ctx g result original fn)).fn_blocks /\
     pb'.bb_label = pb.bb_label /\
-    def_available_at (load_elim_one ctx (cfg_analyze fn) fn) pb' NONE v
+    def_available_at (FST (load_elim_one su ctx g result original fn)) pb' NONE v
 Proof
   strip_tac >>
-  qabbrev_tac `transformed = load_elim_one ctx (cfg_analyze fn) fn` >>
-  qabbrev_tac `actions = collect_phi_actions (fn_max_inst_id fn) ctx
-    (cfg_analyze fn) (load_analyze ctx fn) fn` >>
-  qabbrev_tac `tr = analysis_block_transform_prepend NONE (load_analyze ctx fn)
-    (load_phi_prepend actions) (\ll inst. [load_elim_inst ctx actions ll inst])` >>
-  qexists `tr pb` >>
-  `!bb. (tr bb).bb_label = bb.bb_label` by
-    simp[Abbr `tr`, analysis_block_transform_prepend_def] >>
-  `transformed.fn_blocks = MAP tr fn.fn_blocks` by
-    simp[Abbr `transformed`, Abbr `tr`, Abbr `actions`, load_elim_one_def,
-      analysis_function_transform_prepend_def, function_map_transform_def] >>
-  simp[MEM_MAP] >>
-  conj_tac >- metis_tac[] >>
-  fs[def_available_at_def] >>
-  `EVERY inst_wf def_bb.bb_instructions` by
-    metis_tac[fn_inst_wf_def, EVERY_MEM] >>
-  drule_all le_prepend_definition_retained >>
-  disch_then (qspecl_then [`load_analyze ctx fn`, `actions`] strip_assume_tac) >>
-  qexistsl [`tr def_bb`, `j`] >>
-  simp[MEM_MAP] >>
-  conj_tac >- metis_tac[] >>
-  conj_tac >- gvs[Abbr `tr`] >>
-  simp[Abbr `transformed`, le_round_dominates]
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (assume_tac o MATCH_MP le_round_blocks o SYM) >>
+  qabbrev_tac `fn' = FST (load_elim_one su ctx g result original fn)` >>
+  `!bb. MEM bb fn.fn_blocks ==> ?bb'. MEM bb' fn'.fn_blocks /\
+    bb'.bb_label = bb.bb_label /\
+    !i. MEM i bb.bb_instructions ==> ?j. MEM j bb'.bb_instructions /\
+      j.inst_outputs = i.inst_outputs` by
+    (rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
+     qexists `y` >> simp[] >> rpt strip_tac >>
+     drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
+     `inst_wf i` by metis_tac[fn_inst_wf_def, EVERY_MEM] >>
+     qexists `y'` >> rpt strip_tac >> simp[] >>
+     irule le_configured_outputs_retained >> fs[le_configured_context_def]) >>
+  `?qb. MEM qb fn'.fn_blocks /\ qb.bb_label = pb.bb_label` by metis_tac[] >>
+  qexists `qb` >> fs[def_available_at_def] >>
+  `?db d. MEM db fn'.fn_blocks /\ db.bb_label = def_bb.bb_label /\
+    MEM d db.bb_instructions /\ MEM v d.inst_outputs` by metis_tac[] >>
+  qexistsl [`db`,`d`] >> simp[Abbr `fn'`,le_round_dominates]
 QED
 
 Theorem le_generated_phi_edge_uses_wf:
-  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\ le_configured_context ctx /\
-  MEM phi (phis_for_block (collect_phi_actions (fn_max_inst_id fn) ctx
-    (cfg_analyze fn) (load_analyze ctx fn) fn) tb.bb_label) ==>
-  phi_edge_uses_wf (load_elim_one ctx (cfg_analyze fn) fn) tb phi
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  le_configured_context snapshot /\ cfg_analyze fn = cfg_analyze original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
+    ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\ def_available_at fn pb' NONE v) /\
+  MEM phi (phis_for_block (FST (collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) tb.bb_label) ==>
+  phi_edge_uses_wf (FST (load_elim_one su ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) tb phi
 Proof
   strip_tac >> drule phis_for_block_member >> strip_tac >> gvs[] >>
   drule collect_phi_actions_member >> strip_tac >>
   drule le_compute_phi_action_certificate >> strip_tac >>
   simp[phi_edge_uses_wf_def, le_phi_ops_well_formed, le_phi_pairs_generated,
-    le_cfg_preds_distinct, le_round_cfg_edge] >>
+    cfg_analyze_preds_distinct, le_round_cfg_edge] >>
   conj_tac
   >- (gen_tac >>
-      `MEM pred (cfg_preds_of (cfg_analyze fn) pa.pa_join_lbl) <=>
+      `MEM pred (cfg_preds_of (cfg_analyze original) pa.pa_join_lbl) <=>
        ?p. MEM p pairs /\ FST p = pred` by
         (qpat_x_assum `MAP FST pairs = _` (fn th => rewrite_tac[GSYM th]) >>
          simp[MEM_MAP] >> metis_tac[]) >>
@@ -140,24 +135,20 @@ Proof
   rpt strip_tac >>
   `MEM (pred,v) (phi_pairs pa.pa_phi_ops)` by simp[le_phi_pairs_generated] >>
   drule_all le_collected_phi_input_available >> strip_tac >>
+  `?live. MEM live fn.fn_blocks /\ live.bb_label = pred /\
+    def_available_at fn live NONE v` by metis_tac[] >>
   drule_all le_round_endpoint_available >> strip_tac >>
-  metis_tac[]
+  metis_tac[fn_cfg_edge_cfg_analyze, le_round_cfg_edge]
 QED
 
 Theorem le_round_original_phi_edge_uses_wf:
-  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
-  phi_edge_uses_wf fn bb inst ==>
-  phi_edge_uses_wf (load_elim_one ctx (cfg_analyze fn) fn)
-    (analysis_block_transform_prepend NONE (load_analyze ctx fn)
-      (load_phi_prepend (collect_phi_actions (fn_max_inst_id fn) ctx
-        (cfg_analyze fn) (load_analyze ctx fn) fn))
-      (\ll i. [load_elim_inst ctx (collect_phi_actions (fn_max_inst_id fn) ctx
-        (cfg_analyze fn) (load_analyze ctx fn) fn) ll i]) bb) inst
+  fn_inst_wf fn /\ le_configured_context ctx /\
+  phi_edge_uses_wf fn bb inst /\ tb.bb_label = bb.bb_label ==>
+  phi_edge_uses_wf (FST (load_elim_one su ctx g result original fn)) tb inst
 Proof
   strip_tac >>
   fs[phi_edge_uses_wf_def] >>
-  simp[phi_edge_uses_wf_def, analysis_block_transform_prepend_def,
-    le_round_cfg_edge] >>
+  simp[phi_edge_uses_wf_def, le_round_cfg_edge] >>
   rpt strip_tac >>
   first_x_assum drule >> strip_tac >>
   drule_all le_round_endpoint_available >> strip_tac >>
@@ -169,11 +160,11 @@ Theorem le_round_original_phi_reachable_input_available:
   le_configured_context ctx /\ MEM bb fn.fn_blocks /\
   MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI /\
   MEM (pred,v) (phi_pairs inst.inst_operands) /\
-  fn_reachable (load_elim_one ctx (cfg_analyze fn) fn) pred ==>
-  ?pb. MEM pb (load_elim_one ctx (cfg_analyze fn) fn).fn_blocks /\
+  fn_reachable (FST (load_elim_one su ctx g result original fn)) pred ==>
+  ?pb. MEM pb (FST (load_elim_one su ctx g result original fn)).fn_blocks /\
     pb.bb_label = pred /\
-    fn_cfg_edge (load_elim_one ctx (cfg_analyze fn) fn) pred bb.bb_label /\
-    def_available_at (load_elim_one ctx (cfg_analyze fn) fn) pb NONE v
+    fn_cfg_edge (FST (load_elim_one su ctx g result original fn)) pred bb.bb_label /\
+    def_available_at (FST (load_elim_one su ctx g result original fn)) pb NONE v
 Proof
   strip_tac >>
   `fn_reachable fn pred` by metis_tac[le_round_reachable] >>

@@ -224,11 +224,12 @@ Proof
   Cases_on `fn.fn_blocks` >> Cases_on `fn'.fn_blocks` >> fs[]
 QED
 
-Theorem le_round_cfg:
+Theorem le_round_blocks_successors:
   le_configured_context ctx ==>
-  cfg_analyze (FST (load_elim_one su ctx g result original fn)) = cfg_analyze fn
+  LIST_REL (\bb b. b.bb_label = bb.bb_label /\ bb_succs b = bb_succs bb)
+    fn.fn_blocks (FST (load_elim_one su ctx g result original fn)).fn_blocks
 Proof
-  strip_tac >> irule le_cfg_of_related_blocks >>
+  strip_tac >>
   qabbrev_tac `collected = collect_phi_actions su
     (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
   PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
@@ -239,6 +240,13 @@ Proof
   irule le_round_block_successors >>
   qexistsl_tac [`ctx`, `phis_for_block collected0 x.bb_label`, `tail`] >>
   simp[phis_for_block_def, EVERY_MAP, EVERY_FILTER]
+QED
+
+Theorem le_round_cfg:
+  le_configured_context ctx ==>
+  cfg_analyze (FST (load_elim_one su ctx g result original fn)) = cfg_analyze fn
+Proof
+  metis_tac[le_cfg_of_related_blocks, le_round_blocks_successors]
 QED
 
 Theorem le_round_entry:
