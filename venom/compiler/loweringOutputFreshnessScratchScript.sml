@@ -2110,3 +2110,62 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   simp[finite_mapTheory.FLOOKUP_UPDATE]
 QED
+
+Triviality output_state_declaring_local_bind:
+  ce.ce_alloca_locals /\
+  (!ce' st. ce'.ce_alloca_locals /\ ^output_state_ok reserved st /\
+    ^local_ready ce' id reserved st ==> ^output_state_ok reserved (SND (k ce' st))) ==>
+  ^preserves_outputs reserved (comp_bind (declare_local ce id ty) k)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  gen_tac >> disch_tac >> Cases_on `declare_local ce id ty st` >>
+  rename1 `declare_local ce id ty st = (ce',mid)` >>
+  PURE_REWRITE_TAC [comp_bind_def, LET_THM] >>
+  qpat_assum `declare_local _ _ _ _ = _` (fn eq =>
+    PURE_REWRITE_TAC [eq, pairTheory.UNCURRY_DEF] >> BETA_TAC) >>
+  qpat_assum `!ce' st. _ ==> _` (qspecl_then [`ce'`, `mid`] match_mp_tac) >>
+  mp_tac (BETA_RULE (Q.INST [`ce'` |-> `ce'`, `st'` |-> `mid`] output_state_declare_local)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_alloca_local_bind:
+  ce.ce_alloca_locals /\
+  (!ce'. ce'.ce_alloca_locals ==> ^preserves_outputs reserved (k ce')) ==>
+  ^preserves_outputs reserved (comp_bind (declare_local ce id ty)
+    (\ce'. comp_bind (emit_local_alloca ce' id) (\_. k ce')))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (BETA_RULE output_state_declaring_local_bind) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  ntac 2 gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_bind_def, LET_THM, pairTheory.UNCURRY] >> BETA_TAC)) >>
+  qpat_assum `!c. c.ce_alloca_locals ==> !st. _` (qspec_then `ce'` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then match_mp_tac >>
+  match_mp_tac (BETA_RULE output_state_emit_local_alloca) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_stmt_declaring_bind:
+  ce.ce_alloca_locals /\
+  (!ce' st. ce'.ce_alloca_locals /\ ^output_state_ok reserved st /\
+    ^stmt_local_ready ce' stmt reserved st ==> ^output_state_ok reserved (SND (k ce' st))) ==>
+  ^preserves_outputs reserved (comp_bind (declare_stmt_local ce stmt) k)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `stmt` >> PURE_REWRITE_TAC [declare_stmt_local_def, comp_bind_return_value] >>
+  FIRST [
+    match_mp_tac (BETA_RULE output_state_declaring_local_bind) >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    ntac 2 gen_tac >>
+    disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+    first_x_assum match_mp_tac >>
+    conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+    simp[vyperASTTheory.stmt_11] >> first_assum ACCEPT_TAC,
+    gen_tac >> disch_tac >> first_x_assum match_mp_tac >>
+    conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+    simp[vyperASTTheory.stmt_distinct]]
+QED
