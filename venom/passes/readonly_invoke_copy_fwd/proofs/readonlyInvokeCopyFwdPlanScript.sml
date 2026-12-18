@@ -1254,31 +1254,6 @@ Proof
   simp[ricf_transform_ctx_def]
 QED
 
-(* Original header before the scratch arity adaptation.
-Theorem ricf_transform_function_labels:
-  ricf_full_alloca_copies fn /\
-  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-  MAP (\bb. bb.bb_label)
-    (ricf_transform_function fn_meta ctx_fns rma fn).fn_blocks =
-  MAP (\bb. bb.bb_label) fn.fn_blocks
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  strip_tac >> drule_all ricf_transform_function_certificate >>
-  metis_tac[ricf_function_plan_structure]
-QED
-*)
-Theorem ricf_transform_function_labels:
-  !rule.
-  ricf_full_alloca_copies fn /\
-  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-  MAP (\bb. bb.bb_label)
-    (ricf_transform_function rule fn_meta ctx_fns rma fn).fn_blocks =
-  MAP (\bb. bb.bb_label) fn.fn_blocks
-Proof
-  cheat
-QED
-
 (* The positional edit interface ends BEFORE NOP clearing.  Final block
    labels survive clearing, whereas final instruction indices need not. *)
 (* Original header before the scratch arity adaptation.
