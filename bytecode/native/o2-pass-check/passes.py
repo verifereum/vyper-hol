@@ -1,0 +1,32 @@
+"""Owners of the pass definitions exercised by the O2 comparison."""
+__all__ = ["OWNERS"]
+
+OWNERS = {
+    "AffineFoldingPass": "plan",
+    "AlgebraicOptimizationPass": "D10",
+    "AssertCombinerPass": "D1",
+    "AssignElimination": "D1",
+    "BranchOptimizationPass": "D4",
+    "CFGNormalization": "CFG normalization",
+    "CSE": "D19",
+    "ConcretizeMemLocPass": "D14",
+    "DFTPass": "DFT",
+    "DretDesugarPass": "DretDesugar",
+    "FmpLoweringPass": "FmpLowering",
+    "FmpPrunePass": "FmpPrune",
+    "FunctionInlinerPass": "inliner",
+    "InternalReturnCopyForwardingPass": "D8/D9",
+    "LoadElimination": "D15/D16",
+    "LowerDloadPass": "LowerDload",
+    "MakeSSA": "MakeSSA",
+    "Mem2Var": "Mem2Var",
+    "MemMergePass": "D2",
+    "PhiEliminationPass": "D1",
+    "PruneUnreachable": "call graph",
+    "ReadonlyInvokeArgCopyForwardingPass": "D8/D9",
+    "RemoveUnusedVariablesPass": "D1",
+    "RevertToAssert": "D1",
+    "SCCP": "D13",
+    "SimplifyCFGPass": "SimplifyCFG",
+    "SingleUseExpansion": "SingleUseExpansion",
+}

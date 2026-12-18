@@ -1,0 +1,77 @@
+val opcodes = listSyntax.mk_list
+  (map (fn con => pairSyntax.mk_pair
+    (stringSyntax.fromMLstring (String.map Char.toLower (#Name (dest_thy_const con))), con))
+    (TypeBase.constructors_of ``:opcode``), ``:string # opcode``);
+
+val dispatch = let
+  val walk = fst (listSyntax.dest_list (rhs (concl venomPassScheduleTheory.o2_fn_passes_def)))
+  val passes = [``CFP_Simple VP_SimplifyCFG``, ``CFP_Simple VP_DretDesugar``] @ walk
+  val unit = mk_var ("unit", ``:compilation_unit``)
+  val supply = mk_var ("s", ``:ir_supply``)
+  val func = mk_var ("func", ``:ir_function``)
+  val policy = ``<| rpol_target := all_capabilities;
+                    rpol_frontend_dispatch := Linear;
+                    rpol_final_assembly := FAP_Optimize |>``
+  fun arm configured = let
+    val call = ``execute_configured_fn_pass ^policy ^configured ^unit ^supply ^func``
+    val dispatched = rhs (concl (SIMP_CONV (srw_ss()) [execute_configured_fn_pass_def] call))
+    val body =
+      if optionSyntax.is_none dispatched andalso aconv configured ``CFP_Simple VP_LoadElimination``
+      then ``SOME (fn_pass_output (load_elim_function ^func) ^supply)``
+      else dispatched
+    val supported = if optionSyntax.is_none body then boolSyntax.F else boolSyntax.T
+  in pairSyntax.mk_pair (supported, list_mk_abs ([unit, supply, func], body)) end
+  val arms = map arm passes
+in listSyntax.mk_list (arms, type_of (hd arms)) end;
+
+val entries = [
+  ("dispatch", dispatch),
+  ("opcodes", opcodes),
+  ("make_inst", ``mk_inst``),
+  ("make_func", ``\name noinline buffer returns fmp eom bounds forced bbs.
+    mk_raw_function name
+      (MAP (\(label, insts). <| bb_label := label; bb_instructions := insts |>) bbs)
+    with <| fn_noinline := noinline;
+            fn_call_abi := <| ica_has_memory_return_buffer := buffer;
+                              ica_user_return_count := returns |>;
+            fn_eom := eom;
+            fn_bb_eom := FUPDATE_LIST FEMPTY bounds;
+            fn_forced_alloc_positions := FUPDATE_LIST FEMPTY forced;
+            fn_fmp_signature := OPTION_MAP
+              (\(param, publishes). <| fms_has_fmp_param := param;
+                                        fms_publishes := publishes |>) fmp |>``),
+  ("read_func", ``\func.
+    (func.fn_name, func.fn_noinline, func.fn_call_abi.ica_has_memory_return_buffer,
+     func.fn_call_abi.ica_user_return_count,
+     OPTION_MAP (\sig. (sig.fms_has_fmp_param, sig.fms_publishes)) func.fn_fmp_signature,
+     MAP (\bb. (bb.bb_label,
+       MAP (\i. (i.inst_opcode, i.inst_operands, i.inst_outputs)) bb.bb_instructions))
+       func.fn_blocks)``),
+  ("make_unit", ``\entry reserved funcs data.
+    <| cu_context := mk_venom_context funcs entry with ctx_global_reserved := reserved;
+       cu_data_segment := data |>``),
+  ("make_data", ``\label items. <| ds_label := label; ds_items := items |>``),
+  ("data_label", ``DataLabel``),
+  ("data_bytes", ``\bytes. DataBytes (MAP n2w bytes)``),
+  ("parts", ``\unit. (unit.cu_context.ctx_entry, unit.cu_context.ctx_functions)``),
+  ("find_func", ``\unit name. lookup_unique_function name unit.cu_context.ctx_functions``),
+  ("put_func", ``unit_with_current_fn``),
+  ("seed_func", ``\unit func.
+    case unit_with_current_fn unit func of
+      SOME restored => restored
+    | NONE => unit with cu_context := unit.cu_context with ctx_functions :=
+                unit.cu_context.ctx_functions ++ [func]``),
+  ("next_id", ``\s. s.irs_next_inst``),
+  ("make_supply", ``init_ir_supply``),
+  ("pass_result", ``\res. (res.fpo_function, res.fpo_label_map, res.fpo_data_relabels,
+                            res.fpo_supply)``),
+  ("update_labels", ``\labels relabels unit.
+    OPTION_MAP (apply_unit_data_relabels relabels) (apply_unit_label_map labels unit)``),
+  ("stack_operands", ``python_stack_operands``),
+  ("is_param", ``is_param_opcode``),
+  ("mk_v", ``Var``), ("mk_l", ``Label``), ("mk_n", ``\n. Lit (n2w n)``),
+  ("read_operand", ``\op. case op of Var v => ("v",v,0) | Label l => ("l",l,0)
+                                  | Lit w => ("n","",w2n w)``),
+  ("inline_pass", ``\unit.
+     unit with cu_context := function_inliner_ctx 15 unit.cu_context``),
+  ("prune_pass", ``\unit. prune_unit_fcg_unreachable unit (fcg_analyze unit.cu_context)``)];
