@@ -4726,3 +4726,127 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+(* The selection's link to the stage-8 run in the covered form (ruling of
+   12:30): the agreement holds only at GAS reads the tape still covers,
+   spelled as gas_pad_agree's hypothesis.  Three texts move: the link in
+   both R61 selection forms, the wave conjuncts of R62's
+   focus_finalizer_select_replay_own, and the last hypothesis of R63's wave
+   witness.  X3, the frontier agreement at the padded state, stays. *)
+fun covered_agree orc p d fnv t = ``
+  !bb' m.
+    lookup_block ^t.vs_current_bb ^fnv.fn_blocks = SOME bb' /\
+    ^t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+    (EL m bb'.bb_instructions).inst_opcode = GAS /\
+    EVERY (\i. i.inst_opcode <> INVOKE)
+      (TAKE (m - ^t.vs_inst_idx) (DROP ^t.vs_inst_idx bb'.bb_instructions)) /\
+    LENGTH (FILTER (\i. i.inst_opcode = GAS)
+      (TAKE (m - ^t.vs_inst_idx) (DROP ^t.vs_inst_idx bb'.bb_instructions))) <
+      LENGTH ^t.vs_gas_readings ==>
+    ^orc (^p, ^d, (EL m bb'.bb_instructions).inst_id) =
+    case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                 (TAKE (m - ^t.vs_inst_idx) (DROP ^t.vs_inst_idx bb'.bb_instructions))))
+              ^t.vs_gas_readings of
+      [] => 0w
+    | r :: _ => r``;
+
+val gas_agree_vars =
+  snd (strip_comb (lhs (concl (SPEC_ALL dftGasAheadDefsTheory.gas_ahead_agree_def))));
+
+Theorem gas_ahead_agree_covered:
+  ^(let val [o', p, d, f, t] = gas_agree_vars in
+      list_mk_forall (gas_agree_vars,
+        mk_imp (list_mk_comb (``gas_ahead_agree``, gas_agree_vars), covered_agree o' p d f t))
+    end)
+Proof
+  simp[dftGasAheadDefsTheory.gas_ahead_agree_def]
+QED
+
+(* The link shape: ev_reachable ... /\ gas_ahead_agree orc p d fn t. *)
+fun cover_links t =
+  let
+    val n = ref 0
+    fun walk u =
+      if is_conj u andalso is_app_of ``ev_reachable`` (fst (dest_conj u)) andalso
+         is_app_of ``gas_ahead_agree`` (snd (dest_conj u)) then
+        let val (ev, g) = dest_conj u
+            val [o', p, d, f, s] = snd (strip_comb g)
+        in n := !n + 1; mk_conj (ev, covered_agree o' p d f s) end
+      else if is_comb u then mk_comb (walk (rator u), walk (rand u))
+      else if is_abs u then let val (v, b) = dest_abs u in mk_abs (v, walk b) end
+      else u
+    val t' = walk t
+  in (t', !n) end;
+
+fun covered_text label expected t =
+  let val (t', n) = cover_links t in
+    if n = expected then t'
+    else raise Fail (label ^ ": " ^ Int.toString n ^ " links, expected " ^ Int.toString expected)
+  end;
+
+val selection_covered_text = covered_text "selection" 1 selection_reserved_text;
+val selection_covered_own_text = covered_text "selection_own" 1 selection_reserved_own_text;
+val select_replay_own_covered_text = covered_text "select_replay_own" 1 select_replay_own_named_text;
+val wave_witness_covered_text = covered_text "wave witness" 1 wave_witness_size_text;
+
+(* Monotone rewriting of the link: a derivation of |- a ==> b by the
+   shared structure, where at each place the two subterms agree or the old
+   link gives the covered one. *)
+fun mono a b =
+  if aconv a b then DISCH a (ASSUME a)
+  else if is_app_of ``gas_ahead_agree`` a then PART_MATCH lhand gas_ahead_agree_covered a
+  else if is_exists a then
+    let val (x, a1) = dest_exists a
+        val b1 = subst [fst (dest_exists b) |-> x] (snd (dest_exists b))
+    in DISCH a (CHOOSE (x, ASSUME a) (EXISTS (b, x) (MP (mono a1 b1) (ASSUME a1)))) end
+  else if is_forall a then
+    let val (x, a1) = dest_forall a
+        val b1 = subst [fst (dest_forall b) |-> x] (snd (dest_forall b))
+    in DISCH a (GEN x (MP (mono a1 b1) (SPEC x (ASSUME a)))) end
+  else if is_conj a then
+    let val (a1, a2) = dest_conj a and (b1, b2) = dest_conj b
+        val th = ASSUME a
+    in DISCH a (CONJ (MP (mono a1 b1) (CONJUNCT1 th)) (MP (mono a2 b2) (CONJUNCT2 th))) end
+  else if is_imp_only a then
+    let val (a1, a2) = dest_imp a and (b1, b2) = dest_imp b
+    in DISCH a (DISCH b1 (MP (mono a2 b2) (MP (ASSUME a) (MP (mono b1 a1) (ASSUME b1))))) end
+  else if is_disj a then
+    let val (a1, a2) = dest_disj a and (b1, b2) = dest_disj b
+    in DISCH a (DISJ_CASES (ASSUME a) (DISJ1 (MP (mono a1 b1) (ASSUME a1)) b2)
+                                      (DISJ2 b1 (MP (mono a2 b2) (ASSUME a2)))) end
+  else raise Fail ("mono: shapes differ at " ^ term_to_string (fst (strip_comb a)));
+
+fun mono_tac (g as (_, w)) = let val (a, b) = dest_imp w in MATCH_ACCEPT_TAC (mono a b) g end;
+
+val () = List.app (uncurry print_text)
+  [("covered R61 focus_walk_stopped_selection, link in the covered form", selection_covered_text),
+   ("covered R61 focus_walk_stopped_selection_own, link in the covered form", selection_covered_own_text),
+   ("covered R62 focus_finalizer_select_replay_own, wave conjuncts in the covered form",
+    select_replay_own_covered_text),
+   ("covered R63 dft_ctx_replay_gas_wave_witness, last hypothesis in the covered form",
+    wave_witness_covered_text)];
+
+Theorem selection_old_gives_covered:
+  ^(mk_imp (selection_reserved_text, selection_covered_text))
+Proof
+  mono_tac
+QED
+
+Theorem selection_own_old_gives_covered:
+  ^(mk_imp (selection_reserved_own_text, selection_covered_own_text))
+Proof
+  mono_tac
+QED
+
+Theorem select_replay_own_old_gives_covered:
+  ^(mk_imp (select_replay_own_named_text, select_replay_own_covered_text))
+Proof
+  mono_tac
+QED
+
+(* The witness takes the link as a hypothesis: the covered text gives the
+   old one. *)
+Theorem wave_witness_covered_gives_old:
+  ^(mk_imp (wave_witness_covered_text, wave_witness_size_text))
+Proof
+  mono_tac
+QED
