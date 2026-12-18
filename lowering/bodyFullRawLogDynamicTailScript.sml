@@ -40,6 +40,7 @@ Theorem raw_log_dynamic_tail_full:
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn) ==>
   ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G2 u) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
       (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs])
       NoneV (Lit 0w) u /\

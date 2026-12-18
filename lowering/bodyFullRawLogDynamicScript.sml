@@ -24,6 +24,7 @@ Theorem raw_log_dynamic_data_full:
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
   fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -76,6 +77,7 @@ Theorem raw_log_dynamic_data_full:
       expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) v (Lit 0w) t /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\
@@ -238,6 +240,7 @@ Resume raw_log_dynamic_data_full[normal]:
   `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,G2,tn2) /\
+    (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G2 u) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
       (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs])
       NoneV (Lit 0w) u /\

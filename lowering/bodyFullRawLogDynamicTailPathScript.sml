@@ -1,7 +1,7 @@
 (* Horizon-uniform concrete dynamic RawLog tail. *)
 Theory bodyFullRawLogDynamicTailPath
 Ancestors
-  logEmitStep
+  logEmitStep gasOriginGhostSitePlacement[qualified] venomInst
   bodyFullRawLogDynamicPrepare bodyFullRawLogDynamicLog bodyFullRawLogDynamicData
   exprSimHashBoundary fragGasSeqPtr bodyFullGhostFrame
   exprLoweringProps loweringPosts bodyPtrDefs
@@ -62,6 +62,7 @@ Theorem raw_log_dynamic_tail_path:
     s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
   ?t u G1 tn1. !H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 u) /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ tn1.t_mem = tn.t_mem /\
@@ -115,6 +116,31 @@ Proof
       `t' = t` by gvs[] >>
       `G1' = G1 /\ tn1' = tn1` by metis_tac[raw_log_dynamic_prepare_endpoints] >>
       gvs[] >>
+      `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
+                  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+                  i.inst_opcode <> PARAM) (emitted_insts sm s2)` by
+        (`emitted_insts sm s2 = emitted_insts sm s1 ++ emitted_insts s1 s2` by
+           (irule emitted_insts_append >> metis_tac[emit_op_extends]) >>
+         qpat_assum `emit_op MLOAD _ sm = (len_op,s1)`
+           (assume_tac o CONJUNCT1 o MATCH_MP emitted_insts_emit_op_local) >>
+         qpat_assum `emit_op ADD _ s1 = (ptr_op,s2)`
+           (assume_tac o CONJUNCT1 o MATCH_MP emitted_insts_emit_op_local) >>
+         asm_rewrite_tac[] >>
+         simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+        (disch_tac >>
+         qpat_assum `inst_seq_ptr (DF H) _ _ _ _ G tn _ s G1 tn1`
+           (fn seq => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed) seq)) >>
+         disch_then (qspec_then `t` mp_tac) >>
+         qpat_assum `EVERY _ (emitted_insts sm s2)`
+           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         simp[EVERY_MEM] >> metis_tac[]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1
+        (t with <|vs_logs := t.vs_logs ++ [encode_raw_event_values cx.txn.target vals bs];
+                  vs_inst_idx := LENGTH sb.cs_current_insts|>)` by
+        (qpat_assum `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` mp_tac >>
+         simp[NoAsms, ptrDisciplineTheory.ghost_sites_placed_def]) >>
       `expr_post H ctx func cenv cx data es sa sm s0 ee (BytesV bs) (Var x) s` by metis_tac[] >>
       `stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H)` by fs[expr_post_def] >>
       `t = s with vs_vars := t.vs_vars` by
