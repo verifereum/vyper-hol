@@ -21,7 +21,7 @@ Ancestors
   functionInlinerSiteFitHistoryClonePop functionInlinerSiteReplayReturnBind ptrDisciplineCallCtx
   functionInlinerSiteReachParamRoute functionInlinerSiteReachCallOrigin
   functionInlinerSiteReachCalls functionInlinerSiteReachRewrite functionInlinerSiteReachCloneGhost
-  functionInlinerSiteAccessAllocation
+  functionInlinerSiteAccessAllocation functionInlinerSiteReachForward
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitVarSupport
   functionInlinerSiteFitMemoryWrites functionInlinerSiteFitObservedEffects
   functionInlinerSiteFitStorageEffects functionInlinerSiteReplayAdvanceMemoryArgs
@@ -8825,6 +8825,7 @@ Theorem inl_projected_guarded_cut:
      (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
      (~inl_before_first_cut q \/ !e dst. ~joint_transition C q e dst) /\
      inl_boundary_actual_row vs C C' lo D explicit site pre q target cq /\
+     LENGTH target < LENGTH actual /\
      lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
      active_inst cq.bp_fn inst cq.bp_state /\
      Q cq.bp_prov cq.bp_taint cq.bp_fn inst cq.bp_state)
@@ -9268,6 +9269,164 @@ Proof
       (mp_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
     fs[inl_frame_projection_def, op_taint_def]) >>
   disch_then ACCEPT_TAC
+QED
+
+Triviality inl_projected_actual_forward_enter:
+  inl_boundary_actual_row vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\
+  i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s /\
+  active_inst point.bp_fn inst point.bp_state ==>
+  inst.inst_opcode = RETURNDATACOPY /\
+  (!fuel post next. step_inst fuel C' inst point.bp_state = OK post /\
+    next.bp_fn = point.bp_fn /\ next.bp_state = post with vs_inst_idx := SUC point.bp_state.vs_inst_idx ==>
+    inliner_cut_safe_window next.bp_fn next.bp_state)
+Proof
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  disch_then (CONJUNCTS_THEN2
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst) >>
+  impl_tac >- simp[is_param_opcode_def] >> strip_tac >>
+  `f.if_fn = fn /\ f.if_state = s /\ inl_at_activation vs C' a /\
+   inl_site_frame_position site f fs a` by
+    fs[inl_site_boundary_projected_def, inl_frame_projection_def] >>
+  `wf_function a.ia_fn` by
+    (`wf_function f.if_fn` by simp[] >> drule_all inl_site_position_wf >> simp[]) >>
+  `a.ia_inst = inst` by
+    (`active_inst a.ia_fn a.ia_inst a.ia_state` by
+       metis_tac[inl_at_activation_def, execution_prefix_active] >>
+     metis_tac[wf_function_def, active_inst_block_lookup, optionTheory.SOME_11]) >>
+  conj_tac >- metis_tac[] >>
+  drule_all_then strip_assume_tac loadElimOccurrenceTheory.le_active_inst_lookup >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  Q.SUBGOAL_THEN `?j. revert_forward_pair bb s.vs_inst_idx j`
+    (qx_choose_then `j` assume_tac)
+  >- (qpat_assum `in_revert_forward fn s`
+        (strip_assume_tac o PURE_REWRITE_RULE [in_revert_forward_def, revert_forward_at_def]) >>
+      `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
+      gvs[]
+      >- (qexists_tac `j` >> first_assum ACCEPT_TAC) >>
+      first_x_assum (mp_tac o REWRITE_RULE [revert_forward_pair_def]) >>
+      simp[get_instruction_def]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`t` |-> `inl_boundary_cursor point inst`,
+    `u` |-> `inl_boundary_cursor next inst`] (SPEC_ALL inl_reach_forward_enter)) >>
+  BETA_TAC >> simp_tac (srw_ss()) [inl_reach_active_def] >>
+  impl_tac >- (rpt conj_tac >> fs[]) >> gvs[]
+QED
+
+Triviality inl_boundary_forward_window_steps:
+  inliner_cut_safe_window p.bp_fn p.bp_state /\ ALL_DISTINCT (fn_labels p.bp_fn) /\
+  active_inst p.bp_fn i p.bp_state ==>
+  i.inst_opcode <> INVOKE /\
+  (!fuel ret post. step_inst fuel C i p.bp_state <> IntRet ret post) /\
+  (!fuel post. step_inst fuel C i p.bp_state = OK post ==>
+    ~is_terminator i.inst_opcode /\
+    inliner_cut_safe_window p.bp_fn (post with vs_inst_idx := SUC p.bp_state.vs_inst_idx))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`t` |-> `inl_boundary_cursor p i`]
+    (SPEC_ALL inl_reach_forward_closed)) >>
+  BETA_TAC >> asm_simp_tac (srw_ss()) [inl_reach_active_def] >>
+  strip_tac >> rpt strip_tac >> simp[] >>
+  qpat_assum `!fuel post. step_inst fuel C i p.bp_state = OK post ==> _`
+    (qspecl_then [`fuel`,`post`] mp_tac) >>
+  simp[] >>
+  disch_then (mp_tac o Q.SPEC `inl_boundary_cursor
+    (p with bp_state := post with vs_inst_idx := SUC p.bp_state.vs_inst_idx) i` o CONJUNCT2) >>
+  BETA_TAC >> simp[]
+QED
+
+Triviality inl_boundary_forward_window_path:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root pre pm p /\
+  inliner_cut_safe_window p.bp_fn p.bp_state /\
+  lower_budget_path F (D,lo,explicit,C) root hist marks q /\ LENGTH pre <= LENGTH hist ==>
+  inliner_cut_safe_window q.bp_fn q.bp_state
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  `!n hist marks q.
+    LENGTH hist = n /\ lower_budget_path F (D,lo,explicit,C) root hist marks q /\
+    LENGTH pre <= n ==> inliner_cut_safe_window q.bp_fn q.bp_state`
+    suffices_by metis_tac[] >>
+  qpat_x_assum `lower_budget_path F _ root hist marks q` kall_tac >>
+  qpat_x_assum `LENGTH pre <= LENGTH hist` kall_tac >>
+  completeInduct_on `n` >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `LENGTH pre = n`
+  >- (`LENGTH pre = LENGTH hist` by decide_tac >>
+      drule_all_then (assume_tac o CONJUNCT1) lower_budget_path_cursor_sync >> fs[]) >>
+  qpat_x_assum `lower_budget_path F _ _ hist marks q` mp_tac >>
+  once_rewrite_tac [lower_budget_path_cases] >>
+  disch_then strip_assume_tac >> gvs[LENGTH_APPEND] >>
+  (rename1 `lower_budget_path F (D,lo,explicit,C) root prior marks0 before_point` >>
+   `LENGTH pre <= LENGTH (prior:lower_budget_event list)` by decide_tac >>
+   `inliner_cut_safe_window before_point.bp_fn before_point.bp_state` by
+     (qpat_assum `!m. m < _ ==> _` (qspec_then `LENGTH prior` mp_tac) >>
+      impl_tac >- decide_tac >>
+      disch_then (qspecl_then [`prior`,`marks0`,`before_point`] mp_tac) >>
+      simp[]) >>
+   `MEM before_point.bp_fn C.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+   `ALL_DISTINCT (fn_labels before_point.bp_fn)` by res_tac >>
+   drule_all inl_boundary_forward_window_steps >>
+   disch_then (qspec_then `C` strip_assume_tac) >> fs[] >> res_tac)
+QED
+
+Theorem inl_projected_actual_forward_window:
+  inl_boundary_actual_row vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\
+  i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s /\
+  active_inst point.bp_fn inst point.bp_state /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) next_marks next /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual marks final /\
+  LENGTH target < LENGTH actual ==>
+  inliner_cut_safe_window final.bp_fn final.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_projected_actual_forward_enter >>
+  drule_all_then assume_tac inl_boundary_target_functions >>
+  qpat_assum `inl_boundary_actual_row _ _ _ _ _ _ _ _ _ _ _`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
+      o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  `actual_root = troot` by metis_tac[lower_budget_entry_point_unique] >>
+  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
+  `!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)` by
+    fs[EVERY_MEM, wf_function_def] >>
+  `MEM point.bp_fn C'.ctx_functions` by
+    (drule lower_budget_entry_point_members >> strip_tac >>
+     drule_all_then ACCEPT_TAC lower_budget_path_current_fn_mem) >>
+  `ALL_DISTINCT (fn_labels point.bp_fn)` by res_tac >>
+  `!j. active_inst point.bp_fn j point.bp_state ==> j = inst` by
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  `LENGTH (target ++ [ev]) <= LENGTH actual` by simp[LENGTH_APPEND] >>
+  `inliner_cut_safe_window next.bp_fn next.bp_state` by
+    (qpat_assum `lower_budget_path F _ troot (target ++ [ev]) _ next` mp_tac >>
+     once_rewrite_tac [lower_budget_path_cases] >>
+     simp_tac (srw_ss()) [pairTheory.PAIR_EQ, GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] >>
+     disch_then strip_assume_tac >>
+     `point = p` by metis_tac[loweringBudgetStoreRecorderTheory.lower_budget_path_history_unique] >>
+     qpat_x_assum `point = p` (SUBST_ALL_TAC o GSYM) >>
+     qpat_assum `!j. active_inst point.bp_fn j point.bp_state ==> j = inst` imp_res_tac >>
+     gvs[is_terminator_def]
+     >- (qpat_assum `!fuel post next. step_inst fuel C' _ _ = OK post /\ _ ==> _`
+           (qspecl_then [`fuel`,`t`,`point with bp_state :=
+             t with vs_inst_idx := SUC point.bp_state.vs_inst_idx`] mp_tac) >>
+         fs[]) >>
+     drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >> simp[]) >>
+  drule_all_then ACCEPT_TAC inl_boundary_forward_window_path
 QED
 
 Theorem inl_first_cut_projected_boundary:
