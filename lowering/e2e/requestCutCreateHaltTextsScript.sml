@@ -10,7 +10,7 @@ Ancestors
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
-  asmFrameCreateStep
+  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3366,3 +3366,130 @@ val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
   else raise Fail ("not a closed proposition: " ^ l))
   [("R46 no-outcome create fails", no_outcome_create_fails_text)];
+
+(* R47: the general exit lemma of the window route.  It is
+   asm_own_read_trace_recording_exit without k < LENGTH (call_requests es0)
+   and without ~frame_resource_starved, concluding three ways: the frame is
+   starved; or the assembly run from b reverts or faults, with asm_frame_run's
+   outcome and the frame's requests a prefix of the run's, which are a prefix
+   of RQ; or the recording step.  The recording-exit lemma is its corollary
+   with its text unchanged: ~frame_resource_starved rules out the first
+   disjunct, and k < LENGTH (call_requests es0) with LENGTH RQ <= k rules out
+   the second.  G_fin is the same over an accepted finaliser, the shape of
+   accepted_finalizer_read_trace_recording_exit. *)
+fun window_exit_tm own = ``
+  \p r.
+    ((?out. r = SymRevert out /\ out.sym_base.as_requests <<= RQ) \/
+     (?out. r = SymFault out /\ out.sym_base.as_requests <<= RQ) \/
+     (?c c' v off stk.
+        r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
+        MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+        c.sym_stack = Val v :: Val off :: Val SZ :: stk /\
+        LENGTH c.sym_base.as_requests = LENGTH RQ /\
+        c.sym_base.as_gas_readings = RD /\
+        sym_steps_own p env ^own 1 c = SymOK c' /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?a. r = SymOK a /\ a.sym_base.as_pc < LENGTH p /\
+        EL a.sym_base.as_pc p = AsmOp "GAS" /\ a.sym_base.as_gas_readings = [])``;
+fun general_exit_concl q b = ``
+  frame_resource_starved es0 r0 final \/
+  (?n out.
+     ((asm_steps (SND (compute_label_offsets ^q)) (build_offset_to_pc ^q) ^q n ^b =
+         AsmRevert out /\
+       (?lgs. frame_outcome es0 r0 final (SOME Reverted) out.as_returndata lgs) /\
+       frame_inst_raises es0 Reverted Revert) \/
+      (asm_steps (SND (compute_label_offsets ^q)) (build_offset_to_pc ^q) ^q n ^b =
+         AsmFault out /\
+       ?exc lgs. exc <> Reverted /\ frame_outcome es0 r0 final (SOME exc) [] lgs)) /\
+     call_requests es0 <<= out.as_requests /\ out.as_requests <<= RQ) \/
+  (?n c c'.
+     asm_steps (SND (compute_label_offsets ^q)) (build_offset_to_pc ^q) ^q n ^b = AsmOK c /\
+     asm_steps (SND (compute_label_offsets ^q)) (build_offset_to_pc ^q) ^q (n + 1) ^b =
+       AsmOK c' /\
+     LENGTH c.as_requests = LENGTH RQ /\ c.as_gas_readings = RD /\
+     (?v off stk. c.as_stack = v :: off :: SZ :: stk) /\ w2n SZ <= 2 * max_code_size /\
+     c'.as_requests = RQ ++ [rq] /\ c'.as_requests <<= call_requests es0)``;
+fun close_tm t = list_mk_forall (free_vars t, t);
+(* The general texts are the two recording-exit lemmas with
+   k < LENGTH (call_requests es0), LENGTH RQ <= k and
+   ~frame_resource_starved es0 r0 final dropped and the conclusion widened. *)
+fun general_of th qn bn =
+  let
+    val (vs, body) = strip_forall (concl th)
+    val (hs, _) = dest_imp body
+    val fv = free_vars (concl th)
+    fun named n = valOf (List.find (fn v => fst (dest_var v) = n) (vs @ fv))
+    val drop = [``k < LENGTH (call_requests ^(named "es0"))``,
+                ``LENGTH ^(named "RQ") <= k``,
+                ``~frame_resource_starved ^(named "es0") ^(named "r0") ^(named "final")``]
+    val hs' = filter (fn h => not (List.exists (aconv h) drop)) (strip_conj hs)
+    val () = if length hs' + 3 = length (strip_conj hs) then ()
+             else raise Fail "recording-exit hypotheses not as read"
+    val c = general_exit_concl (named qn) (named bn)
+    val c = subst [mk_var ("es0", type_of (named "es0")) |-> named "es0"] c
+  in close_tm (mk_imp (list_mk_conj hs', c)) end;
+val general_exit_text = general_of asm_own_read_trace_recording_exit "q" "b";
+val general_exit_fin_text =
+  general_of accepted_finalizer_read_trace_recording_exit "prog'" "E";
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R47 general window exit", general_exit_text),
+   ("R47 general window exit, accepted finaliser", general_exit_fin_text)];
+
+
+(* R48: the three consumers, each closed from the general exit lemma's
+   three conclusions.  The recording disjunct is excluded by the count when
+   the outcome list is the frame's own whole trace and none is left, and by
+   the size for an oversized create; on the call side it is the cut's direct
+   disjunct, through the recording-exit corollary. *)
+val g_concl = general_exit_concl ``q:asm_inst list`` ``b:asm_state``;
+fun g_var n = valOf (List.find (fn v => fst (dest_var v) = n) (free_vars g_concl));
+val (g_RQ, g_SZ) = (g_var "RQ", g_var "SZ");
+
+(* The deploy gas pair's outcome half (no-outcome kind; the oversized kind is
+   exempt by name on that top). *)
+val deploy_gas_outcome_close_text = close_tm (mk_imp (list_mk_conj [
+  g_concl, ``LENGTH ^g_RQ = LENGTH (call_requests es0)``],
+  ``?exc out lgs. frame_outcome es0 r0 final exc out lgs /\
+      (exc = NONE ==> LENGTH out <= max_len)``));
+
+(* The deploy correctness chain's excuse arm: the general lemma on the shadow
+   frame, then deploy_shadow_exception and exception_outcome_rel. *)
+val deploy_correct_excuse_close_text = close_tm (mk_imp (list_mk_conj [
+  let val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") (free_vars g_concl))
+  in subst [es0 |-> mk_comb (``shadow_head``, mk_var ("es", type_of es0))] g_concl end,
+  ``2 * max_code_size < w2n ^g_SZ \/ LENGTH ^g_RQ = LENGTH (call_requests (shadow_head es))``,
+  ``wf_state es``, ``es.contexts = (entry,rb)::rest``,
+  ``entry.msgParams.outputTo = Code a``,
+  ``run_call (shadow_head es) = SOME (r0,final)``],
+  ``?r es'. run_call es = SOME (r,es') /\
+      exception_outcome_rel (Error (RuntimeError m)) es r es'``));
+
+(* The call-side link: under the link's ~frame_resource_starved and the
+   source's k < LENGTH (call_requests es0), the general lemma gives the
+   recording-exit lemma's conclusion, read off as the cut's direct disjunct
+   as the count's lineup does today. *)
+val call_link_close_text = close_tm (mk_imp (list_mk_conj [
+  g_concl, ``~frame_resource_starved es0 r0 final``,
+  ``k < LENGTH (call_requests es0)``, ``LENGTH ^g_RQ <= k``],
+  ``?n c c'.
+     asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b = AsmOK c /\
+     asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q (n + 1) b = AsmOK c' /\
+     LENGTH c.as_requests = LENGTH ^g_RQ /\ c.as_gas_readings = RD /\
+     c'.as_requests = ^g_RQ ++ [rq]``));
+
+(* The recording-exit lemma, text unchanged, from the general one. *)
+val recording_corollary_text =
+  close_tm (mk_imp (general_exit_text, concl asm_own_read_trace_recording_exit));
+val recording_fin_corollary_text =
+  close_tm (mk_imp (general_exit_fin_text, concl accepted_finalizer_read_trace_recording_exit));
+
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R48 deploy gas outcome half from the general exit", deploy_gas_outcome_close_text),
+   ("R48 deploy correctness excuse arm from the general exit", deploy_correct_excuse_close_text),
+   ("R48 call-side link from the general exit", call_link_close_text),
+   ("R48 recording exit as corollary", recording_corollary_text),
+   ("R48 recording exit as corollary, accepted finaliser", recording_fin_corollary_text)];
