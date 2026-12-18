@@ -2,6 +2,7 @@ Theory bodyGhostSiteFragment
 Ancestors
   bodyInvParamPrefix bodyInvSplit gasOriginGhostSitePlacement compilerInstructionSuffix
   fragGasOriginPtr fragExec loweringShapeDefs ptrDiscipline ptrSafeRun venomState venomInst list
+  ctorCallFreeValues ctorCallFreeRules exprLowering
 
 Theorem ghost_sites_placed_compiled_fragment:
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
@@ -24,4 +25,15 @@ Proof
        fragment_first_instruction_added) >> simp[]) >>
   qpat_assum `EVERY _ (added_insts sa sb)`
     (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]
+QED
+
+Theorem added_insts_unwrap_value_no_param:
+  unwrap_value ce vv sa = (op,sb) ==>
+  EVERY (\inst. inst.inst_opcode <> PARAM) (added_insts sa sb)
+Proof
+  disch_tac >> rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+  mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+    `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`]
+    opcode_every_unwrap_value) >>
+  simp[state_inst_suffix_def, DROP_LENGTH_NIL]
 QED

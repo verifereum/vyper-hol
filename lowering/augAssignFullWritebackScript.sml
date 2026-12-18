@@ -537,6 +537,7 @@ Theorem augassign_storage_writeback_full_kept:
       return_buf_frame d cenv sb t /\ alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>
         lookup_var x t = SOME w) /\
@@ -670,7 +671,7 @@ Resume augassign_storage_writeback_full_kept[storage_allocation]:
      simp[alloca_frame_def, local_region_def, lookup_var_def,
           sstore_def, tstore_def]) >>
   Cases_on `tr` >>
-  fs[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl,
+  fs[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl, ghost_sites_placed_def,
      lookup_var_def, sstore_def, tstore_def, op_taint_def,
      allocas_below_fmp_def, ctor_immutable_kept_def] >> metis_tac[]
 QED

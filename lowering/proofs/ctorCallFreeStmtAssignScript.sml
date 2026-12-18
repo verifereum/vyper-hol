@@ -150,7 +150,7 @@ Proof
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
-Theorem outcomes_free_clear_slots_mutual[local]:
+Theorem outcomes_free_clear_slots_mutual:
   (!opc. MEM opc [ADD; MUL; ASSIGN; JMP; LT; ISZERO; JNZ; INVALID] ==> P opc) ==>
   (!ce slot ty store_op. P store_op ==>
     !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
