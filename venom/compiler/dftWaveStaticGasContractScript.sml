@@ -11,7 +11,7 @@ Ancestors
   dftCreateHaltCore dftGasAheadDefs createHaltDefs dftGasInvMemoryRanges
   dftGasInvTerminalReach dftGasInvOracleFrame dftGasSimLocalBoundary
   dftGasToListReachBoundary genBlockSim[qualified] createSizeExit contextCodegenRel
-  words rich_list dftGasOracleInv venomWf
+  words rich_list dftGasOracleInv venomWf dftGasPadZeros createHaltZeroUnpad
 
 Theorem ev_reachable_static_write_exhalt:
   EVERY wf_function ctx.ctx_functions /\
@@ -431,6 +431,115 @@ Proof
   qexists_tac `u` >> simp[] >>
   mp_tac (Q.INST [`fn` |-> `f`, `s` |-> `st`, `x` |-> `create`] wave_create_abort_cause) >>
   simp[MEM]
+QED
+
+Theorem dft_ctx_replay_gas_wave_witness:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
+  o1_ctx_shape C /\
+  ctx_labels_bound C vs'.vs_labels /\ o1_initial_state_ok vs' /\
+  vs'.vs_fmp = vs'.vs_initial_fmp /\ code_layout_valid vs' /\
+  (vs'.vs_call_ctx.cc_static ==>
+    !fn inst l. MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
+      l IN FDOM vs'.vs_labels) /\
+  (!fuel. gas_res_rel
+    (run_context fuel C (vs' with vs_gas_readings := rds))
+    (ev_context orc fuel C vs')) /\
+  (!fuel. gas_res_rel (run_context fuel C' vs') (ev_context orc fuel C' vs')) /\
+  (!p d fn inst t. ev_reachable orc vs' C p d fn inst t ==>
+     ?ws. raw_reachable (vs' with vs_gas_readings := rds) C fn inst
+              (t with vs_gas_readings := ws)) /\
+  (!fn inst t. raw_reachable vs' C' fn inst t ==>
+     ?p d. ev_reachable orc vs' C' p d fn inst
+              (t with vs_gas_readings := vs'.vs_gas_readings) /\
+       gas_ahead_agree orc p d fn t) ==>
+  ctx_sim_fuel I D C C' (vs' with vs_gas_readings := rds) vs' /\
+  (!fuel fuel' post tpost.
+     run_context fuel C (vs' with vs_gas_readings := rds) = Abort Revert_abort post /\
+     run_context fuel' C' vs' = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
+  (dead_wf D ==> ctx_abort_rq D C C' (vs' with vs_gas_readings := rds) vs') /\
+  (o1_lowered_inv C (vs' with vs_gas_readings := rds) ==>
+     (o1_lowered_inv C' vs' \/
+     ((?eom. max_live_eom C' = SOME eom /\
+        mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                  lowered_mem_fact eom ctx fn inst s) C' vs') /\
+      !fuel. terminates (run_context fuel C (vs' with vs_gas_readings := rds)) ==>
+             ?u. run_context fuel C (vs' with vs_gas_readings := rds) = Abort ExHalt_abort u)) \/
+     ((?eom. max_live_eom C' = SOME eom /\
+       mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                              lowered_mem_fact eom ctx fn inst s) C' vs') /\
+      !n. terminates (run_context n C (vs' with vs_gas_readings := rds)) ==>
+          ?u. run_context n C (vs' with vs_gas_readings := rds) = Abort ExHalt_abort u /\
+            (oversized_create_abort C (Abort ExHalt_abort u) \/
+             u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+             ?fn bb inst. MEM fn C.ctx_functions /\
+               lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+               get_instruction bb u.vs_inst_idx = SOME inst /\
+               MEM inst.inst_opcode [CREATE; CREATE2])))
+Proof
+  strip_tac >>
+  `!fn inst t. raw_reachable vs' C' fn inst t ==>
+     ?p d. ev_reachable orc vs' C' p d fn inst
+              (t with vs_gas_readings := vs'.vs_gas_readings) /\
+       !eom. max_live_eom C' = SOME eom /\ ~lowered_mem_fact eom C' fn inst t ==>
+       !bb' m.
+         lookup_block t.vs_current_bb fn.fn_blocks = SOME bb' /\
+         t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+         (EL m bb'.bb_instructions).inst_opcode = GAS /\
+         EVERY (\i. i.inst_opcode <> INVOKE)
+           (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+         LENGTH (FILTER (\i. i.inst_opcode = GAS)
+           (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+         LENGTH t.vs_gas_readings ==>
+         orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+         case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                    (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+                   t.vs_gas_readings of
+           [] => 0w
+         | r :: _ => r` by
+    (rpt strip_tac >>
+     qpat_assum `!fn inst t. raw_reachable vs' C' fn inst t ==> _` drule >>
+     disch_then (qx_choosel_then [`p`,`d`] strip_assume_tac) >>
+     qexistsl_tac [`p`,`d`] >> fs[gas_ahead_agree_def]) >>
+  mp_tac dft_ctx_replay_gas_wave_shared >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disch_tac >>
+  qpat_x_assum `o1_lowered_inv C _ ==> _` drule >>
+  disch_then (DISJ_CASES_THEN ASSUME_TAC) >- (DISJ1_TAC >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `(?eom. max_live_eom C' = SOME eom /\ _) /\ _` strip_assume_tac >>
+  DISJ2_TAC >> conj_tac >- (
+    qexists_tac `eom` >> simp[] >>
+    PURE_REWRITE_TAC [mem_inv_raw_reachable] >> BETA_TAC >>
+    qpat_x_assum `mem_inv _ C' vs'`
+      (strip_assume_tac o PURE_REWRITE_RULE [mem_inv_raw_reachable]) >>
+    conj_tac >- metis_tac[] >>
+    rpt gen_tac >> disch_tac >>
+    rename1 `raw_reachable vs' C' targetFn inst s` >>
+    Cases_on `lowered_mem_fact eom C' targetFn inst s` >> simp[] >>
+    qpat_assum `!fn inst t. raw_reachable vs' C' fn inst t ==>
+      ?p d. _ /\ gas_ahead_agree orc p d fn t` drule >>
+    disch_then (qx_choosel_then [`p`,`d`] strip_assume_tac) >>
+    qpat_x_assum `!fn inst s. raw_reachable vs' C' fn inst s ==> _`
+      (mp_tac o Q.SPECL [`targetFn`,`inst`,`s`]) >>
+    simp[] >> disch_then (mp_tac o Q.SPECL [`p`,`d`]) >>
+    asm_simp_tac bool_ss [] >>
+    impl_tac >- fs[gas_ahead_agree_def] >>
+    disch_then (qx_choose_then `bb` strip_assume_tac) >>
+    drule_all gas_pad_zeros >> strip_tac >>
+    fs[create_halt_exempt_def] >>
+    qexists_tac `j` >>
+    irule create_halt_run_zero_unpad >> conj_tac >- simp[] >>
+    qexists_tac `LENGTH (gas_pad orc p d bb s)` >>
+    qpat_assum `gas_pad orc p d bb s = _` (fn pad =>
+      qpat_assum `create_halt_run _ _ _ _ _ _` (ACCEPT_TAC o PURE_ONCE_REWRITE_RULE [pad]))) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem dft_ctx_sim_gas_wave_static_abort:
