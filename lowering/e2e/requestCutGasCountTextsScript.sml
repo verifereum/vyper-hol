@@ -418,3 +418,49 @@ val () = List.app (uncurry print_text)
    ("R29 item 3 outcome left at the window's create, at the cut", outcome_left_text),
    ("R29 item 3 corollary: window trace, common part (ruling A)", window_trace_A_text),
    ("R29 item 3 corollary: window trace, matching request (ruling A)", window_request_A_text)];
+
+(* The count corollary for the optimising finaliser, as one implication from
+   the still unproved pieces, each closed, to the R28 A supplier text with
+   fin fixed. The identity finaliser is left out: the symbolic prefix to the
+   excused configuration needs the code_end clause of the guard, which the
+   cut theorem supplies only when fin = asm_opt_finalizer. *)
+fun close t = list_mk_forall (free_vars t, t);
+val count_corollary_opt_text =
+  let
+    val (hyps, c) = dest_imp supplier_text
+    val fin = var_named hyps "fin"
+  in
+    mk_imp (list_mk_conj (map close [induction_text, outcome_left_text, gas_lineup_text]),
+            close (mk_imp (mk_conj (``^fin = asm_opt_finalizer``, hyps), c)))
+  end;
+val () = if null (free_vars count_corollary_opt_text) then ()
+         else raise Fail "count corollary has free variables";
+val () = print_text "R29 count corollary, optimising finaliser" count_corollary_opt_text;
+
+(* The prefix lemma's guard rows before the excused configuration, from the
+   supplier's memory rows and the cut's code_end clause; the before-j0 twin
+   of guardRequestCutOpt's local request_cut_trace_guard_reloc. *)
+val guard_before_j0_text = ``
+  !ctx cplan vs0 lo eom k t q0 evs qs stk PG G tn fn inst oms om hs h j0 i
+   stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+    generate_context_plan ctx = SOME cplan /\
+    EVERY wf_function ctx.ctx_functions /\
+    vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+    (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP lo l)) /\
+    max_live_eom ctx = SOME eom /\
+    (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+       i < j0 /\
+       EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+       request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+       lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1) /\
+    code_end_offset_ok (\ctx fn inst u.
+      raw_reachable vs0 ctx fn inst u /\
+      request_cut k u /\ ~in_static_abort_prefix fn u) ctx /\
+    joint_trace vs0 ctx q0 evs qs (JointConfig stk PG G tn fn inst t oms om hs h) /\
+    LENGTH t.vs_requests = k /\ active_inst fn inst t /\
+    MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+    ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
+    i < j0 /\ j0 <= LENGTH evs /\
+    EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+    ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1``;
+val () = print_text "R29 count corollary step: guard rows before j0" guard_before_j0_text;
