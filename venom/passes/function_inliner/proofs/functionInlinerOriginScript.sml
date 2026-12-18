@@ -4,9 +4,10 @@
    the current global name supply. *)
 Theory functionInlinerOrigin
 Ancestors
-  functionInlinerContract functionInlinerWf functionInlinerDefs
+  functionInlinerContract o2FunctionInlinerContract o2PassContract
+  functionInlinerWf functionInlinerDefs
   functionInlinerSiteLayout functionInlinerShapeCheck o1PassContract unitShapeDefs callLayoutDefs
-  fcgDefs fcgAnalysisProps irSupply cfgTransform
+  fcgReachableContext fcgDefs fcgAnalysisProps irSupply cfgTransform
   indexedLists venomInst venomWfProps venomWf venomExecProofs list rich_list arithmetic string
 
 Inductive qualified_origin:
@@ -343,16 +344,39 @@ Proof
   metis_tac[SRULE [inline_inst_fields_def] inline_call_site_invoke_origin]
 QED
 
+Theorem inliner_shape_ctx_wf_at:
+  inliner_shape_ok_at shape C ==> ctx_wf C
+Proof
+  Cases_on `shape`
+  >- simp[inliner_shape_ctx_wf] >>
+  simp[inliner_shape_ok_at_def, o1_ctx_shape_at_def, ctx_wf_def,
+       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
+       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Theorem inliner_root_invoke_at:
+  inliner_shape_ok_at shape ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
+  ?callee args. MEM callee (reachable_ctx ctx).ctx_functions /\
+    inst.inst_operands = Label callee.fn_name :: args
+Proof
+  Cases_on `shape` >>
+  rw[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def,
+     o1_ctx_shape_at_def, EVERY_MEM] >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_invoke_ok_def, EVERY_MEM, ctx_fn_names_def, MEM_MAP] >>
+  metis_tac[]
+QED
+
 Theorem inliner_root_invoke:
   inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
   ?callee args. MEM callee (reachable_ctx ctx).ctx_functions /\
     inst.inst_operands = Label callee.fn_name :: args
 Proof
-  rw[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
-  `o1_fn_shape (reachable_ctx ctx) fn` by metis_tac[] >>
-  fs[o1_fn_shape_def, fn_invoke_ok_def, EVERY_MEM, ctx_fn_names_def, MEM_MAP] >>
-  metis_tac[]
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inliner_root_invoke_at) >>
+  simp[]
 QED
 
 (* Nonempty paths in the fixed original call graph. *)
@@ -374,16 +398,26 @@ Proof
   metis_tac[arithmeticTheory.LESS_TRANS]
 QED
 
-Theorem inliner_reachable_call_path:
-  inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
+Theorem inliner_reachable_call_path_at:
+  inliner_shape_ok_at shape ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   inst.inst_operands = Label target::args ==>
   inliner_call_path ctx fn.fn_name target
 Proof
   strip_tac >>
   `ctx_wf (reachable_ctx ctx)` by
-    fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def, o1_ctx_shape_at_def]) >>
   metis_tac[inliner_call_path_def, relationTheory.TC_SUBSET, invoke_direct_call]
+QED
+
+Theorem inliner_reachable_call_path:
+  inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label target::args ==>
+  inliner_call_path ctx fn.fn_name target
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inliner_reachable_call_path_at) >>
+  simp[]
 QED
 
 Theorem inline_one_site_selected_call:
