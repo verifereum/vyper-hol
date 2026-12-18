@@ -2,13 +2,26 @@ Theory createHaltRunPin
 Ancestors
   createHaltDefs createHaltRun createHaltRequestIndependence
   dftGasRequestObservation venomExecSemantics venomExecProofs venomInstProofs1
-  venomEffects venomInst venomState venomWf stateFrame
+  venomEffects venomInst venomState venomWf stateFrame venomCallOracleDefs
   arithmetic finite_map list rich_list pred_set pair
 
 Overload pin_predicate[local] =
   ``\M j RQ SZ fn i st. M fn i st /\
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ)``
+
+Overload pin_request[local] =
+  ``\M j RQ SZ rq RD. \fn i st. M fn i st /\
+         (st.vs_inst_idx = j ==>
+            st.vs_requests = RQ /\
+            eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+            st.vs_gas_readings = RD /\
+            ?value off.
+              eval_operand (EL 0 i.inst_operands) st = SOME value /\
+              eval_operand (EL 1 i.inst_operands) st = SOME off /\
+              venom_create_request st value off SZ
+                (if i.inst_opcode = CREATE then NONE
+                 else eval_operand (EL 3 i.inst_operands) st) = rq)``
 
 Overload uses_taint[local] =
   ``\i tv. ?x. MEM (Var x) i.inst_operands /\ x IN tv``
@@ -143,10 +156,10 @@ QED
 
 Theorem pin_runs_agree:
   EVERY inst_wf bb.bb_instructions /\
-  create_halt_run (pin_predicate M1 j rq1 sz1) fn bb j tv1 s /\
-  create_halt_run (pin_predicate M2 j rq2 sz2) fn bb j tv2 t /\
+  create_halt_run (pin_request M1 j rq1 sz1 req1 rd1) fn bb j tv1 s /\
+  create_halt_run (pin_request M2 j rq2 sz2 req2 rd2) fn bb j tv2 t /\
   agrees_outside (tv1 UNION tv2) s t ==>
-  rq1 = rq2 /\ sz1 = sz2
+  rq1 = rq2 /\ sz1 = sz2 /\ req1 = req2 /\ rd1 = rd2
 Proof
   map_every qid_spec_tac [`tv2`, `tv1`, `t`] >>
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
@@ -172,21 +185,29 @@ Resume pin_runs_agree[terminal]:
   qpat_assum `create_halt_run _ _ _ _ tv2 t`
     (fn th => drule_all_then (strip_assume_tac o BETA_RULE)
       (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] pin_run_terminal) th)) >>
-  `MEM (EL 2 i.inst_operands) i.inst_operands` by
-    (irule EL_MEM >>
-     `inst_wf i` by gvs[get_instruction_def, AllCaseEqs(), EVERY_EL] >>
-     gvs[MEM, inst_wf_def]) >>
+  `inst_wf i` by gvs[get_instruction_def, AllCaseEqs(), EVERY_EL] >>
   `~uses_taint i (tv1 UNION tv2)` by (simp[IN_UNION] >> metis_tac[]) >>
-  `eval_operand (EL 2 i.inst_operands) s = eval_operand (EL 2 i.inst_operands) t` by
-    (irule pin_agree_operand >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`i`, `tv1 UNION tv2`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  gvs[]
+  `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
+    metis_tac[pin_agree_operand] >>
+  `!n. n < LENGTH i.inst_operands ==>
+       eval_operand (EL n i.inst_operands) s = eval_operand (EL n i.inst_operands) t` by
+    simp[EL_MEM] >>
+  `2 < LENGTH i.inst_operands` by gvs[MEM, inst_wf_def] >>
+  `i.inst_opcode <> CREATE ==> 3 < LENGTH i.inst_operands` by gvs[MEM, inst_wf_def] >>
+  `eval_operand (EL 0 i.inst_operands) s = eval_operand (EL 0 i.inst_operands) t /\
+   eval_operand (EL 1 i.inst_operands) s = eval_operand (EL 1 i.inst_operands) t /\
+   eval_operand (EL 2 i.inst_operands) s = eval_operand (EL 2 i.inst_operands) t` by
+    (rpt conj_tac >> first_x_assum irule >> decide_tac) >>
+  `(if i.inst_opcode = CREATE then NONE else eval_operand (EL 3 i.inst_operands) s) =
+   (if i.inst_opcode = CREATE then NONE else eval_operand (EL 3 i.inst_operands) t)` by
+    (IF_CASES_TAC >> simp[]) >>
+  fs[state_frame_def, venom_state_component_equality] >>
+  gvs[venom_create_request_def, read_memory_def]
 QED
 
 Resume pin_runs_agree[assert]:
-  `create_halt_run (pin_predicate M1 j rq1 sz1) fn bb j tv1 (next_inst s) /\
-   create_halt_run (pin_predicate M2 j rq2 sz2) fn bb j tv2 (next_inst t)` by
+  `create_halt_run (pin_request M1 j rq1 sz1 req1 rd1) fn bb j tv1 (next_inst s) /\
+   create_halt_run (pin_request M2 j rq2 sz2 req2 rd2) fn bb j tv2 (next_inst t)` by
     metis_tac[pin_run_assert] >>
   first_x_assum (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
   impl_tac >- (simp[] >> decide_tac) >>
@@ -223,19 +244,24 @@ QED
 
 Finalise pin_runs_agree[local]
 
-Triviality pin_abort_size:
+Triviality pin_abort_operands:
   inst_wf i /\ MEM i.inst_opcode [CREATE; CREATE2] /\
   get_instruction bb s.vs_inst_idx = SOME i /\
   block_step bb s = (Abort ExHalt_abort u,T) ==>
-  ?sz. eval_operand (EL 2 i.inst_operands) s = SOME sz
+  ?v off sz. eval_operand (EL 0 i.inst_operands) s = SOME v /\
+              eval_operand (EL 1 i.inst_operands) s = SOME off /\
+              eval_operand (EL 2 i.inst_operands) s = SOME sz
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `step_inst_base i s = Abort ExHalt_abort u` by gvs[block_step_def, AllCaseEqs()] >>
-  Cases_on `s.vs_call_ctx.cc_static /\ IS_SOME (eval_operands i.inst_operands s)`
-  >- (gvs[eval_operands_IS_SOME_EVERY, EVERY_EL] >>
-      `2 < LENGTH i.inst_operands` by gvs[inst_wf_def, MEM] >>
-      metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  gvs[MEM, step_inst_base_opcode_eqs, AllCaseEqs()]
+  `IS_SOME (eval_operands i.inst_operands s)` by
+    gvs[MEM, step_inst_base_opcode_eqs, AllCaseEqs(),
+        eval_operands_IS_SOME_EVERY] >>
+  `2 < LENGTH i.inst_operands` by gvs[inst_wf_def, MEM] >>
+  `!n. n < LENGTH i.inst_operands ==> IS_SOME (eval_operand (EL n i.inst_operands) s)` by
+    fs[eval_operands_IS_SOME_EVERY, EVERY_EL] >>
+  `0 < LENGTH i.inst_operands /\ 1 < LENGTH i.inst_operands` by decide_tac >>
+  metis_tac[optionTheory.IS_SOME_EXISTS]
 QED
 
 Triviality pin_block_requests:
@@ -248,11 +274,19 @@ QED
 
 Theorem create_halt_run_pin:
   EVERY inst_wf bb.bb_instructions /\ create_halt_run M fn bb j tv s ==>
-  ?RQ SZ. s.vs_requests <<= RQ /\
+  ?RQ SZ rq RD. s.vs_requests <<= RQ /\
     create_halt_run
       (\fn i st. M fn i st /\
          (st.vs_inst_idx = j ==>
-            st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+            st.vs_requests = RQ /\
+            eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+            st.vs_gas_readings = RD /\
+            ?value off.
+              eval_operand (EL 0 i.inst_operands) st = SOME value /\
+              eval_operand (EL 1 i.inst_operands) st = SOME off /\
+              venom_create_request st value off SZ
+                (if i.inst_opcode = CREATE then NONE
+                 else eval_operand (EL 3 i.inst_operands) st) = rq))
       fn bb j tv s
 Proof
   qid_spec_tac `tv` >>
@@ -264,7 +298,7 @@ Proof
     gvs[get_instruction_def, AllCaseEqs(), EVERY_EL] >>
   `!u ts. u.vs_inst_idx = SUC s.vs_inst_idx /\
           s.vs_requests <<= u.vs_requests /\ create_halt_run M fn bb j ts u ==>
-     ?rq sz. s.vs_requests <<= rq /\ create_halt_run (pin_predicate M j rq sz) fn bb j ts u` by
+     ?rq sz req rd. s.vs_requests <<= rq /\ create_halt_run (pin_request M j rq sz req rd) fn bb j ts u` by
     (rpt gen_tac >> strip_tac >>
      first_x_assum (qspec_then `u.vs_inst_idx` mp_tac) >>
      impl_tac >- (simp[] >> decide_tac) >>
@@ -272,7 +306,7 @@ Proof
      impl_tac >- REFL_TAC >>
      disch_then (qspec_then `ts` mp_tac) >>
      impl_tac >- asm_rewrite_tac[] >>
-     strip_tac >> qexistsl [`RQ`,`SZ`] >>
+     strip_tac >> qexistsl [`RQ`,`SZ`,`rq`,`RD`] >>
      asm_rewrite_tac[] >> metis_tac[IS_PREFIX_TRANS]) >>
   qpat_x_assum `!y:num. _` kall_tac >>
   ONCE_REWRITE_TAC [create_halt_run_def] >>
@@ -285,8 +319,11 @@ QED
 
 Resume create_halt_run_pin[terminal]:
   drule_all_then strip_assume_tac pin_run_terminal >>
-  drule_all_then strip_assume_tac pin_abort_size >>
-  qexistsl [`s.vs_requests`,`sz`] >>
+  drule_all_then (qx_choosel_then [`value`, `off`, `sz`] strip_assume_tac) pin_abort_operands >>
+  qexistsl [`s.vs_requests`, `sz`,
+    `venom_create_request s value off sz
+       (if i.inst_opcode = CREATE then NONE else eval_operand (EL 3 i.inst_operands) s)`,
+    `s.vs_gas_readings`] >>
   asm_simp_tac bool_ss [IS_PREFIX_REFL] >> metis_tac[]
 QED
 
@@ -295,7 +332,7 @@ Resume create_halt_run_pin[assert]:
   first_x_assum (qspecl_then [`next_inst s`,`tv`] mp_tac) >>
   impl_tac >- (asm_rewrite_tac[] >> simp[next_inst_def]) >>
   strip_tac >>
-  qexistsl [`rq`,`sz`] >>
+  qexistsl [`rq`,`sz`,`req`,`rd`] >>
   qpat_x_assum `create_halt_run M fn bb j tv s`
     (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >>
   asm_simp_tac bool_ss [LET_THM, optionTheory.option_case_def] >>
@@ -312,34 +349,33 @@ Resume create_halt_run_pin[body]:
   rename1 `block_step bb s = (OK u,F)` >>
   drule_all_then assume_tac pin_block_requests >>
   drule_then assume_tac block_step_increments_idx >>
-  Cases_on `MEM i.inst_opcode [CREATE; CREATE2]` >>
-  RULE_ASSUM_TAC (REWRITE_RULE [MEM]) >> asm_simp_tac bool_ss []
-  >- (strip_tac >>
-      Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> gvs[]
-      >- suspend "read" >>
-      first_x_assum (qspecl_then [`u`,
-         `if uses_taint i tv then tv UNION set i.inst_outputs else tv`] mp_tac) >>
-      asm_rewrite_tac[] >>
-      strip_tac >> qexistsl [`rq`,`sz`] >> asm_rewrite_tac[]) >>
-  strip_tac >> first_x_assum (qspecl_then [`u`,`tv`] mp_tac) >>
+  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2`
+  >- (fs[MEM] >> strip_tac >>
+      first_x_assum (qspecl_then [`u`,`tv`] mp_tac) >> asm_rewrite_tac[] >>
+      strip_tac >> qexistsl [`rq`,`sz`,`req`,`rd`] >> asm_rewrite_tac[]) >>
+  fs[MEM] >> strip_tac >>
+  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> gvs[]
+  >- suspend "read" >>
+  first_x_assum (qspecl_then [`u`,
+     `if uses_taint i tv then tv UNION set i.inst_outputs else tv`] mp_tac) >>
   asm_rewrite_tac[] >>
-  strip_tac >> qexistsl [`rq`,`sz`] >> asm_rewrite_tac[]
+  strip_tac >> qexistsl [`rq`,`sz`,`req`,`rd`] >> asm_rewrite_tac[]
 QED
 
 Resume create_halt_run_pin[read]:
   Cases_on `i.inst_outputs` >> gvs[] >>
   rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> gvs[] >>
-  `!w. ?rq sz. s.vs_requests <<= rq /\
-       create_halt_run (pin_predicate M j rq sz) fn bb j (out INSERT tv) (update_var out w u)` by
+  `!w. ?rq sz req rd. s.vs_requests <<= rq /\
+       create_halt_run (pin_request M j rq sz req rd) fn bb j (out INSERT tv) (update_var out w u)` by
     (gen_tac >> first_x_assum (qspecl_then [`update_var out w u`,`out INSERT tv`] mp_tac) >>
      simp[update_var_def]) >>
-  qpat_assum `!w. ?rq sz. _`
-    (qspec_then `0w` (qx_choosel_then [`rq`,`sz`] strip_assume_tac)) >>
-  qexistsl [`rq`,`sz`] >> asm_rewrite_tac[] >>
+  qpat_assum `!w. ?rq sz req rd. _`
+    (qspec_then `0w` (qx_choosel_then [`rq`,`sz`,`req`,`rd`] strip_assume_tac)) >>
+  qexistsl [`rq`,`sz`,`req`,`rd`] >> asm_rewrite_tac[] >>
   qx_gen_tac `w` >>
-  qpat_x_assum `!w. ?rq sz. _`
-    (qspec_then `w` (qx_choosel_then [`other_rq`,`other_sz`] strip_assume_tac)) >>
-  `other_rq = rq /\ other_sz = sz` by
+  qpat_x_assum `!w. ?rq sz req rd. _`
+    (qspec_then `w` (qx_choosel_then [`other_rq`,`other_sz`,`other_req`,`other_rd`] strip_assume_tac)) >>
+  `other_rq = rq /\ other_sz = sz /\ other_req = req /\ other_rd = rd` by
     (irule pin_runs_agree >>
      qexistsl [`M`, `M`, `bb`, `fn`, `j`,
        `update_var out w u`, `update_var out 0w u`, `out INSERT tv`, `out INSERT tv`] >>
