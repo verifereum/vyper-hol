@@ -40,6 +40,8 @@ Ancestors
   venomInstProofs1 dftGasInvCallPartner dftGasInvSSAProbe occurrenceOrigin
   passSimulationProofs fmpStepStructural rich_list fmpReclaimProps fmpAnalysisDefs
   o1SafeUpto concretizeLayoutCutSafe gasOracleReplay
+  contextActiveInstProps fmpRestoreRuntime rawReachableFmp venomInstProps
+  o1PassLift fmpRestoreErase
 
 Theorem fmp_source_memory:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -1158,7 +1160,7 @@ Definition source_live_sites_def[local]:
             lo <= b /\ b + z <= hi
 End
 
-Definition source_frame_sites_def[local]:
+Definition source_frame_sites_def:
   source_frame_sites lo stk PG G fn s <=>
     let eb = fmp_frame_base lo stk in
     lo <= eb /\ eb <= w2n s.vs_fmp /\
@@ -1172,6 +1174,14 @@ Definition source_frame_sites_def[local]:
            fmp_source_site_cuts (strip_dalloca_restores fn) env eb
              (source_live fn s) G s a.frs_stack)
 End
+
+Theorem source_frame_sites_readings[simp]:
+  source_frame_sites lo stk PG G fn (s with vs_gas_readings := gs) <=>
+    source_frame_sites lo stk PG G fn s
+Proof
+  simp[source_frame_sites_def, source_index_def, source_live_def,
+       fmp_source_site_cuts_def, lookup_var_def]
+QED
 
 Definition source_saved_sites_def[local]:
   source_saved_sites lo stk <=>
@@ -1604,12 +1614,12 @@ Proof
   simp[lookup_var_def]
 QED
 
-Theorem source_restore_sites[local]:
+Theorem source_restore_sites_from_floor:
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
   erase_dalloca_restores infos fn = strip_dalloca_restores fn /\
   wf_function fn /\ active_inst fn i s /\
-  source_frame_sites lo stk PG G fn s /\ source_saved_sites lo stk /\
+  source_frame_sites lo stk PG G fn s /\ EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base lo stk) stk /\
   i.inst_opcode = SETFMP /\ step_inst fuel C i s = OK t ==>
   source_frame_sites lo stk PG (step_prov PG G i t) fn
     (t with vs_inst_idx := SUC s.vs_inst_idx)
@@ -1636,12 +1646,28 @@ Proof
   drule_all source_restore_state >> strip_tac >>
   `source_index fn (t with vs_inst_idx := SUC s.vs_inst_idx) = source_index fn s` by simp[] >>
   simp[source_frame_sites_def, source_live_def] >>
-  `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n addr) stk` by metis_tac[source_saved_sites_floor] >>
+  `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n addr) stk` by (fs[EVERY_MEM] >> metis_tac[LESS_EQ_TRANS]) >>
   simp[] >> conj_tac
   >- (fs[source_live_sites_def, source_live_def] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!infos env states. _` (qspecl_then [`infos'`, `env`, `states'`] mp_tac) >>
   simp[source_live_def, fmp_source_site_cuts_def, lookup_var_def]
+QED
+
+Theorem source_restore_sites[local]:
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  erase_dalloca_restores infos fn = strip_dalloca_restores fn /\
+  wf_function fn /\ active_inst fn i s /\
+  source_frame_sites lo stk PG G fn s /\ source_saved_sites lo stk /\
+  i.inst_opcode = SETFMP /\ step_inst fuel C i s = OK t ==>
+  source_frame_sites lo stk PG (step_prov PG G i t) fn
+    (t with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  `EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base lo stk) stk` by
+    metis_tac[source_saved_sites_floor, LESS_EQ_REFL] >>
+  drule_all source_restore_sites_from_floor >> simp[]
 QED
 
 Theorem source_analysis_fresh_output[local]:
@@ -1686,7 +1712,7 @@ Proof
   qexists_tac `out` >> simp[out_prov_def] >> decide_tac
 QED
 
-Theorem source_retained_sites[local]:
+Theorem source_retained_sites:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\
   pre_fmp_syntax_ok fn /\ EVERY (\j. j.inst_opcode <> ALLOCA) (fn_insts fn) /\
   fn_static_ptr_ok P fn /\ active_inst fn i s /\
@@ -1807,7 +1833,7 @@ Proof
   drule_all fmp_source_return >> simp[]
 QED
 
-Theorem source_return_vars[local]:
+Theorem source_return_vars:
   ret.iret_adopt_fmp = NONE /\
   bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state s se)) = SOME t ==>
   t.vs_current_bb = s.vs_current_bb /\
@@ -1821,7 +1847,7 @@ QED
 
 (* Returning to a caller advances its saved INVOKE; provenance from that
    point is retained only outside the bound outputs. *)
-Theorem source_resumed_sites[local]:
+Theorem source_resumed_sites:
   wf_function fn /\ wf_function (strip_dalloca_restores fn) /\
   all_reachable (strip_dalloca_restores fn) /\ ssa_form (strip_dalloca_restores fn) /\
   active_inst fn i s /\ i.inst_opcode = INVOKE /\
@@ -1935,7 +1961,7 @@ Proof
   irule fmp_source_phi_live_origin >> simp[] >> metis_tac[]
 QED
 
-Theorem source_block_sites[local]:
+Theorem source_block_sites:
   wf_function fn /\ ssa_form fn /\ wf_function (strip_dalloca_restores fn) /\
   fn_inst_wf (strip_dalloca_restores fn) /\ ssa_form (strip_dalloca_restores fn) /\
   all_reachable (strip_dalloca_restores fn) /\
@@ -1974,6 +2000,250 @@ Proof
   `lookup_var m t = lookup_var m post` by
     (drule_all source_phi_marks_unchanged >> simp[]) >>
   drule_all step_terminator_preserves_vars >> simp[]
+QED
+
+Theorem fmp_source_active_opcode[local]:
+  EVERY (\fn. pre_fmp_syntax_ok fn /\
+              EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) C.ctx_functions /\
+  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s ==>
+  pre_fmp_syntax_ok fn /\ MEM i (fn_insts fn) /\ i.inst_opcode <> ALLOCA /\
+  (pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP)
+Proof
+  strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >>
+  drule contextActiveInstPropsTheory.active_inst_mem_fn_insts >>
+  fs[pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem fmp_source_single_writer[local]:
+  FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
+  MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> i = d
+Proof
+  strip_tac >>
+  `MEM i (FILTER (\j. MEM v j.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
+  gvs[]
+QED
+
+Theorem fmp_source_mark_next[local]:
+  pre_fmp_syntax_ok fn /\ MEM i (fn_insts fn) /\ i.inst_opcode <> ALLOCA /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  dalloca_no_wrap i s /\ step_inst fuel C i s = OK t /\
+  eb <= w2n s.vs_fmp /\
+  (!v d a. FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
+           d.inst_opcode = DALLOCA /\ lookup_var v s = SOME a ==> eb <= w2n a) ==>
+  eb <= w2n t.vs_fmp /\
+  (!v d a. FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
+           d.inst_opcode = DALLOCA /\ lookup_var v t = SOME a ==> eb <= w2n a)
+Proof
+  strip_tac >>
+  `i.inst_opcode = DALLOCA ==>
+     ?out. i.inst_outputs = [out] /\ lookup_var out t = SOME s.vs_fmp /\
+           w2n s.vs_fmp <= w2n t.vs_fmp` by
+    (strip_tac >> drule_all fmp_source_dalloca >> strip_tac >>
+     qexists_tac `out` >> simp[]) >>
+  conj_tac
+  >- (Cases_on `i.inst_opcode = DALLOCA` >- metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+      Cases_on `i.inst_opcode = SETFMP`
+      >- (drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+          `step_inst_base i s = OK t` by metis_tac[step_inst_non_invoke] >>
+          drule_all fmpRestoreRuntimeTheory.setfmp_var_execution >> strip_tac >>
+          gvs[] >> metis_tac[]) >>
+      `pre_fmp_opcode i.inst_opcode` by
+        (fs[pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]) >>
+      drule_all fmp_source_nonalloc_frontier >> simp[]) >>
+  rpt strip_tac >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (`i = d` by metis_tac[fmp_source_single_writer] >> gvs[]) >>
+  drule_all venomInstPropsTheory.step_preserves_non_output_vars >>
+  metis_tac[]
+QED
+
+Theorem fmp_source_mark_enter[local]:
+  enters_block fn u t /\
+  FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
+  d.inst_opcode = DALLOCA ==> lookup_var v t = lookup_var v u
+Proof
+  rw[enters_block_def, lookup_var_def] >>
+  simp[] >>
+  irule eval_phis_flookup_not_phi_output >>
+  qexists_tac `bb.bb_instructions` >> simp[] >> rpt strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[fn_insts_def, fn_insts_blocks_MEM, lookup_block_mem] >>
+  `inst = d` by metis_tac[fmp_source_single_writer] >> gvs[]
+QED
+
+Theorem fmp_source_entry_vars[local]:
+  enters_block fn u t /\ u.vs_prev_bb = NONE ==> t.vs_vars = u.vs_vars
+Proof
+  simp[enters_block_def] >> rpt strip_tac >>
+  qpat_x_assum `eval_phis _ _ = OK _` mp_tac >>
+  Cases_on `bb.bb_instructions` >> simp[eval_phis_def] >>
+  Cases_on `h.inst_opcode = PHI` >> simp[eval_phis_def] >>
+  strip_tac >> gvs[eval_one_phi_def, AllCaseEqs()]
+QED
+
+Theorem fmp_source_reachable_mark_bound[local]:
+  !vs C stk PG G tn fn i s.
+  frame_reachable vs C stk PG G tn fn i s ==>
+  vs.vs_vars = FEMPTY /\
+  EVERY (\fn. pre_fmp_syntax_ok fn /\
+              EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) C.ctx_functions /\
+  (!stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s ==>
+     dalloca_no_wrap i s) ==>
+  fmp_frame_base (w2n vs.vs_fmp) stk <= w2n s.vs_fmp /\
+  (!v d a. FILTER (\j. MEM v j.inst_outputs) (fn_insts fn) = [d] /\
+           d.inst_opcode = DALLOCA /\ lookup_var v s = SOME a ==>
+           fmp_frame_base (w2n vs.vs_fmp) stk <= w2n a) /\
+  (!pre f rest. stk = pre ++ f::rest ==>
+      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+      fmp_frame_base (w2n vs.vs_fmp) rest <= w2n f.cf_state.vs_fmp /\
+      (!v d a. FILTER (\j. MEM v j.inst_outputs) (fn_insts f.cf_fn) = [d] /\
+               d.inst_opcode = DALLOCA /\ lookup_var v f.cf_state = SOME a ==>
+               fmp_frame_base (w2n vs.vs_fmp) rest <= w2n a))
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- (rpt strip_tac >>
+      drule fmp_enters_block_frontier >> simp[] >> strip_tac >>
+      drule fmp_source_entry_vars >> simp[] >> strip_tac >>
+      gvs[fmp_frame_base_def, lookup_var_def, FLOOKUP_EMPTY])
+  >- suspend "next"
+  >- suspend "block"
+  >- suspend "call"
+  >> suspend "ret"
+QED
+
+Resume fmp_source_reachable_mark_bound[next]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  qpat_x_assum `_ ==> _ /\ _ /\ _` (drule_all_then strip_assume_tac) >>
+  drule_all fmp_source_active_opcode >> strip_tac >>
+  `dalloca_no_wrap i s` by metis_tac[] >>
+  drule_all fmp_source_mark_next >> strip_tac >> gvs[lookup_var_def] >> metis_tac[]
+QED
+
+Resume fmp_source_reachable_mark_bound[block]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  qpat_x_assum `_ ==> _ /\ _ /\ _` (drule_all_then strip_assume_tac) >>
+  drule_all fmp_source_active_opcode >> strip_tac >>
+  `i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA /\
+   i.inst_opcode <> SETFMP` by
+    (Cases_on `i.inst_opcode` >> gvs[is_terminator_def]) >>
+  gvs[] >> drule_all fmp_source_nonalloc_frontier >> strip_tac >>
+  drule fmp_enters_block_frontier >> strip_tac >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      drule_all fmp_source_mark_enter >> strip_tac >>
+      drule_all step_terminator_preserves_vars >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Resume fmp_source_reachable_mark_bound[call]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  qpat_x_assum `_ ==> _ /\ _ /\ _` (drule_all_then strip_assume_tac) >>
+  `cs.vs_prev_bb = NONE /\ cs.vs_vars = FEMPTY /\ cs.vs_fmp = s.vs_fmp` by
+    gvs[setup_callee_def, AllCaseEqs()] >>
+  drule fmp_enters_block_frontier >> strip_tac >>
+  drule_all fmp_source_entry_vars >> strip_tac >>
+  simp[fmp_frame_base_def, lookup_var_def, FLOOKUP_EMPTY] >>
+  Cases >> gvs[lookup_var_def] >> metis_tac[]
+QED
+
+Resume fmp_source_reachable_mark_bound[ret]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  qpat_x_assum `_ ==> _ /\ _ /\ _` (drule_all_then strip_assume_tac) >>
+  drule_all fmp_source_active_opcode >> strip_tac >>
+  `i.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
+  `step_inst_base i s = IntRet ret s_end` by metis_tac[step_inst_non_invoke] >>
+  drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >>
+  gvs[pre_fmp_opcode_def] >>
+  `ret.iret_adopt_fmp = NONE` by
+    (irule (CONJUNCT1 rawReachableFmpTheory.run_defs_adopt_fmp_none) >>
+     qpat_assum `step_inst _ _ _ _ = IntRet _ _` (irule_at Any) >> simp[]) >>
+  drule_all fmp_return_caller_frontier >> strip_tac >>
+  drule_all source_return_vars >> strip_tac >>
+  qpat_assum `!pre f rest. _` (qspecl_then [`[]`, `f`, `stk`] mp_tac) >>
+  simp[] >> strip_tac >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `~MEM v f.cf_inst.inst_outputs` by
+        (strip_tac >>
+         `MEM f.cf_inst (fn_insts f.cf_fn)` by
+           metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+         `f.cf_inst = d` by metis_tac[fmp_source_single_writer] >> gvs[]) >>
+      `lookup_var v f.cf_state = SOME a` by metis_tac[] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_x_assum `!pre f rest. _` (qspec_then `f::pre` mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Finalise fmp_source_reachable_mark_bound[local]
+
+
+Theorem fmp_saved_below_frame_base[local]:
+  !stk raw0.
+  (!pre f rest. stk = pre ++ f::rest ==>
+    fmp_frame_base raw0 rest <= w2n f.cf_state.vs_fmp) ==>
+  EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base raw0 stk) stk
+Proof
+  Induct >> simp[fmp_frame_base_def] >> rpt strip_tac >>
+  `fmp_frame_base raw0 stk <= w2n h.cf_state.vs_fmp` by
+    (qpat_assum `!pre f rest. _` (qspecl_then [`[]`, `h`, `stk`] mp_tac) >> simp[]) >>
+  `EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base raw0 stk) stk` by
+    (first_x_assum irule >> rpt strip_tac >>
+     qpat_x_assum `!pre f rest. _` (qspec_then `h::pre` mp_tac) >> simp[] >>
+     metis_tac[]) >>
+  fs[EVERY_MEM] >> metis_tac[LESS_EQ_TRANS]
+QED
+
+Theorem fmp_source_reachable_saved_bound:
+  frame_reachable vs C stk PG G tn fn i s /\
+  vs.vs_vars = FEMPTY /\
+  EVERY (\fn. pre_fmp_syntax_ok fn /\
+              EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) C.ctx_functions /\
+  (!stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s ==>
+     dalloca_no_wrap i s) ==>
+  EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base (w2n vs.vs_fmp) stk) stk
+Proof
+  strip_tac >> drule_all fmp_source_reachable_mark_bound >> strip_tac >>
+  irule fmp_saved_below_frame_base >> metis_tac[]
+QED
+
+Theorem fmp_entry_source_cuts[local]:
+  wf_function g /\ fn_entry_state g s /\
+  fmp_reclaim_states infos (strip_dalloca_restores g) = SOME states ==>
+  ?a. df_at NONE states s.vs_current_bb
+         (fmp_erased_index
+           (case lookup_block s.vs_current_bb g.fn_blocks of
+              SOME bb => bb.bb_instructions | NONE => []) s.vs_inst_idx) = SOME a /\
+      fmp_source_site_cuts (strip_dalloca_restores g) env eb
+        (live_vars_at (liveness_analyze (strip_dalloca_restores g))
+          s.vs_current_bb
+          (fmp_erased_index
+            (case lookup_block s.vs_current_bb g.fn_blocks of
+              SOME bb => bb.bb_instructions | NONE => []) s.vs_inst_idx)) G s a.frs_stack
+Proof
+  strip_tac >>
+  `fn_entry_label (strip_dalloca_restores g) = SOME s.vs_current_bb /\
+   s.vs_inst_idx = 0` by fs[fn_entry_state_def, fmp_strip_entry_label] >>
+  `?ebb. entry_block (strip_dalloca_restores g) = SOME ebb /\
+         ebb.bb_label = s.vs_current_bb` by
+    (qpat_assum `fn_entry_label (strip_dalloca_restores g) = SOME s.vs_current_bb` mp_tac >>
+     PURE_REWRITE_TAC [fn_entry_label_def] >> simp[NoAsms, AllCaseEqs()] >>
+     metis_tac[]) >>
+  `wf_function (strip_dalloca_restores g)` by simp[fmp_strip_wf_function] >>
+  drule_all reclaim_fresh_entry >> strip_tac >>
+  qexists `s'` >> gvs[fmp_erased_index_def]
+QED
+
+Theorem source_frame_sites_entry:
+  wf_function fn /\ fn_entry_state fn s /\
+  lo <= fmp_frame_base lo stk /\ fmp_frame_base lo stk <= w2n s.vs_fmp /\
+  EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
+  param_sites (\(b,z). 0 < z ==> lo <= b /\ b + z <= fmp_frame_base lo stk) PG ==>
+  source_frame_sites lo stk PG FEMPTY fn s
+Proof
+  simp[source_frame_sites_def, source_live_sites_def, FLOOKUP_EMPTY,
+       source_index_def, source_live_def] >> rpt strip_tac >>
+  irule fmp_entry_source_cuts >> simp[] >> metis_tac[]
 QED
 
 Theorem fmp_frame_sites_with_cuts[local]:
