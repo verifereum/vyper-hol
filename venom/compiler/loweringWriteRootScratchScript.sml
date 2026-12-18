@@ -1556,6 +1556,184 @@ Proof
 QED
 
 
+Triviality write_step_indexed_addresses:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand # operand``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (do src_off <- emit_op MUL [Var counter; Lit src_width];
+        dst_off <- emit_op MUL [Var counter; Lit dst_width];
+        src_elem <- emit_op ADD [src; src_off];
+        dst_elem <- emit_op ADD [dst; dst_off];
+        return (dst_elem,src_elem)
+     od)
+    (\p. ^write_at P first last func ce reserved (FST p))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [`frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:operand # operand``] write_step_nonwriting_bind))) >>
+  conj_tac >- simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def] >>
+  qx_gen_tac `src_off` >>
+  ho_match_mp_tac (full_beta (Q.INST [`post` |->
+    `\dst_off issued st. ^write_root_invariant P first last func ce issued reserved st /\
+        (^write_scalar P func issued dst_off /\ ^usable_write_operand P func issued dst)`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:operand # operand``] write_step_bind))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^usable_write_operand P func issued dst`,
+        `invariant` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
+        `provides` |-> `\v issued. ^write_scalar P func issued v`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_keep_precondition))) >>
+      conj_tac
+      >- (ho_match_mp_tac (full_beta (Q.INST [
+            `pre'` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`,
+            `post'` |-> `\v issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                                  ^write_scalar P func issued v`]
+            (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+          conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+          match_mp_tac (full_beta write_step_scalar) >>
+          simp[mk_inst_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
+      simp[SUBSET_DEF] >> metis_tac[]) >>
+  qx_gen_tac `dst_off` >>
+  ho_match_mp_tac (full_beta (Q.INST [`frame` |->
+    `\issued. ^write_scalar P func issued dst_off /\ ^usable_write_operand P func issued dst`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:operand # operand``] write_step_nonwriting_bind))) >>
+  conj_tac >- simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def] >>
+  qx_gen_tac `src_elem` >>
+  ho_match_mp_tac (full_beta (Q.INST [`post` |->
+    `\d. ^write_at P first last func ce reserved d`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:operand # operand``] write_step_bind))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. (^write_root_invariant P first last func ce issued reserved st /\
+                                 ^write_scalar P func issued dst_off) /\
+                                ^usable_write_operand P func issued dst`,
+        `post'` |-> `\d. ^write_at P first last func ce reserved d`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+      match_mp_tac (full_beta write_step_address_add) >> simp[]) >>
+  qx_gen_tac `dst_elem` >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_at P first last func ce reserved dst_elem`,
+    `post'` |-> `\p issued st. p = (dst_elem,src_elem) /\
+                     ^write_at P first last func ce reserved dst_elem issued st`]
+    (INST_TYPE [alpha |-> ``:operand # operand``] write_step_consequence))) >>
+  conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+  MATCH_ACCEPT_TAC (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst_elem`]
+    (INST_TYPE [alpha |-> ``:operand # operand``] write_step_return)))
+QED
+
+
+Triviality write_step_typed_array_item:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!d s. ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved d) (copy d s)
+      (\u. ^write_at P first last func ce reserved d)) /\
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst) tail
+    (\u. ^write_at P first last func ce reserved dst) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (do src_off <- emit_op MUL [Var counter; Lit src_width];
+        dst_off <- emit_op MUL [Var counter; Lit dst_width];
+        src_elem <- emit_op ADD [src; src_off];
+        dst_elem <- emit_op ADD [dst; dst_off];
+        copy dst_elem src_elem;
+        tail
+     od)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  qabbrev_tac `addresses =
+    do src_off <- emit_op MUL [Var counter; Lit src_width];
+       dst_off <- emit_op MUL [Var counter; Lit dst_width];
+       src_elem <- emit_op ADD [src; src_off];
+       dst_elem <- emit_op ADD [dst; dst_off];
+       return (dst_elem,src_elem)
+    od` >>
+  `^(inst [alpha |-> ``:unit``] write_step) last
+     (^write_at P first last func ce reserved dst)
+     (comp_bind addresses (\p. copy (FST (p:operand # operand)) (SND (p:operand # operand))))
+     (\u. ^write_at P first last func ce reserved dst)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     ho_match_mp_tac (full_beta (Q.INST [
+       `provides` |-> `\p issued. ^usable_write_operand P func issued (FST (p:operand # operand))`,
+       `frame` |-> `\issued. ^usable_write_operand P func issued dst`,
+       `invariant` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`]
+       (INST_TYPE [alpha |-> ``:operand # operand``, beta |-> ``:unit``] write_step_bind_restore_frame))) >>
+     conj_tac >- (qunabbrev_tac `addresses` >> match_mp_tac (full_beta write_step_indexed_addresses) >> simp[]) >>
+     conj_tac >| [ALL_TAC, simp[SUBSET_DEF] >> metis_tac[]] >>
+     qx_gen_tac `p` >>
+     ho_match_mp_tac (full_beta (Q.INST [
+       `pre'` |-> `^write_at P first last func ce reserved (FST (p:operand # operand))`,
+       `post'` |-> `\u. ^write_at P first last func ce reserved (FST (p:operand # operand))`]
+       (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+     conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+     first_assum (qspecl_then [`FST (p:operand # operand)`, `SND (p:operand # operand)`] ACCEPT_TAC)) >>
+  mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`,
+    `midpost` |-> `^write_at P first last func ce reserved dst`,
+    `m` |-> `comp_bind addresses (\p. copy (FST (p:operand # operand)) (SND (p:operand # operand)))`,
+    `final` |-> `\u. ^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind))) >>
+  impl_tac >- (rule_assum_tac full_beta >> conj_tac >> first_assum ACCEPT_TAC) >>
+  qunabbrev_tac `addresses` >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.FST, pairTheory.SND] >>
+    CONV_TAC (TOP_DEPTH_CONV BETA_CONV))) >> simp[]
+QED
+
+
+val write_no_write_bind_tac =
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- simp[full_beta no_write_primitives, mk_inst_def, mem_write_ops_def] >>
+  gen_tac;
+
+Triviality write_step_typed_array_loop:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!d s. ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved d) (copy d s)
+      (\u. ^write_at P first last func ce reserved d)) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (do cond_lbl <- fresh_label cond_tag;
+        body_lbl <- fresh_label body_tag;
+        exit_lbl <- fresh_label exit_tag;
+        counter <- fresh_var;
+        emit_inst ASSIGN [Lit 0w] [counter];
+        emit_inst JMP [Label cond_lbl] [];
+        new_block cond_lbl;
+        lt_op <- emit_op LT [Var counter; count_op];
+        done_op <- emit_op ISZERO [lt_op];
+        emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
+        new_block body_lbl;
+        src_off <- emit_op MUL [Var counter; Lit src_width];
+        dst_off <- emit_op MUL [Var counter; Lit dst_width];
+        src_elem <- emit_op ADD [src; src_off];
+        dst_elem <- emit_op ADD [dst; dst_off];
+        copy dst_elem src_elem;
+        new_ctr <- emit_op ADD [Var counter; Lit 1w];
+        emit_inst ASSIGN [new_ctr] [counter];
+        emit_inst JMP [Label cond_lbl] [];
+        _ <- new_block exit_lbl;
+        return ()
+     od)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  ntac 11 write_no_write_bind_tac >>
+  ho_match_mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def] write_step_typed_array_item)) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 4 write_no_write_bind_tac >>
+  MATCH_ACCEPT_TAC (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_return_frame)))
+QED
+
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
