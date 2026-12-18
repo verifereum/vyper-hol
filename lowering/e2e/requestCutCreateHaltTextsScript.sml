@@ -4335,3 +4335,106 @@ val pin_size_text =
   in if aconv back pinned0 then t else raise Fail "pin size line does not give pinned_size" end;
 val () = print_text "R67 create_halt_run_pin_size (new, createHaltRunPin beside create_halt_run_pin)"
   pin_size_text;
+
+(* R68 (F4 whole): the core also names its selected create in both of its
+   cases, with the window's halting index at that create's stage-8
+   position.  Abort is in the frontier form #192 negates; OK carries the
+   request count at k, the form window_exit_request_agrees takes. *)
+fun with_selected_create core_tm text =
+  let
+    val [orc, s, C, p, d, fnt, inst, t, k] =
+      map (var_named core_tm) ["orc", "s", "C", "p", "d", "fn'", "inst", "t", "k"]
+    fun is_target u =
+      is_exists u andalso
+      (let val (_, b) = dest_exists u
+       in is_conj b andalso
+          same_const (fst (strip_comb (snd (dest_conj b)))) ``create_halt_exempt`` end)
+    fun add u =
+      let
+        val (bbv, b) = dest_exists u
+        val (look, ex) = dest_conj b
+        val (_, [M, _, st]) = strip_comb ex
+        val sel = ``?j fn7 bb7 c sr q.
+          create_halt_run ^M ^fnt ^bbv j {} ^st /\ get_instruction ^bbv j = SOME c /\
+          ^fnt = dft_fn fn7 /\ sr.vs_current_bb = ^t.vs_current_bb /\
+          lookup_block sr.vs_current_bb fn7.fn_blocks = SOME bb7 /\
+          get_instruction bb7 (SUC sr.vs_inst_idx + q) = SOME ^inst /\
+          ev_reachable ^orc ^s ^C ^p ^d fn7 c sr /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+          LENGTH sr.vs_requests <= ^k /\
+          (ev_step ^orc ^p ^d 0 ^C c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+           LENGTH sr.vs_requests = ^k /\
+           ?u. ev_step ^orc ^p ^d 0 ^C c sr = OK u /\ ^k < LENGTH u.vs_requests)``
+      in mk_exists (bbv, list_mk_conj [look, ex, sel]) end
+    fun walk u =
+      if is_target u then add u
+      else if is_comb u then mk_comb (walk (rator u), walk (rand u))
+      else if is_abs u then let val (v, b) = dest_abs u in mk_abs (v, walk b) end
+      else u
+  in changed text (walk text) end;
+val core_selected_text = with_selected_create core_tm core_size_text;
+val under_requests_selected_text = with_selected_create under_requests_tm under_requests_size_text;
+
+(* The consumer at the endpoint: with the stage-7 cover and #192's
+   negation, the selected create is in its OK case, in the shape of
+   window_exit_request_agrees's hypotheses on y, sy, u7. *)
+val endpoint_sel_hyp = ``
+  fn8 = dft_fn fn7 /\ sr.vs_current_bb = s8.vs_current_bb /\
+  lookup_block sr.vs_current_bb fn7.fn_blocks = SOME bb7 /\
+  get_instruction bb7 (SUC sr.vs_inst_idx + q) = SOME inst8 /\
+  ev_reachable orc vs0 C7 p d fn7 c sr /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+  LENGTH sr.vs_requests <= k /\
+  (ev_step orc p d 0 C7 c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+   LENGTH sr.vs_requests = k /\
+   ?u. ev_step orc p d 0 C7 c sr = OK u /\ k < LENGTH u.vs_requests)``;
+val endpoint_ok_arm_text = ``
+  ^endpoint_sel_hyp /\ ~vs0.vs_call_ctx.cc_static /\
+  (!a b f i u. ev_reachable orc vs0 C7 a b f i u /\ LENGTH u.vs_requests <= k ==>
+     ?ws. raw_reachable v7 C7 f i (u with vs_gas_readings := ws)) /\
+  ~(~vs0.vs_call_ctx.cc_static /\
+    ?fn7 bb create stop n ws.
+      fn8 = dft_fn fn7 /\ stop.vs_current_bb = s8.vs_current_bb /\
+      lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+      get_instruction bb (SUC stop.vs_inst_idx + n) = SOME inst8 /\
+      raw_reachable v7 C7 fn7 create (stop with vs_gas_readings := ws) /\
+      ev_reachable orc vs0 C7 p d fn7 create stop /\
+      MEM create.inst_opcode [CREATE; CREATE2] /\
+      ev_step orc p d 0 C7 create stop =
+        Abort ExHalt_abort (halt_state (set_returndata [] stop))) ==>
+  ?u7. LENGTH sr.vs_requests = k /\ ev_step orc p d 0 C7 c sr = OK u7 /\
+       k < LENGTH u7.vs_requests``;
+
+(* F3: the walk's end is determined by its start (the real path lies in
+   both runs; one aborts at the earlier index where the other steps OK). *)
+val halt_run_end_text = ``
+  !M1 M2 fn bb j1 j2 tv1 tv2 s.
+    create_halt_run M1 fn bb j1 tv1 s /\ create_halt_run M2 fn bb j2 tv2 s ==> j1 = j2``;
+(* Its consumer at the endpoint: the guard's run (#198) and the core's
+   window carried to stage 9 at the same start state end together. *)
+val halt_run_end_use_text = ``
+  create_halt_run (lowered_mem_fact eom C9) fn9 bb j' {}
+    (s9 with <|vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes;
+               vs_gas_readings := s9.vs_gas_readings ++ excused_pad|>) /\
+  create_halt_run M fn9 bb j {}
+    (s9 with <|vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes;
+               vs_gas_readings := s9.vs_gas_readings ++ excused_pad|>) ==> j' = j``;
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R68 dft_create_halt_core restated: size clause and the selected create, one text", core_selected_text),
+   ("R68 lowered_inv_under_requests restated the same way", under_requests_selected_text),
+   ("R68 endpoint consumer: the selected create's OK case", close_tm endpoint_ok_arm_text),
+   ("R68 F3 create_halt_run_end_unique (createHaltRun)", halt_run_end_text),
+   ("R68 F3 consumer at the endpoint", close_tm halt_run_end_use_text)];
+
+Theorem endpoint_selected_ok_arm:
+  ^endpoint_ok_arm_text
+Proof
+  strip_tac >> fs[] >> metis_tac[]
+QED
+
+Theorem halt_run_end_use:
+  ^(mk_imp (inst (map (fn ty => ty |-> ``:ir_function``) (type_vars_in_term halt_run_end_text))
+             halt_run_end_text, halt_run_end_use_text))
+Proof
+  rpt strip_tac >> res_tac >> simp[]
+QED
