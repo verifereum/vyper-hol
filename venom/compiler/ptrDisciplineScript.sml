@@ -62,7 +62,7 @@ Ancestors
   list pred_set finite_map pair words venomInst venomState
   venomExecSemantics codegenRel contextCodegenRel memLocDefs
   pointerConfinedDefs passSimulationDefs unitShapeDefs
-  fmpRestoreCheck decodeAbortDefs
+  fmpRestoreCheck decodeAbortDefs callLayoutDefs[qualified]
 
 (* ===== The syntactic part ===== *)
 
@@ -399,6 +399,33 @@ Definition range_bytes_def:
     {i:num | ?off len. MEM (off,len:num) rs /\ off <= i /\ i < off + len}
 End
 
+Definition callee_entry_taint_def:
+  callee_entry_taint retaint G tn callee inv =
+    if retaint then
+      (tn with t_var := FEMPTY) with t_mem :=
+        (case callLayoutDefs$invoke_memory_return_buffer_operand callee inv of
+           NONE => tn.t_mem
+         | SOME buf =>
+             case op_prov G buf of
+               NONE => tn.t_mem
+             | SOME site => tn.t_mem UNION range_bytes [site])
+    else tn with t_var := FEMPTY
+End
+
+Theorem callee_entry_taint_false[simp]:
+  callee_entry_taint F G tn callee callinst = tn with t_var := FEMPTY
+Proof
+  simp[callee_entry_taint_def]
+QED
+
+Definition taint_le_def:
+  taint_le mem_le small large <=>
+    mem_le small.t_mem large.t_mem /\
+    (!v. op_taint small (Var v) SUBSET op_taint large (Var v)) /\
+    small.t_stor SUBSET large.t_stor /\ small.t_trans SUBSET large.t_trans /\
+    small.t_imm SUBSET large.t_imm
+End
+
 (* The bytes a step writes.  An external call copies only as much return
    data as there is. *)
 Definition step_writes_def:
@@ -613,38 +640,38 @@ Inductive frame_reachable:
        (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                     vs_inst_idx := 0 |>) s1 /\
      active_inst fn inst s1 ==>
-     frame_reachable vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
+     frame_reachable retaint vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
 [~next:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' fuel.
-     frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+     frame_reachable retaint vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
      ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     frame_reachable vs0 ctx stk PG (step_prov PG G inst s')
+     frame_reachable retaint vs0 ctx stk PG (step_prov PG G inst s')
        (step_taint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 [~block:]
   (!vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
-     frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+     frame_reachable retaint vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
      is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
      ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
-     frame_reachable vs0 ctx stk PG (entry_prov fn s' G)
+     frame_reachable retaint vs0 ctx stk PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) fn inst' s1)
 [~call:]
   (!vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst.
-     frame_reachable vs0 ctx stk PG G tn caller inv s /\
+     frame_reachable retaint vs0 ctx stk PG G tn caller inv s /\
      active_inst caller inv s /\
      inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
      lookup_function nm ctx.ctx_functions = SOME callee /\
      eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
      enters_block callee cs s1 /\ active_inst callee inst s1 ==>
-     frame_reachable vs0 ctx
+     frame_reachable retaint vs0 ctx
        (<| cf_fn := caller; cf_inst := inv; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1)
+       (MAP (op_prov G) ops) FEMPTY (callee_entry_taint retaint G tn callee inv) callee inst s1)
 [~ret:]
   (!vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel.
-     frame_reachable vs0 ctx (f::stk) PG G tn fn rinst s /\
+     frame_reachable retaint vs0 ctx (f::stk) PG G tn fn rinst s /\
      active_inst fn rinst s /\
      step_inst fuel ctx rinst s = IntRet ret s_end /\
      bind_outputs f.cf_inst.inst_outputs ret.iret_values
@@ -652,7 +679,7 @@ Inductive frame_reachable:
        SOME s' /\
      active_inst f.cf_fn inst'
        (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
-     frame_reachable vs0 ctx stk f.cf_params
+     frame_reachable retaint vs0 ctx stk f.cf_params
        (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
@@ -670,40 +697,40 @@ Inductive frame_reachable_while:
        (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                     vs_inst_idx := 0 |>) s1 /\
      active_inst fn inst s1 ==>
-     frame_reachable_while Q vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
+     frame_reachable_while retaint Q vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
 [~next:]
   (!Q vs0 ctx stk PG G tn fn inst inst' s s' fuel.
-     frame_reachable_while Q vs0 ctx stk PG G tn fn inst s /\
+     frame_reachable_while retaint Q vs0 ctx stk PG G tn fn inst s /\
      active_inst fn inst s /\ Q G tn fn inst s /\
      ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
      step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     frame_reachable_while Q vs0 ctx stk PG (step_prov PG G inst s')
+     frame_reachable_while retaint Q vs0 ctx stk PG (step_prov PG G inst s')
        (step_taint inst s s' tn) fn inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 [~block:]
   (!Q vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
-     frame_reachable_while Q vs0 ctx stk PG G tn fn inst s /\
+     frame_reachable_while retaint Q vs0 ctx stk PG G tn fn inst s /\
      active_inst fn inst s /\ Q G tn fn inst s /\
      is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
      ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
-     frame_reachable_while Q vs0 ctx stk PG (entry_prov fn s' G)
+     frame_reachable_while retaint Q vs0 ctx stk PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) fn inst' s1)
 [~call:]
   (!Q vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst.
-     frame_reachable_while Q vs0 ctx stk PG G tn caller inv s /\
+     frame_reachable_while retaint Q vs0 ctx stk PG G tn caller inv s /\
      active_inst caller inv s /\ Q G tn caller inv s /\
      inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
      lookup_function nm ctx.ctx_functions = SOME callee /\
      eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
      enters_block callee cs s1 /\ active_inst callee inst s1 ==>
-     frame_reachable_while Q vs0 ctx
+     frame_reachable_while retaint Q vs0 ctx
        (<| cf_fn := caller; cf_inst := inv; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1)
+       (MAP (op_prov G) ops) FEMPTY (callee_entry_taint retaint G tn callee inv) callee inst s1)
 [~ret:]
   (!Q vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel.
-     frame_reachable_while Q vs0 ctx (f::stk) PG G tn fn rinst s /\
+     frame_reachable_while retaint Q vs0 ctx (f::stk) PG G tn fn rinst s /\
      active_inst fn rinst s /\ Q G tn fn rinst s /\
      step_inst fuel ctx rinst s = IntRet ret s_end /\
      bind_outputs f.cf_inst.inst_outputs ret.iret_values
@@ -711,7 +738,7 @@ Inductive frame_reachable_while:
        SOME s' /\
      active_inst f.cf_fn inst'
        (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
-     frame_reachable_while Q vs0 ctx stk f.cf_params
+     frame_reachable_while retaint Q vs0 ctx stk f.cf_params
        (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
        (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
@@ -940,12 +967,12 @@ End
    the block is a decode-abort prefix that fails under every relocation of
    the sites; every other reachable state meets access_ok and taint_ok. *)
 Definition ptr_discipline_def:
-  ptr_discipline (lo:num) ctx vs <=>
+  ptr_discipline retaint (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
     ?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
           ctx.ctx_functions /\
         !stk PG G tn fn inst s.
-          frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
             vs ctx stk PG G tn fn inst s ==>
           (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
           allocas_from lo s /\
@@ -971,9 +998,9 @@ End
    the instruction that halts it.  An INVOKE whose callee halts is
    excluded: the halting instruction is the callee's. *)
 Definition final_taint_def:
-  final_taint vs ctx s_h tn R <=>
+  final_taint retaint vs ctx s_h tn R <=>
     ?stk PG G T0 fn inst s fuel.
-      frame_reachable vs ctx stk PG G T0 fn inst s /\ active_inst fn inst s /\
+      frame_reachable retaint vs ctx stk PG G T0 fn inst s /\ active_inst fn inst s /\
       inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = Halt s_h /\
       tn = step_taint inst s s_h T0 /\ R = ret_taint T0 inst s
 End
@@ -1178,9 +1205,9 @@ End
 (* Taint only ever reaches dead bytes: at each call request (whose
    snapshot is the state before the call) and at the halt. *)
 Definition taint_within_def:
-  taint_within D ctx vs <=>
+  taint_within retaint D ctx vs <=>
     (!stk PG G tn fn inst s fuel s'.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
+       frame_reachable retaint vs ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
        inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = OK s' /\
        LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
        tn.t_stor SUBSET
@@ -1190,7 +1217,7 @@ Definition taint_within_def:
          D.d_trans s.vs_call_ctx.cc_address
            (s.vs_transient s.vs_call_ctx.cc_address)) /\
     (!s_h tn R.
-       final_taint vs ctx s_h tn R ==>
+       final_taint retaint vs ctx s_h tn R ==>
        tn.t_stor SUBSET
          D.d_stor s_h.vs_call_ctx.cc_address
            (s_h.vs_accounts s_h.vs_call_ctx.cc_address).storage /\
@@ -1292,3 +1319,9 @@ Proof
   rename1 `inst.inst_operands = h::h2::h3::rest` >>
   Cases_on `rest` >> simp[]
 QED
+
+Overload frame_reachable[inferior] = ``frame_reachable F``
+Overload frame_reachable_while[inferior] = ``frame_reachable_while F``
+Overload ptr_discipline[inferior] = ``ptr_discipline F``
+Overload final_taint[inferior] = ``final_taint F``
+Overload taint_within[inferior] = ``taint_within F``

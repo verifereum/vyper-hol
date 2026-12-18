@@ -229,11 +229,11 @@ QED
 
 Theorem frame_reachable_decode_stop_fields:
   !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable retaint vs C stk PG G tn fn inst s ==>
+    frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s \/
     ?G0 tn0 i0 s0 bb n.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G0 tn0 fn i0 s0 /\ decode_stop G0 tn0 fn s0 /\
       s.vs_allocas = s0.vs_allocas /\ s.vs_initial_fmp = s0.vs_initial_fmp /\
       s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings /\
@@ -248,12 +248,12 @@ Proof
       metis_tac[])
   >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
       rename1 `step_inst fuel C inst s = OK post` >>
-      Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      Cases_on `frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
                   vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s`
       >- (disj1_tac >> irule frame_reachable_while_next >> metis_tac[]) >>
       disj2_tac >>
       `?G0 tn0 i0 s0.
-         frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
            vs C stk PG G0 tn0 fn i0 s0 /\ decode_stop G0 tn0 fn s0 /\
          s.vs_allocas = s0.vs_allocas /\ s.vs_initial_fmp = s0.vs_initial_fmp /\
          s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings /\
@@ -280,8 +280,8 @@ QED
 
 Theorem frame_reachable_until_decode:
   !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable retaint vs C stk PG G tn fn inst s ==>
+  frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s \/
   (?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
           (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
@@ -294,10 +294,10 @@ Proof
 QED
 
 Triviality frame_reachable_exit_while:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable retaint vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   (is_terminator inst.inst_opcode \/ inst.inst_opcode = INVOKE \/
    ?fuel r u. step_inst fuel C inst s = IntRet r u) ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
 Proof
   strip_tac >>
@@ -316,26 +316,26 @@ Proof
 QED
 
 Theorem frame_reachable_after_nonwindow_while_not_decode_stop:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable retaint vs C stk PG G tn fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (!i. s.vs_inst_idx = SUC i ==>
      ~(pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
        MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s
 Proof
   strip_tac >>
-  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `frame_reachable retaint _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[Once frame_reachable_cases] >> strip_tac >> gvs[]
   >- metis_tac[frame_reachable_while_entry]
   >- (rename1 `step_inst fuel C mid pre = OK post` >>
-      rename1 `frame_reachable vs C stk PG GP tp fn mid pre` >>
+      rename1 `frame_reachable retaint vs C stk PG GP tp fn mid pre` >>
       drule_all_then strip_assume_tac venomInstPropsTheory.step_preserves_control_flow >>
       `lookup_block pre.vs_current_bb fn.fn_blocks = SOME bb` by fs[] >>
       `¬(pure_decode_opcode (EL pre.vs_inst_idx bb.bb_instructions).inst_opcode \/
         MEM (EL pre.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`
         by fs[] >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      `frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG GP tp fn mid pre /\ ~decode_stop GP tp fn pre` by
         (drule frame_reachable_until_decode >> strip_tac >>
          CCONTR_TAC >> fs[] >>
@@ -350,42 +350,42 @@ Proof
          (impl_tac >- metis_tac[]) >> fs[]) >>
       irule frame_reachable_while_next >> metis_tac[])
   >- (rename1 `step_inst fuel C mid pre = OK post` >>
-      rename1 `frame_reachable vs C stk PG GP tp fn mid pre` >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      rename1 `frame_reachable retaint vs C stk PG GP tp fn mid pre` >>
+      `frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG GP tp fn mid pre /\ ~decode_stop GP tp fn pre` by
         (irule frame_reachable_exit_while >> simp[] >> metis_tac[]) >>
       irule frame_reachable_while_block >> simp[] >> qexistsl_tac [`fuel`,`mid`,`pre`] >> simp[])
   >- (rename1 `decode_invoke mid = SOME (nm,ops)` >>
-      rename1 `frame_reachable vs C stk PG GP tp caller mid pre` >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      rename1 `frame_reachable retaint vs C stk PG GP tp caller mid pre` >>
+      `frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG GP tp caller mid pre /\ ~decode_stop GP tp caller pre` by
         (irule frame_reachable_exit_while >> simp[] >> metis_tac[]) >>
       irule frame_reachable_while_call >> metis_tac[])
   >> rename1 `step_inst fuel C mid pre = IntRet ret post` >>
-  rename1 `frame_reachable vs C (f::stk) PG GP tp caller mid pre` >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  rename1 `frame_reachable retaint vs C (f::stk) PG GP tp caller mid pre` >>
+  `frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C (f::stk) PG GP tp caller mid pre /\ ~decode_stop GP tp caller pre` by
     (irule frame_reachable_exit_while >> simp[] >> metis_tac[]) >>
   irule frame_reachable_while_ret >> metis_tac[]
 QED
 
 Theorem frame_reachable_while_not_decode_stop:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable retaint vs C stk PG G tn fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
 Proof
   strip_tac >>
   `active_inst fn inst s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable retaint _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   drule frame_reachable_until_decode >>
   metis_tac[decode_frame_window]
 QED
 
 Theorem frame_reachable_nonwindow_ptr_state_ok:
-  ptr_discipline lo C vs /\ frame_reachable vs C stk PG G tn fn inst s /\
+  ptr_discipline retaint lo C vs /\ frame_reachable retaint vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\
   ~(pure_decode_opcode inst.inst_opcode \/
     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
@@ -465,8 +465,8 @@ QED
 
 Theorem frame_reachable_while_unrestricted:
   !Q vs ctx stk PG G tn fn inst s.
-    frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
-    frame_reachable vs ctx stk PG G tn fn inst s
+    frame_reachable_while retaint Q vs ctx stk PG G tn fn inst s ==>
+    frame_reachable retaint vs ctx stk PG G tn fn inst s
 Proof
   ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
   >- metis_tac[frame_reachable_entry]
@@ -478,8 +478,8 @@ QED
 
 Theorem frame_reachable_unguarded:
   !vs C stk PG G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. T) vs C stk PG G tn fn inst s <=>
-    frame_reachable vs C stk PG G tn fn inst s
+    frame_reachable_while retaint (\G tn fn inst s. T) vs C stk PG G tn fn inst s <=>
+    frame_reachable retaint vs C stk PG G tn fn inst s
 Proof
   simp[EQ_IMP_THM, FORALL_AND_THM] >> conj_tac
   >- metis_tac[frame_reachable_while_unrestricted] >>
