@@ -119,7 +119,7 @@ Ancestors
   venomExecSemantics passSimulationDefs ptrDiscipline unitMemInv
   unitTransformDefs lowerDloadDefs contextRawReachable o1PassContract
   o1RequestContract o1PipelineCorrect codegen stackPlanGen symbolResolve
-  asmOptimizer staticAbortDefs createHaltDefs codegenSymRel memSafeRun
+  asmOptimizer staticAbortDefs createHaltDefs codegenSymRel memSafeRun frameJointTrace
   loweringStateRelDefs loweringCalldataCorrect
   gasSummary e2eEntry e2eProducers fragGasOrigin fragExec ptrSafeRun
   gasShadowUnit gasExplicitSites fragGasOriginPtr venomCompilerTypes
@@ -481,12 +481,25 @@ Definition call_guard_gas_link_stmt_def:
                   unit.cu_context out.po_unit.cu_context
                   vs (opt_entry_state_own prog prog' cp es) /\
                 (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-                  mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
-                    lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s \/
-                    ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-                            (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
-                                      vs_outcomes := TAKE (recorded_outcomes_count obs_pre - LENGTH s.vs_requests) s.vs_outcomes|>))
-                  out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
-                code_end_offset_ok (\ctx fn inst s. raw_reachable (opt_entry_state_own prog prog' cp es) ctx fn inst s /\
-                    request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) out.po_unit.cu_context))
+                  (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+                     joint_trace (opt_entry_state_own prog prog' cp es) out.po_unit.cu_context q0 evs qs qlast /\
+                     j <= LENGTH evs /\
+                     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+                     request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s /\
+                     (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                        i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                        lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+                     lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+                     ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+                       (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                                 vs_outcomes := TAKE ((recorded_outcomes_count obs_pre) - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+                  (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+                     joint_trace (opt_entry_state_own prog prog' cp es) out.po_unit.cu_context q0 evs qs qlast /\
+                     j <= LENGTH evs /\
+                     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+                     request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s /\
+                     (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                        i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                        lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+                     code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context))))
 End

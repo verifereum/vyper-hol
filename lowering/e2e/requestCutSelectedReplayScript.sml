@@ -227,6 +227,40 @@ fun fixed_native_tape path block =
     PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, focus_gas_oracle_def] th)]) >>
   simp_tac bool_ss [] >> strip_tac
 
+Theorem request_cut_trace_visit_raw[local]:
+  EVERY wf_function C.ctx_functions /\
+  joint_trace vs0 C q0 evs qs qlast /\ j <= LENGTH evs /\
+  EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+  raw_reachable vs0 C fn inst s
+Proof
+  metis_tac[joint_trace_reachable_at, joint_config_raw]
+QED
+
+Theorem request_cut_plain_trace_guards[local]:
+  EVERY wf_function C.ctx_functions /\
+  mem_inv (\ctx fn i s. request_cut k s /\ ~in_static_abort_prefix fn s ==>
+                         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn i s) C vs0 /\
+  code_end_offset_ok (\ctx fn i s.
+    raw_reachable vs0 ctx fn i s /\ request_cut k s /\ ~in_static_abort_prefix fn s) C /\
+  joint_trace vs0 C q0 evs qs qlast /\ j <= LENGTH evs /\
+  EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  request_cut k s /\ ~in_static_abort_prefix fn s ==>
+  lowered_mem_ok eom (w2n s.vs_initial_fmp) C fn inst s /\
+  code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) C
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac request_cut_trace_visit_raw >>
+  conj_tac
+  >- (qpat_assum `mem_inv _ C vs0`
+        (mp_tac o CONJUNCT2 o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
+      disch_then (qspecl_then [`fn`,`inst`,`s`] mp_tac) >>
+      simp[]) >>
+  fs[code_end_offset_ok_def] >>
+  rpt strip_tac >> gvs[] >>
+  first_x_assum irule >>
+  qexistsl_tac [`dst`,`fn`,`inst`,`s`,`sz`,`x`] >> simp[]
+QED
+
 fun finish_recording source_fn =
   `LENGTH s7.vs_requests = k /\ k < LENGTH u.vs_requests /\
    t9.vs_outcomes = s7.vs_outcomes /\ u9.vs_requests = u.vs_requests` by
@@ -267,23 +301,32 @@ fun finish_recording source_fn =
   disch_then (map_every assume_tac o CONJUNCTS) >>
   conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac
-  >- (qpat_x_assum `?bound. max_live_eom out.po_unit.cu_context = SOME bound /\
+  `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
+    (qpat_assum `stage 9 = out.po_unit.cu_context`
+       (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `?bound. max_live_eom out.po_unit.cu_context = SOME bound /\
         mem_inv _ out.po_unit.cu_context vs0`
-        (qx_choose_then `bound` (map_every assume_tac o CONJUNCTS)) >>
-      qexists_tac `bound` >> conj_tac >- first_assum ACCEPT_TAC >>
-      qpat_x_assum `mem_inv _ out.po_unit.cu_context vs0`
-        (qx_choose_then `Inv` (map_every assume_tac o CONJUNCTS) o
-         PURE_REWRITE_RULE [mem_inv_def]) >>
-      simp_tac bool_ss [mem_inv_def] >>
-      qexists_tac `Inv` >> conj_tac >- first_assum ACCEPT_TAC >>
-      rpt gen_tac >> strip_tac >> strip_tac >> disj1_tac >>
-      qpat_assum `!f i u. Inv out.po_unit.cu_context f i u ==> _`
-        (fn th => qpat_assum `Inv out.po_unit.cu_context _ _ _`
-          (mp_tac o MATCH_MP (SPEC_ALL (BETA_RULE th)))) >>
-      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC
+    (qx_choose_then `bound` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `bound` >> conj_tac >- first_assum ACCEPT_TAC >>
+  let
+    fun trace_guard use =
+      qx_genl_tac [`qt`,`et`,`ct`,`visit_last`,`ji`,`stkT`,`visit_guards`,`visit_global`,`visit_taint`,
+                   `fnT`,`instT`,`sT`,`omsT`,`omT`,`hsT`,`histT`] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      mp_tac (Q.INST [`C` |-> `out.po_unit.cu_context`, `eom` |-> `bound:num`,
+          `q0` |-> `qt`, `evs` |-> `et`, `qs` |-> `ct`, `qlast` |-> `visit_last`,
+          `j` |-> `ji:num`, `stk` |-> `stkT`, `PG` |-> `visit_guards`, `G` |-> `visit_global`,
+          `tn` |-> `visit_taint`, `fn` |-> `fnT`, `inst` |-> `instT`, `s` |-> `sT`,
+          `oms` |-> `omsT`, `om` |-> `omT`, `hs` |-> `hsT`, `h` |-> `histT`]
+        request_cut_plain_trace_guards) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then use
+  in
+    conj_tac
+    >- trace_guard (fn th => disj1_tac >> ACCEPT_TAC (CONJUNCT1 th)) >>
+    trace_guard (ACCEPT_TAC o CONJUNCT2)
+  end
 
 Theorem request_cut_joint_trace_raw[local]:
   EVERY wf_function C.ctx_functions /\
@@ -1480,15 +1523,27 @@ Theorem focus_finalizer_selected_request_replay_own:
          MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
         ctx_rq_upto D k unit.cu_context out.po_unit.cu_context vs vs0 /\
         (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-          mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-            lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
-            ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-                    (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
-                              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
-            out.po_unit.cu_context vs0) /\
-        code_end_offset_ok (\ctx fn inst t.
-            raw_reachable vs0 ctx fn inst t /\ request_cut k t /\
-            ~in_static_abort_prefix fn t) out.po_unit.cu_context)
+          (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+             joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\
+             j <= LENGTH evs /\
+             EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+             request_cut k s /\ ~in_static_abort_prefix fn s /\
+             (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+             lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+             ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+               (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                         vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+          (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+             joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\
+             j <= LENGTH evs /\
+             EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+             request_cut k s /\ ~in_static_abort_prefix fn s /\
+             (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+                lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+             code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
