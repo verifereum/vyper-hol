@@ -2,7 +2,7 @@ Theory createHaltRun
 Ancestors
   createHaltDefs venomExecSemantics venomEffects venomInst venomState venomWf
   venomExecProofs venomInstProofs1 finite_map list arithmetic rich_list
-  requestCutOracleReplay oracleExecProps instIdxIndep venomCallOracleDefs
+  requestCutOracleReplay oracleExecProps instIdxIndep venomCallOracleDefs varsExt
 
 Triviality halt_fetch_bound:
   get_instruction bb s.vs_inst_idx = SOME i ==>
@@ -330,6 +330,258 @@ Proof
   strip_tac >> simp[Once create_halt_run_def] >>
   Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
   Cases_on `res` >> simp[]
+QED
+
+(* When a walk varies a read output, choose its value from a state that
+   extends both runs. This also covers an output absent from one run. *)
+Triviality halt_create_vars_ext:
+  s.vs_vars SUBMAP V /\ MEM i.inst_opcode [CREATE; CREATE2] ==>
+  vars_ext_result (step_inst_base i s)
+    (step_inst_base i (s with vs_vars := V))
+Proof
+  strip_tac >> fs[] >>
+  Cases_on `step_inst_base i s` >>
+  simp[vars_ext_result_def] >>
+  gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  imp_res_tac eval_operand_vars_ext >>
+  imp_res_tac eval_operands_vars_ext >>
+  gvs[eval_operands_def, exec_create_def, AllCaseEqs(), vars_ext_result_def,
+      vars_ext_def, update_var_def, SUBMAP_FUPDATE_both, halt_state_def,
+      set_returndata_def, venom_create_request_def, read_memory_def] >>
+  gvs[optionTheory.IS_SOME_EQ_NOT_NONE, venom_state_fupdcanon, SUBMAP_FUPDATE_both]
+QED
+
+Triviality halt_other_no_external:
+  Eff_MEMORY NOTIN write_effects opc /\ opc <> CREATE /\ opc <> CREATE2 ==>
+  opc <> INVOKE /\ ~is_ext_call_op opc
+Proof
+  Cases_on `opc` >> simp[write_effects_def, all_effects_def, is_ext_call_op_def]
+QED
+
+Triviality halt_block_step_ext:
+  vars_ext s v /\ get_instruction bb s.vs_inst_idx = SOME i /\
+  Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+  (block_step bb s = (OK u,F) \/
+   MEM i.inst_opcode [CREATE; CREATE2] /\ block_step bb s = (Abort a u,T)) ==>
+  ?w. vars_ext u w /\
+      (block_step bb s = (OK u,F) ==> block_step bb v = (OK w,F)) /\
+      (block_step bb s = (Abort a u,T) ==> block_step bb v = (Abort a w,T))
+Proof
+  rw[vars_ext_def] >>
+  gvs[block_step_def, AllCaseEqs()] >>
+  rename1 `s.vs_vars SUBMAP V` >>
+  `vars_ext_result (step_inst_base i s)
+      (step_inst_base i (s with vs_vars := V))` by
+    (Cases_on `MEM i.inst_opcode [CREATE; CREATE2]`
+     >- (irule halt_create_vars_ext >> simp[]) >>
+     `i.inst_opcode <> CREATE /\ i.inst_opcode <> CREATE2` by fs[] >>
+     `~is_terminator i.inst_opcode` by fs[] >>
+     drule_all halt_other_no_external >> strip_tac >>
+     irule step_inst_base_vars_ext >> simp[]) >>
+  gvs[vars_ext_result_def, vars_ext_def] >>
+  qpat_assum `w = u with vs_vars := w.vs_vars` (mp_tac o AP_TERM ``next_inst``) >>
+  simp[next_inst_def, venom_state_fupdcanon]
+QED
+
+Triviality halt_vars_ext_next:
+  vars_ext s v ==> vars_ext (next_inst s) (next_inst v)
+Proof
+  rw[vars_ext_def] >>
+  qpat_assum `v = s with vs_vars := v.vs_vars` (mp_tac o AP_TERM ``next_inst``) >>
+  simp[next_inst_def, venom_state_fupdcanon]
+QED
+
+Triviality halt_vars_ext_fill:
+  ?w. vars_ext v w /\ (!out. i.inst_outputs = [out] ==> ?a. lookup_var out w = SOME a)
+Proof
+  Cases_on `i.inst_outputs` >- (qexists_tac `v` >> simp[vars_ext_def]) >>
+  rename1 `i.inst_outputs = out::outs` >>
+  Cases_on `outs` >> simp[]
+  >- (Cases_on `lookup_var out v` >> fs[]
+      >- (qexists_tac `update_var out 0w v` >>
+          fs[vars_ext_def, update_var_def, lookup_var_def,
+             SUBMAP_FUPDATE_FLOOKUP, FLOOKUP_UPDATE]) >>
+      qexists_tac `v` >> simp[vars_ext_def]) >>
+  qexists_tac `v` >>
+  simp[vars_ext_def, update_var_def, lookup_var_def,
+       SUBMAP_FUPDATE_FLOOKUP, FLOOKUP_UPDATE]
+QED
+
+Triviality halt_vars_ext_write:
+  vars_ext s v /\ lookup_var out v = SOME a ==> vars_ext (update_var out a s) v
+Proof
+  rw[vars_ext_def, lookup_var_def, update_var_def] >>
+  fs[SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE] >>
+  rw[] >> res_tac >> simp[]
+QED
+
+Triviality halt_vars_ext_trans:
+  vars_ext s u /\ vars_ext u v ==> vars_ext s v
+Proof
+  rw[vars_ext_def] >- metis_tac[SUBMAP_TRANS] >>
+  qpat_assum `u = _` (mp_tac o AP_TERM ``\z:venom_state. z with vs_vars := v.vs_vars``) >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality halt_run_step:
+  create_halt_run M fn bb j tv s /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ s.vs_inst_idx <> j /\
+  ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
+  Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+  ?u. block_step bb s = (OK u,F)
+Proof
+  strip_tac >>
+  qpat_x_assum `create_halt_run _ _ _ _ _ _` mp_tac >>
+  simp[Once create_halt_run_def] >>
+  Cases_on `block_step bb s` >>
+  rename1 `block_step bb s = (res,finished)` >>
+  Cases_on `res` >> Cases_on `finished` >>
+  rw[] >> gvs[write_effects_def, all_effects_def]
+QED
+
+Triviality halt_run_step_extend:
+  create_halt_run M fn bb j tv s /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ s.vs_inst_idx <> j /\
+  ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+  block_step bb s = (OK u,F) /\ vars_ext u v /\
+  (!out. i.inst_outputs = [out] ==> ?a. lookup_var out v = SOME a) ==>
+  ?ts w. vars_ext w v /\ create_halt_run M fn bb j ts w
+Proof
+  strip_tac >>
+  qpat_x_assum `create_halt_run _ _ _ _ _ _` mp_tac >>
+  simp[Once create_halt_run_def] >>
+  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2`
+  >- (fs[] >> metis_tac[]) >>
+  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s`
+  >- (fs[] >> strip_tac >> Cases_on `i.inst_outputs` >> fs[] >>
+      rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >>
+      metis_tac[halt_vars_ext_write]) >>
+  fs[] >> metis_tac[]
+QED
+
+Triviality halt_vars_ext_idx:
+  vars_ext s v ==> s.vs_inst_idx = v.vs_inst_idx
+Proof
+  rw[vars_ext_def] >>
+  qpat_assum `v = _` (mp_tac o AP_TERM ``venom_state_vs_inst_idx``) >> simp[]
+QED
+
+Triviality halt_run_endpoint:
+  create_halt_run M fn bb s.vs_inst_idx tv s /\
+  get_instruction bb s.vs_inst_idx = SOME i ==>
+  MEM i.inst_opcode [CREATE; CREATE2] /\
+  ?u. block_step bb s = (Abort ExHalt_abort u,T)
+Proof
+  strip_tac >>
+  qpat_x_assum `create_halt_run _ _ _ _ _ _` mp_tac >>
+  simp[Once create_halt_run_def]
+QED
+
+Triviality halt_run_same_endpoint:
+  vars_ext s1 v /\ vars_ext s2 v /\ s1.vs_inst_idx = j1 /\
+  get_instruction bb s1.vs_inst_idx = SOME i /\
+  create_halt_run M1 fn bb j1 tv1 s1 /\ create_halt_run M2 fn bb j2 tv2 s2 ==>
+  j1 = j2
+Proof
+  strip_tac >> CCONTR_TAC >>
+  `s2.vs_inst_idx = s1.vs_inst_idx` by metis_tac[halt_vars_ext_idx] >>
+  `MEM i.inst_opcode [CREATE; CREATE2] /\
+    ?u. block_step bb s1 = (Abort ExHalt_abort u,T)` by
+    metis_tac[halt_run_endpoint] >>
+  `Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+    ?w. block_step bb s2 = (OK w,F)` by
+    (irule halt_run_step >> fs[] >> metis_tac[]) >>
+  `Eff_MEMORY NOTIN write_effects i.inst_opcode` by first_assum ACCEPT_TAC >>
+  `?post. block_step bb v = (Abort ExHalt_abort post,T)` by
+    (mp_tac (Q.INST [`s` |-> `s1`, `a` |-> `ExHalt_abort`] halt_block_step_ext) >>
+     simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`s` |-> `s2`, `u` |-> `w`, `a` |-> `ExHalt_abort`]
+    halt_block_step_ext) >>
+  gvs[]
+QED
+
+Triviality halt_run_shared_successor:
+  create_halt_run M fn bb j tv s /\ vars_ext s v /\
+  get_instruction bb v.vs_inst_idx = SOME i /\ v.vs_inst_idx <> j /\
+  ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+  vars_ext v' w /\ block_step bb v = (OK v',F) /\
+  (!out. i.inst_outputs = [out] ==> ?a. lookup_var out w = SOME a) ==>
+  ?ts u. vars_ext u w /\ create_halt_run M fn bb j ts u
+Proof
+  strip_tac >>
+  `s.vs_inst_idx = v.vs_inst_idx` by metis_tac[halt_vars_ext_idx] >>
+  `get_instruction bb s.vs_inst_idx = SOME i /\ s.vs_inst_idx <> j` by simp[] >>
+  drule_all halt_run_step >> strip_tac >>
+  `vars_ext u v'` by
+    (mp_tac (Q.INST [`a` |-> `ExHalt_abort`] halt_block_step_ext) >>
+     simp[] >> metis_tac[]) >>
+  `vars_ext u w` by metis_tac[halt_vars_ext_trans] >>
+  metis_tac[halt_run_step_extend]
+QED
+
+Triviality halt_run_shared_end:
+  vars_ext s1 v /\ vars_ext s2 v /\
+  create_halt_run M1 fn bb j1 tv1 s1 /\ create_halt_run M2 fn bb j2 tv2 s2 ==>
+  j1 = j2
+Proof
+  map_every qid_spec_tac [`tv2`, `tv1`, `s2`, `s1`] >>
+  measureInduct_on `LENGTH bb.bb_instructions - v.vs_inst_idx` >>
+  rpt strip_tac >>
+  `s1.vs_inst_idx = v.vs_inst_idx /\ s2.vs_inst_idx = v.vs_inst_idx` by
+    metis_tac[halt_vars_ext_idx] >>
+  Cases_on `get_instruction bb v.vs_inst_idx`
+  >- (qpat_x_assum `create_halt_run M1 _ _ _ _ _` mp_tac >>
+      simp[Once create_halt_run_def]) >>
+  rename1 `get_instruction bb v.vs_inst_idx = SOME i` >>
+  `v.vs_inst_idx < LENGTH bb.bb_instructions` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  Cases_on `v.vs_inst_idx = j1`
+  >- metis_tac[halt_run_same_endpoint] >>
+  Cases_on `v.vs_inst_idx = j2`
+  >- metis_tac[halt_run_same_endpoint] >>
+  `!w u1 u2 ts1 ts2.
+     w.vs_inst_idx = SUC v.vs_inst_idx /\ vars_ext u1 w /\ vars_ext u2 w /\
+     create_halt_run M1 fn bb j1 ts1 u1 /\ create_halt_run M2 fn bb j2 ts2 u2 ==>
+     j1 = j2` by
+    (rpt strip_tac >>
+     qpat_x_assum `!y:num. _` (qspec_then `w.vs_inst_idx` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (qspec_then `w` mp_tac) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `!y:num. _` kall_tac >>
+  Cases_on `MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]`
+  >- (qpat_x_assum `!w u1 u2 ts1 ts2. _`
+        (qspec_then `next_inst v` irule) >>
+      `(next_inst v).vs_inst_idx = SUC v.vs_inst_idx` by simp[next_inst_def, ADD1] >>
+      simp[] >> conj_tac
+      >- (qexistsl_tac [`tv1`, `next_inst s1`] >> simp[halt_vars_ext_next] >>
+          metis_tac[halt_assert_run, MEM]) >>
+      qexistsl_tac [`tv2`, `next_inst s2`] >> simp[halt_vars_ext_next] >>
+      metis_tac[halt_assert_run, MEM]) >>
+  `Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+    ?u. block_step bb s1 = (OK u,F)` by metis_tac[halt_run_step] >>
+  `?v'. block_step bb v = (OK v',F)` by
+    (mp_tac (Q.INST [`s` |-> `s1`, `a` |-> `ExHalt_abort`]
+       halt_block_step_ext) >> simp[] >> metis_tac[]) >>
+  rename1 `block_step bb v = (OK post,F)` >>
+  strip_assume_tac (Q.INST [`v` |-> `post`] halt_vars_ext_fill) >>
+  `w.vs_inst_idx = SUC v.vs_inst_idx` by
+    metis_tac[block_step_increments_idx, halt_vars_ext_idx] >>
+  mp_tac (Q.INST [`M` |-> `M1`, `s` |-> `s1`, `j` |-> `j1`,
+                  `tv` |-> `tv1`, `v'` |-> `post`] halt_run_shared_successor) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`M` |-> `M2`, `s` |-> `s2`, `j` |-> `j2`,
+                  `tv` |-> `tv2`, `v'` |-> `post`] halt_run_shared_successor) >>
+  simp[] >> strip_tac >>
+  metis_tac[]
+QED
+
+Theorem create_halt_run_end_unique:
+  !M1 M2 fn bb j1 j2 tv1 tv2 s.
+    create_halt_run M1 fn bb j1 tv1 s /\ create_halt_run M2 fn bb j2 tv2 s ==> j1 = j2
+Proof
+  rpt strip_tac >>
+  `vars_ext s s` by simp[vars_ext_def] >>
+  metis_tac[halt_run_shared_end]
 QED
 
 Triviality halt_block_plain_clip:
