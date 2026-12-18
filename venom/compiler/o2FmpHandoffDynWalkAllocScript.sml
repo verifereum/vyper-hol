@@ -194,7 +194,7 @@ Proof
        (qpat_x_assum `fmp_dyn_visit fr D p1 (EL k vs)` (mp_tac o MATCH_MP visit_fetch) >>
         simp[] >> metis_tac[optionTheory.SOME_11]) >>
      `fmp_dyn_visit fr D pt (EL k vs)` by
-       (simp[fmp_dyn_visit_def] >> conj_tac >- simp[mk_inst_def] >>
+       (simp[fmp_dyn_visit_def] >>
         disj2_tac >> disj1_tac >>
         qexists_tac `[mk_inst rid ASSIGN [Var saved] [fr.hfr_runner]]` >>
         simp[fmp_dyn_expansion_def] >>

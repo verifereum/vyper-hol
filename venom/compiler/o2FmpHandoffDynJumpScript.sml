@@ -26,7 +26,7 @@ Proof
   `TAKE 1 (DROP pt.fdp_target.vs_inst_idx bb.bb_instructions) =
     [mk_inst id ASSIGN [Var v] [fr.hfr_runner]]` by
     gvs[get_instruction_def, TAKE1_DROP] >>
-  simp[fmp_dyn_visit_def] >> conj_tac >- simp[mk_inst_def] >>
+  simp[fmp_dyn_visit_def] >>
   disj2_tac >> disj1_tac >>
   qexists_tac `[mk_inst id ASSIGN [Var v] [fr.hfr_runner]]` >>
   simp[fmp_dyn_expansion_def, mk_inst_def, fmp_target_run_def, run_insts_def,
