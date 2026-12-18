@@ -265,7 +265,9 @@ Theorem ghost_defs_fmp_update_under_execution:
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
       ghost_blocks F fuel ctx fn PG G tn s)
 Proof
-  pure_rewrite_tac [LET_THM] >> BETA_TAC >> ho_match_mp_tac ghost_defs_ind >> rpt conj_tac
+  qabbrev_tac `retaint = F` >> pop_assum kall_tac >> qid_spec_tac `retaint` >>
+  pure_rewrite_tac [LET_THM, FORALL_AND_THM] >> BETA_TAC >>
+  ho_match_mp_tac ghost_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
       fs[] >>
       `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
