@@ -1445,6 +1445,61 @@ Proof
     gen_tac])
 QED
 
+Triviality no_invoke_steps_imply_contained:
+  EVERY (\i. i.inst_opcode <> INVOKE) insts ==>
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i) insts
+Proof
+  simp[EVERY_MEM]
+QED
+
+Triviality contained_attribute_invokes:
+  ^contained_value_invokes func Q (cfn ce ty base_e) ==>
+  ^contained_value_invokes func Q (compile_attribute cfn ce rty ty base_e fld_name)
+Proof
+  strip_tac >> rule_assum_tac BETA_RULE >>
+  simp[compile_attribute_def] >> invoke_contained_steps_tac []
+QED
+
+Triviality contained_struct_fields_invokes:
+  (!name e. MEM (name,e) fields ==>
+    ^contained_value_invokes func Q (cfn ce (expr_type e) e)) ==>
+  ^contained_operand_invokes func Q (compile_struct_lit cfn ce ty fields buf off)
+Proof
+  qid_spec_tac `off` >> Induct_on `fields` >>
+  simp[compile_struct_lit_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[] >> rpt gen_tac >> strip_tac >>
+  `^contained_value_invokes func Q (cfn ce (expr_type h1) h1)` by metis_tac[] >>
+  `!name e. MEM (name,e) fields ==>
+      ^contained_value_invokes func Q (cfn ce (expr_type e) e)` by metis_tac[] >>
+  `!off. ^contained_operand_invokes func Q (compile_struct_lit cfn ce ty fields buf off)` by
+    (rule_assum_tac BETA_RULE >> BETA_TAC >> gen_tac >>
+     first_x_assum (qspec_then `off:num` match_mp_tac) >> first_assum ACCEPT_TAC) >>
+  rule_assum_tac BETA_RULE >> simp[compile_struct_lit_def] >>
+  invoke_contained_steps_tac [ci_mono_unwrap_value, ci_mono_compile_store_memory,
+    MATCH_MP no_invoke_steps_imply_contained (SPEC_ALL (cj 1 staging_steps_no_invoke)),
+    MATCH_MP no_invoke_steps_imply_contained (SPEC_ALL (cj 3 staging_steps_no_invoke))]
+QED
+
+Triviality contained_struct_literal_invokes:
+  (!name e. MEM (name,e) fields ==>
+    ^contained_value_invokes func Q (cfn ce (expr_type e) e)) ==>
+  ^contained_value_invokes func Q
+    (compile_expr_body cfn bfn tfn ce ty (StructLit ann struct_name fields))
+Proof
+  strip_tac >>
+  `!ty buf off. ^contained_operand_invokes func Q
+     (compile_struct_lit cfn ce ty fields buf off)` by
+     (rpt gen_tac >> match_mp_tac contained_struct_fields_invokes >> first_assum ACCEPT_TAC) >>
+  rule_assum_tac BETA_RULE >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM] >>
+  rpt (FIRST [
+    match_mp_tac (BETA_RULE
+      (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+       added_insts_contained_uncurry)) >> conj_tac,
+    CHANGED_TAC (simp[fixed_emit_no_invoke, ci_mono_refl, added_insts_empty]),
+    gen_tac])
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
