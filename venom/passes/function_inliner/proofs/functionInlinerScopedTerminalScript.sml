@@ -106,27 +106,6 @@ Proof
   drule_all inl_scoped_terminal_decode_replay >> simp[]
 QED
 
-Triviality inl_terminal_checked_sources:
-  ptr_discipline lo C vs /\
-  (!stk PG G tn fn i s.
-     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
-       vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
-     ptr_state_ok lo G tn fn i s) ==>
-  !stk PG G tn fn i s.
-    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
-      vs C stk PG G tn fn i s ==>
-    (ptr_state_ok lo G tn fn i s \/ cut_safe_decode_stop G tn fn s) /\
-    allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  rpt gen_tac >> disch_tac >>
-  conj_tac >- metis_tac[] >>
-  drule_then assume_tac frame_reachable_while_unrestricted >>
-  drule_then strip_assume_tac frame_reachable_decode_stop_fields
-  >- (fs[ptr_discipline_def] >> metis_tac[]) >>
-  fs[ptr_discipline_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
-QED
-
 Triviality inl_terminal_source_lookup:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -162,7 +141,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inliner_site_inv`
     (strip_assume_tac o PURE_REWRITE_RULE [inliner_site_inv_def]) >>
-  mp_tac (SPEC_ALL inl_terminal_checked_sources) >>
+  mp_tac (SPEC_ALL inl_boundary_checked_sources) >>
   impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
   drule_then assume_tac inliner_site_inv_wf >>
   drule_all_then assume_tac inl_context_result_cases >>

@@ -9429,6 +9429,88 @@ Proof
   drule_all_then ACCEPT_TAC inl_boundary_forward_window_path
 QED
 
+Theorem inl_boundary_checked_sources:
+  ptr_discipline lo C vs /\
+  (!stk PG G tn fn i s.
+     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
+     ptr_state_ok lo G tn fn i s) ==>
+  !stk PG G tn fn i s.
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s ==>
+    (ptr_state_ok lo G tn fn i s \/ cut_safe_decode_stop G tn fn s) /\
+    allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_tac >>
+  conj_tac >- metis_tac[] >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  drule_then strip_assume_tac decodeStopReachTheory.frame_reachable_decode_stop_fields
+  >- (fs[ptr_discipline_def] >> metis_tac[]) >>
+  fs[ptr_discipline_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
+QED
+
+Theorem inl_projected_reverse_boundary:
+  joint_initial vs C start /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  EVERY (lower_event_obeys (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)) actual /\
+  active_inst point.bp_fn active point.bp_state /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\
+  ptr_discipline lo C vs /\ fixed_region_reserved lo C /\ inliner_uncut_rfp_checked lo C vs /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
+    ptr_state_ok lo K kt kfn ki st) /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
+  (!fn inst st. raw_reachable vs C' fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) ==>
+  (?pre q cut. LENGTH cut = LENGTH actual /\ joint_segment C start pre q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     inl_boundary_actual_row vs C C' lo D explicit site pre q cut point) \/
+  MEM active.inst_opcode [ASSIGN; JMP] \/ inliner_cut_safe_window point.bp_fn point.bp_state \/
+  (?pre q target cq ev marks next inst.
+     joint_segment C start pre q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     inl_before_first_cut q /\ (!e dst. ~joint_transition C q e dst) /\
+     inl_boundary_actual_row vs C C' lo D explicit site pre q target cq /\
+     LENGTH target < LENGTH actual /\
+     lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
+     active_inst cq.bp_fn inst cq.bp_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_assum `inliner_site_inv`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_site_inv_def]) >>
+  mp_tac (SPEC_ALL inl_boundary_checked_sources) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
+  mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+    (SPEC_ALL inl_projected_guarded_cut)) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qexistsl_tac [`P`,`W'`] >> simp[]) >>
+  BETA_TAC >>
+  disch_then (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN2 assume_tac
+    (qx_choosel_then [`pre`,`q`,`target`,`cq`,`ev`,`marks`,`next`,`inst`]
+      (MAP_EVERY assume_tac o CONJUNCTS))))
+  >- (disj1_tac >> first_assum ACCEPT_TAC)
+  >- (disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `inl_before_first_cut q`
+  >- (disj2_tac >> disj2_tac >> disj2_tac >>
+      qexistsl_tac [`pre`,`q`,`target`,`cq`,`ev`,`marks`,`next`,`inst`] >>
+      fs[]) >>
+  namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
+  qpat_x_assum `~inl_before_first_cut _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [joint_config_case_def] o BETA_RULE)
+  >- (drule_all_then assume_tac inl_projected_actual_decode_cut >> fs[]) >>
+  disj2_tac >> disj2_tac >> disj1_tac >>
+  mp_tac (Q.INST [`point` |-> `cq`, `final` |-> `point`,
+    `next_marks` |-> `marks`, `marks` |-> `actual_marks`]
+    (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
+      inl_projected_actual_forward_window))) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem inl_first_cut_projected_boundary:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
