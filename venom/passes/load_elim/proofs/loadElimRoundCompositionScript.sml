@@ -5,7 +5,7 @@ Ancestors
   loadElimRoundNames loadElimActionFreshness loadElimRoundStructure
   loadElimOriginHelpers loadElimDefs loadElimKeyShapeInvariant loadElimPhiCapture
   loadElimMemoryRel loadElimPaddedNoncall loadElimResultComposition
-  loadElimOccurrence loadElimFrozenLattice dfAnalyzeProofs memAliasProofs
+  loadElimOccurrence loadElimFrozenLattice dfAnalyzeProofs memAliasDefs memAliasProofs
   venomExecSemantics venomExecProofs venomFnInstsProofs venomWf venomInst cfgTransform stateEquiv finite_map pred_set list
 
 Triviality le_round_output_member:
@@ -302,4 +302,165 @@ Proof
       metis_tac[le_round_block_length]) >>
   irule le_padded_result_or_error_trans >> qexists `run_blocks fuel C fn s` >>
   conj_tac >> metis_tac[le_padded_result_widen, SUBSET_UNION]
+QED
+
+Overload "le_frozen_visit"[local] = “\original (fn,su) ctx.
+  load_elim_one su (ctx with lctx_dfg := dfg_build_function fn)
+    (cfg_analyze original) (load_analyze ctx original) original fn”
+
+Overload "le_snapshot_context"[local] = “\original ctx.
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases”
+
+Triviality le_round_stage_fold:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  fn_entry_label original = SOME s.vs_current_bb /\ ~s.vs_call_ctx.cc_static /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
+  !contexts acc. EVERY (le_snapshot_context original) contexts /\
+    le_round_stage C fuel original (FST acc) (SND acc) s ==>
+    le_round_stage C fuel original
+      (FST (FOLDL (le_frozen_visit original) acc contexts))
+      (SND (FOLDL (le_frozen_visit original) acc contexts)) s
+Proof
+  strip_tac >> Induct >> SIMP_TAC bool_ss [FOLDL, EVERY_DEF] >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 strip_assume_tac
+    (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  qpat_x_assum `!acc. _`
+    (qspec_then `le_frozen_visit original acc h` match_mp_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  PairCases_on `acc` >>
+  SIMP_TAC bool_ss [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+  mp_tac (Q.INST [`fn` |-> `acc0`, `su` |-> `acc1`, `ctx` |-> `h`,
+    `visit` |-> `h with lctx_dfg := dfg_build_function acc0`,
+    `out` |-> `FST (le_frozen_visit original (acc0,acc1) h)`,
+    `next` |-> `SND (le_frozen_visit original (acc0,acc1) h)`] le_round_stage_step) >>
+  PURE_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> BETA_TAC >>
+  impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC]) >>
+  disch_then match_mp_tac >>
+  conj_tac >> first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [pairTheory.FST,pairTheory.SND])
+QED
+
+Triviality le_round_stage_new_vars:
+  le_round_stage C fuel original out next s ==>
+  le_round_result C fuel original out s
+    (set (fn_ir_vars out) DIFF set (fn_ir_vars original))
+Proof
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC)
+    (qx_choose_then `H` (fn th => MAP_EVERY ASSUME_TAC (CONJUNCTS th)))) >>
+  `H SUBSET set (fn_ir_vars out) DIFF set (fn_ir_vars original)` by
+    (qpat_x_assum `H SUBSET _` mp_tac >>
+     qpat_x_assum `DISJOINT H _` mp_tac >>
+     mp_tac (Q.INST [`fn` |-> `out`] le_round_outputs_in_vars) >>
+     simp[SUBSET_DEF, IN_DISJOINT, le_fn_ir_vars_eq] >> metis_tac[]) >>
+  metis_tac[le_padded_result_widen]
+QED
+
+Triviality le_context_same_dfg:
+  (mk_load_context bp a dfg cfg with lctx_dfg := dfg) =
+  mk_load_context bp a dfg cfg
+Proof
+  simp[mk_load_context_def]
+QED
+
+Overload "le_function_contexts"[local] = “\fn bp.
+  [mk_load_context bp (memory_alias_analyze bp fn) (dfg_build_function fn) memory_config;
+   mk_load_context bp (transient_alias_analyze bp fn) (dfg_build_function fn) transient_config;
+   mk_load_context bp (storage_alias_analyze bp fn) (dfg_build_function fn) storage_config;
+   mk_load_context bp (memory_alias_analyze bp fn) (dfg_build_function fn) dload_config;
+   mk_load_context bp (memory_alias_analyze bp fn) (dfg_build_function fn) calldataload_config]”
+
+Triviality le_function_supplied_fold:
+  bp = bp_analyze (cfg_analyze fn) fn ==>
+  load_elim_function_supplied su fn =
+    FOLDL (le_frozen_visit fn) (fn,su) (le_function_contexts fn bp)
+Proof
+  strip_tac >>
+  PURE_REWRITE_TAC [load_elim_function_supplied_def, LET_THM, FOLDL, pairTheory.UNCURRY] >>
+  BETA_TAC >> simp[le_context_same_dfg]
+QED
+
+Theorem le_load_elim_supplied_run:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
+  fn_entry_label fn = SOME s.vs_current_bb /\ ~s.vs_call_ctx.cc_static /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  le_round_name_bound fn fn su /\
+  (!v. bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v = []) ==>
+  le_round_result C fuel fn (FST (load_elim_function_supplied su fn)) s
+    (set (fn_ir_vars (FST (load_elim_function_supplied su fn))) DIFF set (fn_ir_vars fn))
+Proof
+  strip_tac >>
+  match_mp_tac (Q.INST [`next` |-> `SND (load_elim_function_supplied su fn)`]
+    le_round_stage_new_vars) >>
+  qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
+  qpat_assum `Abbrev (bp = _)`
+    (SUBST1_TAC o MATCH_MP le_function_supplied_fold o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  mp_tac (Q.INST [`original` |-> `fn`] le_round_stage_fold) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`le_function_contexts fn bp`, `(fn,su)`] match_mp_tac) >>
+  conj_tac
+  >- (SIMP_TAC bool_ss [EVERY_DEF, le_mk_load_context_projections] >>
+      `!a cfg. MEM cfg [memory_config; transient_config; storage_config;
+         dload_config; calldataload_config] ==>
+         le_configured_context (mk_load_context bp a (dfg_build_function fn) cfg)` by
+        simp[le_mk_load_context_configured] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      simp[memory_alias_analyze_def, storage_alias_analyze_def, transient_alias_analyze_def,
+        ma_analyze_wf]) >>
+  PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+  match_mp_tac le_round_stage_initial >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem le_load_elim_one_census_run:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
+  fn_entry_label fn = SOME s.vs_current_bb /\ ~s.vs_call_ctx.cc_static /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions /\
+  le_snapshot_context fn ctx ==>
+  le_round_result C fuel fn (FST (load_elim_one (load_elim_census_supply fn)
+     ctx (cfg_analyze fn) (load_analyze ctx fn) fn fn)) s
+    (load_elim_one_fresh (load_elim_census_supply fn) ctx
+      (cfg_analyze fn) (load_analyze ctx fn) fn fn)
+Proof
+  strip_tac >>
+  qabbrev_tac `su = load_elim_census_supply fn` >>
+  qabbrev_tac `G = load_elim_one_fresh su ctx (cfg_analyze fn) (load_analyze ctx fn) fn fn` >>
+  qabbrev_tac `m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)` >>
+  Cases_on `collect_phi_actions su m ctx (cfg_analyze fn) (load_analyze ctx fn) fn fn` >>
+  PairCases_on `r` >>
+  rename1 `collect_phi_actions su m ctx (cfg_analyze fn) (load_analyze ctx fn) fn fn =
+    (actions,next,blocks)` >>
+  `le_round_name_bound fn fn su` by simp[Abbr `su`, le_round_name_bound_initial] >>
+  `!pa. MEM pa actions ==> pa.pa_phi_out IN G` by
+    (qpat_assum `Abbrev (m = _)` (fn th =>
+       simp[Abbr `G`, load_elim_one_fresh_def, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th),
+         load_elim_fresh_vars_def, MEM_MAP, PULL_EXISTS]) >> metis_tac[]) >>
+  `DISJOINT G (set (fn_all_vars fn) UNION set (fn_all_vars fn))` by
+    (SIMP_TAC bool_ss [Abbr `G`] >> irule le_round_disjoint >> first_assum ACCEPT_TAC) >>
+  `(ctx with lctx_dfg := dfg_build_function fn) = ctx` by
+    (qpat_assum `ctx.lctx_dfg = _` (SUBST1_TAC o SYM) >> simp[]) >>
+  `le_round_alignment C fn fn s {}` by
+    (mp_tac (Q.INST [`s0` |-> `s`] le_round_alignment_initial) >> simp[]) >>
+  `le_round_points fn fn` by
+    (rpt strip_tac >> `ob = bb` by metis_tac[same_label_same_block] >> gvs[]) >>
+  `le_padded_control G (s with vs_inst_idx := 0) (s with vs_inst_idx := 0)` by
+    simp[le_padded_control_def, padded_exec_equiv_refl] >>
+  `!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP` by
+    fs[EVERY_MEM] >>
+  `le_frozen_lattice_sound C fn fn (\h s aid. FLOOKUP s.vs_allocas aid)
+    ctx.lctx_addr_space (load_analyze ctx fn) s` by
+    (irule le_frozen_lattice_sound_initial >> simp[]) >>
+  mp_tac (Q.INST [`original` |-> `fn`, `os0` |-> `s`, `s0` |-> `s`,
+    `t0` |-> `s`, `H` |-> `{}`, `ctx` |-> `ctx`, `visit` |-> `ctx`, `su` |-> `su`,
+    `m` |-> `m`, `actions` |-> `actions`, `su'` |-> `next`, `blocks` |-> `blocks`,
+    `result` |-> `load_analyze ctx fn`, `G` |-> `G`,
+    `out` |-> `FST (load_elim_one su ctx (cfg_analyze fn) (load_analyze ctx fn) fn fn)`]
+    le_frozen_round_run) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     SIMP_TAC bool_ss [Abbr `m`, DISJOINT_EMPTY] >> TRY (first_assum ACCEPT_TAC) >>
+     simp[le_round_preserves_wf_function]) >>
+  disch_then ACCEPT_TAC
 QED
