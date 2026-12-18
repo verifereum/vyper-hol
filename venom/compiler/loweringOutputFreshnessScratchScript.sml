@@ -5,6 +5,7 @@ Ancestors
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
   allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
   builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate exprCallBounds
+  targetPlaceSimCasesBase
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -1773,4 +1774,51 @@ Proof
   >- (call_two_arg_cases >> unfold_call >> call_steps)
   >- (call_two_arg_cases >> unfold_call >> call_steps) >>
   unfold_call >> call_steps
+QED
+
+Triviality output_state_arbitrary_mapping_key:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce kty idx. ^preserves_operand_outputs reserved (lower_mapping_key cfn ce kty idx)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> ntac 3 gen_tac >>
+  match_mp_tac (BETA_RULE output_state_mapping_key) >> first_assum MATCH_ACCEPT_TAC
+QED
+
+val preserves_target_outputs =
+  inst [alpha |-> ``:operand # data_location option # place_ty option``] preserves_outputs;
+val preserves_reference_outputs =
+  inst [alpha |->
+    ``:(operand # data_location option # place_ty option) # (operand # operand # data_location) list``]
+    preserves_outputs;
+
+Triviality output_state_target_reference:
+  ^compiler_callback_outputs reserved cfn ==>
+  !target ce. ^preserves_reference_outputs reserved (compile_target_reference cfn ce target)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  derive_outputs output_state_lower_value >> derive_outputs output_state_arbitrary_mapping_key >>
+  ho_match_mp_tac base_assignment_target_induct >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >> PURE_REWRITE_TAC [compile_target_reference_def]
+  >- body_outputs_tac []
+  >- body_outputs_tac []
+  >- body_outputs_tac (CONJUNCTS output_state_aggregate_addresses @ CONJUNCTS output_state_dynarray_operations) >>
+  body_outputs_tac []
+QED
+
+Triviality output_state_target_ptr:
+  ^compiler_callback_outputs reserved cfn ==>
+  !target ce. ^preserves_target_outputs reserved (compile_get_target_ptr cfn ce target)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  derive_outputs output_state_target_reference >>
+  PURE_REWRITE_TAC [compile_get_target_ptr_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_recheck_target:
+  !refs ce. ^preserves_unit_outputs reserved (compile_recheck_target ce refs)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_recheck_target_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_recheck_target_def] >>
+  preserve_outputs_tac context_outputs
 QED
