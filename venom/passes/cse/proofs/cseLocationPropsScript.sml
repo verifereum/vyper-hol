@@ -464,3 +464,34 @@ Proof
            cse_retained_memory_destination_step) >>
  simp[w2n_n2w]
 QED
+
+Theorem cse_mcopy_self_read:
+ (∀v. bp_get_ptrs actx.ac_bp v = []) ∧
+ inst.inst_opcode = MCOPY ∧ ¬avail_self_conflict actx inst ∧
+ MAP (λop. eval_operand op s) inst.inst_operands = [SOME dst; SOME src; SOME sz] ∧
+ step_inst_base inst s = OK t ⇒
+ read_memory (w2n src) (w2n sz) t = read_memory (w2n src) (w2n sz) s
+Proof
+ strip_tac >>
+ `∃d p k. inst.inst_operands = [d;p;k] ∧
+           eval_operand d s = SOME dst ∧ eval_operand p s = SOME src ∧
+           eval_operand k s = SOME sz` by fs[listTheory.MAP_EQ_CONS] >>
+ qabbrev_tac `dst_ops = <|iao_ofst := d; iao_size := SOME k; iao_max_size := SOME k|>` >>
+ qabbrev_tac `src_ops = <|iao_ofst := p; iao_size := SOME k; iao_max_size := SOME k|>` >>
+ `¬may_overlap (bp_segment_from_ops actx.ac_dfg actx.ac_bp dst_ops)
+               (bp_segment_from_ops actx.ac_dfg actx.ac_bp src_ops)` by
+   (qpat_x_assum `¬avail_self_conflict actx inst` mp_tac >>
+    simp[avail_self_conflict_def, avail_loc_spaces_def, bp_get_read_location_def,
+         bp_get_write_location_def, mem_read_ops_def, mem_write_ops_def,
+         is_raw_fmp_opcode_def, read_effects_def, write_effects_def,
+         Abbr `dst_ops`, Abbr `src_ops`]) >>
+ `regions_disjoint (w2n dst,w2n sz) (w2n src,w2n sz)` by
+   (irule cse_absolute_segments_disjoint >>
+    qexistsl [`dst_ops`, `src_ops`, `actx.ac_bp`, `actx.ac_dfg`,
+              `k`, `k`, `s`, `s`] >>
+    simp[Abbr `dst_ops`, Abbr `src_ops`]) >>
+ irule listTheory.LIST_EQ >> simp[read_memory_length, read_memory_read_byte] >>
+ rpt strip_tac >> irule step_inst_base_OK_byte_frame >> qexists_tac `inst` >>
+ simp[source_memory_write_ranges_def, sized_source_write_range_def] >>
+ fs[regions_disjoint_def] >> decide_tac
+QED
