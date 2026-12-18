@@ -230,6 +230,73 @@ Proof
   simp[added_insts_def, DROP_LENGTH_APPEND]
 QED
 
+Triviality staging_steps_no_invoke:
+  (!ce vv st. EVERY (\i. i.inst_opcode <> INVOKE)
+    (added_insts st (SND (unwrap_value ce vv st)))) /\
+  (!src dst st. EVERY (\i. i.inst_opcode <> INVOKE)
+    (added_insts st (SND (compile_store_bytestring src dst st)))) /\
+  (!ce src dst dt ty st. EVERY (\i. i.inst_opcode <> INVOKE)
+    (added_insts st (SND (compile_store_memory ce src dst dt ty st))))
+Proof
+  rpt conj_tac >> rpt gen_tac >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+  simp(code_prefix_frame_staging_steps ::
+       map (SIMP_RULE (srw_ss()) [] o Q.INST [`P` |-> `\opc. opc <> INVOKE`])
+         [opcode_every_unwrap_value, opcode_every_store_bytestring,
+          opcode_every_store_memory])
+QED
+
+Triviality stage_intcall_invoke_every:
+  !Q cfn ce es flags tys.
+    (!e st. MEM e es ==>
+      ci_mono st (SND (cfn ce (expr_type e) e st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (cfn ce (expr_type e) e st)))) ==>
+    !st. ci_mono st (SND (compile_stage_intcall_args cfn ce es flags tys st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (compile_stage_intcall_args cfn ce es flags tys st)))
+Proof
+  gen_tac >> ho_match_mp_tac compile_stage_intcall_args_ind >>
+  `!ce vv st. ci_mono st (SND (unwrap_value ce vv st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (unwrap_value ce vv st)))` by
+    (simp[ci_mono_unwrap_value] >> rpt gen_tac >>
+     mp_tac (Q.SPECL [`ce`, `vv`, `st`] (cj 1 staging_steps_no_invoke)) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  `!src dst st. ci_mono st (SND (compile_store_bytestring src dst st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_store_bytestring src dst st)))` by
+    (simp[ci_mono_compile_store_bytestring] >> rpt gen_tac >>
+     mp_tac (Q.SPECL [`src`, `dst`, `st`] (cj 2 staging_steps_no_invoke)) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  `!ce src dst dt ty st. ci_mono st (SND (compile_store_memory ce src dst dt ty st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_store_memory ce src dst dt ty st)))` by
+    (simp[ci_mono_compile_store_memory] >> rpt gen_tac >>
+     mp_tac (Q.SPECL [`ce`, `src`, `dst`, `dt`, `ty`, `st`] (cj 3 staging_steps_no_invoke)) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  `!n st. ci_mono st (SND (compile_alloc_buffer n st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_alloc_buffer n st)))` by
+    (rpt gen_tac >> Cases_on `compile_alloc_buffer n st` >>
+     drule added_insts_allocate >> strip_tac >> simp[mk_inst_def]) >>
+  `!ops st. ci_mono st (SND (emit_void MSTORE ops st)) /\
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (emit_void MSTORE ops st)))` by
+    (rpt gen_tac >> Cases_on `emit_void MSTORE ops st` >>
+     drule added_insts_emit_void >> strip_tac >> simp[mk_inst_def]) >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  fs[DISJ_IMP_THM] >>
+  simp[compile_stage_intcall_args_def] >>
+  rpt (FIRST [disch_then (CONJUNCTS_THEN assume_tac),
+    ho_match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+      added_insts_bind_every)) >> conj_tac,
+    ho_match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+      added_insts_ignore_every)) >> conj_tac,
+    gen_tac, CHANGED_TAC (simp[compile_stage_intcall_args_def, added_insts_return_every]),
+    CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac])
+QED
+
 val lowering_invoke_index_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
    else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
