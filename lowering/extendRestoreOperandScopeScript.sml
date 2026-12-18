@@ -4,6 +4,7 @@ Ancestors
   compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
   list rich_list venomInst finite_map vyperAST
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
+  builtinMisc[qualified] builtinBytes[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -1076,4 +1077,85 @@ Proof
   irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
   simp[emit_avoids_operand_lower_value] >>
   avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_numeric_builtins[simp]:
+  x <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_blockhash x) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_blobhash x) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_ceil x divr) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_floor x divr) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_as_wei_value_int x n sg) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_as_wei_value_decimal x n divr)
+Proof
+  Cases_on `sg` >> Cases_on `n = 1` >>
+  simp[builtinMiscTheory.compile_blockhash_def, builtinMiscTheory.compile_blobhash_def,
+       builtinMiscTheory.compile_ceil_def, builtinMiscTheory.compile_floor_def,
+       builtinMiscTheory.compile_as_wei_value_int_def,
+       builtinMiscTheory.compile_as_wei_value_decimal_def,
+       builtinSimpleTheory.compile_select_def] >>
+  avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_curve_builtins[simp]:
+  (x <> Var v /\ y <> Var v /\ z <> Var v /\ w <> Var v ==>
+   emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_ecrecover x y z w)) /\
+  (x <> Var v /\ y <> Var v ==>
+   emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_ecadd_points x y) /\
+   emit_avoids_operand v (\op. op <> Var v) (builtinMisc$compile_ecmul_point x y))
+Proof
+  simp[builtinMiscTheory.compile_ecrecover_def, builtinMiscTheory.compile_ecadd_points_def,
+       builtinMiscTheory.compile_ecmul_point_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Overload operand_pair_avoids =
+  ``\v (x,y). x <> Var v /\ y <> Var v``
+
+Triviality emit_avoids_operand_slice_bounds:
+  off <> Var v /\ len <> Var v /\ available <> Var v ==>
+  emit_avoids_operand v (K T) (builtinBytes$compile_assert_slice_bounds off len available)
+Proof
+  simp[builtinBytesTheory.compile_assert_slice_bounds_def] >>
+  avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_slice_out_buf:
+  emit_avoids_operand v (operand_pair_avoids v) (builtinBytes$compile_slice_out_buf out_size)
+Proof
+  simp[builtinBytesTheory.compile_slice_out_buf_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Theorem emit_avoids_operand_bytestring_src[simp]:
+  src <> Var v ==>
+  emit_avoids_operand v (operand_pair_avoids v) (builtinBytes$compile_bytestring_src src)
+Proof
+  simp[builtinBytesTheory.compile_bytestring_src_def] >>
+  avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_slices[simp]:
+  off <> Var v /\ len <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (builtinBytes$compile_slice_calldata off len n) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinBytes$compile_slice_code off len n) /\
+  (addr <> Var v ==> emit_avoids_operand v (\op. op <> Var v)
+    (builtinBytes$compile_slice_extcode addr off len n)) /\
+  (src <> Var v /\ available <> Var v ==> emit_avoids_operand v (\op. op <> Var v)
+    (builtinBytes$compile_slice_data available src off len n))
+Proof
+  simp[builtinBytesTheory.compile_slice_calldata_def, builtinBytesTheory.compile_slice_code_def,
+       builtinBytesTheory.compile_slice_extcode_def, builtinBytesTheory.compile_slice_data_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_slice_bounds, emit_avoids_operand_slice_out_buf,
+     emit_avoids_operand_alloc_buffer]) >>
+  rename1 `operand_pair_avoids v pair` >> PairCases_on `pair` >> fs[] >> avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_extract32_load[simp]:
+  available <> Var v /\ src <> Var v /\ off <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (builtinBytes$compile_extract32_load available src off)
+Proof
+  simp[builtinBytesTheory.compile_extract32_load_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_slice_bounds]
 QED
