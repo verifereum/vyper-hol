@@ -7,6 +7,7 @@ Ancestors
   o1LabelReadinessCfgNorm o1LabelReadinessDload o1LabelReadinessSsa
   o1LabelReadinessSimplify singleUseExpansionSupplyLabels venomPassDispatcher
   assignElimCorrectness[qualified,ignore_grammar]
+  loadElimLabelOrigin[qualified,ignore_grammar]
   venomPassDispatcherProps[qualified,ignore_grammar]
   algebraicOptMainShapeProofs[qualified,ignore_grammar]
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
@@ -321,6 +322,16 @@ Proof
   >- (imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         venomPassDispatcherPropsTheory.mm_transform_function_supply_label_origin) >>
+      metis_tac[])
+  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
+  >- (`wf_function fn /\ ~MEM "runtime_begin" (fn_labels fn)` by
+        (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, fn_labels_def,
+             MEM_MAP, EVERY_MEM, unitShapeDefsTheory.reserved_label_def] >>
+         metis_tac[]) >>
+      mp_tac (Q.INST [`l` |-> `"runtime_begin"`, `su` |-> `s`]
+        loadElimLabelOriginTheory.le_supplied_label_absent) >>
+      simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF,
+           venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
       metis_tac[])
   >~ [`rtaDefs$rta_transform_function_supply _ _ = _`]
   >- (gvs[rtaDefsTheory.rta_transform_function_supply_def,
