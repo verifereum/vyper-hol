@@ -1529,7 +1529,7 @@ Proof
   rpt gen_tac >> irule shape_step_return_mode >> simp[]
 QED
 
-Theorem value_shape_ok_operand[local]:
+Theorem value_shape_ok_operand:
   !st vv. value_shape_ok st vv ==> plain_operand st (vv_operand vv)
 Proof
   Cases_on `vv` >> simp[value_shape_ok_def, vv_operand_def]
@@ -1549,7 +1549,7 @@ Proof
   rw[cenv_shape_mode_ok_def] >> metis_tac[]
 QED
 
-Theorem emit_local_alloca_shape_mode[local]:
+Theorem emit_local_alloca_shape_mode:
   !internal cenv id.
     shape_mode_step static internal compiler_label (\st. cenv_shape_mode_ok static st cenv)
       (emit_local_alloca cenv id) (\x st. cenv_shape_mode_ok static st cenv)
@@ -13332,7 +13332,7 @@ Proof
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]
 QED
 
-Theorem range_rounds_shape_mode[local]:
+Theorem range_rounds_shape_mode:
   shape_mode_step static internal compiler_label
     (\st. plain_operand st b /\ plain_operand st a)
     (case (e1,e2) of
@@ -13350,7 +13350,7 @@ Proof
   rpt BasicProvers.TOP_CASE_TAC >> simp[range_sub_shape_mode]
 QED
 
-Theorem range_checks_shape_mode[local]:
+Theorem range_checks_shape_mode:
   shape_mode_step static internal compiler_label
     (\st. plain_operand st a /\ plain_operand st b /\ plain_operand st r)
     (case (e1,e2) of
@@ -13530,7 +13530,7 @@ Resume compile_for_range_shape_mode[recursive]:
 QED
 Finalise compile_for_range_shape_mode[local]
 
-Theorem compile_staged_iter_elem_copy_shape_mode[local]:
+Theorem compile_staged_iter_elem_copy_shape_mode:
   shape_mode_step static internal compiler_label
     (\st. cenv_shape_mode_ok static st cenv /\ plain_operand st src /\ plain_operand st dst /\
           (case staged of NONE => T | SOME p => plain_operand st p))

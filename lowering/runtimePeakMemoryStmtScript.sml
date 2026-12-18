@@ -3933,3 +3933,687 @@ Proof
   IF_CASES_TAC >> simp[peak_scope_program_return] >>
   irule peak_scope_program_block >> simp[cenv_shape_ok_stable_mode, peak_scope_program_return]
 QED
+
+Triviality peak_scope_stage_location:
+  peak_expr_stage t p
+    (emit_op (case loc of LocStorage => SLOAD | LocTransient => TLOAD | _ => MLOAD) [src]) /\
+  peak_expr_stage t p
+    (emit_void (case loc of LocStorage => SSTORE | LocTransient => TSTORE | _ => MSTORE) [dst;src])
+Proof
+  Cases_on `loc` >> simp[peak_expr_stage_emit, peak_extend_window_targets_mk_inst]
+QED
+
+val peak_scope_atomic_tac = peak_stage_tac [peak_stmt_targets_def,
+  peak_stage_compile_expr, peak_stage_lower_value, peak_stage_unwrap, peak_stage_binop,
+  peak_stage_ext_args, peak_stage_abi_encode, peak_stage_abi_payload,
+  peak_stage_target_ref, peak_expr_stage_tuple_unpack, peak_expr_stage_empty_slots,
+  MATCH_MP peak_expr_stage_lift peak_stage_compile_expr, peak_scope_stage_location,
+  cj 4 peak_stage_addr_base, emit_local_alloca_def];
+
+Triviality peak_scope_compile_stmts_from_loops:
+  (!ce lc ty id fty iter bound body.
+    (!env brk cont. env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       loop_ctx_shape_ok (InLoop brk cont) ==>
+       peak_scope_program (peak_stmt_targets env (InLoop brk cont)) {}
+         (\st. cenv_shape_mode_ok F st env)
+         (compile_stmts env (InLoop brk cont) ty body)) ==>
+    peak_scope_program (peak_stmt_targets ce lc) {}
+      (\st. cenv_shape_mode_ok F st ce) (compile_stmt ce lc ty (For id fty iter bound body))) ==>
+  (!ce lc ty s. loop_ctx_shape_ok lc ==>
+    peak_scope_program (peak_stmt_targets ce lc) {} (\st. cenv_shape_mode_ok F st ce)
+      (compile_stmt ce lc ty s)) /\
+  (!ce lc ty ss. loop_ctx_shape_ok lc ==>
+    peak_scope_program (peak_stmt_targets ce lc) {} (\st. cenv_shape_mode_ok F st ce)
+      (compile_stmts ce lc ty ss))
+Proof
+  strip_tac >> ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  >~ [`compile_stmt _ _ _ (If _ _ _)`] >-
+    (irule peak_scope_compile_if >> simp[])
+  >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _)`] >-
+    (first_x_assum irule >> simp[])
+  >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >-
+    (first_x_assum irule >> simp[])
+  >~ [`compile_stmts _ _ _ (_::_)`] >- suspend "cons"
+  >~ [`compile_stmts _ _ _ []`] >-
+    simp[Once compile_stmt_def, peak_scope_program_return]
+  >~ [`compile_stmt _ _ _ (Extend _ _)`] >-
+    simp[peak_scope_program_def, peak_scope_compile_extend]
+  >~ [`compile_stmt _ _ _ (AugAssign _ _ _ _)`] >- suspend "aug"
+  >> simp[peak_scope_program_def] >> rpt strip_tac >>
+  irule peak_scope_compile_stmt_atomic >> simp[] >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return, SF ETA_ss]
+  >>> SPLIT_LT 15 (ALL_LT, ALLGOALS peak_scope_atomic_tac)
+  >>> SPLIT_LT 14 (ALL_LT, SPLIT_LT 1 (ALLGOALS peak_scope_atomic_tac, ALL_LT))
+  >>> SPLIT_LT 13 (ALL_LT, SPLIT_LT 1 (ALLGOALS peak_scope_atomic_tac, ALL_LT))
+  >>> SPLIT_LT 12 (ALL_LT, SPLIT_LT 1 (ALLGOALS peak_scope_atomic_tac, ALL_LT))
+  >>> SPLIT_LT 8 (ALL_LT, SPLIT_LT 4 (ALLGOALS peak_scope_atomic_tac, ALL_LT))
+  >>> SPLIT_LT 4 (ALL_LT, SPLIT_LT 4 (ALLGOALS peak_scope_atomic_tac, ALL_LT))
+  >>> SPLIT_LT 4 (ALLGOALS peak_scope_atomic_tac, ALL_LT)
+QED
+
+Resume peak_scope_compile_stmts_from_loops[aug]:
+  simp[peak_scope_program_def] >> rpt strip_tac >>
+  irule peak_scope_compile_stmt_atomic >> simp[] >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return] >>
+  irule peak_expr_stage_bind >> simp[] >> gen_tac >> BETA_TAC >>
+  PairCases_on `x` >> simp[] >> Cases_on `x1` >> simp[]
+  >- simp[peak_expr_stage_emit, peak_extend_window_targets_mk_inst] >>
+  rename1 `x = LocCode` >> Cases_on `x` >> simp[] >>
+  peak_stage_tac [peak_stage_lower_value, peak_stage_compile_expr, peak_stage_binop,
+    peak_stage_context_base]
+QED
+
+Resume peak_scope_compile_stmts_from_loops[cons]:
+  simp[peak_scope_program_def] >> rpt strip_tac >>
+  Cases_on `block_is_terminated st`
+  >- (simp[Once compile_stmt_def, comp_get_def, comp_bind_def, comp_return_def] >>
+      irule peak_scope_step_no_restore >> simp[peak_target_refl, added_insts_def, DROP_LENGTH_NIL]) >>
+  irule peak_scope_compile_stmts_cons >> simp[] >>
+  rpt strip_tac >>
+  `peak_stmt_targets ce' lc = peak_stmt_targets ce lc` by
+    (Cases_on `lc` >> simp[peak_stmt_targets_def]) >>
+  fs[peak_scope_program_def] >> metis_tac[]
+QED
+
+Finalise peak_scope_compile_stmts_from_loops[local]
+
+Triviality peak_scope_program_weaken_pre:
+  peak_scope_program t p P m /\ (!a. Q a ==> P a) ==>
+  peak_scope_program t p Q m
+Proof
+  simp[peak_scope_program_def] >> metis_tac[]
+QED
+
+val peak_scope_plain_lit = SIMP_CONV (srw_ss())
+  [plain_operand_def, stackPlanTypesTheory.is_label_operand_def]
+  ``plain_operand st (Lit w)``;
+
+val peak_scope_emit_rules = [label_or_plain_def, peak_scope_plain_lit,
+  stackPlanTypesTheory.is_label_operand_def, lowered_inst_mode_ok_def, mk_inst_def,
+  unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
+  inst_jump_labels_ok_def, jump_label_ok_def, is_terminator_def,
+  unitShapeDefsTheory.is_read0_opcode_def, unitShapeDefsTheory.label_positions_ok_def,
+  unitShapeDefsTheory.operand_case_not_label, is_param_opcode_def];
+
+Triviality peak_scope_program_jmp:
+  l IN t /\ compiler_label l /\ shape_mode_stable F P /\
+  peak_scope_program t p P n ==>
+  peak_scope_program t p P (comp_ignore_bind (emit_inst JMP [Label l] []) n)
+Proof
+  strip_tac >> simp[comp_ignore_bind_def] >> irule peak_scope_program_prepend_closed >>
+  simp[peak_expr_stage_emit, peak_extend_window_targets_mk_inst] >>
+  qexists_tac `K P` >> simp[combinTheory.K_DEF, ETA_AX] >>
+  irule (SIMP_RULE bool_ss [ETA_AX] shape_step_emit_inst_under_mode) >>
+  simp peak_scope_emit_rules
+QED
+
+Triviality peak_scope_program_op:
+  shape_mode_stable F P /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
+  (!st id outs. P st ==> lowered_inst_mode_ok F F (mk_inst id opc ops outs)) /\
+  opc <> SETFMP /\ EVERY (\l. l IN t) (extend_window_targets (mk_inst 0 opc ops [])) /\
+  (!st. P st ==> EVERY (plain_operand st) ops) /\
+  (!op. peak_scope_program t p (\st. P st /\ plain_operand st op) (f op)) ==>
+  peak_scope_program t p P (comp_bind (emit_op opc ops) f)
+Proof
+  strip_tac >> irule peak_scope_program_prepend_closed >>
+  simp[peak_expr_stage_emit] >>
+  qexists_tac `\op st. P st /\ plain_operand st op` >> simp[] >>
+  irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
+  qexists_tac `P` >> simp[] >> metis_tac[]
+QED
+
+Triviality peak_scope_program_inst:
+  shape_mode_stable F P /\ ~MEM opc [GAS; RETPC_PARAM; RET; CALL; STATICCALL] /\
+  (!st id. P st ==> lowered_inst_mode_ok F F (mk_inst id opc ops outs)) /\
+  opc <> SETFMP /\ EVERY (\l. l IN t) (extend_window_targets (mk_inst 0 opc ops [])) /\
+  (!st. P st ==> EVERY (label_or_plain st) ops /\ EVERY (plain_operand st) (MAP Var outs)) /\
+  peak_scope_program t p P n ==>
+  peak_scope_program t p P (comp_ignore_bind (emit_inst opc ops outs) n)
+Proof
+  simp[comp_ignore_bind_def] >> strip_tac >> irule peak_scope_program_prepend_closed >>
+  simp[peak_expr_stage_emit] >> qexists_tac `K P` >>
+  simp[combinTheory.K_DEF] >>
+  irule shape_step_conseq_mode >> irule_at Any shape_step_emit_inst_guarded_framed_mode >>
+  qexists_tac `P` >> simp[ETA_AX] >> metis_tac[]
+QED
+
+Triviality peak_scope_program_fresh_var:
+  shape_mode_stable F P /\
+  (!v. peak_scope_program t p (\st. P st /\ plain_operand st (Var v)) (f v)) ==>
+  peak_scope_program t p P (comp_bind fresh_var f)
+Proof
+  strip_tac >> irule peak_scope_program_prepend_closed >>
+  irule_at Any (Q.SPECL [`F`, `compiler_label`, `P`]
+    (Q.INST [`static` |-> `F`] shape_step_fresh_var_mode)) >>
+  simp[peak_expr_stage_vars, ETA_AX]
+QED
+
+Triviality peak_scope_loop_tail:
+  cond_lbl IN t /\ incr_lbl IN t /\ exit_lbl IN t /\
+  compiler_label cond_lbl /\ compiler_label incr_lbl /\ compiler_label exit_lbl /\
+  incr_lbl IN p /\ exit_lbl IN p /\ incr_lbl <> exit_lbl /\
+  peak_stmt_targets env (InLoop exit_lbl incr_lbl) SUBSET t /\
+  peak_scope_program (peak_stmt_targets env (InLoop exit_lbl incr_lbl)) {}
+    (\st. cenv_shape_mode_ok F st env)
+    (compile_stmts env (InLoop exit_lbl incr_lbl) ty ss) ==>
+  peak_scope_program t p
+    (\st. cenv_shape_mode_ok F st env /\ plain_operand st (Var ctr))
+    (do compile_stmts env (InLoop exit_lbl incr_lbl) ty ss;
+        emit_jmp_if_not_terminated incr_lbl;
+        new_block incr_lbl;
+        v <- emit_op ADD [Var ctr; Lit 1w];
+        emit_inst ASSIGN [v] [ctr];
+        emit_inst JMP [Label cond_lbl] [];
+        new_block exit_lbl;
+        comp_return ()
+     od)
+Proof
+  strip_tac >> irule (BETA_RULE (Q.INST [`R` |-> `\st. plain_operand st (Var ctr)`]
+    peak_scope_program_stmts_bind)) >>
+  simp[peak_scope_plain_stable, loop_ctx_shape_ok_def, jump_label_ok_def] >>
+  conj_tac >-
+   (rpt strip_tac >> fs[plain_operand_def, stackPlanTypesTheory.is_label_operand_def] >>
+    `ctr <> v` by (strip_tac >> gvs[]) >>
+    PURE_REWRITE_TAC [comp_ignore_bind_def, emit_jmp_if_not_terminated_def] >>
+    irule emit_avoids_operand_bind >>
+    qexists_tac `K T` >> simp[scope_result_ignored] >>
+    reverse conj_tac
+    >- avoid_scope_tac [] >>
+    irule emit_avoids_operand_bind >> qexists_tac `K T` >> simp[] >>
+    irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+    simp[] >> rpt strip_tac >>
+    rpt (irule emit_avoids_operand_bind >> qexists_tac `K T` >>
+         simp[])) >>
+  irule peak_scope_program_jmp_if_open >>
+  simp[shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable] >>
+  irule peak_scope_program_block >>
+  simp[shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable] >>
+  irule peak_scope_program_op >>
+  simp([shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable,
+        peak_extend_window_targets_mk_inst] @ peak_scope_emit_rules) >>
+  gen_tac >> irule peak_scope_program_inst >>
+  simp([shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable,
+        peak_extend_window_targets_mk_inst] @ peak_scope_emit_rules) >>
+  conj_tac >- simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def] >>
+  irule peak_scope_program_jmp >>
+  simp[shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable] >>
+  irule peak_scope_program_block >>
+  simp[shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable,
+       peak_scope_program_return]
+QED
+
+Triviality peak_scope_lower_value_shape:
+  shape_mode_stable F P /\
+  (!st. P st ==> cenv_shape_mode_ok F st ce) ==>
+  shape_mode_step F F compiler_label P (lower_value compile_expr ce ty e)
+    (\op st. P st /\ plain_operand st op)
+Proof
+  strip_tac >>
+  `expr_shape_root_mode F = (\x. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  irule shape_step_frame_from_mode >> irule_at Any lower_value_callback_shape_mode >>
+  qexistsl_tac [`P`,`\st. cenv_shape_mode_ok F st ce`] >>
+  simp[cj 1 compile_expr_shape_mode, cenv_shape_ok_stable_mode, supported_exists_false]
+QED
+
+Triviality peak_scope_declare_local_shape:
+  shape_mode_stable F R ==>
+  shape_mode_step F F compiler_label
+    (\st. R st /\ cenv_shape_mode_ok F st ce)
+    (declare_local ce id fty)
+    (\env st. R st /\ cenv_shape_mode_ok F st env /\
+             env.ce_ctor_exit_label = ce.ce_ctor_exit_label)
+Proof
+  rw[shape_mode_step_def] >>
+  mp_tac (Q.SPECL [`F`,`ce`,`id`,`fty`]
+    (Q.INST [`static` |-> `F`] declare_local_shape_mode)) >>
+  simp[shape_mode_step_def] >>
+  disch_then drule_all >> strip_tac >>
+  fs[shape_mode_stable_def] >> metis_tac[cj 1 peak_stmt_declaration_fields, pairTheory.FST]
+QED
+
+Triviality peak_scope_program_declare_local:
+  shape_mode_stable F R /\
+  (!env. env.ce_ctor_exit_label = ce.ce_ctor_exit_label ==>
+    peak_scope_program t p (\st. R st /\ cenv_shape_mode_ok F st env) (f env)) ==>
+  peak_scope_program t p (\st. R st /\ cenv_shape_mode_ok F st ce)
+    (comp_bind (declare_local ce id fty) f)
+Proof
+  strip_tac >> irule peak_scope_program_prepend_closed >>
+  conj_tac
+  >- (simp[declare_local_def] >> IF_CASES_TAC >>
+      simp[peak_expr_stage_refl] >> peak_stage_tac []) >>
+  irule_at Any peak_scope_declare_local_shape >> simp[] >>
+  fs[peak_scope_program_def] >> metis_tac[]
+QED
+
+Triviality peak_scope_program_local_alloca:
+  shape_mode_stable F P /\ (!st. P st ==> cenv_shape_mode_ok F st env) /\
+  peak_scope_program t p P n ==>
+  peak_scope_program t p P (comp_ignore_bind (emit_local_alloca env id) n)
+Proof
+  strip_tac >> simp[comp_ignore_bind_def] >> irule peak_scope_program_prepend_closed >>
+  conj_tac >- (simp[emit_local_alloca_def] >> peak_stage_tac []) >>
+  qexists_tac `K P` >> simp[combinTheory.K_DEF] >>
+  irule shape_step_frame_from_mode >> irule_at Any emit_local_alloca_shape_mode >>
+  qexists_tac `P` >> simp[]
+QED
+
+Triviality peak_scope_program_lower_value:
+  shape_mode_stable F P /\ (!st. P st ==> cenv_shape_mode_ok F st ce) /\
+  (!op. peak_scope_program t p (\st. P st /\ plain_operand st op) (f op)) ==>
+  peak_scope_program t p P (comp_bind (lower_value compile_expr ce ty e) f)
+Proof
+  strip_tac >> irule peak_scope_program_prepend_closed >>
+  simp[peak_stage_lower_value, peak_stage_compile_expr] >>
+  irule_at Any peak_scope_lower_value_shape >> simp[]
+QED
+
+val peak_scope_stable_rules =
+  [shape_stable_conj_mode, cenv_shape_ok_stable_mode, peak_scope_plain_stable];
+
+fun peak_scope_fresh_tac n =
+  ntac n (irule peak_scope_program_fresh >> simp peak_scope_stable_rules >>
+    gen_tac >> strip_tac >> BETA_TAC);
+
+Triviality peak_scope_range_body_store:
+  shape_mode_stable F P /\
+  (!st. P st ==> cenv_shape_mode_ok F st env /\ plain_operand st (Var ctr)) ==>
+  shape_mode_step F F compiler_label P
+    (case FLOOKUP env.ce_vars id of
+       SOME (MemLoc offset _) => emit_void MSTORE [Lit (n2w offset); Var ctr]
+     | SOME (PtrVar ptr_op _) => emit_void MSTORE [ptr_op; Var ctr]
+     | _ => emit_void INVALID [])
+    (K P)
+Proof
+  strip_tac >> Cases_on `FLOOKUP env.ce_vars id` >> simp[] >>
+  TRY (rename1 `SOME loc` >> Cases_on `loc` >> simp[]) >>
+  simp[combinTheory.K_DEF] >>
+  irule shape_step_conseq_mode >> irule_at Any shape_step_emit_void_plain_mode >>
+  qexists_tac `P` >>
+  simp(ETA_AX :: plain_operand_def :: peak_scope_emit_rules) >>
+  rpt strip_tac >>
+  fs[cenv_shape_mode_ok_def, loc_shape_ok_def, plain_operand_def] >>
+  res_tac >> fs[loc_shape_ok_def, plain_operand_def]
+QED
+
+Triviality peak_scope_compile_range:
+  (!env brk cont. env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       loop_ctx_shape_ok (InLoop brk cont) ==>
+       peak_scope_program (peak_stmt_targets env (InLoop brk cont)) {}
+         (\st. cenv_shape_mode_ok F st env)
+         (compile_stmts env (InLoop brk cont) ty ss)) ==>
+  peak_scope_program (peak_stmt_targets ce lc) {}
+    (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmt ce lc ty (For id fty (Range lo hi) bound ss))
+Proof
+  strip_tac >> simp[Once compile_stmt_def] >>
+  ntac 2 (irule peak_scope_program_lower_value >> simp peak_scope_stable_rules >>
+    gen_tac >> BETA_TAC) >>
+  rename1 `peak_scope_program _ _
+    (\st. (cenv_shape_mode_ok _ st _ /\ plain_operand st start_op) /\
+      plain_operand st end_op) _` >>
+  qmatch_goalsub_abbrev_tac `peak_scope_program _ _ P (comp_bind (declare_local _ _ _) _)` >>
+  irule peak_scope_program_weaken_pre >>
+  irule_at Any (BETA_RULE (Q.INST [`R` |-> `\st. plain_operand st start_op /\
+    plain_operand st end_op`] peak_scope_program_declare_local)) >>
+  qexistsl_tac [`start_op`,`end_op`] >>
+  simp (Abbr `P` :: peak_scope_stable_rules) >>
+  rpt strip_tac >> BETA_TAC >>
+  irule peak_scope_program_local_alloca >> simp peak_scope_stable_rules >>
+  peak_scope_fresh_tac 5 >>
+  irule peak_scope_program_jmp >> simp peak_scope_stable_rules >>
+  irule peak_scope_program_block >> simp(pred_setTheory.DELETE_INSERT :: peak_scope_stable_rules) >>
+  irule peak_scope_program_fresh_var >> simp peak_scope_stable_rules >>
+  gen_tac >> BETA_TAC >>
+  irule peak_scope_program_inst >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  conj_tac >- simp[plain_operand_def] >>
+  suspend "rounds"
+QED
+
+Resume peak_scope_compile_range[rounds]:
+  qmatch_goalsub_abbrev_tac `peak_scope_program _ _ live (comp_bind _ _)` >>
+  `shape_mode_stable F live` by simp (Abbr `live` :: peak_scope_stable_rules) >>
+  irule peak_scope_program_prepend_closed >>
+  conj_tac >-
+    (Cases_on `lo` >> Cases_on `hi` >> simp[] >> peak_stage_tac []) >>
+  qexists_tac `\r st. live st /\ plain_operand st r` >>
+  simp[] >> conj_tac
+  >~ [`shape_mode_step _ _ _ _ _ _`] >-
+    (irule shape_step_frame_from_mode >>
+     irule_at Any (SIMP_RULE (srw_ss()) [] range_rounds_shape_mode) >>
+     qexists_tac `live` >> simp[Abbr `live`]) >>
+  gen_tac >> BETA_TAC >> rename1 `emit_op ADD [start_op; rounds]` >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  irule peak_scope_program_prepend_closed >>
+  conj_tac >-
+    (Cases_on `lo` >> Cases_on `hi` >> simp[] >>
+     peak_stage_tac [compile_range_bound_checks_def]) >>
+  qexists_tac `\u st. live st /\ plain_operand st rounds` >>
+  simp[] >> conj_tac
+  >~ [`shape_mode_step _ _ _ _ _ _`] >-
+    (irule shape_step_frame_from_mode >>
+     irule_at Any (SIMP_RULE (srw_ss()) [] range_checks_shape_mode) >>
+     qexists_tac `\st. live st /\ plain_operand st rounds` >>
+     simp (Abbr `live` :: peak_scope_stable_rules)) >>
+  PURE_REWRITE_TAC [GSYM comp_ignore_bind_def] >>
+  suspend "body"
+QED
+
+Resume peak_scope_compile_range[body]:
+  irule peak_scope_program_op >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  conj_tac >-
+    (Cases_on `rounds` >> simp[Abbr `live`, plain_operand_def,
+        stackPlanTypesTheory.is_label_operand_def]) >>
+  conj_tac >- simp[Abbr `live`] >>
+  gen_tac >> rename1 `emit_op EQ [_; end_val]` >>
+  irule peak_scope_program_jmp >> simp peak_scope_stable_rules >>
+  irule peak_scope_program_block >> simp (pred_setTheory.DELETE_INSERT :: peak_scope_stable_rules) >>
+  irule peak_scope_program_op >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  conj_tac >-
+    (Cases_on `end_val` >> simp[Abbr `live`, plain_operand_def,
+        stackPlanTypesTheory.is_label_operand_def]) >>
+  conj_tac >- simp[Abbr `live`] >>
+  gen_tac >> ho_match_mp_tac peak_scope_program_jnz >>
+  fs (pred_setTheory.NOT_IN_EMPTY :: peak_scope_stable_rules) >>
+  irule peak_scope_program_block >> fs (pred_setTheory.DELETE_INSERT :: peak_scope_stable_rules) >>
+  simp[comp_ignore_bind_def] >> irule peak_scope_program_prepend_closed >>
+  irule_at Any peak_scope_range_body_store >>
+  simp peak_scope_stable_rules >>
+  rpt conj_tac
+  >~ [`peak_expr_stage _ _ _`] >- peak_stage_tac [] >>
+  simp[Abbr `live`] >>
+  PURE_REWRITE_TAC [GSYM comp_ignore_bind_def] >>
+  irule peak_scope_program_weaken_pre >> irule_at Any peak_scope_loop_tail >>
+  fs[peak_stmt_targets_def, pred_setTheory.SUBSET_DEF, loop_ctx_shape_ok_def,
+     jump_label_ok_def] >>
+  Cases_on `lc` >> fs[] >> metis_tac[]
+QED
+
+Finalise peak_scope_compile_range[local]
+
+Triviality peak_scope_program_compile_expr:
+  shape_mode_stable F P /\ (!st. P st ==> cenv_shape_mode_ok F st ce) /\
+  (!vv. peak_scope_program t p (\st. P st /\ plain_operand st (vv_operand vv)) (f vv)) ==>
+  peak_scope_program t p P (comp_bind (compile_expr ce ty e) f)
+Proof
+  strip_tac >> irule peak_scope_program_prepend_closed >>
+  simp[MATCH_MP peak_expr_stage_lift peak_stage_compile_expr] >>
+  qexists_tac `\v st. P st /\ plain_operand st (vv_operand v)` >> simp[] >>
+  `expr_shape_root_mode F = (\x. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  irule shape_step_frame_from_mode >> irule_at Any (cj 1 compile_expr_shape_mode) >>
+  qexists_tac `P` >> simp[supported_exists_false, value_shape_ok_operand]
+QED
+
+Triviality peak_scope_array_length_shape:
+  shape_mode_stable F P /\
+  (!st. P st ==> plain_operand st arr /\ cenv_shape_mode_ok F st ce) ==>
+  shape_mode_step F F compiler_label P
+    (if dynamic then compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr
+     else comp_return (Lit (n2w cap)))
+    (\op st. P st /\ plain_operand st op)
+Proof
+  strip_tac >> IF_CASES_TAC
+  >- (irule shape_step_frame_from_mode >> irule_at Any compile_ptr_load_cenv_shape_mode >>
+      qexists_tac `P` >> simp[] >> metis_tac[]) >>
+  irule shape_step_return_mode >> simp[peak_scope_plain_lit]
+QED
+
+Triviality peak_scope_array_staged_shape:
+  shape_mode_stable F P ==>
+  shape_mode_step F F compiler_label P
+    (if stage then
+       do buf <- compile_alloc_buffer bytes; comp_return (SOME buf.buf_operand) od
+     else comp_return NONE)
+    (\dst st. P st /\ (case dst of NONE => T | SOME p => plain_operand st p))
+Proof
+  strip_tac >> Cases_on `stage` >> simp[]
+  >- (irule shape_step_bind_mode >>
+      irule_at Any compile_alloc_buffer_shape_framed_mode >>
+      simp[] >> gen_tac >> irule shape_step_return_mode >> simp[]) >>
+  irule shape_step_return_mode >> simp[]
+QED
+
+Triviality peak_scope_staged_stable:
+  shape_mode_stable F (\st. case staged of NONE => T | SOME p => plain_operand st p)
+Proof
+  Cases_on `staged` >> simp[peak_scope_plain_stable, shape_mode_stable_def] >>
+  metis_tac[plain_operand_mono_mode]
+QED
+
+Triviality peak_scope_compile_array:
+  (!env brk cont. env.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+       loop_ctx_shape_ok (InLoop brk cont) ==>
+       peak_scope_program (peak_stmt_targets env (InLoop brk cont)) {}
+         (\st. cenv_shape_mode_ok F st env)
+         (compile_stmts env (InLoop brk cont) ty ss)) ==>
+  peak_scope_program (peak_stmt_targets ce lc) {}
+    (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmt ce lc ty (For id fty (Array arr) bound ss))
+Proof
+  strip_tac >> simp[Once compile_stmt_def, fragFuelTheory.comp_bind_return] >>
+  irule peak_scope_program_compile_expr >> simp peak_scope_stable_rules >>
+  gen_tac >> BETA_TAC >>
+  irule peak_scope_program_prepend_closed >> conj_tac
+  >- peak_stage_tac [peak_stage_context_base] >>
+  irule_at Any peak_scope_array_length_shape >>
+  simp peak_scope_stable_rules >>
+  gen_tac >> BETA_TAC >>
+  rename1 `peak_scope_program _ _
+    (\st. (cenv_shape_mode_ok _ st _ /\ plain_operand st (vv_operand arr_value)) /\
+      plain_operand st len_op) _` >>
+  irule peak_scope_program_weaken_pre >>
+  irule_at Any (BETA_RULE (Q.INST [`R` |-> `\st. cenv_shape_mode_ok F st ce /\
+    plain_operand st (vv_operand arr_value) /\ plain_operand st len_op`] peak_scope_program_declare_local)) >>
+  qexistsl_tac [`len_op`, `arr_value`] >> simp peak_scope_stable_rules >>
+  rpt strip_tac >> BETA_TAC >>
+  irule peak_scope_program_local_alloca >> simp peak_scope_stable_rules >>
+  irule peak_scope_program_prepend_closed >> conj_tac
+  >- peak_stage_tac [peak_stage_context_base] >>
+  irule_at Any peak_scope_array_staged_shape >>
+  simp peak_scope_stable_rules >>
+  gen_tac >> BETA_TAC >>
+  suspend "labels"
+QED
+
+fun peak_scope_plain_emit_tac rules =
+  simp (peak_scope_emit_rules @ rules) >>
+  rpt strip_tac >>
+  rpt (CHANGED_TAC (fs[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) ORELSE
+       CHANGED_TAC BasicProvers.TOP_CASE_TAC);
+
+fun peak_scope_shape_op_tac frame rules =
+  irule shape_step_conseq_mode >> irule_at Any shape_step_emit_op_plain_mode >>
+  qexists_tac frame >> simp peak_scope_stable_rules >>
+  peak_scope_plain_emit_tac rules;
+
+Triviality peak_scope_array_check_shape:
+  shape_mode_stable F P /\ (!st. P st ==> plain_operand st len) ==>
+  shape_mode_step F F compiler_label P
+    (if dynamic then
+       do invalid <- emit_op GT [len; Lit (n2w cap)];
+          valid <- emit_op ISZERO [invalid];
+          emit_void ASSERT [valid]
+       od
+     else comp_return ())
+    (K P)
+Proof
+  strip_tac >> IF_CASES_TAC >> simp[combinTheory.K_DEF]
+  >- (irule shape_step_bind_mode >> qexists_tac `\op st. P st /\ plain_operand st op` >>
+      reverse conj_tac >- peak_scope_shape_op_tac `P` [] >>
+      gen_tac >> BETA_TAC >>
+      irule shape_step_bind_mode >> qexists_tac `\op st. P st /\ plain_operand st op` >>
+      reverse conj_tac >- peak_scope_shape_op_tac `P` [] >>
+      gen_tac >> BETA_TAC >> irule shape_step_conseq_mode >>
+      irule_at Any shape_step_emit_void_plain_mode >>
+      qexists_tac `P` >> simp[] >> peak_scope_plain_emit_tac []) >>
+  irule shape_step_return_mode >> simp[]
+QED
+
+Triviality peak_scope_array_done_shape:
+  shape_mode_stable F P /\
+  (!st. P st ==> cenv_shape_mode_ok F st ce /\ plain_operand st arr /\
+               plain_operand st (Var idx) /\ plain_operand st at_end) ==>
+  shape_mode_step F F compiler_label P
+    (if extra then
+       do cur_len <- compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr;
+          in_bounds <- emit_op LT [Var idx;cur_len];
+          past_end <- emit_op ISZERO [in_bounds];
+          emit_op OR [at_end;past_end]
+       od
+     else comp_return at_end)
+    (\op st. P st /\ plain_operand st op)
+Proof
+  strip_tac >> IF_CASES_TAC
+  >- (irule shape_step_bind_mode >>
+      qexists_tac `\op st. P st /\ plain_operand st op` >> reverse conj_tac
+      >- (irule shape_step_frame_from_mode >> irule_at Any compile_ptr_load_cenv_shape_mode >>
+          qexists_tac `P` >> simp[] >> metis_tac[]) >>
+      gen_tac >> BETA_TAC >>
+      irule shape_step_bind_mode >>
+      qexists_tac `\op st. P st /\ plain_operand st op` >> reverse conj_tac
+      >- peak_scope_shape_op_tac `P` [] >>
+      gen_tac >> BETA_TAC >>
+      irule shape_step_bind_mode >>
+      qexists_tac `\op st. P st /\ plain_operand st op` >> reverse conj_tac
+      >- peak_scope_shape_op_tac `P` [] >>
+      gen_tac >> BETA_TAC >> peak_scope_shape_op_tac `P` []) >>
+  irule shape_step_return_mode >> simp[] >> metis_tac[]
+QED
+
+Resume peak_scope_compile_array[labels]:
+  qmatch_goalsub_abbrev_tac `peak_scope_program _ _ live (comp_bind (fresh_label _) _)` >>
+  `shape_mode_stable F live` by simp (Abbr `live` :: peak_scope_staged_stable :: peak_scope_stable_rules) >>
+  peak_scope_fresh_tac 5 >>
+  irule peak_scope_program_jmp >> simp peak_scope_stable_rules >>
+  irule peak_scope_program_block >> simp (pred_setTheory.DELETE_INSERT :: peak_scope_stable_rules) >>
+  irule peak_scope_program_fresh_var >> simp peak_scope_stable_rules >>
+  gen_tac >> BETA_TAC >>
+  irule peak_scope_program_inst >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >> irule peak_scope_program_prepend_closed >>
+  conj_tac >- peak_stage_tac [] >>
+  irule_at Any peak_scope_array_check_shape >>
+  simp (combinTheory.K_DEF :: peak_scope_stable_rules) >>
+  conj_tac >- simp[Abbr `live`] >>
+  PURE_REWRITE_TAC [GSYM comp_ignore_bind_def] >>
+  irule peak_scope_program_jmp >> simp peak_scope_stable_rules >>
+  irule peak_scope_program_block >> simp (pred_setTheory.DELETE_INSERT :: peak_scope_stable_rules) >>
+  suspend "condition"
+QED
+
+Resume peak_scope_compile_array[condition]:
+  irule peak_scope_program_op >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  conj_tac >- (Cases_on `len_op` >> simp[Abbr `live`, plain_operand_def,
+      stackPlanTypesTheory.is_label_operand_def]) >>
+  conj_tac >- simp[Abbr `live`] >>
+  gen_tac >> BETA_TAC >>
+  irule peak_scope_program_prepend_closed >> conj_tac
+  >- peak_stage_tac [peak_stage_context_base] >>
+  irule_at Any peak_scope_array_done_shape >>
+  simp peak_scope_stable_rules >> conj_tac >- simp[Abbr `live`] >>
+  gen_tac >> BETA_TAC >> ho_match_mp_tac peak_scope_program_jnz >>
+  fs (pred_setTheory.NOT_IN_EMPTY :: peak_scope_stable_rules) >>
+  irule peak_scope_program_block >> fs (pred_setTheory.DELETE_INSERT :: peak_scope_stable_rules) >>
+  suspend "body"
+QED
+
+Triviality peak_scope_array_offset_shape:
+  shape_mode_stable F P /\ (!st. P st ==> plain_operand st offset) ==>
+  shape_mode_step F F compiler_label P
+    (if extra > 0 then emit_op ADD [Lit (n2w extra); offset]
+     else comp_return offset)
+    (\op st. P st /\ plain_operand st op)
+Proof
+  strip_tac >> IF_CASES_TAC
+  >- peak_scope_shape_op_tac `P` [] >>
+  irule shape_step_return_mode >> simp[] >> metis_tac[]
+QED
+
+Triviality peak_scope_array_copy_shape:
+  shape_mode_stable F P /\
+  (!st. P st ==> cenv_shape_mode_ok F st ce /\ cenv_shape_mode_ok F st env /\
+                 plain_operand st src /\
+                 (case staged of NONE => T | SOME p => plain_operand st p)) ==>
+  shape_mode_step F F compiler_label P
+    (case FLOOKUP env.ce_vars id of
+       SOME (MemLoc off _) =>
+         (case staged of
+            NONE => compile_iter_elem_copy ce src (Lit (n2w off)) stride loc
+                      (is_slot_addressed loc) fty sty
+          | SOME p =>
+              do compile_iter_elem_copy ce src p stride loc (is_slot_addressed loc) sty sty;
+                 compile_store_memory ce p (Lit (n2w off)) fty sty
+              od)
+     | SOME (PtrVar dst _) =>
+         (case staged of
+            NONE => compile_iter_elem_copy ce src dst stride loc
+                      (is_slot_addressed loc) fty sty
+          | SOME p =>
+              do compile_iter_elem_copy ce src p stride loc (is_slot_addressed loc) sty sty;
+                 compile_store_memory ce p dst fty sty
+              od)
+     | _ => emit_void INVALID [])
+    (K P)
+Proof
+  strip_tac >> Cases_on `FLOOKUP env.ce_vars id` >> simp[combinTheory.K_DEF] >>
+  TRY (rename1 `SOME binding` >> Cases_on `binding` >> simp[]) >>
+  TRY (irule shape_step_conseq_mode >> irule_at Any shape_step_emit_void_plain_mode >>
+       qexists_tac `P` >> simp(ETA_AX :: peak_scope_emit_rules) >> NO_TAC) >>
+  irule shape_step_frame_from_mode >>
+  irule_at Any (SIMP_RULE (srw_ss()) [] compile_staged_iter_elem_copy_shape_mode) >>
+  qexists_tac `P` >> simp[] >> rpt strip_tac >>
+  res_tac >> fs[cenv_shape_mode_ok_def, loc_shape_ok_def, peak_scope_plain_lit] >>
+  res_tac >> fs[loc_shape_ok_def]
+QED
+
+Resume peak_scope_compile_array[body]:
+  irule peak_scope_program_op >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  gen_tac >> BETA_TAC >>
+  irule peak_scope_program_prepend_closed >> conj_tac >- peak_stage_tac [] >>
+  irule_at Any peak_scope_array_offset_shape >>
+  simp peak_scope_stable_rules >>
+  gen_tac >> BETA_TAC >>
+  irule peak_scope_program_op >>
+  simp (peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
+  conj_tac >- peak_scope_plain_emit_tac [Abbr `live`] >>
+  conj_tac >- simp[Abbr `live`] >>
+  gen_tac >> BETA_TAC >>
+  PURE_ONCE_REWRITE_TAC [comp_ignore_bind_def] >>
+  irule peak_scope_program_prepend_closed >>
+  irule_at Any (SIMP_RULE (srw_ss()) [] peak_scope_array_copy_shape) >>
+  simp peak_scope_stable_rules >>
+  rpt conj_tac
+  >~ [`peak_expr_stage _ _ _`] >-
+    peak_stage_tac [compile_iter_elem_copy_def, compile_slot_to_memory_def,
+      compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+  simp peak_scope_stable_rules
+  >~ [`shape_mode_stable _ _`] >-
+    (rpt (FIRST [ho_match_mp_tac shape_stable_conj_mode, conj_tac,
+                 irule peak_scope_plain_stable, first_assum ACCEPT_TAC])) >>
+  simp[Abbr `live`, combinTheory.K_DEF] >>
+  irule peak_scope_program_weaken_pre >> irule_at Any peak_scope_loop_tail >>
+  fs[peak_stmt_targets_def, pred_setTheory.SUBSET_DEF, loop_ctx_shape_ok_def,
+     jump_label_ok_def] >>
+  Cases_on `lc` >> fs[] >> metis_tac[]
+QED
+
+Finalise peak_scope_compile_array[local]
+
+Theorem peak_compile_stmts_scope:
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  loop_ctx_shape_ok lc ==>
+  peak_scope_step (peak_stmt_targets ce lc) a (SND (compile_stmts ce lc ty stmts a))
+Proof
+  strip_tac >>
+  mp_tac peak_scope_compile_stmts_from_loops >>
+  impl_tac >- (rpt gen_tac >> Cases_on `iter` >>
+    simp[peak_scope_compile_range, peak_scope_compile_array]) >>
+  simp[peak_scope_program_def] >> metis_tac[]
+QED
