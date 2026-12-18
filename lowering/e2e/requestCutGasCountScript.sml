@@ -286,20 +286,21 @@ Proof
   fs[codegen_asm_entry_rel_reloc_def]
 QED
 
-Theorem request_cut_window_codegen_walk[local]:
-  generate_context_plan ctx = SOME cplan /\
-  max_live_eom ctx = SOME eom /\
-  s.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  EVERY inst_wf bb.bb_instructions /\
-  create_halt_run (lowered_mem_fact eom ctx) fn bb j {} s ==>
-  create_halt_run (\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint cplan i u)
-    fn bb j {} s
+Theorem request_cut_window_codegen_walk:
+  !j Q bb fn s eom cplan ctx.
+    generate_context_plan ctx = SOME cplan /\ max_live_eom ctx = SOME eom /\
+    s.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    EVERY inst_wf bb.bb_instructions /\
+    create_halt_run (\fn i u. lowered_mem_fact eom ctx fn i u /\ Q fn i u) fn bb j {} s ==>
+    create_halt_run
+      (\fn i u. (decode_read_at fn i u \/ source_memory_reads_disjoint cplan i u) /\ Q fn i u)
+      fn bb j {} s
 Proof
-  strip_tac >>
+  rpt gen_tac >> strip_tac >>
   drule generate_context_plan_spill_gap >> strip_tac >> gvs[] >>
   irule create_halt_run_mono >> simp[] >>
-  qexistsl_tac [`lowered_mem_fact cplan.cp_max_static_eom ctx`, `{}`] >>
+  qexistsl_tac [`\fn i u. lowered_mem_fact cplan.cp_max_static_eom ctx fn i u /\ Q fn i u`, `{}`] >>
   simp[] >>
   rpt strip_tac >>
   `~in_revert_forward fn u` by
@@ -446,7 +447,7 @@ Proof
   qexistsl_tac [`m + 1`, `cb'`] >> simp[]
 QED
 
-Theorem request_cut_window_entry[local]:
+Theorem request_cut_window_entry:
   EVERY wf_function ctx.ctx_functions /\
   joint_trace vs0 ctx q0 evs qs qlast /\
   j0 <= LENGTH evs /\
@@ -482,7 +483,7 @@ Proof
   fs[lowered_mem_ok_def]
 QED
 
-Theorem request_cut_window_start_opcode[local]:
+Theorem request_cut_window_start_opcode:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   ~lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s /\
   create_halt_run M fn bb j {} (s with <|vs_gas_readings := gs; vs_outcomes := outs|>) ==>
@@ -628,8 +629,13 @@ Proof
   `create_halt_run (\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint cplan i u)
      fn0 bb j {} (u0 with <|vs_gas_readings := u0.vs_gas_readings ++ pad;
                            vs_outcomes := TAKE n u0.vs_outcomes|>)` by
-    (irule request_cut_window_codegen_walk >> simp[] >>
-     qexistsl_tac [`out.po_unit.cu_context`, `eom`] >> fs[Abbr `n`]) >>
+    (qspecl_then [`j`, `\fn i u. T`, `bb`, `fn0`,
+       `u0 with <|vs_gas_readings := u0.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE n u0.vs_outcomes|>`,
+       `eom`, `cplan`, `out.po_unit.cu_context`]
+       (mp_tac o CONV_RULE (DEPTH_CONV ETA_CONV) o SIMP_RULE bool_ss [])
+       request_cut_window_codegen_walk >>
+     fs[Abbr `n`]) >>
   `vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es)` by
     (qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn th => rewrite_tac[th]) >>
      simp[opt_entry_state_own_count]) >>
