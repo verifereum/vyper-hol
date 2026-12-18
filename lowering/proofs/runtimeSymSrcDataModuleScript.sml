@@ -230,6 +230,13 @@ Proof
            gen_tac >> BETA_TAC) >> frame_tac) >> simp[]
 QED
 
+Theorem runtime_data_frame_internal_prologue_args[local,simp]:
+  !params cenv idx. runtime_data_frame (compile_internal_prologue_args cenv params idx)
+Proof
+  Induct >> simp[compile_internal_prologue_args_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_internal_prologue_args_def]
+QED
+
 Theorem runtime_data_frame_internal_function:
   (!n. runtime_data_frame (compile_fixed_region_with_id n)) /\
   (!n. runtime_data_frame (compile_alloc_buffer n)) /\

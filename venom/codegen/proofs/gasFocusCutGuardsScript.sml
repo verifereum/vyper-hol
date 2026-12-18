@@ -22,6 +22,8 @@ Ancestors
   o1LabelFlowLateCfgNorm o1LabelFlowLateDft lowerDloadPtrStatic codegenEntrySim
   decodeAbortDefs[qualified]
 
+Overload static_mem_ok[local] = ``unitMemInv$static_mem_ok``
+
 Theorem focus_split_old_code_end[local]:
   !g x. code_end_var g x ==>
     !f s pred target split repls t.
