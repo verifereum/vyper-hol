@@ -2,6 +2,7 @@ Theory functionInlinerSiteReachFit
 Ancestors
   functionInlinerSiteGuard functionInlinerSiteStep functionInlinerSiteRel
   o1LowerDloadStackFrontier allocaBudgetProps venomMemProps loweringCallBudgetHistory
+  loweringBudgetPathDeterminism loweringBudgetStoreRecorder lowerDloadPtrRawReachable rich_list
   unitTransformDefs venomExecSemantics venomInst venomState
   finite_map list words arithmetic
 
@@ -85,6 +86,49 @@ Proof
       drule ld_enters_block_frontier >> simp[])
   >- (drule ld_enters_block_frontier >> drule ld_setup_callee_frontier >> simp[])
   >> drule ld_return_frontier >> simp[]
+QED
+
+Theorem inl_budget_replay_allocation_fit:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay < LENGTH actual /\
+  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
+  vs.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  active_inst point.bp_fn i point.bp_state ==>
+  inliner_allocation_fits vs C i point.bp_state /\
+  point.bp_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  `root.bp_state.vs_alloca_next = vs.vs_alloca_next` by
+    (qpat_assum `lower_budget_entry_point vs C root` mp_tac >>
+     PURE_REWRITE_TAC [lower_budget_entry_point_def] >> strip_tac >>
+     drule ld_enters_block_frontier >> simp[]) >>
+  qpat_assum `lower_budget_path F _ root actual _ _`
+    (mp_tac o MATCH_MP (SPEC_ALL lower_budget_path_take)) >>
+  disch_then (qspec_then `LENGTH (replay:lower_budget_event list)` mp_tac) >>
+  impl_tac >- decide_tac >>
+  disch_then (qx_choosel_then [`at_cut`, `marks`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `at_cut = point` by
+    (irule (cj 1 lower_budget_path_cursor_sync) >>
+     qexistsl_tac [`D`,`D`,`F`,`F`,`C`,`explicit`,`explicit`,
+       `TAKE (LENGTH (replay:lower_budget_event list)) actual`,`replay`,
+       `lo`,`lo`,`marks`,`rmarks`,`root`] >>
+     simp[LENGTH_TAKE] >> decide_tac) >>
+  qpat_x_assum `at_cut = point` SUBST_ALL_TAC >>
+  qpat_assum `lower_budget_path F _ root (TAKE _ actual) marks point`
+    (mp_tac o MATCH_MP (SPEC_ALL inl_budget_path_frontiers)) >>
+  disch_then (qspecl_then [`D`,`lo`,`explicit`,`C`,`vs`] mp_tac) >>
+  impl_tac >- simp[EVERY_TAKE] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  simp[] >>
+  `MEM point.bp_fn C.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+  drule_all lower_budget_replay_next >> BETA_TAC >> strip_tac >>
+  metis_tac[active_inst_block_lookup,optionTheory.SOME_11]
 QED
 
 (* A cached target allocation covers a fresh source allocation only if
