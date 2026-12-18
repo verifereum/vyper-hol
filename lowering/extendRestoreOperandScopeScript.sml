@@ -993,3 +993,87 @@ Proof
   (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w)) >>
   simp[emit_avoids_operand_def, ci_mono_refl, added_insts_def]
 QED
+
+Theorem emit_avoids_operand_modular_names[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (vv_avoids_operand v) (compile_addmod_names ce rt aty a bty b mty m) /\
+  emit_avoids_operand v (vv_avoids_operand v) (compile_mulmod_names ce rt aty a bty b mty m) /\
+  emit_avoids_operand v (vv_avoids_operand v) (compile_powmod256_names ce rt aty a bty b)
+Proof
+  strip_tac >> rpt conj_tac >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  simp[compile_addmod_names_def, compile_mulmod_names_def,
+       compile_powmod256_names_def, state_pair_let_bind] >>
+  simp[SF ETA_ss] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_name, emit_avoids_operand_unwrap]) >>
+  fs[SF ETA_ss, cenv_avoids_operand_def, vv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_membership_eqs:
+  !es. needle <> Var v /\ EVERY (\op. op <> Var v) es ==>
+    emit_avoids_operand v (EVERY (\op. op <> Var v)) (emit_membership_eqs needle es)
+Proof
+  Induct >> simp[emit_membership_eqs_def] >> strip_tac >>
+  avoid_emit_tac [] >>
+  irule emit_avoids_operand_bind >> qexists_tac `EVERY (\op. op <> Var v)` >> simp[]
+QED
+
+Triviality emit_avoids_operand_membership_fold:
+  !es acc. acc <> Var v /\ EVERY (\op. op <> Var v) es ==>
+    emit_avoids_operand v (\op. op <> Var v) (fold_membership_or acc es) /\
+    emit_avoids_operand v (\op. op <> Var v) (fold_membership_and acc es)
+Proof
+  Induct >> simp[fold_membership_or_def, fold_membership_and_def] >>
+  rpt strip_tac >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_list_membership[simp]:
+  needle <> Var v /\ EVERY (\op. op <> Var v) es ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_list_membership_in needle es) /\
+  emit_avoids_operand v (\op. op <> Var v) (compile_list_membership_notin needle es)
+Proof
+  strip_tac >> simp[compile_list_membership_in_def, compile_list_membership_notin_def] >>
+  conj_tac >>
+  irule emit_avoids_operand_bind >> qexists_tac `EVERY (\op. op <> Var v)` >>
+  simp[emit_avoids_operand_membership_eqs] >> Cases >> simp[emit_avoids_operand_membership_fold] >>
+  strip_tac >> avoid_emit_tac [emit_avoids_operand_membership_fold] >> fs[]
+QED
+
+Triviality emit_avoids_operand_membership_loop:
+  needle <> Var v /\ arr <> Var v /\ len <> Var v /\
+  (!op. op <> Var v ==> emit_avoids_operand v (\op. op <> Var v) (loader op)) ==>
+  emit_avoids_operand v (\op. op <> Var v)
+    (compile_array_membership_loop needle arr len sz off loader cap is_in)
+Proof
+  strip_tac >> Cases_on `cap` >> simp[compile_array_membership_loop_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w)) >>
+  fs[]
+QED
+
+Theorem emit_avoids_operand_var_membership:
+  cenv_avoids_operand v ce /\ vv_avoids_operand v vv /\ needle <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_var_array_membership ce needle vv ty is_in)
+Proof
+  strip_tac >> simp[compile_var_array_membership_def] >>
+  irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+  simp[emit_avoids_operand_membership_loop, emit_avoids_operand_cond] >>
+  Cases_on `ty` >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  fs[cenv_avoids_operand_def, vv_avoids_operand_def] >>
+  rpt strip_tac >> irule emit_avoids_operand_membership_loop >> simp[]
+QED
+
+Theorem emit_avoids_operand_concat:
+  cenv_avoids_operand v ce /\ dst <> Var v /\ off <> Var v /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  !es infos. emit_avoids_operand v (K T) (compile_concat cfn ce es dst infos off)
+Proof
+  strip_tac >> Induct >> simp[compile_concat_def] >>
+  rpt gen_tac >> Cases_on `infos` >> simp[compile_concat_def] >>
+  rename1 `compile_concat _ _ (_::_) _ (info::_) _` >> PairCases_on `info` >>
+  Cases_on `info0` >> simp[compile_concat_def] >>
+  irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+  simp[emit_avoids_operand_lower_value] >>
+  avoid_emit_tac [] >> fs[]
+QED
