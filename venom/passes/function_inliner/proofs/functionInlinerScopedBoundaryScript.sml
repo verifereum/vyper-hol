@@ -9457,11 +9457,12 @@ Proof
   asm_rewrite_tac[]
 QED
 
-Triviality inl_boundary_recorded_prov:
+Triviality inl_boundary_recorded_guarded_frame:
   lower_budget_entry_point vs C root /\ lower_budget_path F (D,lo,explicit,C) root hist marks q /\
   EVERY wf_function C.ctx_functions /\ inlined_frames_fit vs C /\
-  inlined_dallocas_fit vs C /\ active_inst q.bp_fn inst q.bp_state /\ vs.vs_allocas = FEMPTY ==>
-  !v b. FLOOKUP q.bp_prov v = SOME (b,0) ==> b < dimword (:256)
+  inlined_dallocas_fit vs C /\ active_inst q.bp_fn inst q.bp_state ==>
+  guarded_frame_reachable vs C q.bp_stack q.bp_params q.bp_prov q.bp_taint
+    q.bp_fn inst q.bp_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `frame_reachable_while (\G tn fn i s. T) vs C q.bp_stack q.bp_params
@@ -9476,10 +9477,7 @@ Proof
        metis_tac[lower_budget_entry_point_reachable_while]) >>
      disch_then ACCEPT_TAC) >>
   drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
-  drule_all_then assume_tac frame_reachable_guarded >>
-  rpt strip_tac >>
-  `op_prov q.bp_prov (Var v) = SOME (b,0)` by simp[op_prov_def] >>
-  drule_all inl_guarded_prov_endpoint >> simp[]
+  drule_all_then ACCEPT_TAC frame_reachable_guarded
 QED
 
 Triviality inl_boundary_active_unique:
@@ -9496,7 +9494,9 @@ Theorem inl_projected_actual_decode_cut:
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
-  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
+  (inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' \/
+   guarded_frame_reachable vs C' point.bp_stack point.bp_params point.bp_prov point.bp_taint
+     point.bp_fn inst point.bp_state) /\ fmp_free_ctx C' /\
 ((!fn inst st. raw_reachable vs C' fn inst st ==>
     inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) \/
   (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
@@ -9516,11 +9516,15 @@ Proof
   drule_all_then strip_assume_tac inl_boundary_source_shape >>
   drule_all_then strip_assume_tac inl_reach_source_shape >>
   drule_all_then assume_tac inl_boundary_target_functions >>
+  `guarded_frame_reachable vs C' point.bp_stack point.bp_params point.bp_prov
+      point.bp_taint point.bp_fn inst point.bp_state` by
+    (qpat_assum `inlined_frames_fit vs C' /\ _ \/ _`
+       (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS) ACCEPT_TAC) >>
+     drule_all_then ACCEPT_TAC inl_boundary_recorded_guarded_frame) >>
   `!v b. FLOOKUP point.bp_prov v = SOME (b,0) ==> b < dimword (:256)` by
-    (mp_tac (Q.INST [`q` |-> `point`, `root` |-> `troot`, `hist` |-> `target`,
-      `C` |-> `C'`, `marks` |-> `tmarks`] (SPEC_ALL inl_boundary_recorded_prov)) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+    (rpt gen_tac >> disch_tac >>
+     `op_prov point.bp_prov (Var v) = SOME (b,0)` by simp[op_prov_def] >>
+     drule_all inl_guarded_prov_endpoint >> simp[]) >>
   drule_all_then assume_tac inl_projected_target_raw >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
     (drule_then strip_assume_tac raw_reachable_members >>
@@ -10302,7 +10306,7 @@ Proof
         `point` |-> `cq`] (SPEC_ALL (INST_TYPE
           [alpha |-> ``:origin_event option # joint_config``] inl_projected_actual_decode_cut))) >>
       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-        disj1_tac >> first_assum ACCEPT_TAC) >>
+        disj1_tac >> asm_rewrite_tac[]) >>
       fs[]) >>
   disj2_tac >> disj2_tac >> disj1_tac >>
   mp_tac (Q.INST [`opening_ok` |-> `combin$K (combin$K T)`,

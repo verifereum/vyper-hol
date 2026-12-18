@@ -88,6 +88,25 @@ Proof
   >> drule ld_return_frontier >> simp[]
 QED
 
+Theorem inl_budget_replay_frame:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay <= LENGTH actual /\ EVERY (lower_event_obeys Q) actual /\
+  active_inst point.bp_fn i point.bp_state ==>
+  frame_reachable_while Q vs C point.bp_stack point.bp_params
+    point.bp_prov point.bp_taint point.bp_fn i point.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  `!j. active_inst root.bp_fn j root.bp_state ==>
+    frame_reachable_while Q vs C root.bp_stack root.bp_params
+      root.bp_prov root.bp_taint root.bp_fn j root.bp_state` by
+    metis_tac[lower_budget_entry_point_reachable_while] >>
+  drule_all_then ACCEPT_TAC lower_budget_path_replay_reachable_while
+QED
+
 Theorem inl_budget_replay_guard:
   lower_budget_entry_point vs C root /\
   (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\

@@ -187,24 +187,28 @@ Proof
   drule inl_reach_strengthen >> disch_then irule >> simp[]
 QED
 
+Theorem inl_frame_reachable_while_guarded:
+  !Q vs C stk PG G tn fn i s. frame_reachable_while Q vs C stk PG G tn fn i s ==>
+    vs.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+    (!G tn fn i s. Q G tn fn i s ==> inliner_allocation_fits vs C i s) ==>
+    guarded_frame_reachable vs C stk PG G tn fn i s
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  >- metis_tac[guarded_frame_reachable_entry]
+  >- metis_tac[guarded_frame_reachable_next]
+  >- metis_tac[guarded_frame_reachable_block]
+  >- metis_tac[guarded_frame_reachable_call] >>
+  metis_tac[guarded_frame_reachable_ret]
+QED
+
 Theorem inliner_checked_reachable_guarded:
   inliner_checked_reachable vs C stk PG G tn fn i s ==>
   guarded_frame_reachable vs C stk PG G tn fn i s
 Proof
-  `!Q vs C stk PG G tn fn i s. frame_reachable_while Q vs C stk PG G tn fn i s ==>
-    vs.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-    (!G tn fn i s. Q G tn fn i s ==> inliner_allocation_fits vs C i s) ==>
-    guarded_frame_reachable vs C stk PG G tn fn i s` by
-   (ho_match_mp_tac frame_reachable_while_ind >>
-    rpt conj_tac >> rpt gen_tac >> rpt strip_tac
-    >- metis_tac[guarded_frame_reachable_entry]
-    >- metis_tac[guarded_frame_reachable_next]
-    >- metis_tac[guarded_frame_reachable_block]
-    >- metis_tac[guarded_frame_reachable_call] >>
-    metis_tac[guarded_frame_reachable_ret]) >>
   simp[inliner_checked_reachable_def] >> strip_tac >>
-  first_x_assum (drule_then irule) >> simp[]
+  drule inl_frame_reachable_while_guarded >> simp[]
 QED
 
 Theorem inliner_checked_reachable_from_fits:
