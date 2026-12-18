@@ -13,7 +13,8 @@ Ancestors
   fmpStagePointRanges[qualified]
   o2FmpLoweringContext venomWf
   o1LowerDloadRelocationKernel o1LowerDloadShared fmpStageOpSimMemSupport
-  fmpStageDallocaMarks fmpStageFmpSteps fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
+  fmpStageDallocaMarks fmpStageRetpcMarks fmpStageFmpSteps
+  fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
   pred_set arithmetic fmpReclaimDefs fmpSourceSiteCuts fmpRestoreEraseProps
   livenessDefs While
 
@@ -1024,4 +1025,46 @@ Proof
   `MEM inst.inst_opcode
     [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; SLOAD; TLOAD; SSTORE; TSTORE; ISTORE; LOG]` by fs[MEM] >>
   drule_all fmp_stretch_shared_step >> simp[]
+QED
+
+Theorem fmp_stretch_retpc_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\ active_inst fn inst s /\
+  inst.inst_opcode = RETPC_PARAM /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?s1 n t1. r = OK s1 /\ 1 <= n /\ n <= 2 /\
+    (!fuel. fmp_target_run fuel X' fn.fn_name t n t1) /\
+    s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+    fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1 fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  drule_all fmp_stretch_source_sites_static >> strip_tac >>
+  `~fn_is_context_entry ctx fn` by
+    (`MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+     fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >>
+     gvs[o1_fn_shape_at_def, fn_shape_ok_at_def, fn_is_context_entry_def,
+         entry_fn_no_params_def, EVERY_MEM] >> metis_tac[is_param_opcode_def]) >>
+  drule_all fmp_focus_retpc_step >> strip_tac >>
+  `fmp_stage_lowered infos ctx runner fn fn' /\
+   s.vs_gas_readings = t.vs_gas_readings` by
+    fs[fmp_focus_rel_at_def, fmp_frame_rel_at_def, ld_shared_agree_def] >>
+  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by
+    simp[is_terminator_def] >>
+  `step_inst k X inst s = OK s1` by simp[] >>
+  drule_all fmp_stretch_source_next_sites >> strip_tac >>
+  qexistsl [`s1`, `n`, `t1`] >> simp[]
 QED
