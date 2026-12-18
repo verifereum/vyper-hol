@@ -225,6 +225,22 @@ Proof
   simp[]
 QED
 
+Theorem package_constructor_unit_shape_dynamic:
+  set_constructor_package_target target (package_constructor_unit mods trans nkeys src) =
+    (ce,args,pay,nr,key,tr,ss,rt) ==>
+  cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE
+Proof
+  PairCases_on `src` >>
+  `cenv_static_mode_ok F
+       (build_compile_env_unit mods NONE Deploy src0 src3 src4 src6 src7 trans) /\
+   (build_compile_env_unit mods NONE Deploy src0 src3 src4 src6 src7 trans).ce_return_pc = NONE` by
+    simp[Q.INST [`static` |-> `F`,`vis` |-> `Deploy`] build_compile_env_unit_static_mode,
+         EVERY_MEM, expr_shape_root_mode_dynamic, dynamic_raw_expr_shape] >>
+  simp[package_constructor_unit_def, set_constructor_package_target_def] >> strip_tac >>
+  gvs[update_cenv_nonreentrant_def, cenv_static_mode_ok_def] >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem extract_context_descriptors_distinct:
   extract_context_with_internals entry packages st = SOME (ctx,data) /\
   lowering_context_ok ctx ==>

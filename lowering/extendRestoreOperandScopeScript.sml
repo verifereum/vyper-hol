@@ -2736,3 +2736,11 @@ Proof
   disch_then (qspecl_then [`lc`,`ty`,`stmts`] mp_tac) >>
   simp[emit_avoids_operand_def] >> metis_tac[]
 QED
+
+Theorem emit_avoids_operand_constructor_epilogue:
+  imm <> Var v ==>
+  emit_avoids_operand v (K T) (compile_constructor_epilogue runtime_size cap imm)
+Proof
+  simp[compile_constructor_epilogue_def] >> strip_tac >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer] >> fs[]
+QED

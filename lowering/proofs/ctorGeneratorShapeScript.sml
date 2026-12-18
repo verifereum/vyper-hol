@@ -33,7 +33,7 @@ Proof
     is_terminator_def, is_param_opcode_def]
 QED
 
-Theorem deploy_cenv_exit_shape_mode[local]:
+Theorem deploy_cenv_exit_shape_mode:
   cenv_shape_mode_ok static st cenv /\ cenv.ce_return_pc = NONE /\ jump_label_ok lbl ==>
   cenv_shape_mode_ok static st (cenv with ce_ctor_exit_label := SOME lbl)
 Proof
@@ -145,12 +145,9 @@ QED
 
 Finalise deploy_constructor_tail_shape_mode[local]
 
-Theorem deploy_constructor_prefix_shape_mode:
-  !cenv body pay nr key trans vw runtime_size immutables_len args data_size.
-    (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
-    shape_mode_step static F compiler_label (\st. T)
+Theorem deploy_constructor_prepare_shape_mode:
+  cenv_static_mode_ok static cenv /\ cenv.ce_return_pc = NONE ==>
+  shape_mode_step static F compiler_label (\st. T)
       (do (if ~pay then
              do cv <- emit_op CALLVALUE [];
                 no_val <- emit_op ISZERO [cv]; emit_void ASSERT [no_val] od
@@ -162,17 +159,11 @@ Theorem deploy_constructor_prefix_shape_mode:
           ce <- compile_register_constructor_args
             (cenv with ce_imm_alloca :=
               (if immutables_len > 0 then SOME imm else NONE)) args 0 data_size;
-          (if nr then compile_nonreentrant_lock key trans vw else return ());
-          lbl <- fresh_label "ctor_exit";
-          compile_stmts (ce with ce_ctor_exit_label := SOME lbl) NoLoop NoneT body;
-          cs <- comp_get;
-          (if block_is_terminated cs then return () else emit_inst JMP [Label lbl] []);
-          new_block lbl;
-          (if nr then compile_nonreentrant_unlock key trans vw else return ());
-          compile_constructor_epilogue runtime_size immutables_len imm od)
-      (\u st. T)
+          return (ce,imm) od)
+    (\(ce,imm) st. cenv_shape_mode_ok static st ce /\
+       plain_operand st imm /\ ce.ce_return_pc = NONE)
 Proof
-  ntac 11 gen_tac >> strip_tac >> irule shape_step_ignore_bind_mode >>
+  strip_tac >> irule shape_step_ignore_bind_mode >>
   qexists_tac `\u st. T` >> reverse conj_tac >- suspend "pay" >>
   gen_tac >> BETA_TAC >> irule shape_step_bind_mode >>
   qexists_tac `\imm st. plain_operand st imm` >> reverse conj_tac
@@ -180,16 +171,10 @@ Proof
   qx_gen_tac `imm` >> BETA_TAC >> irule shape_step_bind_mode >>
   qexists_tac `\ce st. cenv_shape_mode_ok static st ce /\ plain_operand st imm /\
     ce.ce_return_pc = NONE` >> reverse conj_tac >- suspend "register" >>
-  qx_gen_tac `ce` >> BETA_TAC >>
-  irule shape_step_conseq_mode >> irule_at Any extbodies_assume_mode >>
-  qexists_tac `ce.ce_return_pc = NONE` >>
-  qexists_tac `\u st. T` >>
-  qexists_tac `\st. cenv_shape_mode_ok static st ce /\ plain_operand st imm` >>
-  qexists_tac `compiler_label` >> simp[] >>
-  strip_tac >> irule deploy_constructor_tail_shape_mode >> asm_rewrite_tac[]
+  gen_tac >> BETA_TAC >> irule shape_step_return_mode >> simp[]
 QED
 
-Resume deploy_constructor_prefix_shape_mode[pay]:
+Resume deploy_constructor_prepare_shape_mode[pay]:
   Cases_on `pay` >> simp[]
   >- (irule shape_step_return_mode >> simp[]) >>
   irule shape_step_bind_mode >> qexists_tac `\cv st. plain_operand st cv` >>
@@ -223,7 +208,7 @@ Resume deploy_constructor_prefix_shape_mode[pay]:
     is_param_opcode_def, operand_case_not_label, plain_operand_def,
     stackPlanTypesTheory.is_label_operand_def]
 QED
-Resume deploy_constructor_prefix_shape_mode[allocate]:
+Resume deploy_constructor_prepare_shape_mode[allocate]:
   IF_CASES_TAC
   >- (irule shape_step_bind_mode >>
       qexists_tac `\p st. plain_operand st (SND p).buf_operand` >>
@@ -232,7 +217,7 @@ Resume deploy_constructor_prefix_shape_mode[allocate]:
   irule shape_step_return_mode >> simp[plain_operand_def,
     stackPlanTypesTheory.is_label_operand_def]
 QED
-Resume deploy_constructor_prefix_shape_mode[register]:
+Resume deploy_constructor_prepare_shape_mode[register]:
   qmatch_goalsub_abbrev_tac `compile_register_constructor_args ce0 args 0 data_size` >>
   `!st. plain_operand st imm ==> cenv_shape_mode_ok static st ce0` by
     (rpt strip_tac >> simp[Abbr `ce0`] >>
@@ -246,7 +231,61 @@ Resume deploy_constructor_prefix_shape_mode[register]:
   metis_tac[plain_operand_mono_mode]
 QED
 
-Finalise deploy_constructor_prefix_shape_mode[local]
+Finalise deploy_constructor_prepare_shape_mode
+
+Theorem deploy_constructor_prefix_shape_mode:
+  !cenv body pay nr key trans vw runtime_size immutables_len args data_size.
+    (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) ==>
+    shape_mode_step static F compiler_label (\st. T)
+      (do (if ~pay then
+             do cv <- emit_op CALLVALUE [];
+                no_val <- emit_op ISZERO [cv]; emit_void ASSERT [no_val] od
+           else return ());
+          imm <- (if immutables_len > 0 then
+                    do p <- compile_fixed_region_with_id immutables_len;
+                       return (SND p).buf_operand od
+                  else return (Lit 0w));
+          ce <- compile_register_constructor_args
+            (cenv with ce_imm_alloca :=
+              (if immutables_len > 0 then SOME imm else NONE)) args 0 data_size;
+          (if nr then compile_nonreentrant_lock key trans vw else return ());
+          lbl <- fresh_label "ctor_exit";
+          compile_stmts (ce with ce_ctor_exit_label := SOME lbl) NoLoop NoneT body;
+          cs <- comp_get;
+          (if block_is_terminated cs then return () else emit_inst JMP [Label lbl] []);
+          new_block lbl;
+          (if nr then compile_nonreentrant_unlock key trans vw else return ());
+          compile_constructor_epilogue runtime_size immutables_len imm od)
+      (\u st. T)
+Proof
+  rpt strip_tac >>
+  rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
+  drule_all deploy_constructor_prepare_shape_mode >>
+  disch_then (qspecl_then [`pay`,`immutables_len`,`data_size`,`args`] assume_tac) >>
+  qmatch_asmsub_abbrev_tac `shape_mode_step static F compiler_label (\st. T) prepare P` >>
+  qabbrev_tac `tail = \(ce,imm).
+      do (if nr then compile_nonreentrant_lock key trans vw else return ());
+         lbl <- fresh_label "ctor_exit";
+         compile_stmts (ce with ce_ctor_exit_label := SOME lbl) NoLoop NoneT ss;
+         cs <- comp_get;
+         (if block_is_terminated cs then return () else emit_inst JMP [Label lbl] []);
+         new_block lbl;
+         (if nr then compile_nonreentrant_unlock key trans vw else return ());
+         compile_constructor_epilogue runtime_size immutables_len imm od` >>
+  `!p. shape_mode_step static F compiler_label (P p) (tail p) (\u st. T)` by
+    (simp[Abbr `P`, Abbr `tail`, pairTheory.FORALL_PROD] >> qx_genl_tac [`ce`,`imm`] >>
+     irule shape_step_conseq_mode >> irule_at Any extbodies_assume_mode >>
+     qexists_tac `ce.ce_return_pc = NONE` >>
+     qexists_tac `\u st. T` >>
+     qexists_tac `\st. cenv_shape_mode_ok static st ce /\ plain_operand st imm` >>
+     qexists_tac `compiler_label` >> simp[] >>
+     strip_tac >> irule deploy_constructor_tail_shape_mode >> asm_rewrite_tac[]) >>
+  drule_all shape_step_bind_mode >>
+  simp[Abbr `prepare`, Abbr `tail`, comp_ignore_bind_def, comp_bind_assoc,
+       fragFuelTheory.comp_bind_return]
+QED
 
 Theorem compile_generate_deploy_shape_mode:
   !has_constructor runtime_size immutables_len constructor_args data_size

@@ -1835,7 +1835,8 @@ Proof
 QED
 
 Theorem runtime_finish_certified_package[local]:
-  peak_target_region_step w a p (initial_compile_state "__entry") mid /\
+  peak_target_region_step w a p (initial_compile_state entry) mid /\
+  ~isPREFIX "internal " entry /\
   P mid /\ (!a lbl old b. P a /\ new_block lbl a = (old,b) ==> P b) /\
   (!k. k IN a ==> isPREFIX "fn_" k) /\
   (!k. k IN p ==> isPREFIX "fn_" k) /\
@@ -1853,14 +1854,13 @@ Theorem runtime_finish_certified_package[local]:
       (extend_window_targets i)) (state_insts a) /\ cert a b /\
     all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
     (HD seg).bb_label = a.cs_current_bb ==> !fn. fn.fn_blocks = seg ==> property fn) /\
-  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
-  lowering_context_ok ctx ==>
+  extract_context_with_internals entry ints fin = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) ==>
   !fn. MEM fn ctx.ctx_functions ==> property fn
 Proof
   strip_tac >>
   `ALL_DISTINCT (MAP FST (internal_fn_descriptors ints))` by
-    (drule lowering_context_ok_integrity >> strip_tac >>
-     fs[venomWfTheory.ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+    (fs[ctx_fn_names_def] >>
      qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
      simp[extract_context_with_internals_def, AllCaseEqs()] >>
      strip_tac >> gvs[mk_venom_context_def, mk_raw_function_def] >>
@@ -1873,13 +1873,13 @@ Proof
         Cases_on `EL x (internal_fn_descriptors ints)` >>
         rename1 `EL x (internal_fn_descriptors ints) = d` >> PairCases_on `d` >>
         fs[internal_fn_matches_descriptor_def]) >> simp[]) >>
-  `!k. k IN a ==> k NOTIN compiler_labels_future (initial_compile_state "__entry").cs_next_label` by
+  `!k. k IN a ==> k NOTIN compiler_labels_future (initial_compile_state entry).cs_next_label` by
     metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix] >>
   `EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future mid.cs_next_label)
       (extend_window_targets i)) (state_insts mid)` by
     (qpat_assum `peak_target_region_step w a p _ mid`
        (strip_assume_tac o REWRITE_RULE [peak_target_region_step_def, peak_target_emit_step_def]) >>
-     `state_insts (initial_compile_state "__entry") = []` by
+     `state_insts (initial_compile_state entry) = []` by
        simp[state_insts_def, all_blocks_def, initial_compile_state_def] >>
      drule state_insts_cs_extends >> disch_then SUBST1_TAC >> simp[] >>
      drule emitHelperPropsTheory.compiler_labels_future_antimono >>
@@ -1888,11 +1888,12 @@ Proof
     (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac >>
      `isPREFIX "internal " (FST d)` by fs[EVERY_MEM] >>
      qmatch_goalsub_abbrev_tac `label_external mid k` >>
-     `k <> "__entry" /\ k NOTIN p /\ !n. k NOTIN compiler_labels_future n` by
-       metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix] >>
+     `k <> entry /\ k NOTIN p /\ !n. k NOTIN compiler_labels_future n` by
+       (conj_tac >- metis_tac[] >>
+        metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix]) >>
      qpat_assum `peak_target_region_step _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [peak_target_region_step_def, peak_target_emit_step_def]) >>
-     `~MEM k (added_labels (initial_compile_state "__entry") mid)` by
+     `~MEM k (added_labels (initial_compile_state entry) mid)` by
        (qpat_assum `EVERY _ (added_labels _ _)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
         simp[] >> metis_tac[]) >>
      drule block_labels_cs_extends >> disch_then (mp_tac o AP_TERM ``MEM (k:string)``) >>
@@ -1931,7 +1932,9 @@ Theorem runtime_finish_region_package[local]:
   !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn
 Proof
   rpt strip_tac >>
-  irule (SIMP_RULE bool_ss [] (Q.INST [`property` |-> `function_dalloca_windows w`,
+  `ALL_DISTINCT (ctx_fn_names ctx)` by fs[lowering_context_ok_def] >>
+  irule (SIMP_RULE bool_ss [EVAL ``isPREFIX "internal " "__entry"``]
+    (Q.INST [`entry` |-> `"__entry"`, `property` |-> `function_dalloca_windows w`,
     `P` |-> `\st. T`,
     `cert` |-> `\a b. peak_target_region_step w {} {} a b`] runtime_finish_certified_package)) >>
   conj_tac
@@ -2945,7 +2948,9 @@ Theorem runtime_decode_finish[local]:
   !fn. MEM fn ctx.ctx_functions ==> function_decode_windows fn
 Proof
   rpt strip_tac >>
-  irule (SIMP_RULE bool_ss [] (Q.INST [`property` |-> `function_decode_windows`,
+  `ALL_DISTINCT (ctx_fn_names ctx)` by fs[lowering_context_ok_def] >>
+  irule (SIMP_RULE bool_ss [EVAL ``isPREFIX "internal " "__entry"``]
+    (Q.INST [`entry` |-> `"__entry"`, `property` |-> `function_decode_windows`,
     `P` |-> `\st. T`,
     `cert` |-> `peak_decode_region_step [] {}`] runtime_finish_certified_package)) >>
   conj_tac
@@ -3642,16 +3647,17 @@ Definition function_scoped_restore_windows_def:
         (EL j opening.bb_instructions).inst_outputs = [root]
 End
 
-Triviality runtime_scope_finish:
-  peak_target_region_step (\chunk k. T) t t (initial_compile_state "__entry") mid /\
-  peak_scope_step t (initial_compile_state "__entry") mid /\ shape_state mid /\
+Theorem package_scoped_restore_windows:
+  peak_target_region_step (\chunk k. T) t t (initial_compile_state entry) mid /\
+  peak_scope_step t (initial_compile_state entry) mid /\ shape_state mid /\
   (!k. k IN t ==> isPREFIX "fn_" k) /\
+  entry NOTIN compiler_labels_future 0 /\ ~isPREFIX "internal " entry /\
   compile_internal_fn_bodies ints mid = (r,fin) /\
   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
   EVERY (internal_fn_shape_mode_ok F) ints /\
   EVERY (\(_,ce,_,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) ints /\
-  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
-  lowering_context_ok ctx ==>
+  extract_context_with_internals entry ints fin = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) ==>
   !fn. MEM fn ctx.ctx_functions ==> function_scoped_restore_windows fn
 Proof
   rpt strip_tac >>
@@ -3663,10 +3669,10 @@ Proof
       function_scoped_restore_windows entry_fn` by
     (simp[function_scoped_restore_windows_def] >> rpt strip_tac >>
      rename1 `(EL pos closing.bb_instructions).inst_opcode = SETFMP` >>
-     mp_tac (Q.INST [`lbl` |-> `"__entry"`,`t` |-> `t`,`mid` |-> `mid`,
+     mp_tac (Q.INST [`lbl` |-> `entry`,`t` |-> `t`,`mid` |-> `mid`,
                      `fn` |-> `entry_fn`,`closing` |-> `closing`,`r` |-> `pos`]
        runtime_scope_initial_slice) >>
-     simp[runtime_initial_entry_fresh] >> metis_tac[]) >>
+     simp[] >> metis_tac[]) >>
   `!a b seg. compile_state_ok a /\ a.cs_current_insts = [] /\
       EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future a.cs_next_label)
         (extend_window_targets i)) (state_insts a) /\ peak_scope_step {} a b /\
@@ -3680,7 +3686,7 @@ Proof
        runtime_scope_region_slice) >>
      simp[] >> metis_tac[]) >>
   drule_all (SPEC_ALL runtime_internal_scope_certificates) >> strip_tac >>
-  mp_tac (Q.INST [`property` |-> `function_scoped_restore_windows`,
+  mp_tac (Q.INST [`entry` |-> `entry`, `property` |-> `function_scoped_restore_windows`,
     `P` |-> `shape_state`, `cert` |-> `peak_scope_step {}`,
     `w` |-> `\chunk k. T`, `a` |-> `t`, `p` |-> `t`, `mid` |-> `mid`,
     `ints` |-> `ints`, `r` |-> `r`, `fin` |-> `fin`, `ctx` |-> `ctx`, `data` |-> `data`]
@@ -3715,9 +3721,11 @@ Proof
      simp[EVERY_MEM, MEM_MAP, pairTheory.FORALL_PROD, combinTheory.o_DEF] >>
      rpt strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
   drule runtime_scope_ordinary_cut >> simp[] >> strip_tac >>
-  rpt strip_tac >> irule runtime_scope_finish >>
+  `ALL_DISTINCT (ctx_fn_names unit.cu_context)` by fs[lowering_context_ok_def] >>
+  rpt strip_tac >> irule (Q.INST [`entry` |-> `"__entry"`] package_scoped_restore_windows) >>
+  simp_tac bool_ss [runtime_initial_entry_fresh, EVAL ``isPREFIX "internal " "__entry"``] >>
   qexistsl_tac [`unit.cu_context`,`data`,`fin`,`ints`,`mid`,`r`,`set (MAP FST exts)`] >>
-  simp[]
+  simp[runtime_initial_entry_fresh]
 QED
 
 Theorem runtime_decode_grouped_prefix[local]:
@@ -3967,8 +3975,10 @@ Proof
   drule runtime_decode_grouped_cut >>
   disch_then (qspecl_then [`rows`,`labels`] mp_tac) >>
   simp[Abbr `labels`] >> strip_tac >>
-  rpt strip_tac >> irule runtime_scope_finish >>
+  `ALL_DISTINCT (ctx_fn_names unit.cu_context)` by fs[lowering_context_ok_def] >>
+  rpt strip_tac >> irule (Q.INST [`entry` |-> `"__entry"`] package_scoped_restore_windows) >>
+  simp_tac bool_ss [runtime_initial_entry_fresh, EVAL ``isPREFIX "internal " "__entry"``] >>
   qexistsl_tac [`unit.cu_context`,`data`,`fin`,`ints`,`mid`,`()`,
                 `set (FLAT (MAP SND rows)) UNION set (MAP FST rows)`] >>
-  fs[MEM_APPEND, IN_UNION, DISJ_IMP_THM, FORALL_AND_THM]
+  fs[MEM_APPEND, IN_UNION, DISJ_IMP_THM, FORALL_AND_THM, runtime_initial_entry_fresh]
 QED

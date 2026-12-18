@@ -14,6 +14,7 @@ Ancestors
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
   loweringShapeDefs loweringShapeRules loweringStateRelDefs unitShapeDefs[qualified]
   rich_list arithmetic abiEncoder entryStateRel[qualified]
+  ctorGeneratorShape ctorShapeProps ctorRegisterShape
 
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
@@ -4711,6 +4712,42 @@ Proof
   simp (cenv_shape_ok_stable_mode :: peak_scope_emit_rules)
 QED
 
+Triviality peak_scope_constructor_tail:
+  ce.ce_return_pc = NONE ==>
+  peak_scope_program {} {} (\st. cenv_shape_mode_ok F st ce /\ plain_operand st imm)
+    (do (if nr then compile_nonreentrant_lock key tr view else comp_return ());
+        exit <- fresh_label "ctor_exit";
+        compile_stmts (ce with ce_ctor_exit_label := SOME exit) NoLoop NoneT ss;
+        emit_jmp_if_not_terminated exit;
+        new_block exit;
+        (if nr then compile_nonreentrant_unlock key tr view else comp_return ());
+        compile_constructor_epilogue runtime_size cap imm
+     od)
+Proof
+  strip_tac >> irule peak_scope_program_lock >> simp peak_scope_stable_rules >>
+  peak_scope_fresh_tac 1 >>
+  irule peak_scope_program_weaken_pre >>
+  qexists_tac `\st. cenv_shape_mode_ok F st (ce with ce_ctor_exit_label := SOME l) /\
+                    plain_operand st imm` >>
+  conj_tac
+  >- (simp[] >> rpt strip_tac >> irule deploy_cenv_exit_shape_mode >> simp[jump_label_ok_def]) >>
+  ho_match_mp_tac peak_scope_program_stmts_bind >>
+  simp (peak_stmt_targets_def :: loop_ctx_shape_ok_def ::
+        peak_scope_program_stmts :: peak_scope_stable_rules) >>
+  conj_tac
+  >- (irule peak_scope_program_jmp_if_open >> simp peak_scope_stable_rules >>
+      irule peak_scope_program_block >> simp peak_scope_stable_rules >>
+      irule peak_scope_program_unlock >> simp peak_scope_stable_rules >>
+      irule peak_scope_program_weaken_pre >>
+      qexists_tac `\st. plain_operand st imm` >> simp[] >>
+      irule peak_scope_program_expr >>
+      irule_at Any (Q.INST [`static` |-> `F`] compile_constructor_epilogue_shape_mode) >>
+      simp[compile_constructor_epilogue_def] >> peak_stage_tac []) >>
+  rpt strip_tac >>
+  `imm <> Var v` by (fs[plain_operand_def] >> metis_tac[]) >>
+  avoid_scope_tac [compile_nonreentrant_unlock_def, emit_avoids_operand_constructor_epilogue]
+QED
+
 Theorem peak_compile_guarded_body_scope:
   compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
   peak_stmt_targets ce NoLoop SUBSET allowed ==>
@@ -4721,13 +4758,66 @@ Proof
 QED
 
 Triviality peak_scope_decode_args_stage:
-  !args ce off hi adj.
-    peak_expr_stage t {} (compile_decode_args ce args off CALLDATALOAD hi adj)
+  !args ce off hi adj opc. (opc = CALLDATALOAD \/ opc = DLOAD) ==>
+    peak_expr_stage t {} (compile_decode_args ce args off opc hi adj)
 Proof
   Induct >> simp[compile_decode_args_def, peak_expr_stage_refl] >>
-  gen_tac >> PairCases_on `h` >> simp[compile_decode_args_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_decode_args_def] >> rpt strip_tac >> gvs[] >>
   peak_stage_tac [peak_stage_abi_decode_helpers, peak_stage_abi_decode,
     compile_abi_arg_ptr_guard_def]
+QED
+
+Triviality peak_scope_constructor_args_stage:
+  !args ce off sz. peak_expr_stage t {} (compile_register_constructor_args ce args off sz)
+Proof
+  Induct >> simp[compile_register_constructor_args_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[Once compile_register_constructor_args_def] >>
+  rename1 `var_location_memory_size loc` >>
+  Cases_on `var_location_memory_size loc` >>
+  simp[fragFuelTheory.comp_bind_return] >>
+  peak_stage_tac [peak_scope_decode_args_stage, peak_stage_context_base]
+QED
+
+Theorem peak_compile_constructor_scope:
+  compile_state_ok a /\ shape_base_state a /\
+  cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE ==>
+  peak_scope_step {} a
+    (SND (compile_generate_deploy T runtime_size cap args data_size [] ce ss pay nr key tr a))
+Proof
+  strip_tac >>
+  drule_all (Q.INST [`static` |-> `F`] deploy_constructor_prepare_shape_mode) >>
+  disch_then (qspecl_then [`pay`,`cap`,`data_size`,`args`] assume_tac) >>
+  qmatch_asmsub_abbrev_tac `shape_mode_step F F compiler_label _ prepare P` >>
+  `?x y z view. ce.ce_nonreentrant = (x,y,z,view)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
+  qabbrev_tac `tail = \(env,imm).
+    do (if nr then compile_nonreentrant_lock key tr view else comp_return ());
+       exit <- fresh_label "ctor_exit";
+       compile_stmts (env with ce_ctor_exit_label := SOME exit) NoLoop NoneT ss;
+       emit_jmp_if_not_terminated exit;
+       new_block exit;
+       (if nr then compile_nonreentrant_unlock key tr view else comp_return ());
+       compile_constructor_epilogue runtime_size cap imm od` >>
+  `!m:unit compiler. comp_bind m (\x. comp_return ()) = m` by
+    (simp[FUN_EQ_THM, comp_bind_def, comp_return_def] >>
+     qx_genl_tac [`m`,`input`] >> Cases_on `m input` >> simp[]) >>
+  `compile_generate_deploy T runtime_size cap args data_size [] ce ss pay nr key tr =
+     comp_bind prepare tail` by
+    simp[compile_generate_deploy_def, compile_internal_fn_bodies_def,
+         Abbr `prepare`, Abbr `tail`, emit_jmp_if_not_terminated_def,
+         comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+  `peak_scope_program {} {} (\st. T) (comp_bind prepare tail)` suffices_by
+    simp[peak_scope_program_def] >>
+  irule peak_scope_program_prepend_closed >>
+  conj_tac
+  >- (simp[Abbr `prepare`] >>
+      peak_stage_tac [peak_scope_constructor_args_stage]) >>
+  qexists_tac `P` >> simp[] >>
+  simp[Abbr `P`, Abbr `tail`, pairTheory.FORALL_PROD] >>
+  qx_genl_tac [`env`,`imm`] >> Cases_on `env.ce_return_pc = NONE`
+  >- (irule peak_scope_program_weaken_pre >>
+      irule_at Any peak_scope_constructor_tail >> simp[]) >>
+  simp[peak_scope_program_def]
 QED
 
 Triviality peak_scope_positional_stage:

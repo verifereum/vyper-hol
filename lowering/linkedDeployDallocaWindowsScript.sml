@@ -7,7 +7,7 @@ Ancestors
   runtimePeakMemoryStmtAll runtimePeakMemoryRuntime deployPeakMemoryBound
   linkedRuntimeDallocaWindows runtimePeakMemoryPackage
   runtimePeakMemoryCode compileUnit compileVyper moduleLowering
-  vyperCompiler stmtLowering compileEnv venomInst list pair option
+  vyperCompiler stmtLowering compileEnv venomInst list pair option compileUnitPackageShape
 
 Theorem lower_vyper_deploy_unit_dalloca_windows_mods:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -48,6 +48,35 @@ Proof
   rpt strip_tac >> irule run_deploy_lowering_decode_windows >>
   goal_assum (drule_at (Pat `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
   simp[runtime_linked_internal_descriptor_labels, linked_internal_package_exit]
+QED
+
+Theorem lower_vyper_deploy_unit_mods_scoped_restore_windows:
+  lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_scoped_restore_windows fn
+Proof
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  Cases_on `r2` >> simp[lower_vyper_deploy_unit_mods_def, AllCaseEqs()]
+  >- (simp[set_constructor_package_target_def] >>
+      rpt strip_tac >> irule run_deploy_lowering_no_ctor_scoped_restore_windows >>
+      rpt (goal_assum (drule_at Any))) >>
+  pairarg_tac >> simp[] >>
+  rpt strip_tac >> irule run_deploy_lowering_scoped_restore_windows >>
+  goal_assum (drule_at (Pat `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
+  simp[package_internal_fn_unit_shape_dynamic, linked_internal_package_exit] >>
+  metis_tac[package_constructor_unit_shape_dynamic]
+QED
+
+Theorem lowered_units_scoped_restore_windows:
+  (lower_vyper_runtime_unit source_tops rp = SOME unit \/
+   lower_vyper_deploy_unit source_tops rp runtime_bc = SOME unit \/
+   lower_vyper_runtime_unit_mods mods exps rp = SOME unit \/
+   lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit) ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_scoped_restore_windows fn
+Proof
+  rpt strip_tac >>
+  metis_tac[lower_vyper_runtime_unit_mods_scoped_restore_windows,
+            lower_vyper_deploy_unit_mods_scoped_restore_windows,
+            lower_vyper_runtime_unit_mods_singleton, lower_vyper_deploy_unit_mods_singleton]
 QED
 
 Theorem lowered_units_decode_windows:

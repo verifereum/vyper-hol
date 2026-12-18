@@ -2,7 +2,7 @@
    the runtime unit. The deployment prefix and epilogue emit no DALLOCA. *)
 Theory deployPeakMemoryBound
 Ancestors
-  loweringShapeProps loweringShapeDefs loweringStateRelDefs pred_set
+  loweringShapeProps loweringShapeDefs loweringStateRelDefs pred_set ctorGeneratorShape
   runtimePeakMemoryPackage runtimePeakMemoryRuntime runtimePeakMemoryModule
   runtimePeakMemoryProof runtimePeakMemoryCode runtimePeakMemorySourceGate
   runtimePeakMemoryArity runtimePeakMemoryStmt runtimePeakMemoryControl
@@ -805,10 +805,10 @@ Proof
   deploy_decode_tac []
 QED
 
-Theorem run_deploy_lowering_no_ctor_decode_windows:
+Triviality run_deploy_lowering_no_ctor_no_setfmp:
   run_deploy_lowering F rp bc ilen args data_size ints ce ss pay nr key tr lbl =
     SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
-  function_decode_windows fn
+  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn)
 Proof
   simp[run_deploy_lowering_def, compile_generate_deploy_def,
        comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
@@ -826,7 +826,26 @@ Proof
      disch_then (qspec_then `initial_compile_state lbl` mp_tac) >>
      fs[Abbr `st'`, loweringPackageInstsTheory.initial_compile_state_insts]) >>
   drule_all loweringPackageInstsTheory.extract_context_with_internals_every >>
-  simp[fn_insts_def, EVERY_MEM, function_decode_windows_def] >>
+  simp[GSYM EVERY_fn_insts_blocks, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem run_deploy_lowering_no_ctor_decode_windows:
+  run_deploy_lowering F rp bc ilen args data_size ints ce ss pay nr key tr lbl =
+    SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
+  function_decode_windows fn
+Proof
+  strip_tac >> drule_all run_deploy_lowering_no_ctor_no_setfmp >>
+  simp[EVERY_MEM, function_decode_windows_def, fn_insts_def] >>
+  metis_tac[EL_MEM, unitShapeDefsTheory.MEM_fn_insts_blocks]
+QED
+
+Theorem run_deploy_lowering_no_ctor_scoped_restore_windows:
+  run_deploy_lowering F rp bc ilen args data_size ints ce ss pay nr key tr lbl =
+    SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
+  function_scoped_restore_windows fn
+Proof
+  strip_tac >> drule_all run_deploy_lowering_no_ctor_no_setfmp >>
+  simp[EVERY_MEM, function_scoped_restore_windows_def, fn_insts_def] >>
   metis_tac[EL_MEM, unitShapeDefsTheory.MEM_fn_insts_blocks]
 QED
 
@@ -914,4 +933,44 @@ Proof
   simp[install_immutable_reservation_def] >>
   rpt strip_tac >> irule deploy_extract_decode_windows >>
   rpt (goal_assum (drule_at Any)) >> simp[]
+QED
+
+Theorem run_deploy_lowering_scoped_restore_windows:
+  run_deploy_lowering T rp bc ilen args data_size ints ce ss pay nr key tr "__deploy" = SOME dunit /\
+  cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (internal_fn_shape_mode_ok F) ints /\
+  EVERY (\(_,env,_,_,_,_,_,_,_,_,_,_). env.ce_ctor_exit_label = NONE) ints ==>
+  !fn. MEM fn dunit.cu_context.ctx_functions ==> function_scoped_restore_windows fn
+Proof
+  strip_tac >>
+  `"__deploy" NOTIN compiler_labels_future 0` by
+    (strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  `compile_state_ok (initial_compile_state "__deploy")` by
+    simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def, DISJOINT_ALT] >>
+  imp_res_tac (SIMP_RULE std_ss [peak_stmt_decode_closed] deploy_decode_constructor_prefix) >>
+  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_deploy_lowering_def] >> pairarg_tac >> gvs[AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `compile_generate_deploy _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+    (assume_tac o ONCE_REWRITE_RULE [ctorDeployEntryLabelsTheory.compile_deploy_internal_suffix]) >>
+  qmatch_asmsub_abbrev_tac `compile_internal_fn_bodies ints mid = _` >>
+  `peak_scope_step {} (initial_compile_state "__deploy") mid` by
+    (simp[Abbr `mid`] >> irule peak_compile_constructor_scope >>
+     simp[GSYM shape_state_def, shape_state_initial_compile_state]) >>
+  `shape_state mid` by
+    (qpat_assum `Abbrev (mid = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     disch_then (fn th => Cases_on [QUOTE "", ANTIQUOTE (rand (rhs (concl th))), QUOTE ""] >>
+       assume_tac th) >>
+     gvs[] >>
+     drule (Q.INST [`static` |-> `F`] compile_generate_deploy_shape_mode) >>
+     `expr_shape_root_mode F = (\x. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+     simp[peak_stmt_false_roots, internal_fn_descriptors_def]) >>
+  `ALL_DISTINCT (ctx_fn_names ctx)` by
+    fs[lowering_context_ok_def, ctx_fn_names_def, install_immutable_reservation_def] >>
+  simp[install_immutable_reservation_def] >> rpt strip_tac >>
+  irule (Q.INST [`entry` |-> `"__deploy"`] package_scoped_restore_windows) >>
+  simp_tac bool_ss [EVAL ``isPREFIX "internal " "__deploy"``] >> simp[] >>
+  qexistsl_tac [`ctx`,`data`,`st1`,`ints`,`mid`,`{}`] >>
+  simp[Abbr `mid`]
 QED
