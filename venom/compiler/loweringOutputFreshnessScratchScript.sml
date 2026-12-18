@@ -313,8 +313,8 @@ fun guarded_induction_hypothesis th =
     if is_forall result then MATCH_MP_TAC th else NO_TAC
   end handle HOL_ERR _ => NO_TAC;
 
-fun preserve_outputs_tac lemmas =
-  REPEAT (FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC,
+fun preserve_outputs_with_tac steps lemmas =
+  REPEAT (FIRST (steps @ [FIRST_ASSUM MATCH_ACCEPT_TAC,
     ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac,
     (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
       [ALL_TAC, gen_tac],
@@ -329,7 +329,9 @@ fun preserve_outputs_tac lemmas =
       FULL_SIMP_TAC (srw_ss()) [] >> NO_TAC),
     strip_compiler_args_tac,
     CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM,
-      pairTheory.UNCURRY_DEF] >> BETA_TAC)]);
+      pairTheory.UNCURRY_DEF] >> BETA_TAC)]));
+
+fun preserve_outputs_tac lemmas = preserve_outputs_with_tac [] lemmas;
 
 Triviality output_state_context_words:
   (!b imm off. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
@@ -1372,20 +1374,22 @@ fun split_pair_result_tac (goal as (_, concl)) =
 fun split_bound_pair_tac (goal as (_, concl)) =
   let
     val (operator, args) = strip_comb (preserving_action concl)
-    val [_, pair] = args
+    val _::pair::_ = args
   in
     if same_const operator ``UNCURRY`` andalso is_var pair then
       (Cases_on `^pair` >> PURE_REWRITE_TAC [pairTheory.UNCURRY_DEF] >> BETA_TAC) goal
     else NO_TAC goal
   end handle HOL_ERR _ => NO_TAC goal | Bind => NO_TAC goal;
 
-fun body_outputs_tac lemmas =
-  REPEAT (FIRST [CHANGED_TAC (preserve_outputs_tac lemmas),
+fun body_outputs_with_tac steps lemmas =
+  REPEAT (FIRST [CHANGED_TAC (preserve_outputs_with_tac steps lemmas),
     CHANGED_TAC (PURE_REWRITE_TAC [expression_result_states, LET_THM,
       GSYM comp_bind_pair, pairTheory.UNCURRY_DEF] >> BETA_TAC),
     split_pair_result_tac,
     split_bound_pair_tac,
     CHANGED_TAC (PURE_REWRITE_TAC [SND] >> REWRITE_TAC [])]);
+
+fun body_outputs_tac lemmas = body_outputs_with_tac [] lemmas;
 
 Triviality output_state_modular_names:
   (!ce rt aty a bty b mty m. ^preserves_vv_outputs reserved
@@ -2168,4 +2172,115 @@ Proof
     gen_tac >> disch_tac >> first_x_assum match_mp_tac >>
     conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
     simp[vyperASTTheory.stmt_distinct]]
+QED
+
+Triviality output_state_bind_at:
+  ^output_state_ok reserved (SND (m st)) /\ (!x. ^(inst [alpha |-> beta] preserves_outputs) reserved (k x)) ==>
+  ^output_state_ok reserved (SND (comp_bind m k st))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_REWRITE_TAC [comp_bind_def, LET_THM, pairTheory.UNCURRY] >> BETA_TAC >>
+  first_assum (qspecl_then [`FST (m st)`, `SND (m st)`] match_mp_tac) >>
+  first_assum ACCEPT_TAC
+QED
+
+val statement_outputs = [BETA_RULE output_state_expr_callback, output_state_jump_if_open,
+  output_state_unwrap, output_state_snapshot, output_state_recheck_target, output_state_binop,
+  output_state_revert_reason_message, output_state_log_topics, output_state_external_arg_encoding,
+  lowered_external_args, output_state_tuple_unpack, output_state_env_return, output_state_stmt_extend] @
+  lowered_value_outputs @ lowered_target_outputs @ CONJUNCTS output_state_returns @
+  CONJUNCTS output_state_reverts @ CONJUNCTS output_state_statement_primitives @
+  CONJUNCTS output_state_statement_stores @ CONJUNCTS output_state_dynarray_operations @
+  CONJUNCTS output_state_typed_memory @ context_outputs;
+
+Triviality output_state_annassign:
+  !ce lc ty id vty e st.
+    ^output_state_ok reserved st /\ ^local_ready ce id reserved st ==>
+    ^output_state_ok reserved (SND (compile_stmt ce lc ty (AnnAssign id vty e) st))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >>
+  BETA_TAC >> ho_match_mp_tac (BETA_RULE output_state_bind_at) >> conj_tac
+  >- (match_mp_tac (BETA_RULE output_state_emit_local_alloca) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  body_outputs_tac statement_outputs
+QED
+
+Triviality output_state_statement_list_bind:
+  ce.ce_alloca_locals /\
+  (!ce' st. ce'.ce_alloca_locals /\ ^output_state_ok reserved st /\
+    ^stmt_local_ready ce' stmt reserved st ==>
+    ^output_state_ok reserved (SND (compile_stmt ce' lc ty stmt st))) /\
+  (!ce'. ce'.ce_alloca_locals ==> ^preserves_unit_outputs reserved
+    (compile_stmts ce' lc ty stmts)) ==>
+  ^preserves_unit_outputs reserved
+    (comp_bind (declare_stmt_local ce stmt) (\ce'.
+      comp_bind (compile_stmt ce' lc ty stmt) (\_. compile_stmts ce' lc ty stmts)))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  match_mp_tac (BETA_RULE output_state_stmt_declaring_bind) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  ntac 2 gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  BETA_TAC >> ho_match_mp_tac (BETA_RULE output_state_bind_at) >>
+  conj_tac
+  >- (first_assum match_mp_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >> first_assum match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
+val stmt_declaration_step =
+  (ho_match_mp_tac (BETA_RULE output_state_alloca_local_bind) >> conj_tac) >|
+    [first_assum ACCEPT_TAC, gen_tac >> BETA_TAC >> disch_tac];
+
+Triviality output_state_statements:
+  (!ce lc ty stmt reserved. ce.ce_alloca_locals ==> !st.
+    ^output_state_ok reserved st /\ ^stmt_local_ready ce stmt reserved st ==>
+    ^output_state_ok reserved (SND (compile_stmt ce lc ty stmt st))) /\
+  (!ce lc ty stmts reserved. ce.ce_alloca_locals ==>
+    ^preserves_unit_outputs reserved (compile_stmts ce lc ty stmts))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac
+  >~ [`compile_stmt _ _ _ (AnnAssign _ _ _) _`] >-
+    (gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+     match_mp_tac (BETA_RULE output_state_annassign) >> conj_tac
+     >- first_assum ACCEPT_TAC >>
+     qpat_assum `!nm aty init. AnnAssign _ _ _ = AnnAssign nm aty init ==> _`
+       (qspecl_then [`id`, `vtyp`, `e`] (ACCEPT_TAC o REWRITE_RULE []))) >>
+  PURE_REWRITE_TAC [vyperASTTheory.stmt_distinct, FORALL_SIMP, IMP_CLAUSES, AND_CLAUSES] >>
+  ALL_TAC >~ [`compile_stmt _ _ _ (Return NONE) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+     qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+     body_outputs_tac statement_outputs) >>
+  ALL_TAC >~ [`compile_stmts _ _ _ (_::_) _`] >-
+    (PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+     (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac)
+     >- MATCH_ACCEPT_TAC (el 6 (CONJUNCTS (BETA_RULE output_state_primitives))) >>
+     gen_tac >> BETA_TAC >> IF_CASES_TAC
+     >- body_outputs_tac [] >>
+     PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+     match_mp_tac (BETA_RULE output_state_statement_list_bind) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
+     >- (ntac 2 gen_tac >>
+         disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+         qpat_assum `!cs c. _ ==> !r. _ ==> !s. _ ==>
+           (!i j v. MEM i (state_insts (SND (compile_stmt c _ _ _ s))) /\ _ ==> _) /\ _`
+           (qspecl_then [`cs`, `ce'`] mp_tac) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then (qspec_then `reserved` mp_tac) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then (qspec_then `st` match_mp_tac) >> first_assum ACCEPT_TAC) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!cs c. _ ==> !r. _ ==> !s. _ ==>
+       (!i j v. MEM i (state_insts (SND (compile_stmts c _ _ _ s))) /\ _ ==> _) /\ _`
+       (qspecl_then [`cs`, `ce'`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (qspec_then `reserved` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then ACCEPT_TAC) >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  body_outputs_with_tac [stmt_declaration_step] statement_outputs >>
+  FIRST_ASSUM (fn th => match_mp_tac (SIMP_RULE (srw_ss()) [] th) >> first_assum ACCEPT_TAC)
 QED
