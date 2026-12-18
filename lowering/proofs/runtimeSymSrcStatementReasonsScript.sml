@@ -10,9 +10,7 @@ Theorem runtime_sym_stmt_raise_bare:
   runtime_sym_stmt_contract tops bindings compile_stmt ce lc ty (Raise RaiseBare)
 Proof
   simp[runtime_sym_stmt_contract_def, Once compile_stmt_def] >> rpt strip_tac >>
-  irule runtime_sym_emit_inst >> goal_assum (drule_at Any) >>
-  qexists `s.cs_next_id` >> simp[] >>
-  irule runtime_sym_labeled_inst >> simp[is_label_operand_def]
+  drule_all runtime_sym_empty_revert >> simp[]
 QED
 
 Theorem runtime_sym_stmt_raise_unreachable:
@@ -86,11 +84,8 @@ Proof
   drule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >>
   simp[] >> strip_tac >>
   rev_dxrule runtime_sym_new_block_result >> strip_tac >>
-  qpat_x_assum `emit_inst REVERT _ _ _ = _`
-    (mp_then Any mp_tac runtime_sym_emit_inst) >>
-  disch_then (qspec_then `s.cs_next_id` mp_tac) >>
-  simp[] >> (impl_tac >- (irule runtime_sym_labeled_inst >> simp[is_label_operand_def])) >>
-  strip_tac >> dxrule runtime_sym_new_block_result >> simp[]
+  drule_at (Pat `compile_empty_revert _ = _`) runtime_sym_empty_revert >>
+  simp[] >> strip_tac >> dxrule runtime_sym_new_block_result >> simp[]
 QED
 
 Theorem runtime_sym_stmt_assert_unreachable:

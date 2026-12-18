@@ -542,7 +542,7 @@ Theorem symbolic_frame_send:
   (!opc args. symbolic_frame R (emit_void opc args)) ==>
   symbolic_frame R (compile_send to_op v gas)
 Proof
-  strip_tac >> simp[compile_send_def]
+  strip_tac >> simp[compile_send_def, symbolic_frame_alloc_buffer]
 QED
 
 Theorem symbolic_frame_raw_revert:

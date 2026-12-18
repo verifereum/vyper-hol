@@ -48,8 +48,10 @@ Theorem gas_shadow_compiles_send:
     (compile_send to_op value_op gas_op)
 Proof
   simp[compile_send_def, comp_ignore_bind_def] >>
-  match_mp_tac gas_shadow_compiles_bind >>
-  simp[gas_shadow_compiles_emit_op, gas_shadow_compiles_emit_void]
+  rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_emit_op] >>
+       gen_tac >> BETA_TAC) >>
+  simp[gas_shadow_compiles_emit_void]
 QED
 
 Theorem gas_shadow_compiles_raw_revert:

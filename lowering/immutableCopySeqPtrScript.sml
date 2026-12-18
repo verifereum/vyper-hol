@@ -229,28 +229,126 @@ Theorem immutable_copy_one_checked:
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x))
 Proof
   simp[immutable_copy_one_def, immutable_comp_bind_cases] >> strip_tac >>
-  drule_all immutable_offset_load_checked >>
-  disch_then (qspecl_then [`fn`,`PG`,`D`]
-    (qx_choose_then `t` (qx_choose_then `G1`
-      (qx_choose_then `tn1` strip_assume_tac)))) >>
-  rename1 `compile_imm_load_word ctor imm sop sm = (value,s2)` >>
-  `not_fresh_at s2 p /\ lookup_var p t = SOME b /\ ptr_covers G1 tn1 p t cap` by
-    (conj_tac
-     >- (gvs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[]) >>
-     conj_tac >- metis_tac[copy_runtime_frame_def] >>
-     irule ptr_covers_copy_runtime_frame >> goal_assum (drule_at Any) >>
-     metis_tac[]) >>
-  `w2n b + off < dimword(:256)` by decide_tac >>
-  drule_all immutable_offset_store_checked >>
-  disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa s2)` by
-    metis_tac[immutable_offset_load_nonterminators] >>
-  drule_all copy_runtime_uniform_compose >> strip_tac >>
-  qexistsl [`t'`,`Gf`,`tf`] >>
-  gvs[immutable_word_transfer_def, pred_setTheory.IMAGE_DEF,
-      immutable_mstore_memory_cong] >>
-  gen_tac >> strip_tac >>
-  `not_fresh_at s2 x` by
-    (gvs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[]) >>
-  metis_tac[]
+  rename1 `compile_lit_byte_offset src off sa = (sop,s1)` >>
+  rename1 `compile_lit_byte_offset (Var p) off s1 = (dop,s2)` >>
+  rename1 `compile_imm_load_word ctor imm sop s2 = (value,s3)` >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
+  drule_all compile_lit_byte_offset_checked >>
+  disch_then (qspecl_then [`fn`,`PG`,`G`,`D`]
+    (qx_choose_then `t1` (qx_choose_then `G1` (qx_choose_then `tn1` strip_assume_tac)))) >>
+  `not_fresh_at s1 p /\ lookup_var p t1 = SOME b /\ ptr_covers G1 tn1 p t1 cap` by
+    (rpt conj_tac
+     >- (fs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[]) >>
+     metis_tac[copy_runtime_frame_def, ptr_covers_copy_runtime_frame]) >>
+  mp_tac (Q.SPECL
+    [`s1`,`s2`,`p`,`off`,`dop`,`t1`,`b`,`G1`,`tn1`,`cap`,`32`,`ctx`,`D`,`fn`,`PG`]
+    compile_lit_byte_offset_covered) >>
+  impl_tac >- simp[arithmeticTheory.ADD_COMM] >>
+  disch_then
+    (qx_choose_then `q` (qx_choose_then `t2` (qx_choose_then `G2`
+      (qx_choose_then `tn2` strip_assume_tac)))) >>
+  suspend "load"
 QED
+
+Resume immutable_copy_one_checked[load]:
+  `copy_runtime_frame sa s s2 t2` by metis_tac[copy_runtime_frame_trans] >>
+  `!x. not_fresh_at sa x ==>
+    FLOOKUP G2 x = FLOOKUP G x /\ op_taint tn2 (Var x) = op_taint tn (Var x)` by
+    (mp_tac (Q.INST [`sa` |-> `sa`, `sm` |-> `s1`, `s` |-> `s`, `t` |-> `t1`,
+                      `G` |-> `G`, `G1` |-> `G1`, `G2` |-> `G2`,
+                      `tn` |-> `tn`, `tn1` |-> `tn1`, `tn2` |-> `tn2`]
+       (INST_TYPE [alpha |-> ``:num # num``] copy_runtime_old_ghost_trans)) >> asm_rewrite_tac []) >>
+  `eval_operand sop t2 = SOME (a + n2w off) /\ op_taint tn2 sop = {} /\
+    op_prov G2 sop = op_prov G src` by
+    (conj_tac >- metis_tac[copy_runtime_frame_operand] >>
+     conj_tac
+     >- (`op_taint tn2 sop = op_taint tn1 sop` by
+           (irule old_operand_taint_frame >> qexists_tac `s1` >> fs[copy_old_operand_def]) >>
+         simp[]) >>
+     `op_prov G2 sop = op_prov G1 sop` by
+       (irule old_operand_provenance_frame >> metis_tac[]) >>
+     simp[]) >>
+  `!region. ctor /\ imm = SOME region ==>
+    eval_operand region t2 = SOME 0w /\ op_taint tn2 region = {}` by
+    (gen_tac >> strip_tac >>
+     `copy_old_operand sa region /\ eval_operand region s = SOME 0w /\
+      op_taint tn region = {}` by metis_tac[] >>
+     conj_tac >- metis_tac[copy_runtime_frame_operand] >>
+     `op_taint tn2 region = op_taint tn region` by
+       (irule old_operand_taint_frame >> qexists_tac `sa` >>
+        fs[copy_old_operand_def]) >>
+     simp[]) >>
+  `ctor ==> ?lo sz.
+    (case imm of NONE => op_prov G2 sop | SOME region => first_prov G2 [sop;region]) =
+      SOME (lo,sz) /\ lo <= w2n (a + n2w off) /\ w2n (a + n2w off) + 32 <= lo + sz` by
+    (Cases_on `ctor` >> simp[] >> Cases_on `imm` >> gvs[] >>
+     `op_prov G2 x = op_prov G x` by
+       (irule old_operand_provenance_frame >> metis_tac[]) >>
+     gvs[first_prov_def]) >>
+  drule_all compile_imm_load_word_checked >>
+  disch_then (qspecl_then [`fn`,`PG`,`D`]
+    (qx_choose_then `t3` (qx_choose_then `G3` (qx_choose_then `tn3` strip_assume_tac)))) >>
+  suspend "store"
+QED
+
+Resume immutable_copy_one_checked[store]:
+  `not_fresh_at s3 q` by
+    (fs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[]) >>
+  `ptr_covers G3 tn3 q t3 32` by metis_tac[ptr_covers_copy_runtime_frame] >>
+  `eval_operand (Var q) t3 = SOME (b + n2w off) /\ copy_old_operand s3 (Var q)` by
+    (simp[copy_old_operand_def, eval_operand_def] >>
+     fs[copy_runtime_frame_def] >> metis_tac[]) >>
+  qpat_x_assum `dop = Var q` SUBST_ALL_TAC >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t3` by simp[] >>
+  drule_all emit_mstore_payload_checked_uniform >>
+  disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
+  qabbrev_tac `written = mstore (w2n (b + n2w off))
+    (immutable_copy_read ctor (a + n2w off) t2) t3` >>
+  qabbrev_tac `tainted = tn3 with t_mem :=
+    (tn3.t_mem DIFF {i | w2n (b + n2w off) <= i /\ i < w2n (b + n2w off) + 32}) UNION
+    {w2n (b + n2w off) + j | j IN op_taint tn3 value}` >>
+  suspend "compose"
+QED
+
+Resume immutable_copy_one_checked[compose]:
+  `!x. not_fresh_at sa x ==>
+    FLOOKUP G3 x = FLOOKUP G x /\ op_taint tn3 (Var x) = op_taint tn (Var x)` by
+    (mp_tac (Q.INST [`sa` |-> `sa`, `sm` |-> `s2`, `s` |-> `s`, `t` |-> `t2`,
+                      `G` |-> `G`, `G1` |-> `G2`, `G2` |-> `G3`,
+                      `tn` |-> `tn`, `tn1` |-> `tn2`, `tn2` |-> `tn3`]
+       (INST_TYPE [alpha |-> ``:num # num``] copy_runtime_old_ghost_trans)) >> asm_rewrite_tac []) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa s1) /\
+    EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s1 s2)` by
+    (conj_tac
+     >- (mp_tac (Q.SPECL [`src`,`off`,`sa`,`sop`,`s1`] code_offset_insts) >>
+         simp[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
+     mp_tac (Q.SPECL [`Var p`,`off`,`s1`,`Var q`,`s2`] code_offset_insts) >>
+     simp[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s2 s3)` by
+    metis_tac[immutable_load_nonterminators] >>
+  `copy_runtime_frame s2 t2 sb written /\
+    !k. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts s2 sb)
+      (t2 with vs_inst_idx := k) G3 tainted` by
+    (irule copy_runtime_uniform_compose >>
+     qexistsl_tac [`G3`,`s3`,`t3`,`tn3`] >> simp[]) >>
+  `copy_runtime_frame s1 t1 sb written /\
+    !k. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts s1 sb)
+      (t1 with vs_inst_idx := k) G3 tainted` by
+    (irule copy_runtime_uniform_compose >>
+     qexistsl_tac [`G2`,`s2`,`t2`,`tn2`] >> simp[]) >>
+  `copy_runtime_frame sa s sb written /\
+    !k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
+      (s with vs_inst_idx := k) G3 tainted` by
+    (irule copy_runtime_uniform_compose >>
+     qexistsl_tac [`G1`,`s1`,`t1`,`tn1`] >> simp[]) >>
+  `immutable_copy_read ctor (a + n2w off) t2 =
+    immutable_copy_read ctor (a + n2w off) s` by
+    (irule immutable_copy_read_cong >>
+     fs[copy_runtime_frame_def, copy_static_fields]) >>
+  qexistsl [`written`,`G3`,`tainted`] >>
+  simp[Abbr `written`, Abbr `tainted`, immutable_word_transfer_def,
+       immutable_mstore_memory_cong, pred_setTheory.IMAGE_DEF, op_taint_def] >>
+  rpt strip_tac >> first_x_assum drule >> simp[op_taint_def]
+QED
+
+Finalise immutable_copy_one_checked

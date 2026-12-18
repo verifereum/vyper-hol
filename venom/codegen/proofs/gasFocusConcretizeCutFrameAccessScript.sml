@@ -398,6 +398,9 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
   drule ptr_structural_transcript_erasure >>
   disch_then (strip_assume_tac o MATCH_MP ptr_structural_trace_ownership) >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[o1SafeUptoTheory.o1_ptr_safe_upto_def,
+        o1PassContractTheory.fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   mp_tac (Q.INST [`p` |-> `pa`, `tok` |-> `token`] concretize_stage_owner_block_end) >>
   impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>
   strip_tac >> gvs[]

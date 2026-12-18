@@ -132,8 +132,11 @@ End
    send(to, value, gas=0): CALL with no data, assert success *)
 Definition compile_send_def:
   compile_send to_op value_op gas_op =
-    do success <- emit_op CALL
-         [gas_op; to_op; value_op; Lit 0w; Lit 0w; Lit 0w; Lit 0w];
+    do args_buf <- compile_alloc_buffer 0;
+       ret_buf <- compile_alloc_buffer 0;
+       success <- emit_op CALL
+         [gas_op; to_op; value_op; args_buf.buf_operand; Lit 0w;
+          ret_buf.buf_operand; Lit 0w];
        emit_void ASSERT [success]
     od
 End

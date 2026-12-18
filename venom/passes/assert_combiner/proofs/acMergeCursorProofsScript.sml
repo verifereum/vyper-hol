@@ -1,6 +1,6 @@
 Theory acMergeCursorProofs
 Ancestors
-  acMergeCursorDefs acSupplyProofs acChainProofs assertCombinerDefs venomInst
+  acMergeCursorDefs acSupplyProofs acChainProofs acBaseProofs assertCombinerDefs venomInst
   irSupplyFreshProps irSupply venomFnScheduleRunner list rich_list alist pred_set arithmetic
 
 (* Prefix reachability records the actual supply, not arbitrary historical
@@ -239,7 +239,7 @@ Theorem ac_merge_safe_gap_crossing_indices:
 Proof
   strip_tac >>
   `!k. ac_is_safe_between (EL k xs) ==> (EL k xs).inst_opcode <> ASSERT` by
-    simp[ac_is_safe_between_def, ac_is_volatile_def] >>
+    simp[ac_safe_between_not_assert] >>
   `i = i'` by
     (Cases_on `i < i'`
      >- (`i' < j` by decide_tac >> metis_tac[]) >>
@@ -437,7 +437,7 @@ Proof
     (gen_tac >> irule ac_merge_crossing_interval >> simp[] >> metis_tac[]) >>
   `~(i < n /\ n < j)` by
     (strip_tac >> `ac_is_safe_between (EL n xs)` by metis_tac[] >>
-     fs[ac_is_safe_between_def, ac_is_volatile_def]) >>
+     metis_tac[ac_safe_between_not_assert]) >>
   `((EL n xs).inst_id = mc.mc_second_id ==> ac_merge_crossing xs n mc) /\
    ((EL n xs).inst_id = mc.mc_first_id ==> ac_merge_crossing xs (SUC n) mc)` by
     (irule ac_merge_endpoint_crossing >> simp[] >> metis_tac[]) >>
@@ -536,7 +536,7 @@ Resume ac_merge_inst_emission_pointwise[allocate]:
   Cases_on `fresh_ir_var s1` >> rename1 `fresh_ir_var s1 = (ov,s2)` >>
   Cases_on `fresh_inst_id s2` >> rename1 `fresh_inst_id s2 = (zi,s3)` >>
   Cases_on `fresh_ir_var s3` >> rename1 `fresh_ir_var s3 = (zv,s4)` >>
-  fs[ac_merge_inst_def, GSYM ac_merge_resolve_def] >>
+  fs[ac_merge_inst_def, GSYM ac_merge_resolve_def, venomInstTheory.mk_inst_def] >>
   `~MEM ov s1.irs_used_vars /\ s2.irs_used_vars = ov::s1.irs_used_vars` by
     metis_tac[fresh_ir_var_contract] >>
   `~MEM zv s3.irs_used_vars /\ s4.irs_used_vars = zv::s3.irs_used_vars` by

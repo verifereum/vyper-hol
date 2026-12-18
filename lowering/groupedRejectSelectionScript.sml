@@ -182,33 +182,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality row22_selected_initializer_syntax:
-  check_contract F layouts addr [(NONE,tops)] = SOME art /\
-  lower_vyper_runtime_unit tops rp = SOME u /\
-  EXISTS external_has_defaults (FST (classify_functions tops)) /\
-  MEM (mut,nr,rr,name,args,defaults,ret,stmts) (FST (classify_functions tops)) /\
-  package_external_group tops rp.rpol_target T (K global_nonreentrant_slot)
-    (mut,nr,rr,name,args,defaults,ret,stmts) = ExternalDefaults common entries specs off /\
-  compile_create_kwarg_allocas common.ec_env specs alloc_start = (vars,alloc_end) ==>
-  EVERY (\(_,_,_,e). runtime_constant_expr [(NONE,tops)] e /\
-    ~supported_expr_exists (^checked_default_expr common.ec_env) e) vars /\
-  acyclic_struct_metadata common.ec_env.ce_struct_fields
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `EVERY external_defaults_no_sha256 (FST (classify_functions tops))` by
-    (qpat_assum `lower_vyper_runtime_unit _ _ = _` mp_tac >>
-     Cases_on `classify_functions tops` >> PairCases_on `r` >>
-     gvs[lower_vyper_runtime_unit_def, LET_THM, bool_case_eq]) >>
-  `no_sha256_exprs defaults` by
-    (qpat_assum `EVERY external_defaults_no_sha256 _`
-      (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[external_defaults_no_sha256_def]) >>
-  drule_all (BETA_RULE runtime_default_checked_package) >> strip_tac >>
-  drule compile_create_kwarg_allocas_preserves_specs >> strip_tac >>
-  simp[] >> qpat_x_assum `EVERY _ specs` mp_tac >>
-  qpat_assum `MAP _ vars = specs` (SUBST1_TAC o SYM) >>
-  simp[EVERY_MAP] >> match_mp_tac EVERY_MONOTONIC >> simp[pairTheory.FORALL_PROD]
-QED
-
 Theorem row22_selected_start_with_cut:
   lower_vyper_runtime_unit tops rp = SOME u /\
   supported_program tops /\ source_typing_ok tops am tx /\
@@ -387,7 +360,7 @@ Resume row22_selected_start_with_cut[pass]:
     (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >>
   `EXISTS external_has_defaults (FST (classify_functions tops))` by simp[] >>
   drule_all row22_dispatch_layout_bounds >> strip_tac >>
-  drule_all (BETA_RULE row22_selected_initializer_syntax) >> strip_tac >>
+  drule_all (BETA_RULE runtime_default_checked_initializer) >> strip_tac >>
   `cs_extends checks si` by
     (mp_tac (Q.INST [`st` |-> `checks`, `payable` |-> `common.ec_payable`,
       `mincd` |-> `min_calldata_size common.ec_env prefix 0`] compile_entry_checks_ci_mono) >>

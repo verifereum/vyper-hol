@@ -3,7 +3,7 @@ Theory entryPrefixPtr
 Ancestors fragGasPathPtr fragGasOrigin fragGasSeqPtr fragGasPathMem fragGasOriginPtr memSafeRun gasCount stmtForRangeMemoryParts instMemFrontier fragGasSeqMem entryDispatchCounters entryDispatchPtr ptrSafeRun ptrDiscipline moduleLoweringProps
   moduleLowering fragExec venomExecSemantics venomInst venomState list
   finite_map words contextCodegenRel codegenRel compileEnv loweringStateRelDefs emitHelperProps
-  exprLoweringProps typedCopyArrayPtr
+  exprLoweringProps typedCopyArrayPtr groupedEntryCounters runtimeBodyStartDefs alist
 
 Theorem vars_pc_only_gas_readings:
   !s t. vars_pc_only s t ==> t.vs_gas_readings = s.vs_gas_readings
@@ -502,8 +502,6 @@ Proof
   simp[vars_pc_only_inst_idx, control_moves_keep_vars, update_var_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
        allocas_from_def, allocas_below_fmp_def] >>
-  conj_tac >- (fs[allocas_from_def] >> metis_tac[]) >>
-  conj_tac >- (rpt strip_tac >> fs[allocas_below_fmp_def] >> metis_tac[]) >>
   rpt strip_tac >>
   irule ptr_safe_run_scalar_continuation >>
   qexistsl_tac [`bb`, `mk_inst id opc ops [out]`, `update_var out value s`] >>
@@ -515,6 +513,231 @@ QED
 
 
 
+
+Theorem selector_case_branch_ptr_endpoint:
+  lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb (LENGTH st.cs_current_insts) =
+    SOME (mk_inst st.cs_next_id EQ [mid; Lit (n2w sel)]
+      [STRING #"%" (toString st.cs_next_var)]) /\
+  get_instruction bb (SUC (LENGTH st.cs_current_insts)) =
+    SOME (mk_inst (st.cs_next_id + 1) JNZ
+      [Var (STRING #"%" (toString st.cs_next_var)); Label lbl; Label next] []) /\
+  eval_operand mid s = SOME m /\ op_taint tn mid = {} /\
+  fresh_vars_wrt st s /\ ~s.vs_halted /\
+  s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!l b. lookup_block l fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) ==>
+  ?t G' tn'.
+    gas_path_mem ctx fn s 0 (OK t) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (s,G,tn) [] (OK t,G',tn')) /\
+    vars_pc_only s t /\ ~t.vs_halted /\
+    fresh_vars_wrt (st with cs_next_var := SUC st.cs_next_var) t /\
+    t.vs_current_bb = (if m = n2w sel then lbl else next) /\ t.vs_inst_idx = 0 /\
+    eval_operand mid t = SOME m /\ op_taint tn' mid = {} /\
+    allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    !D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
+        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+Proof
+  strip_tac >>
+  qabbrev_tac `out = STRING #"%" (toString st.cs_next_var)` >>
+  qabbrev_tac `v = bool_to_word (m = n2w sel)` >>
+  `!fuel. step_inst fuel ctx (mk_inst st.cs_next_id EQ [mid; Lit (n2w sel)] [out]) s =
+      OK (update_var out v s)` by
+    simp[Abbr `v`, step_inst_non_invoke, mk_inst_def, step_inst_base_opcode_eqs,
+         exec_pure2_def, eval_operand_def] >>
+  drule dispatch_scalar_update_ptr_endpoint >>
+  disch_then (qspecl_then [`fn`,`bb`] mp_tac) >>
+  disch_then (qspecl_then [`st`,`st with cs_next_var := SUC st.cs_next_var`,
+    `lo`,`PG`,`G`,`tn`] mp_tac) >>
+  impl_tac >- simp[Abbr `out`, op_taint_def] >>
+  disch_then (qx_choosel_then [`u`,`G1`,`tn1`] strip_assume_tac) >>
+  `mid <> Var out` by
+    (strip_tac >>
+     qpat_x_assum `fresh_vars_wrt st s`
+       (qspec_then `st.cs_next_var` mp_tac o REWRITE_RULE [fresh_vars_wrt_def]) >>
+     gvs[Abbr `out`, eval_operand_def, lookup_var_def, TO_FLOOKUP]) >>
+  `eval_operand mid u = SOME m` by
+    (qpat_assum `u = _` SUBST1_TAC >> simp[control_moves_keep_vars] >>
+     irule eval_operand_update_fresh >> simp[] >>
+     qexistsl_tac [`st.cs_next_var`, `st`] >> simp[Abbr `out`]) >>
+  `op_taint tn1 mid = {}` by
+    simp[step_taint_single_output_preserves_other_operand] >>
+  qpat_x_assum `u = _` kall_tac >>
+  qpat_x_assum `G1 = _` kall_tac >>
+  qpat_x_assum `tn1 = _` kall_tac >>
+  qabbrev_tac `target = if v <> 0w then lbl else next` >>
+  qabbrev_tac `t = jump_to target u` >>
+  `gas_path_mem ctx fn u 0 (OK t)` by
+    (simp[Abbr `t`, Abbr `target`] >> irule for_range_jnz_zero_path_mem >>
+     simp[] >> qexistsl_tac [`st.cs_next_id + 1`,`Var out`] >> simp[]) >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     (u,G1,tn1) [] (OK t,G1,tn1)` by
+    (rpt gen_tac >> simp[NoAsms, Abbr `t`, Abbr `target`] >>
+     irule dispatch_jnz_joint >> simp[] >>
+     qexistsl_tac [`st.cs_next_id + 1`,`Var out`] >> simp[]) >>
+  `entry_prov fn t G1 = G1 /\ entry_taint_vars fn t tn1 = tn1` by
+    (irule dispatch_entry_ghost >> metis_tac[]) >>
+  `gas_path_mem ctx fn s 0 (OK t)` by metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     (s,G,tn) [] (OK t,G1,tn1)` by
+    (rpt gen_tac >> irule dispatch_joint_then >> metis_tac[]) >>
+  `vars_pc_only s t` by simp[Abbr `t`, vars_pc_only_jump_to] >>
+  `eval_operand mid t = SOME m` by simp[Abbr `t`, control_moves_keep_vars] >>
+  `allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t)` by
+    (qpat_assum `allocas_from lo u` mp_tac >>
+     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` mp_tac >>
+     fs[Abbr `t`, jump_to_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+  `!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G1 tn1 t) ==>
+        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+    (rpt strip_tac >>
+     qpat_assum `!D fuel. _ ==> ptr_safe_run _ _ _ _ _ _ _ _ s`
+       (qspecl_then [`D`,`fuel`] irule) >>
+     irule ptr_safe_cond_jump_continuation >> simp[] >>
+     qexistsl_tac [`st.cs_next_id + 1`,`next`,`Var out`,`v`,`lbl`] >>
+     fs[Abbr `t`, Abbr `target`]) >>
+  qexistsl_tac [`t`,`G1`,`tn1`] >>
+  simp[Abbr `t`, Abbr `target`, Abbr `v`, jump_to_def, control_moves_keep_vars,
+       bool_to_word_def]
+QED
+
+Theorem selector_hit_label_mem:
+  !sels. selector_hit m sels = SOME lbl ==> MEM lbl (MAP SND sels)
+Proof
+  Induct >> simp[selector_hit_def] >> Cases >>
+  simp[selector_hit_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem linear_selected_open_head_counter:
+  linear_runtime_selected_open ((sel,FST pkg)::sels) packages mid st pkg opened ==>
+  opened.cs_next_var = SUC st.cs_next_var
+Proof
+  simp[linear_runtime_selected_open_def] >> rpt strip_tac >>
+  Cases_on `pre` >>
+  gvs[compile_linear_fn_checks_def, comp_return_def] >>
+  gvs[emitHelperTheory.emit_op_def, emitHelperTheory.emit_inst_def, comp_bind_def, comp_ignore_bind_def,
+      comp_return_def, emit_def, fresh_var_def, fresh_id_def, fresh_label_def,
+      new_block_def, LET_THM, arithmeticTheory.ADD1]
+QED
+
+Theorem linear_selected_open_tail:
+  linear_runtime_selected_open ((sel,lbl)::sels) packages mid st pkg opened /\
+  lbl <> FST pkg /\
+  ALOOKUP packages lbl = SOME ext /\
+  compile_selector_case mid sel lbl (compile_external_fn_body ext) st = ((),tail) ==>
+  linear_runtime_selected_open sels packages mid tail pkg opened
+Proof
+  simp[linear_runtime_selected_open_def] >> rpt strip_tac >>
+  Cases_on `pre` >>
+  gvs[Once compile_linear_fn_checks_def, pairTheory.ELIM_UNCURRY,
+      comp_ignore_bind_def, comp_bind_def] >>
+  metis_tac[]
+QED
+
+Theorem compile_linear_fn_checks_ptr_endpoint[local]:
+  !sels st fin.
+    compile_linear_fn_checks mid sels packages st = ((),fin) /\
+    EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) sels ==>
+    !s G tn.
+      fn_has_code st fin fn /\ eval_operand mid s = SOME m /\
+      fresh_vars_wrt st s /\ ~s.vs_halted /\
+      s.vs_current_bb = st.cs_current_bb /\
+      s.vs_inst_idx = LENGTH st.cs_current_insts /\
+      allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+      op_taint tn mid = {} /\
+      (!l b. lookup_block l fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) ==>
+      ?t G' tn'.
+        gas_path_mem ctx fn s 0 (OK t) /\
+        (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+           (s,G,tn) [] (OK t,G',tn')) /\
+        vars_pc_only s t /\ fresh_vars_wrt fin t /\ ~t.vs_halted /\
+        allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+        tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+        (case selector_hit m sels of
+           SOME lbl => t.vs_current_bb = lbl /\ t.vs_inst_idx = 0
+         | NONE => t.vs_current_bb = fin.cs_current_bb /\
+                   t.vs_inst_idx = LENGTH fin.cs_current_insts) /\
+        (!pkg opened. ALL_DISTINCT (MAP SND sels) /\
+          selector_hit m sels = SOME (FST pkg) /\
+          linear_runtime_selected_open sels packages mid st pkg opened ==>
+          fresh_vars_wrt opened t) /\
+        !D. (!fuel. case selector_hit m sels of
+           SOME lbl => ptr_safe_blocks D lo fuel ctx fn PG G' tn' t
+         | NONE => ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
+          !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+Proof
+  Induct >-
+    (simp[compile_linear_fn_checks_def, comp_return_def, selector_hit_def] >>
+     rpt strip_tac >> qexistsl_tac [`s`, `G`, `tn`] >>
+     simp[vars_pc_only_refl, cj 1 gas_path_mem_rules, cj 1 gas_origin_ptr_path_rules]) >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  Cases_on `ALOOKUP packages h1` >> simp[] >>
+  rename1 `ALOOKUP packages h1 = SOME pkg` >>
+  simp[Once compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def] >>
+  Cases_on `compile_selector_case mid h0 h1 (compile_external_fn_body pkg) st` >>
+  rename1 `compile_selector_case _ _ _ _ _ = (ans,tail)` >> Cases_on `ans` >>
+  strip_tac >> rpt gen_tac >> strip_tac >> fs[pairTheory.ELIM_UNCURRY] >>
+  `ci_mono st tail` by
+    (qspecl_then [`[(h0,h1)]`,`st`] mp_tac linear_fn_checks_ci_mono >>
+     simp[compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def, comp_return_def]) >>
+  `ci_mono tail fin` by
+    (qspecl_then [`sels`,`tail`] mp_tac linear_fn_checks_ci_mono >> simp[]) >>
+  `fn_has_code st tail fn /\ fn_has_code tail fin fn` by
+    metis_tac[ci_mono_def, fn_has_code_split] >>
+  mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg`,
+    `sel` |-> `h0`, `lbl` |-> `h1`] compile_selector_case_branch_layout) >>
+  simp[compile_external_fn_body_ci_mono] >> strip_tac >>
+  mp_tac (Q.INST [`sel` |-> `h0`, `lbl` |-> `h1`,
+    `next` |-> `tail.cs_current_bb`] selector_case_branch_ptr_endpoint) >>
+  impl_tac >- (simp[] >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`u`,`G1`,`tn1`] strip_assume_tac) >>
+  `fresh_vars_wrt tail u` by
+    (irule fresh_vars_wrt_mono >>
+     qexists_tac `st with cs_next_var := SUC st.cs_next_var` >>
+     simp[arithmeticTheory.ADD1]) >>
+  Cases_on `m = n2w h0`
+  >- (qexistsl_tac [`u`,`G1`,`tn1`] >> simp[selector_hit_def] >>
+      conj_tac
+      >- (irule fresh_vars_wrt_mono >> qexists_tac `tail` >> fs[ci_mono_def]) >>
+      rpt strip_tac >>
+      `opened.cs_next_var = SUC st.cs_next_var` by
+        (gvs[] >> drule linear_selected_open_head_counter >> simp[]) >>
+      irule fresh_vars_wrt_mono >>
+      qexists_tac `st with cs_next_var := SUC st.cs_next_var` >> simp[]) >>
+  `u.vs_current_bb = tail.cs_current_bb` by fs[] >>
+  qpat_x_assum `!st fin. compile_linear_fn_checks _ _ _ st = ((),fin) ==> _`
+    (qspecl_then [`tail`,`fin`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`u`,`G1`,`tn1`] mp_tac) >>
+  (impl_tac >- (simp[] >> FIRST_ASSUM ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`t`,`G2`,`tn2`] strip_assume_tac) >>
+  `gas_path_mem ctx fn s 0 (OK t)` by
+    metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (s,G,tn) [] (OK t,G2,tn2)` by metis_tac[dispatch_joint_then] >>
+  `vars_pc_only s t` by metis_tac[vars_pc_only_trans] >>
+  qexistsl_tac [`t`,`G2`,`tn2`] >> simp[selector_hit_def] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM (FST pkg') (MAP SND sels)` by metis_tac[selector_hit_label_mem] >>
+      `h1 <> FST pkg'` by metis_tac[] >>
+      `linear_runtime_selected_open sels packages mid tail pkg' opened` by
+        (irule linear_selected_open_tail >> metis_tac[]) >>
+      first_x_assum irule >> simp[] >> qexists_tac `pkg'` >> simp[]) >>
+  rpt strip_tac >>
+  qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G tn s` (qspec_then `D` irule) >>
+  `?bb. lookup_block tail.cs_current_bb fn.fn_blocks = SOME bb /\
+        phi_prefix_length bb.bb_instructions = 0` by
+    (`cs_extends tail fin` by fs[ci_mono_def] >>
+     mp_tac (Q.SPECL [`tail`,`fin`,`fn`] fn_has_code_start) >> simp[] >>
+     metis_tac[]) >>
+  irule ptr_safe_blocks_from_phi_free_run >> simp[] >>
+  qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G1 tn1 u` (qspec_then `D` irule) >>
+  simp[]
+QED
 
 (* The physical dispatch prelude is the same for both entry compilers. *)
 Theorem dispatch_prelude_ptr_endpoint:
@@ -812,6 +1035,127 @@ Resume dispatch_prelude_ptr_endpoint[checks]:
 QED
 
 Finalise dispatch_prelude_ptr_endpoint
+
+Theorem linear_runtime_dispatch_ptr_endpoint:
+  compile_linear_dispatch_prefix fallback st = (mid,ds) /\
+  linear_runtime_fallback_open selectors packages fallback mid ds fb_st /\
+  fn_has_code st fb_st fn /\
+  EVERY (\(sel,lbl). sel < 2 ** 32) selectors /\
+  EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) selectors /\
+  LENGTH ss.vs_call_ctx.cc_calldata < dimword (:256) /\
+  fresh_vars_wrt st ss /\ ~ss.vs_halted /\
+  ss.vs_current_bb = st.cs_current_bb /\
+  ss.vs_inst_idx = LENGTH st.cs_current_insts /\
+  allocas_from lo ss /\ (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\
+  (!l b. lookup_block l fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) ==>
+  ?tt G' tn' fin.
+    compile_linear_fn_checks mid selectors packages ds = ((),fin) /\
+    gas_path_mem ctx fn ss 0 (OK tt) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (ss,G,tn) [] (OK tt,G',tn')) /\
+    vars_pc_only ss tt /\ fresh_vars_wrt fin tt /\ ~tt.vs_halted /\
+    tt.vs_current_bb = linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback /\
+    tt.vs_inst_idx = 0 /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!pkg opened. 4 <= LENGTH ss.vs_call_ctx.cc_calldata /\
+      ALL_DISTINCT (MAP SND selectors) /\
+      selector_hit (calldata_method_id ss.vs_call_ctx.cc_calldata) selectors =
+        SOME (FST pkg) /\
+      linear_runtime_selected_open selectors packages mid ds pkg opened ==>
+      fresh_vars_wrt opened tt) /\
+    !D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' tt) ==>
+        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss
+Proof
+  strip_tac >> fs[linear_runtime_fallback_open_def] >>
+  `cs_extends st ds` by
+    (qspecl_then [`fallback`,`st`] mp_tac externalEntryShapeTheory.compile_linear_dispatch_prefix_labels >> simp[]) >>
+  `ci_mono ds last` by
+    (qspecl_then [`selectors`,`ds`] mp_tac linear_fn_checks_ci_mono >> simp[]) >>
+  `cs_extends ds last /\ ds.cs_next_var <= last.cs_next_var` by fs[ci_mono_def] >>
+  `cs_extends last jump /\ cs_extends jump fb_st` by
+    metis_tac[cs_extends_emit_inst, cs_extends_new_block] >>
+  `fn_has_code st ds fn /\ fn_has_code ds last fn` by
+    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
+  mp_tac (Q.INST [`q` |-> `ds`] (SPEC_ALL dispatch_prelude_ptr_endpoint)) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  qabbrev_tac `cd = ss.vs_call_ctx.cc_calldata` >>
+  reverse (Cases_on `4 <= LENGTH cd`)
+  >- (simp[linear_dispatch_target_short] >>
+      disch_then (qx_choosel_then [`t`,`G1`,`tn1`] strip_assume_tac) >>
+      qexistsl_tac [`t`,`G1`,`tn1`] >>
+      simp[] >> irule fresh_vars_wrt_mono >> qexists_tac `ds` >> simp[]) >>
+  fs[] >> disch_then (qx_choosel_then [`u`,`G1`,`tn1`] strip_assume_tac) >>
+  `allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u)` by
+    (qpat_assum `vars_pc_only ss u` mp_tac >>
+     qpat_assum `allocas_from lo ss` mp_tac >>
+     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp ss` mp_tac >>
+     simp[NoAsms, vars_pc_only_def, venom_state_component_equality,
+          allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+  `linear_dispatch_target cd selectors fallback =
+     case selector_hit (calldata_method_id cd) selectors of
+       SOME l => l | NONE => fallback` by
+    (irule linear_dispatch_target_selector_hit >> simp[]) >>
+  suspend "inline_checks"
+QED
+
+Resume linear_runtime_dispatch_ptr_endpoint[inline_checks]:
+  qspecl_then [`selectors`,`ds`,`last`] mp_tac
+    (Q.INST [`m` |-> `calldata_method_id cd`] compile_linear_fn_checks_ptr_endpoint) >>
+  impl_tac >- simp[] >>
+  disch_then (qspecl_then [`u`,`G1`,`tn1`] mp_tac) >>
+  impl_tac >- (simp[] >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`w`,`G2`,`tn2`] strip_assume_tac) >>
+  `gas_path_mem ctx fn ss 0 (OK w)` by
+    metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (ss,G,tn) [] (OK w,G2,tn2)` by metis_tac[dispatch_joint_then] >>
+  `vars_pc_only ss w` by metis_tac[vars_pc_only_trans] >>
+  Cases_on `selector_hit (calldata_method_id cd) selectors`
+  >- (suspend "inline_miss") >>
+  fs[] >> qexistsl_tac [`w`,`G2`,`tn2`] >> simp[] >>
+  metis_tac[]
+QED
+
+Resume linear_runtime_dispatch_ptr_endpoint[inline_miss]:
+  fs[] >>
+  `?br. lookup_block last.cs_current_bb fn.fn_blocks = SOME br /\
+        get_instruction br (LENGTH last.cs_current_insts) =
+          SOME (mk_inst last.cs_next_id JMP [Label fallback] [])` by
+    (irule fn_has_code_emit_new_block >>
+     qexistsl_tac [`fallback`, `jump`, `fb_st`, `st`, `fb_st`, `()`, `jump.cs_current_bb`] >>
+     simp[cs_extends_refl] >> metis_tac[cs_extends_trans]) >>
+  qabbrev_tac `t = jump_to fallback w` >>
+  `gas_path_mem ctx fn w 0 (OK t)` by
+    (simp[NoAsms, Abbr `t`] >> irule for_range_jump_at_zero_path_mem >>
+     conj_tac >- simp[] >>
+     qexistsl_tac [`br`, `mk_inst last.cs_next_id JMP [Label fallback] []`] >>
+     simp[mk_inst_def, is_terminator_def, step_inst_base_opcode_eqs] >>
+     irule below_frontier_no_ranges >> simp[]) >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (w,G2,tn2) [] (OK t,G2,tn2)` by
+    (rpt gen_tac >> simp[NoAsms, Abbr `t`] >> irule dispatch_jmp_joint >>
+     simp[] >> qexists_tac `last.cs_next_id` >> simp[]) >>
+  `entry_prov fn t G2 = G2 /\ entry_taint_vars fn t tn2 = tn2` by
+    (irule dispatch_entry_ghost >> metis_tac[]) >>
+  `gas_path_mem ctx fn ss 0 (OK t)` by
+    metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (ss,G,tn) [] (OK t,G2,tn2)` by metis_tac[dispatch_joint_then] >>
+  `vars_pc_only ss t` by simp[Abbr `t`, vars_pc_only_jump_to] >>
+  `!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G2 tn2 t) ==>
+        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss` by
+    (rpt strip_tac >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G tn ss` (qspec_then `D` irule) >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G1 tn1 u` (qspec_then `D` irule) >>
+     simp[] >> gen_tac >> irule ptr_safe_jump_exact_continuation >>
+     simp[] >> qexistsl_tac [`last.cs_next_id`, `fallback`] >> fs[Abbr `t`]) >>
+  qexistsl_tac [`t`,`G2`,`tn2`] >>
+  simp[Abbr `t`, jump_to_def, control_moves_keep_vars]
+QED
+
+Finalise linear_runtime_dispatch_ptr_endpoint
 
 Theorem compile_selector_dispatch_linear_ptr_endpoint:
   compile_selector_dispatch_linear selectors fallback st = ((),st') /\

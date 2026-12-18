@@ -71,7 +71,7 @@ QED
 
 Theorem runtime_sym_run_grouped_packages:
   (!p s u s'. P p /\ EVERY runtime_sym_inst (state_insts s) /\
-    compile_external_fn_bodies [p] s = (u,s') ==>
+    compile_external_fn_body (SND p) s = (u,s') ==>
     EVERY runtime_sym_inst (state_insts s')) /\
   (!c. Q c ==> runtime_sym_env tops c.ec_env /\
     runtime_sym_label c.ec_common_label /\
@@ -111,7 +111,7 @@ Proof
   >- (mp_tac (Q.INST [`P` |-> `P`, `Q` |-> `Q`, `D` |-> `D`]
         runtime_sym_external_groups) >>
       impl_tac
-      >- (conj_tac
+      >- (conj_tac >- first_assum ACCEPT_TAC >> conj_tac
           >- (rpt gen_tac >> strip_tac >>
               drule_at (Pat `compile_create_kwarg_allocas _ _ _ = _`)
                 runtime_sym_create_kwarg_allocas >>
@@ -129,7 +129,15 @@ Proof
           strip_tac >> asm_rewrite_tac[] >>
           qpat_assum `!n ty e. D (n,ty,e) ==> _` drule >> simp[]) >>
       disch_then (qspec_then `groups` mp_tac) >> asm_rewrite_tac[]) >>
-  match_mp_tac runtime_sym_external_jobs >> asm_rewrite_tac[] >>
+  match_mp_tac runtime_sym_external_jobs >> asm_rewrite_tac[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_at (Pat `compile_external_fn_bodies _ _ = _`)
+        runtime_sym_external_fn_bodies_from_body >>
+      asm_rewrite_tac[] >> disch_then match_mp_tac >>
+      asm_simp_tac bool_ss [MEM] >> rpt strip_tac >>
+      qpat_assum `!p s u s'. P p /\ _ ==> _` (qspec_then `p` mp_tac) >>
+      disch_then (drule_at (Pat `compile_external_fn_body _ _ = _`)) >>
+      asm_rewrite_tac[]) >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!c. Q c ==> _` drule >> strip_tac >>
   drule_at (Pat `compile_common_function_body _ _ _ _ _ _ _ _ _ _ = _`)
@@ -242,9 +250,12 @@ Proof
         (qpat_x_assum `lower_vyper_runtime_unit _ _ = SOME _` mp_tac >>
          simp[lower_vyper_runtime_unit_def, Abbr `groups`, Abbr `ints`,
               Abbr `fb`, bool_case_eq]) >>
-      qabbrev_tac `P = \p. !s u s'. EVERY runtime_sym_inst (state_insts s) /\
-                           compile_external_fn_bodies [p] s = (u,s') ==>
-                           EVERY runtime_sym_inst (state_insts s')` >>
+      qabbrev_tac `P = \(p : string # compile_env #
+          (string # bool # bool # num # abi_dec_info) list #
+          num # bool # bool # num # bool # bool # stmt list # type option).
+        !s u s'. EVERY runtime_sym_inst (state_insts s) /\
+          compile_external_fn_body (SND p) s = (u,s') ==>
+          EVERY runtime_sym_inst (state_insts s')` >>
       qabbrev_tac `Q = \c. runtime_sym_env tops c.ec_env /\
         runtime_sym_label c.ec_common_label /\
         (?bindings. supported_stmts tops bindings c.ec_body) /\
@@ -257,8 +268,8 @@ Proof
         `unit` |-> `unit`] runtime_sym_run_grouped_packages) >>
       asm_rewrite_tac[] >> disch_then match_mp_tac >>
       conj_tac >- (simp_tac bool_ss [Abbr `P`] >> rpt gen_tac >> strip_tac >>
-        qpat_assum `!s u s'. _ /\ compile_external_fn_bodies [p] s = (u,s') ==> _`
-          (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
+        qpat_assum `!s u s'. _ /\ compile_external_fn_body (SND p) s = (u,s') ==> _`
+          (drule_at (Pat `compile_external_fn_body _ _ = _`)) >>
         disch_then match_mp_tac >> first_assum ACCEPT_TAC) >>
       simp[Abbr `Q`, Abbr `D`, Abbr `groups`, EVERY_MAP, EVERY_MEM] >>
       gen_tac >> rename1 `MEM src ext_fns` >> PairCases_on `src` >> strip_tac >>
@@ -266,18 +277,21 @@ Proof
       >- (simp[package_external_group_no_defaults, runtime_sym_group_def,
                compute_selector_def, runtime_sym_label_def] >>
           simp_tac bool_ss [Abbr `P`] >>
-          match_mp_tac (Q.INST [`mode` |-> `mode`, `layouts` |-> `layouts`,
+          qabbrev_tac `package = set_external_package_target rpolicy.rpol_target
+            (package_external_fn tops T (K global_nonreentrant_slot)
+              (src0,src1,src2,src3,src4,([]:expr list),src6,src7))` >>
+          mp_tac (Q.INST [`mode` |-> `mode`, `layouts` |-> `layouts`,
             `addr` |-> `addr`, `art` |-> `art`, `imms` |-> `imms`, `A` |-> `A`,
             `tops` |-> `tops`, `target` |-> `rpolicy.rpol_target`, `trans` |-> `T`,
-            `keys` |-> `K global_nonreentrant_slot`,
-            `sources` |-> `[(src0,src1,src2,src3,src4,[],src6,src7)]`]
-            runtime_sym_external_classified_bodies) >>
-          rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-          conj_tac >- simp[] >>
-          conj_tac >- simp[] >>
-          conj_tac >- first_assum ACCEPT_TAC >>
-          conj_tac >- first_assum ACCEPT_TAC >>
-          first_assum ACCEPT_TAC) >>
+            `keys` |-> `K global_nonreentrant_slot`, `packages` |-> `[package]`,
+            `sources` |-> `[(src0,src1,src2,src3,src4,([]:expr list),src6,src7)]`]
+            runtime_sym_external_classified_body) >>
+          impl_tac
+          >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+              conj_tac >- simp[] >> conj_tac >- simp[Abbr `package`] >>
+              conj_tac >- first_assum ACCEPT_TAC >>
+              conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
+          disch_then (qspec_then `package` (ACCEPT_TAC o SIMP_RULE bool_ss [MEM]))) >>
       Cases_on `package_external_group tops rpolicy.rpol_target T (K global_nonreentrant_slot)
                        (src0,src1,src2,src3,src4,h::t,src6,src7)`
       >- (qpat_x_assum `package_external_group _ _ _ _ _ = _` mp_tac >>
@@ -291,14 +305,14 @@ Proof
       "__entry" = SOME unit` by
     (qpat_x_assum `lower_vyper_runtime_unit _ _ = SOME _` mp_tac >>
      simp[lower_vyper_runtime_unit_def, Abbr `exts`, Abbr `ints`, Abbr `fb`, bool_case_eq]) >>
-  `!s u s'. EVERY runtime_sym_inst (state_insts s) /\
-    compile_external_fn_bodies exts s = (u,s') ==>
+  `!package s u s'. MEM package exts /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_external_fn_body (SND package) s = (u,s') ==>
     EVERY runtime_sym_inst (state_insts s')` by
     (match_mp_tac (Q.INST [`mode` |-> `mode`, `layouts` |-> `layouts`,
        `addr` |-> `addr`, `art` |-> `art`, `imms` |-> `imms`, `A` |-> `A`,
        `tops` |-> `tops`, `target` |-> `rpolicy.rpol_target`, `trans` |-> `T`,
        `keys` |-> `K global_nonreentrant_slot`, `sources` |-> `ext_fns`]
-       runtime_sym_external_classified_bodies) >>
+       runtime_sym_external_classified_body) >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      conj_tac >- simp[] >>
      conj_tac >- simp[Abbr `exts`] >>
@@ -312,6 +326,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_at (Pat `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _`)
     runtime_sym_generate_runtime >>
-  disch_then match_mp_tac >>
-  asm_rewrite_tac[runtime_sym_selectors]
+  disch_then match_mp_tac >> asm_rewrite_tac[runtime_sym_selectors] >>
+  rpt strip_tac >>
+  qpat_assum `!package s u s'. MEM package exts /\ _ ==> _`
+    (qspec_then `(lbl,pkg)` (mp_tac o REWRITE_RULE [pairTheory.SND])) >>
+  disch_then (drule_at (Pat `compile_external_fn_body _ _ = _`)) >>
+  asm_rewrite_tac[]
 QED

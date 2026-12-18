@@ -11,7 +11,7 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
-  decodePinOrder venomPositionTrace
+  decodePinOrder expMod venomPositionTrace
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
 val o1_schedules = let
@@ -413,6 +413,7 @@ val suite_fixtures = [
     "c10_assign_empty_struct", "c11_annassign_empty_fixed_array",
     "c12_annassign_empty_bytes_ret", "c13_in_const_array_empty_elem",
     "c14_assign_const_alias_empty", "dec_from_memory2", "e70_noData_live_mem2",
+    "dflt_narrower_dynarray",
     "empty_dynarr_local", "empty_string_ret", "enc_in_assign",
     "long_bytes_literal", "long_string_literal", "method_id_lit",
     "p06_local_append_struct", "p15_local_append_bytes",
@@ -753,8 +754,8 @@ val code_rewrites = [pipeline_equation,
        full_simp_tac std_ss
          [arithmeticTheory.ODD_EVEN, integerTheory.INT_EXP_NEG]),
      prove (``word_exp (b : 'a word) e =
-                n2w (vfmExecution$modexp (w2n b) (w2n e) (dimword (:'a)) 1)``,
-       simp[wordsTheory.word_exp_def, vfmExecutionTheory.modexp_exp,
+                n2w (expMod$exp_mod_binary (w2n b) (w2n e) (dimword (:'a)))``,
+       simp[wordsTheory.word_exp_def, expModTheory.exp_mod_binary_eqn,
             wordsTheory.ZERO_LT_dimword, wordsTheory.n2w_mod])]);
 (* Some code rewrites match implications. Short-circuit the ones left over. *)
 val rewrite_rhs_conv =

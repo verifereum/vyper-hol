@@ -2,7 +2,7 @@ Theory concretizePtrBPReverse
 Ancestors basePtrProofs venomWfProps
   concretizePtrClosure concretizePtrBPOrigins basePtrProps ptrDiscipline
   venomWf venomInst pointerConfinedDefs pointerClosure basePtrDefs list pred_set
-  removeUnusedSsaProofs
+  removeUnusedSsaProofs fmpRestoreCheck fmpRestoreEraseProps
 
 Theorem ptr_reverse_roots_finite[local]:
   FINITE (ptr_roots P fn)
@@ -14,16 +14,20 @@ Proof
 QED
 
 Theorem ptr_reverse_alloc_subset[local]:
+  pre_fmp_syntax_ok fn ==>
   pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) SUBSET fn_pv P fn
 Proof
-  simp[fn_pv_def] >> irule ptr_derived_mono >>
-  simp[ptr_bp_alloc_roots_finite, ptr_reverse_roots_finite] >>
-  simp[ptr_bp_alloc_roots_def, ptr_roots_def, alloca_roots_def, SUBSET_DEF] >>
-  metis_tac[]
+  simp[fn_pv_def] >> strip_tac >> irule ptr_derived_mono >>
+  simp[ptr_bp_alloc_roots_finite, ptr_reverse_roots_finite,
+       ptr_bp_alloc_roots_def, SUBSET_DEF] >> rpt strip_tac >>
+  `inst.inst_opcode <> BUMP` by
+    (drule_all pre_fmp_syntax_ok_opcode >> simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+  gvs[ptr_roots_def, alloca_roots_def] >> metis_tac[]
 QED
 
 Theorem ptr_reverse_nonptr_empty[local]:
-  ptr_bp_origins fn bp /\ v NOTIN fn_pv P fn ==> bp_get_ptrs bp v = []
+  pre_fmp_syntax_ok fn /\ ptr_bp_origins fn bp /\ v NOTIN fn_pv P fn ==>
+  bp_get_ptrs bp v = []
 Proof
   strip_tac >> Cases_on `bp_get_ptrs bp v` >> simp[] >>
   rename1 `bp_get_ptrs bp v = p::ps` >>
@@ -32,7 +36,7 @@ Proof
   `v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn n)` by
     (first_x_assum irule >> qexists `off` >> simp[]) >>
   `pointer_derived_vars fn (ptr_bp_alloc_roots fn n) SUBSET fn_pv P fn` by
-    irule ptr_reverse_alloc_subset >>
+    simp[ptr_reverse_alloc_subset] >>
   fs[SUBSET_DEF]
 QED
 
@@ -76,7 +80,7 @@ Proof
 QED
 
 Theorem ptr_reverse_step[local]:
-  fn_ptr_ok P fn /\ ptr_bp_origins fn bp /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ptr_bp_origins fn bp /\
   MEM inst (fn_insts fn) /\ inst_wf inst /\
   is_pointer_preserving_op inst.inst_opcode /\
   MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn /\
@@ -137,7 +141,8 @@ Proof
 QED
 
 Theorem ptr_bp_derived_reverse:
-  fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_bp_origins fn bp /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY inst_wf (fn_insts fn) /\
+  ptr_bp_origins fn bp /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
   bp_derives bp (\i. MEM i (fn_insts fn)) v (Allocation aid)
 Proof
@@ -154,46 +159,28 @@ Proof
           gvs[fn_pv_def] >> metis_tac[])
       >> irule ptr_reverse_step >> goal_assum (drule_at Any) >>
       gvs[EVERY_MEM] >> metis_tac[])
-  >> simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac
-  >- (rename1 `inst_output inst = SOME out` >> simp[fn_pv_def] >>
-      `out IN ptr_roots P fn` by
-        (simp[ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
-      metis_tac[pointer_derived_vars_roots, ptr_reverse_roots_finite, SUBSET_DEF])
-  >> qpat_x_assum `inst.inst_id = aid` (SUBST_ALL_TAC o SYM) >>
-  irule bp_derives_alloca >> simp[]
+  >> simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac >>
+  `inst.inst_opcode <> BUMP` by
+    (drule_all pre_fmp_syntax_ok_opcode >> simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+  gvs[] >>
+  `bp_derives bp (\i. MEM i (fn_insts fn)) x (Allocation inst.inst_id)` by
+    (mp_tac (Q.SPECL [`bp`, `\i. MEM i (fn_insts fn)`, `inst`, `x`]
+       bp_derives_alloca) >>
+     mp_tac (Q.SPECL [`bp`, `\i. MEM i (fn_insts fn)`, `inst`, `x`]
+       bp_derives_dalloca) >> simp[]) >>
+  simp[fn_pv_def] >>
+  `x IN ptr_roots P fn` by
+    (gvs[ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
+  metis_tac[pointer_derived_vars_roots, ptr_reverse_roots_finite, SUBSET_DEF]
 QED
 
 Theorem ptr_bp_stable_coverage:
-  fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_bp_origins fn bp /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY inst_wf (fn_insts fn) /\
+  ptr_bp_origins fn bp /\
   (!inst. MEM inst (fn_insts fn) ==> FST (bp_handle_inst bp inst) = F) /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
   ?off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v)
 Proof
   strip_tac >> drule_all ptr_bp_derived_reverse >>
   strip_tac >> drule bp_derives_complete >> disch_then irule >> simp[]
-QED
-
-Theorem ptr_bp_stable_support_iff:
-  fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_bp_origins fn bp /\
-  (!inst. MEM inst (fn_insts fn) ==> FST (bp_handle_inst bp inst) = F) ==>
-  ((?off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v)) <=>
-   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid))
-Proof
-  strip_tac >> eq_tac
-  >- (gvs[ptr_bp_origins_def] >> metis_tac[])
-  >> strip_tac >> irule ptr_bp_stable_coverage >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-
-Theorem ptr_bp_analyze_stable_support_iff:
-  fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) /\
-  (!inst. MEM inst (fn_insts fn) ==>
-    FST (bp_handle_inst (bp_analyze_fuel fuel cfg fn) inst) = F) ==>
-  ((?off. MEM (Ptr (Allocation aid) off)
-              (bp_get_ptrs (bp_analyze_fuel fuel cfg fn) v)) <=>
-   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid))
-Proof
-  strip_tac >> irule ptr_bp_stable_support_iff >>
-  goal_assum (drule_at Any) >> simp[] >>
-  simp[ptr_bp_origins_def] >> metis_tac[ptr_bp_analyze_origins]
 QED

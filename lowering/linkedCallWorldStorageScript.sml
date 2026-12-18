@@ -84,7 +84,7 @@ Proof
     (fs[frame_outcome_def] >> Cases_on `rest` >> fs[]) >>
   `(process_deletions es'.rollback.toDelete es'.rollback.accounts tx.target).storage =
    (es'.rollback.accounts tx.target).storage` by
-    (drule lookup_account_process_deletions_other >> simp[lookup_account_def]) >>
+    (drule vfmExecutionPropTheory.lookup_account_process_deletions_other >> simp[lookup_account_def]) >>
   rpt strip_tac >> Cases_on `b` >>
   gvs[get_storage_def, world_after_call_def, Abbr `post`, initial_state_def] >>
   irule (CONJUNCT1 slots_in_range_zero_reads) >>

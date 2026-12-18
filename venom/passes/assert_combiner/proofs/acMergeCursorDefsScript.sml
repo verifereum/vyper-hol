@@ -60,27 +60,21 @@ Definition ac_merge_emission_form_def:
     (?c q. inst.inst_opcode = ASSERT /\ inst.inst_operands = [c] /\
       ac_get_iszero_operand dfg {} c = SOME q /\ pin = NONE /\
       pout = SOME (inst.inst_id,q) /\
-      out = [inst with <|inst_opcode := NOP; inst_operands := [];
-                         inst_outputs := []|>]) \/
+      out = []) \/
     (?j p c q more.
       inst.inst_opcode = ASSERT /\ inst.inst_operands = [c] /\
       ac_get_iszero_operand dfg {} c = SOME q /\ pin = SOME (j,p) /\
       p = q /\
       pout = (if more then SOME (inst.inst_id,p) else NONE) /\
-      out = [if more then
-        inst with <|inst_opcode := NOP; inst_operands := []; inst_outputs := []|>
-        else inst]) \/
+      out = (if more then [] else [inst])) \/
     (?j p c q more oi ov zi zv.
       inst.inst_opcode = ASSERT /\ inst.inst_operands = [c] /\
       ac_get_iszero_operand dfg {} c = SOME q /\ pin = SOME (j,p) /\
       p <> q /\ ov IN X /\ zv IN X /\ ov <> zv /\
       pout = (if more then SOME (inst.inst_id,Var ov) else NONE) /\
-      out = [instruction oi OR [p;q] [ov];
-             instruction zi ISZERO [Var ov] [zv];
-             if more then
-               inst with <|inst_opcode := NOP; inst_operands := [];
-                            inst_outputs := []|>
-             else inst with inst_operands := [Var zv]])
+      out = [instruction oi OR [q;p] [ov];
+             instruction zi ISZERO [Var ov] [zv]] ++
+            (if more then [] else [inst with inst_operands := [Var zv]]))
 End
 
 (* Static laws for independent live/deferred consumers.  FIND agreement and

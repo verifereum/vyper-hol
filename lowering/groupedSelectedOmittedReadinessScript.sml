@@ -111,8 +111,8 @@ QED
 Triviality selected_default_row_alignment:
   MAP (\(n,_,ty,_). (n,ty)) vars = kws /\
   MAP (\(_,_,_,e). e) vars = ds /\
-  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (get_tenv cx) t u)) (MAP expr_type ds) (MAP SND kws) /\ MEM (n:string,dst,ty,e) vars ==>
-  MEM e ds /\ MEM (n,ty) kws /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))
+  LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type ds) (MAP SND kws) /\ MEM (n:string,dst,ty,e) vars ==>
+  MEM e ds /\ MEM (n,ty) kws /\ type_widens_to (get_tenv cx) (expr_type e) ty
 Proof
   strip_tac >>
   qpat_x_assum `MEM _ vars` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
@@ -157,7 +157,7 @@ Theorem grouped_selected_omitted_readiness:
   DROP k ds = subst_consts_exprs (module_consts_env tops []) (DROP k raw) /\
   EVERY (runtime_constant_expr [(NONE,tops)]) (DROP k ds) /\
   no_sha256_exprs (DROP k ds) /\
-  EVERY (\(n,dst,ty,e). runtime_constant_expr [(NONE,tops)] e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+  EVERY (\(n,dst,ty,e). runtime_constant_expr [(NONE,tops)] e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
     (!es'. expr_sim_inv c0 cx env es' ==> expr_body_pre c0 cx env e es') /\
     lower_value compile_expr c0 ty e = lower_value compile_expr ce ty e /\
     lower_value compile_expr (gas_shadow_env T c0) ty (gas_shadow_expr e) =
@@ -172,7 +172,7 @@ Proof
    EVERY (\e. ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) e) ds` by
     (qpat_assum `ds = _` (fn th => PURE_REWRITE_TAC [th]) >>
      match_mp_tac selected_default_substitution >> metis_tac[]) >>
-  `LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (get_tenv cx) t u)) (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args))` by
+  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args))` by
     (`get_tenv cx = type_env_all_modules [(NONE,tops)]` by
        (irule vyperTypeConstantFoldTheory.get_tenv_sources >>
         simp[initial_evaluation_context_def] >>

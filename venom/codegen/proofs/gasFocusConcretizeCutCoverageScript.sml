@@ -316,7 +316,7 @@ Theorem ptr_paired_owned_read_recovery_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
-  EVERY ssa_form C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
@@ -464,7 +464,10 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
   `ptr_discipline_upto lo n C vs /\ fixed_region_reserved lo C /\
     EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
-  drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all (Q.INST [`n` |-> `n`] (SPEC_ALL ptr_paired_endpoint_cut_safety)) >>
+  strip_tac >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
@@ -1044,7 +1047,12 @@ Resume focus_concretize_cut_coverage_ptr_safe[memory]:
      conj_tac
      >- (`fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
          irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-     fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF, AllCaseEqs()] >> metis_tac[]) >>
+     simp[SUBSET_DEF] >> rpt strip_tac >>
+     rename1 `v IN FDOM TG` >>
+     qpat_assum `ptr_static_support P a.po_fn TG`
+       (qspecl_then [`v`, `TG ' v`] match_mp_tac o
+        PURE_REWRITE_RULE [ptr_static_support_def]) >>
+     simp[FLOOKUP_DEF]) >>
   Cases_on `MEM a.po_inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE]`
   >- (drule_all ptr_focus_storage_step >> strip_tac >> goal_assum (drule_at Any)) >>
   `!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>

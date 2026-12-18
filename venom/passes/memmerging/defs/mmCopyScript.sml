@@ -83,7 +83,8 @@ End
 Definition copy_can_merge_def:
   copy_can_merge c1 c2 <=>
     (c1.cg_src + c2.cg_dst = c1.cg_dst + c2.cg_src) /\
-    c2.cg_dst <= c1.cg_dst + c1.cg_length
+    c2.cg_dst <= c1.cg_dst + c1.cg_length /\
+    c2.cg_dst + c2.cg_length < c1.cg_dst + 2 ** 256
 End
 
 (* Merge c2 into c1. Precondition: c1.dst <= c2.dst /\ can_merge c1 c2.

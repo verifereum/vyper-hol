@@ -124,9 +124,10 @@ Definition selected_slot_accepts_def:
     ?t H u q p.
       ce' = ce with ce_vars updated_by (\m. m |+ (name,PtrVar (Var q) n)) /\
       lookup_var q t = SOME (n2w p) /\
-      FLOOKUP t.vs_allocas st.cs_next_id = SOME (p,n) /\
-      MEM (mk_inst st.cs_next_id ALLOCA [Lit (n2w n)] [q]) (fn_insts fn) /\
-      st.cs_next_id < last.cs_next_id /\ p+n < dimword (:256) /\
+      FLOOKUP t.vs_allocas (st.cs_next_id + (if dyn then 6 else 1)) = SOME (p,n) /\
+      MEM (mk_inst (st.cs_next_id + (if dyn then 6 else 1)) ALLOCA [Lit (n2w n)] [q])
+        (fn_insts fn) /\
+      st.cs_next_id + (if dyn then 6 else 1) < last.cs_next_id /\ p+n < dimword (:256) /\
       ptr_covers H u q t n /\ value_has_type tv x /\ val_wf tv x /\
       val_footprint tv x <= n /\ val_in_memory tv x p t.vs_memory /\
       (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>

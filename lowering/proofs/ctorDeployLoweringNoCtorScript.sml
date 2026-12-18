@@ -234,7 +234,8 @@ Proof
        extract_context_with_internals_def, package_internal_blocks_def,
        internal_fn_descriptors_def] >>
   rpt strip_tac >> gvs[] >>
-  `toString (0:num) = "0"` by (EVAL_TAC >> simp[]) >> simp[]
+  `toString (0:num) = "0"` by (EVAL_TAC >> simp[]) >>
+  simp[order_abi_encode_blocks_def, abi_encode_exit_placement_def, venomInstTheory.mk_inst_def]
 QED
 
 Theorem no_ctor_deploy_context_shape:
@@ -2594,7 +2595,7 @@ Proof
       e2eDefsTheory.logs_correspond_def] >>
   Cases_on `MEM tx.target am.pending_deletions`
   >- simp[process_deletions_update_mem, accounts_agree_refl] >>
-  simp[lookup_account_process_deletions_other, accounts_agree_refl]
+  simp[vfmExecutionPropTheory.lookup_account_process_deletions_other, accounts_agree_refl]
 QED
 
 (* Without a constructor, load_contract runs the synthetic empty one, and the

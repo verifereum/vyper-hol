@@ -10,6 +10,7 @@
 
 Theory readonlyInvokeCopyFwdProofs
 Ancestors
+  basePtrDefs cfgAnalysis dfIterateDefs While
   readonlyInvokeCopyFwdHistoryCopyAbort readonlyInvokeCopyFwdHistoryInheritedAccess
   readonlyInvokeCopyFwdHistorySuspension readonlyInvokeCopyFwdOpaqueStep
   readonlyInvokeCopyFwdOperationalEntry readonlyInvokeCopyFwdOrdinaryPremises
@@ -155,6 +156,24 @@ Definition ricf_witness_bb1_def:
        ] |>
 End
 
+Theorem ricf_witness_bp[local]:
+  bp_analyze (cfg_analyze ricf_witness_main) ricf_witness_main =
+    FEMPTY |+ ("%src", [Ptr (Allocation 1) (SOME 0)])
+           |+ ("%dst", [Ptr (Allocation 2) (SOME 0)])
+Proof
+  qabbrev_tac `bp = FEMPTY |+ ("%src", [Ptr (Allocation 1) (SOME 0)])
+                          |+ ("%dst", [Ptr (Allocation 2) (SOME 0)])` >>
+  `(cfg_analyze ricf_witness_main).cfg_dfs_pre = ["main"]` by EVAL_TAC >>
+  `SND (bp_one_pass ricf_witness_main ["main"] FEMPTY) = bp` by
+    (simp[Abbr `bp`] >> EVAL_TAC >> simp[FUPDATE_COMMUTES]) >>
+  `SND (bp_one_pass ricf_witness_main ["main"] bp) = bp` by
+    (simp[Abbr `bp`] >> EVAL_TAC >> simp[FUPDATE_EQ, FUPDATE_COMMUTES]) >>
+  `bp <> FEMPTY` by simp[Abbr `bp`] >>
+  simp[bp_analyze_def, dfIterateDefsTheory.df_iterate_def] >>
+  once_rewrite_tac[WhileTheory.WHILE] >> simp[] >>
+  once_rewrite_tac[WhileTheory.WHILE] >> simp[]
+QED
+
 Theorem ricf_witness_try_forward_3[simp]:
   ricf_try_forward
     (icf_build_ctx (icf_fn_meta_of ricf_witness_ctx)
@@ -175,9 +194,10 @@ Theorem ricf_witness_try_forward_3[simp]:
   SOME (SOME "%src",
         [(mk_inst 5 INVOKE [Label "callee"; Var "%dst"] ["%res"], 1)])
 Proof
-  simp[ricf_try_forward_def, icf_build_ctx_def,
+  simp[ricf_try_forward_def, icf_build_ctx_def, ricf_witness_bp,
        icf_is_assign_output_use_def, findi_def, INDEX_FIND_def,
-       icf_assign_root_op_def, ricf_has_mutable_sibling_def] >>
+       icf_has_src_clobber_adjacent, icf_assign_root_op_def,
+       ricf_has_mutable_sibling_def, ricf_dynamic_source_def] >>
   EVAL_TAC
 QED
 

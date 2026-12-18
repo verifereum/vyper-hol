@@ -15,7 +15,7 @@ val layout_names =
   [`st`, `bc`, `body_cenv`, `body_env'`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
    `p`, `sz`, `ainst`, `cv`, `ev`, `dv`, `nv`, `entry_lbl`, `cond_lbl`, `exit_lbl`,
    `body_lbl`, `incr_lbl`, `j1`, `j2`, `j3`, `bbb`, `i1`, `i2`, `i3`, `sj`,
-   `op1`, `s1`, `op2`, `rv`, `g1`, `z1`, `g2`, `z2`]
+   `op1`, `s1`, `op2`, `spre`, `rv`, `g1`, `z1`, `g2`, `z2`]
 
 (* The layout package ends with its cons-entry implication. This selector
    works both for a chosen existential package and an assumed package on

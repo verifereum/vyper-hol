@@ -5,7 +5,8 @@ Ancestors
   o1PassContract venomWf venomInst concretizeMemLocDefs
   venomPassDispatcher
   gasFocusConcretizeEndpointCut gasFocusChronologicalCut
-  concretizePtrPlacementBounds memLocDefs
+  concretizePtrPlacementBounds memLocDefs dfgDefs
+  concretizeAnalysisLivenessTransfer staticLayoutAllocatorProofs
   concretizePtrOwnedReadAudit concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory
   concretizePtrHistoricalWriteExclusion concretizePtrOperationalOpcodes
@@ -46,14 +47,16 @@ Theorem ptr_cut_active_owner_no_kill[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   ptr_chrono_history vs C h endpoint /\ SUC k < LENGTH h /\ a = EL k h /\
   o1_walk_view rpolicy 2 C' a.po_fn observed /\ access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\ FLOOKUP a.po_state.vs_allocas aid = SOME (b,sz) /\
   b <= x /\ x < b + sz /\ x NOTIN range_bytes (step_writes a.po_inst a.po_state (EL (SUC k) h).po_state) ==>
   ~ptr_ml_can_kill (Allocation aid)
-    (bp_analyze_fuel (concretize_memloc_fuel a.po_fn) (cfg_analyze a.po_fn) a.po_fn)
+    (ml_static_ptrs (dfg_build_function a.po_fn)
+      (bp_analyze_fuel (concretize_memloc_fuel a.po_fn) (cfg_analyze a.po_fn) a.po_fn))
     (\p. if context_alloca_size a.po_fn (imported_mems_used observed.cu_context a.po_fn) p = 0
           then NONE else SOME (context_alloca_size a.po_fn (imported_mems_used observed.cu_context a.po_fn) p))
     a.po_inst
@@ -74,7 +77,7 @@ Proof
   `MEM a.po_fn C.ctx_functions` by
     (drule joint_origin_history_erasure >> strip_tac >>
      drule origin_frame_erasure >> strip_tac >> drule ptr_frame_context_membership >> simp[]) >>
-  `all_reachable a.po_fn /\ EVERY fn_defs_reach_uses C.ctx_functions` by
+  `all_reachable a.po_fn /\ pre_fmp_syntax_ok a.po_fn` by
     fs[EVERY_MEM] >>
   drule kill_has_variable_write >> strip_tac >>
   `?n. inst_write_size a.po_inst = SOME n` by metis_tac[ptr_ml_can_kill_def] >>
@@ -86,7 +89,8 @@ Proof
   `x NOTIN range_bytes (step_writes a.po_inst a.po_state s')` by
     metis_tac[literal_write_step_ranges] >>
   qmatch_asmsub_abbrev_tac `ptr_ml_can_kill (Allocation aid) bp sizes a.po_inst` >>
-  `bp = bp_analyze_fuel (concretize_memloc_fuel a.po_fn) (cfg_analyze a.po_fn) a.po_fn` by
+  `bp = ml_static_ptrs (dfg_build_function a.po_fn)
+    (bp_analyze_fuel (concretize_memloc_fuel a.po_fn) (cfg_analyze a.po_fn) a.po_fn)` by
     simp[Abbr `bp`] >>
   `sizes = (\p. if context_alloca_size a.po_fn (imported_mems_used observed.cu_context a.po_fn) p = 0
          then NONE else SOME (context_alloca_size a.po_fn (imported_mems_used observed.cu_context a.po_fn) p))` by
@@ -100,6 +104,7 @@ Theorem ptr_cut_owner_interval_no_kill[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
   ptr_discipline_upto lo n C vs /\ gas_cut n vs endpoint.po_state /\
@@ -112,7 +117,8 @@ Theorem ptr_cut_owner_interval_no_kill[local]:
     x NOTIN range_bytes (step_writes (EL k h).po_inst (EL k h).po_state (EL (SUC k) h).po_state)) ==>
   !k. i <= k /\ k < j ==>
     ~ptr_ml_can_kill (Allocation aid)
-      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+      (ml_static_ptrs (dfg_build_function fn)
+        (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
       (\p. if context_alloca_size fn (imported_mems_used observed.cu_context fn) p = 0
             then NONE else SOME (context_alloca_size fn (imported_mems_used observed.cu_context fn) p))
       (ptr_owner_view d (EL k h)).cf_inst
@@ -171,6 +177,7 @@ Theorem focus_cut_owned_writer_path:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
@@ -456,7 +463,7 @@ Resume focus_cut_owned_writer_path[post_write]:
      qabbrev_tac `sizes = \p. if context_alloca_size fn (imported_mems_used observed.cu_context fn) p = 0
           then NONE else SOME (context_alloca_size fn (imported_mems_used observed.cu_context fn) p)` >>
      `!k. t <= k /\ k < r ==>
-        ~ptr_ml_can_kill (Allocation aid) bp sizes (ptr_owner_view d (EL k h)).cf_inst` by
+        ~ptr_ml_can_kill (Allocation aid) (ml_static_ptrs (dfg_build_function fn) bp) sizes (ptr_owner_view d (EL k h)).cf_inst` by
        (`!k. t <= k /\ k <= r ==> d <= LENGTH (EL k h).po_stack /\
             FLOOKUP (ptr_owner_view d (EL k h)).cf_state.vs_allocas aid = SOME (b,sz)` by
           (rpt strip_tac >>
@@ -477,9 +484,17 @@ Resume focus_cut_owned_writer_path[post_write]:
                         `fn` |-> `fn`, `x` |-> `x`, `n` |-> `n`]
                  (SPEC_ALL ptr_cut_owner_interval_no_kill)) >>
         simp[Abbr `bp`, Abbr `sizes`] >> metis_tac[]) >>
-     `ml_used_gen (Allocation aid) bp mems (ptr_owner_view d (EL w h)).cf_inst /\
-      ml_read_gen (Allocation aid) bp mems (ptr_owner_view d (EL r h)).cf_inst` by
-       (simp[Abbr `bp`] >> metis_tac[]) >>
+     `~allocation_is_dynamic (dfg_build_function fn) (Allocation aid)` by
+       (`?inst. MEM inst (fn_insts (ptr_owner_view d (EL r h)).cf_fn) /\
+          inst.inst_opcode = ALLOCA /\ inst.inst_id = aid` by
+          (irule concretizePtrOwnerDemandTheory.ptr_chrono_owner_allocation_inst >>
+           simp[] >> qexistsl_tac [`C`,`endpoint`,`vs`] >> simp[]) >>
+        fs[Abbr `fn`] >> metis_tac[alloca_inst_not_dynamic]) >>
+     `ml_used_gen (Allocation aid) (ml_static_ptrs (dfg_build_function fn) bp)
+        mems (ptr_owner_view d (EL w h)).cf_inst /\
+      ml_read_gen (Allocation aid) (ml_static_ptrs (dfg_build_function fn) bp)
+        mems (ptr_owner_view d (EL r h)).cf_inst` by
+       (simp[Abbr `bp`, ml_static_ptrs_generators] >> metis_tac[]) >>
      `?xs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn)
              observed.cu_context fn bp (cfg_analyze fn)) (Allocation aid) = SOME xs /\
            MEM ((ptr_owner_view d (EL t h)).cf_state.vs_current_bb,
@@ -545,6 +560,12 @@ Resume focus_cut_owned_writer_path[post_write]:
             [`EVERY ssa_form C.ctx_functions`, `EVERY fn_inst_wf C.ctx_functions`,
              `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions`]) >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     `pre_fmp_syntax_ok fn /\ pre_fmp_syntax_ok owner` by
+       (qpat_assum `EVERY pre_fmp_syntax_ok C.ctx_functions` (fn th =>
+          let val syntax = ONCE_REWRITE_RULE [EVERY_MEM] th in
+            conj_tac >- (irule (Q.SPEC `fn` syntax) >> first_assum ACCEPT_TAC) >>
+            irule (Q.SPEC `owner` syntax) >> first_assum ACCEPT_TAC
+          end)) >>
      `reserved_intervals_disjoint (pa,sz) (pb,sb)` by
        (mp_tac (Q.INST [`A` |-> `EL t h`, `j` |-> `t`, `tokB` |-> `tok`,
           `observed'` |-> `observedB`, `s'` |-> `supplyB`, `out'` |-> `outB`,
