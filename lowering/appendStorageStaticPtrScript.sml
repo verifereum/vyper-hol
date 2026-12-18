@@ -2,13 +2,39 @@
 Theory appendStorageStaticPtr
 Ancestors
   appendStorageRel appendStorageStageTransportPtr stmtAppendStorageSuffixPtr
-  stmtAppendStoragePathPtr stmtSimAppendStorage fragGasCopyLoop fragGasSeqPtr fragExecMem
+  stmtAppendStoragePathPtr stmtSimAppendStorage fragGasSeqAbortCursor fragGasSeqPtr fragExecMem
   fragGasCopySeqLiftProps
   exprLowering emitHelper contextCodegenRel freshWrites
   instMemFrontier emittedSeqComposePtr ptrSafeRun ptrDiscipline
   exprLoweringProps emitHelperProps stateFrame venomInst venomState
   compileEnv loweringStateRelDefs finite_map list rich_list arithmetic
   venomExecSemantics venomInstProps venomInstProofs codegenRel memSafeRun
+
+Theorem append_word_static_abort_instruction[local]:
+  compile_dynarray_append cenv bop vop 1 1 dt st cap T
+    (if tr then LocTransient else LocStorage) sa = ((),sb) /\
+  MEM i (emitted_insts sa sb) /\
+  step_inst_base i reached = Abort ExHalt_abort stopped ==>
+  i.inst_opcode = (if tr then TSTORE else SSTORE) /\
+  stopped = halt_state (set_returndata [] reached)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM i.inst_opcode
+     [if tr then TLOAD else SLOAD; LT; ASSERT; ADD; MUL;
+      if tr then TSTORE else SSTORE]` by
+    (qpat_x_assum `MEM i (emitted_insts sa sb)` mp_tac >>
+     qpat_x_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     rpt (pop_assum kall_tac) >> Cases_on `tr` >>
+     simp[compile_dynarray_append_def, contextTheory.compile_ptr_load_def,
+          contextTheory.compile_ptr_store_def, comp_bind_def, comp_ignore_bind_def,
+          comp_return_def, emit_op_def, emit_void_def, fresh_id_def, fresh_var_def,
+          emit_def] >> strip_tac >> gvs[] >> simp[emitted_insts_def] >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp[mk_inst_def] >>
+     strip_tac >> gvs[]) >>
+  Cases_on `tr` >> fs[] >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def, exec_pure2_def, exec_write2_def,
+      AllCaseEqs()]
+QED
 
 Theorem append_storage_word_static_origin_path:
   compile_dynarray_append cenv bop vop 1 1 dt st cap T
@@ -25,6 +51,9 @@ Theorem append_storage_word_static_origin_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u j Gf tf. state_frame u = state_frame s /\
+    (?bb i. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
+      get_instruction bb j = SOME i /\
+      i.inst_opcode = (if tr then TSTORE else SSTORE)) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) []
       (Abort ExHalt_abort
@@ -49,9 +78,15 @@ Proof
     (rpt strip_tac >>
      `MEM i (emitted_insts sa sb)` by simp[] >>
      irule dalloca_no_wrap_non_dalloca >> fs[EVERY_MEM]) >>
-  drule_all run_inst_seq_abort_origin_ptr_uniform >> strip_tac >>
+  drule_all run_inst_seq_abort_origin_ptr_cursor >> strip_tac >>
   qexistsl_tac [`u`, `j`, `Gf`, `tf`] >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt gen_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+  >- (drule_all append_word_static_abort_instruction >> strip_tac >>
+      qpat_assum `halt_state (set_returndata [] u) with vs_inst_idx := j = _`
+        (strip_assume_tac o SIMP_RULE (srw_ss())
+          [halt_state_def, set_returndata_def, venom_state_component_equality]) >>
+      qexistsl_tac [`bb`, `i`] >> gvs[]) >>
+  rpt gen_tac >>
   first_x_assum irule >>
   irule (Q.INST [`lo0` |-> `0`] inst_seq_ptr_lower_bound_transport) >>
   simp[] >> fs[EVERY_MEM]

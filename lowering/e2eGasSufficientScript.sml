@@ -23,6 +23,7 @@
  *)
 Theory e2eGasSufficient
 Ancestors
+  e2eModsSourceBoundary
   createSizeExit e2eModsDefs e2eDeployModsDefs e2eDefs e2eProducers e2eEntry e2eOptEntry unitTransformDefs ctorDeployNoCreate
   stackPlanGen[qualified,ignore_grammar] loweringCreateSource
   contextRawReachable venomLayout ctorCallFreeExpr
@@ -283,11 +284,7 @@ Proof
   qpat_x_assum `source_unit_execution_correct_at _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [source_unit_execution_correct_at_def,
                                       source_unit_execution_correct_with_def])
-  >- (qpat_x_assum `!tail. ~_` (qspec_then `[]` mp_tac) >> simp[])
-  >- (qpat_x_assum `!tail. call_external_trace _ _ _ _ = _`
-        (qspec_then `[]` assume_tac) >> fs[] >>
-      drule vyperInterpreterTheory.call_external_trace_result >> strip_tac >>
-      gvs[gas_source_exempt_def]) >>
+  >- (qpat_x_assum `!tail. ~_` (qspec_then `[]` mp_tac) >> simp[]) >>
   qpat_x_assum `!tail. call_external_trace _ _ _ _ = _`
     (qspec_then `[]` assume_tac) >> fs[] >>
   drule vyperInterpreterTheory.call_external_trace_result >> strip_tac >>

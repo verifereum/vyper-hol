@@ -2,7 +2,7 @@
    before every finite storage horizon. *)
 Theory sourceUnitExecution
 Ancestors
-  createSizeExit e2eDefs gasSummary gasExplicitSites fragGasOrigin fragGasOriginPtr ptrSafeRun
+  createSizeExit staticWriteExit e2eDefs gasSummary gasExplicitSites fragGasOrigin fragGasOriginPtr ptrSafeRun
   loweringStateRelDefs ptrDiscipline unitTransformDefs vyperStorageFootprint
 
 (* The dead bytes the body's run may leave taint in: those storage_dead
@@ -61,7 +61,7 @@ Definition source_unit_execution_correct_with_def:
          (!tail. call_external_trace (SOME vs.vs_outcomes)
             (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
             (res, am', rqs, obs)) /\
-         ((source_exempt tops (res, am', rqs) /\
+         ((~tx.is_static /\ source_exempt tops (res, am', rqs) /\
            ?(H : (bool # bytes32 # type_value) list # num list)
               leaf leaf_pg leaf_g leaf_tn finish.
              gas_origin_ptr_focus
@@ -73,6 +73,7 @@ Definition source_unit_execution_correct_with_def:
                marks (leaf, leaf_pg, leaf_g, leaf_tn, finish)) \/
           (?r. exit_result r /\
              create_size_exit_ok unit.cu_context res r /\
+             static_write_result_ok unit.cu_context res r /\
              storage_trace_domain
                (initial_evaluation_context am.sources am.layouts tx NONE)
                (initial_state am []) obs /\
@@ -85,6 +86,8 @@ Definition source_unit_execution_correct_with_def:
                    (initial_evaluation_context am.sources am.layouts tx NONE)
                    (initial_state am []) H obs ==>
                external_call_result_rel H tops ret tx (res, am', rqs) r /\
+               static_write_request_agreement H tx.target
+                 unit.cu_context rqs r /\
                (!fuel. ptr_safe_blocks
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))

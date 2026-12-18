@@ -1,7 +1,7 @@
 (* Dynamic RawLog continuation, anchored at the successful topic midpoint. *)
 Theory bodyFullRawLogDynamic
 Ancestors
-  bodyFullRawLogDynamicTail bodyFullRawLogDynamicTailPath
+  bodyFullRawLogDynamicTail bodyFullRawLogDynamicTailPath staticWriteExit
   bodySimFull gasOutcomeFullCompose gasOutcomeFull
   contextRawReachable ptrDiscipline unitMemInv
   gasShadowState gasShadow bodyFullShared exprLoweringProps exprOperandVar
@@ -217,6 +217,11 @@ QED
 Resume raw_log_dynamic_data_full[static]:
   `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
       u.vs_call_ctx.cc_static /\
+      (MEM func ctx.ctx_functions ==>
+        static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : value + exception)
+          (Abort ExHalt_abort u) /\
+        static_write_request_agreement H cx.txn.target ctx mid.requests
+          (Abort ExHalt_abort u)) /\
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (Abort ExHalt_abort u,G2,tn2)` by
     (irule raw_log_dynamic_static_tail_path >> conj_tac >- simp[] >>

@@ -1,7 +1,7 @@
 (* Joint write continuations.  Every store endpoint is fixed before H. *)
 Theory augAssignFullWriteback
 Ancestors
-  augAssignFullMemoryWriteSource augAssignFullMemoryLocalResources
+  augAssignFullMemoryWriteSource augAssignFullMemoryLocalResources staticWriteExit
   augAssignFullMemoryStorePath augAssignFullMstoreSafety
   augAssignFullImmutableWriteSource
   augAssignFullImmutableLocalResources augAssignFullImmutableDeadMask
@@ -592,6 +592,12 @@ Resume augassign_storage_writeback_full_kept[storage_static]:
   >- (irule storage_emit_static_origin_ptr >> simp[] >>
       goal_assum (drule_at (Pat `emit_void _ _ _ = _`)) >> simp[]) >>
   conj_tac >- simp[halt_state_def, set_returndata_def] >>
+  conj_tac
+  >- (strip_tac >> conj_tac
+      >- (irule storage_emit_static_result_ok >> simp[] >>
+          qexistsl_tac [`dst`, `func`, `sa`, `sb`, `tr`, `op`] >> simp[]) >>
+      irule static_write_request_agreement_abort >>
+      fs[halt_state_def, set_returndata_def, stmt_state_rel_def, state_rel_def]) >>
   simp[stmt_exit_ptr_def, exprSimDefsTheory.expr_exit_def, halt_exit_not_halt]
 QED
 

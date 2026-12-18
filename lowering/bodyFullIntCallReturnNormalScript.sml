@@ -7,7 +7,7 @@ Ancestors context[qualified,ignore_grammar]
   vyperInterpreter vyperState vyperAST vyperTyping bodyFullIntCallReturnTyping
   bodyFullIntCallReturnValue bodyFullIntCallInvokeContinuation bodyFullHashKeccakFixed stateRelProj
   valueEncodingProofs valueCopyBytes bodyFullIntCallReturnMetadata bodyFullIntCallReturnLayout
-  exprLoweringProps exprSimDefs exprSimAggregates
+  exprLoweringProps exprSimDefs exprSimAggregates staticWriteExit
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullPostsMods[qualified]
   gasOutcomeFullBindMods[qualified] bodyInvCodeProps[qualified]
@@ -861,6 +861,8 @@ Theorem intcall_return_normal_owned_kept:
            (entered,FEMPTY,tn with t_var := FEMPTY) marks (r,Gc,tc) /\
          ((?u. r = OK u /\ F) \/
           (exit_result r /\ create_size_exit_ok ctx res r /\
+           static_write_result_ok ctx res r /\
+           static_write_request_agreement H cx.txn.target ctx ee.requests r /\
            intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc
              (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sm.cs_next_id t tn res (ee with gas_obs := []) (Gc,tc) r))) ==>
@@ -976,11 +978,13 @@ Resume intcall_return_normal_owned_kept[abort]:
     (DF H',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G,tn) marks (r,G,tn)` by metis_tac[] >>
   conj_tac >- simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules] >>
-  `create_size_exit_ok ctx (INR ex : eval_result + exception) r` by
+  `create_size_exit_ok ctx (INR ex : eval_result + exception) r /\
+   static_write_result_ok ctx (INR ex : eval_result + exception) r /\
+   static_write_request_agreement H' cx.txn.target ctx out.requests r` by
     (`valid_horizon cx st0 H' ee.storage_trace` by metis_tac[] >>
      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
-     fs[]) >>
+     fs[static_write_result_ok_inr]) >>
   fs[] >>
   `expr_exit (INR ex : eval_result + exception) r` by
     (Cases_on `r` >> Cases_on `ex` >> gvs[expr_exit_def] >>
@@ -992,8 +996,10 @@ Resume intcall_return_normal_owned_kept[abort]:
       qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
         (qspec_then `H'` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
-      disch_then (mp_tac o PURE_REWRITE_RULE
-        [intcall_callee_exit_full_mods_def, intcall_callee_exit_mods_def] o CONJUNCT2) >>
+      disch_then (strip_assume_tac o CONJUNCT2) >>
+      qhdtm_assum `intcall_callee_exit_full_mods`
+        (mp_tac o PURE_REWRITE_RULE
+          [intcall_callee_exit_full_mods_def, intcall_callee_exit_mods_def]) >>
       qpat_assum `ex = HaltException` (fn th => simp_tac (srw_ss()) [th]) >>
       strip_tac >>
       drule halt_exit_scopes_gas_obs >>
@@ -2078,6 +2084,8 @@ Theorem intcall_return_normal_owned:
            (entered,FEMPTY,tn with t_var := FEMPTY) marks (r,Gc,tc) /\
          ((?u. r = OK u /\ F) \/
           (exit_result r /\ create_size_exit_ok ctx res r /\
+           static_write_result_ok ctx res r /\
+           static_write_request_agreement H cx.txn.target ctx ee.requests r /\
            intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc
              (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sm.cs_next_id t tn res (ee with gas_obs := []) (Gc,tc) r))) ==>

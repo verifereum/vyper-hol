@@ -1,7 +1,7 @@
 (* Source composition for a local scalar assignment in a linked unit. *)
 Theory bodyFullAssignWordSourceMods
 Ancestors
-  stmtSimAssignSource gasOutcomeFullMods gasExemptCertMods
+  stmtSimAssignSource gasOutcomeFullMods gasExemptCertMods staticWriteExit
   gasOutcomeFullCompose gasOutcomeFull gasStorage vyperInterpreter
   vyperStorageTrace vyperStorageFootprint vyperState venomState fragExec
   fragGasOriginPtr list
@@ -66,7 +66,7 @@ Resume body_assign_local_word_full_source_mods[normal]:
   qexistsl_tac [`INR exc`,`ee`,`r`,`G'`,`tn'`] >>
   conj_tac
   >- (drule assign_local_admissible_run >> strip_tac >>
-      simp[Once bind_def]) >> simp[] >> metis_tac[]
+      simp[Once bind_def]) >> simp[] >> metis_tac[static_write_result_ok_inr]
 QED
 
 Finalise body_assign_local_word_full_source_mods

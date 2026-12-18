@@ -12,7 +12,7 @@ Ancestors
   bodyFullHashKeccakFixed bodyFullWordArgs
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyRawRequestInputsMods bodyFullBopInLiteralExit gasOutcomeFullBindMods
-  gasOutcomeFullIntroMods
+  gasOutcomeFullIntroMods staticWriteExit
 Libs
   monadsyntax horizonTypeLib
 
@@ -493,7 +493,34 @@ Proof
               simp[NoAsms, createSizeExitTheory.create_size_exit_ok_def] >>
               tautLib.TAUT_TAC) >>
           simp[NoAsms, Abbr `RS`, exprSimDefsTheory.expr_exit_def,
-               exprSimDefsTheory.halt_exit_def]) >>
+               exprSimDefsTheory.halt_exit_def] >>
+          disch_tac >> conj_tac
+          >- (simp[static_write_result_ok_inr] >> rpt strip_tac >>
+              drule_all static_write_abort_at_cursor >> strip_tac >>
+              qpat_assum `static_write_abort_at _ _ _ _`
+                (mp_tac o cj 2 o REWRITE_RULE [static_write_abort_at_def]) >>
+              qpat_assum `inst' = inst` SUBST1_TAC >>
+              `eval_operand vop reached = SOME (n2w amount : bytes32)` by
+                (qpat_assum `!op. eval_operand op reached = eval_operand op t7`
+                   (qspec_then `vop` (fn eq => simp[eq]))) >>
+              map_every (fn pat => qpat_assum pat mp_tac)
+                [`eval_operand vop reached = _`,
+                 `t7.vs_call_ctx.cc_static`, `t7.vs_call_ctx.cc_static = cx.txn.is_static`,
+                 `w2n (n2w amount : bytes32) = amount`] >>
+              qunabbrev_tac `inst` >> qunabbrev_tac `opc` >> qunabbrev_tac `ops` >>
+              qunabbrev_tac `err` >>
+              POP_ASSUM_LIST kall_tac >>
+              Cases_on `call_ty` >>
+              simp[static_write_instruction_def, mk_inst_def, eval_operands_def,
+                   AllCaseEqs(), venomRunBoundedTheory.inst_create_size_ok_def] >>
+              rpt strip_tac >> gvs[]) >>
+          irule static_write_request_agreement_abort >>
+          simp[NoAsms, halt_state_def, set_returndata_def] >>
+          qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==>
+              stmt_state_rel H ctx func cenv cx esK t7 /\ _`
+            (qspec_then `H` (drule_then
+               (ACCEPT_TAC o cj 12 o REWRITE_RULE [loweringStateRelDefsTheory.state_rel_def] o
+                MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel o cj 1)))) >>
       `inst = mk_inst s7.cs_next_id (case call_ty of
            RegularCall => CALL | StaticCall => STATICCALL | DelegateCall => DELEGATECALL)
          (if call_ty = RegularCall then [gas;addr;vop;dp;len;op;Lit (n2w cap)]

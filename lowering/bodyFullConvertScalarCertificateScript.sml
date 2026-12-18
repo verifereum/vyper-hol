@@ -7,7 +7,7 @@ Ancestors
   bodyPtrTypeBuiltinsScalarRawOutcome exprSimBopRestWordLayout[qualified,ignore_grammar] loweringShapeDefs[qualified,ignore_grammar] marker[qualified,ignore_grammar] vyperTypeSystem[qualified,ignore_grammar]
   bodyPtrTypeBuiltinsCheckedArithmetic bodyPtrSignedConvertBool
   bodyPtrTypeBuiltinsScalarChecks bodyPtrTypeBuiltinsScalarArithmetic
-  fragGasSeqAbortCursor freshWriteAbortCursor
+  fragGasSeqAbortCursor freshWriteAbortCursor staticWriteExit
   fragGasSeqPtr ptrSafetyTransport ptrSafeRun exprLowering exprLoweringProps
   compileEnv ptrDiscipline venomExecSemantics venomState venomInst finite_map list
   freshWrites exprSimConvert convertScalarProps
@@ -188,9 +188,14 @@ Theorem scalar_convert_run_origin:
   ?H th j.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\t. t with vs_inst_idx := j) r,H,th)) /\
-    (!a t. r = Abort a t /\ MEM fn ctx.ctx_functions /\
-      ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>
-      ~oversized_create_abort ctx (Abort a (t with vs_inst_idx := j))) /\
+    (!a t. r = Abort a t /\ MEM fn ctx.ctx_functions ==>
+      (ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>
+       ~oversized_create_abort ctx (Abort a (t with vs_inst_idx := j))) /\
+      (!(res : eval_result + exception) (H0 : (bool # bytes32 # type_value) list # num list)
+         target rqs.
+       static_write_result_ok ctx res (Abort a (t with vs_inst_idx := j)) /\
+       static_write_request_agreement H0 target ctx rqs
+         (Abort a (t with vs_inst_idx := j)))) /\
     (!t. r = OK t ==> op_prov H out = NONE /\ op_taint th out = {} /\
       j = s.vs_inst_idx + LENGTH (emitted_insts sa sb)) /\
     (!p. not_fresh_at sa p ==> FLOOKUP H p = FLOOKUP G p /\
@@ -234,5 +239,5 @@ Proof
   drule_all run_inst_seq_abort_origin_ptr_cursor >> strip_tac >>
   `writes_fresh sa (emitted_insts sa sb)` by metis_tac[straight_fresh_def] >>
   qexistsl [`H`,`th`,`j`] >> simp[exec_result_map_def] >>
-  rpt strip_tac >> drule_all fetched_fresh_write_abort_not_oversized >> simp[]
+  strip_tac >> drule_all fetched_fresh_write_abort_exit_facts >> simp[]
 QED

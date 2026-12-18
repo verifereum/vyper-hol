@@ -1,7 +1,7 @@
 (* Exact raw runtime execution and its result boundary for a linked unit. *)
 Theory sourceUnitExecutionMods
 Ancestors
-  createSizeExit compileUnit e2eDefs e2eModsDefs finite_map sourceUnitExecution sourceExemptMods
+  createSizeExit staticWriteExit compileUnit e2eDefs e2eModsLayoutDefs e2eModsSourceBoundary finite_map sourceUnitExecution sourceExemptMods
   vyperContext vyperLoweringCorrect
 
 Definition initial_venom_state_rel_mods_def:
@@ -79,7 +79,7 @@ Definition source_unit_execution_correct_with_mods_def:
          (!tail. call_external_trace (SOME vs.vs_outcomes)
             (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
             (res, am', rqs, obs)) /\
-         ((source_exempt_mods mods (res, am', rqs) /\
+         ((~tx.is_static /\ source_exempt_mods mods (res, am', rqs) /\
            ?(H : (bool # bytes32 # type_value) list # num list)
               leaf leaf_pg leaf_g leaf_tn finish.
              gas_origin_ptr_focus
@@ -91,6 +91,7 @@ Definition source_unit_execution_correct_with_mods_def:
                marks (leaf, leaf_pg, leaf_g, leaf_tn, finish)) \/
           (?r. exit_result r /\
              create_size_exit_ok unit.cu_context res r /\
+             static_write_result_ok unit.cu_context res r /\
              storage_trace_domain
                (initial_evaluation_context am.sources am.layouts tx NONE)
                (initial_state am []) obs /\
@@ -103,6 +104,8 @@ Definition source_unit_execution_correct_with_mods_def:
                    (initial_evaluation_context am.sources am.layouts tx NONE)
                    (initial_state am []) H obs ==>
                external_call_result_rel_mods H mods exps ret tx (res, am', rqs) r /\
+               static_write_request_agreement H tx.target
+                 unit.cu_context rqs r /\
                (!fuel. ptr_safe_blocks
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))

@@ -1,7 +1,7 @@
 (* Horizon-uniform concrete dynamic RawLog tail. *)
 Theory bodyFullRawLogDynamicTailPath
 Ancestors
-  logEmitStep
+  logEmitStep staticWriteExit stateRelProj
   bodyFullRawLogDynamicPrepare bodyFullRawLogDynamicLog bodyFullRawLogDynamicData
   exprSimHashBoundary fragGasSeqPtr bodyFullGhostFrame
   exprLoweringProps loweringPosts bodyPtrDefs
@@ -200,6 +200,11 @@ Theorem raw_log_dynamic_static_tail_path:
     s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
   ?u G1 tn1. !H. valid_horizon cx st0 H ee.storage_trace ==>
     u.vs_call_ctx.cc_static /\
+    (MEM func ctx.ctx_functions ==>
+      static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : value + exception)
+        (Abort ExHalt_abort u) /\
+      static_write_request_agreement H cx.txn.target ctx ee.requests
+        (Abort ExHalt_abort u)) /\
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort ExHalt_abort u,G1,tn1)
 Proof
@@ -322,6 +327,16 @@ Proof
        get_instruction bb q.vs_inst_idx = SOME i` by
         (simp[Abbr `q`] >> gvs[IS_PREFIX_APPEND] >>
          simp[venomInstTheory.get_instruction_def, EL_APPEND2, EL_APPEND1]) >>
+      conj_tac
+      >- (strip_tac >> conj_tac
+          >- (irule static_write_result_ok_non_create_cursor >>
+              qexistsl_tac [`bb`, `func`, `i`] >> simp[]) >>
+          irule static_write_request_agreement_abort >>
+          simp[Abbr `q`, halt_state_def, set_returndata_def] >>
+          qpat_assum `t = s with vs_vars := _` SUBST1_TAC >>
+          qpat_assum `stmt_state_rel H ctx func cenv cx ee s`
+            (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
+          simp[NoAsms, loweringStateRelDefsTheory.state_rel_def]) >>
       `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
          (Abort ExHalt_abort (halt_state (set_returndata [] q)),G1,tn1)` by
         (rewrite_tac[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac

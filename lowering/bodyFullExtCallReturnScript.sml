@@ -220,7 +220,7 @@ Theorem extcall_return_full_lo_frame:
          (!i. i < lo ==>
            mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
+         ((?z. r = Abort Revert_abort z) /\ expr_exit res r)))
 Proof
   disch_then (mk_asm "valid") >> disch_then (mk_asm "reject") >>
   rpt gen_tac >> strip_tac >>
@@ -1034,7 +1034,7 @@ Theorem extcall_return_full:
               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
                  args dflt)) sa sb (ee with gas_obs := []) tv vv t' /\
          ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
+         ((?z. r = Abort Revert_abort z) /\ expr_exit res r)))
 Proof
   strip_tac >> strip_tac >>
   mp_tac extcall_return_full_lo_frame >>
@@ -1054,5 +1054,7 @@ Proof
       goal_assum (drule_at (Pat `res = INL _`)) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disj2_tac >> conj_tac
+  >- goal_assum (drule_at (Pat `r = Abort Revert_abort _`)) >>
+  first_assum ACCEPT_TAC
 QED

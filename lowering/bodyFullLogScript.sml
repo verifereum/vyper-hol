@@ -20,7 +20,7 @@ Ancestors exprSimAggregateNestedStore[qualified,ignore_grammar]
   vyperTypeCallStackSoundness vyperTypeExprSoundness vyperTypeInvariants
   stmtLowering context compileEnv gasShadowState gasShadowCompileStmtHelpers gasShadowCompileStmtCases
   gasOutcomeFullCompose gasStorage vyperStorageTrace vyperStorageFootprint
-  logComposeFacts gasExemptCert exprSimDefs stmtSimDefs bodyPtrDefs
+  logComposeFacts gasExemptCert exprSimDefs stmtSimDefs bodyPtrDefs staticWriteExit createSizeExit
   eventLogSplitProps eventEncodingProps vyperEventArgCompat vyperTypeArgFits
   abiLogSourceEncoding typedLogSplitComplete stmtSimLogSource vyperTypeABI vyperEventSoundness
   vyperEventCompatibility vyperEvent vyperABI supportedTypes e2eDefs vyperTypeContract
@@ -566,10 +566,13 @@ Theorem compile_log_emit_static_origin_ptr_path:
   fn_has_code sa sb func /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
+  (MEM func ctx.ctx_functions ==>
+   static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) :
+     unit + exception) (Abort ExHalt_abort (halt_state (set_returndata [] s)))) /\
   !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qabbrev_tac `inst = mk_inst sa.cs_next_id LOG
     (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++ [len_op;ptr_op]) []` >>
   `step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
@@ -585,8 +588,6 @@ Proof
     (gvs[access_ok_def] >> rpt strip_tac >> metis_tac[arithmeticTheory.ADD_EQ_0]) >>
   `step_inst 0 ctx inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     simp[step_inst_non_invoke, Abbr `inst`, mk_inst_def] >>
-  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
-    simp[ptr_inst_ok_def, Abbr `inst`, mk_inst_def, step_inst_non_invoke] >>
   `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
     (simp[Abbr `inst`, memSafeRunTheory.inst_dload_in_section_other] >>
      qspecl_then [`sa.cs_next_id`, `LENGTH topic_ops`, `REVERSE topic_ops`,
@@ -601,6 +602,12 @@ Proof
     (gvs[fn_has_code_def] >> metis_tac[]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     (gvs[IS_PREFIX_APPEND, get_instruction_def, EL_APPEND_EQN] >> simp[]) >>
+  conj_tac
+  >- (strip_tac >> irule static_write_result_ok_non_create_cursor >>
+      qexistsl_tac [`bb`, `func`, `inst`] >> simp[Abbr `inst`, mk_inst_def]) >>
+  gen_tac >>
+  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
+    simp[ptr_inst_ok_def, Abbr `inst`, mk_inst_def, step_inst_non_invoke] >>
   `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)` by
     (rewrite_tac[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac
@@ -724,7 +731,10 @@ Proof
     (qpat_assum `stmt_state_rel hz ctx func ce cx mid u`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
   Cases_on `cx.txn.is_static`
-  >- (`!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) []
+  >- (`(MEM func ctx.ctx_functions ==>
+          static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) :
+            unit + exception) (Abort ExHalt_abort (halt_state (set_returndata [] u)))) /\
+        !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) []
           (Abort ExHalt_abort (halt_state (set_returndata [] u)),Gu,tu)` by
         (mp_tac (Q.INST [`topic_ops` |-> `ops`, `sa` |-> `send`, `s` |-> `u`,
            `G` |-> `Gu`, `tn` |-> `tu`] (SPEC_ALL compile_log_emit_static_origin_ptr_path)) >>
@@ -744,7 +754,12 @@ Proof
       qx_gen_tac `H` >> strip_tac >> BETA_TAC >>
       conj_tac
       >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
-      simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_def]) >>
+      simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_def, create_size_exit_ok_static] >>
+      strip_tac >> irule static_write_request_agreement_abort >>
+      simp[halt_state_def, set_returndata_def] >>
+      qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
+        (qspec_then `H` (drule_then (mp_tac o MATCH_MP stmt_state_rel_state_rel o cj 1))) >>
+      simp[NoAsms,state_rel_def]) >>
   qabbrev_tac `done_es = mid with logs := mid.logs ++ [ev]` >>
   qabbrev_tac `fin = u with <|vs_logs := u.vs_logs ++ [ev];
       vs_inst_idx := LENGTH sb.cs_current_insts|>` >>
