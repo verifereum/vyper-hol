@@ -19,7 +19,7 @@ Proof
   PairCases_on `classified` >>
   rename1 `classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` >>
   simp[lower_vyper_runtime_unit_mods_def, bool_case_eq] >> strip_tac >>
-  irule lowering_context_ok_alloca_headroom >>
+  irule (SIMP_RULE (srw_ss()) [] lowering_context_ok_alloca_headroom) >>
   Cases_on `EXISTS (external_has_defaults o SND) exts` >> gvs[] >>
   metis_tac[run_grouped_lowering_context, run_lowering_context_ok]
 QED
@@ -152,7 +152,10 @@ Proof
   `p + n <= s0.vs_alloca_next` by
     metis_tac[venomMemDefsTheory.alloca_inv_def,
       venomMemDefsTheory.alloca_next_valid_def] >>
-  drule_all allocaFrontierBoundTheory.alloca_frontier_inv_bound >>
+  drule allocaFrontierBoundTheory.alloca_frontier_inv_bound >>
+  impl_tac >-
+    (qpat_assum `unit_alloca_budget ctx < 2 ** 254` mp_tac >>
+     simp[NoAsms, wordsTheory.dimword_def] >> decide_tac) >>
   decide_tac
 QED
 

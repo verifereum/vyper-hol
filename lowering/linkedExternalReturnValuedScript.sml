@@ -96,6 +96,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
   (return_buf_sep d ce es s0) ⇒
   (alloca_history func s0) ⇒
   (ctx_has_dalloca ctx ⇒ allocas_below_fmp s0) ⇒
+  (ghost_sites_placed ctx G0 s0) ⇒
   (∀fn inst s.
          frag_reachable ctx func s0 fn inst s ⇒ dalloca_fmp_headroom inst s) ⇒
   (∀H. valid_horizon cx st0 H es.storage_trace ⇒
@@ -134,6 +135,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
                 t.vs_inst_idx = LENGTH sm.cs_current_insts ∧
                 alloca_history func t ∧
                 (ctx_has_dalloca ctx ⇒ allocas_below_fmp t) ∧
+                ghost_sites_placed ctx G t ∧
                 s0.vs_alloca_next ≤ t.vs_alloca_next ∧
                 ghost_inv_at_mods (DF H) lo d ce cx ee G tn t ∧
                 ptr_val_ok cx (post_value_type ce e) v op G tn t ∧
@@ -158,6 +160,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
                      ptr_val_ok cx (post_value_type ce e) v op G1 tn1 t ∧
                      (¬is_word_type (post_value_type ce e) ⇒
                       ptr_buf_ok ce e op G1 t) ∧ alloca_history func t ∧
+                     ghost_sites_placed ctx G1 t ∧
                      t.vs_current_bb = sm.cs_current_bb ∧
                      t.vs_inst_idx = LENGTH sm.cs_current_insts ∧ ¬t.vs_halted)
                 H res mid G1 tn1 t) ∧
@@ -181,6 +184,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
                      return_buf_frame d cenv'' sb t ∧ alloca_history func t ∧
                      return_buf_sep d cenv'' ee t ∧
                      (ctx_has_dalloca ctx ⇒ allocas_below_fmp t) ∧
+                     ghost_sites_placed ctx G t ∧
                      s0.vs_alloca_next ≤ t.vs_alloca_next ∧
                      ghost_inv_at_mods (DF H) lo d cenv'' cx ee G tn t ∧
                      (∀x w.
@@ -229,6 +233,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
                     return_buf_frame d cenv'' sb t ∧ alloca_history func t ∧
                     return_buf_sep d cenv'' ee t ∧
                     (ctx_has_dalloca ctx ⇒ allocas_below_fmp t) ∧
+                    ghost_sites_placed ctx G t ∧
                     s0.vs_alloca_next ≤ t.vs_alloca_next ∧
                     ghost_inv_at_mods (DF H) lo d cenv'' cx ee G tn t ∧
                     (∀x w.
@@ -2888,6 +2893,7 @@ Proof
      ptr_val_ok cx (post_value_type ce e) v op G1 tn1 t /\
      (~is_word_type (post_value_type ce e) ==> ptr_buf_ok ce e op G1 t) /\
      alloca_history func t /\
+     ghost_sites_placed ctx G1 t /\
      t.vs_current_bb = sm.cs_current_bb /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted` >>
   conj_tac
