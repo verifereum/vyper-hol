@@ -235,9 +235,19 @@ Definition icf_auth_ok_def:
     (?inst pos. inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos)
 End
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_try_forward_sites[local]:
   !ctx bb copy_idx src_var_opt rewrite_sites.
     ricf_try_forward ctx bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
+    copy_idx < LENGTH bb.bb_instructions /\
+    (EL copy_idx bb.bb_instructions).inst_opcode = MCOPY /\
+    (!ri pos.
+       MEM (ri, pos) rewrite_sites ==>
+       ~(THE (findi (\el. el.inst_id = ri.inst_id) bb.bb_instructions) < copy_idx))
+*)
+Theorem ricf_try_forward_sites[local]:
+  !rule ctx fn bb copy_idx src_var_opt rewrite_sites.
+    ricf_try_forward rule ctx fn bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
     copy_idx < LENGTH bb.bb_instructions /\
     (EL copy_idx bb.bb_instructions).inst_opcode = MCOPY /\
     (!ri pos.
@@ -252,9 +262,24 @@ Proof
   disch_then drule >> simp[]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_try_forward_prefix_and_copy:
   !ctx bb copy_idx src_var_opt rewrite_sites src_op.
     ricf_try_forward ctx bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
+    copy_idx < LENGTH bb.bb_instructions /\
+    LENGTH (ricf_apply_forward bb.bb_instructions copy_idx src_op rewrite_sites) =
+      LENGTH bb.bb_instructions /\
+    (EL copy_idx bb.bb_instructions).inst_opcode = MCOPY /\
+    EL copy_idx
+      (ricf_apply_forward bb.bb_instructions copy_idx src_op rewrite_sites) =
+      mk_nop_inst (EL copy_idx bb.bb_instructions) /\
+    (!i. i < copy_idx ==>
+         EL i (ricf_apply_forward bb.bb_instructions copy_idx src_op rewrite_sites) =
+           EL i bb.bb_instructions)
+*)
+Theorem ricf_try_forward_prefix_and_copy:
+  !rule ctx fn bb copy_idx src_var_opt rewrite_sites src_op.
+    ricf_try_forward rule ctx fn bb copy_idx = SOME (src_var_opt, rewrite_sites) ==>
     copy_idx < LENGTH bb.bb_instructions /\
     LENGTH (ricf_apply_forward bb.bb_instructions copy_idx src_op rewrite_sites) =
       LENGTH bb.bb_instructions /\
