@@ -15,7 +15,7 @@ Ancestors
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
-  supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple
+  supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -918,6 +918,51 @@ Proof
   qmatch_goalsub_rename_tac `case gas_opt of NONE => emit_op GAS [] _ | SOME g => (g,_)` >>
   Cases_on `gas_opt` >> simp[fixed_emit_no_invoke] >>
   rpt (CHANGED_TAC (invoke_join_last_tac >> simp[fixed_emit_no_invoke]))
+QED
+
+fun invoke_free_steps_tac thms = rpt (FIRST [
+  irule added_insts_bind_every >> conj_tac,
+  irule added_insts_ignore_every >> conj_tac,
+  gen_tac,
+  CHANGED_TAC (simp (fixed_emit_no_invoke :: added_insts_return_every ::
+    added_insts_fresh_label_every :: added_insts_new_block_every :: thms))]);
+
+Triviality create_fixed_steps_no_invoke:
+  (!ptr len value salt rof st.
+    ci_mono st (SND (compile_create_dispatch ptr len value salt rof st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_create_dispatch ptr len value salt rof st)))) /\
+  (!target st. ci_mono st (SND (compile_create_proxy_buf target st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_create_proxy_buf target st)))) /\
+  (!target value salt rof st.
+    ci_mono st (SND (compile_create_copy target value salt rof st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_create_copy target value salt rof st)))) /\
+  (!is_lit target offset st.
+    ci_mono st (SND (compile_create_blueprint_check is_lit target offset st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_create_blueprint_check is_lit target offset st)))) /\
+  (!target value salt offset size ptr len rof st.
+    ci_mono st (SND (compile_create_blueprint_append target value salt offset size ptr len rof st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st
+      (SND (compile_create_blueprint_append target value salt offset size ptr len rof st))))
+Proof
+  `!result rof st. ci_mono st (SND (compile_check_create_result result rof st)) /\
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_check_create_result result rof st)))` by
+    (ntac 2 gen_tac >> Cases_on `rof` >> simp[compile_check_create_result_def] >>
+     invoke_free_steps_tac []) >>
+  rpt conj_tac >> rpt gen_tac
+  >- (Cases_on `salt` >> simp[compile_create_dispatch_def] >> invoke_free_steps_tac [])
+  >- (simp[compile_create_proxy_buf_def] >> invoke_free_steps_tac [])
+  >- (Cases_on `salt` >> simp[compile_create_copy_def, contextTheory.compile_alloc_dynamic_def] >>
+      invoke_free_steps_tac [])
+  >- (Cases_on `is_lit` >> simp[compile_create_blueprint_check_def] >>
+      invoke_free_steps_tac []) >>
+  Cases_on `salt` >> Cases_on `len = Lit 0w` >>
+  simp[compile_create_blueprint_append_def, contextTheory.compile_alloc_dynamic_def] >>
+  invoke_free_steps_tac [contextTheory.compile_copy_memory_dynamic_def]
 QED
 
 Triviality contained_intcall_invoke_origin:
