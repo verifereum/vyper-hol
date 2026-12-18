@@ -1106,3 +1106,22 @@ Proof
   simp[ctx_inst_ids_distinct_def, install_immutable_reservation_def] >>
   impl_tac >- first_assum ACCEPT_TAC >> REWRITE_TAC []
 QED
+
+Triviality output_state_internal_call:
+  (!ce ty e. ^preserves_vv_outputs reserved (cfn ce ty e)) ==>
+  ^preserves_vv_outputs reserved (compile_call cfn ce rt ty (IntCall is_internal id) args dflt)
+Proof
+  BETA_TAC >> strip_tac >>
+  first_assum (assume_tac o MATCH_MP (BETA_RULE output_state_stage_internal_args)) >>
+  PURE_REWRITE_TAC [compile_call_def, LET_THM] >>
+  namedCases_on `ce.ce_func_info (nsid_to_string id)` ["n sz flags"] >>
+  REPEAT (CHANGED_TAC
+    (ASM_REWRITE_TAC [pairTheory.UNCURRY_DEF, GSYM comp_bind_pair] >> BETA_TAC)) >>
+  Cases_on `n > 0` >> Cases_on `sz > 0` >>
+  REPEAT (CHANGED_TAC (ASM_REWRITE_TAC [COND_CLAUSES, pairTheory.UNCURRY_DEF,
+    GSYM comp_bind_pair] >> BETA_TAC)) >>
+  preserve_outputs_tac (CONJUNCTS output_state_dynarray_operations @ context_outputs) >>
+  TRY (Cases_on `return_buf:buffer option`) >> PURE_REWRITE_TAC [optionTheory.option_case_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_dynarray_operations) >>
+  PURE_REWRITE_TAC [optionTheory.option_case_def, SND] >> REWRITE_TAC []
+QED
