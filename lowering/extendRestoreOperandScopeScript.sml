@@ -1,0 +1,416 @@
+Theory extendRestoreOperandScope
+Ancestors
+  extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
+  compilerInstructionSuffix loweringShapeDefs loweringStateRelDefs context stmtLowering
+  list rich_list venomInst
+
+(* Once v has been allocated, subsequent compilation can mention it only
+   through explicit arguments. The result predicate describes which
+   components a continuation can use as operands. *)
+Definition emit_avoids_operand_def:
+  emit_avoids_operand v result_ok m <=>
+    !a x b. not_fresh_at a v /\ m a = (x,b) ==>
+      ci_mono a b /\ result_ok x /\
+      EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts a b)
+End
+
+Theorem emit_avoids_operand_bind:
+  emit_avoids_operand v P m /\
+  (!x. P x ==> emit_avoids_operand v Q (k x)) ==>
+  emit_avoids_operand v Q (comp_bind m k)
+Proof
+  simp[emit_avoids_operand_def, comp_bind_def, pairTheory.ELIM_UNCURRY] >>
+  strip_tac >> rpt gen_tac >> Cases_on `m a` >> simp[] >>
+  rename1 `m a = (y,c)` >> strip_tac >> res_tac >>
+  `not_fresh_at c v` by metis_tac[ci_mono_def, not_fresh_at_mono] >>
+  res_tac >>
+  `cs_extends a c /\ cs_extends c b` by fs[ci_mono_def] >>
+  drule_all added_insts_append >> simp[] >> strip_tac >>
+  fs[ci_mono_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS, cs_extends_trans]
+QED
+
+Theorem emit_avoids_operand_ignore:
+  emit_avoids_operand v P m /\ emit_avoids_operand v Q k ==>
+  emit_avoids_operand v Q (comp_ignore_bind m k)
+Proof
+  strip_tac >> simp[comp_ignore_bind_def] >>
+  irule emit_avoids_operand_bind >> qexists_tac `P` >> simp[]
+QED
+
+Theorem emit_avoids_operand_return[simp]:
+  P x ==> emit_avoids_operand v P (comp_return x)
+Proof
+  simp[emit_avoids_operand_def, comp_return_def, ci_mono_refl, added_insts_def]
+QED
+
+Theorem emit_avoids_operand_emit_op[simp]:
+  ~MEM (Var v) ops ==>
+  emit_avoids_operand v (\op. op <> Var v) (emit_op opc ops)
+Proof
+  simp[emit_avoids_operand_def] >> rpt strip_tac >>
+  drule added_insts_emit_op >> strip_tac >> gvs[mk_inst_def]
+QED
+
+Theorem emit_avoids_operand_emit_inst[simp]:
+  ~MEM (Var v) ops ==>
+  emit_avoids_operand v (K T) (emit_inst opc ops outs)
+Proof
+  simp[emit_avoids_operand_def] >> rpt strip_tac >>
+  drule added_insts_emit_inst >> strip_tac >> gvs[mk_inst_def]
+QED
+
+Theorem emit_avoids_operand_emit_void[simp]:
+  ~MEM (Var v) ops ==>
+  emit_avoids_operand v (K T) (emit_void opc ops)
+Proof
+  simp[emit_avoids_operand_def] >> rpt strip_tac >>
+  drule added_insts_emit_void >> strip_tac >> gvs[mk_inst_def]
+QED
+
+Theorem emit_avoids_operand_fresh_var[simp]:
+  emit_avoids_operand v (\x. x <> v) fresh_var
+Proof
+  simp[emit_avoids_operand_def] >> rpt strip_tac >>
+  `ci_mono a b` by metis_tac[ci_mono_fresh_var, pairTheory.SND] >>
+  gvs[fresh_var_def, added_insts_def, state_insts_def, all_blocks_def, DROP_APPEND, DROP_LENGTH_TOO_LONG] >>
+  fs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]
+QED
+
+Theorem emit_avoids_operand_fresh_label[simp]:
+  emit_avoids_operand v (K T) (fresh_label tag)
+Proof
+  simp[emit_avoids_operand_def] >> metis_tac[added_insts_fresh_label, EVERY_DEF]
+QED
+
+Theorem emit_avoids_operand_new_block[simp]:
+  emit_avoids_operand v (K T) (new_block lbl)
+Proof
+  simp[emit_avoids_operand_def] >> metis_tac[added_insts_new_block, EVERY_DEF]
+QED
+
+Theorem emit_avoids_operand_get[simp]:
+  emit_avoids_operand v (K T) comp_get
+Proof
+  simp[emit_avoids_operand_def, comp_get_def, ci_mono_refl, added_insts_def]
+QED
+
+Theorem emit_avoids_operand_bind_rule[local]:
+  emit_avoids_operand v P m ==>
+  ((!x. P x ==> emit_avoids_operand v Q (k x)) ==>
+   emit_avoids_operand v Q (comp_bind m k))
+Proof
+  metis_tac[emit_avoids_operand_bind]
+QED
+
+fun avoid_bind th =
+  SIMP_RULE (srw_ss()) [AND_IMP_INTRO]
+    (DISCH_ALL (MATCH_MP emit_avoids_operand_bind_rule (UNDISCH_ALL (SPEC_ALL th))));
+
+val avoid_emit_binds = map avoid_bind
+  [emit_avoids_operand_emit_op, emit_avoids_operand_fresh_var,
+   emit_avoids_operand_fresh_label, emit_avoids_operand_get,
+   emit_avoids_operand_new_block, emit_avoids_operand_emit_void,
+   emit_avoids_operand_emit_inst];
+
+fun avoid_emit_tac extra =
+  rpt (FIRST [CHANGED_TAC (simp[LET_THM, comp_bind_assoc, fragFuelTheory.comp_bind_return,
+                                 Once comp_ignore_bind_def] >>
+                                 simp extra),
+             FIRST (map irule (extra @ avoid_emit_binds)),
+             gen_tac, disch_tac, conj_tac, IF_CASES_TAC] >> BETA_TAC);
+
+Theorem emit_avoids_operand_copy_memory[simp]:
+  dst <> Var v /\ src <> Var v ==>
+  emit_avoids_operand v (K T) (compile_copy_memory dst src nbytes)
+Proof
+  Cases_on `nbytes` >> simp[compile_copy_memory_def]
+QED
+
+Theorem emit_avoids_operand_copy_memory_dynamic[simp]:
+  dst <> Var v /\ src <> Var v /\ len <> Var v ==>
+  emit_avoids_operand v (K T) (compile_copy_memory_dynamic dst src len)
+Proof
+  simp[compile_copy_memory_dynamic_def]
+QED
+
+Theorem emit_avoids_operand_offset[simp]:
+  dst <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_with_byte_offset dst off)
+Proof
+  simp[compile_with_byte_offset_def] >> rw[]
+QED
+
+Theorem emit_avoids_operand_store_bytestring[simp]:
+  dst <> Var v /\ src <> Var v ==>
+  emit_avoids_operand v (K T) (compile_store_bytestring src dst)
+Proof
+  simp[compile_store_bytestring_def, compile_bytestring_copy_len_def] >>
+  avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_weaken:
+  emit_avoids_operand v P m /\ (!x. P x ==> Q x) ==>
+  emit_avoids_operand v Q m
+Proof
+  simp[emit_avoids_operand_def] >> metis_tac[]
+QED
+
+Theorem emit_avoids_operand_fresh_vars[simp]:
+  emit_avoids_operand v (EVERY (\x. x <> v)) (fresh_vars n)
+Proof
+  Induct_on `n` >> simp[fresh_vars_def] >>
+  irule (avoid_bind emit_avoids_operand_fresh_var) >>
+  rpt strip_tac >> BETA_TAC >> irule emit_avoids_operand_bind >>
+  qexists_tac `EVERY (\x. x <> v)` >> simp[]
+QED
+
+Theorem emit_avoids_operand_multi[simp]:
+  ~MEM (Var v) ops ==>
+  emit_avoids_operand v (\args. ~MEM (Var v) args) (emit_multi_op opc ops n)
+Proof
+  simp[emit_multi_op_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_fresh_vars] >>
+  fs[EVERY_MEM, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem emit_avoids_operand_ptr_load[simp]:
+  addr <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_ptr_load ctor imm loc addr)
+Proof
+  Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_ptr_load_def, compile_imm_load_word_def] >>
+  avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_ptr_store[simp]:
+  addr <> Var v /\ data <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (K T) (compile_ptr_store ctor imm loc addr data)
+Proof
+  Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_ptr_store_def, compile_imm_store_word_def] >>
+  avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_begin_loop[simp]:
+  count_op <> Var v ==>
+  emit_avoids_operand v (\info. FST info <> v) (begin_slot_loop prefix count_op)
+Proof
+  simp[begin_slot_loop_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_end_loop[simp]:
+  FST info <> v ==>
+  emit_avoids_operand v (K T) (end_slot_loop info)
+Proof
+  PairCases_on `info` >> simp[end_slot_loop_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Triviality emit_avoids_operand_word_loop_offset:
+  addr <> Var v /\ counter <> v ==>
+  emit_avoids_operand v (\op. op <> Var v)
+    (if scale = 1 then emit_op ADD [addr; Var counter]
+     else comp_bind (emit_op MUL [Var counter; Lit (n2w scale)])
+            (\off. emit_op ADD [addr; off]))
+Proof
+  strip_tac >> IF_CASES_TAC >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_word_loop[simp]:
+  src <> Var v /\ dst <> Var v /\ count_op <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (K T)
+    (compile_word_copy_loop_base src dst count_op load_loc store_loc ctor imm)
+Proof
+  simp[compile_word_copy_loop_base_def, LET_THM] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_word_loop_offset, emit_avoids_operand_ptr_load,
+     emit_avoids_operand_ptr_store]) >> fs[]
+QED
+
+fun avoid_typed_copy_tac (asl,w) =
+  let val copy_rules =
+    mapfilter (avoid_bind o SPEC_ALL) (map ASSUME asl)
+  in
+    (avoid_emit_tac (map avoid_bind [emit_avoids_operand_offset] @ copy_rules) >>
+     fs[]) (asl,w)
+  end;
+
+Theorem emit_avoids_operand_typed_copy:
+  (!ce dst dty src sty. dst <> Var v /\ src <> Var v ==>
+     emit_avoids_operand v (K T) (compile_store_memory_typed ce dst dty src sty)) /\
+  (!ce dst src dtys stys doff soff. dst <> Var v /\ src <> Var v ==>
+     emit_avoids_operand v (K T) (compile_typed_copy_fields ce dst src dtys stys doff soff)) /\
+  (!ce dst dty src sty n. dst <> Var v /\ src <> Var v ==>
+     emit_avoids_operand v (K T) (compile_copy_sarray_typed ce dst dty src sty n)) /\
+  (!ce dst dty cap src sty. dst <> Var v /\ src <> Var v ==>
+     emit_avoids_operand v (K T) (compile_copy_dynarray_typed ce dst dty cap src sty)) /\
+  (!ce dst src dfs sfs doff soff. dst <> Var v /\ src <> Var v ==>
+     emit_avoids_operand v (K T) (compile_struct_typed_copy ce dst src dfs sfs doff soff))
+Proof
+  ho_match_mp_tac compile_store_memory_typed_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      Cases_on `is_word_type dty`
+      >- (simp[Once compile_store_memory_typed_def] >> avoid_emit_tac [] >> fs[]) >>
+      Cases_on `is_bytestring_type dty /\ is_bytestring_type sty`
+      >- simp[Once compile_store_memory_typed_def] >>
+      Cases_on `acyclic_struct_metadata ce.ce_struct_fields`
+      >- (Cases_on `dty` >> Cases_on `sty` >>
+          TRY (rename1 `emit_avoids_operand _ _
+                  (compile_store_memory_typed _ _ (ArrayT _ bd) _ (ArrayT _ bs))` >>
+               Cases_on `bd` >> Cases_on `bs`) >>
+          gvs[] >> simp[Once compile_store_memory_typed_def] >> fs[]) >>
+      simp[Once compile_store_memory_typed_def])
+  >- simp[Once compile_store_memory_typed_def]
+  >- simp[Once compile_store_memory_typed_def]
+  >- (rpt gen_tac >> ntac 2 strip_tac >>
+      simp[Once compile_store_memory_typed_def] >> avoid_typed_copy_tac)
+  >- (rpt gen_tac >> ntac 2 strip_tac >> simp[Once compile_store_memory_typed_def] >>
+      IF_CASES_TAC >> fs[] >> avoid_typed_copy_tac)
+  >- (rpt gen_tac >> ntac 2 strip_tac >> simp[Once compile_store_memory_typed_def] >>
+      avoid_typed_copy_tac)
+  >- simp[Once compile_store_memory_typed_def] >>
+  rpt gen_tac >> ntac 2 strip_tac >>
+  simp[Once compile_store_memory_typed_def] >>
+  Cases_on `ALOOKUP sfs name` >> gvs[]
+  >- avoid_typed_copy_tac >>
+  rename1 `SOME pair` >> PairCases_on `pair` >> gvs[] >>
+  avoid_typed_copy_tac
+QED
+
+Theorem emit_avoids_operand_lit_offset[simp]:
+  addr <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_lit_byte_offset addr off)
+Proof
+  Cases_on `addr` >> simp[compile_lit_byte_offset_def] >> rw[]
+QED
+
+Theorem emit_avoids_operand_bytestring_count[simp]:
+  src <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_bytestring_word_count src)
+Proof
+  simp[compile_bytestring_word_count_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_memory_to_slots[simp]:
+  src <> Var v /\ slot <> Var v ==>
+  emit_avoids_operand v (K T) (compile_memory_to_storage src slot n) /\
+  emit_avoids_operand v (K T) (compile_memory_to_transient src slot n)
+Proof
+  simp[compile_memory_to_storage_def, compile_memory_to_transient_def,
+       compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> fs[]
+QED
+
+fun avoid_slot_copy_tac (asl,w) =
+  let val binds = map avoid_bind [emit_avoids_operand_lit_offset,
+    emit_avoids_operand_begin_loop, emit_avoids_operand_bytestring_count,
+    emit_avoids_operand_word_loop] @ map avoid_bind (CONJUNCTS
+      (UNDISCH emit_avoids_operand_memory_to_slots))
+  in
+    (avoid_emit_tac (binds @ mapfilter (avoid_bind o SPEC_ALL) (map ASSUME asl)) >>
+     fs[compile_word_copy_loop_op_def] >> metis_tac[]) (asl,w)
+  end;
+
+Theorem emit_avoids_operand_slot_copy:
+  (!ce src slot ty t. src <> Var v /\ slot <> Var v ==>
+     emit_avoids_operand v (K T) (compile_store_slots ce src slot ty t)) /\
+  (!ce src slot ms off so t. src <> Var v /\ slot <> Var v ==>
+     emit_avoids_operand v (K T) (compile_store_slots_members ce src slot ms off so t)) /\
+  (!ce src slot elem count_op t. src <> Var v /\ slot <> Var v /\ count_op <> Var v ==>
+     emit_avoids_operand v (K T) (compile_copy_elements_to_slots ce src slot elem count_op t))
+Proof
+  ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac
+  >- (rpt gen_tac >> ntac 2 strip_tac >> Cases_on `ty` >>
+      TRY (rename1 `emit_avoids_operand _ _ (compile_store_slots _ _ _ (ArrayT _ bd) _)` >>
+           Cases_on `bd`) >>
+      simp[Once compile_store_slots_def, compile_word_copy_loop_op_def] >>
+      avoid_slot_copy_tac)
+  >- simp[Once compile_store_slots_def]
+  >- (rpt gen_tac >> ntac 2 strip_tac >>
+      simp[Once compile_store_slots_def] >> avoid_slot_copy_tac) >>
+  rpt gen_tac >> ntac 2 strip_tac >>
+  simp[Once compile_store_slots_def] >> avoid_slot_copy_tac
+QED
+
+Theorem emit_avoids_operand_alloc_dynamic[simp]:
+  len <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_alloc_dynamic len)
+Proof
+  simp[compile_alloc_dynamic_def]
+QED
+
+Theorem emit_avoids_operand_stage_extend_source[simp]:
+  src <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (stage_extend_source ce src src_ty elem_ty)
+Proof
+  simp[stage_extend_source_def] >>
+  avoid_emit_tac
+    (map avoid_bind [emit_avoids_operand_alloc_dynamic,
+       emit_avoids_operand_copy_memory_dynamic, emit_avoids_operand_begin_loop,
+       emit_avoids_operand_end_loop, cj 1 emit_avoids_operand_typed_copy]) >>
+  fs[]
+QED
+
+Theorem emit_avoids_operand_alloc_buffer[simp]:
+  emit_avoids_operand v (\buf. buf.buf_operand <> Var v) (compile_alloc_buffer len)
+Proof
+  simp[compile_alloc_buffer_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_imm_load[simp]:
+  addr <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_imm_load_word ctor imm addr)
+Proof
+  Cases_on `ctor` >> Cases_on `imm` >> simp[compile_imm_load_word_def] >>
+  avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_imm_copy[simp]:
+  !off. src <> Var v /\ dst <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (K T) (compile_imm_copy_to_memory ctor imm src dst n off)
+Proof
+  Induct_on `n` >> simp[compile_imm_copy_to_memory_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_lit_offset, emit_avoids_operand_imm_load]) >> fs[]
+QED
+
+Theorem emit_avoids_operand_slots_to_memory[simp]:
+  src <> Var v /\ dst <> Var v ==>
+  emit_avoids_operand v (K T) (compile_storage_to_memory src dst n) /\
+  emit_avoids_operand v (K T) (compile_transient_to_memory src dst n)
+Proof
+  simp[compile_storage_to_memory_def, compile_transient_to_memory_def,
+       compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> fs[]
+QED
+
+Theorem emit_avoids_operand_ensure_memory[simp]:
+  addr <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (\op. op <> Var v)
+    (compile_ensure_in_memory addr loc len n ctor imm)
+Proof
+  Cases_on `loc` >> simp[compile_ensure_in_memory_def] >>
+  avoid_emit_tac
+    (map avoid_bind ([emit_avoids_operand_alloc_buffer, emit_avoids_operand_imm_copy] @
+     CONJUNCTS (UNDISCH emit_avoids_operand_slots_to_memory))) >> fs[]
+QED
+
+Theorem emit_avoids_operand_unwrap[simp]:
+  vv_operand vv <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) ==>
+  emit_avoids_operand v (\op. op <> Var v) (unwrap_value ce vv)
+Proof
+  Cases_on `vv` >> simp[unwrap_value_def, vv_operand_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >>
+  rename1 `p.ptr_operand <> Var v` >> Cases_on `p.ptr_location` >> simp[]
+QED
+
+Theorem emit_avoids_operand_extend_array:
+  dst <> Var v /\ vv_operand vv <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) ==>
+  emit_avoids_operand v (K T) (compile_extend_array ce dst loc elem cap src_ty vv)
+Proof
+  Cases_on `loc` >> simp[compile_extend_array_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_unwrap, emit_avoids_operand_stage_extend_source,
+     emit_avoids_operand_ptr_load, emit_avoids_operand_ptr_store,
+     cj 3 emit_avoids_operand_slot_copy, emit_avoids_operand_copy_memory_dynamic,
+     emit_avoids_operand_word_loop]) >> fs[]
+QED
