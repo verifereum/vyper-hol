@@ -3,7 +3,7 @@ Theory bodyFullHashKeccak
 Ancestors
   bodyFullHashKeccakFixed bodyFullHashKeccakBytes bodyFullHashCleanFrame
   bodyPtrHashBuiltinsCases bodyMemBiKeccakSuffix bodyMemBiKeccakOpenFree exprOperandVar
-  bodyPtrDefs ptrDiscipline venomState ghostPcTransportPtr
+  bodyPtrDefs ptrDiscipline venomState ghostPcTransportPtr ghostSitePlacement
   bodySimFull bodyFullPreds gasOutcomeFullCompose fragExec
   exprSimHash exprSimHashBoundary exprSimHyps exprSimHypsDefs exprSimSource
   gasShadowCompile gasShadowCompileStmtHelpers gasShadowState gasShadow
@@ -281,6 +281,7 @@ Resume keccak_vv_sim_full[string]:
   gvs[] >>
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx Gf t` by metis_tac[] >> simp[] >>
   irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[]
 QED
 
@@ -380,6 +381,7 @@ Resume keccak_vv_sim_full[fixed]:
     ghost_inv_at_inst_idx] >>
   `stmt_state_rel H ctx func cenv cx mid u` by metis_tac[] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx Gf u` by metis_tac[] >> simp[] >>
   irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[] >>
   simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
   conj_tac >- (first_assum irule >> decide_tac) >>
@@ -493,6 +495,7 @@ Resume keccak_vv_sim_full[dynamic]:
   gvs[] >>
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx Gf t` by metis_tac[] >> simp[] >>
   irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[]
 QED
 

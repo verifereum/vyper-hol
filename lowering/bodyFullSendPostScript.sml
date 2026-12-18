@@ -6,7 +6,7 @@ Ancestors
   exprSendPtr exprSimSend bodyPtrDefs exprLoweringProps loweringPosts
   loweringStateRelDefs localPtrsProps compileEnv venomMemProofs ghostPcTransportPtr
   venomExecProofs venomExecSemantics venomState venomInst list
-  ptrDiscipline
+  ptrDiscipline gasOriginGhostSitePlacement ghostSitePlacement
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem send_tail_path_full[local]:
@@ -14,6 +14,7 @@ Theorem send_tail_path_full[local]:
   emit_op CALL [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (void,sb) /\ fn_has_code sm sb fn /\
   fn_inst_ids_distinct fn /\ alloca_history fn s /\
+  ghost_sites_placed ctx G s /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
   (!H. valid_horizon cx st0 H es'.storage_trace ==>
      stmt_state_rel H ctx fn cenv cx es1 s /\
@@ -44,6 +45,7 @@ Theorem send_tail_path_full[local]:
       ctor_immutable_kept lo [] cenv cx s tn z tn' /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history fn z /\ z.vs_alloca_next = s.vs_alloca_next /\
+      ghost_sites_placed ctx G' z /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z)) \/
      (exit_result r /\ expr_exit res r /\ halt_exit H cx es' res r /\
       create_size_exit_ok ctx res r /\
@@ -166,6 +168,9 @@ Resume send_tail_path_full[normal]:
        (irule send_call_ghost_inv_at >> simp[] >>
         fs[local_ptrs_reserved_def] >> metis_tac[]) >>
      simp[Abbr `z`,ghostPcTransportPtrTheory.ghost_inv_at_inst_idx]) >>
+  `ghost_sites_placed ctx (step_prov PG G inst u) z` by
+    (simp[Abbr `z`] >> irule ghost_sites_placed_step_base_no_alloca >>
+     qpat_assum `step_inst_base inst s = OK u` (irule_at Any) >> simp[]) >>
   `ctor_immutable_kept lo [] cenv cx s tn z (step_taint inst s u tn)` by
     (drule_all send_call_runtime_frame >> strip_tac >>
      qpat_assum `inst.inst_opcode = CALL` (fn opc =>
@@ -206,6 +211,7 @@ Theorem send_tail_outcome_full:
   emit_op CALL [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (void,sb) /\ fn_has_code sm sb fn /\
   fn_inst_ids_distinct fn /\ alloca_history fn s /\
+  ghost_sites_placed ctx G s /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
     stmt_state_rel H ctx fn cenv cx es1 s /\
@@ -235,6 +241,7 @@ Theorem send_tail_outcome_full:
       ctor_immutable_kept lo [] cenv cx s tn z tn' /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history fn z /\ z.vs_alloca_next = s.vs_alloca_next /\
+      ghost_sites_placed ctx G' z /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z))
     (\H res ee gt r. exprSimDefs$expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
