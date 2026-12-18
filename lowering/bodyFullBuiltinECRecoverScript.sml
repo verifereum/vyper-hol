@@ -7,7 +7,7 @@ Ancestors
   bodyFullBuiltinPrecompileRecoveryArgs bodyFullBuiltinPrecompileRecoveryBuffers
   bodyFullBuiltinPrecompileSuffixSuccess bodyFullBuiltinPrecompileSuffixAbort
   gasOutcomeFull gasOutcomeFullCompose gasShadowCompileStmtHelpers gasShadow gasShadowState
-  gasExemptCert gasSummary exprSimDefs
+  gasExemptCert gasSummary exprSimDefs staticWriteExit
   exprSimPrecompiles exprSimHypsDefs exprSimSource exprSimWordArgs exprSimHash
   exprLoweringProps exprLowering builtinMisc context compileEnv fragExec
   bodyMemoryDefs bodyPtrDefs loweringPosts loweringStateRelDefs freshWrites
@@ -626,8 +626,11 @@ Proof
             (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
               (ACCEPT_TAC o MATCH_MP th))) >>
       simp[NoAsms, exit_result_def, expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
-      qpat_assum `ALL_DISTINCT _ ==> ~oversized_create_abort _ _` mp_tac >>
-      tautLib.TAUT_TAC) >>
+      conj_tac
+      >- (qpat_assum `ALL_DISTINCT _ ==> ~oversized_create_abort _ _` mp_tac >>
+          tautLib.TAUT_TAC) >>
+      strip_tac >> irule static_write_exit_nonwriting_cursor >>
+      qexistsl_tac [`bb`,`func`,`ci`] >> simp[Abbr `ci`,mk_inst_def]) >>
   `?vcall. run_inst_seq [gi;ci] sbuf = OK vcall` by
     (qunabbrev_tac `gi` >> qunabbrev_tac `ci` >>
      MATCH_MP_TAC (Q.INST [`src` |-> `qi`,`dst` |-> `qo`,`gv` |-> `gv`,

@@ -641,7 +641,10 @@ Proof
      disch_then (qspec_then `l` mp_tac) >> simp[])
   >~ [`compile_builtin_dispatch_body _ _ _ _ (BoolChain _ _) _ _ = _`] >-
     (gvs[compile_builtin_dispatch_body_def, LET_THM] >>
-     rpt (pairarg_tac >> gvs[vv_operand_def])) >>
+     rpt (pairarg_tac >> gvs[vv_operand_def]))
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+    (drule shift_dispatch_safe_operand >> strip_tac >>
+     gvs[vv_operand_def, safe_operand_def]) >>
   metis_tac[abi_image_builtin_scalar_not_label, abi_image_builtin_hash_not_label,
             abi_image_builtin_len_not_label, abi_image_builtin_bop_not_label,
             abi_image_builtin_fresh_not_label, abi_image_builtin_makearray_not_label,

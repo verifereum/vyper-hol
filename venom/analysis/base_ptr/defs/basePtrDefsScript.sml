@@ -165,7 +165,7 @@ Definition bp_handle_inst_def:
              * HOL semantic order: [lhs; rhs].
              * Python stack order: rhs, lhs = inst.operands.
              * Exact offset when one side is pointer + other is literal.
-             * Unknown offset when both are vars but one is pointer.
+             * Unknown offset when the other operand is a label or untracked variable.
              * SUB: only lhs can be pointer (ptr - offset). *)
           | ADD =>
               (case inst.inst_operands of
@@ -187,6 +187,16 @@ Definition bp_handle_inst_def:
                    else if p_lhs = [] ∧ p_rhs ≠ [] then
                      result |+ (out, MAP (λp. offset_by p NONE) p_rhs)
                    else result
+               | [Var lhs; Label _] =>
+                   let ptrs = bp_get_ptrs result lhs in
+                   if ptrs ≠ [] then
+                     result |+ (out, MAP (λp. offset_by p NONE) ptrs)
+                   else result
+               | [Label _; Var rhs] =>
+                   let ptrs = bp_get_ptrs result rhs in
+                   if ptrs ≠ [] then
+                     result |+ (out, MAP (λp. offset_by p NONE) ptrs)
+                   else result
                | _ => result)
           | SUB =>
               (case inst.inst_operands of
@@ -200,6 +210,11 @@ Definition bp_handle_inst_def:
                    let p_rhs = bp_get_ptrs result rhs in
                    if p_lhs ≠ [] ∧ p_rhs = [] then
                      result |+ (out, MAP (λp. offset_by p NONE) p_lhs)
+                   else result
+               | [Var lhs; Label _] =>
+                   let ptrs = bp_get_ptrs result lhs in
+                   if ptrs ≠ [] then
+                     result |+ (out, MAP (λp. offset_by p NONE) ptrs)
                    else result
                | _ => result)
             (* phi: union of the pointers of all operands and of the
@@ -272,8 +287,8 @@ End
 (* ===== Completeness Specification ===== *)
 
 (* v is derived from allocation a through the instructions satisfying P: an
- * ALLOCA output, pointer arithmetic with a literal, ADD/SUB with a variable
- * that has no pointers, a copy, or a PHI operand.  These are the edges
+ * allocation output, pointer arithmetic with a literal, label or untracked
+ * variable, a copy, or a PHI operand. These are the edges
  * _handle_inst follows; an ADD or SUB of two tracked variables gets no
  * pointers in Python either, so it derives nothing.  The side condition on
  * the other operand refers to the analysis result bp. *)
@@ -300,6 +315,17 @@ Inductive bp_derives:
   (∀bp P inst out x n a.
      P inst ∧ inst.inst_opcode = SUB ∧ inst_output inst = SOME out ∧
      inst.inst_operands = [Var x; Lit n] ∧
+     bp_derives bp P x a ⇒ bp_derives bp P out a)
+[~add_label:]
+  (∀bp P inst out x l a.
+     P inst ∧ inst.inst_opcode = ADD ∧ inst_output inst = SOME out ∧
+     (inst.inst_operands = [Var x; Label l] ∨
+      inst.inst_operands = [Label l; Var x]) ∧
+     bp_derives bp P x a ⇒ bp_derives bp P out a)
+[~sub_label:]
+  (∀bp P inst out x l a.
+     P inst ∧ inst.inst_opcode = SUB ∧ inst_output inst = SOME out ∧
+     inst.inst_operands = [Var x; Label l] ∧
      bp_derives bp P x a ⇒ bp_derives bp P out a)
 [~add_var:]
   (∀bp P inst out x y a.

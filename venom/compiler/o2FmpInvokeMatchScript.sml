@@ -33,7 +33,7 @@ Proof
      EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF]
 QED
 
-Theorem fmp_invoke_targets_member[local]:
+Theorem fmp_invoke_targets_member:
   MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) ==>
   MEM nm (fn_invoke_targets fn)
 Proof

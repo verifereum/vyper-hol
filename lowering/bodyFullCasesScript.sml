@@ -25,7 +25,7 @@ Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallS
   bodyFullRawCall bodyFullRawCallCalldata exprSimSource
   bodyFullExtCallBodyOfVV bodyFullExtCallRequestStage bodyFullExtCallReadyReturn
   bodyFullExtCallReturn abiDecodeValidJoint abiDecodeRejectJoint gasOutcomeFull
-  bodyFullBuiltinWord bodyFullExprGeneric bodyFullSend bodyFullHash
+  bodyFullBuiltinWord bodyFullExprGeneric bodyFullSend bodyFullHash staticWriteExit
   bodyFullBuiltinEnv
   bodyFullMakeArray bodyFullNamedConst bodyFullUnaryBuiltin
   bodyFullBoolChainOperands bodyFullBoolChain
@@ -372,6 +372,30 @@ Proof
   qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> asm_rewrite_tac[]
 QED
 
+Theorem shift_expr_full_ok[local]:
+  !cx ty es.
+    (builtin_args_length_ok Shift (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
+    body_expr_full_ok_mods mods exps cx (Builtin ty Shift es)
+Proof
+  rpt gen_tac >> strip_tac >>
+  ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  reverse conj_tac
+  >- simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  qpat_x_assum `src = cenv.ce_module` SUBST_ALL_TAC >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => simp[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  irule shift_sim_full >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> irule expr_vv_sim_stack_full >> simp[] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      Cases_on `is_word_type (expr_type e)` >- simp[] >>
+      qpat_assum `~is_word_type (expr_type e) ==> _` drule >> simp[]) >>
+  qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> asm_rewrite_tac[]
+QED
+
 (* The joint hash producer supplies the same singleton-argument case. *)
 
 (* Joint bytestring suppliers, including Slice's code-source child order. *)
@@ -501,6 +525,7 @@ Proof
   Cases_on `bt = Not \/ bt = Neg \/ bt = Abs \/ (?d. bt = AsWeiValue d) \/
              bt = Ceil \/ bt = Floor \/ bt = AddMod \/ bt = MulMod \/ bt = PowMod256`
   >- (irule word_builtin_expr_full_ok >> rpt conj_tac >> gvs[]) >>
+  Cases_on `bt = Shift` >- (gvs[] >> irule shift_expr_full_ok >> simp[]) >>
   Cases_on `bt = Keccak256 \/ bt = Sha256`
   >- (irule hash_expr_full_ok >> gvs[]) >>
   Cases_on `(?n. bt = CalldataSlice n) \/ (?n. bt = Concat n) \/
@@ -913,6 +938,26 @@ Proof
 QED
 
 (* Joint composition from the source, paired layout and terminal interfaces. *)
+Theorem selfdestruct_compiled_cursor[local]:
+  compile_selfdestruct op sm = ((),sb) /\ fn_has_code sm sb func /\
+  t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts ==>
+  ?bb. lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
+       get_instruction bb t.vs_inst_idx =
+         SOME (mk_inst sm.cs_next_id SELFDESTRUCT [op] [])
+Proof
+  strip_tac >>
+  `sb.cs_current_bb = sm.cs_current_bb /\
+   sb.cs_current_insts = sm.cs_current_insts ++
+     [mk_inst sm.cs_next_id SELFDESTRUCT [op] []]` by
+    (qpat_x_assum `compile_selfdestruct _ _ = _` mp_tac >>
+     simp[compile_selfdestruct_def, emit_void_def, fresh_id_def, emit_def,
+          comp_bind_def] >> strip_tac >> gvs[]) >>
+  drule_all (Q.SPECL [`sm`,`sb`,`func`,`[mk_inst sm.cs_next_id SELFDESTRUCT [op] []]`]
+    fn_has_code_same_block) >>
+  disch_then (qx_choose_then `bb` strip_assume_tac) >>
+  qexists_tac `bb` >> first_x_assum (qspec_then `0` mp_tac) >> simp[]
+QED
+
 Theorem selfdestruct_expr_full_from_interfaces:
   (!cenv cx env ann args dflt es.
     expr_body_pre_mods mods cenv cx env (Call ann SelfDestructTarget args dflt) es ==>
@@ -1173,6 +1218,19 @@ Resume selfdestruct_expr_full_from_interfaces[static]:
       conj_tac
       >- (irule createSizeExitTheory.create_size_exit_ok_static >>
           simp[halt_state_def, set_returndata_def]) >>
+      conj_tac
+      >- (strip_tac >> drule_all selfdestruct_compiled_cursor >> strip_tac >>
+          conj_tac
+          >- (irule static_write_result_ok_non_create_cursor >>
+              qexistsl_tac [`bb`, `func`, `mk_inst sm.cs_next_id SELFDESTRUCT [op'] []`] >>
+              simp[mk_inst_def]) >>
+          irule static_write_request_agreement_abort >>
+          qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ _`
+            (drule_then strip_assume_tac) >>
+          qpat_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+            (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+          fs[stmt_state_rel_def,loweringStateRelDefsTheory.state_rel_def,
+             halt_state_def,set_returndata_def]) >>
       simp[Abbr `childR`, exprSimDefsTheory.expr_exit_def,
            exprSimDefsTheory.halt_exit_def]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _` drule >> strip_tac >>
@@ -1282,18 +1340,7 @@ Theorem selfdestruct_full_compiled_tail_joint:
             (t,G,tn) [] (r,G,tn))
 Proof
   rpt gen_tac >> strip_tac >>
-  `sb.cs_current_bb = sm.cs_current_bb /\
-   sb.cs_current_insts = sm.cs_current_insts ++
-     [mk_inst sm.cs_next_id SELFDESTRUCT [op] []]` by
-    (qpat_x_assum `compile_selfdestruct _ _ = _` mp_tac >>
-     simp[compile_selfdestruct_def, emit_void_def, fresh_id_def, emit_def,
-          comp_bind_def] >> strip_tac >> gvs[]) >>
-  `?bb. lookup_block sm.cs_current_bb func.fn_blocks = SOME bb /\
-    !i. i < LENGTH [mk_inst sm.cs_next_id SELFDESTRUCT [op] []] ==>
-      get_instruction bb (LENGTH sm.cs_current_insts + i) =
-        SOME (EL i [mk_inst sm.cs_next_id SELFDESTRUCT [op] []])` by
-    (irule fn_has_code_same_block >> qexists_tac `sb` >> simp[]) >>
-  first_x_assum (qspec_then `0` assume_tac) >> gvs[] >>
+  drule_all selfdestruct_compiled_cursor >> strip_tac >> gvs[] >>
   conj_asm1_tac
   >- (simp[step_inst_base_def, mk_inst_def, eval_operands_def] >>
       Cases_on `t.vs_call_ctx.cc_static` >> simp[exit_result_def]) >>
