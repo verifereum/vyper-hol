@@ -5373,6 +5373,12 @@ Proof
     `n0`,`B0`,`oms`,`om`,`hs`,`hist`] >> simp[]
 QED
 
+val inl_boundary_saved_with_mask_cong = SIMP_RULE (srw_ss()) []
+  (Q.INST [`row_ok'` |-> `row_ok`] inl_boundary_saved_with_cong)
+
+fun inl_boundary_without_rows th = BETA_RULE
+  (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`] th)
+
 val inl_boundary_saved_mask_cong = SIMP_RULE (srw_ss()) [] (BETA_RULE
   (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`,
            `row_ok'` |-> `\depth cf u g gs a0 sites dyn. T`] inl_boundary_saved_with_cong))
@@ -5404,13 +5410,13 @@ QED
 val inl_boundary_saved_advance_maps = BETA_RULE
   (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`] inl_boundary_saved_with_advance_maps)
 
-Overload inl_boundary_pending[local] =
-  ``\discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a ob k mids cb r.
+Overload inl_boundary_pending_with[local] =
+  ``\row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a ob k mids cb r.
     ?discarded0 G0 tn0 i0 s0 oms0 om0 hs0 h0 B0 H0 f0 opn sites0 saved v live_tv.
       inl_site_boundary_projected discarded0 vs C C' lo D site
         (JointConfig stk PG G0 tn0 fn i0 s0 oms0 om0 hs0 h0)
         n owner U B0 HP H0 f0 fs opn suspended sites0 saved /\
-      inl_boundary_saved discarded0 vs C C' lo D site stk U fs opn suspended sites0 saved /\
+      inl_boundary_saved_with row_ok discarded0 vs C C' lo D site stk U fs opn suspended sites0 saved /\
       inl_boundary_window_walk C C' site PG HP ob k mids cb r fs
         f0 opn i0 saved (f with if_tvar := live_tv) a dyn /\
       (EL k ob.bb_instructions).inst_outputs = [v] /\
@@ -5425,8 +5431,11 @@ Overload inl_boundary_pending[local] =
       DRESTRICT sites0 {key | MEM (FST key) (MAP (\u. u.of_owner) U)} =
       DRESTRICT sites {key | MEM (FST key) (MAP (\u. u.of_owner) U)}``
 
+Overload inl_boundary_pending[local] =
+  ``inl_boundary_pending_with (\depth cf u g gs a0 sites dyn. T)``
+
 Triviality inl_boundary_pending_advance:
-  inl_boundary_pending discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_pending_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a ob k mids cb r /\
   (!live_tv. ?tv'. inl_restore_live_step C C' site PG HP ob k mids cb r fs
     (f with if_tvar := live_tv,a.ia_state) (g with if_tvar := tv',na.ia_state)) /\
@@ -5442,7 +5451,7 @@ Triviality inl_boundary_pending_advance:
   sites SUBMAP sites' /\
   DRESTRICT sites' {key | MEM (FST key) (MAP (\u. u.of_owner) U)} =
     DRESTRICT sites {key | MEM (FST key) (MAP (\u. u.of_owner) U)} ==>
-  inl_boundary_pending discarded' vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_pending_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites' dyn g na ob k mids cb r
 Proof
   BETA_TAC >>
@@ -5470,7 +5479,7 @@ Triviality inl_boundary_pending_open:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
   inl_restore_live_cut C C' site fs ob k f a i /\ inl_effect_outputs f fs i a.ia_inst /\
   i.inst_opcode = DALLOCA /\ a.ia_inst.inst_opcode = DALLOCA /\
   i.inst_operands = [op] /\ a.ia_inst.inst_operands = [rop] /\ i.inst_outputs = [v] /\
@@ -5488,7 +5497,7 @@ Triviality inl_boundary_pending_open:
   w2n s.vs_fmp <= w2n sp.vs_fmp /\ w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
   dyn SUBMAP dyn' /\
   (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
-  inl_boundary_pending discarded' vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_pending_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn' g na ob k mids cb r
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -5509,19 +5518,22 @@ Proof
   qpat_assum `f.if_var = g.if_var` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> simp[]
 QED
 
-Overload inl_boundary_windows[local] =
-  ``\discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a.
+Overload inl_boundary_windows_with[local] =
+  ``\row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a.
     !ob k mids cb r. extend_restore_ok fn.fn_blocks ob k mids cb r /\
       inl_boundary_window_cursor fn ob k mids cb r f.if_state ==>
-      inl_boundary_pending discarded vs C C' lo D site stk PG fn n owner U HP fs
+      inl_boundary_pending_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites dyn f a ob k mids cb r``
+
+Overload inl_boundary_windows[local] =
+  ``inl_boundary_windows_with (\depth cf u g gs a0 sites dyn. T)``
 
 Triviality inl_boundary_window_decoder:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inliner_shape_ok C /\ vs.vs_allocas = FEMPTY /\
@@ -5546,7 +5558,7 @@ Proof
    !u. MEM u U ==> u.of_owner <> owner` by
     (fs[inl_site_boundary_projected_def, inl_frame_projection_def,
         occurrence_annotation_ok_def, ALL_DISTINCT, MEM_MAP] >> metis_tac[]) >>
-  qpat_assum `inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a`
+  qpat_assum `inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a`
     (mp_tac o BETA_RULE) >>
   disch_then (qspecl_then [`ob`, `k`, `mids`, `cb`, `r`] mp_tac) >>
   impl_tac >-
@@ -5688,7 +5700,7 @@ Triviality inl_boundary_pending_replay_close:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\ inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ inliner_site_fresh C ist /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
@@ -5702,7 +5714,7 @@ Triviality inl_boundary_pending_replay_close:
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B HP H g fs na suspended sites saved /\
-    inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites saved /\
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites saved /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
     inl_boundary_no_window fn (post with vs_inst_idx := SUC s.vs_inst_idx) /\
     a.ia_inst.inst_outputs = [] /\
@@ -5747,7 +5759,7 @@ Proof
        (SPEC_ALL lower_budget_extend_cursor_opcodes))) >>
      impl_tac >- simp[] >>
      disch_then (qx_choose_then `v` (MAP_EVERY assume_tac o CONJUNCTS)) >> fs[]) >>
-  qpat_assum `inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a`
+  qpat_assum `inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a`
     (mp_tac o BETA_RULE) >>
   disch_then (qspecl_then [`ob`,`k`,`mids`,`cb`,`r`] mp_tac) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `bb` >>
@@ -5775,14 +5787,14 @@ Proof
   disch_then (qx_choosel_then [`g`,`na`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qabbrev_tac `discarded' = \serial. if serial = owner then discarded owner UNION pointer_derived_vars fn {v}
     else discarded serial` >>
-  `inl_boundary_saved discarded0 vs C C' lo D site stk U fs na suspended sites saved` by
+  `inl_boundary_saved_with row_ok discarded0 vs C C' lo D site stk U fs na suspended sites saved` by
     (mp_tac (Q.INST [`discarded` |-> `discarded0`, `sites` |-> `sites0`, `sites'` |-> `sites`,
       `dyn` |-> `saved`, `dyn'` |-> `saved`, `a` |-> `opn`, `a'` |-> `na`]
-      (SPEC_ALL inl_boundary_saved_advance_maps)) >>
+      (SPEC_ALL inl_boundary_saved_with_advance_maps)) >>
      impl_tac >- fs[SUBMAP_REFL] >> disch_then ACCEPT_TAC) >>
   `!u. MEM u U ==> discarded' u.of_owner = discarded0 u.of_owner` by simp[Abbr `discarded'`] >>
-  `inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites saved` by
-    (irule inl_boundary_saved_mask_cong >> qexists_tac `discarded0` >> simp[]) >>
+  `inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites saved` by
+    (irule inl_boundary_saved_with_mask_cong >> qexists_tac `discarded0` >> simp[]) >>
   `f0.if_fn = fn /\
     inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state` by
     fs[inl_site_boundary_projected_def] >>
@@ -5852,13 +5864,13 @@ Proof
 QED
 
 Triviality inl_boundary_saved_reads:
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
   inliner_shape_ok C ==>
   !cf stk' ofr U' v.
     stk = cf::stk' /\ U = ofr::U' /\ v IN discarded ofr.of_owner ==>
     ~MEM (Var v) cf.cf_inst.inst_operands
 Proof
-  strip_tac >> rpt gen_tac >> strip_tac >> gvs[inl_boundary_saved_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[inl_boundary_saved_with_def] >>
   drule_all inl_boundary_source_shape >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   drule_all inl_boundary_discarded_reads >> simp[]
@@ -5868,7 +5880,7 @@ Triviality inl_boundary_param_zero_write:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ inst_wf i /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
@@ -5925,7 +5937,7 @@ Triviality inl_boundary_replay_nonrestore:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
   ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -6095,8 +6107,8 @@ Triviality inl_boundary_windows_next:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -6128,7 +6140,7 @@ Triviality inl_boundary_windows_next:
       (venomLayout$ceil32 (w2n sz) <> 0 ==>
         FLOOKUP dyn (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE) /\
       w2n s.vs_fmp <= w2n post.vs_fmp) ==>
-  inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites' dyn' g na
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -6220,9 +6232,9 @@ Proof
       (Q.INST [`t` |-> `a.ia_state`, `owners` |-> `owner::MAP (\u. u.of_owner) U`]
         (SPEC_ALL inl_boundary_live_affine))) >>
      simp[]) >>
-  SUBGOAL_THEN ``inl_boundary_pending discarded vs C C' lo D site stk PG fn n owner U HP fs
+  SUBGOAL_THEN ``inl_boundary_pending_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a ob k mids cb r`` (assume_tac o BETA_RULE)
-  >- (qpat_assum `inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  >- (qpat_assum `inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites dyn f a` (mp_tac o BETA_RULE) >>
      disch_then (qspecl_then [`ob`,`k`,`mids`,`cb`,`r`] mp_tac) >>
      impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
@@ -6251,8 +6263,8 @@ Triviality inl_boundary_ordinary_saved:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
@@ -6282,8 +6294,8 @@ Triviality inl_boundary_ordinary_saved:
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B' HP H' g fs na suspended sites' dyn' /\
-    inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
-    inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
+    inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
     (!tPG tG tt.
@@ -6361,11 +6373,11 @@ Proof
      simp[next_inst_def, arithmeticTheory.ADD1]) >>
   `na.ia_state.vs_params = a.ia_state.vs_params` by
     (drule_all venomInstProofs1Theory.step_inst_base_preserves_all >> simp[next_inst_def]) >>
-  `inl_boundary_saved discarded vs C C' lo D site stk U fs na suspended sites' dyn'` by
-    (irule inl_boundary_saved_advance_maps >> qexistsl_tac [`a`,`dyn`,`sites`] >>
+  `inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs na suspended sites' dyn'` by
+    (irule inl_boundary_saved_with_advance_maps >> qexistsl_tac [`a`,`dyn`,`sites`] >>
      simp[next_inst_def]) >>
-  `inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites' dyn'` by
-    (irule inl_boundary_saved_mask_cong >> qexists_tac `discarded` >> simp[]) >>
+  `inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn'` by
+    (irule inl_boundary_saved_with_mask_cong >> qexists_tac `discarded` >> simp[]) >>
   qpat_assum `step_inst fuel C i s = OK post`
     (mp_then Any (drule_all_then strip_assume_tac) step_preserves_control_flow) >>
   `next_inst post = post with vs_inst_idx := SUC s.vs_inst_idx` by
@@ -6771,7 +6783,7 @@ Triviality inl_boundary_windows_block:
   inl_site_boundary_projected discarded' vs C C' lo D site
     (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn ros ro rhs rh)
     n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
   vs.vs_vars = FEMPTY /\ inliner_shape_ok C /\ is_terminator i.inst_opcode /\ MEM i.inst_opcode [JMP;JNZ] /\
@@ -6783,7 +6795,7 @@ Triviality inl_boundary_windows_block:
   na.ia_state.vs_params = a.ia_state.vs_params /\ na.ia_state.vs_fmp = a.ia_state.vs_fmp /\
   discarded' owner = discarded owner DIFF origin_entry_writes fn sp /\
   (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
-  inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn g na
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -6873,7 +6885,7 @@ Proof
      disch_then ACCEPT_TAC) >>
   mp_tac (BETA_RULE (Q.INST [`sites'` |-> `sites`] (SPEC_ALL inl_boundary_pending_advance))) >>
   impl_tac >- (simp[SUBMAP_REFL] >>
-    qpat_assum `inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+    qpat_assum `inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
        suspended sites dyn f a` (mp_tac o BETA_RULE) >>
     disch_then (qspecl_then [`ob`,`k`,`mids`,`cb`,`r`] mp_tac) >>
     impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
@@ -6886,8 +6898,8 @@ Triviality inl_boundary_block_saved:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
@@ -6903,8 +6915,8 @@ Triviality inl_boundary_block_saved:
     enters_block a.ia_fn tp na.ia_state /\ na.ia_fn = a.ia_fn /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
-    inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
-    inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
+    inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites dyn g na /\
     inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner) /\
     (!tPG tG tt.
@@ -6976,12 +6988,12 @@ Proof
      drule occ_frame_reachable_owner_fresh >> simp[MEM_MAP] >> metis_tac[]) >>
   `!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner` by
     simp[Abbr `discarded'`, EQ_SYM_EQ] >>
-  `inl_boundary_saved discarded vs C C' lo D site stk U fs na suspended sites dyn` by
-    (irule inl_boundary_saved_advance_maps >> qexistsl_tac [`a`,`dyn`,`sites`] >>
+  `inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs na suspended sites dyn` by
+    (irule inl_boundary_saved_with_advance_maps >> qexistsl_tac [`a`,`dyn`,`sites`] >>
      simp[SUBMAP_REFL]) >>
-  `inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites dyn` by
-    (irule inl_boundary_saved_mask_cong >> qexists_tac `discarded` >> simp[]) >>
-  `inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+  `inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites dyn` by
+    (irule inl_boundary_saved_with_mask_cong >> qexists_tac `discarded` >> simp[]) >>
+  `inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites dyn g na` by
     (mp_tac (BETA_RULE (Q.INST [`j` |-> `inst'`, `ros` |-> `oms`,
        `ro` |-> `origin_entry fn sp om`, `rhs` |-> `hs`,
@@ -7098,7 +7110,7 @@ Proof
       `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`dst`,`marks`,`tmarks`,`tp`,`links`]
       (MAP_EVERY assume_tac o CONJUNCTS))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  mp_tac (BETA_RULE (SPEC_ALL inl_boundary_block_saved)) >>
+  mp_tac (BETA_RULE (SPEC_ALL (inl_boundary_without_rows inl_boundary_block_saved))) >>
   impl_tac >- (asm_rewrite_tac[] >>
     qpat_assum `!ob k mids cb r. _ ==> _` (mp_tac o BETA_RULE) >>
     simp_tac (srw_ss()) []) >>
@@ -7156,7 +7168,7 @@ QED
 
 Triviality inl_boundary_windows_outside:
   inl_boundary_no_window fn f.if_state ==>
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a
 Proof
   BETA_TAC >>
@@ -7178,8 +7190,8 @@ Triviality inl_boundary_ordinary_packet:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+  inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
@@ -7209,8 +7221,8 @@ Triviality inl_boundary_ordinary_packet:
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B' HP H' g fs na suspended sites' dyn' /\
-    inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
-    inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+    inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
+    inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
     (!tPG tG tt. taint_var_bounded tt.t_var /\
@@ -7267,7 +7279,7 @@ Proof
               (mp_tac o BETA_RULE) >>
             simp_tac (srw_ss()) [EVERY_CONJ]) >>
          simp[]) >>
-      `inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+      `inl_boundary_windows_with row_ok discarded' vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites saved g na` by
         (mp_tac (Q.INST [`f` |-> `g`, `a` |-> `na`, `discarded` |-> `discarded'`,
           `dyn` |-> `saved`] (SPEC_ALL inl_boundary_windows_outside)) >>
@@ -7431,7 +7443,7 @@ Proof
       ``(discarded:num -> string set) owner``]
     (SPEC_ALL inl_first_cut_ordinary_access)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >> strip_tac >>
-  mp_tac (BETA_RULE (SPEC_ALL inl_boundary_ordinary_packet)) >>
+  mp_tac (BETA_RULE (SPEC_ALL (inl_boundary_without_rows inl_boundary_ordinary_packet))) >>
   impl_tac >- (asm_rewrite_tac[] >>
     qpat_assum `!ob k mids cb r. _ ==> _` (mp_tac o BETA_RULE) >>
     simp_tac (srw_ss()) []) >>
@@ -7592,7 +7604,7 @@ Proof
        `PG` |-> `MAP (op_prov G) ops`, `fn` |-> `callee`, `n` |-> `SUC n`,
        `owner` |-> `n`, `U` |-> `u::U`, `HP` |-> `MAP (op_prov H) ops`,
        `fs` |-> `fs'`, `suspended` |-> `suspended'`, `f` |-> `g`, `a` |-> `b`]
-       (SPEC_ALL inl_boundary_windows_outside)) >>
+       (SPEC_ALL (inl_boundary_without_rows inl_boundary_windows_outside))) >>
      impl_tac >- (qpat_assum `g.if_state = cs` (fn th => PURE_REWRITE_TAC [th]) >>
        first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
@@ -7825,7 +7837,7 @@ Resume inl_boundary_prefix_return[return_finish]:
        `PG` |-> `cf.cf_params`, `fn` |-> `cf.cf_fn`, `owner` |-> `u.of_owner`,
        `HP` |-> `u.of_params`, `fs` |-> `gs`, `suspended` |-> `saved`,
        `sites` |-> `sites0`, `dyn` |-> `dyn0`, `f` |-> `g'`, `a` |-> `b`]
-       (SPEC_ALL inl_boundary_windows_outside)) >>
+       (SPEC_ALL (inl_boundary_without_rows inl_boundary_windows_outside))) >>
      impl_tac >- (qpat_assum `g'.if_state = res` (fn th => PURE_REWRITE_TAC [th]) >>
        first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
@@ -8184,7 +8196,7 @@ Proof
       impl_tac >- simp[joint_config_case_def] >>
       simp[joint_config_case_def] >>
       disch_then (qx_choosel_then [`ob`, `k`, `mids`, `cb`, `r`, `bb`] strip_assume_tac) >>
-      mp_tac (SPEC_ALL inl_boundary_window_decoder) >>
+      mp_tac (SPEC_ALL (inl_boundary_without_rows inl_boundary_window_decoder)) >>
       impl_tac >- (BETA_TAC >> asm_simp_tac (srw_ss()) []) >>
       disch_then (qx_choosel_then [`discard'`, `g`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
       qexistsl_tac [`discard'`,`n`,`owner`,`U`,`B`,`HP`,`H`,`g`,`fs`,`a`,`suspended`,`sites`,`dyn`] >>
