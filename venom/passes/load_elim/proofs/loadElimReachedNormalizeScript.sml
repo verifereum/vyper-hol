@@ -240,6 +240,26 @@ Proof
   >- simp[le_chain_valid_def]
 QED
 
+Theorem le_occ_operand_copy_normalize:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\ i.inst_opcode <> PHI /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph es /\ MEM op i.inst_operands ==>
+  eval_operand (normalize_operand graph [] op) s = eval_operand op s
+Proof
+  strip_tac >>
+  drule le_occ_prefix_active >> strip_tac >>
+  drule_all le_active_inst_lookup >> strip_tac >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ fn_reachable fn bb.bb_label` by
+    metis_tac[lookup_block_MEM, EL_MEM, optionTheory.SOME_11, le_occ_prefix_reachable] >>
+  `le_chain_valid graph [] op s` by
+    (irule le_occ_available_copy_chain_valid >> simp[] >>
+     qexistsl [`C`, `bb`, `ctx`, `es`, `fn`, `i`, `s0`] >> simp[] >>
+     rpt strip_tac >> gvs[] >> irule le_reachable_ssa_ordinary_available >> metis_tac[]) >>
+  metis_tac[le_chain_valid_eval]
+QED
+
 Triviality le_step_available_operand:
   wf_function fn /\ le_reachable_ssa fn /\ MEM bb fn.fn_blocks /\
   MEM i bb.bb_instructions /\ step_inst fuel C i s = OK t /\

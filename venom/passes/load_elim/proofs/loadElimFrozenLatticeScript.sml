@@ -5,10 +5,11 @@ Ancestors
   loadElimLatestRead loadElimBoundaryProvenance loadElimKeyShapeInvariant
   loadElimPhiCapture
   loadElimHomogeneousCurrentness loadElimStructuralCurrentness
-  loadElimReachedSourceAgreement loadElimDefinitionCuts
+  loadElimReachedSourceAgreement loadElimDefinitionCuts loadElimStaticGeneration
   loadElimAbsoluteKey loadElimSingletonCurrentness
   loadElimAssignSemantics loadElimCopyGraph cfgTransformProofs cfgTransform
-  stateFrame venomExecProps venomState venomWf memLocDefs list finite_map pred_set
+  stateFrame venomExecProps venomExecProofs venomState venomWf memLocDefs list rich_list
+  finite_map pred_set arithmetic
 
 Definition le_key_address_at_def:
   (le_key_address_at site space (LK_Op op) s =
@@ -72,6 +73,37 @@ Definition le_frozen_lattice_sound_def:
         SOME [op] ==>
       ?w. le_key_read_at (sites pre u) space key u = SOME w /\ eval_operand op u = SOME w)
 End
+
+Theorem le_frozen_point_key_var_source:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+  n <= LENGTH bb.bb_instructions /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label n))
+    (LK_Op (Var v)) = SOME vs ==>
+  MEM v (fn_all_vars fn)
+Proof
+  strip_tac >>
+  qpat_assum `fn_reachable fn bb.bb_label` mp_tac >>
+  pure_rewrite_tac[fn_reachable_def] >> strip_tac >>
+  drule rtc_to_fn_path >> strip_tac >>
+  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn)` by metis_tac[le_analyze_accumulating_fixpoint] >>
+  drule_at (Pat `FLOOKUP _ _ = SOME _`) le_static_path_presence_generation >>
+  disch_then (qspec_then `path` mp_tac) >> impl_tac >- simp[] >>
+  strip_tac
+  >- (`MEM gb.bb_label path` by (asm_rewrite_tac[] >> irule EL_MEM >> decide_tac) >>
+      `fn_reachable fn gb.bb_label` by
+        (irule simplifyCfgDataflowTheory.entry_path_member_reachable >>
+         qexistsl [`HD path`, `path`] >> simp[]) >>
+      drule_all le_generator_key_variable_available >>
+      simp[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]) >>
+  `MEM inst bb.bb_instructions` by metis_tac[MEM_TAKE] >>
+  drule_all le_generator_key_variable_available >>
+  simp[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]
+QED
 
 Theorem le_frozen_lattice_sound_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
