@@ -1,5 +1,6 @@
 Theory assignElimMap
 Ancestors
+  loadElimNormalizeAvailability
   assignElimDefs passSharedDefs venomInst venomWf venomWfProps
   venomFnInstsProofs venomExecProofs algebraicOptDominanceProofs
   finite_map list rich_list pred_set
@@ -75,34 +76,6 @@ Proof
   drule assign_elim_forwardable_shape >> simp[] >> metis_tac[]
 QED
 
-Theorem assign_elim_available_trans:
-  wf_function fn /\ ssa_form fn /\ MEM db fn.fn_blocks /\
-  MEM di db.bb_instructions /\ MEM v di.inst_outputs /\
-  def_available_at fn db (SOME di) w /\ def_available_at fn bb point v ==>
-  def_available_at fn bb point w
-Proof
-  strip_tac >>
-  qpat_x_assum `def_available_at fn bb point v` mp_tac >>
-  simp[def_available_at_def] >> strip_tac >>
-  `def_inst = di` by metis_tac[ssa_form_output_unique] >>
-  `def_bb = db` by metis_tac[wf_function_instruction_block] >> gvs[] >>
-  qpat_x_assum `def_available_at fn db (SOME di) w` mp_tac >>
-  simp[def_available_at_def] >> strip_tac >>
-  rename1 `MEM w wi.inst_outputs` >> rename1 `MEM wi wb.bb_instructions` >>
-  qexistsl [`wb`,`wi`] >> simp[] >>
-  conj_tac >- metis_tac[ao_fn_dominates_trans] >>
-  strip_tac >>
-  `db.bb_label = wb.bb_label` by metis_tac[ao_fn_dominates_antisym] >>
-  `db = wb` by metis_tac[same_label_same_block] >> gvs[] >>
-  Cases_on `point` >> gvs[] >>
-  rename1 `EL copy_idx b.bb_instructions = EL copy_idx2 b.bb_instructions` >>
-  rename1 `src_idx < copy_idx2` >> rename1 `copy_idx < use_idx` >>
-  `copy_idx = copy_idx2` by
-    (irule inst_ids_el_eq >> qexistsl [`b`,`fn`] >>
-     simp[wf_function_def] >> fs[wf_function_def] >> decide_tac) >>
-  qexistsl [`src_idx`,`use_idx`] >> simp[] >> decide_tac
-QED
-
 Theorem assign_elim_available_not_self:
   wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   MEM inst bb.bb_instructions /\ MEM v inst.inst_outputs ==>
@@ -141,7 +114,7 @@ Proof
     (fs[fn_defs_reach_uses_def] >> first_x_assum drule_all >> simp[]) >>
   `def_available_at fn db (SOME di) w` by metis_tac[def_on_all_paths_available] >>
   qexistsl [`db`,`di`] >> simp[] >>
-  metis_tac[assign_elim_available_trans, MEM]
+  metis_tac[le_available_via_definition, MEM]
 QED
 
 Theorem assign_elim_copy_domain_bound:
@@ -165,7 +138,7 @@ Triviality assign_elim_available_keys_decrease:
   CARD (FDOM (assign_elim_copy fn) INTER {w | def_available_at fn bb point w})
 Proof
   strip_tac >> irule CARD_PSUBSET >> simp[PSUBSET_DEF, SUBSET_DEF] >>
-  conj_tac >- metis_tac[assign_elim_available_trans] >>
+  conj_tac >- metis_tac[le_available_via_definition] >>
   simp[EXTENSION] >> qexists_tac `v` >> simp[] >>
   metis_tac[assign_elim_available_not_self]
 QED
@@ -205,7 +178,7 @@ Proof
   drule_all assign_elim_available_keys_decrease >> strip_tac >>
   qpat_x_assum `!bb point op. _` (qspecl_then [`db`,`SOME di`,`Var w`] mp_tac) >>
   simp[] >> strip_tac >> rpt strip_tac >> res_tac >>
-  metis_tac[assign_elim_available_trans, MEM]
+  metis_tac[le_available_via_definition, MEM]
 QED
 
 Theorem assign_elim_subst_available:

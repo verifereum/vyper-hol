@@ -1,5 +1,6 @@
 Theory assignElimFunction
 Ancestors
+  algebraicOptMainBlockProofs
   assignElimExec assignElimStep assignElimDefs
   assignElimMap passSharedDefs passTransform passSimulationDefs passSimulationProps
   o1PassLift contextCodegenRel venomWf venomInst venomState venomExecSemantics
@@ -29,15 +30,6 @@ Proof
   `EVERY (\i. i.inst_opcode <> PHI) (h::xs)` by gvs[phi_prefix_length_def] >>
   drule pin_nonphis >> disch_then (qspecl_then [`pv`,`m`] assume_tac) >>
   simp[no_phis_phi_prefix_length_zero, eval_phis_no_phis]
-QED
-
-Triviality pin_block_nonphis:
-  bb_well_formed bb ==>
-  EVERY (\i. i.inst_opcode <> PHI) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
-Proof
-  strip_tac >> simp[EVERY_EL, EL_DROP] >> rpt gen_tac >> strip_tac >>
-  irule phi_prefix_not_phi >> fs[bb_well_formed_def] >>
-  first_assum ACCEPT_TAC
 QED
 
 Triviality assign_elim_entered_head:
@@ -89,7 +81,7 @@ Proof
   rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_MEM, lookup_block_label] >>
   `bb_well_formed bb` by fs[wf_function_def] >>
-  drule pin_block_nonphis >> strip_tac >>
+  drule ao_main_block_nonphi_suffix >> strip_tac >>
   qabbrev_tac `out = bb with bb_instructions := FLAT (MAP (assign_elim_inst (phi_used_vars fn) (assign_elim_copies fn)) bb.bb_instructions)` >>
   `!st. eval_phis st out.bb_instructions = eval_phis st bb.bb_instructions` by
     (simp[Abbr`out`] >> metis_tac[pin_phi_prefix]) >>

@@ -120,13 +120,6 @@ Proof
   gvs[parse_dret_shape_def, subst_op_map_def]
 QED
 
-Triviality pin_label_ops:
-  !ops. EVERY (\op. IS_SOME (get_label op)) ops ==>
-  MAP (subst_op_map m) ops = ops
-Proof
-  Induct >> rw[] >> Cases_on `h` >> gvs[get_label_def, subst_op_map_def]
-QED
-
 Theorem pin_inst_wf:
   inst_wf i /\ i.inst_opcode <> PHI ==> inst_wf (subst_operands_map m i)
 Proof
@@ -135,5 +128,11 @@ Proof
   qpat_x_assum `inst_wf i` mp_tac >>
   simp[inst_wf_def, subst_operands_map_def] >>
   Cases_on `i.inst_opcode` >> simp[] >> rpt strip_tac >>
-  gvs[subst_op_map_def] >> metis_tac[pin_label_ops]
+  gvs[subst_op_map_def] >>
+  `MAP (subst_op_map m) label_ops = label_ops` by
+    (qsuff_tac `MAP (subst_op_map m) label_ops = MAP I label_ops` >- simp[] >>
+     simp[MAP_EQ_f] >> rpt strip_tac >>
+     `IS_SOME (get_label e)` by fs[EVERY_MEM] >>
+     Cases_on `e` >> gvs[get_label_def, subst_op_map_def]) >>
+  metis_tac[]
 QED

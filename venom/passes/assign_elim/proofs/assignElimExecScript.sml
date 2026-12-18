@@ -1,23 +1,11 @@
 Theory assignElimExec
 Ancestors
+  venomInstructionLookup
   assignElimStep assignElimReach assignElimMap
   assignElimDefs passSharedDefs passTransform o1PassLift contextCodegenRel
   venomInst venomFnInstsProofs venomWf venomExecSemantics venomExecProofs venomInstProofs venomState
   stateEquiv stateEquivProps execEquivProofs stateFrame runInstsExecBlockProps
   finite_map list rich_list arithmetic
-
-Triviality exec_suffix_cons:
-  DROP n bb.bb_instructions = i::xs ==>
-  get_instruction bb n = SOME i /\ DROP (SUC n) bb.bb_instructions = xs
-Proof
-  strip_tac >>
-  `n < LENGTH bb.bb_instructions` by
-    (qpat_x_assum `DROP _ _ = _` (mp_tac o Q.AP_TERM `LENGTH`) >> simp[]) >>
-  simp[get_instruction_def] >>
-  conj_tac >- metis_tac[HD_DROP, HD] >>
-  qpat_x_assum `DROP _ _ = _` (mp_tac o Q.AP_TERM `DROP 1`) >>
-  simp[DROP_DROP_T, ADD1]
-QED
 
 Triviality exec_suffix_nil:
   DROP s.vs_inst_idx bb.bb_instructions = [] ==>
@@ -37,7 +25,7 @@ Proof
   reverse conj_tac >- metis_tac[] >> simp[active_inst_def] >>
   qexists_tac `bb` >>
   `u.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
-  drule exec_suffix_cons >> simp[get_instruction_def, AllCaseEqs()]
+  drule get_instruction_drop >> simp[get_instruction_def, AllCaseEqs()]
 QED
 
 Triviality state_equiv_reindex_right:
@@ -57,7 +45,7 @@ QED
 Triviality reached_head_member:
   DROP n bb.bb_instructions = h::xs ==> MEM h bb.bb_instructions
 Proof
-  strip_tac >> drule exec_suffix_cons >> simp[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]
+  strip_tac >> drule get_instruction_drop >> simp[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]
 QED
 
 (* The cursor in the transformed block counts retained instructions. *)
@@ -81,7 +69,7 @@ Proof
   Induct >- (rpt gen_tac >> strip_tac >> `exec_block fuel C bb s = Error "block not terminated"` by metis_tac[exec_suffix_nil] >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   `get_instruction bb s.vs_inst_idx = SOME h /\ DROP (SUC s.vs_inst_idx) bb.bb_instructions = xs` by
-    metis_tac[exec_suffix_cons] >>
+    metis_tac[get_instruction_drop] >>
   `MEM h bb.bb_instructions` by metis_tac[reached_head_member] >>
   `frame_reach C fn s0 h s /\ h.inst_opcode <> PHI /\ EVERY (\i. i.inst_opcode <> PHI) xs` by gvs[] >>
   `inst_wf h` by (gvs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
@@ -108,7 +96,7 @@ Proof
       simp[assign_elim_inst_def] >> metis_tac[]) >>
   `get_instruction bb' t.vs_inst_idx = SOME (subst_operands_map (assign_elim_copies fn) h) /\
    DROP (SUC t.vs_inst_idx) bb'.bb_instructions = FLAT (MAP (assign_elim_inst (phi_used_vars fn) (assign_elim_copies fn)) xs)` by
-    (irule exec_suffix_cons >> gvs[assign_elim_inst_def]) >>
+    (irule get_instruction_drop >> gvs[assign_elim_inst_def]) >>
   drule_all assign_elim_reached_subst_step >> disch_then (qspec_then `fuel` strip_assume_tac) >>
   `lift_result (\u v. state_equiv (FDOM (assign_elim_copy fn)) u (v with vs_inst_idx := u.vs_inst_idx))
     (execution_equiv (FDOM (assign_elim_copy fn))) (execution_equiv (FDOM (assign_elim_copy fn)))
