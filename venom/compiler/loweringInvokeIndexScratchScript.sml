@@ -777,6 +777,45 @@ Proof
   pairarg_tac >> gvs[] >> drule added_insts_emit_inst >> simp[mk_inst_def]
 QED
 
+fun invoke_join_last_tac (g as (_, goal)) =
+  let val mid = rand (rand (rand (fst (dest_conj goal)))) in
+    match_mp_tac (BETA_RULE (Q.INST [`b` |-> `^mid`,
+      `P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`] added_insts_contained_join)) g
+  end;
+
+Triviality contained_single_value_call_invokes:
+  (!e ety st. MEM e es ==>
+     ci_mono st (SND (cfn ce ety e st)) /\
+     (fn_has_code st (SND (cfn ce ety e st)) func ==>
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (cfn ce ety e st))))) ==>
+  !st. ci_mono st (SND (compile_call cfn ce rt ty
+       (if self_destruct then SelfDestructTarget else RawRevert) es d st)) /\
+    (fn_has_code st (SND (compile_call cfn ce rt ty
+       (if self_destruct then SelfDestructTarget else RawRevert) es d st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st
+       (SND (compile_call cfn ce rt ty
+         (if self_destruct then SelfDestructTarget else RawRevert) es d st))))
+Proof
+  strip_tac >>
+  `!e ety. MEM e es ==> !st.
+    ci_mono st (SND (lower_value cfn ce ety e st)) /\
+    (fn_has_code st (SND (lower_value cfn ce ety e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (lower_value cfn ce ety e st))))` by
+    (rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >> metis_tac[]) >>
+  `!data st. ci_mono st (SND (compile_raw_revert data st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_raw_revert data st)))` by
+    (simp[compile_raw_revert_def] >> gen_tac >>
+     rpt (FIRST [irule added_insts_bind_every >> simp[fixed_emit_no_invoke],
+                 gen_tac])) >>
+  Cases_on `self_destruct` >> Cases_on `es` >> TRY (Cases_on `t`) >>
+  fs[compile_call_def, LET_THM, pairTheory.UNCURRY, fixed_emit_no_invoke,
+     compile_selfdestruct_def] >>
+  gen_tac >> invoke_join_last_tac >> simp[fixed_emit_no_invoke]
+QED
+
 Triviality contained_intcall_invoke_origin:
   compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
     (call_vv,end_call) /\
