@@ -166,9 +166,12 @@ Definition build_fn_pass_pipeline_def:
     else NONE
 End
 
+(* PS_MapFunctions runs its whole pass list on each function in turn, in
+   context order; PS_InlineFunctions inlines across the context. *)
 Datatype:
   pipeline_stage =
-    PS_MapFunctions configured_fn_pass
+    PS_MapFunctions (configured_fn_pass list)
+  | PS_InlineFunctions num
   | PS_DiscardAnalyses
 End
 
@@ -263,8 +266,8 @@ End
 Definition o1_pipeline_spec_def:
   o1_pipeline_spec = <|
     ps_pre_walk_stages :=
-      [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
-       PS_MapFunctions (CFP_Simple VP_DretDesugar);
+      [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+       PS_MapFunctions [CFP_Simple VP_DretDesugar];
        PS_DiscardAnalyses];
     ps_fn_passes := o1_fn_passes;
     ps_prune_unreachable := T;
