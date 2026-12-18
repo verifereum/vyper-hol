@@ -1,7 +1,8 @@
 Theory cseAvailabilityProps
 Ancestors cseHistoryProps cseExecutionProps cseCanonProps availExprDefs
   availOverwriteProofs dfgDefs cfgDefs basePtrDefs venomExecSemantics
-  venomWf venomInstIdsProps venomInst venomState finite_map
+  cseReplayProps venomWf venomInstIdsProps venomFnInstsProofs venomExecProps
+  venomInst venomState venomEffects finite_map
 
 Definition avail_ref_opt_def:
   (avail_ref_opt (cr : num -> instruction) s (ExprRef t) =
@@ -201,4 +202,48 @@ Proof
  simp[avail_cse_inv_def, avail_keys_bounded_def, cse_token_binding_def,
       wf_function_def] >>
  rpt strip_tac >> SELECT_ELIM_TAC >> metis_tac[fn_inst_ids_distinct_inj]
+QED
+
+Theorem avail_snapshot_member_replay:
+ wf_function fn ∧ fn_inst_wf fn ∧ avail_cse_inv fn cr result ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧
+ FLOOKUP result.aw_snapshots inst.inst_id = SOME sn ∧
+ avail_result_key result inst = SOME key ∧
+ FLOOKUP sn.as_exprs key = SOME xs ∧ MEM src xs ∧
+ step_inst n ctx inst s = OK t ⇒
+ (∀x. inst.inst_outputs = [x] ⇒
+    ∃y w. src.inst_outputs = [y] ∧ lookup_var y s = SOME w ∧ lookup_var x t = SOME w) ∧
+ (inst.inst_outputs = [] ⇒ src.inst_outputs = [] ∧ t = s)
+Proof
+ strip_tac >> drule_all cse_prefix_exec_control >> strip_tac >>
+ `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+ `MEM inst bb.bb_instructions` by
+   (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[listTheory.EL_MEM]) >>
+ `MEM inst (fn_insts fn) ∧ inst_wf inst` by
+   metis_tac[MEM_fn_insts, fn_inst_wf_def] >>
+ fs[avail_cse_inv_def] >>
+ `avail_table_ok fn cr sn.as_exprs (bb.bb_label,s.vs_inst_idx)` by metis_tac[] >>
+ `avail_aligned cr s key inst` by
+   (fs[avail_result_key_def, optionTheory.OPTION_BIND_EQUALS_OPTION,
+       avail_holds_def, cse_token_binding_def] >> metis_tac[]) >>
+ `MEM src (fn_insts fn) ∧ ¬avail_nonidempotent src.inst_opcode ∧
+   src.inst_opcode = inst.inst_opcode` by
+   (fs[avail_table_ok_def, avail_aligned_def] >>
+    metis_tac[avail_expr_11]) >>
+ `inst_wf src` by metis_tac[fn_insts_mem_block, fn_inst_wf_def] >>
+ `inst.inst_opcode ≠ INVOKE` by
+   (strip_tac >> gvs[avail_nonidempotent_def, is_nonidempotent_def]) >>
+ `LENGTH inst.inst_outputs = LENGTH src.inst_outputs` by
+   metis_tac[inst_wf_same_opcode_output_length] >>
+ `avail_table_holds ctx fn cr sn.as_exprs fuel0 s0 events s` by
+   (fs[avail_table_ok_def] >>
+    qpat_x_assum `∀ctx fuel0 s0 events ph. _`
+      (qspecl_then [`ctx`, `fuel0`, `s0`, `events`, `CseExec n bb s`] mp_tac) >>
+    simp[cse_table_point_def, cse_phase_state_def]) >>
+ qpat_x_assum `avail_table_holds _ _ _ _ _ _ _ _` mp_tac >>
+ simp[avail_table_holds_def] >>
+ disch_then (qspecl_then [`key`, `xs`] mp_tac) >> simp[] >>
+ strip_tac >> first_x_assum drule >> strip_tac >>
+ Cases_on `inst.inst_outputs` >> gvs[] >> metis_tac[]
 QED
