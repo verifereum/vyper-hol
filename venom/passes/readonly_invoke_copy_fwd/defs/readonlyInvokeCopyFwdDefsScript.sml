@@ -61,10 +61,10 @@ Definition ricf_has_mutable_sibling_def:
         if pos = (0 : num) \/ pos = rewritten_pos then F
         else if icf_is_readonly_op ctx.icf_rma invoke_inst pos then F
         else
-          let root = icf_assign_root_op ctx.icf_dfg op in
-          case root of
-            Var v => v = src_root
-          | _ => F)
+          case icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg op of
+            NONE => T
+          | SOME (Var v) => v = src_root
+          | SOME _ => F)
       (MAPi (\i op. (i, op)) invoke_inst.inst_operands))
     rewrite_sites
 End
@@ -94,13 +94,17 @@ Definition ricf_try_forward_def:
     (* HOL4 EVM order: [dst; src; size].  Python order: [size; src; dst]. *)
     case copy_inst.inst_operands of
       [Var dst; src_op; size_op] =>
-        let root = icf_assign_root ctx.icf_dfg {} dst in
-        (case dfg_get_def ctx.icf_dfg root of
+        (case OPTION_BIND
+                (icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst)
+                (\root. OPTION_MAP (\inst. (root, inst))
+                                    (dfg_get_def ctx.icf_dfg root)) of
            NONE => NONE
-         | SOME root_inst =>
+         | SOME (root, root_inst) =>
              if root_inst.inst_opcode <> ALLOCA then NONE
              else
-             let aliases = icf_collect_aliases ctx.icf_dfg root in
+             case icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg root of
+               NONE => NONE
+             | SOME aliases =>
              let use_positions = icf_alias_use_positions ctx.icf_dfg aliases in
              (* Validate use pattern *)
              let rewrite_sites_opt =
@@ -140,15 +144,16 @@ Definition ricf_try_forward_def:
                  then NONE
                  else
                  (* Resolve source *)
-                 let src = icf_assign_root_op ctx.icf_dfg src_op in
                  (* Self-copy check + mutable sibling check *)
-                 (case src of
-                    Var sv => if sv IN aliases then NONE
+                 (case icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg
+                         src_op of
+                    NONE => NONE
+                  | SOME (Var sv) => if sv IN aliases then NONE
                               else if ricf_has_mutable_sibling ctx
                                        rewrite_sites sv
                               then NONE
                               else SOME (SOME sv, rewrite_sites)
-                  | _ => SOME (NONE, rewrite_sites))
+                  | SOME _ => SOME (NONE, rewrite_sites))
         )
     | _ => NONE
 End
