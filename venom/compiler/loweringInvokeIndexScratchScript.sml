@@ -3,6 +3,8 @@ Ancestors
   list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
   exprLowering exprLoweringProps fragExec functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
+  symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
+  ctorCallFreeValues
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -162,6 +164,70 @@ Proof
     (irule added_insts_append >> fs[ci_mono_def]) >>
   simp[param_insts_from_def, param_inst_at_def, mk_inst_def, is_param_opcode_def,
        arithmeticTheory.ADD1]
+QED
+
+val code_prefix_frame = ``\prefix (s:compile_state) (t:compile_state).
+  (s with <|cs_blocks := []; cs_current_insts := []|>) =
+  (t with <|cs_blocks := []; cs_current_insts := []|>) /\
+  state_insts t = prefix ++ state_insts s``;
+
+Triviality code_prefix_frame_primitives:
+  (!i. symbolic_frame ^code_prefix_frame (emit i)) /\
+  (!l. symbolic_frame ^code_prefix_frame (new_block l)) /\
+  symbolic_frame ^code_prefix_frame fresh_id /\
+  symbolic_frame ^code_prefix_frame fresh_var /\
+  (!l. symbolic_frame ^code_prefix_frame (fresh_label l))
+Proof
+  rw[symbolic_frame_def, emit_def, new_block_def, fresh_id_def, fresh_var_def,
+     fresh_label_def, compile_state_component_equality, state_insts_def,
+     all_blocks_def, MAP_APPEND, FLAT_APPEND, APPEND_ASSOC]
+QED
+
+Triviality code_prefix_frame_staging_steps:
+  (!ce vv. symbolic_frame ^code_prefix_frame (unwrap_value ce vv)) /\
+  (!src dst. symbolic_frame ^code_prefix_frame (compile_store_bytestring src dst)) /\
+  (!ce src dst dt st. symbolic_frame ^code_prefix_frame
+    (compile_store_memory ce src dst dt st))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_op opc ops)` by
+    (simp[symbolic_frame_emit_op]) >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_void opc ops)` by
+    (simp[symbolic_frame_emit_void]) >>
+  `!opc ops outs. symbolic_frame ^code_prefix_frame (emit_inst opc ops outs)` by
+    (simp[symbolic_frame_emit_inst]) >>
+  `!a b n l k c. symbolic_frame ^code_prefix_frame
+      (compile_word_copy_loop a b n l k c)` by
+    (simp[symbolic_frame_word_copy, symbolic_frame_word_copy_base,
+          symbolic_frame_ptr_load, symbolic_frame_ptr_store]) >>
+  `!ce dst dt src st. symbolic_frame ^code_prefix_frame
+      (compile_store_memory_typed ce dst dt src st)` by
+    (mp_tac (Q.ISPEC `^code_prefix_frame`
+      (Q.GEN `R` symbolic_frame_typed_copy_mutual)) >>
+     simp[symbolic_frame_byte_offset, symbolic_frame_copy_dynamic,
+          symbolic_frame_store_bytestring, symbolic_frame_copy_memory]) >>
+  simp[symbolic_frame_unwrap_value, symbolic_frame_ensure_memory,
+       symbolic_frame_ptr_load, symbolic_frame_alloc_buffer, symbolic_frame_imm_copy,
+       symbolic_frame_storage_copy, symbolic_frame_store_bytestring,
+       symbolic_frame_store_memory]
+QED
+
+Triviality opcode_preservation_suffix:
+  symbolic_frame ^code_prefix_frame m /\
+  (!s. EVERY (\i. P i.inst_opcode) (state_insts s) ==>
+       EVERY (\i. P i.inst_opcode) (state_insts (SND (m s)))) ==>
+  EVERY (\i. P i.inst_opcode) (added_insts st (SND (m st)))
+Proof
+  strip_tac >>
+  qabbrev_tac `empty = st with <|cs_blocks := []; cs_current_insts := []|>` >>
+  `state_insts empty = []` by simp[Abbr `empty`, state_insts_def, all_blocks_def] >>
+  `^code_prefix_frame (state_insts st) empty st` by
+    simp[Abbr `empty`, state_insts_def, all_blocks_def] >>
+  qpat_x_assum `symbolic_frame _ m`
+    (qspecl_then [`empty`, `state_insts st`, `st`] mp_tac o REWRITE_RULE [symbolic_frame_def]) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!s. EVERY _ (state_insts s) ==> _` (qspec_then `empty` mp_tac) >>
+  simp[added_insts_def, DROP_LENGTH_APPEND]
 QED
 
 val lowering_invoke_index_statement = ``
