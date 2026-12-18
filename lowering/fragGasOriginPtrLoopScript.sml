@@ -42,7 +42,7 @@ Proof
   `~u.vs_halted` by metis_tac[step_preserves_halted] >>
   `G' = step_prov PG G i u /\ tn' = step_taint i s u tn` by
     (qspecl_then [`0`, `ctx`, `PG`, `G`, `tn`, `i`, `s`, `u`] mp_tac
-       ghost_step_non_invoke >> simp[]) >>
+       (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >> simp[]) >>
   `ptr_inst_ok D lo 0 ctx func G tn i s` by metis_tac[ptr_safe_step_inst_ok] >>
   mp_tac straight_line_origin_ptr_edge_mem_safe >> simp[] >> strip_tac >>
   `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
@@ -194,7 +194,7 @@ Proof
   strip_tac >>
   `step_inst_base inst s = OK t` by gvs[step_inst_non_invoke] >>
   qspecl_then [`0`,`ctx`,`PG`,`G`,`tn`,`inst`,`s`,`t`] mp_tac
-    ghost_step_non_invoke >>
+    (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   simp[] >> strip_tac >> gvs[] >>
   simp[inst_seq_ptr_def] >> metis_tac[ptr_safe_step_inst_ok]
 QED
