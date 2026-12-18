@@ -21,7 +21,7 @@ Ancestors
   decodeReadProtected createSizeExit dftFinitePacket dftGasFromListTraceDefs
   o1PipelineCorrect dftWaveStaticGasContract dftContractGas
   asmOwnReadTrace asmOwnReadTraceClosure asmOwnReadTraceReplay asmOptOwnReadTrace
-  staticAbortProtectedActualPrefix createHaltRunPin
+  staticAbortProtectedActualPrefix createHaltRunPin gasFocusStaticPrefixDriver
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -3844,41 +3844,68 @@ val size_link_text =
    slots = MAP (ALOOKUP (obs ++ resv)) Kroot; a filling of it is a filling
    of the packet mask; and under such a filling the concrete oracle meets the
    stage-8 link in the form dft_ctx_replay_gas_wave_witness takes. *)
-fun selection_reserved th =
+(* The hypothesis fin = asm_opt_finalizer ==> label_flow_own_ok ... made
+   unconditional (ruling: #15 unconditional on the selection _own, the
+   selected replay and the statements between). *)
+fun is_fin_label_hyp h =
+  is_imp_only h andalso
+  aconv (fst (dest_imp h)) ``fin = asm_opt_finalizer`` andalso
+  can (find_term (same_const ``label_flow_own_ok``)) (snd (dest_imp h));
+fun unconditional_label_flow t =
   let
-    val (hs, c) = dest_imp (concl th)
+    val (hs, c) = dest_imp t
+    val hs_l = strip_conj hs
+    val hits = filter is_fin_label_hyp hs_l
+    val () = if length hits = 1 then () else raise Fail "label-flow hypothesis not as read"
+  in
+    mk_imp (list_mk_conj (map (fn h => if is_fin_label_hyp h then snd (dest_imp h) else h) hs_l), c)
+  end;
+fun focus_oracle obs kroot raw =
+  ``\key. case ALOOKUP (^obs ++ ZIP (^kroot, ^raw)) key of NONE => 0w | SOME w => w``;
+fun kroot_of acts ks_tab =
+  ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
+       (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``;
+fun selection_reserved own th =
+  let
+    val base = if own then unconditional_label_flow (concl th) else concl th
+    val (hs, c) = dest_imp base
     val (evs, body) = strip_exists c
     fun ev n = valOf (List.find (fn v => fst (dest_var v) = n) evs)
     val (raw_slots, sites, unused, obs, acts, ks_tab) =
       (ev "raw_slots", ev "sites", ev "unused", ev "obs", ev "acts", ev "ks_tab")
-    val vs0 = valOf (List.find (fn v => fst (dest_var v) = "vs0") (free_vars (concl th)))
-    val stage = valOf (List.find (fn v => fst (dest_var v) = "stage") (free_vars (concl th)))
-    val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") (free_vars (concl th)))
+    val (p, d, fn8, inst8, s8) = (ev "p", ev "d", ev "fn8", ev "inst8", ev "s8")
+    val vs0 = valOf (List.find (fn v => fst (dest_var v) = "vs0") (free_vars base))
+    val stage = valOf (List.find (fn v => fst (dest_var v) = "stage") (free_vars base))
+    val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") (free_vars base))
     val slots = mk_var ("slots", type_of raw_slots)
     val runused = mk_var ("runused", type_of unused)
     val resv = mk_var ("resv", type_of obs)
     val raw = mk_var ("raw", type_of unused)
-    val kroot = ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
-                    (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``
-    val orc = ``\key. case ALOOKUP (^obs ++ ZIP (^kroot, ^raw)) key of
-                         NONE => 0w | SOME w => w``
+    val kroot = kroot_of acts ks_tab
+    val orc = focus_oracle obs kroot raw
     val fill = ``\slot (w:bytes32). slot = NONE \/ slot = SOME w``
     val link = ``!fn inst t. raw_reachable ^vs0 (^stage 8) fn inst t ==>
                    ?p' d'. ev_reachable ^orc ^vs0 (^stage 8) p' d' fn inst
                              (t with vs_gas_readings := ^vs0.vs_gas_readings) /\
                            gas_ahead_agree ^orc p' d' fn t``
+    val frontier = ``!gas_bb os.
+        inv_memory_observation ^inst8.inst_opcode /\ ~in_revert_forward ^fn8 ^s8 /\
+        lookup_block ^s8.vs_current_bb ^fn8.fn_blocks = SOME gas_bb ==>
+        gas_ahead_agree ^orc ^p ^d ^fn8
+          (^s8 with <|vs_gas_readings := ^s8.vs_gas_readings ++ gas_pad ^orc ^p ^d gas_bb ^s8;
+                      vs_outcomes := os|>)``
     val added = list_mk_conj [
       ``^slots = MAP (ALOOKUP (^obs ++ ^resv)) ^kroot``,
       ``LENGTH ^slots = LENGTH ^sites``,
       ``PERM (MAP THE (FILTER IS_SOME ^slots) ++ ^runused) (gas_readings ^es0)``,
       ``!^raw. LIST_REL ^fill ^slots ^raw ==>
-           LIST_REL ^fill ^raw_slots ^raw /\ ^link``]
+           LIST_REL ^fill ^raw_slots ^raw /\ ^link /\ ^frontier``]
   in close_tm (mk_imp (hs, list_mk_exists ([slots, runused, resv] @ evs,
        mk_conj (body, added)))) end;
 val selection_reserved_text =
-  selection_reserved gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection;
+  selection_reserved false gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection;
 val selection_reserved_own_text =
-  selection_reserved gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own;
+  selection_reserved true gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own;
 (* The one-directional step: a filling of the reserved mask is a filling of
    the packet mask (ALOOKUP_APPEND: an observed key keeps its word). *)
 val reserved_fill_packet_fill_text = ``
@@ -3887,6 +3914,74 @@ val reserved_fill_packet_fill_text = ``
       (MAP (ALOOKUP (obs ++ resv)) keys) raw ==>
     LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
       (MAP (ALOOKUP obs) keys) raw``;
+
+(* R62: shape (i).  The oracle producer names its oracle; the statement
+   above it re-abstracts with the wave-form link; #15 unconditional along
+   the selection's callers. *)
+val producer_th = gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for;
+val producer_named_text =
+  let
+    val t = concl producer_th
+    val (hs, c) = dest_imp t
+    val (named_arm, static_arm) = dest_disj c
+    val (orc_v, body) = dest_exists named_arm
+    val () = if fst (dest_var orc_v) = "orc" then () else raise Fail "producer: no ?orc"
+    val orc = focus_oracle (var_named t "obs")
+                (kroot_of (var_named t "acts") (var_named t "ks_tab")) (var_named t "raw")
+    val body' = rhs (concl (QCONV (DEPTH_CONV BETA_CONV) (subst [orc_v |-> orc] body)))
+  in close_tm (mk_imp (hs, mk_disj (body', static_arm))) end;
+(* The one proof-side definition the three uses share (text only, not
+   defined here). *)
+val oracle_def_text =
+  let
+    val pt = concl producer_th
+    val obs = var_named pt "obs"
+    val raw = var_named pt "raw"
+    val keys = mk_var ("keys", type_of (kroot_of (var_named pt "acts") (var_named pt "ks_tab")))
+    val key = mk_var ("key", hd (snd (dest_type (type_of keys))))
+    val f = mk_var ("focus_gas_oracle",
+      list_mk_fun ([type_of obs, type_of keys, type_of raw], type_of key --> ``:bytes32``))
+  in
+    list_mk_forall ([obs, keys, raw],
+      mk_eq (list_mk_comb (f, [obs, keys, raw]),
+        ``\^key. case ALOOKUP (^obs ++ ZIP (^keys, ^raw)) ^key of NONE => 0w | SOME w => w``))
+  end;
+fun add_wave_gas t =
+  let
+    fun fix conj =
+      let val (vs, b) = strip_forall conj in
+        if not (is_imp_only b) then conj else
+        let val (a, r) = dest_imp b in
+          if not (is_app_of ``raw_reachable`` a) orelse not (is_exists r) then conj else
+          let val (pd, ev) = strip_exists r
+              val () = if length pd = 2 andalso is_app_of ``ev_reachable`` ev then ()
+                       else raise Fail "stage-8 link not as read"
+              val args = snd (strip_comb ev)
+              val orc = hd args and fnv = el 6 args and st = last vs
+              val gas = list_mk_icomb (prim_mk_const {Thy = "dftGasAheadDefs", Name = "gas_ahead_agree"}, [orc, el 1 pd, el 2 pd, fnv, st])
+          in list_mk_forall (vs, mk_imp (a, list_mk_exists (pd, mk_conj (ev, gas)))) end
+        end
+      end
+  in list_mk_conj (map fix (strip_conj t)) end;
+val select_replay_own_named_text =
+  let
+    val t = unconditional_label_flow
+              (concl gasFocusPrefixDriverTheory.focus_finalizer_select_replay_own)
+    fun walk u =
+      if is_exists u andalso fst (dest_var (fst (dest_exists u))) = "orc" then
+        let val (v, b) = dest_exists u in mk_exists (v, add_wave_gas b) end
+      else if is_abs u then let val (v, b) = dest_abs u in mk_abs (v, walk b) end
+      else if is_comb u then mk_comb (walk (rator u), walk (rand u))
+      else u
+    val t' = walk t
+    val () = if aconv t t' then raise Fail "select_replay_own: no stage-8 link" else ()
+  in close_tm t' end;
+val selected_replay_unconditional_text =
+  close_tm (unconditional_label_flow (concl focus_finalizer_selected_request_replay_own));
+val static_own_unconditional_text =
+  close_tm (unconditional_label_flow
+    (concl gasFocusStaticPrefixDriverTheory.focus_producer_finalizer_static_own));
+val () = print_text "R62 definition text (not defined): the focus gas oracle" oracle_def_text;
 
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
@@ -3904,4 +3999,8 @@ val () = List.app (fn (l, t) =>
    ("R60 pinned size is the matched stage-7 create's size", size_link_text),
    ("R61 focus_walk_stopped_selection, reserved mask and gas link", selection_reserved_text),
    ("R61 focus_walk_stopped_selection_own, reserved mask and gas link", selection_reserved_own_text),
-   ("R61 a filling of the reserved mask fills the packet mask", reserved_fill_packet_fill_text)];
+   ("R61 a filling of the reserved mask fills the packet mask", reserved_fill_packet_fill_text),
+   ("R62 focus_stopped_filling_replay_for, oracle named", producer_named_text),
+   ("R62 focus_finalizer_select_replay_own, wave-form link, #15 unconditional", select_replay_own_named_text),
+   ("R62 focus_finalizer_selected_request_replay_own, #15 unconditional", selected_replay_unconditional_text),
+   ("R62 focus_producer_finalizer_static_own, #15 unconditional", static_own_unconditional_text)];
