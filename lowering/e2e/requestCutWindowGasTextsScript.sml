@@ -9,6 +9,7 @@ Ancestors
   createHaltWindowInduction asmOwnProtectedWithin asmOwnProtectedBoundTransport asmSymWithin venomRunBounded
   createHaltDefs decodeAbortDefs venomState list
   dftWaveStaticMemoryInv dftGasRequestContract dftContractGas dftGasAheadDefs gasFocusWalkInventoryReplay
+  o1ContractCfgNorm ptrDiscipline o1PassContract
 
 val (vs, body) = strip_forall (concl create_window_induction);
 val hyps = fst (dest_imp body);
@@ -411,4 +412,71 @@ Proof
   `SUC j0 * c <= SUC B * c` by simp[arithmeticTheory.LE_MULT_RCANCEL] >>
   irule asmRunBoundedTheory.asm_run_bounded_mono >>
   first_assum (irule_at Any) >> decide_tac
+QED
+
+(* R34 (i): the DFT stage's excuse case gains termination at the stage's
+   fuel map (I).  It follows from the theorem's own unconditional ctx_sim_fuel
+   conjunct, whose proof uses clean lemmas only. *)
+Theorem dft_ctx_sim_gas_oracle_excuse_terminates:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
+  o1_ctx_shape C /\
+  ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' ==>
+  ?vs orc. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
+       (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+          ?t. run_context fuel C' vs' = Abort Revert_abort t /\
+              t.vs_returndata = s.vs_returndata) /\
+       (o1_lowered_inv C vs ==>
+          o1_lowered_inv C' vs' \/
+          ((?eom. max_live_eom C' = SOME eom /\
+             mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                                      lowered_mem_fact eom ctx fn inst s) C' vs') /\
+           (!n. terminates (run_context n C vs) ==>
+               ?u. run_context n C vs = Abort ExHalt_abort u /\
+                 (oversized_create_abort C (Abort ExHalt_abort u) \/
+                  u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+                  ?fn bb inst. MEM fn C.ctx_functions /\
+                    lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+                    get_instruction bb u.vs_inst_idx = SOME inst /\
+                    MEM inst.inst_opcode [CREATE; CREATE2])) /\
+           !fuel. terminates (run_context fuel C vs) ==>
+                  terminates (run_context fuel C' vs'))) /\
+       (!fn inst t. raw_reachable vs' C' fn inst t ==>
+         ?p d. ev_reachable orc vs' C' p d fn inst
+           (t with vs_gas_readings := vs'.vs_gas_readings)) /\
+       (!p d fn inst t. ev_reachable orc vs' C p d fn inst t ==>
+         ?ws. raw_reachable vs C fn inst (t with vs_gas_readings := ws))
+Proof
+  strip_tac >>
+  drule_all dftContractGasTheory.dft_ctx_sim_gas_oracle_excuse >>
+  disch_then (qspec_then `D` (qx_choosel_then [`vs`, `orc`] strip_assume_tac)) >>
+  qexistsl_tac [`vs`, `orc`] >> rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qpat_x_assum `o1_lowered_inv C vs ==> _` (fn th => DISJ_CASES_TAC (UNDISCH th))
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> fs[] >> rpt strip_tac >>
+  qpat_x_assum `ctx_sim_fuel I D C C' vs vs'`
+    (mp_tac o SIMP_RULE std_ss [o1PassContractTheory.ctx_sim_fuel_def]) >>
+  disch_then drule >> simp[] >>
+  metis_tac[o1PassContractTheory.dead_result_rel_terminates]
+QED
+
+(* R34 (ii): the termination conjunct through CFG normalization, the stage
+   after DFT, at its fuel map. *)
+Theorem cfg_norm_stage_terminates:
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+  o1_ctx_shape C8 /\ EVERY wf_ssa C8.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  (!fuel. terminates (run_context fuel C vs0) ==>
+          terminates (run_context fuel C8 vs)) ==>
+  !fuel. terminates (run_context fuel C vs0) ==>
+         terminates (run_context (cfg_norm_fuel C9 fuel) C9 vs)
+Proof
+  rpt strip_tac >>
+  `terminates (run_context fuel C8 vs)` by metis_tac[] >>
+  drule_all o1ContractCfgNormTheory.cfg_norm_stage_run_fuel >>
+  disch_then (qspec_then `D` assume_tac) >>
+  metis_tac[o1PassContractTheory.dead_result_rel_terminates]
 QED
