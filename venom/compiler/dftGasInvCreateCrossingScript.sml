@@ -133,6 +133,34 @@ Proof
   simp[DROP_DROP_T] >> simp[Once ADD_COMM]
 QED
 
+Theorem inv_ev_crossed_create_request:
+  !xs s t. inv_memory_observation obs.inst_opcode /\
+    EVERY (\x. dft_gas_swap_pair x obs) xs /\
+    inv_ev_ftrace orc p d ctx xs s t /\
+    LENGTH s.vs_requests <= k /\ k < LENGTH t.vs_requests ==>
+    ?pre y tail sy. xs = pre ++ y::tail /\
+      inv_ev_ftrace orc p d ctx pre s sy /\
+      MEM y.inst_opcode [CREATE; CREATE2] /\ LENGTH sy.vs_requests = k
+Proof
+  Induct >> simp[inv_ev_ftrace_def] >> rpt gen_tac >> strip_tac >>
+  rename1 `inv_ev_ftrace orc p d ctx xs _ t` >>
+  drule_all inv_ev_crossed_request_step >> strip_tac >>
+  Cases_on `k < LENGTH u.vs_requests`
+  >- (`MEM h.inst_opcode [CREATE; CREATE2] /\ LENGTH s.vs_requests = k` by
+        (qpat_assum `u.vs_requests = _`
+           (assume_tac o REWRITE_RULE [LENGTH_APPEND] o
+             AP_TERM ``LENGTH : call_request list -> num``) >>
+         Cases_on `MEM h.inst_opcode [CREATE; CREATE2]` >>
+         gvs[MEM] >> decide_tac) >>
+      qexistsl_tac [`[]`, `h`, `xs`, `s`] >> fs[inv_ev_ftrace_def, MEM]) >>
+  first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`, `t`] mp_tac) >>
+  impl_tac >- (REWRITE_TAC [venom_state_accfupds] >>
+               rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>
+  disch_then (qx_choosel_then [`pre`, `y`, `tail`, `sy`] strip_assume_tac) >>
+  qexistsl_tac [`h::pre`, `y`, `tail`, `sy`] >>
+  fs[Once inv_ev_ftrace_def, MEM] >> qexistsl_tac [`fuel`, `u`] >> simp[]
+QED
+
 Theorem inv_ev_crossed_trace_same_oracle:
   inv_memory_observation obs.inst_opcode /\
   EVERY (\x. dft_gas_swap_pair x obs) xs /\

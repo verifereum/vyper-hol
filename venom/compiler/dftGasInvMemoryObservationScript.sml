@@ -121,7 +121,8 @@ Proof
       asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND])) >>
   disch_then (qx_choose_then `originals` (CONJUNCTS_THEN2 assume_tac
     (DISJ_CASES_THEN2 (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS))
-      strip_assume_tac)))
+      (qx_choosel_then [`done`, `create`, `rest`, `sH`]
+        (map_every assume_tac o CONJUNCTS)))))
   >- (qexistsl_tac [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
                     `scheduled`, `targetpost`] >>
       asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND] >>

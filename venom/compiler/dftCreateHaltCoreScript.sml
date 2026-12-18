@@ -120,10 +120,12 @@ Resume halt_available_source_cut[aborts]:
   `?w. step_inst_base x u = Abort ExHalt_abort w` by
     (gvs[ev_step_ordinary, step_inst_non_invoke]) >>
   `?sX. inv_ev_ftrace orc p d C pre s0 sX /\
+     sX.vs_requests = u.vs_requests /\
      ?w. step_inst_base x sX = Abort ExHalt_abort w` by
-    (irule halt_source_prefix_stop >> conj_tac >- first_assum ACCEPT_TAC >>
+    (irule halt_source_prefix_stop >> conj_tac >- metis_tac[] >>
+     asm_simp_tac bool_ss [] >>
      qexistsl_tac [`bb`, `bb'`, `consumed`, `fn`, `fn'`, `obs::later`, `s0.vs_current_bb`,
-                    `ps`, `post ++ obs::rest`, `u`] >>
+                    `ps`, `post ++ obs::rest`] >>
      `a ++ obs::rest = pre ++ x::(post ++ obs::rest)` by
        (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
      pop_assum (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> simp[] >> metis_tac[]) >>
