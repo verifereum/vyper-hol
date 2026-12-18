@@ -10,7 +10,7 @@ Ancestors
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
-  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs
+  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3493,3 +3493,83 @@ val () = List.app (fn (l, t) =>
    ("R48 call-side link from the general exit", call_link_close_text),
    ("R48 recording exit as corollary", recording_corollary_text),
    ("R48 recording exit as corollary, accepted finaliser", recording_fin_corollary_text)];
+
+(* R49, gas side.  The surplus cut point is asm_frame_gas_surplus itself:
+   both branches of codegen_gas_surplus_finalized_own end by instantiating it
+   with the bounded run from entry, so that theorem keeps its text and proof.
+   What the excuse case adds is a supplier of that bounded run on the program
+   that runs, for both finalisers: E_fin.  E_prot is E with the bound kept in
+   the protected-window form, from which the optimised program's run is
+   bounded with no codegen obligation (asm_opt_finalizer_protected_within,
+   asm_protected_within_run_bounded).  The excuse surplus, in
+   codegen_gas_surplus_finalized_own's shape, follows from E_fin and
+   asm_frame_gas_surplus (proved below). *)
+val E_text = snd (dest_imp (snd (dest_imp (concl excuse_run_from_prefix_window_bound))));
+val (E_outer_vs, E_body) = strip_forall E_text;
+val (E_outer, E_ex) = dest_imp E_body;
+val (E_N, E_inner) = dest_exists E_ex;
+val (E_in_vs, E_imp) = strip_forall E_inner;
+val (E_hyps, _) = dest_imp E_imp;
+fun e_var n =
+  case List.find (fn v => fst (dest_var v) = n) (E_outer_vs @ E_in_vs) of
+    SOME v => v | NONE => raise Fail ("no E variable " ^ n);
+val [e_rp, e_unit, e_cpl, e_prog, e_fuel, e_env, e_vs0, e_es0, e_lo] =
+  map e_var ["rpolicy", "unit", "cpl", "prog", "fuel", "env", "vs0", "es0", "lo"];
+val e_prog' = mk_var ("prog'", type_of e_prog);
+val e_fin_hyp = ``fin IN accepted_finalizers /\ fin ^e_rp ^e_prog = SOME ^e_prog'``;
+val e_fin = valOf (List.find (fn v => fst (dest_var v) = "fin") (free_vars e_fin_hyp));
+val [sv_s, sv_op, sv_r, sv_s'] =
+  List.drop (fst (strip_forall (snd (dest_exists (snd (strip_forall (concl asm_frame_gas_surplus)))))), 5);
+val E_prot_text =
+  list_mk_forall (E_outer_vs, mk_imp (E_outer, mk_exists (E_N, list_mk_forall (E_in_vs,
+    mk_imp (E_hyps, ``?h. sym_protected_within (sym_gas_ok (2 * dimword (:256))) ^e_prog ^e_env
+                           ^e_vs0.vs_code h ^E_N (sym_init (entry_asm_state ^e_vs0 ^e_es0))``)))));
+val E_fin_hyps = mk_conj (subst [e_lo |-> ``lo_reloc ^e_prog ^e_prog'``] E_hyps,
+                          ``^e_env = asm_data_env ^e_prog' ^e_vs0.vs_code``);
+val E_fin_in_vs = filter (fn v => not (aconv v e_lo)) E_in_vs;
+val E_fin_text =
+  list_mk_forall ([e_fin] @ E_outer_vs @ [e_prog'], mk_imp (mk_conj (E_outer, e_fin_hyp),
+    mk_exists (E_N, list_mk_forall (E_fin_in_vs, mk_imp (E_fin_hyps,
+      ``asm_frame_prog_ok ^e_prog' /\
+        asm_run_bounded (SND (compute_label_offsets ^e_prog')) (build_offset_to_pc ^e_prog')
+          ^e_prog' (2 * dimword (:256)) ^E_N (entry_asm_state ^e_vs0 ^e_es0)``)))));
+val e_es = mk_var ("es", type_of e_es0);
+val e_add = ``add_frame_gas g' ^e_es``;
+val surplus_body =
+  list_mk_forall ([``g':num``, e_es] @ filter (fn v => not (aconv v e_es0)) E_fin_in_vs @
+                  [sv_s, sv_op, sv_r, sv_s'],
+    mk_imp (list_mk_conj [``g <= g'``, ``wf_state ^e_add``, ``g' <= frame_gas_left ^e_add``,
+                          subst [e_es0 |-> e_add] E_fin_hyps,
+                          ``asm_frame_rel ^e_prog' ^e_vs0.vs_data_section ^e_add
+                              (entry_asm_state ^e_vs0 ^e_add) ^e_add``,
+                          ``frame_inst_at ^e_add ^sv_s ^sv_op``,
+                          ``step_inst ^sv_op ^sv_s = (^sv_r, ^sv_s')``,
+                          ``LENGTH (^sv_s').contexts = LENGTH (^sv_s).contexts``],
+            ``^sv_r <> INR (SOME OutOfGas) /\ D <= frame_gas_left ^sv_s'``));
+val excuse_surplus_text =
+  list_mk_forall ([e_fin] @ E_outer_vs @ [e_prog', ``D:num``],
+    mk_imp (mk_conj (E_outer, e_fin_hyp), mk_exists (``g:num``, surplus_body)));
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R49 E_prot, the excuse bound in protected-window form", E_prot_text),
+   ("R49 E_fin, the excuse bound on the running program, both finalisers", E_fin_text),
+   ("R49 excuse surplus, codegen_gas_surplus_finalized_own's shape", excuse_surplus_text)];
+
+Theorem excuse_surplus_from_supplier:
+  ^(mk_imp (E_fin_text, excuse_surplus_text))
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`fin`, `rpolicy`, `unit`, `cpl`, `prog`, `fuel`, `prog'`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `N` assume_tac) >>
+  qspecl_then [`2 * dimword (:256)`, `N`, `D`] (qx_choose_then `g` assume_tac)
+    asm_frame_gas_surplus >>
+  qexists_tac `g` >> rpt gen_tac >> strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `g <= frame_gas_left (add_frame_gas g' es)` by decide_tac >>
+  first_x_assum (qspecl_then [`prog'`, `vs0.vs_data_section`, `add_frame_gas g' es`,
+    `entry_asm_state vs0 (add_frame_gas g' es)`, `add_frame_gas g' es`,
+    `s`, `op`, `r`, `s'`] mp_tac) >>
+  simp[]
+QED
