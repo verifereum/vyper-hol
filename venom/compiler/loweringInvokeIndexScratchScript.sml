@@ -1224,6 +1224,29 @@ Proof
   qexistsl_tac [`defaults`, `stmts`] >> simp[constSubstTheory.subst_consts_fn_def]
 QED
 
+Triviality checked_call_source_decl:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  env.fn_sigs = art.cta_fn_sigs /\
+  well_typed_expr env (Call ty (IntCall ann (src,name)) args default_ret) ==>
+  src = NONE /\
+  ?vis mut nr raw formals defaults ret stmts.
+    MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops /\
+    include_fn_sig deploy vis /\
+    lookup_callable_function deploy name tops = SOME (mut,nr,formals,defaults,ret,stmts) /\
+    LENGTH args <= LENGTH formals /\
+    LENGTH formals - LENGTH defaults <= LENGTH args /\
+    LIST_REL (type_widens_to env.type_defs) (MAP expr_type args)
+      (TAKE (LENGTH args) (MAP SND formals)) /\
+    type_widens_to env.type_defs ret ty
+Proof
+  simp[vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
+  qpat_x_assum `check_contract _ _ _ _ = _` mp_tac >>
+  simp[check_contract_def] >> strip_tac >> gvs[FLOOKUP_DRESTRICT_SOME] >>
+  drule_all build_contract_type_artifact_fn_sigs_declared_sound >>
+  simp[] >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
 Triviality checked_internal_package_call_layout:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
   MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
