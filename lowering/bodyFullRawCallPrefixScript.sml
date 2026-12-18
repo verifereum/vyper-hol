@@ -265,6 +265,7 @@ Theorem raw_call_prefix_prepared_full:
      wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
      ~t7.vs_halted /\ t7.vs_current_bb=s7.cs_current_bb /\
      t7.vs_inst_idx=LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+     ghost_sites_placed ctx G7 t7 /\
      s0.vs_alloca_next<=t7.vs_alloca_next /\ lo<=t7.vs_alloca_next /\ allocas_from lo t7 /\
      ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
      ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
@@ -361,7 +362,8 @@ Resume raw_call_prefix_prepared_full[keyword_entry]:
           expr_post H ctx func cenv cx d esA s1 s2 tA esD (BytesV bs) data tD` by
        (rpt gen_tac >> strip_tac >>
         qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _` drule >> simp[]) >>
-     mp_tac (Q.INST [`gsK` |-> `gasSummary$gas_explicit marksK t4.vs_gas_readings`]
+     mp_tac (Q.INST [`exps` |-> `exps`,
+       `gsK` |-> `gasSummary$gas_explicit marksK t4.vs_gas_readings`]
        bodyFullRawCallPreparedEntryTheory.raw_call_kwargs_prepared_entry_kept) >>
      impl_tac >-
        (rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[NoAsms]

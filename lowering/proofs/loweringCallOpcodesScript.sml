@@ -74,10 +74,46 @@ Proof
        (UNDISCH opcode_every_ext_call_kwargs)) >> rpt strip_tac >>
      first_x_assum irule >> metis_tac[rich_listTheory.MEM_DROP_IMP, MEM]) >>
   simp[compile_call_def] >> rpt strip_tac >>
-  rpt (FIRST [pairarg_tac >> gvs[], IF_CASES_TAC >> gvs[], BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
+  Cases_on `lower_value cfn ce (BaseT AddressT) h st` >>
+  rename1 `_ = (addr,st1)` >> simp[] >>
+  Cases_on `compile_ext_call_args cfn ce (DROP (LENGTH tys) t)
+    (MAP (lowered_value_type ce) (TAKE (LENGTH tys) t)) (TAKE (LENGTH tys) t) st1` >>
+  rename1 `_ = (vals,st2)` >> simp[] >>
+  qabbrev_tac `parsed = compile_ext_call_kwargs cfn ce ret kws (DROP (LENGTH tys) t) st2` >>
+  PairCases_on `parsed` >>
+  qpat_x_assum `Abbrev _`
+    (assume_tac o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  gvs[] >>
+  rename1 `compile_ext_call_kwargs _ _ _ _ _ st2 =
+    ((value_opt,gas_opt,default_opt),st3)` >>
+  `EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st1)` by
+    (qpat_assum `!e ety. _ ==> !st. _ ==> EVERY _ (state_inst_suffix _ (SND (lower_value _ _ _ _ _)))`
+       (qspecl_then [`h`,`BaseT AddressT`]
+          (qspec_then `st` mp_tac o SIMP_RULE bool_ss [])) >>
+     asm_rewrite_tac[SND]) >>
+  `EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st2)` by
+    (qpat_assum `compile_ext_call_args _ _ _ _ _ st1 = (vals,st2)` (fn eq =>
+       qpat_assum `!st. EVERY _ _ ==> EVERY _ (state_inst_suffix _ (SND (compile_ext_call_args _ _ _ _ _ _)))`
+         (qspec_then `st1` (mp_tac o PURE_REWRITE_RULE [eq,SND]))) >>
+     asm_rewrite_tac[]) >>
+  `EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st3)` by
+    (qpat_assum `compile_ext_call_kwargs _ _ _ _ _ st2 = ((_,_,_),st3)` (fn eq =>
+       qpat_assum `!st. EVERY _ _ ==> EVERY _ (state_inst_suffix _ (SND (compile_ext_call_kwargs _ _ _ _ _ _)))`
+         (qspec_then `st2` (mp_tac o PURE_REWRITE_RULE [eq,SND]))) >>
+     asm_rewrite_tac[]) >>
   `P GAS` by simp[] >>
-  metis_tac[opcode_every_external_call_kwargs, opcode_every_emit_op_suffix, SND]
-
+  Cases_on `gas_opt` >> Cases_on `default_opt` >> simp[] >>
+  rpt (FIRST [pairarg_tac >> gvs[], IF_CASES_TAC >> gvs[], CASE_TAC >> gvs[]]) >>
+  qpat_assum `compile_external_call_kwargs _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+    (SUBST1_TAC o SYM o REWRITE_RULE [SND] o Q.AP_TERM `SND`) >>
+  irule opcode_every_external_call_kwargs >>
+  rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+    qexists_tac `allow_params` >> first_assum ACCEPT_TAC,
+    qpat_assum `emit_op GAS [] st3 = _` (fn eq =>
+      mp_tac (PURE_REWRITE_RULE [eq,SND] (Q.INST [`P` |-> `P`,
+        `prefix_len` |-> `prefix_len`, `opc` |-> `GAS`, `ops` |-> `[]`, `st` |-> `st3`]
+        opcode_every_emit_op_suffix)) >> simp[])]
 QED
 
 Theorem opcode_every_send:
@@ -180,7 +216,7 @@ Proof
 
 QED
 
-Theorem opcode_every_raw_call_outbuf[local]:
+Theorem opcode_every_raw_call_outbuf:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
          opc <> CREATE /\ opc <> CREATE2 /\
          (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) ==>
@@ -196,7 +232,7 @@ Proof
                       UNDISCH opcode_every_alloc_buffer])])
 QED
 
-Theorem opcode_every_raw_call_finish[local]:
+Theorem opcode_every_raw_call_finish:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
          opc <> CREATE /\ opc <> CREATE2 /\
          (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\ P RETURNDATACOPY ==>

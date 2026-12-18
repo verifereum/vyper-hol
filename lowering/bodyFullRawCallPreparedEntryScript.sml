@@ -8,7 +8,9 @@ Ancestors
   vyperEvalExprPreservesScopesDom exprLoweringProps exprSimWordArgs
   fragExec list gasShadow vyperStorageTrace
   exprSimHypsDefs[qualified] exprBodyPreProps exprWordOperand[qualified]
-  bodyFullWordNotSource[qualified] bodyPtrDefs
+  bodyFullWordNotSource[qualified] bodyPtrDefs bodyInvSplit[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules loweringCallOpcodes
+  loweringShapeDefs
 
 Theorem raw_call_kwargs_prepared_entry_kept:
   expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
@@ -24,6 +26,7 @@ Theorem raw_call_kwargs_prepared_entry_kept:
   go = ext_call_kwarg EKGas flags.rcf_kws xs /\
   gas_shadow_state s5 h5 /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
+  bodyInvSplit$contract_inv mods exps ctx cenv cx /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
   fn_has_code s5 s6 func /\ fn_has_code h5 h6 shadow_func /\
   fn_has_code s6 s7 func /\ fn_inst_ids_distinct func /\
@@ -79,6 +82,7 @@ Theorem raw_call_kwargs_prepared_entry_kept:
     storage_well_formed_on cx esK (FST H) /\ ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
   ~tk.vs_halted /\ tk.vs_current_bb = s5.cs_current_bb /\
   tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
+  ghost_sites_placed ctx GK tk /\
   t4.vs_alloca_next <= tk.vs_alloca_next /\
   ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
   EVERY (\x. op_taint tnK x = {}) xs ==>
@@ -134,6 +138,7 @@ Theorem raw_call_kwargs_prepared_entry_kept:
       wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
       ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
       t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+      ghost_sites_placed ctx G7 t7 /\
       s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
       ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
@@ -680,6 +685,59 @@ Resume raw_call_kwargs_prepared_entry_kept[assemble]:
         (qspecl_then [`DF H`,`gas_explicit_sites ctx shadow_ctx`] mp_tac) >>
      qpat_assum `gas_origin_ptr_path _ (tk,GK,tnK) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,APPEND_NIL]) >>
+  `ghost_sites_placed ctx G6 t6` by
+    (`alloca_inv tk` by
+       (qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==>
+             typed_args_post _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+            CONJUNCT1 o CONJUNCT2))) >>
+     `cs_extends s5 s6` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s5 s6)` by
+       (qpat_assum `(case go of _ => _ | _ => _) = (gas,s6)` mp_tac >>
+        Cases_on `go`
+        >- (simp_tac bool_ss [optionTheory.option_case_def] >>
+            disch_then (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o Q.AP_TERM `SND`) >>
+            rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+            irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> PARAM`]
+              opcode_every_emit_op_suffix)) >>
+            simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+        simp[NoAsms,added_insts_def, DROP_LENGTH_NIL] >> strip_tac >>
+        asm_rewrite_tac[DROP_LENGTH_NIL]) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+       (drule_then (fn post =>
+         let
+           val path = CONJUNCT1 post
+           val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+             ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+         in
+           mp_tac (MP (Q.INST [`sa` |-> `s5`, `sb` |-> `s6`,
+             `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+         end)) >>
+     asm_rewrite_tac[]) >>
+  `ghost_sites_placed ctx G7 t7` by
+    (`alloca_inv t6` by
+       (qpat_assum `stmt_state_rel (storage_trace_horizon esK.storage_trace) ctx func cenv cx esK t6`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `cs_extends s6 s7` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s6 s7)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s6)`,
+          `n` |-> `flags.rcf_max_outsize`] opcode_every_raw_call_outbuf) >>
+        simp[] >> disch_then (qspec_then `s6` mp_tac) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ (t6,G6,tn6) [] _`
+       (qspecl_then [`DF H`,`gas_explicit_sites ctx shadow_ctx`] (fn path =>
+         let
+           val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+             ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+         in
+           mp_tac (MP (Q.INST [`sa` |-> `s6`, `sb` |-> `s7`,
+             `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+         end)) >>
+     asm_rewrite_tac[]) >>
   `valid_horizon cx st0 H esD.storage_trace` by
     (qpat_assum `eval_exprs cx kws _ = _` mp_tac >>
      qpat_assum `valid_horizon cx st0 H esK.storage_trace` mp_tac >>
@@ -745,6 +803,7 @@ Theorem raw_call_kwargs_prepared_entry:
   go = ext_call_kwarg EKGas flags.rcf_kws xs /\
   gas_shadow_state s5 h5 /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
+  bodyInvSplit$contract_inv mods exps ctx cenv cx /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
   fn_has_code s5 s6 func /\ fn_has_code h5 h6 shadow_func /\
   fn_has_code s6 s7 func /\ fn_inst_ids_distinct func /\
@@ -800,6 +859,7 @@ Theorem raw_call_kwargs_prepared_entry:
     storage_well_formed_on cx esK (FST H) /\ ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
   ~tk.vs_halted /\ tk.vs_current_bb = s5.cs_current_bb /\
   tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
+  ghost_sites_placed ctx GK tk /\
   t4.vs_alloca_next <= tk.vs_alloca_next /\
   ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
   EVERY (\x. op_taint tnK x = {}) xs ==>
@@ -855,6 +915,7 @@ Theorem raw_call_kwargs_prepared_entry:
       wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
       ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
       t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+      ghost_sites_placed ctx G7 t7 /\
       s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
       ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
