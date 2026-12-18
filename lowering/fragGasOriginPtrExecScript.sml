@@ -6,23 +6,23 @@ Ancestors
   venomState arithmetic list
 
 Theorem gas_origin_ptr_path_exec:
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (r, G', tn') ==>
   ((?t. r = OK t /\ ~t.vs_halted /\
         !fuel out.
           run_from fuel ctx func t = out /\ (!e. out <> Error e) ==>
           ?fuel'. run_from fuel' ctx func s = out /\
-            ghost_run F fuel' ctx func PG G tn s =
-              ghost_run F fuel ctx func PG G' tn' t /\
+            ghost_run retaint fuel' ctx func PG G tn s =
+              ghost_run retaint fuel ctx func PG G' tn' t /\
             (mem_safe_run fuel ctx func t ==>
              mem_safe_run fuel' ctx func s) /\
-            (ptr_safe_run F D lo fuel ctx func PG G' tn' t ==>
-             ptr_safe_run F D lo fuel' ctx func PG G tn s)) \/
+            (ptr_safe_run retaint D lo fuel ctx func PG G' tn' t ==>
+             ptr_safe_run retaint D lo fuel' ctx func PG G tn s)) \/
    (exit_result r /\
     ?fuel. run_from fuel ctx func s = r /\
-      ghost_run F fuel ctx func PG G tn s = (G', tn') /\
+      ghost_run retaint fuel ctx func PG G tn s = (G', tn') /\
       mem_safe_run fuel ctx func s /\
-      ptr_safe_run F D lo fuel ctx func PG G tn s))
+      ptr_safe_run retaint D lo fuel ctx func PG G tn s))
 Proof
   strip_tac >>
   drule gas_origin_ptr_path_projections >> strip_tac >>
@@ -31,7 +31,7 @@ Proof
   drule gas_path_ptr_exec >> strip_tac >>
   gvs[exit_result_def]
   >- (gen_tac >> strip_tac >>
-      qpat_x_assum `!fuel. _ ==> ?fuel'. _ /\ ghost_run F _ _ _ _ _ _ _ = _ /\ _`
+      qpat_x_assum `!fuel. _ ==> ?fuel'. _ /\ ghost_run retaint _ _ _ _ _ _ _ = _ /\ _`
         (qspec_then `fuel` mp_tac) >>
       simp[] >> strip_tac >>
       qexists_tac `fuel'` >> simp[] >> strip_tac >>
@@ -41,16 +41,16 @@ Proof
 QED
 
 Theorem sha_origin_abort_endpoint_unique:
-  gas_origin_ptr_path (D1,lo,explicit,ctx,fn,PG) (s,G,tn) marks
+  gas_origin_ptr_path retaint (D1,lo,explicit,ctx,fn,PG) (s,G,tn) marks
     (Abort a t,G1,tn1) /\
-  gas_origin_ptr_path (D2,lo,explicit2,ctx,fn,PG) (s,G,tn) marks'
+  gas_origin_ptr_path retaint (D2,lo,explicit2,ctx,fn,PG) (s,G,tn) marks'
     (Abort a u,G2,tn2) ==> t = u
 Proof
   strip_tac >>
-  qpat_assum `gas_origin_ptr_path (D1,_,_,_,_,_) _ _ _`
+  qpat_assum `gas_origin_ptr_path retaint (D1,_,_,_,_,_) _ _ _`
     (mp_then Any mp_tac gas_origin_ptr_path_exec) >>
   simp[exit_result_def] >> disch_then (qx_choose_then `k` strip_assume_tac) >>
-  qpat_assum `gas_origin_ptr_path (D2,_,_,_,_,_) _ _ _`
+  qpat_assum `gas_origin_ptr_path retaint (D2,_,_,_,_,_) _ _ _`
     (mp_then Any mp_tac gas_origin_ptr_path_exec) >>
   simp[exit_result_def] >> disch_then (qx_choose_then `l` strip_assume_tac) >>
   `run_from (k+l) ctx fn s = Abort a t` by
@@ -61,7 +61,7 @@ Proof
 QED
 
 Theorem ptr_edge_mem_continue[local]:
-  gas_path_ptr_edge D lo ctx func PG G tn s n G1 tn1 (OK t) /\
+  gas_path_ptr_edge retaint D lo ctx func PG G tn s n G1 tn1 (OK t) /\
   (!k. mem_safe_run k ctx func s) /\
   (?fuel. !e. run_from fuel ctx func t <> Error e) ==>
   !k. mem_safe_run k ctx func t
@@ -107,14 +107,14 @@ Proof
 QED
 
 Theorem ptr_zero_edge_mem_origin[local]:
-  gas_path_ptr_edge D lo ctx func PG G tn s 0 G' tn' r /\
+  gas_path_ptr_edge retaint D lo ctx func PG G tn s 0 G' tn' r /\
   (!fuel. mem_safe_run fuel ctx func s) ==>
-  gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (r, G', tn')
 Proof
   strip_tac >> simp[gas_origin_ptr_edge_def] >>
   irule gas_path_mem_edge_zero_origin >>
-  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_path_ptr_edge retaint _ _ _ _ _ _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [gas_path_ptr_edge_def]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choosel_then [`fuel`, `bb`, `inst`, `middle`]
@@ -130,21 +130,21 @@ QED
 
 Theorem ptr_zero_path_mem_origin[local]:
   !D lo ctx func PG G tn s n G' tn' r.
-    gas_path_ptr D lo ctx func PG G tn s n G' tn' r ==>
+    gas_path_ptr retaint D lo ctx func PG G tn s n G' tn' r ==>
     n = 0 /\ exit_result r /\ (!fuel. mem_safe_run fuel ctx func s) ==>
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
       (s, G, tn) [] (r, G', tn')
 Proof
   ho_match_mp_tac gas_path_ptr_strongind >> rpt conj_tac
   >- simp[exit_result_def]
   >- (rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
-      rename1 `gas_path_ptr_edge D lo ctx func PG G tn s 0 Gmid tnmid (OK t)` >>
+      rename1 `gas_path_ptr_edge retaint D lo ctx func PG G tn s 0 Gmid tnmid (OK t)` >>
       `?fuel. !e. run_from fuel ctx func t <> Error e` by
         (drule gas_path_ptr_exec >>
          metis_tac[exit_result_def, exit_result_not_error]) >>
       `!fuel. mem_safe_run fuel ctx func t` by
         (irule ptr_edge_mem_continue >> metis_tac[]) >>
-      `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
+      `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK t, Gmid, tnmid)` by
         (irule ptr_zero_edge_mem_origin >> simp[]) >>
       first_x_assum drule >> strip_tac >>
@@ -159,9 +159,9 @@ QED
    A standalone entry prefix ending in OK is outside this statement. *)
 Theorem gas_zero_paths_joint:
   gas_path_mem ctx func s 0 r /\
-  gas_path_ptr D lo ctx func PG G tn s 0 G' tn' r /\
+  gas_path_ptr retaint D lo ctx func PG G tn s 0 G' tn' r /\
   exit_result r ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (r, G', tn')
 Proof
   strip_tac >>
