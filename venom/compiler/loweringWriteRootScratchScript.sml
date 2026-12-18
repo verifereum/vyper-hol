@@ -501,21 +501,29 @@ Proof
   simp[mk_inst_def] >> fs[mk_inst_def]
 QED
 
-Triviality write_root_invariant_issue_root:
+val certifies_address_definition = ``\P func issued v inst.
+  (v IN ptr_roots P func /\
+   (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+    ?idx. inst.inst_opcode = PARAM /\ inst.inst_operands = [Lit idx] /\
+          w2n idx IN P func.fn_name)) \/
+  ^address_copy_or_offset P func issued (\base. base IN issued /\ base IN fn_pv P func) inst``;
+
+Triviality write_root_invariant_issue_unique:
   ^write_root_invariant P first last func ce issued reserved st /\
   MEM inst (added_insts first st) /\ inst_output inst = SOME v /\
-  v IN ptr_roots P func /\
-  (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
-   ?idx. inst.inst_opcode = PARAM /\ inst.inst_operands = [Lit idx] /\
-         w2n idx IN P func.fn_name) /\
+  v IN fn_pv P func /\ ^certifies_address_definition P func issued v inst /\
   FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [inst] /\
   ~MEM inst (added_insts st last) ==>
   ^write_root_invariant P first last func ce (v INSERT issued) reserved st
 Proof
   BETA_TAC >> disch_then
     (CONJUNCTS_THEN2 STRIP_ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
-  `v IN fn_pv P func` by metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
   `v NOTIN fixed` by metis_tac[SUBSET_DEF] >>
+  `!base_var. base_var IN issued /\ base_var IN fn_pv P func ==> base_var NOTIN fixed` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!w. w IN issued ==> _`
+       (mp_tac o CONJUNCT1 o (fn th => MP th (ASSUME ``(base_var:string) IN issued``)) o Q.SPEC `base_var`) >>
+     disch_then (DISJ_CASES_THEN STRIP_ASSUME_TAC) >> fs[]) >>
   `!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = inst` by
     (rpt strip_tac >> match_mp_tac singleton_output_definition >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -524,7 +532,15 @@ Proof
   >- (fs[SUBSET_DEF] >> metis_tac[])
   >- first_assum ACCEPT_TAC
   >- (gen_tac >> disch_then (DISJ_CASES_THEN ASSUME_TAC)
-      >- (gvs[] >> metis_tac[]) >>
+      >- (qpat_x_assum `v IN ptr_roots P func /\ _ \/ _` (fn origin =>
+             gvs[] >> rpt conj_tac >> TRY (qexists_tac `inst` >> simp[]) >>
+             rpt gen_tac >> strip_tac >>
+             `inst' = inst` by metis_tac[] >> gvs[] >> mp_tac (BETA_RULE origin)) >>
+          rpt (FIRST [CHANGED_TAC (simp_tac bool_ss []),
+            match_mp_tac boolTheory.MONO_OR >> conj_tac,
+            ho_match_mp_tac boolTheory.MONO_EXISTS >> BETA_TAC >> gen_tac,
+            disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)]) >>
+          fs[SUBSET_DEF] >> metis_tac[]) >>
       qpat_assum `!w. w IN issued ==> _` (qspec_then `v'` mp_tac) >>
       impl_tac >- first_assum ACCEPT_TAC >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
@@ -589,13 +605,14 @@ Proof
   `FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [alloc]` by
     (qpat_assum `!i v. MEM i (fn_insts func) /\ _ ==> _`
        (qspecl_then [`alloc`, `v`] mp_tac) >> simp[Abbr `alloc`, mk_inst_def]) >>
-  conj_tac >- metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  `v IN fn_pv P func` by metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
   >- (match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `alloc`] one_origin_root_output)) >>
       simp[Abbr `alloc`, mk_inst_def, is_pointer_preserving_op_def] >>
       rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
       rpt conj_tac >> first_assum (ACCEPT_TAC o REWRITE_RULE [mk_inst_def])) >>
-  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `alloc`] write_root_invariant_issue_root)) >>
+  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `alloc`] write_root_invariant_issue_unique)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `~MEM alloc (added_insts after_emit last)` by
     (match_mp_tac (Q.INST [`first` |-> `first`] added_insts_before_not_after) >>
