@@ -4,6 +4,8 @@ Ancestors
   loadElimAssignSemantics loadElimTemporalStability analysisSimProofsBase
   loadElimOccurrence loadElimReachableNormalize loadElimReachableSSA simplifyCfgLabelProps
   dfgDefs dfgAnalysisProps venomWf venomState venomInst venomExecProofs finite_map list
+  loadElimCopyGraph loadElimKeyShapeInvariant passSharedDefs loadElimDefs
+  basePtrProofs venomWfProps mem2varBlockSimHelpers
 
 Theorem le_occ_available_assign_equality[local]:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -123,4 +125,116 @@ Theorem le_frame_use_normalize_eval:
 Proof
   strip_tac >> irule le_chain_valid_eval >>
   irule le_frame_use_chain_valid >> metis_tac[]
+QED
+
+Triviality le_available_not_output:
+  wf_function fn /\ ssa_form fn /\ MEM db fn.fn_blocks /\
+  MEM di db.bb_instructions /\ def_available_at fn db (SOME di) w ==>
+  ~MEM w di.inst_outputs
+Proof
+  simp[def_available_at_def] >> rpt strip_tac >>
+  `def_inst = di` by metis_tac[ssa_form_output_unique] >>
+  `def_bb = db` by metis_tac[wf_function_instruction_block] >>
+  gvs[] >> `i = j` by metis_tac[wf_bb_EL_inj, arithmeticTheory.LESS_TRANS] >>
+  decide_tac
+QED
+
+Triviality le_occ_available_copy_equality:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  i.inst_opcode <> PHI /\ def_available_at fn bb (SOME i) v /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph es /\
+  FLOOKUP graph.dfg_defs v = SOME copied /\ copied.inst_opcode = ASSIGN /\
+  copied.inst_operands = [src] ==>
+  lookup_var v s = eval_operand src s
+Proof
+  strip_tac >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  fs[le_load_copy_graph_def] >> first_x_assum drule >> strip_tac
+  >- (`dfg_get_def (dfg_build_function fn) v = SOME copied` by
+        simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      `?db. MEM db fn.fn_blocks /\ MEM copied db.bb_instructions` by
+        (fs[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
+      `inst_wf copied` by metis_tac[fn_inst_wf_def] >>
+      `copied.inst_outputs = [v]` by
+        (fs[inst_wf_def] >> Cases_on `copied.inst_outputs` >> gvs[] >>
+         Cases_on `t` >> gvs[]) >>
+      irule le_occ_available_assign_equality >> metis_tac[]) >>
+  fs[mk_assign_inst_def] >>
+  rename1 `MEM db fn.fn_blocks` >>
+  qabbrev_tac `di = EL n db.bb_instructions` >>
+  `MEM di db.bb_instructions` by simp[Abbr `di`, EL_MEM] >>
+  `MEM v di.inst_outputs` by simp[] >>
+  `di.inst_opcode <> PHI` by
+    fs[le_configured_context_def, memory_config_def, storage_config_def,
+       transient_config_def, dload_config_def, calldataload_config_def] >>
+  drule_all le_occ_available_last_writer >> strip_tac >>
+  drule_all le_occ_writer_static_unique >>
+  namedCases_on `e` ["writer j k u t", "writer u t"] >> simp[] >> strip_tac
+  >- (`MEM (StepOcc writer j k u t) es` by simp[] >>
+      `lookup_var v t = eval_operand src u` by
+        (qpat_x_assum `le_copy_graph_sound graph es` mp_tac >>
+         PURE_REWRITE_TAC [le_copy_graph_sound_def] >>
+         disch_then (qspecl_then [`writer`, `j`, `k`, `u`, `t`, `v`, `src`] mp_tac) >>
+         simp[mk_assign_inst_def]) >>
+      `writer = db` by
+        (fs[le_occ_valid_def] >>
+         metis_tac[lookup_block_MEM, EL_MEM, wf_function_instruction_block]) >>
+      `j = n` by
+        (fs[le_occ_valid_def, Abbr `di`] >> metis_tac[wf_bb_EL_inj]) >>
+      qpat_x_assum `writer = db` SUBST_ALL_TAC >>
+      qpat_x_assum `j = n` SUBST_ALL_TAC >>
+      `step_inst k C di u = OK t` by fs[le_occ_valid_def, Abbr `di`] >>
+      `eval_operand src u = eval_operand src t` by
+        (Cases_on `src` >> simp[eval_operand_def, COND_RAND]
+         >- (rename1 `lookup_var w u = lookup_var w t` >>
+             `~MEM w di.inst_outputs` by metis_tac[le_available_not_output] >>
+             metis_tac[step_inst_preserves_lookup]) >>
+         metis_tac[step_inst_preserves_labels_always]) >>
+      `eval_operand src t = eval_operand src s` by
+        (Cases_on `src` >> simp[eval_operand_def]
+         >- (rename1 `lookup_var w t = lookup_var w s` >>
+             `def_available_at fn db (SOME di) w` by metis_tac[] >>
+             `le_occ_prefix C fn s0 (pre ++ StepOcc db n k u t::suffix) i s` by
+               metis_tac[] >>
+             fs[Abbr `di`] >> drule_all le_occ_available_source_lookup >>
+             simp[eval_operand_def]) >>
+         `le_occ_prefix C fn s0 (pre ++ StepOcc db n k u t::suffix) i s` by
+           metis_tac[] >>
+         drule le_occ_prefix_suffix_label >> simp[le_occ_post_def, eval_operand_def]) >>
+      fs[le_occ_post_def]) >>
+  mp_tac (Q.SPEC `writer.bb_instructions` phi_prefix_all_phi) >>
+  simp[EVERY_MEM] >> disch_then (qspec_then `di` mp_tac) >> simp[]
+QED
+
+Theorem le_occ_available_copy_chain_valid:
+  !graph visited op.
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ i.inst_opcode <> PHI /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph es /\
+  (!v. op = Var v ==> def_available_at fn bb (SOME i) v) ==>
+  le_chain_valid graph visited op s
+Proof
+  recInduct normalize_operand_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      Cases_on `MEM v visited` >- gvs[Once le_chain_valid_def] >>
+      Cases_on `FLOOKUP dfg.dfg_defs v` >- gvs[Once le_chain_valid_def] >>
+      rename1 `FLOOKUP dfg.dfg_defs v = SOME copied` >>
+      reverse (Cases_on `copied.inst_opcode = ASSIGN`)
+      >- gvs[Once le_chain_valid_def] >>
+      Cases_on `copied.inst_operands` >- gvs[Once le_chain_valid_def] >>
+      Cases_on `t` >> gvs[Once le_chain_valid_def] >>
+      conj_tac
+      >- (irule le_occ_available_copy_equality >> metis_tac[]) >>
+      first_x_assum irule >> rpt strip_tac >> gvs[] >>
+      irule le_copy_graph_source_available >> metis_tac[])
+  >- simp[le_chain_valid_def]
+  >- simp[le_chain_valid_def]
 QED
