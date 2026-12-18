@@ -25,6 +25,42 @@ Proof
   imp_res_tac lookup_block_LIST_REL >> gvs[] >> metis_tac[]
 QED
 
+Theorem le_round_visited_block_relation:
+  collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx g result original fn = (actions,su',blocks) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  cut = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions /\
+  LIST_REL (\b b'. ?tail.
+    b'.bb_label = b.bb_label /\
+    b'.bb_instructions = TAKE
+      (case lookup_block b.bb_label original.fn_blocks of
+        NONE => 0
+      | SOME ob => LENGTH b.bb_instructions - LENGTH ob.bb_instructions)
+      b.bb_instructions ++ tail /\
+    LIST_REL (R b)
+      (MAPi (\n i. (n,i))
+        (DROP (case lookup_block b.bb_label original.fn_blocks of
+          NONE => 0
+        | SOME ob => LENGTH b.bb_instructions - LENGTH ob.bb_instructions)
+          b.bb_instructions)) tail) fn.fn_blocks blocks ==>
+  ?tb tail.
+    lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+    tb.bb_instructions = phis_for_block actions lbl ++ TAKE cut bb.bb_instructions ++ tail /\
+    LIST_REL (R bb) (MAPi (\n i. (n,i)) (DROP cut bb.bb_instructions)) tail
+Proof
+  strip_tac >>
+  `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
+  imp_res_tac lookup_block_LIST_REL >>
+  qpat_x_assum `(!b b'. _ ==> _) ==> !l b. lookup_block l fn.fn_blocks = SOME b ==> _` mp_tac >>
+  impl_tac >- (BETA_TAC >> rpt strip_tac >> simp[]) >>
+  disch_then (qspecl_then [`lbl`, `bb`] mp_tac) >> simp[] >> strip_tac >>
+  rename1 `lookup_block lbl blocks = SOME visit_bb` >>
+  qexistsl [`load_elim_block actions visit_bb`, `tail`] >>
+  simp[load_elim_one_def, function_map_transform_def, lookup_block_map,
+       load_elim_block_def, load_phi_prepend_def]
+QED
+
 Theorem le_round_visited_block_coordinates:
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl original.fn_blocks = SOME orig /\
@@ -46,17 +82,17 @@ Proof
     (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
   PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
   qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
-    (fn th => assume_tac (SYM th) >>
-              assume_tac (MATCH_MP le_collected_block_bodies (SYM th))) >>
+    (fn th => assume_tac (SYM th) >> mp_tac (MATCH_MP le_collected_block_bodies (SYM th))) >>
+  strip_tac >>
   `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
-  imp_res_tac lookup_block_LIST_REL >>
-  qpat_x_assum `(!b b'. _ ==> _) ==> !l b. lookup_block l fn.fn_blocks = SOME b ==> _` mp_tac >>
-  impl_tac >- (BETA_TAC >> rpt strip_tac >> simp[]) >>
-  disch_then (qspecl_then [`lbl`, `bb`] mp_tac) >> simp[] >> strip_tac >>
-  rename1 `lookup_block lbl collected2 = SOME visit_bb` >>
-  qexistsl [`load_elim_block collected0 visit_bb`, `tail`] >>
-  simp[load_elim_one_def, function_map_transform_def, lookup_block_map,
-       load_elim_block_def, load_phi_prepend_def]
+  mp_tac (Q.INST [`cut` |-> `LENGTH bb.bb_instructions - LENGTH orig.bb_instructions`,
+    `actions` |-> `collected0`, `su'` |-> `collected1`, `blocks` |-> `collected2`,
+    `R` |-> `\b (n,i) j. ?graph selected.
+      set selected SUBSET set collected0 /\
+      j = load_elim_inst (ctx with lctx_dfg := graph) selected
+        (df_at NONE result b.bb_label n) i`]
+    le_round_visited_block_relation) >>
+  simp[]
 QED
 
 Triviality le_round_coordinate_outputs:
