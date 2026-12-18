@@ -25,7 +25,7 @@ Theorem ricf_operational_positive_copy_ledger:
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;Lit z] /\
   0 < w2n z /\ occurrence_natural_geometry lo a U B stk s /\
   s.vs_alloca_next <= dimword (:256) /\
-  ricf_cert_core D (ricf_original_copy_ids C) stk PG G tn fn
+  ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) stk PG G tn fn
     sites maps targets G0 tn0 (ricf_phase_ranges 0 ledger)
     (ricf_phase_stack_ranges stk ledger) s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
@@ -63,7 +63,7 @@ Theorem ricf_operational_positive_copy_ledger:
       (u with vs_inst_idx := SUC s.vs_inst_idx) n a U
       (occurrence_sites_step a B (ricf_event_copy e (EL b fn.fn_blocks)) u)
       HP (occurrence_step a HP H (ricf_event_copy e (EL b fn.fn_blocks)) u) ledger' /\
-    ricf_cert_core D (ricf_original_copy_ids C) stk PG
+    ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) stk PG
       (step_prov PG G (ricf_event_copy e (EL b fn.fn_blocks)) u)
       (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn)
       fn sites maps targets G0 un (ricf_phase_ranges 0 ledger')
@@ -107,10 +107,10 @@ Theorem ricf_operational_copy_ledger_initial:
   enters_block fn
     (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) s /\
   active_inst fn inst s /\ s.vs_prev_bb = NONE /\
-  taint_agree D (ircf_dead (ricf_original_copy_ids C) s []) entry_taint s s ==>
+  taint_agree (ctx_has_dalloca C) D (ircf_dead (ricf_original_copy_ids C) s []) entry_taint s s ==>
   ricf_heterogeneous_source_ledger vs C [] [] FEMPTY entry_taint fn inst s
     1 0 [] FEMPTY [] FEMPTY [] /\
-  ricf_cert_core D (ricf_original_copy_ids C) [] [] FEMPTY entry_taint fn
+  ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) [] [] FEMPTY entry_taint fn
     FEMPTY [] [] FEMPTY entry_taint (ricf_phase_ranges 0 [])
     (ricf_phase_stack_ranges [] []) s s
 Proof
