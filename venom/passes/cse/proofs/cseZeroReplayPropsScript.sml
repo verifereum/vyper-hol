@@ -1,7 +1,22 @@
 Theory cseZeroReplayProps
 Ancestors cseObservationProps cseExecutionProps cseHistoryProps
   availExprDefs venomWf venomEffects venomExecSemantics venomMemProps venomState
+  codegenRel
 Libs cseReplayLib
+
+Theorem cse_memory_slice_write_replay:
+ dst + LENGTH bytes <= LENGTH s.vs_memory /\
+ venomState$read_memory dst (LENGTH bytes) s =
+   venomState$read_memory dst (LENGTH bytes) (write_memory_with_expansion dst bytes u) ==>
+ write_memory_with_expansion dst bytes s = s
+Proof
+ strip_tac >> irule write_memory_with_expansion_identity >> simp[] >>
+ `LENGTH bytes <= LENGTH (DROP dst s.vs_memory)` by simp[listTheory.LENGTH_DROP] >>
+ `LENGTH bytes <= LENGTH (DROP dst (write_memory_with_expansion dst bytes u).vs_memory)` by
+   simp[listTheory.LENGTH_DROP, LENGTH_write_memory_with_expansion, arithmeticTheory.MAX_DEF] >>
+ fs[venomStateTheory.read_memory_def, listTheory.TAKE_APPEND1,
+    write_memory_with_expansion_read_self]
+QED
 
 (* Repeating a byte write after its resulting memory has survived is an
    identity on the entire current state, not merely on its memory field. *)
@@ -203,6 +218,41 @@ Proof
  irule cse_memory_write_replay >> goal_assum (drule_at Any)
 QED
 
+Theorem cse_selected_memory_write_replay:
+ MEM src.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY] /\
+ inst.inst_opcode = src.inst_opcode /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!off len. MEM (off,len) (source_memory_write_ranges src u) ==>
+    read_memory off len s = read_memory off len v /\ off + len <= LENGTH s.vs_memory) /\
+ u.vs_call_ctx = s.vs_call_ctx /\ u.vs_data_section = s.vs_data_section /\
+ u.vs_code = s.vs_code /\
+ (inst.inst_opcode = ISTORE ==> s.vs_immutables = v.vs_immutables) /\
+ (inst.inst_opcode = RETURNDATACOPY ==> u.vs_returndata = s.vs_returndata) /\
+ (inst.inst_opcode = EXTCODECOPY ==>
+    !addr. (lookup_account addr u.vs_accounts).code =
+           (lookup_account addr s.vs_accounts).code) ==> t = s
+Proof
+ strip_tac >> gvs[] >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ gvs[source_memory_write_ranges_def, fixed_source_write_range_def,
+     sized_source_write_range_def, istore_def, mstore_eq_write_mem, mstore8_eq_write_mem] >~
+ [`inst.inst_opcode = ISTORE`] >-
+  (`write_memory_with_expansion (w2n off) (word_to_bytes v' T) s = s` by
+     (irule cse_memory_slice_write_replay >>
+      simp[venomMemProofsTheory.len_word_to_bytes_256] >>
+      qexists_tac `u` >> fs[venomStateTheory.read_memory_def]) >>
+   simp[finite_mapTheory.FUPDATE_EQ] >>
+   qpat_x_assum `s.vs_immutables = _` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
+ irule cse_memory_slice_write_replay >>
+ simp[listTheory.LENGTH_TAKE_EQ, listTheory.LENGTH_DROP,
+      venomMemProofsTheory.len_word_to_bytes_256] >>
+ qexists_tac `u` >> simp[]
+QED
+
 Theorem cse_selected_assert_identity:
  (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
  step_inst_base inst s = OK t ==> t = s
@@ -218,14 +268,12 @@ Theorem cse_mcopy_footprint_replay:
  mcopy dst src sz s = s
 Proof
  strip_tac >>
- `venomState$read_memory dst sz s = venomState$read_memory src sz s` by
-   metis_tac[mcopy_padded_read, venomStateTheory.read_memory_def] >>
  simp[mcopy_def, GSYM venomStateTheory.read_memory_def] >>
- irule write_memory_with_expansion_identity >>
  `LENGTH (venomState$read_memory src sz s) = sz` by
    simp[venomStateTheory.read_memory_def, listTheory.LENGTH_TAKE_EQ, listTheory.LENGTH_DROP] >>
- `sz <= LENGTH (DROP dst s.vs_memory)` by simp[listTheory.LENGTH_DROP] >>
- fs[venomStateTheory.read_memory_def, listTheory.LENGTH_DROP, listTheory.TAKE_APPEND1]
+ irule cse_memory_slice_write_replay >> simp[] >>
+ qexists_tac `u` >> fs[mcopy_def, GSYM venomStateTheory.read_memory_def] >>
+ metis_tac[]
 QED
 
 Theorem cse_selected_MCOPY_replay:
