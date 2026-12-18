@@ -9681,8 +9681,8 @@ Proof
            FLOOKUP u.vs_allocas aid = SOME (b,bsz) /\
            aid = sa.cs_next_id /\ aid < sm.cs_next_id /\
            lo <= b /\ b + bsz <= u.vs_alloca_next /\
-           b <= w2n (HD (bws ++ wd)) /\
-           w2n (HD (bws ++ wd)) + type_memory_size rtv <= b + bsz))` by
+           w2n (HD (bws ++ wd)) = b /\
+           type_memory_size rtv = bsz))` by
        (rpt gen_tac >> strip_tac >>
          `lbl' = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
                    (nsid_to_string (src,name)) (MAP SND args) cenv.ce_is_ctor /\
@@ -10334,7 +10334,6 @@ Proof
          disch_tac >>
          qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
            (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
-         qexistsl [`b`,`rb.buf_size`] >>
          qpat_assum `bops = [rb.buf_operand]` SUBST1_TAC >>
          qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
          qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
