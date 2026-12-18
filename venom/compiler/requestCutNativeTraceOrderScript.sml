@@ -170,3 +170,18 @@ Proof
   disch_then (qspecl_then [`a`,`b`] mp_tac) >>
   simp[]
 QED
+
+Theorem native_trace_request_count_mono:
+  trace_context fuel C v = rows /\ a < b /\ b < LENGTH rows /\
+  EL a rows = (key,fn,i,s) /\ EL b rows = (key',fn',i',t) ==>
+  LENGTH s.vs_requests <= LENGTH t.vs_requests
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`fuel` |-> `fuel`, `C` |-> `C`, `s` |-> `v`]
+    native_trace_context_request_order) >>
+  simp[SORTED_EL_LESS, BETA_RULE native_requests_transitive] >>
+  disch_then (qspecl_then [`a`, `b`] mp_tac) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.SPEC `(key,fn,i,s):list_visit` (GEN_ALL visit_request_count_le)) >>
+  BETA_TAC >> simp[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
