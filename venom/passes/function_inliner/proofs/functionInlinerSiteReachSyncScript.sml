@@ -1393,23 +1393,33 @@ Definition inl_reach_sync_def:
     inliner_cut_safe_window t.rc_fn t.rc_state
 End
 
-Theorem inl_reach_root_source:
-  inliner_shape_ok C /\ C.ctx_entry = SOME name /\
+Theorem inl_reach_root_source_at:
+  inliner_shape_ok_at shape C /\ C.ctx_entry = SOME name /\
   lookup_function name C.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl ==>
   wf_function fn /\ enters_block fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\ ?i. active_inst fn i (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
 Proof
   simp[LET_THM] >> strip_tac >>
   `MEM fn C.ctx_functions /\ fn.fn_name = name` by
     metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
   `MEM fn (reachable_ctx C).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER] >> metis_tac[fcg_analyze_entry_reachable]) >>
-  `o1_fn_shape (reachable_ctx C) fn` by metis_tac[inliner_reachable_fn_shape] >>
-  fs[o1_fn_shape_def] >>
+  drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+  `first_block_no_phi fn /\ wf_function fn` by
+    (Cases_on `shape` >> fs[o1_fn_shape_def, o1_fn_shape_at_def]) >>
   `enters_block fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
                    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)` by
     metis_tac[dload_no_phi_entry] >>
   simp[] >> metis_tac[ld_wf_enters_block_fetch]
+QED
+
+Theorem inl_reach_root_source:
+  inliner_shape_ok C /\ C.ctx_entry = SOME name /\
+  lookup_function name C.ctx_functions = SOME fn /\ fn_entry_label fn = SOME lbl ==>
+  wf_function fn /\ enters_block fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\ ?i. active_inst fn i (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_root_source_at))
 QED
 
 Theorem inl_reach_root_target[local]:
