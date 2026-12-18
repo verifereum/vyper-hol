@@ -72,6 +72,27 @@ Proof
   simp[FLOOKUP_fmp_ld_sites]
 QED
 
+Theorem fmp_frame_operand_range:
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
+  (!v. op = Var v ==> ~retpc_var fn v) /\
+  op_taint tn op = {} /\ eval_operand op s = SOME x /\
+  (len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
+   ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
+     b <= w2n x /\ w2n x+len <= b+z) ==>
+  ?y. eval_operand op t = SOME y /\
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
+Proof
+  strip_tac >> drule_all fmp_frame_operand_at >> simp[] >> strip_tac >>
+  qexists_tac `y` >> conj_tac >- asm_rewrite_tac[] >>
+  drule_all fmp_mem_value_range >> simp[]
+QED
+
 Theorem fmp_mem_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
@@ -86,12 +107,13 @@ Theorem fmp_mem_operand_range_point:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> drule_all fmp_stage_operand_point >> simp[] >> strip_tac >>
+  strip_tac >>
   `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256)` by
     (drule fmp_mem_frontier_bound >> fs[fmp_stage_rel_def]) >>
-  qexists_tac `y` >> conj_tac >- asm_rewrite_tac[] >>
-  drule_all fmp_mem_value_range >>
-  simp[arithmeticTheory.ADD_COMM]
+  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
+  drule_all fmp_frame_operand_range >> simp[]
 QED
 
 Theorem fmp_frame_write_operand_range:
@@ -115,9 +137,7 @@ Proof
   `len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
      ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\ b <= w2n x /\ w2n x+len <= b+z` by
     (strip_tac >> fs[access_ok_def] >> metis_tac[]) >>
-  drule_all fmp_frame_operand_at >> simp[] >> strip_tac >>
-  qexists_tac `y` >> simp[] >>
-  drule_all fmp_mem_value_range >> simp[]
+  drule_all fmp_frame_operand_range >> simp[]
 QED
 
 Theorem fmp_mem_write_operand_range_point:

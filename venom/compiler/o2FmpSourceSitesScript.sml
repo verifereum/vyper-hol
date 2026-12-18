@@ -8,7 +8,8 @@ Ancestors
   decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
   unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
   fmpStageOpFrame fmpStageOpCode fmpStageOpSimPureScalar fmpStageOpSimPureAffine
-  fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStagePointRanges[qualified]
+  fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStageOpSimMemCopies
+  fmpStagePointRanges[qualified]
   o2FmpLoweringContext venomWf
   o1LowerDloadRelocationKernel o1LowerDloadShared
   fmpStageDallocaMarks fmpStageFmpSteps fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
@@ -564,6 +565,129 @@ Proof
   simp[]
 QED
 
+Theorem fmp_stretch_memory_step[local]:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  elo < dimword (:256) /\ ~in_revert_forward fn s /\
+  (stk = [] ==> !z. fl = SOME z ==>
+    z <= w2n fmp /\ ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= z) /\
+  (stk <> [] ==> fmp_stretch_floor sm (w2n fmp) lo eom stk s.vs_fmp fl) /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?r'. active_inst fn' inst t /\ step_inst k X' inst t = r' /\
+    case r of
+    | OK s1 => ?t1. r' = OK t1 /\
+      s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+      fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+        (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+        PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+      source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+        fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+    | Abort ab se => ?te. r' = Abort ab te /\
+        se.vs_returndata = te.vs_returndata /\
+        LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+    | _ => F
+Proof
+  strip_tac >>
+  `pre_fmp_opcode inst.inst_opcode /\ ~is_terminator inst.inst_opcode /\
+    ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by
+    fs[MEM, is_terminator_def, pre_fmp_opcode_def] >>
+  drule_all fmp_stretch_ordinary_frame_facts >> strip_tac >>
+  `lo < dimword (:256)` by simp[] >>
+  `inst.inst_outputs = []` by
+    (`inst_wf inst` by
+      (qpat_assum `active_inst fn inst s` (mp_tac o MATCH_MP active_inst_mem_fn_insts) >>
+       fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
+       metis_tac[]) >>
+     fs[MEM] >> gvs[inst_wf_def]) >>
+  qpat_assum `fmp_focus_rel_at infos ctx runner seed D sm _ _ eom _ elo lo F fn fn' PG G tn s t fl`
+    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+  `access_ok (fmp_memory_ceiling eom fl) G fn inst s` by
+    (`stk = [] ==> !z. fl = SOME z ==>
+       ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= z` by metis_tac[] >>
+     drule_all fmp_stretch_access_ceiling >> simp[]) >>
+  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom fl)
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
+    (irule fmpStagePointRangesTheory.fmp_mem_geometry_numeric_floor >>
+     qexistsl [`lo`, `w2n fmp`, `s.vs_fmp`] >> simp[] >>
+     Cases_on `fl` >> fs[] >> Cases_on `stk = []` >> fs[fmp_stretch_floor_def]) >>
+  Cases_on `?s1. r = OK s1`
+  >- (pop_assum strip_assume_tac >>
+      qpat_x_assum `r = OK _` SUBST_ALL_TAC >>
+      `?t1. step_inst k X' inst t = OK t1 /\
+        s1 = s with vs_memory := s1.vs_memory /\
+        t1 = t with vs_memory := t1.vs_memory /\
+        ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom fl)
+          (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
+        step_taint inst s s1 tn = tn with t_mem := mem_taint tn inst s s1` by (
+        Cases_on `MEM inst.inst_opcode [MSTORE; MSTORE8]`
+        >- (drule_all fmp_focus_mem_store_step >>
+            disch_then (qspec_then `X'` strip_assume_tac) >>
+            qexists_tac `t1` >> simp[] >> irule fmp_mem_store_ghost >> simp[]) >>
+        `MEM inst.inst_opcode [MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY]` by fs[MEM] >>
+        `?t1. step_inst k X' inst t = OK t1 /\
+          ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom fl)
+            (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory` by (
+          Cases_on `inst.inst_opcode = MCOPY`
+          >- (drule_all fmp_focus_mcopy_step >> disch_then (qspec_then `X'` ACCEPT_TAC)) >>
+          `MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY]` by
+            fs[MEM] >>
+          drule_all fmp_focus_clean_copy_step >> disch_then (qspec_then `X'` ACCEPT_TAC)) >>
+        `s1 with vs_memory := s.vs_memory = s` by metis_tac[fmp_mem_copy_frame] >>
+        `t1 with vs_memory := t.vs_memory = t` by metis_tac[fmp_mem_copy_frame] >>
+        qexists_tac `t1` >> simp[] >>
+        conj_tac
+        >- (qpat_assum `s1 with vs_memory := _ = s`
+              (mp_tac o Q.AP_TERM `\u:venom_state. u with vs_memory := s1.vs_memory`) >>
+            simp[]) >>
+        conj_tac
+        >- (qpat_assum `t1 with vs_memory := _ = t`
+              (mp_tac o Q.AP_TERM `\u:venom_state. u with vs_memory := t1.vs_memory`) >>
+            simp[]) >>
+        irule fmp_mem_copy_taint >> simp[]) >>
+      pop_assum strip_assume_tac >>
+      `inst.inst_opcode <> INVOKE /\ fmp_stage_lowered infos ctx runner fn fn'` by
+        fs[MEM, fmp_frame_rel_at_def] >>
+      drule_all fmp_stretch_source_next_sites >> strip_tac >>
+      `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+         (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+         PG (step_prov PG G inst s1) tn.t_var
+         (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
+        (mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `inst` |-> `inst`,
+           `s` |-> `s`, `t` |-> `t`, `s1` |-> `s1`, `t1` |-> `t1`, `tn` |-> `tn`,
+           `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp:256 word)`,
+           `eb` |-> `fmp_frame_base (w2n (fmp:256 word)) stk`, `elo` |-> `elo`, `lo` |-> `lo`,
+           `sm` |-> `sm`, `PG` |-> `PG`, `G` |-> `G`,
+           `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`, `seed` |-> `seed`]
+             fmp_frame_ordinary_suc) >>
+         impl_tac >-
+           (qpat_assum `s1 = _ with vs_memory := _` (PURE_ONCE_REWRITE_TAC o single) >>
+            qpat_assum `t1 = _ with vs_memory := _` (PURE_ONCE_REWRITE_TAC o single) >>
+            simp[] >> metis_tac[]) >> simp[]) >>
+      qexists_tac `OK t1` >> simp[] >>
+      simp[fmp_focus_rel_at_def] >>
+      qpat_x_assum `s1 = _ with vs_memory := _` (SUBST_ALL_TAC) >>
+      qpat_x_assum `t1 = _ with vs_memory := _` (SUBST_ALL_TAC) >>
+      fs[fmp_focus_rel_at_def, o1LowerDloadSharedTheory.ld_shared_agree_def]) >>
+  `~MEM inst.inst_opcode [MSTORE; MSTORE8]` by
+    metis_tac[fmp_mem_store_terminating_result] >>
+  `MEM inst.inst_opcode [MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY]` by fs[MEM] >>
+  drule_all fmp_focus_copy_abort >>
+  disch_then (qspec_then `X'` strip_assume_tac) >>
+  qexists_tac `Abort ExHalt_abort (halt_state (set_returndata [] t))` >>
+  fs[halt_state_def, set_returndata_def]
+QED
+
 Theorem fmp_stretch_memory_write_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
@@ -592,56 +716,47 @@ Theorem fmp_stretch_memory_write_step:
       fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >>
-  `pre_fmp_opcode inst.inst_opcode /\ ~is_terminator inst.inst_opcode /\
-    ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by
-    fs[MEM, is_terminator_def, pre_fmp_opcode_def] >>
-  drule_all fmp_stretch_ordinary_frame_facts >> strip_tac >>
-  `lo < dimword (:256)` by simp[] >>
-  `inst.inst_outputs = []` by
-    (`inst_wf inst` by
-      (qpat_assum `active_inst fn inst s` (mp_tac o MATCH_MP active_inst_mem_fn_insts) >>
-       fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
-       metis_tac[]) >>
-     fs[MEM] >> gvs[inst_wf_def]) >>
-  qpat_assum `fmp_focus_rel_at infos ctx runner seed D sm _ _ eom _ elo lo F fn fn' PG G tn s t fl`
-    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
-  `access_ok (fmp_memory_ceiling eom fl) G fn inst s` by
-    (`stk = [] ==> !z. fl = SOME z ==>
-       ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= z` by metis_tac[] >>
-     drule_all fmp_stretch_access_ceiling >> simp[]) >>
-  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom fl)
-    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    (irule fmpStagePointRangesTheory.fmp_mem_geometry_numeric_floor >>
-     qexistsl [`lo`, `w2n fmp`, `s.vs_fmp`] >> simp[] >>
-     Cases_on `fl` >> fs[] >> Cases_on `stk = []` >> fs[fmp_stretch_floor_def]) >>
+  `MEM inst.inst_opcode [MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY]` by fs[MEM] >>
   drule_all fmp_mem_store_terminating_result >> strip_tac >>
   qpat_x_assum `r = _` SUBST_ALL_TAC >>
-  drule_all fmp_focus_mem_store_step >>
-  disch_then (qspec_then `X'` strip_assume_tac) >>
-  mp_tac (Q.INST [`inst` |-> `inst`, `tn` |-> `tn`, `s` |-> `s`, `u` |-> `s1`]
-    fmp_mem_store_ghost) >>
-  impl_tac >- simp[] >> strip_tac >>
-  `inst.inst_opcode <> INVOKE /\ fmp_stage_lowered infos ctx runner fn fn'` by
-    fs[MEM, fmp_frame_rel_at_def] >>
-  drule_all fmp_stretch_source_next_sites >> strip_tac >>
-  `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
-     (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
-     PG (step_prov PG G inst s1) tn.t_var
-     (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
-    (mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `inst` |-> `inst`,
-       `s` |-> `s`, `t` |-> `t`, `s1` |-> `s1`, `t1` |-> `t1`, `tn` |-> `tn`,
-       `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp:256 word)`,
-       `eb` |-> `fmp_frame_base (w2n (fmp:256 word)) stk`, `elo` |-> `elo`, `lo` |-> `lo`,
-       `sm` |-> `sm`, `PG` |-> `PG`, `G` |-> `G`,
-       `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`, `seed` |-> `seed`]
-         fmp_frame_ordinary_suc) >>
-     impl_tac >-
-       (qpat_assum `s1 = _ with vs_memory := _` (PURE_ONCE_REWRITE_TAC o single) >>
-        qpat_assum `t1 = _ with vs_memory := _` (PURE_ONCE_REWRITE_TAC o single) >>
-        simp[] >> metis_tac[]) >> simp[]) >>
-  qexistsl_tac [`s1`, `t1`] >> simp[] >>
-  simp[fmp_focus_rel_at_def] >>
-  qpat_x_assum `s1 = _ with vs_memory := _` (SUBST_ALL_TAC) >>
-  qpat_x_assum `t1 = _ with vs_memory := _` (SUBST_ALL_TAC) >>
-  fs[fmp_focus_rel_at_def, o1LowerDloadSharedTheory.ld_shared_agree_def]
+  drule_all fmp_stretch_memory_step >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem fmp_stretch_memory_copy_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  elo < dimword (:256) /\ ~in_revert_forward fn s /\
+  (stk = [] ==> !z. fl = SOME z ==>
+    z <= w2n fmp /\ ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= z) /\
+  (stk <> [] ==> fmp_stretch_floor sm (w2n fmp) lo eom stk s.vs_fmp fl) /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?r'. active_inst fn' inst t /\ step_inst k X' inst t = r' /\
+    case r of
+    | OK s1 => ?t1. r' = OK t1 /\
+      s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+      fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+        (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+        PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+      source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+        fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+    | Abort ab se => ?te. r' = Abort ab te /\
+        se.vs_returndata = te.vs_returndata /\
+        LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+    | _ => F
+Proof
+  strip_tac >>
+  `MEM inst.inst_opcode [MSTORE; MSTORE8; MCOPY; CALLDATACOPY; CODECOPY; RETURNDATACOPY; DLOADBYTES; EXTCODECOPY]` by fs[MEM] >>
+  drule_all fmp_stretch_memory_step >> simp[]
 QED
