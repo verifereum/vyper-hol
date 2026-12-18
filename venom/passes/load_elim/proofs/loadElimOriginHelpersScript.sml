@@ -1,6 +1,6 @@
 Theory loadElimOriginHelpers
 Ancestors
-  loadElimDefs list rich_list finite_map indexedLists pred_set
+  loadElimDefs venomInst venomWf list rich_list finite_map indexedLists pred_set
 
 Theorem phi_action_lookup_member:
   phi_action_lookup actions id = SOME out ==>
@@ -230,6 +230,32 @@ Overload "le_visit_prefix_length"[local] = ``
 Overload "le_body_visits"[local] = ``
   \original bb. MAPi (\n i. (n,i))
     (DROP (le_visit_prefix_length original bb) bb.bb_instructions)``
+
+Triviality le_visited_outputs_sublist:
+  !bs. sublist
+    (FLAT (MAP (\i. i.inst_outputs)
+      (FLAT (MAP (\bb. MAP SND (le_body_visits original bb)) bs))))
+    (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bs)))
+Proof
+  Induct >> simp[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND, sublist_refl,
+                 combinTheory.o_DEF] >> fs[combinTheory.o_DEF] >>
+  gen_tac >> irule sublist_append_pair >> simp[] >>
+  qabbrev_tac `cut = le_visit_prefix_length original h` >>
+  qspecl_then [`cut`, `h.bb_instructions`] (mp_tac o AP_TERM
+    ``\xs:instruction list. FLAT (MAP (\i. i.inst_outputs) xs)``) TAKE_DROP >>
+  simp[MAP_APPEND, FLAT_APPEND] >> strip_tac >>
+  qpat_x_assum `_ ++ _ = _` (fn th => pure_rewrite_tac [GSYM th]) >>
+  simp[sublist_append_include, sublist_refl]
+QED
+
+Theorem le_visited_outputs_distinct:
+  ssa_form fn ==>
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs)
+    (FLAT (MAP (\bb. MAP SND (le_body_visits original bb)) fn.fn_blocks))))
+Proof
+  pure_rewrite_tac [ssa_form_def, fn_insts_def] >>
+  metis_tac[sublist_ALL_DISTINCT, le_visited_outputs_sublist]
+QED
 
 Theorem le_collected_block_bodies_invariant:
   (!bb item rest actions s live insts a s' d body.

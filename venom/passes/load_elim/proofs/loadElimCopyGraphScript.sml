@@ -454,10 +454,17 @@ Theorem le_visit_copy_graph:
          (normalize_operand live []) i) = SOME [Var w] ==>
     w IN names /\
     (fn_reachable fn bb.bb_label ==> def_available_at fn bb (SOME i) w)) /\
+  P graph /\
+  (!v addr op. i.inst_opcode = ctx.lctx_config.lc_load /\
+    i.inst_operands = [addr] /\ i.inst_outputs = [v] /\
+    FLOOKUP (unwrap_load_lattice (df_at NONE result lbl n))
+      (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+        (normalize_operand live []) i) = SOME [op] ==>
+    P (dfg_add_defs graph [v] (mk_assign_inst i op))) /\
   load_elim_visit_inst ctx cfg result m lbl (actions,su,live,insts) (n,i) =
     (actions',su',live',insts') ==>
   ?graph' rename'.
-    le_load_copy_graph ctx fn graph' /\ le_phi_sink_graph graph' live' names rename' /\
+    P graph' /\ le_load_copy_graph ctx fn graph' /\ le_phi_sink_graph graph' live' names rename' /\
     INJ rename' names UNIV /\ names SUBSET set su'.irs_used_vars /\
     (!x. x IN names /\ rename' x <> x ==> MEM (rename' x) su'.irs_used_vars) /\
     (!x. ~MEM x i.inst_outputs ==> rename' x = rename x /\
@@ -477,6 +484,7 @@ Resume le_visit_copy_graph[singleton]:
   `!w. op = Var w ==> w IN names /\
     (fn_reachable fn bb.bb_label ==> def_available_at fn bb (SOME i) w)` by
     (rpt strip_tac >> gvs[]) >>
+  `P (dfg_add_defs graph [v] (mk_assign_inst i op))` by metis_tac[] >>
   qexistsl [`dfg_add_defs graph [v] (mk_assign_inst i op)`, `rename`] >>
   simp[] >> rpt conj_tac
   >- (irule le_load_copy_graph_singleton >> simp[] >> metis_tac[])
