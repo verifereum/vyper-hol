@@ -112,7 +112,7 @@ Proof
   drule_all fmp_focus_mem_store_operands >> simp[]
 QED
 
-Theorem fmp_focus_mstore_agree[local]:
+Theorem fmp_focus_mstore_agree:
   ld_joint_geometry (fmp_ld_sites sm) FEMPTY ceiling
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm)))) /\
   ld_memory_agree (fmp_ld_sites sm) (ceiling) tn.t_mem
