@@ -29,7 +29,7 @@ QED
 Theorem sue_dfg_add_defs_uses[local]:
   !ws g. dfg_get_uses (dfg_add_defs g ws i) v = dfg_get_uses g v
 Proof
-  Induct >> simp[dfg_add_defs_def] >> simp[dfg_get_uses_def]
+  Induct >> rw[dfg_add_defs_def] >> simp[dfg_get_uses_def]
 QED
 
 Theorem sue_dfg_ids_update_uses[local,simp]:
