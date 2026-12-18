@@ -3,7 +3,7 @@ Ancestors
   loadElimOccurrence loadElimKeyRead loadElimPaddedNoncall
   loadElimMemoryRel loadElimStructuralAvailability loadElimOccurrencePredecessor
   loadElimLatestRead loadElimBoundaryProvenance loadElimKeyShapeInvariant
-  loadElimPhiCapture
+  loadElimPhiCapture loadElimInitialEntryActions loadElimOccurrenceInversion
   loadElimHomogeneousCurrentness loadElimStructuralCurrentness
   loadElimReachedSourceAgreement loadElimDefinitionCuts loadElimStaticGeneration
   loadElimAbsoluteKey loadElimSingletonCurrentness
@@ -909,4 +909,41 @@ Proof
     `phis_for_block actions lbl`, `R bb`] mp_tac
     (Q.GENL [`source`, `original`, `target`, `prefix`, `R`] le_visited_suffix_index) >>
   simp[Abbr `cut`, Abbr `R`]
+QED
+
+Theorem le_frozen_entry_phi_selected:
+  wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  fn_entry_label original = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
+  result = load_analyze snapshot original /\
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+    ctx.lctx_addr_space result s0 /\
+  actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
+  MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+  compute_phi_action visit_supply m (cfg_analyze original) result key lbl inst =
+    SOME (pa,visit_supply') /\
+  padded_exec_equiv G u r /\ u.vs_prev_bb = r.vs_prev_bb /\
+  DISJOINT G (set (fn_all_vars original)) ==>
+  ?pred pairs v w.
+    r.vs_prev_bb = SOME pred /\ pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
+    ALL_DISTINCT (MAP FST pairs) /\ MEM (pred,v) pairs /\
+    lookup_var v r = SOME w /\ le_key_read ctx.lctx_addr_space key u = SOME w
+Proof
+  strip_tac >>
+  `pre <> []` by
+    (strip_tac >> drule le_occ_prefix_phi_inversion >> simp[] >> strip_tac >>
+     drule le_occ_prefix_phi_semantics >> strip_tac >>
+     `bb.bb_label = s0.vs_current_bb` by metis_tac[lookup_block_label] >>
+     metis_tac[le_collected_action_nonentry]) >>
+  drule_all le_frozen_predecessor_phi_value >> simp[] >> strip_tac >>
+  qpat_x_assum `le_key_read_at _ _ _ _ = _`
+    (assume_tac o SIMP_RULE (srw_ss()) [le_key_read_at_allocas] o
+     CONV_RULE (DEPTH_CONV ETA_CONV)) >>
+  `MEM v (fn_all_vars original)` by
+    (irule le_analyze_boundary_var_source >> simp[] >>
+     qexistsl [`snapshot`, `key`, `pred`, `[Var v]`] >> gvs[]) >>
+  `v NOTIN G` by (fs[DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
+  qexistsl [`pred`, `pairs`, `v`, `w`] >>
+  fs[le_cfg_preds_distinct, padded_exec_equiv_def] >> metis_tac[]
 QED
