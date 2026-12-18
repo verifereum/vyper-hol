@@ -1,7 +1,7 @@
 Theory o1MakeSsaFrontier
 Ancestors
   unitShapeDefs finite_map dominatorDefs cfgDefs cfgHelpers list
-  makeSsaDefs venomInst venomWf makeSsaCurrentFrontier makeSsaCurrentWfSsa makeSsaCurrentTraceCertificate
+  makeSsaDefs venomInst venomWf makeSsaCurrentFrontier makeSsaPredListDistinct makeSsaCurrentTraceCertificate
 
 (* Weak frontier support: no definite assignment or all_reachable premise.
    Adapted from the proved makeSsaCurrentFrontier reference theory. *)
@@ -47,7 +47,12 @@ Theorem current_frontier_phi_shape:
 Proof
   strip_tac >> drule_all current_frontier_target_count >> strip_tac >>
   simp[ALOOKUP_current_pred_map] >> irule build_phi_inst_supply_shape >>
-  simp[cfg_analyze_preds_distinct]
+  `ALL_DISTINCT (cfg_preds_of (cfg_analyze fn) y)` by
+    (simp[cfg_analyze_preds, build_preds_def] >>
+     irule pred_outer_fold_distinct >>
+     simp[init_preds_def] >> irule pred_init_fold_distinct >>
+     simp[fmap_lookup_list_def]) >>
+  simp[]
 QED
 
 (* Predicate-parametric insertion boundary: consumers choose a block-local

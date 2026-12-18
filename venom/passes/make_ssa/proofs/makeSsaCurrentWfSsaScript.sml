@@ -29,7 +29,7 @@ Ancestors
   makeSsaCurrentDefSupport makeSsaCurrentPlacement makeSsaCurrentFrontier
   makeSsaCurrentInduct makeSsaCurrentSelectedLive cfgDefs cfgHelpers finite_map
   codegenReadyCompute makeSsaCurrentCfg livenessProofs venomFnInstsProofs
-  venomWfProps
+  venomWfProps makeSsaPredListDistinct
 Libs
   rich_listTheory
 
@@ -4115,57 +4115,12 @@ Proof
   irule current_wf_precleanup_exit_available >> metis_tac[]
 QED
 
-Theorem current_wf_ordered_insert_distinct[local]:
-  !x xs. ALL_DISTINCT xs ==> ALL_DISTINCT (ordered_set_insert x xs)
-Proof
-  simp[ordered_set_insert_def] >> rpt strip_tac >>
-  IF_CASES_TAC >> simp[ALL_DISTINCT_APPEND]
-QED
-
-Theorem current_wf_map_update_distinct[local]:
-  (!k. ALL_DISTINCT (fmap_lookup_list m k)) /\ ALL_DISTINCT xs ==>
-  !k. ALL_DISTINCT (fmap_lookup_list (m |+ (l,xs)) k)
-Proof
-  simp[fmap_lookup_list_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt strip_tac >> IF_CASES_TAC >> simp[]
-QED
-
-Theorem current_wf_init_fold_distinct[local]:
-  !bbs m. (!k. ALL_DISTINCT (fmap_lookup_list m k)) ==>
-  !k. ALL_DISTINCT (fmap_lookup_list
-    (FOLDL (\m bb. m |+ (bb.bb_label, [])) m bbs) k)
-Proof
-  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  irule current_wf_map_update_distinct >> simp[]
-QED
-
-Theorem current_wf_pred_inner_distinct[local]:
-  !ls m l. (!k. ALL_DISTINCT (fmap_lookup_list m k)) ==>
-  !k. ALL_DISTINCT (fmap_lookup_list
-    (FOLDR (\succ m2. m2 |+ (succ, ordered_set_insert l (fmap_lookup_list m2 succ))) m ls) k)
-Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  irule current_wf_map_update_distinct >>
-  simp[current_wf_ordered_insert_distinct]
-QED
-
-Theorem current_wf_pred_outer_distinct[local]:
-  !bbs m succs. (!k. ALL_DISTINCT (fmap_lookup_list m k)) ==>
-  !k. ALL_DISTINCT (fmap_lookup_list
-    (FOLDL (\m bb. FOLDR (\succ m2.
-       m2 |+ (succ, ordered_set_insert bb.bb_label (fmap_lookup_list m2 succ)))
-       m (fmap_lookup_list succs bb.bb_label)) m bbs) k)
-Proof
-  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  irule current_wf_pred_inner_distinct >> simp[]
-QED
-
 Theorem current_wf_build_preds_distinct:
   !bbs succs h. ALL_DISTINCT (fmap_lookup_list (build_preds bbs succs) h)
 Proof
   rpt gen_tac >> simp[build_preds_def] >>
-  irule current_wf_pred_outer_distinct >>
-  simp[init_preds_def] >> irule current_wf_init_fold_distinct >>
+  irule pred_outer_fold_distinct >>
+  simp[init_preds_def] >> irule pred_init_fold_distinct >>
   simp[fmap_lookup_list_def]
 QED
 

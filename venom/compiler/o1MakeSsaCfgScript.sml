@@ -202,21 +202,6 @@ Proof
   irule MAP_CONG >> simp[simplify_current_phi_block_cfg]
 QED
 
-Theorem make_ssa_current_fn_cfg_blocks:
-  ALL_DISTINCT (MAP basic_block_bb_label fn.fn_blocks) /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  MAP (\b. (b.bb_label, bb_succs b)) fn'.fn_blocks =
-  MAP (\b. (b.bb_label, bb_succs b)) fn.fn_blocks
-Proof
-  simp[make_ssa_current_fn_def] >> rpt CASE_TAC >> gvs[] >>
-  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >>
-  drule add_phi_nodes_supply_cfg >> strip_tac >>
-  `ALL_DISTINCT (MAP basic_block_bb_label bbs1)` by
-    (drule add_phi_nodes_supply_labels >> strip_tac >> gvs[bb_label_eta]) >>
-  drule_all_then assume_tac (CONJUNCT1 rename_current_blocks_cfg) >>
-  gvs[simplify_current_phis_if_cfg]
-QED
-
 Theorem cfg_blocks_edges:
   MAP (\b. (b.bb_label, bb_succs b)) fn'.fn_blocks =
   MAP (\b. (b.bb_label, bb_succs b)) fn.fn_blocks ==>
@@ -229,15 +214,6 @@ Proof
   fs[MEM_MAP] >> metis_tac[]
 QED
 
-Theorem make_ssa_current_fn_cfg_edge:
-  ALL_DISTINCT (MAP basic_block_bb_label fn.fn_blocks) /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  fn_cfg_edge fn' = fn_cfg_edge fn
-Proof
-  strip_tac >> irule cfg_blocks_edges >>
-  drule_all make_ssa_current_fn_cfg_blocks >> simp[]
-QED
-
 Theorem make_ssa_current_fn_entry_label:
   make_ssa_current_fn s fn = (fn',s') ==>
   fn_entry_label fn' = fn_entry_label fn
@@ -245,32 +221,4 @@ Proof
   strip_tac >> drule make_ssa_current_fn_labels >>
   Cases_on `fn'.fn_blocks` >> Cases_on `fn.fn_blocks` >>
   simp[fn_entry_label_def, entry_block_def]
-QED
-
-Theorem make_ssa_current_fn_reachable:
-  ALL_DISTINCT (MAP basic_block_bb_label fn.fn_blocks) /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  fn_reachable fn' = fn_reachable fn
-Proof
-  strip_tac >> drule_all make_ssa_current_fn_cfg_edge >> strip_tac >>
-  drule make_ssa_current_fn_entry_label >>
-  simp[FUN_EQ_THM, fn_reachable_def]
-QED
-
-Theorem make_ssa_current_fn_first_block_no_preds:
-  ALL_DISTINCT (MAP basic_block_bb_label fn.fn_blocks) /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  (first_block_no_preds fn' <=> first_block_no_preds fn)
-Proof
-  strip_tac >> drule_all make_ssa_current_fn_cfg_edge >> strip_tac >>
-  drule make_ssa_current_fn_labels >> strip_tac >>
-  Cases_on `fn.fn_blocks` >> Cases_on `fn'.fn_blocks` >>
-  gvs[first_block_no_preds_def] >>
-  `h'.bb_label = h.bb_label` by gvs[] >>
-  `!l. (?bb. MEM bb fn'.fn_blocks /\ MEM l (bb_succs bb)) <=>
-       (?bb. MEM bb fn.fn_blocks /\ MEM l (bb_succs bb))` by
-    (qpat_x_assum `fn_cfg_edge _ = _` mp_tac >>
-     simp[FUN_EQ_THM, fn_cfg_edge_def] >> metis_tac[]) >>
-  qpat_x_assum `!l. _ <=> _` (qspec_then `h.bb_label` mp_tac) >>
-  simp[EVERY_MEM] >> metis_tac[]
 QED

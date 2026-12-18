@@ -1,5 +1,6 @@
 Theory o1MakeSsaFormats
 Ancestors
+  makeSsaOrder
   o1MakeSsaFrontier o1MakeSsaCfg makeSsaDefs unitShapeDefs
   venomInst stackPlanTypes list o1ContractSueStep simplifyCfgStruct
   cfgNormSupplySim venomWf fmpStepChunk fmpStepList o1PassContract makeSsaCurrentCfg o1ContractMakeSsaSrcOpcodes makeSsaCurrentNonDegShape makeSsaRfPipeline
@@ -196,6 +197,7 @@ Proof
   >- (simp[make_ssa_current_fn_def] >> strip_tac >> gvs[]) >>
   simp[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  simp[EVERY_MAP, make_ssa_order_block_every_inst] >>
   irule simplify_current_phis_if_shape >>
   drule (CONJUNCT1 rename_current_blocks_shape) >> disch_then irule >>
   `EVERY (\bb. MEM bb.bb_label (fn_labels fn) /\
@@ -342,6 +344,10 @@ Proof
   >- (simp[make_ssa_current_fn_def] >> strip_tac >> gvs[]) >>
   simp[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  simp[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
+  irule make_ssa_order_block_well_formed >>
+  `EVERY bb_well_formed (simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) bbs2)`
+    suffices_by metis_tac[EVERY_MEM] >>
   irule simplify_current_phis_if_well_formed >>
   drule (CONJUNCT1 rename_current_blocks_well_formed) >> disch_then irule >>
   drule (SRULE[current_frontier_map_def, current_pred_map_def, LET_THM]
@@ -555,6 +561,7 @@ Proof
   >- (simp[make_ssa_current_fn_def] >> strip_tac >> gvs[]) >>
   simp[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  simp[EVERY_MAP, make_ssa_order_block_every_inst] >>
   irule simplify_current_phis_if_wf >>
   drule (CONJUNCT1 rename_current_blocks_wf) >> disch_then irule >>
   drule rf_add_phi_nodes_supply_wf >> disch_then irule >> simp[]
@@ -689,6 +696,7 @@ Proof
   >- (simp[make_ssa_current_fn_def] >> strip_tac >> gvs[]) >>
   simp[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+  simp[EVERY_MAP, make_ssa_order_block_every_inst, make_ssa_order_block_label] >>
   irule simplify_current_phis_if_opcodes >> simp[] >>
   drule (CONJUNCT1 rename_current_blocks_opcodes) >> disch_then irule >>
   drule add_phi_nodes_supply_opcodes >> disch_then irule >>
