@@ -3838,6 +3838,56 @@ val size_link_text =
     mk_imp (list_mk_conj wera_kept,
       ``eval_operand (EL 2 ^(wv "y").inst_operands) ^(wv "sy") = SOME ^(wv "SZ")``));
 
+(* R61: the reservation made at the selection.  focus_walk_stopped_selection
+   and _own restated in place: the packet mask raw_slots/unused stays for the
+   packet lemmas; the chosen mask is the reserved one, slots/runused, with
+   slots = MAP (ALOOKUP (obs ++ resv)) Kroot; a filling of it is a filling
+   of the packet mask; and under such a filling the concrete oracle meets the
+   stage-8 link in the form dft_ctx_replay_gas_wave_witness takes. *)
+fun selection_reserved th =
+  let
+    val (hs, c) = dest_imp (concl th)
+    val (evs, body) = strip_exists c
+    fun ev n = valOf (List.find (fn v => fst (dest_var v) = n) evs)
+    val (raw_slots, sites, unused, obs, acts, ks_tab) =
+      (ev "raw_slots", ev "sites", ev "unused", ev "obs", ev "acts", ev "ks_tab")
+    val vs0 = valOf (List.find (fn v => fst (dest_var v) = "vs0") (free_vars (concl th)))
+    val stage = valOf (List.find (fn v => fst (dest_var v) = "stage") (free_vars (concl th)))
+    val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") (free_vars (concl th)))
+    val slots = mk_var ("slots", type_of raw_slots)
+    val runused = mk_var ("runused", type_of unused)
+    val resv = mk_var ("resv", type_of obs)
+    val raw = mk_var ("raw", type_of unused)
+    val kroot = ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
+                    (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``
+    val orc = ``\key. case ALOOKUP (^obs ++ ZIP (^kroot, ^raw)) key of
+                         NONE => 0w | SOME w => w``
+    val fill = ``\slot w. slot = NONE \/ slot = SOME w``
+    val link = ``!fn inst t. raw_reachable ^vs0 (^stage 8) fn inst t ==>
+                   ?p' d'. ev_reachable ^orc ^vs0 (^stage 8) p' d' fn inst
+                             (t with vs_gas_readings := ^vs0.vs_gas_readings) /\
+                           gas_ahead_agree ^orc p' d' fn t``
+    val added = list_mk_conj [
+      ``^slots = MAP (ALOOKUP (^obs ++ ^resv)) ^kroot``,
+      ``LENGTH ^slots = LENGTH ^sites``,
+      ``PERM (MAP THE (FILTER IS_SOME ^slots) ++ ^runused) (gas_readings ^es0)``,
+      ``!^raw. LIST_REL ^fill ^slots ^raw ==>
+           LIST_REL ^fill ^raw_slots ^raw /\ ^link``]
+  in close_tm (mk_imp (hs, list_mk_exists ([slots, runused, resv] @ evs,
+       mk_conj (body, added)))) end;
+val selection_reserved_text =
+  selection_reserved gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection;
+val selection_reserved_own_text =
+  selection_reserved gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own;
+(* The one-directional step: a filling of the reserved mask is a filling of
+   the packet mask (ALOOKUP_APPEND: an observed key keeps its word). *)
+val reserved_fill_packet_fill_text = ``
+  !obs resv keys raw.
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (MAP (ALOOKUP (obs ++ resv)) keys) raw ==>
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (MAP (ALOOKUP obs) keys) raw``;
+
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
   else raise Fail ("not a closed proposition: " ^ l))
@@ -3851,4 +3901,7 @@ val () = List.app (fn (l, t) =>
    ("R59 new: third conjunct with the size on the window pin", window_size_third_new),
    ("R59 create_window_general restated", window_general_new_text),
    ("R59 E after the change", E_new_text),
-   ("R60 pinned size is the matched stage-7 create's size", size_link_text)];
+   ("R60 pinned size is the matched stage-7 create's size", size_link_text),
+   ("R61 focus_walk_stopped_selection, reserved mask and gas link", selection_reserved_text),
+   ("R61 focus_walk_stopped_selection_own, reserved mask and gas link", selection_reserved_own_text),
+   ("R61 a filling of the reserved mask fills the packet mask", reserved_fill_packet_fill_text)];
