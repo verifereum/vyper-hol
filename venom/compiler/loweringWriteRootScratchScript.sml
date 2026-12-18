@@ -216,14 +216,22 @@ Proof
   simp_tac (srw_ss()) [NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality write_root_invariant_append_nonwrites:
+Triviality write_root_invariant_append:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
   ci_mono before_emit after_emit /\ ci_mono after_emit last /\
-  EVERY (\inst. mem_write_ops inst = NONE /\ inst.inst_opcode <> INVOKE)
-    (added_insts before_emit after_emit) ==>
+  EVERY (\inst. inst.inst_opcode <> INVOKE) (added_insts before_emit after_emit) /\
+  (!inst ops v. MEM inst (added_insts before_emit after_emit) /\
+     mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
+     v IN issued /\
+     if inst.inst_opcode = ISTORE then v NOTIN fn_pv P func
+     else ^one_origin P func v) ==>
   ^write_root_invariant P first last func ce issued reserved after_emit
 Proof
-  BETA_TAC >> strip_tac >>
+  BETA_TAC >> strip_tac >> rule_assum_tac BETA_RULE >>
+  `!v. v IN issued ==> (v IN fixed <=> v NOTIN fn_pv P func)` by
+    (gen_tac >> strip_tac >>
+     qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >>
+     simp[] >> Cases_on `v IN fixed` >> simp[] >> strip_tac >> gvs[]) >>
   `ci_mono first after_emit` by metis_tac[ci_mono_trans] >>
   `cs_extends first after_emit /\ cs_extends after_emit last` by fs[ci_mono_def] >>
   `cs_extends first last` by
@@ -242,6 +250,7 @@ Proof
       match_mp_tac (Q.INST [`sa` |-> `first`, `sb` |-> `last`]
         added_insts_function_member) >> simp[])
   >- (gen_tac >> strip_tac >>
+      qpat_x_assum `!a. a IN issued ==> (a IN fixed <=> _)` kall_tac >>
       Cases_on `v IN fixed` >>
       qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >>
       simp[] >> strip_tac >> simp[] >>
@@ -258,12 +267,52 @@ Proof
       disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
       >- (qpat_x_assum `!i ops v. MEM i (added_insts first before_emit) /\ _ ==> _`
             (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[]) >>
-      qpat_x_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
-        (qspec_then `current` mp_tac) >> simp[])
+      qpat_x_assum `!i ops v. MEM i (added_insts before_emit after_emit) /\ _ ==> _`
+        (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >>
+      simp[] >> Cases_on `current.inst_opcode = ISTORE` >> simp[] >>
+      strip_tac >> simp[] >>
+      `v IN fn_pv P func` suffices_by simp[] >>
+      `pointer_derived_vars func {root} SUBSET fn_pv P func` by
+        (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+      metis_tac[SUBSET_DEF])
   >- (rpt gen_tac >> rename1 `decode_invoke current = SOME (nm,args)` >>
       disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
       >- (qpat_x_assum `!i f xs k. MEM i (added_insts first before_emit) /\ _ ==> _`
             (qspecl_then [`current`, `nm`, `args`, `k`] mp_tac) >> simp[]) >>
       qpat_x_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
         (qspec_then `current` mp_tac) >> simp[])
+QED
+
+Triviality write_root_invariant_append_nonwrites:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  ci_mono before_emit after_emit /\ ci_mono after_emit last /\
+  EVERY (\inst. mem_write_ops inst = NONE /\ inst.inst_opcode <> INVOKE)
+    (added_insts before_emit after_emit) ==>
+  ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+    write_root_invariant_append)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
+    (qspec_then `inst` mp_tac) >> gvs[]
+QED
+
+Triviality write_root_invariant_emit_memory_write:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  emit_void opc operands before_emit = (result,after_emit) /\
+  ci_mono after_emit last /\ opc <> INVOKE /\
+  (!ops v. mem_write_ops (mk_inst before_emit.cs_next_id opc operands []) = SOME ops /\
+           ops.iao_ofst = Var v ==>
+     v IN issued /\
+     if opc = ISTORE then v NOTIN fn_pv P func else ^one_origin P func v) ==>
+  ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  drule added_insts_emit_void >> strip_tac >>
+  match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+    write_root_invariant_append)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[mk_inst_def] >> fs[mk_inst_def]
 QED
