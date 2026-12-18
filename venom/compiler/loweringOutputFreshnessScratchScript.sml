@@ -2809,3 +2809,41 @@ Proof
   PairCases_on `sf` >>
   simp[package_constructor_unit_def, set_constructor_package_target_def]
 QED
+
+fun runner_output_tac rule =
+  first_assum (fn success =>
+    match_mp_tac (PART_MATCH (snd o dest_conj o fst o dest_imp)
+      (BETA_RULE rule) (concl success)) >>
+    conj_tac >| [ALL_TAC, ACCEPT_TAC success]);
+
+Theorem lowering_runtime_unique_nonassign_outputs:
+  ^lowering_runtime_unique_nonassign_outputs_statement
+Proof
+  BETA_TAC >> simp[lower_vyper_runtime_unit_mods_def] >>
+  pairarg_tac >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC) mp_tac) >>
+  rename1 `classify_functions_unit _ _ = (exts,_,_,_,_)` >>
+  Cases_on `EXISTS (external_has_defaults o SND) exts` >> simp[]
+  >- (Cases_on `EVERY (external_defaults_no_sha256 o SND) exts` >> simp[] >>
+      disch_tac >> runner_output_tac output_state_run_grouped_lowering >>
+      match_mp_tac (BETA_RULE output_state_generate_grouped) >>
+      simp[EVERY_MAP, EVERY_MEM, BETA_RULE unit_external_group_ready,
+        BETA_RULE unit_fallback_package_ready]) >>
+  disch_tac >> runner_output_tac output_state_run_lowering >>
+  match_mp_tac (BETA_RULE output_state_generate_runtime) >>
+  simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF,
+    BETA_RULE unit_external_package_ready, BETA_RULE unit_fallback_package_ready]
+QED
+
+Theorem lowering_deploy_unique_nonassign_outputs:
+  ^lowering_deploy_unique_nonassign_outputs_statement
+Proof
+  BETA_TAC >> simp[lower_vyper_deploy_unit_mods_def] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  runner_output_tac output_state_run_deploy_lowering >>
+  match_mp_tac (BETA_RULE output_state_generate_deploy) >>
+  Cases_on `ctor_fn` >> gvs[] >>
+  qpat_x_assum `set_constructor_package_target _ _ = _`
+    (mp_tac o Q.AP_TERM `FST`) >>
+  simp[] >> disch_then (SUBST1_TAC o SYM) >> simp[]
+QED
