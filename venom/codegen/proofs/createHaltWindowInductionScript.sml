@@ -13,6 +13,8 @@ Ancestors
   loweringBudgetFrameOracleTransport fnBlockBodyHelpers stackPlanGen
   requestCutOrdinaryAbort staticAbortProtectedActualPrefix
   symControlTerminalPrepareOwn asmSymModeOwn unitShapeDefs
+  symControlAbortRegularOwn regularMemorySim generatedPrefixSim sorting stackPlanTypes planExec
+  venomCallOracleDefs words stackOpSim memoryReadRel codegenRel asmSymOwnCode asmIR
 
 Theorem create_window_outcome_left:
   !vs0 C q0 evs qs stk PG G tn fn' inst' t oms om hs h fuel' t' k
@@ -732,51 +734,113 @@ Proof
   fs[next_inst_def, venom_state_fupdcanon, ADD1]
 QED
 
-(* Temporarily admitted in this scratch theory. The selected CREATE prefix
-   still needs the exact argument stack and request-preserving exit proof.
+Triviality window_create_request_from_prefix:
+  asm_sym_rel_own lo p env own mid c /\
+  venom_asm_terminal_rel s mid /\
+  context_memory_rel cpl s.vs_memory mid.as_memory /\
+  (!b. b IN FDOM c.sym_mem_labels ==> context_spill_byte cpl b) /\
+  (!b. w2n off <= b /\ b < w2n off + w2n SZ ==> ~context_spill_byte cpl b) ==>
+  asm_create_request (c.sym_base with as_stack := args) value
+    (w2n off) (w2n SZ) salt =
+  venom_create_request (window_state n pad s) value off SZ salt
+Proof
+  strip_tac >>
+  `~mem_labels_hit c.sym_mem_labels (in_mem_range (w2n off) (w2n SZ))` by
+    (simp[mem_labels_hit_def, in_mem_range_def] >> metis_tac[ADD_COMM]) >>
+  `asm_create_request (c.sym_base with as_stack := args) value
+      (w2n off) (w2n SZ) salt =
+    asm_create_request mid value (w2n off) (w2n SZ) salt` by
+    (irule (SIMP_RULE bool_ss [asm_sym_rel_core_own]
+       (Q.SPEC `lo` related_create_request_core
+        |> Q.SPEC `\code. asm_data_env_lo_ok lo p env own /\ code = own`)) >>
+     simp[] >> metis_tac[]) >>
+  simp[] >>
+  `read_memory (w2n off) (w2n SZ) (window_state n pad s) =
+    TAKE (w2n SZ) (DROP (w2n off)
+      (asm_expand_memory (w2n off + w2n SZ) mid.as_memory))` by
+    (simp[read_memory_def, venom_returndata_read_byte, expanded_slice_padded_range] >>
+     irule GENLIST_CONG >> simp[] >> fs[context_memory_rel_def] >>
+     rpt strip_tac >> first_x_assum irule >> first_x_assum irule >> decide_tac) >>
+  fs[asm_create_request_def, venom_create_request_def, venom_asm_terminal_rel_def,
+    read_memory_def, venom_returndata_read_byte, expanded_slice_padded_range]
+QED
+
+Triviality window_create_record_at:
+  asm_sym_rel_own lo p env own mid c /\
+  venom_asm_terminal_rel s mid /\
+  context_memory_rel cpl s.vs_memory mid.as_memory /\
+  (!b. b IN FDOM c.sym_mem_labels ==> context_spill_byte cpl b) /\
+  (!b. w2n off <= b /\ b < w2n off + w2n SZ ==> ~context_spill_byte cpl b) /\
+  mid.as_outcomes = s.vs_outcomes /\ n < LENGTH s.vs_outcomes /\
+  asm_block_at p mid.as_pc [AsmOp (if salt = NONE then "CREATE" else "CREATE2")] /\
+  c.sym_stack = Val value :: Val off :: Val SZ :: ((case salt of NONE => tail | SOME x => Val x::tail)) ==>
+  window_exit env own s.vs_requests SZ
+    (venom_create_request (window_state n pad s) value off SZ salt)
+    s.vs_gas_readings p (SymOK c) \/
+  (?out. sym_steps_own p env own 1 c = SymFault out /\
+    out.sym_base.as_requests = s.vs_requests)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `get_instruction bb (window_state n pad s).vs_inst_idx = SOME inst /\
-    (window_state n pad s).vs_inst_idx = j` by fs[] >>
-  drule_all pin_run_terminal >> strip_tac >>
-  drule_all window_lookup_active >> strip_tac >>
-  `~decode_read_at fn inst (window_state n pad s)` by
-    (strip_tac >> drule decode_read_at_opcode >> fs[MEM]) >>
-  gvs[window_pred_transport, decode_read_at_def, MEM, operand_outcomes_update, gas_eval_operand] >>
-  `source_memory_reads_disjoint cpl inst s` by
-    metis_tac[SIMP_RULE (srw_ss()) [] window_pred_transport] >>
-  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-    Eff_MEMORY NOTIN write_effects inst.inst_opcode` by fs[MEM,is_terminator_def,write_effects_def] >>
-  drule_all window_nonreading_guard >> disch_then (qspec_then `lo` strip_assume_tac) >>
-  qpat_x_assum `focus_s7_symbolic_context_own _ _ _`
-    (strip_assume_tac o SIMP_RULE bool_ss [focus_s7_symbolic_context_own_def]) >>
-  qpat_x_assum `active_frame_symbolic_plan_own _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [active_frame_symbolic_plan_own_def]) >>
-  drule_all body_plan_active_inst_reloc >> strip_tac >>
-  drule_all body_plan_inv_inst_reloc >> strip_tac >>
-  drule body_plan_inv_facts_reloc >> strip_tac >>
-  drule_all body_plan_inv_static_reloc >> strip_tac >>
-  drule_all body_plan_inv_step_reloc >> strip_tac >>
-  drule_all body_operands_le_16 >> strip_tac >>
-  drule body_plan_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
-  qhdtm_assum `body_plan_inv_reloc` (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_def]) >>
-  `fn_shape_ok fn` by fs[unit_shape_ok_def, EVERY_MEM] >>
-  `(!n a sa sa'. asm_sym_rel_own lo p env own a sa /\
-    sym_steps_own p env own n sa = SymOK sa' ==>
-    ?a'. asm_steps lo (build_offset_to_pc p) p n a = AsmOK a' /\
-      asm_sym_rel_own lo p env own a' sa')` by
-    metis_tac[SIMP_RULE bool_ss [sym_steps_mode_def]
-      (Q.INST [`allow_own` |-> `T`] asm_sym_steps_mode_sim)] >>
-  fs[sym_frame_inv_own_def] >>
-  mp_tac (SIMP_RULE bool_ss [asm_sym_rel_core_own, sym_steps_mode_def]
-    (Q.INST [`allow_own` |-> `T`,
-      `code_ok` |-> `\code. asm_data_env_lo_ok lo p env own /\ code = own`,
-      `prog` |-> `p`, `cplan` |-> `cpl`, `vs` |-> `s`, `st` |-> `a`,
-      `ctx` |-> `unit.cu_context`]
-       (SPEC_ALL sym_regular_abort_frame_prefix_deep_mode_conditional))) >>
-  simp[]
+  drule_all window_create_request_from_prefix >>
+  disch_then (qspecl_then [`value`, `salt`, `pad`, `n`] assume_tac) >>
+  `c.sym_base.as_pc = mid.as_pc /\ c.sym_base.as_call_ctx = mid.as_call_ctx /\
+    c.sym_base.as_outcomes = s.vs_outcomes /\
+    c.sym_base.as_requests = s.vs_requests /\ c.sym_base.as_gas_readings = s.vs_gas_readings` by
+    fs[asm_sym_rel_own_def, venom_asm_terminal_rel_def] >>
+  Cases_on `salt` >>
+  fs[asm_block_at_cons] >>
+  `s.vs_outcomes <> []` by (strip_tac >> fs[]) >>
+  `~mem_labels_hit c.sym_mem_labels (in_mem_range (w2n off) (w2n SZ))` by
+    (simp[mem_labels_hit_def, in_mem_range_def] >> metis_tac[ADD_COMM]) >>
+  Cases_on `mid.as_call_ctx.cc_static \/ w2n SZ > 2 * max_code_size` >>
+  PURE_REWRITE_TAC [numLib.num_CONV ``1:num``] >>
+  simp[sym_steps_own_def, sym_step_own_def, sym_step_op_own_def, sym_step_op_def,
+       asmSemTheory.dup_table_def, asmSemTheory.swap_table_def] >>
+  simp[sym_step_concrete_def, asm_op_arity_def, asm_op_arity_table_def,
+       OPT_MMAP_def, sval_val_def] >>
+  simp[asm_op_mem_reads_def, asmSemTheory.log_table_def] >>
+  simp[asm_step_op_def, asm_step_arith_def, asm_step_compare_def, asm_step_bitwise_def] >>
+  simp[asm_step_memory_def, asm_step_control_def, asm_step_extcall_def] >>
+  simp[asm_exec_create_def, asm_exec_create2_def, asm_consume_create_outcome_def,
+       sym_lift_def, asm_next_def, record_request_def] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[]
 QED
-*)
+
+Triviality window_create_args:
+  MEM inst.inst_opcode [CREATE; CREATE2] /\ inst_wf inst /\
+  source_memory_reads_disjoint cpl inst s /\
+  eval_operand (EL 0 inst.inst_operands) s = SOME value /\
+  eval_operand (EL 1 inst.inst_operands) s = SOME off /\
+  eval_operand (EL 2 inst.inst_operands) s = SOME SZ /\
+  step_inst 0 ctx inst (window_state n pad s) = Abort ab u ==>
+  ?salt.
+    eval_operands (REVERSE (compute_operands inst)) s =
+      SOME (value :: off :: SZ :: (case salt of NONE => [] | SOME x => [x])) /\
+    (if inst.inst_opcode = CREATE then NONE else eval_operand (EL 3 inst.inst_operands) s) = salt /\
+    venom_to_evm_name inst.inst_opcode = SOME (if salt = NONE then "CREATE" else "CREATE2") /\
+    !b. w2n off <= b /\ b < w2n off + w2n SZ ==> ~context_spill_byte cpl b
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM inst.inst_opcode [REVERT; INVALID; CREATE; CREATE2; RETURNDATACOPY;
+    CALL; STATICCALL; DELEGATECALL] /\ inst.inst_opcode <> INVALID` by fs[MEM] >>
+  drule_all regular_abort_operand_order >> strip_tac >>
+  drule_all regular_abort_source_arguments >> strip_tac >>
+  qpat_x_assum `MEM inst.inst_opcode [REVERT; INVALID; CREATE; CREATE2; RETURNDATACOPY;
+    CALL; STATICCALL; DELEGATECALL]` kall_tac >>
+  gvs[MEM, gas_eval_operands, eval_operands_outcomes_update] >>
+  gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  gvs[eval_operands_def, AllCaseEqs()] >>
+  simp[venom_to_evm_name_def] >>
+  gvs[source_memory_reads_disjoint_def, source_memory_read_ranges_def,
+     memory_range_of_operands_def] >>
+  simp[context_spill_byte_def] >>
+  rpt strip_tac >>
+  Cases_on `MEM r cpl.cp_regions` >> simp[] >>
+  qpat_x_assum `!r. MEM r _ ==> _` (qspec_then `r` mp_tac) >>
+  asm_rewrite_tac[] >> decide_tac
+QED
+
 Triviality window_create_exit:
   active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
     ret srest labs ss /\ code_labels_agree p lo /\
@@ -789,7 +853,135 @@ Triviality window_create_exit:
   ?steps. window_exit env own RQ SZ rq s.vs_gas_readings p
     (sym_steps_own p env own steps ss)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `w = window_state n pad s` >>
+  `w.vs_inst_idx = j /\ get_instruction bb w.vs_inst_idx = SOME inst` by
+    fs[Abbr `w`] >>
+  drule_all pin_run_terminal >>
+  disch_then (fn th =>
+    let val [opcode, clean, pred, stop] = CONJUNCTS th in
+      map_every assume_tac [opcode, clean, pred] >>
+      qx_choose_then `u` assume_tac stop
+    end) >>
+  `~decode_read_at fn inst w` by
+    (strip_tac >> drule decode_read_at_opcode >> fs[MEM]) >>
+  `source_memory_reads_disjoint cpl inst s /\ s.vs_requests = RQ /\
+    eval_operand (EL 2 inst.inst_operands) s = SOME SZ /\
+    ?value off. eval_operand (EL 0 inst.inst_operands) s = SOME value /\
+      eval_operand (EL 1 inst.inst_operands) s = SOME off /\
+      venom_create_request w value off SZ
+        (if inst.inst_opcode = CREATE then NONE else eval_operand (EL 3 inst.inst_operands) s) = rq` by
+    (qpat_x_assum `(\fn inst s. _) fn inst w` (mp_tac o BETA_RULE) >>
+     fs[Abbr `w`, operand_outcomes_update, venom_create_request_def, read_memory_def,
+        SIMP_RULE (srw_ss()) [] window_pred_transport]) >>
+  `inst.inst_opcode <> INVOKE /\ ~is_commutative inst.inst_opcode` by
+    fs[MEM, is_commutative_def] >>
+  `step_inst 0 unit.cu_context inst (window_state n pad s) = Abort ExHalt_abort u` by
+    (qpat_x_assum `block_step bb w = _` mp_tac >>
+     simp[block_step_def, AllCaseEqs(), step_inst_non_invoke, Abbr `w`]) >>
+  drule_all window_lookup_active >> strip_tac >>
+  qpat_x_assum `focus_s7_symbolic_context_own _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [focus_s7_symbolic_context_own_def]) >>
+  qpat_x_assum `active_frame_symbolic_plan_own _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [active_frame_symbolic_plan_own_def]) >>
+  drule_all body_plan_active_inst_reloc >> strip_tac >>
+  drule_all body_plan_inv_inst_reloc >> strip_tac >>
+  drule body_plan_inv_facts_reloc >> strip_tac >>
+  drule_all body_plan_inv_static_reloc >> strip_tac >>
+  drule_all body_plan_inv_step_reloc >> strip_tac >>
+  drule_all body_operands_le_16 >> strip_tac >>
+  drule body_plan_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
+  qhdtm_assum `body_plan_inv_reloc` (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_def]) >>
+  `fn_shape_ok fn /\ label_positions_ok inst` by
+    (fs[unit_shape_ok_def, fn_shape_ok_def, inst_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `ssa_form fn` by fs[codegen_ready_fn_def] >>
+  drule_all window_create_args >> strip_tac >>
+  qabbrev_tac `name = if salt = NONE then "CREATE" else "CREATE2"` >>
+  `~is_pre_codegen_opcode inst.inst_opcode /\ ~is_param_opcode inst.inst_opcode /\
+   inst.inst_opcode <> OFFSET /\ inst.inst_opcode <> NOP /\ inst.inst_opcode <> JMP` by
+    fs[MEM, is_pre_codegen_opcode_def, is_param_opcode_def, is_unlowered_fmp_opcode_def,
+       is_raw_fmp_opcode_def, is_unlowered_internal_call_opcode_def] >>
+  rename1 `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = SOME (ops,final)` >>
+  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[generate_inst_plan_def] >> disch_then assume_tac >>
+  drule_all regular_plan_selected_prefix >> strip_tac >>
+  `selected = compute_operands inst` by metis_tac[] >>
+  `emitted.ps_alloc = arranged.ps_alloc` by simp[emit_output_fold_alloc] >>
+  `emitted.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
+    emitted.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset` by
+    (drule_all regular_postfix_alloc_frame >> simp[]) >>
+  `arranged.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
+   arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset /\
+   PERM (compute_operands inst) selected /\
+   LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack` by gvs[] >>
+  `(!n a sa sa'. asm_sym_rel_own lo p env own a sa /\
+    sym_steps_own p env own n sa = SymOK sa' ==>
+    ?a'. asm_steps lo (build_offset_to_pc p) p n a = AsmOK a' /\
+      asm_sym_rel_own lo p env own a' sa')` by
+    metis_tac[SIMP_RULE bool_ss [sym_steps_mode_def]
+      (Q.INST [`allow_own` |-> `T`] asm_sym_steps_mode_sim)] >>
+  `!l. ~MEM (Label l) (compute_operands inst)` by
+    (`~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; ADD; CODECOPY]` by fs[MEM] >>
+     drule_all label_positions_ok_other >>
+     simp[EVERY_MEM] >> metis_tac[compute_operands_labels, is_label_operand_def]) >>
+  fs[sym_frame_inv_own_def] >>
+  mp_tac (SIMP_RULE bool_ss [asm_sym_rel_core_own, sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `T`,
+      `code_ok` |-> `\code. asm_data_env_lo_ok lo p env own /\ code = own`,
+      `prog` |-> `p`, `cplan` |-> `cpl`, `vs` |-> `s`, `st` |-> `a`,
+      `ctx` |-> `unit.cu_context`, `opc` |-> `inst.inst_opcode`,
+      `operands` |-> `compute_operands inst`,
+      `suffix` |-> `[SOEmit name] ++ popops ++ optops`,
+      `spillbase` |-> `spill_base`, `o2pc` |-> `build_offset_to_pc p`,
+      `labs0` |-> `labs`,
+      `nl` |-> `live_vars_at liveness bb'.bb_label (k + 1)`]
+       (SPEC_ALL sym_frame_entry_selected_prefix_sim_marked_mode_conditional))) >>
+  (impl_tac >-
+    (gvs[] >> rpt conj_tac
+     >- (qpat_assum `!n a sa sa'. _` (mp_tac o BETA_RULE) >> BETA_TAC >> simp[])
+     >> qpat_assum `!op at. _ ==> operand_val _ _ _ = _` (mp_tac o BETA_RULE) >>
+     BETA_TAC >> simp[]) >>
+   disch_then strip_assume_tac) >>
+  `asm_block_at p mid.as_pc [AsmOp name]` by
+    (qpat_assum `asm_block_at p (pc0 + _) _` mp_tac >>
+     PURE_REWRITE_TAC [execute_plan_append, execute_plan_singleton, exec_stack_op_def] >>
+     PURE_REWRITE_TAC [asm_block_at_append] >>
+     qpat_assum `mid.as_pc = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `a.as_pc = _` (fn th => PURE_REWRITE_TAC [th, execute_plan_append]) >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  `EVERY (\op. op <> dead_stack_marker) (compute_operands inst)` by
+    (simp[EVERY_MEM] >>
+     qpat_assum `EVERY _ (compute_operands inst)`
+       (qspec_then `dead_stack_marker` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+  mp_tac (SIMP_RULE bool_ss [asm_sym_rel_core_own, COND_CLAUSES]
+    (Q.INST [`allow_own` |-> `T`,
+      `code_ok` |-> `\code. asm_data_env_lo_ok lo p env own /\ code = own`,
+      `ctx` |-> `unit.cu_context`, `cplan` |-> `cpl`,
+      `m` |-> `a.as_memory`, `vs` |-> `s`, `ss` |-> `ss_mid`,
+      `tail` |-> `stack_pop (LENGTH (compute_operands inst)) arranged.ps_stack`,
+      `values` |-> `value::off::SZ::(case salt of NONE => [] | SOME x => [x])`]
+      terminal_arranged_word_stack_mode)) >>
+  (impl_tac >- gvs[MEM] >> disch_then strip_assume_tac) >>
+  `mid.as_outcomes = s.vs_outcomes /\
+    (!b. b IN FDOM ss_mid.sym_mem_labels ==> context_spill_byte cpl b)` by
+    fs[venom_asm_rel_def, frame_view_def, sym_kinds_ok_def] >>
+  `?stack_tail. ss_mid.sym_stack =
+      Val value::Val off::Val SZ::
+        (case salt of NONE => stack_tail | SOME x => Val x::stack_tail)` by
+    (Cases_on `salt` >> simp[] >> metis_tac[]) >>
+  `venom_create_request (window_state n pad s) value off SZ salt = rq` by
+    (qpat_assum `venom_create_request w value off SZ salt = rq` mp_tac >>
+     BETA_TAC >> simp_tac bool_ss [Abbr `w`, venom_state_fupdcanon]) >>
+  (mp_tac (Q.INST [
+     `mid` |-> `mid with as_stack := mid.as_stack ++ rest`,
+     `c` |-> `ss_mid`, `tail` |-> `stack_tail`] window_create_record_at) >>
+   impl_tac >- gvs[Abbr `name`, ADD_COMM] >>
+   disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+   >- (qexists_tac `LENGTH (execute_plan cpl.cp_initial_fmp (iops ++ rops))` >>
+       qpat_assum `window_exit env own _ _ _ _ p (SymOK ss_mid)` (mp_tac o BETA_RULE) >>
+       BETA_TAC >> fs[]) >>
+   qexists_tac `LENGTH (execute_plan cpl.cp_initial_fmp (iops ++ rops)) + 1` >>
+   simp[sym_steps_own_add])
 QED
 
 Overload window_fields[local] =
