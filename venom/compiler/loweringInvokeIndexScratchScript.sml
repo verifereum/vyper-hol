@@ -1345,6 +1345,106 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
+Triviality added_insts_contained_uncurry:
+  (!st. ci_mono st (SND (m st)) /\
+        (fn_has_code st (SND (m st)) func ==>
+         EVERY P (added_insts st (SND (m st))))) /\
+  (!v st. ci_mono st (SND (k v st)) /\
+          (fn_has_code st (SND (k v st)) func ==>
+           EVERY P (added_insts st (SND (k v st))))) ==>
+  ci_mono st (SND (UNCURRY k (m st))) /\
+  (fn_has_code st (SND (UNCURRY k (m st))) func ==>
+   EVERY P (added_insts st (SND (UNCURRY k (m st)))))
+Proof
+  strip_tac >> drule_all added_insts_contained_bind >>
+  disch_then (qspec_then `st` mp_tac) >>
+  simp[comp_bind_def, LET_THM, pairTheory.UNCURRY]
+QED
+
+Triviality compile_ifexp_arm_no_invoke:
+  ci_mono st (SND (compile_ifexp_arm ce rty aty vv st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (compile_ifexp_arm ce rty aty vv st)))
+Proof
+  simp[ci_mono_compile_ifexp_arm] >>
+  irule opcode_preservation_invoke_suffix >>
+  conj_tac
+  >- (rpt strip_tac >>
+      irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] outcomes_free_ifexp_arm)) >>
+      simp[]) >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  simp[symbolic_frame_ifexp_arm, symbolic_frame_alloc_buffer, symbolic_frame_emit_op]
+QED
+
+Triviality added_insts_fresh_var_every:
+  ci_mono st (SND (fresh_var st)) /\
+  EVERY P (added_insts st (SND (fresh_var st)))
+Proof
+  `state_insts (SND (fresh_var st)) = state_insts st` by
+    simp[fresh_var_def, state_insts_def, all_blocks_def] >>
+  simp[ci_mono_fresh_var, added_insts_def]
+QED
+
+Triviality compile_merge_edges_no_invoke:
+  (!xs ys st. ci_mono st (SND (merge_else_edge xs ys st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (merge_else_edge xs ys st)))) /\
+  (!vs xs st. ci_mono st (SND (merge_then_edge vs xs st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (merge_then_edge vs xs st))))
+Proof
+  conj_tac
+  >- (Induct_on `xs` >> Cases_on `ys` >>
+      simp[merge_else_edge_def, added_insts_return_every] >>
+      rpt gen_tac >> irule added_insts_bind_every >> conj_tac
+      >- (gen_tac >> BETA_TAC >> irule added_insts_bind_every >>
+          simp[added_insts_return_every]) >>
+      IF_CASES_TAC >> simp[added_insts_return_every] >>
+      irule added_insts_bind_every >> conj_tac
+      >- (gen_tac >> BETA_TAC >> irule added_insts_ignore_every >>
+          simp[fixed_emit_no_invoke, added_insts_return_every]) >>
+      simp[added_insts_fresh_var_every]) >>
+  Induct_on `vs` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, added_insts_return_every] >>
+  rpt gen_tac >> rename1 `merge_then_edge (slot::vs) _ _` >>
+  Cases_on `slot` >> simp[merge_then_edge_def] >>
+  irule added_insts_ignore_every >> simp[fixed_emit_no_invoke]
+QED
+
+Triviality added_insts_empty:
+  added_insts st st = []
+Proof
+  simp[added_insts_def]
+QED
+
+Triviality contained_ifexp_invokes:
+  ^contained_value_invokes func Q (cfn ce (BaseT BoolT) cond_e) /\
+  ^contained_value_invokes func Q (cfn ce ty then_e) /\
+  ^contained_value_invokes func Q (cfn ce ty else_e) ==>
+  ^contained_value_invokes func Q
+    (compile_expr_body cfn bfn tfn ce ty (IfExp ann cond_e then_e else_e))
+Proof
+  strip_tac >> rule_assum_tac BETA_RULE >>
+  `^contained_operand_invokes func Q (lower_value cfn ce (BaseT BoolT) cond_e)` by
+    (BETA_TAC >> irule contained_lower_value_invokes >> simp[]) >>
+  rule_assum_tac BETA_RULE >> Cases_on `is_word_type ann` >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM] >>
+  rpt (FIRST [
+    match_mp_tac (BETA_RULE
+      (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+       added_insts_contained_uncurry)) >> conj_tac,
+    match_mp_tac (BETA_RULE
+      (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+       added_insts_contained_ignore)) >> conj_tac,
+    CHANGED_TAC (simp[fixed_emit_no_invoke, compile_ifexp_arm_no_invoke,
+                     compile_merge_edges_no_invoke, added_insts_fresh_var_every,
+                     added_insts_fresh_label_every,
+                     added_insts_new_block_every, added_insts_return_every,
+                     ci_mono_refl, added_insts_empty]),
+    gen_tac])
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
