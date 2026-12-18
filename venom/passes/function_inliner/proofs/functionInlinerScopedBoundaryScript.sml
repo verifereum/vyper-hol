@@ -1275,7 +1275,7 @@ QED
 
 Triviality inl_first_cut_projected_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ lo <= vs.vs_alloca_next /\
+  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ lo <= vs.vs_alloca_next /\
   (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
   ?f a root troot.
     inl_site_boundary_projected (K {}) vs C C' lo D site start
@@ -1298,7 +1298,7 @@ Proof
   strip_tac >>
   `ctx_has_dalloca C ==> lo <= dyn_floor C vs` by
     (strip_tac >>
-     `ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
+     `ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
      `vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by metis_tac[] >>
      fs[dyn_floor_def] >>
      irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `vs.vs_alloca_next` >> simp[]) >>
@@ -5571,12 +5571,12 @@ Overload inl_boundary_no_window[local] =
     ~inl_boundary_window_cursor fn ob k mids cb r s``
 
 Triviality inl_boundary_entry_no_window:
-  joint_initial vs C start /\ inliner_shape_ok C ==>
+  joint_initial vs C start /\ inliner_shape_ok_at shape C ==>
   case start of JointConfig stk PG G tn fn i s oms om hs h => inl_boundary_no_window fn s
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >>
   rpt strip_tac >> gvs[] >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   `ALL_DISTINCT (fn_labels fn)` by
     metis_tac[EVERY_MEM, lookup_function_MEM, wf_function_def] >>
   rpt gen_tac >> disch_tac >>
@@ -7463,7 +7463,7 @@ Overload inl_boundary_prefix[local] =
 
 Triviality inl_boundary_prefix_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ lo <= vs.vs_alloca_next /\
+  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ lo <= vs.vs_alloca_next /\
   (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
   inl_boundary_prefix opening_ok vs C C' lo D explicit site [] start []
 Proof
@@ -7600,22 +7600,6 @@ Proof
     qpat_assum `inl_boundary_active_params fs sites dyn HP PG tq.bp_params _ _`
       (fn th => let val t = SUBS [state,params] (MP (BETA_RULE th) flat)
                 in ACCEPT_TAC (CONJ (CONJUNCT1 t) (CONJUNCT2 (CONJUNCT2 t))) end))))
-QED
-
-Triviality inl_boundary_prefix_block:
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
-    (JointConfig stk PG G tn fn i s oms om hs h) dst /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ taint_ok fn tn i s /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginBlock fuel sp)) q' ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site
-      (pre ++ [(SOME (OriginBlock fuel sp),q')]) q' (dst ++ tail)
-Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_block_at))
 QED
 
 Triviality inl_boundary_windows_outside:
@@ -8718,7 +8702,7 @@ Triviality inl_boundary_prefix_step:
   inl_boundary_source_checks lo D C q /\
   inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\
   inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -8750,9 +8734,7 @@ Proof
      metis_tac[])
   >- (qpat_x_assum `ev = NONE` SUBST_ALL_TAC >>
       mp_tac (Q.INST [`ci` |-> `i`]
-        (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event``]
-          (REWRITE_RULE [inliner_shape_ok_at_o1]
-            (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_call))))) >>
+        (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event``] inl_boundary_prefix_call))) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginOrdinary fuel post)` >>
       qpat_x_assum `ev = SOME (OriginOrdinary fuel post)` SUBST_ALL_TAC >>
@@ -8761,17 +8743,15 @@ Proof
            (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
          qpat_assum `!fuel post. _ ==> inl_effect_request_scope D tn s (OK post)`
            (qspecl_then [`fuel`,`post`] mp_tac) >> simp[]) >>
-      mp_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
-        (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_boundary_prefix_ordinary))) >>
+      mp_tac (SPEC_ALL inl_boundary_prefix_ordinary) >>
       impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginBlock fuel post)` >>
       qpat_x_assum `ev = SOME (OriginBlock fuel post)` SUBST_ALL_TAC >>
-      mp_tac (Q.INST [`sp` |-> `post`] (SPEC_ALL inl_boundary_prefix_block)) >>
+      mp_tac (Q.INST [`sp` |-> `post`] (SPEC_ALL inl_boundary_prefix_block_at)) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
   rename1 `ev = SOME (OriginResume fuel fn i s ret send post)` >>
   qpat_x_assum `ev = SOME (OriginResume fuel fn i s ret send post)` SUBST_ALL_TAC >>
-  mp_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_boundary_prefix_return))) >>
+  mp_tac (SPEC_ALL inl_boundary_prefix_return) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
     qexists_tac `P` >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
@@ -9127,7 +9107,7 @@ Triviality inl_boundary_prefix_until:
        ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
          rfp_cut_safe_at kfn st)) /\
   inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
@@ -9241,7 +9221,8 @@ Proof
   first_x_assum (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `EVERY (fn_ptr_ok pol) C.ctx_functions` by fs[EVERY_MEM] >>
   mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`]
-    (SPEC_ALL inl_boundary_prefix_until)) >> BETA_TAC >>
+    (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until)))) >> BETA_TAC >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
     >- (qexistsl_tac [`pol`,`foot`] >> rpt conj_tac >> first_assum ACCEPT_TAC)
     >- (qx_genl_tac [`pre0`,`q`,`dst`,`ev`,`q'`] >>
@@ -9315,7 +9296,8 @@ Proof
   mp_tac (BETA_RULE (Q.INST [`limit` |-> `\(_ : lower_budget_event list). F`,
     `source_ok` |-> `combin$K T : joint_config -> bool`,
     `opening_ok` |-> `combin$K (combin$K T) : instruction -> venom_state -> bool`]
-    (SPEC_ALL inl_boundary_prefix_until))) >>
+    (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until))))) >>
   impl_tac >-
     (simp_tac bool_ss [combinTheory.K_THM] >> rpt conj_tac >>
      TRY (first_assum ACCEPT_TAC)
@@ -9730,7 +9712,8 @@ Proof
      `oms` |-> `os`, `om` |-> `om`, `hs` |-> `hs`, `h` |-> `hist`,
      `source_ok` |-> `combin$K T : joint_config -> bool`,
      `limit` |-> `\history. LENGTH (actual:lower_budget_event list) <= LENGTH history`]
-    (SPEC_ALL inl_boundary_prefix_until)) >>
+    (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until)))) >>
   impl_tac >- (BETA_TAC >> PURE_REWRITE_TAC [arithmeticTheory.NOT_LE] >>
     simp_tac bool_ss [combinTheory.K_THM] >>
     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
