@@ -2378,3 +2378,104 @@ Proof
     preserve_outputs_tac (CONJUNCTS output_state_data_edits)) >>
   preserve_outputs_tac []
 QED
+
+Triviality output_state_entry_primitives:
+  (!k tr view. ^preserves_unit_outputs reserved (compile_nonreentrant_lock k tr view)) /\
+  (!mincd payable. ^preserves_unit_outputs reserved (compile_entry_checks mincd payable)) /\
+  (!load src parent. ^preserves_unit_outputs reserved (compile_abi_arg_ptr_guard load src parent)) /\
+  (!r n imm. ^preserves_unit_outputs reserved (compile_constructor_epilogue r n imm)) /\
+  (!r n. ^preserves_unit_outputs reserved (compile_simple_deploy r n))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_nonreentrant_lock_def, compile_entry_checks_def,
+    compile_abi_arg_ptr_guard_def, compile_constructor_epilogue_def, compile_simple_deploy_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_abi_arg:
+  ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved
+    (compile_register_abi_arg ce name prim dyn info sz off opc hi adj)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_register_abi_arg_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_entry_primitives @
+    CONJUNCTS output_state_abi_decode @ context_outputs)
+QED
+
+Triviality output_state_register_args:
+  (!args ce off. ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved
+    (compile_register_positional_args ce args off)) /\
+  (!args ce off sz. ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved
+    (compile_register_constructor_args ce args off sz))
+Proof
+  BETA_TAC >> conj_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_register_positional_args_def] >> preserve_outputs_tac [])
+  >- (gen_tac >> PairCases_on `h` >>
+      PURE_ONCE_REWRITE_TAC [compile_register_positional_args_def] >>
+      preserve_outputs_tac [output_state_abi_arg])
+  >- (PURE_REWRITE_TAC [compile_register_constructor_args_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [compile_register_constructor_args_def] >>
+  preserve_outputs_tac [output_state_abi_arg]
+QED
+
+Triviality abi_arg_keeps_alloca_locals:
+  (FST (compile_register_abi_arg ce name prim dyn info sz off opc hi adj st)).ce_alloca_locals =
+  ce.ce_alloca_locals
+Proof
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> simp[])
+QED
+
+Triviality register_args_keep_alloca_locals:
+  (!args ce off st.
+    (FST (compile_register_positional_args ce args off st)).ce_alloca_locals = ce.ce_alloca_locals) /\
+  (!args ce off sz st.
+    (FST (compile_register_constructor_args ce args off sz st)).ce_alloca_locals = ce.ce_alloca_locals)
+Proof
+  conj_tac >> Induct
+  >- simp[compile_register_positional_args_def, comp_return_def]
+  >- (qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
+      simp[compile_register_positional_args_def] >> rpt (CASE_TAC >> gvs[]) >>
+      simp[comp_bind_def, pairTheory.UNCURRY, abi_arg_keeps_alloca_locals])
+  >- simp[compile_register_constructor_args_def, comp_return_def] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
+  simp[compile_register_constructor_args_def] >> rpt (CASE_TAC >> gvs[]) >>
+  simp[comp_bind_def, pairTheory.UNCURRY, abi_arg_keeps_alloca_locals]
+QED
+
+Triviality kwarg_vars_keep_alloca_locals:
+  !vars ce. (compile_register_kwarg_vars ce vars).ce_alloca_locals = ce.ce_alloca_locals
+Proof
+  Induct >- simp[compile_register_kwarg_vars_def] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> simp[compile_register_kwarg_vars_def]
+QED
+
+Triviality output_state_materialize_params:
+  (!params idx. ^(inst [alpha |-> ``:(string # bool # operand) list # num``] preserves_outputs) reserved
+    (compile_internal_param_decls params idx)) /\
+  (!params ce. ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved
+    (materialize_internal_params ce params))
+Proof
+  BETA_TAC >> conj_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_internal_param_decls_def] >> preserve_outputs_tac [])
+  >- (gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_internal_param_decls_def] >>
+      preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [materialize_internal_params_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [materialize_internal_params_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_keyword_args:
+  (!specs ce. ^(inst [alpha |-> ``:(string # operand # type # expr) list``] preserves_outputs) reserved
+    (compile_create_kwarg_allocas ce specs)) /\
+  (!vars ce off n hi. ^preserves_unit_outputs reserved (compile_init_kwargs ce vars off n hi))
+Proof
+  BETA_TAC >> conj_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_create_kwarg_allocas_def] >> preserve_outputs_tac [])
+  >- (gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_create_kwarg_allocas_def] >>
+      preserve_outputs_tac context_outputs)
+  >- (PURE_REWRITE_TAC [compile_init_kwargs_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_init_kwargs_def] >>
+  preserve_outputs_tac (lowered_value_outputs @ CONJUNCTS output_state_entry_primitives @
+    CONJUNCTS output_state_abi_decode @ CONJUNCTS output_state_typed_memory @ context_outputs)
+QED
