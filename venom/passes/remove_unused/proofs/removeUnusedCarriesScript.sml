@@ -1,6 +1,7 @@
 Theory removeUnusedCarries
 Ancestors
   cfgReachability removeUnusedDefs removeUnusedProofs removeUnusedStructProofs
+  removeUnusedFnProofs removeUnusedCorrectnessProofs
   cfgWf venomWf venomInst list pred_set While
 
 Triviality rusp_reachable:
@@ -9,6 +10,16 @@ Triviality rusp_reachable:
 Proof
   strip_tac >> irule cfg_preserves_all_reachable >> qexists_tac `fn` >>
   simp[rusp_preserves_entry_label, rusp_preserves_labels, rusp_cfg_edge_eq]
+QED
+
+Theorem remove_unused_preserves_wf_ssa:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn ==>
+  wf_ssa (remove_unused_function fn)
+Proof
+  strip_tac >> simp[remove_unused_function_instance, remove_unused_function_with_def] >>
+  Cases_on `remove_unused_iterate_with remove_unused_must_preserve_op fn` >> simp[] >>
+  fs[remove_unused_iterate_with_def] >>
+  metis_tac[owhile_preserves_bundle, wf_ssa_def, fn_inst_wf_nop_outputs_empty]
 QED
 
 Triviality remove_unused_iterate_reachable:

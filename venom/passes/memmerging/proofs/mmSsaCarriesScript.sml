@@ -82,3 +82,11 @@ Theorem mm_preserves_all_reachable:
 Proof
   simp[transform_function_supply_fold] >> metis_tac[mm_supply_fold_structure]
 QED
+
+Theorem mm_preserves_wf_ssa:
+  fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ all_reachable fn /\
+  ir_supply_covers_fn supply fn /\ transform_function_supply supply fn = (fn',supply') ==>
+  wf_ssa fn'
+Proof
+  simp[transform_function_supply_fold] >> metis_tac[mm_supply_fold_structure]
+QED
