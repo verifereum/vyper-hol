@@ -1187,7 +1187,8 @@ Proof
 QED
 
 fun derive_outputs rule (goal as (asm, _)) =
-  EVERY (map assume_tac (mapfilter (MATCH_MP (BETA_RULE rule) o ASSUME) asm)) goal;
+  EVERY (map assume_tac (List.concat (map CONJUNCTS
+    (mapfilter (MATCH_MP (BETA_RULE rule) o ASSUME) asm)))) goal;
 
 Triviality output_state_mapping_key:
   ^preserves_vv_outputs reserved (cfn ce (expr_type e) e) ==>
@@ -1218,4 +1219,66 @@ Proof
   PURE_REWRITE_TAC [compile_subscript_def] >>
   preserve_outputs_tac (output_state_snapshot :: CONJUNCTS output_state_aggregate_addresses @
     CONJUNCTS output_state_dynarray_operations)
+QED
+
+val compiler_callback_outputs = ``\reserved (cfn:compile_env -> type -> expr -> vyper_value compiler).
+  !ce ty e. ^preserves_vv_outputs reserved (cfn ce ty e)``;
+val preserves_operands_outputs = inst [alpha |-> ``:operand list``] preserves_outputs;
+
+Triviality output_state_multi_exprs:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce. ^preserves_operands_outputs reserved (compile_multi_exprs cfn ce es)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  Induct >> PURE_ONCE_REWRITE_TAC [compile_multi_exprs_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_tuple:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce tys buf off. ^preserves_operand_outputs reserved (compile_make_tuple cfn ce es tys buf off)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_make_tuple_def] >> preserve_outputs_tac []) >>
+  ntac 3 gen_tac >> Cases_on `tys` >> PURE_ONCE_REWRITE_TAC [compile_make_tuple_def] >>
+  preserve_outputs_tac (output_state_unwrap :: context_outputs)
+QED
+
+Triviality output_state_array_elements:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce ty sz len buf idx. ^preserves_operand_outputs reserved
+    (compile_make_array_elems cfn ce es ty sz len buf idx)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> Induct >>
+  PURE_ONCE_REWRITE_TAC [compile_make_array_elems_def] >>
+  preserve_outputs_tac (output_state_unwrap :: context_outputs)
+QED
+
+Triviality output_state_array:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce ty sz len buf. ^preserves_operand_outputs reserved
+    (compile_make_array cfn ce es ty sz len buf)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_array_elements >>
+  PURE_REWRITE_TAC [compile_make_array_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_concat:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce dst infos off. ^preserves_unit_outputs reserved (compile_concat cfn ce es dst infos off)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  Induct >- (PURE_REWRITE_TAC [compile_concat_def] >> preserve_outputs_tac []) >>
+  ntac 3 gen_tac >> Cases_on `infos`
+  >- (PURE_REWRITE_TAC [compile_concat_def] >> preserve_outputs_tac []) >>
+  PairCases_on `h'` >> PURE_ONCE_REWRITE_TAC [compile_concat_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_struct_literal:
+  ^compiler_callback_outputs reserved cfn ==>
+  !flds ce ty p off. ^preserves_operand_outputs reserved (compile_struct_lit cfn ce ty flds p off)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_struct_lit_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_struct_lit_def] >>
+  preserve_outputs_tac (output_state_unwrap :: context_outputs)
 QED
