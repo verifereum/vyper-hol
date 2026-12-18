@@ -5,7 +5,7 @@ Ancestors
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
   allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
   builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate exprCallBounds
-  targetPlaceSimCasesBase exprSimHypsDefs moduleLowering
+  targetPlaceSimCasesBase exprSimHypsDefs moduleLowering compileVyper
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -2759,4 +2759,53 @@ Proof
      match_mp_tac (BETA_RULE output_state_external_jobs) >> first_assum ACCEPT_TAC,
      match_mp_tac (BETA_RULE output_state_fallback) >> first_assum ACCEPT_TAC]
     [output_state_internal_bodies]
+QED
+
+Triviality built_unit_env_has_alloca_locals[simp]:
+  (build_compile_env_unit mods src vis mut name args ret stmts tr).ce_alloca_locals
+Proof
+  simp[build_compile_env_unit_def, pairTheory.UNCURRY]
+QED
+
+Triviality packaged_unit_env_updates_keep_alloca_locals[simp]:
+  (update_cenv_ret_abi ce ret).ce_alloca_locals = ce.ce_alloca_locals /\
+  (update_cenv_nonreentrant ce nr nk tr view).ce_alloca_locals = ce.ce_alloca_locals
+Proof
+  simp[update_cenv_ret_abi_def, update_cenv_nonreentrant_def]
+QED
+
+Triviality unit_external_package_ready[simp]:
+  ^external_package_ready
+    (set_external_package_target target (package_external_fn_unit mods tr nkeys sf))
+Proof
+  PairCases_on `sf` >>
+  simp[package_external_fn_unit_def, set_external_package_target_def] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Triviality unit_external_group_ready[simp]:
+  ^external_group_ready (package_external_group_unit mods target tr nkeys sf)
+Proof
+  PairCases_on `sf` >>
+  simp[package_external_group_unit_def] >>
+  IF_CASES_TAC >>
+  simp[package_external_fn_unit_def, set_external_package_target_def] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Triviality unit_fallback_package_ready[simp]:
+  ^fallback_ready
+    (set_fallback_package_target target (package_fallback_fn_unit mods tr nkeys sf))
+Proof
+  Cases_on `sf` >> TRY (PairCases_on `x`) >>
+  simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Triviality unit_ctor_package_ready[simp]:
+  (FST (set_constructor_package_target target
+    (package_constructor_unit mods tr nkeys sf))).ce_alloca_locals
+Proof
+  PairCases_on `sf` >>
+  simp[package_constructor_unit_def, set_constructor_package_target_def]
 QED
