@@ -660,12 +660,3 @@ Theorem cse_prefix_exec_control:
 Proof
  rpt gen_tac >> strip_tac >> drule cse_prefix_control >> simp[]
 QED
-
-Theorem cse_prefix_phase_unique:
- cse_prefix ctx fn fuel0 s0 events ph /\
- cse_prefix ctx fn fuel0 s0 events ph' ==> ph = ph'
-Proof
- once_rewrite_tac[cse_prefix_cases] >>
- simp[GSYM rich_listTheory.SNOC_APPEND] >>
- rpt strip_tac >> gvs[]
-QED

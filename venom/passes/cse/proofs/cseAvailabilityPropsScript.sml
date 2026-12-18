@@ -9,6 +9,7 @@ Ancestors cseHistoryProps cseExecutionProps cseCanonProps availExprDefs
   cseRootReplayProps venomWfProps cseLocationProps loadElimKeyRead
   loadElimBPEmpty words venomInstProofs1 memLocDefs venomLayout availExprProofs
   cseZeroReplayProps cseMemoryExtentProps codegenRel
+  execMemoryLength[qualified,ignore_grammar] passSharedFrame[qualified,ignore_grammar]
 Libs cseReplayLib
 
 Definition avail_ref_opt_def:
@@ -983,7 +984,7 @@ Proof
        DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY]` by fs[] >>
     drule_all cse_selected_write_extent >>
     qpat_assum `step_inst n ctx inst s = OK t`
-      (mp_tac o MATCH_MP cse_step_memory_nondecreasing) >>
+      (mp_tac o MATCH_MP execMemoryLengthTheory.step_inst_memory_length) >>
     rpt strip_tac >> irule arithmeticTheory.LESS_EQ_TRANS >>
     qexists_tac `LENGTH s.vs_memory` >> fs[arithmeticTheory.ADD_COMM]) >>
  Cases_on `src.inst_opcode = MCOPY`
@@ -1606,16 +1607,15 @@ Proof
  pairarg_tac >> gvs[]
 QED
 
-Theorem cse_eval_operand_jump[local]:
- eval_operand op (jump_to lbl s) = eval_operand op s
-Proof
- Cases_on `op` >> simp[eval_operand_def, lookup_var_def, jump_to_def]
-QED
+val eval_operand_after_jump =
+  MP (CONV_RULE (LAND_CONV (SIMP_CONV (srw_ss()) [jump_to_def, lookup_var_def]))
+        (Q.SPECL [`op`, `jump_to lbl s`, `s`]
+          passSharedFrameTheory.eval_operand_agree)) TRUTH;
 
 Theorem cse_eval_operands_jump[local]:
  eval_operands ops (jump_to lbl s) = eval_operands ops s
 Proof
- Induct_on `ops` >> simp[eval_operands_def, cse_eval_operand_jump]
+ Induct_on `ops` >> simp[eval_operands_def, eval_operand_after_jump]
 QED
 
 Theorem cse_exec_query_jump[local]:
@@ -1627,7 +1627,7 @@ Theorem cse_exec_query_jump[local]:
    ∃u. exec_pure3 h inst s = OK u ∧ t = jump_to lbl u)
 Proof
  simp[exec_pure1_def, exec_pure2_def, exec_pure3_def,
-      cse_eval_operand_jump, cse_eval_operands_jump, AllCaseEqs()] >>
+      eval_operand_after_jump, cse_eval_operands_jump, AllCaseEqs()] >>
  rpt strip_tac >> gvs[jump_to_def, update_var_def]
 QED
 
@@ -1644,7 +1644,7 @@ Proof
         drule (cj 2 cse_exec_query_jump) >> simp[],
         drule (cj 3 cse_exec_query_jump) >> simp[], ALL_TAC] >>
  gvs[exec_read0_def, exec_read1_def, exec_write2_def,
-     cse_eval_operand_jump, cse_eval_operands_jump, AllCaseEqs()] >>
+     eval_operand_after_jump, cse_eval_operands_jump, AllCaseEqs()] >>
  gvs[jump_to_def, update_var_def, halt_state_def, set_returndata_def,
      mload_def, sload_def, tload_def, mstore_def, mstore8_def, sstore_def, tstore_def,
      mcopy_def, istore_def, write_memory_with_expansion_def,
@@ -1659,7 +1659,7 @@ Proof
     Cases_on `(cr n).inst_outputs` >> simp[] >>
     rename1 `(cr n).inst_outputs = y::ys` >> Cases_on `ys` >> simp[lookup_var_def]) >>
  `avail_ref_opt cr (jump_to lbl s) = avail_ref_opt cr s` by simp[FUN_EQ_THM] >>
- simp[avail_aligned_def, cse_eval_operand_jump]
+ simp[avail_aligned_def, eval_operand_after_jump]
 QED
 
 Theorem avail_table_holds_branch[local]:

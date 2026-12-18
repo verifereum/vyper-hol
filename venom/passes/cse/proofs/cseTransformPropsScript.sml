@@ -48,7 +48,7 @@ Proof
  gvs[mk_assign_inst_def, mk_nop_inst_def, is_terminator_def]
 QED
 
-Theorem cse_inst_terminator:
+Theorem cse_inst_terminator[local]:
  is_terminator inst.inst_opcode ⇒ cse_inst cutoff ids dfg snapshot inst = inst
 Proof
  simp[cse_inst_def]

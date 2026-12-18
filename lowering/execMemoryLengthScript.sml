@@ -1,6 +1,6 @@
 Theory execMemoryLength
 Ancestors
-  execMemoryLengthBase calleeTransport o1LowerDloadJointRestore
+  execMemoryLengthBase calleeTransport
   venomExecProofs venomExecSemantics
 
 Theorem execution_memory_length_joint[local]:
@@ -33,7 +33,7 @@ Resume execution_memory_length_joint[step]:
       conj_tac >> rpt gen_tac >>
       simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
       imp_res_tac setup_callee_shared_fields >>
-      drule ld_bind_outputs_vars_only >> strip_tac >>
+      drule bind_outputs_shared_fields >> strip_tac >>
       gvs[adopt_return_fmp_def, merge_callee_state_def] >>
       Cases_on `ret.iret_adopt_fmp` >> gvs[] >>
       qpat_x_assum `t = _` (mp_tac o Q.AP_TERM `\u. u.vs_memory`) >>
