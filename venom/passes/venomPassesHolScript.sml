@@ -61,7 +61,7 @@ Ancestors
   mmSsaCarries
   (* dataflow-driven passes *)
   assignElim
-  cse cseReachability
+  cse cseWfSsa cseReachability
   sccp sccpWeakSsa
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
