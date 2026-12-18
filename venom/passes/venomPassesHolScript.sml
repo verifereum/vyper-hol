@@ -60,7 +60,7 @@ Ancestors
   memoryCopyElision
   (* dataflow-driven passes *)
   assignElim
-  cse
+  cse cseWfSsa
   sccp
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
