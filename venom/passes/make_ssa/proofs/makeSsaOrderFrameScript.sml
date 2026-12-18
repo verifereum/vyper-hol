@@ -5,7 +5,7 @@ Ancestors
   venomExecutionReplayProps venomExecSemantics venomExecProofs venomWf venomState venomInst
   venomInstProofs1 venomRetProps venomFnInstsProofs fmpStepStructural contextActiveInstProps
   o1ContractSimplifyCfgSrcFrame instIdxIndep list finite_map pred_set
-  dftCommutation o1PassLift o1FrameLockstep callLayoutDefs dftScheduleOrder
+  dftCommutation o1PassLift o1FrameLockstep callLayoutDefs dftScheduleOrder decodeStopReach
 
 Theorem make_ssa_order_terminal_idx[local]:
   is_terminator i.inst_opcode ==>
@@ -323,17 +323,24 @@ Proof
   fs[fn_inst_wf_def] >> metis_tac[venomExecProofsTheory.lookup_block_MEM]
 QED
 
-Theorem make_ssa_order_frame_reachable:
-  !vs C' stk' PG G' tn' fn' i' t.
-    frame_reachable vs C' stk' PG G' tn' fn' i' t ==>
-    !C. C' = ordered_ctx C /\ EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions ==>
+Theorem make_ssa_order_frame_reachable_while:
+  !Q vs C' stk' PG G' tn' fn' i' t.
+    frame_reachable_while Q vs C' stk' PG G' tn' fn' i' t ==>
+    !C. C' = ordered_ctx C /\ EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
+    (!G tn f i s. is_param_opcode i.inst_opcode ==> Q G tn f i s) /\
+    (!PG G tn f i s t ps.
+      wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
+      make_ssa_order_cut f s t ps /\ active_inst f i s /\ active_inst (ordered_fn f) i t /\
+      ~is_param_opcode i.inst_opcode /\
+      Q (make_ssa_param_provenance ps PG G) (make_ssa_param_taint ps tn) (ordered_fn f) i t ==>
+      Q G tn f i s) ==>
     ?stk G tn fn i s ps.
-      frame_reachable vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
+      frame_reachable_while Q vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
       fn' = ordered_fn fn /\ make_ssa_order_cut fn s t ps /\
       G' = make_ssa_param_provenance ps PG G /\ tn' = make_ssa_param_taint ps tn /\
       LIST_REL (make_ssa_order_suspended C) stk stk'
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
@@ -341,7 +348,7 @@ Proof
   >> suspend "ret"
 QED
 
-Resume make_ssa_order_frame_reachable[entry]:
+Resume make_ssa_order_frame_reachable_while[entry]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
   drule make_ssa_order_lookup >> strip_tac >> gvs[] >>
   rename1 `lookup_function name C.ctx_functions = SOME fn` >>
@@ -349,56 +356,57 @@ Resume make_ssa_order_frame_reachable[entry]:
   drule_all make_ssa_order_cut_enter >> strip_tac >>
   rename1 `active_inst fn k s1` >>
   qexistsl [`FEMPTY`, `entry_taint`, `fn`, `k`, `s1`, `[]`] >>
-  simp[] >> irule frame_reachable_entry >> simp[] >> metis_tac[]
+  simp[] >> irule frame_reachable_while_entry >> simp[] >> metis_tac[]
 QED
 
-Resume make_ssa_order_frame_reachable[next]:
+Resume make_ssa_order_frame_reachable_while[next]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!C. _` drule_all >>
   disch_then (qx_choosel_then [`stkS`, `GS`, `tnS`, `fnS`, `iS`, `sS`, `ps`]
     strip_assume_tac) >>
   gvs[] >>
-  `wf_function fnS /\ wf_ssa fnS` by fs[EVERY_MEM] >>
+  `wf_function fnS /\ fn_inst_wf fnS /\ wf_ssa fnS` by fs[EVERY_MEM] >>
   rename1 `step_inst fuel (ordered_ctx C) inst _ = OK _` >>
   Cases_on `is_param_opcode inst.inst_opcode`
-  >- (`fn_inst_wf fnS` by fs[EVERY_MEM] >>
-      `inst_wf inst` by metis_tac[make_ssa_order_active_wf] >>
+  >- (`inst_wf inst` by metis_tac[make_ssa_order_active_wf] >>
       drule_all make_ssa_order_cut_param_step >> strip_tac >>
       qexistsl [`stkS`, `GS`, `tnS`, `fnS`, `iS`, `sS`, `ps ++ [inst]`] >> simp[]) >>
-  drule_all make_ssa_order_cut_align >>
+  drule_all make_ssa_order_cut_align_while >>
   disch_then (qx_choosel_then [`u`, `G0`, `tn0`, `rest`] strip_assume_tac) >>
-  `active_inst fnS inst u` by metis_tac[scfg_frame_reachable_active] >>
+  `active_inst fnS inst u` by metis_tac[frame_reachable_while_unrestricted, scfg_frame_reachable_active] >>
+  `Q G0 tn0 fnS inst u` by metis_tac[] >>
   drule_all make_ssa_order_cut_ordinary_step >>
   disch_then (qspecl_then [`tn0`, `PG`, `G0`, `C`]
     (qx_choosel_then [`v`, `k`] strip_assume_tac)) >>
   qexistsl [`stkS`, `step_prov PG G0 inst v`, `step_taint inst u v tn0`,
             `fnS`, `k`, `v with vs_inst_idx := SUC u.vs_inst_idx`, `rest`] >>
-  simp[] >> irule frame_reachable_next >> simp[] >> metis_tac[]
+  simp[] >> irule frame_reachable_while_next >> simp[] >> metis_tac[]
 QED
 
-Resume make_ssa_order_frame_reachable[block]:
+Resume make_ssa_order_frame_reachable_while[block]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!C. _` drule_all >>
   disch_then (qx_choosel_then [`stkS`, `GS`, `tnS`, `fnS`, `iS`, `sS`, `ps`]
     strip_assume_tac) >>
   gvs[] >>
-  `wf_function fnS /\ wf_ssa fnS` by fs[EVERY_MEM] >>
+  `wf_function fnS /\ fn_inst_wf fnS /\ wf_ssa fnS` by fs[EVERY_MEM] >>
   rename1 `step_inst fuel (ordered_ctx C) inst _ = OK _` >>
   `~is_param_opcode inst.inst_opcode` by
     (simp[is_param_opcode_iff] >> rpt strip_tac >> gvs[is_terminator_def]) >>
-  drule_all make_ssa_order_cut_align >>
+  drule_all make_ssa_order_cut_align_while >>
   disch_then (qx_choosel_then [`u`, `G0`, `tn0`, `rest`] strip_assume_tac) >>
-  `active_inst fnS inst u` by metis_tac[scfg_frame_reachable_active] >>
+  `active_inst fnS inst u` by metis_tac[frame_reachable_while_unrestricted, scfg_frame_reachable_active] >>
+  `Q G0 tn0 fnS inst u` by metis_tac[] >>
   drule_all make_ssa_order_block_step >>
   disch_then (qspecl_then [`tn0`, `G0`, `C`] strip_assume_tac) >>
   rename1 `step_inst fuel C inst u = OK v` >>
   rename1 `active_inst fnS k s1` >>
   qexistsl [`stkS`, `entry_prov fnS v G0`, `entry_taint_vars fnS v tn0`,
             `fnS`, `k`, `s1`, `[]`] >>
-  gvs[] >> irule frame_reachable_block >> simp[] >> metis_tac[]
+  gvs[] >> irule frame_reachable_while_block >> simp[] >> metis_tac[]
 QED
 
-Resume make_ssa_order_frame_reachable[call]:
+Resume make_ssa_order_frame_reachable_while[call]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!C. _` drule_all >>
   disch_then (qx_choosel_then [`stkS`, `GS`, `tnS`, `fnS`, `iS`, `sS`, `ps`]
@@ -406,12 +414,13 @@ Resume make_ssa_order_frame_reachable[call]:
   gvs[] >>
   drule make_ssa_order_lookup >>
   disch_then (qx_choose_then `calleeS` strip_assume_tac) >> gvs[] >>
-  `wf_function fnS /\ wf_ssa fnS /\ wf_function calleeS` by fs[EVERY_MEM] >>
+  `wf_function fnS /\ fn_inst_wf fnS /\ wf_ssa fnS /\ wf_function calleeS` by fs[EVERY_MEM] >>
   rename1 `call.inst_opcode = INVOKE` >>
   `~is_param_opcode call.inst_opcode` by simp[is_param_opcode_iff] >>
-  drule_all make_ssa_order_cut_align >>
+  drule_all make_ssa_order_cut_align_while >>
   disch_then (qx_choosel_then [`u`, `G0`, `tn0`, `rest`] strip_assume_tac) >>
-  `active_inst fnS call u` by metis_tac[scfg_frame_reachable_active] >>
+  `active_inst fnS call u` by metis_tac[frame_reachable_while_unrestricted, scfg_frame_reachable_active] >>
+  `Q G0 tn0 fnS call u` by metis_tac[] >>
   `!p x. MEM p rest /\ MEM x p.inst_outputs ==> ~MEM (Var x) call.inst_operands` by metis_tac[] >>
   drule_all make_ssa_order_call_setup >>
   disch_then (qspecl_then [`calleeS`, `args`, `PG`, `G0`] strip_assume_tac) >>
@@ -423,38 +432,39 @@ Resume make_ssa_order_frame_reachable[call]:
             `calleeS`, `k`, `s1`, `[]`] >>
   simp[make_ssa_order_suspended_def, Abbr `frm`] >>
   conj_tac
-  >- (irule frame_reachable_call >> simp[] >> metis_tac[]) >>
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
   fs[taint_component_equality] >> qexists_tac `rest` >> simp[] >> metis_tac[]
 QED
 
-Resume make_ssa_order_frame_reachable[ret]:
+Resume make_ssa_order_frame_reachable_while[ret]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!C. _` drule_all >>
   disch_then (qx_choosel_then [`stkS`, `GS`, `tnS`, `fnS`, `iS`, `sS`, `ps`]
     strip_assume_tac) >>
   Cases_on `stkS` >> gvs[] >>
   rename1 `make_ssa_order_suspended C fS f` >>
-  `wf_function fnS /\ wf_ssa fnS` by fs[EVERY_MEM] >>
+  `wf_function fnS /\ fn_inst_wf fnS /\ wf_ssa fnS` by fs[EVERY_MEM] >>
   rename1 `step_inst fuel (ordered_ctx C) rinst _ = IntRet ret _` >>
   `is_raw_return_opcode rinst.inst_opcode` by metis_tac[step_inst_IntRet_opcode] >>
   `~is_param_opcode rinst.inst_opcode` by
     (qpat_x_assum `is_raw_return_opcode rinst.inst_opcode`
        (strip_assume_tac o REWRITE_RULE [is_raw_return_opcode_def]) >>
      asm_simp_tac (srw_ss()) [is_param_opcode_iff]) >>
-  drule_all make_ssa_order_cut_align >>
+  drule_all make_ssa_order_cut_align_while >>
   disch_then (qx_choosel_then [`u`, `G0`, `tn0`, `rest`] strip_assume_tac) >>
-  `active_inst fnS rinst u` by metis_tac[scfg_frame_reachable_active] >>
+  `active_inst fnS rinst u` by metis_tac[frame_reachable_while_unrestricted, scfg_frame_reachable_active] >>
+  `Q G0 tn0 fnS rinst u` by metis_tac[] >>
   drule_all make_ssa_order_frame_return >> disch_then (qspec_then `tn0` strip_assume_tac) >>
   rename1 `bind_outputs fS.cf_inst.inst_outputs _ _ = SOME v` >>
   rename1 `active_inst fS.cf_fn k _` >>
   rename1 `LIST_REL (make_ssa_order_suspended C) stk0 _` >>
   rename1 `make_ssa_order_cut fS.cf_fn _ _ pending` >>
   rename1 `step_inst fuel C rinst u = IntRet ret eS` >>
-  `frame_reachable vs C stk0 fS.cf_params
+  `frame_reachable_while Q vs C stk0 fS.cf_params
      (DRESTRICT fS.cf_prov (COMPL (set fS.cf_inst.inst_outputs)))
      (tn0 with t_var := DRESTRICT fS.cf_tvar (COMPL (set fS.cf_inst.inst_outputs)))
      fS.cf_fn k (v with vs_inst_idx := SUC fS.cf_state.vs_inst_idx)` by
-    (irule frame_reachable_ret >> simp[] >>
+    (irule frame_reachable_while_ret >> simp[] >>
      qexistsl [`G0`, `PG`, `fnS`, `fuel`, `ret`, `rinst`, `u`, `eS`] >> simp[]) >>
   fs[make_ssa_order_suspended_def] >>
   qexistsl [`stk0`, `DRESTRICT fS.cf_prov (COMPL (set fS.cf_inst.inst_outputs))`,
@@ -464,7 +474,21 @@ Resume make_ssa_order_frame_reachable[ret]:
   gvs[]
 QED
 
-Finalise make_ssa_order_frame_reachable
+Finalise make_ssa_order_frame_reachable_while
+
+Theorem make_ssa_order_frame_reachable:
+  !vs C' stk' PG G' tn' fn' i' t.
+    frame_reachable vs C' stk' PG G' tn' fn' i' t ==>
+    !C. C' = ordered_ctx C /\ EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions ==>
+    ?stk G tn fn i s ps.
+      frame_reachable vs C stk PG G tn fn i s /\ MEM fn C.ctx_functions /\
+      fn' = ordered_fn fn /\ make_ssa_order_cut fn s t ps /\
+      G' = make_ssa_param_provenance ps PG G /\ tn' = make_ssa_param_taint ps tn /\
+      LIST_REL (make_ssa_order_suspended C) stk stk'
+Proof
+  mp_tac (Q.SPEC `\G tn fn i s. T` make_ssa_order_frame_reachable_while) >>
+  simp[frame_reachable_unguarded]
+QED
 
 Theorem make_ssa_order_pending_var[local]:
   !ps s G tn.
