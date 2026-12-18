@@ -12,7 +12,8 @@ Ancestors
   supportedStmts tupleTargetStoreProps vyperTypeSystem vyperTypeValues
   s1PrefixTupleBaseStore s1PrefixFrame s1PrefixAssignTupleFlatTrace
   gasExemptCert targetPlaceSim exprSimDefs fragGasPath vyperTypeDefaults
-  bodyFullOfVV[qualified] bodyFullAssignImmutableFrontier[qualified] compileEnv[qualified]
+  bodyFullOfVV[qualified] bodyFullAssignImmutableFrontier[qualified] compileEnv
+  bodyGhostSiteFragment fragGasOriginPtr loweringShapeDefs
 
 Theorem tuple_widened_prefix_from_nested_heads:
   !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -64,6 +65,8 @@ Theorem tuple_widened_prefix_from_nested_heads:
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) j c0 sh0 src0 s1 G1 tn1 obs0 /\
+    cs_extends sa c0 /\ ghost_sites_placed ctx G1 s1 /\
+    EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb) /\
     storage_trace_domain cx st0 src0.storage_trace /\
     (!H. valid_horizon cx st0 H src0.storage_trace ==>
       storage_well_formed_on cx src0 (FST H)) /\
@@ -75,7 +78,8 @@ Theorem tuple_widened_prefix_from_nested_heads:
       (\H res mid G2 tn2 s2. ?c2 sh2 obs2.
         tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
           (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
-          (SUC j) c2 sh2 mid s2 G2 tn2 obs2)
+          (SUC j) c2 sh2 mid s2 G2 tn2 obs2 /\
+        cs_extends c0 c2 /\ ghost_sites_placed ctx G2 s2)
       (\H res ee gt r. ISR res) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (assign_tuple_targets cx (EL j gs) (EL j vs)) (src0,s1,G1,tn1)) /\
@@ -201,9 +205,42 @@ Resume tuple_widened_prefix_from_nested_heads[rhs_success]:
       body_tuple_target_full_ok_mods [(NONE,tops)] [] cx (TupleTarget gs) v` by
     (simp[bodyFullPredsModsTheory.body_tuple_target_full_ok_mods_singleton] >>
      metis_tac[]) >>
+  `ghost_sites_placed ctx G' v` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ rhsQ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> fs[Abbr `rhsQ`]) >>
   drule_all tuple_widened_load_entry_zero >>
   disch_then (qx_choosel_then [`tys`,`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`w`,`t`,`Gf`,`tf`]
     (map_every assume_tac o CONJUNCTS)) >>
+  drule_all_then assume_tac tuple_assignment_no_param >>
+  `cs_extends sa ss` by metis_tac[cs_extends_trans] >>
+  suspend "loaded_placement"
+QED
+
+Resume tuple_widened_prefix_from_nested_heads[loaded_placement]:
+  `ghost_sites_placed ctx Gf t` by
+    (qpat_assum `tuple_widened_store_entry _ _ _ _ _ 0 ss _ ee t Gf tf []`
+       (strip_assume_tac o REWRITE_RULE[tuple_widened_store_entry_def]) >>
+     `fn_has_code su ss func` by metis_tac[fn_has_code_split] >>
+     `alloca_inv v` by
+       (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
+            gas_origin_ptr_path _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+             MATCH_MP exprSimWordArgsTheory.expr_post_state o cj 2))) >>
+     `ghost_sites_placed ctx G' v /\ v.vs_current_bb = su.cs_current_bb /\
+        v.vs_inst_idx = LENGTH su.cs_current_insts` by
+       (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
+            gas_origin_ptr_path _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
+          (drule_then strip_assume_tac) >> simp[]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts su ss)` by
+       (irule tuple_code_interval_no_param >> simp[] >> qexistsl_tac [`sa`,`sb`] >> simp[]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (v,G',tn') [] (OK t,Gf,tf)`
+       (qspec_then `DF (storage_trace_horizon ee.storage_trace)` (fn path =>
+         qpat_assum `contract_inv _ _ ctx cenv cx` (fn inv =>
+           qpat_assum `cs_extends su ss`
+             (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP
+               (REWRITE_RULE[GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment)
+               path) inv))))) >>
+     asm_rewrite_tac[]) >>
   `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
   `bind (eval_expr cx e) (read_result cx)
        (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL v',ee)` by
@@ -313,13 +350,19 @@ Resume tuple_widened_prefix_from_nested_heads[direct_name]:
   disch_then (qspecl_then [`tops`,`shadow_ctx`,`id`,`dtys`,`PG`] mp_tac) >>
   (impl_tac >- simp[alistTheory.ALOOKUP_def]) >>
   disch_then (qx_choosel_then [`wc`,`swc`,`ff`,`q`,`Gq`,`tq`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gq q` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s1,G1,tn1) [] (OK q,Gq,tq)`
+       (qspec_then `DF (storage_trace_horizon src0.storage_trace)` assume_tac) >>
+     drule_all_then ACCEPT_TAC
+       (Q.INST [`j` |-> `j`, `c` |-> `c0`, `c2` |-> `wc`]
+         tuple_widened_head_placement)) >>
   `ff with gas_obs := [] = ff` by
     (qpat_assum `tuple_widened_store_entry _ _ _ _ _ (SUC j) _ _ ff q _ _ _` mp_tac >>
      simp[NoAsms,tuple_widened_store_entry_def,evaluation_state_component_equality]) >>
   pure_asm_rewrite_tac[] >> conj_tac
   >- (irule gas_outcome_full_pure >> simp[] >>
       qexistsl_tac [`Gq`,`ff`,`INL ()`,`q`,`tq`] >> simp[] >>
-      rpt strip_tac >> qexistsl_tac [`wc`,`swc`,`obs0`] >> first_assum ACCEPT_TAC) >>
+      rpt strip_tac >> qexistsl_tac [`wc`,`swc`,`obs0`] >> simp[]) >>
   irule gas_prefix_full_no_outcome >> simp[evaluate_storage_trace_frame] >>
   `assign_tuple_targets cx (TupleTarget [BaseTarget (TopLevelNameTarget (NONE,id))])
        (ArrayV (TupleV [EL j vs])) (src0 with gas_obs := []) = (INL (),ff)` by
@@ -340,7 +383,7 @@ Resume tuple_widened_prefix_from_nested_heads[nested_callback]:
   >- (qpat_x_assum `~(?nsid. head = TopLevelNameTarget nsid)` mp_tac >> simp[])
   >- (qpat_x_assum `val_wf _ v'` mp_tac >> simp[])
   >- (qexists_tac `dtys` >> fs[])
-  >> qexistsl_tac [`c0`,`obs0`,`sh0`] >> simp[]
+  >> qexistsl_tac [`obs0`,`sh0`] >> simp[]
 QED
 
 Resume tuple_widened_prefix_from_nested_heads[regular_head]:
@@ -458,6 +501,17 @@ QED
 
 Resume tuple_widened_prefix_from_nested_heads[write_success]:
   rename1 `tuple_widened_store_entry _ _ _ _ _ (SUC j) _ _ ff q Gq tq _` >>
+  `cs_extends c0 write_cs` by metis_tac[cs_extends_trans] >>
+  `ghost_sites_placed ctx Gq q` by
+    (`gas_origin_ptr_path (DF (storage_trace_horizon mid.storage_trace),lo,
+         gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s1,G1,tn1) headmarks (OK q,Gq,tq)` by
+       (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+          gas_origin_ptr_path _ (s1,G1,tn1) headmarks (OK sp,Gp,tp)`
+          (drule_then (fn path => qspecl_then [`sp`,`Gp`,`tp`,`[]`,`OK q`,`Gq`,`tq`] mp_tac
+             (MATCH_MP gas_origin_ptr_path_append path))) >> simp[]) >>
+     drule_all_then ACCEPT_TAC
+       (Q.INST [`j` |-> `j`, `c` |-> `c0`, `c2` |-> `write_cs`]
+         tuple_widened_head_placement)) >>
   `ff with gas_obs := [] = ff` by
     (qpat_assum `tuple_widened_store_entry _ _ _ _ _ (SUC j) _ _ ff q _ _ _` mp_tac >>
      simp[NoAsms,tuple_widened_store_entry_def,evaluation_state_component_equality]) >>
@@ -465,7 +519,7 @@ Resume tuple_widened_prefix_from_nested_heads[write_success]:
   qexistsl_tac [`Gq`,`ff`,`INL ()`,`q`,`tq`] >> simp[Abbr `storeQ`] >>
   rpt strip_tac >>
   qexistsl_tac [`write_cs`,`shadow_write_cs`,`obs0 ++ gas_explicit headmarks s1.vs_gas_readings`] >>
-  first_assum ACCEPT_TAC
+  simp[]
 QED
 
 Resume tuple_widened_prefix_from_nested_heads[write_static]:

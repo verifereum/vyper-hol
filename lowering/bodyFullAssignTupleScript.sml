@@ -2231,7 +2231,7 @@ QED
 
 Finalise tuple_immutable_normalized_prefix[local]
 
-Triviality tuple_code_interval_no_param:
+Theorem tuple_code_interval_no_param:
   cs_extends a b /\ cs_extends b c /\ cs_extends c d /\
   EVERY (\i. i.inst_opcode <> PARAM) (added_insts a d) ==>
   EVERY (\i. i.inst_opcode <> PARAM) (added_insts b c)
@@ -2250,7 +2250,7 @@ Proof
   simp[]
 QED
 
-Triviality tuple_assignment_no_param:
+Theorem tuple_assignment_no_param:
   stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e) sa = (cenv',sb) /\
   ~block_is_terminated sa ==>
   EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)
@@ -13122,7 +13122,8 @@ Theorem tuple_widened_load_entry_zero:
       (v,G',tn') [] (OK t,Gf,tf)) /\
     tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) 0
-      ss shadow_ss ee t Gf tf []
+      ss shadow_ss ee t Gf tf [] /\
+    cs_extends ss sb /\ cs_extends su ss
 Proof
   disch_then (mp_tac o MATCH_MP tuple_widened_load_entry_kept) >>
   disch_then (qx_choosel_then [`tys`,`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`w`,`t`,`Gf`,`tf`]
@@ -13452,7 +13453,8 @@ Theorem tuple_widened_immutable_name_advance:
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq)) /\
     tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
-      (SUC i) write_cs shadow_write_cs ff q Gq tq obs
+      (SUC i) write_cs shadow_write_cs ff q Gq tq obs /\
+    cs_extends c write_cs
 Proof
   rewrite_tac[tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
