@@ -4,7 +4,7 @@ Ancestors
   assignElimStructure assignElimDataflow assignElimPreserve
   finite_map assignElimFunction passTransform passSimulationProps stateEquivProps
   assignElimMap venomFnInstsProofs o2UnitShapeDefs unitShapeDefs stackPlanTypes
-  cfgWf venomWfProps simplifyCfgWfssa[qualified,ignore_grammar]
+  cfgWf venomWfProps venomWeakSsaDefs simplifyCfgWfssa[qualified,ignore_grammar]
   rich_list list
 
 (* A copy resolved to a label never reaches a terminator operand, where
@@ -60,6 +60,23 @@ Theorem assign_elim_pin_preserves_fn_defs_reach_uses:
 Proof
   strip_tac >> irule assign_elim_preserves_defs_reach_uses >> simp[] >>
   irule pin_cfg_edge >> fs[assign_elim_pin_label_safe_def] >> first_assum ACCEPT_TAC
+QED
+
+Theorem assign_elim_pin_preserves_ssa_weak:
+  ssa_weak fn /\ wf_function fn /\ fn_inst_wf fn /\
+  assign_elim_pin_label_safe fn ==>
+  ssa_weak (assign_elim_function fn)
+Proof
+  strip_tac >>
+  `fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn` by
+    (irule pin_cfg_edge >> fs[assign_elim_pin_label_safe_def] >> first_assum ACCEPT_TAC) >>
+  fs[ssa_weak_def] >>
+  simp[ssa_weak_def] >> conj_tac
+  >- metis_tac[assign_elim_pin_preserves_ssa_form] >>
+  conj_tac >- metis_tac[assign_elim_pin_preserves_fn_defs_reach_uses] >>
+  simp[fn_phis_cover_preds_def, pin_block_mem, PULL_EXISTS] >>
+  rpt conj_tac >> rpt strip_tac >> gvs[pin_list_mem] >>
+  metis_tac[fn_phis_cover_preds_def]
 QED
 
 Triviality pin_o2_no_label_assign:
