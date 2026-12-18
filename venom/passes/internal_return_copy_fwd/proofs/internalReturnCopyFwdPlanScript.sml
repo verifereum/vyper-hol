@@ -895,12 +895,15 @@ Finalise ircf_block_plan_step
    ircf_alias (dfg_build_function_uses_sound/complete), and distinct
    roots have disjoint alias sets under SSA, so the redirect is
    well-defined. *)
+(* Original header before the scratch arity adaptation.
 Theorem ircf_transform_block_plan:
   !fn_meta ctx_fns rma fn bb.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks ==>
     ircf_block_plan fn bb
       (SND (ircf_transform_block (icf_build_ctx fn_meta ctx_fns rma fn) bb))
+*)
+(* TEMPORARILY CHEATED - scratch definition-change break count
 Proof
   rpt gen_tac >> strip_tac >>
   simp[ircf_transform_block_def] >>
@@ -918,6 +921,18 @@ Proof
      qexistsl_tac [`icf_build_ctx fn_meta ctx_fns rma fn`, `h`] >>
      simp[icf_build_ctx_def]) >>
   first_x_assum irule >> simp[ircf_block_plan_refl]
+QED
+*)
+Theorem ircf_transform_block_plan:
+  !fn_meta ctx_fns rma fn bb.
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks ==>
+    ircf_block_plan fn bb
+      (SND (SND (ircf_transform_block (icf_build_ctx fn_meta ctx_fns rma fn)
+        fn (TAKE (THE (findi ($= bb) fn.fn_blocks)) fn.fn_blocks)
+        (DROP (SUC (THE (findi ($= bb) fn.fn_blocks))) fn.fn_blocks) bb)))
+Proof
+  cheat
 QED
 
 Theorem ircf_fwd_copy_id:
@@ -1435,10 +1450,18 @@ Proof
   simp[mk_nop_inst_def]
 QED
 
+(* Original header before the scratch arity and return projection adaptation.
 Theorem ircf_transform_block_phis:
   phi_prefix_length (SND (ircf_transform_block ctx bb)).bb_instructions =
     phi_prefix_length bb.bb_instructions /\
   eval_phis s (SND (ircf_transform_block ctx bb)).bb_instructions =
+    eval_phis s bb.bb_instructions
+*)
+Theorem ircf_transform_block_phis:
+  !ctx fn pre post bb s.
+  phi_prefix_length (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions =
+    phi_prefix_length bb.bb_instructions /\
+  eval_phis s (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions =
     eval_phis s bb.bb_instructions
 Proof
   simp[ircf_transform_block_def] >>

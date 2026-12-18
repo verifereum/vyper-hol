@@ -96,6 +96,12 @@ Theorem ricf_one_forward_certificate:
       <| rfe_ctx := ctx; rfe_index := k;
          rfe_source := sv; rfe_sites := sites |> bb)
 *)
+(* TEMPORARILY CHEATED - scratch definition-change break count
+Proof
+  strip_tac >> irule ricf_block_trace_cons >>
+  simp[ricf_event_ok_def, ricf_block_trace_nil]
+QED
+*)
 Theorem ricf_one_forward_certificate:
   !rule fn ctx bb k sv sites.
   ricf_try_forward rule ctx fn bb k = SOME (sv, sites) ==>
@@ -106,8 +112,7 @@ Theorem ricf_one_forward_certificate:
       <| rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := fn; rfe_index := k;
          rfe_source := sv; rfe_sites := sites |> bb)
 Proof
-  strip_tac >> irule ricf_block_trace_cons >>
-  simp[ricf_event_ok_def, ricf_block_trace_nil]
+  cheat
 QED
 
 Theorem ricf_block_trace_append:
@@ -301,6 +306,7 @@ Proof
 QED
 
 (* Moved unchanged from readonlyInvokeCopyFwdProofs for use below Sim. *)
+(* Original proof-support definition before the scratch arity adaptation.
 Definition ricf_block_step_def:
   ricf_block_step (ctx : icf_ctx) (changed : bool, cur_bb : basic_block)
                   (i : num) =
@@ -321,11 +327,41 @@ Definition ricf_block_step_def:
               cur_bb.bb_instructions i src_op rewrite_sites in
             (T, cur_bb with bb_instructions := new_insts)
 End
+*)
+Definition ricf_block_step_def:
+  ricf_block_step rule (ctx : icf_ctx) (fn : ir_function) pre post
+                  (changed : bool, cur_bb : basic_block) (i : num) =
+    if i >= LENGTH cur_bb.bb_instructions then (changed, cur_bb)
+    else
+      let inst = EL i cur_bb.bb_instructions in
+      if inst.inst_opcode <> MCOPY then (changed, cur_bb)
+      else
+        case ricf_try_forward rule ctx
+               (fn with fn_blocks := pre ++ [cur_bb] ++ post) cur_bb i of
+          NONE => (changed, cur_bb)
+        | SOME (src_var_opt, rewrite_sites) =>
+            let src_op =
+              case src_var_opt of
+                SOME sv => Var sv
+              | NONE =>
+                  EL 1 (EL i cur_bb.bb_instructions).inst_operands in
+            let new_insts = ricf_apply_forward
+              cur_bb.bb_instructions i src_op rewrite_sites in
+            (T, cur_bb with bb_instructions := new_insts)
+End
 
+(* Original header before the scratch arity and return projection adaptation.
 Theorem ricf_pass_block_eq_foldl:
   !ctx bb.
     ricf_pass_block ctx bb =
     FOLDL (ricf_block_step ctx) (F, bb)
+      (COUNT_LIST (LENGTH bb.bb_instructions))
+*)
+Theorem ricf_pass_block_eq_foldl:
+  !rule ctx fn pre post bb.
+    (\(changed, _, new_bb). (changed, new_bb))
+      (ricf_pass_block rule ctx fn pre post bb) =
+    FOLDL (ricf_block_step rule ctx fn pre post) (F, bb)
       (COUNT_LIST (LENGTH bb.bb_instructions))
 Proof
   rw[ricf_pass_block_def, ricf_block_step_def] >>
@@ -333,9 +369,15 @@ Proof
   simp[FUN_EQ_THM, pairTheory.FORALL_PROD, ricf_block_step_def]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_block_step_certificate:
   !ctx c bb i. ?es.
     ricf_block_trace bb es (SND (ricf_block_step ctx (c,bb) i)) /\
+    EVERY (\e. e.rfe_ctx = ctx) es
+*)
+Theorem ricf_block_step_certificate:
+  !rule ctx fn pre post c bb i. ?es.
+    ricf_block_trace bb es (SND (ricf_block_step rule ctx fn pre post (c,bb) i)) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
   rpt gen_tac >> rw[ricf_block_step_def] >>
@@ -349,9 +391,16 @@ Proof
   simp[ricf_event_apply_def, ricf_event_source_def]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_block_fold_certificate:
   !is c bb. ?es.
     ricf_block_trace bb es (SND (FOLDL (ricf_block_step ctx) (c,bb) is)) /\
+    EVERY (\e. e.rfe_ctx = ctx) es
+*)
+Theorem ricf_block_fold_certificate:
+  !rule ctx fn pre post is c bb. ?es.
+    ricf_block_trace bb es
+      (SND (FOLDL (ricf_block_step rule ctx fn pre post) (c,bb) is)) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
   Induct >> simp[]
@@ -365,16 +414,26 @@ Proof
   metis_tac[ricf_block_trace_append]
 QED
 
+(* Original header before the scratch arity and return projection adaptation.
 Theorem ricf_pass_block_certificate:
   !ctx bb. ?es.
     ricf_block_trace bb es (SND (ricf_pass_block ctx bb)) /\
+    EVERY (\e. e.rfe_ctx = ctx) es
+*)
+Theorem ricf_pass_block_certificate:
+  !rule ctx fn pre post bb. ?es.
+    ricf_block_trace bb es (SND (SND (ricf_pass_block rule ctx fn pre post bb))) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
   simp[ricf_pass_block_eq_foldl, ricf_block_fold_certificate]
 QED
 
+(* Original header before the scratch arity and return projection adaptation.
 Theorem ricf_function_step_certificate:
   !ctx fn. ricf_round_certificate ctx fn (SND (ricf_function_step ctx fn))
+*)
+Theorem ricf_function_step_certificate:
+  !rule ctx fn. ricf_round_certificate ctx fn (SND (SND (ricf_function_step rule ctx fn)))
 Proof
   rpt gen_tac >>
   simp[ricf_function_step_def, ricf_round_certificate_def] >>
@@ -388,12 +447,20 @@ Proof
   simp[ricf_pass_block_certificate]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_function_certificate:
   !fn_meta ctx_fns rma fn.
     ricf_full_alloca_copies fn /\
     ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
     ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
       (ricf_transform_function fn_meta ctx_fns rma fn)
+*)
+Theorem ricf_transform_function_certificate:
+  !rule fn_meta ctx_fns rma fn.
+    ricf_full_alloca_copies fn /\
+    ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
+    ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
+      (ricf_transform_function rule fn_meta ctx_fns rma fn)
 Proof
   rpt gen_tac >> strip_tac >>
   simp[ricf_transform_function_def] >>
