@@ -30,10 +30,19 @@ Ancestors
   o1LowerDloadForwardInversion reachableNonhalted calleeTransport
 
 (* The transformed block, before NOPs are cleared *)
+(* Original proof-support definition before the scratch arity adaptation.
 Definition ircf_tbb_def:
   ircf_tbb fn_meta rma C fn bb =
     SND (ircf_transform_block
            (icf_build_ctx fn_meta C.ctx_functions rma fn) bb)
+End
+*)
+Definition ircf_tbb_def:
+  ircf_tbb fn_meta rma C fn bb =
+    let k = THE (findi ($= bb) fn.fn_blocks) in
+    SND (SND (ircf_transform_block
+      (icf_build_ctx fn_meta C.ctx_functions rma fn)
+      fn (TAKE k fn.fn_blocks) (DROP (SUC k) fn.fn_blocks) bb))
 End
 
 (* inst ids of the ALLOCAs whose buffers are forwarded destinations *)
@@ -180,8 +189,13 @@ QED
 
 (* ===== The transformed context, structurally ===== *)
 
+(* Original header before the scratch arity and return projection adaptation.
 Theorem ircf_transform_block_label[simp]:
   !ctx bb. (SND (ircf_transform_block ctx bb)).bb_label = bb.bb_label
+*)
+Theorem ircf_transform_block_label[simp]:
+  !ctx fn pre post bb.
+    (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_label = bb.bb_label
 Proof
   rw[ircf_transform_block_def] >>
   qmatch_goalsub_abbrev_tac `FOLDL g (F,bb) l` >>
@@ -194,6 +208,7 @@ QED
 
 (* The transformed function: the transformed blocks, NOPs cleared if any
    copy was forwarded *)
+(* Original header before the scratch arity and return projection adaptation.
 Theorem ircf_transform_function_blocks:
   !fn_meta fns rma fn.
     (ircf_transform_function fn_meta fns rma fn).fn_name = fn.fn_name /\
@@ -202,6 +217,16 @@ Theorem ircf_transform_function_blocks:
            (MAP (\bb. SND (ircf_transform_block
                              (icf_build_ctx fn_meta fns rma fn) bb))
                 fn.fn_blocks)
+*)
+Theorem ircf_transform_function_blocks:
+  !fn_meta fns rma fn.
+    (ircf_transform_function fn_meta fns rma fn).fn_name = fn.fn_name /\
+    ?ch. (ircf_transform_function fn_meta fns rma fn).fn_blocks =
+         (if ch then MAP clear_nops_block else I)
+           (MAP (\k. SND (SND (ircf_transform_block
+              (icf_build_ctx fn_meta fns rma fn) fn (TAKE k fn.fn_blocks)
+              (DROP (SUC k) fn.fn_blocks) (EL k fn.fn_blocks))))
+            (COUNT_LIST (LENGTH fn.fn_blocks)))
 Proof
   rpt gen_tac >> simp[ircf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `FOLDL g (F,[]) fn.fn_blocks` >>
