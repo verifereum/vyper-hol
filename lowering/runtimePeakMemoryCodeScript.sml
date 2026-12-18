@@ -1,7 +1,6 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
-  extendRestoreCopyStore
   loweringShapeDefs loweringShapeRules loweringStateRelDefs stmtLowering
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
@@ -2075,56 +2074,6 @@ Proof
   split_extend_copy_outputs >> simp[extend_slot_copy_outputs, compile_copy_memory_dynamic_def]
 QED
 
-
-Theorem peak_copy_bookends_mono[local,simp]:
-  ci_mono a (SND (begin_slot_loop prefix count_op a)) /\
-  ci_mono a (SND (end_slot_loop loop_vars a))
-Proof
-  metis_tac[extend_copy_stores_slot_bookends, extend_copy_stores_mono]
-QED
-
-Theorem peak_slot_copy_stores_mono[local,simp]:
-  ci_mono a (SND (compile_copy_elements_to_slots ce src dst elem count_op tr a))
-Proof
-  metis_tac[extend_copy_outputs_mono, extend_slot_copy_outputs]
-QED
-
-val peak_split_copy_stores =
-  BETA_TAC >>
-  rpt (FIRST [irule extend_copy_stores_bind_mload,
-              irule extend_copy_stores_bind_ptr_load,
-              irule extend_copy_stores_bind_any,
-              irule extend_copy_stores_ignore,
-              strip_tac, IF_CASES_TAC] >>
-       fs[extend_typed_copy_stores, extend_slot_copy_stores]) >>
-  rpt (FIRST [irule ci_mono_bind, irule ci_mono_ignore_bind] >>
-       rpt conj_tac >> rpt gen_tac >> PURE_REWRITE_TAC[LET_THM] >> BETA_TAC) >>
-  simp[ci_mono_emit_op, ci_mono_emit_void, ci_mono_compile_ptr_store,
-       ci_mono_compile_copy_memory_dynamic, ci_mono_word_copy, ci_mono_comp_return,
-       ci_mono_typed_memory_family];
-
-Theorem peak_extend_stage_copy_stores[local,simp]:
-  extend_copy_stores P (K T) (peak_extend_stage_copy ce src sty elem total_op scratch)
-Proof
-  simp[peak_extend_stage_copy_def, peak_extend_stage_body_def] >>
-  peak_split_copy_stores
-QED
-
-Theorem peak_extend_finish_copy_stores[local,simp]:
-  extend_copy_stores P (K T) (peak_extend_finish_copy ce dst loc elem cap staged)
-Proof
-  Cases_on `loc` >> simp[peak_extend_finish_copy_def] >>
-  (irule extend_copy_stores_bind_ptr_load >> conj_tac
-   >- (rpt gen_tac >> peak_split_copy_stores) >>
-   gen_tac >> strip_tac >> BETA_TAC >>
-   irule extend_copy_stores_bind_mload >> conj_tac
-   >- (rpt gen_tac >> peak_split_copy_stores) >>
-   gen_tac >> strip_tac >> BETA_TAC >>
-   irule extend_copy_stores_bind_add >> fs[] >> rpt conj_tac >>
-   rpt gen_tac >> TRY disch_tac >> peak_split_copy_stores >>
-   metis_tac[])
-QED
-
 Theorem peak_extend_array_split[local]:
   compile_extend_array ce dst loc elem cap sty vv =
     do sz_src <- (do src <- unwrap_value ce vv;
@@ -2562,7 +2511,7 @@ Theorem peak_scratch_window_frame[local]:
   compile_alloc_dynamic sz a = (Var v,a1) /\ copy a1 = (x,b) /\
   emit_void SETFMP [Var v] b = (y,c) /\
   peak_copy_action copy /\ extend_copy_emits copy /\
-  (!P. extend_copy_stores P (K T) copy) /\ extend_copy_output_frame [] a1 b ==>
+  extend_copy_output_frame [] a1 b ==>
   ?b0 mids bk. bk.bb_label = b.cs_current_bb /\
     peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
     peak_new_position a c b0 (LENGTH a.cs_current_insts) /\
@@ -2724,8 +2673,6 @@ Proof
   `extend_copy_output_frame [] st a /\ extend_copy_output_frame [] a1 b` by
     (fs[extend_copy_outputs_def] >> metis_tac[pairTheory.SND]) >>
   `cs_extends st a /\ cs_extends a1 b` by fs[extend_copy_output_frame_def, ci_mono_def] >>
-  `!P. extend_copy_stores P (K T) (copy (Var v))` by
-    simp[Abbr `copy`, extend_copy_stores_ignore, extend_copy_stores_bind_any] >>
   drule_all peak_scratch_window_frame >> strip_tac >>
   `extend_pointer_output_frame [] st a` by
     (`extend_pointer_outputs [] prefix` by metis_tac[extend_pointer_outputs_from_copy] >>

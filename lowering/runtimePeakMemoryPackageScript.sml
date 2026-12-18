@@ -1484,10 +1484,7 @@ Definition function_decode_windows_def:
     !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
       (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
       ?opening i mids. extend_restore_ok fn.fn_blocks opening i mids closing r /\
-        extend_decode_window_ok fn opening i mids closing r /\
-        !root. (EL i opening.bb_instructions).inst_outputs = [root] ==>
-          extend_copy_store_values (pointer_derived_vars fn {root})
-            (FLAT (extend_copy_window_slices opening i mids closing r))
+        extend_decode_window_ok fn opening i mids closing r
 End
 
 Theorem runtime_decode_region_slice_windows:
@@ -1515,15 +1512,14 @@ Proof
   `MEM opening seg` by metis_tac[runtime_region_slice_position] >>
   `extend_restore_ok fn.fn_blocks opening j mids closing r` by
     metis_tac[runtime_region_slice_restore] >>
-  qabbrev_tac `slices = extend_copy_window_slices opening j mids closing r` >>
-  `EVERY (extend_copy_asserts (pointer_derived_vars fn {root})) slices /\
-   extend_copy_store_values (pointer_derived_vars fn {root}) (FLAT slices)` by
-    (irule extend_copy_window_frame_checks >> conj_tac
-     >- metis_tac[extend_copy_window_slices_mem] >>
-     qexistsl_tac [`a`, `b`] >> simp[]) >>
   qexistsl_tac [`opening`, `j`, `mids`] >> gvs[] >>
-  irule extend_decode_window_from_slices >>
-  gvs[Abbr `slices`, extend_copy_window_slices_def]
+  irule extend_decode_window_from_slices >> simp[] >>
+  `EVERY (extend_copy_asserts (pointer_derived_vars fn {root}))
+    (extend_copy_window_slices opening j mids closing r)` suffices_by
+    simp[extend_copy_window_slices_def] >>
+  irule extend_copy_window_frame_asserts >> conj_tac
+  >- metis_tac[extend_copy_window_slices_mem] >>
+  qexistsl_tac [`a`, `b`] >> simp[]
 QED
 
 Theorem runtime_future_label_prefix:

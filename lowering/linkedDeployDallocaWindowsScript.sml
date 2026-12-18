@@ -2,6 +2,8 @@
    internal packages, including imported constructors. *)
 Theory linkedDeployDallocaWindows
 Ancestors
+  linkedRawUnitShape ptrOkCheck ptrDiscipline concretizeAnalysisRoots
+  loweringCallBudgetHistory pointerClosure pointerConfinedDefs memLocDefs venomFnInstsProofs pred_set
   runtimePeakMemoryStmtAll runtimePeakMemoryRuntime deployPeakMemoryBound
   linkedRuntimeDallocaWindows runtimePeakMemoryPackage
   runtimePeakMemoryCode compileUnit compileVyper moduleLowering
@@ -59,4 +61,54 @@ Proof
   metis_tac[lower_vyper_runtime_unit_mods_decode_windows,
             lower_vyper_deploy_unit_mods_decode_windows,
             lower_vyper_runtime_unit_mods_singleton, lower_vyper_deploy_unit_mods_singleton]
+QED
+
+Theorem restore_root_no_pointer_stores[local]:
+  fn_ptr_ok P fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  !i dst x. MEM i (fn_insts fn) /\
+    MEM i.inst_opcode [MSTORE; MSTORE8; ISTORE; SSTORE; TSTORE] /\
+    i.inst_operands = [dst; Var x] ==> x NOTIN pointer_derived_vars fn {v}
+Proof
+  strip_tac >>
+  `MEM (EL a opening.bb_instructions) (fn_insts fn) /\
+   (EL a opening.bb_instructions).inst_opcode = DALLOCA` by
+    (fs[extend_restore_ok_def] >> irule MEM_fn_insts >> qexists_tac `opening` >> simp[EL_MEM]) >>
+  `{v} SUBSET ptr_roots P fn` by
+    (simp[ptr_roots_def, inst_output_def] >> disj1_tac >> disj2_tac >>
+     qexists_tac `EL a opening.bb_instructions` >> simp[]) >>
+  `pointer_derived_vars fn {v} SUBSET fn_pv P fn` by
+    (simp[fn_pv_def] >> irule ptr_derived_mono >> simp[ptr_roots_finite]) >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  `x IN fn_pv P fn` by metis_tac[SUBSET_DEF] >>
+  `i.inst_opcode <> SETFMP` by fs[] >>
+  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_non_setfmp] >>
+  qpat_x_assum `ptr_use_ok _ _ _` (mp_tac o REWRITE_RULE [ptr_use_ok_def]) >>
+  strip_tac >> first_x_assum (qspec_then `x` mp_tac) >>
+  fs[] >> rpt (qpat_x_assum `_ \/ _` strip_assume_tac) >>
+  gvs[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
+  Cases_on `dst = Var x` >> simp[]
+QED
+
+Theorem lowered_units_restore_no_pointer_stores:
+  (lower_vyper_runtime_unit source_tops rp = SOME unit \/
+   lower_vyper_deploy_unit source_tops rp runtime_bc = SOME unit \/
+   lower_vyper_runtime_unit_mods mods exps rp = SOME unit \/
+   lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit) /\
+  MEM fn unit.cu_context.ctx_functions /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  !i dst x. MEM i (fn_insts fn) /\
+    MEM i.inst_opcode [MSTORE; MSTORE8; ISTORE; SSTORE; TSTORE] /\
+    i.inst_operands = [dst; Var x] ==> x NOTIN pointer_derived_vars fn {v}
+Proof
+  strip_tac >>
+  `lowering_context_ok unit.cu_context` by
+    metis_tac[lower_vyper_runtime_unit_raw_shape_mods, lower_vyper_deploy_unit_raw_shape_mods,
+              lower_vyper_runtime_unit_mods_singleton, lower_vyper_deploy_unit_mods_singleton] >>
+  `ptr_ok_check unit.cu_context` by fs[lowering_context_ok_def] >>
+  drule ptr_ok_check_sound >> simp[EVERY_MEM] >>
+  disch_then (drule_then strip_assume_tac) >>
+  mp_tac (Q.INST [`P` |-> `\nm. set (ctx_ptr_param_list unit.cu_context nm)`]
+    restore_root_no_pointer_stores) >> simp[]
 QED
