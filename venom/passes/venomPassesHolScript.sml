@@ -53,7 +53,7 @@ Ancestors
   o2MiddleStretch
   (* memory passes *)
   loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits loadElimTableRootFresh
-  loadElimDynArith loadElimTraceOccurrences
+  loadElimDynArith loadElimTraceOccurrences loadElimDynRooted
   deadStoreElim
   memoryCopyElision
   (* dataflow-driven passes *)
