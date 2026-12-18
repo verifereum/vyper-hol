@@ -510,9 +510,11 @@ Theorem intcall_args_rel_entry_taint:
   (has_rb ==> !i off sz. i < LENGTH params /\ ~SND (EL i params) /\
      FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
      loweringStateRelDefs$regions_disjoint b cap (w2n (EL (1 + i) argv)) sz) /\
-  mem_agree_outside (callee_entry_taint T G tn callee inst).t_mem mem m ==>
+  mem_agree_outside (callee_entry_taint retaint G tn callee inst).t_mem mem m ==>
   internal_args_rel ce params penv (if has_rb then 1 else 0) argv frontier m
 Proof
+  Cases_on `retaint` >>
+  simp[callee_entry_taint_false] >>
   Cases_on `inst.inst_operands` >>
   simp[decode_invoke_def, callee_entry_taint_def] >>
   Cases_on `h` >> simp[] >>
