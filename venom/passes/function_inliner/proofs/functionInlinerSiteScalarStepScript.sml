@@ -12,7 +12,7 @@ Definition inl_scalar_opcode_def:
   inl_scalar_opcode op <=>
     scalar_binary_opcode op \/ (is_read0_opcode op /\ op <> MEMTOP) \/
     MEM op [NOP; ASSERT; ASSERT_UNREACHABLE; PARAM; RETPC_PARAM; ASSIGN;
-            ISZERO; NOT; ADDMOD; MULMOD; SHL; SHR; SAR;
+            ISZERO; NOT; ADDMOD; MULMOD; SHL; SHR; SAR; OFFSET;
             DLOAD; BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE;
             EXTCODEHASH; CALLDATALOAD]
 End
@@ -266,7 +266,7 @@ Proof
 QED
 
 Theorem scalar_remaining_shape[local]:
-  inl_scalar_opcode i.inst_opcode /\ inst_wf i /\
+  inl_scalar_opcode i.inst_opcode /\ inst_wf i /\ i.inst_opcode <> OFFSET /\
   ~(inl_scalar_ident i.inst_opcode \/ inl_scalar_read1 i.inst_opcode \/
     inl_scalar_affine i.inst_opcode \/ inl_scalar_compare i.inst_opcode \/
     inl_scalar_masked i.inst_opcode \/ is_read0_opcode i.inst_opcode \/
@@ -378,6 +378,12 @@ Proof
        (i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v)` by fs[MEM] >>
       qpat_assum `step_inst_base j t = OK tp` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
       irule inl_retained_param_step >> fs[] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = OFFSET`
+  >- (drule_all venomWfTheory.inst_wf_offset_shape >> strip_tac >>
+      `j.inst_operands = i.inst_operands` by simp[inl_map_operand_def] >>
+      mp_tac (Q.INST [`ids` |-> `clone_ids`] (SPEC_ALL inl_offset_step)) >>
+      impl_tac >- (simp[] >> metis_tac[]) >>
+      strip_tac >> gvs[]) >>
   `clean_value_shape i /\ ?v. i.inst_outputs = [v]` by
     (irule scalar_remaining_shape >> fs[]) >>
   `LIST_REL (\a b. eval_operand a f.if_state = eval_operand b t) i.inst_operands j.inst_operands` by

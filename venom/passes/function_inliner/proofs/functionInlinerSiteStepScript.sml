@@ -857,6 +857,32 @@ Proof
   fs[EVERY_MEM]
 QED
 
+Theorem inl_offset_step:
+  inl_R lo D tn sites dyn ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  i.inst_opcode = OFFSET /\ j.inst_opcode = OFFSET /\ inst_wf i /\
+  j.inst_operands = i.inst_operands /\ inl_effect_outputs f rest i j /\
+  ((?sp. step_inst_base i f.if_state = OK sp) \/
+   (?tp. step_inst_base j t = OK tp)) ==>
+  ?sp tp. step_inst_base i f.if_state = OK sp /\
+    step_inst_base j t = OK tp /\
+    inl_effect_result lo D tn sites dyn ids f rest HP PG i (OK sp) (OK tp)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inst_wf_offset_shape >> strip_tac >>
+  drule_then (assume_tac o CONJUNCT2) inl_R_vars_labels >>
+  fs[inl_effect_outputs_def] >>
+  Cases_on `FLOOKUP t.vs_labels lbl`
+  >- gvs[step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def] >>
+  simp[step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def, AllCaseEqs()] >>
+  gvs[step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def] >>
+  simp[inl_effect_result_def, LET_THM] >>
+  irule inl_R_write_result >>
+  simp[source_memory_write_ranges_def, occurrence_out_def, out_prov_def,
+       out_taint_def, inl_value_agree_bounded_def, inl_value_agree_def,
+       word_agree_except_def] >>
+  metis_tac[]
+QED
+
 Triviality inl_affine_value:
   inl_value_agree_bounded sites dyn (w2n t.vs_fmp) h g {} x y ==>
   inl_value_agree_bounded sites dyn (w2n t.vs_fmp) h g {} (x + z) (y + z) /\
