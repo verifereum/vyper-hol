@@ -367,7 +367,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality emitted_buffer_one_origin:
+Theorem emitted_buffer_one_origin:
   compile_alloc_buffer sz before_emit = (buf,after_emit) /\
   fn_has_code before_emit after_emit func /\
   (!v. buf.buf_operand = Var v ==>

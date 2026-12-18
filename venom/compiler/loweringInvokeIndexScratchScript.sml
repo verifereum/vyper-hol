@@ -17,7 +17,8 @@ Ancestors
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
   ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
-  exprCallbackSupport ctorCallFreeOps
+  exprCallbackSupport ctorCallFreeOps loweringInvokeStagingScratch
+  loweringWriteRootScratch loweringOutputFreshnessScratch
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1851,6 +1852,28 @@ Proof
   `q IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func` by
     metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
   simp[] >> metis_tac[checked_invoke_argument]
+QED
+
+
+Triviality staged_buffer_supplies_origin:
+  compile_alloc_buffer n before_alloc = (buf,after_alloc) /\
+  fn_has_code before_alloc after_alloc func /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\j. MEM v j.inst_outputs) (fn_insts func) = [i]) ==>
+  inline_ptr_single_root P func buf.buf_operand
+Proof
+  strip_tac >> drule added_insts_allocate >> strip_tac >>
+  qabbrev_tac `alloc = mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w n)] [q]` >>
+  `MEM alloc (fn_insts func)` by
+    (irule added_insts_function_member >>
+     qexistsl_tac [`before_alloc`, `after_alloc`] >>
+     fs[ci_mono_def, Abbr `alloc`]) >>
+  `FILTER (\i. MEM q i.inst_outputs) (fn_insts func) = [alloc]` by
+    (first_x_assum irule >> fs[Abbr `alloc`, mk_inst_def]) >>
+  mp_tac (Q.INST [`sz` |-> `n`, `before_emit` |-> `before_alloc`, `after_emit` |-> `after_alloc`,
+      `func` |-> `func`, `P` |-> `P`, `buf` |-> `buf`]
+     (BETA_RULE emitted_buffer_one_origin)) >>
+  simp[Abbr `alloc`]
 QED
 
 Triviality spilled_param_not_pointer_position:
