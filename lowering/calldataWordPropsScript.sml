@@ -3,6 +3,7 @@ Ancestors
   vyperCalldata vyperTyping exprLowering valueEncodingDefs valueEncodingProps
   vyperValue vyperArith compileEnv valueEncoding valueEncodingProofs
   venomMemProps abiValidStatic byte integer_word words list rich_list arithmetic
+  contractABIProps[qualified,ignore_grammar]
 
 Theorem cd_word_value_encoding:
   !env ty tv w x. is_word_type ty /\ evaluate_type env ty = SOME tv ==>
@@ -51,7 +52,7 @@ Resume cd_word_value_encoding[fixedbytes]:
       `DROP n (word_to_bytes w T) = REPLICATE (32-n) 0w` by
         (`DROP n (word_to_bytes w T) =
           REPLICATE (LENGTH (DROP n (word_to_bytes w T))) 0w` by
-           (irule abi_zero_bytes_replicate >> simp[EVERY_MEM]) >> gvs[]) >>
+           (irule contractABIPropsTheory.abi_zero_bytes_replicate >> simp[EVERY_MEM]) >> gvs[]) >>
       `PAD_RIGHT 0w 32 (TAKE n (word_to_bytes w T)) = word_to_bytes w T` by
         (simp[PAD_RIGHT, GSYM REPLICATE_GENLIST] >> metis_tac[TAKE_DROP]) >>
       simp[word_of_bytes_be_def]) >>

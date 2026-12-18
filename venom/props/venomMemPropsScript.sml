@@ -58,7 +58,7 @@
 Theory venomMemProps
 Ancestors
   venomMemDefs venomMemProofs venomExecSemantics venomState venomInst venomEffects divides
-  list rich_list
+  list rich_list byte[qualified,ignore_grammar]
 Libs
   wordsLib
 
@@ -549,9 +549,7 @@ Theorem word_bytes_roundtrip_256:
     LENGTH bytes = 32 ⇒
     word_to_bytes (word_of_bytes T (0w : bytes32) bytes) T = bytes
 Proof
-  rpt strip_tac >>
-  irule word_bytes_roundtrip >>
-  simp[divides_def]
+  simp[byteTheory.word_to_bytes_word_of_bytes]
 QED
 
 Theorem word_to_bytes_be_w2w:
