@@ -2292,6 +2292,38 @@ Proof
   metis_tac[]
 QED
 
+Theorem inliner_shape_context_functions_at:
+  inliner_shape_ok_at shape C ==>
+  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
+Proof
+  Cases_on `shape` >> simp[inliner_shape_context_functions, inliner_shape_ok_at_def]
+QED
+
+Theorem inliner_reachable_invoke_not_entry_at:
+  inliner_shape_ok_at shape C /\
+  MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label k :: args ==>
+  C.ctx_entry <> SOME k
+Proof
+  strip_tac >>
+  `(reachable_ctx C).ctx_entry = C.ctx_entry` by simp[reachable_ctx_def] >>
+  Cases_on `shape` >> fs[inliner_shape_ok_def, inliner_shape_ok_at_def] >>
+  metis_tac[]
+QED
+
+Theorem inliner_reachable_djmp_entry_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = DJMP ==>
+  C.ctx_entry = SOME fn.fn_name
+Proof
+  strip_tac >> Cases_on `shape`
+  >- (drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+      fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]) >>
+  `(reachable_ctx C).ctx_entry = C.ctx_entry` by simp[reachable_ctx_def] >>
+  fs[inliner_shape_ok_at_def] >> metis_tac[]
+QED
+
 Theorem inline_cfg_transport_indexed_at:
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
   inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
@@ -6194,19 +6226,29 @@ Proof
   ACCEPT_TAC inline_at_site_o2_shape_ok
 QED
 
+Theorem inliner_raw_prefix_shape_at:
+  inliner_shape_ok_at shape C /\ raw_reachable vs C fn inst s ==>
+  opaque_use_ok fn /\ inst_wf inst /\ wf_function fn /\
+  inst_shape_ok_at shape inst /\ canonical_param_prefix fn /\ retpc_shape_ok fn
+Proof
+  strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+  Cases_on `shape` >>
+  fs[inliner_shape_ok_def, inliner_shape_ok_at_def, o1_fn_shape_def, o1_fn_shape_at_def,
+     fn_shape_ok_at_components, fn_shape_ok_def, fn_inst_wf_fn_insts, EVERY_MEM] >>
+  metis_tac[]
+QED
+
 Theorem inliner_raw_prefix_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn inst s ==>
   opaque_use_ok fn /\ inst_wf inst /\ wf_function fn /\
   inst_shape_ok inst /\ canonical_param_prefix fn /\ retpc_shape_ok fn
 Proof
-  strip_tac >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
-  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
-  drule_then strip_assume_tac raw_reachable_members >>
-  fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
-  `o1_fn_shape (reachable_ctx C) fn` by metis_tac[] >>
-  fs[o1_fn_shape_def, fn_shape_ok_def, fn_inst_wf_fn_insts, EVERY_MEM] >>
-  metis_tac[]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_raw_prefix_shape_at))
 QED
 
 Theorem entered_active_non_phi:
