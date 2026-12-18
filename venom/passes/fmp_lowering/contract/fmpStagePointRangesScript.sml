@@ -161,6 +161,30 @@ Proof
   gvs[access_ok_def] >> metis_tac[]
 QED
 
+Theorem fmp_frame_read_operand_range:
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
+  MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
+  op_taint tn op = {} /\ eval_operand op s = SOME x /\
+  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
+  ?y. eval_operand op t = SOME y /\
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_read_ops_def]) >>
+  `len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
+     ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\ b <= w2n x /\ w2n x+len <= b+z` by
+    (strip_tac >> fs[access_ok_def] >> metis_tac[]) >>
+  drule_all fmp_frame_operand_range >> simp[]
+QED
+
 Theorem fmp_mem_read_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
@@ -176,10 +200,11 @@ Theorem fmp_mem_read_operand_range_point:
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
   strip_tac >>
-  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_read_ops_def]) >>
-  irule fmp_mem_operand_range_point >>
-  goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >>
-  gvs[access_ok_def] >> metis_tac[]
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
+  drule_all fmp_frame_read_operand_range >> simp[]
 QED
 
 Theorem fmp_mem_sites_disjoint:
