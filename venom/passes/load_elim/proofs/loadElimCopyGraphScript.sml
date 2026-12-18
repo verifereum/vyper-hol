@@ -3,7 +3,7 @@ Ancestors
   loadElimDefs loadElimOccurrence loadElimReachableSSA loadElimReachableNormalize
   loadElimNormalizeAvailability loadElimKeyShapeInvariant
   passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
-  venomInst finite_map list
+  venomInst finite_map list pred_set
 
 Definition le_load_copy_graph_def:
   le_load_copy_graph ctx fn graph <=>
@@ -124,3 +124,165 @@ Proof
   rpt strip_tac >> gvs[] >>
   irule le_copy_graph_output_source_available >> metis_tac[]
 QED
+
+Definition le_phi_sink_graph_def:
+  le_phi_sink_graph graph live names rename <=>
+  (!v. v IN names /\ rename v = v ==>
+    FLOOKUP live.dfg_defs v = FLOOKUP graph.dfg_defs v) /\
+  (!v. v IN names /\ rename v <> v ==>
+    (!d. FLOOKUP graph.dfg_defs v = SOME d ==> d.inst_opcode <> ASSIGN) /\
+    rename v NOTIN names /\
+    (?d. FLOOKUP live.dfg_defs v = SOME d /\ d.inst_opcode = ASSIGN /\
+      d.inst_operands = [Var (rename v)]) /\
+    (!d. FLOOKUP live.dfg_defs (rename v) = SOME d ==> d.inst_opcode <> ASSIGN)) /\
+  (!v w d. v IN names /\ FLOOKUP graph.dfg_defs v = SOME d /\
+    d.inst_opcode = ASSIGN /\ d.inst_operands = [Var w] ==> w IN names)
+End
+
+Theorem le_copy_graph_normalize_phi_sinks:
+  !graph visited op.
+  le_phi_sink_graph graph live names rename /\
+  EVERY (\v. v IN names /\ rename v = v) visited /\
+  (!v. op = Var v ==> v IN names) ==>
+  normalize_operand live visited op =
+    (case normalize_operand graph visited op of Var v => Var (rename v) | a => a) /\
+  (!v. normalize_operand graph visited op = Var v ==> v IN names)
+Proof
+  recInduct normalize_operand_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `!w. Var v = Var w ==> _`
+        (fn th => assume_tac (MATCH_MP (Q.SPEC `v` th) (REFL ``Var v``))) >>
+      Cases_on `rename v = v`
+      >- suspend "common"
+      >> suspend "sink")
+  >> simp[normalize_operand_def]
+QED
+
+Resume le_copy_graph_normalize_phi_sinks[common]:
+  `FLOOKUP live.dfg_defs v = FLOOKUP dfg.dfg_defs v` by
+    (fs[le_phi_sink_graph_def] >> metis_tac[]) >>
+  Cases_on `MEM v visited`
+  >- (simp[Once normalize_operand_def] >> simp[Once normalize_operand_def] >>
+      simp[Once normalize_operand_def]) >>
+  Cases_on `FLOOKUP dfg.dfg_defs v`
+  >- (simp[Once normalize_operand_def] >> simp[Once normalize_operand_def] >>
+      simp[Once normalize_operand_def]) >>
+  rename1 `FLOOKUP dfg.dfg_defs v = SOME d` >>
+  reverse (Cases_on `d.inst_opcode = ASSIGN`)
+  >- (simp[Once normalize_operand_def] >> simp[Once normalize_operand_def] >>
+      simp[Once normalize_operand_def]) >>
+  Cases_on `d.inst_operands`
+  >- (simp[Once normalize_operand_def] >> simp[Once normalize_operand_def] >>
+      simp[Once normalize_operand_def]) >>
+  reverse (Cases_on `t`)
+  >- (simp[Once normalize_operand_def] >> simp[Once normalize_operand_def] >>
+      simp[Once normalize_operand_def]) >>
+  rename1 `d.inst_operands = [src]` >>
+  qpat_x_assum `!inst op tail. _ ==> _`
+    (qspecl_then [`d`, `src`, `[]`] mp_tac) >>
+  impl_tac >- simp[] >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >> fs[le_phi_sink_graph_def] >> metis_tac[]) >>
+  strip_tac >>
+  `normalize_operand live visited (Var v) = normalize_operand live (v::visited) src` by
+    simp[Once normalize_operand_def] >>
+  `normalize_operand dfg visited (Var v) = normalize_operand dfg (v::visited) src` by
+    simp[Once normalize_operand_def] >>
+  asm_rewrite_tac[]
+QED
+
+Resume le_copy_graph_normalize_phi_sinks[sink]:
+  qpat_x_assum `le_phi_sink_graph _ _ _ _`
+    (assume_tac o REWRITE_RULE [le_phi_sink_graph_def]) >>
+  RULE_L_ASSUM_TAC CONJUNCTS >>
+  qpat_x_assum `!v. v IN names /\ rename v <> v ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `~MEM v visited /\ ~MEM (rename v) (v::visited)` by
+    (fs[EVERY_MEM] >> metis_tac[]) >>
+  `normalize_operand dfg visited (Var v) = Var v` by
+    (Cases_on `FLOOKUP dfg.dfg_defs v` >> simp[Once normalize_operand_def]) >>
+  simp[Once normalize_operand_def] >>
+  Cases_on `FLOOKUP live.dfg_defs (rename v)` >> simp[Once normalize_operand_def]
+QED
+Finalise le_copy_graph_normalize_phi_sinks
+
+Theorem le_copy_graph_phi_sink_equiv:
+  le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+  (!v. a = Var v ==> v IN names) /\ (!v. b = Var v ==> v IN names) ==>
+  (normalize_operand live [] a = normalize_operand live [] b <=>
+   normalize_operand graph [] a = normalize_operand graph [] b)
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`graph`, `[]`, `a`] le_copy_graph_normalize_phi_sinks) >>
+  impl_tac >- simp[] >> strip_tac >>
+  mp_tac (Q.SPECL [`graph`, `[]`, `b`] le_copy_graph_normalize_phi_sinks) >>
+  impl_tac >- simp[] >> strip_tac >>
+  Cases_on `normalize_operand graph [] a` >>
+  Cases_on `normalize_operand graph [] b` >>
+  fs[INJ_DEF] >> metis_tac[]
+QED
+
+Theorem le_phi_sink_graph_singleton:
+  le_phi_sink_graph graph live names rename /\
+  v IN names /\ rename v = v /\ (!w. op = Var w ==> w IN names) ==>
+  le_phi_sink_graph (dfg_add_defs graph [v] (mk_assign_inst i op))
+    (dfg_add_defs live [v] (mk_assign_inst i op)) names rename
+Proof
+  rw[le_phi_sink_graph_def] >>
+  gvs[dfg_add_defs_def, FLOOKUP_UPDATE, mk_assign_inst_def, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem le_phi_sink_graph_insert:
+  le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+  v IN names /\ rename v = v /\ p NOTIN names /\
+  (!x. x IN names ==> rename x <> p) /\
+  (!d. FLOOKUP graph.dfg_defs v = SOME d ==> d.inst_opcode <> ASSIGN) /\
+  phi.inst_opcode <> ASSIGN ==>
+  le_phi_sink_graph graph
+    (dfg_add_defs (dfg_add_defs live [p] phi) [v] (mk_assign_inst i (Var p)))
+    names (\x. if x = v then p else rename x) /\
+  INJ (\x. if x = v then p else rename x) names UNIV
+Proof
+  strip_tac >> conj_tac
+  >- (pure_rewrite_tac [le_phi_sink_graph_def] >>
+      rpt conj_tac >- suspend "unchanged"
+      >- suspend "renamed" >>
+      fs[le_phi_sink_graph_def]) >>
+  qpat_x_assum `INJ _ _ _` (assume_tac o REWRITE_RULE [INJ_DEF]) >>
+  simp[INJ_DEF] >> rpt strip_tac >>
+  rename1 `(if x = v then p else rename x) = if y = v then p else rename y` >>
+  Cases_on `x = v` >> Cases_on `y = v` >>
+  qpat_x_assum `(if x = v then p else rename x) = _` mp_tac >>
+  asm_rewrite_tac[] >> metis_tac[]
+QED
+
+Resume le_phi_sink_graph_insert[unchanged]:
+  qx_gen_tac `x` >> CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `v <> p` by metis_tac[] >>
+  `x <> v` by
+    (strip_tac >> qpat_x_assum `(if x = v then p else rename x) = x` mp_tac >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  `x <> p` by metis_tac[] >>
+  `rename x = x` by
+    (qpat_x_assum `(if x = v then p else rename x) = x` mp_tac >> asm_rewrite_tac[]) >>
+  simp[dfg_add_defs_def, FLOOKUP_UPDATE] >>
+  fs[le_phi_sink_graph_def]
+QED
+
+Resume le_phi_sink_graph_insert[renamed]:
+  qx_gen_tac `x` >> CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `x = v`
+  >- (gvs[] >>
+      simp[dfg_add_defs_def, FLOOKUP_UPDATE, mk_assign_inst_def] >>
+      metis_tac[]) >>
+  `x <> p` by metis_tac[] >>
+  `rename x <> x` by gvs[] >>
+  qpat_x_assum `le_phi_sink_graph _ _ _ _`
+    (fn th => mp_tac (Q.SPEC `x` (CONJUNCT1 (CONJUNCT2
+      (REWRITE_RULE [le_phi_sink_graph_def] th))))) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `rename x <> p /\ rename x <> v` by metis_tac[] >>
+  gvs[dfg_add_defs_def, FLOOKUP_UPDATE]
+QED
+Finalise le_phi_sink_graph_insert
