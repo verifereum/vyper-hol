@@ -1,7 +1,8 @@
 Theory loadElimStaticPointClosure
 Ancestors
   loadElimStaticPhiClosure loadElimRoundStructure loadElimDefs
-  loadElimKeyShapeInvariant branchOptCheckProofs venomWf venomInst
+  loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
+  passSimulationProps passTransform indexedLists venomWf venomInst
   venomExecProofs list rich_list arithmetic
 
 Theorem le_round_block_coordinates:
@@ -22,6 +23,40 @@ Proof
     (assume_tac o MATCH_MP le_round_blocks o SYM) >>
   `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
   imp_res_tac lookup_block_LIST_REL >> gvs[] >> metis_tac[]
+QED
+
+Theorem le_round_visited_block_coordinates:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  omitted = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions ==>
+  ?tb tail.
+    lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+    tb.bb_instructions = phis_for_block (FST (collect_phi_actions su
+      (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn)) lbl ++
+      TAKE omitted bb.bb_instructions ++ tail /\
+    LIST_REL (\(n,i) j. ?graph selected.
+      set selected SUBSET set (FST (collect_phi_actions su
+        (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn)) /\
+      j = load_elim_inst (ctx with lctx_dfg := graph) selected
+            (df_at NONE result lbl n) i)
+      (MAPi (\n i. (n,i)) (DROP omitted bb.bb_instructions)) tail
+Proof
+  strip_tac >>
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (fn th => assume_tac (SYM th) >>
+              assume_tac (MATCH_MP le_collected_block_bodies (SYM th))) >>
+  `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
+  imp_res_tac lookup_block_LIST_REL >>
+  qpat_x_assum `(!b b'. _ ==> _) ==> !l b. lookup_block l fn.fn_blocks = SOME b ==> _` mp_tac >>
+  impl_tac >- (BETA_TAC >> rpt strip_tac >> simp[]) >>
+  disch_then (qspecl_then [`lbl`, `bb`] mp_tac) >> simp[] >> strip_tac >>
+  rename1 `lookup_block lbl collected2 = SOME visit_bb` >>
+  qexistsl [`load_elim_block collected0 visit_bb`, `tail`] >>
+  simp[load_elim_one_def, function_map_transform_def, lookup_block_map,
+       load_elim_block_def, load_phi_prepend_def]
 QED
 
 Triviality le_round_coordinate_outputs:
