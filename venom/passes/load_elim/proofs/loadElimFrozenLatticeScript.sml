@@ -13,7 +13,7 @@ Ancestors
   loadElimOriginHelpers loadElimRoundNames loadElimRoundStructure
   loadElimStaticAvailability loadElimNormalizedCuts loadElimReachableSSA dfgDefs indexedLists
   loadElimReachedStore loadElimReplacementSound contextCodegenRel
-  loadElimStaticPointClosure
+  loadElimStaticPointClosure loadElimResultComposition
   cfgTransformProofs cfgTransform
   stateFrame venomExecProps venomExecProofs venomFnInstsProofs venomState venomWf venomWfProps
   memLocDefs list rich_list
@@ -375,6 +375,47 @@ Proof
     (mp_tac o CONJUNCT1 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
   disch_then (qspecl_then [`oes`, `oi`, `os`, `ob`, `ob`, `os.vs_inst_idx`, `key`, `op`] mp_tac) >>
   simp[SF ETA_ss]
+QED
+
+Triviality le_frozen_occ_coordinates_trans:
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
+  le_frozen_occ_coordinates original fn oe e /\ le_frozen_occ_coordinates fn out e te ==>
+  le_frozen_occ_coordinates original out oe te
+Proof
+  namedCases_on `oe` ["ob n ko os ot", "ob os ot"] >>
+  namedCases_on `e` ["bb j ks s t", "bb s t"] >>
+  namedCases_on `te` ["tb k kt ts tt", "tb ts tt"] >>
+  simp[le_frozen_occ_coordinates_def] >> rpt strip_tac >>
+  `LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+   LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by metis_tac[] >>
+  decide_tac
+QED
+
+Theorem le_frozen_aligned_history_trans:
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
+  LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
+  LIST_REL (\e te. le_frozen_occ_coordinates fn out e te /\
+    padded_exec_equiv H (le_occ_post e) (le_occ_post te)) es tes ==>
+  LIST_REL (\oe te. le_frozen_occ_coordinates original out oe te /\
+    padded_exec_equiv (G UNION H) (le_occ_post oe) (le_occ_post te)) oes tes
+Proof
+  simp[LIST_REL_EL_EQN] >> strip_tac >> simp[] >>
+  qx_gen_tac `idx` >> strip_tac >>
+  qpat_x_assum `!n. _ ==> le_frozen_occ_coordinates original fn _ _ /\ _`
+    (qspec_then `idx` mp_tac) >>
+  qpat_x_assum `!n. _ ==> le_frozen_occ_coordinates fn out _ _ /\ _`
+    (qspec_then `idx` mp_tac) >>
+  simp[] >> rpt strip_tac
+  >- (irule le_frozen_occ_coordinates_trans >> qexistsl [`EL idx es`, `fn`] >> simp[]) >>
+  irule padded_exec_equiv_trans >> qexists `le_occ_post (EL idx es)` >>
+  conj_tac >> irule le_padded_exec_widen >> metis_tac[SUBSET_UNION]
 QED
 
 Theorem le_frozen_aligned_store_test_current:

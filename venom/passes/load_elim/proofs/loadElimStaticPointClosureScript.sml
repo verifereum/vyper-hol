@@ -2,6 +2,7 @@ Theory loadElimStaticPointClosure
 Ancestors
   loadElimStaticPhiClosure loadElimRoundStructure loadElimRoundUniqueness loadElimDefs
   loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
+  loadElimOperationalHistory loadElimTargetWrites loadElimPhiCapture
   passSimulationProps passTransform indexedLists venomWf venomInst
   venomExecProofs list rich_list arithmetic
 
@@ -23,6 +24,38 @@ Proof
     (assume_tac o MATCH_MP le_round_blocks o SYM) >>
   `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
   imp_res_tac lookup_block_LIST_REL >> gvs[] >> metis_tac[]
+QED
+
+Triviality le_round_body_phi_prefix:
+  !xs ys. le_configured_context ctx /\
+  LIST_REL (\i j. i = j \/ ?graph selected ll.
+    j = load_elim_inst (ctx with lctx_dfg := graph) selected ll i) xs ys ==>
+  le_phi_prefix ys = le_phi_prefix xs
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  simp[LIST_REL_CONS1, PULL_EXISTS] >> rpt strip_tac >> gvs[le_phi_prefix_def] >>
+  `le_configured_context (ctx with lctx_dfg := graph)` by
+    fs[le_configured_context_def] >>
+  Cases_on `h.inst_opcode = PHI` >>
+  simp[le_configured_phi_classification, le_configured_phi_unchanged]
+QED
+
+Theorem le_round_phi_prefix:
+  le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  actions = FST (collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx g result original fn) ==>
+  le_phi_prefix tb.bb_instructions = phis_for_block actions lbl ++ le_phi_prefix bb.bb_instructions
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`su` |-> `su`, `result` |-> `result`, `original` |-> `original`,
+    `g` |-> `g`, `ctx` |-> `ctx`] le_round_block_coordinates) >>
+  simp[] >> strip_tac >>
+  `EVERY (\j. j.inst_opcode = PHI) (phis_for_block actions lbl)` by
+    simp[phis_for_block_def, EVERY_MAP, EVERY_FILTER] >>
+  drule le_phi_prefix_append >> simp[] >>
+  drule_all le_round_body_phi_prefix >> simp[]
 QED
 
 Theorem le_round_visited_block_relation:

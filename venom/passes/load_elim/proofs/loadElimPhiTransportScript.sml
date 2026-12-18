@@ -1,6 +1,7 @@
 Theory loadElimPhiTransport
 Ancestors
   loadElimTargetWrites loadElimOperationalHistory loadElimHistoryHelpers
+  loadElimMemoryRel loadElimPaddedSimHelpers stateFrame
   venomExecSemantics venomState list abiEncoderObserver
 
 Theorem le_snapshot_batch_transport:
@@ -29,6 +30,39 @@ Theorem le_eval_phis_transport:
 Proof
   simp[le_eval_phis_snapshot] >>
   metis_tac[le_snapshot_batch_transport]
+QED
+
+Triviality le_snapshot_batch_fresh_prefix:
+  !prefix.
+    le_snapshot_batch read u rest = SOME p /\ padded_exec_equiv G s p /\
+    (!j. MEM j prefix ==> ?v w. read u j = SOME (v,w) /\ v IN G) ==>
+    ?q. le_snapshot_batch read u (prefix ++ rest) = SOME q /\ padded_exec_equiv G s q
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  `?v w. read u h = SOME (v,w) /\ v IN G` by metis_tac[] >>
+  pop_assum strip_assume_tac >>
+  `?q. le_snapshot_batch read u (prefix ++ rest) = SOME q /\ padded_exec_equiv G s q` by
+    (first_x_assum irule >> simp[] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  simp[le_snapshot_batch_def] >>
+  fs[padded_exec_equiv_def, execution_frame_def, lookup_var_def, update_var_def,
+     venomStateTheory.read_memory_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  metis_tac[]
+QED
+
+Theorem le_eval_phis_prepend_fresh:
+  padded_exec_equiv G u r /\ eval_phis u source = OK p /\
+  le_phi_prefix target = fresh ++ le_phi_prefix source /\
+  (!j. MEM j (le_phi_prefix source) ==> eval_one_phi u j = eval_one_phi r j) /\
+  (!j. MEM j fresh ==> ?v w. eval_one_phi r j = SOME (v,w) /\ v IN G) ==>
+  ?q. eval_phis r target = OK q /\ padded_exec_equiv G p q
+Proof
+  simp[le_eval_phis_snapshot] >> strip_tac >>
+  `?q. le_snapshot_batch eval_one_phi r (le_phi_prefix source) = SOME q /\
+    padded_exec_equiv G p q` by
+    (irule le_snapshot_batch_transport >> simp[padded_exec_equiv_update_var] >>
+     qexists `u` >> simp[]) >>
+  metis_tac[le_snapshot_batch_fresh_prefix]
 QED
 
 Theorem le_eval_phis_prefix_eq:
