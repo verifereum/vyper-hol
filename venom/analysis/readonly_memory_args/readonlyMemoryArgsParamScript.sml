@@ -36,8 +36,7 @@ QED
 
 Theorem collect_param_info_index:
   !fn_meta fn params k.
-    params = (case entry_block fn of NONE => []
-              | SOME bb => entry_param_outputs bb.bb_instructions) /\
+    params = FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn)) /\
     ALL_DISTINCT params /\
     k < LENGTH (collect_param_info fn_meta fn).fpi_invoke_params ==>
     FLOOKUP (collect_param_info fn_meta fn).fpi_invoke_param_index
@@ -51,35 +50,6 @@ Proof
   `EL k params = EL k (TAKE cnt params)` by (gvs[LENGTH_TAKE_EQ] >> simp[EL_TAKE]) >>
   pop_assum SUBST1_TAC >> irule build_param_index_lookup >>
   simp[ALL_DISTINCT_TAKE]
-QED
-
-Theorem entry_param_outputs_mem:
-  !insts v. MEM v (entry_param_outputs insts) ==>
-    MEM v (FLAT (MAP (\inst. inst.inst_outputs) insts))
-Proof
-  Induct >> simp[entry_param_outputs_def] >>
-  rpt gen_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]
-QED
-
-Theorem entry_param_outputs_distinct:
-  !insts. ALL_DISTINCT (FLAT (MAP (\inst. inst.inst_outputs) insts)) ==>
-    ALL_DISTINCT (entry_param_outputs insts)
-Proof
-  Induct >> simp[entry_param_outputs_def, ALL_DISTINCT_APPEND] >>
-  rpt strip_tac >> IF_CASES_TAC >> simp[ALL_DISTINCT_APPEND] >>
-  first_x_assum drule >> strip_tac >> simp[] >>
-  metis_tac[entry_param_outputs_mem]
-QED
-
-Theorem wf_ssa_entry_param_outputs_distinct:
-  !fn. wf_ssa fn ==>
-    ALL_DISTINCT (case entry_block fn of NONE => []
-      | SOME bb => entry_param_outputs bb.bb_instructions)
-Proof
-  rpt strip_tac >> Cases_on `fn.fn_blocks` >>
-  gvs[entry_block_def, wf_ssa_def, ssa_form_def, fn_insts_def,
-      fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND, ALL_DISTINCT_APPEND] >>
-  irule entry_param_outputs_distinct >> simp[]
 QED
 
 Theorem ricf_param_index_lookup:
@@ -96,15 +66,6 @@ Proof
   fs[ricf_param_order_ok_def] >>
   first_x_assum drule_all >> strip_tac >> gvs[] >>
   irule collect_param_info_index >> simp[]
-QED
-
-Theorem entry_param_outputs_origin:
-  !insts v. MEM v (entry_param_outputs insts) ==>
-    ?inst. MEM inst insts /\ inst.inst_opcode = PARAM /\
-      MEM v inst.inst_outputs
-Proof
-  Induct >> simp[entry_param_outputs_def] >> rpt gen_tac >>
-  IF_CASES_TAC >> simp[] >> metis_tac[]
 QED
 
 Theorem collect_param_info_nonparam_absent:

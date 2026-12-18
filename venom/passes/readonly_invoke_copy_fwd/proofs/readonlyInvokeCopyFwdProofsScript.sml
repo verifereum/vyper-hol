@@ -124,7 +124,7 @@ Proof
        callLayoutDefsTheory.fn_entry_insts_def,
        default_internal_call_abi_def, ricf_witness_ctx_def,
        ricf_witness_callee_def, ricf_witness_main_def, mk_raw_function_def,
-       mk_inst_def, entry_block_def, entry_param_outputs_def,
+       mk_inst_def, entry_block_def,
        collect_param_info_def, has_ret_instruction_def, build_param_index_def,
        rma_init_state_def, FLOOKUP_UPDATE] >>
   qmatch_goalsub_abbrev_tac `dfg_build_function callee_fn` >>
