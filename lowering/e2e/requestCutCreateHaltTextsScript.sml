@@ -4640,3 +4640,51 @@ Theorem frontier_guard_decode_case_new:
 Proof
   strip_tac >> Cases_on `decode_read_at fn9 inst9 s9` >> metis_tac[]
 QED
+
+(* Stage-9 tie: the CFG transport of the pinned window, as on the worker
+   branch, then with the window's create kept at index j. *)
+val pinned_window_cfg_norm_worker_text = ``
+  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+  o1_ctx_shape C8 /\ EVERY wf_ssa C8.ctx_functions /\
+  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  LENGTH s8.vs_requests <= k /\ ~s8.vs_call_ctx.cc_static /\
+  lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8 /\
+  create_halt_run
+    (\fn i st. lowered_mem_fact eom C8 fn i st /\
+       (st.vs_inst_idx = j ==> st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn8 bb8 j {}
+    (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
+               vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)
+  ==>
+  ?bb9. lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
+    create_halt_run
+      (\fn i st. lowered_mem_fact eom C9 fn i st /\
+         (st.vs_inst_idx = j ==> st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+      fn9 bb9 j {}
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)``;
+
+val window_create_kept = ``
+  !c. get_instruction bb8 j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+      get_instruction bb9 j = SOME c``;
+
+val pinned_window_cfg_norm_new_text =
+  let
+    val (hyps, goal) = dest_imp pinned_window_cfg_norm_worker_text
+    val (bb9, body) = dest_exists goal
+  in
+    mk_imp (hyps, mk_exists (bb9, mk_conj (body, window_create_kept)))
+  end;
+
+val () = print_text "tie request_cut_pinned_window_cfg_norm restated: the window's create stays at j"
+  (close_tm pinned_window_cfg_norm_new_text);
+
+Theorem pinned_window_cfg_norm_new_gives_worker:
+  ^(mk_imp (pinned_window_cfg_norm_new_text, pinned_window_cfg_norm_worker_text))
+Proof
+  disch_then (fn new => disch_then (fn hyps =>
+    strip_assume_tac (MP new hyps))) >>
+  qexists_tac `bb9` >> conj_tac >> first_assum ACCEPT_TAC
+QED
