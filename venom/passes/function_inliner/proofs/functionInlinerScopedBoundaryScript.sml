@@ -8779,6 +8779,61 @@ Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def]
 QED
 
+Theorem inl_projected_boundary_scoped_headroom_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C' /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  lower_budget_path F (D,lo,explicit,C) root source marks q /\ root.bp_stack = [] /\
+  lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
+  inl_splice_recorded_path C C' site root troot source target q tq links /\
+  q.bp_fn = fn /\ q.bp_state = s /\
+  tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state /\
+  inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state)
+    C' a.ia_fn a.ia_inst a.ia_state ==>
+  inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  `inl_site_frame_position site f fs a /\ f.if_state = s /\ f.if_fn = fn /\
+   raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state /\
+   inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state` by
+    (fs[inl_site_boundary_projected_def, inl_frame_projection_def, inl_at_activation_def] >>
+     metis_tac[inl_pending_context_reachable]) >>
+  `s.vs_alloca_next <= a.ia_state.vs_alloca_next /\ w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by
+    (qpat_assum `inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state`
+       (mp_tac o PURE_REWRITE_RULE [inl_R_def, LET_THM, inl_frontier_def]) >>
+     simp[] >> strip_tac >> decide_tac) >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
+  `inl_room_fmp_position (inl_restore_interior_at fn s) fn i s ==>
+   inl_room_fmp_position (inl_restore_interior_at a.ia_fn a.ia_state) a.ia_fn a.ia_inst a.ia_state` by
+    (simp[inl_room_fmp_position_def] >>
+     disch_then (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS))
+     >- (`vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+         mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst_at) >>
+         simp[is_param_opcode_def]) >>
+     `inl_room_decoder_position a.ia_fn a.ia_state` by
+       (mp_tac (SPEC_ALL inl_room_decoder_position_splice_at) >> simp[]) >>
+     `~inl_restore_interior_at a.ia_fn a.ia_state` by
+       (strip_tac >>
+        `pre_fmp_syntax_ok a.ia_fn` by
+          (drule raw_reachable_members >> fs[fmp_free_ctx_def, EVERY_MEM]) >>
+        `site.site_callee <> site.site_caller` by metis_tac[inl_boundary_site_distinct_at] >>
+        `i.inst_opcode <> SETFMP` by metis_tac[inl_boundary_decoder_not_setfmp] >>
+        mp_tac (Q.SPECL [`q`, `source`, `target`]
+          (Q.GENL [`q`, `h`, `th`] inl_splice_target_interior_has_certified_source_at)) >>
+        impl_tac >- fs[] >>
+        disch_then (qx_choosel_then [`ob`, `k`, `mids`, `cb`, `r`, `bb`]
+          (MAP_EVERY assume_tac o CONJUNCTS)) >>
+        qpat_x_assum `~inl_restore_interior_at fn s` mp_tac >>
+        simp[inl_restore_interior_at_def] >>
+        qexistsl_tac [`ob`, `k`, `mids`, `cb`, `r`, `bb`] >> gvs[]) >>
+     simp[]) >>
+  fs[inl_scoped_headroom_at_def] >> rpt strip_tac >> res_tac >> fs[] >> decide_tac
+QED
+
 Theorem inl_projected_boundary_scoped_headroom:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C' /\
@@ -8795,50 +8850,15 @@ Theorem inl_projected_boundary_scoped_headroom:
     C' a.ia_fn a.ia_inst a.ia_state ==>
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
-  `inl_site_frame_position site f fs a /\ f.if_state = s /\ f.if_fn = fn /\
-   raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state /\
-   inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state` by
-    (fs[inl_site_boundary_projected_def, inl_frame_projection_def, inl_at_activation_def] >>
-     metis_tac[inl_pending_context_reachable]) >>
-  `s.vs_alloca_next <= a.ia_state.vs_alloca_next /\ w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by
-    (qpat_assum `inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state`
-       (mp_tac o PURE_REWRITE_RULE [inl_R_def, LET_THM, inl_frontier_def]) >>
-     simp[] >> strip_tac >> decide_tac) >>
-  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
-  `inl_room_fmp_position (inl_restore_interior_at fn s) fn i s ==>
-   inl_room_fmp_position (inl_restore_interior_at a.ia_fn a.ia_state) a.ia_fn a.ia_inst a.ia_state` by
-    (simp[inl_room_fmp_position_def] >>
-     disch_then (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS))
-     >- (`vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-         mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst) >>
-         simp[is_param_opcode_def]) >>
-     `inl_room_decoder_position a.ia_fn a.ia_state` by
-       (mp_tac (SPEC_ALL inl_room_decoder_position_splice) >> simp[]) >>
-     `~inl_restore_interior_at a.ia_fn a.ia_state` by
-       (strip_tac >>
-        `pre_fmp_syntax_ok a.ia_fn` by
-          (drule raw_reachable_members >> fs[fmp_free_ctx_def, EVERY_MEM]) >>
-        `site.site_callee <> site.site_caller` by metis_tac[inl_boundary_site_distinct] >>
-        `i.inst_opcode <> SETFMP` by metis_tac[inl_boundary_decoder_not_setfmp] >>
-        mp_tac (Q.SPECL [`q`, `source`, `target`]
-          (Q.GENL [`q`, `h`, `th`] inl_splice_target_interior_has_certified_source)) >>
-        impl_tac >- fs[] >>
-        disch_then (qx_choosel_then [`ob`, `k`, `mids`, `cb`, `r`, `bb`]
-          (MAP_EVERY assume_tac o CONJUNCTS)) >>
-        qpat_x_assum `~inl_restore_interior_at fn s` mp_tac >>
-        simp[inl_restore_interior_at_def] >>
-        qexistsl_tac [`ob`, `k`, `mids`, `cb`, `r`, `bb`] >> gvs[]) >>
-     simp[]) >>
-  fs[inl_scoped_headroom_at_def] >> rpt strip_tac >> res_tac >> fs[] >> decide_tac
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_boundary_scoped_headroom_at))
 QED
 
 Triviality inl_projected_alloca_pending:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
   a.ia_state.vs_alloca_next < dimword (:256) /\
@@ -8848,7 +8868,7 @@ Triviality inl_projected_alloca_pending:
   (ctx_has_dalloca C ==> s.vs_alloca_next + alloca_size i <= w2n vs.vs_initial_fmp)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
   `vs.vs_allocas = FEMPTY /\ vs.vs_vars = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule_then assume_tac active_inst_mem_fn_insts >>
@@ -8856,7 +8876,7 @@ Proof
     (qhdtm_assum `inl_site_boundary_projected`
       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
      metis_tac[inl_site_position_wf]) >>
-  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst) >>
+  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst_at) >>
   impl_tac >- simp[is_param_opcode_def] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `inst_wf i`
@@ -8865,7 +8885,7 @@ Proof
     fs[inl_operands_mapped_def, inl_map_operand_def, alloca_size_def] >>
   qpat_assum `inliner_allocation_fits _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inliner_allocation_fits_def]) >>
-  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
   mp_tac (SPEC_ALL inl_first_cut_static_credit) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
   simp[]
@@ -8875,7 +8895,7 @@ Triviality inl_projected_dalloca_pending:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
@@ -8888,9 +8908,9 @@ Proof
   simp[dalloca_no_wrap_def] >>
   disch_tac >> rpt gen_tac >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst) >>
+  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst_at) >>
   impl_tac >- simp[is_param_opcode_def] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
@@ -8912,11 +8932,11 @@ Proof
   asm_rewrite_tac[] >> decide_tac
 QED
 
-Theorem inl_projected_allocation_fits:
+Theorem inl_projected_allocation_fits_at:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
@@ -8935,6 +8955,25 @@ Proof
      `dalloca_no_wrap a.ia_inst a.ia_state` by fs[inliner_allocation_fits_def] >>
      drule_all_then ACCEPT_TAC inl_projected_dalloca_pending) >>
   simp[dalloca_no_wrap_def]
+QED
+
+Theorem inl_projected_allocation_fits:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  (i.inst_opcode = DALLOCA ==> taint_ok fn tn i s) /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
+  inliner_allocation_fits vs C i s
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_allocation_fits_at))
 QED
 
 Triviality inl_scoped_checked_allocas_below_fmp:
@@ -9029,7 +9068,7 @@ Proof
 QED
 
 Triviality inl_boundary_scoped_source_advance:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C /\ fmp_free_ctx C' /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -9066,7 +9105,7 @@ Proof
   `inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s` by
     (mp_tac (BETA_RULE (Q.INST
        [`q` |-> `inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)`,
-        `target` |-> `dst`] (SPEC_ALL inl_projected_boundary_scoped_headroom))) >>
+        `target` |-> `dst`] (SPEC_ALL inl_projected_boundary_scoped_headroom_at))) >>
      simp_tac (srw_ss()) [] >> impl_tac >-
       (rpt conj_tac >> first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE)) >>
      disch_then ACCEPT_TAC) >>
@@ -9077,14 +9116,14 @@ Proof
      disch_then ACCEPT_TAC) >>
   asm_rewrite_tac[] >>
   `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
-    (drule_all_then strip_assume_tac inl_boundary_source_shape >>
+    (drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
      drule_all loadElimOccurrenceTheory.le_active_inst_lookup >> strip_tac >>
      qabbrev_tac `omitted = discarded owner` >>
      mp_tac (BETA_RULE (Q.INST
        [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`, `discarded` |-> `omitted`]
        (SPEC_ALL inl_boundary_discarded_reads))) >> simp[Abbr `omitted`, get_instruction_def]) >>
   `inliner_allocation_fits vs C i s` by
-    (mp_tac (SPEC_ALL inl_projected_allocation_fits) >>
+    (mp_tac (SPEC_ALL inl_projected_allocation_fits_at) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
        disch_tac >> qpat_assum
          `inl_boundary_source_checks lo D C (JointConfig stk PG G tn fn i s oms om hs h)`
@@ -9184,7 +9223,7 @@ Triviality inl_boundary_prefix_until_scoped:
        ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
          rfp_cut_safe_at kfn st)) /\
   inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
@@ -9215,14 +9254,13 @@ Triviality inl_boundary_prefix_until_scoped:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
-    metis_tac[inl_site_layout_has_dalloca] >>
+    metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
   `inl_boundary_scoped_source vs C start` by
     (drule_all_then ACCEPT_TAC inl_boundary_scoped_source_initial) >>
   first_x_assum (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `EVERY (fn_ptr_ok pol) C.ctx_functions` by fs[EVERY_MEM] >>
   mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`]
-    (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
-      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until)))) >> BETA_TAC >>
+    (SPEC_ALL inl_boundary_prefix_until)) >> BETA_TAC >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE))
     >- (qexistsl_tac [`pol`,`foot`] >> rpt conj_tac >> first_assum ACCEPT_TAC)
     >- (qx_genl_tac [`pre0`,`q`,`dst`,`ev`,`q'`] >>
@@ -11053,7 +11091,8 @@ Proof
      `oms` |-> `os`,`om` |-> `om`,`hs` |-> `hs`,`h` |-> `hist`,
      `opening_ok` |-> `inl_opening_room C'`,
      `limit` |-> `\history. LENGTH (actual:lower_budget_event list) <= LENGTH history`]
-    (SPEC_ALL inl_boundary_prefix_until_scoped)) >>
+    (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until_scoped)))) >>
   BETA_TAC >> PURE_REWRITE_TAC [arithmeticTheory.NOT_LE] >>
   impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
   disch_then (qx_choosel_then [`pre`,`prefix_point`,`target`]
@@ -13962,7 +14001,8 @@ Proof
       inl_scoped_headroom_at (inl_restore_interior_at f st) C' f j st` by
     fs[unitMemInvTheory.mem_inv_raw_reachable] >>
   mp_tac (BETA_RULE (Q.INST [`limit` |-> `\(_ : lower_budget_event list). F`,
-    `opening_ok` |-> `inl_opening_room C'`] (SPEC_ALL inl_boundary_prefix_until_scoped))) >>
+    `opening_ok` |-> `inl_opening_room C'`] (SPEC_ALL (REWRITE_RULE [inliner_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_prefix_until_scoped))))) >>
   impl_tac >-
     (rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o BETA_RULE)) >>
      rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -14092,7 +14132,8 @@ Proof
              qpat_assum `inlined_dallocas_fit _ _`
                (irule o PURE_REWRITE_RULE [inlined_dallocas_fit_def]) >>
              qexists_tac `a.ia_fn` >> first_assum ACCEPT_TAC) >>
-          drule_all inl_projected_alloca_pending >> simp[arithmeticTheory.ADD_COMM]) >>
+          drule_all (REWRITE_RULE [inliner_shape_ok_at_o1]
+            (Q.INST [`shape` |-> `ShapeO1`] inl_projected_alloca_pending)) >> simp[arithmeticTheory.ADD_COMM]) >>
       `raw_reachable vs C fn i s` by
         (drule_then assume_tac joint_initial_reachable >>
          drule_all_then assume_tac inl_boundary_segment_reachable >>
