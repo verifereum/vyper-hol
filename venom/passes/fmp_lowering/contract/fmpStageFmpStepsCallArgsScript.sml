@@ -2,10 +2,10 @@
 Theory fmpStageFmpStepsCallArgs
 Ancestors
   decodeStopReach decodeAbortDefs
-  fmpStageOpBase fmpStageRel unitShapeDefs
+  fmpStageFocus fmpStageOpBase fmpStageRel unitShapeDefs contextActiveInstProps
   venomExecSemantics venomState venomInst ptrDiscipline o1PassContract list
 
-Theorem eval_operands_transport[local]:
+Theorem eval_operands_transport:
   !ops xs.
     eval_operands ops s = SOME xs /\
     (!op x. MEM op ops /\ eval_operand op s = SOME x ==>
@@ -23,6 +23,42 @@ Proof
   strip_tac >> qexists_tac `y::ys` >>
   gvs[eval_operands_def] >>
   Cases >> simp[]
+QED
+
+Theorem fmp_focus_invoke_arguments:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
+  taint_ok fn tn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  eval_operands ops s = SOME args /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t ==>
+  ?ys. eval_operands ops t = SOME ys /\ LENGTH ys = LENGTH args /\
+    LENGTH args = LENGTH ops /\
+    (!k. k < LENGTH args ==>
+      fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {}
+        (EL k args) (EL k ys))
+Proof
+  strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `inst.inst_operands = Label nm :: ops` by
+    gvs[decode_invoke_def, AllCaseEqs()] >>
+  `!arg. MEM arg ops ==>
+     (!v. arg = Var v ==> ~retpc_var fn v) /\ op_taint tn arg = {}` by
+    (rpt strip_tac
+     >- (spose_not_then assume_tac >>
+         `retpc_use_ok inst v` by metis_tac[opaque_use_ok_retpc_use, MEM] >>
+         gvs[retpc_use_ok_def]) >>
+     `MEM arg inst.inst_operands` by simp[MEM] >>
+     gvs[taint_ok_def] >> metis_tac[]) >>
+  drule eval_operands_transport >>
+  disch_then (qspecl_then [`t`, `\op x y. fmp_value_rel sm (op_prov G op) {} x y`] mp_tac) >>
+  impl_tac
+  >- (rpt strip_tac >>
+      `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+       (!v. op = Var v ==> ~retpc_var fn v) /\ op_taint tn op = {}` by
+        (simp[] >> metis_tac[MEM]) >>
+      drule_all fmp_frame_operand_at >> simp[]) >>
+  strip_tac >> qexists_tac `ys` >> gvs[EL_MAP]
 QED
 
 Theorem fmp_stage_invoke_arguments:
@@ -47,26 +83,9 @@ Proof
      metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[] >>
-  `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
-  `inst.inst_operands = Label nm :: ops` by
-    gvs[decode_invoke_def, AllCaseEqs()] >>
-  `!arg. MEM arg ops ==>
-     (!v. arg = Var v ==> ~retpc_var fn v) /\ op_taint tn arg = {}` by
-    (rpt strip_tac
-     >- (spose_not_then assume_tac >>
-         `retpc_use_ok inst v` by metis_tac[opaque_use_ok_retpc_use, MEM] >>
-         gvs[retpc_use_ok_def]) >>
-     `MEM arg inst.inst_operands` by simp[MEM] >>
-     gvs[taint_ok_def] >> metis_tac[]) >>
-  drule eval_operands_transport >>
-  disch_then (qspecl_then [`t`, `\op x y. fmp_value_rel sm (op_prov G op) {} x y`] mp_tac) >>
-  impl_tac
-  >- (rpt strip_tac >>
-      `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
-       (!v. op = Var v ==> ~retpc_var fn v) /\ op_taint tn op = {}` by
-        (simp[] >> metis_tac[MEM]) >>
-      drule_all fmp_stage_operand >> simp[]) >>
-  strip_tac >> qexists_tac `ys` >> gvs[EL_MAP]
+  fs[o1_fn_shape_def, fn_shape_ok_def, make_ssa_input_ok_def,
+     fmp_stage_rel_focus_iff, fmp_focus_rel_at_def] >>
+  drule_all fmp_focus_invoke_arguments >> simp[]
 QED
 
 Theorem fmp_params_rel_append:
