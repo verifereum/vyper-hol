@@ -362,7 +362,7 @@ Proof
 QED
 
 
-Theorem le_occ_prefix_homogeneous_generator_read:
+Theorem le_occ_prefix_homogeneous_generator_value:
   le_occ_prefix C fn s0 es i s /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
@@ -378,11 +378,11 @@ Theorem le_occ_prefix_homogeneous_generator_read:
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
   vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
-  ?pre bb n fuel u t suffix op.
+  ?pre bb n fuel u t suffix op w.
     es = pre ++ StepOcc bb n fuel u t :: suffix /\
     le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
     normalize_operand graph [] op = r /\
-    le_key_read ctx.lctx_addr_space key s = eval_operand op t /\
+    le_key_read ctx.lctx_addr_space key s = SOME w /\ eval_operand op t = SOME w /\
     EVERY (le_homogeneous_retained_occ ctx fn graph key r) suffix
 Proof
   strip_tac >> drule_all le_occ_prefix_homogeneous_suffix >> strip_tac >>
@@ -407,11 +407,15 @@ Proof
     (drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]) >>
   `le_read_address ctx.lctx_addr_space a s = le_read_address ctx.lctx_addr_space a t` by
     suspend "read" >>
-  qexistsl [`pre`, `bb`, `n`, `fuel`, `u`, `t`, `suffix`, `op`] >>
+  `?w. le_read_address ctx.lctx_addr_space a s = SOME w` by
+    gvs[le_configured_context_def, memory_config_def, storage_config_def,
+        transient_config_def, dload_config_def, calldataload_config_def] >>
+  pop_assum strip_assume_tac >>
+  qexistsl [`pre`, `bb`, `n`, `fuel`, `u`, `t`, `suffix`, `op`, `w`] >>
   simp[] >> gvs[le_key_read_def]
 QED
 
-Resume le_occ_prefix_homogeneous_generator_read[key]:
+Resume le_occ_prefix_homogeneous_generator_value[key]:
   rpt gen_tac >> disch_tac >> simp[EVERY_MEM] >> gen_tac >> disch_tac >>
   irule le_present_occ_key_no_write >>
   qexistsl [`C`, `ctx`, `pre ++ StepOcc bb n fuel u t::suffix`, `fn`, `i`, `s`, `s0`] >>
@@ -420,7 +424,7 @@ Resume le_occ_prefix_homogeneous_generator_read[key]:
   rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_phi_presence]
 QED
 
-Resume le_occ_prefix_homogeneous_generator_read[read]:
+Resume le_occ_prefix_homogeneous_generator_value[read]:
   `le_occ_chain (le_occ_after (StepOcc bb n fuel u t)) suffix s` by
     (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def] >> metis_tac[]) >>
   `EVERY (le_occ_valid C fn) suffix` by
@@ -441,7 +445,33 @@ Resume le_occ_prefix_homogeneous_generator_read[read]:
   drule_all le_occ_chain_retained_read >> simp[le_read_address_occ_after, le_occ_post_def]
 QED
 
-Finalise le_occ_prefix_homogeneous_generator_read
+Finalise le_occ_prefix_homogeneous_generator_value
+
+Theorem le_occ_prefix_homogeneous_generator_read:
+  le_occ_prefix C fn s0 es i s /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
+  wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  (!bb n fuel u t. MEM (StepOcc bb n fuel u t) es ==>
+    le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u) /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
+  vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
+  ?pre bb n fuel u t suffix op.
+    es = pre ++ StepOcc bb n fuel u t :: suffix /\
+    le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
+    normalize_operand graph [] op = r /\
+    le_key_read ctx.lctx_addr_space key s = eval_operand op t /\
+    EVERY (le_homogeneous_retained_occ ctx fn graph key r) suffix
+Proof
+  strip_tac >> drule_all le_occ_prefix_homogeneous_generator_value >> metis_tac[]
+QED
 
 Theorem le_occ_prefix_homogeneous_current_local:
   le_occ_prefix C fn s0 es i s /\

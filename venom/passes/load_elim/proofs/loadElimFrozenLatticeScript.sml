@@ -279,6 +279,110 @@ Proof
      sload_def, contract_storage_def, tload_def, contract_transient_def]
 QED
 
+Theorem le_frozen_aligned_homogeneous_value:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label original = SOME os0.vs_current_bb /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_labels original = fn_labels fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !k. k < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+        bb.bb_instructions).inst_outputs = (EL k ob.bb_instructions).inst_outputs /\
+      !u. def_available_at original ob (SOME (EL k ob.bb_instructions)) u ==>
+          def_available_at fn bb
+            (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+              bb.bb_instructions)) u) /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label original))
+    (cfg_analyze original) original.fn_blocks) (cfg_analyze original).cfg_dfs_pre
+    (load_analyze ctx original) /\
+  le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
+  padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+    os.vs_current_bb os.vs_inst_idx)) key = SOME vs /\
+  vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
+  ?w. le_key_read ctx.lctx_addr_space key s = SOME w /\ eval_operand r s = SOME w
+Proof
+  strip_tac >>
+  `!bb n fuel u t. MEM (StepOcc bb n fuel u t) oes ==>
+    le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
+    metis_tac[le_occ_step_operands_valid] >>
+  drule_all le_occ_prefix_homogeneous_generator_value >> strip_tac >>
+  rename1 `le_transfer_generates ctx (EL n ob.bb_instructions) key op` >>
+  qpat_x_assum `oes = _` SUBST_ALL_TAC >>
+  qpat_x_assum `LIST_REL _ _ _` mp_tac >>
+  simp[LIST_REL_SPLIT1, LIST_REL_CONS1, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `es = _` (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
+  rename1 `es = live_pre ++ live_gen::live_suffix` >>
+  qpat_x_assum `es = _` SUBST_ALL_TAC >>
+  namedCases_on `live_gen` ["bb k f p q", "bb p q"] >>
+  qpat_x_assum `le_frozen_occ_coordinates _ _ (StepOcc _ _ _ _ _) _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [le_frozen_occ_coordinates_def]) >>
+  qpat_x_assum `padded_exec_equiv G (le_occ_post (StepOcc _ _ _ _ _)) _`
+    (assume_tac o REWRITE_RULE [le_occ_post_def]) >>
+  `MEM (EL n ob.bb_instructions) ob.bb_instructions` by simp[EL_MEM] >>
+  `!v. key = LK_Op (Var v) ==> v NOTIN G` by suspend "key" >>
+  `eval_operand op q = eval_operand op t` by suspend "value" >>
+  `eval_operand (normalize_operand graph [] op) q = eval_operand op q` by suspend "copy" >>
+  `le_key_read ctx.lctx_addr_space key s = le_key_read ctx.lctx_addr_space key os` by
+    metis_tac[le_padded_exec_key_read] >>
+  `eval_operand r s = eval_operand r q` by suspend "suffix" >>
+  metis_tac[]
+QED
+
+Resume le_frozen_aligned_homogeneous_value[key]:
+  rpt strip_tac >> gvs[] >>
+  `def_available_at original ob (SOME (EL n ob.bb_instructions)) v` by
+    (irule le_generator_key_variable_available >> metis_tac[]) >>
+  `MEM v (fn_all_vars original)` by
+    (fs[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]) >>
+  fs[IN_DISJOINT] >> metis_tac[]
+QED
+
+Resume le_frozen_aligned_homogeneous_value[value]:
+  irule EQ_SYM >> irule (Q.INST [`V` |-> `G`] le_padded_operand_agreement) >> simp[] >>
+  rpt strip_tac >> fs[padded_exec_equiv_def, IN_DISJOINT] >>
+  metis_tac[le_generating_var_source]
+QED
+
+Resume le_frozen_aligned_homogeneous_value[copy]:
+  `MEM (StepOcc bb k f p q) (live_pre ++ StepOcc bb k f p q :: live_suffix)` by simp[] >>
+  qpat_assum `!ob bb. MEM ob original.fn_blocks /\ _ ==> _`
+    (qspecl_then [`ob`, `bb`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `!k. k < LENGTH ob.bb_instructions ==> _`
+    (qspec_then `n` mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  irule le_frozen_generator_copy_normalize_post >> metis_tac[]
+QED
+
+Resume le_frozen_aligned_homogeneous_value[suffix]:
+  irule le_key_address_operand_injective >> qexists `ctx.lctx_addr_space` >>
+  `!v. LK_Op r = LK_Op (Var v) ==> EVERY (\e. v NOTIN le_occ_writes e) live_suffix` by
+    suspend "suffix_writes" >>
+  `le_absolute_key ctx.lctx_addr_space (LK_Op r)` by simp[le_absolute_key_def] >>
+  drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]
+QED
+
+Resume le_frozen_aligned_homogeneous_value[suffix_writes]:
+  rpt gen_tac >> strip_tac >> fs[EVERY_EL, LIST_REL_EL_EQN] >>
+  gen_tac >> strip_tac >> rename1 `j < LENGTH live_suffix` >>
+  irule le_frozen_homogeneous_occ_value_no_write >>
+  simp[] >>
+  qexistsl [`ctx`, `EL j suffix`, `fn`, `graph`, `key`, `original`] >>
+  metis_tac[]
+QED
+Finalise le_frozen_aligned_homogeneous_value
+
 Theorem le_frozen_aligned_homogeneous_current:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -311,77 +415,8 @@ Theorem le_frozen_aligned_homogeneous_current:
   vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
   le_key_read ctx.lctx_addr_space key s = eval_operand r s
 Proof
-  strip_tac >>
-  `!bb n fuel u t. MEM (StepOcc bb n fuel u t) oes ==>
-    le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
-    metis_tac[le_occ_step_operands_valid] >>
-  drule_all le_occ_prefix_homogeneous_generator_read >> strip_tac >>
-  rename1 `le_transfer_generates ctx (EL n ob.bb_instructions) key op` >>
-  qpat_x_assum `oes = _` SUBST_ALL_TAC >>
-  qpat_x_assum `LIST_REL _ _ _` mp_tac >>
-  simp[LIST_REL_SPLIT1, LIST_REL_CONS1, PULL_EXISTS] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `es = _` (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
-  rename1 `es = live_pre ++ live_gen::live_suffix` >>
-  qpat_x_assum `es = _` SUBST_ALL_TAC >>
-  namedCases_on `live_gen` ["bb k f p q", "bb p q"] >>
-  qpat_x_assum `le_frozen_occ_coordinates _ _ (StepOcc _ _ _ _ _) _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [le_frozen_occ_coordinates_def]) >>
-  qpat_x_assum `padded_exec_equiv G (le_occ_post (StepOcc _ _ _ _ _)) _`
-    (assume_tac o REWRITE_RULE [le_occ_post_def]) >>
-  `MEM (EL n ob.bb_instructions) ob.bb_instructions` by simp[EL_MEM] >>
-  `!v. key = LK_Op (Var v) ==> v NOTIN G` by suspend "key" >>
-  `eval_operand op q = eval_operand op t` by suspend "value" >>
-  `eval_operand (normalize_operand graph [] op) q = eval_operand op q` by suspend "copy" >>
-  `le_key_read ctx.lctx_addr_space key s = le_key_read ctx.lctx_addr_space key os` by
-    metis_tac[le_padded_exec_key_read] >>
-  `eval_operand r s = eval_operand r q` by suspend "suffix" >>
-  metis_tac[]
+  strip_tac >> drule_all le_frozen_aligned_homogeneous_value >> metis_tac[]
 QED
-
-Resume le_frozen_aligned_homogeneous_current[key]:
-  rpt strip_tac >> gvs[] >>
-  `def_available_at original ob (SOME (EL n ob.bb_instructions)) v` by
-    (irule le_generator_key_variable_available >> metis_tac[]) >>
-  `MEM v (fn_all_vars original)` by
-    (fs[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]) >>
-  fs[IN_DISJOINT] >> metis_tac[]
-QED
-
-Resume le_frozen_aligned_homogeneous_current[value]:
-  irule EQ_SYM >> irule (Q.INST [`V` |-> `G`] le_padded_operand_agreement) >> simp[] >>
-  rpt strip_tac >> fs[padded_exec_equiv_def, IN_DISJOINT] >>
-  metis_tac[le_generating_var_source]
-QED
-
-Resume le_frozen_aligned_homogeneous_current[copy]:
-  `MEM (StepOcc bb k f p q) (live_pre ++ StepOcc bb k f p q :: live_suffix)` by simp[] >>
-  qpat_assum `!ob bb. MEM ob original.fn_blocks /\ _ ==> _`
-    (qspecl_then [`ob`, `bb`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_x_assum `!k. k < LENGTH ob.bb_instructions ==> _`
-    (qspec_then `n` mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  irule le_frozen_generator_copy_normalize_post >> metis_tac[]
-QED
-
-Resume le_frozen_aligned_homogeneous_current[suffix]:
-  irule le_key_address_operand_injective >> qexists `ctx.lctx_addr_space` >>
-  `!v. LK_Op r = LK_Op (Var v) ==> EVERY (\e. v NOTIN le_occ_writes e) live_suffix` by
-    suspend "suffix_writes" >>
-  `le_absolute_key ctx.lctx_addr_space (LK_Op r)` by simp[le_absolute_key_def] >>
-  drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]
-QED
-
-Resume le_frozen_aligned_homogeneous_current[suffix_writes]:
-  rpt gen_tac >> strip_tac >> fs[EVERY_EL, LIST_REL_EL_EQN] >>
-  gen_tac >> strip_tac >> rename1 `j < LENGTH live_suffix` >>
-  irule le_frozen_homogeneous_occ_value_no_write >>
-  simp[] >>
-  qexistsl [`ctx`, `EL j suffix`, `fn`, `graph`, `key`, `original`] >>
-  metis_tac[]
-QED
-Finalise le_frozen_aligned_homogeneous_current
 
 Theorem le_frozen_aligned_singleton_current:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
@@ -465,6 +500,51 @@ Proof
   conj_tac >> irule le_padded_exec_widen >> metis_tac[SUBSET_UNION]
 QED
 
+Theorem le_frozen_aligned_store_test_value:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label original = SOME os0.vs_current_bb /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_labels original = fn_labels fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !k. k < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+        bb.bb_instructions).inst_outputs = (EL k ob.bb_instructions).inst_outputs /\
+      !u. def_available_at original ob (SOME (EL k ob.bb_instructions)) u ==>
+          def_available_at fn bb
+            (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+              bb.bb_instructions)) u) /\
+  le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
+  padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original)
+    os.vs_current_bb os.vs_inst_idx)) key = SOME vs /\
+  le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+  i.inst_opcode <> PHI /\ MEM value i.inst_operands /\
+  (!v. value = Var v ==> v IN names) /\
+  (!v. MEM (Var v) vs ==> v IN names) /\
+  vs <> [] /\ EVERY (\a. case (a,value) of
+    (Var _,Var _) => normalize_operand live [] a = normalize_operand live [] value
+    | _ => a = value) vs ==>
+  ?w. le_key_read ctx.lctx_addr_space key s = SOME w /\ eval_operand value s = SOME w
+Proof
+  strip_tac >>
+  `EVERY (\a. normalize_operand graph [] a = normalize_operand graph [] value) vs` by
+    (irule le_copy_graph_phi_sink_store_test >> metis_tac[]) >>
+  `eval_operand (normalize_operand graph [] value) s = eval_operand value s` by
+    (irule le_occ_operand_copy_normalize >> metis_tac[]) >>
+  qpat_x_assum `wf_function original` (fn wf =>
+    assume_tac wf >> assume_tac (MATCH_MP (Q.INST [`ctx` |-> `ctx`]
+      le_analyze_accumulating_fixpoint) wf)) >>
+  drule_all le_frozen_aligned_homogeneous_value >> simp[]
+QED
+
 Theorem le_frozen_aligned_store_test_current:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -499,16 +579,94 @@ Theorem le_frozen_aligned_store_test_current:
     | _ => a = value) vs ==>
   le_key_read ctx.lctx_addr_space key s = eval_operand value s
 Proof
-  strip_tac >>
-  `EVERY (\a. normalize_operand graph [] a = normalize_operand graph [] value) vs` by
-    (irule le_copy_graph_phi_sink_store_test >> metis_tac[]) >>
-  `eval_operand (normalize_operand graph [] value) s = eval_operand value s` by
-    (irule le_occ_operand_copy_normalize >> metis_tac[]) >>
-  qpat_x_assum `wf_function original` (fn wf =>
-    assume_tac wf >> assume_tac (MATCH_MP (Q.INST [`ctx` |-> `ctx`]
-      le_analyze_accumulating_fixpoint) wf)) >>
-  drule_all le_frozen_aligned_homogeneous_current >> simp[]
+  strip_tac >> drule_all le_frozen_aligned_store_test_value >> metis_tac[]
 QED
+
+Triviality le_frozen_aligned_store_read:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label original = SOME os0.vs_current_bb /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_labels original = fn_labels fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !k. k < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+        bb.bb_instructions).inst_outputs = (EL k ob.bb_instructions).inst_outputs /\
+      !u. def_available_at original ob (SOME (EL k ob.bb_instructions)) u ==>
+          def_available_at fn bb
+            (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+              bb.bb_instructions)) u) /\
+  le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
+  padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+  set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names /\
+  ctx.lctx_config.lc_store = SOME i.inst_opcode /\ inst_wf i /\
+  load_elim_inst (ctx with lctx_dfg := live) selected
+    (df_at NONE (load_analyze ctx original) os.vs_current_bb os.vs_inst_idx) i =
+    mk_nop_inst i ==>
+  ?addr value a w. i.inst_operands = [addr; value] /\ i.inst_outputs = [] /\
+    eval_operand addr s = SOME a /\ eval_operand value s = SOME w /\
+    le_read_address ctx.lctx_addr_space (w2n a) s = SOME w
+Proof
+  strip_tac >>
+  `le_configured_context (ctx with lctx_dfg := live)` by fs[le_configured_context_def] >>
+  `(ctx with lctx_dfg := live).lctx_config.lc_store = SOME i.inst_opcode` by simp[] >>
+  drule_all (Q.INST [`ctx` |-> `ctx with lctx_dfg := live`] le_configured_store_nop_test) >>
+  simp[] >> strip_tac >>
+  drule_all le_configured_store_opcode >> strip_tac >>
+  drule_all le_configured_store_outputs >> strip_tac >>
+  qabbrev_tac `key = load_get_write_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) i` >>
+  `i.inst_opcode <> PHI /\ MEM addr i.inst_operands /\ MEM value i.inst_operands` by gvs[] >>
+  `?bb. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (qpat_assum `le_occ_prefix C fn s0 es i s` (mp_tac o MATCH_MP le_occ_prefix_active) >>
+     simp[active_inst_def] >> metis_tac[EL_MEM]) >>
+  pop_assum strip_assume_tac >>
+  `(!u. addr = Var u ==> u IN names) /\ (!u. value = Var u ==> u IN names)` by
+    (rpt strip_tac >> fs[SUBSET_DEF] >>
+     metis_tac[inst_operand_var_in_fn_all_vars]) >>
+  `?ob. lookup_block os.vs_current_bb original.fn_blocks = SOME ob /\
+    os.vs_inst_idx < LENGTH ob.bb_instructions` by suspend "origin" >>
+  pop_assum strip_assume_tac >>
+  `(!u. MEM (Var u) vs ==> u IN names) /\ (!u. key = LK_Op (Var u) ==> u IN names)` by
+    suspend "names" >>
+  `s0.vs_current_bb = os0.vs_current_bb` by metis_tac[optionTheory.SOME_11] >>
+  `?w. le_key_read ctx.lctx_addr_space key s = SOME w /\ eval_operand value s = SOME w` by
+    (mp_tac le_frozen_aligned_store_test_value >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `le_key_address ctx.lctx_addr_space key s = OPTION_MAP w2n (eval_operand addr s)` by
+    (mp_tac le_frozen_visit_key_address_option >> simp[Abbr `key`]) >>
+  Cases_on `eval_operand addr s` >> gvs[le_key_read_def]
+QED
+
+Resume le_frozen_aligned_store_read[origin]:
+  qpat_assum `le_occ_prefix C original os0 oes oi os` (mp_tac o MATCH_MP le_occ_prefix_active) >>
+  simp[active_inst_def] >> strip_tac >>
+  qexists `bb'` >> simp[] >>
+  metis_tac[MEM_lookup_block, wf_function_def, venomInstTheory.fn_labels_def]
+QED
+
+Resume le_frozen_aligned_store_read[names]:
+  `MEM ob original.fn_blocks /\ ob.bb_label = os.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `fn_reachable original ob.bb_label` by metis_tac[le_occ_prefix_reachable] >>
+  `os.vs_inst_idx <= LENGTH ob.bb_instructions` by simp[] >>
+  conj_tac >> rpt strip_tac
+  >- (`MEM u (fn_all_vars original)` by metis_tac[le_analyze_point_var_source] >>
+      fs[SUBSET_DEF] >> metis_tac[]) >>
+  `MEM u (fn_all_vars original)` by
+    (irule le_frozen_point_key_var_source >> simp[] >>
+     qexistsl [`ob`, `ctx`, `os.vs_inst_idx`, `vs`] >> gvs[]) >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+Finalise le_frozen_aligned_store_read
 
 Theorem le_frozen_aligned_store_step:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
@@ -548,59 +706,54 @@ Theorem le_frozen_aligned_store_step:
        t'.vs_prev_bb = t.vs_prev_bb /\ t'.vs_inst_idx = t.vs_inst_idx
 Proof
   strip_tac >>
-  `le_configured_context (ctx with lctx_dfg := live)` by fs[le_configured_context_def] >>
-  `(ctx with lctx_dfg := live).lctx_config.lc_store = SOME i.inst_opcode` by simp[] >>
-  drule_all (Q.INST [`ctx` |-> `ctx with lctx_dfg := live`] le_configured_store_nop_test) >>
-  simp[] >> strip_tac >>
-  drule_all le_configured_store_opcode >> strip_tac >>
-  drule_all le_configured_store_outputs >> strip_tac >>
-  drule_all le_generating_store_address_exists >> disch_then (qx_choose_then `a` assume_tac) >>
-  drule_all le_generating_store_state >> strip_tac >> rename1 `eval_operand value s = SOME w` >>
-  qabbrev_tac `key = load_get_write_key live ctx.lctx_bp ctx.lctx_addr_space
-    (normalize_operand live []) i` >>
-  `i.inst_opcode <> PHI /\ MEM addr i.inst_operands /\ MEM value i.inst_operands` by gvs[] >>
-  `?bb. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
-    (qpat_assum `le_occ_prefix C fn s0 es i s` (mp_tac o MATCH_MP le_occ_prefix_active) >>
-     simp[active_inst_def] >> metis_tac[EL_MEM]) >>
-  pop_assum strip_assume_tac >>
-  `(!u. addr = Var u ==> u IN names) /\ (!u. value = Var u ==> u IN names)` by
-    (rpt strip_tac >> fs[SUBSET_DEF] >>
-     metis_tac[inst_operand_var_in_fn_all_vars]) >>
-  `?ob. lookup_block os.vs_current_bb original.fn_blocks = SOME ob /\
-    os.vs_inst_idx < LENGTH ob.bb_instructions` by suspend "origin" >>
-  pop_assum strip_assume_tac >>
-  `(!u. MEM (Var u) vs ==> u IN names) /\ (!u. key = LK_Op (Var u) ==> u IN names)` by
-    suspend "names" >>
-  `s0.vs_current_bb = os0.vs_current_bb` by metis_tac[optionTheory.SOME_11] >>
-  `le_key_read ctx.lctx_addr_space key s = eval_operand value s` by
-    (mp_tac le_frozen_aligned_store_test_current >> simp[]) >>
-  `le_key_address ctx.lctx_addr_space key s = SOME (w2n a)` by
-    (mp_tac le_frozen_visit_key_address >> simp[Abbr `key`]) >>
-  `le_read_address ctx.lctx_addr_space (w2n a) s = SOME w` by gvs[le_key_read_def] >>
-  mp_tac (Q.INST [`V` |-> `H`] le_configured_store_replacement) >> simp[]
+  drule_all le_frozen_aligned_store_read >> strip_tac >>
+  irule le_configured_store_replacement >> metis_tac[]
 QED
 
-Resume le_frozen_aligned_store_step[origin]:
-  qpat_assum `le_occ_prefix C original os0 oes oi os` (mp_tac o MATCH_MP le_occ_prefix_active) >>
-  simp[active_inst_def] >> strip_tac >>
-  qexists `bb'` >> simp[] >>
-  metis_tac[MEM_lookup_block, wf_function_def, venomInstTheory.fn_labels_def]
+Theorem le_frozen_aligned_source_store:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\ wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label original = SOME os0.vs_current_bb /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_labels original = fn_labels fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !k. k < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+        bb.bb_instructions).inst_outputs = (EL k ob.bb_instructions).inst_outputs /\
+      !u. def_available_at original ob (SOME (EL k ob.bb_instructions)) u ==>
+          def_available_at fn bb
+            (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+              bb.bb_instructions)) u) /\
+  le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  LIST_REL (\oe e. le_frozen_occ_coordinates original fn oe e /\
+    padded_exec_equiv G (le_occ_post oe) (le_occ_post e)) oes es /\
+  padded_exec_equiv G os s /\ DISJOINT G (set (fn_all_vars original)) /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+  set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names /\
+  ctx.lctx_config.lc_store = SOME i.inst_opcode /\ inst_wf i /\
+  ~s.vs_call_ctx.cc_static /\
+  load_elim_inst (ctx with lctx_dfg := live) selected
+    (df_at NONE (load_analyze ctx original) os.vs_current_bb os.vs_inst_idx) i =
+    mk_nop_inst i ==>
+  ?s'. step_inst k C i s = OK s' /\ padded_exec_equiv H s' s /\
+       s'.vs_current_bb = s.vs_current_bb /\
+       s'.vs_prev_bb = s.vs_prev_bb /\ s'.vs_inst_idx = s.vs_inst_idx
+Proof
+  strip_tac >>
+  drule_all le_frozen_aligned_store_read >> strip_tac >>
+  `?s'. step_inst k C i s = OK s'` by
+    (gvs[le_configured_context_def, memory_config_def, storage_config_def,
+         transient_config_def, dload_config_def, calldataload_config_def] >>
+     simp[Once step_inst_def, step_inst_base_opcode_eqs, exec_write2_def,
+          eval_operands_def]) >>
+  pop_assum strip_assume_tac >> qexists_tac `s'` >> simp[] >>
+  irule le_configured_redundant_store_state >> metis_tac[]
 QED
-
-Resume le_frozen_aligned_store_step[names]:
-  `MEM ob original.fn_blocks /\ ob.bb_label = os.vs_current_bb` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `fn_reachable original ob.bb_label` by metis_tac[le_occ_prefix_reachable] >>
-  `os.vs_inst_idx <= LENGTH ob.bb_instructions` by simp[] >>
-  conj_tac >> rpt strip_tac
-  >- (`MEM u (fn_all_vars original)` by metis_tac[le_analyze_point_var_source] >>
-      fs[SUBSET_DEF] >> metis_tac[]) >>
-  `MEM u (fn_all_vars original)` by
-    (irule le_frozen_point_key_var_source >> simp[] >>
-     qexistsl [`ob`, `ctx`, `os.vs_inst_idx`, `vs`] >> gvs[]) >>
-  fs[SUBSET_DEF] >> metis_tac[]
-QED
-Finalise le_frozen_aligned_store_step
 
 Theorem le_frozen_predecessor_phi_value:
   wf_function fn /\ fn_inst_wf fn /\ cfg_analyze fn = cfg_analyze original /\
