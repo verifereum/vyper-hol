@@ -3,7 +3,8 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
+  builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -926,4 +927,117 @@ Proof
   BETA_TAC >> Cases_on `op` >> PURE_REWRITE_TAC [compile_binop_def, LET_THM, vyperASTTheory.binop_case_def] >>
   preserve_outputs_tac (CONJUNCTS output_state_safe_arithmetic @
     CONJUNCTS output_state_arithmetic_checks)
+QED
+
+val preserves_buffer_outputs = inst [alpha |-> ``:buffer``] preserves_outputs;
+val preserves_pair_outputs = inst [alpha |-> ``:operand # operand``] preserves_outputs;
+
+Triviality output_state_zero_words:
+  !n buf. ^preserves_unit_outputs reserved (compile_zero_words buf n)
+Proof
+  BETA_TAC >> Induct >> PURE_REWRITE_TAC [compile_zero_words_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_simple_builtins:
+  (!ctor imm p loc. ^preserves_operand_outputs reserved (compile_builtin_len ctor imm p loc)) /\
+  ^preserves_operand_outputs reserved compile_builtin_calldatasize /\
+  ^preserves_operand_outputs reserved compile_builtin_empty_prim /\
+  (!sz lens. ^preserves_buffer_outputs reserved (compile_builtin_empty_complex sz lens)) /\
+  (!a b u. ^preserves_operand_outputs reserved (compile_builtin_min a b u)) /\
+  (!a b u. ^preserves_operand_outputs reserved (compile_builtin_max a b u)) /\
+  (!a. ^preserves_operand_outputs reserved (compile_builtin_abs a))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_builtin_len_def, compile_builtin_calldatasize_def, compile_builtin_empty_prim_def,
+    compile_builtin_empty_complex_def, compile_builtin_min_def, compile_builtin_max_def,
+    compile_builtin_abs_def] >>
+  preserve_outputs_tac (output_state_zero_words :: arithmetic_checks @ context_outputs)
+QED
+
+Triviality output_state_builtin_math:
+  (!x y bits sg. ^preserves_operand_outputs reserved (compile_unsafe_add x y bits sg)) /\
+  (!x y bits sg. ^preserves_operand_outputs reserved (compile_unsafe_sub x y bits sg)) /\
+  (!x y bits sg. ^preserves_operand_outputs reserved (compile_unsafe_mul x y bits sg)) /\
+  (!x y bits sg. ^preserves_operand_outputs reserved (compile_unsafe_div x y bits sg)) /\
+  (!x y. ^preserves_operand_outputs reserved (compile_pow_mod256 x y)) /\
+  (!x y z. ^preserves_operand_outputs reserved (compile_addmod x y z)) /\
+  (!x y z. ^preserves_operand_outputs reserved (compile_mulmod x y z)) /\
+  (!x y sg sa. ^preserves_operand_outputs reserved (compile_shift x y sg sa))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_unsafe_add_def, compile_unsafe_sub_def, compile_unsafe_mul_def,
+    compile_unsafe_div_def, compile_pow_mod256_def, compile_addmod_def,
+    compile_mulmod_def, compile_shift_def, compile_unsafe_binop_def] >>
+  preserve_outputs_tac arithmetic_checks
+QED
+
+Triviality output_state_builtin_misc:
+  (!h v r s. ^preserves_operand_outputs reserved (compile_ecrecover h v r s)) /\
+  (!v w. ^preserves_operand_outputs reserved (compile_ecadd_points v w)) /\
+  (!v s. ^preserves_operand_outputs reserved (compile_ecmul_point v s)) /\
+  (!n. ^preserves_operand_outputs reserved (compile_blockhash n)) /\
+  (!n. ^preserves_operand_outputs reserved (compile_blobhash n)) /\
+  (!v d. ^preserves_operand_outputs reserved (compile_floor v d)) /\
+  (!v d. ^preserves_operand_outputs reserved (compile_ceil v d)) /\
+  (!v e sg. ^preserves_operand_outputs reserved (compile_as_wei_value_int v e sg)) /\
+  (!v e d. ^preserves_operand_outputs reserved (compile_as_wei_value_decimal v e d))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_ecrecover_def, compile_ecadd_points_def, compile_ecmul_point_def,
+    compile_blockhash_def, compile_blobhash_def, compile_floor_def,
+    compile_ceil_def, compile_as_wei_value_int_def, compile_as_wei_value_decimal_def,
+    compile_ecadd_def, compile_ecmul_def] >>
+  preserve_outputs_tac (arithmetic_checks @ context_outputs)
+QED
+
+Triviality output_state_hashing:
+  (!v. ^preserves_operand_outputs reserved (compile_keccak256_word v)) /\
+  (!p. ^preserves_operand_outputs reserved (compile_keccak256_bytes p)) /\
+  (!v m. ^preserves_operand_outputs reserved (compile_keccak256_bytesm v m)) /\
+  (!v. ^preserves_operand_outputs reserved (compile_sha256_word v)) /\
+  (!p. ^preserves_operand_outputs reserved (compile_sha256_bytes p)) /\
+  (!v m. ^preserves_operand_outputs reserved (compile_sha256_bytesm v m))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_keccak256_word_def, compile_keccak256_bytes_def, compile_keccak256_bytesm_def,
+    compile_sha256_word_def, compile_sha256_bytes_def, compile_sha256_bytesm_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_byte_helpers:
+  (!start len src. ^preserves_unit_outputs reserved (compile_assert_slice_bounds start len src)) /\
+  (!p. ^preserves_pair_outputs reserved (compile_bytestring_src p)) /\
+  (!sz. ^preserves_pair_outputs reserved (compile_slice_out_buf sz)) /\
+  (!len p start. ^preserves_operand_outputs reserved (compile_extract32_load len p start))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_assert_slice_bounds_def, compile_bytestring_src_def, compile_slice_out_buf_def,
+    compile_extract32_load_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_byte_slices:
+  (!len p start n sz. ^preserves_operand_outputs reserved (compile_slice_data len p start n sz)) /\
+  (!start n sz. ^preserves_operand_outputs reserved (compile_slice_calldata start n sz)) /\
+  (!start n sz. ^preserves_operand_outputs reserved (compile_slice_code start n sz)) /\
+  (!addr start n sz. ^preserves_operand_outputs reserved (compile_slice_extcode addr start n sz))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_slice_data_def, compile_slice_calldata_def, compile_slice_code_def,
+    compile_slice_extcode_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_byte_helpers @ context_outputs) >>
+  Cases_on `v:operand # operand` >>
+  PURE_REWRITE_TAC [pairTheory.UNCURRY_DEF] >> BETA_TAC >> preserve_outputs_tac []
+QED
+
+Triviality output_state_system_builtins:
+  ^preserves_pair_outputs reserved compile_msg_data_to_memory /\
+  (!dst v gas. ^preserves_unit_outputs reserved (compile_send dst v gas)) /\
+  (!p. ^preserves_unit_outputs reserved (compile_raw_revert p)) /\
+  (!dst. ^preserves_unit_outputs reserved (compile_selfdestruct dst))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_msg_data_to_memory_def, compile_send_def, compile_raw_revert_def,
+    compile_selfdestruct_def] >>
+  preserve_outputs_tac context_outputs
 QED
