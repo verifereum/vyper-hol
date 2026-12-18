@@ -8,7 +8,7 @@ Ancestors
   pred_set words finite_map
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
-  ctorCallFreeValues
+  ctorCallFreeValues intCallCallee
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -592,6 +592,81 @@ Proof
      LENGTH (ce.ce_func_param_types name)` by
     (simp[omitted_defaults_def, LENGTH_DROP] >> decide_tac) >>
   simp[]
+QED
+
+Triviality internal_entry_prefix_captures:
+  compile_internal_entry_prefix ce params has_buf start =
+    ((captured_ce,caps,rpc),after_prefix) ==>
+  MAP (\cap. (FST cap,FST (SND cap))) caps = params /\
+  MAP FST caps = MAP FST params /\ captured_ce.ce_vars = ce.ce_vars /\
+  same_blocks start after_prefix /\ ci_mono start after_prefix
+Proof
+  Cases_on `has_buf` >>
+  simp[compile_internal_entry_prefix_def, comp_bind_def, comp_return_def,
+       comp_ignore_bind_def, emit_op_def, fresh_id_def, fresh_var_def, emit_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  PairCases_on `pr` >> gvs[] >>
+  drule internal_param_decls_projection >> strip_tac >>
+  fs[same_blocks_def, ci_mono_def, cs_extends_def] >>
+  metis_tac[rich_listTheory.IS_PREFIX_APPEND, APPEND_ASSOC]
+QED
+
+Triviality captured_stack_param_spill:
+  compile_internal_entry_prefix ce params has_buf start =
+    ((captured_ce,caps,rpc),after_prefix) /\
+  materialize_internal_params captured_ce caps before_spills =
+    (materialized_ce,after_spills) /\
+  fn_has_code start after_prefix func /\
+  fn_has_code before_spills after_spills func /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
+  j < LENGTH params /\ SND (EL j params) ==>
+  ?param spill v dst.
+    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
+    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
+    param.inst_outputs = [v] /\
+    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
+    spill.inst_operands = [dst; Var v]
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac internal_entry_prefix_captures >>
+  drule_then strip_assume_tac compile_internal_entry_prefix_shape >>
+  `LENGTH caps = LENGTH params` by
+    (qpat_x_assum `MAP FST caps = MAP FST params`
+       (mp_tac o AP_TERM (Term `LENGTH : string list -> num`)) >> simp[]) >>
+  `(FST (EL j caps),FST (SND (EL j caps))) = EL j params` by
+    (qpat_x_assum `MAP (\cap. _) caps = params`
+       (mp_tac o AP_TERM (Term `EL j : (string # bool) list -> string # bool`)) >>
+     simp[EL_MAP]) >>
+  qabbrev_tac `k = (if has_buf then 1 else 0) + j` >>
+  qabbrev_tac `v = STRING #"%" (toString (start.cs_next_var + k))` >>
+  `SND (SND (EL j caps)) = Var v` by
+    (qpat_x_assum `!i. i < LENGTH params ==> _` (qspec_then `j` mp_tac) >>
+     simp[Abbr `k`, Abbr `v`] >>
+     PURE_REWRITE_TAC [arithmeticTheory.ADD_ASSOC] >> simp[]) >>
+  `EL j caps = (FST (EL j params),T,Var v)` by
+    (qpat_x_assum `SND (EL j params)` mp_tac >>
+     qpat_x_assum `(FST (EL j caps),_) = EL j params` (mp_tac o SYM) >>
+     qpat_x_assum `SND (SND (EL j caps)) = Var v` mp_tac >>
+     Cases_on `EL j caps` >> rename1 `EL j caps = (name,parts)` >>
+     Cases_on `parts` >> simp[] >> metis_tac[pairTheory.FST, pairTheory.SND]) >>
+  `MEM (FST (EL j params),T,Var v) caps` by metis_tac[EL_MEM] >>
+  `EVERY (\p. ?off sz. FLOOKUP captured_ce.ce_vars (FST p) = SOME (MemLoc off sz)) caps` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_MAP, MEM_MAP_f]) >>
+  drule materialize_internal_params_spills >> impl_tac >- fs[] >>
+  strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `k < (if has_buf then 1 else 0) + LENGTH params` by simp[Abbr `k`] >>
+  `MEM (mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]) (added_insts start after_prefix)` by
+    (simp[emitted_insts_same_blocks, MEM_GENLIST, MEM_APPEND] >>
+     disj1_tac >> qexists_tac `k` >> simp[Abbr `v`] >>
+     metis_tac[arithmeticTheory.ADD_COMM]) >>
+  `cs_extends start after_prefix /\ cs_extends before_spills after_spills` by fs[ci_mono_def] >>
+  `MEM (mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]) (fn_insts func)` by
+    metis_tac[added_insts_function_member] >>
+  qexistsl_tac [`mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]`,
+                `i`, `v`, `dst`] >>
+  simp[mk_inst_def] >> metis_tac[added_insts_function_member]
 QED
 
 val lowering_invoke_index_statement = ``
