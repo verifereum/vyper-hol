@@ -3862,7 +3862,7 @@ fun selection_reserved th =
                     (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``
     val orc = ``\key. case ALOOKUP (^obs ++ ZIP (^kroot, ^raw)) key of
                          NONE => 0w | SOME w => w``
-    val fill = ``\slot w. slot = NONE \/ slot = SOME w``
+    val fill = ``\slot (w:bytes32). slot = NONE \/ slot = SOME w``
     val link = ``!fn inst t. raw_reachable ^vs0 (^stage 8) fn inst t ==>
                    ?p' d'. ev_reachable ^orc ^vs0 (^stage 8) p' d' fn inst
                              (t with vs_gas_readings := ^vs0.vs_gas_readings) /\
