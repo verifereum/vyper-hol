@@ -58,6 +58,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
   eval_operand len_op u = SOME (n2w (LENGTH vs)) /\ op_taint tu len_op = {} /\
   op_prov Gu len_op = NONE /\ ~u.vs_halted /\ u.vs_current_bb = saL.cs_current_bb /\
   u.vs_inst_idx = LENGTH saL.cs_current_insts /\
+  ghost_sites_placed ctx Gu u /\
   alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ allocas_from lo u /\
   s0.vs_alloca_next <= u.vs_alloca_next /\ alloca_frame c es0 sa0 s0 c em u /\
   (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
@@ -131,6 +132,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
@@ -346,6 +348,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
   eval_operand len_op u = SOME (n2w (LENGTH vs)) /\ op_taint tu len_op = {} /\
   op_prov Gu len_op = NONE /\ ~u.vs_halted /\ u.vs_current_bb = saL.cs_current_bb /\
   u.vs_inst_idx = LENGTH saL.cs_current_insts /\
+  ghost_sites_placed ctx Gu u /\
   alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ allocas_from lo u /\
   s0.vs_alloca_next <= u.vs_alloca_next /\ alloca_frame c es0 sa0 s0 c em u /\
   (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
@@ -419,6 +422,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
