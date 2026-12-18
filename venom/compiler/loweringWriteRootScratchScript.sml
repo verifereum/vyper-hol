@@ -158,12 +158,7 @@ val write_root_invariant = ``\P first last func ce issued reserved st.
     (!opnd. ce.ce_imm_alloca = SOME opnd ==> ?v. opnd = Var v /\ v IN fixed) /\
     (!inst ops v. MEM inst (added_insts first st) /\
          mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
-       (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v) /\
-    (!inst nm args k. MEM inst (added_insts first st) /\
-         inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
-         k < LENGTH args /\ k IN P nm ==>
-       ?v. EL k args = Var v /\ v IN issued /\ v NOTIN fixed /\
-           ^one_origin P func v))``;
+       (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v))``;
 
 Triviality write_root_invariant_start:
   ci_mono first last /\ fn_has_code first last func /\
@@ -417,7 +412,6 @@ QED
 Triviality write_root_invariant_append:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
   ci_mono before_emit after_emit /\ ci_mono after_emit last /\
-  EVERY (\inst. inst.inst_opcode <> INVOKE) (added_insts before_emit after_emit) /\
   (!inst ops v. MEM inst (added_insts before_emit after_emit) /\
      mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
      (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v) ==>
@@ -453,25 +447,18 @@ Proof
         (qspec_then `current` mp_tac) >>
       simp[] >> metis_tac[ci_mono_trans])
   >- (rpt strip_tac >> metis_tac[MEM_APPEND]) >>
-  fs[EVERY_MEM]
-  >- (rpt gen_tac >> rename1 `mem_write_ops current = SOME write_ops` >>
-      disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
-      >- (qpat_x_assum `!i ops v. MEM i (added_insts first before_emit) /\ _ ==> _`
-            (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[]) >>
-      qpat_x_assum `!i ops v. MEM i (added_insts before_emit after_emit) /\ _ ==> _`
-        (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[])
-  >- (rpt gen_tac >> rename1 `decode_invoke current = SOME (nm,args)` >>
-      disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
-      >- (qpat_x_assum `!i f xs k. MEM i (added_insts first before_emit) /\ _ ==> _`
-            (qspecl_then [`current`, `nm`, `args`, `k`] mp_tac) >> simp[]) >>
-      qpat_x_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
-        (qspec_then `current` mp_tac) >> simp[])
+  fs[EVERY_MEM] >> rpt gen_tac >> rename1 `mem_write_ops current = SOME write_ops` >>
+  disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
+  >- (qpat_x_assum `!i ops v. MEM i (added_insts first before_emit) /\ _ ==> _`
+        (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[]) >>
+  qpat_x_assum `!i ops v. MEM i (added_insts before_emit after_emit) /\ _ ==> _`
+    (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[]
 QED
 
 Triviality write_root_invariant_append_nonwrites:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
   ci_mono before_emit after_emit /\ ci_mono after_emit last /\
-  EVERY (\inst. mem_write_ops inst = NONE /\ inst.inst_opcode <> INVOKE)
+  EVERY (\inst. mem_write_ops inst = NONE)
     (added_insts before_emit after_emit) ==>
   ^write_root_invariant P first last func ce issued reserved after_emit
 Proof
@@ -487,7 +474,7 @@ QED
 Triviality write_root_invariant_emit_memory_write:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
   emit_void opc operands before_emit = (result,after_emit) /\
-  ci_mono after_emit last /\ opc <> INVOKE /\
+  ci_mono after_emit last /\
   (!ops v. mem_write_ops (mk_inst before_emit.cs_next_id opc operands []) = SOME ops /\
            ops.iao_ofst = Var v ==>
      (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v) ==>
@@ -625,7 +612,7 @@ Triviality write_root_invariant_emit_nonwrite:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
   emit_op opc operands before_emit = (result,after_emit) /\
   ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
-  ^unique_nonassign_definitions func /\ opc <> ASSIGN /\ opc <> INVOKE /\
+  ^unique_nonassign_definitions func /\ opc <> ASSIGN /\
   (!v. mem_write_ops (mk_inst before_emit.cs_next_id opc operands [v]) = NONE) ==>
   ?v. result = Var v /\ v NOTIN issued /\
       MEM (mk_inst before_emit.cs_next_id opc operands [v])
@@ -851,7 +838,7 @@ Proof
 QED
 
 Triviality write_step_emit_op_nonwrite:
-  opc <> INVOKE /\ (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) ==>
+  (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) ==>
   ^(inst [alpha |-> ``:operand``] write_step) last
     (\issued st. ^write_root_invariant P first last func ce issued reserved st)
     (emit_op opc operands)
@@ -879,7 +866,6 @@ val usable_write_operand = ``\P func issued dst.
   !v. dst = Var v ==> ^usable_write_address P func issued v``;
 
 Triviality write_step_emit_void:
-  opc <> INVOKE /\
   (!id ops v issued. mem_write_ops (mk_inst id opc operands []) = SOME ops /\
                      ops.iao_ofst = Var v /\ frame issued ==>
     ^usable_write_address P func issued v) ==>
@@ -1042,8 +1028,7 @@ QED
 Triviality write_root_invariant_append_immutable:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
   ci_mono before_emit after_emit /\ ci_mono after_emit last /\ fn_ptr_ok P func /\
-  EVERY (\inst. inst.inst_opcode <> INVOKE /\
-               (mem_write_ops inst <> NONE ==> inst.inst_opcode = ISTORE))
+  EVERY (\inst. mem_write_ops inst <> NONE ==> inst.inst_opcode = ISTORE)
     (added_insts before_emit after_emit) ==>
   ^write_root_invariant P first last func ce issued reserved after_emit
 Proof
@@ -1220,7 +1205,7 @@ Proof
   qpat_x_assum `!i j v. MEM i (added_insts _ _) /\ _ ==> _` mp_tac >>
   simp[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
   PURE_REWRITE_TAC [GSYM APPEND_ASSOC, drop_instruction_prefix, APPEND] >>
-  disch_tac >> conj_tac >- simp[mk_inst_def] >>
+  disch_tac >>
   rpt gen_tac >> PURE_REWRITE_TAC [MEM] >>
   disch_then (fn th =>
     mp_tac (CONJUNCT2 th) >>
