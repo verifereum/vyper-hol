@@ -10,7 +10,8 @@
 
 Theory readonlyInvokeCopyFwdProofs
 Ancestors
-  basePtrDefs cfgAnalysis dfIterateDefs While
+  basePtrDefs cfgAnalysis
+  readonlyInvokeCopyFwdProtectionProducers
   readonlyInvokeCopyFwdHistoryCopyAbort readonlyInvokeCopyFwdHistoryInheritedAccess
   readonlyInvokeCopyFwdHistorySuspension readonlyInvokeCopyFwdOpaqueStep
   readonlyInvokeCopyFwdOperationalEntry readonlyInvokeCopyFwdOrdinaryPremises
@@ -28,6 +29,16 @@ Ancestors
   pointerConfinedDefs rawReachableFmp ctxLookupAgree ctxLookupAgreeHelpers
 
 (* Structural transformation facts are exported by readonlyInvokeCopyFwdPlan. *)
+
+Theorem ricf_try_forward_dynamic_source:
+  (EL copy_idx bb.bb_instructions).inst_operands = [Var dst; src_op; size_op] /\
+  ricf_dynamic_source ctx src_op ==>
+  ricf_try_forward ctx bb copy_idx = NONE
+Proof
+  strip_tac >> simp[ricf_try_forward_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[])
+QED
+
 (* ==========================================================================
    3. Concrete Non-Vacuity Witness (ricf_witness_ctx)
    ========================================================================== *)
@@ -161,17 +172,9 @@ Theorem ricf_witness_bp[local]:
     FEMPTY |+ ("%src", [Ptr (Allocation 1) (SOME 0)])
            |+ ("%dst", [Ptr (Allocation 2) (SOME 0)])
 Proof
-  qabbrev_tac `bp = FEMPTY |+ ("%src", [Ptr (Allocation 1) (SOME 0)])
-                          |+ ("%dst", [Ptr (Allocation 2) (SOME 0)])` >>
+  irule bp_analyze_eq_first_fixed_pass >>
   `(cfg_analyze ricf_witness_main).cfg_dfs_pre = ["main"]` by EVAL_TAC >>
-  `SND (bp_one_pass ricf_witness_main ["main"] FEMPTY) = bp` by
-    (simp[Abbr `bp`] >> EVAL_TAC >> simp[FUPDATE_COMMUTES]) >>
-  `SND (bp_one_pass ricf_witness_main ["main"] bp) = bp` by
-    (simp[Abbr `bp`] >> EVAL_TAC >> simp[FUPDATE_EQ, FUPDATE_COMMUTES]) >>
-  `bp <> FEMPTY` by simp[Abbr `bp`] >>
-  simp[bp_analyze_def, dfIterateDefsTheory.df_iterate_def] >>
-  once_rewrite_tac[WhileTheory.WHILE] >> simp[] >>
-  once_rewrite_tac[WhileTheory.WHILE] >> simp[]
+  simp[] >> conj_tac >> EVAL_TAC >> simp[FUPDATE_EQ, FUPDATE_COMMUTES]
 QED
 
 Theorem ricf_witness_try_forward_3[simp]:
