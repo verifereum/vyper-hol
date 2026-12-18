@@ -1636,8 +1636,7 @@ Proof
         CONJUNCT1 o Q.SPEC `[]`) >>
      disch_then (qx_choosel_then [ `cf`, `shadow_cf` ] strip_assume_tac) >>
      `cf = func` by fs[] >> fs[]) >>
-  `fin = asm_opt_finalizer ==>
-    label_flow_own_ok unit.cu_context /\
+  `label_flow_own_ok unit.cu_context /\
     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                ~MEM (Label "code_end") inst.inst_operands) /\
     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
@@ -1647,8 +1646,7 @@ Proof
                 MEM (Label "runtime_begin") inst.inst_operands) ==>
      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
     LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
+    (mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
      impl_tac >- fs[] >> strip_tac >>
      asm_rewrite_tac[] >>
      metis_tac[data_section_length_bound]) >>
