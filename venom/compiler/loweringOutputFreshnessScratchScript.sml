@@ -1342,3 +1342,86 @@ Proof
     FIRST_ASSUM (fn th =>
       match_mp_tac (action_output_rule th) >> ASM_REWRITE_TAC [NOT_CLAUSES, AND_CLAUSES])]
 QED
+
+Triviality expression_result_states:
+  SND (as_stack_val ty p) = SND p /\ SND (as_ptr_val ty loc p) = SND p
+Proof
+  Cases_on `p` >> simp[as_stack_val_def, as_ptr_val_def]
+QED
+
+fun split_pair_result_tac (goal as (_, concl)) =
+  let
+    val (_, body) = dest_forall concl
+    val result = snd (dest_imp body)
+    val action = rand (find_term (fn t => is_comb t andalso same_const (rator t) ``SND``) result)
+    val (scrutinee, rules) =
+      if is_cond action then (#1 (dest_cond action), [COND_CLAUSES])
+      else let val (_, scrutinee, _) = TypeBase.dest_case action in
+        (scrutinee, [TypeBase.case_def_of (type_of scrutinee)])
+      end
+  in
+    (Cases_on `^scrutinee` >> ASM_REWRITE_TAC rules) goal
+  end handle HOL_ERR _ => NO_TAC goal;
+
+fun body_outputs_tac lemmas =
+  REPEAT (FIRST [CHANGED_TAC (preserve_outputs_tac lemmas),
+    CHANGED_TAC (PURE_REWRITE_TAC [expression_result_states, LET_THM,
+      GSYM comp_bind_pair, pairTheory.UNCURRY_DEF] >> BETA_TAC),
+    split_pair_result_tac,
+    CHANGED_TAC (PURE_REWRITE_TAC [SND] >> REWRITE_TAC [])]);
+
+Triviality output_state_modular_names:
+  (!ce rt aty a bty b mty m. ^preserves_vv_outputs reserved
+    (compile_addmod_names ce rt aty a bty b mty m)) /\
+  (!ce rt aty a bty b mty m. ^preserves_vv_outputs reserved
+    (compile_mulmod_names ce rt aty a bty b mty m)) /\
+  (!ce rt aty a bty b. ^preserves_vv_outputs reserved
+    (compile_powmod256_names ce rt aty a bty b))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_addmod_names_def, compile_mulmod_names_def, compile_powmod256_names_def] >>
+  body_outputs_tac (output_state_name :: output_state_unwrap :: CONJUNCTS output_state_builtin_math)
+QED
+
+Triviality output_state_small_builtin_dispatch:
+  (!item. ^preserves_operand_outputs reserved (compile_env_var item)) /\
+  (!v ty ce. ^preserves_operand_outputs reserved (compile_invert v ty ce)) /\
+  (!v ty. ^preserves_operand_outputs reserved (compile_neg v ty))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac
+  >- (Cases_on `item` >> PURE_REWRITE_TAC [compile_env_var_def] >> preserve_outputs_tac [])
+  >- (Cases_on `ty` >> PURE_REWRITE_TAC [compile_invert_def] >> preserve_outputs_tac []) >>
+  Cases_on `type_bounds ty` >>
+  ASM_REWRITE_TAC [compile_neg_def, LET_THM, pairTheory.UNCURRY_DEF] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_address_accessor:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce e item. ^preserves_operand_outputs reserved (compile_acc cfn ce e item)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  ntac 3 gen_tac >> Cases_on `item` >> PURE_REWRITE_TAC [compile_acc_def] >> body_outputs_tac []
+QED
+
+Triviality output_state_membership_eqs:
+  !es v. ^preserves_operands_outputs reserved (emit_membership_eqs v es)
+Proof
+  BETA_TAC >> Induct >> PURE_ONCE_REWRITE_TAC [emit_membership_eqs_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_membership_folds:
+  (!es v. ^preserves_operand_outputs reserved (fold_membership_or v es)) /\
+  (!es v. ^preserves_operand_outputs reserved (fold_membership_and v es))
+Proof
+  BETA_TAC >> conj_tac >> Induct >>
+  PURE_ONCE_REWRITE_TAC [fold_membership_or_def, fold_membership_and_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_list_membership:
+  (!v es. ^preserves_operand_outputs reserved (compile_list_membership_in v es)) /\
+  (!v es. ^preserves_operand_outputs reserved (compile_list_membership_notin v es))
+Proof
+  BETA_TAC >> conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_list_membership_in_def, compile_list_membership_notin_def] >>
+  preserve_outputs_tac (output_state_membership_eqs :: CONJUNCTS output_state_membership_folds)
+QED
