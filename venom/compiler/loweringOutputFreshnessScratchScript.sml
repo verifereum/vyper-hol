@@ -5,7 +5,7 @@ Ancestors
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
   allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
   builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate exprCallBounds
-  targetPlaceSimCasesBase
+  targetPlaceSimCasesBase exprSimHypsDefs
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -1821,4 +1821,66 @@ Proof
   >- (PURE_REWRITE_TAC [compile_recheck_target_def] >> preserve_outputs_tac []) >>
   gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_recheck_target_def] >>
   preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_expr_builtin:
+  ^builtin_callback_outputs bfn ==>
+  ^preserves_vv_outputs reserved (compile_expr_body cfn bfn tfn ce ty (Builtin t bi args))
+Proof
+  BETA_TAC >> disch_tac >> Cases_on `names_builtin bi args`
+  >- (qpat_x_assum `names_builtin _ _` mp_tac >>
+      map_every qid_spec_tac [`args`, `bi`] >> recInduct names_builtin_ind >>
+      SIMP_TAC bool_ss [names_builtin_def] >>
+      simp[NoAsms, compile_expr_body_def,
+        vyperASTTheory.expr_case_def, vyperASTTheory.builtin_case_def,
+        vyperASTTheory.expr_type_def, listTheory.list_case_def, LET_THM] >>
+      rpt conj_tac >> body_outputs_tac (CONJUNCTS output_state_modular_names)) >>
+  ASM_SIMP_TAC bool_ss [compile_expr_body_builtin_dispatch] >>
+  first_assum MATCH_ACCEPT_TAC
+QED
+
+Triviality output_state_expr_body:
+  !cfn bfn tfn ce ty e reserved.
+    (!r. ^compiler_callback_outputs r cfn) /\
+    ^builtin_callback_outputs bfn /\ ^type_builtin_callback_outputs tfn ==>
+    ^preserves_vv_outputs reserved (compile_expr_body cfn bfn tfn ce ty e)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> ntac 5 gen_tac >> Cases >>
+  gen_tac >> strip_tac >>
+  TRY (match_mp_tac (BETA_RULE output_state_ifexp) >>
+       rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  TRY (match_mp_tac (BETA_RULE output_state_attribute) >> first_assum MATCH_ACCEPT_TAC) >>
+  TRY (match_mp_tac (BETA_RULE output_state_subscript) >>
+       rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  TRY (match_mp_tac (BETA_RULE output_state_expr_builtin) >> first_assum MATCH_ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def,
+    vyperASTTheory.expr_type_def, vyperASTTheory.builtin_case_def, LET_THM] >> BETA_TAC >>
+  TRY (first_assum MATCH_ACCEPT_TAC) >>
+  TRY (match_mp_tac (BETA_RULE output_state_call) >> first_assum MATCH_ACCEPT_TAC) >>
+  TRY (match_mp_tac (BETA_RULE output_state_attribute) >> first_assum MATCH_ACCEPT_TAC) >>
+  TRY (match_mp_tac (BETA_RULE output_state_subscript) >>
+       rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  qpat_assum `!r ce ty e st. _ ==>
+    (!i j v. MEM i (state_insts (SND (cfn ce ty e st))) /\ _ ==> _) /\ _`
+    (qspec_then `reserved` assume_tac) >>
+  derive_outputs output_state_struct_literal >> derive_outputs output_state_target_ptr >>
+  body_outputs_tac (output_state_name :: output_state_literal ::
+    CONJUNCTS output_state_dynarray_operations @ context_outputs)
+QED
+
+Triviality output_state_compile_expr:
+  (!ce ty e st reserved. ^output_state_ok reserved st ==>
+    ^output_state_ok reserved (SND (compile_expr ce ty e st))) /\
+  (!ce rt ty bi args st reserved. ^output_state_ok reserved st ==>
+    ^output_state_ok reserved (SND (compile_builtin_dispatch ce rt ty bi args st))) /\
+  (!ce rt ty tb out args st reserved. ^output_state_ok reserved st ==>
+    ^output_state_ok reserved (SND (compile_type_builtin_dispatch ce rt ty tb out args st)))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> match_mp_tac (BETA_RULE output_state_expr_from_bodies) >>
+  rpt conj_tac
+  >- ACCEPT_TAC (BETA_RULE output_state_expr_body)
+  >- (ntac 7 gen_tac >> disch_tac >>
+      derive_outputs output_state_builtin_body >> first_assum MATCH_ACCEPT_TAC) >>
+  ntac 8 gen_tac >> disch_tac >>
+  derive_outputs output_state_type_builtin_body >> first_assum MATCH_ACCEPT_TAC
 QED
