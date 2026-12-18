@@ -1231,15 +1231,12 @@ Proof
   asm_rewrite_tac[]
 QED
 
-Triviality inl_replay_source_facts:
+Triviality inl_replay_local_source_facts:
   occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline lo C vs ==>
+  o1_run_state_ok vs /\ inliner_shape_ok C ==>
   frame_reachable vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
-  wf_function fn /\ opaque_use_ok fn /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
+  wf_function fn /\ opaque_use_ok fn
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule occ_frame_reachable_projection >> strip_tac >>
@@ -1252,14 +1249,26 @@ Proof
   `~s.vs_halted /\ vs.vs_allocas = FEMPTY` by
     (fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
      metis_tac[frame_reachable_not_halted]) >>
-  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    metis_tac[inl_occurrence_env_of_reachable] >>
-  `MEM fn (reachable_ctx C).ctx_functions` by
-    (irule frame_reachable_inliner_ctx >> metis_tac[]) >>
-  `o1_fn_shape (reachable_ctx C) fn` by
-    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-  simp[] >> fs[o1_fn_shape_def, fn_shape_ok_def] >>
-  metis_tac[o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok]
+  drule_all_then strip_assume_tac functionInlinerSiteShapeTheory.inliner_raw_prefix_shape >>
+  asm_rewrite_tac[]
+QED
+
+Triviality inl_replay_source_facts:
+  occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline lo C vs ==>
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
+  wf_function fn /\ opaque_use_ok fn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_replay_local_source_facts >>
+  asm_rewrite_tac[] >> conj_tac
+  >- metis_tac[o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok] >>
+  fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  metis_tac[inl_occurrence_env_of_reachable]
 QED
 
 Theorem inl_site_replay_projected_forward_exit:
@@ -1769,6 +1778,62 @@ Proof
   rpt strip_tac >> gvs[revert_forward_pair_def]
 QED
 
+Theorem inl_site_replay_projected_exit_pair_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  o1_run_state_ok vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  step_inst_base i s = r /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ inl_halt_taint_at D tn i s /\
+  (?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+    access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s) /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+  ALL_DISTINCT (fn_labels a.ia_fn) /\
+  ?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
+      inl_exit_pair D r (step_inst_base j a.ia_state)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
+    fs[inl_site_boundary_projected_def] >>
+  drule_all inl_replay_local_source_facts >> strip_tac >>
+  drule_all inl_replay_exit_opcode >> strip_tac >>
+  `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
+    fs[inl_exit_opcode_def, is_param_opcode_def] >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE[inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U)
+      f.if_occ f.if_prov` by
+    (fs[inl_frame_projection_def, occurrence_env_ok_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >>
+     metis_tac[]) >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
+  `?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
+       inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs` by
+    (drule_all inl_site_layout_value_inst >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_args sites dyn f i a.ia_state` by
+    (irule inl_replay_exit_args >> simp[] >> metis_tac[]) >>
+  `?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+    access_ok lo f.if_prov access_fn i s /\ ~in_revert_forward access_fn s` by
+    (Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT` >> simp[] >>
+     qpat_assum `?access_fn. _ ==> access_ok lo G access_fn i s /\ _`
+       (qx_choose_then `access_fn` mp_tac) >>
+     asm_rewrite_tac[] >> disch_then strip_assume_tac >>
+     qexists_tac `access_fn` >> simp[] >>
+     drule_all inl_boundary_projected_access >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_pair D r (step_inst_base j a.ia_state)` by
+    (irule inl_replay_value_exit >> simp[] >>
+     qexistsl_tac [`B`, `access_fn`, `inl_site_clone_ids site`, `dyn`, `f`,
+       `dyn_floor C vs`, `i`, `lo`, `owner::MAP (\u. u.of_owner) U`, `fs`, `sites`, `tn`] >>
+     simp[] >> first_assum ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    metis_tac[inl_site_position_wf, wf_function_def] >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem inl_site_replay_projected_exit_pair:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
@@ -1796,41 +1861,15 @@ Proof
   drule_all inl_replay_exit_opcode >> strip_tac >>
   `i.inst_opcode <> INVOKE` by fs[inl_exit_opcode_def, MEM] >>
   drule_all inl_halt_taint >> strip_tac >>
-  `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
-    fs[inl_exit_opcode_def, is_param_opcode_def] >>
-  qhdtm_x_assum `inl_site_boundary_projected`
-    (strip_assume_tac o PURE_REWRITE_RULE[inl_site_boundary_projected_def]) >>
-  `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U)
-      f.if_occ f.if_prov` by
-    (fs[inl_frame_projection_def, occurrence_env_ok_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >>
-     metis_tac[]) >>
-  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
-  `?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
-       inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs` by
-    (drule_all inl_site_layout_value_inst >> metis_tac[]) >>
-  pop_assum strip_assume_tac >>
-  `inl_exit_args sites dyn f i a.ia_state` by
-    (irule inl_replay_exit_args >> simp[] >> metis_tac[]) >>
-  `?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
-    access_ok lo f.if_prov access_fn i s /\ ~in_revert_forward access_fn s` by
-    (Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT` >> simp[] >>
-     `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
-       fs[pure_decode_opcode_def, operand_only_opcode_def] >>
-     drule_all frame_reachable_nonwindow_ptr_state_ok >> strip_tac >>
-     `?access_fn. access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s` by
-       (irule inl_replay_access_exit >> simp[] >> metis_tac[inl_replay_return_not_forward]) >>
-     qexists_tac `access_fn` >> simp[] >>
-     drule_all inl_boundary_projected_access >> simp[]) >>
-  pop_assum strip_assume_tac >>
-  `inl_exit_pair D r (step_inst_base j a.ia_state)` by
-    (irule inl_replay_value_exit >> simp[] >>
-     qexistsl_tac [`B`, `access_fn`, `inl_site_clone_ids site`, `dyn`, `f`,
-       `dyn_floor C vs`, `i`, `lo`, `owner::MAP (\u. u.of_owner) U`, `fs`, `sites`, `tn`] >>
-     simp[] >> first_assum ACCEPT_TAC) >>
-  `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    metis_tac[inl_site_position_wf, wf_function_def] >>
-  simp[] >> metis_tac[]
+  mp_tac (SPEC_ALL inl_site_replay_projected_exit_pair_at) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+    >- (qexists_tac `P` >> first_assum ACCEPT_TAC) >>
+    Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT` >> simp[] >>
+    `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+      fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+    drule_all frame_reachable_nonwindow_ptr_state_ok >> strip_tac >>
+    irule inl_replay_access_exit >> simp[] >> metis_tac[inl_replay_return_not_forward]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem inl_site_replay_projected_exit:

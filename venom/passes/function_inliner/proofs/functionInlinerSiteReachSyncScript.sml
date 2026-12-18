@@ -1006,7 +1006,7 @@ Resume inl_reach_decode_cut_room[cut]:
 QED
 Finalise inl_reach_decode_cut_room
 
-Theorem inl_reach_projected_live_decode_cut:
+Theorem inl_reach_projected_live_decode_cut_annotated:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
@@ -1022,7 +1022,8 @@ Theorem inl_reach_projected_live_decode_cut:
     op_taint (entry_taint with t_var := f.if_tvar) (Var v)) /\
   inl_reach_zero_offsets f t.rc_prov t.rc_state /\
   inl_decode_paired_room f t.rc_prov /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
   (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
@@ -1032,9 +1033,6 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s` by
-    (drule occ_frame_reachable_annotation >>
-     disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
   qabbrev_tac `owners = owner::MAP (\u. u.of_owner) U` >>
   qabbrev_tac `projected_taint =
     tn with t_var := inl_decode_mask_tvar (discarded owner) s tn.t_var` >>
@@ -1061,6 +1059,38 @@ Proof
      asm_rewrite_tac[] >> fs[op_taint_def] >> metis_tac[]) >>
   mp_tac (Q.INST [`tn` |-> `projected_taint`] inl_reach_decode_cut_room) >>
   impl_tac >- (rpt conj_tac >> fs[Abbr `owners`]) >> simp[]
+QED
+
+Theorem inl_reach_projected_live_decode_cut:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  a.ia_fn = t.rc_fn /\ a.ia_state = t.rc_state /\ inl_reach_active t /\
+  (!v. v IN FDOM s.vs_vars /\ v NOTIN discarded owner ==>
+    inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+      (FLOOKUP t.rc_prov (f.if_var v)) /\
+    op_taint t.rc_taint (Var (f.if_var v)) SUBSET
+    op_taint (entry_taint with t_var := f.if_tvar) (Var v)) /\
+  inl_reach_zero_offsets f t.rc_prov t.rc_state /\
+  inl_decode_paired_room f t.rc_prov /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
+  (!v. v IN discarded owner ==> ~retpc_var fn v) /\
+  (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+    inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)) ==>
+  cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
+    fs[inl_site_boundary_projected_def] >>
+  `occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s` by
+    (drule occ_frame_reachable_annotation >>
+     disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
+  drule_all_then ACCEPT_TAC inl_reach_projected_live_decode_cut_annotated
 QED
 
 Theorem inl_reach_aligned_decode_cut_room:
