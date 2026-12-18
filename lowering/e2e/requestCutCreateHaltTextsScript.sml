@@ -4935,6 +4935,8 @@ val () = print_text "per-k link: the request-cut oracle agrees with the stop's t
    is visited after one whose primitive step aborts. *)
 val trace_abort_last_text = ``
   !orc fuel ctx s p d fn c t i u a w.
+    EVERY (\f. EVERY (\bb. ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions))
+      f.fn_blocks) ctx.ctx_functions /\
     MEM (TraceVisit p d fn c t) (trace_context orc fuel ctx s) /\
     MEM (TraceVisit p d fn i u) (trace_context orc fuel ctx s) /\
     c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE /\
