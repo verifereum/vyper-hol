@@ -201,7 +201,7 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
     (`read_result cx (PlaceR p) st = (INL cur,st)` by simp[read_result_def] >>

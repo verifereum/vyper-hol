@@ -27,7 +27,7 @@ QED
 
 Theorem bool_word_forced_select_full_mods:
   expr_body_pre_mods mods cenv cx env (IfExp (BaseT BoolT) c a f) es /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx c) (read_result cx)) (es,s,G,tn) P
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) /\
@@ -58,11 +58,11 @@ Theorem bool_word_forced_select_full_mods:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        stmt_state_rel H ctx func cenv cx mid z /\ storage_well_formed_on cx mid (FST H) /\
        ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 z) ==>
-     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+     gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
        (bind (eval_expr cx (if b then a else f)) (read_result cx)) (mid,z,G1,tn1) Q
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
          (ctx_has_dalloca ctx ==> !w. r = Halt w ==> allocas_below_fmp w))) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx (IfExp (BaseT BoolT) c a f)) (read_result cx)) (es,s,G,tn) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
@@ -112,7 +112,7 @@ Resume bool_word_forced_select_full_mods[selected]:
        (drule_then strip_assume_tac) >> fs[]) >>
   qpat_assum `!b. (entry b).cs_current_bb = _ /\ _` (qspec_then `b` strip_assume_tac) >>
   drule_all bool_word_selected_entry_full >> strip_tac >>
-  `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  `gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
      (bind (eval_expr cx (if b then a else f)) (read_result cx)) (mid,u,G1,tn1) Q
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !w. r = Halt w ==> allocas_below_fmp w))` by
@@ -121,7 +121,7 @@ Resume bool_word_forced_select_full_mods[selected]:
        `allocas_from lo u` by fs[ghost_inv_at_def] >> simp[] >>
        qexistsl_tac [`op`,`sc`,`sn`] >> simp[]) >>
      qpat_x_assum `z = jump_to _ _` SUBST_ALL_TAC >>
-     qpat_assum `!marks b mid G1 tn1 u. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
+     qpat_assum `!marks b mid G1 tn1 u. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _` irule >>
      simp[] >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `marks` >> simp[]) >>
   Cases_on `b` >> fs[]
 QED

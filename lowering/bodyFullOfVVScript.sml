@@ -50,7 +50,7 @@ Theorem expr_sim_full_of_vv_with_refs_and_owner:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
     s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
@@ -116,7 +116,7 @@ Proof
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
@@ -143,7 +143,7 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[read]:
   qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`s`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` kall_tac >>
   qunabbrev_tac `childQ` >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
@@ -296,7 +296,7 @@ Theorem expr_sim_full_of_vv_with_buffer_refs:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
     s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
@@ -357,7 +357,7 @@ Theorem expr_sim_full_of_vv_with_unwrap_owner:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
     s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
@@ -424,7 +424,7 @@ Theorem expr_sim_full_of_vv_with_buffer:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
     s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\

@@ -345,7 +345,7 @@ Resume word_not_sim_full[forced]:
 QED
 
 Resume word_not_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[Q.INST [`bi` |-> `Not`] eval_expr_unop_action |> SIMP_RULE (srw_ss()) []] >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]

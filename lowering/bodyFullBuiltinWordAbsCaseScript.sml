@@ -42,7 +42,7 @@ Theorem abs_continuation_full:
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
       ~t.vs_halted) ==>
   ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (BaseT (IntT 256)) Abs [expr_type e] v es,es))
       (mid,t,G1,tn1)
       (\H res ee G tn t.
@@ -309,7 +309,7 @@ Resume word_abs_sim_full[forced]:
 QED
 
 Resume word_abs_sim_full[bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   simp[eval_expr_unop_action, vyperASTTheory.expr_type_def,
        loweringPostsTheory.post_value_type_word, is_word_type_def] >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac

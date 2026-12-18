@@ -82,9 +82,9 @@ Theorem raw_call_forced_args_full:
       (~is_word_type (post_value_type cenv d) ==> ptr_buf_ok cenv d data GD tD) /\
       ghost_kept_at lo cenv esA s1 GA tnA tA GD tnD /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules d) cenv cx tA tnA tD tnD /\ ~tD.vs_halted) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (k av (BytesV bs)) (esD,tD,GD,tnD) Q R) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (bind (bind (eval_expr cx a) (read_result cx))
       (\av. bind (bind (eval_expr cx d) (read_result cx)) (k av)))
@@ -105,7 +105,7 @@ Proof
     `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[expr_body_pre_mods_value_admissible])) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headP _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headP _` >>
   irule gas_outcome_full_mods_bind_value_poly_path >> rpt conj_tac
   >~ [`!H exc ee gt r. expr_exit (INR exc) r /\ halt_exit H cx ee (INR exc) r ==> R H (INR exc) ee gt r`]
   >- (rpt strip_tac >>
@@ -181,7 +181,7 @@ QED
 
 Resume raw_call_forced_args_full[data_exit]:
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx d) _) _ dataP _` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx d) _) _ dataP _` >>
   irule gas_outcome_full_mods_bind_value_poly_path >> rpt conj_tac
   >~ [`!H exc ee gt r. expr_exit (INR exc) r /\ halt_exit H cx ee (INR exc) r ==> R H (INR exc) ee gt r`]
   >- (rpt strip_tac >>

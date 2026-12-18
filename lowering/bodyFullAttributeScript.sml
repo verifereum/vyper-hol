@@ -67,7 +67,7 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Attribute ann obj fld) =
    bind (eval_expr cx obj) (\r. select_result cx (expr_type obj) r (AttrSubscript fld))` by
     simp[FUN_EQ_THM, eval_expr_attribute] >>
@@ -92,7 +92,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def]
 QED

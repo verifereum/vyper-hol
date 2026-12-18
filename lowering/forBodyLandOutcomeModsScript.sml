@@ -9,7 +9,7 @@ Ancestors
 
 Theorem for_body_handle_with_exit_frame:
   eb.scopes <> [] /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx stmts) (eb,s,G,tn)
     (\H raw ef GG tt t. ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL _ => INL F | INR ex =>
@@ -22,7 +22,7 @@ Theorem for_body_handle_with_exit_frame:
       (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
                                       allocas_below_fmp u) /\
       ExitFrame gt r) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
                   handle_loop_exception) pop_scope) (eb,s,G,tn)
     (\H out ef GG tt t. ?b. out = INL b /\ Q H b ef GG tt t)
@@ -34,7 +34,7 @@ Theorem for_body_handle_with_exit_frame:
       ExitFrame gt r)
 Proof
   strip_tac >> drule_all for_body_cleanup_full_mods >>
-  disch_then (mp_then (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) mp_tac
+  disch_then (mp_then (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) mp_tac
     gas_outcome_full_mods_post_mono) >> disch_then irule >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
     gvs[evaluation_state_accfupds,evaluation_state_fupdfupds] >>
@@ -59,7 +59,7 @@ QED
 
 Theorem for_body_cleanup_with_exit_frame[local]:
   eb.scopes <> [] /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx stmts) (eb,s,G,tn) Qraw
     (\H raw ef gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ef with gas_obs := tail) raw gt r) /\
@@ -79,7 +79,7 @@ Theorem for_body_cleanup_with_exit_frame[local]:
                (if raw = INL () then jump_to incr t else t)) /\
       (~b ==> Again H (ef with scopes := rest) G1 tn1
                 (if raw = INL () then jump_to incr t else t))) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
                   handle_loop_exception) pop_scope) (eb,s,G,tn)
     (\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\
@@ -92,7 +92,7 @@ Theorem for_body_cleanup_with_exit_frame[local]:
        !u. r = Halt u \/ (?ir. r = IntRet ir u) ==> allocas_below_fmp u) /\ ExitFrame gt r)
 Proof
   strip_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ _ Rdone` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ _ Rdone` >>
   qabbrev_tac `Q = \H b (ee:evaluation_state) GG tt u.
     ee.gas_obs = [] /\ ~u.vs_halted /\
     (b ==> Done H ee GG tt u) /\ (~b ==> Again H ee GG tt u)` >>
@@ -103,7 +103,7 @@ Proof
   conj_tac >- simp[] >>
   qunabbrev_tac `Rdone` >> ho_match_mp_tac for_body_handle_with_exit_frame >>
   simp[] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qraw Rraw` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qraw Rraw` >>
   irule gas_outcome_full_mods_zero_suffix_mono >>
   qexistsl [`Qraw`, `Rraw`] >> simp[Abbr `Rraw`] >>
   rpt gen_tac >> strip_tac >>
@@ -120,7 +120,7 @@ QED
 
 Theorem for_body_cleanup_from_raw_landing_mods_kept:
   eb.scopes <> [] /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx stmts) (eb,s,G,tn) Qraw
     (\H raw ef gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ef with gas_obs := tail) raw gt r) /\
@@ -141,7 +141,7 @@ Theorem for_body_cleanup_from_raw_landing_mods_kept:
                (if raw = INL () then jump_to incr t else t)) /\
       (~b ==> Again H (ef with scopes := rest) G1 tn1
                 (if raw = INL () then jump_to incr t else t))) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
                   handle_loop_exception) pop_scope) (eb,s,G,tn)
     (\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\
@@ -161,7 +161,7 @@ QED
 
 Theorem for_body_cleanup_from_raw_landing_mods:
   eb.scopes <> [] /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx stmts) (eb,s,G,tn) Qraw
     (\H raw ef gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ef with gas_obs := tail) raw gt r) /\
@@ -181,7 +181,7 @@ Theorem for_body_cleanup_from_raw_landing_mods:
                (if raw = INL () then jump_to incr t else t)) /\
       (~b ==> Again H (ef with scopes := rest) G1 tn1
                 (if raw = INL () then jump_to incr t else t))) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
                   handle_loop_exception) pop_scope) (eb,s,G,tn)
     (\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\

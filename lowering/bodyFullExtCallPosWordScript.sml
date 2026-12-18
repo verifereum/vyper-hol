@@ -73,7 +73,7 @@ Theorem extcall_request_snapshot_word_owned_full:
   s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!vv sm. compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
     is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))) ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v tag op raw. res = INL v /\ sv = StackValue tag op /\
@@ -157,7 +157,7 @@ Proof
 QED
 
 Resume extcall_request_snapshot_word_owned_full[compose]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]

@@ -222,7 +222,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
     emit_inst LOG (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [Lit 32w;buf.buf_operand]) [] s1 = ((),sb) /\
     fn_has_code sm sb func /\
     compile_call compile_expr cenv ret_ty ty RawLog [topics;data] dflt call_sa = (vv,call_sb) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (bind (bind (eval_expr cx data) (read_result cx))
         (\v. do bs <- lift_option_type (dest_BytesV v) "raw_log data";
@@ -333,7 +333,7 @@ Proof
     `u`, `Gu`, `tnu`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qdata _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qdata _` >>
   irule gas_outcome_full_mods_bind_value_path >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "next_frame" >>

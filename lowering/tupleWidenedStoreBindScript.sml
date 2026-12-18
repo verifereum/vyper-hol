@@ -13,9 +13,9 @@ Theorem tuple_silent_store_bind_mods:
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq)) /\
   storage_trace_frame source /\ storage_trace_frame next /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     next (fin,q,Gq,tq) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind source (\u. next)) (es,s,G,tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
@@ -40,7 +40,7 @@ QED
 (* The target evaluation may itself consume gas or exit. Bind it to the
    write only at a normal place endpoint, preserving the marked path. *)
 Theorem tuple_target_write_bind_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_place cx head) (src,s,G,tn) A
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z)) /\
@@ -54,13 +54,13 @@ Theorem tuple_target_write_bind_mods:
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK sp,Gp,tp)) ==>
     ?p. res = INL p /\
-      gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+      gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
         (bind (write_place cx p v) (\u. assign_tuple_target_list cx todo vs))
         (mid,sp,Gp,tp) Q
         (\H res ee gt r. (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
           halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==> !z. (r = Halt z \/ ?ir. r = IntRet ir z) ==> allocas_below_fmp z))) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_target_place cx head)
       (\p. bind (write_place cx p v) (\u. assign_tuple_target_list cx todo vs)))
     (src,s,G,tn) Q

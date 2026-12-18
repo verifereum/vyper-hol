@@ -195,7 +195,7 @@ QED
 
 Resume annassign_other_typed_full_execution[compose]:
   markerLib.RESUME_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Ga`,`entry`,`tna`] >> conj_tac >- simp[] >>
   qpat_assum `evaluate_type (get_tenv cx) typ = SOME dtv`

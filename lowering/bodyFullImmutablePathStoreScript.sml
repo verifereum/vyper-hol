@@ -204,7 +204,7 @@ Theorem immutable_path_write_outcome_kept:
   (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
     (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
     a <= i /\ i < a+n /\ i IN tn.t_mem ==> i IN tn0.t_mem) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) v) (ee,s,G,tn)
     (\H res ef G' tn' t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -363,7 +363,7 @@ Theorem immutable_path_write_outcome:
   (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
     (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
     a <= i /\ i < a+n /\ i IN tn.t_mem ==> i IN tn0.t_mem) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) v) (ee,s,G,tn)
     (\H res ef G' tn' t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\

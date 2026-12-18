@@ -123,7 +123,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
   (∀x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ⇒ not_fresh_at sa x) ⇒
   (expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx
          ret e es) ⇒
-  (gas_outcome_full_mods
+  (gas_outcome_full_mods F
          (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) ce.ce_modules cx
          st0 (monad_bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
          (λH res ee G tn t.
@@ -166,7 +166,7 @@ Theorem return_valued_frag_full_mods_valued_midpoint_lifted:
                 (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
                 (s0,G0,tn0) marks (OK t,G1,tn1)) ⇒
          (∃v. res = INL v ∧
-              gas_outcome_full_mods
+              gas_outcome_full_mods F
                 (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
                 ce.ce_modules cx st0 ((λv. raise (ReturnException v)) v)
                 (mid,t,G1,tn1)

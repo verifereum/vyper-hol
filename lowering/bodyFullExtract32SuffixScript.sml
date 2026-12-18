@@ -129,7 +129,7 @@ Theorem extract32_suffix_full:
       pure_frame cenv func es sa s0 s) /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (bind (lift_sum (evaluate_type_builtin cx Extract32 (BaseT bt)
       [expr_type src;expr_type off] [BytesV bs;IntV i]))
       (\v. return (Value v)))

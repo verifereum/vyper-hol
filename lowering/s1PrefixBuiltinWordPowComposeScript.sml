@@ -178,10 +178,10 @@ Resume pow_mod256_sim_prefix_from_suffix[bind]:
   qpat_x_assum `!DF lo explicit ctx func PG d cenv cx st0 ee sm sb x y op t G1 tn1 ann ts va vb. _` kall_tac >>
   qpat_x_assum `!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es.
      _ ==> expr_vv_sim_full _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full cfg tops0 cx st0 src start leftQ leftR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F cfg tops0 cx st0 src start leftQ leftR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops0 cx st0 src (es,s0,G0,tn0)
      (\H res ee G tn t. leftQ H res ee G tn t /\ ~t.vs_halted /\
          (!fn i u. frag_reachable ctx func t fn i u ==> dalloca_fmp_headroom i u)) leftR` by
@@ -192,9 +192,9 @@ Resume pow_mod256_sim_prefix_from_suffix[bind]:
      >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
          simp[fragExecTheory.exit_result_def]) >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ leftQ leftR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ leftQ leftR` kall_tac >>
   unabbrev_all_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,

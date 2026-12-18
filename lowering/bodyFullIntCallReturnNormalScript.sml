@@ -865,7 +865,7 @@ Theorem intcall_return_normal_owned_kept:
              (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sm.cs_next_id t tn res (ee with gas_obs := []) (Gc,tc) r))) ==>
     (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        (\H res ee G tn t'.
          ctor_immutable_kept lo (expr_accesses cenv.ce_modules
@@ -2085,7 +2085,7 @@ Theorem intcall_return_normal_owned:
              (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sm.cs_next_id t tn res (ee with gas_obs := []) (Gc,tc) r))) ==>
     (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        (\H res ee G tn t'. ?tv. res = INL tv /\
          vv_post_mods H ctx func cenv cx (Call ann (IntCall abstract (src,name)) es dflt)

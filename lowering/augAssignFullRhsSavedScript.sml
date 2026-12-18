@@ -69,7 +69,7 @@ Theorem augassign_rhs_saved_outcome:
   eval_operand old s0 = SOME word /\
   target_ptr_ok cenv (PlaceR p) place G0 tn0 s0 /\
   op_taint tn0 old = {} /\ op_prov G0 old = NONE ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
     (es,s0,G0,tn0)

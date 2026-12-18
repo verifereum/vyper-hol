@@ -415,7 +415,7 @@ Theorem extcall_call_landing[local]:
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
     ((?z. r = OK z /\ Q H res (ef with gas_obs := []) Gf tf z) \/
      (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r))) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0 source
     (ee,s,G,tn) Q (\H res es gt r. expr_exit res r)
 Proof
   strip_tac >> Cases_on `storage_trace_domain cx st0 ef.storage_trace`
@@ -537,7 +537,7 @@ Theorem extcall_call_stage_full_lo_frame:
         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
         ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (do accounts <- get_accounts;
         check (ext_call_precheck_ok skip ret_type target accounts)
           "ExtCall target has no code";
@@ -778,7 +778,7 @@ Theorem extcall_call_stage_full:
         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
         ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (do accounts <- get_accounts;
         check (ext_call_precheck_ok skip ret_type target accounts)
           "ExtCall target has no code";

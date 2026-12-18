@@ -513,8 +513,8 @@ Proof
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. condQ H res ee G tn t /\
         (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s)) condR` by
@@ -523,8 +523,8 @@ Proof
      rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
      qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
      simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` >>
   rewrite_tac[eval_stmt_if_forced] >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
@@ -547,7 +547,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>

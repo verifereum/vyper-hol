@@ -110,7 +110,7 @@ Definition expr_sim_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es, s0, G0, tn0)
@@ -165,7 +165,7 @@ Definition expr_vv_sim_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tv. res = INL tv /\
@@ -255,7 +255,7 @@ Definition expr_map_sim_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tr slot kt vt tp p.
@@ -330,7 +330,7 @@ Definition stmt_frag_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 source (es, s0, G0, tn0)
         (\H res ee G tn t. ?cenv''.

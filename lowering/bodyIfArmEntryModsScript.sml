@@ -52,7 +52,7 @@ Theorem if_arm_entry_run_mods:
   (
     (!H. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_stmts cx (if b then yes else no)) ((mid with scopes := FEMPTY :: mid.scopes),(jump_to (if b then tl else el) t),G1,tn1)
       (\H res ee G tn v. ?cb.
         stmt_lands lctx last res v /\ ~v.vs_halted /\

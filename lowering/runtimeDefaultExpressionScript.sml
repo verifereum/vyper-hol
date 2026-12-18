@@ -52,7 +52,7 @@ Theorem runtime_default_expr_full:
   expr_body_pre ce cx env e es /\
   expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn)
     ce cx ty e es (st0,sa,sb,shadow_sa,shadow_sb,op,s0,G0,tn0) ==>
-  gas_outcome_full
+  gas_outcome_full F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t.

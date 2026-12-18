@@ -86,23 +86,23 @@ Proof
 QED
 
 Resume extract32_expr_prefix_ok[source_bind]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ srcQ srcR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ srcQ srcR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
      (\H res ee G tn z. srcQ H res ee G tn z /\
        ?ms. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) ms (OK z,G,tn)) srcR` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ srcQ srcR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ srcQ srcR` (irule_at Any) >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ srcQ srcR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ srcR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ srcQ srcR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ pathQ srcR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
      (\H res ee G tn z. pathQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []) srcR` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ srcR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ pathQ srcR` kall_tac >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ srcR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ pathQ srcR` kall_tac >>
   `!st. SND (eval_expr cx (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) st) =
     SND (bind (bind (eval_expr cx src) (read_result cx))
               (\v. bind (eval_expr cx off) (read_result cx)) st)` by
@@ -116,7 +116,7 @@ Resume extract32_expr_prefix_ok[source_bind]:
      CASE_TAC >> simp[lift_sum_def,return_def,raise_def]) >>
   drule gas_prefix_full_state_cong >> disch_then (fn th => rewrite_tac[th]) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ srcR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ srcR` (irule_at Any) >>
   simp[evaluate_storage_trace_frame, storage_trace_frame_bind_all,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result] >>

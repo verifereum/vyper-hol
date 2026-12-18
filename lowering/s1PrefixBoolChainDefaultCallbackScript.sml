@@ -82,7 +82,7 @@ Theorem bool_chain_default_singleton_callback:
       [gas_shadow_expr a] [flag] [dt] shi = ([opnd],shm) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx [a]) (es,s,G,tn) /\
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn) Q R /\
     (!H res ee gt r. R H res ee gt r ==> ISR res) /\
     (!marks hs mid G1 tn1 t.
@@ -146,7 +146,7 @@ Proof
 QED
 
 Resume bool_chain_default_singleton_callback[outcome]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn)
       (intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env,accs0)
         ([a],sa,s0,es0,G0,tn0,sm)

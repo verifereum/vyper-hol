@@ -6,9 +6,9 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperState list sum
 
 Triviality marked_normal_post:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R ==>
-  ?marks. gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  ?marks. gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn)
     (\H res mid G1 tn1 t.
       Q H res mid G1 tn1 t /\
@@ -22,7 +22,7 @@ Proof
 QED
 
 Theorem eval_exprs_cons_prefix_from_singleton:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_exprs cx [e]) (es,s,G,tn)
     (\H res mid G1 tn1 t. ?v. res = INL [v] /\ Head H v mid G1 tn1 t) R /\
   (!H res mid gt r. R H res mid gt r ==> ISR res) /\

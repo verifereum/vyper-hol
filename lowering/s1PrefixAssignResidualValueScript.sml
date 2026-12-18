@@ -146,7 +146,7 @@ Proof
       assume_tac (REWRITE_RULE [pin,GSYM gas_outcome_full_singleton_def] th))) >>
   once_rewrite_tac[evaluate_def] >>
   qpat_assum `cx_tops cx = tops` (fn source_tops =>
-    qpat_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _`
+    qpat_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _`
       (mp_then Any irule body_assign_raw_read_bind_prefix o ONCE_REWRITE_RULE [GSYM source_tops])) >>
   reverse conj_tac
   >- (conj_tac
@@ -160,7 +160,7 @@ Proof
 QED
 
 Resume body_assign_residual_value_from_target[rhs_replay]:
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL tv,mid)` by
     (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>

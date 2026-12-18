@@ -100,7 +100,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx (Builtin ann MethodId [e])) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 ee v op t /\
@@ -181,7 +181,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[bind_composition]:
           exprSimUnopPropsTheory.unop_result_def,
           vyperInterpreterTheory.precompile_builtin_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
@@ -196,7 +196,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[bind_composition]:
   reverse conj_tac
   >- (qunabbrev_tac `childR` >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ _` (irule_at Any) >>
       simp[exprSimDefsTheory.expr_exit_def] >>
       rpt strip_tac >> Cases_on `res` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
@@ -375,7 +375,7 @@ Resume method_id_runtime_sim_full_from_suffix[value_run]:
   drule_all method_id_runtime_joint_outcome_from_suffix >>
   disch_then assume_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> qx_genl_tac [`H`,`res`,`ee`,`G'`,`tn'`,`t`] >>
   disch_then (qx_choose_then `v` strip_assume_tac) >>
   qexists_tac `v` >> simp[] >>

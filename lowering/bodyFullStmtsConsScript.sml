@@ -130,7 +130,7 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `s0`,
                            `G0`, `tn0`, `c`] mp_tac) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
   simp[Once evaluate_def, ignore_bind_def] >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec`]
@@ -149,7 +149,7 @@ QED
 
 Resume stmt_frag_full_cons_env[head_exit]:
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `headR`] >> rpt strip_tac >>
   Cases_on `res` >> simp[halt_exit_def] >>
@@ -236,7 +236,7 @@ Resume stmt_frag_full_cons_env[tail]:
                            `tn1`, `cenv'`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
   conj_tac >- suspend "post" >>
   simp[] >> rpt strip_tac >> gvs[] >>
   irule ctor_immutable_kept_cons >>

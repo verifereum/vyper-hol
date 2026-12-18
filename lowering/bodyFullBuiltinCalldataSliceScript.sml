@@ -104,7 +104,7 @@ Proof
      simp[precompile_builtin_def,builtin_args_length_ok_def,
        is_self_codesize_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >- simp[storage_trace_frame_def]
   >~ [`storage_trace_frame (bind _ _)`]
@@ -118,7 +118,7 @@ Proof
   qexists_tac `\H res ee G' tn' t. childQ H res ee G' tn' t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res` >>
       gvs[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def,
@@ -143,7 +143,7 @@ Proof
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> BETA_TAC >> strip_tac >> gvs[]) >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ e es` kall_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by
     (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
   `bind (eval_expr cx e) (read_result cx)

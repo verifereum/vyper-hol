@@ -467,7 +467,7 @@ Theorem structlit_fields_cons_continuation[local]:
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
   ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx s0 tn0 u tn2 /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (eval_exprs cx (MAP SND fs)) (mid,u,G2,tn2)
     (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
       LIST_REL value_has_type tvs vs /\
@@ -482,7 +482,7 @@ Theorem structlit_fields_cons_continuation[local]:
     (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
       halt_exit H cx ee (INR exc : eval_result + exception) r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (bind (read_result cx tv) (\v. bind (eval_exprs cx (MAP SND fs))
       (\vs. return (v::vs)))) (mid,t,G1,tn1)
     (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
@@ -538,7 +538,7 @@ Proof
   simp[Abbr `f`] >>
   disch_then drule >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind _ _) _ _ _` (irule_at Any) >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
       qexists_tac `(ftv,v,addr+off,type_memory_size ftv)::added` >>
@@ -612,7 +612,7 @@ Theorem structlit_fields_bundled_full:
       (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       inv' H es si G0 tn0 s0 cells off) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (eval_exprs cx (MAP SND fs)) (es,s0,G0,tn0)
       (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
         LIST_REL value_has_type tvs vs /\
@@ -774,7 +774,7 @@ Proof
   disch_then (qspecl_then [`st0`, `si`, `sm`, `shadow_si`, `shadow_sm`,
                           `vv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> gvs[Abbr `inv'`] >> metis_tac[])) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action, bind_assoc] >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
@@ -1570,7 +1570,7 @@ Theorem structlit_allocated_fields_bundled_full[local]:
     w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) /\
   (!old p k. FLOOKUP s0.vs_allocas old = SOME(p,k) /\ old < sa.cs_next_id ==>
     w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     ce.ce_modules cx st0 (eval_exprs cx (MAP SND fs)) (es,t,G,tn)
     (\H res ee G tnf z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
       LIST_REL value_has_type tvs vs /\
@@ -1776,7 +1776,7 @@ Proof
     literal_prefix_ok cells th s /\
     (~expr_has_effect (StructLit (StructT (src_id_opt,id)) (src_id_opt,id) kes) ==>
       pure_frame cenv func es sa s0 s))` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx (MAP SND kes)) (es,t,G,tn)
     (\H res ee Gh th z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods cenv cx env ee /\
       LIST_REL value_has_type tvs vs /\ inv' H ee sb Gh th z added (type_memory_size_list tvs) /\
@@ -1811,19 +1811,19 @@ Proof
      asm_rewrite_tac[AND_CLAUSES] >>
      simp[expr_sim_full_endpoint_def, EVERY_MAP, combinTheory.o_DEF] >>
      qexists `Hbase` >> simp[]) >>
-  drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     gas_outcome_full_mods_zero_prefix >>
   disch_then (mp_tac o Q.INST [`s0` |-> `s0`, `G0` |-> `G0`, `tn0` |-> `tn0`] o SPEC_ALL) >>
   (impl_tac >- (gen_tac >> first_x_assum (qspec_then `DF H` ACCEPT_TAC))) >>
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (es,t,G,tn) _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ (es,t,G,tn) _ _` kall_tac >>
   drule_then assume_tac (Q.INST
     [`ann` |-> `StructT (src_id_opt,id)`, `nsid` |-> `(src_id_opt,id)`]
     gas_outcome_full_mods_struct_lit) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs _ _) _ _ _` kall_tac >>
-  qpat_x_assum `!sid name. gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs _ _) _ _ _` kall_tac >>
+  qpat_x_assum `!sid name. gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qspecl_then [`src_id_opt`, `id`] assume_tac) >>
-  drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     gas_outcome_full_mods_post_mono >>
   disch_then irule >>
   reverse conj_tac >- (rpt gen_tac >> simp[] >> strip_tac >> gvs[]) >>

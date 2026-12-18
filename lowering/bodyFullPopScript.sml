@@ -1473,7 +1473,7 @@ Proof
   disch_then (qspecl_then [`st0`, `ArrayT ann (Dynamic n)`, `sa`, `sm`,
      `shadow_sa`, `shadow_sm`, `(rb0,rb1,rb2)`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Pop ann bt) = bind (eval_target_place cx bt) (pop_place cx)` by
     simp[FUN_EQ_THM, Once evaluate_def, bind_def] >>
   asm_rewrite_tac[] >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
@@ -1498,7 +1498,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "pop_suffix" >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[] >>

@@ -115,7 +115,7 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> gvs[])) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   qpat_assum `~subscript_reads_base _ _ _` (fn th =>
     pure_once_rewrite_tac[MATCH_MP eval_expr_subscript_bind th]) >>
   irule gas_outcome_full_mods_bind_all_path >>
@@ -136,7 +136,7 @@ Proof
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- suspend "after_linked_base" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >> metis_tac[]
 QED
@@ -227,7 +227,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _` drule >>
          strip_tac >> fs[vv_post_def]))) >>
   strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` >>
   irule gas_outcome_full_mods_bind_all_path >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame, storage_trace_frame_read_result]
@@ -241,7 +241,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
   qexists_tac `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "linked_selection" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
   conj_tac >- simp[Abbr `indexR`, Abbr `baseR`] >>
   simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
   qx_genl_tac [`H`, `res`, `ee`, `r`] >>
@@ -576,7 +576,7 @@ Resume subscript_array_framed_memory_full[linked_selector_apply]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[Abbr `baseR`, contextTheory.mk_ptr_def, contextTheory.vv_refs_def, contextTheory.vv_location_def, contextTheory.vv_operand_def, post_value_type_def] >>
   irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def, contextTheory.vv_location_def, contextTheory.vv_operand_def, post_value_type_def]
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def, contextTheory.vv_location_def, contextTheory.vv_operand_def, post_value_type_def]
     (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
              `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
              `d` |-> `d`, `dst` |-> `dst`, `sn` |-> `st2`]

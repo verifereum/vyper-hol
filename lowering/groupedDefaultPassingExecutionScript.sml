@@ -261,7 +261,7 @@ Resume grouped_default_passing_execution_trace[omitted_suffix]:
                     (^penv).event_fields = checked_art.cta_event_fields` by
        simp[vyperTypeContractTheory.artifact_env_def] >>
      drule_all_then ACCEPT_TAC external_source_body_const_cells_checked) >>
-  `gas_outcome_full ((\H. cx_dead H ^pcx),0,^pexp,^pctx,fn,[])
+  `gas_outcome_full F ((\H. cx_dead H ^pcx),0,^pexp,^pctx,fn,[])
     (cx_tops ^pcx) ^pcx ^pst (eval_exprs ^pcx (DROP k ds)) (es,t,J,tz)
     (\H res ee J' tz' u. ?values. res = INL values /\
       LIST_REL (^pinitialized sb u J' tz') slots (DROP ^ppos tx.args ++ values) /\

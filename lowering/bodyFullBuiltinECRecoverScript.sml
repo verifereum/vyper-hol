@@ -116,7 +116,7 @@ Proof
     bodyFullWordArgsTheory.lower_word_args_by_type_sim_full_kept) >>
   (impl_tac >- (simp[] >> qpat_assum `!e ee. MEM e args /\ _ ==> _`
     (fn th => metis_tac[th]))) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _
     (eval_exprs cx args) _ argsQ argsR` >>
   qpat_assum `LENGTH args = 4`
     (fn length => rewrite_tac [MATCH_MP eval_expr_ecrecover_read_action length]) >>

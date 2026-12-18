@@ -63,7 +63,7 @@ Theorem extcall_request_head_halt_outcome_kept:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx [addr]) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v target aw.
@@ -108,7 +108,7 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (assume_tac o MATCH_MP gas_outcome_full_mods_eval_exprs_singleton) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   reverse conj_tac
   >- (simp[] >> rpt gen_tac >> disch_then (qx_choose_then `raw` strip_assume_tac) >>
       Cases_on `raw` >> gvs[expr_exit_def] >>
@@ -161,7 +161,7 @@ Theorem extcall_request_head_halt_outcome:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx [addr]) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v target aw.

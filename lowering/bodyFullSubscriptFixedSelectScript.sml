@@ -466,7 +466,7 @@ Theorem subscript_fixed_memory_select_full_refs:
     wb_frame ce es fin sa s0 u /\
     (~expr_has_effect (Subscript et obj idx) ==> pure_frame ce fn es sa s0 u) /\
     ghost_inv_at (DF H) lo d ce cx fin G tn u) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
     (select_result cx (ArrayT et (Fixed n)) r (ValueSubscript (IntV i))) (fin,u,G,tn)
     (\H res ee Gz tnz z. ?child. res = INL child /\
        vv_post H ctx fn ce cx (Subscript et obj idx) es sa sb s0 ee
@@ -688,7 +688,7 @@ Theorem subscript_fixed_memory_select_full:
     wb_frame ce es fin sa s0 u /\
     (~expr_has_effect (Subscript et obj idx) ==> pure_frame ce fn es sa s0 u) /\
     ghost_inv_at (DF H) lo d ce cx fin G tn u) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) (cx_tops cx) cx st0
     (select_result cx (ArrayT et (Fixed n)) r (ValueSubscript (IntV i))) (fin,u,G,tn)
     (\H res ee Gz tnz z. ?child. res = INL child /\
        vv_post H ctx fn ce cx (Subscript et obj idx) es sa sb s0 ee

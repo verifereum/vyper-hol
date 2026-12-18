@@ -112,8 +112,8 @@ Proof
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res mid G1 tn1 t. condQ H res mid G1 tn1 t /\
        ~t.vs_halted /\ mid.gas_obs = [] /\
@@ -126,13 +126,13 @@ Proof
      simp[] >> irule gas_outcome_full_post_path >> qexists_tac `condQ` >>
      conj_tac >- (rpt strip_tac >> simp[] >> goal_assum drule) >>
      first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ condQ condR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ condQ condR` kall_tac >>
   suspend "guard_bind"
 QED
 
 Resume compile_assert_reason_frag_prefix_from_raise[guard_bind]:
   rewrite_tac[eval_assert_reason_bind] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]

@@ -65,7 +65,7 @@ Theorem append_replay_rhs_prefix_entry:
     ghost_inv_at (DF H) lo d cenv cx mid Gm tm u /\
     ~u.vs_halted /\ mid.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (mid,u,Gm,tm)
     (\H res ee G tn v. ~v.vs_halted) (\H res ee gt er. ISR res) /\
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

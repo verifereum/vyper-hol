@@ -209,7 +209,7 @@ Proof
     `data`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> conj_tac >- gvs[] >> first_assum ACCEPT_TAC)) >>
   disch_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ srcQ srcR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ srcQ srcR` >>
   rewrite_tac[abi_decode_singleton_source] >>
   irule gas_outcome_full_mods_bind_all >>
   `!res : value + exception. !r.
@@ -288,7 +288,7 @@ Resume abi_decode_singleton_vv_full[continuation]:
      conj_tac >-
        (simp[] >> qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
      asm_x "guarded" kall_tac >> asm_x "selector" kall_tac >>
-     qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+     qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
      qabbrev_tac `wty = if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty` >>
      drule_then strip_assume_tac abiBuiltinDecodeCorrectTheory.lower_abi_decode_setup_trace >>
      mp_tac (BETA_RULE (Q.INST

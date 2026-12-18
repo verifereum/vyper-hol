@@ -30,9 +30,9 @@ QED
 
 Theorem for_body_cleanup_full_mods:
   es.scopes <> [] /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx body) (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (finally (try (do eval_stmts cx body; return F od)
       handle_loop_exception) pop_scope) (es,s,G,tn)
     (\H res' ee G tn t. ?res sc.
@@ -101,7 +101,7 @@ Finalise for_body_cleanup_full_mods
 
 Theorem for_nonslot_body_handle_mods:
   eb.scopes <> [] /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmts cx stmts) (eb,s,G,tn)
     (\H raw ef GG tt t. ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL _ => INL F | INR ex =>
@@ -113,7 +113,7 @@ Theorem for_nonslot_body_handle_mods:
       halt_exit H cx ef raw r /\
       (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
                                       allocas_below_fmp u)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (finally (try (do eval_stmts cx stmts; return F od)
       handle_loop_exception) pop_scope) (eb,s,G,tn)
     (\H out ef GG tt t. ?b. out = INL b /\ Q H b ef GG tt t)
@@ -124,7 +124,7 @@ Theorem for_nonslot_body_handle_mods:
                                       allocas_below_fmp u))
 Proof
   strip_tac >> drule_all for_body_cleanup_full_mods >>
-  disch_then (mp_then (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) mp_tac
+  disch_then (mp_then (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) mp_tac
     gas_outcome_full_mods_post_mono) >> disch_then irule >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
     gvs[evaluation_state_accfupds, evaluation_state_fupdfupds] >>
@@ -150,9 +150,9 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_path_post:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) (\H res ee Gf tf t. Q H res ee Gf tf t /\
       ?marks. gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,Gf,tf)) R

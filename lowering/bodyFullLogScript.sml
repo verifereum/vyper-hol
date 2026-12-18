@@ -681,7 +681,7 @@ Theorem log_full_emit_outcome[local]:
   alloca_history func u /\ MAP FDOM mid.scopes = MAP FDOM es.scopes /\
   wb_frame ce es mid sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 Gu tu /\
   ctor_immutable_kept lo accs ce cx s0 tn0 u tu ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (bind (lift_option (encode_source_event (get_tenv cx) cx.sources cx.txn.target id vs)
       "Log encode event") (\event. ignore_bind (check_not_static cx) (push_log event)))
     (mid,t,G,tn)
@@ -1125,7 +1125,7 @@ Proof
     (SPEC_ALL extcall_request_positional_packing_outcome_kept)) >>
   impl_tac >- asm_rewrite_tac [MAP] >>
   disch_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ captureQ captureR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ captureQ captureR` >>
   qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
     qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
       irule (MATCH_MP gas_outcome_full_mods_use_return_buf_allocas (CONJ frame sep)))) >>
@@ -1148,7 +1148,7 @@ Proof
     captureQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `captureR`] >>
       rpt gen_tac >> Cases_on `res` >>
       simp[expr_exit_def, halt_exit_def, stmt_exit_ptr_def] >>

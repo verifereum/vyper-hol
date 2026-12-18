@@ -29,7 +29,7 @@ Theorem custom_error_ctor_tail[local]:
   ~u.vs_halted /\ t.vs_returndata = data /\
   (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (u,Gu,tu) [] (Abort Revert_abort t,Gexit,tt)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (lift_option (build_custom_error_data tenv name formals vs)
        "custom error encoding") (\data. raise (Error (RevertData data))))
     (mid,u,Gu,tu) Q
@@ -130,7 +130,7 @@ Proof
   >- (qpat_assum `args = custom_error_exprs _`
         (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
       >- fs[expr_exit_def] >>

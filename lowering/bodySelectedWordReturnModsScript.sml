@@ -69,7 +69,7 @@ Theorem word_return_reached_suffix[local]:
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     t.vs_current_bb = sm.cs_current_bb /\
     t.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG)
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG)
     cenv.ce_modules cx st0 (raise (ReturnException v)) (mid,t,G1,tn1) Q
     (\H res ee gt r.
       (!tail. stmt_exit_ptr

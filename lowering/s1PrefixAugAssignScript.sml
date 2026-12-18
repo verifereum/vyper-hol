@@ -306,26 +306,26 @@ Resume body_augassign_nested_immutable_prefix[target_prefix]:
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> disch_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
+    `gas_outcome_full F _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
      (\H res ee G tn v. targetQ H res ee G tn v /\
        (!fn i z. frag_reachable ctx func v fn i z ==> dalloca_fmp_headroom i z))
      targetR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
      simp[] >> rpt strip_tac >>
      drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
   qabbrev_tac `cutQ = \H res ee G tn v. targetQ H res ee G tn v /\
     ~v.vs_halted /\ ee.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func v fn i z ==> dalloca_fmp_headroom i z)` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
      cutQ (\H res ee gt r. ?exc. res = INR exc)` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn v. _ /\ _) targetR`
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn v. _ /\ _) targetR`
        (irule_at Any) >>
      simp[Abbr `cutQ`, Abbr `targetR`] >>
      rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
@@ -496,7 +496,7 @@ Resume body_augassign_nested_immutable_prefix[finish_rhs]:
     (mp_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   disch_then (drule_then assume_tac) >>
   qpat_assum `cenv.ce_modules = _` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) _) _ _ _`
       (assume_tac o REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
@@ -516,7 +516,7 @@ Resume body_augassign_nested_immutable_prefix[finish_rhs]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`cx_tops cx`] >>
      simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
     (`read_result cx (PlaceR p) st = (INL cur,st)` by simp[read_result_def] >>

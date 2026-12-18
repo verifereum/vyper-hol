@@ -286,18 +286,18 @@ Resume body_append_local_primitive_full[rhs_full]:
   strip_tac >>
   `return_buf_sep d cenv (es with gas_obs := []) s0` by
     simp[return_buf_sep_gas_obs] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep d cenv (es with gas_obs := []) s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q1 R1` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q1 R1` >>
   irule (Q.INST [`es` |-> `es with gas_obs := []`] gas_outcome_full_mods_bind_all) >>
   conj_tac >- suspend "value_storage_frame" >>
   conj_tac >- suspend "value_bind_cert" >>
   conj_tac >- suspend "value_error_cert" >>
   conj_tac >- suspend "rhs_storage_frame" >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   disch_then (fn th =>
     irule_at (Pos last) gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
     irule_at (Pos hd) th) >>

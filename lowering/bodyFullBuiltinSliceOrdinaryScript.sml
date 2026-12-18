@@ -216,7 +216,7 @@ Theorem slice_builtin_none_vv_full_from_runs:
       ((if i+k <= LENGTH bs then INL (Value result)
         else INR (Error (RuntimeError "evaluate_slice range"))),
        es with gas_obs := tail)) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0 source
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0 source
       (es,s,G,tn)
       (\H res ee HG tm t.
         res = INL (Value result) /\
@@ -294,7 +294,7 @@ Proof
   disch_then (qspecl_then [`st0`,`sa`,`st1`,`shadow_sa`,`shadow_s1`,
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum MATCH_ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ source_post _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ source_post _` >>
   simp[Once slice_eval_ordinary] >>
   simp[eval_exprs_cons_action,vyperStateTheory.bind_assoc] >>
   `eval_exprs cx [] = return []` by simp[FUN_EQ_THM,eval_exprs_nil,vyperStateTheory.return_def] >>
@@ -326,7 +326,7 @@ Proof
     ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> Cases_on `res` >>
           fs[exprSimDefsTheory.expr_exit_INL] >>
@@ -504,7 +504,7 @@ Proof
     `start_op`,`capture_state`,`capture_G`,`capture_tn`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ _ (mid,capture_state,capture_G,capture_tn) start_post _` >>
+    `gas_outcome_full_mods F _ _ _ _ _ (mid,capture_state,capture_G,capture_tn) start_post _` >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`capture_G`,`capture_state`,`capture_tn`] >>
   simp[] >>
@@ -536,7 +536,7 @@ Proof
     ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
         (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> pop_assum (mp_tac o BETA_RULE) >>
@@ -638,7 +638,7 @@ Proof
     `len_op`,`start_state`,`start_G`,`start_tn`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ _ (start_mid,start_state,start_G,start_tn) length_post _` >>
+    `gas_outcome_full_mods F _ _ _ _ _ (start_mid,start_state,start_G,start_tn) length_post _` >>
   once_rewrite_tac[GSYM vyperStateTheory.bind_assoc] >>
   (irule gas_outcome_full_mods_bind_all >>
    conj_tac >- (rpt gen_tac >> BETA_TAC >>
@@ -662,7 +662,7 @@ Proof
      ee.gas_obs = [] /\ ~t.vs_halted` >>
    reverse conj_tac
    >- (irule gas_outcome_full_mods_post_source >>
-       qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
+       qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
          (irule_at Any) >>
        reverse conj_tac
        >- (rpt strip_tac >> pop_assum (mp_tac o BETA_RULE) >>
@@ -1008,8 +1008,8 @@ Proof
       length_state.vs_alloca_next + pending_alloca_size func length_state <=
         w2n length_state.vs_initial_fmp` by
      slice_stmt_state_room `stmt_state_rel _ ctx func cenv cx length_mid length_state` >>
-   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ tail_source _ _ _` >>
-   `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ tail_source _ _ _` >>
+   `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 tail_source (length_mid,length_state,length_G,length_tn)
       (\H res ee HG tm t.
         res = INL (Value slice_result) /\
@@ -1065,7 +1065,7 @@ Proof
        venomStateTheory.eval_operand_def] >> metis_tac[]) >>
    qunabbrev_tac `tail_source` >>
    (irule gas_outcome_full_mods_post_source >>
-   qpat_assum `gas_outcome_full_mods _ _ _ _ _
+   qpat_assum `gas_outcome_full_mods F _ _ _ _ _
      (length_mid,length_state,length_G,length_tn) _ _` (irule_at Any) >>
    reverse conj_tac >- simp[] >>
    qx_genl_tac [`H`,`res`,`ee`,`HG`,`tm`,`target`] >> strip_tac >>
@@ -1276,7 +1276,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   disch_then (qspecl_then [`st0`,`sa`,`st1`,`shadow_sa`,`shadow_s1`,
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum MATCH_ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ source_post _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ source_post _` >>
   simp[Once slice_eval_ordinary] >>
   simp[eval_exprs_cons_action,vyperStateTheory.bind_assoc] >>
   `eval_exprs cx [] = return []` by simp[FUN_EQ_THM,eval_exprs_nil,vyperStateTheory.return_def] >>
@@ -1308,7 +1308,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> Cases_on `res` >>
           fs[exprSimDefsTheory.expr_exit_INL] >>
@@ -1490,7 +1490,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     `start_op`,`captured`,`capture_G`,`capture_tn`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ _ (mid,captured,capture_G,capture_tn) start_post _` >>
+    `gas_outcome_full_mods F _ _ _ _ _ (mid,captured,capture_G,capture_tn) start_post _` >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`capture_G`,`captured`,`capture_tn`] >>
   conj_tac >- (gen_tac >> first_assum (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
@@ -1522,7 +1522,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
         (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> pop_assum (mp_tac o BETA_RULE) >>
@@ -1620,7 +1620,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     `len_op`,`start_state`,`start_G`,`start_tn`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ _ (start_mid,start_state,start_G,start_tn) length_post _` >>
+    `gas_outcome_full_mods F _ _ _ _ _ (start_mid,start_state,start_G,start_tn) length_post _` >>
   once_rewrite_tac[GSYM vyperStateTheory.bind_assoc] >>
   (irule gas_outcome_full_mods_bind_all >>
    conj_tac >- (rpt gen_tac >> BETA_TAC >>
@@ -1644,7 +1644,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
      ee.gas_obs = [] /\ ~t.vs_halted` >>
    reverse conj_tac
    >- (irule gas_outcome_full_mods_post_source >>
-       qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
+       qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
          (irule_at Any) >>
        reverse conj_tac
        >- (rpt strip_tac >> pop_assum (mp_tac o BETA_RULE) >>
@@ -1933,8 +1933,8 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
       length_state.vs_alloca_next + pending_alloca_size func length_state <=
         w2n length_state.vs_initial_fmp` by
      slice_stmt_state_room `stmt_state_rel _ ctx func cenv cx length_mid length_state` >>
-   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ tail_source _ _ _` >>
-   `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ tail_source _ _ _` >>
+   `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 tail_source (length_mid,length_state,length_G,length_tn)
       (\H res ee HG tm t.
         res = INL (Value slice_result) /\
@@ -1968,7 +1968,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
       rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
    qunabbrev_tac `tail_source` >>
    irule gas_outcome_full_mods_post_source >>
-   qpat_assum `gas_outcome_full_mods _ _ _ _ _
+   qpat_assum `gas_outcome_full_mods F _ _ _ _ _
      (length_mid,length_state,length_G,length_tn) _ _` (irule_at Any) >>
    reverse conj_tac >- simp[] >>
    qx_genl_tac [`H`,`res`,`ee`,`HG`,`tm`,`target`] >> strip_tac >>

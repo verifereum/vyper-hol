@@ -61,9 +61,9 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   drule_all_then strip_assume_tac gas_outcome_full_mods_return_buf_allocas >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _`
     kall_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
   `eval_stmt cx (Assert e ak) =
      bind (bind (eval_expr cx e) (read_result cx))
        (\v. if v = BoolV T then return ()
@@ -89,7 +89,7 @@ Proof
   conj_tac
   >~ [`storage_trace_domain _ _ _`] >- suspend "selected" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
@@ -132,7 +132,7 @@ Resume compile_assert_frag_full_mods[selected]:
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   Cases_on `b`
   >- (fs[] >>
-      qmatch_goalsub_rename_tac `gas_outcome_full_mods _ _ _ _ (return ()) _ _ _` >>
+      qmatch_goalsub_rename_tac `gas_outcome_full_mods F _ _ _ _ (return ()) _ _ _` >>
       irule gas_outcome_full_mods_pure >> simp[] >>
       qexistsl_tac [`G1`,`mid`,`INL ()`,`jump_to sb.cs_current_bb t`,`tn1`] >>
       simp[return_def] >> qx_gen_tac `H` >> disch_tac >>

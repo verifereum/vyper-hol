@@ -541,7 +541,7 @@ Theorem word_neg_continuation_kept[local]:
   (keep_ctor ==> ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
     cenv cx s0 tn0 t tn1) ==>
   ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (expr_type e) Neg [expr_type e] v es,es))
       (mid,t,G1,tn1)
       (\H res ee G tn t.
@@ -738,7 +738,7 @@ Theorem word_neg_continuation_full:
        ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
        ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\ ~t.vs_halted) ==>
   ?v. res = INL v /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (expr_type e) Neg [expr_type e] v es,es))
       (mid,t,G1,tn1)
       (\H res ee G tn t.
@@ -870,7 +870,7 @@ Resume word_neg_sim_full[operand]:
 QED
 
 Resume word_neg_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[Q.INST [`bi` |-> `Neg`] eval_expr_unop_action |> SIMP_RULE (srw_ss()) []] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   BETA_TAC >> rpt conj_tac

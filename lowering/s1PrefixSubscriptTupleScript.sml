@@ -64,14 +64,14 @@ Proof
     (res : eval_result + exception) ee (G : string |-> num # num) (tn : taint) t.
     ?v. res = INL v /\ ~t.vs_halted /\ ee.gas_obs = [] /\
     vv_post H ctx func cenv cx obj es sa st1 s0 ee v bvv t` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
      Q (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_mods_post_source) >>
      simp[Abbr `Q`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   simp[tuple_source] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ Q _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q _`
     (mp_then Any irule gas_prefix_full_bind_mods) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_select] >>

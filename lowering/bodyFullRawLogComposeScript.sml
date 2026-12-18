@@ -125,7 +125,7 @@ Proof
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result] >>
   disch_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ cx st0 source initial Q R` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F cfg _ cx st0 source initial Q R` >>
   `source = bind (eval_exprs cx topics)
      (\vs. bind (bind (eval_expr cx data) (read_result cx))
        (\dv. do bs <- lift_option_type (dest_BytesV dv) "raw_log data";
@@ -137,7 +137,7 @@ Proof
   mp_tac raw_log_topics_full_kept >>
   (impl_tac >- MATCH_ACCEPT_TAC raw_log_full_data_reached_ready) >>
   disch_then drule_all >> disch_then (qspec_then `PG` assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ topicQ topicR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ topicQ topicR` >>
   simp[Abbr `cfg`, Abbr `initial`] >>
   irule gas_outcome_full_mods_post_mono >>
   qexistsl [`Q`, `\H res ee gt r.
@@ -175,7 +175,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continuation" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   qx_genl_tac [`H`,`res`,`ee`,`gt`,`r`] >>
   Cases_on `res` >> simp[Abbr `topicR`, expr_exit_INR_type, halt_exit_def] >>
@@ -203,7 +203,7 @@ Resume raw_log_expr_sim_full[continuation]:
   `LENGTH vs <= 4` by decide_tac >>
   qpat_x_assum `res = INL vs` SUBST_ALL_TAC >>
   qexists_tac `vs` >> conj_tac >- REFL_TAC >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ tail_source _ _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ tail_source _ _ _` >>
   `gas_admissible tail_source expr_res_ok mid` by
     (qpat_assum `source = _` (fn eq =>
        qpat_assum `gas_admissible source _ _` (assume_tac o REWRITE_RULE [eq])) >>

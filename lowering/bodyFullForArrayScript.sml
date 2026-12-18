@@ -424,7 +424,7 @@ Theorem for_array_expr_prefix_full_root:
     ghost_inv_at (DF H) lo d c cx es G tn s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0 (eval_expr cx e) (es,s,G,tn)
     (\H res ee G1 tn1 t. ?tv. res = INL tv /\
@@ -524,7 +524,7 @@ Theorem for_array_expr_prefix_full:
     ghost_inv_at (DF H) lo d c cx es G tn s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0 (eval_expr cx e) (es,s,G,tn)
     (\H res ee G1 tn1 t. ?tv. res = INL tv /\
@@ -2086,7 +2086,7 @@ Theorem for_nonslot_array_prefix_full:
      vyperAST$Fixed cnt => comp_return (Lit (n2w cnt))
    | Dynamic _ => compile_ptr_load c.ce_is_ctor c.ce_imm_alloca loc (vv_operand vv)) sb =
     (len_op,sc) /\ fn_has_code sb sc func ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0 (eval_iterator cx (Array e)) (es,s,G,tn)
     (\H res ee G' tn' t. ?vs rv av xs et.

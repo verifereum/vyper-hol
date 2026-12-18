@@ -141,7 +141,7 @@ Resume abi_encode_word_vv_full_from_packaging[shadow_child]:
 QED
 
 Resume abi_encode_word_vv_full_from_packaging[bind_word]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   simp[exprSimAbiEncodeNonwordCaseTheory.eval_expr_singleton_type_builtin_action,
        type_builtin_args_length_ok_def] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> BETA_TAC >>

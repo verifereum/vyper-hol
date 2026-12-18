@@ -28,7 +28,7 @@ Proof
 QED
 
 Theorem create_bind_operand_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee G1 tn1 t. ?v. res = INL v /\ C H v ee G1 tn1 t)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -44,11 +44,11 @@ Theorem create_bind_operand_mods:
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s,G,tn) marks (OK t,G1,tn1)) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
       (next v) (ee,t,G1,tn1) Q
       (\H (res:value + exception) ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
          (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (bind (eval_expr cx e) (read_result cx)) next) (es,s,G,tn) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))

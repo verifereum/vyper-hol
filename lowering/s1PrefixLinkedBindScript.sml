@@ -91,7 +91,7 @@ Proof
 QED
 
 Theorem gas_prefix_full_bind_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R /\
   (!H res ee gt r. R H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\

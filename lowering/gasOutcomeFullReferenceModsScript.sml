@@ -111,7 +111,7 @@ Proof
 QED
 
 Theorem append_reference_bind_full:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_reference cx bt) (es,s,G,tn) P
     (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!H res ee J tj u. P H res ee J tj u ==> ISL res) /\
@@ -124,9 +124,9 @@ Theorem append_reference_bind_full:
      (!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL v) mid J tj u) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,J,tj)) ==>
-     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+     gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
       (next v) (mid,u,J,tj) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_target_reference cx bt) next) (es,s,G,tn) Q R
 Proof
   strip_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >>

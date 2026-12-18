@@ -512,7 +512,7 @@ Theorem intcall_return_noncompleted:
            gas_origin_ptr_focus F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
              (entered,FEMPTY,tn with t_var := FEMPTY) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish))) ==>
     (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        Q
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\

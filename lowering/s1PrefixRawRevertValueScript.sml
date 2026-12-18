@@ -101,15 +101,15 @@ Proof
   qpat_assum `eval_expr cx (Call _ RawRevert _ _) = _`
     (fn th => once_rewrite_tac[th]) >>
   once_rewrite_tac[bind_assoc] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted)
      (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[exprSimDefsTheory.expr_exit_def]) >>
   qpat_assum
-    `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
+    `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
        vyperStorageTraceTheory.evaluate_storage_trace_frame,

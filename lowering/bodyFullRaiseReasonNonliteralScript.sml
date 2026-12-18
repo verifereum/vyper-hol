@@ -124,7 +124,7 @@ Resume compile_raise_reason_nonliteral_frag_full[expression]:
 QED
 
 Resume compile_raise_reason_nonliteral_frag_full[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ reasonQ reasonR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ reasonQ reasonR` >>
   pure_rewrite_tac[eval_raise_reason_bind] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -144,7 +144,7 @@ Resume compile_raise_reason_nonliteral_frag_full[compose]:
   conj_tac
   >~ [`storage_trace_domain _ _ _`] >- suspend "normal" >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `reasonR`] >> rpt gen_tac >> strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>

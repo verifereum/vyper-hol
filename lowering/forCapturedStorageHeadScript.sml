@@ -421,7 +421,7 @@ Theorem for_captured_storage_head_widened_kept:
     (INL (), (ei with scopes :=
       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
       ei.scopes) with gas_obs := tail)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
     (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
     (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
       ?v k. eb = (ei with gas_obs := []) with scopes :=

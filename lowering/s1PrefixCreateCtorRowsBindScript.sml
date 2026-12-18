@@ -134,7 +134,7 @@ Proof
             bodyFullCreateHeldTheory.create_ctor_rows_outcome) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ rowQ rowR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ rowQ rowR` >>
   irule gas_prefix_full_bind_replay >>
   simp[evaluate_requests_outcomes_frame, evaluate_storage_trace_frame] >>
   qexistsl [`rowQ`, `rowR`, `tops`] >>

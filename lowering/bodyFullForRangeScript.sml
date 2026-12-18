@@ -3578,7 +3578,7 @@ Theorem range_checked_entry_full:
           off + z <= b \/ b + z' <= off) /\ off <= i /\ i < off + z /\
        i IN tnA.t_mem ==>
        i IN tn0.t_mem) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (lift_sum (get_range_limits (IntV n1) (IntV n2)))
          (\rl.
             ignore_bind
@@ -3631,7 +3631,7 @@ Theorem range_checked_entry_full:
             !t. r = Halt t \/ (?ir. r = IntRet ir t) ==> allocas_below_fmp t))
 Proof
   rpt gen_tac >> strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ source _ Q R` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ source _ Q R` >>
   qspecl_then [`get_tenv cx`, `fty`, `tyv`, `n1`, `n2`] mp_tac range_end_words >>
   simp[] >> strip_tac >>
   qabbrev_tac `s = jump_to entry_lbl sA` >>
@@ -4165,7 +4165,7 @@ Theorem range_full_init:
             off + z <= b \/ b + z' <= off) /\ off <= i /\ i < off + z /\
          i IN tn.t_mem ==>
          i IN tn0.t_mem) sa es s0 G0 tn0 ea s GE tnE ==>
-    ?w. gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    ?w. gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
           (bind (lift_sum (get_range_limits (IntV n1) (IntV n2)))
              (\rl.
                 ignore_bind
@@ -4615,9 +4615,9 @@ val range_full_round_statement = ``
            evaluation_state ->
            (string |-> num # num) # taint -> exec_result -> bool).
      es0.scopes <> ([] :(string |-> scope_entry) list) /\
-     gas_outcome_full_mods (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
+     gas_outcome_full_mods bool$F (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
        (eval_stmts cx0 body0) (es0,s,G,tn) Q R ==>
-     gas_outcome_full_mods (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
+     gas_outcome_full_mods bool$F (DF0,lo0,d0,ctx0,func0,PG0) mods cx0 st0
        (finally
           (try
              (ignore_bind (eval_stmts cx0 body0)
@@ -5008,7 +5008,7 @@ val range_full_round_statement = ``
                Inv H (a::rs) es G tn s) /\
             gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx)
               es ==>
-            gas_outcome_full_mods
+            gas_outcome_full_mods bool$F
               (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
               cenv.ce_modules cx st0
               (bind (read_result cx a)
@@ -5265,20 +5265,20 @@ Resume range_full_round_with_entry[entry_ctor]:
   `bc.ce_modules = mods /\ cenv.ce_modules = mods` by
     (conj_tac >> irule contract_inv_cenv_modules >>
      qexistsl_tac [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ bc.ce_modules _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ bc.ce_modules _ _ _ _ _ _`
     (fn th => qpat_assum `bc.ce_modules = mods` (fn eq =>
       assume_tac (PURE_REWRITE_RULE [eq, bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def,
                                      GSYM ghost_inv_at_def] th))) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ mods _ _ (eval_stmts cx body) (ep,t,Gentry,tt) BQ BR` >>
+    `gas_outcome_full_mods F _ mods _ _ (eval_stmts cx body) (ep,t,Gentry,tt) BQ BR` >>
   qabbrev_tac `SourceQ = \H res ee Gb tb u.
     (?xs. !tail. eval_stmts cx body (ep with gas_obs := xs ++ tail) =
                 (res,ee with gas_obs := tail)) /\
     ee.gas_obs = [] /\ BQ H res ee Gb tb u` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      mods cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) SourceQ BR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_x_assum `gas_outcome_full_mods _ mods _ _ _ _ BQ BR` (irule_at Any) >>
+     qpat_x_assum `gas_outcome_full_mods F _ mods _ _ _ _ BQ BR` (irule_at Any) >>
      simp[NoAsms, Abbr `SourceQ`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (qpat_assum `contract_inv mods exps ctx cenv cx`
@@ -5288,16 +5288,16 @@ Resume range_full_round_with_entry[entry_ctor]:
   qabbrev_tac `EnrichedQ = \H res ee Gb tb u.
     SourceQ H res ee Gb tb u /\
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z)` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      mods cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) EnrichedQ BR` by
     (irule gas_outcome_full_mods_post_path >>
-     qpat_x_assum `gas_outcome_full_mods _ mods _ _ _ _ SourceQ BR` (irule_at Any) >>
+     qpat_x_assum `gas_outcome_full_mods F _ mods _ _ _ _ SourceQ BR` (irule_at Any) >>
      simp[NoAsms, Abbr `EnrichedQ`] >> rpt strip_tac >>
      qpat_assum `gas_origin_ptr_path F _ (t,Gentry,tt) _ (OK _,_,_)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac [] >> disch_then (drule_then ACCEPT_TAC)) >>
   asm "loop_cleanup" (drule_all_then (mk_asm "popped_outcome")) >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      mods cx st0
      (finally (try (do eval_stmts cx body; return F od)
                    handle_loop_exception) pop_scope) (ep,t,Gentry,tt)
@@ -6121,9 +6121,9 @@ Theorem compile_for_range_frag_full:
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) /\
   (!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
     es0.scopes <> [] /\
-    gas_outcome_full_mods (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
+    gas_outcome_full_mods F (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
       (eval_stmts cx0 body0) (es0,s,G,tn) Q R ==>
-    gas_outcome_full_mods (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
+    gas_outcome_full_mods F (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
       (finally (try (do eval_stmts cx0 body0; return F od)
          handle_loop_exception) pop_scope) (es0,s,G,tn)
       (\H res' ee G tn t. ?res sc.
@@ -6208,7 +6208,7 @@ Proof
     (irule contract_inv_cenv_modules >>
      qexistsl [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
   qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
-              _ ==> gas_outcome_full_mods _ cenv.ce_modules _ _
+              _ ==> gas_outcome_full_mods F _ cenv.ce_modules _ _
                       (finally _ pop_scope) _ _ _`
     (fn transport => qpat_assum `cenv.ce_modules = mods`
       (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
@@ -6281,11 +6281,11 @@ fun range_join_init_tac replay scopes immutables =
      simp[storage_trace_frame_lifts, storage_trace_frame_checks,
           storage_trace_frame_return, storage_trace_frame_ignore_bind]) >>
   BETA_TAC >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ init _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ init _ _ _`
     (fn th => EXISTS_TAC (List.nth (#2 (strip_comb (concl th)), 6))) >>
   reverse conj_tac >-
     (irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ init _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ init _ _ _` (irule_at Any) >>
      simp[NoAsms] >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `res = INR ex` SUBST_ALL_TAC >>
      `?m. ex = Error (RuntimeError m)` by
@@ -6524,11 +6524,11 @@ fun range_bound_post_tac endpoint entry sa buffer =
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   let
     val bind_input = ` (bind (eval_expr cx ` @ endpoint @ `) (read_result cx)) ` @ entry
-    val general = `gas_outcome_full_mods cfg mods' cx st0` @ bind_input @ ` Q0 R0`
-    val outcome = `gas_outcome_full_mods _ _ _ _` @ bind_input @ ` _ _`
+    val general = `gas_outcome_full_mods F cfg mods' cx st0` @ bind_input @ ` Q0 R0`
+    val outcome = `gas_outcome_full_mods F _ _ _ _` @ bind_input @ ` _ _`
   in
     qmatch_asmsub_abbrev_tac general >>
-    sg (`gas_outcome_full_mods cfg mods' cx st0` @ bind_input @ `
+    sg (`gas_outcome_full_mods F cfg mods' cx st0` @ bind_input @ `
         (\H res ee G tn t. Q0 H res ee G tn t /\
           (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)) R0`) >-
       (unabbrev_all_tac >> irule gas_outcome_full_mods_post_path >>

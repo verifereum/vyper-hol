@@ -190,7 +190,7 @@ Resume create_ctor_rows_operand_prefix[bind_rows]:
   qpat_assum `cenv.ce_modules = [(NONE,tops)]`
     (fn pin => rewrite_tac[pin,GSYM gas_outcome_full_singleton_def]) >>
   disch_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ headR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi >>
      qexistsl [`cenv`,`ctx`,`cx`,`func`,`tops`] >> simp[]) >>
@@ -200,10 +200,10 @@ Resume create_ctor_rows_operand_prefix[bind_rows]:
     alloca_history func t /\ ~t.vs_halted /\ t.vs_current_bb = ss.cs_current_bb /\
     t.vs_inst_idx = LENGTH ss.cs_current_insts /\
     (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) rowQ headR` by
     (simp[] >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      qunabbrev_tac `headQ` >> RULE_ASSUM_TAC BETA_RULE >>
      qpat_x_assum `?v. res = INL v /\ _`
@@ -213,7 +213,7 @@ Resume create_ctor_rows_operand_prefix[bind_rows]:
      qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,_,_)` (irule_at Any) >>
      qexists `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ rowQ headR` (mp_then Any irule gas_prefix_full_bind) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ rowQ headR` (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,storage_trace_frame_return,
        requests_outcomes_frame_bind_all,evaluate_requests_outcomes_frame,

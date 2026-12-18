@@ -99,10 +99,10 @@ Resume raw_revert_value_full_from_tail[operand]:
 QED
 
 Resume raw_revert_value_full_from_tail[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   asm_rewrite_tac[] >> once_rewrite_tac[bind_assoc] >>
   irule gas_outcome_full_mods_unary_value >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   reverse (rpt conj_tac)
   >~ [`storage_trace_frame _`]
   >- (gen_tac >> simp[bind_assoc] >>

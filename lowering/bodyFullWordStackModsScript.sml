@@ -29,7 +29,7 @@ Proof
   irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
   simp[] >> conj_tac
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
-      rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+      rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
       simp[ptr_vv_ok_def, vv_location_def, read_result_def, return_def] >>
       conj_tac
       >- (gvs[expr_post_mods_def, expr_post_def, vv_post_mods_def,

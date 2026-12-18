@@ -301,7 +301,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
     FLOOKUP entry.vs_allocas ad = SOME ent) /\
   alloca_frame old es sa s0 ce es entry /\
   ghost_kept_at lo old es sa G0 tn0 s0 Ga tna ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     ce.ce_modules cx st0 (eval_expr cx e) (es,entry,Ga,tna)
     (\H res mid G tn u. ?tv. res = INL tv /\
       vv_post H ctx func ce cx e es a b entry mid tv vv u /\
@@ -363,13 +363,13 @@ Proof
     `vv`,`entry`,`Ga`,`tna`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
   irule gas_outcome_full_mods_post_source >>
-  goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)) >>
   simp[] >> rpt gen_tac >> strip_tac >> gvs[] >>
   suspend "success"
 QED
 
 Resume annassign_memory_full_raw_rhs_from_entry[success]:
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
     (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
      disch_then (mp_tac o MATCH_MP
@@ -488,7 +488,7 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
     (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
     (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
     (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,entry,Ga,tna)
@@ -634,9 +634,9 @@ QED
 
 Resume annassign_memory_full_physical_rhs_from_entry[bind]:
   qpat_assum `ce.ce_modules = old.ce_modules` (fn th =>
-    qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE [th])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame]
@@ -982,9 +982,9 @@ Resume annassign_memory_full_execution[empty]:
      asm_rewrite_tac[] >> simp[arithmeticTheory.LESS_IMP_LESS_OR_EQ,dead_lo_ok_def])) >>
   disch_tac >>
   qpat_assum `cenv'.ce_modules = cenv.ce_modules` (fn eq =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv'.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv'.ce_modules _ _ _ _ _ _`
       (assume_tac o PURE_REWRITE_RULE [eq])) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   drule eval_annassign_action >> disch_then (qspecl_then [`id`,`e`] SUBST1_TAC) >>
   once_rewrite_tac[bind_assoc] >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
@@ -1001,7 +1001,7 @@ Resume annassign_memory_full_execution[empty]:
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[]) >>
   qexists_tac `childQ` >> reverse conj_tac
   >- (irule gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` (irule_at Any) >>
       simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def,stmt_exit_ptr_def] >>
       Cases_on `y` >> Cases_on `r'` >>
@@ -1150,9 +1150,9 @@ Resume annassign_memory_full_execution[ordinary]:
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
   strip_tac >>
   qpat_assum `cenv'.ce_modules = cenv.ce_modules` (fn eq =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv'.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv'.ce_modules _ _ _ _ _ _`
       (assume_tac o PURE_REWRITE_RULE [eq])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ rhs_post _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ rhs_post _` >>
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Ga`,`entry`,`tna`] >> (conj_tac >- simp[]) >>
   qpat_assum `evaluate_type (get_tenv cx) typ = SOME tyv`
@@ -1171,7 +1171,7 @@ Resume annassign_memory_full_execution[ordinary]:
   >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
   qexists_tac `rhs_post` >> reverse conj_tac
   >- (irule gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhs_post _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhs_post _` (irule_at Any) >>
       simp[] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def,stmt_exit_ptr_def] >>
       Cases_on `y` >> Cases_on `r'` >>

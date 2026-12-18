@@ -562,7 +562,7 @@ Theorem for_storage_body_invoke_full_kept:
     not_fresh_at sb0 p /\ (!x. lvo = Var x ==> not_fresh_at sb0 x) /\
     (!lbl. lvo <> Label lbl) /\ lookup_var idx s = SOME (n2w k) /\
     lookup_var p s = SOME dst /\ eval_operand lvo s = SOME (n2w len) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx body)
       (ei with
        scopes :=
@@ -662,9 +662,9 @@ Proof
   disch_then (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,
     `shadow_sb1`,`s`,`G`,`tn`,`bc1`] mp_tac) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qb Rb` >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ Qb Rb` (irule_at Any) >>
   reverse conj_tac >- (simp[Abbr `Rb`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >> BETA_TAC >>
   (let
@@ -764,7 +764,7 @@ Theorem for_storage_body_invoke_full:
     not_fresh_at sb0 p /\ (!x. lvo = Var x ==> not_fresh_at sb0 x) /\
     (!lbl. lvo <> Label lbl) /\ lookup_var idx s = SOME (n2w k) /\
     lookup_var p s = SOME dst /\ eval_operand lvo s = SOME (n2w len) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx body)
       (ei with
        scopes :=
@@ -2343,7 +2343,7 @@ Theorem for_storage_observed_head_from_prefix_kept:
       (INL (), (ei with scopes :=
         (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
         ei.scopes) with gas_obs := tail)) /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
       (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
       (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = ((ei with gas_obs := []) with scopes :=
@@ -2776,7 +2776,7 @@ Theorem for_storage_observed_head_from_prefix:
       (INL (), (ei with scopes :=
         (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
         ei.scopes) with gas_obs := tail)) /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
       (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
       (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = ((ei with gas_obs := []) with scopes :=

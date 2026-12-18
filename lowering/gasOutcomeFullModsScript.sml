@@ -77,11 +77,11 @@ Theorem gas_outcome_full_mods_invoke:
                     tc with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))))
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [gas_outcome_full_mods_def]) >>
   qexists_tac `marks`
   >- (disj1_tac >>
-      rename1 `gas_origin_ptr_focus _ _ _ marks (leaf,leaf_pg,leaf_g,leaf_tn,stop)` >>
+      rename1 `gas_origin_ptr_focus F _ _ _ marks (leaf,leaf_pg,leaf_g,leaf_tn,stop)` >>
       qexistsl_tac [`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`stop`] >>
       simp[] >> irule (cj 3 gas_origin_ptr_focus_rules) >>
       qexistsl_tac [`bb`,`callee`,`entered`,`inst`,`name`,`ops`] >> simp[])
@@ -95,7 +95,7 @@ Proof
       rpt strip_tac >> qpat_x_assum `r = IntRet _ _` SUBST_ALL_TAC >>
       drule_all gas_origin_ptr_invoke_intret >> simp[])
   >- (disj1_tac >>
-      rename1 `gas_origin_ptr_focus _ _ _ marks (leaf,leaf_pg,leaf_g,leaf_tn,stop)` >>
+      rename1 `gas_origin_ptr_focus F _ _ _ marks (leaf,leaf_pg,leaf_g,leaf_tn,stop)` >>
       qexistsl_tac [`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`stop`] >>
       conj_tac >- (disj2_tac >> qexistsl_tac [`err`,`ee`] >> first_assum ACCEPT_TAC) >>
       simp[] >> irule (cj 3 gas_origin_ptr_focus_rules) >>

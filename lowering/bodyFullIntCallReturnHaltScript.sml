@@ -142,9 +142,9 @@ Proof
 QED
 
 Theorem gas_outcome_full_halt_room:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q
     (\H res ee gt r. R H res ee gt r /\
       (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))

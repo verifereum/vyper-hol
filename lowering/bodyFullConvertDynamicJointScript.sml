@@ -163,7 +163,7 @@ Proof
      qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s`
        ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `eval_expr cx (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e]) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v ee. (sum_CASE (convert_result cx (expr_type e) (BaseT bt) v)

@@ -6,7 +6,7 @@ Ancestors
   vyperStorageFootprint vyperStorageTrace vyperInterpreter vyperState
 
 Theorem body_assign_raw_read_bind_prefix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (eval_expr cx e) (es,s0,G0,tn0) A B /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (eval_expr cx e) (es,s0,G0,tn0) /\
@@ -33,7 +33,7 @@ Theorem body_assign_raw_read_bind_prefix:
     (es,s0,G0,tn0)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  `gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
      (eval_expr cx e) (es,s0,G0,tn0)
      (\H res ee G tn s. A H res ee G tn s /\ ee.gas_obs = [] /\ ~s.vs_halted) B` by
     (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >> simp[]) >>

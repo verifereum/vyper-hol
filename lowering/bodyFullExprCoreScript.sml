@@ -343,7 +343,7 @@ Proof
   `!e. MEM e (e1::elems) ==> MEM e (e1::elems)` by simp[] >>
   drule_all (Q.SPEC `e1::elems` bop_in_literal_operands_clean_full_halt) >>
   disch_then (qspec_then `PG` (assume_tac o MATCH_MP gas_outcome_full_mods_halt_room)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PrefixPost _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ PrefixPost _` >>
   qpat_x_assum `ann = _` SUBST_ALL_TAC >>
   qpat_x_assum `a = _` SUBST_ALL_TAC >>
   qpat_x_assum `t = _` SUBST_ALL_TAC >>
@@ -494,7 +494,7 @@ Proof
      qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >>
      fs[Once body_exprs_full_ok_mods_def]) >>
   simp[expr_sim_full_def] >> rpt gen_tac >> strip_tac >> simp[] >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q R` >>
   irule gas_outcome_full_mods_post_mono >>
   qexistsl_tac [`Q`, `\H res ee gt r.
     (expr_exit res r /\ halt_exit H cx ee res r) /\
@@ -527,7 +527,7 @@ Proof
   irule gas_outcome_full_mods_bind_all_path >>
   irule_at (Pos last)
     (gas_outcome_full_mods_post_mono |> Q.INST [`Q'` |-> `Q`] |> SIMP_RULE std_ss []) >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
   simp[] >>
   qexistsl_tac [`expr_type e1`, `tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`, `mods`, `h1`, `exps`, `env`, `d`] >>
   simp[] >>
@@ -607,7 +607,7 @@ Proof
   irule gas_outcome_full_mods_bind_all >>
   irule_at (Pos last)
     (gas_outcome_full_mods_post_mono |> Q.INST [`Q'` |-> `Q`] |> SIMP_RULE std_ss []) >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) bop_bytestring_selected_child_full_halt_kept >>
   simp[] >>
   qexistsl_tac [`expr_type e1`, `tops`, `sh2`, `shadow_func`, `shadow_ctx`, `sh1`, `mods`, `h2`, `exps`, `env`, `d`] >>
   simp[] >>
@@ -1055,7 +1055,7 @@ Proof
   irule (REWRITE_RULE [GSYM CONJ_ASSOC] (BETA_RULE (Q.INST
     [`R` |-> `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`]
     gas_outcome_full_mods_halt_room))) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q _` >>
   mp_tac (BETA_RULE (Q.INST
     [`R` |-> `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`]
     bop_operands_full_cps_exit_kept)) >>

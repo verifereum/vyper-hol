@@ -542,7 +542,7 @@ Theorem for_captured_storage_round_from_head_kept:
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
         (INL T,es with gas_obs := gs)) /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (es,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (es with gas_obs := []) v /\
@@ -556,7 +556,7 @@ Theorem for_captured_storage_round_from_head_kept:
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
         (!ir u. r = IntRet ir u ==> keep_ctor ==>
           ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn u (SND gt)))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
     (bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v)
       (finally (try (ignore_bind (eval_stmts cx stmts) (return F)) handle_loop_exception) pop_scope)))
     (es,s,G,tn)
@@ -610,7 +610,7 @@ Resume for_captured_storage_round_from_head_kept[head]:
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> for_captured_storage_live _ _ _ _ _ _ _`
     (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_captured_storage_live_def]))) >>
   irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` drule >>
+  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _` drule >>
   disch_then (irule_at Any) >> reverse conj_tac >- simp[] >>
   rpt gen_tac >> BETA_TAC >> disch_then strip_assume_tac >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -708,9 +708,9 @@ Resume for_captured_storage_round_from_head_kept[invoke_body]:
                               first_assum ACCEPT_TAC) >>
                  rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_stmts cx stmts)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_stmts cx stmts)
     (eb,z,GG,tt) Qraw _` >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ CleanPost _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ CleanPost _` >>
   irule gas_outcome_full_mods_post_mono >>
   qexistsl [`CleanPost`,
     `\H res ee gt r. ?ex. res = INR ex /\
@@ -727,7 +727,7 @@ Resume for_captured_storage_round_from_head_kept[invoke_body]:
   conj_tac >- (qpat_assum `eb = ei with scopes := _` SUBST1_TAC >> simp[]) >>
   conj_tac >-
     (qpat_assum `bc.ce_modules = mods` (fn eq =>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Qraw _`
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ Qraw _`
         (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
   suspend "raw_land"
 QED
@@ -951,7 +951,7 @@ Theorem for_captured_storage_round_from_head:
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
         (INL T,es with gas_obs := gs)) /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (es,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (es with gas_obs := []) v /\
@@ -962,7 +962,7 @@ Theorem for_captured_storage_round_from_head:
           bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs)
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r)) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
     (bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v)
       (finally (try (ignore_bind (eval_stmts cx stmts) (return F)) handle_loop_exception) pop_scope)))
     (es,s,G,tn)

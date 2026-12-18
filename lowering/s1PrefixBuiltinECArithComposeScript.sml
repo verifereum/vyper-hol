@@ -134,19 +134,19 @@ QED
 Resume ec_arith_builtin_vv_sim_prefix[first_bind]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ childQ childR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn t. childQ H rr ee G tn t /\ ~t.vs_halted /\
       (!fn i u. frag_reachable ctx func t fn i u ==> dalloca_fmp_headroom i u)) childR` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ childQ childR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ childQ childR` (irule_at Any) >>
      simp[] >> rpt strip_tac
      >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
          simp[fragExecTheory.exit_result_def]) >>
      drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
   drule ec_eval_bind >> disch_then (rewrite_tac o single) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H rr ee G tn t. childQ H rr ee G tn t /\ _) childR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H rr ee G tn t. childQ H rr ee G tn t /\ _) childR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, cj 5 evaluate_storage_trace_frame,
        storage_trace_frame_read_result, ec_source_tail_storage_frame,
@@ -254,15 +254,15 @@ Resume ec_arith_builtin_vv_sim_prefix[second_bind]:
        (mp_tac o REWRITE_RULE[expr_sim_prefix_def,expr_sim_full_pre_def]) >>
      disch_then (qspecl_then [`st0`,`s1`,`s2`,`sh1`,`sh2`,`y`,`t`,`G1`,`tn1`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) childQ2 childR2` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) childQ2 childR2` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)
      (\H rr ee G tn u. childQ2 H rr ee G tn u /\ ~u.vs_halted) childR2` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) childQ2 childR2` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) childQ2 childR2` (irule_at Any) >>
      simp[] >> rpt strip_tac >> drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
      simp[fragExecTheory.exit_result_def]) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) (\H rr ee G tn u. childQ2 H rr ee G tn u /\ _) childR2`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) (\H rr ee G tn u. childQ2 H rr ee G tn u /\ _) childR2`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, cj 5 evaluate_storage_trace_frame,
        storage_trace_frame_read_result, ec_source_tail_storage_frame,

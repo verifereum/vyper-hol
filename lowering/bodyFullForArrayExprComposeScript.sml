@@ -7,7 +7,7 @@ Ancestors
 
 Theorem for_array_expr_finish_mods:
   evaluate_type (get_tenv cx) typ = SOME tyv /\
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0 (eval_expr cx e) (es,s0,G0,tn0)
     (\H res em G tn u. ?rv. res = INL rv /\
        for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
@@ -32,7 +32,7 @@ Theorem for_array_expr_finish_mods:
                            (if for_rereads_length cx loop_body then
                               OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
                             else NONE) vs))) (stmt_res_ok lctx) em ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       mods cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
@@ -44,7 +44,7 @@ Theorem for_array_expr_finish_mods:
       (!ir t. r = IntRet ir t ==>
         ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
           c cx s0 tn0 t (SND gt)))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0 (eval_stmt cx (For id typ (Array e) n loop_body))
     (es,s0,G0,tn0) Q (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
       (!ir t. r = IntRet ir t ==>
@@ -79,7 +79,7 @@ Proof
         (vv,se) H rv em G tn u` >> BETA_TAC >>
   reverse conj_tac >-
     (irule gas_outcome_full_mods_post_mono >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr _ _) _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr _ _) _ _ _` (irule_at Any) >>
      simp[NoAsms] >> rpt gen_tac >> Cases_on `res` >>
      simp[for_array_loop_exit_def,expr_exit_INL] >> strip_tac >> conj_tac
      >- (simp[stmt_exit_ptr_def] >> metis_tac[expr_exit_INR_type]) >>
@@ -93,7 +93,7 @@ Proof
     (qspec_then `storage_trace_horizon em.storage_trace` (drule_then strip_assume_tac)) >>
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
   disj1_tac >> qexists_tac `rv` >> simp[] >>
-  qpat_assum `!marks rv em G tn u. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
+  qpat_assum `!marks rv em G tn u. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _` irule >>
   conj_tac >- (qexists_tac `marks` >> simp[]) >>
   conj_tac >-
     (gen_tac >> strip_tac >>

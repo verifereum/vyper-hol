@@ -62,7 +62,7 @@ Theorem immutable_word_writeback_mods:
     dead_lo_ok_mods H (DF H) lo cenv cx /\
     stmt_state_rel H ctx func cenv cx es s /\ immutable_frame_mods func cenv cx es s /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at_mods (DF H) lo d cenv cx es G tn s) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (write_place cx (ImmutablePlace owner id path) v) (es,s,G,tn)
     (\H res ee Gf tf q.
        res = INL () /\ stmt_lands lctx sb res q /\ ~q.vs_halted /\ ~block_is_terminated sb /\

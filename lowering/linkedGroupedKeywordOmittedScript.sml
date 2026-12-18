@@ -26,7 +26,7 @@ Theorem grouped_keyword_omitted_expression_mods:
   acyclic_struct_metadata ce.ce_struct_fields /\
   lower_value compile_expr (ce with ce_vars := FEMPTY) ty e sa = (src,mid) /\
   local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\ fn_inst_ids_distinct fn /\
-  gas_outcome_full_mods (DF,0,explicit,ctx,fn,PG) mods cx st0
+  gas_outcome_full_mods F (DF,0,explicit,ctx,fn,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee J tz u.
       expr_sim_full_post (DF,0,NONE,ctx,fn) (ce with ce_vars := FEMPTY)
@@ -48,7 +48,7 @@ Theorem grouped_keyword_omitted_expression_mods:
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
   oid < sa.cs_next_id /\ FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
   ptr_covers G tn dst s (type_memory_size tv) ==>
-  gas_outcome_full_mods (DF,0,explicit,ctx,fn,PG) mods cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+  gas_outcome_full_mods F (DF,0,explicit,ctx,fn,PG) mods cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee J tz u.
       ?v. res = INL v /\ value_has_type tv v /\ val_wf tv v /\
           (!mem. mem_agree_outside tz.t_mem u.vs_memory mem ==>
@@ -89,7 +89,7 @@ Proof
   asm_rewrite_tac[compile_env_accfupds] >> strip_tac >>
   drule_all_then assume_tac runtime_default_expr_post_mods >>
   irule gas_outcome_full_mods_zero_suffix >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _
     (\H res ee G1 tn1 u. _ /\ ~u.vs_halted /\ _) _` (irule_at Any) >> simp[] >>
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace` >>

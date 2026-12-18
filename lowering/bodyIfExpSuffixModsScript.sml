@@ -7,7 +7,7 @@ Ancestors
 val _ = Parse.hide "finish";
 
 Theorem ifexp_outcome_zero_suffix_framed_mods:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R /\ storage_trace_frame source /\
   (!res ee G1 tn1 t.
     storage_trace_domain cx st0 ee.storage_trace /\
@@ -17,11 +17,11 @@ Theorem ifexp_outcome_zero_suffix_framed_mods:
     ?t' G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK t',G2,tn2) /\ Q' H res ee G2 tn2 t') ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q' R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists `marks` >>

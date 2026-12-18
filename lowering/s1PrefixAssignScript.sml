@@ -980,7 +980,7 @@ Proof
       assume_tac (REWRITE_RULE [pin,GSYM gas_outcome_full_singleton_def] th))) >>
   once_rewrite_tac[evaluate_def] >>
   qpat_assum `cx_tops cx = tops` (fn source_tops =>
-    qpat_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _`
+    qpat_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _`
       (mp_then Any irule body_assign_raw_read_bind_prefix o ONCE_REWRITE_RULE [GSYM source_tops])) >>
   reverse conj_tac
   >- (conj_tac
@@ -994,7 +994,7 @@ Proof
 QED
 
 Resume body_assign_nested_nonempty_immutable_prefix[rhs_replay]:
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL tv,mid)` by
     (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
@@ -1483,14 +1483,14 @@ Proof
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   drule_all stmtSimAssignStorageTheory.eval_assign_toplevel_action >>
   disch_then (qspec_then `e` SUBST1_TAC) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q1 R1` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ Q1 R1` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted /\ Q1 H res ee G tn t) R1` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1` kall_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind _ _) _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1` kall_tac >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind _ _) _ _ _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, storage_trace_frame_event,

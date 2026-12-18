@@ -125,7 +125,7 @@ Resume uint2str_builtin_sim_full[compose]:
      simp[precompile_builtin_def, builtin_args_length_ok_def,
        is_self_codesize_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >- simp[storage_trace_frame_def]
   >~ [`storage_trace_frame (bind _ _)`]
@@ -139,7 +139,7 @@ Resume uint2str_builtin_sim_full[compose]:
   qexists_tac `\H res ee G' tn' t. childQ H res ee G' tn' t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `childR`] >> rpt strip_tac >>
       Cases_on `res` >>
       gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def,

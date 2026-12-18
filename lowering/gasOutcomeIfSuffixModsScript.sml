@@ -5,7 +5,7 @@ Ancestors
 (* The suffix's endpoint is fixed before quantifying over horizons. *)
 
 Theorem gas_outcome_full_mods_zero_suffix_mono:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!res ee G1 tn1 t.
      storage_trace_domain cx st0 ee.storage_trace /\
@@ -17,11 +17,11 @@ Theorem gas_outcome_full_mods_zero_suffix_mono:
            (t, G1, tn1) [] (OK u, G2, tn2) /\
          Q' H res ee G2 tn2 u) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks` >>

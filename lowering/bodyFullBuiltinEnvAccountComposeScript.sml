@@ -334,9 +334,9 @@ Proof
                    [expr_type e] v ee,ee))` by
     (irule eval_expr_unop_action_general >> simp[builtin_args_length_ok_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_unary_value >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   reverse (rpt conj_tac)
   >~ [`storage_trace_frame _`] >- simp[storage_trace_frame_def, exprSimUnopPropsTheory.unop_result_def]
   >~ [`!H res ee HG tm t. childQ H res ee HG tm t ==> ?v. res = INL v`]

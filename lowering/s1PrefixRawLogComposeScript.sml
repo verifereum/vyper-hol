@@ -98,7 +98,7 @@ Resume raw_log_expr_sim_prefix[topics]:
       irule storage_trace_frame_ignore_bind >>
       simp[storage_trace_frame_state_updates, storage_trace_frame_return]) >>
   reverse conj_tac
-  >- (goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
+  >- (goal_assum (drule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)) >>
       BETA_TAC >> simp[] >> conj_tac
       >- suspend "data" >>
       rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>

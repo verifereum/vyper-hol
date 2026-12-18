@@ -44,17 +44,17 @@ Proof
   qpat_assum `expr_sim_full _ _ _ _ e1 es`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE
         [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. headQ H rr ee G tn u /\ ~u.vs_halted /\ ee.gas_obs = []) headR` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR`
       (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
   rewrite_tac[REWRITE_RULE [ETA_THM] eval_expr_bop_bind] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H rr ee G tn u. _ /\ ~u.vs_halted /\ _) headR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H rr ee G tn u. _ /\ ~u.vs_halted /\ _) headR`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
@@ -138,16 +138,16 @@ Resume bop_word_pair_value_prefix[right_prefix]:
   qpat_assum `expr_sim_full _ _ _ _ e2 mid`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _`
       (assume_tac o REWRITE_RULE
         [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) rightQ rightR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) rightQ rightR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)
      (\H rr ee G tn u. ~u.vs_halted) rightR` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ rightQ rightR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ rightQ rightR`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) (\H rr ee G tn u. ~u.vs_halted) rightR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) (\H rr ee G tn u. ~u.vs_halted) rightR`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,

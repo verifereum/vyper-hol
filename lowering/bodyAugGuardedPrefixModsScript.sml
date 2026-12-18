@@ -51,9 +51,9 @@ Theorem augassign_zero_prefix_guarded_mods:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s0, G0, tn0) [] (OK s1, G1, tn1)) /\
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s1, G1, tn1) Q R ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s0, G0, tn0) Q R
 Proof
   strip_tac >>
@@ -66,7 +66,7 @@ Proof
      drule gas_origin_path_erase >> simp[gas_marked_path_def]) >>
   `s1.vs_gas_readings = s0.vs_gas_readings` by
     (drule gas_path_mem_ok_suffix >> simp[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def]) >>
   rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks`
   >- (disj1_tac >> conj_tac >- gvs[gas_bad_storage_at_def] >>

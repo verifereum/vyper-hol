@@ -301,7 +301,7 @@ Theorem subscript_copied_bind_caller_frames:
        lookup_var q z = SOME w /\ not_fresh_at si q /\ ptr_covers Gi tni q z (type_memory_size atv) /\
        (!m. mem_agree_outside tni.t_mem z.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
        vv_own ce cx (ArrayT et bd) sm sc fin (Value saved) cvv z ==>
-       gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) ce.ce_modules cx st0
+       gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) ce.ce_modules cx st0
          (select_result cx (ArrayT et bd) (Value saved) (ValueSubscript key)) (fin,z,Gi,tni)
          (\H res ee G tn t. ?tv. res = INL tv /\
            vv_post H ctx func ce cx (Subscript ann obj idx) es sa sb s0 ee tv vv t /\
@@ -355,7 +355,7 @@ Proof
   qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   qpat_assum `subscript_reads_base _ _ _` (fn th =>
     pure_once_rewrite_tac[MATCH_MP eval_expr_subscript_copied_bind th]) >>
   irule gas_outcome_full_mods_bind_all_path >>
@@ -375,7 +375,7 @@ Proof
   qexists `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- suspend "base_success" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
@@ -475,7 +475,7 @@ Resume subscript_copied_bind_caller_frames[base_success]:
   qexistsl [`Gc`,`mid`,`INL saved`,`u`,`tnc`] >>
   simp[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx idx) _) _ indexQ indexR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx idx) _) _ indexQ indexR` >>
   irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
@@ -490,7 +490,7 @@ Resume subscript_copied_bind_caller_frames[base_success]:
   qexists `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
       simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
       gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def] >>
       rpt strip_tac
@@ -605,7 +605,7 @@ Resume subscript_copied_bind_caller_frames[index_success]:
   `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript ann obj idx)) ce cx s0 tn0 it tni` by
     (irule subscript_ctor_immutable_kept >> qexistsl_tac [`u`,`tnc`] >> simp[]) >>
   qpat_assum `!st sa sm sc si sb bvv iop dst s0 G0 tn0 gs raw mid saved s ic u
-                 key fin z Gi tni q w. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+                 key fin z Gi tni q w. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`si`,`sb`,`bvv`,`iop`,`dst`,`s0`,`G0`,`tn0`,
                   `gas_explicit marks s0.vs_gas_readings`,`tv`,`mid`,`saved`,`t`,
                   `gas_explicit imarks u.vs_gas_readings`,`u`,`v`,`fin`,`it`,

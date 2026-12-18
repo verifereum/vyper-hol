@@ -335,7 +335,7 @@ Proof
 QED
 
 val assign_local_memory_outcome_tac =
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ stmtQ stmtR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ stmtQ stmtR` >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   qexistsl_tac [`stmtQ`,`\H res ee gt r.
     expr_exit res r /\ halt_exit H cx ee res r /\
@@ -519,7 +519,7 @@ Theorem body_assign_local_word_full_continue[local]:
       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1) /\
     (!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -786,7 +786,7 @@ Proof
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then assume_tac >>
   drule_all_then assume_tac gas_outcome_full_mods_return_buf_allocas >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q1 _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q1 _` >>
   irule bodyFullAssignWordSourceModsTheory.body_assign_local_word_full_source_mods >>
   conj_tac >- (qexists_tac `lctx` >> simp[]) >> qexists_tac `Q1` >>
   reverse conj_tac
@@ -1150,15 +1150,15 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then assume_tac >>
   drule_all_then assume_tac gas_outcome_full_mods_return_buf_allocas >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ _` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. ?v. _) _` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ _` >>
   assign_local_memory_outcome_tac >>
   conj_tac >- (qexists_tac `lctx` >> first_assum ACCEPT_TAC) >>
   qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "continue" >>
   conj_tac >- (simp[Abbr `childQ`] >> metis_tac[]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]
 QED
 
 Resume body_assign_local_widened_full[shadow]:
@@ -1178,7 +1178,7 @@ QED
 
 Resume body_assign_local_widened_full[continue]:
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
     by fs[storage_trace_domain_def] >>
   qunabbrev_tac `childQ` >> rule_assum_tac BETA_RULE >>
@@ -1364,16 +1364,16 @@ Theorem body_assign_toplevel_word_full_normal[local]:
   storage_trace_domain cx st0 mid.storage_trace /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0) marks (OK t,G1,tn1)) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (ignore_bind (record_storage_event (StorageRoot tr slot tvt))
       (write_storage_slot cx tr (n2w slot) tvt v))
     (mid with gas_obs := [],t,G1,tn1) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (es,s0,G0,tn0) Q R
 Proof
   strip_tac >>
-  `gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  `gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn u. res = INL v /\ ee = mid with gas_obs := [] /\
       G = G1 /\ tn = tn1 /\ u = t)
@@ -1394,7 +1394,7 @@ Proof
   >~ [`storage_trace_frame _`]
   >- simp[storage_trace_frame_event,storage_trace_frame_ignore_bind,
       storage_trace_frame_write_storage_slot] >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind _ _) _ _ _` (irule_at Any) >>
   rpt gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid'.storage_trace) mid'.storage_trace`
     by fs[storage_trace_domain_def] >>
@@ -1467,7 +1467,7 @@ Theorem body_assign_toplevel_word_full_static_rhs[local]:
       t.vs_inst_idx = LENGTH sm.cs_current_insts /\
       ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G1 tn1 t /\
       ptr_val_ok cx (expr_type e) v op G1 tn1 t) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (es,s0,G0,tn0) Q
     (\H res ee gt r.
@@ -1547,7 +1547,7 @@ Theorem body_assign_toplevel_word_full_residual_frame[local]:
     expr_post H ctx func cenv cx e es sa sm s0 (mid with gas_obs := []) v op t /\
     stmt_state_rel H ctx func cenv cx es s0 /\ dead_lo_ok H (DF H) lo cenv cx /\
     ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G1 tn1 t) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (ignore_bind (record_storage_event (StorageRoot tr slot tvt))
       (write_storage_slot cx tr (n2w slot) tvt v)) (mid with gas_obs := [],t,G1,tn1)
     (\H res ee G tn t. ?ce.
@@ -1703,7 +1703,7 @@ Theorem body_assign_toplevel_word_full_after_rhs_frame[local]:
       ptr_val_ok cx (expr_type e) v op G1 tn1 t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -1812,7 +1812,7 @@ Theorem body_assign_toplevel_word_full_framed_frame[local]:
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
   storage_trace_domain cx st0 es.storage_trace ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce'.
@@ -1893,7 +1893,7 @@ Proof
   irule gas_outcome_full_mods_change_modules >>
   qexists_tac `[(NONE,cx_tops cx)]` >>
   rewrite_tac[GSYM gas_outcome_full_singleton_def] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q1 _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ Q1 _` >>
   irule body_assign_toplevel_word_full_source >>
   conj_tac >- (qexists_tac `lctx` >> simp[]) >> qexists_tac `Q1` >>
   reverse conj_tac >- (irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
@@ -2031,7 +2031,7 @@ Theorem body_assign_toplevel_copy_after_rhs_frame[local]:
     ptr_val_ok cx (expr_type e) v op G1 tn1 t /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -3281,7 +3281,7 @@ Proof
   qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [gasOutcomeFullModsTheory.gas_outcome_full_mods_def])
   >- (rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >> qexists_tac `marks` >>
       disj1_tac >> conj_tac
@@ -3802,17 +3802,17 @@ Proof
   drule_all bodyFullAssignLocalCopyFrameTheory.body_assign_local_memory_rhs_frontier >>
   disch_then assume_tac >>
   drule_all_then assume_tac gas_outcome_full_mods_return_buf_allocas >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods cfg ms cx st0 src start Q R` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F cfg ms cx st0 src start Q R` >>
   qunabbrev_tac `cfg` >> qunabbrev_tac `start` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      ms cx st0 src (es,s0,G0,tn0)
      (\H res ee G tn t. Q H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []) R` by
     (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Q R` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ Q R` kall_tac >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q R` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q R` kall_tac >>
   qunabbrev_tac `src` >> qunabbrev_tac `ms` >> qunabbrev_tac `R` >>
   assign_local_memory_outcome_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. Q H res ee G tn t /\ _) _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. Q H res ee G tn t /\ _) _`
     (irule_at Any) >>
   simp[Abbr `Q`] >> qexists_tac `lctx` >> simp[] >>
   conj_tac >- suspend "tail" >>
@@ -7016,7 +7016,7 @@ Theorem body_assign_other_direct_slots_write_full[local]:
     (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
     off <= i /\ i < off + sz /\ i IN tnz.t_mem ==> i IN tn0.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k tv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -7223,7 +7223,7 @@ Theorem body_assign_other_bytes_slots_write_full[local]:
     (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
     off <= i /\ i < off + sz /\ i IN tnz.t_mem ==> i IN tn0.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -7835,10 +7835,10 @@ Theorem body_assign_empty_target_source[local]:
   has_length_word (expr_type e) /\
   type_widens_to env.type_defs (expr_type e) dty /\
   evaluate_type (get_tenv cx) dty = SOME dtv /\ ~s.vs_halted /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_target_place cx t) (\p. write_place cx p (default_value dtv)))
     (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget t) e)) (es,s,G,tn) Q R
 Proof
   strip_tac >>
@@ -9758,7 +9758,7 @@ Theorem body_assign_slot_clear_write_full[local]:
     (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
     off <= i /\ i < off + sz /\ i IN tnz.t_mem ==> i IN tn0.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k tv) (default_value tv)) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -9902,7 +9902,7 @@ Theorem assign_empty_return_buf_sep_mods[local]:
        stmt_state_rel H ctx func cenv cx es s0 /\
        storage_well_formed_on cx es (FST H) /\
        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget bt) e)) (es,s0,G0,tn0) Q R /\
   (!H res ee G tn t. Q H res ee G tn t ==>
     stmt_lands lctx sb res t /\ stmt_state_rel H ctx func cenv cx ee t /\
@@ -9910,13 +9910,13 @@ Theorem assign_empty_return_buf_sep_mods[local]:
            lookup_var x t = SOME w)) /\
   (!H res ee G tn t. Q H res ee G tn t /\ return_buf_sep d cenv ee t ==>
     P H res ee G tn t) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget bt) e)) (es,s0,G0,tn0) P R
 Proof
   strip_tac >>
   drule_all gas_outcome_full_mods_return_buf_allocas >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. _ /\
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. _ /\
        (!bw cap. d = SOME (bw,cap) ==> allocas_from _ t)) R` (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   `ee with gas_obs := [] = ee` by
@@ -10174,7 +10174,7 @@ Resume body_assign_slot_empty_full[bind]:
   qexists_tac `do p <- eval_target_place cx t; write_place cx p (default_value dtv) od` >>
   simp[] >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_target_place cx t) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx t) _ childQ childR` >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_target_place _ _)`]
@@ -10189,7 +10189,7 @@ Resume body_assign_slot_empty_full[bind]:
   qexists_tac `\H res ee G tn z. childQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `childR`] >>
       rpt gen_tac >> Cases_on `res` >> simp[] >> strip_tac >>
       conj_tac >- (simp[stmt_exit_ptr_def] >> metis_tac[expr_exit_INR_type]) >>
@@ -10469,7 +10469,7 @@ Proof
   qexists_tac `do p <- eval_target_place cx t; write_place cx p (default_value dtv) od` >>
   simp[] >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_target_place cx t) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx t) _ childQ childR` >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_target_place _ _)`]
@@ -10484,7 +10484,7 @@ Proof
   qexists_tac `\H res ee G tn z. childQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `childR`] >>
       rpt gen_tac >> Cases_on `res` >> simp[] >> strip_tac >>
       conj_tac >- (simp[stmt_exit_ptr_def] >> metis_tac[expr_exit_INR_type]) >>
@@ -10954,7 +10954,7 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
          !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                 eval_operand op z = SOME w ==>
                 type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z.vs_alloca_next) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (write_place cx (ImmutablePlace src id []) v) (ee,z,G,tn)
         (\H res ff Gf tf u. ?ce.
@@ -11109,11 +11109,11 @@ Resume body_assign_other_immutable_frontier_bind[bind]:
           storage_trace_frame_read_result]
   >- simp[storage_trace_frame_bind_all,cj 8 evaluate_storage_trace_frame,
           storage_trace_frame_write_place] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ rhsQ rhsR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr _ _) _) _ rhsQ rhsR` >>
   qexists_tac `\H res ee G tn z. rhsQ H res ee G tn z /\ ee.gas_obs = [] /\ ~z.vs_halted` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
       simp[Abbr `rhsR`] >> rpt gen_tac >> strip_tac >>
       Cases_on `res` >> fs[expr_exit_def] >>
       fs[stmt_exit_ptr_def,
@@ -11932,7 +11932,7 @@ Theorem body_assign_snapshot_bind_at_target[local]:
                       loweringStateRelDefs$regions_disjoint b (type_memory_size tv) off len) /\
          ptr_covers Gz tnz xd z (type_memory_size tv) /\
          (!mem. mem_agree_outside tnz.t_mem z.vs_memory mem ==> val_in_memory tv v b mem))) ==>
-     gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (cx_tops cx) cx st0 (write_place cx p v) (ee,z,Gz,tnz) P
        (\H res ee gt q.
          (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt q) /\
@@ -11941,7 +11941,7 @@ Theorem body_assign_snapshot_bind_at_target[local]:
          halt_exit H cx ee res q /\
          (ctx_has_dalloca ctx ==>
            !s. (q = Halt s \/ ?ir. q = IntRet ir s) ==> allocas_below_fmp s))) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_target_place cx t) (\p. write_place cx p v))
     (mid,u,Gf,tnf) P
     (\H res ee gt q.
@@ -11960,7 +11960,7 @@ Proof
   disch_then (qspec_then `[(NONE,cx_tops cx)]`
       (assume_tac o REWRITE_RULE [GSYM gas_outcome_full_singleton_def]) o
     MATCH_MP gas_outcome_full_mods_change_modules) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all >> BETA_TAC >>
   conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_write_place] >>
   conj_tac >-
@@ -11971,7 +11971,7 @@ Proof
   qexists_tac `\H res ee G tn z. targetQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full F _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
       simp[Abbr `targetR`] >> rpt gen_tac >> strip_tac >> Cases_on `res`
       >- fs[exprSimDefsTheory.expr_exit_def] >>
       simp[] >> rename1 `expr_exit (INR exc) q` >>
@@ -12394,7 +12394,7 @@ Theorem body_assign_other_snapshot_target_bind[local]:
                       loweringStateRelDefs$regions_disjoint b (type_memory_size tv) off len) /\
          ptr_covers Gz tnz xd z (type_memory_size tv) /\
          (!mem. mem_agree_outside tnz.t_mem z.vs_memory mem ==> val_in_memory tv v b mem))) ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        ce.ce_modules cx st0 (write_place cx p v) (ee,z,Gz,tnz) P
        (\H res ee gt q.
          (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt q) /\
@@ -12403,7 +12403,7 @@ Theorem body_assign_other_snapshot_target_bind[local]:
          halt_exit H cx ee res q /\
          (ctx_has_dalloca ctx ==>
            !s. (q = Halt s \/ ?ir. q = IntRet ir s) ==> allocas_below_fmp s))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     ce.ce_modules cx st0 (bind (eval_target_place cx t) (\p. write_place cx p v))
     (mid,s,G,tn) P
     (\H res ee gt q.
@@ -12425,8 +12425,8 @@ Proof
   `ss.cs_next_var <= st.cs_next_var` by
     (`ci_mono ss st` by metis_tac[ci_mono_compile_get_target_ptr,SND] >>
      fs[ci_mono_def]) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ cx st0 source _ P ret` >>
-  `gas_outcome_full cfg (cx_tops cx) cx st0 source (mid,s,G,tn) P ret` suffices_by
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F cfg _ cx st0 source _ P ret` >>
+  `gas_outcome_full F cfg (cx_tops cx) cx st0 source (mid,s,G,tn) P ret` suffices_by
     (rewrite_tac[gas_outcome_full_singleton_def] >>
      disch_then (mp_tac o MATCH_MP gas_outcome_full_mods_change_modules) >> simp[]) >>
   simp[Abbr `cfg`, Abbr `source`, Abbr `ret`] >>
@@ -12465,7 +12465,7 @@ Proof
       irule assign_target_immutable_kept >> simp[]) >>
   qx_genl_tac [`marks`,`p`,`ee`,`z`,`Gz`,`tnz`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!tv marks p ee z Gz tnz u. _ ==> gas_outcome_full_mods _ _ _ _ (write_place _ _ _) _ _ _`
+  qpat_assum `!tv marks p ee z Gz tnz u. _ ==> gas_outcome_full_mods F _ _ _ _ (write_place _ _ _) _ _ _`
     (qspecl_then [`tv`,`marks`,`p`,`ee`,`z`,`Gz`,`tnz`,`u`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   rewrite_tac[gas_outcome_full_singleton_def] >>
@@ -14195,7 +14195,7 @@ Theorem body_assign_other_immutable_word_write_full[local]:
          (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G z) /\
          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
          ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (write_place cx (ImmutablePlace src id []) v) (ee,z,G,tn)
         (\H res ff Gf tf u. ?ce.
@@ -14581,7 +14581,7 @@ Theorem body_assign_saved_target_outcome[local]:
     ghost_kept_at lo cenv mid sr G tn s Gu tnu /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr t))
       cenv cx s tn u tnu ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (write_place cx p v) (ee,u,Gu,tnu) Q
       (\H res ee gt r.
         (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
@@ -14590,7 +14590,7 @@ Theorem body_assign_saved_target_outcome[local]:
         halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==>
            !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_target_place cx t) (\p. write_place cx p v))
     (mid,s,G,tn) Q
     (\H res ee gt r.
@@ -14609,7 +14609,7 @@ Proof
   disch_then (qspec_then `[(NONE,cx_tops cx)]`
       (assume_tac o REWRITE_RULE [GSYM gas_outcome_full_singleton_def]) o
     MATCH_MP gas_outcome_full_mods_change_modules) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_bind_all_path >> BETA_TAC >> rpt conj_tac
   >~ [`storage_trace_frame (eval_target_place _ _)`]
   >- simp[cj 8 evaluate_storage_trace_frame]
@@ -14794,7 +14794,7 @@ Theorem body_assign_other_saved_target_bind[local]:
       (!name b cap. local_region cenv es.scopes s0 name b cap ==>
         a+n <= b \/ b+cap <= a) /\ a <= i /\ i < a+n /\ i IN tnz.t_mem ==>
       i IN ti.t_mem) ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (write_place cx p v) (ee,z,Gz,tnz) Q
       (\H res ee gt r.
         (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
@@ -14803,7 +14803,7 @@ Theorem body_assign_other_saved_target_bind[local]:
         halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==>
            !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_target_place cx bt) (\p. write_place cx p v))
     (mid,s,G,tn) Q
     (\H res ee gt r.
@@ -15255,7 +15255,7 @@ Theorem body_assign_other_value_rhs_bind[local]:
                 ptr_buf_ok cenv e p.ptr_operand G s) /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
         ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 s tn) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (bind (eval_target_place cx t) (\p. write_place cx p v))
         (mid,s,G,tn)
@@ -15366,7 +15366,7 @@ Proof
   >- suspend "return_sep" >>
   once_rewrite_tac[evaluate_def] >>
   irule body_assign_raw_read_bind_mods >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr _ _) _ _ _` (irule_at Any) >>
   BETA_TAC >> qexistsl [`vv0`,`sr`,`sa`,`cenv`] >>
   reverse conj_tac
   >- (conj_tac >- (rpt gen_tac >> strip_tac >> simp[] >> metis_tac[]) >>
@@ -16243,7 +16243,7 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
         evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
         eval_operand op z = SOME w ==>
         type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z.vs_alloca_next) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (write_place cx (ImmutablePlace src id []) v) (ee,z,G,tn)
         (\H res ff Gf tf u. ?ce.
@@ -16542,7 +16542,7 @@ Theorem body_assign_other_snapshot_equal_slots_write_full[local]:
     (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
     off <= i /\ i < off + sz /\ i IN tnz.t_mem ==> i IN tn0.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -16711,7 +16711,7 @@ Theorem body_assign_other_saved_normalized_slots_write_full[local]:
        a+n <= b \/ b+cap <= a) /\ a <= i /\ i < a+n /\ i IN tnz.t_mem ==>
      i IN ti.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 ti z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -17037,7 +17037,7 @@ Theorem body_assign_other_snapshot_normalized_slots_write_full[local]:
     (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
     off <= i /\ i < off + sz /\ i IN tnz.t_mem ==> i IN tn0.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
@@ -17341,7 +17341,7 @@ Theorem body_assign_other_saved_equal_slots_write_full[local]:
   wb_frame cenv es ee sa s0 z /\ ghost_kept_at lo cenv es sa Gi ti s0 Gz tnz /\
   alloca_frame cenv es sa s0 cenv ee z /\
   ctor_immutable_kept lo accs cenv cx s0 ti z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -17568,7 +17568,7 @@ Theorem body_assign_other_snapshot_memory_write_full[local]:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   ~block_is_terminated su /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (MemoryPlace id path) v) (ee,z,Gz,tnz)
     (\H res ff Gf tf zf.
       ?ce. stmt_lands lctx sb res zf /\ ~zf.vs_halted /\
@@ -17921,7 +17921,7 @@ Theorem body_assign_other_saved_staged_memory_write_full[local]:
       a+n <= b \/ b+cap <= a) /\ a <= i /\ i < a+n /\ i IN tnz.t_mem ==>
     i IN ti.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 ti z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (MemoryPlace id path) v) (ee,z,Gz,tnz)
     (\H res ef G tn q. ?ce.
       stmt_lands lctx sf res q /\ ~q.vs_halted /\
@@ -18404,7 +18404,7 @@ Theorem body_assign_other_saved_unstaged_memory_write_full[local]:
       a+n <= b \/ b+cap <= a) /\ a <= i /\ i < a+n /\ i IN tnz.t_mem ==>
     i IN tn0.t_mem) /\
   ctor_immutable_kept lo accs cenv cx s0 tn0 z tnz ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (write_place cx (MemoryPlace id path) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sf res t /\ ~t.vs_halted /\
@@ -19248,8 +19248,8 @@ fun residual_storage_word g =
   Cases_on `write_place cx (StoragePlace trans slot leaf) v ee` >>
   drule_then assume_tac tuplePlaceStepTheory.write_place_storage_trace >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`) gas_outcome_full_mods_no_exempt >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`) gas_outcome_full_mods_no_exempt >>
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     augAssignFullWritebackTheory.augassign_storage_writeback_full_kept >>
   goal_assum (drule_at (Pat `emit_void _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `write_place _ _ _ _ = _`)) >>
@@ -19312,7 +19312,7 @@ fun residual_memory_word_source g =
 
 fun residual_memory_word_write g =
   (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     augassign_memory_writeback_mods_kept >>
   qpat_assum `emit_void MSTORE [FST r;op] su = ((),sb)`
     (irule_at (Pat `emit_void MSTORE _ _ = _`)) >>
@@ -19967,7 +19967,7 @@ Proof
   irule body_assign_empty_target_source >>
   simp[] >> qexistsl [`dtv`,`dty`,`env`,`mods`] >> simp[] >>
   irule assign_empty_target_bind_mods >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_place _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_place _ _) _ _ _` (irule_at Any) >>
   BETA_TAC >> reverse (rpt conj_tac)
   >- (rpt gen_tac >> Cases_on `res` >> simp[] >> strip_tac >>
       conj_tac >- (simp[stmt_exit_ptr_def] >> metis_tac[expr_exit_INR_type]) >>
@@ -20365,7 +20365,7 @@ fun nested_immutable_apply_outcome state comp ghost taint g =
   (qpat_assum `~block_is_terminated sb` (fn open_block =>
      pure_rewrite_tac [open_block,NOT_CLAUSES,AND_CLAUSES] >>
      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-     irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+     irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
        (SIMP_RULE std_ss [open_block] (Q.INST [`ce` |-> `cenv`,`tops` |-> `tops`,
          `env` |-> `env`,`ity` |-> `ity`,`itv` |-> `itv`,
          `off` |-> `off`,`k` |-> `k`,`ptv` |-> `ptv`,
@@ -21147,8 +21147,8 @@ Proof
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
   (* The source-bind lemma uses singleton outcome notation; the outcome's
      module parameter is independent of both the qualified source and the post. *)
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q1 _` >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ Q1 _`
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q1 _` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q1 _`
     (mp_tac o MATCH_MP gas_outcome_full_mods_change_modules) >>
   disch_then (qspec_then `[(NONE,cx_tops cx)]` mp_tac) >>
   rewrite_tac[GSYM gas_outcome_full_singleton_def] >> disch_tac >>

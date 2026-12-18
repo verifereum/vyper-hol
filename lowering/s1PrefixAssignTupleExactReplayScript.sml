@@ -96,14 +96,14 @@ Resume tuple_assign_exact_residual_store_prefix[head_outcome]:
     (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC] >>
      rpt strip_tac >> first_x_assum irule >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`sm`,`shadow_sm`] strip_assume_tac) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (mp_tac o PURE_REWRITE_RULE [GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def]) >>
   asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   `assign_tuple_target_list cx (BaseTarget bt::todo) (vi::vs_tail) =
      ignore_bind (assign_tuple_targets cx (BaseTarget bt) vi)
        (assign_tuple_target_list cx todo vs_tail)` by simp[Once evaluate_def] >>
   qpat_assum `assign_tuple_target_list _ (_::_) (_::_) = _` (pure_rewrite_tac o single) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (mp_then Any irule gas_prefix_full_ignore_bind) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (mp_then Any irule gas_prefix_full_ignore_bind) >>
   simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame] >> conj_tac
   >- suspend "tail" >>
   simp[quantHeuristicsTheory.ISR_exists]

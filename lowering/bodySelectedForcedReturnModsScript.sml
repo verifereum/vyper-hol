@@ -7,7 +7,7 @@ Ancestors
   gasShadow loweringPosts exprSimDefs
 
 Theorem selected_forced_return_bind[local]:
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) ChildQ
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) /\
@@ -22,12 +22,12 @@ Theorem selected_forced_return_bind[local]:
       (!H. valid_horizon cx st0 H mid.storage_trace ==> ChildQ H (INL v) mid G tn t) /\
       (!bw capacity. d = SOME (bw,capacity) ==>
         allocas_from (w2n bw + capacity) t) ==>
-      gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+      gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
         (raise (ReturnException v)) (mid,t,G,tn) (\H res ee G' tn' u. F) (\H res ee gt r. (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
       (!ir u. r = IntRet ir u ==> ctor_immutable_kept lo accs cenv cx s0 tn0 u (SND gt)) /\
           halt_exit H cx ee res r /\
           (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
       (eval_stmt cx (Return (SOME e))) (es,s0,G0,tn0) Q (\H res ee gt r. (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
       (!ir u. r = IntRet ir u ==> ctor_immutable_kept lo accs cenv cx s0 tn0 u (SND gt)) /\
         halt_exit H cx ee res r /\
@@ -40,7 +40,7 @@ Proof
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   pop_assum SUBST1_TAC >>
   drule_all gas_outcome_full_mods_return_buf_allocas >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ ChildQ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ ChildQ _` kall_tac >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
@@ -127,7 +127,7 @@ Theorem selected_forced_return_frag_with_entry_mods:
       (!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
       (!bw capacity. d = SOME (bw,capacity) ==>
         allocas_from (w2n bw + capacity) t) ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0 (raise (ReturnException v))
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0 (raise (ReturnException v))
         (mid,t,G,tn) (\H res ee G' tn' u. F)
         (\H res ee gt r.
           (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
@@ -152,7 +152,7 @@ Proof
   qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
     (drule_all_then strip_assume_tac o REWRITE_RULE [expr_sim_full_mods_def]) >>
   irule (SIMP_RULE bool_ss [LET_THM] selected_forced_return_bind) >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
   simp[] >>
   conj_tac
@@ -176,7 +176,7 @@ Proof
             drule_all valid_horizon_frame >> simp[]) >>
          qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
            (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-      `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          cenv.ce_modules cx st0 (raise (ReturnException v)) (mid,t,G,tn)
          (\H res ee G' tn' u. F)
          (\H res ee gt r.
@@ -194,7 +194,7 @@ Proof
          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
            (drule_then strip_assume_tac) >> simp[]) >>
       irule gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (raise (ReturnException v)) _ _ _`
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (raise (ReturnException v)) _ _ _`
         (irule_at Any) >>
       BETA_TAC >> simp[] >> rpt strip_tac >> simp[]
       >- (qpat_assum `!ir u. r = IntRet ir u ==> ctor_immutable_kept _ _ _ _ _ _ _ _`
@@ -242,7 +242,7 @@ Theorem selected_forced_return_frag_mods:
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)) /\
       (!bw capacity. d = SOME (bw,capacity) ==>
         allocas_from (w2n bw + capacity) t) ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0 (raise (ReturnException v))
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0 (raise (ReturnException v))
         (mid,t,G,tn) (\H res ee G' tn' u. F)
         (\H res ee gt r.
           (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\

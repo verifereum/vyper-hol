@@ -83,7 +83,7 @@ Theorem grouped_omitted_initializers_mods:
     (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+    gas_outcome_full_mods F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
       mods cx st0 (eval_exprs cx (MAP (\(_,_,_,e). e) vars)) (es,s,G,tn)
       (\H res ee J tz u. ?values.
         res = INL values /\
@@ -184,7 +184,7 @@ Resume grouped_omitted_initializers_mods[expression]:
     drule_then ACCEPT_TAC contract_inv_cenv_modules >>
   qpat_assum `(ce with ce_vars := FEMPTY).ce_modules = mods`
     (fn modules => disch_then (assume_tac o PURE_REWRITE_RULE [modules])) >>
-  `gas_outcome_full_mods (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+  `gas_outcome_full_mods F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
       mods cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee J tz u.
         expr_sim_full_post (DF,0,NONE,ctx,fn) (ce with ce_vars := FEMPTY)
@@ -193,7 +193,7 @@ Resume grouped_omitted_initializers_mods[expression]:
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[expr_sim_full_post_def, expr_sim_full_endpoint_def, expr_post_mods_def,
           ghost_inv_at_mods_def, ghost_inv_at_def] >>
      rpt gen_tac >> disch_then (strip_assume_tac o CONJUNCT2) >>
@@ -212,7 +212,7 @@ Resume grouped_omitted_initializers_mods[store]:
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     (SPEC_ALL grouped_keyword_omitted_expression_mods)) >>
   impl_tac >- (asm_rewrite_tac[] >> fs[]) >> strip_tac >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) _) _
     (\H res ee J tz u. ?v. res = INL v /\ value_has_type kw_tv v /\ _) _`
     (fn result =>
        let

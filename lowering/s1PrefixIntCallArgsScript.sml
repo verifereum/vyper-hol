@@ -92,7 +92,7 @@ Theorem intcall_args_prefix:
        (?H. valid_horizon cx st0 H es1.storage_trace) /\
        gas_admissible (bind (intcall_rest cx name mut nr ss prev rtv) f)
          P es1 ==>
-       gas_outcome_full
+       gas_outcome_full F
          (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          (cx_tops cx) cx st0
          (bind (intcall_rest cx name mut nr ss prev rtv) f) (es1, t, G, tn)
@@ -209,7 +209,7 @@ Resume intcall_args_prefix[supplied_arguments]:
 QED
 
 Resume intcall_args_prefix[run_supplied]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
       (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
@@ -249,7 +249,7 @@ Resume intcall_args_prefix[run_supplied]:
             (SIMP_RULE bool_ss [inv] intcall_args_aggregate_physical_type))) >> NO_TAC) >>
      simp[NoAsms,venomStateTheory.eval_operands_def]) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
   simp[NoAsms,evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,
        GSYM quantHeuristicsTheory.ISR_exists] >>
@@ -482,7 +482,7 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
 QED
 
 Resume intcall_args_prefix[run_defaults]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cxd) cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)
      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
         FLAT (MAP (expr_accesses cenv.ce_modules) es))
@@ -530,7 +530,7 @@ Resume intcall_args_prefix[run_defaults]:
      qpat_assum `get_tenv cxd = get_tenv cx` (fn th => pure_rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cxd ds) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cxd ds) _ _ _` (irule_at Any) >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
   simp[NoAsms,evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,
        GSYM quantHeuristicsTheory.ISR_exists] >>

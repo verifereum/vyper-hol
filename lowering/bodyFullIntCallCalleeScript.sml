@@ -106,7 +106,7 @@ QED
 Theorem intcall_callee_bad_entry[local]:
   gas_invoke_entry (ctx,func) t callee entered /\
   ~storage_trace_domain cx st0 es.storage_trace ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,callee,PG)
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,callee,PG)
     mods cx st0 (intcall_callee_src_at cx src name mut nr ss)
     (es,entered,G,tn) Q R
 Proof
@@ -3066,7 +3066,7 @@ val intcall_callee_full_with_prefix_statement = ``
       get_instruction bb t.vs_inst_idx = SOME inst /\
       decode_invoke inst = SOME (lbl,arg_ops) /\
       eval_operands arg_ops t = SOME argv ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
          MAP (op_prov G) arg_ops)
         mods cx st0 (intcall_callee_src_at cx src name mut nr ss)
@@ -3203,7 +3203,7 @@ val intcall_callee_full_statement = ``
       get_instruction bb t.vs_inst_idx = SOME inst /\
       decode_invoke inst = SOME (lbl,arg_ops) /\
       eval_operands arg_ops t = SOME argv ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
          MAP (op_prov G) arg_ops)
         mods cx st0 (intcall_callee_src_at cx src name mut nr ss)
@@ -3339,7 +3339,7 @@ QED
 Theorem intcall_callee_bad_lock_mods[local]:
   cx.nonreentrant_slot = SOME key /\ ~s.vs_halted /\
   ~storage_trace_domain cx st0 (es.storage_trace ++ [StorageLock key]) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,callee,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,callee,PG) mods cx st0
     (intcall_callee_src_at cx src name mut T ss) (es,s,G,tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_mods_bad_nil >> reverse conj_tac >- simp[] >>
@@ -3370,7 +3370,7 @@ Theorem intcall_callee_lock_abort_mods[local]:
   (!H. gas_origin_ptr_path F (DF H,lo,explicit,ctx,callee,PG) (s,G,tn) []
          (Abort ab u,Gl,tnl)) /\
   ~oversized_create_abort ctx (Abort ab u) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,callee,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,callee,PG) mods cx st0
     (intcall_callee_src_at cx src name mut nr ss) (es,s,G,tn) Q
     (\H res ee gt r. intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr
       rtv retc accs rb n m t tn0 res ee gt r)
@@ -6472,7 +6472,7 @@ Proof
        (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   qpat_assum `body_ce.ce_modules = mods` (pure_rewrite_tac o single) >>
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (locked,at_body,Gl,tnl) _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ (locked,at_body,Gl,tnl) _ _`
     (fn body =>
       qpat_assum `!K. gas_origin_ptr_path F (DF K,_,_,_,_,_) _ [] (OK at_body,Gl,tnl)`
         (mp_tac o MATCH_MP gas_outcome_full_mods_zero_prefix o
@@ -7037,7 +7037,7 @@ Theorem intcall_callee_full_singleton:
       get_instruction bb t.vs_inst_idx = SOME inst /\
       decode_invoke inst = SOME (lbl,arg_ops) /\
       eval_operands arg_ops t = SOME argv ==>
-      gas_outcome_full
+      gas_outcome_full F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
          MAP (op_prov G) arg_ops)
         (cx_tops cx) cx st0 (intcall_callee_src cx name mut nr ss)
@@ -7109,7 +7109,7 @@ Theorem intcall_callee_full_with_prefix_singleton:
       get_instruction bb t.vs_inst_idx = SOME inst /\
       decode_invoke inst = SOME (lbl,arg_ops) /\
       eval_operands arg_ops t = SOME argv ==>
-      gas_outcome_full
+      gas_outcome_full F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, callee,
          MAP (op_prov G) arg_ops)
         (cx_tops cx) cx st0 (intcall_callee_src cx name mut nr ss)

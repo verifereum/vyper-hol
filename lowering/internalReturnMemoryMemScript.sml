@@ -582,7 +582,7 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
@@ -1048,7 +1048,7 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas

@@ -70,7 +70,7 @@ Theorem lower_word_args_by_type_sim_full_kept:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\
@@ -154,7 +154,7 @@ Proof
     `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qhead Rhead` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qhead Rhead` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -173,7 +173,7 @@ Proof
       Cases_on `res` >> fs[wb_args_exit_def, exprSimDefsTheory.expr_exit_def,
                            exprSimDefsTheory.halt_exit_def]) >>
   rpt gen_tac >> BETA_TAC >> strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `Abbrev (Rhead = _)` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
@@ -245,7 +245,7 @@ Proof
     (qx_gen_tac `arg` >> qx_gen_tac `entry` >> strip_tac >>
      qpat_assum `!a ee. _ ==> expr_body_pre_mods _ _ _ _ _ _ /\ _`
        (qspecl_then [`arg`,`entry`] mp_tac) >> simp[]) >>
-  `gas_outcome_full_mods
+  `gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx rest) (mid,t,G1,tn1)
       (\H rr fin G tn u. ?vs. rr = INL vs /\
@@ -264,8 +264,8 @@ Proof
      >- (qexistsl [`shadow_func`, `s1'`, `shadow_sm`, `tyf`] >> asm_rewrite_tac[])
      >- (qexists `env` >> asm_rewrite_tac[])
      >> qexists `tops` >> asm_rewrite_tac[]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx rest) _ Qtail Rtail` >>
-  `gas_outcome_full_mods
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx rest) _ Qtail Rtail` >>
+  `gas_outcome_full_mods F
      (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
      (bind (eval_exprs cx rest) (\vs. return (v::vs))) (mid,t,G1,tn1)
      (\H raw ee G tn u. ?res.
@@ -276,7 +276,7 @@ Proof
      qexists `eval_exprs cx rest` >> simp[] >> gen_tac >>
      Cases_on `eval_exprs cx rest es'` >> Cases_on `q` >> simp[bind_def, return_def]) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx rest) _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_exprs cx rest) _) _ _ _` (irule_at Any) >>
   reverse conj_tac
   >- (simp[Abbr `Rtail`] >> rpt gen_tac >>
       disch_then (qx_choose_then `rr` strip_assume_tac) >>
@@ -359,7 +359,7 @@ Theorem lower_word_args_by_type_sim_full:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\
@@ -415,7 +415,7 @@ Theorem lower_word_args_sim_full:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\

@@ -209,7 +209,7 @@ fun range_endpoint_headroom_tac outcome strengthened =
   qmatch_asmsub_abbrev_tac outcome >>
   sg strengthened >-
     (unabbrev_all_tac >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[NoAsms] >> rpt strip_tac >>
      drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
      simp[]) >>
@@ -236,8 +236,8 @@ val range_first_endpoint_tac =
          (fn member => ACCEPT_TAC
            (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi (CONJ inv member))))) >>
   range_endpoint_headroom_tac
-    `gas_outcome_full cfg tops' cx st0 (bind (eval_expr cx e1) _) (es,s0,G0,tn0) Q0 R0`
-    `gas_outcome_full cfg tops' cx st0 (bind (eval_expr cx e1) (read_result cx))
+    `gas_outcome_full F cfg tops' cx st0 (bind (eval_expr cx e1) _) (es,s0,G0,tn0) Q0 R0`
+    `gas_outcome_full F cfg tops' cx st0 (bind (eval_expr cx e1) (read_result cx))
       (es,s0,G0,tn0) (\H res ee G tn t. Q0 H res ee G tn t /\
         (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)) R0`;
 
@@ -245,8 +245,8 @@ fun range_second_endpoint_tac ready =
   range_endpoint_full_tac `e2` `mid1`
     [`s1`,`spre`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`] ready >>
   range_endpoint_headroom_tac
-    `gas_outcome_full cfg tops' cx st0 (bind (eval_expr cx e2) _) (mid1,t1,G1,tn1) Q0 R0`
-    `gas_outcome_full cfg tops' cx st0 (bind (eval_expr cx e2) (read_result cx))
+    `gas_outcome_full F cfg tops' cx st0 (bind (eval_expr cx e2) _) (mid1,t1,G1,tn1) Q0 R0`
+    `gas_outcome_full F cfg tops' cx st0 (bind (eval_expr cx e2) (read_result cx))
       (mid1,t1,G1,tn1) (\H res ee G tn t. Q0 H res ee G tn t /\
         (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)) R0`;
 
@@ -821,7 +821,7 @@ val range_computed_init_prefix_tac =
     (qx_gen_tac `H` >> simp[NoAsms, Abbr `tR`] >>
      qpat_assum `!D. gas_origin_ptr_path F _ (t2,G2,tn2) [] _`
        (qspec_then `DF H` ACCEPT_TAC)) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (mid2,tR,gR,tnR) _ _` (fn suffix =>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ (mid2,tR,gR,tnR) _ _` (fn suffix =>
     qpat_assum `!u tv. ctor_immutable_kept lo [] cenv cx tR tnR u tv <=> _` (fn imm =>
       qpat_assum `!H. gas_origin_ptr_path F (DF H,_,_,_,_,_) _ [] (OK tR,gR,tnR)` (fn prefix =>
         assume_tac (MATCH_MP gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix

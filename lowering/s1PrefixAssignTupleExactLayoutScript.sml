@@ -104,7 +104,7 @@ Proof
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   rewrite_tac[eval_assign_tuple_action] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,requests_outcomes_frame_bind_all,

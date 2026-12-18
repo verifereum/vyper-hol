@@ -88,7 +88,7 @@ Theorem ec_arith_vv_from_tail_full:
       ptr_val_ok cx (post_value_type cenv e2) v2 y G2 tn2 t2 /\
       (~is_word_type (post_value_type cenv e2) ==> ptr_buf_ok cenv e2 y G2 t2) /\
       ghost_kept_at lo cenv es1 s1 G1 tn1 t1 G2 tn2) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0
       (ec_source_tail cx a bt [expr_type e1;expr_type e2] [v1;v2])
@@ -272,7 +272,7 @@ Resume ec_arith_vv_from_tail_full[head]:
   >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
       simp[ec_source_tail_storage_frame] >> irule storage_trace_frame_bind_all >>
       simp[cj 5 evaluate_storage_trace_frame, storage_trace_frame_read_result]) >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e1) _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e1) _) _ _ _` (irule_at Any) >>
   conj_tac
   >- (qx_genl_tac [`marks`,`v1`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
       qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?v. _)`
@@ -355,7 +355,7 @@ Resume ec_arith_vv_from_tail_full[tail_bind]:
       simp[cj 5 evaluate_storage_trace_frame, storage_trace_frame_read_result])
   >~ [`!v. storage_trace_frame (_ v)`]
   >- simp[ec_source_tail_storage_frame] >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e2) _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e2) _) _ _ _` (irule_at Any) >>
   conj_tac
   >- (qx_genl_tac [`marks2`,`v2`,`fin`,`G2`,`tn2`,`u`] >> BETA_TAC >> strip_tac >>
       qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> (?v. _)`
@@ -524,7 +524,7 @@ Proof
        gas_origin_ptr_path F _ (t2,G2,tn2) [] (OK u,Gu,tnu) /\ _`
     (drule_then strip_assume_tac) >>
   irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac
   >- (rpt gen_tac >> BETA_TAC >> strip_tac >> qexists_tac `tv` >> asm_rewrite_tac[] >>
       qpat_assum `ctor_immutable_kept lo [] cenv cx t2 tn2 u tnu` (fn prefix =>

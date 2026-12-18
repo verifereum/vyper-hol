@@ -199,7 +199,7 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   disch_then (drule_then assume_tac) >>
-  qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _` mp_tac >>
   simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
@@ -221,7 +221,7 @@ Resume augassign_toplevel_immutable_prefix[join]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>
   suspend "source"
 QED

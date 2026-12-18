@@ -9,7 +9,7 @@ Theorem grouped_default_initializer_outcome:
   storage_trace_domain cx st0 es.storage_trace /\
   (!gs. (SND (eval_exprs cx ds (es with gas_obs := gs))).storage_trace =
       es.storage_trace) /\
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
     (eval_exprs cx ds) (es,s,G,tn) Q R ==>
   ?marks res ee.
     (!tail. eval_exprs cx ds
@@ -29,7 +29,7 @@ Theorem grouped_default_initializer_outcome:
          (leaf,leaf_pg,leaf_g,leaf_tn,finish)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (qx_choose_then `marks` strip_assume_tac o REWRITE_RULE [gas_outcome_full_def])
   >- (qpat_x_assum `gas_bad_storage_at _ _ _ _ _ _`
         (qspec_then `[]:bytes32 list` mp_tac o REWRITE_RULE [gas_bad_storage_at_def]) >>

@@ -76,7 +76,7 @@ Resume compile_for_frag_full[range]:
       drule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
       disch_then (qspec_then `[(NONE,[])]` mp_tac) >>
       rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
-      disch_then (mp_then (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+      disch_then (mp_then (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
         mp_tac for_body_cleanup_full) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
       rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>

@@ -475,7 +475,7 @@ Proof
   pop_assum SUBST1_TAC >>
   (* Keep the operand's exits; only the normal value reaches the RET suffix. *)
   irule gas_outcome_full_mods_unary_value >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[storage_trace_frame_raise] >>
   reverse conj_tac
   >- (conj_tac >- metis_tac[] >>

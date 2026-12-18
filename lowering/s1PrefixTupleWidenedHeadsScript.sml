@@ -70,7 +70,7 @@ Theorem tuple_widened_prefix_from_nested_heads:
     gas_admissible (assign_tuple_target_list cx (DROP j gs) (DROP j vs)) (stmt_res_ok lctx) src0 /\
     body_tuple_target_full_ok cx (EL j gs) (EL j vs) /\
     body_tuple_target_prefix_ok cx (EL j gs) (EL j vs) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
       (assign_tuple_targets cx (EL j gs) (EL j vs)) (src0,s1,G1,tn1)
       (\H res mid G2 tn2 s2. ?c2 sh2 obs2.
         tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
@@ -138,17 +138,17 @@ Proof
   disch_tac >>
   qpat_assum `expr_sim_prefix _ _ _ _ _ _`
     (drule_then assume_tac o REWRITE_RULE[expr_sim_prefix_def]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any (drule_all_then assume_tac) gas_outcome_full_return_buf_allocas) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ rhsQ _` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ rhsQ _` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. rhsQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted)
      (\H res ee gt r. ISR res)` by
     (simp[] >> irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ rhsQ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ rhsQ _` (irule_at Any) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[exprSimDefsTheory.expr_exit_def]) >>
   rewrite_tac[eval_assign_tuple_action] >>
   pop_assum (mp_then Any irule gas_prefix_full_bind_replay) >>
@@ -353,7 +353,7 @@ Resume tuple_widened_prefix_from_nested_heads[regular_head]:
                               `write_cs`,`shadow_write_cs`,`loc`,`dty`]
     (map_every assume_tac o CONJUNCTS)) >>
   `bt = head` by gvs[] >> pop_assum SUBST_ALL_TAC >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   conj_tac >- suspend "regular_outcome" >>
   simp[] >> irule tuple_base_store_prefix_from_place >>
@@ -387,12 +387,12 @@ Resume tuple_widened_prefix_from_nested_heads[regular_outcome]:
        (mp_tac o cj 2 o REWRITE_RULE[bodySimTheory.stmt_exprs_ok_def]) >>
      simp[alloc_limits_stmt_def]) >>
   `target_indices_pre_mods [(NONE,tops)] cenv cx env head` by fs[target_pre_mods_def] >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ storeQ storeR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ storeQ storeR` >>
   `assign_tuple_targets cx (BaseTarget head) (EL j vs) =
      bind (eval_target_place cx head) (\p. write_place cx p (EL j vs))` by
     simp_tac bool_ss [Once evaluate_def] >>
   pure_asm_rewrite_tac[] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ (eval_target_place cx head) _ placeQ placeR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ (eval_target_place cx head) _ placeQ placeR` >>
   irule gas_outcome_full_bind_all_path >> BETA_TAC >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -407,7 +407,7 @@ Resume tuple_widened_prefix_from_nested_heads[regular_outcome]:
   qexists_tac `\H res mid Gp tp sp. placeQ H res mid Gp tp sp /\
      mid.gas_obs = [] /\ ~sp.vs_halted` >> reverse conj_tac
   >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ placeQ placeR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full F _ _ _ _ _ _ placeQ placeR` (irule_at Any) >>
       simp[Abbr `placeR`,Abbr `storeR`] >> rpt strip_tac >>
       Cases_on `res` >> simp[] >>
       qpat_x_assum `expr_exit (INL _) _` mp_tac >> simp[expr_exit_def]) >>

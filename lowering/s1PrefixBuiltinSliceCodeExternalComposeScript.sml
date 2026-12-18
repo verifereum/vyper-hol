@@ -63,7 +63,7 @@ Theorem slice_builtin_external_vv_prefix_from_tail:
       ((case evaluate_slice (BytesV code) (IntV (&i)) (IntV (&k)) n of
           INL v => INL (Value v) | INR err => INR (Error err)),
        es with gas_obs := tail)) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn)
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn)
       (\H res ee HG tm t.
         res = INL (Value (BytesV (TAKE k (DROP i code)))) /\
         vv_post H ctx func cenv cx e es sa sb s ee
@@ -214,18 +214,18 @@ Resume slice_builtin_external_vv_prefix_from_tail[start]:
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
     disch_then (assume_tac o REWRITE_RULE
       [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ startQ startR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ startQ startR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx start) (read_result cx)) (es,s0,G0,tn0)
      (\H r ee G tn t. startQ H r ee G tn t /\
        ?marks. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) marks (OK t,G,tn)) startR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ startQ startR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ startQ startR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ startQ startR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ startQ startR` kall_tac >>
   rev_drule slice_extcode_actions >> disch_then (fn th => rewrite_tac[th]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ startR`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ startR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[slice_read_frame,requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame,requests_outcomes_frame_read_result] >>
@@ -336,17 +336,17 @@ Resume slice_builtin_external_vv_prefix_from_tail[length_bind]:
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
     disch_then (assume_tac o REWRITE_RULE
       [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ lenQ lenR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ lenQ lenR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx len) (read_result cx)) (mid,t,G1,tn1)
      (\H r ee G tn u. lenQ H r ee G tn u /\
        ?marks. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t,G1,tn1) marks (OK u,G,tn)) lenR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ lenQ lenR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ lenQ lenR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ lenQ lenR` kall_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ lenR`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ lenQ lenR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ lenR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[slice_read_frame,requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame,requests_outcomes_frame_read_result] >>
@@ -451,15 +451,15 @@ Resume slice_builtin_external_vv_prefix_from_tail[address_bind]:
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
     disch_then (assume_tac o REWRITE_RULE
       [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx addr) (read_result cx)) (mid2,u,G2,tn2)
      (\H r ee G tn z. ~z.vs_halted) (\H res ee gt r. ISR res)` by
     (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >>
      simp[sumTheory.ISR,exprSimDefsTheory.expr_exit_INL]) >>
   (* The accounts reads and the two pure builtin operations add no requests. *)
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ (\H res ee gt r. ISR res)`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ (\H res ee gt r. ISR res)`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[slice_read_frame,requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame,requests_outcomes_frame_read_result] >>

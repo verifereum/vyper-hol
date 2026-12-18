@@ -12,12 +12,12 @@ Ancestors
   vyperInterpreter vyperState venomState
 
 Definition gas_outcome_full_singleton_def:
-  gas_outcome_full cfg tops cx st0 source start Q R <=>
-    gas_outcome_full_mods cfg [(NONE,tops)] cx st0 source start Q R
+  gas_outcome_full retaint cfg tops cx st0 source start Q R <=>
+    gas_outcome_full_mods retaint cfg [(NONE,tops)] cx st0 source start Q R
 End
 
 Theorem gas_outcome_full_def:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
       (es, s, G, tn) Q R <=>
     ?marks.
       (gas_bad_storage_at cx st0 source es s marks /\
@@ -59,21 +59,21 @@ Proof
 QED
 
 Theorem gas_outcome_full_post_mono:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   (!H res ee G' tn' t. Q H res ee G' tn' t ==> Q' H res ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   rw[gas_outcome_full_def] >> qexists_tac `marks` >> metis_tac[]
 QED
 
 Theorem gas_outcome_full_mods_source_cong:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!gs. source' (es with gas_obs := gs) = source (es with gas_obs := gs)) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source'
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source'
     (es, s, G, tn) Q R
 Proof
   rw[gas_outcome_full_mods_def, gas_bad_storage_at_def] >>
@@ -93,10 +93,10 @@ Proof
 QED
 
 Theorem gas_outcome_full_source_cong:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   (!gs. source' (es with gas_obs := gs) = source (es with gas_obs := gs)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source'
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source'
     (es, s, G, tn) Q R
 Proof
   simp[gas_outcome_full_singleton_def] >>
@@ -125,7 +125,7 @@ Proof
 QED
 
 Theorem gas_outcome_full_memory:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R ==>
   gas_outcome T tops (ctx, func) cx st0 source (es, s)
     (\H res ee t. ?G' tn'. Q H res ee G' tn' t)
@@ -151,7 +151,7 @@ Proof
 QED
 
 Theorem gas_outcome_full_pointer:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R ==>
   gas_outcome_ptr_lo DF lo tops (ctx, func) PG cx st0 source
     (es, s, G, tn) Q R

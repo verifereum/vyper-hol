@@ -116,9 +116,9 @@ Resume concat_sim_full[vv]:
            (MATCH_MP (REWRITE_RULE [GSYM CONJ_ASSOC] concat_args_sim_full) ready') >>
          map_every assume_tac (CONJUNCTS ready')
        end) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ loopQ loopR` >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ finalQ finalR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ loopQ loopR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ finalQ finalR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_expr cx (Builtin a (Concat n) args))
     (es,t4,G4,tn4) finalQ finalR` by suspend "finish" >>
   irule gas_outcome_full_mods_zero_prefix >>
@@ -143,7 +143,7 @@ Resume concat_sim_full[finish]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continuation" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ loopQ loopR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ loopQ loopR` (irule_at Any) >>
   conj_tac >- simp[] >> simp[Abbr `loopR`,Abbr `finalR`] >>
   rpt strip_tac >> Cases_on `res`
   >- (qpat_assum `expr_exit (INL _) _` mp_tac >>

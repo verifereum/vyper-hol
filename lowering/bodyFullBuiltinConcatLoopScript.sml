@@ -78,7 +78,7 @@ Theorem concat_args_sim_full:
     mload (w2n ow) s0 = n2w k /\ k <= P /\
     32+P+SUM (MAP concat_payload_capacity (MAP expr_type args)) <= bsz /\
     32+concat_data_bound P (MAP expr_type args) <= bsz ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx args) (es,s0,G0,tn0)
       (\H res ee G tn t. ?vs. res = INL vs /\
@@ -173,17 +173,17 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_via_bundle]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sc`,`shadow_sa`,`shadow_sc`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ childR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ childR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. headQ H rr ee G tn u /\
        ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK u,G,tn)) childR` by
     (irule gas_outcome_full_mods_post_path >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ childR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ childR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ childR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ childR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -203,7 +203,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continue" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >> simp[Abbr `childR`] >>
   rpt strip_tac >>
   qpat_assum `expr_exit res r` mp_tac >>
@@ -245,8 +245,8 @@ Resume concat_args_sim_full[continue]:
      disch_then ACCEPT_TAC)) >>
   strip_tac >>
   qmatch_assum_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ tailQ tailR` >>
-  drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+    `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ tailQ tailR` >>
+  drule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     (Q.ISPECL [`SUM_MAP (CONS (v:value)) (I:exception->exception)`,
        `bind (eval_exprs cx args) (\vs. return (v::vs))`]
        (Q.GENL [`f`,`source'`] gas_outcome_full_mods_source_map)) >>
@@ -257,7 +257,7 @@ Resume concat_args_sim_full[continue]:
      Cases_on `tailres` >> simp[])) >>
   strip_tac >>
   qmatch_assum_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx args) _) _ mappedQ mappedR` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_exprs cx args) _) _ mappedQ mappedR` >>
   `storage_trace_frame (bind (eval_exprs cx args) (\vs. return (v::vs)))` by
     (irule storage_trace_frame_bind_all >>
      simp[evaluate_storage_trace_frame,storage_trace_frame_return]) >>
@@ -268,7 +268,7 @@ Resume concat_args_sim_full[continue]:
   qexistsl [`G2`,`u`,`tn2`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx args) _) (ee,u,G2,tn2) _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_exprs cx args) _) (ee,u,G2,tn2) _ _`
     (irule_at Any) >>
   conj_tac >- suspend "posts" >>
   simp[Abbr `mappedR`,Abbr `tailR`] >> rpt gen_tac >> strip_tac >>
@@ -288,7 +288,7 @@ Resume concat_args_sim_full[posts]:
   qpat_x_assum `!P k DF lo d ctx shadow_ctx PG tops func shadow_func cenv cx env st0
       es sa sb shadow_sa shadow_sb s0 G0 tn0 dv ov ow binst B bsz oinst. _`
     kall_tac >>
-  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
   qpat_x_assum `res' = INL vs` SUBST_ALL_TAC >>
   qpat_x_assum `res = SUM_MAP (CONS v) I (INL vs)`
     (SUBST_ALL_TAC o SIMP_RULE bool_ss [sumTheory.SUM_MAP_def,combinTheory.I_THM]) >>

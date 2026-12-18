@@ -188,12 +188,12 @@ QED
 (* Attach the allocation half of return_buf_sep to an existing outcome,
    using its own successful path. *)
 Theorem gas_outcome_full_mods_return_buf_allocas_from:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   return_buf_frame d cenv sa s /\
   (!bw capacity. d = SOME (bw, capacity) ==>
      allocas_from (w2n bw + capacity) s) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn)
     (\H res ee G' tn' t.
       Q H res ee G' tn' t /\
@@ -201,7 +201,7 @@ Theorem gas_outcome_full_mods_return_buf_allocas_from:
          allocas_from (w2n bw + capacity) t)) R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def]) >>
   rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks`
   >- (disj1_tac >> metis_tac[])
@@ -219,10 +219,10 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_return_buf_allocas:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn)
     (\H res ee G' tn' t.
       Q H res ee G' tn' t /\
@@ -236,12 +236,12 @@ Proof
 QED
 
 Theorem gas_outcome_full_return_buf_allocas_from:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   return_buf_frame d cenv sa s /\
   (!bw capacity. d = SOME (bw, capacity) ==>
      allocas_from (w2n bw + capacity) s) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn)
     (\H res ee G' tn' t.
       Q H res ee G' tn' t /\
@@ -253,10 +253,10 @@ Proof
 QED
 
 Theorem gas_outcome_full_return_buf_allocas:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn)
     (\H res ee G' tn' t.
       Q H res ee G' tn' t /\
@@ -270,16 +270,16 @@ QED
 (* A consumer may use the final allocation floor in its regular post. *)
 Theorem gas_outcome_full_use_return_buf_allocas:
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn)
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn)
     (\H res ee G' tn' t.
       (!bw capacity. d = SOME (bw,capacity) ==>
          allocas_from (w2n bw + capacity) t) ==> Q H res ee G' tn' t) R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R
 Proof
   rpt strip_tac >>
   irule gas_outcome_full_post_mono >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame d cenv sa s` (fn frame =>
       qpat_assum `return_buf_sep d cenv es s` (fn sep =>
         irule_at Any (MATCH_MP gas_outcome_full_return_buf_allocas

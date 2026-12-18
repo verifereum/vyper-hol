@@ -13,7 +13,7 @@ Theorem zero_convert_full_outcome:
   valid_conversion src dst /\ well_formed_type (get_tenv cx) dst /\
   evaluate_type (get_tenv cx) src = SOME tv /\ value_has_type tv v /\
   (v = BytesV [] \/ v = StringV []) /\ ~s.vs_halted ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
     (\st. (convert_result cx src dst v,st)) (ee,s,G,tn)
     (\H res fin Gf tnf t. ?vout dtv.
       res = INL vout /\ evaluate_type (get_tenv cx) dst = SOME dtv /\

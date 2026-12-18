@@ -48,7 +48,7 @@ Theorem bop_bytestring_selected_child_full_halt_kept:
         storage_well_formed_on cx es (FST H) /\
         ghost_inv_at (DF H) lo d cenv cx es G tn s) /\ ~s.vs_halted /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/
@@ -81,7 +81,7 @@ Proof
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   simp[] >> strip_tac >> first_x_assum drule_all >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gasOutcomeFullModsTheory.gas_outcome_full_mods_def]) >>
   rw[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists_tac `marks` >> metis_tac[]
@@ -131,7 +131,7 @@ Theorem bop_bytestring_selected_child_full_halt:
         storage_well_formed_on cx es (FST H) /\
         ghost_inv_at (DF H) lo d cenv cx es G tn s) /\ ~s.vs_halted /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/

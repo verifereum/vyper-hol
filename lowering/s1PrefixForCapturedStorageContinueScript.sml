@@ -179,8 +179,8 @@ Resume for_captured_storage_continue_prefix[round_prefix]:
   irule for_captured_storage_round_from_head_prefix >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
   TRY (qexists_tac `bindings` >> first_assum ACCEPT_TAC >> NO_TAC) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-    (irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
+    (irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)) >>
   qpat_assum `stmts_env _ _ _ (MAP gas_shadow_stmt loop_body) shadow_sb0 = _`
     (irule_at (Pat `stmts_env _ _ _ (MAP gas_shadow_stmt _) _ = _`)) >>
   qpat_assum `type_stmts _ _ loop_body = _`
@@ -207,7 +207,7 @@ Resume for_captured_storage_continue_prefix[rounds]:
       conj_tac >- first_assum ACCEPT_TAC >>
       qexists_tac `more` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
       disch_then (SUBST_ALL_TAC o EQT_INTRO) >>
-      qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ _`
+      qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full F _ _ _ _ _ _ _ _ /\ _`
         (qspecl_then [`elem`,`rest`,`ei`,`t0`,`G0'`,`tn0'`] mp_tac) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
   rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
@@ -216,7 +216,7 @@ Resume for_captured_storage_continue_prefix[rounds]:
   qexists_tac `more` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
     (disch_then (SUBST_ALL_TAC o EQT_INTRO) >>
-     qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full F _ _ _ _ _ _ _ _ /\ _`
        (qspecl_then [`elem`,`rest`,`ei`,`t0`,`G0'`,`tn0'`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      simp[NoAsms,gasOutcomeFullTheory.gas_outcome_full_singleton_def,ignore_bind_def]) >>

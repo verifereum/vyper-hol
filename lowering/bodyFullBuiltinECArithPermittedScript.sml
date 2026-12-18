@@ -209,7 +209,7 @@ Theorem ec_arith_permitted_tail_full:
     expr_post H ctx func cenv cx e2 es1 s1 s2 t1 es2 v2 y t2 /\
     t1.vs_alloca_next <= t2.vs_alloca_next /\
     ghost_kept_at lo cenv es1 s1 G1 tn1 t1 G2 tn2) ==>
-  gas_outcome_full
+  gas_outcome_full F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (ec_source_tail cx a bt [expr_type e1;expr_type e2] [v1;v2])
     (es2,t2,G2,tn2)

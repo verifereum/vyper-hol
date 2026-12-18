@@ -546,9 +546,9 @@ fun selected_hash_exit_tac finish_hash g = (
   strip_tac >> Cases_on `bytestring_literal_hash e`
   >- (Cases_on `lower_value compile_expr cenv ty e sa` >>
       rename1 `lower_value compile_expr cenv ty e sa = (m,cb)` >> gvs[] >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ J R` >>
-      qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PostHash R` >>
-      `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ J R` >>
+      qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ PostHash R` >>
+      `gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
         (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
         (\H res ee HG un t. J H res ee HG un t /\ ~t.vs_halted /\
           ee.gas_obs = [] /\ ?xs. !tail. bind (eval_expr cx e) (read_result cx)
@@ -622,7 +622,7 @@ Theorem bop_bytestring_selected_hash_full_exit:
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
     lower_value compile_expr cenv ty e sa = (m,cb) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa cb s ee v m t /\
@@ -635,7 +635,7 @@ Theorem bop_bytestring_selected_hash_full_exit:
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e m HG t) /\
         ghost_kept_at lo cenv es sa G tn s HG un)
       R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/
@@ -673,7 +673,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
     lower_value compile_expr cenv ty e sa = (m,cb) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa cb s ee v m t /\
@@ -687,7 +687,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
         ghost_kept_at lo cenv es sa G tn s HG un /\
         ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t un)
       R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/
@@ -737,7 +737,7 @@ Theorem bop_bytestring_selected_hash_full:
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
     lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa cb s ee v m t /\
@@ -750,7 +750,7 @@ Theorem bop_bytestring_selected_hash_full:
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e m HG t) /\
         ghost_kept_at lo cenv es sa G tn s HG un)
       (\H res ee gt r. expr_exit res r)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/

@@ -21,7 +21,7 @@ QED
 (* The two certificate premises select the bind and error rules for
    the source's result type; neither premise chooses a particular module. *)
 Theorem gas_outcome_full_mods_bind_all_path:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -35,7 +35,7 @@ Theorem gas_outcome_full_mods_bind_all_path:
           gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
             (s, G, tn) marks (OK t, G1, tn1)) ==>
      (?v. res = INL v /\
-          gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
+          gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0
             (next v) (mid, t, G1, tn1) Q R) \/
      (?exc. res = INR exc /\
             !H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -55,14 +55,14 @@ Theorem gas_outcome_full_mods_bind_all_path:
      gas_exempt_cert_mods T mods (ctx, func)
        (bind source (\v. ignore_bind (next v) (return ())))
        (es, s) (left ++ right) (err, ee) (leaf, stop_state)) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0
     (bind source next) (es, s, G, tn) Q R
 Proof
   strip_tac >>
   `ignore_bind (bind source next) (return ()) =
      bind source (\v. ignore_bind (next v) (return ()))` by
     simp[ignore_bind_def, bind_assoc] >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ source _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ source _ _ _`
     (strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ source _ _ _`]
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks` >>
@@ -120,7 +120,7 @@ Resume gas_outcome_full_mods_bind_all_path[right]:
        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (OK t, G', tn')` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (next v) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (next v) _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ (next v) _ _ _`]
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks ++ marks'` >>
@@ -160,7 +160,7 @@ QED
 Finalise gas_outcome_full_mods_bind_all_path
 
 Theorem gas_outcome_full_mods_bind_all:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -171,7 +171,7 @@ Theorem gas_outcome_full_mods_bind_all:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           Q1 H res mid G1 tn1 t) ==>
      (?v. res = INL v /\
-          gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
+          gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0
             (next v) (mid, t, G1, tn1) Q R) \/
      (?exc. res = INR exc /\
             !H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -191,13 +191,13 @@ Theorem gas_outcome_full_mods_bind_all:
      gas_exempt_cert_mods T mods (ctx, func)
        (bind source (\v. ignore_bind (next v) (return ())))
        (es, s) (left ++ right) (err, ee) (leaf, stop_state)) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0
     (bind source next) (es, s, G, tn) Q R
 Proof
   strip_tac >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac >>
-  TRY (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any)) >>
+  TRY (qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any)) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   FIRST [
     (qmatch_goalsub_abbrev_tac `EXISTS _ _` >> qexists_tac `Q1`),
@@ -208,7 +208,7 @@ QED
 Finalise gas_outcome_full_mods_bind_all
 
 Theorem gas_outcome_full_mods_post_source:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!H res ee G' tn' t.
      (?xs. !tail. source (es with gas_obs := xs ++ tail) =
@@ -217,11 +217,11 @@ Theorem gas_outcome_full_mods_post_source:
      valid_horizon cx st0 H ee.storage_trace /\ Q H res ee G' tn' t ==>
      Q' H res ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def]) >>
   rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks`
   >- (disj1_tac >> metis_tac[])
@@ -238,11 +238,11 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_post_mono:
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!H res ee G' tn' t. Q H res ee G' tn' t ==> Q' H res ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   rw[gas_outcome_full_mods_def] >> qexists_tac `marks` >> metis_tac[]

@@ -110,24 +110,24 @@ Proof
 QED
 
 Resume stmt_frag_prefix_cons_env[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. headQ H res ee G tn t /\
        ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK t,G,tn)) headR` by
     (irule gas_outcome_full_mods_post_path >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ headR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. pathQ H res ee G tn t /\ ee.gas_obs = []) headR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ midQ headR` >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]) >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ midQ headR` >>
   rewrite_tac[Once evaluate_def, ignore_bind_def] >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ midQ headR`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ midQ headR`
     (mp_then Any irule gas_prefix_full_bind_mods) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >> reverse conj_tac
   >- (simp[Abbr `headR`, stmt_exit_ptr_def, expr_exit_def] >>

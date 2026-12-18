@@ -5,7 +5,7 @@ Ancestors
   vyperStorageFootprint vyperStorageTrace vyperState exprSimDefs list
 
 Theorem gas_outcome_full_mods_bind_value_poly_path:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (source : evaluation_state -> (value + vyperState$exception) # evaluation_state)
     (es,s,G,tn) P (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\ Extra H res ee gt r) /\
   (!H res ee g ta t. P H res ee g ta t ==> ?v. res = INL v) /\
@@ -22,9 +22,9 @@ Theorem gas_outcome_full_mods_bind_value_poly_path:
       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,G1,tn1)) /\
     ~t.vs_halted /\ mid.gas_obs = [] ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 (next v)
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 (next v)
       (mid,t,G1,tn1) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 (bind source next)
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 (bind source next)
     (es,s,G,tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
@@ -38,7 +38,7 @@ Proof
   qexists `\H res ee g ta t. P H res ee g ta t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ source _ P _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ source _ P _` (irule_at Any) >>
       simp[] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_INL]) >>
   rpt gen_tac >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`

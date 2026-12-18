@@ -94,7 +94,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -255,11 +255,11 @@ Resume for_nonslot_array_round_prefix_contracts_at[body_entry]:
      simp[stmt_frag_full_pre_def] >>
      (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
   qpat_assum `bc.ce_modules = [(NONE,tops)]` (fn pin =>
-    qpat_x_assum `?Q R. gas_outcome_full_mods _ _ _ _ _ _ Q R`
+    qpat_x_assum `?Q R. gas_outcome_full_mods bool$F _ _ _ _ _ _ Q R`
       (strip_assume_tac o REWRITE_RULE
         [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   irule for_body_cleanup_prefix >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full bool$F _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
   simp[]
 QED
 
@@ -279,13 +279,13 @@ Resume for_nonslot_array_round_prefix_contracts_at[assemble]:
   >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `cx_tops cx = tops` (fn main =>
         qpat_assum `c.ce_modules = [(NONE,tops)]` (fn pin =>
-          qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _ /\ _`
+          qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods bool$F _ _ _ _ _ _ _ _ /\ _`
             (drule_all_then (ACCEPT_TAC o REWRITE_RULE
                [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def, GSYM main] o
              CONJUNCT1))))) >>
   rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- (qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _ /\ _`
+  >- (qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods bool$F _ _ _ _ _ _ _ _ /\ _`
         (drule_all_then (mp_tac o CONJUNCT2)) >> simp[]) >>
   irule gas_prefix_full_invalid_trace_domain >> simp[] >>
   irule storage_trace_frame_bind_all >>
@@ -384,7 +384,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;

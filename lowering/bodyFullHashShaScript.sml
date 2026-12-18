@@ -458,7 +458,7 @@ Proof
 QED
 
 Resume sha_vv_sim_full[bind]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   rewrite_tac[eval_expr_sha256_action] >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
   `!res : value + exception. !r.
      (?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r) <=> expr_exit res r` by
@@ -476,7 +476,7 @@ Resume sha_vv_sim_full[bind]:
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "hashed" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- (simp[Abbr `baseR`] >> rpt strip_tac >> Cases_on `res` >>
     gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
     metis_tac[expr_exit_INR_type]) >>

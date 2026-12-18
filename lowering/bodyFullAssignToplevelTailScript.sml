@@ -37,7 +37,7 @@ Theorem body_assign_toplevel_word_full_static_store:
   eval_operand op t = SOME w /\ op_taint tn op = {} /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ee t /\ allocas_from lo t) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (ignore_bind (record_storage_event (StorageRoot tr slot tvt))
       (write_storage_slot cx tr (n2w slot) tvt v)) (ee,t,G,tn) Q
     (\H res ef gt r.
@@ -193,7 +193,7 @@ Theorem body_assign_toplevel_word_full_continue:
     expr_post H ctx func cenv cx e es0 sa sb s0 ee v op t /\
     stmt_state_rel H ctx func cenv cx es0 s0 /\ dead_lo_ok H (DF H) lo cenv cx /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (ignore_bind (record_storage_event (StorageRoot tr slot tvt))
       (write_storage_slot cx tr (n2w slot) tvt v)) (ee,t,G,tn)
     (\H res ef Gf tnf tf.

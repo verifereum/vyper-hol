@@ -82,7 +82,7 @@ Proof
                               `s0`,`G0`,`tn0`] mp_tac) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       strip_tac >>
-      qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+      qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
       rewrite_tac[as_wei_value_source_bind] >>
       irule gas_outcome_full_mods_bind_all >> rpt conj_tac
       >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -129,7 +129,7 @@ Proof
           rpt strip_tac >> qexists_tac `w` >> simp[] >>
           fs[ctor_immutable_kept_def] >> first_assum ACCEPT_TAC) >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       simp[Abbr `childR`] >> rpt strip_tac >>
       Cases_on `res` >> fs[expr_exit_def]) >>

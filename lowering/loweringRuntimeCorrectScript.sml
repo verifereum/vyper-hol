@@ -547,7 +547,7 @@ val runtime_reached_headroom_tac =
 
 (* Compose at the body's marks, optionally retaining a call-result fact. *)
 fun runtime_body_compose_from_tac compose readings relation marks =
-  drule_at_then (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+  drule_at_then (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (Q.ISPECL_THEN
       [`vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0 |>`,
@@ -579,7 +579,7 @@ val runtime_compose_exit_tac =
   simp[stmt_exit_ptr_def] >> strip_tac;
 
 val runtime_compose_abort_halt_cases_tac =
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `stmt_res_ok _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [stmt_res_ok_def]) >>
   qpat_x_assum `res = _` SUBST_ALL_TAC >> Cases_on `r`;
@@ -976,7 +976,7 @@ Proof
   qpat_assum `cenv.ce_modules = _` (fn th => REWRITE_TAC [th]) >>
   PURE_REWRITE_TAC [GSYM gas_outcome_full_singleton_def] >>
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_create_size]) >>
   runtime_body_compose_from_tac
     (Q.ISPEC `\(cr : value + exception).
@@ -1168,7 +1168,7 @@ Proof
           simp[] >> strip_tac >> gvs[])
       >> ((* The selected source call forwards a missing-reading error only from
              the body, which has consumed exactly the marked readings. *)
-          qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+          qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _` kall_tac >>
           rpt gen_tac >> BETA_TAC >> strip_tac >> CCONTR_TAC >>
           qpat_x_assum `~(?tail. _)`
             (assume_tac o SIMP_RULE bool_ss [NOT_EXISTS_THM]) >>

@@ -127,7 +127,7 @@ Theorem raw_log_topics_suffix_full_under_compose:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx rest) (es,s,G0,tn0)
     (\H res ee G tn t. ?vs. res = INL vs /\
@@ -243,17 +243,17 @@ Proof
           qpat_assum `expr_body_pre_mods _ _ _ _ e es` (irule_at Any)) >>
       first_assum ACCEPT_TAC) >>
   strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G0,tn0)
      (\H rr ee G tn u. headQ H rr ee G tn u /\
        ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s,G0,tn0) cm (OK u,G,tn)) headR` by
     (irule gas_outcome_full_mods_post_path >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ headR` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
@@ -276,7 +276,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continue" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `headR`] >> rpt strip_tac >>
   Cases_on `res`
@@ -363,7 +363,7 @@ Resume raw_log_topics_suffix_full_under_compose[continue]:
      qpat_assum `Abbrev (headQ = _)`
        (fn th => pure_rewrite_tac[REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
      BETA_TAC >> strip_tac >> fs[expr_post_def]) >>
-  `gas_outcome_full_mods
+  `gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx rest) (mid,u,G1,tn1)
     (\H res ee G tn t. ?vs. res = INL vs /\
@@ -394,7 +394,7 @@ Resume raw_log_topics_suffix_full_under_compose[continue]:
      qexistsl_tac [`ann`,`data`,`dflt`,`env`,`n`,`pre ++ [e]`] >>
      pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
      qpat_assum `topics = _` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx rest) _ tailQ tailR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx rest) _ tailQ tailR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -411,7 +411,7 @@ Resume raw_log_topics_suffix_full_under_compose[continue]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "return_cons" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx rest) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx rest) _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `tailR`] >> rpt strip_tac >>
   Cases_on `res`

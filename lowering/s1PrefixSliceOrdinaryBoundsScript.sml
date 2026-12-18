@@ -62,7 +62,7 @@ Theorem slice_ordinary_bounds_prefix:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) /\
   return_buf_frame d ce sc u /\
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx start) (read_result cx)) (mid,u,Gu,tu)
     (\H res ee G tn t. ?v. res = INL v /\
       expr_post H ctx func ce cx start mid sc sd u ee v sop t /\
@@ -83,7 +83,7 @@ Theorem slice_ordinary_bounds_prefix:
         return (Value v) od) (mid,u,Gu,tu)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[slice_read_frame, slice_read_requests_frame, slice_terminal_source_frame,
        vyperStorageTraceTheory.storage_trace_frame_bind_all] >>

@@ -26,7 +26,7 @@ Theorem bool_word_forced_select_prefix[local]:
   expr_body_pre cenv cx env (IfExp (BaseT BoolT) c a f) es /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (bind (eval_expr cx c) (read_result cx)) (es,s,G,tn) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (bind (eval_expr cx c) (read_result cx)) (es,s,G,tn) P
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) /\
@@ -184,7 +184,7 @@ Theorem bool_chain_ops_prefix_from_observations:
      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) /\
      (rest <> [] ==>
-      gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
         (\H res ee G' tn' u. ?b.
           res = INL (BoolV b) /\ expr_post H ctx func cenv cx e es sa sc s ee (BoolV b) op u /\
@@ -312,7 +312,7 @@ Resume bool_chain_ops_prefix_from_observations[test]:
      pure_rewrite_tac[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   asm "operand" (drule_all_then (strip_assume_tac o REWRITE_RULE [NOT_CONS_NIL])) >>
   irule bool_word_forced_select_prefix >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `emit_inst JNZ _ _ _ = _` (irule_at Any) >>
   qexistsl_tac [`sa`,`env`,`\b. if b = p then st else ss`,`d`,`cenv`] >>
   BETA_TAC >> simp[] >>

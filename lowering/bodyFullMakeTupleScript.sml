@@ -139,7 +139,7 @@ QED
 
 Resume make_tuple_vv_sim_full_conditional[package]:
   BETA_TAC >> rpt strip_tac >> gvs[] >>
-  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
   `eval_expr cx (Builtin (TupleT tys) (MakeArray NONE n) args)
      (es with gas_obs := xs) = (INL (Value (ArrayV (TupleV vs))),ee)` by
     (qpat_x_assum `!tail. _ = _` (qspec_then `[]` mp_tac) >>

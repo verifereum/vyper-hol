@@ -2023,9 +2023,9 @@ QED
 Theorem gas_outcome_full_mods_initial_domain[local]:
   storage_trace_frame source /\ ~s.vs_halted /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-   gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+   gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
      (es, s, G, tn) Q R) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >>
@@ -2126,9 +2126,9 @@ Theorem intcall_args_read_result_guarded_prefix_mods[local]:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,J,tau)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 (k v)
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 (k v)
     (es with gas_obs := [],u,J,tau) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (read_result cx tv) k) (es,s,G,tn) Q R
 Proof
   strip_tac >>
@@ -2395,10 +2395,10 @@ Theorem intcall_args_stage_full_p2_with_path:
          storage_well_formed_on cx ee (FST H) /\
          ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t) /\
        gas_admissible (f xs) P ee ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          cenv.ce_modules cx st0 (f xs) (ee,t,G1,tn1) Q R) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (vyperState$bind (eval_exprs cx es) f) (esi,s,G,tn) Q R
 Proof
@@ -2536,8 +2536,8 @@ Proof
       simp[] >>
       disch_then (qspecl_then [`s`,`G`,`tn`] mp_tac) >>
       simp[] >> disch_then assume_tac >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
-      qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ _ _ childQ childR` mp_tac >>
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
+      qpat_x_assum `_ ==> gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` mp_tac >>
       (impl_tac >- (
         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
         gen_tac >> strip_tac >>
@@ -2560,7 +2560,7 @@ Proof
       qexists_tac `childQ` >> BETA_TAC >>
       conj_tac
       >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-          qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR`
+          qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR`
             (irule_at Any) >> simp[Abbr `childR`] >>
           rpt strip_tac >> namedCases_on `res` ["v", "exc"] >- fs[] >>
           qexists_tac `exc` >> simp[] >>
@@ -3148,8 +3148,8 @@ Proof
   disch_then drule >> disch_then drule >> simp[] >>
   disch_then (qspecl_then [`s`,`G`,`tn`] mp_tac) >>
   simp[] >> disch_then assume_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
-  qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ _ _ childQ childR` mp_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
+  qpat_x_assum `_ ==> gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` mp_tac >>
   (impl_tac >-
     (conj_tac >- first_assum ACCEPT_TAC >>
      gen_tac >> strip_tac >>
@@ -3172,7 +3172,7 @@ Proof
   qexists_tac `childQ` >> BETA_TAC >>
   conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR`
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR`
         (irule_at Any) >> simp[Abbr `childR`] >>
       rpt strip_tac >> namedCases_on `res` ["tv", "exc"] >- fs[] >>
       qexists_tac `exc` >> simp[] >>
@@ -5526,7 +5526,7 @@ Theorem intcall_args_stage_left_outcome:
        stmt_state_rel H ctx func cenv cx esi s /\
        storage_well_formed_on cx esi (FST H) /\
        ghost_inv_at (DF H) lo d cenv cx esi G tn s) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx es) (esi,s,G,tn)
       (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
@@ -5561,7 +5561,7 @@ Proof
   >- (pure_once_asm_rewrite_tac [] >> first_assum ACCEPT_TAC)
   >~ [`expr_exit _ _`]
   >- (BETA_TAC >> rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def])
-  >~ [`gas_outcome_full_mods _ _ _ _ (return _) _ _ _`]
+  >~ [`gas_outcome_full_mods F _ _ _ _ (return _) _ _ _`]
   >- (rpt gen_tac >> strip_tac >>
       irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
       reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -5747,10 +5747,10 @@ Theorem intcall_args_stage_full_p2:
          storage_well_formed_on cx ee (FST H) /\
          ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t) /\
        gas_admissible (f xs) P ee ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          cenv.ce_modules cx st0 (f xs) (ee,t,G1,tn1) Q R) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (vyperState$bind (eval_exprs cx es) f) (esi,s,G,tn) Q R
 Proof
@@ -6691,7 +6691,7 @@ Theorem intcall_args_failed_lock_invoke_outcome[local]:
        expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
        R H res ee gt r) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0 source (ed,u,G,tn) Q R
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -7734,13 +7734,13 @@ Theorem args_scope_outcome[local]:
   ~s.vs_halted /\
   (!obs. source (es with gas_obs := obs) =
          scoped ((es with scopes := scopes) with gas_obs := obs)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0 scoped
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0 scoped
     (es with scopes := scopes,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) mods cx st0 source
     (es,s,G,tn) Q R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ scoped _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ scoped _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gasOutcomeFullModsTheory.gas_outcome_full_mods_def]) >>
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists_tac `marks`
@@ -7798,16 +7798,16 @@ Theorem args_rest_outcome[local]:
   (!err failed. lock_if_nr cx nr (is_view_mut mut) ed = (INR err,failed) ==>
     !tail. source (ed with gas_obs := tail) =
       (INR err, failed with <|scopes := ed.scopes; gas_obs := tail|>)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (intcall_rest_at cx src name mut nr ss ed.scopes rtv) f)
     (ed with scopes := [penv],u,G,tn) Q R /\
   (!err failed.
     lock_if_nr cx nr (is_view_mut mut) ed = (INR err,failed) /\
     (!tail. source (ed with gas_obs := tail) =
       (INR err,failed with gas_obs := tail)) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
       source (ed,u,G,tn) Q R) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     source (ed,u,G,tn) Q R
 Proof
   strip_tac >>
@@ -7819,7 +7819,7 @@ Proof
       qexistsl_tac [`bind (intcall_rest_at cx src name mut nr ss ed.scopes rtv) f`,
                      `[penv]`] >>
       fs[oneTheory.one]) >>
-  qpat_x_assum `!err failed. _ /\ _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `!err failed. _ /\ _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     irule >> qexistsl_tac [`y`,`locked`] >>
   simp[] >>
   `locked.scopes = ed.scopes` by metis_tac[ctorDeployLoweringSourceTheory.lock_if_nr_scopes] >>
@@ -10703,12 +10703,12 @@ Theorem intcall_args_full:
          (?H. valid_horizon cx st0 H es1.storage_trace) /\
          gas_admissible (bind (intcall_rest_at cx src name mut nr ss prev rtv) f)
            P es1 ==>
-         gas_outcome_full_mods
+         gas_outcome_full_mods F
            (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
            cenv.ce_modules cx st0
            (bind (intcall_rest_at cx src name mut nr ss prev rtv) f) (es1, t, G, tn)
            Q R) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0
         (bind (eval_expr cx (Call ann (IntCall abstract (src,name)) es dflt)) f)
@@ -10944,13 +10944,13 @@ Proof
   irule gas_outcome_full_mods_source_cong >>
   qexists_tac `bind (eval_exprs cxd ds) default_tail` >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  `!action src t G tn. gas_outcome_full_mods
+  `!action src t G tn. gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cxd st0 action (src,t,G,tn) Q R =
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 action (src,t,G,tn) Q R` by
     simp[NoAsms, Abbr `cxd`,bodyIntCallDefaultStageFrameModsTheory.intcall_default_stage_outcome_mods] >>
-  qpat_assum `!action es' u g tnt. gas_outcome_full_mods _ _ cxd _ action (es',u,g,tnt) Q R = _`
+  qpat_assum `!action es' u g tnt. gas_outcome_full_mods F _ _ cxd _ action (es',u,g,tnt) Q R = _`
     (fn th => once_rewrite_tac[GSYM th]) >>
   qpat_assum `dc.ce_modules = cenv.ce_modules` (SUBST1_TAC o SYM) >>
   MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
@@ -11068,7 +11068,7 @@ Proof
          (fn size => ACCEPT_TAC (PURE_REWRITE_RULE [size] bufrun))))) >>
   disch_then (qx_choosel_then [`penv`,`rtv`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `dc.ce_modules = cenv.ce_modules` SUBST1_TAC >>
-  qpat_assum `!action es' u g tnt. gas_outcome_full_mods _ _ cxd _ action (es',u,g,tnt) Q R = _`
+  qpat_assum `!action es' u g tnt. gas_outcome_full_mods F _ _ cxd _ action (es',u,g,tnt) Q R = _`
     (fn th => once_rewrite_tac[th]) >>
   qunabbrev_tac `default_tail` >> BETA_TAC >>
   MATCH_MP_TAC (BETA_RULE (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
@@ -11080,7 +11080,7 @@ Proof
          (ACCEPT_TAC o SIMP_RULE bool_ss [vyperStateTheory.evaluation_state_accfupds]) >> NO_TAC) >>
   TRY (qpat_assum `!err failed. lock_if_nr _ _ _ _ = (INR err,failed) ==> _`
          (ACCEPT_TAC o SIMP_RULE bool_ss [vyperStateTheory.evaluation_state_accfupds]) >> NO_TAC) >>
-  TRY (qpat_assum `!v m prev penv rtv es1 t G tn. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  TRY (qpat_assum `!v m prev penv rtv es1 t G tn. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
        (qspecl_then [`vv`,`sm`,`ed.scopes`,`penv`,`rtv`,`ed with scopes := [penv]`,
                      `u`,`Gd`,`tnd`] mp_tac) >>
        simp_tac bool_ss [vyperStateTheory.evaluation_state_accfupds] >>

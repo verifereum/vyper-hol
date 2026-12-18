@@ -155,7 +155,7 @@ fun bind_bad_trace_site_tac bad_pattern =
         end)))
 
 Theorem gas_prefix_full_bind_replay:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 source (es, s, G, tn) /\
@@ -177,7 +177,7 @@ Proof
   qpat_x_assum `gas_prefix_full _ _ _ source _`
     (qx_choose_then `left_marks` strip_assume_tac o
      ONCE_REWRITE_RULE[gas_prefix_full_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ source _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ source _ _ _`
     (qx_choose_then `marks` strip_assume_tac o
      ONCE_REWRITE_RULE[gas_outcome_full_def])
   >~ [`gas_bad_storage_at _ _ source _ _ _`]
@@ -348,7 +348,7 @@ QED
 Finalise gas_prefix_full_bind_replay
 
 Theorem gas_prefix_full_bind_path:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 source (es, s, G, tn) /\
@@ -365,7 +365,7 @@ Theorem gas_prefix_full_bind_path:
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 (bind source next) (es, s, G, tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[] >> rpt conj_tac >>
   (first_assum ACCEPT_TAC ORELSE
@@ -384,7 +384,7 @@ Proof
 QED
 
 Theorem gas_prefix_full_bind:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 source (es, s, G, tn) /\
@@ -400,13 +400,13 @@ Theorem gas_prefix_full_bind:
   gas_prefix_full (DF, lo, explicit, ctx, func, PG) cx st0 (bind source next) (es, s, G, tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[] >> metis_tac[]
 QED
 
 Theorem gas_prefix_full_bind_no_outcome:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\
@@ -419,7 +419,7 @@ Theorem gas_prefix_full_bind_no_outcome:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (bind source next) (es,s,G,tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -440,7 +440,7 @@ Proof
 QED
 
 Theorem gas_prefix_full_ignore_bind:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\
@@ -456,13 +456,13 @@ Theorem gas_prefix_full_ignore_bind:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (ignore_bind source next) (es,s,G,tn)
 Proof
   rewrite_tac[ignore_bind_def] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem gas_prefix_full_stmts_cons:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 (eval_stmt cx stmt)
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 (eval_stmt cx stmt)
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (eval_stmt cx stmt) (es,s,G,tn) /\
@@ -476,14 +476,14 @@ Theorem gas_prefix_full_stmts_cons:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (eval_stmts cx (stmt::stmts)) (es,s,G,tn)
 Proof
   rewrite_tac[Once evaluate_def] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_ignore_bind) >>
   fs[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem gas_prefix_full_if:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 condition
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 condition
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 condition (es,s,G,tn) /\
@@ -500,7 +500,7 @@ Theorem gas_prefix_full_if:
     (bind condition (\b. if b then yes else no)) (es,s,G,tn)
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_cond] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

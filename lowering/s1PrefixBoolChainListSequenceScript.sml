@@ -30,7 +30,7 @@ Theorem bool_chain_list_sequence_prefix:
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 (next acc) (es,s,G,tn)) /\
   (!e todo acc es s G tn. Ready (e::todo) acc es s G tn ==>
     ?Q R.
-      gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+      gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
         (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q R /\
       (!H res ee gt r. R H res ee gt r ==> ISR res) /\
       gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0

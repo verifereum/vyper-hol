@@ -112,7 +112,7 @@ Theorem raw_call_forced_data_kwargs_prefix_from_action:
         [addr;len;dp;gas;(case vo of NONE => Lit 0w | SOME v => v);ov;op] /\
       (!x. MEM (Var x) [addr;len;dp;gas;(case vo of NONE => Lit 0w | SOME v => v);ov;op] ==>
         not_fresh_at s7 x)) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
       (do
         type_check (LENGTH (av::BytesV bs::kvs) = 2 + LENGTH flags.rcf_kws) "raw_call args";
         target <- lift_option_type (dest_AddressV av) "raw_call target";
@@ -253,7 +253,7 @@ Resume raw_call_forced_data_kwargs_prefix_from_action[keyword_success]:
 QED
 
 Resume raw_call_forced_data_kwargs_prefix_from_action[action_replay]:
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ action _ _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full F _ _ _ _ action _ _ _` >>
   `storage_trace_frame action` by
     (simp[Abbr `action`,NoAsms] >> irule storage_trace_frame_ignore_bind >>
      simp[storage_trace_frame_checks] >>
@@ -272,7 +272,7 @@ Resume raw_call_forced_data_kwargs_prefix_from_action[action_replay]:
       qexistsl_tac [`G7`,`n`,`t7`,`tn7`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
       qunabbrev_tac `action` >>
-      qpat_assum `!gsK kvs esK t4 tk t7 G7 tn7 b ob gw. _ ==> gas_outcome_full _ _ _ _ _ _ Q R`
+      qpat_assum `!gsK kvs esK t4 tk t7 G7 tn7 b ob gw. _ ==> gas_outcome_full F _ _ _ _ _ _ Q R`
         (qspec_then `gasSummary$gas_explicit marks t4.vs_gas_readings` irule) >>
       rpt conj_tac
       >- (qexistsl_tac [`b`,`gw`,`ob`,`t4`,`tk`] >> qx_gen_tac `H` >> strip_tac >>

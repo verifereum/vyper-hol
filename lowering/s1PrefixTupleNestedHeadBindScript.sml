@@ -10,7 +10,7 @@ Ancestors
    silent; its continuation starts at the very same marked place endpoint. *)
 Theorem tuple_widened_nested_head_bind:
   EL j gs = BaseTarget head /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (eval_target_place cx head) (src,s,G,tn)
     (\H res mid Gp tp sp. ?path.
       res = INL (ImmutablePlace NONE id path) /\
@@ -58,7 +58,7 @@ Theorem tuple_widened_nested_head_bind:
         tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
           (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
           (SUC j) c2 sh2 fin q Gf tf' obs2)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (assign_tuple_targets cx (EL j gs) (EL j vs)) (src,s,G,tn)
     (\H res mid G2 tn2 s2. ?c2 sh2 obs2.
       tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
@@ -69,7 +69,7 @@ Theorem tuple_widened_nested_head_bind:
     (assign_tuple_targets cx (EL j gs) (EL j vs)) (src,s,G,tn)
 Proof
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ placeQ placeR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ placeQ placeR` >>
   simp[Once evaluate_def] >> conj_tac
   >- (irule gas_outcome_full_bind_all_path >> BETA_TAC >>
       simp[storage_trace_frame_write_place, cj 8 evaluate_storage_trace_frame] >>
@@ -79,7 +79,7 @@ Proof
       conj_tac
       >- (rpt strip_tac >> irule gas_exempt_cert_error_place >> simp[]) >>
       qexists_tac `placeQ` >> reverse conj_tac
-      >- (qpat_assum `gas_outcome_full _ _ _ _ _ _ placeQ placeR`
+      >- (qpat_assum `gas_outcome_full F _ _ _ _ _ _ placeQ placeR`
             (mp_then Any irule gas_outcome_full_post_mono) >>
           simp[Abbr `placeR`] >> rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]) >>
       map_every qx_gen_tac [`marks`,`res`,`mid`,`Gp`,`tp`,`sp`] >> strip_tac >>
@@ -97,7 +97,7 @@ Proof
       `fin with gas_obs := [] = fin` by simp[evaluation_state_component_equality] >>
       simp[] >> rpt strip_tac >> goal_assum (drule_at Any)) >>
   simp[Once evaluate_def] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ placeQ placeR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ placeQ placeR`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[storage_trace_frame_write_place, cj 8 evaluate_storage_trace_frame,
        cj 8 evaluate_requests_outcomes_frame] >>

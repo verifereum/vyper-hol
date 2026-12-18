@@ -102,16 +102,16 @@ Resume abi_encode_word_vv_prefix_from_packaging[compose]:
     metis_tac[bodySimTheory.body_inv_contract,
       bodyInvCodePropsTheory.contract_inv_cenv_modules,
       bodyInvCodePropsTheory.body_inv_main_code] >>
-  qpat_x_assum `gas_outcome_full_mods _ ce.ce_modules _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ ce.ce_modules _ _ _ _ _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   simp[eval_expr_singleton_type_builtin_action, type_builtin_args_length_ok_def] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,

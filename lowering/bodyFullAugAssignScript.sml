@@ -50,12 +50,12 @@ Proof
 QED
 
 Triviality augassign_write_post:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (write_place cx p v) (es,s,G,tn) Q R /\
   (!H res ee G' tn' t. Q H res ee G' tn' t ==> Q' H res ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> !tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
   (!H res ee gt r. R H res ee gt r /\ (!ir t. r = IntRet ir t ==> F) ==> R' H res ee gt r) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (write_place cx p v) (es,s,G,tn) Q'
     R'
 Proof
@@ -150,23 +150,23 @@ Theorem augassign_sep_outcome[local]:
   local_ptrs_reserved cenv sa /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx es s0) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_stmt cx (AugAssign aty target bop e)) (es,s0,G0,tn0)
     (\H res ee G tn t.
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
              lookup_var x t = SOME w) /\
       (return_buf_sep d cenv ee t ==> Q H res ee G tn t)) R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_stmt cx (AugAssign aty target bop e)) (es,s0,G0,tn0) Q R
 Proof
   strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
         assume_tac (MATCH_MP gas_outcome_full_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _ /\
        (!bw cap. d = SOME (bw,cap) ==> allocas_from _ t)) R` (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   `ee with gas_obs := [] = ee` by
@@ -196,18 +196,18 @@ Theorem augassign_linked_sep_outcome[local]:
   local_ptrs_reserved cenv sa /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx es s0) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmt cx (AugAssign aty target bop e)) (es,s0,G0,tn0)
     (\H res ee G tn t.
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
              lookup_var x t = SOME w) /\
       (return_buf_sep d cenv ee t ==> Q H res ee G tn t)) R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmt cx (AugAssign aty target bop e)) (es,s0,G0,tn0) Q R
 Proof
   strip_tac >> drule_all gas_outcome_full_mods_return_buf_allocas >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. _ /\
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn t. _ /\
        (!bw cap. d = SOME (bw,cap) ==> allocas_from _ t)) R` (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   `ee with gas_obs := [] = ee` by
@@ -311,22 +311,22 @@ Proof
                            `r`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (mp_tac (Q.INST [`fn` |-> `func`,`ctx` |-> `ctx`,`cenv` |-> `cenv`,
                      `cx` |-> `cx`,`mods` |-> `mods`,`exps` |-> `exps`]
        bodyFullIfExpReachTheory.body_inv_no_phi_mods) >> simp[]) >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
      (\H res ee G tn v. targetQ H res ee G tn v /\
        (!fn i z. frag_reachable ctx func v fn i z ==> dalloca_fmp_headroom i z))
      targetR` by
     (irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_path >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
      simp[] >> rpt strip_tac >>
      drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
      disch_then ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ targetQ targetR` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ targetQ targetR` kall_tac >>
   suspend "nested_compose"
 QED
 
@@ -336,7 +336,7 @@ Resume augassign_nested_immutable_pre_full[nested_compose]:
   qexistsl_tac [`cenv`,`d`,`sa`] >>
   simp[] >>
   qmatch_goalsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ _ _ stmtQ stmtR` >>
+    `gas_outcome_full_mods F _ _ _ _ _ _ stmtQ stmtR` >>
   rewrite_tac[augassign_source_bind] >>
   irule augassign_immutable_target_bind_mods >>
   qexists_tac `\H res ee G tn u. targetQ H res ee G tn u /\
@@ -344,7 +344,7 @@ Resume augassign_nested_immutable_pre_full[nested_compose]:
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ targetR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ targetR` (irule_at Any) >>
       conj_tac >- (simp[] >> rpt strip_tac >> first_assum (drule_then ACCEPT_TAC)) >>
       simp[Abbr `targetR`,Abbr `stmtR`] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
@@ -535,7 +535,7 @@ Resume augassign_nested_immutable_pre_full[nested_rhs_compose]:
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
     (`read_result cx (PlaceR p) st = (INL cur,st)` by simp[read_result_def] >>
      drule exprSimMemorySourceTheory.read_result_gas_obs >> simp[read_result_def]) >>
@@ -544,7 +544,7 @@ Resume augassign_nested_immutable_pre_full[nested_rhs_compose]:
       bind (lift_sum (evaluate_binop
         (case type_to_int_bound aty of SOME n => n | NONE => Unsigned 0)
         ptv bop cur rhs)) (write_place cx p))` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 goRhs (st,v,Gtarget,tnt) stmtQ stmtR` suffices_by
     (disch_tac >> irule gasOutcomeFullTheory.gas_outcome_full_mods_source_cong >>
      qexists_tac `goRhs` >> simp[bind_def,Abbr `goRhs`]) >>
@@ -565,7 +565,7 @@ Resume augassign_nested_immutable_pre_full[nested_rhs_prefix]:
   qexists_tac `\H res ee G tn q. rhsQ H res ee G tn q /\ ~q.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
       simp[Abbr `rhsR`,Abbr `stmtR`] >>
       rpt gen_tac >> strip_tac >>
       drule_then assume_tac augassign_expr_exit_not_intret >>
@@ -951,7 +951,7 @@ Resume augassign_nested_immutable_pre_full[nested_store_finish]:
   qpat_assum `Abbrev (p = _)`
     (fn th => pure_rewrite_tac [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     (Q.INST [`q` |-> `endState`,`Gf` |-> `Gf`,`tf` |-> `tf`,
        `su` |-> `cd`,`sa` |-> `sa`,`sb` |-> `sb`,`s0` |-> `s0`,`es` |-> `es`,
        `lctx` |-> `lctx`,`d` |-> `d`,`mods` |-> `mods`,`exps` |-> `exps`,
@@ -1118,22 +1118,22 @@ Proof
   disch_then (strip_assume_tac o REWRITE_RULE
     [Q.INST [`tops` |-> `cx_tops cx`] augassign_full_outcome_bridge]) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
+    `gas_outcome_full F _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
      (\H res ee G tn v. targetQ H res ee G tn v /\
        (!fn i z. frag_reachable ctx func v fn i z ==> dalloca_fmp_headroom i z))
      targetR` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ targetQ targetR` (irule_at Any) >>
      simp[] >> rpt strip_tac >>
      drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
      disch_then ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ targetQ targetR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ targetQ targetR` kall_tac >>
   qmatch_goalsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ _ _ stmtQ stmtR` >>
+    `gas_outcome_full F _ _ _ _ _ _ stmtQ stmtR` >>
   rewrite_tac[augassign_source_bind] >>
   irule augassign_target_bind_full >>
   qexists_tac `\H res ee G tn u. targetQ H res ee G tn u /\
@@ -1141,7 +1141,7 @@ Proof
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)` >>
   reverse conj_tac
   >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ _ targetR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ targetR` (irule_at Any) >>
       conj_tac >- (simp[] >> rpt strip_tac >> first_assum (drule_then ACCEPT_TAC)) >>
       simp[Abbr `targetR`, Abbr `stmtR`] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
@@ -1259,7 +1259,7 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (assume_tac o REWRITE_RULE [Q.INST [`tops` |-> `cx_tops cx`] augassign_full_outcome_bridge]) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
+    `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
     (`read_result cx (PlaceR p) st = (INL cur,st)` by simp[read_result_def] >>
      drule exprSimMemorySourceTheory.read_result_gas_obs >> simp[read_result_def]) >>
@@ -1268,7 +1268,7 @@ Proof
       bind (lift_sum (evaluate_binop
         (case type_to_int_bound aty of SOME n => n | NONE => Unsigned 0)
         ptv bop cur rhs)) (write_place cx p))` >>
-  reverse (qsuff_tac `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  reverse (qsuff_tac `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 goRhs (st,v,Gtarget,tnt) stmtQ stmtR`)
   >- (irule (Q.INST [`s1` |-> `u`,`G1` |-> `Gload`,`tn1` |-> `tnload`]
         gas_outcome_full_zero_prefix_guarded) >>
@@ -1282,7 +1282,7 @@ Proof
       qexists_tac `\H res ee G tn q. rhsQ H res ee G tn q /\ ~q.vs_halted /\ ee.gas_obs = []` >>
       reverse conj_tac
       >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-          qpat_assum `gas_outcome_full _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+          qpat_assum `gas_outcome_full F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
           simp[Abbr `rhsR`,Abbr `stmtR`] >> rpt gen_tac >> strip_tac >>
           drule_then strip_assume_tac augassign_expr_exit_not_intret >> simp[] >>
           qexists_tac `exc` >> simp[]) >>
@@ -1697,7 +1697,7 @@ Resume augassign_ordinary_full[ordinary_memory_write]:
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`stmtR`,`PG`]
     (assume_tac o REWRITE_RULE [Q.INST [`tops` |-> `cx_tops cx`] augassign_full_outcome_bridge])) >>
   irule augassign_write_post >>
-  goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)) >>
   qexists_tac `RetQ` >> simp[Abbr `stmtR`] >>
   rpt gen_tac >> strip_tac >> simp[Abbr `stmtQ`] >>
   strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
@@ -1855,8 +1855,8 @@ Resume augassign_frag_full_pre[bare_rhs_bind]:
   drule_all gas_outcome_full_mods_return_buf_allocas_from >> strip_tac >>
   qpat_x_assum `cenv.ce_modules = mods` (SUBST_ALL_TAC o SYM) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ stmtQ stmtR` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ stmtQ stmtR` >>
   qabbrev_tac `p = ImmutablePlace src id []` >>
   qabbrev_tac `bound = case type_to_int_bound aty of SOME n => n | NONE => Unsigned 0` >>
   qabbrev_tac `goRhs = bind (bind (eval_expr cx e) (read_result cx)) (\rhs.
@@ -1874,7 +1874,7 @@ Resume augassign_frag_full_pre[bare_rhs_bind]:
   qexists_tac `\H res ee G tn q. rhsQ H res ee G tn q /\ ~q.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
       simp[Abbr `rhsR`,Abbr `stmtR`] >>
       rpt gen_tac >> strip_tac >>
       drule_then assume_tac augassign_expr_exit_not_intret >>
@@ -2097,7 +2097,7 @@ Resume augassign_frag_full_pre[bare_store_join]:
   qpat_assum `wb_frame cenv es ee sa s0 w`
     (strip_assume_tac o REWRITE_RULE [wb_frame_def]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     (SIMP_RULE bool_ss [pairTheory.FST]
       (Q.INST [`r` |-> `(Lit (n2w off),unused)`] augassign_immutable_route_join_mods)) >>
   qpat_assum `contract_inv cenv.ce_modules exps ctx cenv cx` (irule_at Any) >>

@@ -81,27 +81,27 @@ Proof
   qpat_x_assum `expr_sim_prefix _ _ _ _ e es`
     (drule_all o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >> strip_tac >>
   drule_all gas_outcome_full_return_buf_allocas >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [])
      (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ condQ condR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ condQ condR`
        (mp_then Any irule gas_outcome_full_post_source) >>
      simp[Abbr `condR`] >> rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [] /\
        ~t.vs_halted /\ ?ms. gas_origin_ptr_path F
          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0) ms (OK t,G,tn))
      (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. condQ H res ee G tn t /\ _) _`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. condQ H res ee G tn t /\ _) _`
        (mp_then Any irule gas_outcome_full_post_path) >>
      simp[] >> rpt strip_tac
      >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >> simp[fragExecTheory.exit_result_def]) >>
      qexists_tac `marks` >> first_assum ACCEPT_TAC) >>
   rewrite_tac[eval_assert_custom_bind] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ _ /\ ~t.vs_halted /\ _) _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _ /\ _ /\ ~t.vs_halted /\ _) _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,storage_trace_frame_return,storage_trace_frame_raise,

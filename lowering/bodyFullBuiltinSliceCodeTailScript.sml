@@ -74,7 +74,7 @@ Theorem slice_code_tail_full:
     ((case evaluate_slice (BytesV code) (IntV (&i)) (IntV (&k)) n of
         INL v => INL (Value v) | INR err => INR (Error err)),
      es with gas_obs := tail)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn)
     (\H res ee HG tm t.
       res = INL (Value (BytesV (TAKE k (DROP i code)))) /\
@@ -624,7 +624,7 @@ Resume slice_code_tail_full[vv_post]:
 QED
 
 Resume slice_code_tail_full[normal_outcome]:
-  rpt (qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _` kall_tac) >>
   irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`HG`,`es`,`INL (Value (BytesV copied))`,`target`,`tm`] >>
   conj_tac >-

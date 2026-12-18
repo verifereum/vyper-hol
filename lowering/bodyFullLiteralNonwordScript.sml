@@ -280,13 +280,13 @@ Proof
 QED
 
 Resume literal_nonword_value_full[value]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q R` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_expr cx (Literal ann l)) (es,s0,G0,tn0)
      (\H res ee G tn t. Q H res ee G tn t /\ res = INL (Value (evaluate_literal l))) R` by
     (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >> simp[] >>
      rpt strip_tac >> first_x_assum (qspec_then `[]` mp_tac) >> simp[]) >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx (Literal ann l)) (read_result cx))
      (es,s0,G0,tn0)
      (\H raw ee G tn t. ?res.

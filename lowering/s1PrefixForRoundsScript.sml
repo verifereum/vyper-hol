@@ -16,7 +16,7 @@ Theorem eval_for_rounds_prefix_guarded:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
          Inv H (a::rs) es G tn s) /\
     gas_admissible (eval_for cx tyv nm body cur (a::rs)) ok es ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (step_round a rs) (es,s,G,tn)
       (\H res ee G1 tn1 t.
         ee.gas_obs = [] /\ ~t.vs_halted /\
@@ -43,7 +43,7 @@ Proof
   `requests_outcomes_frame (step_round h rs)` by simp[eval_for_round_requests_outcomes_frame] >>
   qpat_x_assum `!a rs es s G tn. _` (drule_all_then strip_assume_tac) >>
   qpat_x_assum `eval_for cx tyv nm body cur (h::rs) = _` SUBST_ALL_TAC >>
-  qpat_assum `gas_outcome_full _ _ _ _ (step_round h rs) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (step_round h rs) _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
   conj_tac
   >- simp[storage_trace_frame_cond, storage_trace_frame_return,
@@ -76,7 +76,7 @@ Theorem eval_for_rounds_prefix:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
          Inv H (a::rs) es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (round a) (es,s,G,tn)
       (\H res ee G1 tn1 t.
         ee.gas_obs = [] /\ ~t.vs_halted /\

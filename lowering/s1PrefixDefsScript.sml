@@ -304,7 +304,7 @@ Theorem expr_map_sim_full_eq:
       expr_map_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es
         (st0, sa, sb, shadow_sa, shadow_sb, vv, s0, G0, tn0) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tr slot kt vt tp p.
@@ -353,7 +353,7 @@ Theorem expr_sim_full_eq:
       expr_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es
         (st0, sa, sb, shadow_sa, shadow_sb, op, s0, G0, tn0) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es, s0, G0, tn0)
@@ -386,7 +386,7 @@ Theorem expr_vv_sim_full_eq:
       expr_vv_sim_full_pre (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
         cenv cx ty e es
         (st0, sa, sb, shadow_sa, shadow_sb, vv, s0, G0, tn0) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_expr cx e) (es, s0, G0, tn0)
         (\H res ee G tn t. ?tv. res = INL tv /\
@@ -458,7 +458,7 @@ Theorem stmt_frag_full_eq:
         m shadow_m
         source es
         (st0, sa, sb, shadow_sa, shadow_sb, s0, G0, tn0, cenv') ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 source (es, s0, G0, tn0)
         (\H res ee G tn t. ?cenv''.

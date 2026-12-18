@@ -114,7 +114,7 @@ Proof
       qpat_x_assum `gas_admissible (eval_expr _ (Subscript _ _ _)) _ _`
         (assume_tac o REWRITE_RULE [eq]) >> rewrite_tac[eq]
     end) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` >>
   irule gas_prefix_full_bind >>
   simp[cj 5 evaluate_storage_trace_frame,cj 5 evaluate_requests_outcomes_frame,
        storage_trace_frame_read_result,storage_trace_frame_bind_all,storage_trace_frame_select] >>
@@ -136,7 +136,7 @@ Resume mapping_subscript_children_prefix[base_post]:
         metis_tac[body_inv_no_phi] >>
       drule gas_origin_ptr_path_dalloca_fmp_headroom >> asm_rewrite_tac[]) >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >> simp[]
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` (irule_at Any) >> simp[]
 QED
 
 Resume mapping_subscript_children_prefix[base_exit]:
@@ -218,7 +218,7 @@ Resume mapping_subscript_children_prefix[key_bind]:
                           `key`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (bind _ _) _ keyQ keyR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ (bind _ _) _ keyQ keyR` >>
   irule gas_prefix_full_bind_no_outcome >>
   simp[storage_trace_frame_bind_all,storage_trace_frame_select,storage_trace_frame_read_result,
        cj 5 evaluate_storage_trace_frame,requests_outcomes_frame_bind_all,
@@ -233,7 +233,7 @@ Resume mapping_subscript_children_prefix[key_bind]:
   >- (simp[Abbr `keyR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def]) >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind _ _) _ keyQ keyR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind _ _) _ keyQ keyR` (irule_at Any) >>
   simp[]
 QED
 

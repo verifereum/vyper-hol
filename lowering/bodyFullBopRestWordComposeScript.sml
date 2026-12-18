@@ -43,7 +43,7 @@ Proof
     metis_tac[bop_first_admissible] >>
   qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ needleQ needleR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ needleQ needleR` >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
   irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -64,7 +64,7 @@ Proof
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "after_needle" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >> simp[Abbr `needleR`] >>
   rpt strip_tac >> Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_def] >>
   metis_tac[]
@@ -135,7 +135,7 @@ Resume compile_rest_word_membership_full[after_needle]:
       rewrite_tac[expr_vv_sim_full_def] >>
       disch_then (qspecl_then [`st0`, `s1`, `sm`, `sh1`, `shm`, `vv`, `t`, `G1`, `tn1`] mp_tac) >>
       (impl_tac >- (fs[Abbr `needleQ`] >> metis_tac[])) >> strip_tac >>
-      qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_expr cx e2) _ arrayQ arrayR` >>
+      qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_expr cx e2) _ arrayQ arrayR` >>
       pure_rewrite_tac[bind_assoc] >>
       irule gas_outcome_full_mods_bind_all >> rpt conj_tac
       >~ [`gas_marked_exec _ _ _ _ _ _ _`]
@@ -154,7 +154,7 @@ Resume compile_rest_word_membership_full[after_needle]:
       >~ [`storage_trace_domain _ _ _`]
       >- suspend "after_array" >>
       irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr cx e2) _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr cx e2) _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `arrayR`, Abbr `needleR`] >>
       rpt strip_tac >> Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_def] >>
       qexists `y` >> simp[] >>

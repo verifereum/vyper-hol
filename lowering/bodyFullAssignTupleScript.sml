@@ -2361,11 +2361,11 @@ Proof
            vyperStorageTraceTheory.storage_trace_frame_read_result])
   >~ [`storage_trace_frame (assign_tuple_targets _ _ _)`]
   >- simp[cj 9 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` >>
   qexists_tac `\H res ee G tn t. rhsQ H res ee G tn t /\
                  ~t.vs_halted /\ ee.gas_obs = []` >> reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
       BETA_TAC >> conj_tac >- simp[] >> simp[Abbr `rhsR`,NoAsms] >>
       rpt gen_tac >> POP_ASSUM_LIST (K all_tac) >> strip_tac >>
       Cases_on `res` >> fs[expr_exit_def] >> rename1 `expr_exit (INR exc) r` >>
@@ -6729,7 +6729,7 @@ Theorem tuple_immutable_head_target_kept[local]:
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_target_place cx bt) (es,s,G,tn)
     (\H res ee G' tn' t. ?path.
       res = INL (ImmutablePlace msrc id path) /\
@@ -6812,7 +6812,7 @@ Theorem tuple_immutable_head_target:
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_target_place cx bt) (es,s,G,tn)
     (\H res ee G' tn' t. ?path.
       res = INL (ImmutablePlace msrc id path) /\
@@ -7276,7 +7276,7 @@ Theorem tuple_assign_exact_store_head_with_support:
     compile_tuple_store_all cenv [sty] [BaseTarget bt] [op0] cur = ((),sm) /\
     compile_tuple_store_all (gas_shadow_env T cenv) [sty] [BaseTarget (gas_shadow_target bt)]
       [op0] shadow_cur = ((),shadow_sm) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (assign_tuple_targets cx (BaseTarget bt) vi) (src,u,Gu,tu)
       (\H res fin Gq tq q. res = INL () /\ fin.gas_obs = [] /\ ~q.vs_halted /\
         bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,stops,bindings)
@@ -7468,9 +7468,9 @@ Proof
   HEADGOAL ((impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac) >>>
   HEADGOAL (
     qmatch_asmsub_abbrev_tac
-      `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ targetQ targetR`) >>>
+      `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx bt) _ targetQ targetR`) >>>
   HEADGOAL (
-    qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ suffixQ suffixR` >>
+    qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ suffixQ suffixR` >>
     PURE_ONCE_REWRITE_TAC [Once vyperInterpreterTheory.evaluate_def] >>
     irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> BETA_TAC) >>>
   HEADGOAL (conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_write_place]) >>>
@@ -7484,7 +7484,7 @@ Proof
     qexists_tac `\H res mid G tnt v. targetQ H res mid G tnt v /\
       mid.gas_obs = [] /\ ~v.vs_halted` >> BETA_TAC >> reverse conj_tac) >>>
   HEADGOAL (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-    qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ targetQ targetR`
+    qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx bt) _ targetQ targetR`
       (irule_at Any) >>
     simp[NoAsms,Abbr `targetR`,Abbr `suffixR`]) >>>
   HEADGOAL (rpt gen_tac >> strip_tac >> Cases_on `res`
@@ -10838,11 +10838,11 @@ Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
   HEADGOAL (conj_tac >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_place >> simp[])) >>>
   HEADGOAL (conj_tac >- simp[cj 8 vyperStorageTraceTheory.evaluate_storage_trace_frame]) >>>
   HEADGOAL (
-    qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ immutableQ _` >>
+    qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx bt) _ immutableQ _` >>
     qexists_tac `immutableQ` >> BETA_TAC >> reverse conj_tac) >>>
   HEADGOAL (
     irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-    qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ _ _` (irule_at Any) >>
+    qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx bt) _ _ _` (irule_at Any) >>
     simp[NoAsms] >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
     Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_INL] >> simp[NoAsms] >>
     irule (INST_TYPE [alpha |-> ``:place``]
@@ -11505,7 +11505,7 @@ Theorem tuple_assign_exact_store_head_outcome:
     compile_tuple_store_all cenv [sty] [BaseTarget bt] [op0] cur = ((),sm) /\
     compile_tuple_store_all (gas_shadow_env T cenv) [sty] [BaseTarget (gas_shadow_target bt)]
       [op0] shadow_cur = ((),shadow_sm) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (assign_tuple_targets cx (BaseTarget bt) vi) (src,u,Gu,tu)
       (\H res fin Gq tq q. res = INL () /\ fin.gas_obs = [] /\ ~q.vs_halted /\
         bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,tops,bindings)
@@ -11679,11 +11679,11 @@ Proof
            vyperStorageTraceTheory.storage_trace_frame_read_result])
   >~ [`storage_trace_frame (assign_tuple_targets _ _ _)`]
   >- simp[cj 9 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` >>
   qexists_tac `\H res ee G tn t. rhsQ H res ee G tn t /\
                  ~t.vs_halted /\ ee.gas_obs = []` >> reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
       BETA_TAC >> conj_tac >- simp[] >> simp[Abbr `rhsR`,NoAsms] >>
       rpt gen_tac >> POP_ASSUM_LIST (K all_tac) >> strip_tac >>
       Cases_on `res` >> fs[expr_exit_def] >> rename1 `expr_exit (INR exc) r` >>
@@ -11799,7 +11799,7 @@ Proof
 QED
 
 Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ _ storeR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ _ storeR` >>
   qabbrev_tac `accs = stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]` >>
   qabbrev_tac `storeQ = \H (res : unit + vyperState$exception) fin G tn t. res = INL () /\
     (?k. bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,stops,bindings)
@@ -11814,7 +11814,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
     ctor_immutable_kept lo accs cenv cx s0 tn0 u tu /\
     (!bt. MEM (BaseTarget bt) todo ==> MEM (BaseTarget bt) gs) /\
     body_tuple_targets_full_ok_mods cenv.ce_modules exps cx todo vs1 ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (assign_tuple_target_list cx todo vs1) (src,u,Gu,tu) storeQ storeR`
   >- (Induct_on `todo`
       >- (rpt gen_tac >> strip_tac >>
@@ -11849,7 +11849,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
              first_assum ACCEPT_TAC) >>
           qexists_tac `k` >> first_assum ACCEPT_TAC) >>
       qpat_x_assum `!tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
-        _ ==> gas_outcome_full_mods _ _ _ _ (assign_tuple_target_list _ todo vs1) _ _ _`
+        _ ==> gas_outcome_full_mods F _ _ _ _ (assign_tuple_target_list _ todo vs1) _ _ _`
         (mk_asm "suffix_ih") >>
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `bodyTupleExactStoreCursor$tuple_exact_store_cursor _ _ _ _ _ _ _`
@@ -11885,7 +11885,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
             irule tupleTargetWriteAccessTheory.tuple_target_root_write_access >>
             qexists_tac `bt` >> simp[]))) >>
       disch_then (qx_choosel_then [`sm`,`shadow_sm`] (map_every assume_tac o CONJUNCTS)) >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (assign_tuple_targets cx (BaseTarget bt) vi) _ headQ headR` >>
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (assign_tuple_targets cx (BaseTarget bt) vi) _ headQ headR` >>
       `assign_tuple_target_list cx (BaseTarget bt::todo) (vi::vs_tail) =
        bind (assign_tuple_targets cx (BaseTarget bt) vi) (\x. assign_tuple_target_list cx todo vs_tail)` by
         simp[Once evaluate_def,ignore_bind_def] >>
@@ -11904,7 +11904,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
       >- simp[cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
       qexists_tac `headQ` >> reverse conj_tac
       >- (irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
-          qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+          qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
           simp[NoAsms,Abbr `headR`,Abbr `storeR`] >>
           rpt gen_tac >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
           qpat_x_assum `res = INR exc` SUBST_ALL_TAC >> qexists_tac `exc` >>
@@ -11970,7 +11970,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
      irule ctor_immutable_kept_append >> qexistsl_tac [`v`,`tn'`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
-    _ ==> gas_outcome_full_mods _ _ _ _ (assign_tuple_target_list _ todo vs1) _ storeQ storeR`
+    _ ==> gas_outcome_full_mods F _ _ _ _ (assign_tuple_target_list _ todo vs1) _ storeQ storeR`
     (qspecl_then [`gs`,`tys`,`tvs`,`vs`,`elems`,`0`,`ss`,`shadow_ss`,`ee`,`t'`,`Gf'`,`tf'`] mp_tac) >>
   (impl_tac >- simp[]) >> disch_tac >>
   `return_buf_frame d cenv ss t'` by
@@ -11998,7 +11998,7 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
     qpat_assum `!D. gas_origin_ptr_path F _ (v,G',tn') [] (OK t',Gf',tf')`
       (qspec_then `DF H` ACCEPT_TAC))) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (assign_tuple_target_list cx gs vs)
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (assign_tuple_target_list cx gs vs)
     (ee,t',Gf',tf') (\H res fin G tn t. _ /\ _) storeR` (irule_at Any) >>
   BETA_TAC >> (reverse conj_tac >- simp[]) >>
   qx_genl_tac [`H`,`res`,`fin`,`Gend`,`tn_end`,`s_end`] >>
@@ -13187,7 +13187,7 @@ Theorem tuple_widened_place_head_parts:
        storage_well_formed_on cx src (FST H) /\ ghost_inv_at (DF H) lo d cenv cx src G tn s) /\
     ~s.vs_halted /\ s.vs_current_bb = c.cs_current_bb /\
     s.vs_inst_idx = LENGTH c.cs_current_insts /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_target_place cx head) (src,s,G,tn)
       (\H res mid Gp tp sp.
         (?p. res = INL p /\
@@ -13252,7 +13252,7 @@ Proof
     `case FST (SND r) of SOME l => l | NONE => LocMemory`,
     `case SND (SND r) of SOME (ValPT ty) => ty | _ => EL i tys`] >>
   rpt conj_tac
-  >~ [`gas_outcome_full_mods _ _ _ _ _ _ _ _`]
+  >~ [`gas_outcome_full_mods F _ _ _ _ _ _ _ _`]
   >- (`target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
          cenv cx env head src` by
         (irule body_target_place_sim_full >>
@@ -13753,11 +13753,11 @@ Proof
   >~ [`storage_trace_frame (assign_tuple_targets _ _ _)`]
   >- simp[cj 9 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` >>
+    `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` >>
   qexists_tac `\H res ee G tn t. rhsQ H res ee G tn t /\
                  ~t.vs_halted /\ ee.gas_obs = []` >> reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ rhsQ rhsR` (irule_at Any) >>
       BETA_TAC >> conj_tac >- simp[] >> simp[Abbr `rhsR`,NoAsms] >>
       rpt gen_tac >> POP_ASSUM_LIST (K all_tac) >> strip_tac >>
       Cases_on `res` >> fs[expr_exit_def] >> rename1 `expr_exit (INR exc) r` >>
@@ -17605,7 +17605,7 @@ Resume tuple_assign_widened_with_immutable_paths[rhs]:
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl [`Gf`,`t`,`tf`] >>
   conj_tac >- (gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ _ _ _ _ stmtQ fullR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F cfg _ _ _ _ _ stmtQ fullR` >>
   qunabbrev_tac `cfg` >>
   irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
   qexistsl_tac [`stmtQ`,`\H res ee gt r.
@@ -17640,7 +17640,7 @@ Resume tuple_assign_widened_with_immutable_paths[rhs]:
 QED
 
 Resume tuple_assign_widened_with_immutable_paths[store_loop]:
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ _ _ _ _ stmtQ stmtR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F cfg _ _ _ _ _ stmtQ stmtR` >>
   qabbrev_tac `accs = stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]` >>
   `ctor_immutable_kept lo accs cenv cx s0 tn0 t tf` by
     (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
@@ -17659,7 +17659,7 @@ Resume tuple_assign_widened_with_immutable_paths[store_loop]:
        (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
        (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
      ctor_immutable_kept lo accs cenv cx s0 tn0 s tn ==>
-     gas_outcome_full_mods cfg cenv.ce_modules cx st0
+     gas_outcome_full_mods F cfg cenv.ce_modules cx st0
        (assign_tuple_target_list cx (DROP i gs) (DROP i vs)) (src,s,G,tn) stmtQ stmtR` suffices_by
     (disch_then (qspecl_then [`LENGTH gs`,`0`,`ss`,`shadow_ss`,`ee`,`t`,`Gf`,`tf`,`[]`] mp_tac) >> simp[]) >>
   Induct_on `k`
@@ -17801,7 +17801,7 @@ Resume tuple_assign_widened_with_immutable_paths[immutable_head]:
   drule_all tuple_immutable_head_target_kept >> disch_then (qspec_then `PG` assume_tac) >>
   simp_tac bool_ss [Abbr `stmtR`] >>
   irule tupleWidenedStoreBindTheory.tuple_target_write_bind_mods >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_place cx head) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx head) _ _ _`
     (irule_at Any) >> BETA_TAC >>
   qx_genl_tac [`headmarks`,`p_res`,`mid`,`Gp`,`tp`,`sp`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -17854,7 +17854,7 @@ Resume tuple_assign_widened_with_immutable_paths[regular_head]:
   pop_assum (fn th => pop_assum kall_tac >> assume_tac (BETA_RULE th)) >>
   simp_tac bool_ss [Abbr `stmtR`] >>
   irule tupleWidenedStoreBindTheory.tuple_target_write_bind_mods >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_place cx head) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx head) _ _ _`
     (irule_at Any) >> BETA_TAC >>
   qx_genl_tac [`headmarks`,`p_res`,`mid`,`Gp`,`tp`,`sp`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>

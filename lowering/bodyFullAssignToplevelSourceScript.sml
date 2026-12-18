@@ -9,7 +9,7 @@ Ancestors
 Theorem body_assign_toplevel_word_full_source:
   gasContext$gas_admissible (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
     (stmtSimDefs$stmt_res_ok lctx) es /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q1
     (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -21,15 +21,15 @@ Theorem body_assign_toplevel_word_full_source:
       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,G1,tn1) /\
       Q1 H res (mid with gas_obs := []) G1 tn1 t) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
       (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
       (es,s,G,tn) Q R) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
     (es,s,G,tn) Q R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def])
   >- (rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks` >>
       disj1_tac >> conj_tac

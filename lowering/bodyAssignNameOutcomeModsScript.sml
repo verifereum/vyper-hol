@@ -10,7 +10,7 @@ Libs monadsyntax
 Theorem assign_local_memory_full_outcome_mods:
   gas_admissible (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e))
     (stmt_res_ok lctx) es /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     Q (\H res ee gt r.
       expr_exit res r /\ halt_exit H cx ee res r /\
@@ -30,7 +30,7 @@ Theorem assign_local_memory_full_outcome_mods:
         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (u,Gi,ti) [] (OK t,Gf,tf) /\
         P H (INL ()) (ff with gas_obs := []) Gf tf t)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) (es,s,G,tn)
     P (\H res ee gt r.
       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
@@ -59,7 +59,7 @@ Proof
       simp[evaluate_storage_trace_frame,storage_trace_frame_write_place]) >>
   qexists_tac `Q` >> conj_tac >- suspend "continue" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   rpt gen_tac >> POP_ASSUM_LIST (K all_tac) >> strip_tac >>
   Cases_on `res` >> fs[expr_exit_def] >>

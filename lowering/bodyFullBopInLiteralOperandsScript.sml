@@ -50,7 +50,7 @@ Theorem bop_in_literal_operands_clean_full_halt:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx args) (es,s0,G0,tn0)
       (\H res ee G tn u. ?vs. res = INL vs /\
@@ -148,7 +148,7 @@ Proof
                            `x`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >>
   disch_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ HeadPost headR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ HeadPost headR` >>
   rewrite_tac[eval_exprs_cons_action] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> BETA_TAC >>
   rpt conj_tac
@@ -210,7 +210,7 @@ Proof
     (qpat_x_assum `(?s tv t s1 v t1. eval_expr _ _ _ = _ /\ read_result _ _ _ = _) ==> _` irule >>
      qpat_x_assum `bind _ _ _ = (INL v,mid)` mp_tac >>
      simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
-  `gas_outcome_full_mods
+  `gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx args) (mid,t1,G1,tn1)
       (\H res ee G tn u. ?vs. res = INL vs /\
@@ -369,7 +369,7 @@ Theorem bop_in_literal_operands_clean_full:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_exprs cx args) (es,s0,G0,tn0)
       (\H res ee G tn u. ?vs. res = INL vs /\

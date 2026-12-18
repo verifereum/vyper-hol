@@ -192,14 +192,14 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
        for_array_expr_prefix_full_root))) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q1 R1` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ Q1 R1` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (eval_expr cx e) (es,s0,G0,tn0)
      (\H res ee G tn u. ?rv. res = INL rv /\
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
           (es,sa,s0,G0,tn0) (vv,se) H rv ee G tn u) R1` by
     (irule gas_outcome_full_post_source >>
-     goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)) >>
      simp[Abbr `Q1`,for_array_expr_endpoint_def] >>
      rpt gen_tac >> strip_tac >> qexists_tac `tv` >> simp[]) >>
   pop_assum (mp_then Any irule gas_prefix_full_bind_replay) >>

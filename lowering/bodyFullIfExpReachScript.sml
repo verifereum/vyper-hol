@@ -254,17 +254,17 @@ QED
 
 (* Keep the actual path available to a continuation. *)
 Theorem gas_outcome_full_post_path:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R /\
   (!marks H res ee G' tn' t.
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (OK t,G',tn') /\ Q H res ee G' tn' t ==>
     Q' H res ee G' tn' t) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q' R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def]) >>
   rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks`
   >- (disj1_tac >> metis_tac[])

@@ -4,7 +4,7 @@ Ancestors
   s1PrefixCompose s1PrefixIntCallArgsSource
 
 Theorem bool_chain_bind_changed_context_prefix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 left
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 left
     (es,s,G,tn) Q1 R1 /\
   (!H res ee gt r. R1 H res ee gt r ==> ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 left (es,s,G,tn) /\

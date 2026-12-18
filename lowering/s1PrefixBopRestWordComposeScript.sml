@@ -63,30 +63,30 @@ Proof
   qpat_x_assum `expr_sim_prefix _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   disch_then drule_all >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ needleQ needleR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ needleQ needleR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e1) (read_result cx))
      (es,s0,G0,tn0)
      (\H res ee G tn t. needleQ H res ee G tn t /\
        !fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u)
      needleR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ needleQ needleR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ needleQ needleR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e1) (read_result cx))
      (es,s0,G0,tn0)
      (\H res ee G tn t. (needleQ H res ee G tn t /\
        (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u)) /\
        ~t.vs_halted /\ ee.gas_obs = []) needleR` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _) needleR`
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _) needleR`
        (irule_at Any) >> simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _) needleR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _) needleR` (irule_at Any) >>
   simp[Abbr `needleR`] >> rpt conj_tac
   >- (gen_tac >> irule storage_trace_frame_bind_all >>
       conj_tac >- simp[storage_trace_frame_def, bop_result_def] >>

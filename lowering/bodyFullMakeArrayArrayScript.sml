@@ -251,7 +251,7 @@ QED
 
 Resume make_array_vv_sim_full_conditional[package]:
   BETA_TAC >> rpt strip_tac >> gvs[] >>
-  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
   `eval_expr cx (Builtin (ArrayT et n) (MakeArray (SOME et) n) args)
      (es with gas_obs := xs) =
      (INL (Value (ArrayV (make_array_value tv n vs))),ee)` by

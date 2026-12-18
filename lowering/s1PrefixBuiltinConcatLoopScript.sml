@@ -102,17 +102,17 @@ Resume concat_args_sim_prefix[head_outcomes]:
 QED
 
 Resume concat_args_sim_prefix[head_path]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. headQ H res ee G tn t /\
        ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK t,G,tn)) headR` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ pathQ headR` >>
   rewrite_tac[eval_exprs_cons_action] >> irule gas_prefix_full_bind >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, storage_trace_frame_return,
@@ -127,7 +127,7 @@ Resume concat_args_sim_prefix[head_path]:
   >- (simp[Abbr `headR`] >> rpt gen_tac >> Cases_on `res` >> Cases_on `r` >>
       simp[expr_exit_def]) >>
   irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]
 QED
 
 Resume concat_args_sim_prefix[tail]:

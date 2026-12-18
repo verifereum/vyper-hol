@@ -228,7 +228,7 @@ Theorem send_tail_outcome_full:
   eval_operand value s = SOME vw /\ dest_NumV amount_v = SOME (w2n vw) /\
   LENGTH gas_vs = (if has_gas then 1 else 0) /\
   post_value_type cenv e = expr_type e /\ expr_type e = NoneT /\ es1.gas_obs = [] ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
     (do tv <- eval_send cx has_gas (to_v::amount_v::gas_vs); read_result cx tv od)
     (es1,s,G,tn)
     (\H res ee G' tn' z. res = INL NoneV /\

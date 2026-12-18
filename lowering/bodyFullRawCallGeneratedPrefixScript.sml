@@ -28,9 +28,9 @@ Theorem raw_call_generated_prefix_full:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s0,G0,tn0) (REPLICATE n F) (OK s1,G1,tn1)) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s1,G1,tn1) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s0,G0,tn0) Q R
 Proof
   strip_tac >>
@@ -45,7 +45,7 @@ Proof
   `!marks. gas_explicit (REPLICATE n F ++ marks) s0.vs_gas_readings =
      gas_explicit marks s1.vs_gas_readings` by
     (drule gas_path_mem_ok_suffix >> simp[gas_explicit_append]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def]) >>
   rewrite_tac[gas_outcome_full_def] >> qexists_tac `REPLICATE n F ++ marks`
   >- (disj1_tac >> conj_tac >- gvs[gas_bad_storage_at_def] >>

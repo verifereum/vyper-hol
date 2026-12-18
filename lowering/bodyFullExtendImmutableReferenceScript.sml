@@ -91,12 +91,12 @@ QED
 
 Triviality immutable_reference_root_outcome:
   immutable_root cx (TopLevelNameTarget (src,id)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_place cx (TopLevelNameTarget (src,id))) (es,s,G,tn) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z)) /\
   (!H res ee J tj u. Q H res ee J tj u ==> ISL res) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_reference cx (TopLevelNameTarget (src,id))) (es,s,G,tn)
     (\H res ee J tj u. ?p. res = INL (PlaceR p,[]) /\ Q H (INL p) ee J tj u)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -105,7 +105,7 @@ Proof
   strip_tac >>
   qabbrev_tac `f = \res:place + exception.
     case res of INL p => INL (PlaceR p,[]:(eval_result # subscript) list) | INR ex => INR ex` >>
-  `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  `gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_reference cx (TopLevelNameTarget (src,id))) (es,s,G,tn)
     (\H res ee J tj u. ?raw. res = f raw /\ Q H raw ee J tj u)
     (\H res ee gt r. ?raw. res = f raw /\ expr_exit raw r /\ halt_exit H cx ee raw r /\
@@ -114,7 +114,7 @@ Proof
      qexists_tac `eval_target_place cx (TopLevelNameTarget (src,id))` >>
      simp[Abbr `f`, immutable_reference_root_eval]) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_reference _ _) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_target_reference _ _) _ _ _` (irule_at Any) >>
   simp[Abbr `f`] >> conj_tac
   >- (rpt strip_tac >> Cases_on `raw` >> gvs[] >>
       qpat_assum `!H res ee J tj u. Q H res ee J tj u ==> ISL res`
@@ -139,7 +139,7 @@ Proof
 QED
 
 Triviality immutable_reference_child_bind_ready:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_target_reference cx bt) (es,s,G,tn) P
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\ R H ee gt r) /\
   (!H res ee J tj u. P H res ee J tj u ==> ISL res) /\
@@ -152,10 +152,10 @@ Triviality immutable_reference_child_bind_ready:
      (!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL v) mid J tj u) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,J,tj)) ==>
-     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+     gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
        (next v) (mid,u,J,tj) Q
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\ R H ee gt r)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_target_reference cx bt) next) (es,s,G,tn) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\ R H ee gt r)
 Proof
@@ -163,7 +163,7 @@ Proof
   qexists_tac `\H res ee J tj u. P H res ee J tj u /\ ee.gas_obs = [] /\ ~u.vs_halted` >>
   BETA_TAC >> reverse (rpt conj_tac)
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       simp[] >> rpt strip_tac >> Cases_on `res` >>
       gvs[expr_exit_def,halt_exit_def] >> metis_tac[expr_exit_INR_retype])
   >- metis_tac[] >>
@@ -192,7 +192,7 @@ Triviality immutable_reference_attribute_step:
       gas_shadow_state sm shadow_sm /\ fn_has_code sa sm func /\
       fn_has_code shadow_sa shadow_sm shadow_func /\
       gas_admissible (eval_target_place cx bt) target_place_res_ok es ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (eval_target_reference cx bt)
         (es,s0,G0,tn0)
@@ -222,7 +222,7 @@ Triviality immutable_reference_attribute_step:
     (gas_shadow_target (AttributeTarget bt fld)) shadow_sa = (r,shadow_sb) /\
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   gas_admissible (eval_target_place cx (AttributeTarget bt fld)) target_place_res_ok es ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (eval_target_reference cx (AttributeTarget bt fld))
     (es,s0,G0,tn0)
@@ -287,11 +287,11 @@ Proof
 QED
 
 Resume immutable_reference_attribute_step[child]:
-  qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ (eval_target_reference cx bt) _ _ _`
+  qpat_x_assum `_ ==> gas_outcome_full_mods F _ _ _ _ (eval_target_reference cx bt) _ _ _`
     mp_tac >> simp[] >> strip_tac >>
   PURE_ONCE_REWRITE_TAC[evaluate_def] >>
   ho_match_mp_tac (GEN_ALL immutable_reference_child_bind_ready) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   rpt conj_tac
   >- (rpt strip_tac >> gvs[])
   >-
@@ -575,7 +575,7 @@ Triviality immutable_reference_subscript_step:
       gas_shadow_state sm shadow_sm /\ fn_has_code sa sm func /\
       fn_has_code shadow_sa shadow_sm shadow_func /\
       gas_admissible (eval_target_place cx bt) target_place_res_ok es ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
         (eval_target_reference cx bt)
         (es,s0,G0,tn0)
@@ -605,7 +605,7 @@ Triviality immutable_reference_subscript_step:
     (gas_shadow_target (SubscriptTarget bt e)) shadow_sa = (r,shadow_sb) /\
   fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
   gas_admissible (eval_target_place cx (SubscriptTarget bt e)) target_place_res_ok es ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (eval_target_reference cx (SubscriptTarget bt e))
     (es,s0,G0,tn0)
@@ -677,11 +677,11 @@ Resume immutable_reference_subscript_step[child]:
      simp[immutable_target_subscript_source,gas_admissible_def,bind_def] >>
      rpt strip_tac >> Cases_on `res` >> simp[target_place_res_ok_def] >>
      first_x_assum (qspec_then `gs` mp_tac) >> simp[target_place_res_ok_def]) >>
-  qpat_x_assum `!a b c d. _ ==> gas_outcome_full_mods _ _ _ _ (eval_target_reference cx bt) _ _ _`
+  qpat_x_assum `!a b c d. _ ==> gas_outcome_full_mods F _ _ _ _ (eval_target_reference cx bt) _ _ _`
     (qspecl_then [`sm`,`shadow_sm`,`rb`,`anc`] mp_tac) >> simp[] >> strip_tac >>
   PURE_ONCE_REWRITE_TAC[evaluate_def] >>
   ho_match_mp_tac (GEN_ALL immutable_reference_child_bind_ready) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   rpt conj_tac
   >- (rpt strip_tac >> gvs[])
   >- (Cases >> simp[] >> irule storage_trace_frame_bind_all >>
@@ -789,7 +789,7 @@ Resume immutable_reference_subscript_step[index_run]:
       fs[Abbr `p`,imm_target_post_def]) >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
   simp_tac (bool_ss ++ ETA_ss) [pairTheory.UNCURRY,FST,SND,LET_THM] >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
@@ -813,7 +813,7 @@ Resume immutable_reference_subscript_step[index_run]:
   qexistsl [`idxQ`,`idxR`] >>
   simp_tac bool_ss [ETA_AX] >>
   reverse conj_tac
-  >- (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ idxQ idxR`
+  >- (qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ idxQ idxR`
         (ACCEPT_TAC o REWRITE_RULE [ETA_AX])) >>
   simp[Abbr `idxR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[expr_exit_def,halt_exit_def] >>
@@ -1016,7 +1016,7 @@ Resume immutable_reference_subscript_step[tail_sim]:
   qabbrev_tac `selR = \(H:(bool # bytes32 # type_value) list # num list) (res:place + exception) fin
        (gt:(string |-> num # num) # taint) r. expr_exit res r /\ halt_exit H cx fin res r /\
        (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q)` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (extend_place cx base_result sub) get_place) (mid2,t2,G2,tn2) selQ selR` by
     suspend "rebased" >>
   suspend "tail_map"
@@ -1046,14 +1046,14 @@ Resume immutable_reference_subscript_step[tail_map]:
       case res of INL p => INL (PlaceR p,sites ++ [(base_result,sub)]) | INR ex => INR ex` >>
   `!st. refSource st = (pack (FST (selSource st)),SND (selSource st))` by
     simp[Abbr `refSource`,Abbr `selSource`,Abbr `pack`,Abbr `base_result`,immutable_reference_extend_map] >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 refSource (mid2,t2,G2,tn2)
     (\H res ee J tj u. ?raw. res = pack raw /\ selQ H raw ee J tj u)
     (\H res ee gt r. ?raw. res = pack raw /\ selR H raw ee gt r)` by
     (ho_match_mp_tac (GEN_ALL gas_outcome_full_mods_source_map) >>
      qexists_tac `selSource` >> simp[Abbr `pack`]) >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ refSource _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ refSource _ _ _` (irule_at Any) >>
   reverse conj_tac
   >- (simp[Abbr `selR`,Abbr `pack`,PULL_EXISTS] >> rpt gen_tac >>
       disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1410,7 +1410,7 @@ Theorem body_imm_target_reference_sim_full:
          ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
        s0.vs_current_bb = sa.cs_current_bb /\
        s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-       gas_outcome_full_mods
+       gas_outcome_full_mods F
          (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          cenv.ce_modules cx st0 (eval_target_reference cx bt) (es,s0,G0,tn0)
          (\H res ee G tn t. ?place_src place_id path sites tags.
@@ -1481,7 +1481,7 @@ Resume body_imm_target_reference_sim_full[induction]:
         `r`,`s0`,`G0`,`tn0`] mp_tac) >>
       impl_tac >- asm_rewrite_tac[] >> strip_tac >>
       qmatch_asmsub_abbrev_tac
-        `gas_outcome_full_mods _ _ _ _ (eval_target_place _ _) _ rootQ _` >>
+        `gas_outcome_full_mods F _ _ _ _ (eval_target_place _ _) _ rootQ _` >>
       irule gas_outcome_full_mods_post_source >>
       irule_at Any immutable_reference_root_outcome >>
       qexists_tac `rootQ` >>

@@ -110,7 +110,7 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> (gvs[]))) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Subscript ann e1 e2) =
    bind (eval_expr cx e1) (\res. bind (bind (eval_expr cx e2) (read_result cx))
      (\kv. select_result cx (expr_type e1) res (ValueSubscript kv)))` by
@@ -137,7 +137,7 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- index_cont >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def];
@@ -287,7 +287,7 @@ val mapping_run_index_tac =
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`,
                           `key`, `s`, `G1`, `tn1`] mp_tac) >>
   (impl_tac >- (gvs[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR`;
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR`;
 
 val mapping_shadow_index_cut_tac =
   `fn_has_code shadow_sm shadow_sn shadow_func` by mapping_shadow_runtime_code_tac >>
@@ -313,7 +313,7 @@ fun mapping_index_bind_tac selection_cont =
   qexists_tac `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- selection_cont >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
   conj_tac >- simp[Abbr `indexR`, Abbr `baseR`] >>
   simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def] >>

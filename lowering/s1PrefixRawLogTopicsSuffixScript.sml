@@ -146,17 +146,17 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
 QED
 
 Resume raw_log_topics_suffix_acc_prefix[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G0,tn0)
      (\H rr ee G tn t. headQ H rr ee G tn t /\
         ?ms. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G0,tn0) ms (OK t,G,tn)) headR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ pathQ headR` >>
   `bind (eval_exprs cx (e::rest)) (\vs. return (acc ++ vs)) =
    bind (bind (eval_expr cx e) (read_result cx))
      (\v. bind (eval_exprs cx rest) (\vs. return ((acc ++ [v]) ++ vs)))` by
@@ -164,7 +164,7 @@ Resume raw_log_topics_suffix_acc_prefix[compose]:
      simp[NoAsms, bind_assoc, bind_return]) >>
   pop_assum (pure_rewrite_tac o single) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ headR` (irule_at Any) >>
   simp[Abbr `headR`, evaluate_storage_trace_frame, storage_trace_frame_read_result,
     storage_trace_frame_return, storage_trace_frame_bind_all,
     evaluate_requests_outcomes_frame, requests_outcomes_frame_bind_all,

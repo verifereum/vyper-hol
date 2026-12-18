@@ -95,10 +95,10 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
     `src_op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ srcQ srcR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ srcQ srcR` >>
   rewrite_tac[eval_expr_extract32_vv_bind, ETA_AX] >>
   irule bodyFullValueBindExitPathTheory.gas_outcome_full_mods_bind_value_exit_path >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ srcQ srcR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ srcQ srcR` (irule_at Any) >>
   simp[Abbr `srcR`,
        vyperStorageTraceTheory.storage_trace_frame_bind_all,
        vyperStorageTraceTheory.evaluate_storage_trace_frame,
@@ -296,9 +296,9 @@ Resume extract32_vv_full[offset_inputs]:
 QED
 
 Resume extract32_vv_full[offset_continuation]:
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ offQ offR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ offQ offR` >>
   irule bodyFullValueBindExitPathTheory.gas_outcome_full_mods_bind_value_exit_path >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ offQ offR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ offQ offR` (irule_at Any) >>
   simp[Abbr `offR`,
        vyperStorageTraceTheory.storage_trace_frame_bind_all,
        vyperStorageTraceTheory.evaluate_storage_trace_frame,

@@ -105,7 +105,7 @@ Theorem slice_builtin_self_vv_full_from_tail:
       ((case evaluate_slice (BytesV code) (IntV (&i)) (IntV (&k)) n of
           INL v => INL (Value v) | INR err => INR (Error err)),
        es with gas_obs := tail)) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0 source (es,s,G,tn)
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0 source (es,s,G,tn)
       (\H res ee HG tm t.
         res = INL (Value (BytesV (TAKE k (DROP i code)))) /\
         vv_post H ctx func cenv cx e es sa sb s ee
@@ -239,7 +239,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule >> simp[] >>
   disch_then drule_all >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ child_post _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ child_post _` >>
   irule gas_outcome_full_mods_bind_all_path >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >>
     rpt (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
@@ -257,7 +257,7 @@ Proof
     ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> Cases_on `res` >>
           gvs[exprSimDefsTheory.expr_exit_INL,exprSimDefsTheory.halt_exit_def] >>
@@ -360,7 +360,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule >> simp[] >>
   disch_then drule_all >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ (mid,t,G1,tn1) len_post _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ (mid,t,G1,tn1) len_post _` >>
   BETA_TAC >> irule gas_outcome_full_mods_bind_all >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >>
     rpt (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
@@ -378,7 +378,7 @@ Proof
     ee.gas_obs = [] /\ ~u.vs_halted` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
         (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> Cases_on `res` >>
@@ -554,7 +554,7 @@ Proof
          (CONJUNCT1 th)) >>
        mp_tac (MATCH_MP stmt_state_rel_fmp_room (CONJUNCT1 th))) >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[exprLoweringPropsTheory.fmp_room_def] >> decide_tac) >>
-  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac) >>
   irule gas_outcome_full_mods_post_source >>
   asm "tail_run" (irule_at Any) >>
   qpat_assum `emit_op CODESIZE [] st2 = _` (irule_at Any) >>

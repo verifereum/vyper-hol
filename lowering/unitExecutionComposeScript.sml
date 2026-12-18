@@ -92,7 +92,7 @@ Theorem unit_execution_compose_horizon_mods:
        ((!fuel. ptr_safe_run F (DF H) 0 fuel ctx func [] G0 tn0 s0) ==>
         !fuel. ptr_safe_blocks F (DF H) 0 fuel ctx func [] FEMPTY entry_taint
                  vs0)) /\
-    gas_outcome_full_mods (DF, 0, E, ctx, func, []) mods cx st0 source
+    gas_outcome_full_mods F (DF, 0, E, ctx, func, []) mods cx st0 source
       (es0, s0, G0, tn0) Q R /\
     (!gobs res ee. source (es0 with gas_obs := gobs) = (res, ee) ==>
        (storage_trace_domain cx st0 (SND (SND (SND (CT gobs)))) <=>
@@ -154,7 +154,7 @@ Theorem unit_execution_compose_horizon_mods:
                        entry_taint vs0))
 Proof
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [gas_outcome_full_mods_def]) >>
   qexists_tac `marks`
   >- ((* storage outside every horizon *)
@@ -295,7 +295,7 @@ Theorem unit_execution_compose_mods:
        ((!fuel. ptr_safe_run F (DF H) 0 fuel ctx func [] G0 tn0 s0) ==>
         !fuel. ptr_safe_blocks F (DF H) 0 fuel ctx func [] FEMPTY entry_taint
                  vs0)) /\
-    gas_outcome_full_mods (DF, 0, E, ctx, func, []) mods cx st0 source
+    gas_outcome_full_mods F (DF, 0, E, ctx, func, []) mods cx st0 source
       (es0, s0, G0, tn0) Q R /\
     (!gobs res ee. source (es0 with gas_obs := gobs) = (res, ee) ==>
        SND (SND (SND (CT gobs))) = ee.storage_trace) /\

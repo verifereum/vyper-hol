@@ -127,14 +127,14 @@ Proof
   asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   disch_tac >>
   drule_then (drule_then assume_tac) (REWRITE_RULE [AND_IMP_INTRO |> GSYM] body_inv_no_phi) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` >>
   qabbrev_tac `reach_ok = \u. !fn i v. frag_reachable ctx func u fn i v ==>
     dalloca_fmp_headroom i v` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ reach_ok t) baseR` by
     (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
      simp[Abbr `reach_ok`] >> rpt gen_tac >> strip_tac >>
      qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,_,_)`
        (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
@@ -143,18 +143,18 @@ Proof
 QED
 
 Resume subscript_copied_children_prefix[base_bind]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ reach_ok t /\
         ~t.vs_halted /\ ee.gas_obs = []) (\H res ee gt r. ISR res)` by
     (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ reach_ok t) baseR`
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. _ /\ reach_ok t) baseR`
        (irule_at Any) >> simp[Abbr `baseR`] >>
      rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   qpat_assum `subscript_reads_base _ _ _` (fn th =>
     pure_once_rewrite_tac[MATCH_MP eval_expr_subscript_copied_bind th]) >>
   irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ (\H res ee gt r. ISR res)`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ _ (\H res ee gt r. ISR res)`
     (irule_at Any) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_select, storage_trace_frame_read_result] >>

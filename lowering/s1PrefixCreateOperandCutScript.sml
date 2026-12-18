@@ -28,9 +28,9 @@ QED
 
 (* Attach the replay and path of the outcome's own marks to its normal post. *)
 Theorem create_operand_outcome_replay[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn)
     (\H res ee G1 tn1 t. Q H res ee G1 tn1 t /\
       (?marks.

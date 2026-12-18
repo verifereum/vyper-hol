@@ -77,7 +77,7 @@ Theorem len_full_compose:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (eval_expr cx e) (es,s0,G0,tn0)
       (\H res ee G tn t. ?tv. res = INL tv /\
         vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t /\
@@ -101,7 +101,7 @@ Theorem len_full_compose:
         ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) ==>
-    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx (Builtin (BaseT (UintT 256)) Len [e])) (read_result cx))
       (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
@@ -127,12 +127,12 @@ Proof
    bind (eval_expr cx e) (\tv. bind (result_array_length cx tv) (\n. return (IntV (&n))))` by
     simp[len_source, bind_assoc, read_result_def, bind_return] >>
   pop_assum SUBST1_TAC >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qchild _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qchild _` >>
   match_mp_tac (Q.INST [`Q1` |-> `\H res ee G tn t. Qchild H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []`]
     gas_outcome_full_mods_bind_all) >> BETA_TAC >>
   conj_tac
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       simp[] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def, haltExitProjTheory.halt_exit_INR_type,
            stmtSimPropsTheory.expr_exit_INR_type]) >>
@@ -158,7 +158,7 @@ Resume len_full_compose[continuation]:
   qpat_assum `!tail. eval_expr _ _ _ = _`
     (qspec_then `mid.gas_obs` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
   drule_all_then strip_assume_tac linked_expr_result_typing >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Qend _` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Qend _` >>
   `?n z G2 tn2.
      result_array_length cx tv mid = (INL n,mid) /\
      !H. valid_horizon cx st0 H mid.storage_trace ==>

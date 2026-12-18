@@ -224,24 +224,24 @@ Resume target_subscript_sim_prefix[base]:
     disch_then (assume_tac o REWRITE_RULE
       [pin, GSYM gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
+    `gas_outcome_full F _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   qabbrev_tac `baseQ = \H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted /\
     !fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_base_place cx bt) (es,s0,G0,tn0) baseQ childR` by
     (irule gas_outcome_full_post_path >> qexists_tac `childQ` >>
      simp[Abbr `baseQ`] >> rpt strip_tac
      >- (drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
      drule_all gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_base_place cx bt) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ ee.gas_obs = []) childR` by
     (irule gas_outcome_full_post_source >> qexistsl_tac [`baseQ`,`childR`] >> simp[]) >>
   `!H res ee gt q. childR H res ee gt q ==> ISR res` by
     (simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. baseQ H res ee G tn t /\ _) _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. baseQ H res ee G tn t /\ _) _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[evaluate_requests_outcomes_frame, evaluate_storage_trace_frame,
        storage_trace_frame_extend_place, storage_trace_frame_bind_all,
@@ -371,14 +371,14 @@ Resume target_subscript_sim_prefix[index_run]:
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
     disch_then (assume_tac o REWRITE_RULE
       [pin, GSYM gas_outcome_full_singleton_def])) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (mid1,t1,G1,tn1)
      (\H res ee G tn t. idxQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []) idxR` by
     (irule gas_outcome_full_post_source >> qexistsl_tac [`idxQ`,`idxR`] >> simp[]) >>
   `!H res ee gt q. idxR H res ee gt q ==> ISR res` by
     (simp[Abbr `idxR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. idxQ H res ee G tn t /\ _) _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. idxQ H res ee G tn t /\ _) _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[evaluate_requests_outcomes_frame, evaluate_storage_trace_frame,
        storage_trace_frame_extend_place, storage_trace_frame_bind_all,

@@ -61,7 +61,7 @@ Theorem slice_memory_tail_full_mods:
     ((if i+k <= LENGTH bs then INL (Value result)
       else INR (Error (RuntimeError "evaluate_slice range"))),
      es with gas_obs := tail)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn)
     (\H res ee HG tm t.
       res = INL (Value result) /\

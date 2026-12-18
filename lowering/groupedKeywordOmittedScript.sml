@@ -371,7 +371,7 @@ Theorem grouped_keyword_omitted_expression:
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
   oid < sa.cs_next_id /\ FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
   ptr_covers G tn dst s (type_memory_size tv) ==>
-  gas_outcome_full (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+  gas_outcome_full F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee J tz u.
       ?v. res = INL v /\ value_has_type tv v /\ val_wf tv v /\

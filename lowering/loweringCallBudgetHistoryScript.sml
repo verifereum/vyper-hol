@@ -453,7 +453,7 @@ val call_budget_headers = [
    ``!k DF lo explicit ctx func PG tops cx st0 source es s G tn Q R certificates.
     gas_outcome_full_budget k (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R certificates ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG)
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R``),
   ("gas_outcome_full_budget_prefix",
    ``!k DF lo explicit ctx func PG tops cx st0 source es s G tn Q R
@@ -1057,7 +1057,7 @@ Theorem gas_outcome_full_budget_forget:
   !k DF lo explicit ctx func PG tops cx st0 source es s G tn Q R certificates.
     gas_outcome_full_budget k (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R certificates ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG)
+    gas_outcome_full F (DF,lo,explicit,ctx,func,PG)
       tops cx st0 source (es,s,G,tn) Q R
 Proof
   rw[gas_outcome_full_budget_def] >>

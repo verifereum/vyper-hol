@@ -217,7 +217,7 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
      simp[EL_TAKE] >>
      qpat_assum `!i. i < LENGTH args /\ EL i pvs ==> _`
        (qspec_then `j` mp_tac) >> simp[]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       tops cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
       (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
@@ -249,7 +249,7 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
             (rpt gen_tac >> strip_tac >>
               drule_all_then ACCEPT_TAC intcall_args_aggregate_physical_type)]) >>
   irule gas_prefix_full_bind_path >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_exprs cx es) _ _ _` (irule_at Any) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
          (simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame] >> NO_TAC),

@@ -37,7 +37,7 @@ Theorem ec_arith_empty_tail_full:
       (u.vs_accounts u.vs_call_ctx.cc_address).storage /\
     tnu.t_trans SUBSET (DF H).d_trans u.vs_call_ctx.cc_address
       (u.vs_transient u.vs_call_ctx.cc_address)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0
     (ec_source_tail cx a bt tys [v1;v2]) (es2,t2,G2,tn2) Q
     (\H rr ee gt r. expr_exit rr r /\ halt_exit H cx ee rr r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))

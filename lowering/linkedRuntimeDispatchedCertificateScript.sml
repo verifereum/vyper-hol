@@ -4606,7 +4606,7 @@ fun linked_registered_compose_tac {horizon_tac, tails_tac, exempt_tac,
        (INL [],es0 with <|scopes := [FEMPTY]; gas_obs := gobs|>)` by
     simp[NoAsms, eval_external_defaults_def, return_def] >>
   linked_compose_result_tac
-    {outcome = `gas_outcome_full_mods _ _ _ _ _ _ _ _`,
+    {outcome = `gas_outcome_full_mods F _ _ _ _ _ _ _ _`,
      property = `\(cr : value + exception).
        cr <> INR (Error (RuntimeError "msg.gas: no gas reading"))`,
      start = `start:venom_state`,
@@ -13881,7 +13881,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      simp[NoAsms, unlock_if_nr_def, return_def]) >>
   rename1 `lookup_exported_function cx am tx.function_name = SOME (mut,nr,args,dflts,ret,fbody)` >>
   linked_compose_result_tac
-    {outcome = `gas_outcome_full_mods _ _ _ _ _ _ _ _`,
+    {outcome = `gas_outcome_full_mods F _ _ _ _ _ _ _ _`,
      property = `\(cr : value + exception).
        cr <> INR (Error (RuntimeError "msg.gas: no gas reading"))`,
      start = `start:venom_state`,

@@ -5,7 +5,7 @@ Ancestors linkedDefaultEvaluation[qualified]
   vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
 
 Theorem grouped_default_exprs_cons_outcome:
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee G' tn' t. ?v. res = INL v /\ P H v ee G' tn' t)
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r) /\
@@ -18,11 +18,11 @@ Theorem grouped_default_exprs_cons_outcome:
        P H v mid G1 tn1 t /\
        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
          (s,G,tn) marks (OK t,G1,tn1)) ==>
-     gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+     gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
        (eval_exprs cx xs) (mid,t,G1,tn1)
        (\H res ee G' tn' u. ?vs. res = INL vs /\ Q H (v::vs) ee G' tn' u)
        (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
+  gas_outcome_full F (DF,lo,explicit,ctx,fn,PG) tops cx st0
     (eval_exprs cx (e::xs)) (es,s,G,tn)
     (\H res ee G' tn' t. ?vs. res = INL vs /\ Q H vs ee G' tn' t)
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)

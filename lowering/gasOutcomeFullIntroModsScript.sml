@@ -15,7 +15,7 @@ Theorem gas_outcome_full_mods_intro:
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
        R H res (ee with gas_obs := []) (G', tn') r))) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_mods_def] >>

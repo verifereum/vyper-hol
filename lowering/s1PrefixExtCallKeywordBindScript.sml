@@ -8,7 +8,7 @@ Ancestors
    callback starts at its single successful replay and returns a prefix after
    the optional generated GAS; no source action intervenes on that path. *)
 Theorem extcall_request_keyword_bind_prefix:
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (cx_tops cx) cx st0 (eval_exprs cx kw_es) (ee,u,G2,tn2) Qkw
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
@@ -34,7 +34,7 @@ Theorem extcall_request_keyword_bind_prefix:
 Proof
   strip_tac >> irule gas_prefix_full_bind >>
   irule_at Any gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ Qkw _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ Qkw _` (irule_at Any) >>
   qexistsl [`\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
                  (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)`,
             `\H res ke G tn z. Qkw H res ke G tn z /\ ke.gas_obs = []`] >>

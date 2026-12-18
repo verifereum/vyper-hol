@@ -103,19 +103,19 @@ Proof
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _`
       (assume_tac o PURE_REWRITE_RULE
         [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (mp_then Any mp_tac slice_operand_outcome_headroom) >>
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ src_post src_exit` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ src_post src_exit` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
       (bind (eval_expr cx src) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. src_post H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted)
       (\H res ee gt r. ISR res)` by
     (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ src_post src_exit` (irule_at Any) >>
+     qpat_assum `gas_outcome_full F _ _ _ _ _ _ src_post src_exit` (irule_at Any) >>
      simp[Abbr `src_exit`] >> rpt gen_tac >> Cases_on `res` >>
      simp[exprSimDefsTheory.expr_exit_INL]) >>
   `eval_expr cx (Builtin a (Slice n) [src;start;len]) =
@@ -130,7 +130,7 @@ Proof
      `eval_exprs cx [] = return []` by simp[FUN_EQ_THM,eval_exprs_nil,return_def] >>
      simp[eval_exprs_cons_action,bind_assoc,bind_return]) >>
   pop_assum (PURE_ONCE_REWRITE_TAC o single) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. src_post H res ee G tn t /\ _) _`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ (\H res ee G tn t. src_post H res ee G tn t /\ _) _`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[slice_read_frame, evaluate_requests_outcomes_frame,
        requests_outcomes_frame_read_result, requests_outcomes_frame_bind_all,
@@ -317,10 +317,10 @@ Resume slice_builtin_none_vv_prefix[bounds]:
   (impl_tac >- (qpat_assum `expr_sim_full_pre _ _ _ _ start _ _` mp_tac >>
      pure_rewrite_tac[expr_sim_full_pre_def] >> disch_then ACCEPT_TAC)) >> strip_tac >>
   qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
-    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+    qpat_x_assum `gas_outcome_full_mods F _ cenv.ce_modules _ _ _ _ _ _`
       (assume_tac o PURE_REWRITE_RULE
         [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
     (mp_then Any mp_tac slice_operand_outcome_headroom) >>
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_assum `expr_type src = BaseT bt` (fn src_ty =>

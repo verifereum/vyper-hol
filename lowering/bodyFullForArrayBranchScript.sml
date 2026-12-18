@@ -291,7 +291,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (rpt gen_tac >> disch_then (fn pre =>
-        qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+        qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
           (fn round => assume_tac (MATCH_MP round pre))) >>
       irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
       simp[NoAsms,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def] >>

@@ -39,7 +39,7 @@ Theorem bool_chain_full_singleton_mods_kept:
   (~expr_has_effect root ==> pure_frame cenv func es0 sa0 s0 s) /\
   ghost_kept_at lo cenv es0 sa0 G0 tn0 s0 G tn /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   exit.cs_current_bb = xl /\ exit.cs_current_insts = [] ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx x) (read_result cx)) (es,s,G,tn)
     (\H res ee Gz tf z. ?b. res = INL (BoolV b) /\
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
@@ -74,7 +74,7 @@ Proof
   qpat_assum `!fn. fn_has_code shadow_sa shadow_sb fn ==> _` (qspec_then `shadow_func` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule_all_then (qspec_then `PG` assume_tac) bool_chain_full_head_kept >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ headQ headR` >>
   irule gas_outcome_full_mods_zero_suffix_mono >>
   qexistsl_tac [`\H res ee G1 tn1 u. ?b. res = INL (BoolV b) /\
     expr_post H ctx func cenv cx root es0 sa0 sc s0 ee (BoolV b) op u /\
@@ -164,7 +164,7 @@ Theorem bool_chain_full_singleton_mods:
   (~expr_has_effect root ==> pure_frame cenv func es0 sa0 s0 s) /\
   ghost_kept_at lo cenv es0 sa0 G0 tn0 s0 G tn /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   exit.cs_current_bb = xl /\ exit.cs_current_insts = [] ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (eval_expr cx x) (read_result cx)) (es,s,G,tn)
     (\H res ee Gz tf z. ?b. res = INL (BoolV b) /\
       expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\

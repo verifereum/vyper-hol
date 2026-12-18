@@ -531,7 +531,7 @@ Theorem abi_decode_caller_full_conditional:
       (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty))
     (type_memory_bytes ce
       (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
     (bind (lift_sum (evaluate_type_builtin cx (AbiDecode unwrap) ty
       [expr_type e] [BytesV bs])) (\v. return (Value v))) (es1,s,G,tn)
     (\H res ee G' tn' t. ?v. res = INL v /\

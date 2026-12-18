@@ -1460,7 +1460,7 @@ Theorem target_array_suffix_full:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
     cenv.ce_modules cx st0 (extend_place cx pv (ValueSubscript v))
     (mid2, t2, G2, tn2)

@@ -28,7 +28,7 @@ Theorem bool_chain_compare_prefix_step:
    expr_body_pre cenv cx env l es /\
    expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type l) l es (st0,sa,s1,shadow_sa,shadow_s1,x,s,G,tn) ==>
-   gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+   gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (bind (eval_expr cx l) (read_result cx)) (es,s,G,tn)
       (\H res ee G1 tn1 t. ?v. res = INL v /\
         expr_post H ctx func cenv cx l es sa s1 s ee v x t /\
@@ -59,17 +59,17 @@ Theorem bool_chain_compare_prefix_step:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule expr_body_pre_bop >> strip_tac >>
-  qpat_x_assum `_ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ _`
+  qpat_x_assum `_ ==> gas_outcome_full F _ _ _ _ _ _ _ _ /\ _`
     (drule_all_then strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ leftQ leftR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ _ leftQ leftR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx l) (read_result cx)) (es,s,G,tn)
      (\H res ee G1 tn1 t. leftQ H res ee G1 tn1 t /\ ~t.vs_halted /\ ee.gas_obs = []) leftR` by
-    (qpat_x_assum `gas_outcome_full _ _ _ _ _ _ leftQ leftR`
+    (qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ leftQ leftR`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ leftQ leftR` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ leftQ leftR` kall_tac >>
   rewrite_tac[REWRITE_RULE [ETA_THM] eval_expr_bop_bind] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ leftR`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ leftR`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   simp[Abbr `leftR`, storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,

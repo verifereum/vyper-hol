@@ -173,7 +173,7 @@ Resume send_expr_sim_full[word_args]:
      drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) eval_expr_send_cases) >>
      strip_tac >> gvs[vyperStateTheory.bind_def]) >>
   qpat_x_assum `bind (eval_expr _ _) _ = _` (pure_rewrite_tac o single) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx args) _ argsQ argsR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ (eval_exprs cx args) _ argsQ argsR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_values >>
@@ -187,7 +187,7 @@ Resume send_expr_sim_full[word_args]:
   qexists `\H res ee G tn t. argsQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- suspend "tail_entry" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ argsQ argsR` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ argsQ argsR` (irule_at Any) >>
   conj_tac >- simp[] >>
   rpt gen_tac >> Cases_on `res` >>
   simp[Abbr `argsR`,wb_args_exit_def,exprSimDefsTheory.halt_exit_def] >> metis_tac[]
@@ -195,7 +195,7 @@ QED
 
 Resume send_expr_sim_full[tail_entry]:
   qx_genl_tac [`marks`,`rr`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `Abbrev (argsR = _)` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>

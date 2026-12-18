@@ -92,7 +92,7 @@ Definition subscript_tail_full_def:
         ctor_immutable_kept lo
           (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
           cenv cx s0 tn0 t2 tn2) ==>
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (extend_place cx pv (ValueSubscript v))
         (mid2, t2, G2, tn2)
@@ -364,7 +364,7 @@ Theorem target_subscript_ordinary_cont_full[local]:
   (!H. valid_horizon cx st0 H mid1.storage_trace ==>
     gas_origin_ptr_path F (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
       (s0,G0,tn0) marks (OK t1,G1,tn1)) ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
     cenv.ce_modules cx st0
     (bind (bind (eval_expr cx e) (read_result cx))
@@ -462,7 +462,7 @@ QED
 
 Resume target_subscript_ordinary_cont_full[compose_index]:
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -481,7 +481,7 @@ Resume target_subscript_ordinary_cont_full[compose_index]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "tail" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
     (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `idxR`] >> rpt strip_tac >>
@@ -536,7 +536,7 @@ QED
 
 Resume target_subscript_ordinary_cont_full[pack_tail]:
   irule gas_outcome_full_mods_post_source_exit >>
-  qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ (extend_place _ _ _) _ _ _`
+  qpat_x_assum `_ ==> gas_outcome_full_mods F _ _ _ _ (extend_place _ _ _) _ _ _`
     (irule_at Any) >>
   BETA_TAC >> asm_rewrite_tac[] >> simp[] >> rpt conj_tac
   >~ [`gas_admissible (extend_place _ _ _) _ _`]
@@ -1376,7 +1376,7 @@ Theorem target_subscript_prehash_extension_outcome[local]:
     ghost_inv_at (DF H) lo d cenv cx mid1 G tn t /\
     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t1,G1,tn1) [] (OK t,G,tn)) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v))
     (mid1,t1,G1,tn1)
@@ -1479,7 +1479,7 @@ Theorem target_subscript_prehash_cont_full[local]:
     ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
       cenv cx s0 tn0 t1 tn1) ==>
-  gas_outcome_full_mods
+  gas_outcome_full_mods F
     (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
     cenv.ce_modules cx st0
     (bind (bind (eval_expr cx e) (read_result cx))
@@ -1771,7 +1771,7 @@ Resume target_subscript_sim_full[base]:
                            `shadow_sm`, `rb`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -1792,7 +1792,7 @@ Resume target_subscript_sim_full[base]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "continuation" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[expr_exit_def]
@@ -2106,7 +2106,7 @@ Resume immutable_target_subscript_sim_full[base]:
                            `shadow_sm`, `rb`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ childQ childR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_target_place cx bt) _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -2128,7 +2128,7 @@ Resume immutable_target_subscript_sim_full[base]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "index" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[expr_exit_def]
@@ -2264,7 +2264,7 @@ Resume immutable_target_subscript_sim_full[index_run]:
       fs[imm_target_post_def]) >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
+    `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
   irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -2284,7 +2284,7 @@ Resume immutable_target_subscript_sim_full[index_run]:
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "tail" >>
   irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
     (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `idxR`, Abbr `childR`] >> rpt strip_tac >>

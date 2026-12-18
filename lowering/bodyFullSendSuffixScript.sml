@@ -35,7 +35,7 @@ Theorem send_tail_expr_outcome_linked:
   eval_operand addr s = SOME aw /\ dest_AddressV to_v = SOME (w2w aw) /\
   eval_operand value s = SOME vw /\ dest_NumV amount_v = SOME (w2n vw) /\
   LENGTH gas_vs = (if has_gas then 1 else 0) /\ es1.gas_obs = [] ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) cenv.ce_modules cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,fn,PG) cenv.ce_modules cx st0
     (bind (eval_send cx has_gas (to_v::amount_v::gas_vs)) (read_result cx))
     (es1,s,G,tn)
     (\H res ee G' tn' z. ?v. res = INL v /\

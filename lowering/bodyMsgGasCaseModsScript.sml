@@ -184,7 +184,7 @@ Theorem msg_gas_outcome[local]:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [T] (OK t,G',tn') /\
      Q H res (es with gas_obs := []) G' tn' t) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R
 Proof
   strip_tac >> Cases_on `storage_trace_domain cx st0 es.storage_trace`
   >- (rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `[T]` >>

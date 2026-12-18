@@ -553,7 +553,7 @@ Proof
     (irule contract_inv_acyclic_struct_metadata >> goal_assum (drule_at Any)) >>
   rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q R` >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   qexistsl_tac [`Q`, `\H res ee gt r.
     (expr_exit res r /\ halt_exit H cx ee res r) /\
@@ -1021,13 +1021,13 @@ QED
 
 Resume selfdestruct_expr_full_from_interfaces[compose]:
   asm_x "source_contract" kall_tac >> asm_x "layout_contract" kall_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ fullQ _` >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ fullQ _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   `!v. storage_trace_frame (bind (selfdestruct_tail cx v) (read_result cx))` by
     (gen_tac >> irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
      simp[vyperStorageTraceTheory.storage_trace_frame_read_result,
           selfdestructHaltTheory.storage_trace_frame_selfdestruct_tail]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gasOutcomeFullModsTheory.gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>

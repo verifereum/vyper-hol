@@ -24,9 +24,9 @@ QED
 Theorem gas_outcome_full_zero_prefix:
   (!H. gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s0, G0, tn0) [] (OK s1, G1, tn1)) /\
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s1, G1, tn1) Q R ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s0, G0, tn0) Q R
 Proof
   strip_tac >>
@@ -37,7 +37,7 @@ Proof
      drule gas_origin_path_erase >> simp[gas_marked_path_def]) >>
   `s1.vs_gas_readings = s0.vs_gas_readings` by
     (drule gas_path_mem_ok_suffix >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def]) >>
   rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks`
   >- (disj1_tac >> conj_tac >- gvs[gas_bad_storage_at_def] >>
@@ -74,7 +74,7 @@ QED
 
 Theorem gas_outcome_full_expr_stmt:
   !DF lo explicit ctx func PG tops cx st0 e es s G tn Q R Q' R'.
-    gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+    gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
       (eval_expr cx e) (es, s, G, tn) Q R /\
     (!gs tv ee. eval_expr cx e (es with gas_obs := gs) = (INL tv, ee) ==>
                 ~is_HashMapRef tv) /\
@@ -84,11 +84,11 @@ Theorem gas_outcome_full_expr_stmt:
        ?tv. res = INL tv /\ Q' H (INL ()) ee G' tn' t) /\
     (!H res ee gt r. R H res ee gt r ==>
                      ?exc. res = INR exc /\ R' H (INR exc) ee gt r) ==>
-    gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+    gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
       (eval_stmt cx (Expr e)) (es, s, G, tn) Q' R'
 Proof
   rpt strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (eval_expr _ _) _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks` >>
@@ -170,11 +170,11 @@ QED
 
 (* The branch's statements under a pushed scope, then the pop. *)
 Theorem gas_outcome_full_scope_cleanup:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (eval_stmts cx ss)
     (es with scopes := FEMPTY :: es.scopes, s0, G0, tn0) Q R /\
   es.gas_obs = [] /\ ~s0.vs_halted ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (ignore_bind push_scope (finally (eval_stmts cx ss) pop_scope))
     (es, s0, G0, tn0)
     (\H res ee G tn t. ?sc.
@@ -183,7 +183,7 @@ Theorem gas_outcome_full_scope_cleanup:
     (\H res ee gt r. ?sc. R H res (ee with scopes := sc :: ee.scopes) gt r)
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks` >>
@@ -225,7 +225,7 @@ QED
 (* Reviewed handler transport: source result types may differ; all
    transformed endpoints and ghosts are selected before the horizon. *)
 Theorem gas_outcome_full_handler_transport:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     source (es, s, G, tn) Q R /\
   es_out.storage_trace = es.storage_trace /\
   (!marks.
@@ -269,7 +269,7 @@ Theorem gas_outcome_full_handler_transport:
                 Q' H res' (ee' with gas_obs := []) G'' tn'' t) \/
            (exit_result r' /\ create_size_exit_ok ctx res' r' /\
             R' H res' (ee' with gas_obs := []) (G'', tn'') r')))) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     wrapped (es_out, s, G, tn) Q' R'
 Proof
   rewrite_tac[gas_outcome_full_def] >> strip_tac

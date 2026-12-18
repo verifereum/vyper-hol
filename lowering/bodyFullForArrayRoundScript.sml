@@ -550,7 +550,7 @@ Theorem for_nonslot_array_body_invoke_kept:
   (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sbCopy x) /\
   ~block_is_terminated sbCopy /\
   gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     bc.ce_modules cx st0 (eval_stmts cx body) (eb,s,G,tn)
     (\H raw ef GG tt u.
       (?c'. stmt_lands (InLoop exit incr) sbBody raw u /\ ~u.vs_halted /\
@@ -645,7 +645,7 @@ Theorem for_nonslot_array_body_invoke:
   (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sbCopy x) /\
   ~block_is_terminated sbCopy /\
   gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     bc.ce_modules cx st0 (eval_stmts cx body) (eb,s,G,tn)
     (\H raw ef GG tt u.
       (?c'. stmt_lands (InLoop exit incr) sbBody raw u /\ ~u.vs_halted /\
@@ -4409,10 +4409,10 @@ Theorem for_nonslot_array_scoped_body_at[local]:
       for_nonslot_live exps (DF H,lo,d,ctx,func,cx,c,id,env,body)
         (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
         (len_op,idx,bw,stage) (xd,dw,capacity,aidItem) (H,SUC k,rs,tz,c,tz,Gf,tf,t)) /\
-  ((?Q R. gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  ((?Q R. gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx body) (eb,s,G,tn) Q R) ==> Extra eb s G tn) ==>
   Extra eb s G tn /\
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     bc.ce_modules cx st0
     (finally (try (do eval_stmts cx body; return F od) handle_loop_exception) pop_scope)
     (eb,s,G,tn)
@@ -4459,9 +4459,9 @@ Proof
   disch_then (drule_at (Pat `module_body_inv _ _ _ _ _`)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
   conj_tac >-
-    (qpat_assum `(?Q R. gas_outcome_full_mods _ _ _ _ (eval_stmts _ _) _ Q R) ==> Extra eb s G tn` irule >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods fp _ _ _ (eval_stmts _ _) _ Qraw Rraw` >>
+    (qpat_assum `(?Q R. gas_outcome_full_mods F _ _ _ _ (eval_stmts _ _) _ Q R) ==> Extra eb s G tn` irule >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any)) >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F fp _ _ _ (eval_stmts _ _) _ Qraw Rraw` >>
   `eb.scopes <> []` by
     (qpat_assum `!H. _ ==> for_nonslot_body_entry _ _ _ _ _ _ _ _`
        (qspec_then `storage_trace_horizon eb.storage_trace` mp_tac) >>
@@ -5603,7 +5603,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
     (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sbCopy x) /\
     ~block_is_terminated sbCopy /\
     gas_admissible (eval_stmts cx loop_body) (stmt_res_ok (InLoop exit incr)) eb /\
-    (?Q R. gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (?Q R. gas_outcome_full_mods bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx loop_body) (eb,t,Gf,tnf) Q R) ==>
     B eb t Gf tnf) /\
   (!a rs es z J tz v eb t Gf tnf.
@@ -5626,7 +5626,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full_mods bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -6164,9 +6164,9 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_compose]:
     bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id dtv v) clean)` by
     simp[NoAsms, Abbr `head`, bind_assoc, ignore_bind_def] >>
   pop_assum (SUBST1_TAC o SYM) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ _ _ _ _ Q R` >>
-  `!P R. gas_outcome_full_mods cfg c.ce_modules cx st0 clean (eb,t,Gf,tnf) P R ==>
-    gas_outcome_full_mods cfg c.ce_modules cx st0 clean (eb with gas_obs := [],t,Gf,tnf) P R` by
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods bool$F cfg _ _ _ _ _ Q R` >>
+  `!P R. gas_outcome_full_mods bool$F cfg c.ce_modules cx st0 clean (eb,t,Gf,tnf) P R ==>
+    gas_outcome_full_mods bool$F cfg c.ce_modules cx st0 clean (eb with gas_obs := [],t,Gf,tnf) P R` by
     (simp[NoAsms,Abbr `cfg`,gasOutcomeFullModsTheory.gas_outcome_full_mods_def,
           gasStorageTheory.gas_bad_storage_at_def] >>
      rpt gen_tac >> disch_then (qx_choose_then `marks` assume_tac) >>
@@ -6180,7 +6180,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_compose]:
      qexistsl [`err`,`end_es`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`leaf_end`] >>
      reverse conj_tac >- first_assum ACCEPT_TAC >>
      drule_then (qspec_then `[]` mp_tac) gasExemptCertModsTheory.gas_exempt_cert_start_gas_obs_mods >> simp[]) >>
-  `gas_outcome_full_mods cfg c.ce_modules cx st0 clean (eb with gas_obs := [],t,Gf,tnf) Q R` by
+  `gas_outcome_full_mods bool$F cfg c.ce_modules cx st0 clean (eb with gas_obs := [],t,Gf,tnf) Q R` by
     (first_x_assum irule >> simp[Abbr `cfg`,NoAsms] >>
      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
      asm "scoped_outcome" (fn th =>
@@ -6379,7 +6379,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
     (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sbCopy x) /\
     ~block_is_terminated sbCopy /\
     gas_admissible (eval_stmts cx loop_body) (stmt_res_ok (InLoop exit incr)) eb /\
-    (?Q R. gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (?Q R. gas_outcome_full_mods bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx loop_body) (eb,t,Gf,tnf) Q R) ==>
     B eb t Gf tnf) /\
   (!a rs es z J tz v eb t Gf tnf.
@@ -6402,7 +6402,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full_mods bool$F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -6451,7 +6451,7 @@ Proof
   conj_tac >-
     (map_every qx_gen_tac [`a`,`rs`,`es`,`z`,`J`,`tz`] >>
      DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-     qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods bool$F _ _ _ _ _ _ _ _ /\ _`
        (qspecl_then [`a`,`rs`,`es`,`z`,`J`,`tz`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
      reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -6555,7 +6555,7 @@ Theorem for_nonslot_array_round_contracts_at:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -6687,7 +6687,7 @@ Theorem for_nonslot_array_round_contracts_at_kept:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -6910,7 +6910,7 @@ Theorem for_nonslot_array_round_contracts_kept:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -7063,7 +7063,7 @@ Theorem for_nonslot_array_round_contracts:
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
-      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
             push_scope_with_var id dtv v;
@@ -7109,7 +7109,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
   >- (rpt gen_tac >> disch_then (fn pre =>
-        qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+        qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
           (assume_tac o C MATCH_MP pre o Q.SPECL [`a`,`rs`,`es`,`z`,`J`,`tz`])) >>
       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
       qhdtm_assum `gas_outcome_full_mods` (irule_at Any) >>

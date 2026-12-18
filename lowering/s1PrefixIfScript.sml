@@ -101,10 +101,10 @@ Proof
 QED
 
 Resume compile_if_stmt_frag_prefix[bind_condition]:
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (mp_then Any (drule_all_then assume_tac) gas_outcome_full_mods_return_buf_allocas) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. condQ H rr ee G tn u /\
        (!fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s))
@@ -114,22 +114,22 @@ Resume compile_if_stmt_frag_prefix[bind_condition]:
      rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
      qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
      simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ condQ condR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` >>
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. pathQ H rr ee G tn u /\ ee.gas_obs = [] /\ ~u.vs_halted)
      condR` by
     (irule gas_outcome_full_mods_post_source >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` kall_tac >>
+     qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ pathQ condR` kall_tac >>
   (* Replay does not depend on the classifier's choice of module table;
      the compiler environment and the condition post stay linked. *)
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ condR`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ condR`
     (assume_tac o REWRITE_RULE [Q.INST [`tops` |-> `cx_tops cx`]
                                       augassign_full_outcome_bridge]) >>
   rewrite_tac[eval_stmt_if_forced] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ condR`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ condR`
     (mp_then Any irule gas_prefix_full_bind) >>
   rpt conj_tac
   >~ [`condR _ _ _ _ _ ==> ISR _`]

@@ -9,7 +9,7 @@ Theorem custom_error_tail_outcome_mods:
   ~u.vs_halted /\ t.vs_returndata = data /\
   (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (u,Gu,tu) [] (Abort Revert_abort t,Gexit,tt)) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (lift_option (build_custom_error_data tenv name formals vs)
        "custom error encoding") (\data. raise (Error (RevertData data))))
     (mid,u,Gu,tu) Q

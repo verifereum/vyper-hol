@@ -783,7 +783,7 @@ Theorem annassign_full_rhs_from_entry_kept:
     (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
     (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
     (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,entry,Ga,tna)
@@ -866,13 +866,13 @@ Proof
   qpat_assum `ce.ce_modules = old.ce_modules`
     (disch_then o (fn th => assume_tac o REWRITE_RULE [th])) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >> gvs[] >>
   suspend "success"
 QED
 
 Resume annassign_full_rhs_from_entry_kept[success]:
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
     (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
      disch_then (mp_tac o MATCH_MP eval_read_preserves_scopes_dom) >> simp[]) >>
@@ -989,7 +989,7 @@ Theorem annassign_full_rhs_from_entry:
     (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
     (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
     (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,entry,Ga,tna)
@@ -1032,7 +1032,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all annassign_full_rhs_from_entry_kept >> strip_tac >> simp[] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt strip_tac >> first_assum (irule_at Any) >> simp[] >>
   first_assum MATCH_ACCEPT_TAC
 QED
@@ -1279,7 +1279,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
         stmt_state_rel H ctx func ce cx es entry /\
         storage_well_formed_on cx es (FST H) /\
         ghost_inv_at (DF H) lo d ce cx es Ga tna entry) /\
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es,entry,Ga,tna)
@@ -1414,7 +1414,7 @@ Theorem annassign_full_alloc_rhs_prefix:
         stmt_state_rel H ctx func ce cx es entry /\
         storage_well_formed_on cx es (FST H) /\
         ghost_inv_at (DF H) lo d ce cx es Ga tna entry) /\
-      gas_outcome_full_mods
+      gas_outcome_full_mods F
         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         ce.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
         (es,entry,Ga,tna)
@@ -1459,7 +1459,7 @@ Proof
     annassign_full_alloc_rhs_prefix_kept >>
   qexistsl_tac [`w`,`entry`,`Ga`,`tna`] >> simp[] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt strip_tac >> first_assum (irule_at Any) >> simp[] >>
   first_assum MATCH_ACCEPT_TAC
 QED

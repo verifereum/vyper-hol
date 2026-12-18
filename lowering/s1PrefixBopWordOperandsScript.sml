@@ -85,7 +85,7 @@ Theorem bop_operands_prefix_cps_exit:
       (~is_word_type (post_value_type cenv e2) ==> ptr_buf_ok cenv e2 y G2 u) /\
       ghost_kept_at lo cenv mid s1 G1 tn1 t G2 tn2 /\
       ~u.vs_halted /\ fin.gas_obs = [])) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0
       (\ee. (bop_result cx ann bop [expr_type e1; expr_type e2] v1 v2 ee, ee))
       (fin,u,G2,tn2) Q R) /\
@@ -150,28 +150,28 @@ Proof
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   qpat_assum `expr_sim_full _ _ _ _ e1 es`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (es,s0,G0,tn0) _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ (es,s0,G0,tn0) _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (es,s0,G0,tn0) fullQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ (es,s0,G0,tn0) fullQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. fullQ H rr ee G tn u /\ ~u.vs_halted /\ ee.gas_obs = []) headR` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ fullQ headR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ fullQ headR`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ fullQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (es,s0,G0,tn0) headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ fullQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ (es,s0,G0,tn0) headQ headR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. headQ H rr ee G tn u /\
        ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK u,G,tn)) headR` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR`
        (mp_then Any irule gas_outcome_full_post_path) >>
      simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (es,s0,G0,tn0) pathQ headR` >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ headQ headR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ (es,s0,G0,tn0) pathQ headR` >>
   rewrite_tac[REWRITE_RULE [ETA_THM] eval_expr_bop_bind] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR`
+  qpat_assum `gas_outcome_full F _ _ _ _ _ _ pathQ headR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
@@ -263,16 +263,16 @@ Resume bop_operands_prefix_cps_exit[compose_result]:
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   qpat_assum `expr_sim_full _ _ _ _ e2 mid`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (mid,t,G1,tn1) _ _` mp_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ (mid,t,G1,tn1) _ _` mp_tac >>
   simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) rightQ rightR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) rightQ rightR` >>
+  `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)
      (\H rr ee G tn u. rightQ H rr ee G tn u /\ ~u.vs_halted /\ ee.gas_obs = []) rightR` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ rightQ rightR`
+    (qpat_assum `gas_outcome_full F _ _ _ _ _ _ rightQ rightR`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ rightQ rightR` kall_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) _ rightR`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ rightQ rightR` kall_tac >>
+  qpat_assum `gas_outcome_full F _ _ _ _ _ (mid,t,G1,tn1) _ rightR`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
@@ -387,7 +387,7 @@ Theorem bop_operands_prefix_cps:
       (~is_word_type (post_value_type cenv e2) ==> ptr_buf_ok cenv e2 y G2 u) /\
       ghost_kept_at lo cenv mid s1 G1 tn1 t G2 tn2 /\
       ~u.vs_halted /\ fin.gas_obs = [])) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0
       (\ee. (bop_result cx ann bop [expr_type e1; expr_type e2] v1 v2 ee, ee))
       (fin,u,G2,tn2) Q (\H res ee gt r. expr_exit res r)) /\

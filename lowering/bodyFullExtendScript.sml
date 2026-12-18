@@ -383,14 +383,14 @@ Proof
   (impl_tac >- (simp[] >> fs[ret_pc_ok_def] >>
                rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q1 R1` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q1 R1` >>
   pure_once_rewrite_tac[cj 1 extend_source_splice] >>
   irule append_reference_bind_full >>
   conj_tac >- irule extend_reference_tail_frame >>
   qexists_tac `\H res ee G tn u. Q1 H res ee G tn u /\ ~u.vs_halted /\ ee.gas_obs = []` >>
   reverse (rpt conj_tac)
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Q1 R1` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q1 R1` (irule_at Any) >>
       BETA_TAC >> conj_tac >- simp[] >> suspend "target_exit")
   >- simp[Abbr `Q1`,PULL_EXISTS] >>
   suspend "target_success"
@@ -427,14 +427,14 @@ Resume body_extend_case_full[immutable_capture]:
     (drule_then assume_tac target_indices_pre_mods_index >>
      simp[] >> fs[ret_pc_ok_def] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q1 R1` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ Q1 R1` >>
   pure_once_rewrite_tac[cj 1 extend_source_splice] >>
   irule append_reference_bind_full >>
   conj_tac >- irule extend_reference_tail_frame >>
   qexists_tac `\H res ee G tn u. Q1 H res ee G tn u /\ ~u.vs_halted /\ ee.gas_obs = []` >>
   reverse (rpt conj_tac)
   >- (irule gas_outcome_full_mods_post_source >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ Q1 R1` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ Q1 R1` (irule_at Any) >>
       BETA_TAC >> conj_tac >- simp[] >> suspend "immutable_capture_exit")
   >- simp[Abbr `Q1`,PULL_EXISTS] >>
   suspend "immutable_capture_success"
@@ -538,7 +538,7 @@ fun extend_rhs_tac success exit =
   (impl_tac >- (simp[ret_pc_ok_def] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (eval_expr cx e) _ rhsQ rhsR` >>
+    `gas_outcome_full_mods F _ _ _ _ (eval_expr cx e) _ rhsQ rhsR` >>
   pure_once_rewrite_tac[bind_assoc] >>
   irule gas_outcome_full_mods_vv_read_bind >>
   conj_tac

@@ -27,7 +27,7 @@ QED
    constructors, as in gas_outcome_ptr_bind. They do not add an oracle
    or execution premise to any source-language theorem. *)
 Theorem gas_outcome_full_bind_all:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -38,7 +38,7 @@ Theorem gas_outcome_full_bind_all:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           Q1 H res mid G1 tn1 t) ==>
      (?v. res = INL v /\
-          gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+          gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
             (next v) (mid, t, G1, tn1) Q R) \/
      (?exc. res = INR exc /\
             !H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -58,14 +58,14 @@ Theorem gas_outcome_full_bind_all:
      gas_exempt_cert T tops (ctx, func)
        (bind source (\v. ignore_bind (next v) (return ())))
        (es, s) (left ++ right) (err, ee) (leaf, stop_state)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind source next) (es, s, G, tn) Q R
 Proof
   strip_tac >>
   `ignore_bind (bind source next) (return ()) =
      bind source (\v. ignore_bind (next v) (return ()))` by
     simp[ignore_bind_def, bind_assoc] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ source _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ source _ _ _`
     (strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [gas_outcome_full_def])
   (* the left prefix already leaves the storage domain *)
   >~ [`gas_bad_storage_at _ _ source _ _ _`]
@@ -132,7 +132,7 @@ Proof
        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (OK t, G', tn')` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (next v) _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (next v) _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def])
   (* the right prefix leaves the storage domain *)
   >~ [`gas_bad_storage_at _ _ (next v) _ _ _`]
@@ -175,10 +175,10 @@ QED
 (* The usual bind: each horizon's left post already holds the continuation's
    outcome. *)
 Theorem gas_outcome_full_bind:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn)
     (\H res mid G1 tn1 t. ?v. res = INL v /\
-       gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 (next v)
+       gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 (next v)
          (mid, t, G1, tn1) Q R)
     (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   storage_trace_frame source /\
@@ -196,11 +196,11 @@ Theorem gas_outcome_full_bind:
      gas_exempt_cert T tops (ctx, func)
        (bind source (\v. ignore_bind (next v) (return ())))
        (es, s) (left ++ right) (err, ee) (leaf, stop_state)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind source next) (es, s, G, tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_bind_all >>
-  qpat_assum `gas_outcome_full _ _ _ _ source _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ source _ _ _` (irule_at Any) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   BETA_TAC >> rpt strip_tac >> disj1_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
@@ -222,7 +222,7 @@ QED
 (* A no-GAS step after the normal endpoint. The step's endpoint is chosen
    once, from the posts of every valid horizon, before the horizon. *)
 Theorem gas_outcome_full_zero_suffix:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   (!res ee G1 tn1 t.
      storage_trace_domain cx st0 ee.storage_trace /\
@@ -233,11 +233,11 @@ Theorem gas_outcome_full_zero_suffix:
          gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
            (t, G1, tn1) [] (OK t', G2, tn2) /\
          Q' H res ee G2 tn2 t') ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q' R
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
   >- (rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks` >>
@@ -278,7 +278,7 @@ Theorem gas_outcome_full_bad_intro:
    valid_horizon cx st0 H es.storage_trace) /\
   gas_origin_ptr_focus F (DF H, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (leaf, leaf_pg, leaf_g, leaf_tn, stop_state) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_def] >>
@@ -291,7 +291,7 @@ Theorem gas_outcome_full_bad_nil:
   ~s.vs_halted /\
   (!tail. ~storage_trace_domain cx st0
             (SND (source (es with gas_obs := tail))).storage_trace) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_bad_intro >>
@@ -308,7 +308,7 @@ Theorem gas_outcome_full_pure:
      gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (OK t, G', tn') /\
      Q H res (ee with gas_obs := []) G' tn' t) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >>
@@ -332,7 +332,7 @@ Theorem gas_outcome_full_exit:
        (s, G, tn) [] (r, G', tn') /\
      create_size_exit_ok ctx res r /\
      R H res (ee with gas_obs := []) (G', tn') r) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >>
@@ -367,7 +367,7 @@ Theorem gas_outcome_full_exit_static:
      gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (Abort ExHalt_abort u, G', tn') /\
      R H res (ee with gas_obs := []) (G', tn') (Abort ExHalt_abort u)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_exit >> simp[] >>
@@ -376,7 +376,7 @@ Proof
 QED
 
 Theorem gas_outcome_full_post_source:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   (!H res ee G' tn' t.
      (?xs. !tail. source (es with gas_obs := xs ++ tail) =
@@ -385,11 +385,11 @@ Theorem gas_outcome_full_post_source:
      valid_horizon cx st0 H ee.storage_trace /\ Q H res ee G' tn' t ==>
      Q' H res ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def]) >>
   rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks`
   >- (disj1_tac >> metis_tac[])
@@ -407,7 +407,7 @@ Proof
 QED
 
 Theorem gas_outcome_full_zero_suffix_mono:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R /\
   (!res ee G1 tn1 t.
      storage_trace_domain cx st0 ee.storage_trace /\
@@ -419,7 +419,7 @@ Theorem gas_outcome_full_zero_suffix_mono:
            (t, G1, tn1) [] (OK u, G2, tn2) /\
          Q' H res ee G2 tn2 u) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q' R'
 Proof
   strip_tac >> drule_all gas_outcome_full_zero_suffix >> strip_tac >>
@@ -430,11 +430,11 @@ QED
 (* Bind whose left run may also land normally on an abrupt source result,
    which is then the whole bind's normal post. *)
 Theorem gas_outcome_full_bind_lands:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn)
     (\H res mid G1 tn1 t.
        (?v. res = INL v /\
-          gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+          gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
             (next v) (mid, t, G1, tn1) Q R) \/
        (?exc. res = INR exc /\ Q H (INR exc) mid G1 tn1 t))
     (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
@@ -453,11 +453,11 @@ Theorem gas_outcome_full_bind_lands:
      gas_exempt_cert T tops (ctx, func)
        (bind source (\v. ignore_bind (next v) (return ())))
        (es, s) (left ++ right) (err, ee) (leaf, stop_state)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind source next) (es, s, G, tn) Q R
 Proof
   strip_tac >> irule gas_outcome_full_bind_all >>
-  qpat_assum `gas_outcome_full _ _ _ _ source _ _ _` (irule_at Any) >>
+  qpat_assum `gas_outcome_full F _ _ _ _ source _ _ _` (irule_at Any) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   BETA_TAC >> rpt strip_tac >>
   Cases_on `res` >> gvs[] >>
@@ -479,7 +479,7 @@ Theorem gas_outcome_full_intro:
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
        R H res (ee with gas_obs := []) (G', tn') r))) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_def] >>
@@ -494,9 +494,9 @@ QED
 Theorem gas_outcome_full_initial_domain:
   storage_trace_frame source /\ ~s.vs_halted /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-   gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+   gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
      (es, s, G, tn) Q R) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >>
@@ -508,7 +508,7 @@ Proof
 QED
 
 Theorem gas_outcome_full_bind_all_path:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn)
     Q1 (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
   (!marks res mid G1 tn1 t.
@@ -522,7 +522,7 @@ Theorem gas_outcome_full_bind_all_path:
           gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
             (s, G, tn) marks (OK t, G1, tn1)) ==>
      (?v. res = INL v /\
-          gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+          gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
             (next v) (mid, t, G1, tn1) Q R) \/
      (?exc. res = INR exc /\
             !H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -542,14 +542,14 @@ Theorem gas_outcome_full_bind_all_path:
      gas_exempt_cert T tops (ctx, func)
        (bind source (\v. ignore_bind (next v) (return ())))
        (es, s) (left ++ right) (err, ee) (leaf, stop_state)) ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
+  gas_outcome_full F (DF, lo, explicit, ctx, func, PG) tops cx st0
     (bind source next) (es, s, G, tn) Q R
 Proof
   strip_tac >>
   `ignore_bind (bind source next) (return ()) =
      bind source (\v. ignore_bind (next v) (return ()))` by
     simp[ignore_bind_def, bind_assoc] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ source _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ source _ _ _`
     (strip_assume_tac o BETA_RULE o ONCE_REWRITE_RULE [gas_outcome_full_def])
   (* the left prefix already leaves the storage domain *)
   >~ [`gas_bad_storage_at _ _ source _ _ _`]
@@ -617,7 +617,7 @@ Proof
        gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (OK t, G', tn')` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (next v) _ _ _`
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (next v) _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_def])
   (* the right prefix leaves the storage domain *)
   >~ [`gas_bad_storage_at _ _ (next v) _ _ _`]
@@ -661,7 +661,7 @@ Theorem gas_outcome_full_mods_bad_nil:
   ~s.vs_halted /\
   (!tail. ~storage_trace_domain cx st0
             (SND (source (es with gas_obs := tail))).storage_trace) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_mods_def] >>
@@ -681,7 +681,7 @@ Theorem linked_outcome_nil_endpoint[local]:
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
        R H res (ee with gas_obs := []) (G', tn') r))) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> Cases_on `storage_trace_domain cx st0 ee.storage_trace`
@@ -699,7 +699,7 @@ Theorem gas_outcome_full_mods_pure:
      gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (OK t, G', tn') /\
      Q H res (ee with gas_obs := []) G' tn' t) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> irule linked_outcome_nil_endpoint >>
@@ -716,7 +716,7 @@ Theorem gas_outcome_full_mods_exit:
        (s, G, tn) [] (r, G', tn') /\
      create_size_exit_ok ctx res r /\
      R H res (ee with gas_obs := []) (G', tn') r) ==>
-  gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> irule linked_outcome_nil_endpoint >>

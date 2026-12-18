@@ -102,7 +102,7 @@ val range_split_midpoint_tac =
 
 fun range_normal_post_tac source states =
   let
-    val stem = `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    val stem = `gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
                      (cx_tops cx) cx st0 (` @ source @ `) (` @ states @ `) `
     val outcome = stem @ `Q0 R0`
   in
@@ -118,7 +118,7 @@ fun range_normal_post_tac source states =
 fun range_singleton_outcome_tac source =
   qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn modules =>
     qpat_assum `cx_tops cx = tops` (fn tops =>
-      qpat_x_assum (`gas_outcome_full_mods _ cenv.ce_modules cx st0 (` @ source @ `) _ _ _`)
+      qpat_x_assum (`gas_outcome_full_mods F _ cenv.ce_modules cx st0 (` @ source @ `) _ _ _`)
         (assume_tac o PURE_REWRITE_RULE [GSYM tops] o
          PURE_REWRITE_RULE [modules, GSYM gas_outcome_full_singleton_def])));
 
@@ -126,7 +126,7 @@ fun range_endpoint_with_headroom_tac endpoint source code_args (s,G,tn) ready =
   let
     val reader = `bind (eval_expr cx ` @ endpoint @ `) (read_result cx)`
     val states = `(` @ source @ `,` @ s @ `,` @ G @ `,` @ tn @ `)`
-    val outcome = `gas_outcome_full cfg tops' cx st0 (` @ reader @ `) ` @ states
+    val outcome = `gas_outcome_full F cfg tops' cx st0 (` @ reader @ `) ` @ states
   in
     rangeForDriverLib.range_endpoint_full_tac endpoint source (code_args @ [s,G,tn]) ready >>
     range_singleton_outcome_tac reader >>
@@ -197,7 +197,7 @@ Proof
           (assume_tac o PURE_REWRITE_RULE [single]))
         bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >>
       qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
-                    _ ==> gas_outcome_full_mods _ cenv.ce_modules _ _ (finally _ pop_scope) _ _ _`
+                    _ ==> gas_outcome_full_mods F _ cenv.ce_modules _ _ (finally _ pop_scope) _ _ _`
         (fn transport => qpat_assum `cenv.ce_modules = [(NONE,tops)]`
           (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
       (let val one = Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] in
@@ -257,7 +257,7 @@ Resume range_frag_prefix_from_cons[computed]:
   rangeForDriverLib.range_computed_eval_tac >>
   pop_assum (fn eq => mk_asm "computed_eval" eq >> SUBST1_TAC eq) >>
   range_prefix_bind_tac
-    `gas_outcome_full _ _ _ _ (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0) _ _`
+    `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0) _ _`
     (first_assum ACCEPT_TAC) range_endpoint_exit_tac range_endpoint_requests_tac >>
   map_every qx_gen_tac [`marks1`,`v1`,`mid1`,`G1`,`tn1`,`t1`] >> strip_tac >>
   range_split_midpoint_tac >>
@@ -284,7 +284,7 @@ Resume range_frag_prefix_from_cons[second]:
        bodyFullSharedTheory.gas_outcome_full_return_buf_allocas_from) >>
   range_normal_post_tac `bind (eval_expr cx e2) (read_result cx)` `mid1,t1,G1,tn1` >>
   range_prefix_bind_tac
-    `gas_outcome_full _ _ _ _ (bind (eval_expr cx e2) (read_result cx)) (mid1,t1,G1,tn1) _ _`
+    `gas_outcome_full F _ _ _ _ (bind (eval_expr cx e2) (read_result cx)) (mid1,t1,G1,tn1) _ _`
     (first_assum ACCEPT_TAC) range_endpoint_exit_tac range_endpoint_requests_tac >>
   map_every qx_gen_tac [`marks2`,`v2`,`mid2`,`G2`,`tn2`,`t2`] >> strip_tac >>
   range_split_midpoint_tac >>
@@ -292,7 +292,7 @@ Resume range_frag_prefix_from_cons[second]:
   rangeForDriverLib.range_checked_frame_tac >>
   without_range_rounds rangeForDriverLib.range_checked_operands_tac >>
   rangeForDriverLib.range_fresh_scope_tac `mid2` >>
-  rpt (qpat_x_assum `gas_outcome_full _ _ _ _ (bind (eval_expr _ _) _) _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr _ _) _) _ _ _` kall_tac) >>
   rpt (qpat_x_assum `gas_prefix_full _ _ _ (bind (eval_expr _ _) _) _` kall_tac) >>
   rpt (qpat_x_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _` kall_tac) >>
   suspend "checked_init"

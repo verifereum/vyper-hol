@@ -44,7 +44,7 @@ Theorem for_captured_storage_round_from_head_prefix:
     (INL T,es with gas_obs := gs)) /\
   body_for_prefix_ok cx tyv id stmts (a::rs) /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (es,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (es with gas_obs := []) v /\
@@ -77,7 +77,7 @@ Proof
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >>
       simp[storage_trace_frame_bind_all]) >>
-  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full _ _ _ _ _ _ _ _` drule >>
+  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full F _ _ _ _ _ _ _ _` drule >>
   disch_then (mp_then Any irule gas_prefix_full_bind_replay) >>
   BETA_TAC >> simp[] >>
   conj_tac >- suspend "body_entry" >>

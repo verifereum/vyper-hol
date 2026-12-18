@@ -352,7 +352,7 @@ Theorem for_array_snapshot_continue_full_kept:
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -425,7 +425,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (rpt gen_tac >> disch_then (fn pre =>
-       qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+       qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods F _ _ _ _ _ _ _ _`
          (fn round => assume_tac (MATCH_MP round pre))) >>
      irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
       simp[NoAsms,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def] >>
@@ -504,7 +504,7 @@ Theorem for_array_snapshot_continue_full:
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")

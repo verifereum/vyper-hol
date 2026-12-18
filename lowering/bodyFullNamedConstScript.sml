@@ -199,7 +199,7 @@ Proof
        vyperSubscriptOverlapTheory.reached_functions_def,
        vyperTypeCallGraphTheory.int_calls_expr_def] >>
   rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   Cases_on `is_word_type (expr_type e)` >> fs[] >>
   Cases_on `raw` >> gvs[vv_location_def, vv_operand_def, mk_ptr_def] >>
   gvs[vv_post_def, vv_holds_def, vv_at_def, vv_place_ptr_def, vv_storage_live_def,

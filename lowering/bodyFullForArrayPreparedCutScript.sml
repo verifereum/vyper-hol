@@ -79,7 +79,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
                             (if for_rereads_length cx loop_body then
                                OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
                              else NONE) vs) (stmt_res_ok lctx) em) ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        cenv.ce_modules cx st0
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
@@ -134,7 +134,7 @@ Proof
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     (irule forced_expr_admissible_raw >>
      drule_then ACCEPT_TAC expr_body_pre_mods_value_admissible) >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx (For id typ (Array e) n loop_body)) (es,s0,G0,tn0)
      (\H res ee G' tn' t.
         for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb

@@ -68,7 +68,7 @@ Theorem for_held_storage_turn_kept:
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
   (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       c.ce_modules cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (λitems. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -179,7 +179,7 @@ Theorem for_held_storage_turn:
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
   (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV stv bd)) /\
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       c.ce_modules cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (λitems. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -195,6 +195,6 @@ Proof
   >- (disj1_tac >> qexists `av` >> first_assum ACCEPT_TAC)
   >- (disj2_tac >> qexistsl [`tr`,`slot`] >> conj_tac >- first_assum ACCEPT_TAC >>
       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` (irule_at Any) >>
       simp[])
 QED

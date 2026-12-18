@@ -246,7 +246,7 @@ Resume range_cons_prefix[attach]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 clean (ep,t,Gentry,tt)` by
     (qunabbrev_tac `clean` >> irule for_body_cleanup_prefix >>
-     qpat_assum `gas_outcome_full _ _ _ _ (eval_stmts cx body) (ep,t,Gentry,tt) _ _`
+     qpat_assum `gas_outcome_full F _ _ _ _ (eval_stmts cx body) (ep,t,Gentry,tt) _ _`
        (irule_at Any) >>
      conj_tac >- simp[NoAsms, Abbr `ep`] >> first_assum ACCEPT_TAC) >>
   `ep.storage_trace = es.storage_trace` by simp[NoAsms, Abbr `ep`] >>

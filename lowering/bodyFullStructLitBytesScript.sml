@@ -164,7 +164,7 @@ QED
 Finalise structlit_bytes_store_origin_ptr_path
 
 Theorem structlit_bytes_store_full_suffix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R /\
   (!res ee G1 tn1 t.
     storage_trace_domain cx st0 ee.storage_trace /\
@@ -209,7 +209,7 @@ Theorem structlit_bytes_store_full_suffix:
         (!p. not_fresh_at sa p ==>
            FLOOKUP G2 p = FLOOKUP G1 p /\ op_taint tn2 (Var p) = op_taint tn1 (Var p)) ==>
         !H. valid_horizon cx st0 H ee.storage_trace ==> Q' H res ee G2 tn2 u)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full F (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q' R
 Proof
   strip_tac >> irule gas_outcome_full_zero_suffix >>

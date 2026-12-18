@@ -4,9 +4,9 @@ Ancestors
   createSizeExit vyperState vyperInterpreter exprSimWordArgs
 
 Theorem gas_outcome_full_mods_eval_exprs_singleton:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_exprs cx [e]) (es,s,G,tn)
     (\H raw ee G' tn' t. ?res. raw = sum_CASE res (\v. INL [v]) INR /\
                                Q H res ee G' tn' t)

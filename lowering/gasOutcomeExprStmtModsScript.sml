@@ -7,7 +7,7 @@ Ancestors
   vyperStorageFootprint list
 
 Theorem gas_outcome_full_mods_expr_stmt:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_expr cx e) (es,s,G,tn) Q R /\
   (!gs tv ee. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) ==>
               ~is_HashMapRef tv) /\
@@ -16,11 +16,11 @@ Theorem gas_outcome_full_mods_expr_stmt:
     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') ==>
     ?tv. res = INL tv /\ Q' H (INL ()) ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> ?exc. res = INR exc /\ R' H (INR exc) ee gt r) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_stmt cx (Expr e)) (es,s,G,tn) Q' R'
 Proof
   strip_tac >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_expr _ _) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (eval_expr _ _) _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [gas_outcome_full_mods_def]) >>
   once_rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks`
   >- (disj1_tac >> conj_tac >- (

@@ -97,7 +97,7 @@ Theorem grouped_omitted_initializers:
     (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
+    gas_outcome_full F (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
       (cx_tops cx) cx st0 (eval_exprs cx (MAP (\(_,_,_,e). e) vars)) (es,s,G,tn)
       (\H res ee J tz u. ?values.
         res = INL values /\
@@ -159,7 +159,7 @@ Resume grouped_omitted_initializers[cons]:
     `oid` |-> `aid`, `tv` |-> `kw_tv`, `shadow_fn` |-> `shfn`, `src` |-> `op`]
     (SPEC_ALL grouped_keyword_omitted_expression)) >>
   impl_tac >- fs[] >> strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
     (fn result =>
        let
          val head = REWRITE_RULE [grouped_initializer_head_exit] result

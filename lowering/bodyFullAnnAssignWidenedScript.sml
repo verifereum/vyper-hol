@@ -237,7 +237,7 @@ Resume annassign_widened_full_execution[source]:
   conj_tac >- simp[] >>
   qpat_assum `evaluate_type (get_tenv cx) typ = SOME tyv`
     (mp_then Any (qspecl_then [`id`,`e`] SUBST1_TAC) eval_annassign_action) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`!v. storage_trace_frame (new_variable _ _ v)`]
   >- simp[storage_trace_frame_new_variable]

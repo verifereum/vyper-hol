@@ -118,7 +118,7 @@ Theorem make_array_slot_full_bundled:
      od) shadow_sa = ((),shadow_sb) /\
     expr_sim_full_code (ctx,shadow_ctx,func,shadow_func)
       (sa,sb,shadow_sa,shadow_sb) ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,s,G,tn)
@@ -250,7 +250,7 @@ Proof
   simp[dead_lo_ok_mods_def, GSYM dead_lo_ok_def,
        bodyFullPostsModsTheory.linked_immutable_frame_conj] >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame]
@@ -297,7 +297,7 @@ Resume make_array_slot_full_bundled[slot]:
        (irule bodySimFullMainWidenedFactsTheory.vv_post_mods_wide >>
         qexistsl_tac [`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
      qpat_x_assum `vv_post_mods hh _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _` kall_tac >>
   qunabbrev_tac `childR` >>
   `vv_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e es sa sm s ee tv vv t` by
     simp[] >>
@@ -1541,7 +1541,7 @@ Theorem make_array_slot_full:
      od) shadow_sa = ((),shadow_sb) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
     fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
-    gas_outcome_full_mods
+    gas_outcome_full_mods F
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,s,G,tn)

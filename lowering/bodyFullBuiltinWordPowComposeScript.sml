@@ -175,7 +175,7 @@ Proof
               exprSimWordArgsTheory.eval_exprs_nil,
               vyperStateTheory.bind_assoc, vyperStateTheory.bind_return]) >>
       once_asm_rewrite_tac[] >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ HeadP HeadR` >>
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ _ HeadP HeadR` >>
       irule gas_outcome_full_mods_bind_value_exit_path >> rpt conj_tac
       >~ [`storage_trace_frame (bind (eval_expr cx x0) _)`]
       >- (irule storage_trace_frame_bind_all >>
@@ -247,7 +247,7 @@ Proof
               (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def]))) >>
           first_assum ACCEPT_TAC)) >>
       strip_tac >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ (mid,t,G1,tn1) TailP TailR` >>
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods F _ _ _ _ _ (mid,t,G1,tn1) TailP TailR` >>
       irule gas_outcome_full_mods_bind_value_exit_path >> rpt conj_tac
       >~ [`storage_trace_frame (bind (eval_expr cx x0') _)`]
       >- (irule storage_trace_frame_bind_all >>

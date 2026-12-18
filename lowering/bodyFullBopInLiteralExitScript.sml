@@ -7,9 +7,9 @@ Ancestors
   exprLoweringProps loweringStateRelDefs loweringPosts
 
 Theorem gas_outcome_full_mods_halt_room:
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q
     (\H res ee gt r. R H res ee gt r /\
       (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))
@@ -56,7 +56,7 @@ Theorem bop_in_literal_continuation_full_exit_mods:
       (expr_accesses cenv.ce_modules
         (Builtin (BaseT BoolT) (Bop bop) [e1; Builtin a (MakeArray t n) elems]))
       cenv cx s0 tn0 s tn) ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (return (BoolV (if bop = In then MEM v vs else ~MEM v vs))) (ee,s,G,tn)
     (\H res ee G tn z. ?v. res = INL v /\
       expr_post H ctx func cenv cx

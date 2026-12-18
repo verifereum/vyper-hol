@@ -172,7 +172,7 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_outcome]:
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`,`cenv` |-> `cenv`,`sa` |-> `sa`]
        gas_outcome_full_return_buf_allocas) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_iterator _ _) _ (\H res ee g tn t. ?vs. _) _` kall_tac >>
+  qpat_x_assum `gas_outcome_full F _ _ _ _ (eval_iterator _ _) _ (\H res ee g tn t. ?vs. _) _` kall_tac >>
   `eval_stmt cx (For id typ (Array e) n loop_body) =
     bind (eval_iterator cx (Array e))
       (\(src,vs). ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
@@ -181,7 +181,7 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_outcome]:
           vs))` by
     simp[Once evaluate_def, LET_THM, lift_option_type_def, bind_return] >>
   pop_assum SUBST_ALL_TAC >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_iterator _ _) _ _ _`
+  qpat_assum `gas_outcome_full F _ _ _ _ (eval_iterator _ _) _ _ _`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   conj_tac >- suspend "rounds" >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,

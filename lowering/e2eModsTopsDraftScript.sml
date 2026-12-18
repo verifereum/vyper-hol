@@ -6241,7 +6241,7 @@ fun linked_ctor_replay_prefix_goal_tac retain_eval frame =
     (!H. gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
           deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) [] (OK ent,G0,tn0)) /\
-    gas_outcome_full_mods (linked_ret_DF,imm_len_mods mods,
+    gas_outcome_full_mods F (linked_ret_DF,imm_len_mods mods,
       gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
       deploy_unit.cu_context,fn,[]) mods cx (initial_state am [])
       (eval_stmts cx cpkg6) (body_src,ent,G0,tn0) Q R ==>
@@ -6289,7 +6289,7 @@ fun linked_ctor_replay_prefix_open_tac frame =
          (source_finish res src,src.storage_trace)` by
     (qpat_assum `!gs. eval_stmts cx cpkg6 _ = _`
        (fn agree => PURE_REWRITE_TAC [agree]) >> FIRST_ASSUM ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
     (qx_choose_then `marks`
       (DISJ_CASES_THEN2 strip_assume_tac
         (DISJ_CASES_THEN2
@@ -6916,7 +6916,7 @@ fun linked_ctor_native_replay_projection_goal_tac retain_eval frame =
     (!H. gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
           deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) [] (OK ent,G0,tn0)) /\
-    gas_outcome_full_mods (linked_ret_DF,imm_len_mods mods,
+    gas_outcome_full_mods F (linked_ret_DF,imm_len_mods mods,
        gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
        deploy_unit.cu_context,fn,[]) mods cx (initial_state am [])
        (eval_stmts cx cpkg6) (body_src,ent,G0,tn0) (native_Q ent G0 tn0) native_R ==>
@@ -8397,7 +8397,7 @@ fun linked_registered_body_goal_tac frame =
           deploy_unit.cu_context,fn,[])
           (vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>,
            FEMPTY,entry_taint) [] (OK actual,Gbody,tnbody)) /\
-      gas_outcome_full_mods (linked_ret_DF,imm_len_mods mods,
+      gas_outcome_full_mods F (linked_ret_DF,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
           deploy_unit.cu_context,fn,[]) mods cx (initial_state am [])
           (eval_stmts cx cpkg6) (body_src,actual,Gbody,tnbody)

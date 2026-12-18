@@ -166,13 +166,13 @@ Resume annassign_word_prefix_execution_sep[source]:
   drule eval_annassign_action >> disch_then (qspecl_then [`id`,`e`] SUBST1_TAC) >>
   qpat_assum `expr_sim_full _ _ _ _ _ _`
     (drule_all o REWRITE_RULE [expr_sim_full_def]) >> strip_tac >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv'.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,G',tn')
      (\H res ee G tn u. ~u.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (qpat_assum `gas_outcome_full_mods F _ _ _ _ _ _ _ _`
        (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn u. ~u.vs_halted) _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ _ (\H res ee G tn u. ~u.vs_halted) _`
     (mp_then Any irule gas_prefix_full_mods_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,

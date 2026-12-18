@@ -50,7 +50,7 @@ Theorem if_selected_outcome_mods:
   (~block_is_terminated last ==>
    emit_inst JMP [Label xl] [] last = ((),after) /\ fn_has_code last after func /\
    sb.cs_current_bb = xl /\ sb.cs_current_insts = []) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
     (ignore_bind push_scope (finally (eval_stmts cx (if b then yes else no)) pop_scope))
     (mid,t,G1,tn1)
@@ -99,7 +99,7 @@ Proof
   irule gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`G1`, `jump_to (if b then tl else el) t`, `tn1`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (ignore_bind _ _) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ (ignore_bind _ _) _ _ _`
     (mp_then Any irule gas_outcome_full_mods_zero_suffix_mono) >>
   conj_tac >-
     (rpt gen_tac >> BETA_TAC >> strip_tac >> conj_tac

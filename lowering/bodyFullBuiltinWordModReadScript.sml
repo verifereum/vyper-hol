@@ -26,11 +26,11 @@ Theorem modular_bind_read:
       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G0,tn0) marks (OK t,G1,tn1)) /\
     ~t.vs_halted /\ ee.gas_obs = [] ==>
-    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+    gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
       cenv.ce_modules cx st0 (next v) (ee,t,G1,tn1) Q
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
     cenv.ce_modules cx st0 (bind (bind (eval_expr cx e) (read_result cx)) next)
     (es,s,G0,tn0) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\

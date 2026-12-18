@@ -17,9 +17,9 @@ Triviality snapshot_bind:
   (!H. valid_horizon cx st0 H em.storage_trace ==>
        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_for cx tyv id loop_body NONE vs) (em,tL,GL,tnL) Q R ==>
-  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+  gas_outcome_full_mods F (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
                          (eval_for cx tyv id loop_body NONE items)))
@@ -70,7 +70,7 @@ Theorem array_snapshot_round_outcome[local]:
      ~z.vs_halted /\
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H (a::rs) es' J tz z) /\
      gas_admissible (eval_for cx tyv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es' ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        c.ce_modules cx st0
        (do v <- read_result cx a;
            push_scope_with_var id tyv v;
@@ -90,7 +90,7 @@ Theorem array_snapshot_round_outcome[local]:
   (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
      Post H (INL ()) ee G1 tn1 t) /\
   (!H ex ee gt r. Exit H ex ee gt r ==> Out H (INR ex) ee gt r) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -110,7 +110,7 @@ Proof
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tL,GL,tnL) _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  sg `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  sg `gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0 (eval_for cx tyv id loop_body NONE vs) (em,s,G,tn)
         (\H res ee G1 tn1 t. res = INL () /\ Done H ee G1 tn1 t)
         (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` >-
@@ -151,7 +151,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
      ~z.vs_halted /\
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H (a::rs) es' J tz z) /\
      gas_admissible (eval_for cx tyv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es' ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        c.ce_modules cx st0
        (do v <- read_result cx a;
            push_scope_with_var id tyv v;
@@ -171,7 +171,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
   (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
      for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb
        H (INL ()) ee G1 tn1 t) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
@@ -204,7 +204,7 @@ Theorem for_array_snapshot_outcome_from_rounds_kept:
      ~z.vs_halted /\
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H (a::rs) es' J tz z) /\
      gas_admissible (eval_for cx tyv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es' ==>
-     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        c.ce_modules cx st0
        (do v <- read_result cx a;
            push_scope_with_var id tyv v;
@@ -228,7 +228,7 @@ Theorem for_array_snapshot_outcome_from_rounds_kept:
        H (INL ()) ee G1 tn1 t /\
      ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
              c cx s0 tn0 t tn1) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  gas_outcome_full_mods F (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")

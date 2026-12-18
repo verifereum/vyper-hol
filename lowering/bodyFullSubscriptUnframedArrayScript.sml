@@ -230,7 +230,7 @@ Resume subscript_unframed_array_vv_full[slot]:
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     (BETA_RULE (PURE_REWRITE_RULE [LET_THM] subscript_live_slot_select_full)) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
@@ -263,7 +263,7 @@ Resume subscript_unframed_array_vv_full[memory]:
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
       bodyFullSubscriptNoCopyMemorySelectTheory.subscript_nocopy_memory_place_select_full)) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
@@ -341,7 +341,7 @@ Resume subscript_unframed_array_vv_full[immutable]:
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full_mods F _ _ _ _ _ _ _ _`)
     subscript_live_immutable_select_full >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
   qpat_assum `bind (eval_expr cx e2) _ _ = _` (irule_at Any) >>
@@ -1051,7 +1051,7 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                            post_value_type_def]
        (Q.INST [`allow_detached` |-> `T`] subscript_fixed_memory_select_full)) >>
@@ -1334,7 +1334,7 @@ Resume subscript_unframed_array_vv_full[copied_fixed]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+  irule_at (Pat `gas_outcome_full F _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                            post_value_type_def]
        (Q.INST [`allow_detached` |-> `F`] subscript_fixed_memory_select_full)) >>
