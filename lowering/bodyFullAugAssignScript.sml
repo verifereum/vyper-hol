@@ -36,7 +36,8 @@ Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_gram
   augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods bodyActiveStmtCallsMods bodyInvMetadataProps bodyExprPreFacts allocLimitsProps popTargetPre bodySimAugPlaceLoad bodyCallSupport vyperTypeCallStackSoundness vyperTypeCallGraph supportedStmtTraverse supportedExprTraverse targetPlaceLive supportedExprs targetPlaceSimCasesBase augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
   bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   targetIndexPreProjection[qualified,ignore_grammar] vyperSubscriptOverlap
-  gasOutcomeFullSourceExitMods vyperExprNoControl
+  gasOutcomeFullSourceExitMods vyperExprNoControl ptrDiscipline ghostSitePlacement
+  bodyGhostSiteFragment compilerInstructionSuffix
 
 val _ = Parse.hide "body";
 
@@ -515,6 +516,9 @@ Resume augassign_nested_immutable_pre_full[nested_rhs_compose]:
     (qx_gen_tac `H` >> disch_tac >>
      asm "loadPost" (qspec_then `H` mp_tac) >> simp[]) >>
   asm "loadPost" (qspec_then `H0` (drule_then strip_assume_tac)) >>
+  `ghost_sites_placed ctx Gload u` by
+    (qpat_assum `ghost_sites_placed ctx Gtarget v ==> ghost_sites_placed ctx Gload u`
+       (drule_then ACCEPT_TAC)) >>
   `local_ptrs_reserved cenv cb` by metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
   `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at cb x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
@@ -795,6 +799,8 @@ Resume augassign_nested_immutable_pre_full[nested_store_exec]:
       (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
         (qx_choosel_then [`Gf`,`tf`,`rawStore`] strip_assume_tac)))))) >>
   qabbrev_tac `endState = rawStore with vs_inst_idx := LENGTH sb.cs_current_insts` >>
+  `ghost_sites_placed ctx Gw w` by metis_tac[] >>
+  `ghost_sites_placed ctx Gf endState` by simp[Abbr `endState`] >>
   qexistsl_tac [`Gw`,`tnw`,`w`] >>
   conj_tac >- (asm "opSuccess" (ACCEPT_TAC o cj 1)) >>
   suspend "nested_store_result"
@@ -1228,6 +1234,26 @@ Proof
     (qx_choosel_then [`addr`,`cur`,`ptv`,`u`,`Gload`,`tnload`] (mk_asm "loadPost"))) >>
   asm "loadPost" (qspec_then `storage_trace_horizon st.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ghost_sites_placed ctx Gload u` by
+    (qpat_assum `gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+       (fn path =>
+          let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+              val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `ca`, `sb` |-> `cb`,
+              `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`,
+              `cx` |-> `cx`] tail) path)
+          end) >>
+     `alloca_inv v` by
+       (qpat_assum `target_post _ ctx func cenv cx _ sa ca s0 st _ _ _ v`
+          (mp_tac o cj 1 o REWRITE_RULE [target_post_def]) >>
+        metis_tac[stmt_state_rel_local_ptrs_alloca]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts ca cb)` by
+       (qpat_assum `emit_op _ _ ca = (old,cb)` (mp_tac o MATCH_MP added_insts_emit_op) >>
+        Cases_on `loc` >> strip_tac >> gvs[venomInstTheory.mk_inst_def]) >>
+     qpat_assum `ci_mono ca cb` (assume_tac o cj 1 o
+       REWRITE_RULE [exprLoweringPropsTheory.ci_mono_def]) >>
+     simp[]) >>
   drule_then assume_tac linked_forced_expr_admissible >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
     (rpt gen_tac >> disch_tac >>
@@ -1700,7 +1726,14 @@ Resume augassign_ordinary_full[ordinary_memory_write]:
   goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
   qexists_tac `RetQ` >> simp[Abbr `stmtR`] >>
   rpt gen_tac >> strip_tac >> simp[Abbr `stmtQ`] >>
-  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  `ghost_sites_placed ctx Gw w` by
+    (qpat_assum `ghost_sites_placed ctx Gq q ==> ghost_sites_placed ctx Gw w`
+       (drule_then ACCEPT_TAC)) >>
+  strip_tac >>
+  conj_tac
+  >- (irule ghost_sites_placed_mono >> qexists_tac `w` >>
+      simp[venomStateTheory.mstore_def, venomStateTheory.write_memory_with_expansion_def]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   MATCH_MP_TAC (Q.INST [`writes` |-> `[]:var_access list`,`u` |-> `u`,
     `tu` |-> `tnload`,`q` |-> `q`,`tq` |-> `tnq`,`w` |-> `w`,`tw` |-> `tnw`]
     augassign_ctor_kept) >>
@@ -1815,6 +1848,9 @@ Resume augassign_frag_full_pre[bare_load_post]:
      drule_all augassign_bare_load_frame >> simp[]) >>
   pop_assum (mk_asm "loadPost") >>
   asm "loadPost" (qspec_then `H0` (drule_then strip_assume_tac)) >>
+  `ghost_sites_placed ctx Gload u` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Gload u`
+       (drule_then ACCEPT_TAC)) >>
   `local_ptrs_reserved cenv cb` by metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
   `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at cb x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
@@ -2013,6 +2049,9 @@ Resume augassign_frag_full_pre[bare_operator_success]:
   conj_tac >- (gen_tac >> disch_tac >> asm "opSuccess" (drule_then (ACCEPT_TAC o cj 1))) >>
   asm "opSuccess" (qspec_then `storage_trace_horizon ee.storage_trace`
     (drule_then strip_assume_tac)) >>
+  `ghost_sites_placed ctx Gw w` by
+    (qpat_assum `ghost_sites_placed ctx Gq q ==> ghost_sites_placed ctx Gw w`
+       (drule_then ACCEPT_TAC)) >>
   `expr_sim_inv_mods cenv.ce_modules cenv cx env ee` by
     (`expr_body_pre_mods cenv.ce_modules cenv cx env e (es with gas_obs := rhsReads)` by
        simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
