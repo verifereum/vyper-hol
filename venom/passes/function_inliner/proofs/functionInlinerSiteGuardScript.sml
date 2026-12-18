@@ -531,7 +531,7 @@ Proof
   simp[cut_safe_decode_stop_def]
 QED
 
-Triviality inl_decode_tail_no_memory:
+Theorem inl_decode_tail_no_memory:
   active_inst fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>

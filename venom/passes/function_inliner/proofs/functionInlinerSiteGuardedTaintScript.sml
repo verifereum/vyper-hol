@@ -1,33 +1,11 @@
 Theory functionInlinerSiteGuardedTaint
 Ancestors
+  functionInlinerScopedSiteInv
   functionInlinerSiteReach functionInlinerSiteReachOperands functionInlinerSiteShape
   functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
   functionInlinerDefs functionInlinerContract o1PassContract contextRawReachable fcgDefs
   o1ContractLowerDloadTaint lowerDloadRequestObservation o1LowerDloadShared
   ptrDiscipline venomWf venomState list pred_set
-
-(* Widen the shared-state agreement masks to the source dead sets. *)
-Theorem guarded_shared_storage_taint[local]:
-  dead_wf D /\ s.vs_call_ctx.cc_address = t.vs_call_ctx.cc_address /\
-  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-  tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
-    (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
-  tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
-    (s.vs_transient s.vs_call_ctx.cc_address) /\
-  tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans ==>
-  tt.t_stor SUBSET D.d_stor t.vs_call_ctx.cc_address
-    (t.vs_accounts t.vs_call_ctx.cc_address).storage /\
-  tt.t_trans SUBSET D.d_trans t.vs_call_ctx.cc_address
-    (t.vs_transient t.vs_call_ctx.cc_address)
-Proof
-  strip_tac >> conj_tac
-  >- (drule_all ld_shared_accounts_observe >> simp[accounts_agree_except_def] >>
-      strip_tac >> irule dead_stor_taint_transport >> goal_assum drule >>
-      simp[] >> metis_tac[]) >>
-  drule_all ld_shared_transient_observe >> simp[transient_agree_except_def] >>
-  strip_tac >> irule dead_trans_taint_transport >> goal_assum drule >>
-  simp[] >> metis_tac[]
-QED
 
 Theorem guarded_final_obs_taint[local]:
   dead_wf D /\ inliner_guarded_taint D C vs /\
