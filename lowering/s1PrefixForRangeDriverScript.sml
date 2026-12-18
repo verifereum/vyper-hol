@@ -612,22 +612,21 @@ val range_round_geometry_tac =
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC,
     qpat_assum `rs = GENLIST _ _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC];
 
-val range_round_cons_tac =
-  map_every qx_gen_tac [`a`,`rest`,`ee`,`sr`,`Gr`,`tnr`] >> strip_tac >> conj_tac
-  >- (asm "round_cons"
-        (qspecl_then [`st0`,`es`,`s0`,`G0`,`tn0`,`n1`,`n2`,`Num (n2-n1)`,`w`] mp_tac) >>
-      impl_tac >- range_round_geometry_tac >>
-      disch_then (qspecl_then [`cenv`,`Inv`,`Done`,`R`] mp_tac) >>
-      impl_tac
-      >- (simp[NoAsms,Abbr `Inv`,Abbr `Done`,Abbr `R`,FUN_EQ_THM] >>
-          POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
-          metis_tac[haltExitProjTheory.halt_exit_INR_type]) >>
-      disch_then (fn round =>
-        qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn modules =>
-          qpat_assum `cx_tops cx = tops` (fn tops =>
-            irule (PURE_REWRITE_RULE [GSYM tops]
-              (PURE_REWRITE_RULE [modules, GSYM gas_outcome_full_singleton_def] round))))) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+val range_round_cons_full_tac =
+  asm "round_cons"
+    (qspecl_then [`st0`,`es`,`s0`,`G0`,`tn0`,`n1`,`n2`,`Num (n2-n1)`,`w`] mp_tac) >>
+  impl_tac >- range_round_geometry_tac >>
+  disch_then (qspecl_then [`cenv`,`Inv`,`Done`,`R`] mp_tac);
+
+val range_round_cons_contract_tac =
+  disch_then (fn round =>
+    qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn modules =>
+      qpat_assum `cx_tops cx = tops` (fn tops =>
+        irule (PURE_REWRITE_RULE [GSYM tops]
+          (PURE_REWRITE_RULE [modules, GSYM gas_outcome_full_singleton_def] round))))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC;
+
+val range_round_cons_prefix_tac =
   asm "round_prefix"
     (qspecl_then [`st0`,`es`,`s0`,`G0`,`tn0`,`n1`,`n2`,`Num (n2-n1)`,`w`,`Inv`] mp_tac) >>
   impl_tac
@@ -650,8 +649,9 @@ val range_round_apply_tac =
   qexistsl [`Done`,`Inv`,`R`,`stmt_res_ok lctx`,
     `\a. do v <- read_result cx a; push_scope_with_var id tyv v;
              finally (try (do eval_stmts cx body; return F od) handle_loop_exception) pop_scope od`,
-    `cx_tops cx`] >> BETA_TAC >>
-  conj_tac >- range_round_cons_tac >>
+    `cx_tops cx`] >> BETA_TAC;
+
+val range_round_finish_tac =
   simp[NoAsms] >> reverse conj_tac >- first_assum ACCEPT_TAC;
 
 val range_round_entry_tac =
@@ -685,18 +685,65 @@ val range_round_entry_tac =
     qpat_assum `cx_tops cx = tops` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC];
 
 val range_round_invariants_tac =
-  rangeForDriverLib.range_join_rounds_invariants_with_tac
+  rangeForDriverLib.range_join_rounds_invariants_framed_tac
     `body_const_cells_agree [(NONE,tops)] cx env ee /\
-     expr_sim_inv_mods [(NONE,tops)] cenv cx env ee`;
+     expr_sim_inv_mods [(NONE,tops)] cenv cx env ee`
+    [`ghost_sites_placed ctx G s`] [];
 
 Resume range_frag_prefix_from_cons[literal_rounds]:
   range_round_guards_tac >> range_round_invariants_tac >>
-  range_round_apply_tac >> range_round_entry_tac
+  range_round_apply_tac >> conj_tac
+  >- suspend "literal_cons" >> suspend "literal_entry"
+QED
+
+Resume range_frag_prefix_from_cons[literal_cons]:
+  map_every qx_gen_tac [`a`,`rest`,`ee`,`sr`,`Gr`,`tnr`] >> strip_tac >> conj_tac
+  >- (range_round_cons_full_tac >> impl_tac
+      >- (simp[NoAsms,Abbr `Inv`,Abbr `Done`,Abbr `R`,FUN_EQ_THM] >>
+          POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+          metis_tac[haltExitProjTheory.halt_exit_INR_type]) >>
+      suspend "literal_cons_contract") >>
+  suspend "literal_cons_prefix"
+QED
+
+Resume range_frag_prefix_from_cons[literal_cons_contract]:
+  range_round_cons_contract_tac
+QED
+
+Resume range_frag_prefix_from_cons[literal_cons_prefix]:
+  range_round_cons_prefix_tac
+QED
+
+Resume range_frag_prefix_from_cons[literal_entry]:
+  range_round_finish_tac >> range_round_entry_tac
 QED
 
 Resume range_frag_prefix_from_cons[computed_rounds]:
   range_round_guards_tac >> range_round_invariants_tac >>
-  range_round_apply_tac >> range_round_entry_tac
+  range_round_apply_tac >> conj_tac
+  >- suspend "computed_cons" >> suspend "computed_entry"
+QED
+
+Resume range_frag_prefix_from_cons[computed_cons]:
+  map_every qx_gen_tac [`a`,`rest`,`ee`,`sr`,`Gr`,`tnr`] >> strip_tac >> conj_tac
+  >- (range_round_cons_full_tac >> impl_tac
+      >- (simp[NoAsms,Abbr `Inv`,Abbr `Done`,Abbr `R`,FUN_EQ_THM] >>
+          POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+          metis_tac[haltExitProjTheory.halt_exit_INR_type]) >>
+      suspend "computed_cons_contract") >>
+  suspend "computed_cons_prefix"
+QED
+
+Resume range_frag_prefix_from_cons[computed_cons_contract]:
+  range_round_cons_contract_tac
+QED
+
+Resume range_frag_prefix_from_cons[computed_cons_prefix]:
+  range_round_cons_prefix_tac
+QED
+
+Resume range_frag_prefix_from_cons[computed_entry]:
+  range_round_finish_tac >> range_round_entry_tac
 QED
 
 Finalise range_frag_prefix_from_cons

@@ -124,6 +124,7 @@ Theorem compile_for_storage_array_frag_prefix_from_continue:
      expr_body_pre cenv cx env e es /\ expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
      evaluate_type (get_tenv cx) typ = SOME tyv /\
      storage_trace_domain cx st0 em.storage_trace /\
+     ghost_sites_placed ctx Gu u /\
      (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
         (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
