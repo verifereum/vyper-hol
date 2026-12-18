@@ -130,8 +130,10 @@ End
    Matches Python _collect_assign_aliases: BFS through ASSIGN uses, failing
    (NONE) when it would add a variable in md, the multiply defined
    variables.  We model this as a fixpoint: start with {root}, repeatedly
-   add outputs of ASSIGN instructions that use any alias; the BFS meets a
-   variable in md exactly when the fixpoint holds one besides the root.
+   add outputs of ASSIGN instructions that use any alias.  For a root
+   outside md, which every caller's root from icf_assign_root is, the BFS
+   meets a variable in md exactly when the fixpoint holds one besides the
+   root; a chain back to a root in md fails in Python and not here.
 
    Uses OWHILE for termination. *)
 Definition icf_aliases_step_def:
@@ -444,15 +446,13 @@ Definition ricf_src_alloca_def:
 End
 
 (* For ricf: every PARAM reads the parameter whose position the readonly
-   analysis gives its output, the i-th output of the entry block's leading
-   PARAMs reads parameter i. *)
+   analysis gives its output, the i-th output of the entry block's PARAMs
+   reads parameter i. *)
 Definition ricf_param_order_ok_def:
   ricf_param_order_ok (fn : ir_function) : bool <=>
     !inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM ==>
       ?i idx params.
-        params = (case entry_block fn of
-                    NONE => []
-                  | SOME bb => entry_param_outputs bb.bb_instructions) /\
+        params = FLAT (MAP (\p. p.inst_outputs) (fn_user_param_insts fn)) /\
         i < LENGTH params /\ w2n idx = i /\
         inst.inst_operands = [Lit idx] /\
         inst.inst_outputs = [EL i params]

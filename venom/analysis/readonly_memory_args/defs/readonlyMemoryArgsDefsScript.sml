@@ -27,7 +27,6 @@
  *   rma_get_readonly_idxs  — extract readonly indices from result
  *
  * Helper:
- *   entry_param_outputs    — PARAM outputs from entry block
  *   root_from_inst_ops     — extract variable operands for origin tracing
  *)
 
@@ -51,17 +50,6 @@ Datatype:
 End
 
 (* ===== Parameter Collection ===== *)
-
-(* Extract leading PARAM instruction outputs from a block.
-   Matches Python IRBasicBlock.param_instructions: yields PARAM instructions
-   at the start of the block, stopping at the first non-PARAM. *)
-Definition entry_param_outputs_def:
-  entry_param_outputs [] = [] /\
-  entry_param_outputs (inst::rest) =
-    if inst.inst_opcode = PARAM then
-      inst.inst_outputs ++ entry_param_outputs rest
-    else []
-End
 
 (* Check if any block in the function has a RET terminator.
    Matches Python _has_ret_instruction. *)
