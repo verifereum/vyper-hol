@@ -5,7 +5,7 @@ Ancestors
   passSharedList venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner allocaRemapSSA o1MakeSsaCfg makeSsaCurrentWfSsa
-  cfgWf venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
+  cfgWf cfgReachability venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
   simplifyCfgPhiSemantics simplifyCfgFixupStatic basePtrProofs mmTraceProofs frameViewMemory dftCommutation
   regularMemorySim rangeAnalysisProofs dftIndexedExec removeUnusedProofs analysisSimProofsBase
   venomTransformStructureProps venomWriteReplayProps venomExecutionReplayProps irSupplyFreshProps
@@ -1080,7 +1080,7 @@ Proof
   gvs[LUPDATE_SAME]
 QED
 
-Theorem mm_local_prefix_cfg_transport:
+Theorem mm_local_prefix_cfg_transport[local]:
   wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
@@ -1107,10 +1107,7 @@ Proof
     (fn_dominates fn d n <=> fn_dominates fn0 d n)` by
     (rpt gen_tac >> irule current_wf_cfg_dominance >> simp[]) >>
   `all_reachable fn <=> all_reachable fn0` by
-    (qpat_x_assum `fn = _` kall_tac >>
-     pure_rewrite_tac[all_reachable_def] >>
-     `!l. MEM l (fn_labels fn) <=> MEM l (fn_labels fn0)` by simp[] >>
-     fs[venomInstTheory.fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+    metis_tac[cfg_preserves_all_reachable, pred_setTheory.SUBSET_REFL] >>
   simp[]
 QED
 
