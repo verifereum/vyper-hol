@@ -14,7 +14,7 @@ Ancestors
   list rich_list sorting
   dftCreateHaltPrefix dftCreatePrefixFields dftCreateHaltSchedule dftCreateHaltedPositions
   pred_set dftStructural dftShape createHaltDefs dftCreateHaltWindow dftCreateHaltWindowSteps
-  dftCreateHaltReference dftCorrectness passSharedDefs
+  dftCreateHaltReference dftCorrectness passSharedDefs dftLifting[qualified]
 
 Triviality halt_ftrace_reaches_next:
   inv_ev_ftrace orc p d C a s0 s /\
@@ -1254,3 +1254,54 @@ Resume dft_create_halt_core[select_halted]:
 QED
 
 Finalise dft_create_halt_core
+
+Theorem dft_create_halt_core_exempt:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  ~s.vs_call_ctx.cc_static /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
+  LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
+  ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+    create_halt_exempt (lowered_mem_fact eom C') fn'
+      (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
+Proof
+  strip_tac >>
+  `MEM fn' C'.ctx_functions` by metis_tac[ev_reachable_function_member] >>
+  `?f. MEM f C.ctx_functions /\ fn' = dft_fn f /\ dft_fn_rel f fn'` by
+    (fs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
+  `EVERY inst_shape_ok (fn_insts f)` by
+    metis_tac[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+  `fn_inst_wf fn'` by metis_tac[dftLiftingTheory.dft_fn_inst_wf, dft_fn_rel_def] >>
+  mp_tac (SPEC_ALL dft_create_halt_core) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `bb` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `bb` >> conj_tac >- first_assum ACCEPT_TAC >>
+  irule create_halt_exempt_mono >>
+  conj_tac >-
+    (qpat_assum `fn_inst_wf fn'` mp_tac >>
+     PURE_REWRITE_TAC[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `create_halt_exempt _ fn' _`
+    (EXISTS_TAC o hd o snd o strip_comb o concl) >>
+  simp[]
+QED
