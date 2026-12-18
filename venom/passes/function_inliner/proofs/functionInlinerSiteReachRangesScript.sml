@@ -14,7 +14,7 @@ Ancestors
 
 (* Keep the relocation selected by the operand's occurrence/provenance.
    The disjunction of possible byte demands alone does not identify it. *)
-Theorem inl_reach_range_offsets[local]:
+Theorem inl_reach_range_offsets:
   inl_value_agree sites dyn h g {} x y /\
   inl_reach_prov sites dyn h g tg /\
   occurrence_param_ok fl B owners h g /\
@@ -182,7 +182,7 @@ Proof
   Cases_on `writing` >> fs[] >> metis_tac[]
 QED
 
-Theorem inl_reach_range_opcode[local]:
+Theorem inl_reach_range_opcode:
   (if writing then mem_write_ops i else mem_read_ops i) = SOME ops ==>
   ~MEM i.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP; INVOKE; RET; RETFMP; DRET; LT; GT; EQ] /\
   ~is_pointer_preserving_op i.inst_opcode /\
@@ -212,22 +212,25 @@ Proof
   fs[] >> metis_tac[]
 QED
 
-Theorem inl_reach_range_backward[local]:
+Theorem inl_reach_range_backward:
   occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
-  f.if_state = s /\ f.if_fn = fn /\ f.if_tvar = tn.t_var /\ f.if_occ = H /\ f.if_prov = G /\
-  inl_vars_agree sites dyn f t /\ s.vs_labels = t.vs_labels /\
+  s.vs_labels = t.vs_labels /\
   (!op. MEM op i.inst_operands /\ op_prov G op = NONE /\ op_taint tn op = {} /\
         (!v. op = Var v ==> ~retpc_var fn v) ==>
-        eval_operand (inl_map_operand f.if_var op) t = eval_operand op s) /\
+        eval_operand (inl_map_operand ren op) t = eval_operand op s) /\
+  (!op x. MEM op i.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
+    eval_operand op s = SOME x ==>
+    ?y. eval_operand (inl_map_operand ren op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov H op) (op_prov G op) (op_taint tn op) x y) /\
   inst_wf i /\ active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
   (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)) /\
-  ti.inst_opcode = i.inst_opcode /\ ti.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands /\
+  ti.inst_opcode = i.inst_opcode /\ ti.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
   (if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops /\
   MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) ti t) ==>
   ?ops x y. (if writing then mem_write_ops i else mem_read_ops i) = SOME ops /\
-    tops.iao_ofst = inl_map_operand f.if_var ops.iao_ofst /\ MEM ops.iao_ofst i.inst_operands /\
+    tops.iao_ofst = inl_map_operand ren ops.iao_ofst /\ MEM ops.iao_ofst i.inst_operands /\
     eval_operand ops.iao_ofst s = SOME x /\ eval_operand tops.iao_ofst t = SOME y /\ off = w2n y /\
     MEM (w2n x,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i s) /\
     inl_value_agree sites dyn (op_prov H ops.iao_ofst) (op_prov G ops.iao_ofst) {} x y
@@ -240,13 +243,13 @@ Proof
   `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
   `!v. MEM (Var v) i.inst_operands ==> ~retpc_var fn v` by
     metis_tac[ld_active_operand_non_retpc] >>
-  `!op. MEM op i.inst_operands /\ IS_SOME (eval_operand (inl_map_operand f.if_var op) t) ==>
+  `!op. MEM op i.inst_operands /\ IS_SOME (eval_operand (inl_map_operand ren op) t) ==>
         IS_SOME (eval_operand op s)` by
     metis_tac[inl_mapped_eval_defined_back] >>
   `!op. MEM op i.inst_operands /\ ~MEM i.inst_opcode [MSTORE; ISTORE] /\
         (FILTER ($= op) i.inst_operands = [op] ==>
           !a. mem_read_ops i = SOME a \/ mem_write_ops i = SOME a ==> a.iao_ofst <> op) ==>
-        eval_operand (inl_map_operand f.if_var op) t = eval_operand op s` by
+        eval_operand (inl_map_operand ren op) t = eval_operand op s` by
     (rpt strip_tac >>
      `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP]` by
        (qpat_assum `(if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops`
@@ -260,11 +263,10 @@ Proof
   drule_all inl_reach_range_eval_back >> strip_tac >>
   qexistsl_tac [`ops`, `x`, `y`] >> simp[] >>
   `op_taint tn ops.iao_ofst = {}` by metis_tac[inl_reach_range_untainted] >>
-  `!v. ops.iao_ofst = Var v ==> ~retpc_var f.if_fn v` by metis_tac[] >>
-  `eval_operand (inl_map_operand f.if_var ops.iao_ofst) t = SOME y` by metis_tac[] >>
-  `eval_operand ops.iao_ofst f.if_state = SOME x` by simp[] >>
-  `f.if_state.vs_labels = t.vs_labels` by simp[] >>
-  drule_all inl_eval_mapped_operand_vars >> metis_tac[optionTheory.SOME_11]
+  qpat_assum `!op x. MEM op i.inst_operands /\ _ ==> _`
+    (qspecl_then [`ops.iao_ofst`,`x`] mp_tac) >>
+  impl_tac >- metis_tac[] >>
+  simp[] >> metis_tac[optionTheory.SOME_11]
 QED
 
 (* The matched-instruction observation and forwarding implication are supplied
@@ -333,6 +335,16 @@ Proof
     op_taint s.rc_taint op = {} /\ (!v. op = Var v ==> ~retpc_var s.rc_fn v) ==>
     eval_operand (inl_map_operand w.rw_frame.if_var op) t.rc_state = eval_operand op s.rc_state` by
     metis_tac[] >>
+  `!op x. MEM op s.rc_inst.inst_operands /\
+    (!v. op = Var v ==> ~retpc_var s.rc_fn v) /\ eval_operand op s.rc_state = SOME x ==>
+    ?y. eval_operand (inl_map_operand w.rw_frame.if_var op) t.rc_state = SOME y /\
+      inl_value_agree w.rw_sites w.rw_dyn
+        (op_prov w.rw_occ op) (op_prov s.rc_prov op) (op_taint s.rc_taint op) x y` by
+    (rpt gen_tac >> strip_tac >>
+     `w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels /\
+      eval_operand op w.rw_frame.if_state = SOME x /\
+      (!v. op = Var v ==> ~retpc_var w.rw_frame.if_fn v)` by simp[] >>
+     drule_all inl_eval_mapped_operand_vars >> simp[]) >>
   `?ops x y. (if writing then mem_write_ops s.rc_inst else mem_read_ops s.rc_inst) = SOME ops /\
     tops.iao_ofst = inl_map_operand w.rw_frame.if_var ops.iao_ofst /\
     MEM ops.iao_ofst s.rc_inst.inst_operands /\
