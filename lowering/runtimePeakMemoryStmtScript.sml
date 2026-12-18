@@ -1628,7 +1628,7 @@ Proof
   simp[peak_target_region_step_def, peak_target_emit_step_def]
 QED
 
-Theorem peak_stmt_step_external[local]:
+Theorem peak_stmt_step_external:
   peak_target_region_step window t p a b /\ label_external a l /\ l NOTIN p ==>
     label_external b l
 Proof
@@ -4923,4 +4923,159 @@ Proof
     (irule peak_scope_program_weaken_pre >> irule_at Any peak_scope_internal_suffix >>
      fs[peak_stmt_targets_def]) >>
   simp[peak_scope_program_def]
+QED
+
+Triviality peak_scope_selector_checks:
+  !sels t p. EVERY (\row. SND row IN t) sels ==>
+    peak_expr_stage t p (compile_selector_checks method sels)
+Proof
+  Induct >- simp[compile_selector_checks_def] >>
+  qx_gen_tac `row` >> PairCases_on `row` >>
+  simp[Once compile_selector_checks_def, EVERY_DEF] >> peak_stage_tac [] >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem peak_selector_dispatch_frame:
+  compile_state_ok a /\ fb IN t /\ EVERY (\row. SND row IN t) sels ==>
+  peak_target_emit_step t a (SND (compile_selector_dispatch_linear sels fb a)) /\
+  EVERY (\i. i.inst_opcode <> SETFMP)
+    (added_insts a (SND (compile_selector_dispatch_linear sels fb a)))
+Proof
+  strip_tac >>
+  `peak_expr_stage t {} (compile_selector_dispatch_linear sels fb)` by
+    (simp[compile_selector_dispatch_linear_def] >>
+     peak_stage_tac [peak_scope_selector_checks] >>
+     irule peak_scope_selector_checks >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  fs[peak_expr_stage_def, peak_expr_step_def]
+QED
+
+Triviality peak_scope_create_kwargs:
+  !specs t p. peak_expr_stage t p (compile_create_kwarg_allocas ce specs)
+Proof
+  Induct >- simp[compile_create_kwarg_allocas_def] >>
+  qx_gen_tac `spec` >> PairCases_on `spec` >>
+  simp[Once compile_create_kwarg_allocas_def, compile_alloc_buffer_def] >>
+  peak_stage_tac []
+QED
+
+Triviality peak_scope_init_kwargs:
+  !vars off n hi t p. peak_expr_stage t p (compile_init_kwargs ce vars off n hi)
+Proof
+  Induct >- simp[compile_init_kwargs_def] >>
+  qx_gen_tac `row` >> PairCases_on `row` >>
+  simp[Once compile_init_kwargs_def, compile_abi_arg_ptr_guard_def] >>
+  peak_stage_tac [peak_stage_compile_expr, peak_stage_lower_value,
+                  peak_stage_abi_decode, compile_store_bytestring_def,
+                  compile_bytestring_copy_len_def]
+QED
+
+Triviality peak_scope_check_entry:
+  peak_expr_stage t p (compile_entry_checks cds pay)
+Proof
+  simp[compile_entry_checks_def] >> peak_stage_tac []
+QED
+
+Triviality peak_scope_kwarg_entry:
+  lbl IN t ==> peak_expr_stage t p (compile_entry_point_kwargs ce vars off n lbl)
+Proof
+  simp[compile_entry_point_kwargs_def] >>
+  peak_stage_tac [peak_scope_init_kwargs]
+QED
+
+Triviality peak_scope_group_entries:
+  !entries t p. common.ec_common_label IN t /\
+    ALL_DISTINCT (MAP (\(_,k,_,_). k) entries) /\
+    set (MAP (\(_,k,_,_). k) entries) SUBSET t /\
+    set (MAP (\(_,k,_,_). k) entries) SUBSET p ==>
+    peak_expr_stage t p (compile_group_entries method entries common vars off)
+Proof
+  Induct >- simp[compile_group_entries_def] >>
+  qx_gen_tac `row` >> PairCases_on `row` >>
+  simp[Once compile_group_entries_def, pred_setTheory.INSERT_SUBSET] >>
+  peak_stage_tac [peak_scope_check_entry, peak_scope_kwarg_entry] >>
+  fs[pred_setTheory.SUBSET_DEF, pred_setTheory.IN_DELETE] >>
+  metis_tac[]
+QED
+
+Triviality peak_scope_dispatch_bind:
+  peak_expr_stage t q m /\
+  (!x. peak_expr_stage t p (f x)) /\ DISJOINT p q ==>
+  peak_expr_stage t (p UNION q) (comp_bind m f)
+Proof
+  simp[peak_expr_stage_def, comp_bind_def, pairTheory.UNCURRY] >>
+  rpt strip_tac >>
+  `peak_expr_step t q a (SND (m a))` by metis_tac[] >>
+  `peak_expr_step t p (SND (m a)) (SND (f (FST (m a)) (SND (m a))))` by
+    (first_x_assum irule >>
+     fs[pred_setTheory.DISJOINT_ALT] >>
+     metis_tac[peak_expr_step_ok, peak_expr_step_external]) >>
+  metis_tac[peak_expr_step_seq, pred_setTheory.UNION_COMM]
+QED
+
+Triviality peak_scope_external_groups:
+  !groups rows method t.
+    LIST_REL (\g row. case g of
+      ExternalSingle (sel,k,z) pkg => SND row = [] /\ k IN t
+    | ExternalDefaults common entries specs off =>
+        SND row = MAP (\(_,k,_,_). k) entries /\ common.ec_common_label IN t) groups rows /\
+    ALL_DISTINCT (FLAT (MAP SND rows)) /\ set (FLAT (MAP SND rows)) SUBSET t ==>
+    peak_expr_stage t (set (FLAT (MAP SND rows))) (compile_external_groups method groups)
+Proof
+  Induct >- (Cases >> simp[compile_external_groups_def]) >>
+  gen_tac >> Cases >> simp[] >> Cases_on `h` >>
+  simp[LIST_TO_SET_APPEND, ALL_DISTINCT_APPEND, pred_setTheory.UNION_SUBSET] >>
+  rpt gen_tac >> strip_tac
+  >- (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> fs[] >>
+      simp[compile_external_groups_def] >>
+      irule peak_stage_ignore >> simp[peak_scope_selector_checks] >>
+      irule (SIMP_RULE (srw_ss()) []
+        (Q.INST [`p` |-> `{}`] peak_scope_dispatch_bind)) >>
+      simp[] >> first_x_assum irule >> simp[]) >>
+  simp[compile_external_groups_def] >>
+  irule peak_stage_bind >> simp[peak_scope_create_kwargs] >>
+  gen_tac >> BETA_TAC >> simp[Once comp_ignore_bind_def] >>
+  ONCE_REWRITE_TAC [pred_setTheory.UNION_COMM] >>
+  irule peak_scope_dispatch_bind >> simp[pred_setTheory.DISJOINT_ALT] >>
+  rpt conj_tac
+  >~ [`peak_expr_stage _ _ (compile_group_entries _ _ _ _ _)`] >-
+    (irule peak_scope_group_entries >> qpat_assum `SND _ = _` (rewrite_tac o single o SYM) >> simp[])
+  >~ [`peak_expr_stage _ _ (comp_bind (compile_external_groups _ _) _)`] >-
+    (irule (SIMP_RULE (srw_ss()) []
+       (Q.INST [`p` |-> `{}`] peak_scope_dispatch_bind)) >>
+     simp[] >> first_x_assum irule >> simp[]) >>
+  metis_tac[]
+QED
+
+Theorem peak_group_dispatch_frame:
+  compile_state_ok a /\ fb IN t /\ (!l. l IN set (FLAT (MAP SND rows)) ==> label_external a l) /\
+  LIST_REL (\g row. case g of
+      ExternalSingle (sel,k,z) pkg => SND row = [] /\ k IN t
+    | ExternalDefaults common entries specs off =>
+        SND row = MAP (\(_,k,_,_). k) entries /\ common.ec_common_label IN t) groups rows /\
+  ALL_DISTINCT (FLAT (MAP SND rows)) /\ set (FLAT (MAP SND rows)) SUBSET t ==>
+  peak_target_emit_step t a (SND (compile_group_dispatch_linear groups fb a)) /\
+  EVERY (\i. i.inst_opcode <> SETFMP)
+    (added_insts a (SND (compile_group_dispatch_linear groups fb a)))
+Proof
+  strip_tac >>
+  qabbrev_tac `p = set (FLAT (MAP SND rows)) : string set` >>
+  `!u q method. t SUBSET u /\ p SUBSET q ==>
+    peak_expr_stage u q
+      (comp_bind (compile_external_groups method groups) (\jobs.
+        comp_ignore_bind (emit_inst JMP [Label fb] []) (comp_return jobs)))` by
+    (rpt strip_tac >> irule peak_expr_stage_mono >>
+     qexistsl_tac [`p`,`t`] >> simp[] >>
+     irule (SIMP_RULE (srw_ss()) []
+       (Q.INST [`p` |-> `{}`] peak_scope_dispatch_bind)) >>
+     simp[] >> conj_tac >- (gen_tac >> peak_stage_tac []) >>
+     simp[Abbr `p`] >> irule peak_scope_external_groups >> simp[]) >>
+  `peak_expr_stage t p (compile_group_dispatch_linear groups fb)` by
+    (simp[compile_group_dispatch_linear_def] >>
+     rpt (FIRST [
+       qpat_assum `!u q method. _ ==> peak_expr_stage _ _ _`
+         (fn th => irule th >>
+           fs[pred_setTheory.SUBSET_DEF, pred_setTheory.IN_DELETE] >> metis_tac[]),
+       peak_stage_step [pred_setTheory.SUBSET_DEF, pred_setTheory.DELETE_NON_ELEMENT_RWT]])) >>
+  fs[peak_expr_stage_def, peak_expr_step_def]
 QED

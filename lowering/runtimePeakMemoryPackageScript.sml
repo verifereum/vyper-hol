@@ -3,7 +3,7 @@ Theory runtimePeakMemoryPackage
 Ancestors
   runtimePeakMemoryRuntime runtimePeakMemoryStmt runtimePeakMemoryExprDispatch
   runtimePeakMemoryCode runtimePeakMemorySourceGate runtimePeakMemoryArity
-  loweringShapeSource loweringShapeProps
+  loweringShapeSource loweringShapeProps loweringShapeRules
   supportedExprTraverse supportedStmtTraverse compileVyper compileEnv
   vyperCompiler moduleLowering venomInst e2eDefs vyperTypeContract vyperAST list arithmetic
   loweringShapeDefs loweringStateRelDefs loweringCallBudgetHistory
@@ -12,6 +12,7 @@ Ancestors
   externalEntryChecks[qualified] externalEntryShape[qualified]
   groupedEntryCounters[qualified] entryCompileIntervals[qualified]
   fragExec exprLoweringProps extendRestoreDecodeCopy extendRestoreWindowFrame
+  extendRestoreOperandScope compilerInstructionSuffix
   functionInlinerRestoreContract venomWfProps
 
 Theorem runtime_packaged_stmt_target_step:
@@ -3161,6 +3162,562 @@ Proof
           runtime_decode_external_entries)) >> simp[]) >>
   simp[Once compile_external_jobs_def, INSERT_SUBSET, runtime_decode_job_label_def] >>
   runtime_decode_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] []
+QED
+
+Theorem runtime_scope_new_block_frame[local]:
+  compile_state_ok a /\ label_external a lbl /\ lbl IN t /\
+  new_block lbl a = (old,b) ==>
+  peak_target_emit_step t a b /\ a.cs_next_var <= b.cs_next_var /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b)
+Proof
+  strip_tac >>
+  conj_tac >- metis_tac[cj 15 peak_target_emit_step_rules] >>
+  drule added_insts_new_block >> strip_tac >> gvs[ci_mono_def]
+QED
+
+Triviality runtime_no_restore_emit_ops:
+  opc <> SETFMP ==>
+  (!a. ci_mono a (SND (emit_op opc ops a)) /\
+       EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a (SND (emit_op opc ops a)))) /\
+  (!a. ci_mono a (SND (emit_void opc ops a)) /\
+       EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a (SND (emit_void opc ops a))))
+Proof
+  strip_tac >> conj_tac >> gen_tac
+  >- (Cases_on `emit_op opc ops a` >> drule added_insts_emit_op >> strip_tac >>
+      simp[mk_inst_def]) >>
+  Cases_on `emit_void opc ops a` >> drule added_insts_emit_void >> simp[mk_inst_def]
+QED
+
+Theorem runtime_scope_entry_checks_frame[local]:
+  compile_state_ok a /\ compile_entry_checks cds pay a = ((),b) ==>
+  peak_target_emit_step t a b /\ a.cs_next_var <= b.cs_next_var /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b)
+Proof
+  strip_tac >>
+  `peak_target_region_step (\chunk k. T) t {} a b` by
+    metis_tac[runtime_region_entry_checks, pairTheory.SND] >>
+  conj_tac >- fs[peak_target_region_step_def] >>
+  `!s. ci_mono s (SND (compile_entry_checks cds pay s)) /\
+    EVERY (\i. i.inst_opcode <> SETFMP) (added_insts s (SND (compile_entry_checks cds pay s)))` by
+    (Cases_on `pay` >> Cases_on `cds > 4` >> simp[compile_entry_checks_def] >>
+     rpt (FIRST [ho_match_mp_tac added_insts_bind_every >> conj_tac,
+                 ho_match_mp_tac added_insts_ignore_every >> conj_tac,
+                 CHANGED_TAC (simp[runtime_no_restore_emit_ops, added_insts_return_every]),
+                 gen_tac])) >>
+  first_x_assum (qspec_then `a` mp_tac) >> simp[ci_mono_def]
+QED
+
+Theorem runtime_scope_legacy_job[local]:
+  compile_state_ok a /\ shape_state a /\ label_external a lbl /\ lbl IN t /\
+  cenv_static_mode_ok F ce /\ ce.ce_return_pc = NONE /\ ce.ce_ctor_exit_label = NONE ==>
+  peak_scope_step t a
+    (SND (compile_external_fn_bodies [(lbl,ce,args,cds,pay,nr,key,tr,vw,ss,rt)] a))
+Proof
+  strip_tac >>
+  simp[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  Cases_on `new_block lbl a` >> simp[] >>
+  rename1 `new_block lbl a = (old,b)` >>
+  Cases_on `compile_entry_checks cds pay b` >> simp[] >>
+  rename1 `compile_entry_checks cds pay b = (x,c)` >> Cases_on `x` >>
+  drule_all (Q.INST [`t` |-> `t`] runtime_scope_new_block_frame) >> strip_tac >>
+  `shape_state b` by metis_tac[shape_state_new_block] >>
+  `compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  drule_all runtime_scope_entry_checks_frame >> disch_then (qspec_then `t` strip_assume_tac) >>
+  `shape_state c` by
+    (mp_tac (Q.INST [`static` |-> `F`] compile_entry_checks_shape_mode) >>
+     simp[shape_mode_step_def] >> metis_tac[]) >>
+  `peak_scope_step t c
+    (SND (compile_external_function_body ce args nr key tr vw ss rt c))` by
+    (irule peak_compile_external_body_scope >>
+     fs[peak_target_emit_step_def, shape_state_def, peak_stmt_targets_def] >>
+     irule cenv_static_ok_shape_ok_mode >> simp[]) >>
+  irule peak_scope_step_prepend_no_restore >>
+  qexists_tac `b` >> simp[] >>
+  irule peak_scope_step_prepend_no_restore >> qexists_tac `c` >>
+  simp[pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem runtime_scope_common_job[local]:
+  compile_state_ok a /\ shape_state a /\ label_external a co.ec_common_label /\
+  co.ec_common_label IN t /\ external_common_shape_mode_ok F co /\
+  kwarg_vars_shape_mode F a vars /\ co.ec_env.ce_ctor_exit_label = NONE ==>
+  peak_scope_step t a (SND (compile_external_jobs [ExternalCommonJob co vars] a))
+Proof
+  strip_tac >>
+  simp[compile_external_jobs_def, comp_ignore_bind_def, comp_bind_def,
+       comp_return_def, pairTheory.ELIM_UNCURRY] >>
+  Cases_on `new_block co.ec_common_label a` >> simp[] >>
+  rename1 `new_block co.ec_common_label a = (old,b)` >>
+  drule_all runtime_scope_new_block_frame >> strip_tac >>
+  irule peak_scope_step_prepend_no_restore >> qexists_tac `b` >> simp[] >>
+  simp[compile_common_function_body_def, GSYM compile_external_function_body_def] >>
+  irule peak_compile_external_body_scope >>
+  conj_tac >~ [`compile_state_ok b`] >- fs[peak_target_emit_step_def] >>
+  conj_tac >~ [`shape_base_state b`] >- metis_tac[shape_state_new_block, shape_state_def] >>
+  conj_tac >~ [`cenv_shape_mode_ok F b _`] >-
+     (irule (cj 1 compile_register_kwarg_vars_shape_mode) >>
+      conj_tac >-
+        (irule cenv_static_ok_shape_ok_mode >> fs[external_common_shape_mode_ok_def]) >>
+      gvs[new_block_def, kwarg_vars_shape_mode_def, EVERY_MEM, pairTheory.FORALL_PROD,
+          plain_operand_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND,
+          not_fresh_at_def] >> asm_rewrite_tac[]) >>
+  simp[peak_stmt_targets_def, cj 1 fragFuelRuntimeBodyTheory.compile_register_kwarg_vars_ptrs]
+QED
+
+Triviality runtime_external_jobs_cons:
+  compile_external_jobs (job::jobs) =
+  comp_ignore_bind (compile_external_jobs [job]) (compile_external_jobs jobs)
+Proof
+  Cases_on `job` >> simp[compile_external_jobs_def, comp_ignore_bind_def, comp_bind_def,
+    comp_return_def, FUN_EQ_THM, pairTheory.ELIM_UNCURRY]
+QED
+
+Triviality runtime_external_jobs_avoids:
+  !jobs. EVERY (external_job_shape_mode_ok F a) jobs /\ ~not_fresh_at a v ==>
+    emit_avoids_operand v (K T) (compile_external_jobs jobs)
+Proof
+  Induct >- simp[compile_external_jobs_def] >>
+  simp_tac std_ss [Once runtime_external_jobs_cons, EVERY_DEF] >>
+  rpt strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[] >>
+  Cases_on `h`
+  >- (rename1 `ExternalLegacyJob pkg` >> PairCases_on `pkg` >>
+      fs[external_job_shape_mode_ok_def, external_fn_shape_mode_ok_def] >>
+      `cenv_avoids_operand v pkg1` by
+        metis_tac[cenv_shape_mode_avoids_operand, cenv_static_ok_shape_ok_mode] >>
+      simp[compile_external_jobs_def, compile_external_fn_bodies_def] >>
+      rpt (irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+           simp[emit_avoids_operand_entry_checks]) >>
+      simp[emit_avoids_operand_external_body]) >>
+  rename1 `ExternalCommonJob common vars` >>
+  fs[external_job_shape_mode_ok_def, external_common_shape_mode_ok_def] >>
+  `cenv_avoids_operand v (compile_register_kwarg_vars common.ec_env vars)` by
+    (irule (Q.INST [`static` |-> `F`] cenv_shape_mode_avoids_operand) >>
+     qexists_tac `a` >> simp[] >>
+     irule (cj 1 compile_register_kwarg_vars_shape_mode) >>
+     simp[cenv_static_ok_shape_ok_mode]) >>
+  simp[compile_external_jobs_def, compile_common_function_body_def,
+       GSYM compile_external_function_body_def] >>
+  rpt (irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[]) >>
+  simp[emit_avoids_operand_external_body]
+QED
+
+Theorem runtime_external_jobs_scope[local]:
+  !jobs ls a. compile_state_ok a /\ shape_state a /\
+    ALL_DISTINCT ls /\ set ls SUBSET t /\ (!l. MEM l ls ==> label_external a l) /\
+    LIST_REL runtime_decode_job_label jobs ls /\
+    EVERY (external_job_shape_mode_ok F a) jobs ==>
+    peak_scope_step t a (SND (compile_external_jobs jobs a))
+Proof
+  Induct >-
+    simp[compile_external_jobs_def, comp_return_def, peak_scope_step_no_restore,
+         cj 2 peak_target_emit_step_rules, added_insts_def] >>
+  qx_gen_tac `job` >> Cases >>
+  simp_tac std_ss [LIST_REL_CONS1, LIST_REL_CONS2, EVERY_DEF] >>
+  simp[INSERT_SUBSET] >> rpt strip_tac >>
+  rename1 `runtime_decode_job_label job lbl` >>
+  rename1 `LIST_REL runtime_decode_job_label jobs ls` >>
+  qabbrev_tac `m = compile_external_jobs [job]` >>
+  Cases_on `m a` >> rename1 `m a = (res,b)` >>
+  `peak_scope_step t a b` by
+    (Cases_on `job`
+     >- (rename1 `ExternalLegacyJob pkg` >> PairCases_on `pkg` >>
+         gvs[runtime_decode_job_label_def, external_job_shape_mode_ok_def,
+             external_fn_shape_mode_ok_def, Abbr `m`, compile_external_jobs_def,
+             comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
+         irule runtime_scope_legacy_job >> simp[]) >>
+     fs[Abbr `m`, runtime_decode_job_label_def, external_job_shape_mode_ok_def] >>
+     rename1 `compile_external_jobs [ExternalCommonJob common vars] a = _` >>
+     mp_tac (Q.INST [`co` |-> `common`,`vars` |-> `vars`] runtime_scope_common_job) >>
+     simp[]) >>
+  `peak_stmt_decode [] t {lbl} m` by
+    (mp_tac (Q.SPECL [`[job]`,`[lbl]`,`t`] (Q.INST [`reserved` |-> `[]`] runtime_decode_jobs)) >>
+     simp[Abbr `m`]) >>
+  `peak_target_region_step (\chunk k. T) t {lbl} a b` by
+    (drule peak_stmt_decode_apply >> disch_then (qspec_then `a` mp_tac) >>
+     simp[]) >>
+  `!l. MEM l ls ==> label_external b l` by
+    (rpt strip_tac >> irule peak_stmt_step_external >>
+     qexistsl_tac [`a`,`{lbl}`,`t`,`\chunk k. T`] >> simp[] >> metis_tac[]) >>
+  `shape_mode_step F F jump_label_ok
+      (\st. EVERY (external_job_shape_mode_ok F st) [job]) m (\u st. T)` by
+    simp[Abbr `m`, compile_external_jobs_shape_mode] >>
+  `shape_mode_extends F F jump_label_ok a b /\ shape_state b` by
+    (qpat_x_assum `shape_mode_step _ _ _ _ m _`
+       (mp_tac o Q.SPECL [`a`,`res`,`b`] o REWRITE_RULE [shape_mode_step_def]) >>
+     simp[]) >>
+  `EVERY (external_job_shape_mode_ok F b) jobs` by
+    (mp_tac (Q.SPECL [`jobs`]
+       (Q.INST [`static` |-> `F`] external_jobs_shape_stable_mode)) >>
+     simp[shape_mode_stable_def] >> metis_tac[]) >>
+  qpat_x_assum `!ls a. _ ==> _` (qspecl_then [`ls`,`b`] mp_tac) >>
+  simp[] >> impl_tac >- fs[peak_scope_step_def, peak_target_emit_step_def] >>
+  strip_tac >>
+  qpat_assum `m a = (res,b)` (assume_tac o ONCE_REWRITE_RULE [Abbr `m`]) >>
+  simp[Once runtime_external_jobs_cons, comp_ignore_bind_def, comp_bind_def,
+       pairTheory.ELIM_UNCURRY] >>
+  irule peak_scope_step_append_avoiding >> qexists_tac `b` >> simp[] >>
+  rpt strip_tac >>
+  `emit_avoids_operand v (K T) (compile_external_jobs jobs)` by
+    (irule runtime_external_jobs_avoids >> qexists_tac `a` >> simp[]) >>
+  Cases_on `compile_external_jobs jobs b` >>
+  fs[emit_avoids_operand_def] >> metis_tac[]
+QED
+
+Triviality runtime_legacy_jobs:
+  !exts. compile_external_jobs (MAP ExternalLegacyJob exts) =
+    compile_external_fn_bodies exts
+Proof
+  Induct >- simp[compile_external_jobs_def, compile_external_fn_bodies_def] >>
+  qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+  simp[compile_external_jobs_def, compile_external_fn_bodies_def,
+       comp_ignore_bind_def, comp_bind_def, comp_return_def,
+       FUN_EQ_THM, pairTheory.ELIM_UNCURRY]
+QED
+
+Triviality runtime_scope_fallback:
+  compile_state_ok a /\ shape_state a /\ label_external a lbl /\ lbl IN t /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,_,_,_,_,_,_,_) => ce.ce_ctor_exit_label = NONE) ==>
+  peak_scope_step t a
+    (SND (comp_ignore_bind (new_block lbl)
+      (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+       | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+           compile_fallback_body ce pay nr key tr vw ss rt) a))
+Proof
+  strip_tac >> Cases_on `new_block lbl a` >>
+  rename1 `new_block lbl a = (old,b)` >>
+  drule_all runtime_scope_new_block_frame >> strip_tac >>
+  `compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  `shape_state b` by metis_tac[shape_state_new_block] >>
+  simp[comp_ignore_bind_def, comp_bind_def] >>
+  irule peak_scope_step_prepend_no_restore >> qexists_tac `b` >> simp[] >>
+  Cases_on `fb`
+  >- (simp[] >>
+      `peak_target_emit_step t b (SND (emit_inst REVERT [Lit 0w; Lit 0w] [] b))` by
+        (mp_tac (Q.INST [`st` |-> `b`,`allowed` |-> `t`,`opc` |-> `REVERT`,
+                         `ops` |-> `[Lit 0w; Lit 0w]`,`outs` |-> `[]:string list`]
+          (List.last (CONJUNCTS peak_target_emit_step_rules))) >>
+         simp[peak_extend_window_targets_mk_inst]) >>
+      irule peak_scope_step_no_restore >> simp[] >>
+      Cases_on `emit_inst REVERT [Lit 0w; Lit 0w] [] b` >>
+      drule added_insts_emit_inst >> simp[mk_inst_def, ci_mono_def]) >>
+  PairCases_on `x` >> fs[fallback_shape_mode_ok_def] >>
+  irule peak_compile_fallback_body_scope >>
+  fs[peak_stmt_targets_def, shape_state_def, cenv_static_ok_shape_ok_mode]
+QED
+
+Triviality runtime_scope_jobs_fallback:
+  compile_state_ok a /\ shape_state a /\ ALL_DISTINCT ls /\ set ls SUBSET t /\
+  (!l. MEM l ls ==> label_external a l) /\
+  lbl IN t /\ ~MEM lbl ls /\ label_external a lbl /\
+  LIST_REL runtime_decode_job_label jobs ls /\
+  EVERY (external_job_shape_mode_ok F a) jobs /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,_,_,_,_,_,_,_) => ce.ce_ctor_exit_label = NONE) ==>
+  peak_scope_step t a
+    (SND (comp_ignore_bind (compile_external_jobs jobs)
+      (comp_ignore_bind (new_block lbl)
+        (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+         | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+             compile_fallback_body ce pay nr key tr vw ss rt)) a))
+Proof
+  strip_tac >>
+  Cases_on `compile_external_jobs jobs a` >>
+  rename1 `compile_external_jobs jobs a = (x,b)` >>
+  `peak_scope_step t a b` by
+    (drule_all (SPEC_ALL runtime_external_jobs_scope) >> simp[]) >>
+  `compile_state_ok b` by fs[peak_scope_step_def, peak_target_emit_step_def] >>
+  `shape_state b` by
+    (mp_tac (Q.SPECL [`a`,`x`,`b`] (REWRITE_RULE [shape_mode_step_def]
+       (Q.SPEC `jobs` (Q.INST [`static` |-> `F`] compile_external_jobs_shape_mode)))) >>
+     simp[]) >>
+  `label_external b lbl` by
+    (`peak_stmt_decode [] t (set ls) (compile_external_jobs jobs)` by
+       (irule runtime_decode_jobs >> simp[]) >>
+     drule peak_stmt_decode_apply >> disch_then (qspec_then `a` mp_tac) >> simp[] >>
+     strip_tac >> irule peak_stmt_step_external >>
+     qexistsl_tac [`a`,`set ls`,`t`,`\chunk k. T`] >> simp[]) >>
+  simp[Once comp_ignore_bind_def, Once comp_bind_def] >>
+  irule peak_scope_step_append_avoiding >> qexists_tac `b` >>
+  simp[] >> reverse conj_tac >- (irule runtime_scope_fallback >> simp[]) >>
+  rpt strip_tac >>
+  qmatch_goalsub_abbrev_tac `SND (tail b)` >>
+  `emit_avoids_operand v (K T) tail` by
+    (simp[Abbr `tail`] >> irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+     Cases_on `fb` >> simp[mk_inst_def] >>
+     PairCases_on `x'` >> fs[fallback_shape_mode_ok_def] >>
+     irule emit_avoids_operand_fallback_body >>
+     irule (Q.INST [`static` |-> `F`] cenv_shape_mode_avoids_operand) >>
+     qexists_tac `a` >> simp[cenv_static_ok_shape_ok_mode]) >>
+  Cases_on `tail b` >> fs[emit_avoids_operand_def] >> metis_tac[]
+QED
+
+Triviality runtime_scope_dispatch_then_jobs:
+  compile_state_ok a /\ (!l. l IN t ==> label_external a l) /\
+  fresh_label "fallback" a = (lbl,start) /\
+  peak_target_region_step (\chunk k. T) (lbl INSERT t) p start b /\
+  p SUBSET t /\ DISJOINT p (set ls) /\ ALL_DISTINCT ls /\ set ls SUBSET t /\
+  start.cs_next_var <= b.cs_next_var /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts start b) /\
+  shape_state b /\ LIST_REL runtime_decode_job_label jobs ls /\
+  EVERY (external_job_shape_mode_ok F b) jobs /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,_,_,_,_,_,_,_) => ce.ce_ctor_exit_label = NONE) ==>
+  peak_scope_step t a
+    (SND (comp_ignore_bind (compile_external_jobs jobs)
+      (comp_ignore_bind (new_block lbl)
+        (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+         | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+             compile_fallback_body ce pay nr key tr vw ss rt)) b))
+Proof
+  strip_tac >>
+  `peak_target_emit_step t a start /\ label_external start lbl /\
+   lbl IN compiler_labels_future a.cs_next_label DIFF compiler_labels_future start.cs_next_label` by
+    metis_tac[cj 14 peak_target_emit_step_rules] >>
+  `lbl NOTIN t` by (fs[label_external_def, pred_setTheory.IN_DIFF] >> metis_tac[]) >>
+  `!l. l IN lbl INSERT t ==> label_external start l` by
+    (`bound_labels start = bound_labels a` by
+       gvs[fresh_label_def, bound_labels_def] >>
+     `a.cs_next_label <= start.cs_next_label` by fs[peak_target_emit_step_def] >>
+     simp[] >> metis_tac[emitHelperPropsTheory.label_external_mono, label_external_def, SUBSET_REFL]) >>
+  `compile_state_ok b` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `!l. l = lbl \/ MEM l ls ==> label_external b l` by
+    (rpt strip_tac >> irule peak_stmt_step_external >>
+     qexistsl_tac [`start`,`p`,`lbl INSERT t`,`\chunk k. T`] >>
+     fs[pred_setTheory.SUBSET_DEF, DISJOINT_ALT] >> metis_tac[]) >>
+  irule peak_scope_step_fresh_label >> simp[] >>
+  qexistsl_tac [`start`,`lbl`,`"fallback"`] >>
+  simp[] >> irule peak_scope_step_prepend_no_restore >> qexists_tac `b` >>
+  fs[peak_target_region_step_def] >>
+  irule runtime_scope_jobs_fallback >> simp[] >>
+  qexists_tac `ls` >>
+  fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality runtime_scope_fallback_label:
+  compile_state_ok a /\ shape_state a /\ (!l. l IN t ==> label_external a l) /\
+  fresh_label "fallback" a = (lbl,start) ==>
+  compile_state_ok start /\ shape_state start /\ jump_label_ok lbl /\
+  ~label_sfx "dispatch" lbl /\ (!l. l IN lbl INSERT t ==> label_external start l)
+Proof
+  strip_tac >>
+  `peak_target_emit_step t a start /\ label_external start lbl` by
+    metis_tac[cj 14 peak_target_emit_step_rules] >>
+  `shape_state start /\ compiler_label lbl /\ label_sfx "fallback" lbl` by
+    (mp_tac (Q.SPECL [`a`,`lbl`,`start`]
+       (REWRITE_RULE [shape_mode_step_def] (SIMP_RULE (srw_ss()) [shape_mode_stable_def]
+         (Q.SPECL [`F`,`jump_label_ok`,`K T`,`"fallback"`]
+           (Q.INST [`static` |-> `F`] shape_step_fresh_label_sfx_mode))))) >>
+     simp[]) >>
+  `bound_labels a = bound_labels start` by gvs[fresh_label_def, bound_labels_def] >>
+  fs[peak_target_emit_step_def, jump_label_ok_def] >>
+  `"fallback" <> "dispatch"` by EVAL_TAC >>
+  simp[] >> metis_tac[label_sfx_distinct, emitHelperPropsTheory.label_external_mono,
+                      label_external_def, SUBSET_REFL]
+QED
+
+Triviality runtime_scope_ordinary_prefix:
+  compile_state_ok a /\ shape_state a /\
+  (!l. l IN t ==> label_external a l /\ jump_label_ok l) /\
+  ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET t /\
+  EVERY (\row. SND row IN t) sels /\
+  EVERY (external_fn_shape_mode_ok F) exts /\
+  EVERY (\(_,ce,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) exts /\
+  fallback_shape_mode_ok F fb /\
+  (case fb of NONE => T | SOME (ce,_,_,_,_,_,_,_) => ce.ce_ctor_exit_label = NONE) ==>
+  peak_scope_step t a
+    (SND ((do lbl <- fresh_label "fallback";
+              compile_selector_dispatch_linear sels lbl;
+              compile_external_fn_bodies exts;
+              new_block lbl;
+              case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+               | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+                   compile_fallback_body ce pay nr key tr vw ss rt
+           od) a))
+Proof
+  strip_tac >>
+  Cases_on `fresh_label "fallback" a` >>
+  rename1 `fresh_label "fallback" a = (lbl,start)` >>
+  `!l. l IN t ==> label_external a l` by simp[] >>
+  drule_all runtime_scope_fallback_label >> strip_tac >>
+  Cases_on `compile_selector_dispatch_linear sels lbl start` >>
+  rename1 `compile_selector_dispatch_linear sels lbl start = (u,b)` >>
+  `EVERY (\row. SND row IN lbl INSERT t) sels` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `peak_stmt_decode [] (lbl INSERT t) {} (compile_selector_dispatch_linear sels lbl)` by
+    (irule runtime_decode_linear_dispatch >> simp[]) >>
+  `peak_target_region_step (\chunk k. T) (lbl INSERT t) {} start b` by
+    (drule peak_stmt_decode_apply >> disch_then (qspec_then `start` mp_tac) >> simp[]) >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (added_insts start b)` by
+    (mp_tac (Q.INST [`a` |-> `start`,`fb` |-> `lbl`,`t` |-> `lbl INSERT t`]
+       peak_selector_dispatch_frame) >>
+     simp[]) >>
+  `EVERY (\(k,l). jump_label_ok l) sels` by
+    (fs[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  `start.cs_next_var <= b.cs_next_var /\ shape_state b` by
+    (mp_tac (Q.SPECL [`sels`,`lbl`] (Q.INST [`static` |-> `F`]
+       compile_selector_dispatch_linear_shape_mode)) >>
+     simp[] >> disch_then (mp_tac o Q.SPECL [`start`,`u`,`b`] o REWRITE_RULE [shape_mode_step_def]) >>
+     simp[shape_mode_extends_def]) >>
+  `LIST_REL runtime_decode_job_label (MAP ExternalLegacyJob exts) (MAP FST exts)` by
+    (qpat_x_assum `EVERY (\(_,ce,_,_,_,_,_,_,_,_,_). _) exts` mp_tac >>
+     Induct_on `exts` >> simp[] >>
+     qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+     simp[runtime_decode_job_label_def]) >>
+  simp[Once comp_bind_def, Once comp_ignore_bind_def, Once comp_bind_def] >>
+  simp[GSYM runtime_legacy_jobs] >>
+  qabbrev_tac `ls = MAP FST exts` >>
+  mp_tac (Q.INST [`ls` |-> `ls`,`p` |-> `{}`,`start` |-> `start`,
+    `a` |-> `a`,`b` |-> `b`,`t` |-> `t`,`fb` |-> `fb`,`lbl` |-> `lbl`,
+    `jobs` |-> `MAP ExternalLegacyJob exts`]
+    runtime_scope_dispatch_then_jobs) >>
+  fs[Abbr `ls`, EVERY_MAP, combinTheory.o_DEF, external_job_shape_mode_ok_def, EVERY_MEM]
+QED
+
+Triviality runtime_scope_ordinary_cut:
+  compile_generate_runtime sels exts ints fb Linear 0 0 [] info
+    (initial_compile_state "__entry") = ((),fin) /\
+  ALL_DISTINCT (MAP FST exts) /\ (!k. k IN set (MAP FST exts) ==> isPREFIX "fn_" k) /\
+  EVERY (\(sel,k,z). k IN set (MAP FST exts)) sels /\
+  EVERY (external_fn_shape_mode_ok F) exts /\ fallback_shape_mode_ok F fb /\
+  EVERY (\(_,ce,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) exts /\
+  (case fb of NONE => T | SOME (ce,_,_,_,_,_,_,_) => ce.ce_ctor_exit_label = NONE) ==>
+  ?mid r. peak_target_region_step (\chunk k. T) (set (MAP FST exts)) (set (MAP FST exts))
+              (initial_compile_state "__entry") mid /\
+          peak_scope_step (set (MAP FST exts)) (initial_compile_state "__entry") mid /\
+          shape_state mid /\ compile_internal_fn_bodies ints mid = (r,fin)
+Proof
+  simp_tac bool_ss [fragFuelRuntimeTheory.compile_generate_runtime_linear_split] >> strip_tac >>
+  qpat_x_assum `comp_ignore_bind _ _ _ = _` mp_tac >>
+  once_rewrite_tac[comp_ignore_bind_def] >> once_rewrite_tac[comp_bind_def] >>
+  simp[pairTheory.UNCURRY] >> strip_tac >> qmatch_asmsub_abbrev_tac `comp_bind _ _ mid` >>
+  qabbrev_tac `t = set (MAP FST exts)` >>
+  `compile_state_ok (initial_compile_state "__entry") /\
+   (!k. k IN t ==> label_external (initial_compile_state "__entry") k /\ jump_label_ok k)` by
+    (conj_tac >- simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def,
+                      DISJOINT_ALT, runtime_initial_entry_fresh] >>
+     rpt strip_tac >> simp[runtime_initial_external, jump_label_ok_def]) >>
+  `peak_stmt_decode [] t t
+    (do lbl <- fresh_label "fallback";
+        compile_selector_dispatch_linear (MAP (\(sel,k,z). (sel,k)) sels) lbl;
+        compile_external_fn_bodies exts;
+        new_block lbl;
+        case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+         | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+             compile_fallback_body ce pay nr key tr vw ss rt
+     od)` by
+    (mp_tac (Q.INST [`exts` |-> `exts`,`fb` |-> `fb`,`t` |-> `t`,`reserved` |-> `[]`,
+       `lsels` |-> `MAP (\(sel,k,z). (sel,k)) (sels : (num # string # bool) list)`]
+       runtime_decode_ordinary_prefix) >>
+     simp[Abbr `t`, EVERY_MAP, pairTheory.LAMBDA_PROD]) >>
+  `peak_target_region_step (\chunk k. T) t t (initial_compile_state "__entry") mid` by
+    (drule peak_stmt_decode_apply >>
+     disch_then (qspec_then `initial_compile_state "__entry"` mp_tac) >> simp[Abbr `mid`]) >>
+  `peak_scope_step t (initial_compile_state "__entry") mid` by
+    (simp[Abbr `mid`] >> irule runtime_scope_ordinary_prefix >>
+     simp[Abbr `t`, EVERY_MAP, pairTheory.LAMBDA_PROD, shape_state_initial_compile_state]) >>
+  `EVERY (\(sel,k,z). isPREFIX "fn_" k) sels` by
+    (fs[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  `shape_state mid` by
+    (drule_all (SPEC_ALL (Q.INST [`static` |-> `F`] runtime_entry_prefix_shape_mode)) >>
+     disch_then (mp_tac o Q.SPEC `initial_compile_state "__entry"` o
+       REWRITE_RULE [shape_mode_step_def]) >>
+     simp[shape_state_initial_compile_state, Abbr `mid`] >>
+     qmatch_goalsub_abbrev_tac `shape_state (SND result)` >>
+     Cases_on `result` >> simp[]) >>
+  qexists_tac `mid` >> simp[] >>
+  qpat_x_assum `comp_bind _ _ mid = _` mp_tac >>
+  simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY] >>
+  Cases_on `compile_internal_fn_bodies ints mid` >> simp[]
+QED
+
+Definition function_scoped_restore_windows_def:
+  function_scoped_restore_windows fn <=>
+    !closing r. MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+        (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+      ?opening j mids root.
+        extend_restore_ok fn.fn_blocks opening j mids closing r /\
+        extend_decode_window_ok fn opening j mids closing r /\
+        inl_restore_confined fn opening j mids closing r /\
+        (EL j opening.bb_instructions).inst_outputs = [root]
+End
+
+Triviality runtime_scope_finish:
+  peak_target_region_step (\chunk k. T) t t (initial_compile_state "__entry") mid /\
+  peak_scope_step t (initial_compile_state "__entry") mid /\ shape_state mid /\
+  (!k. k IN t ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (internal_fn_shape_mode_ok F) ints /\
+  EVERY (\(_,ce,_,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) ints /\
+  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
+  lowering_context_ok ctx ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_scoped_restore_windows fn
+Proof
+  rpt strip_tac >>
+  `!a lbl old b. shape_state a /\ new_block lbl a = (old,b) ==> shape_state b` by
+    metis_tac[shape_state_new_block] >>
+  `!k. k IN t ==> k NOTIN compiler_labels_future 0` by
+    metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix] >>
+  `!entry_fn. entry_fn.fn_blocks = all_blocks mid ==>
+      function_scoped_restore_windows entry_fn` by
+    (simp[function_scoped_restore_windows_def] >> rpt strip_tac >>
+     rename1 `(EL pos closing.bb_instructions).inst_opcode = SETFMP` >>
+     mp_tac (Q.INST [`lbl` |-> `"__entry"`,`t` |-> `t`,`mid` |-> `mid`,
+                     `fn` |-> `entry_fn`,`closing` |-> `closing`,`r` |-> `pos`]
+       runtime_scope_initial_slice) >>
+     simp[runtime_initial_entry_fresh] >> metis_tac[]) >>
+  `!a b seg. compile_state_ok a /\ a.cs_current_insts = [] /\
+      EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future a.cs_next_label)
+        (extend_window_targets i)) (state_insts a) /\ peak_scope_step {} a b /\
+      all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
+      (HD seg).bb_label = a.cs_current_bb ==>
+      !part_fn. part_fn.fn_blocks = seg ==> function_scoped_restore_windows part_fn` by
+    (simp[function_scoped_restore_windows_def] >> rpt strip_tac >>
+     rename1 `(EL pos closing.bb_instructions).inst_opcode = SETFMP` >>
+     mp_tac (Q.INST [`a` |-> `a`,`b` |-> `b`,`seg` |-> `seg`,`allowed` |-> `{}`,
+                     `fn` |-> `part_fn`,`closing` |-> `closing`,`r` |-> `pos`]
+       runtime_scope_region_slice) >>
+     simp[] >> metis_tac[]) >>
+  drule_all (SPEC_ALL runtime_internal_scope_certificates) >> strip_tac >>
+  mp_tac (Q.INST [`property` |-> `function_scoped_restore_windows`,
+    `P` |-> `shape_state`, `cert` |-> `peak_scope_step {}`,
+    `w` |-> `\chunk k. T`, `a` |-> `t`, `p` |-> `t`, `mid` |-> `mid`,
+    `ints` |-> `ints`, `r` |-> `r`, `fin` |-> `fin`, `ctx` |-> `ctx`, `data` |-> `data`]
+    runtime_finish_certified_package) >>
+  simp[GSYM internal_label_ok_def] >> metis_tac[]
+QED
+
+Theorem runtime_ordinary_package_scoped_restore_windows:
+  run_lowering sels exts ints fb policy 0 0 [] info "__entry" = SOME unit /\
+  MAP (FST o SND) sels = MAP FST exts /\
+  EVERY (\p. isPREFIX "fn_" (FST p)) exts /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (external_fn_shape_mode_ok F) exts /\ EVERY (internal_fn_shape_mode_ok F) ints /\
+  fallback_shape_mode_ok F fb /\
+  EVERY (\(_,ce,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) exts /\
+  (case fb of NONE => T | SOME (ce,_,_,_,_,_,_,_) => ce.ce_ctor_exit_label = NONE) /\
+  EVERY (\(_,ce,_,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) ints ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_scoped_restore_windows fn
+Proof
+  strip_tac >>
+  `EVERY (\(sel,k,z). isPREFIX "fn_" k) sels` by
+    (qpat_assum `MAP _ sels = MAP _ exts` (mp_tac o AP_TERM ``EVERY (isPREFIX "fn_")``) >>
+     simp[EVERY_MAP, combinTheory.o_DEF, pairTheory.LAMBDA_PROD]) >>
+  `ALL_DISTINCT (MAP FST exts)` by
+    (irule runtime_ordinary_package_labels_distinct >>
+     fs[internal_label_ok_def] >> metis_tac[]) >>
+  drule runtime_ordinary_run_result >> strip_tac >>
+  `!k. MEM k (MAP FST exts) ==> isPREFIX "fn_" k` by
+    (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\(sel,k,z). MEM k (MAP FST exts)) sels` by
+    (qpat_assum `MAP _ sels = MAP _ exts` (SUBST1_TAC o SYM) >>
+     simp[EVERY_MEM, MEM_MAP, pairTheory.FORALL_PROD, combinTheory.o_DEF] >>
+     rpt strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
+  drule runtime_scope_ordinary_cut >> simp[] >> strip_tac >>
+  rpt strip_tac >> irule runtime_scope_finish >>
+  qexistsl_tac [`unit.cu_context`,`data`,`fin`,`ints`,`mid`,`r`,`set (MAP FST exts)`] >>
+  simp[]
 QED
 
 Theorem runtime_decode_grouped_prefix[local]:

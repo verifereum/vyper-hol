@@ -1,6 +1,6 @@
 Theory extendRestoreOperandScope
 Ancestors
-  extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
+  extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper moduleLowering
   compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
   loweringShapeProps[qualified]
   list rich_list venomInst finite_map vyperAST
@@ -2616,6 +2616,102 @@ Resume emit_avoids_operand_stmts[assign]:
 QED
 
 Finalise emit_avoids_operand_stmts
+
+Triviality emit_avoids_operand_arg_ptr_guard[simp]:
+  actual <> Var v /\ parent <> Var v ==>
+  emit_avoids_operand v (K T) (compile_abi_arg_ptr_guard opc actual parent)
+Proof
+  simp[compile_abi_arg_ptr_guard_def] >> strip_tac >> IF_CASES_TAC >> simp[] >>
+  avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_decode_destination:
+  cenv_avoids_operand v ce /\ FLOOKUP ce.ce_vars id = SOME loc /\
+  var_location_decode_operand loc = SOME dst ==> dst <> Var v
+Proof
+  Cases_on `loc` >> simp[var_location_decode_operand_def] >>
+  strip_tac >> gvs[] >>
+  metis_tac[cenv_avoids_operand_local_ptr]
+QED
+
+Triviality emit_avoids_operand_decode_args:
+  !args offset. cenv_avoids_operand v ce /\ hi <> Var v ==>
+    emit_avoids_operand v (K T) (compile_decode_args ce args offset opc hi base_adj)
+Proof
+  Induct >> simp[compile_decode_args_def] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >>
+  simp[compile_decode_args_def] >> rpt strip_tac >>
+  Cases_on `arg1` >> Cases_on `arg2` >> simp[] >>
+  rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])) >> gvs[] >>
+  imp_res_tac emit_avoids_operand_decode_destination >>
+  avoid_emit_tac (map avoid_bind [cj 1 emit_avoids_operand_abi_decode,
+    emit_avoids_operand_abi_clamp, emit_avoids_operand_arg_ptr_guard])
+QED
+
+Theorem emit_avoids_operand_positional_args:
+  !args ce off. cenv_avoids_operand v ce ==>
+    emit_avoids_operand v (cenv_avoids_operand v)
+      (compile_register_positional_args ce args off)
+Proof
+  Induct >> simp[compile_register_positional_args_def] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >>
+  simp[compile_register_positional_args_def] >> rpt strip_tac >>
+  rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])) >> gvs[] >>
+  irule (avoid_bind emit_avoids_operand_alloc_buffer) >>
+  simp[fragFuelTheory.comp_bind_return] >> rpt strip_tac >>
+  rename1 `var_location_memory_size _ = SOME bytes` >>
+  rename1 `buf.buf_operand <> Var v` >>
+  `cenv_avoids_operand v
+     (ce with ce_vars updated_by (\m. m |+ (arg0, PtrVar buf.buf_operand bytes)))` by
+    (fs[cenv_avoids_operand_def, FLOOKUP_UPDATE] >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+  simp[emit_avoids_operand_decode_args]
+QED
+
+Theorem emit_avoids_operand_guarded_body:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (K T) (compile_guarded_body ce nr key tr view ss rt)
+Proof
+  strip_tac >> simp[compile_guarded_body_def] >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+  conj_tac
+  >- (IF_CASES_TAC >> simp[compile_nonreentrant_lock_def] >> avoid_emit_tac []) >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+  simp[cj 2 emit_avoids_operand_stmts] >>
+  irule (avoid_bind emit_avoids_operand_get) >> simp[] >>
+  gen_tac >> IF_CASES_TAC >> simp[] >>
+  Cases_on `rt` >> simp[] >> IF_CASES_TAC >> simp[] >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[]
+QED
+
+Theorem emit_avoids_operand_fallback_body:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (K T) (compile_fallback_body ce pay nr key tr view ss rt)
+Proof
+  strip_tac >> simp[compile_fallback_body_def] >>
+  irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >>
+  simp[emit_avoids_operand_guarded_body] >> IF_CASES_TAC >> simp[] >>
+  avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_external_body:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (K T)
+    (compile_external_function_body ce args nr key tr view ss rt)
+Proof
+  strip_tac >> simp[compile_external_function_body_def] >>
+  irule emit_avoids_operand_bind >> qexists_tac `cenv_avoids_operand v` >>
+  simp[emit_avoids_operand_positional_args, emit_avoids_operand_guarded_body]
+QED
+
+Theorem emit_avoids_operand_entry_checks:
+  emit_avoids_operand v (K T) (compile_entry_checks cds pay)
+Proof
+  Cases_on `pay` >> Cases_on `cds > 4` >> simp[compile_entry_checks_def] >>
+  rpt (FIRST [irule (Q.INST [`P` |-> `K T`] emit_avoids_operand_ignore) >> simp[],
+              CHANGED_TAC (avoid_emit_tac [])])
+QED
 
 Theorem cenv_shape_mode_avoids_operand:
   loweringShapeProps$cenv_shape_mode_ok static a ce /\ ~not_fresh_at a v ==>

@@ -16274,7 +16274,7 @@ Proof
        kwarg_vars_shape_mode_static]
 QED
 
-Theorem external_jobs_shape_stable_mode[local]:
+Theorem external_jobs_shape_stable_mode:
   !jobs. shape_mode_stable static (\st. EVERY ((external_job_shape_mode_ok static) st) jobs)
 Proof
   rw[shape_mode_stable_def, EVERY_MEM] >>
