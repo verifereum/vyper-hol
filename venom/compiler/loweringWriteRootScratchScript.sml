@@ -192,3 +192,78 @@ Proof
   conj_tac >- (rpt strip_tac >> gvs[]) >>
   qexists_tac `root` >> simp[]
 QED
+
+Triviality write_root_invariant_rebind:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  v IN issued /\ v IN fn_pv P func /\ ^one_origin P func v ==>
+  ^write_root_invariant P first last func
+    (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) issued reserved st
+Proof
+  BETA_TAC >> strip_tac >> rule_assum_tac BETA_RULE >>
+  `v NOTIN fixed` by
+    (qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
+  `!nm loc. FLOOKUP (ce.ce_vars |+ (name,PtrVar (Var v) sz)) nm = SOME loc /\
+            var_location_loc loc = LocMemory ==>
+     ?x n. loc = PtrVar (Var x) n /\ x IN issued /\ x NOTIN fixed /\
+           ^one_origin P func x` by
+    (BETA_TAC >> rpt gen_tac >> Cases_on `name = nm` >> simp[FLOOKUP_UPDATE]
+     >- (strip_tac >> gvs[] >> qexists_tac `root` >> simp[]) >>
+     strip_tac >> qpat_x_assum `!key loc. FLOOKUP ce.ce_vars key = SOME loc /\ _ ==> _`
+       (qspecl_then [`nm`, `loc`] mp_tac) >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `fixed` >>
+  simp_tac (srw_ss()) [NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_root_invariant_append_nonwrites:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  ci_mono before_emit after_emit /\ ci_mono after_emit last /\
+  EVERY (\inst. mem_write_ops inst = NONE /\ inst.inst_opcode <> INVOKE)
+    (added_insts before_emit after_emit) ==>
+  ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> strip_tac >>
+  `ci_mono first after_emit` by metis_tac[ci_mono_trans] >>
+  `cs_extends first after_emit /\ cs_extends after_emit last` by fs[ci_mono_def] >>
+  `cs_extends first last` by
+    (irule cs_extends_trans >> qexists_tac `after_emit` >> simp[]) >>
+  `added_insts first last = added_insts first after_emit ++
+                            added_insts after_emit last` by
+    simp[added_insts_append] >>
+  `added_insts first after_emit =
+    added_insts first before_emit ++ added_insts before_emit after_emit /\
+   added_insts before_emit last =
+    added_insts before_emit after_emit ++ added_insts after_emit last` by
+    fs[ci_mono_def, added_insts_append] >>
+  simp[] >> qexists_tac `fixed` >> simp[] >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      match_mp_tac (Q.INST [`sa` |-> `first`, `sb` |-> `last`]
+        added_insts_function_member) >> simp[])
+  >- (gen_tac >> strip_tac >>
+      Cases_on `v IN fixed` >>
+      qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >>
+      simp[] >> strip_tac >> simp[] >>
+      TRY (conj_tac >- (rename1 `inst_output output_inst = SOME v` >>
+                       qexists_tac `output_inst` >> simp[])) >>
+      gen_tac >> rename1 `MEM current (fn_insts func) /\ MEM v current.inst_outputs ==> _` >>
+      strip_tac >>
+      qpat_x_assum `!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> _`
+        (qspec_then `current` mp_tac) >>
+      simp[] >> metis_tac[ci_mono_trans])
+  >- (rpt strip_tac >> metis_tac[MEM_APPEND]) >>
+  fs[EVERY_MEM]
+  >- (rpt gen_tac >> rename1 `mem_write_ops current = SOME write_ops` >>
+      disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
+      >- (qpat_x_assum `!i ops v. MEM i (added_insts first before_emit) /\ _ ==> _`
+            (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[]) >>
+      qpat_x_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
+        (qspec_then `current` mp_tac) >> simp[])
+  >- (rpt gen_tac >> rename1 `decode_invoke current = SOME (nm,args)` >>
+      disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
+      >- (qpat_x_assum `!i f xs k. MEM i (added_insts first before_emit) /\ _ ==> _`
+            (qspecl_then [`current`, `nm`, `args`, `k`] mp_tac) >> simp[]) >>
+      qpat_x_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
+        (qspec_then `current` mp_tac) >> simp[])
+QED
