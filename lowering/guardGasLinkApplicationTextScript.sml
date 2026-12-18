@@ -46,8 +46,7 @@ val replay_text = ``
   (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
              ~MEM (Label "code_end") inst.inst_operands) /\
   LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
-  (fin = asm_opt_finalizer ==>
-     label_flow_own_ok unit.cu_context /\
+  (label_flow_own_ok unit.cu_context /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                        ds.ds_items) unit.cu_data_segment /\
      ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
@@ -112,10 +111,9 @@ val replay_text = ``
         dead_wf D /\
         o1_pre_walk_inv D unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-        (fin = asm_opt_finalizer ==>
-           mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-                     s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
-             unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                  s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+          unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) ==>
         (((?orc.
           (!fuel. gas_res_rel (run_context fuel (stage 7)
             (vs0 with vs_gas_readings := raw ++ [0w]))
@@ -304,15 +302,6 @@ Proof
      conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `assemble prog'` >>
      asm_rewrite_tac[]) >>
-  `fin = asm_opt_finalizer ==>
-    label_flow_own_ok unit.cu_context /\
-    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                      ds.ds_items) unit.cu_data_segment /\
-    ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                MEM inst (fn_insts fn) /\
-                MEM (Label "runtime_begin") inst.inst_operands) ==>
-     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
-    (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* Replay the selected requests with this artifact chain and mark family. *)
   mp_tac (Q.SPECL [`rpolicy`, `unit`, `out`, `"__entry"`]
     (Q.GENL [`rp`, `unit`, `out`, `nm`] focus_packet_pipeline_stages)) >>
@@ -391,7 +380,6 @@ Proof
           >- (qexists_tac `fr` >> first_assum ACCEPT_TAC) >>
           conj_tac >- first_assum ACCEPT_TAC >>
           conj_tac >- first_assum ACCEPT_TAC >>
-          disch_tac >>
           `vs.vs_code = vs0.vs_code /\ vs.vs_data_section = vs0.vs_data_section` by
             simp[Abbr `vs`] >>
           qpat_assum `vs.vs_code = _` (fn code =>
