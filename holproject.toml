@@ -43,8 +43,11 @@ git = "https://github.com/verifereum/verifereum.git"
 rev = "05e042b3723e97b22bfbc5611d6cd2b985214b6d"
 
 # Functor parameter signatures are not inferred by HOL's module scanner.
-[actions.JsonASTDecodeFn]
+[actions.JsonWildcardBoundsFn]
 loads = ["jsonImportTerm"]
+
+[actions.JsonASTDecodeFn]
+loads = ["jsonImportTerm", "JsonWildcardBoundsFn"]
 
 [actions.JsonTraceDecodeFn]
 loads = ["jsonImportTerm"]
