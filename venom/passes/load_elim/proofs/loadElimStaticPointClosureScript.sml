@@ -105,6 +105,28 @@ Proof
   fs[le_configured_context_def]
 QED
 
+Theorem le_visited_suffix_index:
+  LENGTH original <= LENGTH source /\
+  cut = LENGTH source - LENGTH original /\
+  target = prefix ++ TAKE cut source ++ tail /\
+  LIST_REL R (MAPi (\n i. (n,i)) (DROP cut source)) tail /\
+  n < LENGTH original ==>
+  LENGTH target = LENGTH prefix + LENGTH source /\
+  R (n, EL (cut + n) source) (EL (LENGTH target - LENGTH original + n) target)
+Proof
+  strip_tac >>
+  `cut <= LENGTH source` by decide_tac >>
+  `LENGTH tail = LENGTH original` by (fs[LIST_REL_EL_EQN] >> decide_tac) >>
+  `LENGTH target = LENGTH prefix + LENGTH source` by (simp[LENGTH_TAKE] >> decide_tac) >>
+  `LENGTH target - LENGTH original + n = LENGTH prefix + cut + n` by decide_tac >>
+  `EL (LENGTH target - LENGTH original + n) target = EL n tail` by
+    (simp[EL_APPEND_EQN, LENGTH_TAKE] >> decide_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `LIST_REL _ _ _` mp_tac >> simp[LIST_REL_EL_EQN, EL_MAPi, EL_DROP] >>
+  strip_tac >> first_x_assum (qspec_then `n` mp_tac) >>
+  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
+QED
+
 Theorem le_round_member_coordinates:
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl original.fn_blocks = SOME orig /\

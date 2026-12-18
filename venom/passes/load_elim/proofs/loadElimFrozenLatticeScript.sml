@@ -13,6 +13,7 @@ Ancestors
   loadElimOriginHelpers loadElimRoundNames loadElimRoundStructure
   loadElimStaticAvailability loadElimNormalizedCuts loadElimReachableSSA dfgDefs indexedLists
   loadElimReachedStore loadElimReplacementSound contextCodegenRel
+  loadElimStaticPointClosure
   cfgTransformProofs cfgTransform
   stateFrame venomExecProps venomExecProofs venomFnInstsProofs venomState venomWf venomWfProps
   memLocDefs list rich_list
@@ -808,3 +809,63 @@ Resume le_frozen_collected_graphs[initial]:
   metis_tac[le_copy_graph_sound_build]
 QED
 Finalise le_frozen_collected_graphs
+
+Theorem le_frozen_visit_at:
+  visit = (ctx with lctx_dfg := dfg_build_function fn) /\
+  result = load_analyze ctx original /\
+  collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    visit (cfg_analyze original) result original fn = (actions,su',blocks) /\
+  out = FST (load_elim_one su visit (cfg_analyze original) result original fn) /\
+  LIST_REL (\bb b. ?orig tail.
+    lookup_block bb.bb_label original.fn_blocks = SOME orig /\
+    b.bb_label = bb.bb_label /\
+    b.bb_instructions = TAKE (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+      bb.bb_instructions ++ tail /\
+    LIST_REL (\(n,inst) out. ?live selected graph rename.
+      le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+      le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+      set selected SUBSET set actions /\
+      out = load_elim_inst (ctx with lctx_dfg := live) selected
+        (df_at NONE result bb.bb_label n) inst)
+      (MAPi (\n inst. (n,inst))
+        (DROP (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+          bb.bb_instructions)) tail) fn.fn_blocks blocks /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  lookup_block lbl out.fn_blocks = SOME tb /\
+  LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions /\
+  n < LENGTH orig.bb_instructions /\
+  k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
+  j = EL (LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n) tb.bb_instructions ==>
+  ?live selected graph rename.
+    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+    set selected SUBSET set actions /\
+    j = load_elim_inst (ctx with lctx_dfg := live) selected
+      (df_at NONE result lbl n) (EL k bb.bb_instructions)
+Proof
+  strip_tac >>
+  `bb.bb_label = lbl` by metis_tac[lookup_block_label] >>
+  qabbrev_tac `R = \b (idx,inst) dst. ?live selected graph rename.
+    le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+    le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+    set selected SUBSET set actions /\
+    dst = load_elim_inst (ctx with lctx_dfg := live) selected
+      (df_at NONE result b.bb_label idx) inst` >>
+  qabbrev_tac `cut = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions` >>
+  mp_tac (Q.INST [`ctx` |-> `visit`, `g` |-> `cfg_analyze original`]
+    le_round_visited_block_relation) >>
+  impl_tac
+  >- (simp[Abbr `cut`] >>
+      irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+      simp[Abbr `R`] >> rpt strip_tac >> qexists `tail` >> simp[]) >>
+  strip_tac >>
+  `tb = tb'` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `tb = tb'` SUBST_ALL_TAC >>
+  `LENGTH tail = LENGTH orig.bb_instructions` by
+    (fs[LIST_REL_EL_EQN, LENGTH_DROP, Abbr `cut`] >> decide_tac) >>
+  Q.ISPECL_THEN [`bb.bb_instructions`, `orig.bb_instructions`, `tb'.bb_instructions`,
+    `phis_for_block actions lbl`, `R bb`] mp_tac
+    (Q.GENL [`source`, `original`, `target`, `prefix`, `R`] le_visited_suffix_index) >>
+  simp[Abbr `cut`, Abbr `R`]
+QED
