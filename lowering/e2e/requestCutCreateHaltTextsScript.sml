@@ -10,7 +10,7 @@ Ancestors
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
-  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace
+  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace requestCutGasCount
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3634,3 +3634,73 @@ Theorem opt_entry_state_own_count:
 Proof
   simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]
 QED
+
+(* R53, point 1: the least configuration of a joint trace failing a
+   predicate, with the trace up to it a joint trace.  Stated for any
+   predicate on configurations; the excuse bound takes the plain memory
+   fact.  A failing state of the frame's run is on some joint trace by
+   raw_reachable_joint_trace. *)
+val least_failing_text = ``
+  !vs0 ctx q0 evs qs q (P:joint_config -> bool) i.
+    joint_trace vs0 ctx q0 evs qs q /\ i <= LENGTH evs /\ ~P (EL i (q0::qs)) ==>
+    ?j0. j0 <= i /\ ~P (EL j0 (q0::qs)) /\
+      (!i'. i' < j0 ==> P (EL i' (q0::qs))) /\
+      joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs) (EL j0 (q0::qs))``;
+
+(* R54: request_cut_codegen_setup lifted.  The call-only hypotheses
+   (supported_program, source_typing_ok, lower_vyper_runtime_unit,
+   call_state_rel, vs0 = opt_entry_state_own ..) give way to the unit
+   predicates they were used for and the entry relation; the conclusion is
+   unchanged.  Users: the call top through lower_vyper_runtime_unit_* and
+   opt_entry_asm_rels_own, the deploy top through the deploy shape lemmas
+   and opt_deploy_asm_rels_own_mods at the shadow head. *)
+val setup_lifted_text = ``
+  !rpolicy unit out prog cplan fin prog' vs0 es.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+    label_flow_own_ok unit.cu_context /\
+    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+               ~MEM (Label "code_end") inst.inst_operands) /\
+    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                      ds.ds_items) unit.cu_data_segment /\
+    ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                MEM inst (fn_insts fn) /\
+                MEM (Label "runtime_begin") inst.inst_operands) ==>
+     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
+      (entry_asm_state vs0 es) /\
+    asm_frame_rel prog' vs0.vs_data_section es (entry_asm_state vs0 es) es ==>
+    unit_shape_ok out.po_unit /\
+    codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cplan /\
+    focus_s7_symbolic_context_own T out.po_unit prog /\
+    asm_static_wf prog /\
+    asm_frame_prog_ok prog' /\
+    code_labels_agree prog (lo_reloc prog prog') /\
+    (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM (asm_data_env prog' vs0.vs_code)) /\
+    asm_data_env_lo_ok (lo_reloc prog prog') prog (asm_data_env prog' vs0.vs_code) vs0.vs_code /\
+    vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+    (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l))``;
+
+(* R55: request_cut_window_outcomes with the frame's outcome count in place
+   of the call's request count; the call user takes it with
+   opt_entry_state_own_count. *)
+val window_outcomes_generic_text = ``
+  !vs0 C q0 evs qs q j0 stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 k.
+    joint_trace vs0 C q0 evs qs q /\
+    j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
+    vs0.vs_requests = [] /\
+    LENGTH u0.vs_requests <= k /\ k < LENGTH vs0.vs_outcomes ==>
+    k - LENGTH u0.vs_requests < LENGTH u0.vs_outcomes``;
+
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R53 least failing configuration on a joint trace", least_failing_text),
+   ("R54 request_cut_codegen_setup lifted", setup_lifted_text),
+   ("R55 request_cut_window_outcomes, frame outcome count", window_outcomes_generic_text)];
