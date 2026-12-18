@@ -825,22 +825,17 @@ Proof
            gas_origin_ptr_path F _ _ _ _ /\ _`
            (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
              (strip_assume_tac o MATCH_MP th)) >>
-         qpat_assum `!D. gas_origin_ptr_path F _ (sarg,G1,tn1) [] _`
-           (fn prefix => qpat_assum `!D. gas_origin_ptr_path F _ (scall,Gc,tnc) [] _`
-             (fn load => qpat_assum `gas_origin_ptr_path F (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
-               (fn call => let
-                  val actualD = fst (pairSyntax.dest_pair
-                    (hd (snd (strip_comb (concl call)))));
-                  fun join left right = let
-                    val args = snd (strip_comb (concl right));
-                    val st = pairSyntax.strip_pair (List.nth (args,1));
-                    val out = pairSyntax.strip_pair (List.nth (args,3));
-                    val th = SPECL (st @ [List.nth (args,2)] @ out)
-                      (MATCH_MP gas_origin_ptr_path_append left);
-                    val endpoint = List.nth (snd (strip_comb (concl left)),3);
-                  in MATCH_MP th (CONJ (REFL endpoint) right) end;
-                  val total = join (join (SPEC actualD prefix) call) (SPEC actualD load);
-                in ACCEPT_TAC (SIMP_RULE (srw_ss()) [APPEND,APPEND_NIL] total) end)))) >>
+         `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+            (sarg,G1,tn1) [F] (OK scall,Gc,tnc)` by
+           (qpat_assum `!D. gas_origin_ptr_path F _ (sarg,G1,tn1) [] _`
+              (qspec_then `DF H`
+                (mp_tac o MATCH_MP (Q.INST [`retaint` |-> `F`] gas_origin_ptr_path_append))) >>
+            disch_then (qspecl_then [`sbuf`, `Gbuf`, `tnbuf`, `[F]`,
+              `OK scall`, `Gc`, `tnc`] mp_tac) >> simp[]) >>
+         qpat_assum `gas_origin_ptr_path F _ (sarg,G1,tn1) [F] (OK scall,Gc,tnc)`
+           (mp_tac o MATCH_MP (Q.INST [`retaint` |-> `F`] gas_origin_ptr_path_append)) >>
+         disch_then (qspecl_then [`scall`, `Gc`, `tnc`, `[]`,
+           `OK sfin`, `Gfin`, `tnfin`] mp_tac) >> simp[]) >>
       `!x. not_fresh_at cz x ==> x <> outv` by
         (rw[loweringStateRelDefsTheory.not_fresh_at_def] >>
          first_x_assum (qspec_then `cq.cs_next_var` mp_tac) >> simp[Abbr `outv`]) >>
@@ -1343,18 +1338,10 @@ Proof
        (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
          (assume_tac o MATCH_MP th)) >>
      qpat_assum `!D. gas_origin_ptr_path F _ (sarg,G1,tn1) [] _`
-       (fn prefix => qpat_assum `gas_origin_ptr_path F (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
-         (fn call => let
-            val args = snd (strip_comb (concl call));
-            val actualD = fst (pairSyntax.dest_pair (hd args));
-            val left = SPEC actualD prefix;
-            val st = pairSyntax.strip_pair (List.nth (args,1));
-            val out = pairSyntax.strip_pair (List.nth (args,3));
-            val th = SPECL (st @ [List.nth (args,2)] @ out)
-              (MATCH_MP gas_origin_ptr_path_append left);
-            val endpoint = List.nth (snd (strip_comb (concl left)),3);
-            val total = MATCH_MP th (CONJ (REFL endpoint) call);
-          in ACCEPT_TAC (SIMP_RULE (srw_ss()) [APPEND] total) end))) >>
+       (qspec_then `DF H`
+         (mp_tac o MATCH_MP (Q.INST [`retaint` |-> `F`] gas_origin_ptr_path_append))) >>
+     disch_then (qspecl_then [`sbuf`, `Gbuf`, `tnbuf`, `[F]`,
+       `Abort Revert_abort tabort`, `Ga`, `tna`] mp_tac) >> simp[]) >>
   (fn (asl,goal) => let
      val actualSource = List.nth (snd (strip_comb goal),4);
      val th = gas_outcome_full_mods_intro;

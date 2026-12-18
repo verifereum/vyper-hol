@@ -3278,8 +3278,8 @@ Resume ld_frame_actual_occurrence[call]:
            SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))` by
         metis_tac[EVERY_MEM] >>
       `ptr_discipline_upto F lo n C vs` by fs[o1_safe_upto_def,o1_ptr_safe_upto_def] >>
-      drule_all (SRULE [callee_entry_taint_false] ld_frame_normal_call) >>
-      disch_then ACCEPT_TAC) >>
+      drule_all ld_frame_normal_call >>
+      simp[NoAsms,callee_entry_taint_false]) >>
   pop_assum (strip_assume_tac o BETA_RULE) >>
   qpat_x_assum `_ = EL k mid` SUBST_ALL_TAC >>
   `(EL k mid).inst_opcode <> INVOKE` by
