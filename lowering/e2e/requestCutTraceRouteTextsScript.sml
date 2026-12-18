@@ -1,7 +1,7 @@
 Theory requestCutTraceRouteTexts
 Ancestors
   requestCutTraceTexts e2eGasSufficient createExitCorrectness createHaltRunPin
-  createHaltWindowInduction createExcuseGasBound
+  createHaltWindowInduction createExcuseGasBound asmOptOwnReadTraceRecordingExit
 
 (* Statement texts for the producer's route to text 2 of requestCutTraceTexts:
    stage 8's well-formed functions, the clip bridge at a stage-9
@@ -409,3 +409,31 @@ val pin_in = beta_norm (subst
    var_named pin_in_vs "s" |-> var_named cw_vs "s"] pin_in0);
 val () = if aconv cw_size pin_in then ()
          else raise Fail "row (b): the size-keeping walk is not create_halt_run_pin_size's hypothesis";
+
+(* The close where the window's gas-reading count is not met: the general
+   exit's hypotheses with its read trace for every SZ rq RD at one RQ and h,
+   to the frame outcome call_correct_excuse_close concludes.  Hypotheses and
+   the trace are taken from accepted_finalizer_read_trace_general_exit, the
+   conclusion from call_correct_excuse_close. *)
+val gx_body = snd (strip_forall
+  (concl asmOptOwnReadTraceRecordingExitTheory.accepted_finalizer_read_trace_general_exit));
+val gx_hyps = strip_conj (fst (dest_imp gx_body));
+val gx_is_trace = fn t => is_comb t andalso is_const (fst (strip_comb t)) andalso
+                          fst (dest_const (fst (strip_comb t))) = "asm_own_read_trace";
+val () = if length (List.filter gx_is_trace gx_hyps) = 1 then ()
+         else raise Fail "general exit: read trace hypothesis not as read";
+val gx_trace = valOf (List.find gx_is_trace gx_hyps);
+val gx_vs = free_vars gx_body;
+val gx_per_rq = list_mk_forall (map (var_named gx_vs) ["SZ", "rq", "RD"], gx_trace);
+val close_concl = snd (dest_imp (snd (strip_forall
+  (concl createExitCorrectnessTheory.call_correct_excuse_close))));
+val close_es0 = var_named (free_vars close_concl) "es0";
+val close_r0 = var_named (free_vars close_concl) "r0";
+val close_final = var_named (free_vars close_concl) "final";
+val close_out = subst [close_es0 |-> var_named gx_vs "es0", close_r0 |-> var_named gx_vs "r0",
+                       close_final |-> var_named gx_vs "final"] close_concl;
+val unmet_text = close_tm (mk_imp (list_mk_conj
+  (map (fn t => if gx_is_trace t then gx_per_rq else t) gx_hyps @
+   [``~frame_resource_starved ^(var_named gx_vs "es0") ^(var_named gx_vs "r0")
+                              ^(var_named gx_vs "final")``]), close_out));
+val () = print_text "close, gas count not met: read trace for every rq to the frame outcome" unmet_text;
