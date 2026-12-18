@@ -6,9 +6,7 @@ Ancestors
   lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure
 
 val one_origin = ``\P func v.
-  ?root. root IN ptr_roots P func /\ v IN pointer_derived_vars func {root} /\
-    !other. other IN ptr_roots P func /\
-            v IN pointer_derived_vars func {other} ==> other = root``;
+  inline_ptr_single_root P func (Var v)``;
 
 val address_copy_or_offset = ``\P func fixed bases inst.
   (?base. bases base /\ inst.inst_opcode = ASSIGN /\
@@ -62,9 +60,7 @@ val write_root_invariant = ``\P first last func ce issued reserved st.
     (!opnd. ce.ce_imm_alloca = SOME opnd ==> ?v. opnd = Var v /\ v IN fixed) /\
     (!inst ops v. MEM inst (added_insts first st) /\
          mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
-       v IN issued /\
-       (if inst.inst_opcode = ISTORE then v IN fixed
-        else v NOTIN fixed /\ ^one_origin P func v)) /\
+       (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v) /\
     (!inst nm args k. MEM inst (added_insts first st) /\
          inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
          k < LENGTH args /\ k IN P nm ==>
@@ -93,10 +89,16 @@ Proof
   qpat_x_assum `!i a v. MEM i (added_insts first st) /\
                   mem_write_ops i = SOME a /\ _ ==> _`
     (qspecl_then [`inst`, `ops`, `v`] mp_tac) >>
-  simp[] >> Cases_on `inst.inst_opcode = ISTORE` >> simp[] >> strip_tac
-  >- (qpat_x_assum `!v. v IN issued ==> _` (qspec_then `v` mp_tac) >>
-      simp[] >> metis_tac[]) >>
-  metis_tac[]
+  simp[inline_ptr_single_root_def]
+QED
+
+Triviality scalar_one_origin:
+  v NOTIN fn_pv P func ==> ^one_origin P func v
+Proof
+  simp[inline_ptr_single_root_def] >> rpt strip_tac >>
+  `pointer_derived_vars func {r1} SUBSET fn_pv P func` by
+    (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+  metis_tac[SUBSET_DEF]
 QED
 
 Triviality observed_load_scalar:
@@ -147,25 +149,25 @@ Triviality one_origin_preserving_output:
   ^one_origin P func base_var ==>
   ^one_origin P func dst_var
 Proof
-  BETA_TAC >> strip_tac >>
-  qexists_tac `root` >> simp[] >> conj_tac
-  >- (irule pointer_derived_vars_edge >> simp[] >> qexistsl_tac [`inst`, `base_var`] >> simp[]) >>
-  rpt strip_tac >>
-  `base_var IN pointer_derived_vars func {other}` suffices_by metis_tac[] >>
-  qpat_x_assum `dst_var IN pointer_derived_vars func {other}` mp_tac >>
-  simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
-  disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
-  simp[] >> strip_tac
-  >- gvs[] >>
-  rename1 `MEM edge blk.bb_instructions` >>
-  `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
-  `edge = inst` by metis_tac[] >>
-  `u IN pointer_derived_vars func {other}` by
-    simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
-  `pointer_derived_vars func {other} SUBSET fn_pv P func` by
-    (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
-  `u IN fn_pv P func` by metis_tac[SUBSET_DEF] >>
-  metis_tac[]
+  simp[inline_ptr_single_root_def] >> strip_tac >>
+  `!root. root IN ptr_roots P func /\ dst_var IN pointer_derived_vars func {root} ==>
+          base_var IN pointer_derived_vars func {root}` by
+    (gen_tac >> strip_tac >>
+     qpat_x_assum `dst_var IN pointer_derived_vars func {root}` mp_tac >>
+     simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
+     disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
+     simp[] >> strip_tac
+     >- gvs[] >>
+     rename1 `MEM edge blk.bb_instructions` >>
+     `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
+     `edge = inst` by metis_tac[] >>
+     `u IN pointer_derived_vars func {root}` by
+       simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
+     `pointer_derived_vars func {root} SUBSET fn_pv P func` by
+       (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+     `u IN fn_pv P func` by metis_tac[SUBSET_DEF] >>
+     metis_tac[]) >>
+  rpt strip_tac >> metis_tac[]
 QED
 
 Triviality cursor_add_one_origin:
@@ -189,8 +191,7 @@ Proof
   match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `addr_inst`,
     `base_var` |-> `base_var`] one_origin_preserving_output)) >>
   simp[Abbr `addr_inst`, mk_inst_def, is_pointer_preserving_op_def] >>
-  conj_tac >- (rpt strip_tac >> gvs[]) >>
-  qexists_tac `root` >> simp[]
+  rpt strip_tac >> gvs[]
 QED
 
 Triviality one_origin_root_output:
@@ -199,17 +200,16 @@ Triviality one_origin_root_output:
   ~is_pointer_preserving_op inst.inst_opcode ==>
   ^one_origin P func v
 Proof
-  BETA_TAC >> strip_tac >> qexists_tac `v` >> simp[] >> conj_tac
-  >- (irule (REWRITE_RULE [SUBSET_DEF] pointer_derived_vars_roots) >> simp[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `v IN pointer_derived_vars func {other}` mp_tac >>
-  simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
-  disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
-  simp[] >> strip_tac >> gvs[] >>
-  rename1 `MEM edge blk.bb_instructions` >>
-  `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
-  `edge = inst` by metis_tac[] >>
-  gvs[]
+  simp[inline_ptr_single_root_def] >> strip_tac >>
+  `!root. v IN pointer_derived_vars func {root} ==> root = v` by
+    (gen_tac >> simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
+     disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
+     simp[] >> strip_tac >> gvs[] >>
+     rename1 `MEM edge blk.bb_instructions` >>
+     `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
+     `edge = inst` by metis_tac[] >>
+     gvs[]) >>
+  metis_tac[]
 QED
 
 Triviality emitted_buffer_one_origin:
@@ -250,7 +250,7 @@ Proof
      ?x n. loc = PtrVar (Var x) n /\ x IN issued /\ x NOTIN fixed /\
            ^one_origin P func x` by
     (BETA_TAC >> rpt gen_tac >> Cases_on `name = nm` >> simp[FLOOKUP_UPDATE]
-     >- (strip_tac >> gvs[] >> qexists_tac `root` >> simp[]) >>
+     >- (strip_tac >> gvs[]) >>
      strip_tac >> qpat_x_assum `!key loc. FLOOKUP ce.ce_vars key = SOME loc /\ _ ==> _`
        (qspecl_then [`nm`, `loc`] mp_tac) >> simp[]) >>
   rule_assum_tac BETA_RULE >>
@@ -265,16 +265,10 @@ Triviality write_root_invariant_append:
   EVERY (\inst. inst.inst_opcode <> INVOKE) (added_insts before_emit after_emit) /\
   (!inst ops v. MEM inst (added_insts before_emit after_emit) /\
      mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
-     v IN issued /\
-     if inst.inst_opcode = ISTORE then v NOTIN fn_pv P func
-     else ^one_origin P func v) ==>
+     (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v) ==>
   ^write_root_invariant P first last func ce issued reserved after_emit
 Proof
   BETA_TAC >> strip_tac >> rule_assum_tac BETA_RULE >>
-  `!v. v IN issued ==> (v IN fixed <=> v NOTIN fn_pv P func)` by
-    (gen_tac >> strip_tac >>
-     qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >>
-     simp[] >> Cases_on `v IN fixed` >> simp[] >> strip_tac >> gvs[]) >>
   `ci_mono first after_emit` by metis_tac[ci_mono_trans] >>
   `cs_extends first after_emit /\ cs_extends after_emit last` by fs[ci_mono_def] >>
   `cs_extends first last` by
@@ -293,7 +287,6 @@ Proof
       match_mp_tac (Q.INST [`sa` |-> `first`, `sb` |-> `last`]
         added_insts_function_member) >> simp[])
   >- (gen_tac >> strip_tac >>
-      qpat_x_assum `!a. a IN issued ==> (a IN fixed <=> _)` kall_tac >>
       Cases_on `v IN fixed` >>
       qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >>
       simp[] >> strip_tac >> simp[] >>
@@ -311,13 +304,7 @@ Proof
       >- (qpat_x_assum `!i ops v. MEM i (added_insts first before_emit) /\ _ ==> _`
             (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[]) >>
       qpat_x_assum `!i ops v. MEM i (added_insts before_emit after_emit) /\ _ ==> _`
-        (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >>
-      simp[] >> Cases_on `current.inst_opcode = ISTORE` >> simp[] >>
-      strip_tac >> simp[] >>
-      `v IN fn_pv P func` suffices_by simp[] >>
-      `pointer_derived_vars func {root} SUBSET fn_pv P func` by
-        (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
-      metis_tac[SUBSET_DEF])
+        (qspecl_then [`current`, `write_ops`, `v`] mp_tac) >> simp[])
   >- (rpt gen_tac >> rename1 `decode_invoke current = SOME (nm,args)` >>
       disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN ASSUME_TAC) STRIP_ASSUME_TAC)
       >- (qpat_x_assum `!i f xs k. MEM i (added_insts first before_emit) /\ _ ==> _`
@@ -348,8 +335,7 @@ Triviality write_root_invariant_emit_memory_write:
   ci_mono after_emit last /\ opc <> INVOKE /\
   (!ops v. mem_write_ops (mk_inst before_emit.cs_next_id opc operands []) = SOME ops /\
            ops.iao_ofst = Var v ==>
-     v IN issued /\
-     if opc = ISTORE then v NOTIN fn_pv P func else ^one_origin P func v) ==>
+     (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v) ==>
   ^write_root_invariant P first last func ce issued reserved after_emit
 Proof
   BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
