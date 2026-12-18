@@ -1221,9 +1221,9 @@ Resume selfdestruct_expr_full_from_interfaces[static]:
       conj_tac
       >- (strip_tac >> drule_all selfdestruct_compiled_cursor >> strip_tac >>
           conj_tac
-          >- (simp[static_write_result_ok_inr] >> rpt strip_tac >>
-              drule_all static_write_abort_at_cursor >>
-              simp[venomRunBoundedTheory.inst_create_size_ok_def,mk_inst_def]) >>
+          >- (irule static_write_result_ok_non_create_cursor >>
+              qexistsl_tac [`bb`, `func`, `mk_inst sm.cs_next_id SELFDESTRUCT [op'] []`] >>
+              simp[mk_inst_def]) >>
           irule static_write_request_agreement_abort >>
           qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ _`
             (drule_then strip_assume_tac) >>
