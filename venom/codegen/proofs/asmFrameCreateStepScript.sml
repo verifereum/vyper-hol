@@ -969,6 +969,33 @@ Proof
   drule_all asm_create_inner_terminal >> simp[step_eq_handle_step_inner, handle_def]
 QED
 
+Theorem no_outcome_create_fails:
+  !prog data es0 a s salt_opt value off sz stk c rb rest.
+    asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
+    a.as_pc < LENGTH prog /\
+    EL a.as_pc prog = AsmOp (case salt_opt of NONE => "CREATE" | SOME salt => "CREATE2") /\
+    a.as_stack = value::off::sz::
+      (case salt_opt of NONE => stk | SOME salt => salt::stk) /\
+    s.contexts = (c,rb)::rest /\ ~c.msgParams.static /\
+    a.as_outcomes = [] ==>
+    ?e u. step_create (IS_SOME salt_opt) s = (INR e,u)
+Proof
+  rpt gen_tac >> strip_tac >>
+  Cases_on `step_create (IS_SOME salt_opt) s` >>
+  rename1 `step_create (IS_SOME salt_opt) s = (result,u)` >>
+  Cases_on `result` >> simp[] >>
+  rename1 `step_create (IS_SOME salt_opt) s = (INL ok,u)` >>
+  Cases_on `ok` >>
+  drule_all asm_frame_create_normal_step_ok >>
+  disch_then (strip_assume_tac o CONJUNCT2) >>
+  qpat_x_assum `asm_step _ _ _ a = AsmOK _` mp_tac >>
+  Cases_on `salt_opt` >>
+  fs[asm_step_def, asm_step_op_def, asm_step_arith_def, asm_step_compare_def,
+     asm_step_bitwise_def, asm_step_memory_def, asm_step_control_def,
+     asm_step_extcall_def, asm_exec_create_def, asm_exec_create2_def,
+     asm_consume_create_outcome_def, AllCaseEqs()]
+QED
+
 Theorem asm_frame_create_failure_starved:
   asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
   a.as_pc < LENGTH prog /\
