@@ -6,6 +6,7 @@ Ancestors
   loweringPosts bodyPtrDefs loweringStateRelDefs typedCopyOriginPtrBase
   bodyPtrMakeArrayCopyStateFrame bodyFullEmptyFrame bodySimFull robustCopyTransportPtr
   gasOutcomeFullCompose bodyFullPathHistory vyperStorageFootprint vyperTypeExprResult vyperTypeExprSoundness
+  bodyGhostSiteFragment[qualified,ignore_grammar] externalEntryShape[qualified,ignore_grammar]
   exprSimSource valueEncodingTyping vyperContext vyperAST vyperTypeContract
   vyperTypeInvariants loweringShapeDefs ptrDiscipline
   venomState venomMemDefs compileEnv finite_map arithmetic
@@ -68,6 +69,7 @@ Theorem grouped_keyword_omitted_store:
   evaluate_type (get_tenv cx) ty = SOME tv /\ env.type_defs = get_tenv cx /\
   type_memory_bytes ce ty = type_memory_size tv /\
   type_memory_size tv + 64 < dimword (:256) /\
+  contract_inv contract_mods exps ctx (ce with ce_vars := FEMPTY) cx /\ MEM fn ctx.ctx_functions /\
   fn_has_code mid last fn /\ local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
   FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
@@ -78,6 +80,7 @@ Theorem grouped_keyword_omitted_store:
   ?u G2 tn2.
     (!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
+    ghost_sites_placed ctx G2 u /\
     (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
       val_in_memory tv v (w2n b) mem) /\
     value_has_type tv v /\ val_wf tv v /\
@@ -178,6 +181,31 @@ Proof
      pure_rewrite_tac[ptr_covers_def] >>
      qpat_assum `lookup_var dst t = SOME b` (pure_rewrite_tac o single) >>
      simp_tac bool_ss []) >>
+  `ghost_sites_placed ctx G2 u` by
+    (`alloca_inv t` by fs[stmt_state_rel_def] >>
+     `cs_extends mid last` by
+       (qpat_assum `(if is_word_type ty then _ else _) mid = ((),last)` mp_tac >>
+        Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
+        simp[GSYM pairTheory.SND] >>
+        metis_tac[externalEntryShapeTheory.emit_void_labels,
+                  externalEntryShapeTheory.compile_store_bytestring_labels,pairTheory.SND]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts mid last)` by
+       (Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
+        gvs[contextTheory.compile_store_bytestring_def,contextTheory.compile_bytestring_copy_len_def,
+            emitHelperTheory.emit_op_def,emitHelperTheory.emit_void_def,comp_bind_def,comp_ignore_bind_def,
+            comp_return_def,fresh_id_def,fresh_var_def,emit_def,
+            loweringShapeDefsTheory.added_insts_def,loweringShapeDefsTheory.state_insts_def,
+            loweringShapeDefsTheory.all_blocks_def,
+            listTheory.DROP_APPEND2,listTheory.DROP_LENGTH_NIL,
+            venomInstTheory.mk_inst_def,listTheory.APPEND_ASSOC] >>
+        PURE_ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >>
+        PURE_ONCE_REWRITE_TAC [GSYM rich_listTheory.DROP_DROP_T] >>
+        PURE_REWRITE_TAC [GSYM listTheory.APPEND_ASSOC,rich_listTheory.DROP_LENGTH_APPEND] >>
+        simp[]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
+       (qspec_then `DF H`
+          (mp_then Any (drule_all_then ACCEPT_TAC)
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment))) >>
   qexistsl_tac [`u`,`G2`,`tn2`] >>
   asm_rewrite_tac[] >>
   metis_tac[]
@@ -293,6 +321,7 @@ Theorem grouped_keyword_omitted_expression:
           ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J tz u /\
           ee.scopes = es.scopes /\ expr_sim_inv (ce with ce_vars := FEMPTY) cx env ee /\
           alloca_history fn u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+          ghost_sites_placed ctx J u /\
           u.vs_current_bb = last.cs_current_bb /\
           u.vs_inst_idx = LENGTH last.cs_current_insts /\ ~u.vs_halted)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -309,19 +338,21 @@ Proof
   qpat_assum `expr_sim_full_hypotheses _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o
      SIMP_RULE (srw_ss()) [expr_sim_full_hypotheses_def]) >>
-  `fn_inst_ids_distinct fn` by metis_tac[expr_sim_full_code_fields] >>
+  `fn_inst_ids_distinct fn /\ MEM fn ctx.ctx_functions` by
+    drule_then (fn th => simp[NoAsms,th]) expr_sim_full_code_fields >>
   qpat_assum `expr_sim_full_post _ _ _ _ _ H0 _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [expr_sim_full_post_def]) >>
   `expr_result_typed env e (Value v)` by
     (qpat_assum `!vv. res = INL vv ==> _` (qspec_then `v` match_mp_tac) >>
      first_assum ACCEPT_TAC) >>
   qpat_assum `res = INL v` SUBST_ALL_TAC >>
-  mp_tac (Q.INST [`H` |-> `H0`, `v` |-> `v`, `G1` |-> `G1`, `tn1` |-> `tn1`,
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  mp_tac (Q.INST [`contract_mods` |-> `[(NONE,tops)]`, `exps` |-> `[]:(string # num) list`,
+    `H` |-> `H0`, `v` |-> `v`, `G1` |-> `G1`, `tn1` |-> `tn1`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     (INST_TYPE [alpha |-> ``:256``] (SPEC_ALL grouped_keyword_omitted_store))) >>
   impl_tac >-
-    (asm_rewrite_tac[] >> simp[expr_sim_full_post_def] >>
-     qexists_tac `v` >> asm_rewrite_tac[]) >>
+    (asm_rewrite_tac[] >> simp[expr_sim_full_post_def]) >>
   disch_then (qx_choosel_then [`u`,`J`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`u`,`J`,`tz`] >> gen_tac >> strip_tac >>
   conj_tac
