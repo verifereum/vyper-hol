@@ -31,6 +31,8 @@ Theorem slice_builtin_external_vv_full_from_tail:
     emit_void copy_op copy_ops se = ((),sf) /\
     emit_void MSTORE [out;cnt] sf = ((),sb) /\
     fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+    contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+    ghost_sites_placed ctx G s /\
     local_ptrs_reserved cenv sa /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
@@ -86,6 +88,7 @@ Theorem slice_builtin_external_vv_full_from_tail:
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
+        ghost_sites_placed ctx HG t /\
         ptr_vv_ok cx (BaseT (BytesT (Dynamic n)))
           (Value (BytesV (TAKE k (DROP i code))))
           (LocatedValue (BaseT (BytesT (Dynamic n))) (mk_ptr out LocMemory)) ee HG tm t /\
@@ -663,6 +666,7 @@ Proof
   rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
   irule gas_outcome_full_mods_post_source >>
   asm "tail_run" (irule_at Any) >>
+  qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
   qpat_assum `emit_op EXTCODESIZE [addr_op] st3 = _` (irule_at Any) >>
   qpat_assum `compile_assert_slice_bounds _ _ _ _ = _` (irule_at Any) >>
   qpat_assum `compile_slice_out_buf _ _ = _` (irule_at Any) >>
