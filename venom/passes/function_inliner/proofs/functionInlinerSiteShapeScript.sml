@@ -5,7 +5,7 @@ Ancestors
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin
-  functionInlinerContract fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
+  functionInlinerContract o2UnitShapeDefs o2UnitShapeProps fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
   relation
   functionInlinerWf functionInlinerDefs ptrDiscipline unitShapeDefs venomInst
   callLayoutDefs pointerConfinedDefs o1LowerDloadClosure o1PassContract venomWf
@@ -2977,20 +2977,52 @@ Proof
   fs[inst_wf_def] >> drule_all inline_clone_phi_pairs >> simp[]
 QED
 
+Theorem inline_clone_inst_shape_at[local]:
+  inst_wf i /\ inst_shape_ok_at shape i /\
+  ~MEM "code_end" labs /\ ~MEM "runtime_begin" labs /\
+  ((i.inst_opcode = JNZ \/ i.inst_opcode = PHI) ==>
+    !l. MEM (Label l) i.inst_operands ==> MEM l labs) /\
+  (shape = ShapeO2 /\ MEM i.inst_opcode [OFFSET; CODECOPY] ==>
+    !l. MEM (Label l) i.inst_operands ==> ~MEM l labs) ==>
+  inst_shape_ok_at shape (clone_instruction p labs i)
+Proof
+  strip_tac >>
+  Cases_on `~MEM i.inst_opcode [DJMP; OFFSET; CODECOPY; ADD]`
+  >- (`(clone_instruction p labs i).inst_opcode = i.inst_opcode` by
+        simp[clone_instruction_def] >>
+      fs[inst_shape_ok_at_regular_opcode] >>
+      irule inline_clone_inst_shape >> simp[] >> metis_tac[]) >>
+  Cases_on `shape`
+  >- (fs[inst_shape_ok_at_def] >> irule inline_clone_inst_shape >> simp[] >>
+      metis_tac[]) >>
+  fs[MEM] >>
+  `label_positions_ok i ==> label_positions_ok (clone_instruction p labs i)` by
+    (strip_tac >> irule inline_clone_label_positions >> simp[]) >>
+  qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+  simp[inst_shape_ok_at_def, clone_instruction_def] >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[Once o2_label_positions_ok_def] >>
+  rpt (CASE_TAC >> gvs[clone_operand_def, EVERY_MAP, SF ETA_ss]) >>
+  rpt strip_tac >>
+  gvs[clone_instruction_def, clone_operand_def, SF ETA_ss] >> metis_tac[]
+QED
+
 Theorem inline_assign_syntax[local]:
   ~is_label_operand op ==>
   inst_wf (mk_inst id ASSIGN [op] [v]) /\
-  inst_shape_ok (mk_inst id ASSIGN [op] [v])
+  inst_shape_ok_at shape (mk_inst id ASSIGN [op] [v])
 Proof
-  simp[mk_inst_def, inst_wf_def, inst_shape_ok_def, label_positions_ok_def,
+  simp[mk_inst_def, inst_wf_def, inst_shape_ok_at_regular_opcode,
+       inst_shape_ok_def, label_positions_ok_def,
        is_read0_opcode_def]
 QED
 
 Theorem inline_jump_syntax[local]:
   inst_wf (mk_inst id JMP [Label l] []) /\
-  inst_shape_ok (mk_inst id JMP [Label l] [])
+  inst_shape_ok_at shape (mk_inst id JMP [Label l] [])
 Proof
-  simp[mk_inst_def, inst_wf_def, inst_shape_ok_def, label_positions_ok_def,
+  simp[mk_inst_def, inst_wf_def, inst_shape_ok_at_regular_opcode,
+       inst_shape_ok_def, label_positions_ok_def,
        is_read0_opcode_def]
 QED
 
@@ -3001,9 +3033,9 @@ Proof
 QED
 
 Theorem inline_rewrite_instruction_syntax[local]:
-  inst_wf i /\ inst_shape_ok i /\
+  inst_wf i /\ inst_shape_ok_at shape i /\
   EVERY ($~ o is_label_operand) args ==>
-  EVERY (\j. inst_wf j /\ inst_shape_ok j)
+  EVERY (\j. inst_wf j /\ inst_shape_ok_at shape j)
     (FST (rewrite_inline_inst args outs r i k))
 Proof
   strip_tac >> simp[rewrite_inline_inst_def] >>
@@ -3445,22 +3477,36 @@ Proof
 QED
 
 Theorem inline_selected_args_label_free[local]:
-  inst_wf call /\ inst_shape_ok call /\ call.inst_opcode = INVOKE ==>
+  inst_wf call /\ inst_shape_ok_at shape call /\ call.inst_opcode = INVOKE ==>
   EVERY ($~ o is_label_operand) (rotate_invoke_ops call.inst_operands)
 Proof
-  strip_tac >> gvs[inst_wf_def, inst_shape_ok_def, label_positions_ok_def,
+  strip_tac >> gvs[inst_shape_ok_at_regular_opcode] >> gvs[inst_wf_def, inst_shape_ok_def, label_positions_ok_def,
     rotate_invoke_ops_def, stackPlanTypesTheory.is_label_operand_def] >>
   gvs[EVERY_MEM]
+QED
+
+Theorem inline_inst_id_shape[local]:
+  inst_shape_ok_at shape (i with inst_id := id) = inst_shape_ok_at shape i
+Proof
+  Cases_on `shape` >- simp[] >>
+  simp[inst_shape_ok_at_def] >>
+  `label_positions_ok (i with inst_id := id) = label_positions_ok i` by
+    (PURE_REWRITE_TAC [label_positions_ok_def, instruction_accfupds] >> REFL_TAC) >>
+  PURE_REWRITE_TAC [o2_label_positions_ok_def, instruction_accfupds] >>
+  ASM_REWRITE_TAC []
 QED
 
 Theorem inline_raw_instruction_syntax[local]:
   oEL b caller.fn_blocks = SOME bb /\ bidx < LENGTH bb.bb_instructions /\
   (EL bidx bb.bb_instructions).inst_opcode = INVOKE /\
-  fn_inst_wf caller /\ EVERY inst_shape_ok (fn_insts caller) /\
-  wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee) /\
+  fn_inst_wf caller /\ EVERY (inst_shape_ok_at shape) (fn_insts caller) /\
+  wf_function callee /\ fn_inst_wf callee /\ EVERY (inst_shape_ok_at shape) (fn_insts callee) /\
+  (shape = ShapeO2 ==> !j l. MEM j (fn_insts callee) /\
+    MEM j.inst_opcode [OFFSET; CODECOPY] /\ MEM (Label l) j.inst_operands ==>
+    ~MEM l (fn_labels callee)) /\
   no_dret callee /\ inliner_phi_labels_closed callee /\
   ~MEM "code_end" (fn_labels callee) /\ ~MEM "runtime_begin" (fn_labels callee) ==>
-  EVERY (\j. inst_wf j /\ inst_shape_ok j)
+  EVERY (\j. inst_wf j /\ inst_shape_ok_at shape j)
     (fn_insts (SND (inline_call_site p r n caller callee b bidx)))
 Proof
   strip_tac >>
@@ -3468,17 +3514,18 @@ Proof
     (simp[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >>
      qexists `bb` >> fs[oEL_EQ_EL, EL_MEM]) >>
   `EVERY ($~ o is_label_operand) (rotate_invoke_ops (EL bidx bb.bb_instructions).inst_operands)` by
-    (irule inline_selected_args_label_free >> fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM]) >>
+    (irule (Q.INST [`shape` |-> `shape`] inline_selected_args_label_free) >>
+     fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
+     metis_tac[]) >>
   irule inline_call_site_every >>
   simp[EVERY_CONJ, inline_jump_syntax, GSYM fmpStepStructuralTheory.fn_inst_wf_fn_insts,
-       o1MakeSsaFormatsTheory.inst_wf_id] >>
-  (TRY (conj_tac >- simp[inst_shape_ok_def, label_positions_ok_def])) >>
+       o1MakeSsaFormatsTheory.inst_wf_id, inline_inst_id_shape, SF ETA_ss] >>
   rpt gen_tac >> disch_tac >> pure_once_rewrite_tac[GSYM EVERY_CONJ] >>
   irule inline_rewrite_instruction_syntax >> simp[] >>
   drule clone_function_inst_origin >> strip_tac >> gvs[] >>
   fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM, dretDesugarDefsTheory.no_dret_def, inliner_phi_labels_closed_def] >>
-  reverse conj_tac >- (irule inline_clone_inst_wf >> metis_tac[]) >>
-  irule inline_clone_inst_shape >> simp[] >> metis_tac[inline_wf_branch_labels, MEM]
+  conj_tac >- (irule inline_clone_inst_wf >> metis_tac[]) >>
+  irule inline_clone_inst_shape_at >> simp[] >> metis_tac[inline_wf_branch_labels, MEM]
 QED
 
 Theorem inline_subst_phi_syntax[local]:
@@ -3500,9 +3547,9 @@ Proof
 QED
 
 Theorem inline_fix_phi_syntax[local]:
-  EVERY (\j. inst_wf j /\ inst_shape_ok j) (fn_insts raw) /\
+  EVERY (\j. inst_wf j /\ inst_shape_ok_at shape j) (fn_insts raw) /\
   (!i. MEM i (fn_insts raw) /\ i.inst_opcode = PHI ==> ~MEM (Label r) i.inst_operands) ==>
-  EVERY (\j. inst_wf j /\ inst_shape_ok j) (fn_insts (fix_inline_phis old r rb raw))
+  EVERY (\j. inst_wf j /\ inst_shape_ok_at shape j) (fn_insts (fix_inline_phis old r rb raw))
 Proof
   simp[EVERY_MEM, venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff,
        PULL_EXISTS, FORALL_AND_THM] >> strip_tac >> rpt gen_tac >> strip_tac >>
@@ -3511,10 +3558,13 @@ Proof
         src.inst_opcode = PHI /\
         e = if MEM bb0.bb_label (bb_succs rb) then cfgTransform$subst_label_inst old r src else src` by
         (drule_all inline_cfg_fix_phi_origin >> metis_tac[]) >>
-      `inst_wf src /\ inst_shape_ok src /\ ~MEM (Label r) src.inst_operands` by
+      `inst_wf src /\ inst_shape_ok_at shape src /\ ~MEM (Label r) src.inst_operands` by
         (fs[inliner_phi_labels_closed_def, venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >>
          metis_tac[]) >>
-      gvs[] >> Cases_on `MEM bb0.bb_label (bb_succs rb)` >> simp[inline_subst_phi_syntax]) >>
+      gvs[] >> Cases_on `MEM bb0.bb_label (bb_succs rb)` >> simp[] >>
+      `(cfgTransform$subst_label_inst old r src).inst_opcode = PHI` by
+        simp[cfgTransformTheory.subst_label_inst_def] >>
+      gvs[inst_shape_ok_at_regular_opcode] >> metis_tac[inline_subst_phi_syntax]) >>
   `MEM e (fn_insts (fix_inline_phis old r rb raw))` by
     (simp[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
   drule_all fix_inline_phis_nonphi_origin >>
@@ -3596,6 +3646,32 @@ Proof
   drule_all inline_clone_invoke_restrictions >> metis_tac[]
 QED
 
+Theorem inline_one_site_instruction_syntax_at:
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  wf_function caller /\ wf_function callee /\
+  EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/ ?k. k < ist.is_inline_count /\
+    isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
+  EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/ ?k. k < ist.is_inline_count /\
+    isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks /\
+  fn_inst_wf caller /\ EVERY (inst_shape_ok_at shape) (fn_insts caller) /\
+  fn_inst_wf callee /\ EVERY (inst_shape_ok_at shape) (fn_insts callee) /\
+  (shape = ShapeO2 ==> !j l. MEM j (fn_insts callee) /\
+    MEM j.inst_opcode [OFFSET; CODECOPY] /\ MEM (Label l) j.inst_operands ==>
+    ~MEM l (fn_labels callee)) /\
+  no_dret callee /\ inliner_phi_labels_closed callee /\
+  inliner_phi_labels_closed caller /\
+  ~MEM "code_end" (fn_labels callee) /\ ~MEM "runtime_begin" (fn_labels callee) ==>
+  fn_inst_wf out /\ EVERY (inst_shape_ok_at shape) (fn_insts out)
+Proof
+  strip_tac >> drule_all inline_cfg_find_site >> simp[LET_THM] >> strip_tac >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  simp[fmpStepStructuralTheory.fn_inst_wf_fn_insts, GSYM EVERY_CONJ] >> irule inline_fix_phi_syntax >>
+  reverse conj_tac >- (irule inline_raw_instruction_syntax >> simp[] >> metis_tac[MEM]) >>
+  rpt gen_tac >> strip_tac >> irule inline_raw_phi_excludes_return >>
+  simp[MEM_MAP] >> metis_tac[]
+QED
+
 Theorem inline_one_site_instruction_syntax:
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -3611,13 +3687,9 @@ Theorem inline_one_site_instruction_syntax:
   ~MEM "code_end" (fn_labels callee) /\ ~MEM "runtime_begin" (fn_labels callee) ==>
   fn_inst_wf out /\ EVERY inst_shape_ok (fn_insts out)
 Proof
-  strip_tac >> drule_all inline_cfg_find_site >> simp[LET_THM] >> strip_tac >>
-  drule find_invoke_site_indices >> simp[] >> strip_tac >>
-  simp[fmpStepStructuralTheory.fn_inst_wf_fn_insts, GSYM EVERY_CONJ] >> irule inline_fix_phi_syntax >>
-  reverse conj_tac >- (irule inline_raw_instruction_syntax >> simp[] >>
-    qexists `EL b caller.fn_blocks` >> simp[] >> decide_tac) >>
-  rpt gen_tac >> strip_tac >> irule inline_raw_phi_excludes_return >>
-  simp[MEM_MAP] >> metis_tac[]
+  strip_tac >>
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_instruction_syntax_at) >>
+  simp[]
 QED
 
 Theorem inline_one_site_no_dret:
