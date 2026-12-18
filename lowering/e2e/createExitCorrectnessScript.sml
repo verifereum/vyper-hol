@@ -84,7 +84,7 @@ Proof
 QED
 
 Theorem deploy_correct_excuse_close:
-  ∀m a rest rb entry rq SZ RD RQ b q final r0 es.
+  ∀exc a rest rb entry rq SZ RD RQ b q final r0 es.
   (frame_resource_starved (shadow_head es) r0 final ∨
    (∃n out.
       (asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b =
@@ -108,9 +108,10 @@ Theorem deploy_correct_excuse_close:
   (2 * max_code_size < w2n SZ ∨
    LENGTH RQ = LENGTH (call_requests (shadow_head es))) ∧
   wf_state es ∧ es.contexts = (entry,rb)::rest ∧
-  entry.msgParams.outputTo = Code a ∧ run_call (shadow_head es) = SOME (r0,final) ⇒
+  entry.msgParams.outputTo = Code a ∧ run_call (shadow_head es) = SOME (r0,final) ∧
+  ((∃m. exc = Error (RuntimeError m)) ∨ exc = AssertException "UNREACHABLE") ⇒
   ∃r es'. run_call es = SOME (r,es') ∧
-    exception_outcome_rel (Error (RuntimeError m)) es r es'
+    exception_outcome_rel exc es r es'
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `∃exc out lgs. frame_outcome (shadow_head es) r0 final (SOME exc) out lgs` by
@@ -118,12 +119,13 @@ Proof
        mp_tac call_correct_excuse_close >>
      asm_rewrite_tac[]) >>
   drule_all deploy_shadow_exception >> strip_tac >>
-  qexistsl_tac [`r0`, `es'`] >> simp[exception_outcome_rel_def] >>
-  metis_tac[]
+  qexistsl_tac [`r0`, `es'`] >>
+  qpat_x_assum `(∃m. exc = Error (RuntimeError m)) ∨ _` strip_assume_tac >>
+  gvs[exception_outcome_rel_def] >> metis_tac[]
 QED
 
 Theorem deploy_excuse_close_unmet_count:
-∀m a rest rb entry final r0 h RQ es data env E prog' prog rp fin.
+∀exc a rest rb entry final r0 h RQ es data env E prog' prog rp fin.
   fin ∈ accepted_finalizers ∧ fin rp prog = SOME prog' ∧ asm_static_wf prog ∧
   E.as_pc = 0 ∧ env = asm_data_env prog' E.as_code ∧
   asm_data_env_lo_ok (SND (compute_label_offsets prog')) prog' env E.as_code ∧
@@ -147,16 +149,18 @@ Theorem deploy_excuse_close_unmet_count:
               a.sym_base.as_gas_readings = []) (λa. T) prog env E.as_code h
        (sym_init E)) ∧ run_call (shadow_head es) = SOME (r0,final) ∧
   wf_state es ∧ es.contexts = (entry,rb)::rest ∧
-  entry.msgParams.outputTo = Code a ⇒
+  entry.msgParams.outputTo = Code a ∧
+  ((∃m. exc = Error (RuntimeError m)) ∨ exc = AssertException "UNREACHABLE") ⇒
   ∃r es'.
     run_call es = SOME (r,es') ∧
-    exception_outcome_rel (Error (RuntimeError m)) es r es'
+    exception_outcome_rel exc es r es'
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qspecl_then [`final`, `r0`, `h`, `RQ`, `shadow_head es`, `data`, `env`, `E`,
     `prog'`, `prog`, `rp`, `fin`] mp_tac call_excuse_close_unmet_count >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >> drule_all deploy_shadow_exception >> strip_tac >>
-  qexistsl_tac [`r0`, `es'`] >> simp[exception_outcome_rel_def] >>
-  metis_tac[]
+  qexistsl_tac [`r0`, `es'`] >>
+  qpat_x_assum `(∃m. exc = Error (RuntimeError m)) ∨ _` strip_assume_tac >>
+  gvs[exception_outcome_rel_def] >> metis_tac[]
 QED
