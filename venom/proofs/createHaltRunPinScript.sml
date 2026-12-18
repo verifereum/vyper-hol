@@ -3,7 +3,7 @@ Ancestors
   createHaltDefs createHaltRun createHaltRequestIndependence
   dftGasRequestObservation venomExecSemantics venomExecProofs venomInstProofs1
   venomEffects venomInst venomState venomWf stateFrame venomCallOracleDefs
-  arithmetic finite_map list rich_list pred_set pair
+  arithmetic finite_map list rich_list pred_set pair venomRunBounded
 
 Overload pin_predicate[local] =
   ``\M j RQ SZ fn i st. M fn i st /\
@@ -384,6 +384,31 @@ Resume create_halt_run_pin[read]:
 QED
 
 Finalise create_halt_run_pin
+
+Triviality create_halt_run_pin_size_proof:
+  EVERY inst_wf bb.bb_instructions /\
+  create_halt_run (\fn i u. M fn i u /\ inst_create_size_ok i u) (fn0:ir_function) bb j tv s ==>
+  ?RQ SZ rq RD. create_halt_run (pin_request M j RQ SZ rq RD) fn0 bb j tv s /\
+    w2n SZ <= 2 * max_code_size
+Proof
+  strip_tac >>
+  drule_all create_halt_run_pin >>
+  disch_then (qx_choosel_then [`RQ`, `SZ`, `rq`, `RD`] strip_assume_tac) >>
+  qexistsl_tac [`RQ`, `SZ`, `rq`, `RD`] >>
+  conj_tac >-
+    (BETA_TAC >> irule create_halt_run_mono >> simp[] >>
+     first_assum (irule_at Any) >> simp[]) >>
+  drule_then (qx_choosel_then [`t`, `i`] strip_assume_tac)
+    create_halt_run_create_at_end >>
+  `inst_wf i` by gvs[get_instruction_def, AllCaseEqs(), EVERY_EL] >>
+  gvs[MEM, inst_wf_def, LENGTH_EQ_NUM_compute, inst_create_size_ok_def] >>
+  metis_tac[]
+QED
+
+Theorem create_halt_run_pin_size =
+  let val th = BETA_RULE create_halt_run_pin_size_proof
+  in GENL (free_vars (concl th)) th end
+
 
 Theorem create_halt_run_unpin:
   EVERY inst_wf bb.bb_instructions /\

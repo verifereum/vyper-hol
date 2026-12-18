@@ -31,7 +31,7 @@ Ancestors
   sourceUnitExecution sourceUnitCreateSizeRun exprSimHypsDefs
   entryCreateExit entryCreateReject o1CreateSizeTransport
   o1PipelineCorrect o1PipelineCompose o1PassContract contextCodegenRel
-  o1StaticPipelineCorrect runtimeLabelReadiness
+  o1StaticPipelineCorrect o1ComposeSupport runtimeLabelReadiness
   vyperLoweringCorrect loweringRuntimeCorrect loweringMemCorrect
   loweringShapeProps loweringShapeSource passSimulationDefs contextCodegenRel
   codegenCorrectness immutableCodeLayout frameOutcome frameGas
@@ -49,6 +49,8 @@ Ancestors
   ctorDeployRawEntryFacts deployUnitCreateSizeRun entryCreateExit
   o1CreateSizeTransport unitShapeDefs venomState venomInst
   acceptedContextPhi[qualified,ignore_grammar]
+  createHaltDefs venomCompilerWf
+  fcgPruning fcgDefs irSupply extCallOracle arithmetic
 
 val _ = Parse.hide "tops";
 val _ = Parse.hide "body";
@@ -838,6 +840,94 @@ QED
 
 Finalise call_entry_create_size_inputs[local]
 
+Triviality oversized_create_from_variant:
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\ unit_defs_reach_uses unit /\
+  dead_wf D /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
+  (!vi. raw_variant fmp vi vs ==>
+    o1_pre_walk_inv D unit.cu_context vi /\
+    mem_inv (\ctx fn i s. inst_dload_in_section i s /\
+      s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
+      unit.cu_context vi) /\
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  (!k. k < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+  stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
+  raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
+  MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u ==>
+  ?vi g i s. raw_variant fmp vi vs /\ raw_reachable vi unit.cu_context g i s /\
+    ~inst_create_size_ok i s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `v7 = vs with vs_gas_readings := gs` >>
+  qabbrev_tac `vi = v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
+  qabbrev_tac `k = LENGTH vi.vs_requests + LENGTH vi.vs_outcomes` >>
+  `raw_variant fmp vi vs` by
+    simp[raw_variant_def, gas_variant_def, Abbr `vi`, Abbr `v7`,
+         venom_state_component_equality] >>
+  qpat_assum `!vi. raw_variant fmp vi vs ==> _`
+    (drule_then strip_assume_tac) >>
+  `unit_wf unit` by
+    metis_tac[o1PipelineCorrectTheory.o1_pipeline_def, o1_driver_runs] >>
+  `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
+  `o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+   fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7` by
+    fs[Abbr `v7`, o1_initial_state_ok_def, fmp_variant_room_def] >>
+  `code_layout_valid v7` by
+    (qpat_assum `code_layout_valid vs` (mp_tac o REWRITE_RULE [code_layout_valid_def]) >>
+     simp[Abbr `v7`, code_layout_valid_def]) >>
+  `o1_inv D 0 (stage 0) vi` by
+    (mp_tac (Q.INST [`vs_out` |-> `vs`, `rds` |-> `gs`, `D` |-> `D`,
+      `fmp` |-> `fmp`, `t` |-> `supply`]
+      o1_pipeline_pre_dft_source_facts_static_abort_fixed) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     fs[Abbr `vi`, Abbr `v7`]) >>
+  `vi.vs_outcomes = vi.vs_outcomes ++ []` by simp[] >>
+  drule_all (Q.INST [`short` |-> `vi.vs_outcomes`, `tail` |-> `[]`]
+    create_size_pre_walk_clip) >>
+  disch_then (CONJUNCTS_THEN2 (qx_choose_then `lo` strip_assume_tac) (K ALL_TAC)) >>
+  `raw_safe_rq_upto D lo k unit.cu_context vi` by simp[Abbr `k`, ADD_COMM] >>
+  `!rq rqs. record_request rq rqs = rqs ++ [rq]` by simp[record_request_def] >>
+  `LENGTH u.vs_requests <= k` by
+    (qpat_assum `raw_reachable v7 (stage 7) f j u`
+       (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+     simp[Abbr `k`, Abbr `vi`] >> decide_tac) >>
+  `vi = (vi with vs_outcomes := TAKE (k - LENGTH vi.vs_requests) vi.vs_outcomes)` by
+    simp[Abbr `k`, venom_state_component_equality] >>
+  qspecl_then [`rpolicy`, `unit`, `pre`, `supply`, `entry`, `stage`,
+    `D`, `v7`, `fmp`, `vi`, `vi`, `k`, `f`, `j`, `u`, `lo`] mp_tac
+    oversized_create_walk >>
+  impl_tac >-
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[Abbr `vi`]]) >>
+  disch_then (qx_choosel_then [`g`, `i`, `s`] strip_assume_tac) >>
+  qexistsl_tac [`vi`, `g`, `i`, `s`] >> simp[]
+QED
+
+Triviality source_opcode_absence_no_create_drop:
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+    inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2) /\
+  mem_inv (\ctx fn inst s. create_halt_exempt (M ctx) fn s \/ L ctx fn inst s)
+    out.po_unit.cu_context vs ==>
+  mem_inv (\ctx fn inst s. create_halt_exempt (M' ctx) fn s \/ L ctx fn inst s)
+    out.po_unit.cu_context vs
+Proof
+  strip_tac >> irule create_halt_exempt_no_create_drop >>
+  first_assum (irule_at Any) >>
+  rpt gen_tac >> strip_tac >> conj_tac
+  >- (qspecl_then [`rpolicy`, `unit`, `out`, `CREATE`] mp_tac
+        o1_pipeline_opcode_absence >>
+      impl_tac >- (fs[] >> metis_tac[]) >> disch_then drule_all >> simp[]) >>
+  qspecl_then [`rpolicy`, `unit`, `out`, `CREATE2`] mp_tac
+    o1_pipeline_opcode_absence >>
+  impl_tac >- (fs[] >> metis_tac[]) >> disch_then drule_all >> simp[]
+QED
+
 Theorem call_entry_reachable_create_size_ok:
   !own fin tops rpolicy unit out prog prog' cplan am tx es vs.
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
@@ -868,6 +958,117 @@ Proof
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qexistsl_tac [`D`,`am`,`[]`,`fmp`,`[(NONE,tops)]`,`rpolicy`,`tx`,`unit`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem call_site_mem_inv_size:
+  !eom vs cplan out unit es tx am tops own prog' prog rpolicy fin.
+    (fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+     (own <=> fin = asm_opt_finalizer) /\ supported_program tops /\
+     source_typing_ok tops am tx /\
+     (?es0 g.
+        call_state_rel tops (assemble prog') am tx es0 /\
+        es = add_frame_gas g es0) /\
+     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+     o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+     codegen_assembly rpolicy out.po_unit = SOME prog /\
+     generate_context_plan out.po_unit.cu_context = SOME cplan /\
+     vs =
+     (if own then opt_entry_state_own prog prog' cplan es
+      else opt_entry_state prog prog' cplan es) /\
+     !f vals.
+       calldata_dispatch tops tx.calldata = SOME (f,vals) ==>
+       (!obs.
+          call_storage_ok am (tx with <|function_name := f; args := vals|>)
+            (MAP SND (call_trace es)) obs) /\
+       (!obs.
+          ~gas_source_exempt tops
+            (tx with <|function_name := f; args := vals|>)
+            (call_external (SOME (MAP SND (call_trace es))) obs am
+               (tx with <|function_name := f; args := vals|>))) /\
+       LENGTH (call_trace es) < 2 ** 64) /\
+    mem_inv
+      (\ctx fn inst s.
+         create_halt_exempt
+           (\fn' i u.
+              lowered_mem_fact eom ctx fn' i u /\
+              ((?pre supply entry stage gs f j u.
+                  run_pipeline_stages rpolicy
+                    o1_pipeline_spec.ps_pre_walk_stages unit
+                    (init_ir_supply unit) = SOME (pre,supply) /\
+                  pre.cu_context.ctx_entry = SOME entry /\
+                  stage 0 =
+                  (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+                  (!k. k < LENGTH o1_fn_passes ==>
+                       ctx_pass_stage rpolicy (EL k o1_fn_passes)
+                         (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+                  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+                  (!k. k <= LENGTH o1_fn_passes ==>
+                       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+                  stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
+                  raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
+                  MEM j.inst_opcode [CREATE; CREATE2] /\
+                  ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn s \/
+         lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs ==>
+    mem_inv
+      (\ctx fn inst s.
+         create_halt_exempt
+           (\fn' i u.
+              lowered_mem_fact eom ctx fn' i u /\ inst_create_size_ok i u) fn s \/
+         lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qmatch_asmsub_abbrev_tac
+    `mem_inv (\ctx fn inst s. create_halt_exempt
+      (\f i u. lowered_mem_fact eom ctx f i u /\ (oversized \/ inst_create_size_ok i u)) fn s \/
+      lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs` >>
+  reverse (Cases_on `EXISTS (top_body_has expr_create_root) tops`)
+  >-
+    (`?art. check_contract F am.layouts tx.target [(NONE,tops)] = SOME art` by
+       fs[source_typing_ok_def] >>
+     `!vis mut nr rr name args dflts ret body.
+       MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops ==>
+       ~supported_stmts_expr_exists expr_create_root body /\
+       ~EXISTS (supported_expr_exists expr_create_root) dflts` by
+       (rpt gen_tac >> strip_tac >>
+        qpat_assum `~EXISTS (top_body_has expr_create_root) tops` mp_tac >>
+        simp[EXISTS_MEM, EVERY_MEM] >>
+        disch_then (qspec_then `FunctionDecl vis mut nr rr name args dflts ret body` mp_tac) >>
+        simp[top_body_has_def, EVERY_MEM, combinTheory.o_DEF]) >>
+     `runtime_bodies_avoid_create tops` by
+       (drule_all (INST_TYPE [alpha |-> ``:160 word``]
+          check_contract_runtime_bodies_avoid_create) >> simp[]) >>
+     qspecl_then [`tops`, `rpolicy`, `unit`] mp_tac lower_vyper_runtime_unit_no_create >>
+     impl_tac >- simp[] >> disch_tac >>
+     irule (BETA_RULE (Q.INST [`M'` |-> `\ctx fn i u.
+       lowered_mem_fact eom ctx fn i u /\ inst_create_size_ok i u`,
+       `L` |-> `lowered_mem_fact eom`] source_opcode_absence_no_create_drop)) >>
+     conj_tac >- (qexistsl_tac [`rpolicy`, `unit`] >> conj_tac >> first_assum ACCEPT_TAC) >>
+     qexists_tac `\ctx fn i u.
+       lowered_mem_fact eom ctx fn i u /\ (oversized \/ inst_create_size_ok i u)` >>
+     BETA_TAC >> first_assum ACCEPT_TAC) >>
+  `~oversized` suffices_by
+    (strip_tac >> qpat_x_assum `mem_inv _ _ _` mp_tac >> simp[]) >>
+  qunabbrev_tac `oversized` >> strip_tac >>
+  qspecl_then [`own`, `fin`, `tops`, `rpolicy`, `unit`, `out`, `prog`, `prog'`,
+    `cplan`, `am`, `tx`, `es`, `vs`] mp_tac call_entry_create_size_inputs >>
+  impl_tac >-
+    (rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+            qexistsl_tac [`es0`, `g`] >> conj_tac >> first_assum ACCEPT_TAC]) >>
+  disch_then (qx_choosel_then [`D`, `fmp`] (map_every assume_tac o CONJUNCTS)) >>
+  `!vi. raw_variant fmp vi vs ==>
+    o1_pre_walk_inv D unit.cu_context vi /\
+    mem_inv (\ctx fn i s. inst_dload_in_section i s /\
+      s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
+      unit.cu_context vi` by (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  drule_all oversized_create_from_variant >>
+  disch_then (qx_choosel_then [`vi`, `f0`, `i0`, `s0`] strip_assume_tac) >>
+  qpat_assum `!vi. raw_variant fmp vi vs ==> _ /\ _ /\ (_ \/ _)`
+    (drule_then (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 (K ALL_TAC) strip_assume_tac)))
+  >- (first_x_assum drule >> simp[]) >>
+  drule create_size_raw_unit_wf >> strip_tac >>
+  fs[gas_source_exempt_mods_def] >>
+  metis_tac[selected_raw_create_size_ok]
 QED
 
 Theorem call_state_rel_add_frame_gas_raises:
@@ -1450,6 +1651,90 @@ Theorem deploy_entry_reachable_create_size_ok:
       dout.po_unit.cu_context vs
 Proof
   metis_tac[deploy_entry_create_size_inputs, deploy_entry_reachable_create_size_ok_mods]
+QED
+
+Theorem deploy_site_mem_inv_size:
+  !eom vs es tx am cplan dout dunit runtime_bc tops policy prog' prog rpolicy
+      fin.
+    (fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+     deploy_phases policy tops (assemble prog,runtime_bc)
+       (rpolicy,dunit,dout,prog,cplan) /\ deploy_source_ok tops am tx /\
+     deploy_state_rel tops (assemble prog') am tx es /\
+     vs = opt_deploy_entry_state_own prog prog' cplan tops es /\
+     LENGTH (call_trace es) < 2 ** 64 /\
+     (!obs. deploy_storage_ok tops am tx (MAP SND (call_trace es)) obs) /\
+     !obs.
+       ~deploy_gas_source_exempt tops
+         (load_contract (SOME (MAP SND (call_trace es))) obs am tx
+            [(NONE,tops)] [])) /\
+    mem_inv
+      (\ctx fn inst s.
+         create_halt_exempt
+           (\fn' i u.
+              lowered_mem_fact eom ctx fn' i u /\
+              ((?pre supply entry stage gs f j u.
+                  run_pipeline_stages rpolicy
+                    o1_pipeline_spec.ps_pre_walk_stages dunit
+                    (init_ir_supply dunit) = SOME (pre,supply) /\
+                  pre.cu_context.ctx_entry = SOME entry /\
+                  stage 0 =
+                  (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+                  (!k. k < LENGTH o1_fn_passes ==>
+                       ctx_pass_stage rpolicy (EL k o1_fn_passes)
+                         (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+                  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+                  (!k. k <= LENGTH o1_fn_passes ==>
+                       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+                  stage (LENGTH o1_fn_passes) = dout.po_unit.cu_context /\
+                  raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
+                  MEM j.inst_opcode [CREATE; CREATE2] /\
+                  ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn s \/
+         lowered_mem_fact eom ctx fn inst s) dout.po_unit.cu_context vs ==>
+    mem_inv
+      (\ctx fn inst s.
+         create_halt_exempt
+           (\fn' i u.
+              lowered_mem_fact eom ctx fn' i u /\ inst_create_size_ok i u) fn s \/
+         lowered_mem_fact eom ctx fn inst s) dout.po_unit.cu_context vs
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME dunit /\
+   o1PipelineCorrect$o1_pipeline rpolicy dunit = SOME dout` by
+    fs[deploy_phases_def] >>
+  qmatch_asmsub_abbrev_tac
+    `mem_inv (\ctx fn inst s. create_halt_exempt
+      (\f i u. lowered_mem_fact eom ctx f i u /\ (oversized \/ inst_create_size_ok i u)) fn s \/
+      lowered_mem_fact eom ctx fn inst s) dout.po_unit.cu_context vs` >>
+  reverse (Cases_on `deploy_dalloca_form_occurs expr_create_root tops`)
+  >-
+    (qspecl_then [`tops`, `am`, `tx`, `rpolicy`, `runtime_bc`, `dunit`] mp_tac
+       lower_vyper_deploy_unit_no_create >>
+     impl_tac >- simp[] >> disch_tac >>
+     irule (BETA_RULE (Q.INST [`M'` |-> `\ctx fn i u.
+       lowered_mem_fact eom ctx fn i u /\ inst_create_size_ok i u`,
+       `L` |-> `lowered_mem_fact eom`] source_opcode_absence_no_create_drop)) >>
+     conj_tac >- (qexistsl_tac [`rpolicy`, `dunit`] >> conj_tac >> first_assum ACCEPT_TAC) >>
+     qexists_tac `\ctx fn i u.
+       lowered_mem_fact eom ctx fn i u /\ (oversized \/ inst_create_size_ok i u)` >>
+     BETA_TAC >> first_assum ACCEPT_TAC) >>
+  `~oversized` suffices_by
+    (strip_tac >> qpat_x_assum `mem_inv _ _ _` mp_tac >> simp[]) >>
+  qunabbrev_tac `oversized` >> strip_tac >>
+  qspecl_then [`fin`, `policy`, `tops`, `runtime_bc`, `rpolicy`, `dunit`, `dout`,
+    `prog`, `prog'`, `cplan`, `am`, `tx`, `es`, `vs`] mp_tac
+    deploy_entry_create_size_inputs >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`D`, `fmp`] (map_every assume_tac o CONJUNCTS)) >>
+  `!vi. raw_variant fmp vi vs ==>
+    o1_pre_walk_inv D dunit.cu_context vi /\
+    mem_inv (\ctx fn i s. inst_dload_in_section i s /\
+      s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
+      dunit.cu_context vi` by (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  drule_all oversized_create_from_variant >>
+  disch_then (qx_choosel_then [`vi`, `f0`, `i0`, `s0`] strip_assume_tac) >>
+  qpat_assum `!vi. raw_variant fmp vi vs ==> _ /\ _ /\ ~vi.vs_call_ctx.cc_static /\ _`
+    (drule_then strip_assume_tac) >>
+  metis_tac[deploy_raw_reachable_create_size_exempt_mods]
 QED
 
 (* e2e_deploy_correctness's hypotheses.  The constructor run's finite

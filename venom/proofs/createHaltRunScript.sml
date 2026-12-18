@@ -72,12 +72,14 @@ Proof
   fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem create_halt_run_mono:
+Theorem create_halt_run_mono_at_step:
   EVERY inst_wf bb.bb_instructions /\
   (!i u. u.vs_current_bb = s.vs_current_bb /\
          u.vs_initial_fmp = s.vs_initial_fmp /\
          get_instruction bb u.vs_inst_idx = SOME i /\
-         ~MEM i.inst_opcode [RETURNDATACOPY; REVERT] /\ M1 fn i u ==> M2 fn i u) /\
+         ~MEM i.inst_opcode [RETURNDATACOPY; REVERT] /\
+         (u.vs_inst_idx = j \/ ?v. block_step bb u = (OK v,F)) /\
+         M1 fn i u ==> M2 fn i u) /\
   tv2 SUBSET tv1 /\ create_halt_run M1 fn bb j tv1 s ==>
   create_halt_run M2 fn bb j tv2 s
 Proof
@@ -99,7 +101,9 @@ Proof
      impl_tac >- decide_tac >>
      disch_then (qspec_then `post` mp_tac) >> simp[] >>
      disch_then (qspecl_then [`ts`, `tt`] mp_tac) >>
-     simp[] >> metis_tac[]) >>
+     simp[] >> disch_then irule >> qx_genl_tac [`inst`, `u`] >> strip_tac >>
+     qpat_assum `!i u. _ ==> M2 fn i u` (qspecl_then [`inst`, `u`] mp_tac) >>
+     fs[MEM] >> metis_tac[]) >>
   qpat_x_assum `!y:num. _` kall_tac >>
   `(?x. MEM (Var x) i.inst_operands /\ x IN tv2) ==>
    (?x. MEM (Var x) i.inst_operands /\ x IN tv1)` by
@@ -156,9 +160,24 @@ Proof
   fs[halt_taint_outputs_subset]
 QED
 
-Triviality create_halt_run_create_at_end:
+Theorem create_halt_run_mono:
+  EVERY inst_wf bb.bb_instructions /\
+  (!i u. u.vs_current_bb = s.vs_current_bb /\
+         u.vs_initial_fmp = s.vs_initial_fmp /\
+         get_instruction bb u.vs_inst_idx = SOME i /\
+         ~MEM i.inst_opcode [RETURNDATACOPY; REVERT] /\ M1 fn i u ==> M2 fn i u) /\
+  tv2 SUBSET tv1 /\ create_halt_run M1 fn bb j tv1 s ==>
+  create_halt_run M2 fn bb j tv2 s
+Proof
+  strip_tac >> irule create_halt_run_mono_at_step >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`M1`, `tv1`] >> simp[] >> metis_tac[]
+QED
+
+Theorem create_halt_run_create_at_end:
   !tv s. create_halt_run M fn bb j tv s ==>
-    ?i. get_instruction bb j = SOME i /\ MEM i.inst_opcode [CREATE; CREATE2]
+    ?t i. t.vs_inst_idx = j /\ get_instruction bb j = SOME i /\
+            MEM i.inst_opcode [CREATE; CREATE2] /\ M fn i t
 Proof
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >>
@@ -170,7 +189,8 @@ Proof
   Cases_on `s.vs_inst_idx = j` >- (strip_tac >> metis_tac[]) >>
   `!u ts. u.vs_inst_idx = SUC s.vs_inst_idx /\
           create_halt_run M fn bb j ts u ==>
-          ?i. get_instruction bb j = SOME i /\ MEM i.inst_opcode [CREATE; CREATE2]` by
+          ?t i. t.vs_inst_idx = j /\ get_instruction bb j = SOME i /\
+            MEM i.inst_opcode [CREATE; CREATE2] /\ M fn i t` by
     (rpt strip_tac >>
      qpat_x_assum `!y:num. _` (qspec_then `u.vs_inst_idx` mp_tac) >>
      impl_tac >- decide_tac >>
