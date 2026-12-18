@@ -1618,6 +1618,56 @@ Proof
   Cases >> simp[pairTheory.UNCURRY] >> invoke_contained_steps_tac []
 QED
 
+val contained_pointer_invokes =
+  inst [alpha |-> ``:operand # data_location option # place_ty option``] contained_invokes;
+
+Triviality contained_target_pointer_invokes:
+  (!e ty. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (cfn ce ty e)) /\
+  ~supported_target_exists R target ==>
+  ^contained_pointer_invokes func Q (compile_get_target_ptr cfn ce target)
+Proof
+  BETA_TAC >> strip_tac >>
+  `^contained_target_invokes func Q (compile_target_reference cfn ce target)` by
+    (BETA_TAC >> drule (BETA_RULE contained_target_reference_invokes) >>
+     disch_then (qspec_then `target` mp_tac) >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  simp[compile_get_target_ptr_def] >> invoke_contained_steps_tac []
+QED
+
+Triviality dynarray_pop_no_invoke:
+  ^operand_no_invoke Q (compile_dynarray_pop arr ws sz ctor imm loc)
+Proof
+  BETA_TAC >> simp[ci_mono_compile_dynarray_pop] >> gen_tac >>
+  irule opcode_preservation_invoke_suffix >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  simp[symbolic_frame_dynarray_pop, symbolic_frame_ptr_load, symbolic_frame_ptr_store,
+    symbolic_frame_emit_op, symbolic_frame_emit_void,
+    BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] outcomes_free_dynarray_pop)]
+QED
+
+Triviality contained_pop_invokes:
+  (!e ty. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (cfn ce ty e)) /\
+  ~supported_target_exists R target ==>
+  ^contained_value_invokes func Q
+    (compile_expr_body cfn bfn tfn ce ty (Pop ann target))
+Proof
+  BETA_TAC >> strip_tac >>
+  `^contained_pointer_invokes func Q (compile_get_target_ptr cfn ce target)` by
+    (BETA_TAC >> irule (BETA_RULE contained_target_pointer_invokes) >> qexists_tac `R` >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM] >>
+  rpt (FIRST [
+    match_mp_tac (BETA_RULE
+      (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`] added_insts_contained_uncurry)) >>
+      conj_tac,
+    CHANGED_TAC (simp[pairTheory.FORALL_PROD, BETA_RULE dynarray_pop_no_invoke,
+      ci_mono_refl, added_insts_empty]),
+    gen_tac])
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
