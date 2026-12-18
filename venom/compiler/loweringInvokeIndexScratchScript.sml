@@ -1743,6 +1743,75 @@ Proof
   simp[]
 QED
 
+val contained_collection_callbacks = ``\func Q cfn (ce:compile_env) es.
+  !e. MEM e es ==> ^contained_value_invokes func Q (cfn ce (expr_type e) e)``;
+
+val store_and_unwrap_contained =
+  [ci_mono_unwrap_value, ci_mono_compile_store_memory,
+   MATCH_MP no_invoke_steps_imply_contained (SPEC_ALL (cj 1 staging_steps_no_invoke)),
+   MATCH_MP no_invoke_steps_imply_contained (SPEC_ALL (cj 3 staging_steps_no_invoke))];
+
+Triviality contained_make_tuple_invokes:
+  !es tys buf off. ^contained_collection_callbacks func Q cfn ce es ==>
+    ^contained_operand_invokes func Q (compile_make_tuple cfn ce es tys buf off)
+Proof
+  Induct >- simp[Once compile_make_tuple_def, added_insts_return_every] >>
+  qx_gen_tac `e` >> gen_tac >> Cases_on `tys`
+  >- simp[Once compile_make_tuple_def, added_insts_return_every] >>
+  rpt gen_tac >> BETA_TAC >>
+  CONV_TAC (LAND_CONV (SIMP_CONV (srw_ss()) [MEM, DISJ_IMP_THM, FORALL_AND_THM])) >>
+  strip_tac >>
+  `!types p n. ^contained_operand_invokes func Q (compile_make_tuple cfn ce es types p n)` by
+    (rpt gen_tac >> first_x_assum (qspecl_then [`types`, `p`, `n`] mp_tac) >>
+     simp[]) >>
+  rule_assum_tac BETA_RULE >> PURE_ONCE_REWRITE_TAC [compile_make_tuple_def] >>
+  invoke_contained_steps_tac store_and_unwrap_contained
+QED
+
+Triviality contained_make_array_elems_invokes:
+  !es idx. ^contained_collection_callbacks func Q cfn ce es ==>
+    ^contained_operand_invokes func Q (compile_make_array_elems cfn ce es ty sz len buf idx)
+Proof
+  Induct >- simp[Once compile_make_array_elems_def, added_insts_return_every] >>
+  qx_gen_tac `e` >> gen_tac >> BETA_TAC >>
+  CONV_TAC (LAND_CONV (SIMP_CONV (srw_ss()) [MEM, DISJ_IMP_THM, FORALL_AND_THM])) >>
+  strip_tac >>
+  `!i. ^contained_operand_invokes func Q (compile_make_array_elems cfn ce es ty sz len buf i)` by
+    (rpt gen_tac >> first_x_assum (qspec_then `i:num` mp_tac) >> simp[]) >>
+  rule_assum_tac BETA_RULE >> PURE_ONCE_REWRITE_TAC [compile_make_array_elems_def] >>
+  invoke_contained_steps_tac store_and_unwrap_contained
+QED
+
+Triviality contained_make_array_invokes:
+  ^contained_collection_callbacks func Q cfn ce es ==>
+  ^contained_operand_invokes func Q (compile_make_array cfn ce es ty sz len buf)
+Proof
+  strip_tac >>
+  `^contained_operand_invokes func Q (compile_make_array_elems cfn ce es ty sz len buf 0)` by
+    (match_mp_tac contained_make_array_elems_invokes >> first_assum ACCEPT_TAC) >>
+  BETA_TAC >> rule_assum_tac BETA_RULE >>
+  Cases_on `len` >> simp[compile_make_array_def] >> invoke_contained_steps_tac []
+QED
+
+Triviality contained_concat_invokes:
+  !es infos. ^contained_collection_callbacks func Q cfn ce es ==>
+    ^(inst [alpha |-> ``:unit``] contained_invokes) func Q (compile_concat cfn ce es dst infos off)
+Proof
+  Induct >- simp[Once compile_concat_def, added_insts_return_every] >>
+  qx_gen_tac `e` >> Cases_on `infos`
+  >- simp[Once compile_concat_def, added_insts_return_every] >>
+  PairCases_on `h` >> BETA_TAC >>
+  CONV_TAC (LAND_CONV (SIMP_CONV (srw_ss()) [MEM, DISJ_IMP_THM, FORALL_AND_THM])) >>
+  strip_tac >>
+  `^contained_operand_invokes func Q (lower_value cfn ce (expr_type e) e)` by
+    (BETA_TAC >> irule contained_lower_value_invokes >>
+     rule_assum_tac BETA_RULE >> simp[]) >>
+  `^(inst [alpha |-> ``:unit``] contained_invokes) func Q (compile_concat cfn ce es dst t off)` by
+    (first_x_assum (qspec_then `t:(bool # num) list` mp_tac) >> simp[]) >>
+  rule_assum_tac BETA_RULE >> Cases_on `h0` >>
+  PURE_ONCE_REWRITE_TAC [compile_concat_def] >> invoke_contained_steps_tac []
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
