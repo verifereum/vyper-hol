@@ -1,7 +1,7 @@
 (* Coverage at a call boundary, given a restored related source point. *)
 Theory fmpStageCoverFrameCall
 Ancestors
-  fmpStageFmpSteps
+  fmpStageFmpSteps fmpStageCoverBack
   fmpStageCoverInv fmpStageCoverCall fmpStageRel
   ptrDiscipline contextCodegenRel ctxLookupAgreeHelpers
   o1ContractSimplifyCfgSrcFrame o1PassLift o1PassContract
@@ -60,15 +60,7 @@ Proof
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) sops) FEMPTY (tn with t_var := FEMPTY) callee inst s1` by
     (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
-  `~s1.vs_halted` by
-    (`vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-      !nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-       (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
-           o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-        metis_tac[lookup_function_MEM]) >>
-     drule_all scfg_frame_reachable_entry_root >> strip_tac >>
-     drule supply_frame_reach_not_halted >>
-     fs[fn_entry_state_def]) >>
+  `~s1.vs_halted` by metis_tac[fmp_stage_src_live] >>
   `callee.fn_name = nm` by
     (metis_tac[lookup_function_selected_name]) >>
   qexistsl

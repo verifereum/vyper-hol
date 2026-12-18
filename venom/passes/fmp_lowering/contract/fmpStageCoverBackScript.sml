@@ -41,6 +41,18 @@ Proof
   drule_all scfg_frame_reachable_entry_root >> metis_tac[]
 QED
 
+Theorem fmp_stage_src_live:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  ~s.vs_halted
+Proof
+  strip_tac >>
+  `o1_ctx_shape_at ShapeO1 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[fmp_stage_ctx_instance, fmp_stage_context_def, o1_initial_state_ok_def] >>
+  drule_all fmp_frame_src_entry >> strip_tac >>
+  drule supply_frame_reach_not_halted >> fs[fn_entry_state_def]
+QED
+
 Theorem fmp_frame_src_defined:
   o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
