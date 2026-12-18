@@ -1,7 +1,7 @@
 Theory extendRestoreOperandScope
 Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
-  compilerInstructionSuffix loweringShapeDefs loweringStateRelDefs context stmtLowering
+  compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
   list rich_list venomInst finite_map vyperAST
   builtinSimple[qualified]
 
@@ -769,4 +769,91 @@ Proof
   avoid_emit_tac (map avoid_bind
     [emit_avoids_operand_unwrap, emit_avoids_operand_store_memory]) >>
   fs[vv_avoids_operand_def, cenv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_ifexp_arm:
+  vv_avoids_operand v vv /\ cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_ifexp_arm ce ty aty vv)
+Proof
+  simp[compile_ifexp_arm_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_alloc_buffer, emit_avoids_operand_unwrap,
+     emit_avoids_operand_store_memory]) >>
+  fs[vv_avoids_operand_def, cenv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_merge_else:
+  !lhs rhs. EVERY (\op. op <> Var v) rhs ==>
+    emit_avoids_operand v (EVERY (\out. out <> SOME v)) (merge_else_edge lhs rhs)
+Proof
+  Induct >> gen_tac >> Cases_on `rhs` >> simp[merge_else_edge_def] >>
+  rpt strip_tac >> rename1 `if a = b then _ else _` >>
+  Cases_on `a = b` >> simp[fragFuelTheory.comp_bind_return, comp_bind_assoc] >>
+  avoid_emit_tac [] >>
+  irule emit_avoids_operand_bind >> qexists_tac `EVERY (\out. out <> SOME v)` >> simp[]
+QED
+
+Theorem emit_avoids_operand_merge_then:
+  !vars args. EVERY (\op. op <> Var v) args ==>
+    emit_avoids_operand v (K T) (merge_then_edge vars args)
+Proof
+  Induct >> gen_tac >> Cases_on `args` >> simp[merge_then_edge_def] >>
+  rename1 `merge_then_edge (opt::vars) (a::args)` >> Cases_on `opt` >>
+  simp[merge_then_edge_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem merged_refs_avoid_operand:
+  !vs refs. EVERY (\op. op <> Var v) refs /\ EVERY (\out. out <> SOME v) vs ==>
+    EVERY (\op. op <> Var v) (merged_refs refs vs)
+Proof
+  Induct >> gen_tac >> Cases_on `refs` >> simp[merged_refs_def] >>
+  rename1 `out <> SOME v` >> Cases_on `out` >> fs[merged_refs_def]
+QED
+
+Theorem ifexp_refs_avoid_operand:
+  vv_avoids_operand v vv ==>
+  EVERY (\op. op <> Var v) (pad_refs (Lit 0w) n (ifexp_arm_refs ce ty aty vv))
+Proof
+  simp[vv_avoids_operand_def, pad_refs_def, ifexp_arm_refs_def, memory_refs_def,
+       EVERY_APPEND, EVERY_MEM, MEM_REPLICATE] >> rw[]
+QED
+
+Theorem emit_avoids_operand_bool_chain:
+  cenv_avoids_operand v ce /\
+  (!e. MEM e es ==> emit_avoids_operand v (vv_avoids_operand v)
+    (cfn ce (BaseT BoolT) e)) ==>
+  emit_avoids_operand v (K T) (compile_bool_chain_ops cfn ce is_and result exit_lbl es)
+Proof
+  Cases_on `is_and` >> Induct_on `es` >> simp[compile_bool_chain_ops_def] >>
+  rpt gen_tac >> Cases_on `es` >> simp[compile_bool_chain_ops_def] >>
+  rpt strip_tac >>
+  irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+  simp[emit_avoids_operand_lower_value, comp_bind_assoc] >>
+  avoid_emit_tac [] >> fs[] >> first_x_assum irule >> metis_tac[]
+QED
+
+Theorem emit_avoids_operand_ifexp:
+  cenv_avoids_operand v ce /\
+  emit_avoids_operand v (vv_avoids_operand v) (cfn ce (BaseT BoolT) cond) /\
+  emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty yes) /\
+  emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty no) ==>
+  emit_avoids_operand v (vv_avoids_operand v)
+    (compile_expr_body cfn bfn tfn ce ty (IfExp t cond yes no))
+Proof
+  strip_tac >>
+  `emit_avoids_operand v (\op. op <> Var v) (lower_value cfn ce (BaseT BoolT) cond)` by
+    simp[emit_avoids_operand_lower_value] >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM, state_pair_let_bind] >>
+  Cases_on `is_word_type t` >> simp[SF ETA_ss, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+  (fn (asl,w) =>
+    avoid_emit_tac (map avoid_bind
+      [emit_avoids_operand_ifexp_arm, emit_avoids_operand_merge_else,
+       emit_avoids_operand_merge_then] @ mapfilter avoid_bind (map ASSUME asl))
+    (asl,w)) >>
+  fs[ifexp_refs_avoid_operand, emit_avoids_operand_def, ci_mono_refl, added_insts_def] >>
+  rpt strip_tac >> qmatch_asmsub_abbrev_tac `merged_refs refs vs` >>
+  `EVERY (\op. op <> Var v) refs` by
+    simp[Abbr `refs`, ifexp_refs_avoid_operand] >>
+  drule_all merged_refs_avoid_operand >> fs[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF]
 QED
