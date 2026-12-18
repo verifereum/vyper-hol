@@ -132,7 +132,7 @@ Proof
   `(sb,len) NOTIN FDOM sites` by
     (irule ricf_call_current_alloca_not_relocated >> metis_tac[]) >>
   mp_tac (SPEC_ALL ricf_opaque_frame_operand |>
-    Q.INST [`op` |-> `Var sv`, `x` |-> `n2w sb`,
+    Q.INST [`dyn` |-> `ctx_has_dalloca C`, `op` |-> `Var sv`, `x` |-> `n2w sb`,
       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
       `PG` |-> `ricf_complete_params PG s.vs_params`]) >>
   simp[] >> strip_tac >>

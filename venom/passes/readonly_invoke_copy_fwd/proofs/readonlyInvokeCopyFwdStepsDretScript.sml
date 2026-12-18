@@ -43,7 +43,7 @@ Definition ricf_pack_checks_def:
 End
 
 Theorem ricf_cert_mcopy_primitive:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   (!k. k < w2n sz ==>
     (w2n sp+k IN tn0.t_mem <=> w2n sp'+k IN tn0.t_mem) /\
     (w2n sp+k NOTIN tn0.t_mem ==> read_byte (w2n sp+k) s.vs_memory =
@@ -53,7 +53,7 @@ Theorem ricf_cert_mcopy_primitive:
     !db sb n k. (db,sb,n) IN gam /\ k < n ==>
       ~(w2n cursor <= db+k /\ db+k < w2n cursor+w2n sz) /\
       ~(w2n cursor <= sb+k /\ sb+k < w2n cursor+w2n sz)) ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (mcopy (w2n cursor) (w2n sp) (w2n sz) s) G0)
     (ricf_effective_taint fn (mcopy (w2n cursor) (w2n sp) (w2n sz) s)
       (tn0 with t_mem := ricf_pack_mem cursor sp sz tn0.t_mem)) fn
@@ -97,13 +97,13 @@ QED
 Theorem ricf_cert_pack_dret_dynamic:
   !pairs cursor qs D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t
     ps fc u pt gc v.
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_pack_checks (ricf_pack_footprint sites maps stk cur curs)
     cursor pairs qs tn0.t_mem s t /\
   pack_dret_dynamic cursor pairs s = (ps,fc,u) /\
   pack_dret_dynamic cursor qs t = (pt,gc,v) ==>
   ps = pt /\ fc = gc /\
-  ricf_cert_core D ids stk PG (ricf_effective_prov fn u G0)
+  ricf_cert_core dyn D ids stk PG (ricf_effective_prov fn u G0)
     (ricf_effective_taint fn u (ricf_pack_taint cursor pairs tn0)) fn
     sites maps targets G0 (ricf_pack_taint cursor pairs tn0) cur curs u v
 Proof
@@ -118,7 +118,7 @@ Proof
   PairCases_on `h` >>
   simp[ricf_pack_checks_def, ricf_pack_taint_def,
     contractABI_ceil32_eq_venomLayout] >> rpt gen_tac >> strip_tac >> gvs[] >>
-  `ricf_cert_core D ids stk PG
+  `ricf_cert_core dyn D ids stk PG
      (ricf_effective_prov fn (mcopy (w2n cursor) (w2n h0) (w2n h1) s) G0)
      (ricf_effective_taint fn (mcopy (w2n cursor) (w2n h0) (w2n h1) s)
        (tn0 with t_mem := ricf_pack_mem cursor h0 h1 tn0.t_mem)) fn
@@ -134,8 +134,8 @@ Proof
 QED
 
 Theorem ricf_cert_common_fmp:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (s with vs_fmp := f) G0)
     (ricf_effective_taint fn (s with vs_fmp := f) tn0) fn
     sites maps targets G0 tn0 cur curs
@@ -151,7 +151,7 @@ Proof
 QED
 
 Theorem ricf_cert_dret:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = DRET /\ inst.inst_outputs = [] /\
   parse_dret_shape inst = SOME (ordinary,dynamic) /\
   eval_operands inst.inst_operands s = SOME vals /\
@@ -169,7 +169,7 @@ Theorem ricf_cert_dret:
   step_inst_base inst t = IntRet
     <| iret_values := TAKE ordinary (DROP 1 vals) ++ ps;
        iret_adopt_fmp := SOME fc |> (v with vs_fmp := fc) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (u with vs_fmp := fc) G0)
     (ricf_effective_taint fn (u with vs_fmp := fc)
       (ricf_pack_taint s.vs_call_entry_fmp pairs tn0)) fn

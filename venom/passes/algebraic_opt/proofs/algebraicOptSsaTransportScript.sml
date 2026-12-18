@@ -1,7 +1,7 @@
 Theory algebraicOptSsaTransport
 Ancestors
   venomWf venomInst venomExecProofs cfgWf
-  algebraicOptFreshnessProofs singleUseExpansionSupplySim list o1MakeSsaCfg doSwapSim
+  singleUseExpansionSupplySim list o1MakeSsaCfg doSwapSim
 
 Triviality expansion_entry:
   fn'.fn_blocks = MAP (\bb. bb with bb_instructions := FLAT (chunkf bb))
@@ -72,7 +72,7 @@ Proof
   Cases_on `def_bb = bb`
   >- (fs[] >>
       `?k. k < i /\ MEM v (EL k bb.bb_instructions).inst_outputs` by
-        metis_tac[ao_wf_instruction_index] >>
+        metis_tac[inst_ids_el_eq, wf_function_def] >>
       qpat_x_assum `!bb i. _ ==> _`
         (qspecl_then [`bb`,`k`] mp_tac) >>
       impl_tac >- simp[] >>

@@ -1,6 +1,6 @@
 Theory assignElimStructure
 Ancestors
-  assignElimDefs assignElimMap assignElimStep
+  assignElimDefs assignElimMap simplifyCfgDataflow[qualified, ignore_grammar]
   passSharedDefs passTransform passSimulationProps venomState venomInst venomWf venomWfProps
   venomFnInstsProofs finite_map list rich_list arithmetic
 
@@ -137,7 +137,7 @@ Theorem pin_path:
   fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn ==>
   !path. is_fn_path (assign_elim_function fn) path = is_fn_path fn path
 Proof
-  strip_tac >> Induct >> simp[is_fn_path_def] >> Cases_on `path` >> gvs[is_fn_path_def]
+  simp[FUN_EQ_THM] >> metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]
 QED
 
 Theorem assign_elim_output_inst:

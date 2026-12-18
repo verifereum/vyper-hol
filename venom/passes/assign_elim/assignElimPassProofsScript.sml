@@ -1,10 +1,10 @@
 Theory assignElimPassProofs
 Ancestors
   assignElimDefs passSharedDefs venomInst venomWf o1PassLift
-  assignElimStructure assignElimDataflow assignElimPreserve
+  assignElimStructure assignElimDataflow assignElimPreserve assignElimResolveProps[qualified, ignore_grammar]
   finite_map assignElimFunction passTransform passSimulationProps stateEquivProps
   assignElimMap venomFnInstsProofs o2UnitShapeDefs unitShapeDefs stackPlanTypes
-  cfgWf venomWfProps simplifyCfgWfssa[qualified,ignore_grammar]
+  cfgWf venomWfProps venomWeakSsaDefs simplifyCfgWfssa[qualified,ignore_grammar]
   rich_list list
 
 (* A copy resolved to a label never reaches a terminator operand, where
@@ -62,6 +62,23 @@ Proof
   irule pin_cfg_edge >> fs[assign_elim_pin_label_safe_def] >> first_assum ACCEPT_TAC
 QED
 
+Theorem assign_elim_pin_preserves_ssa_weak:
+  ssa_weak fn /\ wf_function fn /\ fn_inst_wf fn /\
+  assign_elim_pin_label_safe fn ==>
+  ssa_weak (assign_elim_function fn)
+Proof
+  strip_tac >>
+  `fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn` by
+    (irule pin_cfg_edge >> fs[assign_elim_pin_label_safe_def] >> first_assum ACCEPT_TAC) >>
+  fs[ssa_weak_def] >>
+  simp[ssa_weak_def] >> conj_tac
+  >- metis_tac[assign_elim_pin_preserves_ssa_form] >>
+  conj_tac >- metis_tac[assign_elim_pin_preserves_fn_defs_reach_uses] >>
+  simp[fn_phis_cover_preds_def, pin_block_mem, PULL_EXISTS] >>
+  rpt conj_tac >> rpt strip_tac >> gvs[pin_list_mem] >>
+  metis_tac[fn_phis_cover_preds_def]
+QED
+
 Triviality pin_o2_no_label_assign:
   EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) /\
   MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN ==>
@@ -85,21 +102,13 @@ Proof
   metis_tac[pin_o2_no_label_assign]
 QED
 
-Triviality pin_resolve_no_label:
-  !n op. (!v l. FLOOKUP m v <> SOME (Label l)) /\ (!l. op <> Label l) ==>
-  !l. assign_elim_resolve m n op <> Label l
-Proof
-  Induct >> simp[assign_elim_resolve_def] >> Cases >> simp[] >> rpt strip_tac >>
-  Cases_on `FLOOKUP m s` >> gvs[] >> metis_tac[]
-QED
-
 Theorem assign_elim_pin_shape_o2_label_safe:
   EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) ==> assign_elim_pin_label_safe fn
 Proof
   strip_tac >> drule pin_copy_no_label >> strip_tac >>
   simp[assign_elim_pin_label_safe_def, assign_elim_copies_def, FLOOKUP_o_f] >>
   rpt strip_tac >> Cases_on `FLOOKUP (assign_elim_copy fn) v` >> gvs[] >>
-  metis_tac[pin_resolve_no_label]
+  metis_tac[assignElimResolvePropsTheory.assign_elim_resolve_label_origin]
 QED
 
 Theorem assign_elim_pin_preserves_wf_ssa:
