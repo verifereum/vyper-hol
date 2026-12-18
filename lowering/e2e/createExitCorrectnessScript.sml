@@ -121,3 +121,42 @@ Proof
   qexistsl_tac [`r0`, `es'`] >> simp[exception_outcome_rel_def] >>
   metis_tac[]
 QED
+
+Theorem deploy_excuse_close_unmet_count:
+∀m a rest rb entry final r0 h RQ es data env E prog' prog rp fin.
+  fin ∈ accepted_finalizers ∧ fin rp prog = SOME prog' ∧ asm_static_wf prog ∧
+  E.as_pc = 0 ∧ env = asm_data_env prog' E.as_code ∧
+  asm_data_env_lo_ok (SND (compute_label_offsets prog')) prog' env E.as_code ∧
+  asm_frame_prog_ok prog' ∧
+  asm_frame_rel prog' data (shadow_head es) E (shadow_head es) ∧
+  (∀SZ rq RD.
+     asm_own_read_trace
+       (λp r.
+          ((∃out. r = SymRevert out ∧ out.sym_base.as_requests ≼ RQ) ∨
+           (∃out. r = SymFault out ∧ out.sym_base.as_requests ≼ RQ) ∨
+           ∃c c' v off stk.
+             r = SymOK c ∧ c.sym_base.as_pc < LENGTH p ∧
+             MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] ∧
+             c.sym_stack = Val v::Val off::Val SZ::stk ∧
+             LENGTH c.sym_base.as_requests = LENGTH RQ ∧
+             c.sym_base.as_gas_readings = RD ∧
+             sym_steps_own p env E.as_code 1 c = SymOK c' ∧
+             c'.sym_base.as_requests = RQ ⧺ [rq]) ∨
+          ∃a. r = SymOK a ∧ a.sym_base.as_pc < LENGTH p ∧
+              (EL a.sym_base.as_pc p) = AsmOp "GAS" ∧
+              a.sym_base.as_gas_readings = []) (λa. T) prog env E.as_code h
+       (sym_init E)) ∧ run_call (shadow_head es) = SOME (r0,final) ∧
+  wf_state es ∧ es.contexts = (entry,rb)::rest ∧
+  entry.msgParams.outputTo = Code a ⇒
+  ∃r es'.
+    run_call es = SOME (r,es') ∧
+    exception_outcome_rel (Error (RuntimeError m)) es r es'
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qspecl_then [`final`, `r0`, `h`, `RQ`, `shadow_head es`, `data`, `env`, `E`,
+    `prog'`, `prog`, `rp`, `fin`] mp_tac call_excuse_close_unmet_count >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> drule_all deploy_shadow_exception >> strip_tac >>
+  qexistsl_tac [`r0`, `es'`] >> simp[exception_outcome_rel_def] >>
+  metis_tac[]
+QED
