@@ -1695,6 +1695,54 @@ Proof
       outcomes_free_name_vv)]
 QED
 
+Triviality invoke_value_wrapper_state:
+  SND (as_stack_val ty pair) = SND pair /\ SND (as_ptr_val ty loc pair) = SND pair
+Proof
+  Cases_on `pair` >> simp[as_stack_val_def, as_ptr_val_def]
+QED
+
+val invoke_uncurry_tac =
+  match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+    added_insts_contained_uncurry)) >> conj_tac;
+
+Triviality contained_named_modular_invokes:
+  (!ce ty at a bt b mt m. ^contained_value_invokes func Q
+    (compile_addmod_names ce ty at a bt b mt m)) /\
+  (!ce ty at a bt b mt m. ^contained_value_invokes func Q
+    (compile_mulmod_names ce ty at a bt b mt m)) /\
+  (!ce ty at a bt b. ^contained_value_invokes func Q (compile_powmod256_names ce ty at a bt b))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac >>
+  strip_assume_tac (BETA_RULE contained_literal_and_name_invokes) >>
+  simp[compile_addmod_names_def, compile_mulmod_names_def, compile_powmod256_names_def,
+    LET_THM, invoke_value_wrapper_state] >>
+  rpt (FIRST [invoke_uncurry_tac, gen_tac,
+    CHANGED_TAC (simp[fixed_emit_no_invoke, invoke_value_wrapper_state,
+      builtinMathTheory.compile_addmod_def, builtinMathTheory.compile_mulmod_def,
+      builtinMathTheory.compile_pow_mod256_def, ci_mono_unwrap_value,
+      staging_steps_no_invoke, no_invoke_steps_imply_contained]),
+    (match_mp_tac (BETA_RULE
+      (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`] added_insts_contained_ignore)) >>
+      conj_tac)])
+QED
+
+Triviality contained_plain_expr_invokes:
+  (!cfn bfn tfn ce ty ann nsid. ^contained_value_invokes func Q
+    (compile_expr_body cfn bfn tfn ce ty (TopLevelName ann nsid))) /\
+  (!cfn bfn tfn ce ty ann nsid member. ^contained_value_invokes func Q
+    (compile_expr_body cfn bfn tfn ce ty (FlagMember ann nsid member)))
+Proof
+  BETA_TAC >> conj_tac >> rpt gen_tac >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM, ci_mono_refl, added_insts_empty] >>
+  Cases_on `FLOOKUP ce.ce_module_vars nsid` >> fs[]
+  >- (invoke_uncurry_tac >> simp[fixed_emit_no_invoke, ci_mono_refl, added_insts_empty]) >>
+  rename1 `FLOOKUP ce.ce_module_vars nsid = SOME loc` >>
+  Cases_on `loc` >> simp[ci_mono_refl, added_insts_empty] >>
+  Cases_on `emit_inst INVALID [] [] st` >> simp[] >>
+  mp_tac (Q.SPECL [`INVALID`, `[]`, `[]`, `st`] (cj 3 fixed_emit_no_invoke)) >>
+  simp[]
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
