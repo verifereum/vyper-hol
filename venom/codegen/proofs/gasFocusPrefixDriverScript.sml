@@ -699,6 +699,19 @@ Proof
   end
 QED
 
+Triviality focus_replay_cover:
+  (!fn inst s. raw_reachable vs0 C fn inst s ==>
+    ?p d. ev_reachable orc vs0 C p d fn inst
+      (s with vs_gas_readings := vs0.vs_gas_readings) /\ agree p d fn s) ==>
+  !fn inst s. raw_reachable vs0 C fn inst s ==>
+    ?p d. ev_reachable orc vs0 C p d fn inst
+      (s with vs_gas_readings := vs0.vs_gas_readings)
+Proof
+  disch_tac >> rpt gen_tac >> disch_tac >>
+  first_x_assum (qspecl_then [`fn`, `inst`, `s`] (drule_then strip_assume_tac)) >>
+  qexistsl [`p`, `d`] >> first_assum ACCEPT_TAC
+QED
+
 (* Generic finalizers and the unchanged identity boundary share one run. *)
 fun prove_focus_producer select exit exit_setup =
   let
@@ -720,7 +733,7 @@ fun prove_focus_producer select exit exit_setup =
                 then CONJUNCTS (MP th (ASSUME guard))
                 else []
             in
-              DISCH guard (premise (List.concat (map under_guard facts)) body)
+              DISCH guard (premise (List.concat (map under_guard facts) @ facts) body)
             end
           else raise mk_HOL_ERR "prove_focus_producer" "premise"
             (term_to_string tm)
@@ -745,8 +758,14 @@ fun prove_focus_producer select exit exit_setup =
                  fun exit_from_oracle th =
                    exit_setup >>
                    (fn (asl, goal) =>
-                     ACCEPT_TAC (apply_rule (CONJUNCTS th @ map ASSUME asl)
-                       (normalize exit)) (asl, goal))
+                     let
+                       val replay_facts = CONJUNCTS th
+                       val covers = List.mapPartial
+                         (total (MATCH_MP focus_replay_cover)) replay_facts
+                     in
+                       ACCEPT_TAC (apply_rule (replay_facts @ covers @ map ASSUME asl)
+                         (normalize exit)) (asl, goal)
+                     end)
                  fun exclude_static th =
                    let val is_static = CONJUNCT1 th in
                      CONTR_TAC (MP (NOT_ELIM (premise facts
@@ -778,8 +797,7 @@ Theorem focus_producer_finalizer_own_exit:
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-  (fin = asm_opt_finalizer ==>
-     label_flow_own_ok unit.cu_context /\
+  (label_flow_own_ok unit.cu_context /\
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                 ~MEM (Label "code_end") inst.inst_operands) /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)

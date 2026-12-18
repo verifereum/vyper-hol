@@ -952,8 +952,7 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_focus_replay]:
            qpat_assum `MEM ri (fn_insts rf)` (fn im =>
              qpat_assum `MEM (Label "runtime_begin") ri.inst_operands`
                (CONTR_TAC o MP (NOT_ELIM (MATCH_MP absent (CONJ fm im)))))))) >>
-  `fin = asm_opt_finalizer ==>
-    label_flow_own_ok runtime_unit.cu_context /\
+  `label_flow_own_ok runtime_unit.cu_context /\
     (!fn inst. MEM fn runtime_unit.cu_context.ctx_functions /\
                MEM inst (fn_insts fn) ==> ~MEM (Label "code_end") inst.inst_operands) /\
     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
@@ -963,7 +962,7 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_focus_replay]:
                MEM (Label "runtime_begin") inst.inst_operands) ==>
       EXISTS (\ds. ds.ds_label = "runtime_begin") runtime_unit.cu_data_segment) /\
     LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
-    (strip_tac >> asm_rewrite_tac[] >> simp[]) >>
+    (asm_rewrite_tac[] >> simp[]) >>
   `!gs.
      ?D f extra.
        dead_wf D /\
@@ -1080,6 +1079,8 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
   Cases_on `source_exempt_mods mods (call_external (SOME vi.vs_outcomes) gs am selected)`
   >- (mp_tac (Q.INST_TYPE [`:'a` |-> `:256`, `:'b` |-> `:256`]
         vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+      rpt (impl_tac >- first_assum ACCEPT_TAC) >>
+      (impl_tac >- (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       rpt (impl_tac >- first_assum ACCEPT_TAC) >>
       DISCH_THEN ACCEPT_TAC) >>
   qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ ctx_abort_rq _ _ _ _ _ /\ _` kall_tac >>
@@ -10392,9 +10393,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     (impl_tac >-
      (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
       (conj_tac >-
-       (disch_tac >> rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-        qpat_assum `deploy_unit.cu_data_segment = _` (fn th => simp[NoAsms, th]) >>
-        FIRST_ASSUM ACCEPT_TAC)) >>
+       (rpt conj_tac >>
+        TRY (FIRST_ASSUM ACCEPT_TAC >> NO_TAC) >>
+        qpat_assum `deploy_unit.cu_data_segment = _` (fn th => simp[NoAsms, th]))) >>
       rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
       (conj_tac >-
        (asm "slot_input" mp_tac >> simp[NoAsms, venom_state_fupdfupds])) >>
