@@ -31,11 +31,29 @@ fun complete_at_stop result =
      impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
      simp[Abbr `sa`])
 
-fun aligned_step_fixed result =
-  gen_tac >>
-  qpat_assum `i.inst_opcode <> INVOKE` (fn ni =>
-    qpat_assum `step_inst 0 X i sa = ^result` mp_tac >>
-    simp_tac (srw_ss()) [step_inst_non_invoke, ni])
+fun non_invoke_step_cases simplify =
+  Cases_on `step_inst 0 X (i:instruction) sa` >> simplify >>
+  qpat_assum `step_inst 0 X i sa = _` (fn step =>
+    let val result = rhs (concl step) in
+      sg `!j. step_inst j X i sa = ^result`
+      >- (gen_tac >>
+          qpat_assum `i.inst_opcode <> INVOKE` (fn ni =>
+            mp_tac step >> simp_tac (srw_ss()) [step_inst_non_invoke, ni]))
+    end)
+
+fun non_invoke_jump_facts () =
+  sg `i.inst_opcode <> RET`
+  >- (strip_tac >> qpat_assum `step_inst 0 X i sa = OK u` mp_tac >>
+      simp_tac (srw_ss()) [ASSUME ``i.inst_opcode = RET``,
+        step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+      BasicProvers.EVERY_CASE_TAC >> simp[]) >>
+  sg `~u.vs_halted`
+  >- (qpat_assum `step_inst 0 X i sa = OK u` mp_tac >>
+      qpat_assum `i.inst_opcode <> INVOKE`
+        (fn th => PURE_REWRITE_TAC [MATCH_MP step_inst_non_invoke th]) >>
+      disch_then (mp_tac o MATCH_MP
+        venomExecProofsTheory.step_inst_base_OK_preserves_halted) >>
+      simp[Abbr `sa`])
 
 fun point_requests fact =
   qpat_assum `!D p sm lo fl G tn i b b' s t. Point D p sm lo fl G tn i b b' s t ==>
@@ -365,22 +383,10 @@ Proof
              impl_tac >- asm_rewrite_tac[] >>
              asm_rewrite_tac[]) >> asm_rewrite_tac[]) >>
          simp[]) >>
-     Cases_on `step_inst 0 X (i:instruction) sa` >> fs[]
+     non_invoke_step_cases (fs[])
      >- (rename1 `step_inst 0 X i sa = OK u` >>
-         `!j. step_inst j X i sa = OK u` by metis_tac[step_inst_non_invoke] >>
          Cases_on `is_terminator i.inst_opcode`
-         >- (`i.inst_opcode <> RET` by
-               (strip_tac >> qpat_assum `step_inst 0 X i sa = OK u` mp_tac >>
-                simp_tac (srw_ss()) [ASSUME ``i.inst_opcode = RET``,
-                  step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-                BasicProvers.EVERY_CASE_TAC >> simp[]) >>
-             `~u.vs_halted` by
-               (qpat_assum `step_inst 0 X i sa = OK u` mp_tac >>
-                qpat_assum `i.inst_opcode <> INVOKE`
-                  (fn th => PURE_REWRITE_TAC [MATCH_MP step_inst_non_invoke th]) >>
-                disch_then (mp_tac o MATCH_MP
-                  venomExecProofsTheory.step_inst_base_OK_preserves_halted) >>
-                simp[Abbr `sa`]) >>
+         >- (non_invoke_jump_facts () >>
              qpat_assum `!D p sm lo fl G tn i b b' s t u.
                          Point D p sm lo fl G tn i b b' s t /\ _ ==> ?v. _`
                (qspecl_then [`D`, `p`, `sm`, `lo`, `fl`, `G`, `tn`, `i`, `b`, `b'`,
@@ -497,8 +503,6 @@ Proof
          impl_tac >- simp[] >>
          qpat_assum `Align s t = sa` (PURE_REWRITE_TAC o single) >>
          disch_then strip_assume_tac >>
-         `!j. step_inst j X i sa = IntRet ir u` by
-           metis_tac[step_inst_non_invoke] >>
          qpat_assum `!p i G tn s. Reach p i G tn s <=> _`
            (fn th => qpat_assum `Reach p i G tn s`
               (qx_choose_then `ret_stk` strip_assume_tac o Q.SPEC `[]` o
@@ -522,7 +526,6 @@ Proof
              simp[Abbr `sa`]) >>
          simp[Abbr `sa`]) >>
      rename1 `step_inst 0 X i sa = Error e` >>
-     `!j. step_inst j X i sa = Error e` by metis_tac[step_inst_non_invoke] >>
      `!j. ~terminates (exec_block j X' b' t)` by
        (gen_tac >> strip_tac >>
         qpat_assum `!D p sm lo fl G tn i b b' s t k.
@@ -1024,22 +1027,10 @@ Proof
                 qpat_assum `!D. Point D p sm lo fl G tn i b b' s t ==> runs_rel (CallPost D) _ _`
                   (fn th => qpat_assum `Point D p sm lo fl G tn i b b' s t`
                     (ACCEPT_TAC o MATCH_MP (Q.SPEC `D` th)))) >>
-            Cases_on `step_inst 0 X i sa`
+            non_invoke_step_cases ALL_TAC
             >- (rename1 `step_inst 0 X i sa = OK u` >>
                 Cases_on `is_terminator i.inst_opcode`
-                >- (`i.inst_opcode <> RET` by
-                      (strip_tac >> qpat_assum `step_inst 0 X i sa = OK u` mp_tac >>
-                       simp_tac (srw_ss()) [ASSUME ``i.inst_opcode = RET``,
-                         step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-                       BasicProvers.EVERY_CASE_TAC >> simp[]) >>
-                    `~u.vs_halted` by
-                      (qpat_assum `step_inst 0 X i sa = OK u` mp_tac >>
-                       qpat_assum `i.inst_opcode <> INVOKE`
-                         (fn th => PURE_REWRITE_TAC [MATCH_MP step_inst_non_invoke th]) >>
-                       disch_then (mp_tac o MATCH_MP
-                         venomExecProofsTheory.step_inst_base_OK_preserves_halted) >>
-                       simp[Abbr `sa`]) >>
-                    `!j. step_inst j X i sa = OK u` by aligned_step_fixed ``OK u`` >>
+                >- (non_invoke_jump_facts () >>
                     `!j. exec_block j X b sa = OK u` by (gen_tac >>
                        CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >> simp[]) >>
                     jump_post `D0` >>
@@ -1261,17 +1252,14 @@ Proof
                    simp_tac (srw_ss()) [Abbr `w`, Abbr `sa`, venom_state_component_equality]) >>
                 PURE_ASM_REWRITE_TAC [APPEND_ASSOC] >> disch_then ACCEPT_TAC)
             >- (rename1 `step_inst 0 X i sa = Halt u` >>
-                `!j. step_inst j X i sa = Halt u` by aligned_step_fixed ``Halt u`` >>
                 `!j. block_run j X fn b sa = Halt u` by
                   (gen_tac >> simp[block_run_def, Once exec_block_def]) >>
                 complete_at_stop `Halt u`)
             >- (rename1 `step_inst 0 X i sa = Abort a u` >>
-                `!j. step_inst j X i sa = Abort a u` by aligned_step_fixed ``Abort a u`` >>
                 `!j. block_run j X fn b sa = Abort a u` by
                   (gen_tac >> simp[block_run_def, Once exec_block_def]) >>
                 complete_at_stop `Abort a u`)
             >- (rename1 `step_inst 0 X i sa = IntRet ir u` >>
-                `!j. step_inst j X i sa = IntRet ir u` by aligned_step_fixed ``IntRet ir u`` >>
                 simp_tac (srw_ss()) [Abbr `Complete`] >>
                 qexists_tac `t.vs_gas_readings` >> simp_tac (srw_ss()) [] >>
                 qx_gen_tac `D` >> strip_tac >>
@@ -1309,7 +1297,6 @@ Proof
                      (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
                    first_assum ACCEPT_TAC) >>
             rename1 `step_inst 0 X i sa = Error e` >>
-            `!j. step_inst j X i sa = Error e` by aligned_step_fixed ``(Error e : exec_result)`` >>
             `!j. block_run j X fn b sa = Error e` by
               (gen_tac >> simp[block_run_def, Once exec_block_def]) >>
             simp_tac (srw_ss()) [Abbr `Complete`] >>
