@@ -36,6 +36,102 @@ Ancestors
   createHaltRunPin[qualified]
   dftGasFromListLookup o1DftStageSsa dftGasInvMemoryRanges
   requestCutFrontierCover requestCutEventCoverUpto requestCutEventAbort requestCutCfgStatic
+  o1CreateSizeTransport requestCutAbortBound dftCreateHaltGasPredicates
+  dftGasInvOracleFrame dftGasSimLocalBoundary genBlockSim simplifyCfgAvailability
+  contextRawReachable[qualified] venomRunBounded[qualified]
+  o1ContractSimplifyCfgSrcFrame concretizePtrCoverageStaticMemReachability
+
+Theorem endpoint_oversized_source_create_abort[local]:
+  unit_wf unit /\ o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
+  vi.vs_vars = FEMPTY /\ ~vi.vs_halted /\
+  raw_reachable vi unit.cu_context f i u /\
+  MEM i.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok i u ==>
+  step_inst 0 unit.cu_context i u = Abort ExHalt_abort (halt_state (set_returndata [] u))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
+  `!g. MEM g unit.cu_context.ctx_functions ==> wf_function g /\ fn_inst_wf g` by
+    fs[unit_wf_def, venom_wf_def] >>
+  `wf_function f /\ fn_inst_wf f` by metis_tac[] >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
+  `fn_defs_reach_uses f` by fs[unit_defs_reach_uses_def, EVERY_MEM] >>
+  `inst_shape_ok i` by
+    (fs[o1_source_unit_ok_def, unit_shape_ok_def, fn_shape_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `EVERY (\op. ~is_label_operand op) i.inst_operands` by
+    (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     gvs[inst_shape_ok_def, label_positions_ok_def]) >>
+  `!nm g. lookup_function nm unit.cu_context.ctx_functions = SOME g ==> wf_function g` by
+    metis_tac[lookup_function_MEM] >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
+  `IS_SOME (eval_operands i.inst_operands u)` by
+    (simp[eval_operands_IS_SOME_EVERY, EVERY_MEM] >> gen_tac >> strip_tac >>
+     Cases_on `op` >> simp[eval_operand_def]
+     >- (`i.inst_opcode <> PHI` by fs[MEM] >>
+         metis_tac[scfg_frame_operand_defined]) >>
+     qpat_assum `EVERY _ i.inst_operands` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then drule >> simp[stackPlanTypesTheory.is_label_operand_def]) >>
+  qpat_x_assum `~inst_create_size_ok i u` mp_tac >>
+  simp[venomRunBoundedTheory.inst_create_size_ok_def] >> strip_tac >>
+  qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, inst_wf_def,
+    LENGTH_EQ_NUM_compute, eval_operands_IS_SOME_EVERY, exec_create_abort_iff,
+    optionTheory.IS_SOME_EXISTS] >>
+  Cases_on `u.vs_call_ctx.cc_static` >> gvs[exec_create_abort_iff]
+QED
+
+Theorem endpoint_create_abort_before_cut[local]:
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  unit_wf unit /\ o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\
+  run_pipeline_stages rp o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  (!j. j < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
+  (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
+  (!j. j <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row j) (stage j).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+  code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
+  vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+  clip = (vi with vs_outcomes := TAKE (k - LENGTH vi.vs_requests) vi.vs_outcomes) /\
+  o1_inv D 0 (stage 0) clip /\ raw_safe_rq_upto D 0 k unit.cu_context vi /\
+  k < LENGTH v7.vs_outcomes /\
+  raw_reachable v7 (stage 7) fn7 create (stop with vs_gas_readings := ws) /\
+  MEM create.inst_opcode [CREATE; CREATE2] /\ LENGTH stop.vs_requests <= k /\
+  ~stop.vs_call_ctx.cc_static /\
+  step_inst 0 (stage 7) create stop = Abort ExHalt_abort (halt_state (set_returndata [] stop)) /\
+  raw_reachable vi unit.cu_context fn inst s /\ inst.inst_opcode <> INVOKE /\
+  step_inst fuel unit.cu_context inst s = OK post /\ k < LENGTH post.vs_requests ==>
+  F
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `raw_reachable v7 _ _ _ _` (fn reach =>
+    qpat_assum `!rq rqs. record_request rq rqs = _`
+      (strip_assume_tac o MATCH_MP (SPEC_ALL raw_reachable_recorded_oracle_drop) o C CONJ reach)) >>
+  `stop.vs_outcomes <> []` by (fs[DROP_EQ_NIL] >> decide_tac) >>
+  `~inst_create_size_ok create stop` by
+    (qpat_assum `MEM create.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [])
+     >- (drule_all step_inst_create_abort >> strip_tac >>
+         gvs[venomRunBoundedTheory.inst_create_size_ok_def] >> metis_tac[])
+     >> drule_all step_inst_create2_abort >> strip_tac >>
+     gvs[venomRunBoundedTheory.inst_create_size_ok_def] >> metis_tac[]) >>
+  `fixed_region_reserved 0 unit.cu_context` by simp[ptrDisciplineTheory.fixed_region_reserved_def] >>
+  `LENGTH (stop with vs_gas_readings := ws).vs_requests <= k /\
+   ~inst_create_size_ok create (stop with vs_gas_readings := ws)` by
+    simp[inst_create_size_ok_gas_readings] >>
+  mp_tac (Q.INST [`lo` |-> `0`, `i` |-> `create`, `fn` |-> `fn7`,
+    `t` |-> `stop with vs_gas_readings := ws`] (SPEC_ALL oversized_create_walk)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`f`,`j`,`u`] (map_every assume_tac o CONJUNCTS)) >>
+  `vi.vs_vars = FEMPTY /\ ~vi.vs_halted` by fs[o1_initial_state_ok_def] >>
+  drule_all endpoint_oversized_source_create_abort >> strip_tac >>
+  `EVERY wf_function unit.cu_context.ctx_functions` by
+    fs[unit_wf_def, venom_wf_def, EVERY_MEM] >>
+  `j.inst_opcode <> INVOKE` by fs[MEM] >>
+  drule_all raw_reachable_abort_step_requests_bound >> simp[] >> decide_tac
+QED
 
 fun choose_named [] use th = use th
   | choose_named (name::names) use th =
@@ -1644,7 +1740,34 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_create_halt]:
        (mp_tac o Q.AP_TERM `\s. s.vs_requests`) >> simp[execution_frame_def]) >>
   Cases_on `LENGTH stop.vs_requests <= k`
   >- (`F` suffices_by simp[] >>
-      suspend "create_halt_before_cut") >>
+      `~stop.vs_call_ctx.cc_static` by
+        (qpat_assum `ev_reachable orc vs0 (stage 7) p d src_fn create stop`
+           (mp_tac o MATCH_MP (SPEC_ALL inv_ev_reachable_call_ctx)) >>
+         simp[]) >>
+      `step_inst 0 (stage 7) create stop =
+        Abort ExHalt_abort (halt_state (set_returndata [] stop))` by
+        (qpat_assum `MEM create.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+         qpat_assum `ev_step orc p d 0 (stage 7) create stop = _` mp_tac >>
+         qpat_assum `create.inst_opcode = _` (fn op_eq =>
+           simp_tac (srw_ss()) [op_eq, ev_step_ordinary])) >>
+      `o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+       code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
+       clip = (vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes) /\
+       k < LENGTH v7.vs_outcomes` by
+        (map_every (fn pat => qpat_assum pat mp_tac)
+           [`v7 = vs0 with vs_gas_readings := _`,
+            `vs = v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>`,
+            `short = TAKE _ _`, `clip = vs with vs_outcomes := short`,
+            `o1_initial_state_ok vs0`, `vs0.vs_fmp = vs0.vs_initial_fmp`,
+            `code_layout_valid vs0`, `fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs0`,
+            `vs0.vs_outcomes = MAP SND (call_trace es0)`, `k < LENGTH (call_requests es0)`] >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp[o1_initial_state_ok_def, lowerDloadDefsTheory.code_layout_valid_def,
+              fmp_variant_room_def, call_requests_def] >> rpt strip_tac >> gvs[]) >>
+      mp_tac (Q.INST [`rp` |-> `rpolicy`, `supply` |-> `t`, `entry` |-> `nm`,
+        `vi` |-> `vs`, `fn7` |-> `src_fn`] (SPEC_ALL endpoint_create_abort_before_cut)) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      simp_tac bool_ss []) >>
   `k < LENGTH stop.vs_requests` by decide_tac >>
   suspend "create_halt_request_agreement"
 QED
