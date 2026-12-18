@@ -5,7 +5,7 @@ Ancestors
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
   allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
   builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate exprCallBounds
-  targetPlaceSimCasesBase exprSimHypsDefs
+  targetPlaceSimCasesBase exprSimHypsDefs moduleLowering
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -2283,4 +2283,98 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
   body_outputs_with_tac [stmt_declaration_step] statement_outputs >>
   FIRST_ASSUM (fn th => match_mp_tac (SIMP_RULE (srw_ss()) [] th) >> first_assum ACCEPT_TAC)
+QED
+
+Triviality output_state_data_edits:
+  (!name. ^preserves_unit_outputs reserved (emit_data_section name)) /\
+  (!item. ^preserves_unit_outputs reserved (emit_data_item item))
+Proof
+  BETA_TAC >> conj_tac >> gen_tac >> gen_tac >> disch_tac
+  >- (PURE_REWRITE_TAC [emit_data_section_def, SND] >>
+      match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`] output_state_preserved_without_instructions)) >>
+      conj_tac >- first_assum ACCEPT_TAC >> simp[state_insts_def, all_blocks_def]) >>
+  Cases_on `st.cs_data_sections` >> ASM_REWRITE_TAC [emit_data_item_def, listTheory.list_case_def, SND] >>
+  TRY (first_assum ACCEPT_TAC) >>
+  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`] output_state_preserved_without_instructions)) >>
+  conj_tac >- first_assum ACCEPT_TAC >> simp[state_insts_def, all_blocks_def]
+QED
+
+Triviality output_state_fold_steps:
+  (!m item. ^preserves_unit_outputs reserved m ==>
+    ^preserves_unit_outputs reserved (action m item)) /\
+  ^preserves_unit_outputs reserved acc ==>
+    ^preserves_unit_outputs reserved (FOLDL action acc items)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> qid_spec_tac `acc` >> Induct_on `items` >>
+  PURE_REWRITE_TAC [FOLDL] >> REPEAT strip_compiler_args_tac >>
+  FIRST [first_assum MATCH_ACCEPT_TAC,
+    first_x_assum match_mp_tac >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    first_assum match_mp_tac >> first_assum ACCEPT_TAC]
+QED
+
+Triviality output_state_selector_case:
+  ^preserves_unit_outputs reserved action ==>
+  ^preserves_unit_outputs reserved (compile_selector_case method sel lab action)
+Proof
+  BETA_TAC >> disch_tac >> PURE_REWRITE_TAC [compile_selector_case_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_selector_tables:
+  (!rows m. ^preserves_unit_outputs reserved (compile_selector_checks m rows)) /\
+  (!rows m fall. ^preserves_unit_outputs reserved (compile_sparse_bucket_search m rows fall))
+Proof
+  BETA_TAC >> conj_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_selector_checks_def] >> preserve_outputs_tac [])
+  >- (gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_selector_checks_def] >>
+      preserve_outputs_tac [] >>
+      match_mp_tac (BETA_RULE output_state_selector_case) >> preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [compile_sparse_bucket_search_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_sparse_bucket_search_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_bucket_blocks:
+  !m labels buckets fall. ^preserves_unit_outputs reserved (create_bucket_blocks m labels buckets fall)
+Proof
+  BETA_TAC >> ho_match_mp_tac create_bucket_blocks_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >> PURE_ONCE_REWRITE_TAC [create_bucket_blocks_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_selector_tables)
+QED
+
+Triviality output_state_dense_data:
+  !buckets n info. ^preserves_unit_outputs reserved (emit_dense_data_sections buckets n info)
+Proof
+  BETA_TAC >> Induct >> PURE_ONCE_REWRITE_TAC [emit_dense_data_sections_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_data_edits) >>
+  ho_match_mp_tac (BETA_RULE output_state_fold_steps) >>
+  conj_tac >- (ntac 2 gen_tac >> BETA_TAC >> disch_tac >>
+    qmatch_goalsub_rename_tac `info mid` >>
+    qabbrev_tac `entry = info mid` >> PairCases_on `entry` >>
+    body_outputs_tac (CONJUNCTS output_state_data_edits)) >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_runtime_dispatch:
+  (!fallback. ^preserves_operand_outputs reserved (compile_linear_dispatch_prefix fallback)) /\
+  (!sels n fall. ^preserves_unit_outputs reserved (compile_selector_dispatch_sparse sels n fall)) /\
+  (!sels n sz bs info entries fall. ^preserves_unit_outputs reserved
+    (compile_selector_dispatch_dense sels n sz bs info entries fall))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_linear_dispatch_prefix_def, compile_selector_dispatch_sparse_def,
+    compile_selector_dispatch_dense_def]
+  >- preserve_outputs_tac []
+  >- (preserve_outputs_tac (output_state_bucket_blocks :: CONJUNCTS output_state_selector_tables @
+        CONJUNCTS output_state_data_edits @ context_outputs) >>
+      ho_match_mp_tac (BETA_RULE output_state_fold_steps) >>
+      conj_tac >- (ntac 2 gen_tac >> BETA_TAC >> disch_tac >>
+        preserve_outputs_tac (CONJUNCTS output_state_data_edits)) >>
+      preserve_outputs_tac []) >>
+  preserve_outputs_tac (output_state_dense_data :: CONJUNCTS output_state_data_edits) >>
+  ho_match_mp_tac (BETA_RULE output_state_fold_steps) >>
+  conj_tac >- (ntac 2 gen_tac >> BETA_TAC >> disch_tac >>
+    preserve_outputs_tac (CONJUNCTS output_state_data_edits)) >>
+  preserve_outputs_tac []
 QED
