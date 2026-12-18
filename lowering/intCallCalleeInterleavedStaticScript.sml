@@ -181,11 +181,13 @@ Proof
   TRY (Cases_on `x:var_location`) >>
   simp[materialize_internal_params_def, emit_op_eq, emit_void_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def, fresh_id_def, emit_def] >>
-  strip_tac >> strip_tac >> first_x_assum (drule_then irule) >> conj_tac >>
-  FIRST [irule entry_pointer_bindings_generated >> conj_tac >> TRY (qexists_tac `st`) >> simp[],
-         irule entry_pointer_bindings_mono >> qexists_tac `st` >> simp[],
-         map_every qx_gen_tac [`nm`,`off`,`sz`] >> Cases_on `nm = h0` >>
-         gvs[FLOOKUP_UPDATE] >> metis_tac[]]
+  strip_tac >> strip_tac >> first_x_assum (drule_then irule) >>
+  (conj_tac
+   >- (map_every qx_gen_tac [`nm`,`off`,`sz`] >> Cases_on `nm = h0` >>
+       gvs[FLOOKUP_UPDATE] >> metis_tac[]) >>
+   FIRST [irule entry_pointer_bindings_generated >> conj_tac >>
+          TRY (qexists_tac `st`) >> simp[],
+          irule entry_pointer_bindings_mono >> qexists_tac `st` >> simp[]])
 QED
 
 (* Only counter dominance is needed to move reservations to the runtime cut.
