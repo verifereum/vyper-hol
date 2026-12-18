@@ -18,7 +18,7 @@ Ancestors
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
   ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
   exprCallbackSupport ctorCallFreeOps loweringInvokeStagingScratch
-  loweringWriteRootScratch loweringOutputFreshnessScratch
+  loweringWriteRootScratch loweringOutputFreshnessScratch structFieldsProps valueEncodingProps
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -2504,6 +2504,53 @@ Proof
   gvs[package_internal_fn_def, update_cenv_nonreentrant_def, compute_func_info_def,
       build_compile_env_def, LENGTH_compute_pass_via_stack] >>
   rpt (pairarg_tac >> gvs[])
+QED
+
+Triviality checked_return_buffer_size_positive:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl vis mut nr raw name fargs defaults ret stmts) tops /\
+  ret <> NoneT ==>
+  0 < type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret
+Proof
+  strip_tac >>
+  `check_toplevel_decl [(NONE,tops)] art NONE
+       (FunctionDecl vis mut nr raw name fargs defaults ret stmts)` by
+    (irule check_contract_toplevel_decl_MEM_checked >> simp[] >>
+     qexistsl_tac [`addr`, `layouts`, `deploy`] >> first_assum ACCEPT_TAC) >>
+  `assignable_type (type_env tops) ret` by
+    (qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
+     simp[check_toplevel_decl_def, vyperContextTheory.type_env_def,
+          vyperContextTheory.type_env_all_modules_def, FUNION_FEMPTY_2]) >>
+  drule assignable_type_well_formed >> simp[well_formed_type_def, IS_SOME_EXISTS] >>
+  disch_then (qx_choose_then `tv` assume_tac) >>
+  `type_memory_size tv = type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret` by
+    (irule evaluated_type_mem_bytes >> simp[] >>
+     qpat_x_assum `check_contract _ _ _ _ = _` mp_tac >>
+     simp[check_contract_def, AllCaseEqs()] >>
+     rpt strip_tac >> fs[contract_namespaces_ok_def, contract_keys_def]) >>
+  qpat_assum `type_memory_size tv = _` (PURE_REWRITE_TAC o single o SYM) >>
+  irule (CONJUNCT1 type_memory_size_pos) >>
+  irule assignable_type_slot_size_pos >>
+  metis_tac[]
+QED
+
+Triviality checked_internal_return_buffer_position:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl vis mut nr raw name fargs defaults ret stmts) tops /\
+  lookup_callable_function deploy name tops = SOME (mut,nr,fargs,defaults,ret,stmts) /\
+  ce.ce_func_info name = (returns_count,rb,flags) /\
+  ce.ce_func_info = build_func_info (get_struct_fields (make_struct_fields_map tops)) tops ==>
+  ((returns_count = 0 /\ 0 < rb) <=> (returns_count = 0 /\ ret <> NoneT))
+Proof
+  strip_tac >>
+  `ret <> NoneT ==> 0 < type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret` by
+    metis_tac[checked_return_buffer_size_positive] >>
+  drule_then assume_tac check_contract_function_names_distinct >>
+  drule_all callable_func_info >>
+  disch_then (qspec_then `get_struct_fields (make_struct_fields_map tops)` assume_tac) >>
+  qpat_x_assum `ce.ce_func_info name = (returns_count,rb,flags)` mp_tac >>
+  Cases_on `ret` >> simp[compute_func_info_def] >> strip_tac >>
+  Cases_on `returns_count = 0` >> gvs[]
 QED
 
 Triviality packaged_segment_instruction_cut:
