@@ -435,12 +435,6 @@ Proof
   gvs[internal_args_rel_def] >> rpt strip_tac
   >- (qpat_assum `!i off sz. _ ==> ?b bsz aid. op_prov _ _ = _ /\ _`
         (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any) >> simp[])
-  >- (qpat_assum `_ ==> ?b bsz. op_prov _ (HD _) = _ /\ _`
-        (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any) >> simp[])
-  >- (qpat_assum `_ ==> ?b bsz. op_prov _ (HD _) = _ /\ _` mp_tac >>
-      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac >> irule arithmeticTheory.LESS_EQ_TRANS >>
-      goal_assum (drule_at Any) >> first_assum ACCEPT_TAC) >>
   qpat_assum `!i off sz. _ ==> ?aid b cap. FLOOKUP _ aid = _ /\ _`
     (drule_all_then strip_assume_tac) >>
   map_every (fn p => qpat_x_assum p mp_tac)

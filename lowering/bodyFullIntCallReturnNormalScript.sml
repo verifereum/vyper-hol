@@ -965,7 +965,8 @@ Resume intcall_return_normal_owned_kept[abort]:
      strip_tac >>
      `ptr_inst_ok (DF H') lo 0 ctx func G tn inst t` by
        (drule_all intcall_entry_invoke_ptr >> simp[]) >>
-     drule_all gas_origin_ptr_invoke_exit >> simp[]) >>
+     drule_all (SRULE [ptrDisciplineTheory.callee_entry_taint_false]
+       (Q.INST [`retaint` |-> `F`] gas_origin_ptr_invoke_exit)) >> simp[]) >>
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >> qexists_tac `marks` >>
   disj2_tac >> disj1_tac >>
   qexistsl_tac [`INR ex`,`out`,`r`,`G`,`tn`] >>
