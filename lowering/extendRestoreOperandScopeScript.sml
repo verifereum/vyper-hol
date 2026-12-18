@@ -114,7 +114,8 @@ QED
 
 fun avoid_bind th =
   SIMP_RULE (srw_ss()) [AND_IMP_INTRO]
-    (DISCH_ALL (MATCH_MP emit_avoids_operand_bind_rule (UNDISCH_ALL (SPEC_ALL th))));
+    (DISCH_ALL (MATCH_MP emit_avoids_operand_bind_rule
+      (UNDISCH_ALL (SPEC_ALL (UNDISCH_ALL (SPEC_ALL th))))));
 
 val avoid_emit_binds = map avoid_bind
   [emit_avoids_operand_emit_op, emit_avoids_operand_fresh_var,
@@ -1451,4 +1452,75 @@ Proof
   TRY (rename1 `operand_pair_avoids v pair` >> PairCases_on `pair` >> fs[]) >>
   rename1 `compile_abi_encode_payload ce T vals _ dst` >> Cases_on `vals` >>
   fs[emit_avoids_operand_abi_payload]
+QED
+
+Theorem emit_avoids_operand_dynarray_pop[simp]:
+  ptr_op <> Var v /\ imm <> SOME (Var v) ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_dynarray_pop ptr_op ws sz ctor imm loc)
+Proof
+  simp[compile_dynarray_pop_def] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_ptr_load, emit_avoids_operand_ptr_store])
+QED
+
+fun avoid_rules th =
+  case CONJUNCTS (UNDISCH_ALL (SPEC_ALL th)) of
+    [row] => [DISCH_ALL row]
+  | rows => List.concat (map avoid_rules rows);
+
+Triviality emit_avoids_operand_bytestring_hash:
+  ptr_op <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_bytestring_hash ptr_op)
+Proof
+  simp[compile_bytestring_hash_def] >> strip_tac >> avoid_emit_tac []
+QED
+
+val builtin_avoid_binds = map avoid_bind (List.concat (map avoid_rules
+  [emit_avoids_operand_acc, emit_avoids_operand_neg, emit_avoids_operand_binop,
+   emit_avoids_operand_unwrap, emit_avoids_operand_bytestring_src,
+   emit_avoids_operand_alloc_buffer, emit_avoids_operand_concat,
+   emit_avoids_operand_make_tuple, emit_avoids_operand_make_array,
+   emit_avoids_operand_bool_chain, emit_avoids_operand_literal, emit_avoids_operand_method_id,
+   emit_avoids_operand_simple_builtins, emit_avoids_operand_modular,
+   emit_avoids_operand_hashing, emit_avoids_operand_numeric_builtins,
+   emit_avoids_operand_curve_builtins, emit_avoids_operand_slices,
+   emit_avoids_operand_uint2str, emit_avoids_operand_list_membership,
+   emit_avoids_operand_multi_exprs, emit_avoids_operand_var_membership,
+   emit_avoids_operand_bytestring_hash]));
+
+fun avoid_state_cond (asl,w) =
+  let val (st,body) = dest_abs (rand w)
+      val (cond,_,_) = boolSyntax.dest_cond body
+  in
+    if free_in st cond then NO_TAC (asl,w)
+    else (ASM_CASES_TAC cond >> fs[SF ETA_ss]) (asl,w)
+  end;
+
+fun avoid_builtin_tac (asl,w) =
+  (PURE_REWRITE_TAC [state_pair_let_bind, pair_comp_return, compiler_cond_app] >>
+   CONV_TAC (DEPTH_CONV ETA_CONV) >>
+   avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @ builtin_avoid_binds)) (asl,w);
+
+Theorem emit_avoids_operand_builtin:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (vv_avoids_operand v) (compile_builtin_dispatch_body cfn ce rt ty bi args)
+Proof
+  strip_tac >>
+  `!ety e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ety e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  Cases_on `bi` >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  PURE_REWRITE_TAC [compile_builtin_dispatch_body_def] >>
+  simp[LET_THM, state_pair_let_bind] >>
+  PURE_REWRITE_TAC [pair_comp_return, value_wrapper_bind, compiler_cond_app] >>
+  simp[SF ETA_ss] >>
+  avoid_builtin_tac >> fs[vv_avoids_operand_def] >>
+  rpt avoid_state_cond >> avoid_builtin_tac >>
+  TRY (BasicProvers.CASE_TAC >> fs[SF ETA_ss]) >> avoid_builtin_tac >>
+  TRY (BasicProvers.CASE_TAC >> fs[SF ETA_ss]) >> avoid_builtin_tac >>
+  TRY (BasicProvers.CASE_TAC >> fs[SF ETA_ss]) >> avoid_builtin_tac >>
+  TRY (rename1 `operand_pair_avoids v pair` >> PairCases_on `pair` >> fs[]) >>
+  avoid_builtin_tac >> fs[vv_avoids_operand_def, emit_avoids_operand_acc] >>
+  Cases_on `x` >> fs[]
 QED
