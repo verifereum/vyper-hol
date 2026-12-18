@@ -2898,6 +2898,134 @@ val lowering_invoke_index_statement = ``
                     after_expr = (buf,after_alloc) /\ EL k args = buf.buf_operand))
 ``;
 
+val invoke_index_at =
+  let
+    val (_, all_sites) = dest_imp lowering_invoke_index_statement
+    val ([func, inst], site) = strip_forall all_sites
+  in list_mk_abs ([func, inst], snd (dest_imp site)) end;
+
+Triviality direct_invoke_index_at:
+  lowering_context_ok unit.cu_context /\
+  MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+  inst.inst_opcode = INVOKE /\
+  compile_call compile_expr ce ret_ty ty (IntCall ann func_id)
+    supplied default_ret start = (call_vv,end_call) /\
+  fn_has_code start end_call func /\
+  ^direct_invoke_cut ce func_id supplied start end_call func inst /\
+  key = nsid_to_string func_id /\ ce.ce_is_ctor = deploy /\
+  nm = internal_fn_label (ce.ce_func_ids key) key (ce.ce_func_param_types key) deploy /\
+  lookup_function nm unit.cu_context.ctx_functions = SOME callee /\
+  ce.ce_func_info key = (returns_count,return_buf_size,flags) /\
+  LENGTH supplied + LENGTH (omitted_defaults ce key (LENGTH supplied)) =
+    LENGTH (ce.ce_func_param_types key) /\
+  LENGTH flags = LENGTH (ce.ce_func_param_types key) /\
+  nret = (if returns_count = 0 /\ 0 < return_buf_size then 1 else 0) /\
+  LENGTH (fn_user_param_insts callee) = nret + LENGTH flags /\
+  (!k. k < LENGTH (fn_user_param_insts callee) ==>
+       param_inst_at k (EL k (fn_user_param_insts callee))) /\
+  (!j. j < LENGTH flags /\ EL j flags ==>
+       nret + j NOTIN set (ctx_ptr_param_list unit.cu_context nm)) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^invoke_index_at func inst
+Proof
+  BETA_TAC >>
+  disch_then (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC)
+    (CONJUNCTS_THEN2
+      (foldr (fn (w, tac) => Q.X_CHOOSE_THEN w tac) STRIP_ASSUME_TAC
+        [`after_return`, `after_supplied`, `before_invoke`, `after_invoke`,
+         `prefix`, `supplied_ops`, `default_ops`, `nreturns`, `nbytes`,
+         `stage_flags`, `arg_types`])
+      (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))) >>
+  qpat_x_assum `ce.ce_func_info (nsid_to_string func_id) = (nreturns,nbytes,stage_flags)`
+    (fn eq => REPEAT_TCL CONJUNCTS_THEN SUBST_ALL_TAC (PURE_REWRITE_RULE
+       [GSYM (ASSUME ``key = nsid_to_string func_id``),
+        ASSUME ``ce.ce_func_info key = (returns_count,return_buf_size,flags)``, pairTheory.PAIR_EQ]
+       (SYM eq))) >>
+  `arg_types = ce.ce_func_param_types key` by
+    (qpat_assum `arg_types = TAKE _ _` SUBST1_TAC >>
+     qpat_assum `key = _` (PURE_REWRITE_TAC o single o SYM) >> simp[]) >>
+  qabbrev_tac `defaults = omitted_defaults ce key (LENGTH supplied)` >>
+  qabbrev_tac `args = prefix ++ supplied_ops ++ default_ops` >>
+  `decode_invoke inst = SOME (nm,args)` by simp[Abbr `args`] >>
+  qpat_assum `_ after_return = (supplied_ops,after_supplied)`
+    (assume_tac o MATCH_MP stage_args_length) >>
+  qpat_assum `_ after_supplied = (default_ops,before_invoke)`
+    (assume_tac o MATCH_MP stage_args_length) >>
+  `LENGTH default_ops = LENGTH defaults` by simp[Abbr `defaults`] >>
+  `LENGTH prefix = nret` by
+    (Cases_on `returns_count = 0` >> Cases_on `0 < return_buf_size` >>
+     fs[] >> rpt (qpat_x_assum `?buf. _` strip_assume_tac >> fs[])) >>
+  `LENGTH args = LENGTH (fn_user_param_insts callee)` by
+    (qpat_assum `Abbrev (args = _)`
+       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     PURE_REWRITE_TAC [LENGTH_APPEND] >>
+     qpat_assum `LENGTH prefix = nret` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `LENGTH supplied_ops = LENGTH supplied` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `LENGTH default_ops = LENGTH defaults` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `LENGTH (fn_user_param_insts callee) = _` SUBST1_TAC >>
+     qpat_assum `LENGTH flags = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `LENGTH supplied + LENGTH defaults = _` mp_tac >>
+     decide_tac) >>
+  qexistsl_tac [`nm`, `args`, `callee`, `\name. set (ctx_ptr_param_list unit.cu_context name)`,
+    `ce`, `func_id`, `key`, `ann`, `ret_ty`, `ARB`, `supplied`, `defaults`, `ARB`,
+    `start`, `call_vv`, `end_call`, `returns_count`, `return_buf_size`, `flags`, `arg_types`,
+    `prefix`, `supplied_ops`, `default_ops`, `after_return`, `after_supplied`, `before_invoke`, `after_invoke`] >>
+  BETA_TAC >> rpt conj_tac >>
+  TRY (FIRST [first_assum ACCEPT_TAC,
+    qpat_assum `Abbrev (args = _)` (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]),
+    qpat_assum `Abbrev (defaults = _)` (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]),
+    (qpat_assum `compile_call compile_expr _ _ _ (IntCall _ _) _ _ _ = _` mp_tac >>
+     PURE_REWRITE_TAC [compile_call_def] >> disch_tac >> first_assum ACCEPT_TAC),
+    (fs[Abbr `defaults`] >> NO_TAC)]) >>
+  qx_gen_tac `k` >> strip_tac >> conj_tac
+  >- (qpat_assum `!k. _ ==> param_inst_at k _` (qspec_then `k` match_mp_tac) >>
+      qpat_assum `LENGTH args = LENGTH (fn_user_param_insts callee)` (SUBST1_TAC o SYM) >>
+      first_assum ACCEPT_TAC) >>
+  Cases_on `k < LENGTH prefix`
+  >- (`returns_count = 0 /\ 0 < return_buf_size` by
+        (qpat_assum `nret = _` mp_tac >> IF_CASES_TAC >> simp[] >> fs[]) >>
+      `k = 0` by decide_tac >>
+      qpat_x_assum `if _ then _ else _` mp_tac >>
+      simp[] >> disch_then (qx_choose_then `buf` strip_assume_tac) >>
+      mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `args` |-> `supplied_ops ++ default_ops`,
+        `n` |-> `return_buf_size`, `before_alloc` |-> `start`, `after_alloc` |-> `after_return`]
+        return_buffer_argument_properties) >>
+      fs[Abbr `args`]) >>
+  qpat_assum `~(k < LENGTH prefix)`
+    (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
+  `LENGTH prefix <= k` by decide_tac >>
+  `!j. j < LENGTH flags /\ EL j flags ==>
+       LENGTH prefix + j NOTIN set (ctx_ptr_param_list unit.cu_context nm)` by
+    (qpat_assum `LENGTH prefix = nret` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`ctx` |-> `unit.cu_context`,
+    `default_ce` |-> `cenv_without_defaults ce key`,
+    `tys` |-> `arg_types`] staged_arguments_follow_return_prefix)) >>
+  impl_tac
+  >- (qpat_assum `Abbrev (args = _)` (PURE_REWRITE_TAC o single o SYM o
+        REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[Abbr `defaults`])) >>
+  qpat_assum `Abbrev (args = _)` (PURE_REWRITE_TAC o single o SYM o
+    REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on `k < LENGTH prefix + LENGTH supplied` >>
+  (qpat_assum `k < LENGTH prefix + LENGTH supplied`
+     (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) ORELSE
+   qpat_assum `~(k < LENGTH prefix + LENGTH supplied)`
+     (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES])) >>
+  disch_then (CONJUNCTS_THEN2 STRIP_ASSUME_TAC
+    (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >| [
+    qexistsl_tac [`ce`, `supplied`, `flags`, `arg_types`, `after_return`, `supplied_ops`,
+      `k - LENGTH prefix`],
+    qexistsl_tac [`cenv_without_defaults ce key`, `defaults`, `DROP (LENGTH supplied) flags`,
+      `DROP (LENGTH supplied) arg_types`, `after_supplied`, `default_ops`,
+      `k - (LENGTH prefix + LENGTH supplied)`]] >>
+  qpat_x_assum `?at_arg vv after_expr. _`
+    (Q.X_CHOOSE_THEN `at_arg` (Q.X_CHOOSE_THEN `vv` (Q.X_CHOOSE_THEN `after_expr` strip_assume_tac))) >>
+  qexistsl_tac [`at_arg`, `vv`, `after_expr`] >>
+  rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)
+QED
+
 val lowering_mcopy_alloca_source_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
    else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
