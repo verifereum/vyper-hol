@@ -4,7 +4,8 @@ Ancestors
   lowerDloadPtrRuntimeSupport functionInlinerSiteShape[qualified,ignore_grammar]
   functionInlinerSiteFitFreshVars
   functionInlinerSiteFitVars functionInlinerSiteGuard functionInlinerSiteRun
-  functionInlinerSiteCall functionInlinerContract frameAllocationHistory
+  functionInlinerSiteCall functionInlinerContract o2FunctionInlinerContract o2UnitShapeDefs
+  frameAllocationHistory
   frameRawProjection lowerDloadPtrRawReachable fmpStageReclaimSound
   rawReachableFmp frameActivationSeparation taintAgree o1PassContract
   unitTransformDefs venomExecSemantics venomState venomWf
@@ -38,8 +39,22 @@ Proof
   gvs[]
 QED
 
+Theorem inl_fit_invoke_outputs_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
+  ALL_DISTINCT inst.inst_outputs
+Proof
+  Cases_on `shape` >>
+  rw[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+  qpat_x_assum `!f. MEM f (reachable_ctx C).ctx_functions ==> canonical_param_prefix f /\ _`
+    (qspec_then `fn` mp_tac) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
+    (qspec_then `inst` mp_tac) >> simp[]
+QED
+
 Triviality inl_fit_clone_return_outputs:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\
   active_inst site.site_caller call_inst s /\ s.vs_current_bb = site.site_block.bb_label /\
   s.vs_inst_idx = site.site_index ==>
@@ -55,7 +70,7 @@ Proof
   rename1 `active_inst site.site_caller ivk _` >>
   `MEM ivk (fn_insts site.site_caller)` by metis_tac[active_inst_mem_fn_insts] >>
   conj_tac
-  >- (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
+  >- metis_tac[inl_fit_invoke_outputs_at] >>
   gen_tac >> strip_tac >>
   `MEM v (fn_all_vars site.site_caller)` by
     (qpat_x_assum `MEM ivk (fn_insts _)` mp_tac >>
@@ -66,11 +81,11 @@ Proof
   simp[functionInlinerSiteShapeTheory.inline_da_clone_operand_var] >> metis_tac[]
 QED
 
-Theorem inl_fit_clone_return_geometry:
+Theorem inl_fit_clone_return_geometry_at:
   frame_reachable vs C (cf::stk) PG G tn fn i s /\
   inl_site_frame_position site f [g] a /\
   f.if_fn = fn /\ f.if_state = s /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ vs.vs_allocas = FEMPTY ==>
   f.if_state.vs_alloca_next = g.if_state.vs_alloca_next + inl_alloca_bytes f.if_state.vs_allocas /\
   INJ f.if_alloca_id (FDOM f.if_state.vs_allocas) UNIV /\
@@ -94,12 +109,31 @@ Proof
      >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
      qexistsl_tac [`C`,`C'`,`id`,`ist`,`ist'`] >> simp[]) >>
   gvs[] >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions_at] >>
   drule_all frame_reachable_saved_raw >> simp[] >> strip_tac >>
   `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
    cf.cf_state.vs_inst_idx = site.site_index` by gvs[inl_site_frame_position_def] >>
   `active_inst site.site_caller cf.cf_inst cf.cf_state` by metis_tac[raw_reachable_active] >>
   drule_all inl_fit_clone_return_outputs >> simp[]
+QED
+
+Theorem inl_fit_clone_return_geometry:
+  frame_reachable vs C (cf::stk) PG G tn fn i s /\
+  inl_site_frame_position site f [g] a /\
+  f.if_fn = fn /\ f.if_state = s /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_allocas = FEMPTY ==>
+  f.if_state.vs_alloca_next = g.if_state.vs_alloca_next + inl_alloca_bytes f.if_state.vs_allocas /\
+  INJ f.if_alloca_id (FDOM f.if_state.vs_allocas) UNIV /\
+  DISJOINT (IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas)) (inl_paid_allocas [g]) /\
+  IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas) SUBSET inl_site_clone_ids site /\
+  get_instruction site.site_block site.site_index = SOME cf.cf_inst /\
+  ALL_DISTINCT cf.cf_inst.inst_outputs /\
+  (!v. MEM v cf.cf_inst.inst_outputs ==>
+    ~MEM (Var v) (MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [o2FunctionInlinerContractTheory.inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_fit_clone_return_geometry_at))
 QED
 
 (* All these facts concern the same caller saved on the source stack. *)
