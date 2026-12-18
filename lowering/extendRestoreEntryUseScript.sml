@@ -5,12 +5,42 @@ Ancestors
   compileEnv loweringShapeDefs loweringStateRelDefs
   venomWf venomInst venomExecProofs venomFnInstsProofs list rich_list pred_set relation
 
+Overload emitted_cfg_edge =
+  ``\blocks src dst. ?bb. MEM bb blocks /\ bb.bb_label = src /\
+     MEM dst (extend_window_targets (LAST bb.bb_instructions))``
+
+Theorem emitted_cfg_path_extend:
+  cs_extends a b /\ RTC (emitted_cfg_edge a.cs_blocks) src dst ==>
+  RTC (emitted_cfg_edge b.cs_blocks) src dst
+Proof
+  rw[cs_extends_def] >>
+  irule RTC_MONOTONE >> goal_assum (drule_at Any) >>
+  simp[MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem emitted_cfg_path_new_block:
+  new_block next a = (closed,b) /\ RTC (emitted_cfg_edge a.cs_blocks) entry src /\
+  (src = a.cs_current_bb /\ MEM next (extend_window_targets (LAST a.cs_current_insts)) \/
+   ?bb. MEM bb a.cs_blocks /\ bb.bb_label = src /\
+        MEM next (extend_window_targets (LAST bb.bb_instructions))) ==>
+  RTC (emitted_cfg_edge b.cs_blocks) entry next
+Proof
+  strip_tac >>
+  `RTC (emitted_cfg_edge b.cs_blocks) entry src` by
+    metis_tac[cs_extends_new_block, emitted_cfg_path_extend] >>
+  `emitted_cfg_edge b.cs_blocks src next` by
+    (gvs[new_block_def] >>
+     FIRST [qexists_tac `bb` >> simp[] >> NO_TAC,
+            qexists_tac `<| bb_label := a.cs_current_bb;
+                            bb_instructions := a.cs_current_insts |>` >> simp[]]) >>
+  irule (cj 2 RTC_RULES_RIGHT1) >> qexists_tac `src` >> simp[] >> metis_tac[]
+QED
+
 Theorem extend_entry_unwritten_from_prefix:
   ALL_DISTINCT (fn_labels fn) /\ EVERY bb_well_formed fn.fn_blocks /\
   EVERY (\bb. MEM bb fn.fn_blocks /\
     EVERY (\inst. ~MEM v inst.inst_outputs) bb.bb_instructions) prior /\
-  RTC (\src dst. ?bb. MEM bb prior /\ bb.bb_label = src /\
-    MEM dst (extend_window_targets (LAST bb.bb_instructions))) entry opening.bb_label /\
+  RTC (emitted_cfg_edge prior) entry opening.bb_label /\
   MEM opening fn.fn_blocks /\ hi < LENGTH opening.bb_instructions /\
   inl_restore_unwritten_interval opening v 0 hi ==>
   RTC (inl_restore_unwritten_edge fn v) (entry,0) (opening.bb_label,hi)
@@ -49,8 +79,7 @@ Theorem extend_entry_unwritten_from_compile_prefix:
   MEM opening fn.fn_blocks /\ SUC a < LENGTH opening.bb_instructions /\
   TAKE a opening.bb_instructions = ready.cs_current_insts /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\ v <> root /\
-  RTC (\src dst. ?bb. MEM bb ready.cs_blocks /\ bb.bb_label = src /\
-    MEM dst (extend_window_targets (LAST bb.bb_instructions))) entry opening.bb_label ==>
+  RTC (emitted_cfg_edge ready.cs_blocks) entry opening.bb_label ==>
   RTC (inl_restore_unwritten_edge fn v) (entry,0) (opening.bb_label,SUC a)
 Proof
   strip_tac >>
