@@ -8,7 +8,7 @@ Ancestors
   decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
   unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
   fmpStageOpFrame fmpStageOpCode fmpStageOpSimPureScalar fmpStageOpSimPureAffine
-  fmpStageOpSimPureCompare fmpStageOpSimPureShift
+  fmpStageOpSimPureCompare fmpStageOpSimPureShift fmpStageOpSimPureRead
   fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStageOpSimMemCopies
   fmpStageOpSimMemCalls fmpStageOpSimMemCreates fmpStageOpSimMemEffects
   fmpStagePointRanges[qualified]
@@ -375,6 +375,62 @@ Proof
   fs[EVERY_MEM] >> qexists_tac `ptrs` >> simp[]
 QED
 
+Theorem fmp_stretch_ordinary_update_suc[local]:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  pre_fmp_opcode inst.inst_opcode /\ ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  inst.inst_outputs = [out] /\
+  s1 = update_var out x (s with vs_gas_readings := rs) /\
+  t1 = update_var out y (t with vs_gas_readings := rs) /\
+  step_taint inst s s1 tn = tn with t_var := tv /\
+  (~retpc_var fn out ==>
+    fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) out)
+      (op_taint (step_taint inst s s1 tn) (Var out)) x y) /\
+  step_inst k X inst s = OK s1 ==>
+  active_inst fn' inst t /\ s1.vs_gas_readings = t1.vs_gas_readings /\
+  s1.vs_fmp = s.vs_fmp /\
+    fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >> drule_all fmp_stretch_ordinary_frame_facts >> strip_tac >>
+  qpat_assum `fmp_focus_rel_at infos ctx runner seed D sm _ _ eom _ elo lo F fn fn' PG G tn s t fl`
+    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+  `fmp_stage_lowered infos ctx runner fn fn' /\ inst.inst_opcode <> INVOKE` by
+    fs[fmp_frame_rel_at_def, MEM] >>
+  drule_all fmp_stretch_source_next_sites >> strip_tac >>
+  `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+     (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+     PG (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
+     (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `inst` |-> `inst`,
+       `s` |-> `s`, `t` |-> `t`, `s1` |-> `s1`, `t1` |-> `t1`, `tn` |-> `tn`,
+       `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp:256 word)`,
+       `eb` |-> `fmp_frame_base (w2n (fmp:256 word)) stk`, `elo` |-> `elo`, `lo` |-> `lo`,
+       `sm` |-> `sm`, `PG` |-> `PG`, `G` |-> `G`,
+       `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`, `seed` |-> `seed`]
+         fmp_frame_ordinary_suc) >>
+     impl_tac >-
+       (simp[update_var_def, FLOOKUP_UPDATE] >> rpt conj_tac
+        >- metis_tac[] >>
+        rpt strip_tac >> gvs[op_taint_def, FLOOKUP_UPDATE, update_var_def]) >>
+     simp[]) >>
+  simp[fmp_focus_rel_at_def] >>
+  fs[update_var_def, ld_shared_agree_def] >> gvs[]
+QED
+
 Theorem fmp_stretch_scalar_step[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
@@ -462,29 +518,79 @@ Proof
   qpat_x_assum `r = _` SUBST_ALL_TAC >>
   qabbrev_tac `s1 = update_var out x s` >>
   qabbrev_tac `t1 = update_var out y t` >>
-  `step_inst k X inst s = OK s1 /\ inst.inst_opcode <> INVOKE` by fs[] >>
-  `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
-  drule_all fmp_stretch_source_next_sites >> strip_tac >>
-  `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
-     (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
-     PG (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
-     (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
-    (mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `inst` |-> `inst`,
-       `s` |-> `s`, `t` |-> `t`, `s1` |-> `s1`, `t1` |-> `t1`, `tn` |-> `tn`,
-       `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp:256 word)`,
-       `eb` |-> `fmp_frame_base (w2n (fmp:256 word)) stk`, `elo` |-> `elo`, `lo` |-> `lo`,
-       `sm` |-> `sm`, `PG` |-> `PG`, `G` |-> `G`,
-       `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`, `seed` |-> `seed`]
-         fmp_frame_ordinary_suc) >>
-     impl_tac >-
-       (simp[Abbr `s1`, Abbr `t1`, update_var_def, FLOOKUP_UPDATE] >> rpt conj_tac
-        >- metis_tac[] >>
-        rpt strip_tac >> gvs[op_taint_def, FLOOKUP_UPDATE, update_var_def]) >>
-     simp[]) >>
-  qexistsl_tac [`s1`, `t1`] >> simp[] >>
-  simp[fmp_focus_rel_at_def] >>
-  fs[Abbr `s1`, Abbr `t1`, update_var_def, o1LowerDloadSharedTheory.ld_shared_agree_def] >>
-  gvs[]
+  `s1 = update_var out x (s with vs_gas_readings := s.vs_gas_readings) /\
+    t1 = update_var out y (t with vs_gas_readings := s.vs_gas_readings)` by
+    simp[Abbr `s1`, Abbr `t1`, venom_state_component_equality, update_var_def] >>
+  `~retpc_var fn out ==>
+    fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) out)
+      (op_taint (step_taint inst s s1 tn) (Var out)) x y` by
+    (qpat_assum `step_taint inst s s1 tn = _` SUBST1_TAC >>
+     simp_tac (srw_ss()) [op_taint_def, FLOOKUP_UPDATE] >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  drule_all fmp_stretch_ordinary_update_suc >> strip_tac >>
+  qexistsl_tac [`s1`, `t1`] >> simp_tac (srw_ss()) [] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+val read_ops = ``[GAS; CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
+  COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE; BLOBBASEFEE;
+  CALLDATASIZE; CODESIZE; RETURNDATASIZE; SELFBALANCE; BLOCKHASH; BLOBHASH;
+  BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD]``;
+
+Theorem fmp_stretch_read_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  MEM inst.inst_opcode ^read_ops /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?out x rs s1 t1.
+    inst.inst_outputs = [out] /\
+    (if inst.inst_opcode = GAS
+     then x = HD (s.vs_gas_readings ++ [0w]) /\ rs = DROP 1 s.vs_gas_readings
+     else rs = s.vs_gas_readings) /\
+    s1 = update_var out x (s with vs_gas_readings := rs) /\
+    t1 = update_var out x (t with vs_gas_readings := rs) /\
+    r = OK s1 /\ active_inst fn' inst t /\ step_inst k X' inst t = OK t1 /\
+    s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+    fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  `pre_fmp_opcode inst.inst_opcode /\ ~is_terminator inst.inst_opcode /\
+    ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by
+    fs[MEM, is_terminator_def, pre_fmp_opcode_def] >>
+  drule_all fmp_stretch_ordinary_frame_facts >> strip_tac >>
+  qpat_assum `fmp_focus_rel_at infos ctx runner seed D sm _ _ eom _ elo lo F fn fn' PG G tn s t fl`
+    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+  drule_all fmp_focus_read_update >>
+  disch_then (qspec_then `X'` strip_assume_tac) >>
+  qpat_x_assum `r = _` SUBST_ALL_TAC >>
+  qabbrev_tac `s1 = update_var out x (s with vs_gas_readings := rs)` >>
+  qabbrev_tac `t1 = update_var out x (t with vs_gas_readings := rs)` >>
+  `~retpc_var fn out ==>
+    fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) out)
+      (op_taint (step_taint inst s s1 tn) (Var out)) x x` by
+    simp[Abbr `s1`, op_taint_def, FLOOKUP_UPDATE,
+         fmp_value_rel_def, ld_value_agree_scalar, word_agree_except_def] >>
+  `s1 = update_var out x (s with vs_gas_readings := rs) /\
+    t1 = update_var out x (t with vs_gas_readings := rs)` by
+    simp_tac (srw_ss()) [Abbr `s1`, Abbr `t1`] >>
+  `step_taint inst s s1 tn = tn with t_var := tn.t_var |+ (out,{})` by
+    simp[Abbr `s1`] >>
+  drule_all fmp_stretch_ordinary_update_suc >> strip_tac >>
+  qexistsl_tac [`out`, `x`, `rs`, `s1`, `t1`] >> PURE_REWRITE_TAC [REFL_CLAUSE, AND_CLAUSES] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem fmp_stretch_clean_scalar_step:
