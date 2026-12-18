@@ -10339,6 +10339,38 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Triviality inl_projected_ptr_source:
+  inl_boundary_actual_row vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  ctx_wf C' /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
+  (!fn inst st. raw_reachable vs C' fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
+    ptr_state_ok lo K kt kfn ki st) /\
+  frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\
+  active_inst point.bp_fn j point.bp_state /\
+  ~cut_safe_decode_stop point.bp_prov point.bp_taint point.bp_fn point.bp_state ==>
+  ~cut_safe_decode_stop G tn fn s /\ access_ok lo G fn i s /\ taint_ok fn tn i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok C /\ EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256)) (reachable_ctx C).ctx_functions /\
+   inliner_site_fresh C ist` by fs[inliner_site_inv_def] >>
+  `~cut_safe_decode_stop G tn fn s` by
+    (strip_tac >>
+     mp_tac (Q.INST [`inst` |-> `j`] (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
+       inl_projected_actual_decode_cut))) >>
+     asm_rewrite_tac[]) >>
+  qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok _ _ _ _ _ _`
+    (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
+  simp[ptr_state_ok_def]
+QED
+
 Triviality inl_projected_range_source:
   inl_boundary_actual_row vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
@@ -10362,18 +10394,10 @@ Triviality inl_projected_range_source:
   ?f. access_ok lo G f i s /\ ~in_revert_forward f s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inliner_shape_ok C /\ EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256)) (reachable_ctx C).ctx_functions /\
-   inliner_site_fresh C ist` by fs[inliner_site_inv_def] >>
-  `~cut_safe_decode_stop G tn fn s` by
-    (strip_tac >>
-     mp_tac (Q.INST [`inst` |-> `j`] (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
-       inl_projected_actual_decode_cut))) >>
-     asm_rewrite_tac[]) >>
-  `access_ok lo G fn i s /\ taint_ok fn tn i s` by
-    (qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok _ _ _ _ _ _`
-       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
-     simp[ptr_state_ok_def]) >>
+  mp_tac (SPEC_ALL inl_projected_ptr_source) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
   qpat_assum `inl_boundary_actual_row _ _ _ _ _ _ _ _ _ _ _`
     (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
         `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
@@ -10493,6 +10517,259 @@ Proof
       asm_rewrite_tac[MEM]) >>
   drule_then strip_assume_tac inl_reach_range_opcode >>
   fs[MEM]
+QED
+
+Triviality inl_projected_pointer_endpoint:
+  inl_value_agree sites dyn h (SOME (b,z)) mask x y /\
+  inl_reach_prov sites dyn h (SOME (b,z)) (SOME (c,z)) /\ 0 < z /\
+  b <= w2n x /\ w2n x <= b+z /\ b+z < dimword (:256) /\ c+z < dimword (:256) ==>
+  c <= w2n y /\ w2n y <= c+z
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `y = x + n2w c - n2w b` by
+    (Cases_on `h` >> fs[inl_value_agree_def, inl_reach_prov_def,
+      o1LowerDloadRelocationKernelTheory.ld_value_agree_pointer] >>
+     metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]) >>
+  `w2n y = c + (w2n x - b)` by
+    (qpat_x_assum `y = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     irule o1LowerDloadAddressArithmeticTheory.lower_dload_translate_endpoint >>
+     asm_rewrite_tac[] >> qexists_tac `z` >> asm_rewrite_tac[]) >>
+  decide_tac
+QED
+
+Triviality inl_projected_comparison:
+  inl_boundary_actual_row vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
+  access_ok lo G fn i s /\ active_inst point.bp_fn j point.bp_state /\
+  (!b z v. FLOOKUP G v = SOME (b,z) ==> b+z < dimword (:256)) /\
+  (!c z v. FLOOKUP point.bp_prov v = SOME (c,z) ==> c+z < dimword (:256)) /\
+  MEM j.inst_opcode [LT; GT; EQ] /\ j.inst_operands = [Var u; Var w] /\
+  (u IN FDOM point.bp_prov \/ w IN FDOM point.bp_prov) ==>
+  ?c z x y. FLOOKUP point.bp_prov u = SOME (c,z) /\ FLOOKUP point.bp_prov w = SOME (c,z) /\
+    0 < z /\ eval_operand (Var u) point.bp_state = SOME x /\
+    eval_operand (Var w) point.bp_state = SOME y /\
+    c <= w2n x /\ w2n x <= c + z /\ c <= w2n y /\ w2n y <= c + z
+Proof
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  disch_then (CONJUNCTS_THEN2
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `active_inst a.ia_fn j a.ia_state` by
+    (qpat_assum `active_inst point.bp_fn j point.bp_state`
+      (ACCEPT_TAC o PURE_REWRITE_RULE (map ASSUME
+        [``point.bp_fn = a.ia_fn``, ``point.bp_state = a.ia_state``]))) >>
+  `aligned_inst_fields f.if_var i j` by
+    (mp_tac (SPEC_ALL aligned_position_fields) >> asm_rewrite_tac[]) >>
+  `i.inst_opcode = j.inst_opcode /\ j.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands` by
+    fs[aligned_inst_fields_def, inl_operands_mapped_def, MEM] >>
+  `?p q. i.inst_operands = [Var p; Var q] /\ f.if_var p = u /\ f.if_var q = w` by
+    (qpat_assum `j.inst_operands = MAP _ _` (fn mapped =>
+       qpat_assum `j.inst_operands = [Var u; Var w]` (fn vars =>
+         assume_tac (REWRITE_RULE [inl_map_operand_fn] (TRANS (SYM mapped) vars)))) >>
+     drule_then ACCEPT_TAC o1ContractMakeSsaPtrOkTheory.mssa_map_two_vars) >>
+  `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
+    (drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+     qabbrev_tac `omitted = discarded owner` >>
+     mp_tac (BETA_RULE (Q.INST [`discarded` |-> `omitted`,
+       `lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
+       (SPEC_ALL inl_boundary_discarded_reads))) >> simp[]) >>
+  `inl_reach_live_ghost (discarded owner) sites dyn f point.bp_prov point.bp_taint.t_var` by fs[] >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
+    fs[occurrence_annotation_ok_def] >>
+  qabbrev_tac `omitted = discarded owner` >>
+  mp_tac (Q.INST [`tt` |-> `point.bp_taint`, `tG` |-> `point.bp_prov`,
+    `t` |-> `a.ia_state`, `ids` |-> `inl_site_clone_ids site`,
+    `fl` |-> `dyn_floor C vs`, `owners` |-> `owner::MAP (\u. u.of_owner) U`]
+    (SPEC_ALL inl_projected_operand_facts)) >>
+  impl_tac >-
+    (PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def]
+      (ASSUME ``Abbrev (omitted = discarded owner)``)] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then assume_tac >>
+  `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def, MEM] >>
+  `!v. MEM (Var v) i.inst_operands ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!v. ~retpc_use_ok i v` (qspec_then `v` assume_tac) >>
+     drule_all_then ACCEPT_TAC o1LowerDloadJointScalarTheory.ld_active_operand_non_retpc) >>
+  `!v. MEM (Var v) i.inst_operands ==>
+     inl_reach_prov sites dyn (FLOOKUP H v) (FLOOKUP G v) (FLOOKUP point.bp_prov (f.if_var v)) /\
+     !x. eval_operand (Var v) s = SOME x ==>
+       ?y. eval_operand (Var (f.if_var v)) a.ia_state = SOME y /\
+         inl_value_agree sites dyn (FLOOKUP H v) (FLOOKUP G v) (op_taint tn (Var v)) x y` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `!op. MEM op i.inst_operands ==> op_taint _ _ SUBSET _ /\ _`
+       (qspec_then `Var v` mp_tac) >>
+     simp[inl_map_operand_def, op_prov_def]) >>
+  `p IN FDOM G \/ q IN FDOM G` by
+    (CCONTR_TAC >> fs[DE_MORGAN_THM] >>
+     qpat_assum `!v. MEM (Var v) i.inst_operands ==> inl_reach_prov _ _ _ _ _ /\ _`
+       (fn th => mp_tac (Q.SPEC `p` th) >> mp_tac (Q.SPEC `q` th)) >>
+     fs[inl_reach_prov_def, FLOOKUP_DEF]) >>
+  `(i.inst_opcode = LT \/ i.inst_opcode = GT \/ i.inst_opcode = EQ) /\
+   i.inst_operands = [Var p; Var q] /\ (p IN FDOM G \/ q IN FDOM G)` by fs[MEM] >>
+  qpat_assum `access_ok lo G fn i s`
+    (fn th =>
+      let
+        val cmp = Q.SPECL [`p`,`q`] (CONJUNCT2 (REWRITE_RULE [access_ok_def] th))
+      in
+        qx_choosel_then [`b`,`z`,`x`,`y`]
+          (MAP_EVERY assume_tac o CONJUNCTS) (MATCH_MP cmp (ASSUME (fst (dest_imp (concl cmp)))))
+      end) >>
+  `MEM (Var p) i.inst_operands /\ MEM (Var q) i.inst_operands` by simp[] >>
+  qpat_assum `!v. MEM (Var v) i.inst_operands ==> inl_reach_prov _ _ _ _ _ /\ _`
+    (fn th =>
+      MAP_EVERY (fn (v,value,out) =>
+        let
+          val at_v = Q.SPEC v th
+          val facts = MATCH_MP at_v (ASSUME (fst (dest_imp (concl at_v))))
+          val evaluated = Q.SPEC value (CONJUNCT2 facts)
+        in
+          assume_tac (CONJUNCT1 facts) >>
+          qx_choose_then out (MAP_EVERY assume_tac o CONJUNCTS)
+            (MATCH_MP evaluated (ASSUME (fst (dest_imp (concl evaluated)))))
+        end) [(`p`,`x`,`x'`),(`q`,`y`,`y'`)]) >>
+  `inl_reach_prov sites dyn (FLOOKUP H p) (SOME (b,z)) (FLOOKUP point.bp_prov u) /\
+   inl_reach_prov sites dyn (FLOOKUP H q) (SOME (b,z)) (FLOOKUP point.bp_prov w)` by
+    (conj_tac >-
+      (qpat_assum `inl_reach_prov sites dyn (FLOOKUP H p) (FLOOKUP G p) _`
+        (ACCEPT_TAC o PURE_REWRITE_RULE (map ASSUME
+          [``FLOOKUP (G:string |-> num # num) p = SOME (b,z)``, ``f.if_var p = u``]))) >>
+     qpat_assum `inl_reach_prov sites dyn (FLOOKUP H q) (FLOOKUP G q) _`
+       (ACCEPT_TAC o PURE_REWRITE_RULE (map ASSUME
+         [``FLOOKUP (G:string |-> num # num) q = SOME (b,z)``, ``f.if_var q = w``]))) >>
+  `FLOOKUP point.bp_prov u = FLOOKUP point.bp_prov w` by
+    (mp_tac (Q.INST [`X` |-> `FEMPTY:(num # num) |-> (num # num)`, `source` |-> `s`,
+      `target` |-> `a.ia_state`, `h1` |-> `FLOOKUP (H:string |-> num # num) p`,
+      `h2` |-> `FLOOKUP (H:string |-> num # num) q`,
+      `g1` |-> `FLOOKUP point.bp_prov u`, `g2` |-> `FLOOKUP point.bp_prov w`,
+      `geom_owners` |-> `owner::MAP (\u. u.of_owner) U`] (SPEC_ALL aligned_prov_unique)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+  `?c. FLOOKUP point.bp_prov u = SOME (c,z)` by
+    (mp_tac (REWRITE_RULE [inl_reach_prov_def]
+       (ASSUME ``inl_reach_prov sites dyn (FLOOKUP (H:string |-> num # num) p)
+         (SOME (b:num,z:num)) (FLOOKUP point.bp_prov u)``)) >>
+     simp_tac (srw_ss()) [] >> disch_then (qx_choose_then `c` (fn th => qexists_tac `c` >> ACCEPT_TAC (CONJUNCT1 th)))) >>
+  `FLOOKUP point.bp_prov w = SOME (c,z)` by
+    (irule EQ_TRANS >> qexists_tac `FLOOKUP point.bp_prov u` >>
+     conj_tac >- (once_rewrite_tac[EQ_SYM_EQ] >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
+    (conj_tac >-
+      (ACCEPT_TAC (MATCH_MP
+        (SPECL [``b:num``,``z:num``,``p:string``]
+          (ASSUME ``!b z v. FLOOKUP (G:string |-> num # num) v = SOME (b,z) ==>
+            b + z < dimword (:256)``))
+        (ASSUME ``FLOOKUP (G:string |-> num # num) p = SOME (b,z)``))) >>
+     ACCEPT_TAC (MATCH_MP
+       (SPECL [``c:num``,``z:num``,``w:string``]
+         (ASSUME ``!b z v. FLOOKUP point.bp_prov v = SOME (b,z) ==>
+           b + z < dimword (:256)``))
+       (ASSUME ``FLOOKUP point.bp_prov w = SOME (c,z)``))) >>
+  `inl_reach_prov sites dyn (FLOOKUP H p) (SOME (b,z)) (SOME (c,z)) /\
+   inl_reach_prov sites dyn (FLOOKUP H q) (SOME (b,z)) (SOME (c,z)) /\
+   inl_value_agree sites dyn (FLOOKUP H p) (SOME (b,z)) (op_taint tn (Var p)) x x' /\
+   inl_value_agree sites dyn (FLOOKUP H q) (SOME (b,z)) (op_taint tn (Var q)) y y'` by
+    (MAP_EVERY (fn tm => qpat_assum tm (assume_tac o PURE_REWRITE_RULE
+      (map ASSUME [``FLOOKUP (G:string |-> num # num) p = SOME (b,z)``,
+        ``FLOOKUP (G:string |-> num # num) q = SOME (b,z)``,
+        ``FLOOKUP point.bp_prov u = SOME (c,z)``,
+        ``FLOOKUP point.bp_prov w = SOME (c,z)``])))
+      [`inl_reach_prov sites dyn (FLOOKUP H p) (SOME (b,z)) (FLOOKUP point.bp_prov u)`,
+       `inl_reach_prov sites dyn (FLOOKUP H q) (SOME (b,z)) (FLOOKUP point.bp_prov w)`,
+       `inl_value_agree sites dyn (FLOOKUP H p) (FLOOKUP G p) _ x x'`,
+       `inl_value_agree sites dyn (FLOOKUP H q) (FLOOKUP G q) _ y y'`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `c <= w2n x' /\ w2n x' <= c+z` by drule_all_then ACCEPT_TAC inl_projected_pointer_endpoint >>
+  `c <= w2n y' /\ w2n y' <= c+z` by drule_all_then ACCEPT_TAC inl_projected_pointer_endpoint >>
+  qexistsl_tac [`c`,`z`,`x'`,`y'`] >>
+  qpat_assum `point.bp_state = a.ia_state` (PURE_REWRITE_TAC o single) >>
+  asm_rewrite_tac[] >>
+  MAP_EVERY (fn tm => qpat_assum tm
+    (assume_tac o PURE_REWRITE_RULE (map ASSUME [``f.if_var p = u``, ``f.if_var q = w``])))
+    [`eval_operand (Var (f.if_var p)) a.ia_state = SOME x'`,
+     `eval_operand (Var (f.if_var q)) a.ia_state = SOME y'`] >>
+  asm_rewrite_tac[]
+QED
+
+Theorem inl_scoped_site_comparison:
+  frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+    vs C' stk PG G tn fn i s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\
+  ptr_discipline lo C vs /\ fixed_region_reserved lo C /\ inliner_uncut_rfp_checked lo C vs /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
+    ptr_state_ok lo K kt kfn ki st) /\
+  inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
+  (!fn inst st. raw_reachable vs C' fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  ~cut_safe_decode_stop G tn fn s /\
+  MEM i.inst_opcode [LT; GT; EQ] /\ i.inst_operands = [Var u; Var w] /\
+  (u IN FDOM G \/ w IN FDOM G) ==>
+  ?c z x y. FLOOKUP G u = SOME (c,z) /\ FLOOKUP G w = SOME (c,z) /\
+    0 < z /\ eval_operand (Var u) s = SOME x /\ eval_operand (Var w) s = SOME y /\
+    c <= w2n x /\ w2n x <= c + z /\ c <= w2n y /\ w2n y <= c + z
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions >>
+  drule_all_then assume_tac inl_boundary_target_functions >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  drule_all_then assume_tac frame_reachable_guarded >>
+  `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `raw_reachable vs C' fn i s` by
+    metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
+  drule_then assume_tac raw_reachable_active >>
+  `!c z v. FLOOKUP G v = SOME (c,z) ==> c+z < dimword (:256)` by
+    (rpt gen_tac >> disch_tac >> irule inl_guarded_prov_endpoint >>
+     qexistsl_tac [`C'`,`G`,`PG`,`fn`,`i`,`Var v`,`s`,`stk`,`tn`,`vs`] >>
+     simp[op_prov_def]) >>
+  mp_tac (Q.INST [`point` |-> `<|bp_stack := stk; bp_params := PG; bp_prov := G;
+    bp_taint := tn; bp_fn := fn; bp_state := s|>`] (SPEC_ALL inl_boundary_guarded_frame)) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choosel_then [`start`,`pre`,`q`,`cut`] (MAP_EVERY assume_tac o CONJUNCTS))
+    assume_tac)
+  >- (namedCases_on `q` ["srcStk SP SG st sf si ss oms om hs h"] >>
+      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [joint_config_case_def]) >>
+      mp_tac (Q.INST [`j` |-> `i`, `target` |-> `cut`,
+        `point` |-> `<|bp_stack := stk; bp_params := PG; bp_prov := G;
+          bp_taint := tn; bp_fn := fn; bp_state := s|>`,
+        `stk` |-> `srcStk`, `PG` |-> `SP`, `G` |-> `SG`, `tn` |-> `st`,
+        `fn` |-> `sf`, `i` |-> `si`, `s` |-> `ss`] (SPEC_ALL inl_projected_ptr_source)) >>
+      impl_tac >- (BETA_TAC >> simp[] >> first_assum ACCEPT_TAC) >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      qpat_assum `frame_reachable_while _ vs C srcStk _ _ _ _ _ _`
+        (assume_tac o MATCH_MP decodeStopReachTheory.frame_reachable_while_unrestricted) >>
+      `guarded_frame_reachable vs C srcStk SP SG st sf si ss` by
+        (match_mp_tac frame_reachable_guarded >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      `!b z v. FLOOKUP SG v = SOME (b,z) ==> b+z < dimword (:256)` by
+        (rpt gen_tac >> disch_tac >> irule inl_guarded_prov_endpoint >>
+         qexistsl_tac [`C`,`SG`,`SP`,`sf`,`si`,`Var v`,`ss`,`srcStk`,`st`,`vs`] >>
+         simp[op_prov_def]) >>
+      mp_tac (Q.INST [`j` |-> `i`, `target` |-> `cut`,
+        `point` |-> `<|bp_stack := stk; bp_params := PG; bp_prov := G;
+          bp_taint := tn; bp_fn := fn; bp_state := s|>`,
+        `stk` |-> `srcStk`, `PG` |-> `SP`, `G` |-> `SG`, `tn` |-> `st`,
+        `fn` |-> `sf`, `i` |-> `si`, `s` |-> `ss`] (SPEC_ALL inl_projected_comparison)) >>
+      simp_tac (srw_ss()) [] >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    (drule_then strip_assume_tac raw_reachable_members >> fs[EVERY_MEM, wf_function_def] >>
+     metis_tac[]) >>
+  qpat_x_assum `MEM i.inst_opcode [ASSIGN; JMP] \/ inliner_cut_safe_window fn s` (DISJ_CASES_THEN2 assume_tac assume_tac)
+  >- gvs[MEM] >>
+  drule_all_then assume_tac inliner_cut_safe_window_active_opcode >> gvs[MEM]
 QED
 
 Triviality inl_projected_dload_offset:
