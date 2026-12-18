@@ -543,7 +543,27 @@ Triviality contained_intcall_invoke_origin:
                                          (expr_type e) e st)))) ==>
   !inst. MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
     Q inst \/
-    ?before_invoke after_invoke prefix supplied_ops default_ops.
+    ?after_return after_supplied before_invoke after_invoke
+     prefix supplied_ops default_ops returns_count return_buf_size flags arg_types.
+      ce.ce_func_info (nsid_to_string id) = (returns_count,return_buf_size,flags) /\
+      arg_types = TAKE (LENGTH es + LENGTH (omitted_defaults ce (nsid_to_string id) (LENGTH es)))
+                    (ce.ce_func_param_types (nsid_to_string id)) /\
+      (if returns_count = 0 /\ 0 < return_buf_size then
+         ?buf. compile_alloc_buffer return_buf_size start = (buf,after_return) /\
+               prefix = [buf.buf_operand]
+       else if 0 < returns_count then
+         ?buf. compile_alloc_buffer (32 * returns_count) start = (buf,after_return) /\
+               prefix = []
+       else after_return = start /\ prefix = []) /\
+      compile_stage_intcall_args compile_expr ce es flags arg_types
+        after_return = (supplied_ops,after_supplied) /\
+      compile_stage_intcall_args compile_expr (cenv_without_defaults ce (nsid_to_string id))
+        (omitted_defaults ce (nsid_to_string id) (LENGTH es))
+        (DROP (LENGTH es) flags) (DROP (LENGTH es) arg_types)
+        after_supplied = (default_ops,before_invoke) /\
+      fn_has_code start after_return func /\
+      fn_has_code after_return after_supplied func /\
+      fn_has_code after_supplied before_invoke func /\
       cs_extends start before_invoke /\
       cs_extends before_invoke after_invoke /\
       cs_extends after_invoke end_call /\
@@ -557,11 +577,22 @@ Triviality contained_intcall_invoke_origin:
 Proof
   strip_tac >> drule intcall_invoke_origins_and_operands >> strip_tac >>
   `cs_extends start after_supplied /\ cs_extends start before_invoke /\
-   cs_extends before_invoke end_call /\ cs_extends after_supplied end_call` by
+   cs_extends before_invoke end_call /\ cs_extends after_supplied end_call /\
+   cs_extends after_return end_call` by
     metis_tac[cs_extends_trans] >>
-  `fn_has_code after_return after_supplied func /\
+  `fn_has_code start after_return func /\
+   fn_has_code after_return after_supplied func /\
    fn_has_code after_supplied before_invoke func /\
-   fn_has_code before_invoke after_invoke func` by metis_tac[fn_has_code_mid] >>
+   fn_has_code before_invoke after_invoke func` by
+    (rpt conj_tac
+     >- (match_mp_tac (Q.SPECL [`start`, `start`, `after_return`, `end_call`, `func`] fn_has_code_mid) >>
+         simp[cs_extends_refl])
+     >- (match_mp_tac (Q.SPECL [`start`, `after_return`, `after_supplied`, `end_call`, `func`] fn_has_code_mid) >>
+         simp[])
+     >- (match_mp_tac (Q.SPECL [`start`, `after_supplied`, `before_invoke`, `end_call`, `func`] fn_has_code_mid) >>
+         simp[])
+     >- (match_mp_tac (Q.SPECL [`start`, `before_invoke`, `after_invoke`, `end_call`, `func`] fn_has_code_mid) >>
+         simp[])) >>
   `EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
       (added_insts after_return after_supplied) /\
    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
@@ -586,7 +617,9 @@ Proof
   >- (DISJ1_TAC >> fs[EVERY_MEM] >> metis_tac[])
   >- (DISJ1_TAC >> fs[EVERY_MEM] >> metis_tac[]) >>
   DISJ2_TAC >> qexistsl_tac
-    [`before_invoke`,`after_invoke`,`prefix`,`supplied_ops`,`default_ops`] >> simp[]
+    [`after_return`,`after_supplied`,`before_invoke`,`after_invoke`,
+     `prefix`,`supplied_ops`,`default_ops`,`returns_count`,`return_buf_size`,`flags`] >>
+  gvs[]
 QED
 
 Triviality checked_invoke_argument:
