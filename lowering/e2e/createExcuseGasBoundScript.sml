@@ -7,6 +7,7 @@ Ancestors
   asmSem asmSymSem venomState list words arithmetic
   asmOptimizer asmOptProtectedBound asmOptFinalizerWithin codegenAsmOpt
   fnPlanPlaceRevertPostamble asmSymOwnStep asmDataEnv asmFrameSurplus
+  vfmDecreasesGas frameGas
 
 Theorem window_gas_from_general_pinned:
   !rpolicy unit cpl prog lo env vs0 es0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0
@@ -391,4 +392,72 @@ Proof
     `entry_asm_state vs0 (add_frame_gas g' es)`, `add_frame_gas g' es`,
     `s`, `op`, `r`, `s'`] mp_tac) >>
   simp[]
+QED
+
+Theorem excuse_gas_sufficient:
+  !fin rpolicy unit cpl prog fuel prog'.
+    (generate_context_plan unit.cu_context = SOME cpl /\
+     codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit) /\
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' ==>
+    ?g. !g' es h0 hs0 om0 oms0 inst0 tn0 G0 PG0 stk0 j0 qlast qs evs q0 j bb
+        fn0 s0 env vs0.
+      g <= g' /\ wf_state (add_frame_gas g' es) /\
+      g' <= frame_gas_left (add_frame_gas g' es) /\
+      ((codegen_context_obligations (\_0 _1 _2 _3. F) unit.cu_context cpl /\
+        codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
+          (entry_asm_state vs0 (add_frame_gas g' es)) /\
+        code_labels_agree prog (lo_reloc prog prog') /\
+        (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
+        asm_data_env_lo_ok (lo_reloc prog prog') prog env vs0.vs_code /\
+        focus_s7_symbolic_context_own T unit prog /\
+        lookup_block s0.vs_current_bb fn0.fn_blocks = SOME bb /\
+        create_halt_run (\fn i v. (decode_read_at fn i v \/ source_memory_reads_disjoint cpl i v)) fn0 bb j {} s0 /\
+        (?RQ SZ rq RD.
+           create_halt_run
+             (\fn inst s.
+                (decode_read_at fn inst s \/ source_memory_reads_disjoint cpl inst s) /\
+                (s.vs_inst_idx = j ==>
+                 s.vs_requests = RQ /\
+                 eval_operand (EL 2 inst.inst_operands) s = SOME SZ /\
+                 s.vs_gas_readings = RD ++ [] /\
+                 ?value off.
+                   eval_operand (EL 0 inst.inst_operands) s = SOME value /\
+                   eval_operand (EL 1 inst.inst_operands) s = SOME off /\
+                   venom_create_request s value off SZ
+                     (if inst.inst_opcode = CREATE then NONE
+                      else eval_operand (EL 3 inst.inst_operands) s) = rq)) fn0 bb
+             j {} (s0 with <|vs_gas_readings := s0.vs_gas_readings ++ [];
+                      vs_outcomes := TAKE (LENGTH s0.vs_outcomes) s0.vs_outcomes|>) /\
+           w2n SZ <= 2 * max_code_size) /\
+        joint_trace vs0 unit.cu_context q0 evs qs qlast /\ j0 <= LENGTH evs /\
+        (!i stk PG G tn fn inst s oms om hs h.
+           i < j0 /\ (EL i (q0::qs)) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+           ~in_revert_forward fn s /\
+           focus_s7_symbolic_guard_own (lo_reloc prog prog') cpl fn inst s) /\
+        (!i stk PG G tn fn inst s oms om hs h.
+           i < j0 /\ (EL i (q0::qs)) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+           inst_create_size_ok inst s) /\
+        (EL j0 (q0::qs)) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
+        terminates (run_context fuel unit.cu_context vs0)) /\
+       env = asm_data_env prog' vs0.vs_code) /\
+      asm_frame_rel prog' vs0.vs_data_section (add_frame_gas g' es)
+        (entry_asm_state vs0 (add_frame_gas g' es)) (add_frame_gas g' es) ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        ~(?op. frame_inst_raises (add_frame_gas g' es) OutOfGas op)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all excuse_surplus >>
+  disch_then (qspecl_then [`fuel`, `0`] (qx_choose_then `g` assume_tac)) >>
+  qexists_tac `g` >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `run_call (add_frame_gas g' es)` >- fs[run_call_eq_tr] >>
+  rename1 `run_call _ = SOME res` >> PairCases_on `res` >>
+  qexistsl_tac [`res0`, `res1`] >> simp[frame_inst_raises_def] >>
+  rpt strip_tac >>
+  `LENGTH s.contexts = LENGTH (add_frame_gas g' es).contexts` by
+    fs[frame_inst_at_step] >>
+  first_x_assum (qspecl_then [`g'`, `es`, `h0`, `hs0`, `om0`, `oms0`, `inst0`, `tn0`,
+    `G0`, `PG0`, `stk0`, `j0`, `qlast`, `qs`, `evs`, `q0`, `j`, `bb`, `fn0`,
+    `s0`, `env`, `vs0`, `s`, `op`, `INR (SOME OutOfGas)`, `s'`] mp_tac) >>
+  simp[] >> conj_tac >> first_assum ACCEPT_TAC
 QED
