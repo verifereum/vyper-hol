@@ -13,6 +13,22 @@ Ancestors bodyFullPostsMods[qualified,ignore_grammar]
   bodyFullWordNotSource exprBodyPreProps exprSimBuiltins
   gasOutcomeFullBindMods gasExemptCertMods
   bodyFullBuiltinEnvHashPost bodyFullUnwrapRun[qualified,ignore_grammar]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeOps ctorCallFreeRules
+
+val hash_suffix_placement_tac =
+  qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',G',tn')`
+    (fn path =>
+       let val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`, `mods` |-> `mods`,
+           `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+  `alloca_inv t` by
+    (qpat_assum `expr_post H ctx func cenv cx e es sa sm s0 mid _ _ t`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+        cj 1 o REWRITE_RULE [expr_post_def])) >>
+  simp[]
 
 Theorem hash_builtin_value_from_suffixes:
  (!arg sa op sb func st0 cenv cx mid s ctx DF lo d G tn explicit PG i.
@@ -300,6 +316,11 @@ Resume hash_builtin_value_from_suffixes[blob_post]:
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_tac >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (qpat_assum `emit_op BLOBHASH _ sm = (op,sb)`
+       (strip_assume_tac o MATCH_MP added_insts_emit_op) >>
+     simp[venomInstTheory.mk_inst_def]) >>
+  `ghost_sites_placed ctx G' t'` by hash_suffix_placement_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (qpat_assum `stmt_state_rel _ ctx _ _ _ _ t'`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
@@ -322,10 +343,19 @@ Resume hash_builtin_value_from_suffixes[blob_post]:
 QED
 
 Resume hash_builtin_value_from_suffixes[block_post]:
+  qpat_x_assum `r = OK t'` SUBST_ALL_TAC >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_tac >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (qpat_assum `compile_blockhash x sm = (op,sb)` mp_tac >>
+     mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `allow_params` |-> `F`,
+       `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`, `v` |-> `x`]
+       opcode_every_blockhash) >>
+     simp[loweringShapeDefsTheory.added_insts_def, state_inst_suffix_def,
+          rich_listTheory.DROP_LENGTH_NIL]) >>
+  `ghost_sites_placed ctx G' t'` by hash_suffix_placement_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (qpat_assum `stmt_state_rel _ ctx _ _ _ _ t'`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>

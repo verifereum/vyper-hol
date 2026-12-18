@@ -16,7 +16,7 @@ Ancestors
   dynCopyExec loweringShapeDefs ptrDiscipline stateFrame valueEncodingProofs
   valueEncodingTyping vyperLookup
   bodyFullPredsMods[qualified] bodyAppendLocalSource bodyAppendLocalArray bodyAppendLocalStore
-  gasOutcomeInitialDomainMods
+  gasOutcomeInitialDomainMods gasOriginGhostSitePlacement ghostSitePlacement
   gasOutcomeFullBindMods gasExemptCertMods bodyFullPostsMods[qualified]
   bodySimStmtFacts[qualified] exprSimAbiDecodeCompose[qualified]
 
@@ -708,6 +708,20 @@ Resume body_append_local_primitive_full[append_success]:
        (irule loweringShapeDefsTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
      `lookup_var x t = SOME z` by (fs[expr_post_def] >> metis_tac[]) >>
      simp[lookup_var_def] >> metis_tac[lookup_var_def]) >>
+  `ghost_sites_placed ctx Gf u` by
+    (irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `!D k. inst_seq_ptr D lo ctx func PG G1 tn1 _ _ Gf tnf`
+       (qspecl_then [`ARB`, `t.vs_inst_idx`] (irule_at Any o SIMP_RULE (srw_ss()) [])) >>
+     simp[] >>
+     qpat_assum `EVERY (\i. i.inst_opcode = MLOAD \/ _) _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[EVERY_MEM] >> disch_tac >>
+     reverse conj_tac
+     >- (disj2_tac >> rpt strip_tac >>
+         qpat_assum `!i. MEM i _ ==> _` (drule_then strip_assume_tac) >> gvs[]) >>
+     rpt strip_tac >>
+     qpat_assum `!i. MEM i _ ==> _` (drule_then strip_assume_tac) >>
+     gvs[venomInstTheory.is_terminator_def]) >>
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gf`, `ff`, `INL ()`,
     `u with vs_inst_idx := t.vs_inst_idx + LENGTH (emitted_insts sm sb)`, `tnf`] >>
