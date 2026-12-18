@@ -311,9 +311,9 @@ QED
    ========================================================================== *)
 
 Theorem icf_collect_aliases_no_assign:
-  !dfg root.
+  !md dfg root.
     EVERY (\inst. inst.inst_opcode <> ASSIGN) (dfg_get_uses dfg root) ==>
-    icf_collect_aliases dfg root = {root}
+    icf_collect_aliases md dfg root = SOME {root}
 Proof
   rw[icf_collect_aliases_def] >>
   `icf_aliases_step dfg {root} = (F, {root})` by
