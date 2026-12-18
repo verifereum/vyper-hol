@@ -17,7 +17,7 @@ Ancestors
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
   ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
-  exprCallbackSupport
+  exprCallbackSupport ctorCallFreeOps
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1666,6 +1666,33 @@ Proof
     CHANGED_TAC (simp[pairTheory.FORALL_PROD, BETA_RULE dynarray_pop_no_invoke,
       ci_mono_refl, added_insts_empty]),
     gen_tac])
+QED
+
+Triviality contained_literal_and_name_invokes:
+  (!ty lit. ^contained_value_invokes func Q (compile_literal_vv ty lit)) /\
+  (!ce ty id. ^contained_value_invokes func Q (compile_name_vv ce ty id))
+Proof
+  BETA_TAC >> conj_tac >> rpt gen_tac >> conj_tac
+  >- (mp_tac (Q.SPECL [`ce`, `ty`, `Literal ty lit`, `st`]
+        (cj 1 compile_expr_ci_mono)) >>
+      simp[Once compile_expr_raw_def, compile_expr_body_def, expr_type_def])
+  >- (strip_tac >> irule opcode_preservation_invoke_suffix >>
+      strip_assume_tac code_prefix_frame_primitives >>
+      strip_assume_tac code_prefix_frame_staging_steps >>
+      simp[symbolic_frame_literal_vv, symbolic_frame_bytelike_literal,
+        symbolic_frame_store_byte_chunks, symbolic_frame_emit_op, symbolic_frame_emit_void,
+        symbolic_frame_alloc_buffer,
+        symbolic_frame_emit_inst,
+        SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`]
+          outcomes_free_literal_vv)])
+  >- (mp_tac (Q.SPECL [`ce`, `ty`, `Name ty id`, `st`]
+        (cj 1 compile_expr_ci_mono)) >>
+      simp[Once compile_expr_raw_def, compile_expr_body_def, expr_type_def]) >>
+  strip_tac >> irule opcode_preservation_invoke_suffix >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  simp[symbolic_frame_name_vv, symbolic_frame_emit_inst,
+    SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`]
+      outcomes_free_name_vv)]
 QED
 
 Triviality checked_invoke_argument:
