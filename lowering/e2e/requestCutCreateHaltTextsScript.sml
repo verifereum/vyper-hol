@@ -9,7 +9,7 @@ Ancestors
   venomInst venomState extCallOracle list words
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
-  requestCutFrontierGuards requestCutRetainedGuard relation
+  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors relation
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3228,3 +3228,25 @@ val () =
   then print_text "R42 CFG normalization mem_inv transport with the exemption"
          cfg_norm_mem_inv_create_halt_text
   else raise Fail "free variable in R42 text";
+
+
+(* R43: a cursor pair at every stage-9 joint-trace end, with a stage-8
+   joint trace ending at the paired config.  Same schedules for every run,
+   chosen before vs0, as cfg_norm_joint_cursors_initial chooses them.  The
+   stage-8 end is raw-reachable by joint_trace_reachable and joint_config_raw. *)
+val cfg_norm_joint_trace_cursors_text = ``
+  !rp view C8 C9.
+    ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+    o1_ctx_shape C8 /\ EVERY wf_ssa C8.ctx_functions ==>
+    ?schedules.
+      !vs0 q9_0 es9 qs9 q9.
+        vs0.vs_vars = FEMPTY /\ ~vs0.vs_halted /\
+        joint_trace vs0 C9 q9_0 es9 qs9 q9 ==>
+        ?q8_0 es8 qs8 q8 current saved.
+          joint_trace vs0 C8 q8_0 es8 qs8 q8 /\
+          cfg_norm_joint_cursors C8 C9 (schedules,current,saved) q8 q9``;
+val () =
+  if null (free_vars cfg_norm_joint_trace_cursors_text)
+  then print_text "R43 cursor pair at every stage-9 joint-trace end"
+         cfg_norm_joint_trace_cursors_text
+  else raise Fail "free variable in R43 text";
