@@ -11179,6 +11179,8 @@ Triviality inl_projected_request_source:
   frame_reachable vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE /\
   point.bp_taint.t_stor SUBSET tn.t_stor /\ point.bp_taint.t_trans SUBSET tn.t_trans /\
+  s.vs_call_ctx.cc_address = point.bp_state.vs_call_ctx.cc_address /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s point.bp_state /\
   ?sp. step_inst 0 C i s = OK sp /\ LENGTH s.vs_requests < LENGTH sp.vs_requests
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -11210,6 +11212,16 @@ Proof
   `inl_boundary_observed_opcode i.inst_opcode` by fs[MEM] >>
   `point.bp_taint.t_stor SUBSET tn.t_stor /\ point.bp_taint.t_trans SUBSET tn.t_trans` by
     fs[inl_reach_shared_taint_def] >>
+  `s.vs_call_ctx = point.bp_state.vs_call_ctx /\
+   ld_shared_agree D s.vs_call_ctx.cc_address tn s point.bp_state` by
+    (qpat_assum `inl_R lo D tn sites dyn _ (f::fs) a.ia_state` mp_tac >>
+     qpat_assum `f.if_state = s` (fn source =>
+       qpat_assum `point.bp_state = a.ia_state` (fn target =>
+         simp_tac (srw_ss()) [inl_R_def, LET_THM, source, target])) >>
+     strip_tac >>
+     qpat_assum `s.vs_call_ctx = a.ia_state.vs_call_ctx`
+       (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> first_assum ACCEPT_TAC) >>
+  `s.vs_call_ctx.cc_address = point.bp_state.vs_call_ctx.cc_address` by simp[] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   drule_all inl_boundary_observed_step >>
   disch_then (DISJ_CASES_THEN2
@@ -11251,6 +11263,8 @@ Theorem inl_scoped_site_request:
     frame_reachable vs C ss SP SG st sf si src /\ ~cut_safe_decode_stop SG st sf src /\
     active_inst sf si src /\ si.inst_opcode <> INVOKE /\
     tn.t_stor SUBSET st.t_stor /\ tn.t_trans SUBSET st.t_trans /\
+    src.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address /\
+    ld_shared_agree D src.vs_call_ctx.cc_address st src s /\
     step_inst 0 C si src = OK post /\ LENGTH src.vs_requests < LENGTH post.vs_requests
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
