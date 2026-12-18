@@ -512,5 +512,3 @@ Proof
       disj2_tac >> drule_all mssa_replay_stop >> simp[]) >>
   disj1_tac >> irule mssa_unpaired_ptr_ok >> fs[]
 QED
-
-

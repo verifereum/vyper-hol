@@ -2,7 +2,7 @@ Theory requestCutMakeSsa
 Ancestors
   requestCutReplayLockstep o1ContractMakeSsaPresort o1MakeSsaOrderRequests
   o1PassContract e2eRequestCutDefs ptrDiscipline contextCodegenRel
-  stateFrame venomExecSemantics venomWf list finite_map
+  o1FrameLockstep stateFrame venomExecSemantics venomWf list finite_map
 
 Theorem make_ssa_stage_taint_rq_upto:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
@@ -20,13 +20,15 @@ Proof
   fs[taint_within_rq_upto_def] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
       drule_all make_ssa_order_request_frame >> strip_tac >>
+      rename1 `step_inst fuel C0 inst pre = OK post` >>
       imp_res_tac execution_frame_fields >>
-      `request_cut k s` by fs[request_cut_def] >>
+      `request_cut k pre` by fs[request_cut_def] >>
       first_x_assum drule_all >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   drule_all make_ssa_order_halt_frame >> strip_tac >>
+  rename1 `step_inst fuel C0 inst pre = Halt post` >>
   imp_res_tac execution_frame_fields >>
-  `request_cut k s` by fs[request_cut_def] >>
+  `request_cut k pre` by fs[request_cut_def] >>
   first_x_assum drule_all >> simp[]
 QED
 
