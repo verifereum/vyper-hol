@@ -1080,7 +1080,7 @@ Proof
   gvs[LUPDATE_SAME]
 QED
 
-Theorem mm_local_prefix_cfg_transport[local]:
+Theorem mm_local_prefix_cfg_transport:
   wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
