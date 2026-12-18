@@ -248,3 +248,46 @@ val deploy_new = mk_imp (deploy_hyps,
              mk_disj (list_mk_exists (today_xs, deploy_today), deploy_root_excuse))));
 val () = print_text "deploy: deploy_gas_optimized_result restated, third case as an alternative"
   (close_tm deploy_new);
+
+(* The deploy excuse arm: from the restated lemma's third case at the deploy
+   entry of the frame topped up by g', with the deploy tops' own premises, to
+   the three premises of deploy_frame_gas_tail_bounded_output that carry the
+   surplus to both deploy tops' conclusion.  One statement over the accepted
+   finalisers, quantified in the tops' order. *)
+val tail_concl = concl linkedDeployGasTailTheory.deploy_frame_gas_tail_bounded_output;
+val tail_hyps = strip_conj (fst (dest_imp tail_concl));
+val () = if length tail_hyps = 7 andalso
+            is_comb (el 6 tail_hyps) andalso
+            fst (dest_const (fst (strip_comb (el 6 tail_hyps)))) = "frame_outcome" then ()
+         else raise Fail "bounded-output hypotheses not as read";
+val tail_es = var_named (free_vars tail_concl) "es";
+val tail_exc = var_named (free_vars tail_concl) "exc";
+val exc0 = mk_var ("exc0", hd (snd (dest_type (type_of tail_exc))));
+val arm_frame = ``add_frame_gas g' es``;
+val arm_tail = subst [tail_es |-> arm_frame, tail_exc |-> optionSyntax.mk_some exc0]
+                 (list_mk_conj [el 4 tail_hyps, el 5 tail_hyps, el 6 tail_hyps]);
+val arm_tail_closed =
+  list_mk_exists (List.filter (fn v => not (tmem v (free_vars arm_frame))) (free_vars arm_tail),
+                  arm_tail);
+val tops_v = var_named (free_vars deploy_hyps) "tops";
+val arm_vs = ``opt_deploy_entry_state_own prog prog' cplan ^tops_v (add_frame_gas g' es)``;
+val arm_excuse = subst [var_named (free_vars deploy_root_excuse) "vs" |-> arm_vs] deploy_root_excuse;
+val arm_text = close_tm ``
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  deploy_phases policy ^tops_v (assemble prog, runtime_bc) (rpolicy, dunit, dout, prog, cplan) /\
+  supported_program ^tops_v /\ supported_program_deploy ^tops_v /\
+  deploy_typing_ok ^tops_v am tx /\
+  deploy_state_rel ^tops_v (assemble prog') am tx es /\
+  ~(?t. runtime_bc = 0xEFw :: t) ==>
+  ?g. !g' vs_in.
+    g <= g' /\
+    LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
+    (!gs. deploy_storage_ok ^tops_v am tx
+            (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
+    (!obs. ~deploy_gas_source_exempt ^tops_v
+       (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+          obs am tx [(NONE, ^tops_v)] [])) /\
+    terminates (run_context fuel dunit.cu_context vs_in) /\
+    ^arm_excuse ==>
+    ^arm_tail_closed``;
+val () = print_text "deploy arm: third case to the bounded-output premises, both finalisers" arm_text;
