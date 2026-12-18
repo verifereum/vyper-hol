@@ -17,7 +17,7 @@ Proof
 QED
 
 (* Restatement of private exprSimECArith.ec_point_footprint;
-   proof from alan-ref/base/exprSimECArithScript.sml.txt. *)
+   proof from the earlier combined exprSimECArithScript. *)
 Theorem ec_point_footprint:
   val_footprint (ArrayTV (BaseTV (UintT 256)) (Fixed 2)) v = 64
 Proof
@@ -25,7 +25,7 @@ Proof
 QED
 
 (* Restatement of private exprSimECArith.ec_point_operand_kept;
-   proof from alan-ref/base/exprSimECArithScript.sml.txt. *)
+   proof from the earlier combined exprSimECArithScript. *)
 Theorem ec_point_operand_kept:
   post_value_type cenv e1 = expr_type e1 /\
   expr_post H ctx func cenv cx e1 es sa s1 s0 es1 v1 x t /\
