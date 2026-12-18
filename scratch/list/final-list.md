@@ -45,3 +45,9 @@ A fate marked (read) rests on a statement read. One marked (proposal) rests on t
 - raw_reachable_oracle_length NEW (R45): raw form of frame_reachable_oracle_length through ptr_raw_reachable_frame. (text, sol proves)
 - o1_pre_walk_reached_external_operands (o1CreateSizeTransport:673, Triviality): conclusion gains s.vs_outcomes = t.vs_outcomes (R45 text); its last step already has it. (restated triviality, sol)
 - no_outcome_create_fails NEW (R46, text beside asm_frame_create_failure_starved): non-static CREATE/CREATE2 with no outcome left makes step_create fail. (text, sol proves)
+- Gate item wording (fable): "excuse case, frame conclusion: one general exit lemma (starved, concrete revert or fault, recording step), its three consumers, the no-outcome create lemma; gas side: the excuse bound in protected-window form, its transfer to the running program for both finalisers, the surplus from asm_frame_gas_surplus".
+- General exit lemma NEW (R47, 8e9fc00b73): both recording-exit lemmas without k < LENGTH (call_requests es0), LENGTH RQ <= k and ~frame_resource_starved; three disjuncts; recording disjunct gains the size and request-prefix conjuncts. The two recording-exit lemmas become corollaries, texts unchanged. (ruled, sol proves)
+- Three consumer texts (R48): deploy gas outcome half, deploy correctness excuse arm, call-side link. (texts)
+- E_prot, E_fin NEW (R49, 01c9557293): the excuse bound in protected-window form, and on the running program for both finalisers (adds env = asm_data_env prog' vs0.vs_code). excuse_surplus_from_supplier proved in scratch. No new surplus lemma. (ruled)
+- sym_gas_prefix NEW (R50), window_halt_kind NEW (R51, adds ~cc_static) at 168ab34cb0. (texts)
+- STOP with the plan session: E's window entry (joint trace, pre-j0 guard, walk) has no excuse-case supplier; deploy has none of that machinery.
