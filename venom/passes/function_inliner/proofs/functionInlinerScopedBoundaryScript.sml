@@ -1765,7 +1765,7 @@ Triviality inl_first_cut_memory_effect:
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_within D C vs /\ active_inst fn i s /\ opaque_use_ok fn /\
+  inl_effect_request_scope D tn s (OK post) /\ active_inst fn i s /\ opaque_use_ok fn /\
   inst_wf i /\ step_inst_base i s = OK post /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
@@ -1843,11 +1843,7 @@ Proof
   `MEM i.inst_opcode [SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by
     fs[MEM] >>
   `inl_effect_request_scope D (tn with t_var := f.if_tvar) s (OK post)` by
-    (`frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
-     `i.inst_opcode <> INVOKE` by fs[MEM] >>
-     qpat_x_assum `taint_within D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
-     disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`0`,`post`] mp_tac) >>
-     simp[inl_effect_request_scope_def, step_inst_non_invoke]) >>
+    fs[inl_effect_request_scope_def] >>
   `inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
       (inl_site_clone_ids site) f fs HP PG i (OK post) (step_inst_base a.ia_inst a.ia_state) /\
     (MEM i.inst_opcode [SHA3;LOG] ==>
@@ -2107,7 +2103,7 @@ Triviality inl_first_cut_replay_mapped_value:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_within D C vs /\
+  inl_effect_request_scope D tn s (OK post) /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
@@ -6138,7 +6134,7 @@ Triviality inl_boundary_replay_nonrestore:
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  taint_within D C vs /\
+  inl_effect_request_scope D tn s (OK post) /\
   (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
   a.ia_state.vs_alloca_next < dimword (:256) /\
@@ -6472,7 +6468,7 @@ Triviality inl_boundary_ordinary_saved:
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  taint_within D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+  inl_effect_request_scope D tn s (OK post) /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
   a.ia_state.vs_alloca_next < dimword (:256) /\
   (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
@@ -7563,7 +7559,7 @@ Triviality inl_boundary_ordinary_packet:
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  taint_within D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+  inl_effect_request_scope D tn s (OK post) /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
   a.ia_state.vs_alloca_next < dimword (:256) /\
   (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
@@ -7782,7 +7778,9 @@ Triviality inl_boundary_prefix_ordinary:
   lo <= vs.vs_alloca_next /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  taint_within D C vs /\
+  (frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+     vs C stk PG G tn fn i s ==>
+   inl_effect_request_scope D tn s (OK post)) /\
   (!troot tmarks point j.
     lower_budget_entry_point vs C' troot /\
     lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
@@ -7805,6 +7803,7 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
   drule_all inl_boundary_stopped_segment >> simp_tac (srw_ss()) [] >> strip_tac >>
+  `inl_effect_request_scope D tn s (OK post)` by simp[] >>
   `!ks KP K kt kfn ki st.
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
@@ -8648,6 +8647,16 @@ Proof
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginOrdinary fuel post)` >>
       qpat_x_assum `ev = SOME (OriginOrdinary fuel post)` SUBST_ALL_TAC >>
+      `frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn i s ==> inl_effect_request_scope D tn s (OK post)` by
+        (strip_tac >>
+         drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+         qpat_assum `joint_transition C _ (SOME (OriginOrdinary fuel post)) q'`
+           (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+         qpat_assum `taint_within D C vs`
+           (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
+         disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`post`] mp_tac) >>
+         simp[inl_effect_request_scope_def]) >>
       mp_tac (SPEC_ALL inl_boundary_prefix_ordinary) >>
       impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginBlock fuel post)` >>
