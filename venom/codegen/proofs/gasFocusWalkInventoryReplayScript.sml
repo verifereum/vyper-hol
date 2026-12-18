@@ -4132,8 +4132,56 @@ Proof
   disj2_tac >> qexistsl [`ev`,`r`,`t`,`extra`] >> simp[]
 QED
 
-(* Assemble the static alternative only once the fixed C7 entry abort and
-   the guarded post-DFT contracts are available. *)
+Theorem focus_selected_abort_exit_join:
+  !out fin C9 g vs0 fmp raw C7 unit D.
+  dead_wf D /\
+  ctx_sim_fuel I D unit.cu_context C7 (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp;
+    vs_initial_fmp := fmp|>) (vs0 with vs_gas_readings := raw ++ [0w]) /\
+  ctx_abort_rq D unit.cu_context C7 (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp;
+    vs_initial_fmp := fmp|>) (vs0 with vs_gas_readings := raw ++ [0w]) /\
+  ctx_sim_fuel g D C7 C9 (vs0 with vs_gas_readings := raw ++ [0w]) vs0 /\ ctx_abort_rq D C7 C9 (vs0 with
+    vs_gas_readings := raw ++ [0w]) vs0 /\
+  (fin = asm_opt_finalizer ==>
+    code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+      ~in_static_abort_prefix fn s) C9) /\
+  C9 = out.po_unit.cu_context /\
+  (?b u. run_context b C7 (vs0 with vs_gas_readings := raw ++ [0w]) = Abort ExHalt_abort u) /\
+  ((?b u. run_context b C7 (vs0 with vs_gas_readings := raw ++ [0w]) = Abort ExHalt_abort u) ==>
+    !fuel. terminates (run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w];
+      vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+      ?u. run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp;
+        vs_initial_fmp := fmp|>) = Abort ExHalt_abort u) ==>
+  ctx_sim D unit.cu_context out.po_unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w];
+    vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+  ctx_abort_rq D unit.cu_context out.po_unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w];
+    vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+  (fin = asm_opt_finalizer ==>
+    code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+      ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
+  (!fuel. terminates (run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w];
+    vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+    ?u. run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp;
+      vs_initial_fmp := fmp|>) = Abort ExHalt_abort u)
+Proof
+  rpt gen_tac >>
+  qmatch_goalsub_abbrev_tac `ctx_sim_fuel I D unit.cu_context C7 vi _` >>
+  qmatch_goalsub_abbrev_tac `ctx_sim_fuel I D unit.cu_context C7 vi v7` >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `C9 = _` SUBST_ALL_TAC >>
+  conj_tac
+  >- (irule ctx_sim_fuel_imp_ctx_sim >> qexists `g o I` >>
+      irule ctx_sim_fuel_trans >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`C7`, `v7`] >> simp[]) >>
+  conj_tac
+  >- (irule ctx_abort_rq_trans >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`C7`, `v7`] >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `(?b u. run_context b C7 v7 = Abort ExHalt_abort u) ==> _` drule >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem focus_selected_static_exit_join:
   vs0.vs_call_ctx.cc_static /\ dead_wf D /\
   ctx_sim_fuel I D unit.cu_context C7 (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp;
@@ -4172,25 +4220,9 @@ Theorem focus_selected_static_exit_join:
     ?u. run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp;
       vs_initial_fmp := fmp|>) = Abort ExHalt_abort u)
 Proof
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `ctx_sim_fuel I D unit.cu_context C7 vi _` >>
-  qmatch_goalsub_abbrev_tac `ctx_sim_fuel I D unit.cu_context C7 vi v7` >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `C9 = _` SUBST_ALL_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac
-  >- (irule ctx_sim_fuel_imp_ctx_sim >> qexists `g o I` >>
-      irule ctx_sim_fuel_trans >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl [`C7`, `v7`] >> simp[]) >>
-  conj_tac
-  >- (irule ctx_abort_rq_trans >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl [`C7`, `v7`] >> simp[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- fs[lowered_mem_fact_def] >>
-  qpat_assum `(?b u. run_context b C7 v7 = Abort ExHalt_abort u) ==> _` drule >>
-  disch_then ACCEPT_TAC
+  drule_all focus_selected_abort_exit_join >> strip_tac >>
+  gvs[lowered_mem_fact_def]
 QED
 
 (* The owner of a GAS site is the function at the actual native visit,
