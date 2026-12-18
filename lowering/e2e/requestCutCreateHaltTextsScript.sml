@@ -4438,3 +4438,205 @@ Theorem halt_run_end_use:
 Proof
   rpt strip_tac >> res_tac >> simp[]
 QED
+
+(* F2: the two guard lemmas as on the worker branch, then restated once:
+   the excuse disjunct gains the failing memory fact and names the input
+   pad in place of ?pad. *)
+val retained_guard_worker_text = ``
+  (cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET /\ ~in_revert_forward fn9 s9 /\
+  LENGTH s9.vs_requests <= k /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
+    r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
+  mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
+  (inv_memory_observation inst8.inst_opcode ==>
+    ?ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+      ~in_revert_forward fn7 u /\
+      fn8 = dft_fn fn7 /\ u.vs_current_bb = s8.vs_current_bb /\
+      ev_reachable orc initial C7 p d fn7 inst8 u /\
+      ev_reachable orc initial C8 p d fn8 inst8 (s8 with vs_gas_readings := initial.vs_gas_readings))) /\
+  (~in_static_abort_prefix fn9 s9 ==>
+    lowered_mem_ok eom (w2n s9.vs_initial_fmp) C9 fn9 inst9 s9 \/
+    create_halt_exempt (lowered_mem_fact eom C9) fn9
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)) ==>
+  ((decode_read_at fn7 inst8 u \/ decode_read_at fn9 inst9 s9 \/
+    source_memory_reads_disjoint cpl inst9 s9) /\
+   context_source_memory_writes_disjoint cpl inst9 s9) \/
+  (?pad. ~in_static_abort_prefix fn9 s9 /\
+    create_halt_exempt (lowered_mem_fact eom C9) fn9
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>))``;
+
+val frontier_guards_worker_text = ``
+  (cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  EVERY wf_function C8.ctx_functions /\ raw_reachable initial C8 fn8 inst8 s8 /\
+  inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET /\ ~in_revert_forward fn9 s9 /\
+  LENGTH s9.vs_requests <= k /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
+    r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
+  mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
+  (guarded ==> code_end_offset_ok
+    (\ctx fn i s. raw_reachable v7 ctx fn i s /\ LENGTH s.vs_requests <= k) C7) /\
+  (!off. FLOOKUP lo "code_end" = SOME off ==>
+    FLOOKUP initial.vs_labels "code_end" = SOME (n2w off)) /\
+  (inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==>
+    (((?fn7 u ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+      ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
+      u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc initial C7 p d fn7 inst8 u) \/
+     (in_static_abort_prefix fn8 s8 /\ !p d fn i t. ev_reachable orc initial C7 p d fn i t ==>
+       ?ws. raw_reachable v7 C7 fn i (t with vs_gas_readings := ws))) \/
+     (~initial.vs_call_ctx.cc_static /\ ?fn7 bb create s n ws.
+       fn8 = dft_fn fn7 /\ s.vs_current_bb = s8.vs_current_bb /\
+       lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+       get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst8 /\
+       raw_reachable v7 C7 fn7 create (s with vs_gas_readings := ws) /\
+       ev_reachable orc initial C7 p d fn7 create s /\
+       MEM create.inst_opcode [CREATE; CREATE2] /\
+       ev_step orc p d 0 C7 create s =
+         Abort ExHalt_abort (halt_state (set_returndata [] s)))) /\
+    ev_reachable orc initial C8 p d fn8 inst8 (s8 with vs_gas_readings := initial.vs_gas_readings)) /\
+  ((inst9.inst_opcode <> INVOKE /\
+     ?post. step_inst 0 C9 inst9 s9 = Halt post \/
+            ?a. step_inst 0 C9 inst9 s9 = Abort a post) \/
+   (~source_memory_reads_disjoint cpl inst9 s9 \/
+    ~context_source_memory_writes_disjoint cpl inst9 s9) \/
+   (guarded /\ ?dst x sz src off.
+     inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
+     code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
+     FLOOKUP lo "code_end" = SOME off /\
+     ~(w2n (src - n2w off) < dimword (:256) DIV 2)))) /\
+  (~in_static_abort_prefix fn9 s9 ==>
+   lowered_mem_ok eom (w2n s9.vs_initial_fmp) C9 fn9 inst9 s9 \/
+   create_halt_exempt (lowered_mem_fact eom C9) fn9
+     (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+                vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)) ==>
+  ((inv_memory_observation inst9.inst_opcode /\ in_static_abort_prefix fn8 s8 /\
+   !p d fn i t. ev_reachable orc initial C7 p d fn i t ==>
+     ?ws. raw_reachable v7 C7 fn i (t with vs_gas_readings := ws)) \/
+  (context_source_memory_writes_disjoint cpl inst9 s9 /\
+   ((~source_memory_reads_disjoint cpl inst9 s9 /\
+     ((?fn7 u ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+       ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
+       u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc initial C7 p d fn7 inst8 u /\
+       decode_read_at fn7 inst8 u) \/ decode_read_at fn9 inst9 s9)) \/
+    (source_memory_reads_disjoint cpl inst9 s9 /\ inst9.inst_opcode <> INVOKE /\
+     ?post. step_inst 0 C9 inst9 s9 = Halt post \/
+            ?a. step_inst 0 C9 inst9 s9 = Abort a post)))) \/
+  (?pad. ~in_static_abort_prefix fn9 s9 /\
+    create_halt_exempt (lowered_mem_fact eom C9) fn9
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>))``;
+
+fun failing9 base = ``
+  ~lowered_mem_ok ^(var_named base "eom") (w2n ^(var_named base "s9").vs_initial_fmp)
+    ^(var_named base "C9") ^(var_named base "fn9") ^(var_named base "inst9") ^(var_named base "s9")``;
+
+(* The excuse names the input pad and carries the failing memory fact. *)
+fun failing_excused9 base = ``
+  ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") /\
+  ^(failing9 base) /\ ^(padded_exempt9 base)``;
+
+fun restate_excuse t =
+  let
+    val (hyps, goal) = dest_imp t
+    val (main, excuse) = dest_disj goal
+  in
+    if aconv excuse (mk_exists (pad_named "pad", excused9 t))
+    then mk_imp (hyps, mk_disj (main, failing_excused9 t))
+    else raise Fail "excuse disjunct is not ?pad. excused9"
+  end;
+
+val retained_guard_new_text = restate_excuse retained_guard_worker_text;
+val frontier_guards_new_text = restate_excuse frontier_guards_worker_text;
+
+(* createFrontierGuardCallerCheck's text over the restated pair. *)
+val retained_guard_new_result = snd (dest_imp retained_guard_new_text);
+val frontier_guard_decode_case_new_text = ``
+  ^retained_guard_new_result /\
+  ~decode_read_at fn7 inst8 u /\ ~source_memory_reads_disjoint cpl inst9 s9 ==>
+  ^(snd (dest_imp frontier_guards_new_text)) \/ ^(snd (dest_disj retained_guard_new_result))``;
+
+(* createObservationCallerChecks' retained_guard_local_text, built as that
+   check builds it with its excuse moved the same way. *)
+val retained_guard_local_new_text =
+  let
+    val base = ``
+  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET /\ ~in_revert_forward fn9 s9 /\
+  LENGTH s9.vs_requests <= k /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
+    r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
+  mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
+  (inv_memory_observation inst8.inst_opcode ==>
+    ?ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+      ~in_revert_forward fn7 u /\
+      fn8 = dft_fn fn7 /\ u.vs_current_bb = s8.vs_current_bb /\
+      ev_reachable orc initial C7 p d fn7 inst8 u /\
+      ev_reachable orc initial C8 p d fn8 inst8 (s8 with vs_gas_readings := initial.vs_gas_readings)) ==>
+  (decode_read_at fn7 inst8 u \/ source_memory_reads_disjoint cpl inst9 s9) /\
+  context_source_memory_writes_disjoint cpl inst9 s9``
+    val (hyps, goal) = dest_imp base
+    val (read_guard, writes) = dest_conj goal
+    val (source_decode, disjoint) = dest_disj read_guard
+    val scheduled_decode = ``decode_read_at
+      ^(var_named base "fn9") ^(var_named base "inst9") ^(var_named base "s9")``
+    val guard = mk_conj (list_mk_disj [source_decode, scheduled_decode, disjoint], writes)
+  in
+    mk_imp (mk_conj (hyps, local_evidence9 base),
+            mk_disj (guard, failing_excused9 base))
+  end;
+
+val () = if aconv retained_guard_local_new_text retained_guard_new_text then ()
+  else raise Fail "caller check text differs from the restated retained guard";
+
+val () = List.app (fn (l, t) => print_text l (close_tm t))
+  [("F2 request_cut_retained_memory_guard restated", retained_guard_new_text),
+   ("F2 request_cut_frontier_guards_reloc restated", frontier_guards_new_text),
+   ("F2 frontier_guard_stage9_decode_case over the restated pair", frontier_guard_decode_case_new_text)];
+
+(* Each restated guard gives back its worker-branch conclusion. *)
+val new_gives_worker_tac =
+  disch_then (fn new => disch_then (fn hyps => mp_tac (MP new hyps))) >>
+  disch_then (DISJ_CASES_THEN2 (fn main => disj1_tac >> ACCEPT_TAC main)
+    (fn excuse => disj2_tac >> strip_assume_tac excuse >> qexists_tac `pad` >>
+                  asm_rewrite_tac[]));
+
+Theorem retained_guard_new_gives_worker:
+  ^(mk_imp (retained_guard_new_text, retained_guard_worker_text))
+Proof
+  new_gives_worker_tac
+QED
+
+Theorem frontier_guards_new_gives_worker:
+  ^(mk_imp (frontier_guards_new_text, frontier_guards_worker_text))
+Proof
+  new_gives_worker_tac
+QED
+
+Theorem frontier_guard_decode_case_new:
+  ^frontier_guard_decode_case_new_text
+Proof
+  strip_tac >> Cases_on `decode_read_at fn9 inst9 s9` >> metis_tac[]
+QED
