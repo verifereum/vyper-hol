@@ -1884,3 +1884,116 @@ Proof
   ntac 8 gen_tac >> disch_tac >>
   derive_outputs output_state_type_builtin_body >> first_assum MATCH_ACCEPT_TAC
 QED
+
+Triviality output_state_expr_callback:
+  ^compiler_callback_outputs reserved compile_expr
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> rpt gen_tac >>
+  MATCH_ACCEPT_TAC (cj 1 (BETA_RULE output_state_compile_expr))
+QED
+
+val lowered_value_outputs = CONJUNCTS (MATCH_MP (BETA_RULE output_state_lower_value)
+  (BETA_RULE output_state_expr_callback));
+val lowered_target_outputs =
+  map (fn th => MATCH_MP (BETA_RULE th) (BETA_RULE output_state_expr_callback))
+    [output_state_target_reference, output_state_target_ptr];
+val lowered_external_args = MATCH_MP (BETA_RULE output_state_external_args)
+  (BETA_RULE output_state_expr_callback);
+
+Triviality output_state_statement_primitives:
+  (!p prim. ^preserves_operand_outputs reserved (compile_load_memory p prim)) /\
+  (!p bs. ^preserves_operand_outputs reserved (compile_encode_log_topic p bs)) /\
+  (!k trans view. ^preserves_unit_outputs reserved (compile_nonreentrant_unlock k trans view)) /\
+  (!a b n sg check. ^preserves_unit_outputs reserved (compile_range_bound_checks a b n sg check)) /\
+  ^preserves_unit_outputs reserved compile_empty_revert
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_load_memory_def, compile_encode_log_topic_def,
+    compile_nonreentrant_unlock_def, compile_range_bound_checks_def, compile_empty_revert_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_return_tuple:
+  !tys ce p off. ^preserves_operands_outputs reserved (compile_load_tuple_elements ce p tys off)
+Proof
+  BETA_TAC >> Induct >> PURE_ONCE_REWRITE_TAC [compile_load_tuple_elements_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_statement_primitives)
+QED
+
+Triviality output_state_returns:
+  (!ce. ^preserves_unit_outputs reserved (compile_return_unlock ce)) /\
+  (!ce v rpc n ty sty tys rb. ^preserves_unit_outputs reserved
+    (compile_internal_return ce v rpc n ty sty tys rb)) /\
+  (!v prim raw info msz rnt k tr view. ^preserves_unit_outputs reserved
+    (compile_external_return v prim raw info msz rnt k tr view))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_return_unlock_def, compile_internal_return_def,
+    compile_external_return_def]
+  >- (qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+      body_outputs_tac (CONJUNCTS output_state_statement_primitives)) >>
+  body_outputs_tac (output_state_return_tuple :: CONJUNCTS output_state_statement_primitives @
+    CONJUNCTS output_state_abi_encode @ context_outputs)
+QED
+
+Triviality output_state_env_return:
+  ^preserves_unit_outputs reserved (compile_internal_return_from_env ce ty sty v rpc)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_internal_return_from_env_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_returns)
+QED
+
+Triviality output_state_statement_stores:
+  (!ce dst loc v prim sl dt sty n. ^preserves_unit_outputs reserved
+    (compile_assign_value ce dst loc v prim sl dt sty n)) /\
+  (!imm dst v loc. ^preserves_unit_outputs reserved (compile_store_at_loc imm dst v loc)) /\
+  (!ce src dst n loc slots dt sty. ^preserves_unit_outputs reserved
+    (compile_iter_elem_copy ce src dst n loc slots dt sty))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_assign_value_def, compile_iter_elem_copy_def,
+    compile_store_immutable_bytestring_def, compile_bytestring_word_count_def] >>
+  TRY (Cases_on `loc:data_location option` >> TRY (Cases_on `x:data_location`) >>
+       PURE_REWRITE_TAC [compile_store_at_loc_def]) >>
+  preserve_outputs_tac (output_state_word_copy_loop ::
+    CONJUNCTS output_state_word_copy @ CONJUNCTS output_state_immutable_copies @
+    CONJUNCTS output_state_typed_memory @ context_outputs)
+QED
+
+Triviality output_state_tuple_load_all:
+  !tys ce src off. ^preserves_operands_outputs reserved (compile_tuple_load_all ce src tys off)
+Proof
+  BETA_TAC >> Induct >> PURE_ONCE_REWRITE_TAC [compile_tuple_load_all_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_statement_primitives)
+QED
+
+Triviality output_state_tuple_store_all:
+  !ce tys targets vals. ^preserves_unit_outputs reserved (compile_tuple_store_all ce tys targets vals)
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_tuple_store_all_ind >> rpt conj_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_tuple_store_all_def] >>
+  preserve_outputs_tac (lowered_target_outputs @ CONJUNCTS output_state_statement_stores)
+QED
+
+Triviality output_state_tuple_unpack:
+  ^preserves_unit_outputs reserved (compile_tuple_unpack ce ty stage targets src)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_tuple_unpack_def] >>
+  preserve_outputs_tac (output_state_tuple_load_all :: output_state_tuple_store_all :: context_outputs)
+QED
+
+Triviality output_state_stage_extend:
+  ^preserves_operand_outputs reserved (stage_extend_source ce src sty ety)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [stage_extend_source_def] >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC slot_loop_expansions >> BETA_TAC)) >>
+  preserve_outputs_tac (CONJUNCTS output_state_typed_memory @ context_outputs)
+QED
+
+Triviality output_state_stmt_extend:
+  ^preserves_unit_outputs reserved (compile_extend_array ce dst loc elem cap sty vv)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_extend_array_def] >>
+  preserve_outputs_tac (output_state_unwrap :: output_state_stage_extend ::
+    output_state_word_copy_loop :: context_outputs)
+QED
