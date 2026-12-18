@@ -1,7 +1,7 @@
 Theory functionInlinerLoopTransport
 Ancestors
   functionInlinerRound functionInlinerDefs functionInlinerSiteGuard
-  functionInlinerSiteInv o1PassContract ptrDiscipline fcgDefs list pair
+  functionInlinerSiteInv functionInlinerResultTransport o1PassContract ptrDiscipline fcgDefs list pair
 
 Theorem function_inliner_loop_guarded_transport:
   !D vs threshold R.
@@ -52,4 +52,38 @@ Proof
   qpat_assum `!A w j B w' k. function_inliner_round A w _ j = _ /\ _ ==> _`
     drule_all >> strip_tac >>
   metis_tac[]
+QED
+
+Theorem function_inliner_loop_correct:
+  !n D C vs walk threshold ist C'.
+    function_inliner_loop n C walk threshold ist = C' /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
+    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ inliner_headroom_ok vs C' ==>
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\ inliner_headroom_ok vs C /\
+    ctx_sim D C C' vs vs /\ (?ist'. inliner_site_inv D C' vs ist') /\
+    !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+      ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
+                t.vs_returndata = s.vs_returndata
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule inliner_result_transport_laws >>
+  disch_then (qspec_then `vs` mp_tac) >> simp[LET_THM] >> strip_tac >>
+  qspecl_then [`D`, `vs`, `threshold`,
+    `\A B. ctx_sim D A B vs vs /\
+      (!fuel s. run_context fuel A vs = Abort Revert_abort s ==>
+        ?fuel' t. run_context fuel' B vs = Abort Revert_abort t /\
+                  t.vs_returndata = s.vs_returndata)`]
+    mp_tac function_inliner_loop_guarded_transport >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  (impl_tac >-
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
+     >- metis_tac[inliner_guarded_site_inv_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     drule_all function_inliner_round_correct >> strip_tac >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`n`, `C`, `walk`, `ist`, `C'`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED

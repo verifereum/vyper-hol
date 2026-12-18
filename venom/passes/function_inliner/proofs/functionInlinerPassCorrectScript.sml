@@ -1,9 +1,10 @@
 Theory functionInlinerPassCorrect
 Ancestors
-  functionInlinerRound functionInlinerRemovalShape
+  functionInlinerRoundShape functionInlinerRemovalShape
   functionInlinerContract functionInlinerDefs
   functionInlinerSiteInv functionInlinerSiteGuard
-  functionInlinerLoopTransport functionInlinerResultTransport
+  functionInlinerScopedBoundary functionInlinerScopedLoop functionInlinerScopedSiteInv
+  functionInlinerRestoreContract o2FunctionInlinerContract
   o1PassContract ptrDiscipline unitMemInv lowerDloadDefs unitShapeDefs
   fcgDefs venomExecSemantics venomWf venomState list words functionInlinerPassEntry
 
@@ -68,54 +69,63 @@ Proof
   fs[]
 QED
 
-Theorem function_inliner_loop_correct:
-  !n D C vs walk threshold ist C'.
-    function_inliner_loop n C walk threshold ist = C' /\
-    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
-    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ inliner_headroom_ok vs C' ==>
-    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\ inliner_headroom_ok vs C /\
-    ctx_sim D C C' vs vs /\ (?ist'. inliner_site_inv D C' vs ist') /\
-    !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
-      ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
-                t.vs_returndata = s.vs_returndata
+Triviality inliner_ctx_scoped_correct:
+  o1_run_state_ok vs /\ dead_wf D /\
+  inliner_stage_inv D C vs /\ inliner_input_guard C /\
+  inliner_input_memory_ok C vs /\
+  inlined_allocas_fit vs (function_inliner_ctx threshold C) /\
+  inlined_dallocas_fit vs (function_inliner_ctx threshold C) /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+    (function_inliner_ctx threshold C) vs ==>
+  ctx_sim D C (function_inliner_ctx threshold C) vs vs /\
+  (?k. inliner_site_inv D (function_inliner_ctx threshold C) vs k) /\
+  (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+     ?fuel' t. run_context fuel' (function_inliner_ctx threshold C) vs = Abort Revert_abort t /\
+               t.vs_returndata = s.vs_returndata)
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule inliner_result_transport_laws >>
-  disch_then (qspec_then `vs` mp_tac) >> simp[LET_THM] >> strip_tac >>
-  qspecl_then [`D`, `vs`, `threshold`,
-    `\A B. ctx_sim D A B vs vs /\
-      (!fuel s. run_context fuel A vs = Abort Revert_abort s ==>
-        ?fuel' t. run_context fuel' B vs = Abort Revert_abort t /\
-                  t.vs_returndata = s.vs_returndata)`]
-    mp_tac function_inliner_loop_guarded_transport >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  (impl_tac >-
-    (conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all function_inliner_ctx_loop_entry >>
+  disch_then (qspec_then `threshold` (qx_choosel_then [`walk`,`ist`]
+    (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  `inlined_frames_fit vs (function_inliner_ctx threshold C)` by
+    (irule inlined_allocas_fit_frames_fit >>
      conj_tac
-     >- metis_tac[inliner_guarded_site_inv_def] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     rpt gen_tac >> strip_tac >>
-     drule_all function_inliner_round_correct >> strip_tac >>
-     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qspecl_then [`n`, `C`, `walk`, `ist`, `C'`] mp_tac) >>
-  simp[] >> metis_tac[]
+     >- (irule function_inliner_loop_shape >>
+         fs[inliner_site_inv_def] >> metis_tac[]) >>
+     first_assum ACCEPT_TAC) >>
+  drule inliner_site_inv_scoped >> disch_then (qx_choose_then `lo` assume_tac) >>
+  qpat_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
+  drule_all_then (MAP_EVERY assume_tac o CONJUNCTS)
+    (BETA_RULE function_inliner_loop_scoped_transport) >>
+  qpat_x_assum `_ ==> _ /\ ctx_sim _ _ _ _ _ /\ _` mp_tac >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (qpat_x_assum `?k. inliner_scoped_site_inv lo D _ vs k`
+       (qx_choose_then `k` assume_tac) >>
+     qexists_tac `k` >> drule_all_then ACCEPT_TAC inliner_scoped_site_inv_full) >>
+  first_assum ACCEPT_TAC
 QED
-
-val inliner_pass_loop_tac =
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac inliner_headroom_ok_from_mem_inv >>
-  drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
-  qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
-  drule_all function_inliner_loop_correct >> strip_tac;
 
 Theorem function_inliner_pass_correct:
   function_inliner_pass_correct_stmt
 Proof
-  PURE_REWRITE_TAC [function_inliner_pass_correct_stmt_def, LET_THM] >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  inliner_pass_loop_tac >>
-  simp[] >> irule inliner_site_inv_stage_inv >> simp[] >> metis_tac[]
+  PURE_REWRITE_TAC [function_inliner_pass_correct_stmt_def, LET_THM] >> BETA_TAC >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+    (function_inliner_ctx threshold C) vs` by (fs[mem_inv_raw_reachable] >> metis_tac[]) >>
+  `mem_inv (\ctx fn i s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254)
+    (function_inliner_ctx threshold C) vs` by (fs[mem_inv_raw_reachable] >> metis_tac[]) >>
+  drule_all_then strip_assume_tac inliner_ctx_scoped_correct >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  drule_all_then ACCEPT_TAC inliner_site_inv_stage_inv_static
+QED
+
+Theorem function_inliner_pass_correct_at_o1:
+  function_inliner_pass_correct_stmt_at ShapeO1
+Proof
+  simp[function_inliner_pass_correct_stmt_at_o1, function_inliner_pass_correct]
 QED
 
 Theorem function_inliner_revert_payload:
@@ -135,6 +145,13 @@ Theorem function_inliner_revert_payload:
         Abort Revert_abort t /\
       t.vs_returndata = s.vs_returndata
 Proof
-  inliner_pass_loop_tac >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+    (function_inliner_ctx threshold C) vs` by
+    (irule mem_inv_mono >> qexists_tac `\ctx fn inst t.
+       t.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+       (ctx_has_dalloca ctx ==> w2n t.vs_fmp < 2 ** 254)` >>
+     simp[inl_scoped_headroom_at_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
+  drule_all_then strip_assume_tac inliner_ctx_scoped_correct >>
   first_x_assum drule >> simp[]
 QED
