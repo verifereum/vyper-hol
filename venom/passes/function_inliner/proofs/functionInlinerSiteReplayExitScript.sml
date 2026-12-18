@@ -1372,7 +1372,7 @@ Definition inl_exit_args_def:
           (inl_exit_scalar_use i op ==> y = x)
 End
 
-Triviality inl_replay_exit_args:
+Theorem inl_replay_exit_args:
   inl_exit_opcode i.inst_opcode /\ opaque_use_ok fn /\
   active_inst fn i s /\ taint_ok fn tn i s /\
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
@@ -1419,7 +1419,7 @@ Proof
   Cases_on `z_op = p_op` >> simp[]
 QED
 
-Triviality inl_replay_terminal_mem:
+Theorem inl_replay_terminal_mem:
   (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) /\
   i.inst_operands = [p_op;z_op] /\ eval_operand p_op f.if_state = SOME p /\
   eval_operand z_op f.if_state = SOME z /\ inl_exit_args sites dyn f i t /\
@@ -1759,7 +1759,7 @@ Proof
   simp[in_revert_forward_def, lookup_block_def, FIND_def, INDEX_FIND_def]
 QED
 
-Triviality inl_replay_return_not_forward:
+Theorem inl_replay_return_not_forward:
   wf_function fn /\ active_inst fn i s /\ i.inst_opcode = RETURN ==>
   ~in_revert_forward fn s
 Proof

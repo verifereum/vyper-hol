@@ -83,6 +83,59 @@ Proof
       adopt_reset_def, imm_taint_def, Abbr`k`]
 QED
 
+Theorem inl_reach_halt_observation:
+  inl_reach_shared_taint tn tt /\
+  s.vs_call_ctx = t.vs_call_ctx /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  inl_site_memory_agree sites dyn lo tn.t_mem s.vs_memory t.vs_memory /\
+  s.vs_returndata = t.vs_returndata /\
+  i.inst_opcode = j.inst_opcode /\ step_inst_base j t = Halt th /\
+  (j.inst_opcode = RETURN ==>
+   ?a n b n' x y z.
+     i.inst_operands = [a;n] /\ j.inst_operands = [b;n'] /\
+     eval_operand a s = SOME x /\ eval_operand b t = SOME y /\
+     eval_operand n s = SOME z /\ eval_operand n' t = SOME z /\
+     (!k. k < w2n z /\ w2n x+k NOTIN tn.t_mem ==>
+          inl_memory_demand sites dyn lo tn.t_mem (w2n x+k) (w2n y+k)) /\
+     (!k. k < w2n z /\ w2n y+k IN tt.t_mem ==> w2n x+k IN tn.t_mem)) /\
+  (j.inst_opcode = SELFDESTRUCT ==>
+    eval_operands i.inst_operands s = eval_operands j.inst_operands t) ==>
+  ?sh. step_inst_base i s = Halt sh /\
+    sh.vs_call_ctx.cc_address = th.vs_call_ctx.cc_address /\
+    ld_shared_agree D sh.vs_call_ctx.cc_address (step_taint i s sh tn) sh th /\
+    LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
+    (!k. k < LENGTH sh.vs_returndata /\ k NOTIN ret_taint tn i s ==>
+         EL k sh.vs_returndata = EL k th.vs_returndata) /\
+    inl_reach_shared_taint (step_taint i s sh tn) (step_taint j t th tt) /\
+    ret_taint tt j t SUBSET ret_taint tn i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule step_inst_base_halt_opcodes >> disch_then assume_tac >>
+  `?sh. step_inst_base i s = Halt sh /\
+    sh.vs_call_ctx.cc_address = th.vs_call_ctx.cc_address /\
+    ld_shared_agree D sh.vs_call_ctx.cc_address tn sh th /\
+    LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
+    (!k. k < LENGTH sh.vs_returndata /\ k NOTIN ret_taint tn i s ==>
+         EL k sh.vs_returndata = EL k th.vs_returndata) /\
+    ret_taint tt j t SUBSET ret_taint tn i s` by
+    (Cases_on `j.inst_opcode = RETURN`
+     >- (qpat_x_assum `j.inst_opcode = RETURN ==> _` mp_tac >>
+         simp[] >> strip_tac >> irule inl_reach_halt_return >>
+         simp[] >> metis_tac[ADD_COMM]) >>
+     Cases_on `j.inst_opcode = SELFDESTRUCT`
+     >- (fs[] >> drule_all inl_reach_selfdestruct_operands >>
+         strip_tac >> qexists_tac `sh` >> simp[ret_taint_def]) >>
+     `j.inst_opcode = STOP \/ j.inst_opcode = SINK` by metis_tac[] >>
+     qpat_x_assum `step_inst_base j t = _` mp_tac >>
+     Cases_on `j.inst_opcode = STOP` >>
+     gvs[step_inst_base_opcode_eqs] >> strip_tac >>
+     gvs[halt_state_def, ret_taint_def, ld_shared_agree_def]) >>
+  qexists_tac `sh` >> simp[] >>
+  qpat_x_assum `j.inst_opcode = STOP \/ _` strip_assume_tac >>
+  gvs[ld_shared_agree_def, inl_reach_shared_taint_def, step_taint_def,
+      LET_THM, store_taint_def, adopt_reset_def, imm_taint_def]
+QED
+
 Theorem inl_reach_halt_project:
   inl_reach_aligned vs C C' lo D site s t w /\
   inliner_headroom_at C s.rc_state /\
@@ -121,34 +174,11 @@ Proof
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `step_inst fuel C' t.rc_inst t.rc_state = _` mp_tac >>
   simp[step_inst_non_invoke] >> disch_tac >>
-  drule step_inst_base_halt_opcodes >> disch_then assume_tac >>
-  `?sh. step_inst_base s.rc_inst s.rc_state = Halt sh /\
-    sh.vs_call_ctx.cc_address = th.vs_call_ctx.cc_address /\
-    ld_shared_agree D sh.vs_call_ctx.cc_address s.rc_taint sh th /\
-    LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
-    (!k. k < LENGTH sh.vs_returndata /\ k NOTIN ret_taint s.rc_taint s.rc_inst s.rc_state ==>
-         EL k sh.vs_returndata = EL k th.vs_returndata) /\
-    ret_taint t.rc_taint t.rc_inst t.rc_state SUBSET ret_taint s.rc_taint s.rc_inst s.rc_state` by
-    (Cases_on `t.rc_inst.inst_opcode = RETURN`
-     >- (qpat_x_assum `t.rc_inst.inst_opcode = RETURN ==> _` mp_tac >>
-         simp[] >> strip_tac >> irule inl_reach_halt_return >>
-         simp[] >> metis_tac[ADD_COMM]) >>
-     Cases_on `t.rc_inst.inst_opcode = SELFDESTRUCT`
-     >- (fs[] >> drule_all inl_reach_selfdestruct_operands >>
-         strip_tac >> qexists_tac `sh` >> simp[ret_taint_def]) >>
-     `t.rc_inst.inst_opcode = STOP \/ t.rc_inst.inst_opcode = SINK` by metis_tac[] >>
-     qpat_x_assum `step_inst_base t.rc_inst t.rc_state = _` mp_tac >>
-     Cases_on `t.rc_inst.inst_opcode = STOP` >>
-     gvs[step_inst_base_opcode_eqs] >> strip_tac >>
-     gvs[halt_state_def, ret_taint_def, ld_shared_agree_def]) >>
-  `s.rc_inst.inst_opcode <> INVOKE` by simp[] >>
+  drule_all inl_reach_halt_observation >> strip_tac >>
   qexistsl_tac [`sh`, `step_taint s.rc_inst s.rc_state sh s.rc_taint`,
     `ret_taint s.rc_taint s.rc_inst s.rc_state`] >>
-  simp[] >> conj_tac
-  >- (gvs[inliner_guarded_final_taint_def, inl_reach_guarded_def, inl_reach_active_def] >>
-      qexistsl_tac [`s.rc_stack`, `s.rc_params`, `s.rc_prov`, `s.rc_taint`,
-        `s.rc_fn`, `s.rc_inst`, `s.rc_state`, `0`] >> simp[step_inst_non_invoke]) >>
-  qpat_x_assum `t.rc_inst.inst_opcode = STOP \/ _` strip_assume_tac >>
-  gvs[ld_shared_agree_def, inl_reach_shared_taint_def, step_taint_def,
-      LET_THM, store_taint_def, adopt_reset_def, imm_taint_def]
+  simp[inliner_guarded_final_taint_def] >>
+  gvs[inl_reach_guarded_def, inl_reach_active_def] >>
+  qexistsl_tac [`s.rc_stack`, `s.rc_params`, `s.rc_prov`, `s.rc_taint`,
+    `s.rc_fn`, `s.rc_inst`, `s.rc_state`, `0`] >> simp[step_inst_non_invoke]
 QED
