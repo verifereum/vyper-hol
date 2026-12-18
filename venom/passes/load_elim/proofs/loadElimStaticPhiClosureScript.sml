@@ -55,6 +55,28 @@ Proof
       passSharedDefsTheory.mk_nop_inst_def]
 QED
 
+Theorem le_round_retains_outputs:
+  fn_inst_wf fn /\ le_configured_context ctx /\
+  out = FST (load_elim_one su ctx g result original fn) ==>
+  !bb. MEM bb fn.fn_blocks ==> ?tb. MEM tb out.fn_blocks /\
+    tb.bb_label = bb.bb_label /\
+    !i. MEM i bb.bb_instructions ==> ?j. MEM j tb.bb_instructions /\
+      j.inst_outputs = i.inst_outputs
+Proof
+  strip_tac >>
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (assume_tac o MATCH_MP le_round_blocks o SYM) >>
+  rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
+  qexists `y` >> simp[] >> rpt strip_tac >>
+  drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, EVERY_MEM] >>
+  qexists `y'` >> rpt strip_tac >> simp[] >>
+  irule le_configured_outputs_retained >> fs[le_configured_context_def]
+QED
+
 Theorem le_round_endpoint_available:
   fn_inst_wf fn /\ le_configured_context ctx /\
   MEM pb fn.fn_blocks /\ def_available_at fn pb NONE v ==>
@@ -63,22 +85,14 @@ Theorem le_round_endpoint_available:
     def_available_at (FST (load_elim_one su ctx g result original fn)) pb' NONE v
 Proof
   strip_tac >>
-  qabbrev_tac `collected = collect_phi_actions su
-    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
-  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
-  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
-    (assume_tac o MATCH_MP le_round_blocks o SYM) >>
   qabbrev_tac `fn' = FST (load_elim_one su ctx g result original fn)` >>
   `!bb. MEM bb fn.fn_blocks ==> ?bb'. MEM bb' fn'.fn_blocks /\
     bb'.bb_label = bb.bb_label /\
     !i. MEM i bb.bb_instructions ==> ?j. MEM j bb'.bb_instructions /\
       j.inst_outputs = i.inst_outputs` by
-    (rpt strip_tac >> drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
-     qexists `y` >> simp[] >> rpt strip_tac >>
-     drule_all LIST_REL_MEM_IMP >> BETA_TAC >> strip_tac >>
-     `inst_wf i` by metis_tac[fn_inst_wf_def, EVERY_MEM] >>
-     qexists `y'` >> rpt strip_tac >> simp[] >>
-     irule le_configured_outputs_retained >> fs[le_configured_context_def]) >>
+    (match_mp_tac (Q.INST [`out` |-> `fn'`, `su` |-> `su`, `ctx` |-> `ctx`,
+        `g` |-> `g`, `result` |-> `result`, `original` |-> `original`, `fn` |-> `fn`]
+        le_round_retains_outputs) >> simp[Abbr `fn'`]) >>
   `?qb. MEM qb fn'.fn_blocks /\ qb.bb_label = pb.bb_label` by metis_tac[] >>
   qexists `qb` >> fs[def_available_at_def] >>
   `?db d. MEM db fn'.fn_blocks /\ db.bb_label = def_bb.bb_label /\
