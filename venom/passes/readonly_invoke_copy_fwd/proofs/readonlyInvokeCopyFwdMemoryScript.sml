@@ -262,7 +262,3 @@ Proof
      ircf_dead_def, entry_prov_def, entry_taint_vars_def,
      mcopy_def, write_memory_with_expansion_def]
 QED
-
-(* A genuinely nonidentity copy, with an unrelocated destination local.
-   Arbitrary other shared fields are retained, rather than hidden behind
-   an assumption that the desired post-copy relation already holds. *)
