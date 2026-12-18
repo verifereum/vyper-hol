@@ -87,26 +87,43 @@ Proof
  Cases_on `op` >> gvs[bp_segment_from_ops_def, ml_undefined_def]
 QED
 
-Theorem cse_absolute_slots_distinct:
- (!v. bp_get_ptrs ctx.ac_bp v = []) /\
- MEM (space,src.inst_opcode,inst.inst_opcode,eff)
+Theorem cse_slot_location[local]:
+ MEM (space,load,store,eff)
    [(AddrSp_Storage,SLOAD,SSTORE,Eff_STORAGE);
     (AddrSp_Transient,TLOAD,TSTORE,Eff_TRANSIENT)] /\
- src.inst_operands = [read_op] /\ inst.inst_operands = [write_op;value] /\
- eval_operand read_op u = SOME x /\ eval_operand write_op s = SOME y /\
+ ((src.inst_opcode = load /\ src.inst_operands = [slot_op]) \/
+  (src.inst_opcode = store /\ ?value. src.inst_operands = [slot_op;value])) ==>
+ MEM (bp_segment_from_ops dfg bp
+        <|iao_ofst := slot_op; iao_size := SOME (Lit 1w);
+          iao_max_size := SOME (Lit 1w)|>)
+   [bp_get_read_location dfg bp src space; bp_get_write_location dfg bp src space]
+Proof
+ strip_tac >> gvs[bp_get_read_location_def, bp_get_write_location_def,
+                  mem_read_ops_def, mem_write_ops_def, is_raw_fmp_opcode_def,
+                  read_effects_def, write_effects_def, addr_space_word_scale_def]
+QED
+
+Theorem cse_absolute_slots_distinct[local]:
+ (!v. bp_get_ptrs ctx.ac_bp v = []) /\
+ MEM (space,load,inst.inst_opcode,eff)
+   [(AddrSp_Storage,SLOAD,SSTORE,Eff_STORAGE);
+    (AddrSp_Transient,TLOAD,TSTORE,Eff_TRANSIENT)] /\
+ MEM (bp_segment_from_ops ctx.ac_dfg ctx.ac_bp
+        <|iao_ofst := slot_op; iao_size := SOME (Lit 1w);
+          iao_max_size := SOME (Lit 1w)|>)
+   [bp_get_read_location ctx.ac_dfg ctx.ac_bp src space;
+    bp_get_write_location ctx.ac_dfg ctx.ac_bp src space] /\
+ inst.inst_operands = [write_op;value] /\
+ eval_operand slot_op u = SOME x /\ eval_operand write_op s = SOME y /\
  ~avail_loc_conflict ctx inst src ==>
  x <> y
 Proof
  strip_tac >>
  `MEM (eff,space) avail_loc_spaces /\ eff IN write_effects inst.inst_opcode /\
   addr_space_word_scale space = 1 /\
-  MEM (src.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)] /\
   MEM (inst.inst_opcode,space)
     [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)]` by
    gvs[avail_loc_spaces_def, venomEffectsTheory.write_effects_def, addr_space_word_scale_def] >>
- drule_all le_configured_read_location >> strip_tac >>
  drule_all le_configured_write_location >> strip_tac >>
  `(bp_get_write_location ctx.ac_dfg ctx.ac_bp inst space).ml_size <> SOME 0` by
    simp[cse_absolute_slot_location_nonempty] >>
@@ -114,10 +131,11 @@ Proof
  `regions_disjoint (w2n y,w2n (1w:bytes32)) (w2n x,w2n (1w:bytes32))` by
    (irule (Q.INST [`bp` |-> `ctx.ac_bp`, `dfg` |-> `ctx.ac_dfg`,
       `a` |-> `<|iao_ofst := write_op; iao_size := SOME (Lit 1w); iao_max_size := SOME (Lit 1w)|>`,
-      `b` |-> `<|iao_ofst := read_op; iao_size := SOME (Lit 1w); iao_max_size := SOME (Lit 1w)|>`,
+      `b` |-> `<|iao_ofst := slot_op; iao_size := SOME (Lit 1w); iao_max_size := SOME (Lit 1w)|>`,
       `p` |-> `Lit 1w`, `q` |-> `Lit 1w`, `s` |-> `s`, `t` |-> `u`]
       cse_absolute_segments_disjoint) >>
-    simp[eval_operand_def] >> metis_tac[]) >>
+    simp[eval_operand_def] >>
+    qexistsl [`ctx`, `s`, `slot_op`, `u`, `write_op`] >> gvs[]) >>
  strip_tac >> gvs[regions_disjoint_def]
 QED
 
@@ -135,10 +153,15 @@ QED
 
 Theorem cse_retained_slot_writer[local]:
  (!v. bp_get_ptrs actx.ac_bp v = []) /\
- MEM (space,src.inst_opcode,store,eff)
+ MEM (space,load,store,eff)
    [(AddrSp_Storage,SLOAD,SSTORE,Eff_STORAGE);
     (AddrSp_Transient,TLOAD,TSTORE,Eff_TRANSIENT)] /\
- src.inst_operands = [read_op] /\ eff IN write_effects inst.inst_opcode /\
+ MEM (bp_segment_from_ops actx.ac_dfg actx.ac_bp
+        <|iao_ofst := slot_op; iao_size := SOME (Lit 1w);
+          iao_max_size := SOME (Lit 1w)|>)
+   [bp_get_read_location actx.ac_dfg actx.ac_bp src space;
+    bp_get_write_location actx.ac_dfg actx.ac_bp src space] /\
+ eff IN write_effects inst.inst_opcode /\
  ~avail_loc_conflict actx inst src ==>
  inst.inst_opcode = store
 Proof
@@ -147,17 +170,14 @@ Proof
    [(AddrSp_Storage,SSTORE,Eff_STORAGE);
     (AddrSp_Transient,TSTORE,Eff_TRANSIENT)]` by gvs[] >>
  drule_all cse_slot_write_location >> strip_tac >>
- `MEM (eff,space) avail_loc_spaces /\
-  addr_space_word_scale space = 1 /\
-  MEM (src.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)]` by
-   gvs[avail_loc_spaces_def, addr_space_word_scale_def] >>
- drule_all le_configured_read_location >> strip_tac >>
+ `MEM (eff,space) avail_loc_spaces` by gvs[avail_loc_spaces_def] >>
  `(bp_get_write_location actx.ac_dfg actx.ac_bp inst space).ml_size <> SOME 0` by
    simp[ml_undefined_def] >>
  drule_all cse_retained_location_nonoverlap >>
- simp[may_overlap_def, ml_undefined_def, cse_absolute_slot_location_nonempty]
+ qpat_x_assum `MEM (bp_segment_from_ops _ _ _) _` mp_tac >> simp[] >>
+ strip_tac >>
+ qpat_x_assum `bp_segment_from_ops _ _ _ = _` (fn th =>
+   simp[GSYM th, may_overlap_def, ml_undefined_def, cse_absolute_slot_location_nonempty])
 QED
 
 Theorem cse_slot_store_operands[local]:
@@ -176,17 +196,27 @@ Proof
  simp[regions_disjoint_def] >> decide_tac
 QED
 
-Theorem cse_retained_slot_read_step:
+Theorem cse_retained_slot_step:
  (!v. bp_get_ptrs actx.ac_bp v = []) /\
- MEM (space,src.inst_opcode,store,eff)
+ MEM (space,load,store,eff)
    [(AddrSp_Storage,SLOAD,SSTORE,Eff_STORAGE);
     (AddrSp_Transient,TLOAD,TSTORE,Eff_TRANSIENT)] /\
- src.inst_operands = [read_op] /\ eval_operand read_op u = SOME x /\
+ ((src.inst_opcode = load /\ src.inst_operands = [slot_op]) \/
+  (src.inst_opcode = store /\ ?value. src.inst_operands = [slot_op;value])) /\
+ eval_operand slot_op u = SOME x /\
  ~avail_loc_conflict actx inst src /\ step_inst fuel ctx inst s = OK t ==>
  le_read_address space (w2n x) t = le_read_address space (w2n x) s
 Proof
- strip_tac >> Cases_on `eff IN write_effects inst.inst_opcode`
- >- (drule_all cse_retained_slot_writer >> strip_tac >>
+ DISCH_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+ Cases_on `eff IN write_effects inst.inst_opcode`
+ >- (`MEM (bp_segment_from_ops actx.ac_dfg actx.ac_bp
+            <|iao_ofst := slot_op; iao_size := SOME (Lit 1w);
+              iao_max_size := SOME (Lit 1w)|>)
+        [bp_get_read_location actx.ac_dfg actx.ac_bp src space;
+         bp_get_write_location actx.ac_dfg actx.ac_bp src space]` by
+       metis_tac[cse_slot_location] >>
+     qpat_x_assum `(_ /\ _) \/ (_ /\ _)` kall_tac >>
+     drule_all cse_retained_slot_writer >> strip_tac >>
      `MEM (inst.inst_opcode,space)
         [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
       addr_space_word_scale space = 1` by gvs[addr_space_word_scale_def] >>
@@ -199,7 +229,7 @@ Proof
      irule le_store_read_disjoint_step >> simp[w2n_lt] >>
      qexistsl [`addr`, `ctx`, `fuel`, `inst`, `value`, `w`] >>
      gvs[]) >>
- gvs[]
+ qpat_x_assum `(_ /\ _) \/ (_ /\ _)` kall_tac >> gvs[]
  >- (drule_all le_storage_read_no_write_step >>
      disch_then (qspec_then `w2n x` mp_tac) >> simp[]) >>
  drule_all le_transient_read_no_write_step >>
