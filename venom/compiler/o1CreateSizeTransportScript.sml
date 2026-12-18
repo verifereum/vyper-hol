@@ -31,7 +31,8 @@ Ancestors
   ctxLookupAgree fcgPruning venomPipelineRunner
   o1StaticPipelineCorrect o1PipelineCorrect
   o1LabelFlowStaticContracts o1FnScheduleDecompHelpers
-  requestCutClippedSafety o1SafeUpto e2eRequestCutDefs
+  requestCutClippedSafety requestCutReplayPreWalk o1SafeUpto e2eRequestCutDefs
+  venomRunBounded venomCompilerWf[qualified]
   ctxLookupAgreeHelpers
   contextCodegenRel opcodeClass venomExecSemantics venomExecProofs
   unitShapeDefs lowerDloadPtrStatic venomInst venomState venomWf venomWfProps
@@ -517,9 +518,223 @@ Proof
   drule_all create_size_list_rel >> metis_tac[]
 QED
 
+Theorem raw_reachable_oracle_length:
+  !vs C fn inst s.
+    raw_reachable vs C fn inst s ==>
+    (!rq rqs. record_request rq rqs = rqs ++ [rq]) ==>
+    LENGTH s.vs_requests + LENGTH s.vs_outcomes =
+    LENGTH vs.vs_requests + LENGTH vs.vs_outcomes
+Proof
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  drule ptr_raw_reachable_frame >> metis_tac[frame_reachable_oracle_length]
+QED
+
+Theorem walk_lower_dload:
+  !nbytes salt sz off value j g t names v D CT C view rp.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  ctx_pass_stage rp (CFP_Simple VP_LowerDload) view C CT /\
+  dead_wf D /\
+  o1_ctx_shape C /\
+  o1_initial_state_ok v /\
+  v.vs_fmp = v.vs_initial_fmp /\
+  code_layout_valid v /\
+  o1_src_inv D C v /\
+  callee_first names C.ctx_functions /\
+  t.vs_outcomes = [] /\
+  raw_reachable v CT g j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable v C f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes /\
+    s.vs_outcomes = t.vs_outcomes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all lower_dload_reached_create_size >>
+  disch_then (qx_choosel_then [`fn`,`s`] strip_assume_tac) >>
+  qexistsl [`fn`,`j`,`s`,`value`,`off`,`sz`,`salt`] >>
+  asm_rewrite_tac[] >>
+  qpat_assum `raw_reachable v C fn j s`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  qpat_assum `raw_reachable v CT g j t`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  simp[] >> decide_tac
+QED
+
+Theorem walk_concretize:
+  !nbytes salt sz off value t j g eom D v CT C rp.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rp 2) C CT /\
+  o1_ctx_shape C /\
+  o1_ctx_shape CT /\
+  o1_initial_state_ok v /\
+  v.vs_fmp = v.vs_initial_fmp /\
+  code_layout_valid v /\
+  o1_inv D 2 C v /\
+  max_live_eom CT = SOME eom /\
+  eom < 2 ** 254 /\
+  (ctx_has_dalloca C ==> eom <= w2n v.vs_initial_fmp) /\
+  raw_reachable v CT g j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable v C f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes /\
+    s.vs_outcomes = t.vs_outcomes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all concretize_reached_create_size >>
+  disch_then (qx_choosel_then [`fn`,`s`] strip_assume_tac) >>
+  qexistsl [`fn`,`j`,`s`,`value`,`off`,`sz`,`salt`] >>
+  asm_rewrite_tac[] >>
+  qpat_assum `raw_reachable v C fn j s`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  qpat_assum `raw_reachable v CT g j t`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  simp[] >> decide_tac
+QED
+
+Theorem walk_make_ssa:
+  !nbytes salt sz off value t j g v CT C view rp.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C CT /\
+  o1_ctx_shape C /\
+  EVERY make_ssa_input_ok C.ctx_functions /\
+  v.vs_vars = FEMPTY /\
+  ~v.vs_halted /\
+  raw_reachable v CT g j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable v C f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes /\
+    s.vs_outcomes = t.vs_outcomes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all make_ssa_reached_create_size >>
+  disch_then (qx_choosel_then [`f`,`i`,`s`,`a`,`p`,`z`,`sl`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl [`f`,`i`,`s`,`a`,`p`,`z`,`sl`] >> asm_rewrite_tac[] >>
+  qpat_assum `raw_reachable v C f i s`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  qpat_assum `raw_reachable v CT g j t`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  simp[] >> decide_tac
+QED
+
+Theorem walk_sue:
+  !nbytes salt sz off value t j g v CT C view rp.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  ctx_pass_stage rp (CFP_Simple VP_SingleUseExpansion) view C CT /\
+  o1_ctx_shape C /\
+  EVERY wf_ssa C.ctx_functions /\
+  EVERY (o1_fn_row 6) C.ctx_functions /\
+  v.vs_vars = FEMPTY /\
+  ~v.vs_halted /\
+  raw_reachable v CT g j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable v C f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes /\
+    s.vs_outcomes = t.vs_outcomes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `j.inst_opcode <> ASSIGN` by
+    (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
+  drule_all sue_reached_operands >>
+  disch_then (qx_choosel_then [`f`,`i`,`s`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  drule_all create_size_list_rel >>
+  disch_then (qx_choosel_then [`a`,`p`,`z`,`sl`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl [`f`,`i`,`s`,`a`,`p`,`z`,`sl`] >> asm_rewrite_tac[] >>
+  qpat_assum `raw_reachable v C f i s`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  qpat_assum `raw_reachable v CT g j t`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  simp[] >> decide_tac
+QED
+
+Theorem walk_fmp:
+  !nbytes salt sz off value t j g eom fmp vt v CT C D rp.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  fmp_stage_ctx rp D C CT v vt fmp eom /\
+  o1_ctx_shape CT /\
+  raw_reachable vt CT g j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable v C f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes /\
+    s.vs_outcomes = t.vs_outcomes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `v.vs_requests = vt.vs_requests /\ v.vs_outcomes = vt.vs_outcomes` by
+    fs[fmp_stage_ctx_def] >>
+  drule_all fmp_reached_create_size >>
+  disch_then (qx_choosel_then [`fn`,`s`] strip_assume_tac) >>
+  qexistsl [`fn`,`j`,`s`,`value`,`off`,`sz`,`salt`] >>
+  asm_rewrite_tac[] >>
+  qpat_assum `raw_reachable v C fn j s`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  qpat_assum `raw_reachable vt CT g j t`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  simp[] >> decide_tac
+QED
+
+Theorem walk_simplify_cfg:
+  !nbytes salt sz off value t j g v CT C view rp.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) view C CT /\
+  o1_ctx_shape C /\
+  EVERY simplify_cfg_fn_ok C.ctx_functions /\
+  v.vs_vars = FEMPTY /\
+  ~v.vs_halted /\
+  raw_reachable v CT g j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable v C f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes /\
+    s.vs_outcomes = t.vs_outcomes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `is_ext_call_op j.inst_opcode` by
+    (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[is_ext_call_op_def]) >>
+  drule_all simplify_cfg_reached_external_operands >>
+  disch_then (qx_choosel_then [`fn`,`s`] strip_assume_tac) >>
+  qexistsl [`fn`,`j`,`s`,`value`,`off`,`sz`,`salt`] >>
+  asm_rewrite_tac[] >>
+  qpat_assum `raw_reachable v C fn j s`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  qpat_assum `raw_reachable v CT g j t`
+    (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+  simp[] >> decide_tac
+QED
+
 (* The prefix to the visit is unchanged by discarding the unread suffix
    of the outcome list. Reattach the suffix after transporting the visit. *)
-Triviality o1_pre_dft_reached_create_size:
+Triviality o1_pre_dft_reached_create_walk:
   (!j. j < LENGTH o1_fn_passes ==>
     ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
   (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
@@ -536,7 +751,8 @@ Triviality o1_pre_dft_reached_create_size:
   ?f i s a p z sl. raw_reachable vi (stage 0) f i s /\
     ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
      (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
-    eval_operand z s = SOME nbytes
+    eval_operand z s = SOME nbytes /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `clip7 = v7 with vs_outcomes := short` >>
@@ -593,7 +809,8 @@ Proof
   `!rq rqs. record_request rq rqs = rqs ++ [rq]` by simp[record_request_def] >>
   `EVERY wf_function (stage 7).ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
   `?s7. raw_reachable clip7 (stage 7) fn j s7 /\
-        s7.vs_outcomes = [] /\ eval_operand sz s7 = SOME nbytes` by
+        s7.vs_outcomes = [] /\ eval_operand sz s7 = SOME nbytes /\
+        LENGTH s7.vs_requests = LENGTH t.vs_requests` by
     (mp_tac (Q.INST [`k` |-> `LENGTH t.vs_requests`, `vs` |-> `v7`,
        `C` |-> `stage 7`, `fn` |-> `fn`, `i` |-> `j`, `s` |-> `t`]
        raw_reachable_outcome_clip) >>
@@ -601,23 +818,16 @@ Proof
      simp[Abbr `clip7`] >> disch_tac >>
      qexists_tac `t with vs_outcomes := []` >>
      simp[operand_outcomes_update]) >>
-  `j.inst_opcode <> ASSIGN` by
-    (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
-  drule_all (Q.INST [`C` |-> `stage 6`, `C'` |-> `stage 7`]
-    sue_reached_operands) >>
-  disch_then (qx_choosel_then [`f6`,`i6`,`s6`] strip_assume_tac) >>
-  drule_all create_size_list_rel >>
-  disch_then (qx_choosel_then [`a6`,`p6`,`z6`,`sl6`]
+  drule_all (Q.INST [`C` |-> `stage 6`, `CT` |-> `stage 7`]
+    (SPEC_ALL walk_sue)) >>
+  disch_then (qx_choosel_then [`f6`,`i6`,`s6`,`a6`,`p6`,`z6`,`sl6`]
     (map_every assume_tac o CONJUNCTS)) >>
-  `is_ext_call_op i6.inst_opcode` by
-    (qpat_assum `(i6.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
-     simp[is_ext_call_op_def]) >>
   drule_all (Q.INST [`C` |-> `stage 5`, `CT` |-> `stage 6`]
-    simplify_cfg_reached_external_operands) >>
-  disch_then (qx_choosel_then [`f5`,`s5`] strip_assume_tac) >>
-  `eval_operand z6 s5 = SOME nbytes` by simp[] >>
+    (SPEC_ALL walk_simplify_cfg)) >>
+  disch_then (qx_choosel_then [`f5`,`i5`,`s5`,`a5`,`p5`,`z5`,`sl5`]
+    (map_every assume_tac o CONJUNCTS)) >>
   drule_all (Q.INST [`C` |-> `stage 4`, `CT` |-> `stage 5`]
-    make_ssa_reached_create_size) >>
+    (SPEC_ALL walk_make_ssa)) >>
   disch_then (qx_choosel_then [`f4`,`i4`,`s4`,`a4`,`p4`,`z4`,`sl4`]
     (map_every assume_tac o CONJUNCTS)) >>
   `?eom. max_live_eom (stage 3) = SOME eom` by fs[o1_inv_def,o1_static_inv_def] >>
@@ -637,21 +847,24 @@ Proof
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by
     simp[fmp_stage_ctx_def, o1_pre_def] >>
-  drule_all fmp_reached_create_size >>
-  disch_then (qx_choosel_then [`f3`,`s3`] strip_assume_tac) >>
+  drule_all (Q.INST [`C` |-> `stage 3`, `CT` |-> `stage 4`]
+    (SPEC_ALL walk_fmp)) >>
+  disch_then (qx_choosel_then [`f3`,`i3`,`s3`,`a3`,`p3`,`z3`,`sl3`]
+    (map_every assume_tac o CONJUNCTS)) >>
   `ctx_has_dalloca (stage 2) ==> eom <= w2n clip.vs_initial_fmp` by simp[] >>
   drule_all (Q.INST [`C` |-> `stage 2`, `CT` |-> `stage 3`]
-    concretize_reached_create_size) >>
-  disch_then (qx_choosel_then [`f2`,`s2`] strip_assume_tac) >>
+    (SPEC_ALL walk_concretize)) >>
+  disch_then (qx_choosel_then [`f2`,`i2`,`s2`,`a2`,`p2`,`z2`,`sl2`]
+    (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `o1_inv D 1 (stage 1) clip`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [o1_inv_def]) >>
   `s2.vs_outcomes = []` by fs[] >>
   drule_all (Q.INST [`C` |-> `stage 1`, `CT` |-> `stage 2`]
-    lower_dload_reached_create_size) >>
-  disch_then (qx_choosel_then [`f1`,`s1`] strip_assume_tac) >>
-  `eval_operand z4 s1 = SOME nbytes` by fs[] >>
+    (SPEC_ALL walk_lower_dload)) >>
+  disch_then (qx_choosel_then [`f1`,`i1`,`s1`,`a1`,`p1`,`z1`,`sl1`]
+    (map_every assume_tac o CONJUNCTS)) >>
   drule_all (Q.INST [`C` |-> `stage 0`, `CT` |-> `stage 1`]
-    make_ssa_reached_create_size) >>
+    (SPEC_ALL walk_make_ssa)) >>
   disch_then (qx_choosel_then [`f0`,`i0`,`s0`,`a0`,`p0`,`z0`,`sl0`]
     (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `raw_reachable clip (stage 0) f0 i0 s0`
@@ -663,14 +876,50 @@ Proof
     (qpat_assum `!suffix. (clip with vs_outcomes := _) = (vi with vs_outcomes := _)`
        (qspec_then `tail` mp_tac) >>
      simp[venom_state_component_equality]) >>
-  drule (Q.INST [`tail` |-> `tail`] (SPEC_ALL frame_reachable_outcome_suffix)) >>
-  simp[] >> strip_tac >>
+  qpat_assum `frame_reachable clip (stage 0) _ _ _ _ f0 i0 s0`
+    (mp_tac o MATCH_MP
+      (Q.INST [`tail` |-> `tail`] (SPEC_ALL frame_reachable_outcome_suffix))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `(clip with vs_outcomes := clip.vs_outcomes ++ tail) = vi`
+    (fn th => PURE_REWRITE_TAC[th]) >> strip_tac >>
+  `EVERY wf_function (stage 0).ctx_functions` by
+    (irule o1_ctx_shape_wf_functions >> first_assum ACCEPT_TAC) >>
+  `raw_reachable vi (stage 0) f0 i0
+      (s0 with vs_outcomes := s0.vs_outcomes ++ tail)` by
+    (qpat_assum `frame_reachable vi (stage 0) _ _ _ _ f0 i0 _`
+       (fn th => qpat_assum `EVERY wf_function (stage 0).ctx_functions`
+         (fn wf => ACCEPT_TAC (MATCH_MP frameRawProjectionTheory.frame_reachable_raw
+           (CONJ wf th))))) >>
+  `LENGTH s0.vs_requests = LENGTH t.vs_requests` by fs[] >>
   qexistsl [`f0`,`i0`,`s0 with vs_outcomes := s0.vs_outcomes ++ tail`,`a0`,`p0`,`z0`,`sl0`] >>
-  simp[operand_outcomes_update] >>
-  metis_tac[frameRawProjectionTheory.frame_reachable_raw, o1_ctx_shape_wf_functions]
+  simp[operand_outcomes_update]
+QED
+
+Triviality o1_pre_dft_reached_create_size:
+  (!j. j < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
+  (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
+  (!j. j <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row j) (stage j).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+  code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
+  vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+  short = TAKE (LENGTH t.vs_requests - LENGTH v7.vs_requests) v7.vs_outcomes /\
+  o1_inv D 0 (stage 0) (vi with vs_outcomes := short) /\
+  raw_reachable v7 (stage 7) fn j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable vi (stage 0) f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all o1_pre_dft_reached_create_walk >> metis_tac[]
 QED
 
 Triviality o1_pre_walk_reached_external_operands:
+  !rp unit sup0 pre sup' entry C0 vs g i t.
   run_pipeline_stages rp o1_pipeline_spec.ps_pre_walk_stages unit sup0 =
     SOME (pre,sup') /\ o1_ctx_shape unit.cu_context /\
   ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok sup0 /\
@@ -681,9 +930,10 @@ Triviality o1_pre_walk_reached_external_operands:
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   raw_reachable vs C0 g i t /\ is_ext_call_op i.inst_opcode ==>
   ?f s. raw_reachable vs unit.cu_context f i s /\
+    s.vs_outcomes = t.vs_outcomes /\
     !op. eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
+  rpt gen_tac >> strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
   `ctx_wf pre.cu_context /\ wf_invoke_targets pre.cu_context` by
     metis_tac[o1_ctx_shape_wf] >>
   `ctx_agree (fcg_is_reachable (fcg_analyze pre.cu_context)) pre.cu_context C0` by
@@ -862,7 +1112,150 @@ Proof
      simp[is_ext_call_op_def]) >>
   `vi.vs_vars = FEMPTY /\ ~vi.vs_halted` by fs[Abbr `vi`, o1_initial_state_ok_def] >>
   drule_all (Q.INST [`C0` |-> `stage 0`, `vs` |-> `vi`]
-    o1_pre_walk_reached_external_operands) >>
+    (SPEC_ALL o1_pre_walk_reached_external_operands)) >>
   disch_then (qx_choosel_then [`f`,`s`] strip_assume_tac) >>
   qexistsl [`vi`,`f`,`i0`,`s`,`a0`,`p0`,`z0`,`sl0`] >> simp[]
+QED
+
+(* DLOAD allocation headroom is unchanged when unread outcomes are removed. *)
+Triviality dload_headroom_outcome_prefix:
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  EVERY wf_function C.ctx_functions /\ vs.vs_outcomes = short ++ tail /\
+  mem_inv dload_headroom_ok C vs ==>
+  mem_inv dload_headroom_ok C (vs with vs_outcomes := short)
+Proof
+  strip_tac >> fs[mem_inv_raw_reachable] >> rpt strip_tac >>
+  rename1 `raw_reachable (vs with vs_outcomes := short) C g i s` >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  `(vs with vs_outcomes := short) with vs_outcomes :=
+      (vs with vs_outcomes := short).vs_outcomes ++ tail = vs` by
+    simp[venom_state_component_equality] >>
+  qpat_assum `frame_reachable (vs with vs_outcomes := short) C _ _ _ _ g i s`
+    (mp_tac o MATCH_MP
+      (Q.INST [`tail` |-> `tail`] (SPEC_ALL frame_reachable_outcome_suffix))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `(vs with vs_outcomes := short) with vs_outcomes := _ = vs`
+    (fn th => PURE_REWRITE_TAC[th]) >>
+  strip_tac >>
+  `raw_reachable vs C g i (s with vs_outcomes := s.vs_outcomes ++ tail)` by
+    metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
+  qpat_assum `!fn inst s. raw_reachable vs C fn inst s ==> _`
+    (fn th => qpat_assum `raw_reachable vs C g i (s with vs_outcomes := _)`
+      (assume_tac o MATCH_MP (SPEC_ALL th))) >>
+  fs[dload_headroom_ok_def]
+QED
+
+Theorem oversized_create_walk:
+  !rp unit pre supply entry stage D v7 fmp vi clip k fn i t.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  unit_wf unit /\ o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\
+  run_pipeline_stages rp o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  (!j. j < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
+  (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
+  (!j. j <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row j) (stage j).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+  code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
+  vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+  clip = (vi with vs_outcomes := TAKE (k - LENGTH vi.vs_requests) vi.vs_outcomes) /\
+  o1_inv D 0 (stage 0) clip /\ raw_safe_rq_upto D 0 k unit.cu_context vi /\
+  raw_reachable v7 (stage 7) fn i t /\ MEM i.inst_opcode [CREATE; CREATE2] /\
+  LENGTH t.vs_requests <= k /\ ~inst_create_size_ok i t ==>
+  ?f j s. raw_reachable vi unit.cu_context f j s /\
+    MEM j.inst_opcode [CREATE; CREATE2] /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests /\ ~inst_create_size_ok j s
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `o1_ctx_shape unit.cu_context` by simp[o1_source_unit_ok_ctx_shape] >>
+  `ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok (init_ir_supply unit)` by
+    fs[venomCompilerWfTheory.unit_wf_def, unit_labels_wf_namespace, init_ir_supply_inst_ok] >>
+  `EVERY fn_defs_reach_uses unit.cu_context.ctx_functions /\
+   EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions` by
+    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
+  `vi.vs_vars = FEMPTY /\ ~vi.vs_halted /\
+   vi.vs_requests = v7.vs_requests /\ vi.vs_outcomes = v7.vs_outcomes` by
+    fs[o1_initial_state_ok_def] >>
+  drule_all (Q.INST [`lo` |-> `0`, `C0` |-> `stage 0`, `vs` |-> `vi`]
+    request_cut_pre_walk) >> strip_tac >>
+  `o1_ctx_shape (stage 0)` by
+    (qpat_assum `!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)`
+      (qspec_then `0` mp_tac) >> simp[]) >>
+  `EVERY wf_function (stage 0).ctx_functions` by
+    metis_tac[o1_ctx_shape_wf_functions] >>
+  `?name f lbl. (stage 0).ctx_entry = SOME name /\
+     lookup_function name (stage 0).ctx_functions = SOME f /\ fn_entry_label f = SOME lbl` by
+    (qpat_assum `o1_ctx_shape (stage 0)` (mp_tac o MATCH_MP o1_shaped_joint_initial) >>
+     simp[Once joint_initial_cases] >> metis_tac[]) >>
+  rename1 `lookup_function name (stage 0).ctx_functions = SOME fn0` >>
+  rename1 `fn_entry_label fn0 = SOME lbl` >>
+  drule_all raw_reachable_recorded_oracle_drop >> strip_tac >>
+  qabbrev_tac `n = LENGTH t.vs_requests - LENGTH v7.vs_requests` >>
+  qabbrev_tac `short = TAKE n v7.vs_outcomes` >>
+  `LENGTH short + LENGTH vi.vs_requests <= k` by
+    (simp[Abbr `short`, Abbr `n`, LENGTH_TAKE_EQ] >> decide_tac) >>
+  `vi.vs_outcomes = short ++ DROP n vi.vs_outcomes` by
+    simp[Abbr `short`, TAKE_DROP] >>
+  mp_tac (Q.INST [`vs` |-> `vi`, `C` |-> `stage 0`, `D` |-> `D`,
+    `lo` |-> `0`, `k` |-> `k`, `short` |-> `short`,
+    `entry` |-> `name`, `f` |-> `fn0`, `lbl` |-> `lbl`,
+    `tail` |-> `DROP n vi.vs_outcomes`] raw_safe_rq_upto_clipped_oracle) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  `n <= k - LENGTH v7.vs_requests` by (simp[Abbr `n`] >> decide_tac) >>
+  `TAKE n clip.vs_outcomes = short` by
+    simp[Abbr `short`, TAKE_TAKE_MIN, arithmeticTheory.MIN_EQ_LE] >>
+  `clip.vs_outcomes = short ++ DROP n clip.vs_outcomes` by metis_tac[TAKE_DROP] >>
+  `mem_inv dload_headroom_ok (stage 0) clip` by
+    fs[o1_inv_def, o1_walk_src_inv_def, o1_src_inv_def] >>
+  drule_all (Q.INST [`vs` |-> `clip`, `C` |-> `stage 0`,
+    `short` |-> `short`, `tail` |-> `DROP n clip.vs_outcomes`]
+    dload_headroom_outcome_prefix) >> strip_tac >>
+  `(clip with vs_outcomes := short) = vi with vs_outcomes := short` by simp[] >>
+  `o1_inv D 0 (stage 0) (vi with vs_outcomes := short)` by
+    (qpat_assum `o1_inv D 0 (stage 0) clip`
+       (strip_assume_tac o SIMP_RULE bool_ss [o1_inv_def, o1_walk_src_inv_def, o1_src_inv_def]) >>
+     simp[NoAsms, o1_inv_def, o1_walk_src_inv_def, o1_src_inv_def] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >- (qexists_tac `0` >> simp[NoAsms, fixed_region_reserved_def] >>
+         first_assum ACCEPT_TAC)
+     >- (qpat_assum `clip with vs_outcomes := short = vi with vs_outcomes := short`
+           (fn th => PURE_REWRITE_TAC[GSYM th]) >> first_assum ACCEPT_TAC)
+     >> goal_assum (drule_at Any)) >>
+  qpat_x_assum `~inst_create_size_ok i t` mp_tac >>
+  simp[inst_create_size_ok_def] >>
+  disch_then (qx_choosel_then [`value`,`off`,`sz`,`salt`,`nbytes`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`rp` |-> `rp`, `stage` |-> `stage`, `D` |-> `D`,
+    `v7` |-> `v7`, `vi` |-> `vi`, `fmp` |-> `fmp`, `short` |-> `short`,
+    `fn` |-> `fn`, `t` |-> `t`, `j` |-> `i`, `value` |-> `value`,
+    `off` |-> `off`, `sz` |-> `sz`, `salt` |-> `salt`, `nbytes` |-> `nbytes`]
+    o1_pre_dft_reached_create_walk) >>
+  (impl_tac >- (rpt conj_tac >>
+    (first_assum ACCEPT_TAC ORELSE simp[Abbr `short`, Abbr `n`]))) >>
+  disch_then (qx_choosel_then [`f0`,`i0`,`s0`,`a0`,`p0`,`z0`,`sl0`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `is_ext_call_op i0.inst_opcode` by
+    (qpat_assum `(i0.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[is_ext_call_op_def]) >>
+  drule_all (Q.INST [`C0` |-> `stage 0`, `vs` |-> `vi`, `g` |-> `f0`,
+    `i` |-> `i0`, `t` |-> `s0`]
+    (SPEC_ALL o1_pre_walk_reached_external_operands)) >>
+  disch_then (qx_choosel_then [`f`,`s`] strip_assume_tac) >>
+  `LENGTH s.vs_requests = LENGTH s0.vs_requests` by
+    (qpat_assum `raw_reachable vi (stage 0) f0 i0 s0`
+       (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+     qpat_assum `raw_reachable vi unit.cu_context f i0 s`
+       (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_oracle_length)) >>
+     simp[] >> decide_tac) >>
+  qexistsl [`f`,`i0`,`s`] >> conj_tac
+  >- (qpat_assum `vi = _` (fn th => PURE_REWRITE_TAC[GSYM th]) >>
+      first_assum ACCEPT_TAC) >>
+  conj_tac >- (qpat_assum `(i0.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
+  simp[inst_create_size_ok_def] >>
+  qexistsl [`a0`,`p0`,`z0`,`sl0`,`nbytes`] >> simp[]
 QED
