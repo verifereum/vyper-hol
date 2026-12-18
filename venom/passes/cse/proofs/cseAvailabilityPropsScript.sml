@@ -1817,3 +1817,164 @@ Proof
  fs[canonical_id_def, avail_cse_inv_def, avail_keys_bounded_def] >>
  metis_tac[]
 QED
+
+Theorem avail_live_rep_value[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ avail_cse_inv fn cr st ∧ FLOOKUP st.aw_keys rep = SOME key ∧ avail_holds st rep src ∧
+ cse_prefix ctx fn fuel0 s0 events ph ∧ cse_table_point events ph p ∧
+ cse_last_run ctx fn fuel0 s0 events pre m db src u v post ∧
+ (∀ps. cse_static_trace fn ps ∧ LAST ps = p ⇒
+    ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id) ∧
+ MEM src (fn_insts fn) ∧ src.inst_outputs = [x] ⇒
+ lookup_var x (cse_phase_state ph) = avail_ref_opt cr (cse_phase_state ph) (ExprRef rep)
+Proof
+ strip_tac >>
+ `events = pre ++ [CseStep m db src u v] ++ post ∧
+  cse_prefix ctx fn fuel0 s0 pre (CseExec m db u) ∧
+  get_instruction db u.vs_inst_idx = SOME src` by fs[cse_last_run_def] >>
+ `step_inst m ctx src u = OK v` by
+   (qpat_assum `cse_prefix _ _ _ _ events ph` (mp_then Any mp_tac cse_prefix_event_provenance) >> simp[] >>
+    disch_then (qspec_then `CseStep m db src u v` mp_tac) >> simp[listTheory.MEM_APPEND]) >>
+ `MEM (cr rep) (fn_insts fn) ∧ cse_path_preorder fn (cr rep).inst_id src.inst_id ∧
+   ∃z. (cr rep).inst_outputs = [z] ∧ lookup_var z v = lookup_var x v` by
+   (fs[avail_cse_inv_def, cse_token_binding_def] >> metis_tac[]) >>
+ `lookup_var x (cse_phase_state ph) = lookup_var x v` by
+   (qpat_assum `cse_prefix _ _ _ _ events ph`
+      (mp_then Any mp_tac cse_prefix_suffix_binding) >>
+    disch_then (qspecl_then [`pre`, `CseStep m db src u v`, `post`, `x`] mp_tac) >>
+    fs[cse_last_run_def, cse_event_output_def]) >>
+ simp[avail_ref_opt_def] >>
+ Cases_on `(cr rep).inst_id = src.inst_id`
+ >- (`cr rep = src` by (irule fn_inst_ids_distinct_inj >> fs[wf_function_def] >> metis_tac[]) >>
+     gvs[]) >>
+ `MEM z (cr rep).inst_outputs` by simp[] >>
+ `lookup_var z (cse_phase_state ph) = lookup_var z u` by
+   (drule_all (Q.INST [`a` |-> `cr rep`, `x` |-> `z`] cse_last_run_dominator_value) >>
+    simp[]) >>
+ `¬MEM z src.inst_outputs` by
+   (strip_tac >>
+    `cr rep = src` by
+      (irule ssa_outputs_same_inst >> fs[cse_reachable_wf_ssa_def, fn_insts_def] >>
+       conj_tac >- (qexists_tac `fn` >> simp[]) >>
+       qpat_x_assum `MEM z src.inst_outputs` mp_tac >> simp[listTheory.MEM] >> metis_tac[]) >>
+    gvs[]) >>
+ `lookup_var z u = lookup_var z v` by
+   (Cases_on `is_terminator src.inst_opcode`
+    >- metis_tac[step_terminator_preserves_vars] >>
+    metis_tac[step_preserves_non_output_vars]) >>
+ simp[]
+QED
+
+Theorem avail_ref_operand_value[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧ avail_cse_inv fn cr st ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧ inst.inst_opcode ≠ PHI ∧
+ MEM op inst.inst_operands ∧
+ operand_producer (dfg_build_function fn) {} op = SOME d.inst_id ∧
+ MEM d (fn_insts fn) ∧ d.inst_opcode ≠ PHI ∧ d.inst_outputs = [x] ⇒
+ eval_operand op s =
+   avail_ref_opt cr s (ExprRef (canonical_id st.aw_reps d.inst_id))
+Proof
+ strip_tac >> Cases_on `FLOOKUP st.aw_reps d.inst_id`
+ >- (simp[canonical_id_def, avail_ref_opt_def] >>
+     `cr d.inst_id = d` by (fs[avail_cse_inv_def] >> metis_tac[]) >>
+     drule_all cse_prefix_some_operand_single_output_binding >> simp[]) >>
+ rename1 `FLOOKUP st.aw_reps d.inst_id = SOME rep` >>
+ `∃key. FLOOKUP st.aw_keys rep = SOME key` by
+   (fs[avail_cse_inv_def] >> metis_tac[FLOOKUP_DEF]) >>
+ drule_all cse_prefix_some_operand_live_writer >> strip_tac >>
+ `cse_last_run ctx fn fuel0 s0 events pre m db d u t post` by
+   (simp[cse_last_run_def] >> fs[listTheory.EVERY_MEM] >>
+     rpt strip_tac >> first_x_assum (qspec_then `CseStep n' b' d s' t'` mp_tac) >>
+     gvs[cse_event_writes_def, listTheory.MEM]) >>
+ `cse_table_point events (CseExec n bb s) (bb.bb_label,s.vs_inst_idx)` by
+   simp[cse_table_point_def] >>
+ `cse_point_has_id fn (bb.bb_label,s.vs_inst_idx) inst.inst_id` by
+   (qpat_assum `cse_prefix _ _ _ _ _ (CseExec n bb s)`
+      (mp_then Any mp_tac cse_prefix_exec_control) >> simp[] >> strip_tac >>
+    fs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()]) >>
+ `cse_path_preorder fn d.inst_id inst.inst_id ∧ d.inst_id ≠ inst.inst_id` by
+   (drule_all cse_prefix_some_operand_current_binding >> strip_tac >> simp[] >>
+    `definer = d` by (irule fn_inst_ids_distinct_inj >> fs[wf_function_def] >> metis_tac[]) >>
+    gvs[]) >>
+ `∀ps. cse_static_trace fn ps ∧ LAST ps = (bb.bb_label,s.vs_inst_idx) ⇒
+    ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q d.inst_id` by
+   (rpt strip_tac >>
+    `∃q. MEM q ps ∧ cse_point_has_id fn q d.inst_id` by
+      (fs[cse_path_preorder_def] >> metis_tac[]) >>
+    `q ≠ LAST ps` by (strip_tac >> gvs[cse_point_has_id_def] >> metis_tac[]) >>
+    qexists_tac `q` >> simp[] >>
+    `FRONT ps ++ [LAST ps] = ps` by
+      (irule listTheory.APPEND_FRONT_LAST >> metis_tac[cse_static_trace_nonempty]) >>
+    qpat_assum `MEM q ps` mp_tac >>
+    pop_assum (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [GSYM th]))) >>
+    simp[listTheory.MEM_APPEND]) >>
+ `avail_holds st rep d` by simp[avail_holds_def] >>
+ drule_all avail_live_rep_value >>
+ simp[cse_phase_state_def, canonical_id_def]
+QED
+
+Theorem avail_operand_key_value[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧ avail_cse_inv fn cr st ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧ inst.inst_opcode ≠ PHI ∧
+ MEM op inst.inst_operands ⇒
+ eval_operand op s =
+ avail_ref_opt cr s (avail_operand_key (dfg_build_function fn) st.aw_reps op)
+Proof
+ strip_tac >> Cases_on `operand_producer (dfg_build_function fn) {} op`
+ >- (drule_all cse_prefix_operand_producer_none_rewind >> strip_tac >>
+     `s.vs_labels = u.vs_labels` by metis_tac[cse_prefix_exec_labels] >>
+     gvs[avail_operand_key_def, avail_ref_opt_def, eval_operand_def]) >>
+ drule_all fn_operand_producer_expression_shape >> strip_tac >>
+ rename1 `operand_producer (dfg_build_function fn) {} op = SOME k` >>
+ Cases_on `is_pseudo inst'.inst_opcode ∨ 1 < LENGTH inst'.inst_outputs`
+ >- (`operand_producer (dfg_build_function fn) {} op = SOME inst'.inst_id` by simp[] >>
+     drule_all cse_prefix_opaque_operand_current_binding >> strip_tac >>
+     fs[avail_operand_key_def, avail_ref_opt_def]) >>
+ `¬is_pseudo inst'.inst_opcode ∧ LENGTH inst'.inst_outputs ≤ 1` by
+   fs[arithmeticTheory.NOT_LESS] >>
+ `∃x. inst'.inst_outputs = [x]` by
+   (Cases_on `inst'.inst_outputs` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+ `inst'.inst_opcode ≠ PHI` by (strip_tac >> fs[is_pseudo_def]) >>
+ `operand_producer (dfg_build_function fn) {} op = SOME inst'.inst_id` by simp[] >>
+ drule_all avail_ref_operand_value >> strip_tac >>
+ fs[avail_operand_key_def]
+QED
+
+Theorem avail_transfer_key_aligned:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧ avail_cse_inv fn cr st ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧ inst.inst_opcode ≠ PHI ⇒
+ avail_aligned cr s (avail_key (dfg_build_function fn) st.aw_reps inst) inst
+Proof
+ strip_tac >>
+ `MAP (λop. eval_operand op s) inst.inst_operands =
+   MAP (avail_ref_opt cr s) (MAP (avail_operand_key (dfg_build_function fn) st.aw_reps)
+                                inst.inst_operands)` by
+   (simp[listTheory.MAP_MAP_o, combinTheory.o_DEF, listTheory.MAP_EQ_f] >>
+    rpt strip_tac >> drule_all avail_operand_key_value >> simp[]) >>
+ mp_tac (Q.INST [`dfg` |-> `dfg_build_function fn`, `reps` |-> `st.aw_reps`]
+           avail_key_operands) >> strip_tac >>
+ simp[avail_aligned_def] >>
+ Cases_on `is_commutative inst.inst_opcode` >> fs[] >>
+ `inst_wf inst` by
+   (drule_all cse_prefix_exec_control >> strip_tac >>
+    fs[fn_inst_wf_def, get_instruction_def, AllCaseEqs()] >>
+    metis_tac[lookup_block_MEM, listTheory.EL_MEM]) >>
+ `LENGTH inst.inst_operands = 2` by
+   (Cases_on `inst.inst_opcode` >> gvs[is_commutative_def, inst_wf_def]) >>
+ `∃a b. inst.inst_operands = [a;b]` by
+   (Cases_on `inst.inst_operands` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+ `LENGTH args = 2` by (drule sortingTheory.PERM_LENGTH >> fs[]) >>
+ `∃c d. args = [c;d]` by
+   (Cases_on `args` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+ fs[listTheory.REVERSE_DEF] >>
+ Cases_on `c = avail_operand_key (dfg_build_function fn) st.aw_reps a`
+ >- gvs[sortingTheory.PERM_CONS_IFF, sortingTheory.PERM_SING] >>
+ `c = avail_operand_key (dfg_build_function fn) st.aw_reps b` by
+   metis_tac[sortingTheory.PERM_MEM_EQ, listTheory.MEM] >>
+ `d = avail_operand_key (dfg_build_function fn) st.aw_reps a` by
+   metis_tac[sortingTheory.PERM_MEM_EQ, listTheory.MEM] >>
+ gvs[]
+QED
