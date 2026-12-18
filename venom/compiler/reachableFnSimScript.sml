@@ -97,7 +97,8 @@ Theorem frame_reachable_call_block_reach:
         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
     (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cs
 Proof
-  rw[block_reach_def] >> irule frame_reachable_call >>
+  rw[block_reach_def] >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
