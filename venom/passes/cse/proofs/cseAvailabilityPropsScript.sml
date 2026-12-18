@@ -58,6 +58,7 @@ Definition cse_token_binding_def:
     ∀t key d.
       FLOOKUP st.aw_keys t = SOME key ∧ MEM d (fn_insts fn) ∧ avail_holds st t d ⇒
       cse_path_preorder fn (cr t).inst_id d.inst_id ∧
+      (∃args. key = ExprOp d.inst_opcode args) ∧
       (∀ctx fuel0 s0 events n bb s.
          cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
          get_instruction bb s.vs_inst_idx = SOME d ⇒
@@ -1767,4 +1768,52 @@ Proof
    (qpat_x_assum `avail_operand_key _ _ _ = ExprVar _` mp_tac >>
     simp[avail_operand_key_def, AllCaseEqs()] >> metis_tac[]) >>
  drule_all cse_static_key_var_order >> simp[]
+QED
+
+Theorem avail_transfer_rep_key_opcode:
+ avail_cse_inv fn cr st ∧ avail_table_ok fn cr ae p ∧
+ OPTION_BIND (avail_get_source ae (avail_key (dfg_build_function fn) st.aw_reps inst))
+   (λsrc. OPTION_BIND (FLOOKUP st.aw_reps src.inst_id)
+     (λtoken. OPTION_MAP ($, token) (FLOOKUP st.aw_keys token))) = existing ⇒
+ ∃args. (case existing of NONE => avail_key (dfg_build_function fn) st.aw_reps inst
+                         | SOME (token,key) => key) = ExprOp inst.inst_opcode args
+Proof
+ strip_tac >> Cases_on `existing` >- (simp[] >> metis_tac[avail_key_operands]) >>
+ PairCases_on `x` >>
+ fs[optionTheory.OPTION_BIND_EQUALS_OPTION, optionTheory.OPTION_MAP_EQ_SOME] >>
+ rename1 `avail_get_source ae _ = SOME src` >>
+ `∃xs. FLOOKUP ae (avail_key (dfg_build_function fn) st.aw_reps inst) =
+          SOME xs ∧ MEM src xs` by
+   (qpat_x_assum `avail_get_source _ _ = SOME src` mp_tac >>
+    simp[avail_get_source_def, AllCaseEqs()] >> metis_tac[listTheory.MEM]) >>
+ `MEM src (fn_insts fn) ∧ inst.inst_opcode = src.inst_opcode` by
+   (fs[avail_table_ok_def] >>
+    metis_tac[avail_key_operands, avail_expr_11]) >>
+ fs[avail_cse_inv_def, cse_token_binding_def, avail_holds_def] >>
+ metis_tac[]
+QED
+
+Theorem avail_transfer_key_bounded:
+ fn_inst_wf fn ∧ avail_cse_inv fn cr st ⇒
+ avail_refs_below st.aw_next (avail_key (dfg_build_function fn) st.aw_reps inst)
+Proof
+ strip_tac >>
+ mp_tac (Q.INST [`dfg` |-> `dfg_build_function fn`, `reps` |-> `st.aw_reps`]
+           avail_key_operands) >> strip_tac >>
+ simp[avail_refs_below_def] >>
+ rpt strip_tac >>
+ `MEM (ExprRef t) (MAP (avail_operand_key (dfg_build_function fn) st.aw_reps)
+                      inst.inst_operands)` by
+   (Cases_on `is_commutative inst.inst_opcode` >> fs[] >>
+    metis_tac[sortingTheory.PERM_MEM_EQ]) >>
+ fs[listTheory.MEM_MAP] >>
+ qpat_x_assum `ExprRef t = _` (assume_tac o SYM) >>
+ drule_all avail_operand_ref_producer >> strip_tac >>
+ Cases_on `FLOOKUP st.aw_reps id`
+ >- (fs[canonical_id_def] >>
+     `∃d. MEM d (fn_insts fn) ∧ d.inst_id = id` by
+       metis_tac[fn_operand_producer_expression_shape] >>
+     fs[avail_cse_inv_def] >> metis_tac[]) >>
+ fs[canonical_id_def, avail_cse_inv_def, avail_keys_bounded_def] >>
+ metis_tac[]
 QED
