@@ -10234,6 +10234,15 @@ Proof
   simp[inl_opening_room_def, inl_scoped_headroom_at_def, inl_room_fmp_position_def]
 QED
 
+Triviality inl_opening_room_bound:
+  raw_reachable vs C fn inst st /\ inst.inst_opcode = DALLOCA /\
+  inl_opening_room C inst st ==> w2n st.vs_fmp < 2 ** 254
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_reachable_dalloca_context >>
+  fs[inl_opening_room_def]
+QED
+
 Overload inl_reverse_target_room[local] =
   ``\vs C actual.
     (inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
@@ -10402,10 +10411,7 @@ Proof
            (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS) o BETA_RULE)
          >- (disj1_tac >> first_assum ACCEPT_TAC) >>
          disj2_tac >> conj_tac
-         >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-             `ctx_has_dalloca C'` by
-               (drule_all_then ACCEPT_TAC inl_reachable_dalloca_context) >>
-             fs[inl_opening_room_def]) >>
+         >- MATCH_ACCEPT_TAC inl_opening_room_bound >>
          mp_tac (Q.INST [`Q` |-> `\G tn fn i s.
            inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s`,
            `C` |-> `C'`, `i` |-> `inst`, `root` |-> `actual_root`,
@@ -10795,14 +10801,22 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Overload inl_projected_decode_room[local] =
+  ``\vs C point inst.
+    (inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+      (!fn j st. raw_reachable vs C fn j st ==>
+        inl_scoped_headroom_at (inl_restore_interior_at fn st) C fn j st)) \/
+    (guarded_frame_reachable vs C point.bp_stack point.bp_params point.bp_prov
+       point.bp_taint point.bp_fn inst point.bp_state /\
+     inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
+       C point.bp_fn inst point.bp_state)``
+
 Triviality inl_projected_ptr_source:
   inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   ctx_wf C' /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
-  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
-  (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  inl_projected_decode_room vs C' point j /\ fmp_free_ctx C' /\
   (!ks KP K kt kfn ki st.
     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
       vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
@@ -10822,7 +10836,16 @@ Proof
      mp_tac (Q.INST [`inst` |-> `j`] (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
        (Q.INST [`opening_ok` |-> `inl_opening_room C'`]
         inl_projected_actual_decode_cut)))) >>
-     asm_rewrite_tac[]) >>
+     impl_tac >-
+       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+        >- (qpat_assum `inl_projected_decode_room _ _ _ _`
+              (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS) o BETA_RULE) >> simp[]) >>
+        qpat_assum `inl_projected_decode_room _ _ _ _`
+          (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS) o BETA_RULE)
+        >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+        disj2_tac >> conj_tac >- MATCH_ACCEPT_TAC inl_opening_room_bound >>
+        first_assum ACCEPT_TAC) >>
+     simp[]) >>
   qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok _ _ _ _ _ _`
     (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >>
   simp[ptr_state_ok_def]
@@ -10833,9 +10856,7 @@ Triviality inl_projected_range_source:
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   ctx_wf C' /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
-  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
-  (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  inl_projected_decode_room vs C' point j /\ fmp_free_ctx C' /\
   inliner_uncut_rfp_checked lo C vs /\
   (!ks KP K kt kfn ki st.
     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
