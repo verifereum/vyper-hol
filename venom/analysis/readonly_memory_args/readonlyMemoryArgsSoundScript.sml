@@ -102,7 +102,7 @@ Theorem rma_analyze_fn_equation:
     ?state.
       FLOOKUP (rma_analyze fn_meta ctx) fn.fn_name = SOME state /\
       rma_analyze_fn ctx.ctx_functions (rma_analyze fn_meta ctx)
-        (dfg_build_function fn) (collect_param_info fn_meta fn) fn = state
+        (fn_var_defs fn) (collect_param_info fn_meta fn) fn = state
 Proof
   rpt gen_tac >> strip_tac >>
   `FLOOKUP (FOLDL (\fm f. fm |+ (f.fn_name, collect_param_info fn_meta f))
@@ -110,8 +110,8 @@ Proof
      SOME (collect_param_info fn_meta fn)` by
     (rewrite_tac[FOLDL_FUPDATE_LIST] >> irule mem_to_flookup >>
      simp[MAP_MAP_o, combinTheory.o_DEF, MEM_MAP] >> metis_tac[]) >>
-  `FLOOKUP (FOLDL (\fm f. fm |+ (f.fn_name, dfg_build_function f))
-     FEMPTY ctx.ctx_functions) fn.fn_name = SOME (dfg_build_function fn)` by
+  `FLOOKUP (FOLDL (\fm f. fm |+ (f.fn_name, fn_var_defs f))
+     FEMPTY ctx.ctx_functions) fn.fn_name = SOME (fn_var_defs fn)` by
     (rewrite_tac[FOLDL_FUPDATE_LIST] >> irule mem_to_flookup >>
      simp[MAP_MAP_o, combinTheory.o_DEF, MEM_MAP] >> metis_tac[]) >>
   fs[rma_analyze_def] >>
@@ -121,7 +121,7 @@ Proof
   `rma_fixpoint_step ctx.ctx_functions
      (FOLDL (\fm f. fm |+ (f.fn_name, collect_param_info fn_meta f))
        FEMPTY ctx.ctx_functions)
-     (FOLDL (\fm f. fm |+ (f.fn_name, dfg_build_function f))
+     (FOLDL (\fm f. fm |+ (f.fn_name, fn_var_defs f))
        FEMPTY ctx.ctx_functions) x1 = (F, x1)` by
     (irule rma_owhile_fixpoint >>
      gvs[Abbr `G`, Abbr `step`, Abbr `initial`] >> metis_tac[]) >>
@@ -199,17 +199,26 @@ Proof
   drule_all rma_handle_invoke_readonly >> simp[]
 QED
 
-(* A finite path may revisit SSA names (notably PHIs).  Such a revisit is
-   conservative because the tracing function returns every parameter. *)
+Triviality root_param_indices_list_mem:
+  !vs defs param_idx n visited v k.
+    MEM v vs /\ k IN root_param_indices defs param_idx n visited v ==>
+    k IN root_param_indices_list defs param_idx n visited vs
+Proof
+  Induct >> simp[CONJUNCT2 root_param_indices_def] >> metis_tac[]
+QED
+
+(* Revisiting a variable conservatively includes every parameter. *)
 Theorem root_param_indices_path:
-  !dfg param_idx n k path visited.
+  !defs param_idx n k path visited.
     k < n /\ path <> [] /\
     FLOOKUP param_idx (LAST path) = SOME k /\
+    (?insts. FLOOKUP defs (LAST path) = SOME insts /\
+             EXISTS (\inst. inst.inst_opcode = PARAM) insts) /\
     (!j. SUC j < LENGTH path ==>
-      ?inst. dfg_get_def dfg (EL j path) = SOME inst /\
-             MEM (EL (SUC j) path) (root_from_inst_ops inst) /\
-             FLOOKUP param_idx (EL j path) = NONE) ==>
-    k IN root_param_indices dfg param_idx n visited (HD path)
+      ?insts inst. FLOOKUP defs (EL j path) = SOME insts /\
+                   MEM inst insts /\
+                   MEM (EL (SUC j) path) (root_from_inst_ops inst)) ==>
+    k IN root_param_indices defs param_idx n visited (HD path)
 Proof
   Induct_on `path` >> simp[] >> rpt gen_tac >> strip_tac >>
   Cases_on `h IN visited`
@@ -217,17 +226,20 @@ Proof
   Cases_on `path`
   >- gvs[Once root_param_indices_def] >>
   rename1 `LAST (h::v::vs)` >>
-  `?inst. dfg_get_def dfg h = SOME inst /\
-          MEM v (root_from_inst_ops inst) /\ FLOOKUP param_idx h = NONE`
+  `?insts inst. FLOOKUP defs h = SOME insts /\ MEM inst insts /\
+                MEM v (root_from_inst_ops inst)`
     by (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  rename1 `FLOOKUP defs h = SOME producers` >>
+  `k IN root_param_indices defs param_idx n (h INSERT visited) v`
+    by (qpat_x_assum `!defs param_idx n k visited. _`
+          (mp_tac o Q.SPECL [`defs`, `param_idx`, `n`, `k`, `h INSERT visited`]) >>
+        impl_tac
+        >- (gvs[] >> rpt strip_tac >>
+            qpat_x_assum `!j. _` (qspec_then `SUC j` mp_tac) >> simp[]) >>
+        simp[]) >>
+  `MEM v (FLAT (MAP root_from_inst_ops producers))` by
+    (simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
   simp[Once root_param_indices_def] >>
-  `k IN root_param_indices dfg param_idx n (h INSERT visited) v`
-    by (qpat_x_assum `!dfg param_idx n k visited. _`
-          (mp_tac o Q.SPECL [`dfg`, `param_idx`, `n`, `k`, `h INSERT visited`]) >>
-        simp[] >> disch_then irule >> gvs[] >>
-        rpt strip_tac >>
-        qpat_x_assum `!j. _` (qspec_then `SUC j` mp_tac) >> simp[]) >>
-  qpat_x_assum `MEM v _` mp_tac >>
-  SPEC_TAC (``root_from_inst_ops inst``, ``ops: string list``) >>
-  Induct >> simp[CONJUNCT2 root_param_indices_def] >> metis_tac[]
+  disj2_tac >> irule root_param_indices_list_mem >>
+  qexists_tac `v` >> simp[]
 QED
