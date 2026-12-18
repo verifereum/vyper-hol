@@ -1,5 +1,6 @@
 Theory o1CodeEndSsaTransport
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay
   o1FrameLockstep o1ContractMakeSsa o1PassContract
   venomPassSchedule unitTransformDefs
@@ -113,6 +114,8 @@ Theorem code_end_ssa_certified_context[local]:
         t.vs_labels = s.vs_labels /\ s.vs_requests = t.vs_requests) L C C'
 Proof
   strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `ctx_bisim C C'` by metis_tac[make_ssa_stage_bisim] >>
   drule make_ssa_stage_functions >> strip_tac >>
   simp[code_end_certified_ctx_def] >>
@@ -123,6 +126,7 @@ Proof
   qabbrev_tac `f = EL n C.ctx_functions` >>
   qabbrev_tac `g = EL n C'.ctx_functions` >>
   `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
+  `make_ssa_input_ok f` by fs[EVERY_MEM] >>
   rename1 `make_ssa_current_fn supply f = (g,supply')` >>
   `?eb. entry_block f = SOME eb` by
     (Cases_on `f.fn_blocks` >>

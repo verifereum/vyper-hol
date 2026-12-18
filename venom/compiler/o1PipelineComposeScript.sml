@@ -18,6 +18,7 @@
  *)
 Theory o1PipelineCompose
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1LabelFlowStaticContracts fmpStageRootRoom fmpRestoreEraseProps
   o1ContractMakeSsa o1ContractLowerDloadSim concretizeStageSim
   o1ContractFmpLowering o1ContractSue o1ContractCfgNorm
@@ -183,7 +184,8 @@ Proof
     (fs[o1_fn_passes_def] >> decide_tac) >>
   gvs[o1_fn_passes_def, pass_fuel_def]
   >- (irule make_ssa_stage_revert_payload >>
-      gvs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >> metis_tac[])
+      gvs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >>
+      fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >> metis_tac[])
   >- (irule lower_dload_stage_revert_payload >>
       gvs[o1_inv_def] >> metis_tac[])
   >- (gvs[o1_inv_def, o1_src_inv_def] >>
@@ -200,7 +202,8 @@ Proof
         concretize_stage_revert_payload) >>
       simp[] >> metis_tac[])
   >- (irule make_ssa_stage_revert_payload >>
-      gvs[o1_inv_def, o1_initial_state_ok_def] >> metis_tac[])
+      gvs[o1_inv_def, o1_initial_state_ok_def] >>
+      fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >> metis_tac[])
   >- (`EVERY simplify_cfg_fn_ok C.ctx_functions` by
         (gvs[o1_inv_def, o1_ctx_shape_def, o1_ssa_inv_def, EVERY_MEM] >>
          rpt strip_tac >> irule simplify_cfg_fn_ok_ssa >>

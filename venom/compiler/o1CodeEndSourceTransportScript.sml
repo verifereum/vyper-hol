@@ -1,5 +1,6 @@
 Theory o1CodeEndSourceTransport
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay
   o1LabelReadinessSsa o1LabelReadinessSimplify o1LabelReadinessCfgNorm
   o1CodeEndCfgBoundary o1ContractSimplifyCfg
@@ -66,6 +67,8 @@ Theorem code_end_make_ssa_section[local]:
   mem_inv (\ctx fn inst s. P s ==> inst_dload_in_section inst s) C' vs
 Proof
   strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_stage_functions] >>
   FULL_SIMP_TAC std_ss [mem_inv_raw_reachable] >> conj_tac
   >- (drule_all make_ssa_src_stage_lookup >> strip_tac >> metis_tac[]) >>
@@ -122,6 +125,8 @@ Proof
   `?n. n < LENGTH C'.ctx_functions /\ f = EL n C'.ctx_functions` by
     metis_tac[MEM_EL] >>
   `n < LENGTH C.ctx_functions` by metis_tac[make_ssa_stage_length] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_stage_el >> strip_tac >>
   `o1_fn_shape C (EL n C.ctx_functions)` by
     metis_tac[o1_ctx_shape_def, EVERY_MEM, EL_MEM] >>

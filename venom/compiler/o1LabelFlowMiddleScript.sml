@@ -1,5 +1,6 @@
 Theory o1LabelFlowMiddle
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay
   o1LabelFlowLowerDload o1LabelFlowMiddleConcretize o1LabelFlowMiddleFmp
   o1LabelFlowMiddleSsaAssembly o1ContractMakeSsa lowerDloadMakeSsaInput
@@ -214,11 +215,14 @@ Proof
     metis_tac[middle_flow_functions] >>
   once_rewrite_tac[Q.INST [`ctx` |-> `C`] middle_flow_functions] >>
   simp[EVERY_EL] >> rpt strip_tac >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_stage_el >> strip_tac >>
-  irule middle_make_ssa_function >> goal_assum $ drule_at Any >>
-  fs[EVERY_EL] >>
-  first_x_assum (qspec_then `n` mp_tac) >>
-  simp[label_flow_ok_def]
+  `make_ssa_input_ok (EL n C.ctx_functions)` by fs[EVERY_EL] >>
+  `label_flow_ok (C with ctx_functions := [EL n C.ctx_functions])` by fs[EVERY_EL] >>
+  irule middle_make_ssa_function >>
+  goal_assum (drule_at (Pat `make_ssa_current_fn _ _ = _`)) >>
+  fs[EVERY_EL, label_flow_ok_def]
 QED
 
 (* The scheduled interval generates its own lifetime witness at LowerDload;

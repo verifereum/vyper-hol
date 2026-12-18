@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   decodeStopReach[qualified] decodeAbortDefs[qualified]
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors
   o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
@@ -513,6 +514,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `j.inst_opcode <> ASSIGN /\ j.inst_opcode <> NOP` by
     (qpat_assum `(j.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_src_stage_observation >>
   disch_then (qx_choosel_then [`f`,`i`,`s`] strip_assume_tac) >>
   `s.vs_outcomes = t.vs_outcomes` by

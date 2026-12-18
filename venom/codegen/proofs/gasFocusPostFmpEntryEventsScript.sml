@@ -1,6 +1,7 @@
 (* The post-FMP passes preserve a finite GAS prefix from the selected C4 entry. *)
 Theory gasFocusPostFmpEntryEvents
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   gasFocusMakeSsaStageEvents o1SimplifyCfgGasEventsStatic gasFocusSueContextEvents
   o1ContractSimplifyCfg o1ContractSue singleUseExpansionSupplySim
   o1PassContract o1PassLift venomPassSchedule unitTransformDefs gasEvents
@@ -37,6 +38,8 @@ Proof
   `EVERY make_ssa_input_ok (stage 4).ctx_functions` by
     fs[EVERY_MEM, o1_fn_row_def] >>
   `V4.vs_vars = FEMPTY /\ ~V4.vs_halted` by fs[o1_initial_state_ok_def] >>
+  `EVERY make_ssa_precondition (stage 4).ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_stage_gas_events_upto >> strip_tac >>
   rename1 `TAKE n (gas_events_blocks f5 (stage 5) fn5 _) = _` >>
   `EVERY simplify_cfg_fn_ok (stage 5).ctx_functions` by

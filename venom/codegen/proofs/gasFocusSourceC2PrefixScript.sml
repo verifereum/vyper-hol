@@ -1,5 +1,6 @@
 Theory gasFocusSourceC2Prefix
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay
   o1PipelineCorrect o1SimplifyCfgStageUpto o1SimplifyCfgStageEventsUpto
   o1PruneFocusUpto o1PruneFocusMemory gasFocusMakeSsaStageEvents
@@ -82,6 +83,8 @@ Proof
      `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
      irule affine_pointer_ops_empty_roots >>
      qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_focus_static_rows >> strip_tac >>
   drule make_ssa_stage_functions >> strip_tac >>
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
@@ -168,6 +171,8 @@ Proof
   `callee_first (fcg_postorder (fcg_analyze pre.cu_context) nm)
      (stage 0).ctx_functions` by
     ((simp[o1_walk_callee_first])) >>
+  `EVERY make_ssa_precondition (stage 0).ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all focus_make_ssa_safe_upto >> strip_tac >> simp[] >>
   conj_tac
   >- (drule_all make_ssa_stage_wf_ssa >> strip_tac >>

@@ -1,5 +1,6 @@
 Theory o1CodeEndSsaProtectedUses
 Ancestors
+  makeSsaCurrentPlacementDefs makeSsaCurrentInputOk
   o1ContractMakeSsaReplay
   o1CodeEndSsaProtectedCleanup o1ContractMakeSsa o1PassContract
   venomPassSchedule unitTransformDefs o1MakeSsaCfg
@@ -26,10 +27,13 @@ Proof
   strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   simp[EVERY_EL] >> gen_tac >> strip_tac >>
   `n < LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
+  `EVERY make_ssa_precondition C.ctx_functions` by
+    fs[EVERY_MEM, make_ssa_input_ok_iff_precondition] >>
   drule_all make_ssa_stage_el >> strip_tac >>
   qabbrev_tac `f = EL n C.ctx_functions` >>
   qabbrev_tac `g = EL n C'.ctx_functions` >>
   `MEM f C.ctx_functions` by simp[Abbr `f`, EL_MEM] >>
+  `make_ssa_input_ok f` by fs[EVERY_MEM] >>
   rename1 `make_ssa_current_fn supply f = (g,supply')` >>
   `?eb. entry_block f = SOME eb` by
     (Cases_on `f.fn_blocks` >>
