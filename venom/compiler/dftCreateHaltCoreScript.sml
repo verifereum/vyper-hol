@@ -152,7 +152,7 @@ Proof
   first_x_assum drule_all >> simp[] >> metis_tac[]
 QED
 
-Triviality halt_observation_paired_fact:
+Theorem halt_observation_paired_fact:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
   dft_fn_rel fn (dft_fn fn) /\
   active_inst fn inst sS /\ active_inst (dft_fn fn) inst t /\
@@ -167,7 +167,7 @@ Proof
   metis_tac[inv_forward_active]
 QED
 
-Triviality halt_bad_fact_is_observation:
+Theorem halt_bad_fact_is_observation:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
