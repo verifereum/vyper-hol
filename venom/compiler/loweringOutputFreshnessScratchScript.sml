@@ -2498,7 +2498,7 @@ QED
 
 val stmt_body_step =
   match_mp_tac (cj 2 (BETA_RULE output_state_statements)) >>
-  (first_assum ACCEPT_TAC ORELSE (simp[NoAsms, compile_env_accfupds] >> NO_TAC));
+  (first_assum ACCEPT_TAC ORELSE (simp[compile_env_accfupds] >> NO_TAC));
 
 val function_body_outputs = output_state_fixed_region ::
   CONJUNCTS output_state_materialize_params @
@@ -2573,4 +2573,190 @@ Proof
   >- (PURE_REWRITE_TAC [compile_internal_fn_bodies_def] >> preserve_outputs_tac []) >>
   gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_internal_fn_bodies_def] >>
   preserve_outputs_tac [cj 2 output_state_function_bodies]
+QED
+
+val external_package_ready = ``\(p:string # compile_env #
+    (string # bool # bool # num # abi_dec_info) list #
+    num # bool # bool # num # bool # bool # stmt list # type option).
+  (FST (SND p)).ce_alloca_locals``;
+val fallback_ready = ``OPTION_ALL (\(p:compile_env # bool # bool # num #
+    bool # bool # stmt list # type option). (FST p).ce_alloca_locals)``;
+val external_group_ready = ``\g.
+  case g of ExternalSingle _ p => ^external_package_ready p
+          | ExternalDefaults common _ _ _ => common.ec_env.ce_alloca_locals``;
+val external_job_ready = ``\job.
+  case job of ExternalLegacyJob p => ^external_package_ready p
+            | ExternalCommonJob common _ => common.ec_env.ce_alloca_locals``;
+val preserves_jobs_outputs = inst [alpha |-> ``:external_job list``] preserves_outputs;
+
+Triviality output_state_linear_checks:
+  EVERY ^external_package_ready packages ==>
+  !sels method. ^preserves_unit_outputs reserved (compile_linear_fn_checks method sels packages)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_linear_fn_checks_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_linear_fn_checks_def] >>
+  preserve_outputs_tac [] >>
+  match_mp_tac (BETA_RULE output_state_selector_case) >>
+  match_mp_tac (BETA_RULE output_state_external_fn_body) >>
+  fs[EVERY_MEM] >> metis_tac[alistTheory.ALOOKUP_MEM, FST, SND]
+QED
+
+Triviality output_state_fallback:
+  ^fallback_ready fb ==>
+  ^preserves_unit_outputs reserved
+    (case fb of NONE => compile_empty_revert
+      | SOME (ce,pay,nr,nk,tr,view,stmts,rt) => compile_fallback_body ce pay nr nk tr view stmts rt)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> Cases_on `fb`
+  >- (PURE_REWRITE_TAC [optionTheory.OPTION_ALL_def, optionTheory.option_case_def, IMP_CLAUSES] >>
+      preserve_outputs_tac (CONJUNCTS output_state_statement_primitives)) >>
+  PairCases_on `x` >> simp[NoAsms] >>
+  MATCH_ACCEPT_TAC (cj 2 (BETA_RULE output_state_entry_bodies))
+QED
+
+Triviality output_state_generate_runtime:
+  EVERY ^external_package_ready external_fns /\ ^fallback_ready fallback ==>
+  ^preserves_unit_outputs reserved
+    (compile_generate_runtime sels external_fns internal_fns fallback dispatch buckets sz dbs info)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  derive_outputs output_state_linear_checks >>
+  PURE_REWRITE_TAC [compile_generate_runtime_def] >>
+  preserve_outputs_with_tac
+    [match_mp_tac (BETA_RULE output_state_fallback) >> first_assum ACCEPT_TAC,
+     match_mp_tac (BETA_RULE output_state_external_bodies) >> first_assum ACCEPT_TAC]
+    (output_state_internal_bodies :: CONJUNCTS output_state_runtime_dispatch)
+QED
+
+val ctor_register_step =
+  ho_match_mp_tac (BETA_RULE output_state_registered_env_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (cj 2 (BETA_RULE output_state_register_args)) >>
+  conj_tac >- simp[register_args_keep_alloca_locals] >>
+  gen_tac >> BETA_TAC >> disch_tac;
+
+Triviality output_state_generate_deploy:
+  (has_ctor ==> ce.ce_alloca_locals) ==>
+  ^preserves_unit_outputs reserved
+    (compile_generate_deploy has_ctor n imm args sz internal_fns ce stmts pay nr nk tr)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> Cases_on `has_ctor` >>
+  PURE_REWRITE_TAC [IMP_CLAUSES, compile_generate_deploy_def, COND_CLAUSES] >>
+  REPEAT strip_compiler_args_tac
+  >- (qabbrev_tac `guard = ce.ce_nonreentrant` >> PairCases_on `guard` >>
+      body_outputs_with_tac [ctor_register_step, stmt_body_step]
+        (output_state_internal_bodies :: function_body_outputs)) >>
+  preserve_outputs_tac function_body_outputs
+QED
+
+Triviality output_state_group_entries:
+  !es method common vars off. ^preserves_unit_outputs reserved
+    (compile_group_entries method es common vars off)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_group_entries_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [compile_group_entries_def] >>
+  preserve_outputs_tac [] >>
+  match_mp_tac (BETA_RULE output_state_selector_case) >>
+  PURE_REWRITE_TAC [compile_entry_point_kwargs_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_keyword_args @ function_body_outputs)
+QED
+
+Triviality output_state_external_groups:
+  !groups method. EVERY ^external_group_ready groups ==>
+    ^preserves_jobs_outputs reserved (compile_external_groups method groups)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> Induct
+  >- (PURE_REWRITE_TAC [EVERY_DEF, IMP_CLAUSES, compile_external_groups_def] >> preserve_outputs_tac []) >>
+  gen_tac >> namedCases_on `h` ["selector pkg", "common es specs off"]
+  >- (PairCases_on `selector` >> Cases_on `pkg` >>
+      PURE_REWRITE_TAC [EVERY_DEF, compile_external_groups_def] >> BETA_TAC >>
+      PURE_REWRITE_TAC [external_group_case_def] >> BETA_TAC >>
+      preserve_outputs_tac []
+      >- (match_mp_tac (BETA_RULE output_state_selector_case) >>
+          match_mp_tac (BETA_RULE output_state_external_fn_body) >>
+          first_assum (ACCEPT_TAC o REWRITE_RULE [SND])) >>
+      first_x_assum match_mp_tac >> first_assum ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [EVERY_DEF, compile_external_groups_def] >> BETA_TAC >>
+  PURE_REWRITE_TAC [external_group_case_def] >> BETA_TAC >>
+  preserve_outputs_tac (output_state_group_entries :: CONJUNCTS output_state_keyword_args) >>
+  first_x_assum match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality group_jobs_keep_alloca_locals:
+  !groups method st. EVERY ^external_group_ready groups ==>
+    EVERY ^external_job_ready (FST (compile_external_groups method groups st))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> Induct
+  >- simp[compile_external_groups_def, comp_return_def] >>
+  gen_tac >> namedCases_on `h` ["selector pkg", "common es specs off"] >>
+  TRY (PairCases_on `selector` >> Cases_on `pkg`) >>
+  simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, pairTheory.UNCURRY]
+QED
+
+Triviality output_state_external_jobs:
+  !jobs. EVERY ^external_job_ready jobs ==>
+    ^preserves_unit_outputs reserved (compile_external_jobs jobs)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> Induct
+  >- (PURE_REWRITE_TAC [EVERY_DEF, IMP_CLAUSES, compile_external_jobs_def] >> preserve_outputs_tac []) >>
+  gen_tac >> Cases_on `h` >>
+  PURE_REWRITE_TAC [EVERY_DEF, compile_external_jobs_def] >> BETA_TAC >>
+  PURE_REWRITE_TAC [external_job_case_def] >> BETA_TAC >>
+  preserve_outputs_tac []
+  >- (match_mp_tac (BETA_RULE output_state_external_bodies) >>
+      PURE_REWRITE_TAC [EVERY_DEF, AND_CLAUSES] >> BETA_TAC >> first_assum ACCEPT_TAC) >>
+  match_mp_tac (cj 3 (BETA_RULE output_state_entry_bodies)) >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_group_dispatch:
+  EVERY ^external_group_ready groups ==>
+  ^preserves_jobs_outputs reserved (compile_group_dispatch_linear groups fall)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_tac >>
+  derive_outputs output_state_external_groups >>
+  PURE_REWRITE_TAC [compile_group_dispatch_linear_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_runtime_dispatch)
+QED
+
+Triviality dispatch_jobs_keep_alloca_locals:
+  EVERY ^external_group_ready groups ==>
+  EVERY ^external_job_ready (FST (compile_group_dispatch_linear groups fall st))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >>
+  simp[compile_group_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, pairTheory.UNCURRY, BETA_RULE group_jobs_keep_alloca_locals]
+QED
+
+Triviality output_state_group_jobs_bind:
+  EVERY ^external_group_ready groups /\
+  (!jobs. EVERY ^external_job_ready jobs ==> ^preserves_unit_outputs reserved (k jobs)) ==>
+  ^preserves_unit_outputs reserved (comp_bind (compile_group_dispatch_linear groups fall) k)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  gen_tac >> disch_tac >>
+  PURE_REWRITE_TAC [comp_bind_def, LET_THM, pairTheory.UNCURRY] >> BETA_TAC >>
+  qpat_assum `!jobs. EVERY _ jobs ==> _`
+    (qspec_then `FST (compile_group_dispatch_linear groups fall st)` mp_tac) >>
+  impl_tac >- (match_mp_tac (BETA_RULE dispatch_jobs_keep_alloca_locals) >>
+      first_assum ACCEPT_TAC) >>
+  disch_then (qspec_then `SND (compile_group_dispatch_linear groups fall st)` match_mp_tac) >>
+  match_mp_tac (action_output_rule (BETA_RULE output_state_group_dispatch)) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_generate_grouped:
+  EVERY ^external_group_ready groups /\ ^fallback_ready fallback ==>
+  ^preserves_unit_outputs reserved (compile_generate_grouped_runtime groups internal_fns fallback)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_REWRITE_TAC [compile_generate_grouped_runtime_def] >>
+  preserve_outputs_with_tac
+    [(ho_match_mp_tac (BETA_RULE output_state_group_jobs_bind) >> conj_tac) >|
+       [first_assum ACCEPT_TAC, gen_tac >> disch_tac >> BETA_TAC],
+     match_mp_tac (BETA_RULE output_state_external_jobs) >> first_assum ACCEPT_TAC,
+     match_mp_tac (BETA_RULE output_state_fallback) >> first_assum ACCEPT_TAC]
+    [output_state_internal_bodies]
 QED
