@@ -35,6 +35,15 @@ Proof
   asm_rewrite_tac[]
 QED
 
+Theorem opt_entry_state_own_count:
+  !prog prog' cplan es.
+    (opt_entry_state_own prog prog' cplan es).vs_requests = [] /\
+    LENGTH (opt_entry_state_own prog prog' cplan es).vs_outcomes =
+      LENGTH (call_requests es)
+Proof
+  simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]
+QED
+
 Theorem request_cut_guard_before_j0:
   !ctx cplan vs0 lo eom k q0 evs qs qlast j0
    stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
@@ -134,6 +143,90 @@ Theorem request_cut_not_revert_forward[local]:
 Proof
   simp[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
   metis_tac[]
+QED
+
+Theorem request_cut_pipeline_shape[local]:
+  o1PipelineCorrect$o1_pipeline rp unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
+  o1_ctx_shape out.po_unit.cu_context /\ entry_fn_first out.po_unit.cu_context
+Proof
+  rewrite_tac[o1PipelineCorrectTheory.o1_pipeline_def] >> strip_tac >>
+  drule o1_driver_runs >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  drule_all o1_pre_walk_rows >> strip_tac >>
+  drule_all o1_pre_walk_sim >> strip_tac >>
+  drule unit_labels_wf_namespace >> strip_tac >>
+  `entry_fn_first pre.cu_context` by metis_tac[source_entry_first, entry_fn_first_names] >>
+  mp_tac (Q.INST [`unit` |-> `pre`, `fcg` |-> `fcg_analyze pre.cu_context`]
+    o1_walk_callee_first) >> simp[] >> strip_tac >>
+  `o1_ctx_shape (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+   ALL_DISTINCT (unit_label_namespace (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)))` by
+    metis_tac[o1_ctx_shape_prune] >>
+  `entry_fn_first (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context` by
+    (simp[prune_unit_fcg_unreachable_def] >>
+     irule entry_fn_first_filter >> simp[] >>
+     metis_tac[fcg_analyze_entry_reachable, o1_ctx_shape_wf]) >>
+  fs[run_callee_first_def] >>
+  drule_at (Pat `run_named_fn_schedules _ _ _ _ _ _ = _`)
+    (Q.INST [`R` |-> `o1_fn_row`] o1_schedule_stages) >>
+  impl_tac >- fs[o1_fn_passes_steps, o1_step_contracts_from_rows, o1_prune_every] >>
+  strip_tac >>
+  qpat_x_assum `!k. k <= LENGTH o1_fn_passes ==> _`
+    (qspec_then `LENGTH o1_fn_passes` mp_tac) >>
+  simp[] >> metis_tac[entry_fn_first_names]
+QED
+
+Theorem request_cut_codegen_setup:
+  !rpolicy unit out prog cplan fin prog' vs0 es.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+    label_flow_own_ok unit.cu_context /\
+    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+               ~MEM (Label "code_end") inst.inst_operands) /\
+    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                      ds.ds_items) unit.cu_data_segment /\
+    ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                MEM inst (fn_insts fn) /\
+                MEM (Label "runtime_begin") inst.inst_operands) ==>
+     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
+      (entry_asm_state vs0 es) /\
+    asm_frame_rel prog' vs0.vs_data_section es (entry_asm_state vs0 es) es ==>
+    unit_shape_ok out.po_unit /\
+    codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cplan /\
+    focus_s7_symbolic_context_own T out.po_unit prog /\
+    asm_static_wf prog /\
+    asm_frame_prog_ok prog' /\
+    code_labels_agree prog (lo_reloc prog prog') /\
+    (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM (asm_data_env prog' vs0.vs_code)) /\
+    asm_data_env_lo_ok (lo_reloc prog prog') prog (asm_data_env prog' vs0.vs_code) vs0.vs_code /\
+    vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+    (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l))
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all request_cut_pipeline_shape >> strip_tac >>
+  `unit_shape_ok out.po_unit` by metis_tac[o1_ctx_shape_unit_shape_ok] >>
+  `codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cplan` by
+    (irule o1_pipeline_codegen_obligations >>
+     simp[codegen_memory_obligations_def] >> metis_tac[]) >>
+  drule_all focus_opt_label_flow_own >> strip_tac >>
+  drule_all o1_pipeline_sym_unit_static_ok >> strip_tac >>
+  `asm_static_wf prog` by
+    metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
+  qspecl_then [`fin`, `rpolicy`, `prog`, `prog'`, `vs0.vs_data_section`]
+    mp_tac finalizer_prefix_static >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  mp_tac (Q.INST [`p` |-> `prog`, `q` |-> `prog'`, `code` |-> `vs0.vs_code`] lo_reloc_data_env) >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  gvs[focus_s7_symbolic_context_own_def, lo_reloc_code_labels_agree] >>
+  fs[codegen_asm_entry_rel_reloc_def]
 QED
 
 Theorem request_cut_window_codegen_walk:
