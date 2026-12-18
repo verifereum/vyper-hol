@@ -225,9 +225,14 @@ Proof
           qpat_assum `compile_expr cenv ty _ sa = _` (irule_at Any) >>
           qpat_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) _` (irule_at Any) >>
           qpat_assum `cenv.ce_func_info _ = _` (irule_at Any) >>
+          `MEM callee ctx.ctx_functions` by
+            (qpat_assum `gas_invoke_entry (ctx,func) t callee entered`
+                (strip_assume_tac o REWRITE_RULE [gas_invoke_entry_def]) >>
+             drule venomInstTheory.lookup_function_MEM >> simp[]) >>
           qhdtm_assum `gas_invoke_entry` (irule_at Any) >>
           simp[] >>
-          pop_assum (qx_choosel_then [`res`,`ee`,`r`,`Gc`,`tc`] strip_assume_tac o BETA_RULE) >>
+          qpat_x_assum `?res ee r Gc tc. _`
+            (qx_choosel_then [`res`,`ee`,`r`,`Gc`,`tc`] strip_assume_tac o BETA_RULE) >>
           qexistsl_tac [`tc`,`res`,`r`,`penv`,`marks`,`ee`,`H`,`Gc`] >>
           simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
           rpt strip_tac >>

@@ -40,7 +40,11 @@ Proof
   `o1_initial_state_ok clip7 /\ clip7.vs_fmp = clip7.vs_initial_fmp /\
    clip7.vs_initial_fmp = v7.vs_initial_fmp /\
    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) clip7` by
-    fs[o1_initial_state_ok_def, fmp_variant_room_def] >>
+    (qpat_assum `o1_initial_state_ok v7` mp_tac >>
+     qpat_assum `fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7` mp_tac >>
+     qpat_assum `v7.vs_fmp = v7.vs_initial_fmp` mp_tac >>
+     qpat_assum `clip7 = (v7 with vs_outcomes := _)` (fn clip_eq =>
+       simp[NoAsms, clip_eq, o1_initial_state_ok_def, fmp_variant_room_def, Excl "EXP"])) >>
   `o1_initial_state_ok clip /\ clip.vs_fmp = clip.vs_initial_fmp /\
    clip.vs_initial_fmp = fmp /\
    vi.vs_vars = FEMPTY /\ ~vi.vs_halted /\ v7.vs_vars = FEMPTY /\ ~v7.vs_halted` by
@@ -108,10 +112,16 @@ Proof
   `max_live_eom (stage (LENGTH o1_fn_passes)) = max_live_eom (stage 3)` by
     simp[o1_fn_passes_def] >>
   `fmp_variant_room (SOME fmp) (stage 4) clip7` by
-    (fs[fmp_variant_room_def] >> metis_tac[]) >>
+    (qpat_assum `fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) clip7` mp_tac >>
+     qpat_assum `max_live_eom (stage (LENGTH o1_fn_passes)) = max_live_eom (stage 3)`
+       (fn final_eom =>
+         qpat_assum `max_live_eom (stage 4) = max_live_eom (stage 3)`
+           (fn next_eom => simp[NoAsms, fmp_variant_room_def, final_eom, next_eom, Excl "EXP"]))) >>
   `max_live_eom (stage 4) = SOME eom` by simp[] >>
   `eom < 2 ** 254` by
-    (fs[fmp_variant_room_def, Excl "EXP"] >> metis_tac[]) >>
+    (qpat_assum `fmp_variant_room (SOME fmp) (stage 4) clip7` mp_tac >>
+     qpat_assum `max_live_eom (stage 4) = SOME eom` (fn stage_eom =>
+       simp[NoAsms, fmp_variant_room_def, stage_eom, Excl "EXP"])) >>
   `eom <= w2n clip.vs_initial_fmp` by
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by

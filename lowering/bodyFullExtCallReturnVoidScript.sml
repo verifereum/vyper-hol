@@ -135,7 +135,7 @@ Theorem extcall_return_step_void:
          (!i. i < lo ==>
            mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
+         ((?z. r = Abort Revert_abort z) /\ expr_exit res r)))
 Proof
   rpt gen_tac >> strip_tac >>
   drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
