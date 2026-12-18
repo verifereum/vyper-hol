@@ -1750,8 +1750,7 @@ Proof
   asm_rewrite_tac[] >> simp[read_result_def,return_def]
 QED
 
-(* Place the chosen iterator capture at the condition label before the first round. *)
-Triviality nonslot_path_placement:
+Theorem ghost_sites_placed_path_at_nonparam:
   gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
   contract_inv mods exps ctx c cx /\ MEM func ctx.ctx_functions /\
   alloca_inv s /\ ghost_sites_placed ctx G s /\
@@ -1775,6 +1774,7 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+(* Place the chosen iterator capture at the condition label before the first round. *)
 Theorem nonslot_stage_run[local]:
   sp = SND (nonslot_iter_stage c loc sty fty saA) /\
   lookup_block sp.cs_current_bb func.fn_blocks = SOME
@@ -2127,7 +2127,7 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
      qpat_assum `!D. gas_origin_ptr_path _ (b,Gb,tb) [] (OK s,G,tn)`
        (qspec_then `DF (storage_trace_horizon em.storage_trace)` (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
-           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] nonslot_path_placement) path)))) >>
+           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_path_at_nonparam) path)))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
      qexistsl [`mk_inst sp.cs_next_id JMP [Label entry] []`,
        `<|bb_label := sp.cs_current_bb;
@@ -5138,7 +5138,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
             simp[NoAsms,th,guard,get_instruction_def,mk_inst_def,iter_condition_insts_def]))) >>
      qpat_assum `gas_origin_ptr_path _ (z,J,tz) [] (OK t,G1,tn1)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO]
-         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] nonslot_path_placement) path))) >>
+         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_path_at_nonparam) path))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
      qexistsl [`inst`,`bb`] >> simp[]) >>
   qabbrev_tac `Live = \H k rs es J tz z.

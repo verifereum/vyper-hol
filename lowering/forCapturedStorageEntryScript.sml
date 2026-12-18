@@ -27,6 +27,7 @@ Theorem captured_storage_length_run[local]:
     (if tr then tload slot s else sload slot s) = n2w len) ==>
   ?t G1 tn1.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     eval_operand lvo t = SOME (n2w len) /\ op_taint tn1 lvo = {} /\ op_prov G1 lvo = NONE /\
@@ -60,6 +61,21 @@ Proof
         FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x))` by
     (drule_all for_storage_iterator_dynamic_length_run_uniform >>
      disch_then (qspecl_then [`explicit`,`PG`,`G`] ACCEPT_TAC)) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+    (rewrite_tac[ghost_sites_placed_def] >> strip_tac >> rpt gen_tac >> disch_tac >>
+     Cases_on `x = out`
+     >- (qpat_assum `op_prov G1 lvo = NONE` mp_tac >>
+         qpat_assum `lvo = Var out` (fn th => simp[NoAsms,th,op_prov_def]) >>
+         qpat_assum `FLOOKUP G1 x = SOME (b,sz)` (fn th =>
+           qpat_assum `x = out` (fn eq => simp[NoAsms,REWRITE_RULE[eq] th]))) >>
+     qpat_assum `!y. y <> out ==> lookup_var y t = _ /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `t = update_var _ _ _ with vs_inst_idx := _`
+       (fn th => simp[NoAsms,th,update_var_def]) >>
+     qpat_assum `!y b sz. FLOOKUP G y = SOME (b,sz) ==> _` irule >>
+     qexists `x` >>
+     qpat_assum `FLOOKUP G1 x = FLOOKUP G x` (pure_rewrite_tac o single o SYM) >>
+     first_assum ACCEPT_TAC) >>
   qexistsl [`t`,`G1`,`tn1`] >>
   simp[update_var_def, venom_state_component_equality, same_blocks_def, mk_inst_def] >>
   Cases_on `tr` >> fs[same_blocks_def]
@@ -197,6 +213,8 @@ Theorem for_captured_storage_initial_full_kept:
     eval_iterator cx (Array e) e0 =
       (INL (storage_dynarray_source (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),vs),em) /\
     len = LENGTH vs /\ len <= bound_length bd /\
+    (contract_inv c.ce_modules exps ctx c cx /\ MEM func ctx.ctx_functions /\
+     ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t) /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       ctor_immutable_kept lo [] c cx s tn t tn1 /\
@@ -374,6 +392,25 @@ Resume for_captured_storage_initial_full_kept[run_control]:
 QED
 
 Resume for_captured_storage_initial_full_kept[packet]:
+  `contract_inv c.ce_modules exps ctx c cx /\ MEM func ctx.ctx_functions /\
+   ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+    (strip_tac >>
+     `ghost_sites_placed ctx GL sl` by
+       (qpat_assum `ghost_sites_placed ctx G s ==> _` (drule_then ACCEPT_TAC)) >>
+     `ghost_sites_placed ctx Ga a` by
+       (qpat_assum `ghost_sites_placed ctx GL sl ==> _` (drule_then ACCEPT_TAC)) >>
+     `alloca_inv a` by
+       (qpat_assum `!H. stmt_state_rel H _ _ _ _ _ sl ==> _`
+         (qspec_then `H0` (drule_then
+           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)))) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (a,Ga,ta) [] (OK t,G1,tn1)`
+       (qspec_then `DF H0` (fn path =>
+         irule (REWRITE_RULE [AND_IMP_INTRO]
+           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_path_at_nonparam) path)))) >>
+     qpat_assum `contract_inv c.ce_modules exps ctx c cx` (irule_at Any) >>
+     qpat_assum `lookup_block a.vs_current_bb func.fn_blocks = SOME bb` (irule_at Any) >>
+     qpat_assum `get_instruction bb a.vs_inst_idx = SOME _` (irule_at Any) >>
+     simp[NoAsms,mk_inst_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `dyn = ?k. bd = Dynamic k` >>
   qabbrev_tac `writes = if dyn then {idx;bad;good} else {idx}` >>
   `!x. not_fresh_at sd x ==> x NOTIN writes` by
@@ -582,7 +619,7 @@ Resume for_captured_storage_initial_full_kept[initial_live]:
      qpat_assum `!n b sz. local_region c em.scopes a n b sz ==> _`
        (ACCEPT_TAC o REWRITE_RULE[loweringStateRelDefsTheory.regions_disjoint_def])) >>
   qexistsl [`vs`,`len`,`dst`,`t`,`G1`,`tn1`] >>
-  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
