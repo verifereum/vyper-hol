@@ -441,6 +441,58 @@ Proof
   simp[mk_inst_def] >> fs[mk_inst_def]
 QED
 
+Triviality write_root_invariant_issue_root:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  MEM inst (added_insts first st) /\ inst_output inst = SOME v /\
+  v IN ptr_roots P func /\
+  (inst.inst_opcode = ALLOCA \/ inst.inst_opcode = DALLOCA \/
+   ?idx. inst.inst_opcode = PARAM /\ inst.inst_operands = [Lit idx] /\
+         w2n idx IN P func.fn_name) /\
+  FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [inst] /\
+  ~MEM inst (added_insts st last) ==>
+  ^write_root_invariant P first last func ce (v INSERT issued) reserved st
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 STRIP_ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  `v IN fn_pv P func` by metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  `v NOTIN fixed` by metis_tac[SUBSET_DEF] >>
+  `!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = inst` by
+    (rpt strip_tac >> match_mp_tac singleton_output_definition >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `fixed` >> simp_tac (srw_ss()) [] >> rpt conj_tac
+  >- (fs[SUBSET_DEF] >> metis_tac[])
+  >- first_assum ACCEPT_TAC
+  >- (gen_tac >> disch_then (DISJ_CASES_THEN ASSUME_TAC)
+      >- (gvs[] >> metis_tac[]) >>
+      qpat_assum `!w. w IN issued ==> _` (qspec_then `v'` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      gen_tac >> strip_tac >>
+      qpat_assum `!i. MEM i (fn_insts func) /\ MEM v' i.inst_outputs ==> _`
+        (fn th => mp_tac (BETA_RULE (cj 3 (MP (Q.SPEC `inst'` th)
+          (CONJ (ASSUME ``MEM inst' (fn_insts func)``) (ASSUME ``MEM v' inst'.inst_outputs``)))))) >>
+      Cases_on `v' IN fixed` >> simp[] >>
+      rpt (FIRST [
+        CHANGED_TAC (simp_tac bool_ss []),
+        match_mp_tac boolTheory.MONO_OR >> conj_tac,
+        ho_match_mp_tac boolTheory.MONO_EXISTS >> BETA_TAC >> gen_tac,
+        disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)]) >>
+      simp[])
+  >- first_assum ACCEPT_TAC
+  >- (rpt gen_tac >> strip_tac >>
+      `MEM inst' (fn_insts func)` by
+        (irule added_insts_function_member >> qexistsl_tac [`st`, `last`] >>
+         fs[ci_mono_def] >> metis_tac[fn_has_code_split]) >>
+      fs[] >> metis_tac[])
+  >- metis_tac[]
+  >- metis_tac[]
+  >- first_assum ACCEPT_TAC
+  >- metis_tac[] >>
+  metis_tac[]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
