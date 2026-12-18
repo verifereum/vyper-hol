@@ -3615,14 +3615,14 @@ Overload decode_window_opcode[local] =
 
 Triviality inl_decode_window_regular:
   decode_window_opcode op ==>
-  ~MEM op [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode op
+  ~MEM op [JMP; JNZ; DJMP; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode op
 Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def, is_param_opcode_def] >>
   rpt strip_tac >> gvs[is_param_opcode_def]
 QED
 
-Theorem inl_site_decode_window_layout:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_decode_window_layout_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
@@ -3735,23 +3735,20 @@ Proof
      disch_then (qx_choosel_then [`tb`, `j`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
      qexistsl_tac [`tb`, `j`] >> fs[] >>
      disch_then (strip_assume_tac o MATCH_MP (SIMP_RULE (srw_ss()) [] inl_decode_window_regular)) >>
-     `fn_shape_ok site.site_callee` by
-       metis_tac[inliner_reachable_fn_shape, o1_fn_shape_def,
-         SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]
-           (ASSUME ``inl_site_layout C C' id ist ist' site``)] >>
+     `MEM site.site_callee (reachable_ctx C).ctx_functions` by
+       fs[inl_site_layout_def, LET_THM] >>
+     `MEM (EL k bb.bb_instructions) (fn_insts site.site_callee)` by
+       metis_tac[fragFuelTheory.lookup_block_get_instruction_fn_insts] >>
      qpat_assum `_ ==> inline_inst_fields j = _` (drule_then assume_tac) >>
-     `active_inst site.site_callee (EL k bb.bb_instructions)
-        (f.if_state with vs_inst_idx := k)` by
-       (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
-        qexists_tac `bb` >> simp[]) >>
      simp[inl_operands_mapped_def] >>
      qpat_x_assum `inline_inst_fields j = _`
        (MAP_EVERY assume_tac o CONJUNCTS o
         SIMP_RULE (srw_ss()) [inline_inst_fields_def, clone_instruction_def]) >>
      asm_rewrite_tac[] >>
-     pure_rewrite_tac [inl_map_operand_fn] >>
-     irule inl_clone_value_operands >>
-     simp[] >> metis_tac[]) >>
+     irule inl_clone_unrenamed_label_operands >> rpt strip_tac >>
+     mp_tac (Q.INST [`fn` |-> `site.site_callee`, `inst` |-> `EL k bb.bb_instructions`]
+       (SPEC_ALL inline_source_value_label_at)) >>
+     fs[MEM]) >>
   qpat_assum `!k. k <= m ==> _` (qspec_then `m` mp_tac) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`tb`, `last`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
@@ -3765,6 +3762,30 @@ Proof
   gen_tac >> disch_tac >>
   qpat_assum `!k. k <= m ==> k < LENGTH tb.bb_instructions /\ _`
     (drule_then (mp_tac o last o CONJUNCTS)) >> simp[]
+QED
+
+Theorem inl_site_decode_window_layout:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
+  (!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
+      decode_window_opcode (EL k bb.bb_instructions).inst_opcode) ==>
+  ?tb cut. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    INJ f.if_var UNIV UNIV /\
+    cut <= f.if_state.vs_inst_idx /\ a.ia_state.vs_inst_idx = f.if_state.vs_inst_idx - cut /\
+    (cut = 0 \/ (EL (PRE cut) bb.bb_instructions).inst_opcode = INVOKE) /\
+    !k. cut <= k /\ k <= m ==>
+      k - cut < LENGTH tb.bb_instructions /\
+      (EL (k - cut) tb.bb_instructions).inst_outputs = MAP f.if_var (EL k bb.bb_instructions).inst_outputs /\
+      ((EL (k - cut) tb.bb_instructions).inst_opcode = INVOKE <=>
+       (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
+      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+        (EL (k - cut) tb.bb_instructions).inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
+        inl_operands_mapped f.if_var (EL k bb.bb_instructions) (EL (k - cut) tb.bb_instructions))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_decode_window_layout_at))
 QED
 
 Theorem inl_revert_forward_ops:
