@@ -274,27 +274,55 @@ Proof
   simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality output_state_conditional:
-  ^preserves_outputs reserved m /\ ^preserves_outputs reserved k ==>
-  ^preserves_outputs reserved (if b then m else k)
-Proof
-  BETA_TAC >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
-  Cases_on `b` >> REWRITE_TAC[COND_CLAUSES] >> first_assum ACCEPT_TAC
-QED
+fun strip_compiler_args_tac (goal as (_, concl)) =
+  if is_forall concl andalso type_of (fst (dest_forall concl)) <> ``:compile_state`` then
+    gen_tac goal
+  else if is_imp concl andalso is_forall (snd (dest_imp concl)) then
+    disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) goal
+  else NO_TAC goal;
+
+fun preserving_action concl =
+  let
+    val (st, body) = dest_forall concl
+    val final = snd (dest_imp body)
+    val result = find_term (fn t =>
+      can (match_term ``SND ((m:'a compiler) s)``) t andalso aconv (rand (rand t)) st) final
+  in
+    rator (rand result)
+  end;
+
+fun split_action_tac (goal as (_, concl)) =
+  let val action = preserving_action concl in
+    if is_cond action then IF_CASES_TAC goal
+    else
+      let val (_, scrutinee, _) = TypeBase.dest_case action in
+        (Cases_on `^scrutinee` >>
+         SIMP_TAC bool_ss [TypeBase.case_def_of (type_of scrutinee)]) goal
+      end
+  end handle HOL_ERR _ => NO_TAC goal;
+
+fun guarded_induction_hypothesis th =
+  let
+    val (_, result) = dest_imp (snd (strip_forall (concl th)))
+  in
+    if is_forall result then MATCH_MP_TAC th else NO_TAC
+  end handle HOL_ERR _ => NO_TAC;
 
 fun preserve_outputs_tac lemmas =
   REPEAT (FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC,
     ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac,
     (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
       [ALL_TAC, gen_tac],
-    ho_match_mp_tac (BETA_RULE output_state_conditional) >> conj_tac,
+    split_action_tac,
     FIRST (map (MATCH_ACCEPT_TAC o BETA_RULE) (lemmas @
       output_state_emit_multi :: output_state_emit_op ::
       CONJUNCTS output_state_primitives)),
     ho_match_mp_tac (BETA_RULE output_state_emit_inst) >> simp[EVERY_MEM],
-    (fn goal as (_, concl) =>
-      if is_forall concl andalso is_forall (snd (dest_forall concl)) then
-        gen_tac goal else NO_TAC goal),
+    FIRST_ASSUM (fn th => guarded_induction_hypothesis th >>
+      RULE_ASSUM_TAC (REWRITE_RULE [DE_MORGAN_THM, NOT_CLAUSES]) >>
+      ASM_SIMP_TAC (srw_ss()) [] >> REPEAT DISCH_TAC >>
+      FULL_SIMP_TAC (srw_ss()) [] >> NO_TAC),
+    strip_compiler_args_tac,
     CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM,
       pairTheory.UNCURRY_DEF] >> BETA_TAC)]);
 
@@ -438,4 +466,30 @@ Proof
     compile_word_copy_loop_def, compile_word_copy_loop_op_def, compile_bytestring_length_def] >>
   preserve_outputs_tac (output_state_word_copy_loop ::
     CONJUNCTS output_state_context_offsets @ CONJUNCTS output_state_context_ptr)
+QED
+
+val preserves_unit_outputs = inst [alpha |-> ``:unit``] preserves_outputs;
+val memory_outputs = CONJUNCTS output_state_context_words @
+  CONJUNCTS output_state_context_offsets @ CONJUNCTS output_state_memory_moves;
+
+Triviality output_state_typed_memory:
+  (!ce dst dt src sty reserved.
+    ^preserves_unit_outputs reserved (compile_store_memory_typed ce dst dt src sty)) /\
+  (!ce dst src dts sts doff soff reserved.
+    ^preserves_unit_outputs reserved (compile_typed_copy_fields ce dst src dts sts doff soff)) /\
+  (!ce dst dt src sty n reserved.
+    ^preserves_unit_outputs reserved (compile_copy_sarray_typed ce dst dt src sty n)) /\
+  (!ce dst dt cap src sty reserved.
+    ^preserves_unit_outputs reserved (compile_copy_dynarray_typed ce dst dt cap src sty)) /\
+  (!ce dst src dfs sfs doff soff reserved.
+    ^preserves_unit_outputs reserved (compile_struct_typed_copy ce dst src dfs sfs doff soff))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_store_memory_typed_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >>
+  preserve_outputs_tac memory_outputs >>
+  pairarg_tac >>
+  pop_assum (fn th => assume_tac th >> PURE_REWRITE_TAC [th, pairTheory.UNCURRY_DEF]) >>
+  BETA_TAC >>
+  preserve_outputs_tac memory_outputs
 QED
