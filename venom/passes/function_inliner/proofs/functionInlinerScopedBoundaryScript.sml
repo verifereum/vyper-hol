@@ -1201,7 +1201,7 @@ QED
 Triviality inl_first_cut_projected_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
   o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline lo C vs /\
-  inlined_frames_fit vs C' ==>
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
   ?f a root troot.
     inl_site_boundary_projected (K {}) vs C C' lo D site start
       1 0 [] FEMPTY [] FEMPTY f [] a [] FEMPTY FEMPTY /\
@@ -1224,9 +1224,7 @@ Proof
   `ctx_has_dalloca C ==> lo <= dyn_floor C vs` by
     (strip_tac >>
      `ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
-     drule_all inl_fit_target_entry >> strip_tac >>
-     `vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
-       (fs[inlined_frames_fit_def] >> metis_tac[]) >>
+     `vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by metis_tac[] >>
      fs[ptr_discipline_def, dyn_floor_def] >>
      irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `vs.vs_alloca_next` >> simp[]) >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted` by
@@ -7374,7 +7372,7 @@ Overload inl_boundary_prefix[local] =
 Triviality inl_boundary_prefix_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
   o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline lo C vs /\
-  inlined_frames_fit vs C' ==>
+  (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
   inl_boundary_prefix vs C C' lo D explicit site [] start []
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -7766,7 +7764,14 @@ Triviality inl_boundary_prefix_ordinary:
   ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  taint_within D C vs /\ inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
+  taint_within D C vs /\
+  (!troot tmarks point j.
+    lower_budget_entry_point vs C' troot /\
+    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
@@ -7785,7 +7790,9 @@ Proof
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st` by
-    (rpt gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
+    (rpt gen_tac >> disch_tac >>
+     qpat_assum `!ks KP K kt kfn ki st. frame_reachable_while _ vs C ks KP K kt kfn ki st ==> _`
+       drule >> simp[]) >>
   `ctx_has_dalloca C ==> allocas_below_fmp s` by
     (qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ _`
        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
@@ -7806,12 +7813,12 @@ Proof
       ``(discarded:num -> string set) owner``]
     (SPEC_ALL inl_first_cut_ordinary_access)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >> strip_tac >>
-  drule_all_then strip_assume_tac inl_projected_target_static_bounds >>
-  `inliner_allocation_fits vs C' a.ia_inst a.ia_state` by
-    (drule_then assume_tac inl_projected_target_raw >>
-     simp_tac bool_ss [inliner_allocation_fits_def] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     metis_tac[inlined_dallocas_fit_def]) >>
+  drule_then assume_tac inl_projected_target_raw >>
+  qpat_assum `!troot tmarks point j. _ ==> inliner_allocation_fits _ _ _ _ /\ _`
+    (qspecl_then [`troot`, `tmarks`, `tp`, `a.ia_inst`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS o
+    PURE_REWRITE_RULE [ASSUME ``tp.bp_state = a.ia_state``]) >>
   mp_tac (BETA_RULE (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
       (SPEC_ALL inl_boundary_ordinary_packet))) >>
   impl_tac >- (asm_rewrite_tac[] >>
@@ -8559,7 +8566,14 @@ Triviality inl_boundary_prefix_step:
       vs C ks KP K kt kfn ki st ==>
     (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
     allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
-  taint_within D C vs /\ inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' ==>
+  taint_within D C vs /\
+  (!troot tmarks point j.
+    lower_budget_entry_point vs C' troot /\
+    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
   ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
     inl_boundary_prefix vs C C' lo D explicit site (pre ++ [(ev,q')]) q' (dst ++ tail)
 Proof
@@ -8579,7 +8593,9 @@ Proof
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st` by
-    (rpt gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
+    (rpt gen_tac >> disch_tac >>
+     qpat_assum `!ks KP K kt kfn ki st. frame_reachable_while _ vs C ks KP K kt kfn ki st ==> _`
+       drule >> simp[]) >>
   `taint_ok fn tn i s` by
     (mp_tac (SPEC_ALL inl_first_cut_source_access) >>
      impl_tac >- asm_rewrite_tac[] >> strip_tac >> first_assum ACCEPT_TAC) >>
@@ -8658,6 +8674,20 @@ Proof
     (qpat_assum `inl_site_layout C C' id ist ist' site`
        (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
      fs[EVERY_MEM]) >>
+  `ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp` by
+    (drule_all inl_fit_target_entry >> strip_tac >>
+     fs[inlined_frames_fit_def] >> metis_tac[]) >>
+  `!root history marks point j.
+     lower_budget_entry_point vs C' root /\
+     lower_budget_path F (D,lo,explicit,C') root history marks point /\
+     raw_reachable vs C' point.bp_fn j point.bp_state ==>
+     inliner_allocation_fits vs C' j point.bp_state /\
+     point.bp_state.vs_alloca_next < dimword (:256) /\
+     (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     drule_all_then strip_assume_tac inl_raw_alloca_next_bound >>
+     fs[inliner_allocation_fits_def,inlined_frames_fit_def,inlined_dallocas_fit_def] >>
+     metis_tac[]) >>
   mp_tac (BETA_RULE (Q.INST
     [`row` |-> `inl_boundary_prefix vs C C' lo D explicit site`,
      `guard` |-> `inl_before_first_cut`, `internal` |-> `inl_return_copy_event`]
@@ -8668,7 +8698,11 @@ Proof
      qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
      mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`] (SPEC_ALL inl_boundary_prefix_step))) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     impl_tac >-
+       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        qx_genl_tac [`root`,`marks`,`point`,`j`] >>
+        qpat_assum `!root history marks point j. _ ==> inliner_allocation_fits _ _ _ _ /\ _`
+          (qspecl_then [`root`,`dst`,`marks`,`point`,`j`] ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
   disch_then (qspecl_then [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
