@@ -251,6 +251,22 @@ Definition inl_reach_zero_offsets_def:
           x - n2w b0 = y - n2w b1
 End
 
+Theorem inl_reach_zero_operand:
+  inl_reach_zero_offsets f tG t /\
+  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = SOME (b,0) /\
+  op_prov tG (inl_map_operand f.if_var op) = SOME (c,0) /\
+  eval_operand op f.if_state = SOME x /\
+  eval_operand (inl_map_operand f.if_var op) t = SOME y ==>
+  x - n2w b = y - n2w c
+Proof
+  Cases_on `op` >>
+  simp[op_prov_def, inl_map_operand_def, eval_operand_def, inl_reach_zero_offsets_def] >>
+  rename1 `FLOOKUP f.if_occ v = NONE` >>
+  strip_tac >>
+  first_x_assum (qspecl_then [`v`, `b`, `c`, `x`] mp_tac) >> simp[]
+QED
+
 Triviality inl_reach_restore_prov:
   inl_scratch_live_values removed saved dyn f t (restored_fmp:bytes32) /\
   v NOTIN removed /\ ~retpc_var f.if_fn v /\

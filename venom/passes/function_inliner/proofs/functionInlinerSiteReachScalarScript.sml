@@ -197,22 +197,6 @@ Proof
   unabbrev_all_tac >> fs[]
 QED
 
-Triviality scalar_zero_operand:
-  inl_reach_zero_offsets f tG t /\
-  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
-  op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = SOME (b,0) /\
-  op_prov tG (inl_map_operand f.if_var op) = SOME (c,0) /\
-  eval_operand op f.if_state = SOME x /\
-  eval_operand (inl_map_operand f.if_var op) t = SOME y ==>
-  x - n2w b = y - n2w c
-Proof
-  Cases_on `op` >>
-  simp[op_prov_def, inl_map_operand_def, eval_operand_def, inl_reach_zero_offsets_def] >>
-  rename1 `FLOOKUP f.if_occ v = NONE` >>
-  strip_tac >>
-  first_x_assum (qspecl_then [`v`, `b`, `c`, `x`] mp_tac) >> simp[]
-QED
-
 Triviality scalar_zero_assign:
   i.inst_opcode = ASSIGN /\ j.inst_opcode = ASSIGN /\
   inst_wf i /\ MEM i (fn_insts f.if_fn) /\
@@ -244,7 +228,7 @@ Proof
   simp[lookup_var_def]
 QED
 
-Triviality scalar_zero_param:
+Theorem inl_reach_zero_param_output:
   i.inst_opcode = PARAM /\ j.inst_opcode = PARAM /\
   inst_wf i /\
   i.inst_outputs = [out] /\ j.inst_outputs = [f.if_var out] /\
@@ -299,7 +283,7 @@ Proof
       Cases_on `op_prov f.if_prov a` >> Cases_on `op_prov f.if_occ a` >>
       Cases_on `op_prov tG (inl_map_operand f.if_var a)` >>
       gvs[occurrence_out_def, out_prov_def, first_prov_def] >>
-      `u - n2w b = u' - n2w c` by metis_tac[scalar_zero_operand] >>
+      `u - n2w b = u' - n2w c` by metis_tac[inl_reach_zero_operand] >>
       qpat_assum `u - n2w b = u' - n2w c` (mk_asm "pointer_offsets") >>
       gvs[step_inst_base_opcode_eqs, exec_pure2_def,
           lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
@@ -313,7 +297,7 @@ Proof
   Cases_on `op_prov f.if_prov d` >> Cases_on `op_prov f.if_occ d` >>
   Cases_on `op_prov tG (inl_map_operand f.if_var d)` >>
   gvs[occurrence_out_def, out_prov_def, first_prov_def] >>
-  `v - n2w b = v' - n2w c` by metis_tac[scalar_zero_operand] >>
+  `v - n2w b = v' - n2w c` by metis_tac[inl_reach_zero_operand] >>
   qpat_assum `v - n2w b = v' - n2w c` (mk_asm "pointer_offsets") >>
   gvs[step_inst_base_opcode_eqs, exec_pure2_def,
       lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
@@ -357,7 +341,7 @@ Proof
   Cases_on `i.inst_opcode = ASSIGN`
   >- (mp_tac (Q.INST [`t` |-> `target`] (SPEC_ALL scalar_zero_assign)) >> simp[]) >>
   Cases_on `i.inst_opcode = PARAM`
-  >- (mp_tac (SPEC_ALL scalar_zero_param) >> simp[]) >>
+  >- (mp_tac (SPEC_ALL inl_reach_zero_param_output) >> simp[]) >>
   `inl_scalar_affine i.inst_opcode` by
     (`out_prov PG f.if_prov i sp <> NONE` by simp[] >> drule_all scalar_prov_cases >> simp[]) >>
   `?a d. i.inst_operands = [a;d]` by
