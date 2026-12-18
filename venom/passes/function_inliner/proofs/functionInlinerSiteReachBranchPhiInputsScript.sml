@@ -370,7 +370,7 @@ Triviality aligned_source_branch:
   frame_reachable vs C stk PG G tn fn i s /\
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
   active_inst fn i s /\ ~s.vs_halted /\
-  (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) /\ step_inst 0 C i s = OK (jump_to l s) ==>
+  is_terminator i.inst_opcode /\ step_inst 0 C i s = OK (jump_to l s) ==>
   ?pb sb. lookup_block s.vs_current_bb fn.fn_blocks = SOME pb /\
     lookup_block l fn.fn_blocks = SOME sb /\
     s.vs_inst_idx = PRE (LENGTH pb.bb_instructions) /\ MEM l (bb_succs pb) /\
@@ -379,8 +379,8 @@ Triviality aligned_source_branch:
       IS_SOME (lookup_var u s))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by
-    fs[is_terminator_def] >>
+  `i.inst_opcode <> INVOKE` by
+    (strip_tac >> fs[is_terminator_def]) >>
   drule_all source_phi_path >> strip_tac >>
   `step_inst_base i s = OK (jump_to l s)` by fs[step_inst_non_invoke] >>
   drule_all source_branch_successor >> strip_tac >>
@@ -442,7 +442,7 @@ Proof
   irule clone_phi_selector >> metis_tac[]
 QED
 
-Theorem inl_reach_branch_phi_inputs:
+Theorem inl_reach_jump_phi_inputs:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f fs a /\
   active_inst f.if_fn i f.if_state /\
@@ -451,7 +451,7 @@ Theorem inl_reach_branch_phi_inputs:
   wf_function f.if_fn /\ fn_inst_wf f.if_fn /\ fn_defs_reach_uses f.if_fn /\
   (!bb j. MEM bb f.if_fn.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==>
     EVERY (\op. !name. op = Label name ==> MEM name (fn_labels f.if_fn)) j.inst_operands) /\
-  MEM i.inst_opcode [JMP; JNZ] /\ ~tp.vs_halted /\
+  is_terminator i.inst_opcode /\ ~tp.vs_halted /\
   enters_block a.ia_fn tp target /\
   tp = jump_to ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_state /\
   lookup_block ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_fn.fn_blocks = SOME tb /\
@@ -482,6 +482,32 @@ Proof
   >- (qexistsl [`edit`, `f.if_state.vs_current_bb`, `a.ia_state.vs_current_bb`] >>
       simp[jump_to_def, lookup_var_def] >> metis_tac[lookup_var_def]) >>
   qexists `f.if_fn` >> simp[] >> metis_tac[lookup_block_MEM]
+QED
+
+Theorem inl_reach_branch_phi_inputs:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f fs a /\
+  active_inst f.if_fn i f.if_state /\
+  EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable vs C stk PG G staint f.if_fn i f.if_state /\
+  wf_function f.if_fn /\ fn_inst_wf f.if_fn /\ fn_defs_reach_uses f.if_fn /\
+  (!bb j. MEM bb f.if_fn.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==>
+    EVERY (\op. !name. op = Label name ==> MEM name (fn_labels f.if_fn)) j.inst_operands) /\
+  MEM i.inst_opcode [JMP; JNZ] /\ ~tp.vs_halted /\
+  enters_block a.ia_fn tp target /\
+  tp = jump_to ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_state /\
+  lookup_block ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_fn.fn_blocks = SOME tb /\
+  step_inst 0 C i f.if_state = OK (jump_to l f.if_state) ==>
+  ?sb. lookup_block l f.if_fn.fn_blocks = SOME sb /\
+    (fs = [] /\ f.if_fn = site.site_caller /\ l = site.site_block.bb_label ==>
+      phi_prefix_length sb.bb_instructions <= site.site_index) /\
+    LIST_REL (inl_reach_phi_selection (f with if_state := jump_to l f.if_state) tp)
+      (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+      (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `is_terminator i.inst_opcode` by fs[MEM, is_terminator_def] >>
+  drule_all_then ACCEPT_TAC inl_reach_jump_phi_inputs
 QED
 
 Theorem inl_reach_aligned_branch_phi_inputs:
