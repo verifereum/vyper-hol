@@ -33,6 +33,11 @@ Theorem internal_args_prologue_resources:
   idx + LENGTH params <= LENGTH s.vs_params /\
   LENGTH s.vs_params < dimword (:256) /\
   ?mr. mat_inv func ce env st s s.vs_alloca_next mr /\
+    (!n b sz. mr n = SOME (b,sz) <=>
+      ?i off. i < LENGTH params /\ ~SND (EL i params) /\
+        FST (EL i params) = n /\
+        FLOOKUP ce.ce_vars n = SOME (MemLoc off sz) /\
+        b = w2n (EL (idx + i) s.vs_params)) /\
     (!n1 n2 b1 sz1 b2 sz2.
       n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
       regions_disjoint b1 sz1 b2 sz2) /\
