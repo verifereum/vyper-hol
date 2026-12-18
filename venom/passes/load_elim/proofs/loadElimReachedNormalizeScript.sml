@@ -169,6 +169,7 @@ Proof
   qabbrev_tac `di = EL n db.bb_instructions` >>
   `MEM di db.bb_instructions` by simp[Abbr `di`, EL_MEM] >>
   `MEM v di.inst_outputs` by simp[] >>
+  `fn_reachable fn db.bb_label` by metis_tac[le_available_definition_reachable] >>
   `di.inst_opcode <> PHI` by
     fs[le_configured_context_def, memory_config_def, storage_config_def,
        transient_config_def, dload_config_def, calldataload_config_def] >>

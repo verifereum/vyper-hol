@@ -2,6 +2,7 @@ Theory loadElimCopyGraph
 Ancestors
   loadElimDefs loadElimOccurrence loadElimReachableSSA loadElimReachableNormalize
   loadElimNormalizeAvailability loadElimKeyShapeInvariant
+  loadElimActionFreshness
   passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
   venomInst finite_map list pred_set
 
@@ -15,7 +16,8 @@ Definition le_load_copy_graph_def:
         (EL n bb.bb_instructions).inst_outputs = [v] /\
         FLOOKUP (dfg_build_function fn).dfg_defs v = SOME (EL n bb.bb_instructions) /\
         d = mk_assign_inst (EL n bb.bb_instructions) op /\
-        (!u. op = Var u ==> def_available_at fn bb (SOME (EL n bb.bb_instructions)) u)
+        (!u. op = Var u /\ fn_reachable fn bb.bb_label ==>
+          def_available_at fn bb (SOME (EL n bb.bb_instructions)) u)
 End
 
 Definition le_copy_graph_sound_def:
@@ -55,6 +57,8 @@ Proof
       irule le_available_via_definition >> metis_tac[]) >>
   fs[mk_assign_inst_def] >>
   `MEM (EL n bb'.bb_instructions) bb'.bb_instructions` by simp[EL_MEM] >>
+  `fn_reachable fn bb'.bb_label` by
+    metis_tac[le_available_definition_reachable, MEM] >>
   irule le_available_via_definition >> simp[] >>
   qexistsl [`bb'`, `EL n bb'.bb_instructions`, `v`] >> fs[]
 QED
@@ -286,3 +290,132 @@ Resume le_phi_sink_graph_insert[renamed]:
   gvs[dfg_add_defs_def, FLOOKUP_UPDATE]
 QED
 Finalise le_phi_sink_graph_insert
+
+Theorem le_visit_graph_cases:
+  ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE /\
+  load_elim_visit_inst ctx cfg result m lbl (actions,su,live,insts) (n,i) =
+    (actions',su',live',insts') ==>
+  (su' = su /\ live' = live) \/
+  (?addr v op.
+     i.inst_opcode = ctx.lctx_config.lc_load /\
+     i.inst_operands = [addr] /\ i.inst_outputs = [v] /\
+     FLOOKUP (unwrap_load_lattice (df_at NONE result lbl n))
+       (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+         (normalize_operand live []) i) = SOME [op] /\
+     su' = su /\ live' = dfg_add_defs live [v] (mk_assign_inst i op)) \/
+  (?v pa.
+     i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_outputs = [v] /\
+     ~MEM pa.pa_phi_out su.irs_used_vars /\
+     su'.irs_used_vars = pa.pa_phi_out :: su.irs_used_vars /\
+     live' = dfg_add_defs
+       (dfg_add_defs live [pa.pa_phi_out]
+         <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
+            inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>)
+       [v] (mk_assign_inst i (Var pa.pa_phi_out)))
+Proof
+  strip_tac >>
+  qpat_x_assum `load_elim_visit_inst _ _ _ _ _ _ _ = _` mp_tac >>
+  Cases_on `i.inst_opcode = ctx.lctx_config.lc_load`
+  >- suspend "load" >>
+  simp[load_elim_visit_inst_def]
+QED
+
+Resume le_visit_graph_cases[load]:
+  `i.inst_opcode <> INVOKE /\ i.inst_opcode <> ASSIGN` by metis_tac[] >>
+  simp[load_elim_visit_inst_def, load_elim_inst_def] >>
+  Cases_on `i.inst_operands` >> simp[] >>
+  reverse (Cases_on `t`) >> simp[] >>
+  Cases_on `i.inst_outputs` >> simp[] >>
+  reverse (Cases_on `t`) >> simp[] >>
+  qmatch_goalsub_abbrev_tac `FLOOKUP ll key` >>
+  Cases_on `FLOOKUP ll key` >> simp[] >>
+  Cases_on `x` >> simp[] >>
+  Cases_on `t` >> simp[mk_assign_inst_def] >>
+  Cases_on `compute_phi_action su m cfg result key lbl i`
+  >- simp[phi_action_lookup_def] >>
+  PairCases_on `x` >>
+  drule le_compute_phi_action_used_vars >>
+  drule loadElimOriginHelpersTheory.compute_phi_action_origin >>
+  simp[phi_action_lookup_def, phis_for_block_def, pairTheory.UNCURRY,
+       mk_assign_inst_def] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+Finalise le_visit_graph_cases
+
+Theorem le_load_copy_graph_singleton:
+  le_load_copy_graph ctx fn graph /\
+  MEM bb fn.fn_blocks /\ n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\
+  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_outputs = [v] /\
+  FLOOKUP (dfg_build_function fn).dfg_defs v = SOME i /\
+  (!u. op = Var u /\ fn_reachable fn bb.bb_label ==>
+    def_available_at fn bb (SOME i) u) ==>
+  le_load_copy_graph ctx fn (dfg_add_defs graph [v] (mk_assign_inst i op))
+Proof
+  strip_tac >> simp[le_load_copy_graph_def, dfg_add_defs_def, FLOOKUP_UPDATE] >>
+  rpt gen_tac >> IF_CASES_TAC
+  >- (strip_tac >> disj2_tac >> qexistsl [`bb`, `n`, `op`] >> gvs[]) >>
+  fs[le_load_copy_graph_def]
+QED
+
+Theorem le_visit_copy_graph:
+  ctx.lctx_config.lc_load <> ASSIGN /\ ctx.lctx_config.lc_load <> INVOKE /\
+  MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  i = EL k bb.bb_instructions /\
+  le_load_copy_graph ctx fn graph /\ le_phi_sink_graph graph live names rename /\
+  INJ rename names UNIV /\ names SUBSET set su.irs_used_vars /\
+  (!x. x IN names /\ rename x <> x ==> MEM (rename x) su.irs_used_vars) /\
+  (!v. MEM v i.inst_outputs ==> v IN names /\ rename v = v /\
+    FLOOKUP graph.dfg_defs v = SOME i /\
+    FLOOKUP (dfg_build_function fn).dfg_defs v = SOME i) /\
+  (!w. FLOOKUP (unwrap_load_lattice (df_at NONE result lbl n))
+       (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+         (normalize_operand live []) i) = SOME [Var w] ==>
+    w IN names /\
+    (fn_reachable fn bb.bb_label ==> def_available_at fn bb (SOME i) w)) /\
+  load_elim_visit_inst ctx cfg result m lbl (actions,su,live,insts) (n,i) =
+    (actions',su',live',insts') ==>
+  ?graph' rename'.
+    le_load_copy_graph ctx fn graph' /\ le_phi_sink_graph graph' live' names rename' /\
+    INJ rename' names UNIV /\ names SUBSET set su'.irs_used_vars /\
+    (!x. x IN names /\ rename' x <> x ==> MEM (rename' x) su'.irs_used_vars) /\
+    (!x. ~MEM x i.inst_outputs ==> rename' x = rename x /\
+      FLOOKUP graph'.dfg_defs x = FLOOKUP graph.dfg_defs x)
+Proof
+  strip_tac >> drule_all le_visit_graph_cases >> strip_tac
+  >- (qexistsl [`graph`, `rename`] >> simp[])
+  >- suspend "singleton" >>
+  suspend "phi"
+QED
+
+Resume le_visit_copy_graph[singleton]:
+  rename1 `i.inst_outputs = [v]` >>
+  rename1 `live' = dfg_add_defs live [v] (mk_assign_inst i op)` >>
+  `v IN names /\ rename v = v /\ FLOOKUP (dfg_build_function fn).dfg_defs v = SOME i` by
+    (qpat_x_assum `!v. MEM v i.inst_outputs ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
+  `!w. op = Var w ==> w IN names /\
+    (fn_reachable fn bb.bb_label ==> def_available_at fn bb (SOME i) w)` by
+    (rpt strip_tac >> gvs[]) >>
+  qexistsl [`dfg_add_defs graph [v] (mk_assign_inst i op)`, `rename`] >>
+  simp[] >> rpt conj_tac
+  >- (irule le_load_copy_graph_singleton >> simp[] >> metis_tac[])
+  >- (irule le_phi_sink_graph_singleton >> simp[] >> metis_tac[]) >>
+  simp[dfg_add_defs_def, FLOOKUP_UPDATE]
+QED
+
+Resume le_visit_copy_graph[phi]:
+  rename1 `i.inst_outputs = [v]` >>
+  rename1 `~MEM pa.pa_phi_out su.irs_used_vars` >>
+  `v IN names /\ rename v = v /\ FLOOKUP graph.dfg_defs v = SOME i` by
+    (qpat_x_assum `!v. MEM v i.inst_outputs ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
+  `pa.pa_phi_out NOTIN names /\ !x. x IN names ==> rename x <> pa.pa_phi_out` by
+    (fs[SUBSET_DEF] >> metis_tac[]) >>
+  qexistsl [`graph`, `\x. if x = v then pa.pa_phi_out else rename x`] >>
+  `le_phi_sink_graph graph live' names (\x. if x = v then pa.pa_phi_out else rename x) /\
+   INJ (\x. if x = v then pa.pa_phi_out else rename x) names UNIV` by
+    (qpat_x_assum `live' = _` SUBST1_TAC >>
+     irule le_phi_sink_graph_insert >> simp[] >> metis_tac[]) >>
+  simp[SUBSET_DEF] >> rpt strip_tac >>
+  Cases_on `x = v` >> fs[SUBSET_DEF] >> metis_tac[]
+QED
+Finalise le_visit_copy_graph
