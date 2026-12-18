@@ -3,6 +3,7 @@ Ancestors
   list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
   exprLowering exprLoweringProps fragExec functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
+  venomExecSemantics relation
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues
 
@@ -65,11 +66,13 @@ Proof
   fs[MEM_APPEND, EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality intcall_invoke_origins:
+Triviality intcall_invoke_origins_and_operands:
   compile_call compile_expr cenv ret_ty ty (IntCall abstract func_id)
     supplied default_ret start = (call_vv,end_call) ==>
   ?after_return after_supplied before_invoke after_invoke call_inst
-   supplied_ops default_ops defaults flags arg_types.
+   supplied_ops default_ops defaults flags arg_types prefix returns_count return_buf_size.
+    cenv.ce_func_info (nsid_to_string func_id) =
+      (returns_count,return_buf_size,flags) /\
     defaults = omitted_defaults cenv (nsid_to_string func_id) (LENGTH supplied) /\
     arg_types = TAKE (LENGTH supplied + LENGTH defaults)
                 (cenv.ce_func_param_types (nsid_to_string func_id)) /\
@@ -83,6 +86,18 @@ Triviality intcall_invoke_origins:
     cs_extends after_supplied before_invoke /\ cs_extends before_invoke after_invoke /\
     cs_extends after_invoke end_call /\ same_blocks before_invoke after_invoke /\
     emitted_insts before_invoke after_invoke = [call_inst] /\
+    call_inst.inst_opcode = INVOKE /\
+    decode_invoke call_inst = SOME
+      (internal_fn_label (cenv.ce_func_ids (nsid_to_string func_id))
+        (nsid_to_string func_id) (cenv.ce_func_param_types (nsid_to_string func_id))
+        cenv.ce_is_ctor, prefix ++ supplied_ops ++ default_ops) /\
+    (if returns_count = 0 /\ 0 < return_buf_size then
+       ?buf. compile_alloc_buffer return_buf_size start = (buf,after_return) /\
+             prefix = [buf.buf_operand]
+     else if 0 < returns_count then
+       ?buf. compile_alloc_buffer (32 * returns_count) start = (buf,after_return) /\
+             prefix = []
+     else after_return = start /\ prefix = []) /\
     !inst. MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
       MEM inst (added_insts after_return after_supplied) \/
       MEM inst (added_insts after_supplied before_invoke) \/ inst = call_inst
@@ -101,10 +116,22 @@ Proof
     simp[ci_mono_compile_stage_intcall_args, cj 1 compile_expr_ci_mono] >>
   `cs_extends after_return after_supplied /\ cs_extends after_supplied before_invoke` by
     metis_tac[ci_mono_def, pairTheory.SND] >>
-  `?after_invoke call_inst.
+  `?after_invoke call_inst prefix.
       cs_extends start after_return /\ cs_extends before_invoke after_invoke /\
       cs_extends after_invoke end_call /\ same_blocks before_invoke after_invoke /\
       emitted_insts before_invoke after_invoke = [call_inst] /\
+      call_inst.inst_opcode = INVOKE /\
+      decode_invoke call_inst = SOME
+        (internal_fn_label (cenv.ce_func_ids (nsid_to_string func_id))
+          (nsid_to_string func_id) (cenv.ce_func_param_types (nsid_to_string func_id))
+          cenv.ce_is_ctor, prefix ++ supplied_ops ++ default_ops) /\
+      (if ret_count = 0 /\ 0 < info0 then
+         ?buf. compile_alloc_buffer info0 start = (buf,after_return) /\
+               prefix = [buf.buf_operand]
+       else if 0 < ret_count then
+         ?buf. compile_alloc_buffer (32 * ret_count) start = (buf,after_return) /\
+               prefix = []
+       else after_return = start /\ prefix = []) /\
       EVERY (\i. i.inst_opcode <> INVOKE) (added_insts start after_return) /\
       EVERY (\i. i.inst_opcode <> INVOKE) (added_insts after_invoke end_call)` by
     (Cases_on `0 < ret_count` >> gvs[]
@@ -115,11 +142,11 @@ Proof
          qexists_tac `after_invoke` >>
          `added_insts after_invoke end_call = emitted_insts after_invoke end_call`
            by simp[emitted_insts_same_blocks] >>
-         simp[mk_inst_def] >> fs[ci_mono_def] >>
+         simp[mk_inst_def, decode_invoke_def] >> fs[ci_mono_def] >>
          conj_tac
          >- (irule cs_extends_same_block >> fs[same_blocks_def, IS_PREFIX_APPEND] >>
              metis_tac[]) >>
-         fs[EVERY_MEM]) >>
+         fs[EVERY_MEM] >> metis_tac[]) >>
      Cases_on `info0 = 0` >> gvs[] >>
      TRY (drule_then strip_assume_tac added_insts_allocate) >>
      drule added_insts_emit_void >> strip_tac >>
@@ -130,13 +157,15 @@ Proof
         strip_tac >> gvs[]) >>
      `!st. added_insts st st = []` by simp[added_insts_def] >>
      imp_res_tac emitted_insts_same_blocks >>
-     gvs[ci_mono_def, mk_inst_def, cs_extends_refl]) >>
+     gvs[ci_mono_def, mk_inst_def, decode_invoke_def, cs_extends_refl] >>
+     metis_tac[]) >>
   qexistsl_tac [`after_return`,`after_supplied`,`before_invoke`,`after_invoke`,
     `call_inst`,`supplied_ops`,`default_ops`,`omitted_defaults cenv
          (nsid_to_string func_id) (LENGTH supplied)`,`flags`,
     `TAKE (LENGTH supplied +
        LENGTH (omitted_defaults cenv (nsid_to_string func_id) (LENGTH supplied)))
-         (cenv.ce_func_param_types (nsid_to_string func_id))`] >>
+         (cenv.ce_func_param_types (nsid_to_string func_id))`,
+    `prefix`,`ret_count`,`info0`] >>
   simp[] >> metis_tac[intcall_invoke_between_stages]
 QED
 
@@ -369,4 +398,20 @@ val lowering_invoke_index_statement = ``
                 ?buf after_alloc.
                   compile_alloc_buffer (MAX 32 (type_memory_bytes env (EL j tys)))
                     after_expr = (buf,after_alloc) /\ EL k args = buf.buf_operand))
+``;
+
+val lowering_mcopy_alloca_source_statement = ``
+  (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
+   else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
+  lowering_context_ok unit.cu_context /\
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art ==>
+  !func inst dst src extent.
+    MEM func unit.cu_context.ctx_functions /\ MEM inst (fn_insts func) /\
+    inst.inst_opcode = MCOPY /\ inst.inst_operands = [Var dst; src; extent] /\
+    (?root. root IN alloca_roots func /\
+      RTC (\a b. ?i. MEM i (fn_insts func) /\ i.inst_opcode = ASSIGN /\
+                       i.inst_outputs = [a] /\ i.inst_operands = [Var b])
+        dst root) ==>
+    ?v. src = Var v /\
+        v IN fn_pv (\nm. set (ctx_ptr_param_list unit.cu_context nm)) func
 ``;
