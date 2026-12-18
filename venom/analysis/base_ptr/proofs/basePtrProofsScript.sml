@@ -771,6 +771,18 @@ Proof
   metis_tac[bp_handle_inst_ptrs_ext]
 QED
 
+Theorem bp_add_possible_ptrs_covers_base[local]:
+  (∃off. MEM (Ptr a off) ps) ⇒
+  ∃off. MEM (Ptr a off) (bp_get_ptrs (SND (bp_add_possible_ptrs bp out ps)) out)
+Proof
+  strip_tac >>
+  `ps ≠ []` by (strip_tac >> gvs[]) >>
+  `MEM (Ptr a off) (bp_get_ptrs bp out ++ ps)` by simp[] >>
+  drule bp_normalize_covers >> strip_tac >>
+  simp[bp_add_possible_ptrs_def] >> IF_CASES_TAC >>
+  gvs[bp_get_ptrs_update, ptr_base_def] >> metis_tac[]
+QED
+
 (* Every variable derived through stable instructions lists the allocation. *)
 Theorem bp_derives_complete:
   ∀bp P v a.
@@ -792,15 +804,23 @@ Proof
        `bp_get_ptrs bp x ≠ []` by (strip_tac >> gvs[])) >>
   qpat_x_assum `bp_get_ptrs bp out = _` SUBST1_TAC >>
   simp[bp_handle_inst_def, bp_inst_output_def, listTheory.oHD_def,
-       LET_THM, bp_get_ptrs_update, ptr_from_alloca_def] >>
-  TRY (qmatch_goalsub_abbrev_tac `bp_normalize ps` >>
-      `MEM (Ptr a off) ps` by
-        (simp[Abbr `ps`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> disj2_tac >>
-         gvs[MEM_MAP] >> metis_tac[]) >>
-      `bp_normalize ps ≠ []` by (strip_tac >> gvs[bp_normalize_eq_nil]) >>
-      simp[bp_get_ptrs_update] >>
-      drule bp_normalize_covers >> strip_tac >> gvs[ptr_base_def] >>
-      metis_tac[] >> NO_TAC) >>
-  simp[MEM_MAP, PULL_EXISTS] >>
-  metis_tac[offset_by_same_alloc, sub_offset_by_same_alloc]
+       ptr_from_alloca_def] >>
+  irule bp_add_possible_ptrs_covers_base >>
+  simp[] >>
+  TRY (qmatch_goalsub_rename_tac `offset_by _ delta` >>
+       qspecl_then [`a`, `off`, `delta`] strip_assume_tac offset_by_same_alloc >>
+       rename1 `offset_by (Ptr a off) delta = Ptr a moved` >>
+       qexists_tac `moved` >> simp[MEM_MAP] >>
+       qexists_tac `Ptr a off` >> simp[] >> NO_TAC)
+  >~ [`sub_offset_by _ (SOME (w2n n))`]
+  >- (qspecl_then [`a`, `off`, `SOME (w2n n)`] strip_assume_tac
+        sub_offset_by_same_alloc >>
+      rename1 `sub_offset_by (Ptr a off) (SOME (w2n n)) = Ptr a moved` >>
+      qexists_tac `moved` >> simp[MEM_MAP] >>
+      qexists_tac `Ptr a off` >> simp[]) >>
+  qexists_tac `off` >>
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  qpat_x_assum `MEM x (MAP SND _)` mp_tac >> simp[MEM_MAP] >>
+  disch_then (qx_choose_then `pair` strip_assume_tac) >>
+  qexists_tac `pair` >> gvs[]
 QED
