@@ -20,7 +20,8 @@ Theorem ptr_paired_prefix_decode_stop_relocated:
   decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                           (EL n h).po_fn (EL n h).po_state) done /\
-  fixed_region_reserved lo C /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) ==>
   decode_stop at.po_prov at.po_taint at.po_fn at.po_state

@@ -4,7 +4,7 @@
 Theory memoryStoreProps
 Ancestors
   valueEncodingDefs typedCopyStateFrame memoryStoreCode memoryValueDefs memoryValueTyping memoryValueFrame memoryValueRelocation
-  memoryReadProps valueLoadProps valueEncoding valueEncodingProps
+  memoryLayoutSource memoryReadProps valueLoadProps valueEncoding valueEncodingProps
   context compileEnv fragBlockPath fragExec instIdxIndep ssaOperandFrame dynCopyExec
   vyperTyping vyperValue venomState list words arithmetic
 
@@ -68,10 +68,12 @@ Theorem compile_store_memory_bulk_path:
         memory_value_rel other_tv other_v offset out.vs_memory)
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `same_memory_layout cenv src_ty dst_ty` by
+    (Cases_on `dst_ty = src_ty` >- simp[same_memory_layout_def, punnable_reflexive] >>
+     fs[] >> irule tuple_memory_layout_eq_same_layout >> simp[]) >>
   `compile_copy_memory dst src (type_memory_bytes cenv dst_ty) cs = (ret,cs')` by
     (qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-     asm_simp_tac bool_ss [compile_store_memory_def] >>
-     Cases_on `dst_ty = src_ty` >> fs[]) >>
+     asm_simp_tac bool_ss [compile_store_memory_def]) >>
   drule_all_then (qspec_then `ctx` strip_assume_tac) compile_copy_memory_path >>
   `memory_value_rel tv v (w2n dst_addr)
     (memory_copy_result (type_memory_bytes cenv dst_ty) dst_addr src_addr ss).vs_memory` by

@@ -14,7 +14,8 @@ Theorem joint_current_production_origin:
   EVERY ssa_form ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> ptr_discipline_upto lo ncut ctx vs0) /\
   (ctx_has_dalloca ctx ==> FST site < w2n vs0.vs_initial_fmp) /\
-  wf_function fn /\ all_reachable fn /\ ssa_form fn /\ FLOOKUP G v = SOME site ==>
+  pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn /\
+  FLOOKUP G v = SOME site ==>
   (?aid. FLOOKUP om v = SOME (OriginLocal aid,site) /\
     FLOOKUP s.vs_allocas aid = SOME site /\
     Allocation aid IN bp_bases
@@ -46,7 +47,7 @@ QED
 Theorem joint_read_production_origin:
   joint_trace vs0 ctx q0 es qs q /\ o1_ctx_shape ctx /\
   layout_cut_safe D lo ncut vs0 ctx q /\ EVERY ssa_form ctx.ctx_functions /\
-  EVERY all_reachable ctx.ctx_functions /\
+  EVERY all_reachable ctx.ctx_functions /\ EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\
   j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
@@ -79,7 +80,8 @@ Proof
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions` by
     metis_tac[shape_context_inst_wf] >>
-  `wf_function fn /\ all_reachable fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
+  `pre_fmp_syntax_ok fn /\ wf_function fn /\ all_reachable fn /\ ssa_form fn` by
+    metis_tac[EVERY_MEM] >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   fs[layout_cut_safe_def] >>
   qpat_assum `ptr_discipline_upto _ _ _ _`

@@ -1675,7 +1675,7 @@ Theorem mm_dload_single_visit_correct[local]:
   ir_supply_covers_fn supply fn' /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3361,7 +3361,7 @@ Theorem mm_dload_multi_execution[local]:
   bt = (\b. b with bb_instructions := FLAT (MAP f b.bb_instructions)) /\
   fn' = fn with fn_blocks := MAP bt fn.fn_blocks /\ fn_entry_label fn' = fn_entry_label fn ==>
   !fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((path,depth,key),g,op,st). path = [] ==> mm_mem_ok L eom ctx g op st)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3809,7 +3809,7 @@ Theorem mm_dload_multi_correct[local]:
   all_reachable fn' = all_reachable fn /\ fn_labels fn' = fn_labels fn /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,key),g,i,t). p = [] ==> mm_mem_ok L eom ctx g i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3856,7 +3856,7 @@ Theorem mm_merge_dload_correct:
   all_reachable fn' = all_reachable fn /\ fn_labels fn' = fn_labels fn /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,key),g,i,t). p = [] ==> mm_mem_ok L eom ctx g i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
@@ -3925,7 +3925,7 @@ Theorem mm_dload_visit_correct:
   fn_inst_wf fn' /\ wf_function fn' /\ wf_ssa fn' /\ ir_supply_covers_fn supply' fn' /\
   all_reachable fn' /\ fn_labels fn' = fn_labels fn /\ fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
-    fn_entry_state fn s /\ eom < dimword (:256) /\
+    fn_entry_state fn s /\
     EVERY (\((p,d,key),g,i,t). p = [] ==> mm_mem_ok L eom ctx g i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>

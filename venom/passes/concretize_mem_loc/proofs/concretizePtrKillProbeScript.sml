@@ -85,15 +85,6 @@ QED
    - ptr_guarded_kill_exact identifies that footprint with a supplied
      same-site provenance entry, exact size and non-revert access_ok.
    STILL REQUIRED, NOT ASSUMED OR PROVED BY THESE PROBES:
-   - A kill has a singleton BASE list, whereas
-     ptr_frame_production_singleton_write_site requires a singleton PTR
-     list, including its offset. Production normalisation must bridge this.
-   - That identity theorem additionally needs FLOOKUP G v = SOME site.
-     It does not derive runtime provenance from the static BP singleton.
-     In particular it cannot alone exclude a variable-address write below
-     lo with absent provenance, or identify a foreign selected runtime site.
-   - fn_defs_reach_uses must enter a static-to-runtime selected-origin
-     theorem if needed; it is not a premise of the existing identity lemma.
    - access_ok's range obligation is guarded by ~in_revert_forward.
      A successful ordinary step alone does not discharge that guard.
    - Production size accuracy must identify the actual owner's size.

@@ -661,7 +661,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              pure_rewrite_tac[GSYM LENGTH_NIL, GSYM eq]) >> simp[NoAsms]) >>
          first_assum ACCEPT_TAC) >>
       `LENGTH ds <= LENGTH args /\
-       LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u)) (MAP expr_type ds) (MAP SND (DROP npos args)) /\
+       LIST_REL (type_widens_to (type_env_all_modules mods)) (MAP expr_type ds) (MAP SND (DROP npos args)) /\
        EVERY (runtime_constant_expr mods) ds /\ well_typed_exprs (artifact_env art mods src) ds` by
         (qunabbrev_tac `npos` >>
          qpat_assum `Abbrev (ds = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -1584,7 +1584,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
         `MAP (\(n,_,ty,e). (n,ty,e)) vars = specs` by
           drule_then ACCEPT_TAC groupedKeywordDecodeTheory.compile_create_kwarg_allocas_preserves_specs >>
-        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
+        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ type_widens_to (get_tenv cx) (expr_type e) ty` by
           (rpt gen_tac >> strip_tac >>
            `MEM (n,ty,e) (MAP (\(n,_,ty,e). (n,ty,e)) vars)` by
              (simp[NoAsms, MEM_MAP] >> qexists `(n,dst,ty,e)` >> simp[NoAsms] >>
@@ -1630,7 +1630,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qpat_assum `no_sha256_exprs ds` mp_tac >>
            simp[NoAsms, constSubstTheory.no_sha256_collections, rich_listTheory.EVERY_DROP]) >>
         `LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-           dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+           dst = Var p /\ runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
            (!es'. expr_sim_inv_mods mods ce0 cx env es' ==> expr_body_pre_mods mods ce0 cx env e es') /\
            lower_value compile_expr ce0 ty e = lower_value compile_expr common.ec_env ty e /\
            lower_value compile_expr (gas_shadow_env T ce0) ty (gas_shadow_expr e) =

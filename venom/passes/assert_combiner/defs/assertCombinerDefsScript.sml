@@ -39,40 +39,14 @@ Ancestors
 Libs
   pred_setTheory
 
-(* ===== Volatile Detection ===== *)
-
-(* An instruction is volatile if it has observable side effects that
-   cannot be reordered. Matches Python IRInstruction.is_volatile.
-   Defined here because is_volatile is not yet on main. *)
-Definition ac_is_volatile_def:
-  ac_is_volatile (opc : opcode) <=>
-    MEM opc [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
-             SELFDESTRUCT; LOG; SSTORE; TSTORE;
-             MSTORE; MCOPY; ISTORE;
-             CALLDATACOPY; CODECOPY; RETURNDATACOPY; EXTCODECOPY;
-             DLOADBYTES; ASSERT; ASSERT_UNREACHABLE]
-End
-
 (* ===== Analysis Helpers ===== *)
 
-(* Check if an instruction is safe to appear between two asserts.
-   Must not be a terminator, volatile, or have effects.
-   ALLOCA excluded: it modifies vs_allocas (non-variable state),
-   breaking execution_equiv in the deferred-abort case.
-   PHI/PARAM/FMP_PARAM/OFFSET excluded: they can fail even when operands evaluate
-   (PHI needs vs_prev_bb, PARAM/FMP_PARAM need an index in range,
-    OFFSET needs the label map). *)
 Definition ac_is_safe_between_def:
   ac_is_safe_between inst <=>
     ~is_terminator inst.inst_opcode /\
-    ~ac_is_volatile inst.inst_opcode /\
-    inst.inst_opcode <> ALLOCA /\
-    inst.inst_opcode <> PHI /\
-    inst.inst_opcode <> PARAM /\
-    inst.inst_opcode <> FMP_PARAM /\
-    inst.inst_opcode <> OFFSET /\
-    write_effects inst.inst_opcode = {} /\
-    read_effects inst.inst_opcode = {}
+    ~is_volatile inst.inst_opcode /\
+    write_effects inst.inst_opcode = empty_effects /\
+    read_effects inst.inst_opcode = empty_effects
 End
 
 (* Trace an operand through ASSIGN chains to find an ISZERO instruction.
@@ -87,7 +61,8 @@ Definition ac_get_iszero_operand_def:
              if inst.inst_id IN visited then NONE
              else if inst.inst_opcode = ISZERO then
                (case inst.inst_operands of
-                  [src] => SOME src
+                  [Var v] => SOME (Var v)
+                | [Lit w] => SOME (Lit w)
                 | _ => NONE)
              else if inst.inst_opcode = ASSIGN then
                (case inst.inst_operands of
@@ -167,8 +142,8 @@ End
  * The OR/ISZERO ids and outputs come from the supply, as Python's
  * InstUpdater.add_before takes them from fn.get_next_variable().
  *
- * IMPORTANT: Process "second" logic BEFORE "first" NOP, so that a
- * 3-assert chain A→B→C correctly records merged_preds[B] before B is NOP'd.
+ * Process "second" logic before removing the first assert, so that a
+ * chain A→B→C records merged_preds[B] before removing B.
  * Otherwise pred_a would be lost when processing C.
  *)
 Definition ac_merge_inst_def:
@@ -191,19 +166,13 @@ Definition ac_merge_inst_def:
              case fresh_inst_id s2 of (iz_id, s3) =>
              case fresh_ir_var s3 of (iz_v, s4) =>
                ((mc.mc_second_id, Var or_v) :: merged_preds,
-                [<| inst_id := or_id; inst_opcode := OR;
-                    inst_operands := [actual_first_pred; mc.mc_second_pred];
-                    inst_outputs := [or_v] |>;
-                 <| inst_id := iz_id; inst_opcode := ISZERO;
-                    inst_operands := [Var or_v]; inst_outputs := [iz_v] |>],
+                [mk_inst or_id OR [mc.mc_second_pred; actual_first_pred] [or_v];
+                 mk_inst iz_id ISZERO [Var or_v] [iz_v]],
                 SOME iz_v, s4))
       | NONE => (merged_preds, [], NONE, sup) in
-    (* Phase 2: if this is also a "first" assert — NOP it *)
+    (* Phase 2: omit an assert that is merged into a later assert. *)
     if EXISTS (\mc. mc.mc_first_id = inst.inst_id) candidates then
-      (merged_preds1,
-       pre_insts ++ [inst with <| inst_opcode := NOP; inst_operands := [];
-                                  inst_outputs := [] |>],
-       sup1)
+      (merged_preds1, pre_insts, sup1)
     (* Phase 3: if it was only a "second" — emit merged assert *)
     else case merged_op of
       SOME iz_v =>
