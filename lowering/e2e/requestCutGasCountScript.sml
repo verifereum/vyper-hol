@@ -1,6 +1,7 @@
 Theory requestCutGasCount
 Ancestors
   guardRequestCutIdentity jointRequestCut contextPlanLayoutProps
+  createHaltWindowInduction asmOptOwnReadTraceRecordingExit
   contextRawReachable contextCodegenRel e2eRequestCutDefs unitMemInv
   fnFrameSymbolicPrefix codegenSymRel o1PassLift ctxLookupAgree
   dftGasFromListLookup staticAbortDefs frameJointTrace venomWf
@@ -294,6 +295,10 @@ val window_lineup = ``
 
 fun close_term t = list_mk_forall (free_vars t, t);
 
+val window_lineup_thm =
+  GENL (free_vars (concl accepted_finalizer_read_trace_recording_exit))
+    accepted_finalizer_read_trace_recording_exit;
+
 Theorem request_cut_window_lineup[local]:
   ^(close_term window_lineup) /\
   fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
@@ -401,10 +406,10 @@ val count_at_request_cut = close_term ``
   <= LENGTH u0.vs_gas_readings``;
 
 Theorem request_cut_gas_count:
-  (^(close_term window_induction) /\ ^(close_term window_outcomes) /\
-   ^(close_term window_lineup)) ==> ^count_at_request_cut
+  ^count_at_request_cut
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  map_every assume_tac
+    [create_window_induction, create_window_outcome_left, window_lineup_thm] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all request_cut_codegen_setup >> strip_tac >>
   `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
