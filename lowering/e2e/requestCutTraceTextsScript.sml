@@ -295,9 +295,26 @@ val () = print_text "1: call_guard_gas_link_stmt_def, new body" text1;
 
 (* ===== TEXT 2: the whole-run third case on the joint trace, replacing
    excuse_mem_text.  An index j0 of a joint trace from the compiled entry
-   state; the memory fact, the create size and the code-end bound at every
-   index below it; the padded exemption at it (unclipped: the request index
-   is the number of outcomes).  Nothing about states past j0. *)
+   state; the memory fact and the create size at every index below it; the
+   memory fact failing at it, and the unpadded exemption at it (unclipped:
+   the request index is the number of outcomes), whose walk predicate adds
+   the create size or the oversize cause X.  X is the afternoon's pipeline-theorem cause: a stage-7
+   reachable oversized create, over the stage chain, at any gas readings.
+   The code-end bound is left to the guard layer (text 3).  Nothing about
+   states past j0. *)
+fun oversize_cause C vs = ``
+  ?pre supply entry stage gs f j u.
+    run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+    stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+    (!k. k < LENGTH o1_fn_passes ==>
+      ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+    (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+    (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+    stage (LENGTH o1_fn_passes) = ^C /\
+    raw_reachable (^vs with vs_gas_readings := gs) (stage 7) f j u /\
+    MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u``;
+
 fun excuse_trace C vs = ``
   ?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
     max_live_eom ^C = SOME eom /\
@@ -306,10 +323,10 @@ fun excuse_trace C vs = ``
     (!i stk PG G tn fn inst s oms om hs h.
        i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
        lowered_mem_fact eom ^C fn inst s /\ inst_create_size_ok inst s) /\
-    code_end_offset_ok (\c fn inst s. ?i stk PG G tn oms om hs h.
-       i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h) ^C /\
-    ?pad. create_halt_exempt (lowered_mem_fact eom ^C) fn0
-            (s0 with vs_gas_readings := s0.vs_gas_readings ++ pad)``;
+    ~lowered_mem_fact eom ^C fn0 inst0 s0 /\
+    create_halt_exempt (\fn' i u. lowered_mem_fact eom ^C fn' i u /\
+                                   (^(oversize_cause C vs) \/ inst_create_size_ok i u))
+      fn0 s0``;
 
 val text2 = close_tm (list_mk_conj [
   excuse_trace ``out.po_unit.cu_context`` ``vs_out:venom_state``,
@@ -488,8 +505,8 @@ val replay_old = concl focus_finalizer_selected_request_replay_own;
 val replay_hunk_old = the_one "data-section antecedent" is_dload_under_fin replay_old;
 val text6 = changed replay_old (map_matching is_dload_under_fin (snd o dest_imp) replay_old);
 val () = print_text "6 old hunk (requestCutSelectedReplay exit arm)" (close_tm replay_hunk_old);
-val () = print_text "6 new hunk" (close_tm (snd (dest_imp replay_hunk_old)));
-val () = print_text "6: focus_finalizer_selected_request_replay_own, new" (close_tm text6);
+val () = print_text "6 new hunk: the data-section invariant without the fin = asm_opt_finalizer antecedent" (close_tm (snd (dest_imp replay_hunk_old)));
+val () = print_text "6: focus_finalizer_selected_request_replay_own, the statement with the hunk applied, conclusion not yet restated" (close_tm text6);
 
 (* ===== TEXT 7: the consumers that take the request clause's memory and
    code-end conjuncts, with them in the trace form.  At this base the
@@ -502,3 +519,77 @@ fun trace_consumer th =
 val () = List.app (fn (n, th) => print_text ("7: " ^ n) (trace_consumer th))
   [("codegen_request_cut_outcome_opt_own", codegen_request_cut_outcome_opt_own),
    ("codegen_request_cut_outcome", codegen_request_cut_outcome)];
+
+(* ===== Top-side step: at each gas top, under its hypotheses, the
+   exemption whose walk predicate has the size or the oversize cause gives
+   the one with the size alone, pointwise in function and state. *)
+local
+  fun rename_tops t = subst [mk_var ("tops_v", ``:toplevel list``) |-> mk_var ("tops", ``:toplevel list``)] t
+  val call_hyps = rename_tops ``
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    (own <=> fin = asm_opt_finalizer) /\
+    supported_program tops_v /\ source_typing_ok tops_v am tx /\
+    (?es0 g. call_state_rel tops_v (assemble prog') am tx es0 /\
+             es = add_frame_gas g es0) /\
+    lower_vyper_runtime_unit tops_v rpolicy = SOME unit /\
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    vs = (if own then opt_entry_state_own prog prog' cplan es
+          else opt_entry_state prog prog' cplan es) /\
+    (!f vals. calldata_dispatch tops_v tx.calldata = SOME (f,vals) ==>
+      (!obs. call_storage_ok am (tx with <|function_name := f; args := vals|>)
+        (MAP SND (call_trace es)) obs) /\
+      (!obs. ~gas_source_exempt tops_v (tx with <|function_name := f; args := vals|>)
+        (call_external (SOME (MAP SND (call_trace es))) obs am
+          (tx with <|function_name := f; args := vals|>))) /\
+      LENGTH (call_trace es) < 2 ** 64)``
+  val deploy_hyps = rename_tops ``
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    deploy_phases policy tops_v (assemble prog, runtime_bc)
+      (rpolicy, dunit, dout, prog, cplan) /\
+    deploy_source_ok tops_v am tx /\
+    deploy_state_rel tops_v (assemble prog') am tx es /\
+    vs = opt_deploy_entry_state_own prog prog' cplan tops_v es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    (!obs. deploy_storage_ok tops_v am tx (MAP SND (call_trace es)) obs) /\
+    (!obs. ~deploy_gas_source_exempt tops_v
+      (load_contract (SOME (MAP SND (call_trace es))) obs am tx [(NONE,tops_v)] []))``
+  fun size_step C X = ``
+    !eom fn s.
+      create_halt_exempt (\fn' i u. lowered_mem_fact eom ^C fn' i u /\
+                                    (^X \/ inst_create_size_ok i u)) fn s ==>
+      create_halt_exempt (\fn' i u. lowered_mem_fact eom ^C fn' i u /\
+                                    inst_create_size_ok i u) fn s``
+  val vs = ``vs:venom_state``
+  val call_C = ``out.po_unit.cu_context``
+  val deploy_C = ``dout.po_unit.cu_context``
+  val deploy_X = subst [``unit:compilation_unit`` |-> ``dunit:compilation_unit``]
+                       (oversize_cause deploy_C vs)
+in
+  val call_size_step_text =
+    close_tm (mk_imp (call_hyps, size_step call_C (oversize_cause call_C vs)))
+  val deploy_size_step_text =
+    close_tm (mk_imp (deploy_hyps, size_step deploy_C deploy_X))
+end;
+val () = print_text "top-side step, call top (replaces call_site_mem_inv_size)" call_size_step_text;
+val () = print_text "top-side step, deploy top (replaces deploy_site_mem_inv_size)" deploy_size_step_text;
+
+(* ===== From the DFT witness's cause (dft_ctx_replay_gas_wave_witness,
+   size form) at stage 7 to the pipeline's cause: the witness's readings
+   serve as the pipeline cause's readings. *)
+val witness_cause_to_pipeline_text = close_tm ``
+  (?pre supply entry stage.
+     run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+       (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+     stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+     (!k. k < LENGTH o1_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+     (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+     (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+     stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\ stage 7 = C) /\
+  (?f j w. raw_reachable (vs_out with vs_gas_readings := rds) C f j w /\
+           MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j w) ==>
+  ^(oversize_cause ``out.po_unit.cu_context`` ``vs_out:venom_state``)``;
+val () = print_text "step from the DFT witness's cause to the pipeline's cause"
+  witness_cause_to_pipeline_text;
