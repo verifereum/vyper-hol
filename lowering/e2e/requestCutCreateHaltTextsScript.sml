@@ -3267,7 +3267,8 @@ fun create_walk_text pass_hyps vt CT v C =
           eval_operand z s = SOME nbytes /\
           s.vs_outcomes = t.vs_outcomes /\
           LENGTH s.vs_requests = LENGTH t.vs_requests``
-      val hyps = list_mk_conj (pass_hyps @ [
+      val hyps = list_mk_conj (
+        ``!rq rqs. record_request rq rqs = rqs ++ [rq]`` :: pass_hyps @ [
         ``raw_reachable ^vt ^CT g j t``,
         ``(j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
           (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])``,
@@ -3313,3 +3314,34 @@ val () = List.app (fn (l, t) =>
    ("R44 walk, ConcretizeMemLoc (pass 2)", walk_concretize_text),
    ("R44 walk, FmpLowering (pass 3)", walk_fmp_text),
    ("R44 walk, SimplifyCFG (pass 5)", walk_simplify_cfg_text)];
+
+(* R45: the request count in the walks comes from the reach invariant,
+   raw form of frame_reachable_oracle_length (through
+   ptr_raw_reachable_frame).  The pre-walk's external-operand walk keeps
+   the outcomes list: its last step, simplify_cfg_reached_external_operands,
+   already concludes it, and the prune step keeps the state. *)
+val raw_reachable_oracle_length_text = ``
+  !vs C fn inst s.
+    raw_reachable vs C fn inst s ==>
+    (!rq rqs. record_request rq rqs = rqs ++ [rq]) ==>
+    LENGTH s.vs_requests + LENGTH s.vs_outcomes =
+    LENGTH vs.vs_requests + LENGTH vs.vs_outcomes``;
+val pre_walk_outcomes_text = ``
+  !rp unit sup0 pre sup' entry C0 vs g i t.
+  run_pipeline_stages rp o1_pipeline_spec.ps_pre_walk_stages unit sup0 =
+    SOME (pre,sup') /\ o1_ctx_shape unit.cu_context /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok sup0 /\
+  EVERY fn_defs_reach_uses unit.cu_context.ctx_functions /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) unit.cu_context.ctx_functions /\
+  pre.cu_context.ctx_entry = SOME entry /\
+  C0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  raw_reachable vs C0 g i t /\ is_ext_call_op i.inst_opcode ==>
+  ?f s. raw_reachable vs unit.cu_context f i s /\
+    s.vs_outcomes = t.vs_outcomes /\
+    !op. eval_operand op s = eval_operand op t``;
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R45 raw-form request-count invariant", raw_reachable_oracle_length_text),
+   ("R45 pre-walk walk keeps outcomes", pre_walk_outcomes_text)];
