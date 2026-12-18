@@ -2,7 +2,7 @@ Theory extendRestoreOperandScope
 Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
   compilerInstructionSuffix loweringShapeDefs loweringStateRelDefs context stmtLowering
-  list rich_list venomInst
+  list rich_list venomInst finite_map vyperAST
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -117,6 +117,7 @@ fun avoid_emit_tac extra =
                                  Once comp_ignore_bind_def] >>
                                  simp extra),
              FIRST (map irule (extra @ avoid_emit_binds)),
+             irule emit_avoids_operand_return,
              gen_tac, disch_tac, conj_tac, IF_CASES_TAC] >> BETA_TAC);
 
 Theorem emit_avoids_operand_copy_memory[simp]:
@@ -413,4 +414,101 @@ Proof
      emit_avoids_operand_ptr_load, emit_avoids_operand_ptr_store,
      cj 3 emit_avoids_operand_slot_copy, emit_avoids_operand_copy_memory_dynamic,
      emit_avoids_operand_word_loop]) >> fs[]
+QED
+
+Definition vv_avoids_operand_def:
+  vv_avoids_operand v vv <=>
+    vv_operand vv <> Var v /\ ~MEM (Var v) (vv_refs vv)
+End
+
+Theorem vv_avoids_operand_forms[simp]:
+  (vv_avoids_operand v (StackValue ty op) <=> op <> Var v) /\
+  (vv_avoids_operand v (LocatedValue ty (mk_ptr op loc)) <=> op <> Var v) /\
+  (vv_avoids_operand v (LocatedValue ty (base_ptr buf)) <=> buf.buf_operand <> Var v) /\
+  (vv_avoids_operand v (vv_with_type ty vv) <=> vv_avoids_operand v vv)
+Proof
+  Cases_on `vv` >>
+  simp[vv_avoids_operand_def, vv_operand_def, vv_refs_def, mk_ptr_def, base_ptr_def,
+       vv_with_type_def]
+QED
+
+Definition cenv_avoids_operand_def:
+  cenv_avoids_operand v ce <=>
+    (!id n. FLOOKUP ce.ce_vars id <> SOME (PtrVar (Var v) n)) /\
+    (!id n. FLOOKUP ce.ce_module_vars id <> SOME (PtrVar (Var v) n)) /\
+    (!n. ce.ce_return_buf <> SOME (PtrVar (Var v) n)) /\
+    (!n. ce.ce_return_pc <> SOME (PtrVar (Var v) n)) /\
+    ce.ce_imm_alloca <> SOME (Var v)
+End
+
+Theorem emit_avoids_operand_lower_value:
+  cenv_avoids_operand v ce /\ emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e) ==>
+  emit_avoids_operand v (\op. op <> Var v) (lower_value cfn ce ty e)
+Proof
+  strip_tac >> simp[lower_value_def] >>
+  irule emit_avoids_operand_bind >> qexists_tac `vv_avoids_operand v` >>
+  fs[vv_avoids_operand_def, cenv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_name[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (vv_avoids_operand v) (compile_name_vv ce ty id)
+Proof
+  simp[cenv_avoids_operand_def, compile_name_vv_def, AllCaseEqs()] >>
+  Cases_on `FLOOKUP ce.ce_vars id` >> simp[]
+  >- avoid_emit_tac [] >>
+  Cases_on `x` >> simp[] >> rpt strip_tac >> avoid_emit_tac [] >> fs[] >> metis_tac[]
+QED
+
+Theorem emit_avoids_operand_env_var[simp]:
+  emit_avoids_operand v (\op. op <> Var v) (compile_env_var envvar)
+Proof
+  Cases_on `envvar` >> simp[compile_env_var_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_store_chunks:
+  !buf chunks off. buf <> Var v ==>
+    emit_avoids_operand v (K T) (compile_store_byte_chunks buf chunks off)
+Proof
+  ho_match_mp_tac compile_store_byte_chunks_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
+  simp[Once compile_store_byte_chunks_def] >>
+  avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_bytelike[simp]:
+  emit_avoids_operand v (\buf. buf.buf_operand <> Var v)
+    (compile_bytelike_literal bs len)
+Proof
+  simp[compile_bytelike_literal_def] >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_alloc_buffer,
+                                 emit_avoids_operand_store_chunks]) >> fs[]
+QED
+
+Theorem emit_avoids_operand_literal[simp]:
+  emit_avoids_operand v (vv_avoids_operand v) (compile_literal_vv ty lit)
+Proof
+  Cases_on `lit` >> Cases_on `ty` >>
+  TRY (rename1 `compile_literal_vv _ (BoolL b)` >> Cases_on `b`) >>
+  simp[compile_literal_vv_def, AllCaseEqs()] >>
+  rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_bytelike] >> fs[]
+QED
+
+Theorem emit_avoids_operand_multi_vvs:
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (EVERY (vv_avoids_operand v)) (compile_multi_vvs cfn ce es)
+Proof
+  strip_tac >> Induct_on `es` >> simp[compile_multi_vvs_def] >>
+  rpt gen_tac >>
+  irule emit_avoids_operand_bind >> qexists_tac `vv_avoids_operand v` >>
+  simp[] >> rpt strip_tac >> BETA_TAC >>
+  irule emit_avoids_operand_bind >> qexists_tac `EVERY (vv_avoids_operand v)` >> simp[]
+QED
+
+Theorem emit_avoids_operand_neg[simp]:
+  arg <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_neg arg ty)
+Proof
+  Cases_on `type_bounds ty` >> simp[compile_neg_def] >> avoid_emit_tac [] >> fs[]
 QED
