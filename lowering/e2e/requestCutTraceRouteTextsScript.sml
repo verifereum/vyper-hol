@@ -437,3 +437,21 @@ val unmet_text = close_tm (mk_imp (list_mk_conj
    [``~frame_resource_starved ^(var_named gx_vs "es0") ^(var_named gx_vs "r0")
                               ^(var_named gx_vs "final")``]), close_out));
 val () = print_text "close, gas count not met: read trace for every rq to the frame outcome" unmet_text;
+
+(* The deploy twin: the same close at the shadow frame of a creation, to
+   the outer run's exception outcome deploy_correct_excuse_close concludes.
+   The starved branch closes from frame_resource_starved_def as there, so
+   no non-starved hypothesis. *)
+val dc_body = snd (strip_forall (concl createExitCorrectnessTheory.deploy_correct_excuse_close));
+val dc_hyps = strip_conj (fst (dest_imp dc_body));
+val () = if length dc_hyps = 6 then () else raise Fail "deploy close: 6 hypotheses";
+val dc_es = var_named (free_vars dc_body) "es";
+val shadow_sub = [var_named gx_vs "es0" |-> ``shadow_head ^dc_es``];
+val () = if aconv (List.nth (dc_hyps, 5))
+                  (subst shadow_sub ``run_call ^(var_named gx_vs "es0") =
+                                      SOME (^(var_named gx_vs "r0"), ^(var_named gx_vs "final"))``)
+         then () else raise Fail "deploy close: shadow run as read";
+val deploy_unmet_text = close_tm (mk_imp (list_mk_conj
+  (map (fn t => subst shadow_sub (if gx_is_trace t then gx_per_rq else t)) gx_hyps @
+   List.take (List.drop (dc_hyps, 2), 3)), snd (dest_imp dc_body)));
+val () = print_text "deploy close, gas count not met: read trace for every rq to the outer exception" deploy_unmet_text;
