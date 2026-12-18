@@ -75,3 +75,138 @@ val assembly_text = close_tm ``
   ^(excuse_trace C vs)``;
 val () = print_text "route 3: stage-9 assembly at the least failing index"
   assembly_text;
+
+(* ===== The walk chain in the root shape: one source state before the
+   dead bytes, the revert payload, and three cases.  excuse_trace_x is
+   excuse_trace with the cause as a parameter; the check below shows the
+   two agree at the frozen cause. *)
+fun excuse_trace_x X C vs = ``
+  ?eom q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
+    max_live_eom ^C = SOME eom /\
+    joint_trace ^vs ^C q0 evs qs qlast /\ j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
+    (!i stk PG G tn fn inst s oms om hs h.
+       i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+       lowered_mem_fact eom ^C fn inst s /\ inst_create_size_ok inst s) /\
+    ~lowered_mem_fact eom ^C fn0 inst0 s0 /\
+    create_halt_exempt (\fn' i u. lowered_mem_fact eom ^C fn' i u /\
+                                   (^X \/ inst_create_size_ok i u))
+      fn0 s0``;
+val () = if aconv (excuse_trace_x (oversize_cause C vs) C vs) (excuse_trace C vs) then ()
+         else raise Fail "excuse_trace_x is not excuse_trace at the frozen cause";
+
+fun three_cases C0 vi CL vo X D = ``
+  (ctx_sim_fuel (cfg_norm_fuel ^CL) ^D ^C0 ^CL ^vi ^vo /\
+   (!fuel post. run_context fuel ^C0 ^vi = Abort Revert_abort post ==>
+      ?tpost. run_context (cfg_norm_fuel ^CL fuel) ^CL ^vo = Abort Revert_abort tpost /\
+              tpost.vs_returndata = post.vs_returndata) /\
+   (o1_lowered_inv ^CL ^vo \/
+    (?eom. max_live_eom ^CL = SOME eom /\
+       mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                 lowered_mem_fact eom ctx fn inst s) ^CL ^vo) /\
+    !fuel. terminates (run_context fuel ^C0 ^vi) ==>
+           ?u. run_context fuel ^C0 ^vi = Abort ExHalt_abort u)) \/
+  ^(excuse_trace_x X CL vo) /\
+  (!n. terminates (run_context n ^C0 ^vi) ==>
+       ?u. run_context n ^C0 ^vi = Abort ExHalt_abort u) /\
+  (!fuel. terminates (run_context fuel ^C0 ^vi) ==>
+     terminates (run_context (cfg_norm_fuel ^CL fuel) ^CL ^vo))``;
+
+val stage_v = ``stage:num -> venom_context``;
+val D_v = mk_var ("D", hd (fst (strip_fun (type_of ``dead_wf``))));
+val stage_chain = ``
+  (!k. k < LENGTH o1_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+         (^stage_v k) (^stage_v (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (^stage_v k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==>
+       EVERY (o1_fn_row k) (^stage_v k).ctx_functions)``;
+val reached_oversize = ``
+  raw_reachable (vs_out with vs_gas_readings := gs) (^stage_v 7) f j u /\
+  MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u``;
+val v_out = ``vs_out:venom_state``;
+
+(* The join, proved first: across CFG normalization, the witness's
+   stage-8 "exemption or fact" at every reachable state gives at stage 9
+   the static case's invariant or the trace form at the least failing
+   configuration.  X is any proposition. *)
+val join_text = close_tm ``
+  ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+  o1_ctx_shape C8 /\ o1_ctx_shape C9 /\ EVERY wf_ssa C8.ctx_functions /\
+  max_live_eom C8 = SOME eom /\
+  mem_inv (\ctx fn inst s.
+    create_halt_exempt (\fn' i u. lowered_mem_fact eom ctx fn' i u /\
+                                   (X \/ inst_create_size_ok i u)) fn s \/
+    lowered_mem_fact eom ctx fn inst s) C8 ^v_out ==>
+  (?eom. max_live_eom C9 = SOME eom /\
+     mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+               lowered_mem_fact eom ctx fn inst s) C9 ^v_out) \/
+  ^(excuse_trace_x ``X:bool`` ``C9:venom_context`` v_out)``;
+val () = print_text "route J: the join across CFG normalization, third case at stage 9" join_text;
+
+(* b, o1_walk_stages_sim_static_abort restated in place. *)
+val walk_cause = ``?gs f j u. ^reached_oversize``;
+val b_text = close_tm ``
+  ^stage_chain /\
+  o1_initial_state_ok vs_out /\
+  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
+  (vs_out.vs_call_ctx.cc_static ==>
+    !fn inst l. MEM fn (^stage_v 7).ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
+      l IN FDOM vs_out.vs_labels) ==>
+  ?vs_in. raw_variant fmp vs_in vs_out /\
+    !D. dead_wf D ==>
+      (o1_inv D 0 (^stage_v 0) vs_in /\
+       fmp_variant_room (SOME fmp) (^stage_v (LENGTH o1_fn_passes)) vs_out ==>
+       ^(three_cases ``^stage_v 0`` ``vs_in:venom_state``
+           ``^stage_v (LENGTH o1_fn_passes)`` v_out walk_cause D_v))``;
+val () = print_text "route b: o1_walk_stages_sim_static_abort, root shape, three cases" b_text;
+
+(* The first local above b, o1_walk_sim_static_abort restated in place. *)
+val prune_C = ``(prune_unit_fcg_unreachable unit fcg).cu_context``;
+val walk_sim_cause = ``
+  ?stage gs f j u.
+    ^stage_v 0 = ^prune_C /\ ^stage_chain /\
+    ^stage_v (LENGTH o1_fn_passes) = unit'.cu_context /\ ^reached_oversize``;
+val walk_sim_text = close_tm ``
+  fcg = fcg_analyze unit.cu_context /\ o1_ctx_shape unit.cu_context /\
+  unit.cu_context.ctx_entry = SOME entry /\
+  reachable_fcg_acyclic unit.cu_context fcg /\
+  ALL_DISTINCT (unit_label_namespace unit) /\
+  run_callee_first rpolicy o1_fn_passes (fcg_postorder fcg entry)
+    (prune_unit_fcg_unreachable unit fcg) s = SOME (unit', s') /\
+  ir_supply_inst_ok s /\ EVERY (o1_fn_row 0) unit.cu_context.ctx_functions ==>
+  !fmp vs_out. o1_initial_state_ok vs_out /\
+    vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out /\
+    (vs_out.vs_call_ctx.cc_static ==>
+      !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+        ~MEM (Label "runtime_begin") inst.inst_operands) ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==>
+        (o1_walk_src_inv D ^prune_C vs_in /\
+         fmp_variant_room (SOME fmp) unit'.cu_context vs_out ==>
+         ^(three_cases prune_C ``vs_in:venom_state`` ``unit'.cu_context``
+             v_out walk_sim_cause D_v))``;
+val () = print_text "route walk: o1_walk_sim_static_abort, root shape, three cases" walk_sim_text;
+
+(* The second local, o1_pipeline_stage_facts_static_abort restated in
+   place: the frozen "ROOT stage facts over the walk" form of text 2. *)
+val stage_facts_text = close_tm ``
+  run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
+  o1_ctx_shape out.po_unit.cu_context /\
+  entry_fn_first out.po_unit.cu_context /\
+  !fmp vs_out.
+    o1_initial_state_ok vs_out /\ vs_out.vs_fmp = vs_out.vs_initial_fmp /\
+    code_layout_valid vs_out /\
+    (vs_out.vs_call_ctx.cc_static ==>
+       !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+         ~MEM (Label "runtime_begin") inst.inst_operands) ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==>
+        (o1_pre_walk_inv D unit.cu_context vs_in /\
+         fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+         ^(three_cases ``unit.cu_context`` ``vs_in:venom_state`` C v_out
+             (oversize_cause C vs) D_v))``;
+val () = print_text "2 in ROOT stage facts over the walk" stage_facts_text;
