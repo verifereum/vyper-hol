@@ -1995,3 +1995,99 @@ Theorem emit_avoids_operand_compile_expr:
 Proof
   simp[emit_avoids_operand_at, emit_avoids_operand_compile_expr_at, compile_expr_ci_mono]
 QED
+
+Triviality emit_avoids_operand_local_env[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (cenv_avoids_operand v) (declare_local ce id ty)
+Proof
+  simp[declare_local_def] >> avoid_emit_tac [] >>
+  fs[cenv_avoids_operand_def, FLOOKUP_UPDATE] >> rw[]
+QED
+
+Triviality emit_avoids_operand_stmt_local_env[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (cenv_avoids_operand v) (declare_stmt_local ce stmt)
+Proof
+  Cases_on `stmt` >> simp[declare_stmt_local_def]
+QED
+
+Triviality emit_avoids_operand_local_alloca[simp]:
+  emit_avoids_operand v (K T) (emit_local_alloca ce id)
+Proof
+  simp[emit_local_alloca_def] >>
+  rpt BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Triviality emit_avoids_operand_jmp_if_open[simp]:
+  emit_avoids_operand v (K T) (emit_jmp_if_not_terminated lbl)
+Proof
+  simp[emit_jmp_if_not_terminated_def] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_imm_store_word[simp]:
+  imm <> SOME (Var v) /\ dst <> Var v /\ data <> Var v ==>
+  emit_avoids_operand v (K T) (compile_imm_store_word imm dst data)
+Proof
+  Cases_on `imm` >> simp[compile_imm_store_word_def] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_imm_store_words[simp]:
+  !n off. imm <> SOME (Var v) /\ dst <> Var v /\ src <> Var v ==>
+  emit_avoids_operand v (K T) (compile_imm_store_words imm src dst n off)
+Proof
+  Induct >> simp[compile_imm_store_words_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_lit_offset, emit_avoids_operand_imm_store_word]) >>
+  fs[]
+QED
+
+Triviality emit_avoids_operand_store_imm_bytestring[simp]:
+  imm <> SOME (Var v) /\ dst <> Var v /\ src <> Var v ==>
+  emit_avoids_operand v (K T) (compile_store_immutable_bytestring imm src dst)
+Proof
+  simp[compile_store_immutable_bytestring_def, compile_bytestring_word_count_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_word_loop]
+QED
+
+Triviality emit_avoids_operand_store_at_loc[simp]:
+  imm <> SOME (Var v) /\ dst <> Var v /\ data <> Var v ==>
+  emit_avoids_operand v (K T) (compile_store_at_loc imm dst data loc)
+Proof
+  Cases_on `loc` >> TRY (rename1 `compile_store_at_loc _ _ _ (SOME l)` >> Cases_on `l`) >>
+  simp[compile_store_at_loc_def]
+QED
+
+Triviality emit_avoids_operand_assign_value[simp]:
+  ce.ce_imm_alloca <> SOME (Var v) /\ dst <> Var v /\ data <> Var v ==>
+  emit_avoids_operand v (K T) (compile_assign_value ce dst loc data prim src_loc dty sty sz)
+Proof
+  Cases_on `loc` >> simp[compile_assign_value_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_alloc_buffer, emit_avoids_operand_copy_memory,
+     cj 1 emit_avoids_operand_typed_copy, emit_avoids_operand_store_memory,
+     emit_avoids_operand_imm_store_word, emit_avoids_operand_imm_store_words]) >>
+  simp[cj 1 emit_avoids_operand_slot_copy]
+QED
+
+Triviality emit_avoids_operand_dynarray_append[simp]:
+  ce.ce_imm_alloca <> SOME (Var v) /\ dst <> Var v /\ data <> Var v ==>
+  emit_avoids_operand v (K T) (compile_dynarray_append ce dst data stride n dty sty cap prim loc)
+Proof
+  simp[compile_dynarray_append_def] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_ptr_load, emit_avoids_operand_ptr_store,
+     emit_avoids_operand_store_memory, emit_avoids_operand_imm_store_words,
+     cj 1 emit_avoids_operand_slot_copy]) >> fs[]
+QED
+
+Triviality emit_avoids_operand_iter_elem_copy[simp]:
+  ce.ce_imm_alloca <> SOME (Var v) /\ src <> Var v /\ dst <> Var v ==>
+  emit_avoids_operand v (K T) (compile_iter_elem_copy ce src dst sz loc slot sty dty)
+Proof
+  Cases_on `loc` >>
+  simp[compile_iter_elem_copy_def, compile_slot_to_memory_def, compile_word_copy_loop_def,
+       compile_word_copy_loop_op_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_word_loop, emit_avoids_operand_ptr_load,
+     emit_avoids_operand_imm_copy, emit_avoids_operand_copy_memory])
+QED
