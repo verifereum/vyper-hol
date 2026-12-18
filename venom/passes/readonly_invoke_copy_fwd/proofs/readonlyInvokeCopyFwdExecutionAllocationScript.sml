@@ -180,10 +180,15 @@ Proof
      fs[SUBMAP_FUPDATE_FLOOKUP]) >>
   `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) us stk)
     sites (ricf_complete_params PG s.vs_params) G un us vt` by
-    (simp_tac (srw_ss()) [Abbr `us`, Abbr `vt`, Abbr `un`] >>
-     irule (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`]
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+       `Y` |-> `ircf_dead (ricf_original_copy_ids C) us stk`,
+       `PG` |-> `ricf_complete_params PG s.vs_params`, `tn` |-> `rt`,
+       `id` |-> `inst.inst_id`, `z` |-> `w2n (amount:256 word)`]
        ricf_opaque_frame_alloca_fresh) >>
-     simp[] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+     (impl_tac >- (rpt conj_tac >- first_assum ACCEPT_TAC
+       >- first_assum ACCEPT_TAC >> metis_tac[])) >>
+     simp[Abbr `us`, Abbr `vt`, Abbr `un`]) >>
   `ricf_opaque_value_agree sites (SOME (s.vs_alloca_next,w2n amount)) {}
     (if retpc_var fn out then 0w else n2w s.vs_alloca_next)
     (if retpc_var fn out then 0w else n2w s.vs_alloca_next)` by
