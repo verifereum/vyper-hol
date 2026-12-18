@@ -303,15 +303,11 @@ Proof
       qabbrev_tac `k = LENGTH s.vs_requests + LENGTH s.vs_outcomes` >>
       `LENGTH s.vs_requests <= k /\ k - LENGTH s.vs_requests = LENGTH s.vs_outcomes` by
         simp[Abbr `k`] >>
-      `!p d fn inst u. ev_reachable orc vs' C p d fn inst u /\
-          LENGTH u.vs_requests <= k ==>
-          in_static_abort_prefix fn u \/ lowered_mem_fact eom C fn inst u` by
-        metis_tac[] >>
       `~s.vs_call_ctx.cc_static` by metis_tac[raw_reachable_call_ctx] >>
       mp_tac (Q.INST [`s` |-> `vs'`, `t` |-> `s`, `fn'` |-> `targetFn`]
-        lowered_inv_under_requests) >>
+        dftCreateHaltCoreTheory.dft_create_halt_core_exempt) >>
       impl_tac >- (simp[] >> metis_tac[]) >>
-      simp[in_static_abort_prefix_def, venom_state_fupdcanon] >>
+      simp[venom_state_fupdcanon] >>
       strip_tac >> qexists_tac `bb` >>
       `s with <|vs_outcomes := s.vs_outcomes;
                 vs_gas_readings := s.vs_gas_readings ++ gas_pad orc p d bb s|> =

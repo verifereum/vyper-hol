@@ -8,7 +8,7 @@ Ancestors
   dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension dftStaticAbortTrace
   dftGasInvOracleFrame staticAbortDefs staticShadowEventReachable
   dftGasInvFlexibleTrace dftGasToListReachBoundary venomInst venomState list
-  dftCreateHaltCore dftGasAheadDefs dftContractGas createHaltDefs words rich_list
+  dftCreateHaltCore venomRunBounded dftGasAheadDefs dftContractGas createHaltDefs words rich_list
 
 Theorem inv_observation_range_transfer[local]:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
@@ -137,6 +137,7 @@ QED
 Finalise inv_wave_static_observation_classification[local]
 
 Theorem lowered_inv_under_requests:
+  !t inst fn' d p eom k orc s C' C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -166,11 +167,40 @@ Theorem lowered_inv_under_requests:
   LENGTH t.vs_requests <= k ==>
   in_static_abort_prefix fn' t \/ lowered_mem_fact eom C' fn' inst t \/
   ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
-    create_halt_exempt (lowered_mem_fact eom C') fn'
+    create_halt_exempt
+      (\fn' i u. lowered_mem_fact eom C' fn' i u /\
+        ((?fn7 bb create stop n.
+            fn' = dft_fn fn7 /\ stop.vs_current_bb = t.vs_current_bb /\
+            lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+            get_instruction bb (SUC stop.vs_inst_idx + n) = SOME inst /\
+            ev_reachable orc s C p d fn7 create stop /\
+            MEM create.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok create stop) \/
+         inst_create_size_ok i u)) fn'
       (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
-                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
+    ?j fn7 bb7 c sr q.
+      create_halt_run
+        (\fn' i u. lowered_mem_fact eom C' fn' i u /\
+          ((?fn7 bb create stop n.
+              fn' = dft_fn fn7 /\ stop.vs_current_bb = t.vs_current_bb /\
+              lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+              get_instruction bb (SUC stop.vs_inst_idx + n) = SOME inst /\
+              ev_reachable orc s C p d fn7 create stop /\
+              MEM create.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok create stop) \/
+           inst_create_size_ok i u)) fn' bb j {}
+        (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                  vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
+      get_instruction bb j = SOME c /\
+      fn' = dft_fn fn7 /\ sr.vs_current_bb = t.vs_current_bb /\
+      lookup_block sr.vs_current_bb fn7.fn_blocks = SOME bb7 /\
+      get_instruction bb7 (SUC sr.vs_inst_idx + q) = SOME inst /\
+      ev_reachable orc s C p d fn7 c sr /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+      LENGTH sr.vs_requests <= k /\
+      (ev_step orc p d 0 C c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+       LENGTH sr.vs_requests = k /\
+       ?u. ev_step orc p d 0 C c sr = OK u /\ k < LENGTH u.vs_requests)
 Proof
-  strip_tac >> Cases_on `s.vs_call_ctx.cc_static`
+  rpt gen_tac >> strip_tac >> Cases_on `s.vs_call_ctx.cc_static`
   >- (mp_tac (Q.INST [`t` |-> `t with vs_gas_readings := s.vs_gas_readings`]
         inv_wave_static_observation_classification) >>
       simp[] >>
@@ -184,7 +214,7 @@ Proof
     (rpt strip_tac >>
      `~u.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
      metis_tac[in_static_abort_prefix_def]) >>
-  mp_tac dft_create_halt_core >> simp[] >>
+  mp_tac (SPEC_ALL dft_create_halt_core) >> simp[] >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
 

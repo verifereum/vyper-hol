@@ -3,7 +3,7 @@ Ancestors
   dftCreateHaltWindowSteps createHaltDefs createHaltRun dftGasAheadDefs dftGasInvFlexibleTrace
   dftGasSimLocalBoundary dftBlockSim passSharedFrame stateEquiv stateFrame
   requestCutOracleReplay venomCallOracleDefs dftGasOracleDefs
-  o1PassContract instIdxIndep venomExecSemantics venomInst venomState venomEffects
+  o1PassContract venomRunBounded instIdxIndep venomExecSemantics venomInst venomState venomEffects
   decodeAbortDefs unitMemInv o1ContractCfgNorm contextCodegenRel
   venomWf venomExecProofs venomInstProofs1 venomVarDomain oracleExecProps finite_map pred_set list rich_list arithmetic
 Libs
@@ -225,7 +225,21 @@ Proof
   simp[DROP_APPEND2, TAKE_APPEND1, EVERY_TAKE, ADD1]
 QED
 
-Theorem create_halt_run_window:
+Theorem create_size_ok_agree:
+  (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t) ==>
+  (inst_create_size_ok i s <=> inst_create_size_ok i t)
+Proof
+  rw[inst_create_size_ok_def, EQ_IMP_THM] >> metis_tac[MEM]
+QED
+
+Triviality create_ok_size:
+  step_inst_base i s = OK u ==> inst_create_size_ok i s
+Proof
+  simp[inst_create_size_ok_def] >> rpt strip_tac >>
+  gvs[step_inst_base_opcode_eqs, AllCaseEqs(), exec_create_def]
+QED
+
+Theorem create_halt_run_window_size:
   !ws front s r tv n.
     (!i. kept i <=> ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
                  DISJOINT (set i.inst_outputs) dirty) /\
@@ -274,11 +288,13 @@ Theorem create_halt_run_window:
     MEM c.inst_opcode [CREATE; CREATE2] /\ DISJOINT (set (inst_uses c)) dirty /\
     (?rc. inv_ev_ftrace orc p d C (FILTER kept ws) r rc /\
           lowered_mem_fact eom C' fn c (rc with vs_inst_idx := j) /\
+          (~oversized fn ==> inst_create_size_ok c rc) /\
           ?u. step_inst_base c
                 (rc with vs_outcomes :=
                    TAKE (n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws))
                         rc.vs_outcomes) = Abort ExHalt_abort u) ==>
-    create_halt_run (lowered_mem_fact eom C') fn bb j tv s
+    create_halt_run
+      (\fn i u. lowered_mem_fact eom C' fn i u /\ (oversized fn \/ inst_create_size_ok i u)) fn bb j tv s
 Proof
   Induct
   >- (simp[inv_ev_ftrace_def] >> rpt strip_tac >>
@@ -304,6 +320,8 @@ Proof
          mp_tac (Q.INST [`i` |-> `c`, `r` |-> `r with vs_outcomes := TAKE n r.vs_outcomes`]
                     create_halt_window_create_abort) >>
          simp[] >> fs[]) >>
+      `oversized fn \/ inst_create_size_ok c s` by
+        metis_tac[create_size_ok_agree] >>
       simp[Once create_halt_run_def, get_instruction_def, EL_APPEND_EQN, block_step_def] >>
       fs[SUBSET_DEF, DISJOINT_DEF, EXTENSION] >>
       metis_tac[operand_var_in_inst_uses]) >>
@@ -331,7 +349,8 @@ Proof
      gas_ahead_agree_upto orc p d fn u
        (n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) [h])) /\
      inv_ev_ftrace orc p d C (FILTER kept [h]) r q ==>
-     create_halt_run (lowered_mem_fact eom C') fn bb j tv' u` by
+     create_halt_run
+      (\fn i u. lowered_mem_fact eom C' fn i u /\ (oversized fn \/ inst_create_size_ok i u)) fn bb j tv' u` by
     (qx_gen_tac `su` >> qx_gen_tac `q` >> qx_gen_tac `tv'` >> strip_tac >>
      `h.inst_opcode <> INVOKE` by fs[] >>
      qpat_assum `inv_ev_ftrace orc p d C (FILTER kept [h]) r q`
@@ -367,6 +386,7 @@ Proof
           (simp[] >> IF_CASES_TAC >> simp[] >> decide_tac) >>
        conj_tac >- (FULL_SIMP_TAC bool_ss []) >>
        conj_tac >- (qpat_x_assum `lowered_mem_fact _ _ _ _ _` mp_tac >> simp[ADD1, ADD_COMM]) >>
+       conj_tac >- first_assum ACCEPT_TAC >>
        qpat_x_assum `step_inst_base c _ = Abort ExHalt_abort _`
           (fn th => qexists_tac `^(rand (rand (concl th)))` >> mp_tac th) >>
        simp[] >> IF_CASES_TAC >> simp[ADD1]) >>
@@ -384,7 +404,8 @@ Proof
             (strip_assume_tac o REWRITE_RULE [MEM]) >>
           gvs[inst_wf_def]) >>
       `!e. step_inst_base h s <> Error e` by metis_tac[window_assert_no_error] >>
-      `create_halt_run (lowered_mem_fact eom C') fn bb j tv (next_inst s)` by
+      `create_halt_run
+      (\fn i u. lowered_mem_fact eom C' fn i u /\ (oversized fn \/ inst_create_size_ok i u)) fn bb j tv (next_inst s)` by
         (qpat_x_assum `!u q tv'. _`
            (qspecl_then [`next_inst s`, `r`, `tv`] mp_tac) >>
          impl_tac >- (
@@ -418,7 +439,8 @@ Proof
   `!z tv'. z with vs_vars := su.vs_vars = su /\ tv' SUBSET dirty /\
            FDOM su.vs_vars SUBSET FDOM z.vs_vars /\
            (!v. v NOTIN dirty ==> lookup_var v z = lookup_var v su) ==>
-           create_halt_run (lowered_mem_fact eom C') fn bb j tv' (next_inst z)` by
+           create_halt_run
+      (\fn i u. lowered_mem_fact eom C' fn i u /\ (oversized fn \/ inst_create_size_ok i u)) fn bb j tv' (next_inst z)` by
     (rpt gen_tac >> strip_tac >>
      qpat_x_assum `!u q tv'. _` (qspecl_then [`next_inst z`, `r`, `tv'`] mp_tac) >>
      impl_tac >- (
@@ -452,6 +474,7 @@ Proof
   `h.inst_opcode <> ASSERT /\ h.inst_opcode <> ASSERT_UNREACHABLE /\
    h.inst_opcode <> CREATE /\ h.inst_opcode <> CREATE2` by fs[MEM] >>
   simp[Once create_halt_run_def, block_step_def] >>
+  `inst_create_size_ok h s` by simp[inst_create_size_ok_def] >>
   Cases_on `Eff_MEMORY IN read_effects h.inst_opcode /\
             ~lowered_mem_fact eom C' fn h s`
   >- (`?out. h.inst_outputs = [out]` by
@@ -578,7 +601,8 @@ Proof
     (strip_tac >> spose_not_then strip_assume_tac >>
      `h.inst_opcode = NOP` by metis_tac[] >>
      fs[write_effects_def]) >>
-  `create_halt_run (lowered_mem_fact eom C') fn bb j tv (next_inst su)` by
+  `create_halt_run
+      (\fn i u. lowered_mem_fact eom C' fn i u /\ (oversized fn \/ inst_create_size_ok i u)) fn bb j tv (next_inst su)` by
     (qpat_x_assum `!u q tv'. _`
        (qspecl_then [`next_inst su`, `ru with vs_inst_idx := SUC r.vs_inst_idx`, `tv`] mp_tac) >>
      `su.vs_current_bb = s.vs_current_bb /\ su.vs_labels = s.vs_labels` by
@@ -618,8 +642,68 @@ Proof
     (simp[MEM] >> strip_tac >> fs[read_effects_def, all_effects_def]) >>
   `~(Eff_MEMORY IN read_effects h.inst_opcode /\ ~lowered_mem_fact eom C' fn h s)` by
     metis_tac[] >>
+  `inst_create_size_ok h s` by metis_tac[create_ok_size] >>
   simp[Once create_halt_run_def, block_step_def] >>
   Cases_on `MEM h.inst_opcode [CREATE; CREATE2]` >> fs[MEM] >>
   qpat_x_assum `create_halt_run _ _ _ j tv (next_inst su)` mp_tac >>
   simp[]
+QED
+
+Theorem create_halt_run_window:
+  !ws front s r tv n.
+    (!i. kept i <=> ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+                 DISJOINT (set i.inst_outputs) dirty) /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    bb.bb_instructions = front ++ ws ++ c :: back /\
+    s.vs_inst_idx = LENGTH front /\ j = LENGTH front + LENGTH ws /\
+    tv SUBSET dirty /\
+    (!v. v NOTIN dirty ==> lookup_var v s = lookup_var v r) /\
+    s with <|vs_vars := r.vs_vars; vs_inst_idx := r.vs_inst_idx;
+             vs_outcomes := r.vs_outcomes;
+             vs_gas_readings := r.vs_gas_readings|> = r /\
+    s.vs_outcomes = TAKE n r.vs_outcomes /\
+    LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws) <= n /\
+    gas_ahead_agree_upto orc p d fn s n /\
+    EVERY (\i. inst_wf i /\ ~is_terminator i.inst_opcode /\ ~is_pseudo i.inst_opcode /\
+               i.inst_opcode <> INVOKE /\
+               Eff_MEMORY NOTIN write_effects i.inst_opcode) ws /\
+    EVERY (\i. ~DISJOINT (set i.inst_outputs) dirty \/
+               ~DISJOINT (set (inst_uses i)) dirty ==>
+               set i.inst_outputs SUBSET dirty /\
+               write_effects i.inst_opcode = empty_effects /\
+               ~MEM i.inst_opcode [CREATE; CREATE2] /\
+               ~is_alloca_op i.inst_opcode) ws /\
+    (!a i b v. ws ++ [c] = a ++ i :: b /\ MEM v (inst_uses i) ==>
+       v IN FDOM s.vs_vars \/ EXISTS (\x. MEM v x.inst_outputs) a) /\
+    (!i l. MEM i (ws ++ [c]) /\ MEM (Label l) i.inst_operands ==>
+           l IN FDOM s.vs_labels) /\
+    (!a i b ra cut. ws = a ++ i :: b /\ kept i /\
+       Eff_MEMORY IN read_effects i.inst_opcode /\
+       inv_ev_ftrace orc p d C (FILTER kept a) r ra /\
+       cut = (ra with vs_inst_idx := LENGTH front + LENGTH a) ==>
+       in_revert_forward fn cut \/
+       EVERY (\(off,len). len = 0 \/ off + len <= eom \/
+                         w2n cut.vs_initial_fmp <= off) (inst_mem_ranges i cut) \/
+       (MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+        ?m u out. read_window_anchored bb.bb_instructions cut.vs_inst_idx m /\
+          step_inst_base i cut = OK u /\ i.inst_outputs = [out] /\
+          (!w. pure_decode_run
+            (TAKE (m - cut.vs_inst_idx) (DROP (SUC cut.vs_inst_idx) bb.bb_instructions))
+            (update_var out w u with vs_inst_idx := SUC cut.vs_inst_idx)) /\
+          (!p v. cut.vs_inst_idx < p /\ p <= m /\
+             MEM (Var v) (EL p bb.bb_instructions).inst_operands /\
+             ~(?q. cut.vs_inst_idx <= q /\ q < p /\
+                   MEM v (EL q bb.bb_instructions).inst_outputs) ==>
+             v NOTIN dirty))) /\
+    MEM c.inst_opcode [CREATE; CREATE2] /\ DISJOINT (set (inst_uses c)) dirty /\
+    (?rc. inv_ev_ftrace orc p d C (FILTER kept ws) r rc /\
+          lowered_mem_fact eom C' fn c (rc with vs_inst_idx := j) /\
+          ?u. step_inst_base c
+                (rc with vs_outcomes :=
+                   TAKE (n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws))
+                        rc.vs_outcomes) = Abort ExHalt_abort u) ==>
+    create_halt_run (lowered_mem_fact eom C') fn bb j tv s
+Proof
+  mp_tac (Q.INST [`oversized` |-> `\f:ir_function. T`] create_halt_run_window_size) >>
+  simp[] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]
 QED

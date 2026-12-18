@@ -1,6 +1,6 @@
 Theory dftCreateHaltCore
 Ancestors
-  createHaltRun dftGasAheadDefs dftGasInvObservationSetup dftGasInvCreateStop
+  createHaltRun venomRunBounded dftGasAheadDefs dftGasInvObservationSetup dftGasInvCreateStop
   dftGasInvCreateCrossing dftGasInvForwardActive dftGasToListAbort
   dftGasInvCallerExtract dftGasInvInversion dftGasInvTraceOrder
   dftGasInvPrefixReach dftGasToListReachBoundary instIdxIndep
@@ -14,7 +14,7 @@ Ancestors
   list rich_list sorting
   dftCreateHaltPrefix dftCreatePrefixFields dftCreateHaltSchedule dftCreateHaltedPositions
   pred_set dftStructural dftShape createHaltDefs dftCreateHaltWindow dftCreateHaltWindowSteps
-  dftCreateHaltReference dftCorrectness passSharedDefs
+  dftCreateHaltReference dftCorrectness passSharedDefs dftLifting[qualified]
 
 Triviality halt_ftrace_reaches_next:
   inv_ev_ftrace orc p d C a s0 s /\
@@ -443,6 +443,7 @@ QED
 Finalise dft_create_halt_source_exhalt
 
 Theorem dft_create_halt_core:
+  !t inst fn' d p eom k orc s C' C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -469,20 +470,72 @@ Theorem dft_create_halt_core:
      | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
   ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
-    create_halt_exempt (lowered_mem_fact eom C') fn'
+    create_halt_exempt
+      (\fn' i u. lowered_mem_fact eom C' fn' i u /\
+        ((?fn7 bb create stop n.
+            fn' = dft_fn fn7 /\ stop.vs_current_bb = t.vs_current_bb /\
+            lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+            get_instruction bb (SUC stop.vs_inst_idx + n) = SOME inst /\
+            ev_reachable orc s C p d fn7 create stop /\
+            MEM create.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok create stop) \/
+         inst_create_size_ok i u)) fn'
       (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
-                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
+    ?j fn7 bb7 c sr q.
+      create_halt_run
+        (\fn' i u. lowered_mem_fact eom C' fn' i u /\
+          ((?fn7 bb create stop n.
+              fn' = dft_fn fn7 /\ stop.vs_current_bb = t.vs_current_bb /\
+              lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+              get_instruction bb (SUC stop.vs_inst_idx + n) = SOME inst /\
+              ev_reachable orc s C p d fn7 create stop /\
+              MEM create.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok create stop) \/
+           inst_create_size_ok i u)) fn' bb j {}
+        (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                  vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
+      get_instruction bb j = SOME c /\
+      fn' = dft_fn fn7 /\ sr.vs_current_bb = t.vs_current_bb /\
+      lookup_block sr.vs_current_bb fn7.fn_blocks = SOME bb7 /\
+      get_instruction bb7 (SUC sr.vs_inst_idx + q) = SOME inst /\
+      ev_reachable orc s C p d fn7 c sr /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+      LENGTH sr.vs_requests <= k /\
+      (ev_step orc p d 0 C c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+       LENGTH sr.vs_requests = k /\
+       ?u. ev_step orc p d 0 C c sr = OK u /\ k < LENGTH u.vs_requests)
 Proof
-  strip_tac >>
-  `?bb j. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
-          create_halt_run (lowered_mem_fact eom C') fn' bb j {}
-            (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
-                      vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)` suffices_by
-    (disch_then (qx_choosel_then [`bb`, `j`] strip_assume_tac) >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `oversized = \f. ?fn7 bb create stop n.
+    f = dft_fn fn7 /\ stop.vs_current_bb = t.vs_current_bb /\
+    lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+    get_instruction bb (SUC stop.vs_inst_idx + n) = SOME inst /\
+    ev_reachable orc s C p d fn7 create stop /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok create stop` >>
+  qabbrev_tac `M = \f i u. lowered_mem_fact eom C' f i u /\
+                            (oversized f \/ inst_create_size_ok i u)` >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  `?bb j fn7 bb7 c sr q.
+      lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+      create_halt_run M fn' bb j {}
+        (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
+      get_instruction bb j = SOME c /\
+      fn' = dft_fn fn7 /\ sr.vs_current_bb = t.vs_current_bb /\
+      lookup_block sr.vs_current_bb fn7.fn_blocks = SOME bb7 /\
+      get_instruction bb7 (SUC sr.vs_inst_idx + q) = SOME inst /\
+      ev_reachable orc s C p d fn7 c sr /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+      LENGTH sr.vs_requests <= k /\
+      (ev_step orc p d 0 C c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+       LENGTH sr.vs_requests = k /\
+       ?u. ev_step orc p d 0 C c sr = OK u /\ k < LENGTH u.vs_requests)` suffices_by
+    (disch_then (qx_choosel_then [`bb`, `j`, `fn7`, `bb7`, `c`, `sr`, `q`]
+       (map_every assume_tac o CONJUNCTS)) >>
      `~(t with vs_gas_readings := s.vs_gas_readings).vs_call_ctx.cc_static` by
        metis_tac[inv_ev_reachable_nonstatic] >>
-     qexists_tac `bb` >> fs[create_halt_exempt_def, venom_state_fupdcanon] >>
-     qexists_tac `j` >> simp[]) >>
+     `~t.vs_call_ctx.cc_static` by fs[] >>
+     qexists_tac `bb` >> simp[create_halt_exempt_def, venom_state_fupdcanon] >>
+     CONV_TAC (DEPTH_CONV ETA_CONV) >>
+     conj_tac >- (qexistsl_tac [`bb`, `j`] >> fs[venom_state_fupdcanon]) >>
+     qexistsl_tac [`j`, `fn7`, `bb7`, `c`, `sr`, `q`] >> fs[venom_state_fupdcanon]) >>
   qabbrev_tac `tOracle = t with vs_gas_readings := s.vs_gas_readings` >>
   `inst_mem_ranges inst tOracle = inst_mem_ranges inst t` by
     (irule supply_inst_mem_ranges_cong >> simp[Abbr `tOracle`] >>
@@ -942,11 +995,58 @@ Proof
          qpat_assum `EVERY (\i. inst_wf i /\ ~is_terminator _ /\ _) ws`
            (mp_tac o Q.SPEC `wi` o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
      disch_then (qspecl_then [`a`, `i`, `b`, `ra`] mp_tac) >> simp[]) >>
-  qexistsl_tac [`bb'`, `j`] >>
+  `sr.vs_current_bb = t.vs_current_bb /\
+    lookup_block sr.vs_current_bb fn.fn_blocks = SOME bb` by
+    (qpat_assum `inv_ev_ftrace orc p d C cpre s0 sr`
+       (assume_tac o MATCH_MP inv_ev_ftrace_current_bb) >>
+     fs[Abbr `tOracle`]) >>
+  `?q. get_instruction bb (SUC sr.vs_inst_idx + q) = SOME inst` by
+    (`sr.vs_inst_idx = LENGTH pseudos + LENGTH cpre` by
+       metis_tac[inv_ev_ftrace_idx] >>
+     `bb.bb_instructions = (pseudos ++ cpre) ++ c::after` by
+       (qpat_assum `srcpre ++ inst::srcpost = cpre ++ c::after` mp_tac >>
+        simp[]) >>
+     qpat_assum `MEM inst after` (mp_tac o REWRITE_RULE [MEM_EL]) >>
+     disch_then (qx_choose_then `q` strip_assume_tac) >>
+     qexists_tac `q` >>
+     `SUC sr.vs_inst_idx + q - LENGTH (pseudos ++ cpre) = SUC q` by
+       (simp[] >> decide_tac) >>
+     `~(SUC sr.vs_inst_idx + q < LENGTH (pseudos ++ cpre))` by
+       (simp[] >> decide_tac) >>
+     simp[get_instruction_def, EL_APPEND_EQN, EL_CONS] >>
+     AP_THM_TAC >> AP_TERM_TAC >> decide_tac) >>
+  rename1 `get_instruction bb (SUC sr.vs_inst_idx + q) = SOME inst` >>
+  (Q.SUBGOAL_THEN `oversized fn' \/ inst_create_size_ok c rcreate` assume_tac
+   >- (Cases_on `inst_create_size_ok c sr`
+     >- (disj2_tac >> metis_tac[create_size_ok_agree]) >>
+     disj1_tac >> simp[Abbr `oversized`] >>
+     qexistsl_tac [`fn`, `bb`, `c`, `sr`, `q`] >> fs[])) >>
+
+  (Q.SUBGOAL_THEN `(?u. step_inst_base c sr = Abort ExHalt_abort u) \/
+    (m = n /\ ?u. step_inst_base c sr = OK u)` assume_tac
+   >- (first_x_assum (qspec_then `sr` mp_tac) >> simp[])) >>
+  (Q.SUBGOAL_THEN
+     `ev_step orc p d 0 C c sr = Abort ExHalt_abort (halt_state (set_returndata [] sr)) \/
+      LENGTH sr.vs_requests = k /\
+      ?u. ev_step orc p d 0 C c sr = OK u /\ k < LENGTH u.vs_requests` assume_tac
+   >- (qpat_assum `(?u. step_inst_base c sr = Abort ExHalt_abort u) \/ _`
+       (DISJ_CASES_THEN strip_assume_tac)
+     >- metis_tac[inv_create_exhalt_from_base] >>
+     disj2_tac >>
+     rename1 `step_inst_base c sr = OK successor` >>
+     `ev_step orc p d 0 C c sr = OK successor` by
+       (fs[MEM] >> gvs[ev_step_ordinary, step_inst_non_invoke]) >>
+     `LENGTH sr.vs_requests = k` by (fs[Abbr `n`] >> decide_tac) >>
+     simp[] >>
+     drule_all inv_ev_create_request_step >> strip_tac >> fs[Abbr `n`] >> decide_tac)) >>
+  `get_instruction bb' j = SOME c` by
+    simp[Abbr `j`, get_instruction_def, EL_APPEND_EQN] >>
+  qexistsl_tac [`bb'`, `j`, `fn`, `bb`, `c`, `sr`, `q`] >>
   `tCut.vs_current_bb = t.vs_current_bb` by simp[Abbr `tCut`] >>
-  conj_tac >- metis_tac[] >>
-  `create_halt_run (lowered_mem_fact eom C') fn' bb' j {} tCut` suffices_by
+  simp[] >>
+  `create_halt_run M fn' bb' j {} tCut` suffices_by
     (qunabbrev_tac `tCut` >> qunabbrev_tac `n` >> simp[venom_state_fupdcanon]) >>
+
   `!i. kept i <=> ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
                   DISJOINT (set i.inst_outputs) dirty` by
     (qunabbrev_tac `kept` >> simp_tac (srw_ss()) []) >>
@@ -954,15 +1054,18 @@ Proof
   `{} SUBSET dirty` by simp_tac (srw_ss()) [] >>
   `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) actual) <= n` by
     ASM_REWRITE_TAC [] >>
+  qunabbrev_tac `M` >>
   MATCH_MP_TAC (Q.SPECL [`actual`, `front`, `tCut`, `tOracle`, `{}`, `n`]
     (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `fn` |-> `fn'`, `bb` |-> `bb'`,
       `kept` |-> `kept`, `dirty` |-> `dirty`, `c` |-> `c`, `j` |-> `j`,
-      `back` |-> `back`, `eom` |-> `eom`] create_halt_run_window)) >>
+      `back` |-> `back`, `eom` |-> `eom`, `oversized` |-> `oversized`]
+        create_halt_run_window_size)) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (qpat_assum `!a i b ra cut. _ ==> EVERY _ (inst_mem_ranges i cut)`
         (fn th => REPEAT (pop_assum kall_tac) >> assume_tac th) >>
       metis_tac[]) >>
-  qexists_tac `rcreate` >> ASM_REWRITE_TAC [] >> simp_tac (srw_ss()) []
+  qexists_tac `rcreate` >> ASM_REWRITE_TAC [] >> simp_tac (srw_ss()) [] >>
+  qpat_assum `oversized fn' \/ inst_create_size_ok c rcreate` mp_tac >> simp[] >> metis_tac[]
 QED
 
 
@@ -1153,3 +1256,54 @@ Resume dft_create_halt_core[select_halted]:
 QED
 
 Finalise dft_create_halt_core
+
+Theorem dft_create_halt_core_exempt:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  ~s.vs_call_ctx.cc_static /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
+  LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
+  ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+    create_halt_exempt (lowered_mem_fact eom C') fn'
+      (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
+Proof
+  strip_tac >>
+  `MEM fn' C'.ctx_functions` by metis_tac[ev_reachable_function_member] >>
+  `?f. MEM f C.ctx_functions /\ fn' = dft_fn f /\ dft_fn_rel f fn'` by
+    (fs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
+  `EVERY inst_shape_ok (fn_insts f)` by
+    metis_tac[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
+  `fn_inst_wf fn'` by metis_tac[dftLiftingTheory.dft_fn_inst_wf, dft_fn_rel_def] >>
+  mp_tac (SPEC_ALL dft_create_halt_core) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `bb` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `bb` >> conj_tac >- first_assum ACCEPT_TAC >>
+  irule create_halt_exempt_mono >>
+  conj_tac >-
+    (qpat_assum `fn_inst_wf fn'` mp_tac >>
+     PURE_REWRITE_TAC[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `create_halt_exempt _ fn' _`
+    (EXISTS_TAC o hd o snd o strip_comb o concl) >>
+  simp[]
+QED
