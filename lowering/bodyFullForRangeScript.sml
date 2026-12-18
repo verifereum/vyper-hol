@@ -47,6 +47,7 @@ Ancestors
   bodyCreateOperandReplay[qualified,ignore_grammar]
   bodyFullWordNotSource[qualified,ignore_grammar]
   bodyForScopeMods[qualified,ignore_grammar]
+  ghostSitePlacement[qualified] gasOriginGhostSitePlacement[qualified]
 Libs rangeForDriverLib rangeRoundEntryLib[qualified]
 
 val _ = Parse.hide "body";
@@ -1851,6 +1852,7 @@ Theorem range_full_nil:
     storage_well_formed_on cx ee (FST H) /\ ret_pc_ok cenv sa s /\
     return_buf_frame d cenv sb0 s /\ return_buf_sep d cenv ee s /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
+    ghost_sites_placed ctx G s /\
     ctor_immutable_kept lo
       (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) bound body])
       cenv cx s0 tn0 s tn /\
@@ -1872,7 +1874,8 @@ Theorem range_full_nil:
     stmt_lands lctx sb (INL ()) s /\ ~s.vs_halted /\ ~block_is_terminated sb /\
     cenv_top_ext cenv cenv' ee.scopes /\ stmt_state_rel H ctx func cenv' cx ee s /\
     storage_well_formed_on cx ee (FST H) /\ return_buf_frame d cenv' sb s /\
-    return_buf_sep d cenv' ee s /\ ghost_inv_at (DF H) lo d cenv' cx ee G tn s /\
+    return_buf_sep d cenv' ee s /\
+    ghost_inv_at (DF H) lo d cenv' cx ee G tn s /\ ghost_sites_placed ctx G s /\
     ctor_immutable_kept lo
       (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) bound body])
       cenv cx s0 tn0 s tn /\
@@ -1926,6 +1929,13 @@ Proof
    t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
    t.vs_transient = s.vs_transient /\ t.vs_immutables = s.vs_immutables` by
     simp[Abbr `t`, jump_to_def, update_var_def] >>
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `ghost_sites_placed ctx G s`
+       (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     simp[NoAsms, ghost_sites_placed_def, Abbr `G1`, Abbr `t`,
+          step_prov_def, set_prov_def, out_prov_def, mk_inst_def,
+          jump_to_def, update_var_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >>
+     metis_tac[]) >>
   `return_buf_sep d cenv (es with gas_obs := []) t` by
     (rewrite_tac [bodyFullSharedTheory.return_buf_sep_gas_obs] >>
      irule (INST_TYPE [alpha |-> ``:256``]
@@ -1944,6 +1954,9 @@ Resume range_full_nil[posts]:
   conj_tac >- suspend "storage" >>
   conj_tac >- suspend "buffer" >>
   conj_tac >- suspend "ghost" >>
+  conj_tac >-
+    (qpat_assum `ghost_sites_placed ctx G1 t` mp_tac >>
+     simp[NoAsms, Abbr `t`, ghost_sites_placed_def, jump_to_def, update_var_def]) >>
   conj_tac >-
     (qpat_x_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn` mp_tac >>
      qpat_assum `t.vs_memory = s.vs_memory` (fn mem_eq =>
@@ -3496,6 +3509,7 @@ Theorem range_checked_entry_full:
     lookup_scopes id ea.scopes = NONE /\ lookup_var p sA = SOME w /\
     FLOOKUP sA.vs_allocas st.cs_next_id = SOME (w2n w,sz) /\
     ptr_covers GA tnA p sA sz /\ allocas_from lo sA /\
+    ghost_sites_placed ctx GA sA /\
     (!H. valid_horizon cx st0 H ea.storage_trace ==>
          stmt_state_rel H ctx func cenv cx ea sA /\
          storage_well_formed_on cx ea (FST H) /\
@@ -3536,6 +3550,7 @@ Theorem range_checked_entry_full:
          storage_well_formed_on cx ee (FST H) /\ ret_pc_ok cenv sa t /\
          return_buf_frame d cenv sb0 t /\
          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+         ghost_sites_placed ctx G t /\
          ctor_immutable_kept lo [] cenv cx sA tnA t tn /\
          lookup_var cv t = SOME (i2w n1) /\ lookup_var ev t = SOME (i2w n2) /\
          lookup_var p t = SOME w /\
@@ -3746,6 +3761,18 @@ Resume range_checked_entry_full[success]:
   simp[] >> strip_tac >>
   qabbrev_tac `pre = u7 with vs_inst_idx := 9` >>
   qabbrev_tac `fin = jump_to cond_lbl pre` >>
+  `ghost_sites_placed ctx G' fin` by
+    (simp[Abbr `fin`, Abbr `pre`,
+          gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to,
+          ghostSitePlacementTheory.ghost_sites_placed_inst_idx] >>
+     irule gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `!D. inst_seq_ptr D 0 ctx func PG GA tnA code s G' tn'`
+       (qspec_then `ARB` (irule_at Any)) >>
+     qpat_assum `run_inst_seq code s = OK u7` (irule_at Any) >>
+     Cases_on `is_signed_type fty` >>
+     simp[Abbr `code`, Abbr `fullcode`, Abbr `cmp`, Abbr `s`, mk_inst_def,
+          gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to,
+          venomInstTheory.is_terminator_def]) >>
   `pre.vs_current_bb = entry_lbl /\ pre.vs_inst_idx = 9 /\
    pre.vs_halted = sA.vs_halted /\ pre.vs_alloca_next = sA.vs_alloca_next /\
    pre.vs_fmp = sA.vs_fmp /\ pre.vs_allocas = sA.vs_allocas /\
@@ -3987,6 +4014,7 @@ Theorem range_full_init:
     s.vs_inst_idx = LENGTH st.cs_current_insts /\
     expr_sim_inv_mods mods cenv cx env ea /\ lookup_scopes id ea.scopes = NONE /\
     storage_trace_domain cx st0 ea.storage_trace /\
+    ghost_sites_placed ctx GE s /\
     (!H. valid_horizon cx st0 H ea.storage_trace ==>
          stmt_state_rel H ctx func cenv cx ea s /\
          storage_well_formed_on cx ea (FST H) /\
@@ -4033,6 +4061,7 @@ Theorem range_full_init:
                    storage_well_formed_on cx ee (FST H) /\
                    ret_pc_ok cenv sa t /\ return_buf_frame d cenv sb0 t /\
                    ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+                   ghost_sites_placed ctx G t /\
                    ctor_immutable_kept lo [] cenv cx s tnE t tn /\
                    lookup_var cv t = SOME (i2w (n1 + &k)) /\
                    lookup_var ev t = SOME (i2w n2) /\
@@ -4093,6 +4122,9 @@ Proof
     bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
   disch_then (qspecl_then [`tnE`, `explicit`, `PG`, `GE`]
     (qx_choosel_then [`q`, `w`, `sA`, `GA`, `tnA`] strip_assume_tac)) >>
+  `ghost_sites_placed ctx GA sA` by
+    (qpat_assum `ghost_sites_placed ctx GE s ==> ghost_sites_placed ctx GA sA`
+       (drule_then ACCEPT_TAC)) >>
   `q = p` by fs[] >> qpat_x_assum `q = p` SUBST_ALL_TAC >>
   `sA.vs_current_bb = st.cs_current_bb /\
    sA.vs_inst_idx = LENGTH st.cs_current_insts + 1` by simp[] >>
@@ -4208,6 +4240,17 @@ Resume range_full_init[literal_init]:
    fin.vs_fmp = sA.vs_fmp /\ fin.vs_initial_fmp = sA.vs_initial_fmp /\
    fin.vs_memory = sA.vs_memory /\ tnF.t_mem = tnA.t_mem` by
     simp[jump_to_def, update_var_def] >>
+  `ghost_sites_placed ctx GF sA` by
+    (qpat_assum `GF = DRESTRICT _ _` SUBST1_TAC >>
+     rewrite_tac[DRESTRICT_DRESTRICT] >>
+     irule ghostSitePlacementTheory.ghost_sites_placed_restrict >>
+     first_assum ACCEPT_TAC) >>
+  `ghost_sites_placed ctx GF fin` by
+    (qpat_assum `fin.vs_alloca_next = sA.vs_alloca_next` (fn high =>
+       qpat_assum `fin.vs_initial_fmp = sA.vs_initial_fmp` (fn base =>
+         simp[NoAsms, ghost_sites_placed_def, high, base])) >>
+     qpat_assum `ghost_sites_placed ctx GF sA`
+       (ACCEPT_TAC o REWRITE_RULE [ghost_sites_placed_def])) >>
   `ctor_immutable_kept lo [] cenv cx s tnE fin tnF` by
     (qpat_assum `fin.vs_memory = sA.vs_memory` (fn mem_eq =>
        qpat_assum `tnF.t_mem = tnA.t_mem` (fn taint_eq =>
@@ -4752,6 +4795,7 @@ val range_full_round_statement = ``
                storage_well_formed_on cx ee (FST H) /\ ret_pc_ok cenv sa s /\
                return_buf_frame d cenv sb0 s /\ return_buf_sep d cenv ee s /\
                ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
+               ghost_sites_placed ctx G s /\
                (keep_ctor ==>
                  ctor_immutable_kept lo
                    (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) bound body])
@@ -4800,6 +4844,7 @@ val range_full_round_statement = ``
              storage_well_formed_on cx ee (FST H) /\
              return_buf_frame d cenv' sb s /\ return_buf_sep d cenv' ee s /\
              ghost_inv_at (DF H) lo d cenv' cx ee G tn s /\
+             ghost_sites_placed ctx G s /\
              (keep_ctor ==>
                ctor_immutable_kept lo
                  (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) bound body])
@@ -5005,6 +5050,14 @@ Resume range_full_round_with_entry[entry_ctor]:
       (mp_tac o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
      simp[NoAsms, alloca_inv_def, alloca_next_valid_def] >> strip_tac >>
      first_x_assum drule >> qpat_assum `32 <= sz` mp_tac >> decide_tac) >>
+  `ghost_sites_placed ctx Gentry t` by
+    (qpat_assum `ghost_sites_placed ctx G s`
+       (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     simp[NoAsms, ghost_sites_placed_def, Abbr `Gentry`, Abbr `t`, Abbr `s_store`,
+          Abbr `s_jnz`, Abbr `s_eq`, step_prov_def, set_prov_def, out_prov_def,
+          mk_inst_def, jump_to_def, update_var_def, mstore_def, FLOOKUP_DRESTRICT,
+          AllCaseEqs()] >>
+     metis_tac[]) >>
   `tt.t_mem SUBSET tn.t_mem` by
     (`k < Num (n2 - n1) /\ Num (n2 - n1) < dimword (:256)` by
        (qpat_assum `N = Num _` (SUBST1_TAC o SYM) >>
@@ -5695,7 +5748,17 @@ Resume range_full_round_with_entry[backedge]:
     (fn th => assume_tac (SRULE [NoAsms] th)) >>
   qpat_assum `lookup_var ev (jump_to _ _) = SOME (i2w n2)`
     (fn th => assume_tac (SRULE [NoAsms] th)) >>
-  asm_rewrite_tac [] >> conj_tac
+  asm_rewrite_tac [] >>
+  conj_tac >-
+    (`ghost_sites_placed ctx G1 at_incr` by
+       (Cases_on `landing_raw = INL ()` >>
+        pop_assum (fn th => simp[NoAsms, Abbr `at_incr`, th,
+          gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to]) >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `ghost_sites_placed ctx G1 at_incr` (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     simp[NoAsms, ghost_sites_placed_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >>
+     metis_tac[]) >>
+  conj_tac
   >- (qpat_assum `keep_ctor ==> ctor_immutable_kept _ _ _ _ _ _ t' tn1` mp_tac >>
       qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [eq]) >>
       qpat_assum `at_incr.vs_memory = t'.vs_memory` (fn eq =>
@@ -6061,6 +6124,7 @@ val range_join_endpoints_tac =
       t.vs_current_bb = s1.cs_current_bb /\
       t.vs_inst_idx = LENGTH s1.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_val_ok cx (post_value_type cenv e1) v op1 G tn t /\
@@ -6076,6 +6140,7 @@ val range_join_endpoints_tac =
       t.vs_current_bb = st.cs_current_bb /\
       t.vs_inst_idx = LENGTH st.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       t1.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_val_ok cx (post_value_type cenv e2) v op2 G tn t /\
@@ -6161,7 +6226,7 @@ val range_join_rounds_post_tac =
            simp[NoAsms,exprSimDefsTheory.halt_exit_def])
      >> first_assum ACCEPT_TAC);
 
-val range_join_rounds_cons_tac =
+val range_join_rounds_apply_tac =
   irule eval_for_rounds_full_mods >>
   conj_tac >-
     (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -6174,19 +6239,20 @@ val range_join_rounds_cons_tac =
                     push_scope_with_var id tyv v;
                     finally (try (do eval_stmts cx body; return F od)
                                  handle_loop_exception) pop_scope od`] >>
-  BETA_TAC >>
-  conj_tac >-
-    (asm "round_cons"
-       (qspecl_then [`st0`,`es`,`s0`,`G0`,`tn0`,`n1`,`n2`,`Num (n2-n1)`,`w`] mp_tac) >>
-     (impl_tac >- (rpt conj_tac >>
-       FIRST [first_assum ACCEPT_TAC, REFL_TAC,
-         qpat_assum `rs = GENLIST _ _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC])) >>
-     disch_then (qspecl_then [`cenv`,`Inv`,`Done`,`R`] mp_tac) >>
-     (impl_tac >-
-       (simp[NoAsms,Abbr `Inv`,Abbr `Done`,Abbr `R`,FUN_EQ_THM] >>
-        POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
-        metis_tac[haltExitProjTheory.halt_exit_INR_type])) >>
-     disch_then ACCEPT_TAC);
+  BETA_TAC;
+
+val range_join_rounds_cons_inputs_tac =
+  asm "round_cons"
+    (qspecl_then [`st0`,`es`,`s0`,`G0`,`tn0`,`n1`,`n2`,`Num (n2-n1)`,`w`] mp_tac);
+
+val range_join_rounds_cons_projections_tac =
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC,
+    qpat_assum `rs = GENLIST _ _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC];
+
+val range_join_rounds_cons_packets_tac =
+  simp[NoAsms,Abbr `Inv`,Abbr `Done`,Abbr `R`,FUN_EQ_THM] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+  metis_tac[haltExitProjTheory.halt_exit_INR_type];
 
 val range_join_rounds_nil_tac =
   conj_tac >- (gen_tac >> REFL_TAC) >>
@@ -6243,37 +6309,50 @@ Resume compile_for_range_frag_full[literal]:
   suspend "literal_rounds"
 QED
 
-fun range_join_rounds_tac frame =
-  range_join_rounds_source_tac >>
+val range_join_rounds_invariants_tac =
   rangeForDriverLib.range_join_rounds_invariants_framed_tac
     `body_const_cells_agree mods cx env ee /\ expr_sim_inv_mods mods cenv cx env ee`
-    [`ctor_immutable_kept lo
+    [`ghost_sites_placed ctx G s`,
+     `ctor_immutable_kept lo
         (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) n body])
         cenv cx s0 tn0 s tn`]
     [`(!ir u. r = IntRet ir u ==>
         ctor_immutable_kept lo
           (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) n body])
-          cenv cx s0 tn0 u (SND gt))`] >>
-  range_join_rounds_post_tac >>
-  range_join_rounds_cons_tac >>
-  range_join_rounds_nil_tac >>
+          cenv cx s0 tn0 u (SND gt))`];
+
+val range_join_rounds_entry_tac =
   rangeForDriverLib.range_join_rounds_entry_with_tac
     (qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
        qpat_assum `MEM func ctx.ctx_functions`
-         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
-  rangeForDriverLib.range_join_rounds_sep_tac >>
+         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv)));
+
+fun range_join_rounds_frame_tac frame =
   qpat_assum `ctor_immutable_kept lo [] cenv cx _ _ t _`
     (fn init =>
       let val tn = rand (concl init) in
         sg `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
           [For id typ (Range e1 e2) n body]) cenv cx s0 tn0 t ^tn`
-      end) >- frame >>
-  rangeForDriverLib.range_join_rounds_pack_tac;
+      end) >- frame;
 
 Resume compile_for_range_frag_full[literal_rounds]:
-  range_join_rounds_tac
+  range_join_rounds_source_tac >>
+  range_join_rounds_invariants_tac >>
+  range_join_rounds_post_tac >>
+  range_join_rounds_apply_tac >>
+  conj_tac >-
+    (range_join_rounds_cons_inputs_tac >>
+     impl_tac >- range_join_rounds_cons_projections_tac >>
+     disch_then (qspecl_then [`cenv`,`Inv`,`Done`,`R`] mp_tac) >>
+     impl_tac >- range_join_rounds_cons_packets_tac >>
+     disch_then ACCEPT_TAC) >>
+  range_join_rounds_nil_tac >>
+  range_join_rounds_entry_tac >>
+  rangeForDriverLib.range_join_rounds_sep_tac >>
+  range_join_rounds_frame_tac
     (irule ctor_immutable_kept_accesses_mono >>
-     qexists `[]` >> simp[])
+     qexists `[]` >> simp[]) >>
+  rangeForDriverLib.range_join_rounds_pack_tac
 QED
 
 fun range_bound_run_tac endpoint source entry_args ready =
@@ -6501,7 +6580,20 @@ Resume compile_for_range_frag_full[checked_init]:
 QED
 
 Resume compile_for_range_frag_full[range_rounds]:
-  range_join_rounds_tac
+  range_join_rounds_source_tac >>
+  range_join_rounds_invariants_tac >>
+  range_join_rounds_post_tac >>
+  range_join_rounds_apply_tac >>
+  conj_tac >-
+    (range_join_rounds_cons_inputs_tac >>
+     impl_tac >- range_join_rounds_cons_projections_tac >>
+     disch_then (qspecl_then [`cenv`,`Inv`,`Done`,`R`] mp_tac) >>
+     impl_tac >- range_join_rounds_cons_packets_tac >>
+     disch_then ACCEPT_TAC) >>
+  range_join_rounds_nil_tac >>
+  range_join_rounds_entry_tac >>
+  rangeForDriverLib.range_join_rounds_sep_tac >>
+  range_join_rounds_frame_tac
     (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
        expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
@@ -6531,6 +6623,7 @@ Resume compile_for_range_frag_full[range_rounds]:
           vyperSubscriptOverlapTheory.accesses_iterator_def,
           int_calls_stmt_def, int_calls_iterator_def,
           MEM_APPEND, MEM_nub, MEM_FLAT, MEM_MAP] >>
-     metis_tac[])
+     metis_tac[]) >>
+  rangeForDriverLib.range_join_rounds_pack_tac
 QED
 Finalise compile_for_range_frag_full

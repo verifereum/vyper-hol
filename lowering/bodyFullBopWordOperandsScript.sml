@@ -264,6 +264,7 @@ Theorem bop_word_operands_full_cps_exit_kept:
       expr_store_bound cx (expr_type e2) v2 y u /\
       u.vs_current_bb = s2.cs_current_bb /\
       u.vs_inst_idx = LENGTH s2.cs_current_insts /\
+      ghost_sites_placed ctx G2 u /\
       alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx fin G2 tn2 u /\
       ptr_val_ok cx (post_value_type cenv e2) v2 y G2 tn2 u /\
