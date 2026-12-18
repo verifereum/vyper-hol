@@ -503,17 +503,18 @@ fun mentions_any vs t = List.exists (fn v => List.exists (aconv v) (free_vars t)
 fun has_const c t = can (find_term (same_const c)) t;
 val E_conjs = strip_conj E_hyps;
 val window_only = filter (fn h => has_const ``create_halt_run`` h orelse mentions_any [bb, j] h) E_conjs;
-val E_dec_hyps =
-  list_mk_conj (filter (fn h => not (List.exists (aconv h) window_only)) E_conjs @
-                [``decode_read_at fn0 inst0 ^s0``]);
-val E_dec_text =
-  let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
-      val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars E_dec_hyps)
+fun branch_A_text at_j0 =
+  let val hyps = list_mk_conj (filter (fn h => not (List.exists (aconv h) window_only)) E_conjs @
+                               [at_j0])
+      val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
+      val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars hyps)
   in list_mk_forall (outer_vs, mk_imp (list_mk_conj nf_outer,
-       mk_exists (``N:num``, list_mk_forall (inner_vs, mk_imp (E_dec_hyps,
+       mk_exists (``N:num``, list_mk_forall (inner_vs, mk_imp (hyps,
          ``asm_run_bounded ^nf_lo (build_offset_to_pc ^prog) ^prog (2 * dimword (:256)) N
              (entry_asm_state ^vs0 ^nf_es0)``)))))
   end;
+val E_dec_text = branch_A_text ``decode_read_at fn0 inst0 ^s0``;
+val E_rf_text = branch_A_text ``in_revert_forward fn0 ^s0``;
 
 val nf_qlast = nf_var "qlast";
 val nf_evs_v = nf_var "evs";
@@ -562,5 +563,6 @@ val () = List.app (fn (l, t) =>
   if null (free_vars t) then (print ("\n==== " ^ l ^ " ====\n"); print_term t; print "\n")
   else raise Fail ("free variable in " ^ l))
   [("E_dec, branch A at a decode read", E_dec_text),
+   ("E_rf, branch A at a revert forward", E_rf_text),
    ("E_B, branch B, no failing configuration", E_B_text),
    ("SITE, the gas top's excuse case from case 3", site_text)];
