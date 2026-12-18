@@ -23,16 +23,27 @@ Theorem codegen_request_cut_outcome_opt_own:
   call_state_rel tops (assemble prog') am tx es /\
   run_call es = SOME (r,final) /\ ~frame_resource_starved es r final /\
   (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-    mem_inv (\ctx fn inst u.
-      (request_cut k u /\ ~in_static_abort_prefix fn u) ==>
-      lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u \/
-      ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-              (u with <|vs_gas_readings := u.vs_gas_readings ++ pad;
-                        vs_outcomes := TAKE (k - LENGTH u.vs_requests) u.vs_outcomes|>))
-      out.po_unit.cu_context (opt_entry_state_own prog prog' cplan es)) /\
-  code_end_offset_ok (\ctx fn inst u.
-    raw_reachable (opt_entry_state_own prog prog' cplan es) ctx fn inst u /\
-    request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace (opt_entry_state_own prog prog' cplan es) out.po_unit.cu_context q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+       lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+       ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+         (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                   vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace (opt_entry_state_own prog prog' cplan es) out.po_unit.cu_context q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context)) /\
   raw_reachable (opt_entry_state_own prog prog' cplan es) out.po_unit.cu_context
     fn inst t /\
   inst.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
@@ -46,5 +57,6 @@ Proof
   rpt gen_tac >> strip_tac >>
   qspecl_then [`fn`, `inst`, `fuel`, `final`, `k`] mp_tac
     (Q.INST [`fin` |-> `asm_opt_finalizer`] codegen_request_cut_outcome_finalizer) >>
-  fs[accepted_finalizers_def, venom_state_fupdcanon]
+  fs[accepted_finalizers_def, venom_state_fupdcanon] >>
+  disch_then irule >> conj_tac >> first_assum ACCEPT_TAC
 QED

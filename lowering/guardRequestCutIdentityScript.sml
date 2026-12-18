@@ -103,34 +103,6 @@ Proof
   metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
 QED
 
-Theorem request_cut_trace_memory:
-  generate_context_plan ctx = SOME cplan /\
-  EVERY wf_function ctx.ctx_functions /\
-  vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
-  max_live_eom ctx = SOME eom /\
-  mem_inv (\ctx fn inst u.
-    (request_cut (LENGTH t.vs_requests) u /\ ~in_static_abort_prefix fn u) ==>
-    lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u) ctx vs0 /\
-  joint_trace vs0 ctx q0 evs qs
-    (JointConfig stk PG G tn fn inst t oms om hs h) /\
-  active_inst fn inst t /\
-  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
-  ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
-  j <= LENGTH evs /\
-  EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
-  source_memory_reads_disjoint cplan inst1 s1 /\
-  context_source_memory_writes_disjoint cplan inst1 s1
-Proof
-  strip_tac >> drule_all request_cut_trace_config >> strip_tac >>
-  `lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1` by
-    (qpat_assum `mem_inv _ ctx vs0`
-       (mp_tac o SPECL [``fn1:ir_function``, ``inst1:instruction``, ``s1:venom_state``] o
-        CONJUNCT2 o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
-     rpt (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then ACCEPT_TAC) >>
-  drule_all_then ACCEPT_TAC request_cut_trace_lowered_memory
-QED
-
 Theorem codegen_request_cut_outcome_finalizer:
   !fn inst fuel final k.
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
@@ -142,16 +114,27 @@ Theorem codegen_request_cut_outcome_finalizer:
   call_state_rel tops (assemble prog') am tx es /\
   run_call es = SOME (r,final) /\ ~frame_resource_starved es r final /\
   (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-    mem_inv (\ctx fn inst u.
-      (request_cut k u /\ ~in_static_abort_prefix fn u) ==>
-      lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u \/
-      ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-              (u with <|vs_gas_readings := u.vs_gas_readings ++ pad;
-                        vs_outcomes := TAKE (k - LENGTH u.vs_requests) u.vs_outcomes|>))
-      out.po_unit.cu_context (opt_entry_state_own prog prog' cplan es)) /\
-  code_end_offset_ok (\ctx fn inst u.
-    raw_reachable (opt_entry_state_own prog prog' cplan es) ctx fn inst u /\
-    request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace (opt_entry_state_own prog prog' cplan es) out.po_unit.cu_context q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+       lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+       ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+         (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                   vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace (opt_entry_state_own prog prog' cplan es) out.po_unit.cu_context q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context)) /\
   raw_reachable (opt_entry_state_own prog prog' cplan es) out.po_unit.cu_context
     fn inst t /\
   inst.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
@@ -229,11 +212,24 @@ Resume codegen_request_cut_outcome_finalizer[first_window]:
       request_cut_trace_config) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
-  qpat_assum `mem_inv _ out.po_unit.cu_context vs0`
-    (mp_tac o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
-  disch_then (qspecl_then [`fn0`,`inst0`,`s0`] mp_tac o CONJUNCT2) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+    i < j0 /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+    lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1` by
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `i <= LENGTH evs` by decide_tac >>
+     qpat_assum `!j'. j' < j0 ==> ~(?stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0. _)`
+          (qspec_then `i` mp_tac) >>
+        impl_tac >- first_assum ACCEPT_TAC >>
+        disch_then (fn no_bad => CCONTR_TAC >> irule (NOT_ELIM no_bad)) >>
+        qexistsl_tac [`stk1`,`PG1`,`G1`,`tn1`,`fn1`,`inst1`,`s1`,
+                     `oms1`,`om1`,`hs1`,`h1`] >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+               _ ==> lowered_mem_ok _ _ _ _ _ _ \/ _`
+    (qspecl_then [`q0`,`evs`,`qs`,`JointConfig stk PG G tn fn inst t oms om hs h`,
+       `j0`,`stk0`,`PG0`,`G0`,`tn0`,`fn0`,`inst0`,`s0`,`oms0`,`om0`,`hs0`,`h0`]
+       mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (DISJ_CASES_THEN2
     (fn th => qpat_assum `~lowered_mem_ok _ _ _ _ _ _`
       (fn neg => CONTR_TAC (MP (NOT_ELIM neg) th)))
@@ -248,18 +244,6 @@ Resume codegen_request_cut_outcome_finalizer[first_window]:
       create_window_outcome_left) >>
      impl_tac >- (rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
-  `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
-    i < j0 /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
-    lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1` by
-    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `i <= LENGTH evs` by decide_tac >>
-qpat_assum `!j'. j' < j0 ==> ~(?stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0. _)`
-          (qspec_then `i` mp_tac) >>
-        impl_tac >- first_assum ACCEPT_TAC >>
-        disch_then (fn no_bad => CCONTR_TAC >> irule (NOT_ELIM no_bad)) >>
-        qexistsl_tac [`stk1`,`PG1`,`G1`,`tn1`,`fn1`,`inst1`,`s1`,
-                     `oms1`,`om1`,`hs1`,`h1`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 dst x sz src off.
     i < j0 /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
     inst1.inst_opcode = CODECOPY /\ inst1.inst_operands = [dst; Var x; sz] /\
@@ -279,10 +263,24 @@ qpat_assum `!j'. j' < j0 ==> ~(?stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0. _)
        (drule o1PassLiftTheory.raw_reachable_labels >> strip_tac >>
         qpat_assum `!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w _`
           (qspec_then `"code_end"` mp_tac) >> simp[]) >>
-     qpat_assum `code_end_offset_ok _ _`
-       (mp_tac o SIMP_RULE bool_ss [code_end_offset_ok_def]) >>
+     qpat_assum `!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+                  _ ==> code_end_offset_ok _ _`
+       (qspecl_then [`q0`,`evs`,`qs`,`JointConfig stk PG G tn fn inst t oms om hs h`,
+          `i`,`stk1`,`PG1`,`G1`,`tn1`,`fn1`,`inst1`,`s1`,`oms1`,`om1`,`hs1`,`h1`]
+          mp_tac) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+                  qx_genl_tac [`a`,`stkA`,`PGA`,`GA`,`tnA`,`fnA`,`instA`,`u`,
+                                `omsA`,`omA`,`hsA`,`hA`] >> strip_tac >>
+                   `a < j0` by decide_tac >>
+                   qpat_assum `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+                      _ ==> lowered_mem_ok _ _ _ _ _ _`
+                    (qspecl_then [`a`,`stkA`,`PGA`,`GA`,`tnA`,`fnA`,`instA`,`u`,
+                       `omsA`,`omA`,`hsA`,`hA`] mp_tac) >>
+                   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+                   disch_then ACCEPT_TAC) >>
+     disch_then (mp_tac o PURE_REWRITE_RULE [code_end_offset_ok_def]) >>
      disch_then (qspecl_then [`fn1`,`inst1`,`s1`,`dst`,`x`,`sz`,`src`,`n2w off`] mp_tac) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     impl_tac >- simp[] >>
      disch_then ACCEPT_TAC) >>
   `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
     i < j0 /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
@@ -420,10 +418,24 @@ Resume codegen_request_cut_outcome_finalizer[all_guarded]:
         (drule o1PassLiftTheory.raw_reachable_labels >> strip_tac >>
          qpat_assum `!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w _`
            (qspec_then `"code_end"` mp_tac) >> simp[]) >>
-      qpat_assum `code_end_offset_ok _ _`
-        (mp_tac o SIMP_RULE bool_ss [code_end_offset_ok_def]) >>
+      qpat_assum `!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+                   _ ==> code_end_offset_ok _ _`
+        (qspecl_then [`q0`,`evs`,`qs`,`JointConfig stk PG G tn fn inst t oms om hs h`,
+           `j`,`stk1`,`PG1`,`G1`,`tn1`,`fn1`,`inst1`,`s1`,`oms1`,`om1`,`hs1`,`h1`]
+           mp_tac) >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+                   qx_genl_tac [`a`,`stkA`,`PGA`,`GA`,`tnA`,`fnA`,`instA`,`u`,
+                                  `omsA`,`omA`,`hsA`,`hA`] >> strip_tac >>
+                     `a <= LENGTH evs` by decide_tac >>
+                     CCONTR_TAC >>
+                     qpat_assum `~(?j stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0. _)`
+                       (irule o NOT_ELIM) >>
+                     qexistsl_tac [`a`,`stkA`,`PGA`,`GA`,`tnA`,`fnA`,`instA`,`u`,
+                                  `omsA`,`omA`,`hsA`,`hA`] >>
+                     asm_rewrite_tac[]) >>
+      disch_then (mp_tac o PURE_REWRITE_RULE [code_end_offset_ok_def]) >>
       disch_then (qspecl_then [`fn1`,`inst1`,`s1`,`dst`,`x`,`sz`,`src`,`n2w off`] mp_tac) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      impl_tac >- simp[] >>
       disch_then ACCEPT_TAC) >>
   simp[]
 QED
@@ -585,16 +597,27 @@ Theorem codegen_request_cut_outcome_identity:
   call_state_rel tops (assemble prog) am tx es /\
   run_call es = SOME (r,final) /\ ~frame_resource_starved es r final /\
   (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-    mem_inv (\ctx fn inst u.
-      (request_cut k u /\ ~in_static_abort_prefix fn u) ==>
-      lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u \/
-      ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-              (u with <|vs_gas_readings := u.vs_gas_readings ++ pad;
-                        vs_outcomes := TAKE (k - LENGTH u.vs_requests) u.vs_outcomes|>))
-      out.po_unit.cu_context (entry_venom_state prog cplan es)) /\
-  code_end_offset_ok (\ctx fn inst u.
-    raw_reachable (entry_venom_state prog cplan es) ctx fn inst u /\
-    request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace (entry_venom_state prog cplan es) out.po_unit.cu_context q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+       lowered_mem_ok eom (w2n s.vs_initial_fmp) out.po_unit.cu_context fn inst s \/
+       ?pad. create_halt_exempt (lowered_mem_fact eom out.po_unit.cu_context) fn
+         (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                   vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace (entry_venom_state prog cplan es) out.po_unit.cu_context q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context)) /\
   raw_reachable (entry_venom_state prog cplan es) out.po_unit.cu_context
     fn inst t /\
   inst.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
@@ -608,5 +631,6 @@ Proof
   rpt gen_tac >> strip_tac >>
   qspecl_then [`fn`, `inst`, `fuel`, `final`, `k`] mp_tac
     (Q.INST [`fin` |-> `K SOME`, `prog'` |-> `prog`] codegen_request_cut_outcome_finalizer) >>
-  fs[accepted_finalizers_def, opt_entry_state_own_identity, venom_state_fupdcanon]
+  fs[accepted_finalizers_def, opt_entry_state_own_identity, venom_state_fupdcanon] >>
+  disch_then irule >> conj_tac >> first_assum ACCEPT_TAC
 QED

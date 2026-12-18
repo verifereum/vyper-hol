@@ -147,16 +147,28 @@ Theorem guard_request_cut_pair[local]:
       request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
       s.vs_outcomes <> [] /\
       MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
-     ctx_rq_upto D k C C' vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
-        mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
-          ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-                  (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
-                            vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
-          C' vs0) /\
-     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
-       request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
+       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+          joint_trace vs0 C' q0 evs qs qlast /\
+          j <= LENGTH evs /\
+          EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+          request_cut k s /\ ~in_static_abort_prefix fn s /\
+          (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+             i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+             lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+          lowered_mem_ok eom (w2n s.vs_initial_fmp) C' fn inst s \/
+          ?pad. create_halt_exempt (lowered_mem_fact eom C') fn
+            (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                      vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+          joint_trace vs0 C' q0 evs qs qlast /\
+          j <= LENGTH evs /\
+          EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+          request_cut k s /\ ~in_static_abort_prefix fn s /\
+          (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+             i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+             lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+          code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) C'))) ==>
   (?fn inst s fuel s'.
      raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
      LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
@@ -172,16 +184,28 @@ Theorem guard_request_cut_pair[local]:
       request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
       s.vs_outcomes <> [] /\
       MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0))) /\
-  ctx_rq_upto D k C C' vs vs0 /\
   (?eom. max_live_eom C' = SOME eom /\
-     mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-       lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
-       ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-               (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
-                         vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
-       C' vs0) /\
-  code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
-    request_cut k t /\ ~in_static_abort_prefix fn t) C'
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace vs0 C' q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+       lowered_mem_ok eom (w2n s.vs_initial_fmp) C' fn inst s \/
+       ?pad. create_halt_exempt (lowered_mem_fact eom C') fn
+         (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                   vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace vs0 C' q0 evs qs qlast /\
+       j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) C'))
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2
@@ -237,16 +261,28 @@ Theorem guard_selected_request_replay:
         (EL k s'.vs_requests) (EL k (call_requests es0)) /\
       s.vs_outcomes <> [] /\
       MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
-     ctx_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) k C C' vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
-        mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
-          ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-                  (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
-                            vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
-          C' vs0) /\
-     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
-       request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
+       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+          joint_trace vs0 C' q0 evs qs qlast /\
+          j <= LENGTH evs /\
+          EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+          request_cut k s /\ ~in_static_abort_prefix fn s /\
+          (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+             i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+             lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+          lowered_mem_ok eom (w2n s.vs_initial_fmp) C' fn inst s \/
+          ?pad. create_halt_exempt (lowered_mem_fact eom C') fn
+            (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                      vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+          joint_trace vs0 C' q0 evs qs qlast /\
+          j <= LENGTH evs /\
+          EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+          request_cut k s /\ ~in_static_abort_prefix fn s /\
+          (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+             i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+             lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+          code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) C'))) ==>
   !tail res am' rqs obs obs_pre rq outcome sfx H.
   call_external_trace (SOME vs.vs_outcomes)
     (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
@@ -296,20 +332,28 @@ Theorem guard_selected_request_replay:
          s.vs_outcomes <> [] /\
          MEM (EL (recorded_outcomes_count obs_pre) (call_requests es0), HD s.vs_outcomes)
            (call_trace es0))) /\
-     ctx_rq_upto
-       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
-       (recorded_outcomes_count obs_pre)
-       C C'
-       vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
-       mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
-         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s \/
-         ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
-                 (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
-                           vs_outcomes := TAKE (recorded_outcomes_count obs_pre - LENGTH s.vs_requests) s.vs_outcomes|>))
-         C' vs0) /\
-     code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
-       request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) C')
+       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+          joint_trace vs0 C' q0 evs qs qlast /\
+          j <= LENGTH evs /\
+          EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+          request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s /\
+          (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+             i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+             lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+          lowered_mem_ok eom (w2n s.vs_initial_fmp) C' fn inst s \/
+          ?pad. create_halt_exempt (lowered_mem_fact eom C') fn
+            (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                      vs_outcomes := TAKE ((recorded_outcomes_count obs_pre) - LENGTH s.vs_requests) s.vs_outcomes|>)) /\
+       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+          joint_trace vs0 C' q0 evs qs qlast /\
+          j <= LENGTH evs /\
+          EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+          request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s /\
+          (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+             i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+             lowered_mem_ok eom (w2n s1.vs_initial_fmp) C' fn1 inst1 s1) ==>
+          code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) C')))
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!tail res am' rqs obs obs_pre rq outcome sfx H. _`
