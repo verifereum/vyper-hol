@@ -1734,6 +1734,204 @@ Proof
 QED
 
 
+Triviality write_step_add_literal_bind:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!d. ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved d) (k d)
+      (\u. ^write_at P first last func ce reserved d)) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (comp_bind (emit_op ADD [dst; Lit off]) k)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `provides` |-> `\d issued. ^usable_write_operand P func issued d`,
+    `frame` |-> `\issued. ^usable_write_operand P func issued dst`,
+    `invariant` |-> `\issued st. ^write_root_invariant P first last func ce issued reserved st`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind_restore_frame))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `pre'` |-> `\issued st. (^write_root_invariant P first last func ce issued reserved st /\
+                                ^write_scalar P func issued (Lit off)) /\
+                                ^usable_write_operand P func issued dst`,
+        `post'` |-> `\d. ^write_at P first last func ce reserved d`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+      conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+      match_mp_tac (full_beta write_step_address_add) >> simp[]) >>
+  conj_tac >| [ALL_TAC, simp[SUBSET_DEF] >> metis_tac[]] >>
+  qx_gen_tac `d` >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_at P first last func ce reserved d`,
+    `post'` |-> `\u. ^write_at P first last func ce reserved d`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+  first_assum (qspec_then `d` ACCEPT_TAC)
+QED
+
+Triviality write_step_store_word_bind:
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst) tail
+    (\u. ^write_at P first last func ce reserved dst) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (comp_ignore_bind (emit_void MSTORE [dst; value]) tail)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `midpost` |-> `^write_at P first last func ce reserved dst`]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> ``:unit``] write_step_ignore_bind))) >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  first_assum ACCEPT_TAC
+QED
+
+
+fun write_action concl =
+  let
+    val (_, mono) = dest_forall (lhand concl)
+  in rator (rand (rand mono)) end;
+
+fun write_action_cases_tac (goal as (_, concl)) =
+  let val action = write_action concl in
+    if is_cond action then (IF_CASES_TAC >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]) goal
+    else
+      let val (_, scrutinee, _) = TypeBase.dest_case action in
+        (Cases_on `^scrutinee` >>
+         PURE_REWRITE_TAC [TypeBase.case_def_of (type_of scrutinee)]) goal
+      end
+  end handle HOL_ERR _ => NO_TAC goal;
+
+fun introduce_write_step_tac (goal as (_, concl)) =
+  if is_forall concl then gen_tac goal
+  else if is_imp concl then
+    disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) goal
+  else NO_TAC goal;
+
+fun close_write_tac tac goal ctxt =
+  case tac goal ctxt of
+    solved as ([], _) => solved
+  | _ => NO_TAC goal ctxt;
+
+fun guarded_write_step_tac th (goal as (_, target)) =
+  let
+    val (_, result) = dest_imp (snd (strip_forall (concl th)))
+    val head = fst o strip_comb o write_action
+  in
+    if aconv (head result) (head target) then
+      close_write_tac (MATCH_MP_TAC th >>
+        RULE_ASSUM_TAC (SIMP_RULE bool_ss [DE_MORGAN_THM, NOT_CLAUSES]) >>
+        ASM_SIMP_TAC (srw_ss()) []) goal
+    else NO_TAC goal
+  end handle HOL_ERR _ => NO_TAC goal;
+
+Triviality no_write_emit_void:
+  (!id. mem_write_ops (mk_inst id opc ops []) = NONE) ==>
+  ^(inst [alpha |-> ``:unit``] no_write_step) (emit_void opc ops)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> gen_tac >>
+  Cases_on `emit_void opc ops st` >>
+  drule_then strip_assume_tac added_insts_emit_void >> simp[]
+QED
+
+val prove_nonwrite_tac =
+  close_write_tac (simp[full_beta no_write_primitives,
+     full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]);
+
+val write_at_return_tac = MATCH_ACCEPT_TAC (full_beta (Q.INST [
+  `pre` |-> `^write_at P first last func ce reserved dst`]
+  (INST_TYPE [alpha |-> ``:unit``] write_step_return_frame)));
+
+val typed_write_step_tac =
+  FIRST [
+    FIRST_ASSUM MATCH_ACCEPT_TAC,
+    FIRST_ASSUM guarded_write_step_tac,
+    write_action_cases_tac,
+    write_at_return_tac,
+    close_write_tac (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]),
+    (match_mp_tac (full_beta (Q.INST [
+       `frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+       write_step_nonwriting)) >>
+     prove_nonwrite_tac),
+    (ho_match_mp_tac (full_beta write_step_store_word_bind)),
+    (ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
+       ntac 2 (conj_tac >- first_assum ACCEPT_TAC)),
+    FIRST (map (MATCH_ACCEPT_TAC o full_beta)
+       [write_step_copy_memory, write_step_store_bytestring]),
+    (ho_match_mp_tac (full_beta write_step_typed_member) >>
+       ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac),
+    (ho_match_mp_tac (full_beta
+       (PURE_REWRITE_RULE [comp_ignore_bind_def] write_step_typed_member)) >>
+       ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac),
+    (ho_match_mp_tac (full_beta write_step_typed_array_loop) >>
+       ntac 2 (conj_tac >- first_assum ACCEPT_TAC)),
+    (ho_match_mp_tac (full_beta
+       (PURE_REWRITE_RULE [comp_ignore_bind_def] write_step_typed_array_loop)) >>
+       ntac 2 (conj_tac >- first_assum ACCEPT_TAC)),
+    (CHANGED_TAC (PURE_REWRITE_TAC [LET_THM, pairTheory.UNCURRY_DEF,
+      compile_copy_memory_dynamic_def] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV))),
+    (ho_match_mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def] write_step_store_word_bind))),
+    (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+       conj_tac >- prove_nonwrite_tac >> gen_tac),
+    (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV))),
+    introduce_write_step_tac];
+
+Triviality write_step_typed_memory:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  (!cenv dst dt src sty.
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (compile_store_memory_typed cenv dst dt src sty)
+      (\u. ^write_at P first last func ce reserved dst)) /\
+  (!cenv dst src dts sts doff soff.
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (compile_typed_copy_fields cenv dst src dts sts doff soff)
+      (\u. ^write_at P first last func ce reserved dst)) /\
+  (!cenv dst dt src sty n.
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (compile_copy_sarray_typed cenv dst dt src sty n)
+      (\u. ^write_at P first last func ce reserved dst)) /\
+  (!cenv dst dt cap src sty.
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (compile_copy_dynarray_typed cenv dst dt cap src sty)
+      (\u. ^write_at P first last func ce reserved dst)) /\
+  (!cenv dst src dfs sfs doff soff.
+    ^(inst [alpha |-> ``:unit``] write_step) last
+      (^write_at P first last func ce reserved dst)
+      (compile_struct_typed_copy cenv dst src dfs sfs doff soff)
+      (\u. ^write_at P first last func ce reserved dst))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac compile_store_memory_typed_ind >> rpt conj_tac >>
+  REPEAT introduce_write_step_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_memory_typed_def] >~
+    [`fresh_label "typed_dyn_cond"`]
+  >- (PURE_REWRITE_TAC [LET_THM, comp_ignore_bind_def, compile_copy_memory_dynamic_def] >>
+      CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+      ntac 4 (ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+        conj_tac >- prove_nonwrite_tac >> gen_tac) >>
+      ho_match_mp_tac (full_beta (PURE_REWRITE_RULE [comp_ignore_bind_def]
+        write_step_store_word_bind)) >>
+      ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+      conj_tac >- prove_nonwrite_tac >> gen_tac >>
+      ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      gen_tac >> write_action_cases_tac >>
+      REPEAT typed_write_step_tac) >~
+    [`is_word_type _`]
+  >- REPEAT typed_write_step_tac >>
+  REPEAT typed_write_step_tac >>
+  pairarg_tac >>
+  pop_assum (fn th => assume_tac th >> PURE_REWRITE_TAC [th, pairTheory.UNCURRY_DEF]) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  REPEAT typed_write_step_tac
+QED
+
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
