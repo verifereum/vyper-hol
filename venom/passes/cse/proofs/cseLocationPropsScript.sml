@@ -1,7 +1,25 @@
 Theory cseLocationProps
 Ancestors availExprDefs basePtrDefs memLocDefs venomMemDefs venomState venomEffects
   loadElimBPEmpty loadElimKeyReadOperational loadElimRetainedStore
-  loadElimNoWriteRead loadElimKeyRead venomExecSemantics words
+  loadElimNoWriteRead loadElimKeyRead venomExecSemantics venomInst words
+  codegenRel stepWriteFootprintBase loadElimMemoryRel
+Libs BasicProvers
+
+Theorem cse_absolute_segment_fields_optional[local]:
+ (!v. bp_get_ptrs bp v = []) /\
+ eval_operand access.iao_ofst s = SOME offset /\
+ (!op. access.iao_size = SOME op ==> eval_operand op s = SOME sz) ==>
+ (bp_segment_from_ops dfg bp access).ml_alloca = NONE /\
+ (!n. (bp_segment_from_ops dfg bp access).ml_offset = SOME n ==> n = w2n offset) /\
+ (!n. (bp_segment_from_ops dfg bp access).ml_size = SOME n ==> n = w2n sz)
+Proof
+ strip_tac >>
+ `!op. bp_ptr_from_op bp op = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
+ Cases_on `access.iao_size` >-
+   (Cases_on `access.iao_ofst` >> gvs[bp_segment_from_ops_def, ml_undefined_def, eval_operand_def]) >>
+ Cases_on `access.iao_ofst` >> Cases_on `x` >>
+ gvs[bp_segment_from_ops_def, ml_undefined_def, eval_operand_def]
+QED
 
 Theorem cse_absolute_segment_fields:
  (!v. bp_get_ptrs bp v = []) /\
@@ -11,10 +29,7 @@ Theorem cse_absolute_segment_fields:
  (!n. (bp_segment_from_ops dfg bp access).ml_offset = SOME n ==> n = w2n offset) /\
  (!n. (bp_segment_from_ops dfg bp access).ml_size = SOME n ==> n = w2n sz)
 Proof
- strip_tac >>
- `!op. bp_ptr_from_op bp op = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
- Cases_on `access.iao_ofst` >> Cases_on `size_op` >>
- gvs[bp_segment_from_ops_def, ml_undefined_def, eval_operand_def]
+ strip_tac >> mp_tac (SPEC_ALL cse_absolute_segment_fields_optional) >> simp[]
 QED
 
 Theorem cse_absolute_nonoverlap_disjoint:
@@ -189,4 +204,136 @@ Proof
      disch_then (qspec_then `w2n x` mp_tac) >> simp[]) >>
  drule_all le_transient_read_no_write_step >>
  disch_then (qspec_then `w2n x` mp_tac) >> simp[]
+QED
+
+Theorem cse_fixed_range_member[local]:
+ MEM (off,len) (fixed_source_write_range s dst value width) <=>
+ eval_operand dst s = SOME (n2w off) /\ IS_SOME (eval_operand value s) /\
+ off < dimword (:256) /\ len = width
+Proof
+ simp[fixed_source_write_range_def] >> every_case_tac >>
+ gvs[] >> eq_tac >> strip_tac >> gvs[w2n_lt, w2n_n2w]
+QED
+
+Theorem cse_sized_range_member[local]:
+ MEM (off,len) (sized_source_write_range s dst src size_op) <=>
+ eval_operand dst s = SOME (n2w off) /\ IS_SOME (eval_operand src s) /\
+ eval_operand size_op s = SOME (n2w len) /\ off < dimword (:256) /\ len < dimword (:256)
+Proof
+ simp[sized_source_write_range_def] >> every_case_tac >>
+ gvs[] >> eq_tac >> strip_tac >> gvs[w2n_lt, w2n_n2w]
+QED
+
+Theorem cse_memory_write_ops[local]:
+ inst.inst_opcode <> DRET /\ MEM (off,len) (source_memory_write_ranges inst s) ==>
+ ?ops. mem_write_ops inst = SOME ops /\
+       eval_operand ops.iao_ofst s = SOME (n2w off) /\
+       (!op. ops.iao_size = SOME op ==> eval_operand op s = SOME (n2w len))
+Proof
+ strip_tac >> Cases_on `inst.inst_opcode` >> gvs[source_memory_write_ranges_def] >>
+ namedCases_on `inst.inst_operands` ["", "o1 os1"] >> gvs[] >>
+ namedCases_on `os1` ["", "o2 os2"] >> gvs[] >>
+ namedCases_on `os2` ["", "o3 os3"] >>
+ gvs[mem_write_ops_def, cse_fixed_range_member, eval_operand_def] >>
+ namedCases_on `os3` ["", "o4 os4"] >>
+ gvs[cse_sized_range_member] >>
+ namedCases_on `os4` ["", "o5 os5"] >>
+ Cases_on `eval_operand o1 s` >> gvs[cse_sized_range_member] >>
+ namedCases_on `os5` ["", "o6 os6"] >> gvs[] >>
+ every_case_tac >> gvs[]
+QED
+
+Theorem cse_memory_write_segment[local]:
+ mem_write_ops inst = SOME ops ==>
+ Eff_MEMORY IN write_effects inst.inst_opcode /\
+ bp_get_write_location dfg bp inst AddrSp_Memory = bp_segment_from_ops dfg bp ops
+Proof
+ Cases_on `inst.inst_opcode` >>
+ simp[mem_write_ops_def, bp_get_write_location_def, is_raw_fmp_opcode_def,
+      venomEffectsTheory.write_effects_def, empty_effects_def, all_effects_def]
+QED
+
+Theorem cse_memory_write_range_fields[local]:
+ (!v. bp_get_ptrs bp v = []) /\ inst.inst_opcode <> DRET /\
+ MEM (off,len) (source_memory_write_ranges inst s) ==>
+ Eff_MEMORY IN write_effects inst.inst_opcode /\
+ (bp_get_write_location dfg bp inst AddrSp_Memory).ml_alloca = NONE /\
+ (!n. (bp_get_write_location dfg bp inst AddrSp_Memory).ml_offset = SOME n ==> n = off) /\
+ (!n. (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME n ==> n = len)
+Proof
+ strip_tac >> drule_all cse_memory_write_ops >> strip_tac >>
+ drule cse_memory_write_segment >> strip_tac >>
+ `off < dimword (:256) /\ len < dimword (:256)` by
+   (mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`]
+      (SPEC_ALL source_memory_write_ranges_word_bounds)) >>
+    simp[listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+ qpat_x_assum `!op. ops.iao_size = SOME op ==> _` mp_tac >>
+ mp_tac (Q.INST [`access` |-> `ops`, `offset` |-> `n2w off`, `sz` |-> `n2w len`]
+   (SPEC_ALL cse_absolute_segment_fields_optional)) >> simp[w2n_n2w]
+QED
+
+Theorem cse_dret_no_local_step[local]:
+ step_inst_base inst s = OK t ==> inst.inst_opcode <> DRET
+Proof
+ strip_tac >> strip_tac >>
+ qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
+ simp[step_inst_base_DRET] >> every_case_tac >> gvs[] >>
+ pairarg_tac >> simp[]
+QED
+
+Theorem cse_retained_memory_write_range[local]:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\ inst.inst_opcode <> DRET /\
+ MEM (off,len) (source_memory_write_ranges inst s) /\
+ ~avail_loc_conflict actx inst src /\
+ MEM loc [bp_get_read_location actx.ac_dfg actx.ac_bp src AddrSp_Memory;
+          bp_get_write_location actx.ac_dfg actx.ac_bp src AddrSp_Memory] /\
+ loc.ml_alloca = NONE /\
+ (!n. loc.ml_offset = SOME n ==> n = a) /\
+ (!n. loc.ml_size = SOME n ==> n = k) ==>
+ regions_disjoint (off,len) (a,k)
+Proof
+ strip_tac >>
+ drule_all (Q.INST [`dfg` |-> `actx.ac_dfg`]
+   (SPEC_ALL cse_memory_write_range_fields)) >>
+ disch_then (qspec_then `actx` strip_assume_tac) >>
+ qabbrev_tac `wloc = bp_get_write_location actx.ac_dfg actx.ac_bp inst AddrSp_Memory` >>
+ Cases_on `wloc.ml_size = SOME 0` >- fs[regions_disjoint_def] >>
+ `MEM (Eff_MEMORY,AddrSp_Memory) avail_loc_spaces` by simp[avail_loc_spaces_def] >>
+ `~may_overlap wloc (bp_get_read_location actx.ac_dfg actx.ac_bp src AddrSp_Memory) /\
+  ~may_overlap wloc (bp_get_write_location actx.ac_dfg actx.ac_bp src AddrSp_Memory)` by
+   (fs[Abbr `wloc`] >> drule_all cse_retained_location_nonoverlap >> simp[]) >>
+ irule cse_absolute_nonoverlap_disjoint >> qexistsl [`wloc`, `loc`] >> gvs[]
+QED
+
+Theorem cse_retained_memory_range_step:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\
+ ~avail_loc_conflict actx inst src /\ step_inst fuel ctx inst s = OK t /\
+ MEM loc [bp_get_read_location actx.ac_dfg actx.ac_bp src AddrSp_Memory;
+          bp_get_write_location actx.ac_dfg actx.ac_bp src AddrSp_Memory] /\
+ loc.ml_alloca = NONE /\
+ (!n. loc.ml_offset = SOME n ==> n = a) /\
+ (!n. loc.ml_size = SOME n ==> n = k) ==>
+ read_memory a k t = read_memory a k s
+Proof
+ strip_tac >> Cases_on `k = 0` >- simp[read_memory_def] >>
+ Cases_on `inst.inst_opcode = INVOKE`
+ >- (`loc.ml_size <> SOME 0` by metis_tac[] >>
+     `MEM (Eff_MEMORY,AddrSp_Memory) avail_loc_spaces /\
+        Eff_MEMORY IN write_effects inst.inst_opcode /\
+        bp_get_write_location actx.ac_dfg actx.ac_bp inst AddrSp_Memory = ml_undefined` by
+       simp[avail_loc_spaces_def, venomEffectsTheory.write_effects_def, all_effects_def,
+            bp_get_write_location_def, is_raw_fmp_opcode_def] >>
+     `(bp_get_write_location actx.ac_dfg actx.ac_bp inst AddrSp_Memory).ml_size <> SOME 0` by
+       simp[ml_undefined_def] >>
+     drule_all cse_retained_location_nonoverlap >>
+     gvs[ml_undefined_def, may_overlap_def]) >>
+ `step_inst_base inst s = OK t` by fs[step_inst_non_invoke] >>
+ drule cse_dret_no_local_step >> strip_tac >>
+ irule listTheory.LIST_EQ >> simp[read_memory_length, read_memory_read_byte] >>
+ rpt strip_tac >> irule step_inst_base_OK_byte_frame >> qexists_tac `inst` >>
+ simp[] >> rpt strip_tac >>
+ `regions_disjoint (off,len) (a,k)` by
+   (irule cse_retained_memory_write_range >>
+    qexistsl [`actx`, `inst`, `loc`, `s`, `src`] >> simp[]) >>
+ fs[regions_disjoint_def] >> decide_tac
 QED
