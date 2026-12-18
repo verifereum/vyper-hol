@@ -1,6 +1,7 @@
 (* Actual selected payloads determine the rewritten argument values. *)
 Theory readonlyInvokeCopyFwdExecutionCallValues
 Ancestors
+  invokeCopyFwdTransport option
   readonlyInvokeCopyFwdExecutionCallArgs readonlyInvokeCopyFwdExecutionCallMap
   readonlyInvokeCopyFwdExecutionCallSites readonlyInvokeCopyFwdExecutionCallIndex
   readonlyInvokeCopyFwdHistoryOperandOrigins
@@ -46,7 +47,8 @@ Theorem ricf_call_selected_argument_changed:
   (EL i (EL cb fn.fn_blocks).bb_instructions).inst_opcode = INVOKE /\
   j < LENGTH (EL i (EL cb fn.fn_blocks).bb_instructions).inst_operands /\
   EL j (EL i (EL cb fn.fn_blocks).bb_instructions).inst_operands = Var dv /\
-  ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv ==>
+  icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+  ircf_alias fn root dv ==>
   EL j (EL i (EL cb last.fn_blocks).bb_instructions).inst_operands <> Var dv
 Proof
   strip_tac >>
@@ -91,13 +93,13 @@ Theorem ricf_call_current_payload_operand_origin:
   occurrence_natural_geometry lo a U B stk s /\
   FLOOKUP B p.rpe_dst = SOME (p.rpe_db,p.rpe_size) /\ 0 < p.rpe_size /\
   op_prov G op = SOME (p.rpe_db,p.rpe_size) ==>
-  ?round b es prefix current dst sv sz dv.
+  ?round b es prefix current dst sv sz dv root.
     ricf_located_event ctx0 fn log round b es prefix p.rpe_event current /\
     p.rpe_block = EL b fn.fn_blocks /\
     (ricf_event_copy p.rpe_event p.rpe_block).inst_operands =
       [Var dst;Var sv;Lit sz] /\
-    op = Var dv /\ ircf_alias fn
-      (icf_assign_root (dfg_build_function fn) {} dst) dv
+    icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+    op = Var dv /\ ircf_alias fn root dv
 Proof
   strip_tac >>
   qpat_assum `ricf_history_origin vs C ctx0 log p ostk OPG OG OT`
@@ -110,15 +112,16 @@ Proof
     p.rpe_block = EL b fn.fn_blocks` by
     (fs[ricf_history_origin_def] >> metis_tac[]) >>
   `MEM da (fn_insts fn) /\
-   da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst]` by metis_tac[] >>
+   da.inst_outputs = [root]` by metis_tac[] >>
   `op_prov H op = SOME (a,da.inst_id)` by
     (irule occurrence_geometry_op_positive_key >>
      fs[occurrence_annotation_ok_def] >> metis_tac[]) >>
-  `?dv. op = Var dv /\ ircf_alias fn
-    (icf_assign_root (dfg_build_function fn) {} dst) dv` by
+  `icf_assign_root {} (dfg_build_function fn) {} dst = SOME root` by
+    metis_tac[icf_assign_root_some_empty] >>
+  `?dv. op = Var dv /\ ircf_alias fn root dv` by
     (irule ricf_located_event_destination_occurrence_operand >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  qexistsl_tac [`round`,`b`,`es`,`prefix`,`current`,`dst`,`sv`,`sz`,`dv`] >> simp[]
+  qexistsl_tac [`round`,`b`,`es`,`prefix`,`current`,`dst`,`sv`,`sz`,`dv`,`root`] >> simp[]
 QED
 
 Theorem ricf_call_phase_allocas[local]:
@@ -130,11 +133,12 @@ Theorem ricf_call_phase_allocas[local]:
   ricf_full_alloca_copies p.rpe_fn /\ ricf_src_alloca p.rpe_fn /\
   (ricf_event_copy p.rpe_event p.rpe_block).inst_operands =
     [Var dst;Var sv;Lit sz] ==>
-  ?da sa.
+  ?da sa root.
+    icf_assign_root {} (dfg_build_function p.rpe_fn) {} dst = SOME root /\
     p.rpe_dst = (p.rpe_owner,da.inst_id) /\
     p.rpe_src = (p.rpe_owner,sa.inst_id) /\
     MEM da (fn_insts p.rpe_fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function p.rpe_fn) {} dst] /\
+    da.inst_outputs = [root] /\
     da.inst_operands = [Lit sz] /\
     MEM sa (fn_insts p.rpe_fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit sz]
@@ -144,9 +148,13 @@ Proof
     (fs[ricf_phase_entry_def, ricf_history_cursor_def] >> metis_tac[]) >>
   drule_all ricf_history_origin_original_allocas >> strip_tac >> gvs[] >>
   drule_all ricf_call_origin_copy_block >> strip_tac >>
-  `dfg_get_def (dfg_build_function p.rpe_fn)
-    (icf_assign_root (dfg_build_function p.rpe_fn) {} dst) = SOME da` by
-    (irule dfg_build_function_ssa_def >> simp[]) >>
+  `dfg_get_def (dfg_build_function p.rpe_fn) root = SOME da /\
+   dfg_get_def (dfg_build_function p.rpe_fn) sv = SOME sa` by
+    (conj_tac >> irule dfg_build_function_ssa_def >> simp[]) >>
+  `IS_SOME (icf_assign_root_op (icf_multi_defined_vars p.rpe_fn)
+     (dfg_build_function p.rpe_fn) (Var sv))` by
+    (drule icf_multi_defined_vars_ssa >>
+     simp[icf_assign_root_op_empty_exists]) >>
   `di = da` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
   rule_assum_tac (PURE_REWRITE_RULE [ricf_event_copy_def]) >>
   drule_all ricf_source_alloca_witnesses >> strip_tac >> gvs[] >>
@@ -171,7 +179,8 @@ Theorem ricf_call_positive_payload_argument:
   p.rpe_event.rfe_index <= s.vs_inst_idx /\
   (ricf_event_copy p.rpe_event p.rpe_block).inst_operands =
     [Var dst;Var sv;Lit sz] /\
-  ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv ==>
+  icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+  ircf_alias fn root dv ==>
   eval_operand (Var dv) s = SOME (n2w p.rpe_db) /\
   eval_operand (Var sv) t = SOME (n2w p.rpe_sb) /\
   op_prov G (Var dv) = SOME (p.rpe_db,p.rpe_size) /\
@@ -199,8 +208,8 @@ Proof
     (fs[ricf_phase_entry_def, ricf_history_cursor_def] >>
      metis_tac[ricf_call_origin_copy_block]) >>
   `MEM da (fn_insts fn) /\
-   da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
-   MEM sa (fn_insts fn)` by metis_tac[] >>
+   da.inst_outputs = [root] /\
+   MEM sa (fn_insts fn)` by metis_tac[SOME_11] >>
   drule_all ricf_call_earlier_copy_values >> strip_tac >>
   `db = p.rpe_db /\ sb = p.rpe_sb /\ w2n sz = p.rpe_size` by
     metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
@@ -231,10 +240,11 @@ Theorem ricf_call_selected_operand_origin:
   i < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
   MEM ((EL i (EL cb fn.fn_blocks).bb_instructions).inst_id,p)
     (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites) ==>
-  ?dv.
+  ?root dv.
+    icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
     p < LENGTH (EL i (EL cb fn.fn_blocks).bb_instructions).inst_operands /\
     EL p (EL i (EL cb fn.fn_blocks).bb_instructions).inst_operands = Var dv /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv
+    ircf_alias fn root dv
 Proof
   strip_tac >>
   `?ri. MEM (ri,p) e.rfe_sites /\
@@ -254,5 +264,5 @@ Proof
     (irule (Q.ISPEC `\inst:instruction. inst.inst_id` ALL_DISTINCT_MAP_IMP) >>
      conj_tac >- fs[ricf_inst_edit_def] >>
      qexists_tac `fn_insts fn` >> simp[]) >>
-  qexists_tac `v` >> metis_tac[]
+  qexistsl_tac [`root`,`v`] >> metis_tac[]
 QED
