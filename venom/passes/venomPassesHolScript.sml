@@ -77,6 +77,7 @@ Ancestors
   dftFinitePacketHol
   (* invoke copy forwarding *)
   internalReturnCopyFwdProofs
+  copyForwardingBlockDefs
   readonlyInvokeCopyFwdProofs
   (* SSA insertion for variables absent from liveness *)
   o1LabelFlowOwnPreWalk
