@@ -1876,6 +1876,62 @@ Proof
   simp[Abbr `alloc`]
 QED
 
+Triviality memory_staged_argument_properties:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  compile_stage_intcall_args compile_expr env es flags tys begin_stage = (ops,end_stage) /\
+  fn_has_code begin_stage end_stage func /\
+  j < LENGTH es /\ j < LENGTH flags /\ j < LENGTH tys /\ ~EL j flags /\
+  EL k args = EL j ops /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  k IN set (ctx_ptr_param_list ctx nm) /\
+  (?v. EL k args = Var v /\ v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func) /\
+  inline_ptr_single_root (\name. set (ctx_ptr_param_list ctx name)) func (EL k args) /\
+  ?at_arg vv after_expr buf after_alloc.
+    compile_stage_intcall_args compile_expr env (TAKE j es) flags tys
+      begin_stage = (TAKE j ops,at_arg) /\
+    compile_expr env (expr_type (EL j es)) (EL j es) at_arg = (vv,after_expr) /\
+    compile_alloc_buffer (MAX 32 (type_memory_bytes env (EL j tys)))
+      after_expr = (buf,after_alloc) /\ EL k args = buf.buf_operand
+Proof
+  strip_tac >> drule_all stage_args_alloc_at >> strip_tac >>
+  mp_tac (Q.INST [`n` |-> `MAX 32 (type_memory_bytes env (EL j tys))`,
+    `before_alloc` |-> `after_expr`, `after_alloc` |-> `after_alloc`]
+    staged_buffer_pointer_position) >>
+  impl_tac >- simp[] >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  conj_tac
+  >- (mp_tac (Q.INST [`n` |-> `MAX 32 (type_memory_bytes env (EL j tys))`,
+        `before_alloc` |-> `after_expr`, `after_alloc` |-> `after_alloc`, `buf` |-> `buf`,
+        `P` |-> `\name. set (ctx_ptr_param_list ctx name)`] staged_buffer_supplies_origin) >>
+      simp[]) >>
+  qexistsl_tac [`at_arg`, `vv`, `after_expr`, `buf`, `after_alloc`] >> simp[]
+QED
+
+Triviality return_buffer_argument_properties:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,buf.buf_operand::args) /\
+  compile_alloc_buffer n before_alloc = (buf,after_alloc) /\
+  fn_has_code before_alloc after_alloc func /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  0 IN set (ctx_ptr_param_list ctx nm) /\
+  (?v. buf.buf_operand = Var v /\ v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func) /\
+  inline_ptr_single_root (\name. set (ctx_ptr_param_list ctx name)) func buf.buf_operand
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`args` |-> `buf.buf_operand::args`, `k` |-> `0`]
+    staged_buffer_pointer_position) >>
+  simp[] >> strip_tac >>
+  conj_tac >- metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  match_mp_tac (Q.INST [`n` |-> `n`, `before_alloc` |-> `before_alloc`, `after_alloc` |-> `after_alloc`]
+    staged_buffer_supplies_origin) >> simp[]
+QED
+
 Triviality spilled_param_not_pointer_position:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
