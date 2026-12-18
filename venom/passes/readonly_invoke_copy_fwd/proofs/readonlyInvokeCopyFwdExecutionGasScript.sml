@@ -110,6 +110,9 @@ Proof
   qexists_tac `update_var out r (t with vs_gas_readings := rest)` >>
   conj_tac >- simp[] >>
   qpat_x_assum `u = _` SUBST_ALL_TAC >>
-  irule (Q.INST [`t` |-> `t`, `fuel` |-> `fuel`] ricf_execution_next) >>
-  simp[is_terminator_def, Excl "gas_update_var"] >> metis_tac[]
+  mp_tac (Q.INST [`u` |-> `update_var out r (s with vs_gas_readings := rest)`,
+    `v` |-> `update_var out r (t with vs_gas_readings := rest)`,
+    `rt` |-> `tn`] ricf_execution_next) >>
+  (impl_tac >- gvs[is_terminator_def, Excl "gas_update_var"]) >>
+  simp[Excl "gas_update_var"]
 QED
