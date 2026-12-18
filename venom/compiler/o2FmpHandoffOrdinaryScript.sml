@@ -1245,8 +1245,9 @@ Proof
        metis_tac[lookup_block_label, lookup_block_MEM] >>
      `s.vs_inst_idx < LENGTH b.bb_instructions /\ EL s.vs_inst_idx b.bb_instructions = i` by
        fs[get_instruction_def, AllCaseEqs()] >>
+     `(EL s.vs_inst_idx b.bb_instructions).inst_opcode = DALLOCA` by simp[] >>
      `~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp)` by
-       (drule_all fmp_dalloca_not_before_root >> simp[]) >>
+       metis_tac[fmp_dalloca_not_before_root] >>
      `fmp_stage_roots fr.hfr_infos fr.hfr_context fr.hfr_fn <> [] /\
       ~fmp_stage_before_root fr.hfr_infos fr.hfr_context fr.hfr_fn s.vs_current_bb s.vs_inst_idx` by
        (Cases_on `fn_is_context_entry fr.hfr_context fr.hfr_fn`
