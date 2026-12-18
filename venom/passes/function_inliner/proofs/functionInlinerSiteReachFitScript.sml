@@ -107,6 +107,27 @@ Proof
   drule_all_then ACCEPT_TAC lower_budget_path_replay_reachable_while
 QED
 
+Theorem inl_budget_replay_alloca_reach:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay <= LENGTH actual /\
+  vs.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) actual /\
+  active_inst point.bp_fn i point.bp_state ==>
+  guarded_frame_reachable vs C point.bp_stack point.bp_params
+    point.bp_prov point.bp_taint point.bp_fn i point.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`Q` |-> `\G tn fn i s. inliner_allocation_fits vs C i s`]
+    (SPEC_ALL inl_budget_replay_frame)) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (mp_tac o MATCH_MP (SPEC_ALL inl_frame_reachable_while_guarded)) >>
+  simp[]
+QED
+
 Theorem inl_budget_replay_guard:
   lower_budget_entry_point vs C root /\
   (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
