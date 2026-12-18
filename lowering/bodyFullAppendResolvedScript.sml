@@ -514,7 +514,7 @@ Resume body_append_local_primitive_full[append_full]:
   `i0.inst_opcode = MLOAD /\ i1.inst_opcode = LT /\ i2.inst_opcode = ASSERT` by
     simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
   `~t.vs_halted` by fs[expr_post_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (t,G1,tn1) [] (OK (u0 with vs_inst_idx := j0),Ga,tna)` by
     (qpat_assum `step_inst_base i0 t = OK u0` mp_tac >>
      qpat_assum `~t.vs_halted` mp_tac >>
@@ -535,7 +535,7 @@ Resume body_append_local_primitive_full[append_full]:
     metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all] >>
   `step_inst_base i1 (u0 with vs_inst_idx := j0) = OK (u1 with vs_inst_idx := j0)` by
     simp[instIdxIndepTheory.step_inst_inst_idx_indep, instIdxIndepTheory.exec_result_map_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (u0 with vs_inst_idx := j0,Ga,tna) [] (OK (u1 with vs_inst_idx := j1),Gb,tnb)` by
     (qpat_assum `step_inst_base i1 (u0 with vs_inst_idx := j0) = _` mp_tac >>
      qpat_assum `~u0.vs_halted` mp_tac >>
@@ -557,7 +557,7 @@ Resume body_append_local_primitive_full[append_full]:
   `step_inst_base i2 (u1 with vs_inst_idx := j1) = Abort Revert_abort uf` by
     simp[Abbr `uf`, instIdxIndepTheory.step_inst_inst_idx_indep,
          instIdxIndepTheory.exec_result_map_def, revert_state_def, set_returndata_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (u1 with vs_inst_idx := j1,Gb,tnb) [] (Abort Revert_abort uf,Gb,tnb)` by
     (rpt gen_tac >> simp[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >>
      conj_tac >-
@@ -571,12 +571,12 @@ Resume body_append_local_primitive_full[append_full]:
      qexistsl_tac [`0`, `bb`, `i2`, `Abort Revert_abort uf`] >>
      simp[venomExecSemanticsTheory.step_inst_non_invoke, gasCountTheory.gas_count_step_def,
           ptrSafeRunTheory.ptr_safe_step_def, fragExecTheory.exit_result_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (t,G1,tn1) [] (Abort Revert_abort uf,Gb,tnb)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ (t,G1,tn1) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ (u0 with vs_inst_idx := j0,Ga,tna) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_edge _ (u1 with vs_inst_idx := j1,Gb,tnb) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ (t,G1,tn1) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ (u0 with vs_inst_idx := j0,Ga,tna) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge F _ (u1 with vs_inst_idx := j1,Gb,tnb) _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_rules, APPEND, fragExecTheory.exit_result_def]) >>
   irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
@@ -603,7 +603,7 @@ Resume body_append_local_primitive_full[append_success]:
      rpt (pop_assum kall_tac) >>
      simp[EVERY_MEM, FILTER_EQ_NIL] >> rpt strip_tac >>
      first_x_assum drule >> strip_tac >> gvs[venomInstTheory.is_terminator_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (t,G1,tn1) []
       (OK (u with vs_inst_idx := t.vs_inst_idx + LENGTH (emitted_insts sm sb)),Gf,tnf)` by
     (rpt gen_tac >>

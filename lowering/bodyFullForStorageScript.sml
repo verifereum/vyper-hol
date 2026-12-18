@@ -92,7 +92,7 @@ Theorem for_storage_element_copy_run:
                (if tr then TLOAD else SLOAD)|> /\
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?z Gf tnf.
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK z,Gf,tnf)) /\
       z.vs_current_bb = slot_copy_exit cs /\ z.vs_inst_idx = 0 /\
       z.vs_current_bb = sb.cs_current_bb /\
@@ -142,7 +142,7 @@ Proof
   drule_all compile_slot_to_memory_boundary >> strip_tac >>
   qexistsl [`t`, `Gf`, `tnf`] >> simp[] >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspecl_then [`D`, `explicit`]
       (mp_then Any mp_tac gas_origin_ptr_path_append)) >>
   disch_then (qspecl_then [`h`, `G1`, `tn1`, `[]`] mp_tac) >>
@@ -208,7 +208,7 @@ Theorem for_storage_array_nil_core_frame:
           i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) c0 es s G tn) ==>
     ?t G1 tn1. !H.
       valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK t,G1,tn1) /\
       (\H ee G tn t.
          ?c. stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\
@@ -271,13 +271,13 @@ Resume for_storage_array_nil_core_frame[nil_path]:
     simp[Abbr `i`, mk_inst_def, is_terminator_def,
          inst_mem_below_frontier_def, inst_dload_in_section_def,
          source_memory_read_ranges_def, source_memory_write_ranges_def] >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),G1,tn1)` by
     (`lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME i` by simp[] >>
      drule_all straight_line_origin_ptr_edge >>
      simp[Abbr `G1`, Abbr `tn1`, Abbr `i`, mk_inst_def]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (u with vs_inst_idx := SUC s.vs_inst_idx,G1,tn1) []
      (OK (jump_to exit u),G1,tn1)` by suspend "nil_branch" >>
   drule (cj 2 gas_origin_ptr_path_rules) >> disch_then drule >> simp[]
@@ -291,7 +291,7 @@ Resume for_storage_array_nil_core_frame[nil_compare_checks]:
 QED
 
 Resume for_storage_array_nil_core_frame[nil_branch]:
-  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path _ (v,G1,tn1) _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F _ (v,G1,tn1) _ _` >>
   `lookup_block v.vs_current_bb func.fn_blocks = SOME bb /\
    get_instruction bb v.vs_inst_idx =
      SOME (mk_inst (eid+1) JNZ [Var dv;Label exit;Label blabel] []) /\
@@ -417,7 +417,7 @@ Theorem for_storage_array_nil_core:
           i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) c0 es s G tn) ==>
     ?t G1 tn1. !H.
       valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK t,G1,tn1) /\
       (\H ee G tn t.
          ?c. stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\
@@ -1064,7 +1064,7 @@ Theorem for_storage_source_copy_to_scratch:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?v t G1 tn1.
     read_result cx (PlaceR (StoragePlace tr addr stv)) es = (INL v,es) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -1580,7 +1580,7 @@ Theorem for_storage_scalar_step_prov[local]:
        else if opc = ADD then x+y
        else if opc = LT then bool_to_word (w2n x < w2n y)
        else word_or x y) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx),
      set_prov G [out] (if opc = ADD then op_prov G a else NONE),
      tn with t_var := tn.t_var |+ (out,{}))
@@ -1597,7 +1597,7 @@ Proof
      set_prov G [out] (if opc = ADD then op_prov G a else NONE) /\
    step_taint (mk_inst iid opc [a;b] [out]) s (update_var out w s) tn =
      (tn with t_var := tn.t_var |+ (out,{}))` by suspend "ghosts" >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx),
      set_prov G [out] (if opc = ADD then op_prov G a else NONE),
      tn with t_var := tn.t_var |+ (out,{}))` by
@@ -1655,7 +1655,7 @@ Theorem for_storage_scalar_step[local]:
        else if opc = ADD then x+y
        else if opc = LT then bool_to_word (w2n x < w2n y)
        else word_or x y) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx),
      DRESTRICT G (COMPL {out}), tn with t_var := tn.t_var |+ (out,{}))
 Proof
@@ -1679,7 +1679,7 @@ Theorem for_storage_iszero_step[local]:
   eval_operand a s = SOME x /\ op_taint tn a = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out (bool_to_word (x = 0w)) s with vs_inst_idx := SUC s.vs_inst_idx),
      DRESTRICT G (COMPL {out}), tn with t_var := tn.t_var |+ (out,{}))
 Proof
@@ -1700,7 +1700,7 @@ Proof
          unitTransformDefsTheory.inst_mem_below_frontier_def,
          memSafeRunTheory.inst_dload_in_section_def,
          source_memory_write_ranges_def, source_memory_read_ranges_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      DRESTRICT G (COMPL {out}), tn with t_var := tn.t_var |+ (out,{}))` by
     (drule_all straight_line_origin_ptr_edge >>
@@ -1731,7 +1731,7 @@ Theorem for_storage_checked_condition:
   k < dimword (:256) /\ len < dimword (:256) /\ live < dimword (:256) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?r Gr tnr.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,Gr,tnr)) /\
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,Gr,tnr)) /\
     (r with vs_vars := s.vs_vars) = jump_to (if k = len \/ live <= k then exit else bod) s /\
     tnr.t_mem = tn.t_mem /\ tnr.t_stor = tn.t_stor /\
     tnr.t_trans = tn.t_trans /\ tnr.t_imm = tn.t_imm /\
@@ -1752,30 +1752,30 @@ Proof
   qabbrev_tac `s1 = update_var (name 0) a0 s with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `g1 = DRESTRICT G (COMPL {name 0})` >>
   qabbrev_tac `t1 = tn with t_var := tn.t_var |+ (name 0,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,g1,t1)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,g1,t1)` by
     suspend "eq" >>
   qabbrev_tac `s2 = update_var (name 1) (n2w live) s1 with vs_inst_idx := SUC s1.vs_inst_idx` >>
   qabbrev_tac `g2 = DRESTRICT g1 (COMPL {name 1})` >>
   qabbrev_tac `t2 = t1 with t_var := t1.t_var |+ (name 1,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s1,g1,t1) [] (OK s2,g2,t2)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s1,g1,t1) [] (OK s2,g2,t2)` by
     suspend "read" >>
   qabbrev_tac `s3 = update_var (name 2) a2 s2 with vs_inst_idx := SUC s2.vs_inst_idx` >>
   qabbrev_tac `g3 = DRESTRICT g2 (COMPL {name 2})` >>
   qabbrev_tac `t3 = t2 with t_var := t2.t_var |+ (name 2,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s2,g2,t2) [] (OK s3,g3,t3)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s2,g2,t2) [] (OK s3,g3,t3)` by
     suspend "lt" >>
   qabbrev_tac `s4 = update_var (name 3) a3 s3 with vs_inst_idx := SUC s3.vs_inst_idx` >>
   qabbrev_tac `g4 = DRESTRICT g3 (COMPL {name 3})` >>
   qabbrev_tac `t4 = t3 with t_var := t3.t_var |+ (name 3,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s3,g3,t3) [] (OK s4,g4,t4)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s3,g3,t3) [] (OK s4,g4,t4)` by
     suspend "iszero" >>
   qabbrev_tac `s5 = update_var (name 4) a4 s4 with vs_inst_idx := SUC s4.vs_inst_idx` >>
   qabbrev_tac `g5 = DRESTRICT g4 (COMPL {name 4})` >>
   qabbrev_tac `t5 = t4 with t_var := t4.t_var |+ (name 4,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s4,g4,t4) [] (OK s5,g5,t5)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s4,g4,t4) [] (OK s5,g5,t5)` by
     suspend "or" >>
   qabbrev_tac `r = jump_to (if k = len \/ live <= k then exit else bod) s5` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s5,g5,t5) [] (OK r,g5,t5)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s5,g5,t5) [] (OK r,g5,t5)` by
     suspend "branch" >>
   qexistsl [`r`,`g5`,`t5`] >>
   conj_tac >- suspend "compose" >>
@@ -1926,7 +1926,7 @@ Theorem for_storage_array_head_address:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?u Gu tnu.
     (!D explicit.
-       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK u,Gu,tnu)) /\
     u =
     update_var ep
@@ -1967,19 +1967,19 @@ Proof
   qabbrev_tac `s2 = update_var ov (n2w(k*n)) s with vs_inst_idx := 1` >>
   qabbrev_tac `G2 = DRESTRICT G (COMPL {ov})` >>
   qabbrev_tac `tn2 = tn with t_var := tn.t_var |+ (ov,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK s2,G2,tn2)` by suspend "mul" >>
   qabbrev_tac `s3 = if dyn then
     update_var tot (1w+n2w(k*n)) s2 with vs_inst_idx := 2 else s2` >>
   qabbrev_tac `G3 = if dyn then DRESTRICT G2 (COMPL {tot}) else G2` >>
   qabbrev_tac `tn3 = if dyn then tn2 with t_var := tn2.t_var |+ (tot,{}) else tn2` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s2,G2,tn2) [] (OK s3,G3,tn3)` by suspend "optional" >>
   qabbrev_tac `u = update_var ep ((if dyn then slot+1w else slot)+n2w(k*n)) s3
     with vs_inst_idx := LENGTH sa.cs_current_insts` >>
   qabbrev_tac `Gu = set_prov G3 [ep] (op_prov G base_op)` >>
   qabbrev_tac `tnu = tn3 with t_var := tn3.t_var |+ (ep,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s3,G3,tn3) [] (OK u,Gu,tnu)` by suspend "last" >>
   qexistsl_tac [`u`,`Gu`,`tnu`] >>
   conj_tac >- metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
@@ -2026,7 +2026,7 @@ Resume for_storage_array_head_address[optional]:
 QED
 
 Resume for_storage_array_head_address[last]:
-  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _` kall_tac) >>
   `s3.vs_inst_idx = (if dyn then 2 else 1) /\
    LENGTH sa.cs_current_insts = SUC s3.vs_inst_idx /\
    get_instruction bb s3.vs_inst_idx = SOME
@@ -2059,7 +2059,7 @@ Resume for_storage_array_head_address[last]:
 QED
 
 Resume for_storage_array_head_address[endpoint]:
-  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _` kall_tac) >>
   `G3 = DRESTRICT G (COMPL (set (if dyn then [ov;tot] else [ov])))` by
     (Cases_on `dyn` >>
      simp[Abbr `G3`, Abbr `G2`, fmap_eq_flookup, FLOOKUP_DRESTRICT] >>
@@ -2118,7 +2118,7 @@ Theorem for_storage_array_head_prefix_at_prov:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?u Gu tnu.
     (!D explicit.
-       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK u,Gu,tnu)) /\
     u =
     update_var ep
@@ -2162,10 +2162,10 @@ Proof
   qabbrev_tac `s1 = update_var dv 0w s with vs_inst_idx := 1` >>
   qabbrev_tac `G1 = DRESTRICT G (COMPL {dv})` >>
   qabbrev_tac `tn1 = tn with t_var := tn.t_var |+ (dv,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK s1,G1,tn1)` by suspend "eq" >>
   qabbrev_tac `q = jump_to bod s1` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s1,G1,tn1) [] (OK q,G1,tn1)` by suspend "branch" >>
   suspend "address"
 QED
@@ -2303,7 +2303,7 @@ Theorem for_storage_observed_head_from_prefix_kept:
     gas_admissible (eval_for cx tyv id body cur (a::rs)) (stmt_res_ok lctx) ei /\
     (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
           (INL T,ei with gas_obs := gs)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gu,tnu)) /\
     (!H. valid_horizon cx st0 H ei.storage_trace ==>
       storage_place_observed H (StoragePlace tr addr tyv) /\
@@ -2680,7 +2680,7 @@ Resume for_storage_observed_head_from_prefix_kept[finish]:
    (EB ei v with gas_obs := [] = EB (ei with gas_obs := []) v) /\
    (EB (ei with gas_obs := []) v).gas_obs = []` by simp[Abbr `EB`] >>
   simp[] >> strip_tac >> conj_tac
-  >- (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+  >- (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
         (qspecl_then [`DF H`,`explicit`] (mp_then Any mp_tac gas_origin_ptr_path_append)) >>
       disch_then (qspecl_then [`u`,`Gu`,`tnu`,`[]`,`OK z`,`Gf`,`tnf`] mp_tac) >> simp[]) >>
   qexists `k` >> simp[] >>
@@ -2736,7 +2736,7 @@ Theorem for_storage_observed_head_from_prefix:
     gas_admissible (eval_for cx tyv id body cur (a::rs)) (stmt_res_ok lctx) ei /\
     (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
           (INL T,ei with gas_obs := gs)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gu,tnu)) /\
     (!H. valid_horizon cx st0 H ei.storage_trace ==>
       storage_place_observed H (StoragePlace tr addr tyv) /\

@@ -120,10 +120,10 @@ Resume compile_rest_word_membership_full[after_needle]:
          simp_tac bool_ss [Abbr `needleQ`] >>
          strip_tac >> first_assum ACCEPT_TAC) >>
       `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-        (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+        (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace`
              (drule_then assume_tac)) >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
            (fn path => ASSUME_TAC (MATCH_MP (REWRITE_RULE[GSYM AND_IMP_INTRO]
               bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) path)) >>
          qpat_x_assum `(!bb. MEM bb func.fn_blocks ==> _) ==> _`
@@ -230,7 +230,7 @@ Resume compile_rest_word_membership_full[after_array]:
         (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
          simp[listTheory.EVERY_MEM]) >>
       `?q Gt Tt. !H. valid_horizon cx st0 H mid'.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t',G1',tn1') [] (OK q,Gt,Tt) /\
         membership_loop_frame sm G1' tn1' t' (Gt) (Tt) q /\
         ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
@@ -299,7 +299,7 @@ Resume compile_rest_word_membership_full[after_array]:
           qpat_assum `!ee. bop_result _ _ _ _ _ _ _ = _`
             (qspec_then `mid' with gas_obs := tail` (fn th => rewrite_tac [th])) >> simp[]) >>
       simp[] >> gen_tac >> disch_tac >> disj1_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
       `needleQ H (INL x) mid G1 tn1 t` by metis_tac[] >>

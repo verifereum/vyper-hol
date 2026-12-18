@@ -17,7 +17,7 @@ Theorem member_scalar_success_observed:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\ allocas_from lo s ==>
   ?Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts))) /\
@@ -37,7 +37,7 @@ Proof
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[] >> conj_tac
   >- (qpat_assum `sb.cs_current_insts = _` (fn th => simp[th]) >>
-      qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` mp_tac >> simp[]) >>
+      qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _` mp_tac >> simp[]) >>
   drule bop_scalar_seq_opcodes >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      (emitted_insts sa sb)` by gs[EVERY_MEM] >>
@@ -60,7 +60,7 @@ Theorem member_scalar_revert_observed:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t ==>
   ?u Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort u,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort u))
 Proof
@@ -87,7 +87,7 @@ Proof
      rpt strip_tac >> drule_all abi_decode_finite_revert_observed >>
      disch_then (qspec_then `ctx` mp_tac) >> simp[]) >>
   `gas_path ctx fn s 0 (Abort Revert_abort (t with vs_inst_idx := j))` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (mp_tac o SPEC_ALL) >>
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (mp_tac o SPEC_ALL) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >>
      simp[] >> metis_tac[gas_path_ptr_erase]) >>
   `?m. run_from m ctx fn s = Abort Revert_abort (t with vs_inst_idx := j)` by

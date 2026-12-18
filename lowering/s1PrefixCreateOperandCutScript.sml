@@ -37,7 +37,7 @@ Theorem create_operand_outcome_replay[local]:
         (!tail. source (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
           (res,ee with gas_obs := tail)) /\
         (!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-          gas_origin_ptr_path (DF H',lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H',lo,explicit,ctx,func,PG)
             (s,G,tn) marks (OK t,G1,tn1)))) R
 Proof
   rw[gas_outcome_full_def] >> qexists_tac `marks`
@@ -100,7 +100,7 @@ Theorem create_body_operand_cut_prefix_replay:
         (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
         (INL v,ee with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) marks (OK t,G1,tn1))) ==>
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (next v) (ee,t,G1,tn1)) ==>

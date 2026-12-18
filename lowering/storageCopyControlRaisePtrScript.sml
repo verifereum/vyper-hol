@@ -12,7 +12,7 @@ Theorem storage_copy_branch_path_ptr:
     SOME (mk_inst id JNZ [op; Label lt; Label lf] []) /\
   eval_operand op s = SOME (if test then 1w else 0w) /\
   op_taint tn op = {} ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0 G tn
+  gas_path_ptr F D 0 ctx func PG G tn s 0 G tn
     (OK (jump_to (if test then lt else lf) s))
 Proof
   strip_tac >> drule step_jnz_behavior >>
@@ -28,7 +28,7 @@ Proof
      gen_tac >> Cases_on `op' = op` >> gvs[] >>
      Cases_on `op' = Label lt` >> gvs[] >>
      Cases_on `op' = Label lf` >> gvs[]) >>
-  `gas_path_ptr_edge D 0 ctx func PG G tn s 0 G tn
+  `gas_path_ptr_edge F D 0 ctx func PG G tn s 0 G tn
      (OK (jump_to (if test then lt else lf) s))` by
     (rewrite_tac[gas_path_ptr_edge_def] >> simp[] >>
      qexists_tac `0:num` >>
@@ -88,7 +88,7 @@ Theorem storage_copy_scalar_path_ptr:
   step_inst_base (mk_inst id opc ops [out]) s = OK u /\
   u.vs_requests = s.vs_requests /\
   u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
@@ -103,7 +103,7 @@ Proof
     simp[step_inst_non_invoke, mk_inst_def] >>
   `~u.vs_halted` by
     (drule step_preserves_halted >> simp[mk_inst_def, is_terminator_def]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
     (drule_at (Pat `step_inst_base _ _ = _`) straight_line_ptr_edge >>
@@ -135,7 +135,7 @@ Theorem storage_copy_init_path_ptr:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSIGN [Lit 0w] [cv]) /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst jid JMP [Label hdr] []) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
     (OK (jump_to hdr (update_var cv 0w s with vs_inst_idx := SUC s.vs_inst_idx)))
 Proof
@@ -143,14 +143,14 @@ Proof
   `step_inst_base (mk_inst id ASSIGN [Lit 0w] [cv]) s =
      OK (update_var cv 0w s)` by
     (simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure1_def, eval_operand_def]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0
      (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
      (OK (update_var cv 0w s with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule storage_copy_scalar_path_ptr >>
      simp[update_var_def] >>
      qexistsl_tac [`id`, `ASSIGN`, `[Lit 0w]`] >>
      simp[op_taint_def] >> gvs[update_var_def]) >>
-  `gas_path_ptr D 0 ctx fn PG
+  `gas_path_ptr F D 0 ctx fn PG
      (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
      (update_var cv 0w s with vs_inst_idx := SUC s.vs_inst_idx) 0
      (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
@@ -171,21 +171,21 @@ Theorem storage_copy_header_path_ptr:
     SOME (mk_inst jid JNZ [Var test; Label exit; Label body_lbl] []) /\
   lookup_var cv s = SOME (n2w k) /\ k <= n /\ n < dimword(:256) /\
   op_taint tn (Var cv) = {} ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {test})) (tn with t_var := tn.t_var |+ (test,{}))
     (OK (jump_to (if k = n then exit else body_lbl)
       (update_var test (bool_to_word (k = n)) s with vs_inst_idx := SUC s.vs_inst_idx)))
 Proof
   strip_tac >>
   drule_all storage_copy_counter_steps >> strip_tac >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {test})) (tn with t_var := tn.t_var |+ (test,{}))
     (OK (update_var test (bool_to_word (k = n)) s with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule storage_copy_scalar_path_ptr >> simp[update_var_def] >>
      qexistsl_tac [`id`, `EQ`, `[Var cv; Lit (n2w n)]`] >>
      simp[op_taint_def, DISJ_IMP_THM, FORALL_AND_THM] >>
      gvs[op_taint_def, update_var_def] >> metis_tac[]) >>
-  `gas_path_ptr D 0 ctx fn PG
+  `gas_path_ptr F D 0 ctx fn PG
     (DRESTRICT G (COMPL {test})) (tn with t_var := tn.t_var |+ (test,{}))
     (update_var test (bool_to_word (k = n)) s with vs_inst_idx := SUC s.vs_inst_idx) 0
     (DRESTRICT G (COMPL {test})) (tn with t_var := tn.t_var |+ (test,{}))

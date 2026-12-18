@@ -196,7 +196,7 @@ Theorem word_neg_success_origin:
     run_inst_seq (emitted_insts sa sb) s = OK t /\
     eval_operand op t = SOME (0w - w) /\
     !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
          G',tn')
 Proof
@@ -231,7 +231,7 @@ Theorem word_neg_abort_origin:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s = Abort a t ==>
   ?G' tn'. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort a (t with vs_inst_idx := SUC s.vs_inst_idx),G',tn')
 Proof
   strip_tac >> drule_all word_neg_inst_seq_ptr >>
@@ -274,7 +274,7 @@ Proof
     simp[Abbr `i`, Abbr `j`, mem_safe_step_non_invoke,
       inst_mem_below_frontier_def, inst_dload_in_section_def,
       source_memory_read_ranges_def, source_memory_write_ranges_def, mk_inst_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,step_prov PG G i v,step_taint i s v tn)` by
     (drule_all straight_line_origin_ptr_edge >>
      simp[Abbr `i`, Abbr `u`, mk_inst_def]) >>
@@ -489,7 +489,7 @@ Theorem word_neg_success_ghost_origin:
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     !H. valid_horizon cx st0 H trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),
          G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn'
@@ -623,7 +623,7 @@ Proof
         (qspec_then `H` mp_tac) >>
       (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
       qpat_x_assum `INL v = INL _` (SUBST_ALL_TAC o SYM o SRULE [sumTheory.INL_11]) >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
       simp[vyperASTTheory.expr_type_def] >>

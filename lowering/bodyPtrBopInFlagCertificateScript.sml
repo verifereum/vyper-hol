@@ -51,7 +51,7 @@ Theorem membership_flag_certificate_result_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts st st') s G' tn' /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st st'))) /\
     op_prov G' v = NONE /\ op_taint tn' v = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\

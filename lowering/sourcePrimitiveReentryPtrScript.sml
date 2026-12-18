@@ -46,7 +46,7 @@ Theorem source_primitive_decoder_reentry_ptr_origin:
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (d + C <= s.vs_alloca_next /\ d + C < dimword (:256) ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK t,H,u))
 Proof
   strip_tac >- suspend "word" >> suspend "bytes"

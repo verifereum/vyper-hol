@@ -186,7 +186,7 @@ Theorem scalar_convert_run_origin:
   run_inst_seq (emitted_insts sa sb) s = r /\
   ((?t. r = OK t) \/ (?a t. r = Abort a t)) ==>
   ?H th j.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\t. t with vs_inst_idx := j) r,H,th)) /\
     (!a t. r = Abort a t /\ MEM fn ctx.ctx_functions /\
       ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>

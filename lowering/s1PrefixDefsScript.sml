@@ -19,7 +19,7 @@ Ancestors
 Definition request_site_def:
   request_site (D, lo, explicit, ctx, func, PG) cx H (s, G, tn) k rq outcome <=>
     ?left leaf leaf_pg G' tn' t inst fuel t'.
-      gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
+      gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
         (s, G, tn) left (leaf, leaf_pg, G', tn', t) /\
       active_inst leaf inst t /\ inst.inst_opcode <> INVOKE /\
       ptr_inst_ok D lo 0 ctx leaf G' tn' inst t /\
@@ -44,7 +44,7 @@ Definition gas_prefix_full_def:
       (?H leaf leaf_pg leaf_g leaf_tn finish.
          (storage_trace_domain cx st0 es.storage_trace ==>
           valid_horizon cx st0 H es.storage_trace) /\
-         gas_origin_ptr_focus (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_focus F (DF H, lo, explicit, ctx, func, PG)
            (s, G, tn) marks (leaf, leaf_pg, leaf_g, leaf_tn, finish)) /\
       !tail res ee obs_pre rq outcome sfx H.
         LENGTH es.requests = recorded_outcomes_count es.storage_trace /\
@@ -275,7 +275,7 @@ Definition unit_prefix_cert_def:
       lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
       (?(H : (bool # bytes32 # type_value) list # num list)
          leaf leaf_pg leaf_g leaf_tn finish.
-         gas_origin_ptr_focus
+         gas_origin_ptr_focus F
            (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
             0, gas_explicit_sites unit.cu_context shadow_ctx, unit.cu_context, func, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";

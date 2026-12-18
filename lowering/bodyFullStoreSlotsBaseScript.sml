@@ -20,7 +20,7 @@ Theorem store_cnt_shr_joint[local]:
   eval_operand sum s = SOME w /\ op_taint tn sum = {} /\
   op_prov G sum = NONE /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   allocas_from lo s /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out (w >>> 5) s with vs_inst_idx := s.vs_inst_idx + 1),
       step_prov PG G (mk_inst id SHR [Lit 5w;sum] [out])
         (update_var out (w >>> 5) s),
@@ -70,7 +70,7 @@ Theorem store_cnt_shr_uniform[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?out t Gf tf.
     op = Var out /\ not_fresh_at b out /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand op t = SOME (w >>> 5) /\ op_prov Gf op = NONE /\
     op_taint tf op = {} /\ allocas_from lo t /\ ~t.vs_halted /\
@@ -138,7 +138,7 @@ Theorem store_cnt_round_uniform[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?out t Gf tf.
     cnt = Var out /\ not_fresh_at c out /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand cnt t = SOME ((w+63w) >>> 5) /\ op_prov Gf cnt = NONE /\
     op_taint tf cnt = {} /\ allocas_from lo t /\ ~t.vs_halted /\
@@ -166,7 +166,7 @@ Proof
     store_address_binop_uniform)) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G`]
     (qx_choose_then `tmp` strip_assume_tac)) >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ _ [] (OK s1,G1,tn1)` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (OK s1,G1,tn1)` >>
   `op_prov G1 sum = NONE` by
     (simp[Abbr `G1`] >> irule (cj 1 add_sub_clean_metadata) >> simp[op_prov_def]) >>
   `eval_operand sum s1 = SOME (w+63w) /\ ~s1.vs_halted /\
@@ -180,7 +180,7 @@ Proof
      metis_tac[allocas_below_fmp_def]) >>
   drule_all store_cnt_shr_uniform >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`G1`,`s1`,`tn1`] >> simp[]) >>
@@ -214,7 +214,7 @@ Theorem store_cnt_producer_uniform[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?out t Gf tf.
     cnt = Var out /\ not_fresh_at d out /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand cnt t = SOME ((n2w N+63w) >>> 5) /\ op_prov Gf cnt = NONE /\
     op_taint tf cnt = {} /\ allocas_from lo t /\ ~t.vs_halted /\
@@ -240,7 +240,7 @@ Proof
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s)` by simp[] >>
   drule_all typed_copy_origin_ptr_dyn_read_path >>
   disch_then (qspecl_then [`0`,`0`,`explicit`,`PG`] strip_assume_tac) >>
-  rename1 `gas_origin_ptr_path _ _ [] (OK u,Gu,tu)` >>
+  rename1 `gas_origin_ptr_path F _ _ [] (OK u,Gu,tu)` >>
   `u.vs_allocas = s.vs_allocas /\ u.vs_labels = s.vs_labels /\
    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
    u.vs_call_ctx = s.vs_call_ctx /\ store_copy_normalize s u = s /\
@@ -283,7 +283,7 @@ Theorem store_cnt_compile_uniform[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?out t Gf tf.
     cnt = Var out /\ not_fresh_at d out /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand cnt t = SOME (n2w (1+word_size N)) /\ op_prov Gf cnt = NONE /\
     op_taint tf cnt = {} /\ allocas_from lo t /\ ~t.vs_halted /\
@@ -346,7 +346,7 @@ Theorem store_slots_operand_loop[local]:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -417,7 +417,7 @@ Theorem store_slots_single_loop[local]:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -481,7 +481,7 @@ Theorem compile_store_slots_base_origin_ptr_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t ks Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_normalize s t =
       FOLDL (\q j. (if tr then tstore else sstore) (dw+n2w j)
@@ -654,7 +654,7 @@ QED
 
 Resume compile_store_slots_base_origin_ptr_path[bytes_loop]:
   markerLib.RESUME_TAC >> (
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t',Gf',tf')` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`Gf`,`t`,`tf`] >> simp[]) >>

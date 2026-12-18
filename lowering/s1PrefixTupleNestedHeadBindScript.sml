@@ -35,7 +35,7 @@ Theorem tuple_widened_nested_head_bind:
       (INL (ImmutablePlace NONE id path),mid with gas_obs := tail)) /\
     storage_trace_domain cx st0 mid.storage_trace /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK sp,Gp,tp)) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK sp,Gp,tp)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       imm_target_post H ctx func cenv cx src c place_cs s mid NONE id path ty place_result sp /\
       expr_sim_inv cenv cx env mid /\ state_well_typed mid /\
@@ -53,7 +53,7 @@ Theorem tuple_widened_nested_head_bind:
         (mid with gas_obs := tail) = (INL (),fin with gas_obs := tail)) /\
       fin.gas_obs = [] /\
       (!H. valid_horizon cx st0 H fin.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (sp,Gp,tp) [] (OK q,Gf,tf')) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (sp,Gp,tp) [] (OK q,Gf,tf')) /\
       (?c2 sh2 obs2.
         tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
           (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)

@@ -89,7 +89,7 @@ Theorem prefix_complete_array_exit_staged_mode[local]:
     LENGTH initial.vs_data_section /\ sb+32 <= LENGTH initial.vs_data_section /\
     alloca_history func initial) ==>
  ?actual Hout qout A slot.
-   (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
+   (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
    (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual) /\
    (!x. abi_decoder_older_vars st.cs_next_var x ==>
      lookup_var x actual = lookup_var x initial) /\

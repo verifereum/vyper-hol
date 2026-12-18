@@ -20,7 +20,7 @@ Theorem abi_decode_emitted_abort_origin_ptr_path:
       unitTransformDefs$dalloca_no_wrap i u) /\
   inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st') s Gf tnf /\
   run_inst_seq (emitted_insts st st') s = Abort a t ==>
-  ?j. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+  ?j. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
     (Abort a (t with vs_inst_idx := j), Gf, tnf)
 Proof
   strip_tac >>

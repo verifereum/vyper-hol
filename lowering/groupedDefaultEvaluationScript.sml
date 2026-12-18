@@ -16,7 +16,7 @@ Theorem grouped_default_exprs_cons_outcome:
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        P H v mid G1 tn1 t /\
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
          (s,G,tn) marks (OK t,G1,tn1)) ==>
      gas_outcome_full (DF,lo,explicit,ctx,fn,PG) tops cx st0
        (eval_exprs cx xs) (mid,t,G1,tn1)

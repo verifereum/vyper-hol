@@ -115,7 +115,7 @@ Proof
    z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
    alloca_history func z /\ s0.vs_alloca_next <= z.vs_alloca_next` by
     (irule bop_in_literal_suffix_post >> metis_tac[]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn')` by
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn')` by
     (qpat_assum `z = u with vs_inst_idx := s.vs_inst_idx + _`
        (fn th => once_rewrite_tac[th]) >>
      irule bop_in_literal_origin_uniform >>

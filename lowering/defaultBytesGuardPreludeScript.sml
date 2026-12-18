@@ -182,7 +182,7 @@ Theorem default_bytes_guard_prelude:
     allocas_from lo ready /\ alloca_history fn ready /\
     sa.cs_next_id < sb.cs_next_id /\ sa.cs_next_var <= sb.cs_next_var /\
     gas_path_mem ctx fn s 0 (OK ready) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)

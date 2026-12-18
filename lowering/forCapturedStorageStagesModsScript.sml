@@ -57,7 +57,7 @@ Theorem for_captured_storage_cons_from_stages_mods_kept:
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
          (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t)) ==>
      ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2) /\
        for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
          (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,G2,tn2,u) /\ Keep tn2 u) ==>
@@ -153,9 +153,9 @@ Resume for_captured_storage_cons_from_stages_mods_kept[entry_inputs]:
      qpat_assum `read_result cx a es = (INL v,es)` (fn th => simp[NoAsms,th]) >>
      disch_then SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
   `!f inst u. frag_reachable ctx func t f inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `Hm` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ (OK t,G1,tn1)`
+     qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ (OK t,G1,tn1)`
        (mp_tac o MATCH_MP (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO))
                             gas_origin_ptr_path_dalloca_fmp_headroom)) >>
      (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
@@ -259,7 +259,7 @@ Theorem for_captured_storage_cons_from_stages_mods:
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
          (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t)) ==>
      ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2) /\
        for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
          (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,G2,tn2,u)) ==>
@@ -293,7 +293,7 @@ Theorem for_captured_storage_guarded_round:
                      handle_loop_exception) pop_scope)))
      (es,s,G,tn) Q R) /\
   (~more ==> ?t G' tn'. !H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn') /\
      Q H (INL T) (es with gas_obs := []) G' tn' t) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0

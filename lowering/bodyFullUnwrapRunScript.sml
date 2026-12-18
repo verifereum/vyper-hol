@@ -23,7 +23,7 @@ Theorem emitted_origin_ptr_path:
         unitTransformDefs$dalloca_no_wrap i u) /\
     inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := LENGTH sc.cs_current_insts), G', tn')
 Proof
   rpt gen_tac >> strip_tac >>

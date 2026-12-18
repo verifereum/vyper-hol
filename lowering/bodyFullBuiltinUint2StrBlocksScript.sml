@@ -386,7 +386,7 @@ Theorem u2s_body_joint_step:
     SOME <|bb_label := u2s_label a 2; bb_instructions := u2s_body a (Var p) n|> /\
   s.vs_current_bb = u2s_label a 2 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
-    (!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     u2s_digits a b n X (x DIV 10) (CHR (48+x MOD 10)::str) t /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
@@ -435,7 +435,7 @@ Proof
      `n2w b + n2w n - n2w (LENGTH str) = (n2w (b+n-LENGTH str):bytes32)` by
        (irule (cj 4 u2s_word_arithmetic) >> simp[] >> metis_tac[]) >>
      simp[] >> decide_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := 9),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 9 (u2s_body a (Var p) n)`, `s`, `t`]
@@ -460,7 +460,7 @@ Proof
      qpat_assum `stmt_state_rel H0 ctx fn cenv cx es t`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      rewrite_tac [allocas_below_fmp_updates]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (t with vs_inst_idx := 9,G',tn') []
        (OK (jump_to (u2s_label a 1) t),G',tn')` by
     (gen_tac >>
@@ -693,7 +693,7 @@ Theorem u2s_zero_joint_result:
   s.vs_current_bb = u2s_label a 3 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
        u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
        ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -727,7 +727,7 @@ Proof
        (fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def,
            venomMemDefsTheory.alloca_next_valid_def] >> metis_tac[]) >>
      simp[word_add_n2w, GSYM n2w_sub, w2n_n2w] >> decide_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := 6),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 6 (u2s_zero a (Var p) n)`, `s`, `t`]
@@ -752,7 +752,7 @@ Proof
      qpat_assum `stmt_state_rel H0 ctx fn cenv cx es t`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      rewrite_tac [allocas_below_fmp_updates]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (t with vs_inst_idx := 6,G',tn') []
        (OK (jump_to (u2s_label a 5) t),G',tn')` by
     (gen_tac >>
@@ -879,7 +879,7 @@ Theorem u2s_final_joint_result:
   s.vs_current_bb = u2s_label a 4 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
        u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
        ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -916,7 +916,7 @@ Proof
        (fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def,
            venomMemDefsTheory.alloca_next_valid_def] >> metis_tac[]) >>
      simp[word_add_n2w, GSYM n2w_sub, w2n_n2w] >> decide_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := 4),G',tn')` by
     (gen_tac >>
      qspecl_then [`TAKE 4 (u2s_final a (Var p) n)`, `s`, `t`]
@@ -941,7 +941,7 @@ Proof
      qpat_assum `stmt_state_rel H0 ctx fn cenv cx es t`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      rewrite_tac [allocas_below_fmp_updates]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (t with vs_inst_idx := 4,G',tn') []
        (OK (jump_to (u2s_label a 5) t),G',tn')` by
     (gen_tac >>

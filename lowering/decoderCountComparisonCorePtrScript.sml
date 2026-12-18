@@ -20,7 +20,7 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core_joint:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
       (\g z v. g = G /\ z = tn /\ v = s)
@@ -150,7 +150,7 @@ Theorem emit_count_comparison_endpoint_ptr_origin_core:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
       (\g z v. g = G /\ z = tn /\ v = s)
@@ -188,7 +188,7 @@ Theorem emit_count_comparison_endpoint_joint_core:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
       (\g z v. g = G /\ z = tn /\ v = s)

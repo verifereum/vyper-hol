@@ -107,11 +107,11 @@ Theorem gas_path_ptr_one_step:
   i.inst_opcode <> GAS /\
   ptr_inst_ok D lo 0 ctx fn G tn i s /\
   step_inst_base i s = OK u /\ ~u.vs_halted ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 (step_prov PG G i u)
+  gas_path_ptr F D lo ctx fn PG G tn s 0 (step_prov PG G i u)
     (step_taint i s u tn) (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  `gas_path_ptr D lo ctx fn PG (step_prov PG G i u) (step_taint i s u tn)
+  `gas_path_ptr F D lo ctx fn PG (step_prov PG G i u) (step_taint i s u tn)
      (u with vs_inst_idx := SUC s.vs_inst_idx) 0 (step_prov PG G i u)
      (step_taint i s u tn) (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
     simp[gas_path_ptr_rules] >>
@@ -127,7 +127,7 @@ Theorem emit_mload_ptr_path:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
   !D PG. ?out G' tn'.
     op = Var out /\ out = STRING #"%" (toString sa.cs_next_var) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK ((update_var out (mload (w2n a) s) s) with
              vs_inst_idx := SUC s.vs_inst_idx)) /\
     op_taint tn' (Var out) = {} /\ op_prov G' (Var out) = NONE /\
@@ -162,7 +162,7 @@ Proof
   qspecl_then [`PG`, `G`, `tn`, `s`, `sa.cs_next_id`, `Var src`, `out`, `a`]
     mp_tac mload_ghost_clean >>
   impl_tac >- simp[eval_operand_def] >> strip_tac >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0
      (step_prov PG G (mk_inst sa.cs_next_id MLOAD [Var src] [out])
         (update_var out (mload (w2n a) s) s))
      (step_taint (mk_inst sa.cs_next_id MLOAD [Var src] [out]) s

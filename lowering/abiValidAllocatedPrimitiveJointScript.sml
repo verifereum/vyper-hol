@@ -99,7 +99,7 @@ Theorem abi_valid_allocated_primitive_joint_observations:
       d (type_memory_bytes ce ty) s t /\
     t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
     abi_decode_ptr_window G' tn' t source (n2w B) L /\
@@ -149,9 +149,9 @@ Proof
   `t.vs_inst_idx = LENGTH en.cs_current_insts` by fs[abi_valid_allocated_post_def] >>
   `t with vs_inst_idx := LENGTH en.cs_current_insts = t` by
     simp[venom_state_component_equality] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,H',tf)` by
-    (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ [] _` mp_tac >> simp[]) >>
+    (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ [] _` mp_tac >> simp[]) >>
   `!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
     FLOOKUP H' x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)` by
     simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def] >>
@@ -179,7 +179,7 @@ Proof
      simp[] >> qexistsl [`t.vs_memory`,`tn.t_mem DIFF {i | d <= i /\ i < d+32}`] >>
      simp[] >> decide_tac) >>
   conj_tac >-
-    (`gas_origin_ptr_path (ARB,lo,K F,ctx,func,PG) (s,G,tn) [] (OK t,H',tf)` by simp[] >>
+    (`gas_origin_ptr_path F (ARB,lo,K F,ctx,func,PG) (s,G,tn) [] (OK t,H',tf)` by simp[] >>
      drule_all body_full_path_alloca_history >> simp[]) >>
   fs[allocas_from_def]
 QED

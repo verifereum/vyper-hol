@@ -166,7 +166,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK z,G,tn) /\ Inv H vs em G tn z) /\
     (!H ee GG tt t. Done H ee GG tt t ==>
       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t /\
@@ -193,7 +193,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H rs ei G tn s) /\
       (rs = [] \/ FST (for_index_in_bounds cx cur (PRE (LENGTH rs)) ei) = INL F) ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -810,7 +810,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[package]:
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- (qexists `0` >> simp[NoAsms,Abbr `Live`] >> first_assum ACCEPT_TAC) >>
      conj_tac >-
-       (qpat_assum `gas_origin_ptr_path _ (u,Gu,tu) [] (OK z,G,tn)`
+       (qpat_assum `gas_origin_ptr_path F _ (u,Gu,tu) [] (OK z,G,tn)`
           (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
         asm_rewrite_tac[]) >>
      first_assum ACCEPT_TAC) >>
@@ -898,7 +898,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons]:
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- (qpat_assum `Live H _ rs ee _ _ _` (irule_at Any)) >>
      reverse conj_tac >- (simp[NoAsms,Abbr `Keep`] >> first_assum ACCEPT_TAC) >>
-     qpat_assum `gas_origin_ptr_path _ (s,g,tt) _ (OK _,_,_)`
+     qpat_assum `gas_origin_ptr_path F _ (s,g,tt) _ (OK _,_,_)`
        (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >> asm_rewrite_tac[]) >>
   suspend "cons_stages"
 QED
@@ -1208,7 +1208,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[entry_bound_stop]:
      qpat_assum `~reread` (fn th => simp[NoAsms,th,Abbr `cur`,for_index_in_bounds_def,return_def])) >>
   qpat_x_assum `rs = []` SUBST_ALL_TAC >>
   `?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,gg,tt) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (start,sa,s0,G0,tn0)
       sb H (INL ()) (ei with gas_obs := []) G1 tn1 t /\ t.vs_memory = s.vs_memory /\
@@ -1234,7 +1234,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[checked_stop]:
   qpat_assum `reread:bool` (fn th => simp[NoAsms,th,Abbr `cur`]) >>
   disch_tac >>
   `?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s,gg,tt) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (start,sa,s0,G0,tn0)
       sb H (INL ()) (ei with gas_obs := []) G1 tn1 t /\ t.vs_memory = s.vs_memory /\
@@ -1353,7 +1353,7 @@ Theorem for_captured_storage_continue_rounds_cut:
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK z,G,tn) /\ Inv H vs em G tn z) /\
     (!H ee GG tt t. Done H ee GG tt t ==>
       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t) /\
@@ -1376,7 +1376,7 @@ Theorem for_captured_storage_continue_rounds_cut:
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H rs ei G tn s) /\
       (rs = [] \/ FST (for_index_in_bounds cx cur (PRE (LENGTH rs)) ei) = INL F) ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   disch_then (mp_tac o MATCH_MP
@@ -1482,7 +1482,7 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK z,G,tn) /\ Inv H vs em G tn z) /\
     (!H ee GG tt t. Done H ee GG tt t ==>
       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t) /\
@@ -1505,7 +1505,7 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H rs ei G tn s) /\
       (rs = [] \/ FST (for_index_in_bounds cx cur (PRE (LENGTH rs)) ei) = INL F) ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H ei.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>

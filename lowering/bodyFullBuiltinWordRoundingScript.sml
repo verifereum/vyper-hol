@@ -188,7 +188,7 @@ Theorem rounding_suffix_success_full:
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn' z)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

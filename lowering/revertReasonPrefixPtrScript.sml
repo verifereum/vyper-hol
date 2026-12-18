@@ -104,7 +104,7 @@ Theorem revert_reason_prefix_path_ptr:
   isPREFIX (revert_reason_prefix id v ms)
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (revert_reason_prefix id v ms) s = OK t ==>
-  ?Gf tnf. gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf
+  ?Gf tnf. gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := s.vs_inst_idx + 4))
 Proof
   strip_tac >>

@@ -203,7 +203,7 @@ Resume tuple_assign_widened_prefix_from_heads[write]:
      (!tail. write_place cx (ImmutablePlace NONE id path') (EL j vs)
        (mid with gas_obs := tail) = (INL (),ff with gas_obs := tail)) /\
      ff.storage_trace = mid.storage_trace /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (sp,Gp,tp) [] (OK q,Gq,tq)) /\
      tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
        (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) (SUC j)

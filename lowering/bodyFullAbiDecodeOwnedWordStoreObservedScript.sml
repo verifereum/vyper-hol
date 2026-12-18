@@ -20,7 +20,7 @@ Theorem abi_decode_word_store_observed[local]:
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   w2n dw + 32 <= s.vs_alloca_next ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
     t = (mstore (w2n dw) w s with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     Gf = step_prov PG G (mk_inst sa.cs_next_id MSTORE [Var dst;value] [])
@@ -184,7 +184,7 @@ Theorem abi_decode_owned_word_store_observed_exact:
     t = ((mstore (w2n dw) w s) with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     Gf = G /\
     tnf.t_mem = tn.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32} /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\

@@ -210,7 +210,7 @@ Resume create_ctor_rows_operand_prefix[bind_rows]:
        (qx_choose_then `v0` (map_every assume_tac o CONJUNCTS)) >>
      simp[Abbr `rowQ`] >> rpt strip_tac >>
      irule bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,_,_)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,_,_)` (irule_at Any) >>
      qexists `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ rowQ headR` (mp_then Any irule gas_prefix_full_bind) >>

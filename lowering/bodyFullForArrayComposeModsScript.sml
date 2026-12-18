@@ -31,7 +31,7 @@ Theorem eval_for_rounds_full_mods_guarded:
          Inv H [] es G tn s) /\
     gas_admissible (eval_for cx tyv nm body cur []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G1,tn1) /\
       Done H (es with gas_obs := []) G1 tn1 t) ==>
   !rs es s G tn.
@@ -125,7 +125,7 @@ Theorem eval_for_rounds_full_mods:
          Inv H [] es G tn s) /\
     gas_admissible (eval_for cx tyv nm body NONE []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G1,tn1) /\
       Done H (es with gas_obs := []) G1 tn1 t) ==>
   !rs es s G tn.

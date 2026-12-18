@@ -256,7 +256,7 @@ Resume compile_for_nonslot_array_frag_prefix[rounds]:
   map_every qx_gen_tac [`marks`,`items`,`em`,`Gu`,`tu`,`u`] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path _ _ marks _ /\ _`
+  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path F _ _ marks _ /\ _`
     (qspec_then `H0` (drule_then
       (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2
         (qx_choosel_then [`vs`,`rv`,`av`,`xs`,`et`] (map_every assume_tac o CONJUNCTS))
@@ -298,7 +298,7 @@ Resume compile_for_nonslot_array_frag_prefix[round_resources]:
         storage_well_formed_on cx em (FST H) /\
         ghost_inv_at (DF H) lo d cenv cx em Gu tu u` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path _ _ marks _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path F _ _ marks _ /\ _`
        (qspec_then `H` (drule_then strip_assume_tac)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `MAP FDOM em.scopes = MAP FDOM es.scopes` by
@@ -323,7 +323,7 @@ Resume compile_for_nonslot_array_frag_prefix[round_resources]:
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK u,Gu,tu)` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK u,Gu,tu)` mp_tac >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
      qpat_assum `!fn inst t. frag_reachable ctx func s0 fn inst t ==> _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>
@@ -370,7 +370,7 @@ Resume compile_for_nonslot_array_frag_prefix[round_replay]:
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (u,Gu,tu) [] (OK s,G,tn) /\ _`
+        gas_origin_ptr_path F _ (u,Gu,tu) [] (OK s,G,tn) /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   irule eval_for_rounds_prefix >>
   conj_tac >-
@@ -392,7 +392,7 @@ Resume compile_for_nonslot_array_frag_prefix[round_replay]:
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (u,Gu,tu) [] (OK s,G,tn) /\ _`
+        gas_origin_ptr_path F _ (u,Gu,tu) [] (OK s,G,tn) /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
   first_assum ACCEPT_TAC
 QED

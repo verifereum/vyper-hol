@@ -46,7 +46,7 @@ Theorem bop_bytes_hash_run_ptr:
   isPREFIX [iA;iL;iH] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [iA;iL;iH] s = OK t ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 3)) /\
     op_prov G' (Var h) = NONE /\ op_taint tn' (Var h) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
@@ -89,7 +89,7 @@ Theorem bop_string_hash_run_ptr:
   isPREFIX [iA;iL;iH] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [iA;iL;iH] s = OK t ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 3)) /\
     op_prov G' (Var h) = NONE /\ op_taint tn' (Var h) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\

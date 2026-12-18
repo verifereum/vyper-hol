@@ -27,7 +27,7 @@ Theorem msg_gas_single_step[local]:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base (mk_inst id GAS [] [out]) s = OK u /\ ~u.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [T]
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [T]
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst id GAS [] [out]) u,
      step_taint (mk_inst id GAS [] [out]) s u tn)
@@ -35,7 +35,7 @@ Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx func G tn (mk_inst id GAS [] [out]) s` by
     (irule ptr_inst_ok_scalar_builtin_at >> simp[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn)
      (if (mk_inst id GAS [] [out]).inst_opcode = GAS then
         [(func.fn_name,(mk_inst id GAS [] [out]).inst_id) IN explicit] else [])
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
@@ -132,7 +132,7 @@ Theorem msg_gas_landing[local]:
     s.vs_alloca_next <= t.vs_alloca_next /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G,tn) [T] (OK t,G',tn') /\
       expr_post H ctx func ce cx (Builtin (env_item_type MsgGas) (Env MsgGas) [])
         es sa sb s (es with gas_obs := []) (IntV (&w2n w)) (Var out) t /\
@@ -182,7 +182,7 @@ Theorem msg_gas_outcome[local]:
   (!tail. source (es with gas_obs := gas_explicit [T] s.vs_gas_readings ++ tail) =
             (res, es with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [T] (OK t,G',tn') /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [T] (OK t,G',tn') /\
      Q H res (es with gas_obs := []) G' tn' t) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R
 Proof
@@ -228,7 +228,7 @@ Proof
   qexistsl_tac [`G'`,`INL (IntV (&w2n w))`,`t`,`tn'`] >>
   simp[msg_gas_trace,msg_gas_source] >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   fs[expr_post_mods_def, expr_store_bound_word, post_value_type_def,
      expr_type_def, env_item_type_def, is_word_type_def, ctor_immutable_kept_def]
@@ -257,7 +257,7 @@ Proof
   qexistsl_tac [`G'`,`INL (Value (IntV (&w2n w)))`,`t`,`tn'`] >>
   simp[msg_gas_trace,msg_gas_vv_source] >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   drule_at (Pos last) vv_post_of_expr_post >>
   simp[post_value_type_def, expr_type_def] >> strip_tac >>

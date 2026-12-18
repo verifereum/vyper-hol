@@ -52,7 +52,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
       alloca_history func z /\ s.vs_alloca_next <= z.vs_alloca_next /\
       local_ptrs_reserved cenv sb /\ return_buf_frame d cenv sb z /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK z,G',tn') /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid r op z /\
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) r op z /\
@@ -235,7 +235,7 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
     (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
   conj_tac >- (gen_tac >> gvs[]) >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin ann MethodId [e]))
       cenv cx s0 tn0 z tn'` by
@@ -284,7 +284,7 @@ Theorem method_id_runtime_sim_full_from_suffix:
       s.vs_alloca_next <= z.vs_alloca_next /\ local_ptrs_reserved cenv sb /\
       return_buf_frame d cenv sb z /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
         expr_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid r op z /\
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) r op z /\
         vv_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 mid (Value r) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) z /\

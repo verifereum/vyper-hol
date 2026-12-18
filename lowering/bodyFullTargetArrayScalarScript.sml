@@ -206,7 +206,7 @@ Theorem array_bounds_check_joint_ok:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
     fresh_vars_wrt sb t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w)
@@ -215,7 +215,7 @@ Proof
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
       dalloca_no_wrap ins u` by
     (drule array_bounds_check_shape >> metis_tac[scalar_shape_prefix_no_wrap]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (ss' with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')` by
     (irule emitted_origin_ptr_path >> simp[] >>
      qexistsl_tac [`emitted_insts sa sb`, `sa`] >> fs[same_blocks_def] >>
@@ -250,7 +250,7 @@ Theorem array_elem_ptr_joint:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
     fresh_vars_wrt sb t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
@@ -260,7 +260,7 @@ Proof
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
       dalloca_no_wrap ins u` by
     (drule array_elem_ptr_shape_mem >> metis_tac[scalar_shape_prefix_no_wrap]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (ss' with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')` by
     (irule emitted_origin_ptr_path >> simp[] >>
      qexistsl_tac [`emitted_insts sa sb`, `sa`] >> fs[same_blocks_def] >>
@@ -284,7 +284,7 @@ Theorem array_abort_joint_run[local]:
         unitTransformDefs$dalloca_no_wrap i u) /\
     inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
-    ?j. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    ?j. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (Abort a (t with vs_inst_idx := j),G',tn')
 Proof
   rpt gen_tac >> strip_tac >>
@@ -306,7 +306,7 @@ Theorem array_bounds_check_joint_abort:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
   ?t j. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := j),G',tn')
 Proof
   strip_tac >>
@@ -314,7 +314,7 @@ Proof
       dalloca_no_wrap ins u` by
     (drule array_bounds_check_shape >> metis_tac[scalar_shape_prefix_no_wrap]) >>
   drule_all array_bounds_check_oob >> strip_tac >>
-  `?j. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `?j. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (Abort Revert_abort (ss' with vs_inst_idx := j),G',tn')` by
     (irule array_abort_joint_run >> simp[] >>
      fs[fn_has_code_def, IS_PREFIX_APPEND] >>
@@ -670,7 +670,7 @@ Theorem array_bounds_check_nonalias_uniform:
   ?t j H tm.
     run_inst_seq (emitted_insts sa sb) s =
       (if idx_in_range sgn iw nw then OK t else Abort Revert_abort t) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (if idx_in_range sgn iw nw then
          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)
        else (Abort Revert_abort (t with vs_inst_idx := j),H,tm))) /\
@@ -695,7 +695,7 @@ Proof
     (irule array_bounds_check_ptr_exists >> metis_tac[]) >>
   drule_all array_bounds_check_metadata >> strip_tac >>
   Cases_on `idx_in_range sgn iw nw` >> gvs[]
-  >- (`gas_origin_ptr_path
+  >- (`gas_origin_ptr_path F
         (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
          lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)` by
@@ -706,7 +706,7 @@ Proof
       conj_tac
       >- (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> gvs[]) >>
       metis_tac[array_bounds_check_ok_frame]) >>
-  `?j. gas_origin_ptr_path
+  `?j. gas_origin_ptr_path F
       (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
        lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := j),H,tm)` by

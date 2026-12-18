@@ -23,7 +23,7 @@ Theorem bool_chain_full_finish_kept:
     expr_post H ctx func cenv cx root es0 sa0 sc s0 ee (BoolV b) op u /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn u) ==>
   ?z Gz tf. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
     expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
     z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
     alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
@@ -70,7 +70,7 @@ Theorem bool_chain_full_finish:
     expr_post H ctx func cenv cx root es0 sa0 sc s0 ee (BoolV b) op u /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn u) ==>
   ?z Gz tf. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
     expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
     z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
     alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\

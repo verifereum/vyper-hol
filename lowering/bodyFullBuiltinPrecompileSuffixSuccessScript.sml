@@ -67,7 +67,7 @@ Theorem precompile_suffix_success_full_family:
   ?t G' tn'. t = (q with vs_inst_idx := s.vs_inst_idx + 3) /\
     G' = G2 /\ tn' = tn2 /\
     (!H. valid_horizon cx st0 H trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F] (OK t,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F] (OK t,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx
         (SND (take_call_outcome NONE (w2w addr)
           (read_memory (w2n wi) (w2n an) s) NONE es)) G' tn' t /\
@@ -94,7 +94,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
      (OK (q with vs_inst_idx := s.vs_inst_idx + 3),G2,tn2)` by
     (irule precompile_suffix_origin_path >> metis_tac[]) >>
   ASSUM_LIST (fn ths => let

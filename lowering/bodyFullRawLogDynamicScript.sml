@@ -217,7 +217,7 @@ QED
 Resume raw_log_dynamic_data_full[static]:
   `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
       u.vs_call_ctx.cc_static /\
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (Abort ExHalt_abort u,G2,tn2)` by
     (irule raw_log_dynamic_static_tail_path >> conj_tac >- simp[] >>
      qexistsl_tac [`G0`,`ann`,`bs`,`cap`,`cenv`,`d`,`data`,`data_op`,`dflt`,
@@ -236,7 +236,7 @@ QED
 
 Resume raw_log_dynamic_data_full[normal]:
   `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,G2,tn2) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
       (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs])
@@ -269,7 +269,7 @@ Resume raw_log_dynamic_data_full[normal]:
   qpat_assum `logged with gas_obs := [] = logged` (fn th => pure_rewrite_tac[th]) >>
   qx_gen_tac `H` >> strip_tac >>
   `valid_horizon cx st0 H mid.storage_trace` by fs[Abbr `logged`] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   fs[Abbr `logged`, post_value_type_def, vyperASTTheory.expr_type_def] >>

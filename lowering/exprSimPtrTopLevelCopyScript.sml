@@ -136,7 +136,7 @@ Theorem toplevel_load_store_counted_ptr:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX [i;j] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [i;j] s = OK r ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
     (OK (r with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

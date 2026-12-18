@@ -187,7 +187,7 @@ Theorem bop_scalar_seq_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn code s G' tn' /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code)) /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -277,7 +277,7 @@ Theorem bop_scalar_seq_assert_abort_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (prefix ++ [mk_inst id opc [op] []])
     (DROP s.vs_inst_idx bb.bb_instructions) ==>
-  ?G' tn' n j. gas_path_ptr D 0 ctx fn PG G tn s n G' tn'
+  ?G' tn' n j. gas_path_ptr F D 0 ctx fn PG G tn s n G' tn'
       (Abort a (v with vs_inst_idx := j)) /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\

@@ -45,7 +45,7 @@ Theorem storage_tainted_word_store_origin_ptr:
   ~s.vs_call_ctx.cc_static /\ allocas_from lo s /\
   eval_operand addr s = SOME slot /\ eval_operand op s = SOME w /\
   op_taint tn addr = {} ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
    (OK ((if tr then tstore slot w s else sstore slot w s)
         with vs_inst_idx := LENGTH sb.cs_current_insts), G,
     if tr then tn with t_trans := key_update tn.t_trans slot (op_taint tn op)

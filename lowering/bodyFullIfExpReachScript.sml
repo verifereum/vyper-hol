@@ -22,7 +22,7 @@ Proof
 QED
 
 Theorem ifexp_ptr_edge_first[local]:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r ==>
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r ==>
   ?bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PHI
 Proof
@@ -33,7 +33,7 @@ QED
 
 Theorem ifexp_ptr_path_first[local]:
   !D lo ctx fn PG G tn s n G' tn' r.
-    gas_path_ptr D lo ctx fn PG G tn s n G' tn' r ==>
+    gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r ==>
     !t. r = OK t /\ (?bb inst. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb t.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PHI) ==>
       ?bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -45,7 +45,7 @@ Proof
 QED
 
 Theorem ifexp_ptr_edge_reachable[local]:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' (OK t) /\
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' (OK t) /\
   (?bb inst. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb t.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PHI) ==>
   !i. active_inst fn i t ==> frag_reachable ctx fn s fn i t
@@ -67,7 +67,7 @@ QED
 
 Theorem ifexp_ptr_path_reachable:
   !D lo ctx fn PG G tn s n G' tn' r.
-    gas_path_ptr D lo ctx fn PG G tn s n G' tn' r ==>
+    gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r ==>
     !t. r = OK t /\ (?bb inst.
       lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb t.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PHI) ==>
@@ -133,17 +133,17 @@ Theorem ifexp_selected_entry_reachable:
   emit_inst ASSIGN [op] [rv] sx = ((),sy) /\
   fn_has_code se sm fn /\ fn_has_code sm sx fn /\ fn_has_code sx sy fn /\
   se.cs_current_insts = [] /\ se.cs_current_bb = lbl /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s0,G0,tn0) marks (OK z,G,tn) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (z,G,tn) [] (OK (jump_to lbl z),G,tn) ==>
   !i. active_inst fn i (jump_to lbl z) ==>
     frag_reachable ctx fn s0 fn i (jump_to lbl z)
 Proof
   strip_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s0,G0,tn0) marks (OK (jump_to lbl z),G,tn)` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks _`
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks _`
        (mp_then Any mp_tac gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`z`,`G`,`tn`,`[]`] mp_tac) >>
      simp[]) >>
@@ -211,7 +211,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_erase:
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,G1,tn1)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,G1,tn1)
   ==> gas_path ctx fn s (LENGTH marks) (OK t)
 Proof
   strip_tac >>
@@ -238,7 +238,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_dalloca_fmp_headroom:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s0,G0,tn0) marks (OK s1,G1,tn1) /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) ==>
@@ -257,7 +257,7 @@ Theorem gas_outcome_full_post_path:
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
     (es,s,G,tn) Q R /\
   (!marks H res ee G' tn' t.
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (OK t,G',tn') /\ Q H res ee G' tn' t ==>
     Q' H res ee G' tn' t) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source

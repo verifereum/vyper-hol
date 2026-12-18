@@ -198,7 +198,7 @@ Resume compile_for_nonslot_array_frag_full[length]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi_mods) >>
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF (storage_trace_horizon em.storage_trace)` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
   qpat_assum `read_result cx rv em = (INL (ArrayV av),em)` (fn eq =>
@@ -268,7 +268,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
      drule_all for_nonslot_array_loop_kept >>
      disch_then (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
   `!H. valid_horizon cx st0 H em.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (u,Gu,tu) [] (OK tL,GL,tnL)` by
     (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `!H ee G1 tn1 t. Done H ee G1 tn1 t ==>

@@ -31,7 +31,7 @@ Theorem raw_call_outbuf_alloc_joint:
                b + sz <= s.vs_alloca_next) ==>
   ?G1 tn1 q b.
     buf.buf_operand = Var q /\ not_fresh_at sb q /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\

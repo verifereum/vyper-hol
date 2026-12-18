@@ -19,7 +19,7 @@ val (g, tn') = (List.nth (alloc_witnesses,1), List.nth (alloc_witnesses,2));
 Theorem abi_decode_caller_setup_observed:
   ^setup_pre ==>
   ?r ^g ^tn'.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path bool$F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,^g,^tn')) /\
     (!obs. fn_has_code st ready obs ==> gas_path ctx obs s 0 r) /\
     ((?u. r = Abort Revert_abort u) \/ (? ^t. r = OK ^t /\ ^success))

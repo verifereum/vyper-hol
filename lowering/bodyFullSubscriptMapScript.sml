@@ -277,9 +277,9 @@ val mapping_run_index_tac =
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
+       gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
@@ -430,7 +430,7 @@ val mapping_suffix_tac =
     alloca_history func u /\ allocas_from lo u /\ it.vs_alloca_next <= u.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx it tni u tnu /\
     (!H. valid_horizon cx st0 H fin.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (it,Gi,tni) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx fin u /\ ghost_inv_at (DF H) lo d cenv cx fin Gu tnu u)` by
     (qspecl_then [`key`, `storage_trace_horizon fin.storage_trace`]
@@ -600,7 +600,7 @@ val mapping_literal_run_tac =
     alloca_history func u /\ allocas_from lo u /\ s.vs_alloca_next <= u.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx s tn1 u tnu /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G1,tn1) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx mid u /\ ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u)` by
     (qspecl_then [`storage_trace_horizon mid.storage_trace`] ho_match_mp_tac
@@ -643,7 +643,7 @@ fun mapping_map_package_tac endpoint select_tac wf_tac =
   simp[NoAsms] >>
   conj_tac >- select_tac >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] (OK u,Gu,tnu) /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] (OK u,Gu,tnu) /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   wf_tac >>
@@ -785,7 +785,7 @@ fun mapping_leaf_post_tac endpoint wf_tac =
     (qpat_assum (`valid_horizon cx st0 H (` @ endpoint @ `.storage_trace ++ _)`)
        (mp_then Any ACCEPT_TAC gasOutcomeFullTheory.valid_horizon_append)) >>
   qpat_assum (`!H. valid_horizon _ _ H ` @ endpoint @
-    `.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`)
+    `.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`)
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   wf_tac >>

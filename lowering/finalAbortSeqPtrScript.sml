@@ -47,7 +47,7 @@ Theorem run_inst_seq_final_abort_gas_path_ptr:
     run_inst_seq xs s = OK u /\
     run_inst_seq (xs ++ [i]) s = Abort a t /\
     inst_seq_ptr D lo ctx fn PG G tn (xs ++ [i]) s Gf tnf ==>
-    ?j. gas_path_ptr D lo ctx fn PG G tn s
+    ?j. gas_path_ptr F D lo ctx fn PG G tn s
       (LENGTH (FILTER (\h. h.inst_opcode = GAS) xs)) Gf tnf
       (Abort a (t with vs_inst_idx := j))
 Proof
@@ -80,6 +80,6 @@ Proof
   first_x_assum (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[] >> strip_tac >>
   qexists `j` >>
-  drule_at (Pat `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
+  drule_at (Pat `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
   simp[] >> Cases_on `h.inst_opcode = GAS` >> simp[ADD1]
 QED

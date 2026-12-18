@@ -151,7 +151,7 @@ Theorem reason_head_unwrap_inputs:
   run_inst_seq (reason_head sm.cs_next_id sm.cs_next_var M) s = OK t /\
   (!D. inst_seq_ptr D lo ctx func PG G tn
       (reason_head sm.cs_next_id sm.cs_next_var M) s Gf tnf /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)) ==>
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Gf,tnf)) ==>
   compile_expr cenv ty e sa = (vv,sm) /\
   (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\

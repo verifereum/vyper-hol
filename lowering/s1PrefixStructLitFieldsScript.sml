@@ -193,8 +193,8 @@ Resume structlit_fields_bundled_prefix[cons]:
        (qpat_assum `body_inv _ ctx ce cx` mp_tac >>
         qpat_assum `MEM func ctx.ctx_functions` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> metis_tac[body_inv_no_phi]) >>
-     qpat_assum `gas_origin_ptr_path _ _ _ (OK t,_,_)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
+     qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,_,_)`
+       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      disch_then (fn th => rpt strip_tac >> irule th) >>
      qpat_assum `frag_reachable _ _ t _ _ _` (irule_at Any) >>
      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE

@@ -19,7 +19,7 @@ Theorem abi_decode_complex_prefix_observed_slice:
   !finish.
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
-  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
+  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path F
     (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)) /\
     (?e sm sb.
@@ -34,7 +34,7 @@ Theorem abi_decode_complex_prefix_observed_slice:
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
     compile_abi_decode_range_check src e hi sm = ((),sb) /\
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
@@ -101,9 +101,9 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   `t = u` by
     (qpat_x_assum `?H. V H` strip_assume_tac >>
-     qpat_assum `!H. V H ==> gas_origin_ptr_path _ _ _ (Abort Revert_abort t,_,_)`
+     qpat_assum `!H. V H ==> gas_origin_ptr_path F _ _ _ (Abort Revert_abort t,_,_)`
        (qspec_then `H` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ _ (Abort Revert_abort u,_,_)`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ _ (Abort Revert_abort u,_,_)`
        (qspec_then `DF H` mp_tac) >>
      qpat_assum `V H` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[] >> rpt strip_tac >>

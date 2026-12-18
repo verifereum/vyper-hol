@@ -141,11 +141,11 @@ fun prepare_tm () = ``
        (nr ==> (!H : (bool # bytes32 # type_value) list # num list.
                  stmt_state_rel H unit.cu_context func cenv cx es0 s0 /\
                  ghost_inv H NONE cenv cx es0 G0 tn0 s0) /\
-               (!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+               (!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
                  (entry,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0))) /\
        storage_trace_domain cx (initial_state am []) es0.storage_trace /\
        (!H. valid_horizon cx (initial_state am []) H es0.storage_trace ==>
-            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,func,[])
+            gas_origin_ptr_path F (cx_dead H cx,0,explicit,unit.cu_context,func,[])
               (entry,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0))) /\
       !es_lock. lock_if_nr cx nr (is_view_mut mut) es0 = (INL (),es_lock) /\
                storage_trace_domain cx (initial_state am []) es_lock.storage_trace ==>
@@ -202,7 +202,7 @@ fun prepare_tm () = ``
             stmt_state_rel H unit.cu_context func cenv cx es_lock s_b /\
             storage_well_formed_on cx es_lock (FST H) /\
             ghost_inv_at (cx_dead H cx) 0 NONE cenv cx es_lock G_b tn_b s_b /\
-            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,func,[])
+            gas_origin_ptr_path F (cx_dead H cx,0,explicit,unit.cu_context,func,[])
               (entry,FEMPTY,entry_taint) marks0 (OK s_b,G_b,tn_b) /\
             ((!fuel. ptr_safe_run F (cx_dead H cx) 0 fuel
                       unit.cu_context func [] G_b tn_b s_b) ==>
@@ -331,7 +331,7 @@ fun prepare_reach_tac () =
      !H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ==>
        stmt_state_rel H unit.cu_context func cenv cx es_lock s_b /\
        ghost_inv_at (cx_dead H cx) 0 NONE cenv cx es_lock G_b tn_b s_b /\
-       gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,func,[])
+       gas_origin_ptr_path F (cx_dead H cx,0,explicit,unit.cu_context,func,[])
          (entry,FEMPTY,entry_taint) marks0 (OK s_b,G_b,tn_b) /\
        ((!fuel. ptr_safe_run F (cx_dead H cx) 0 fuel
                  unit.cu_context func [] G_b tn_b s_b) ==>

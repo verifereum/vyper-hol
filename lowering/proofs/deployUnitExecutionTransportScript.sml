@@ -51,9 +51,9 @@ Theorem gas_origin_ptr_path_raw_fmp[local]:
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
   EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
     (fn_insts fn) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
   ?r'. raw_fmp_result_rel p i e r r' /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
       marks (r',G',tn')
 Proof
@@ -91,9 +91,9 @@ Theorem gas_origin_ptr_focus_raw_fmp[local]:
   EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
   MEM fn ctx.ctx_functions /\
-  gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG) (s,G,tn)
+  gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG) (s,G,tn)
     marks (leaf,leaf_pg,leaf_g,leaf_tn,endpoint) ==>
-  ?finish'. gas_origin_ptr_focus (D,lo,explicit,ctx,fn,PG)
+  ?finish'. gas_origin_ptr_focus F (D,lo,explicit,ctx,fn,PG)
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>,G,tn)
     marks (leaf,leaf_pg,leaf_g,leaf_tn,finish')
 Proof

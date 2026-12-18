@@ -15,7 +15,7 @@ Theorem ifexp_outcome_zero_suffix_framed_mods:
          valid_horizon cx st0 H es.storage_trace) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> Q H res ee G1 tn1 t) ==>
     ?t' G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK t',G2,tn2) /\ Q' H res ee G2 tn2 t') ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) Q' R
@@ -56,11 +56,11 @@ Proof
     (qspecl_then [`res`,`ee with gas_obs := []`,`G'`,`tn'`,`t`] mp_tac) >>
   simp[] >> strip_tac >> qexistsl [`res`,`ee`,`OK t'`,`G2`,`tn2`] >>
   simp[] >> rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _ /\ _`
     drule >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (t,G',tn') _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (t,G',tn') _ _ /\ _`
     drule >> strip_tac >> simp[] >>
-  qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `gas_origin_ptr_path F _ (s,G,tn) _ _`
     (mp_then Any mp_tac gas_origin_ptr_path_append) >>
   disch_then (drule o SIMP_RULE (srw_ss()) []) >> simp[]
 QED

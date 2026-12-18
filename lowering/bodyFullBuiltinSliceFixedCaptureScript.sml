@@ -24,7 +24,7 @@ Theorem slice_fixed_capture_full_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?root p u t G' tn'.
     buf.buf_operand = Var root /\ not_fresh_at sb root /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,G',tn')) /\
     t = mstore (w2n p) w u with vs_inst_idx := LENGTH sb.cs_current_insts /\
     t.vs_current_bb = sb.cs_current_bb /\
@@ -112,20 +112,20 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `stmt_state_rel _ ctx func cenv cx es u`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (u,G1,tn1) []
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (u,G1,tn1) []
       (OK t,G1,tn2)` by
     (mp_tac (Q.INST [`sa` |-> `sm`,`s` |-> `u`,`G` |-> `G1`,
        `tn` |-> `tn1`,`b` |-> `p`,`cnt` |-> `src`,`n` |-> `w`]
        bytestring_length_store_origin_edge) >>
      (impl_tac >- simp[]) >> simp[Abbr `i`,Abbr `tn2`,Abbr `t`]) >>
   `~t.vs_halted` by simp[Abbr `t`,mstore_def,write_memory_with_expansion_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,G1,tn2)` by
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G1,tn1) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G1,tn1) []
         (OK t,G1,tn2)` by
        metis_tac[gas_origin_ptr_path_rules,APPEND_NIL] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_then Any mp_tac gas_origin_ptr_path_append) >> simp[]) >>
   drule emitted_insts_emit_void >> strip_tac >>

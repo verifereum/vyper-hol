@@ -14,7 +14,7 @@ Theorem non_gas_mem_safe_origin_ptr_edge:
   mem_safe_step 0 ctx i s /\
   ptr_inst_ok D lo 0 ctx func G tn i s /\
   step_inst_base i s = OK u ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u, step_taint i s u tn)
 Proof
@@ -47,7 +47,7 @@ Theorem raw_call_step_mem_safe_origin_full:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G inst u, step_taint inst s u tn)
 Proof
@@ -76,7 +76,7 @@ Proof
   drule_all non_gas_mem_safe_origin_ptr_edge >> simp[] >> strip_tac >>
   `step_inst 0 ctx inst s = OK u` by simp[step_inst_non_invoke] >>
   `~u.vs_halted` by metis_tac[step_preserves_halted] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u with vs_inst_idx := SUC s.vs_inst_idx,
      step_prov PG G inst u, step_taint inst s u tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
@@ -102,7 +102,7 @@ Theorem raw_call_step_origin_full:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G inst u, step_taint inst s u tn)
 Proof
@@ -127,7 +127,7 @@ Theorem raw_delegate_call_step_mem_safe_origin_full:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G inst u, step_taint inst s u tn)
 Proof
@@ -159,7 +159,7 @@ Proof
     simp[is_terminator_def, inst_dload_in_section_def] >>
   drule_all non_gas_mem_safe_origin_ptr_edge >> simp[] >> strip_tac >>
   `~u.vs_halted` by metis_tac[step_preserves_halted] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u with vs_inst_idx := SUC s.vs_inst_idx,
      step_prov PG G inst u, step_taint inst s u tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
@@ -183,7 +183,7 @@ Theorem raw_delegate_call_step_origin_full:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK u ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G inst u, step_taint inst s u tn)
 Proof

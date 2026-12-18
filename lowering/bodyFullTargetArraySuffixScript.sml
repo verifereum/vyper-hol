@@ -592,7 +592,7 @@ Theorem array_tail_length_uniform[local]:
     array_length_loader_ok ctor imm loc bop w sa p sb lo ctx func PG
       s G tn t G' tn') ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
     eval_operand p t = SOME (if dyn then w else n2w cnt) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -823,7 +823,7 @@ Theorem array_tail_packet_initialized_source:
     (!x. FST rb = Var x ==> not_fresh_at sl x) /\
     (!x. iop = Var x ==> not_fresh_at sl x) /\
     (!x. len = Var x ==> not_fresh_at sl x) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (t2,G2,tn2) [] (OK t,G,tn)) /\
     array_length_frame sn t2 G2 tn2 t G tn /\
     eval_operand (FST rb) t = SOME b /\ eval_operand iop t = SOME iw /\
@@ -882,7 +882,7 @@ Proof
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qmatch_asmsub_abbrev_tac `compile_ptr_load _ _ loc _ _` >>
   `?tl Gl tnl.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (t2,G2,tn2) [] (OK tl,Gl,tnl)) /\
     eval_operand len tl = SOME w /\ ~tl.vs_halted /\
     tl.vs_current_bb = sl.cs_current_bb /\ tl.vs_inst_idx = LENGTH sl.cs_current_insts /\
@@ -927,7 +927,7 @@ Theorem array_tail_packet_initialized:
     (!x. FST rb = Var x ==> not_fresh_at sl x) /\
     (!x. iop = Var x ==> not_fresh_at sl x) /\
     (!x. len = Var x ==> not_fresh_at sl x) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (t2,G2,tn2) [] (OK t,G,tn)) /\
     array_length_frame sn t2 G2 tn2 t G tn /\
     eval_operand (FST rb) t = SOME b /\ eval_operand iop t = SOME iw /\
@@ -964,7 +964,7 @@ Theorem array_tail_scalar_uniform:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (if idx_in_range sgn iw nw then OK t else Abort Revert_abort t,H,tm)) /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -1024,7 +1024,7 @@ Proof
      strip_tac >> gvs[emitted_insts_def] >>
      pure_rewrite_tac[GSYM APPEND_ASSOC] >>
      simp[rich_listTheory.DROP_LENGTH_APPEND, venomInstTheory.mk_inst_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (sg,H,tm) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (sg,H,tm) []
       (OK (t' with vs_inst_idx := LENGTH sb.cs_current_insts),H',tm')` by
     (gen_tac >> irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      simp[Abbr `sg`] >>
@@ -1056,7 +1056,7 @@ Theorem array_tail_packet_finite_source:
     loc = (case FST (SND rb) of SOME l => l | NONE => LocMemory) /\
     eval_operand (FST rb) t2 = SOME b /\ eval_operand iop t2 = SOME iw /\
     (!H. valid_horizon cx st0 H mid2.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) []
         (if idx_in_range (is_signed_type (expr_type e)) iw nw
          then OK t3 else Abort Revert_abort t3,G3,tn3)) /\
@@ -1155,7 +1155,7 @@ Theorem array_tail_packet_finite:
     loc = (case FST (SND rb) of SOME l => l | NONE => LocMemory) /\
     eval_operand (FST rb) t2 = SOME b /\ eval_operand iop t2 = SOME iw /\
     (!H. valid_horizon cx st0 H mid2.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) []
         (if idx_in_range (is_signed_type (expr_type e)) iw nw
          then OK t3 else Abort Revert_abort t3,G3,tn3)) /\

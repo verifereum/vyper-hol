@@ -92,7 +92,7 @@ Proof
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [] /\
-       ~t.vs_halted /\ ?ms. gas_origin_ptr_path
+       ~t.vs_halted /\ ?ms. gas_origin_ptr_path F
          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0) ms (OK t,G,tn))
      (\H res ee gt r. ISR res)` by
     (qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. condQ H res ee G tn t /\ _) _`
@@ -134,7 +134,7 @@ Resume compile_assert_custom_frag_prefix_from_raise[raise]:
     (drule_all if_condition_operand >> simp[val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     metis_tac[ptr_val_ok_def,ghost_inv_at_def] >>
-  `!H. gas_origin_ptr_path
+  `!H. gas_origin_ptr_path F
       (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK (jump_to entry.cs_current_bb t),G1,tn1)` by
     (gen_tac >>
@@ -156,15 +156,15 @@ Resume compile_assert_custom_frag_prefix_from_raise[entry]:
     (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
        qpat_assum `MEM func ctx.ctx_functions`
          (ACCEPT_TAC o MATCH_MP body_inv_no_phi o CONJ inv))) >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path F
      (DF (storage_trace_horizon mid.storage_trace),lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s0,G0,tn0) ms (OK (jump_to entry.cs_current_bb t),G1,tn1)` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) ms (OK t,G1,tn1)`
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) ms (OK t,G1,tn1)`
        (mp_then Any mp_tac gas_origin_ptr_path_append) >>
      simp[] >> metis_tac[APPEND_NIL]) >>
   `!fn inst s. frag_reachable ctx func (jump_to entry.cs_current_bb t) fn inst s ==>
      dalloca_fmp_headroom inst s` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) ms (OK (jump_to _ t),G1,tn1)`
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) ms (OK (jump_to _ t),G1,tn1)`
        (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> disch_then (fn rule => rpt strip_tac >> irule rule >>
        conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `fn` >> first_assum ACCEPT_TAC)) >>

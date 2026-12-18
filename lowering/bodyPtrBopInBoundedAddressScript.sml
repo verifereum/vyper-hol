@@ -61,7 +61,7 @@ Theorem membership_bounded_product_path[local]:
   s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
   s.vs_inst_idx = 0 /\ dst = "%" ++ toString (sa.cs_next_var+5) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var dst (n2w (stride*i)) s with vs_inst_idx := 1) /\
@@ -103,7 +103,7 @@ Theorem membership_bounded_offset_path[local]:
   delta = (if 0 < skip then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+5+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 1+delta /\
@@ -147,7 +147,7 @@ Theorem membership_bounded_address_path[local]:
   op_taint tn (Var off) = {} /\ eval_operand arr s = SOME bw /\
   op_taint tn arr = {} ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t = (update_var dst (bw+offset) s with vs_inst_idx := 2+delta) /\
@@ -184,7 +184,7 @@ Theorem membership_bounded_runtime_address_prefix:
   delta = (if 0 < skip then 1 else 0) /\
   dst = "%" ++ toString (sa.cs_next_var+6+delta) ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     membership_loop_frame sa G0 tn0 s0 G' tn' t /\
     membership_loop_registers sa i r G' tn' t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = 2+delta /\
@@ -228,11 +228,11 @@ Proof
   qexistsl_tac [`G3`, `tn3`, `t`] >>
   simp[Abbr `t`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
   fs[update_var_def] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _` mp_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G1 tn1 p _ G2 tn2 _` mp_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G2 tn2 q _ G3 tn3 _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G1 tn1 p _ G2 tn2 _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G2 tn2 q _ G3 tn3 _` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ G tn s _ G1 tn1 _`
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ G tn s _ G1 tn1 _`
     (mp_then Any mp_tac gas_path_ptr_then) >>
   disch_then drule >> simp[] >>
   disch_then (mp_then Any mp_tac gas_path_ptr_then) >>

@@ -288,7 +288,7 @@ Resume extcall_request_snapshot_word_owned_full[unwrap]:
   qexistsl [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   simp[] >> conj_tac >- metis_tac[read_result_gas_obs] >>
   rpt gen_tac >> disch_tac >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   strip_tac >> simp[] >>
   suspend "post"
 QED

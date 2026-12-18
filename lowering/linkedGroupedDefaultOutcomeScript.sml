@@ -19,7 +19,7 @@ Theorem grouped_default_initializer_outcome_mods:
     ee.storage_trace = es.storage_trace /\
     ?r J u.
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
         ((?t. r = OK t /\ Q H res (ee with gas_obs := []) J u t) \/
          (exit_result r /\ R H res (ee with gas_obs := []) (J,u) r))
 Proof
@@ -42,7 +42,7 @@ Proof
       rpt strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
       simp[] >> metis_tac[]) >>
-  qmatch_asmsub_rename_tac `gas_origin_ptr_focus _ _ _ (leaf,leaf_pg,leaf_g,leaf_tn,target)` >>
+  qmatch_asmsub_rename_tac `gas_origin_ptr_focus F _ _ _ (leaf,leaf_pg,leaf_g,leaf_tn,target)` >>
   drule gas_exempt_cert_execution_mods >> strip_tac >>
   `!tail. eval_exprs cx ds
     (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =

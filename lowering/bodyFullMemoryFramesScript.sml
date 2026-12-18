@@ -177,7 +177,7 @@ Theorem body_full_alloc_buffer_path:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u root b G1 tn1.
     buf.buf_operand = Var root /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     (!H'. stmt_state_rel H' ctx func cenv cx es s ==>
       stmt_state_rel H' ctx func cenv cx es u) /\

@@ -59,7 +59,7 @@ Theorem subscript_copied_bind_caller_frames_prefix:
          (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
          vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
          (!H. valid_horizon cx st0 H mid.storage_trace ==>
-           gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+           gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
               (s,G1,tn1) [] (OK u,Gc,tnc) /\
            stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
            ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
@@ -210,7 +210,7 @@ Theorem subscript_copied_bind_prefix:
          (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
          vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
          (!H. valid_horizon cx st0 H mid.storage_trace ==>
-           gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+           gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
               (s,G1,tn1) [] (OK u,Gc,tnc) /\
            stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
            ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\

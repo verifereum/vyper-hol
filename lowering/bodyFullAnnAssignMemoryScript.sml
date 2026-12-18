@@ -74,7 +74,7 @@ Theorem annassign_memory_full_empty_store_path[local]:
   s.vs_current_bb = b.cs_current_bb /\
   s.vs_inst_idx = LENGTH b.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tyv (default_value tyv) (w2n w) t.vs_memory /\
     val_wf tyv (default_value tyv) /\ 32 <= type_memory_size tyv /\
@@ -155,7 +155,7 @@ Theorem annassign_memory_full_empty_post[local]:
   ?t Gf tf.
     lookup_var p t = SOME w /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n w,sz) /\
-    (!DF. gas_origin_ptr_path (DF,lo,explicit,ctx,func,PG)
+    (!DF. gas_origin_ptr_path F (DF,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
@@ -665,7 +665,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[bind]:
   simp[Abbr `childQ`,NoAsms] >> strip_tac >>
   qpat_x_assum `res = INL tv` SUBST_ALL_TAC >>
   `~s.vs_halted` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (drule_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec)) >>
      simp[exit_result_def]) >>
   `eval_expr cx e (es with gas_obs := gas_explicit marks entry.vs_gas_readings) =
@@ -736,7 +736,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
   qexistsl_tac [`G'`,`mid`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[read_result_gas_obs] >>
   rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   `valid_horizon cx st0 H es.storage_trace` by
     (qpat_assum `eval_expr cx e _ = (INL tv,mid)`
@@ -760,7 +760,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
         REWRITE_RULE [ghost_kept_at_def]) >>
      asm_rewrite_tac[]) >>
   `~z.vs_halted` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK z,G',tn')`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] (OK z,G',tn')`
        (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
      simp[exit_result_def]) >>
   suspend "physical_post"
@@ -921,7 +921,7 @@ Proof
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `ARB` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
@@ -1328,7 +1328,7 @@ Resume annassign_memory_full_execution[ordinary]:
   `?u Gf tf.
     lookup_var p u = SOME w /\
     FLOOKUP u.vs_allocas (inst.inst_id) = SOME (w2n w,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sb (INL ()) u /\ ~u.vs_halted /\ ~block_is_terminated sb /\

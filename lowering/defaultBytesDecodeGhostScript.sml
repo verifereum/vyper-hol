@@ -24,7 +24,7 @@ Theorem default_bytes_decode_origin:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?H u.
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) []
       (OK (actual with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     ptr_covers H u p (actual with vs_inst_idx := LENGTH sb.cs_current_insts)

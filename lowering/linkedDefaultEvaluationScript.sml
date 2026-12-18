@@ -14,7 +14,7 @@ Theorem grouped_default_exprs_cons_outcome_mods:
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
        P H v mid G1 tn1 t /\
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
          (s,G,tn) marks (OK t,G1,tn1)) ==>
      gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
        (eval_exprs cx xs) (mid,t,G1,tn1)
@@ -41,7 +41,7 @@ Proof
           storage_trace_frame_return] >>
   qexists_tac `\H res ee G' tn' t. ?v. res = INL v /\ P H v ee G' tn' t` >>
   conj_tac
-  >~ [`gas_origin_ptr_path _ _ _ _`]
+  >~ [`gas_origin_ptr_path F _ _ _ _`]
   >- suspend "tail" >>
   BETA_TAC >> irule gas_outcome_full_mods_post_source >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ _ _`

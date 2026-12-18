@@ -61,7 +61,7 @@ Theorem abi_decode_loop_source_joint_exact:
   ?u Gu tnu.
     (?v. run_inst_seq (emitted_insts sa sb) s = OK v /\
          u = v with vs_inst_idx := LENGTH sb.cs_current_insts) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (^owned_decoder_state) sb u Gu tnu /\

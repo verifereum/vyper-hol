@@ -114,7 +114,7 @@ Resume stmt_frag_prefix_cons_env[compose]:
   `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. headQ H res ee G tn t /\
-       ?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK t,G,tn)) headR` by
     (irule gas_outcome_full_mods_post_path >>
      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
@@ -147,7 +147,7 @@ Resume stmt_frag_prefix_cons_env[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t,G1,tn1)`
            (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
          simp[] >> disch_then (fn reach =>
            qx_genl_tac [`f`,`i`,`u`] >> disch_tac >>

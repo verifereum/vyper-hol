@@ -23,7 +23,7 @@ Triviality prefix_fixed_trace_site:
   (!tail. source (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
     (res,mid with gas_obs := tail)) /\
   (?H leaf leaf_pg G' tn' t.
-     gas_origin_ptr_focus (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks
+     gas_origin_ptr_focus F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks
        (leaf,leaf_pg,G',tn',t)) /\
   LENGTH es.requests = recorded_outcomes_count es.storage_trace /\
   mid.storage_trace = obs_pre ++ StorageOutcome rq outcome :: sfx /\
@@ -33,7 +33,7 @@ Triviality prefix_fixed_trace_site:
     (recorded_outcomes_count obs_pre) rq outcome
 Proof
   simp[gas_prefix_full_def] >> strip_tac >> strip_tac >>
-  rename1 `gas_origin_ptr_focus _ _ other (_,_,_,_,finish')` >>
+  rename1 `gas_origin_ptr_focus F _ _ other (_,_,_,_,finish')` >>
   `isPREFIX marks other \/ isPREFIX other marks` by
     metis_tac[gas_origin_ptr_focus_marks_comparable] >>
   `?ext more. marks ++ ext = other ++ more` by
@@ -54,7 +54,7 @@ Triviality prefix_bind_stopping_left:
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0 source (es,s,G,tn) /\
   (?H leaf leaf_pg leaf_g leaf_tn finish.
      (storage_trace_domain cx st0 es.storage_trace ==> valid_horizon cx st0 H es.storage_trace) /\
-     gas_origin_ptr_focus (DF H,lo,explicit,ctx,func,PG)
+     gas_origin_ptr_focus F (DF H,lo,explicit,ctx,func,PG)
        (s,G,tn) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish)) /\
   (!tail ans mid. source (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
       (ans,mid) ==> ISR ans \/ ~storage_trace_domain cx st0 mid.storage_trace) /\
@@ -140,7 +140,7 @@ Resume gas_prefix_full_bind_mods[counted]:
   `?leaf leaf_pg g tau finish.
      (storage_trace_domain cx st0 es.storage_trace ==>
        valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) es.storage_trace) /\
-     gas_origin_ptr_focus (DF (storage_trace_horizon ee.storage_trace),lo,explicit,ctx,func,PG)
+     gas_origin_ptr_focus F (DF (storage_trace_horizon ee.storage_trace),lo,explicit,ctx,func,PG)
        (s,G,tn) marks (leaf,leaf_pg,g,tau,finish)` by
     (drule gas_origin_ptr_path_focus >> metis_tac[valid_horizon_append]) >>
   Cases_on `res`
@@ -155,10 +155,10 @@ Resume gas_prefix_full_bind_mods[success]:
   qpat_x_assum `(?t. r = OK t /\ _) \/ _` strip_assume_tac >> gvs[] >>
   qabbrev_tac `mid = ee with gas_obs := []` >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn)
       marks (OK t,G',tn') /\ Q H (INL v) mid G' tn' t` by
     (qx_gen_tac `horizon` >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `horizon` mp_tac) >>
      impl_tac >- gvs[Abbr `mid`] >> simp[Abbr `mid`,exit_result_def]) >>
   qpat_x_assum `!marks v mid G1 tn1 t. _ ==> gas_prefix_full _ _ _ _ _`
@@ -203,7 +203,7 @@ Resume gas_prefix_full_bind_mods[success_sites]:
     (qpat_assum `!tail. source _ = _`
        (qspec_then `[]` (mp_then Any mp_tac requests_outcomes_frame_result)) >>
      simp[Abbr `mid`]) >>
-  `gas_origin_ptr_path (DF site_horizon,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn')` by
+  `gas_origin_ptr_path F (DF site_horizon,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn')` by
     metis_tac[] >>
   drule_then irule request_site_prepend_path >>
   qpat_assum `!tail res ee obs_pre rq outcome sfx H. _ ==> request_site _ _ _ (t,G',tn') _ _ _`

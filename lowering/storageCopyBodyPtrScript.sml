@@ -26,7 +26,7 @@ Theorem storage_copy_load_path_ptr:
     SOME (mk_inst id (if tr then TLOAD else SLOAD) [a] [out]) /\
   eval_operand a s = SOME slot /\ op_taint tn a = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {out}))
     (tn with t_var := tn.t_var |+
       (out,key_taint (if tr then tn.t_trans else tn.t_stor) slot))
@@ -101,7 +101,7 @@ Theorem storage_copy_store_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id MSTORE [Var p;v] []) /\
   eval_operand (Var p) s = SOME addr /\ eval_operand v s = SOME value /\
   ptr_covers G tn p s 32 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G
     (tn with t_mem :=
       (tn.t_mem DIFF {i | w2n addr <= i /\ i < w2n addr + 32}) UNION
       {w2n addr + k | k IN op_taint tn v})
@@ -143,7 +143,7 @@ Theorem storage_copy_add_path_ptr:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id ADD [left;right] [out]) (update_var out (a+b) s))
     (tn with t_var := tn.t_var |+ (out,{}))
     (OK (update_var out (a+b) s with vs_inst_idx := SUC s.vs_inst_idx))
@@ -184,7 +184,7 @@ Theorem storage_copy_mul_path_ptr:
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {out})) (tn with t_var := tn.t_var |+ (out,{}))
     (OK (update_var out (a*b) s with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
@@ -218,7 +218,7 @@ Theorem storage_copy_source_path_ptr:
   eval_operand src s = SOME a /\ lookup_var cv s = SOME (n2w k) /\
   op_taint tn src = {} /\ op_taint tn (Var cv) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT
       (step_prov PG G (mk_inst id ADD [src;Var cv] [sv])
         (update_var sv (a+n2w k) s)) (COMPL {vv}))
@@ -234,9 +234,9 @@ Proof
   `eval_operand (Var cv) s = SOME (n2w k)` by simp[eval_operand_def] >>
   drule_all storage_copy_add_path_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 _` >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK s1)` >>
-  `gas_path_ptr D 0 ctx fn PG G1 tn1 s1 0
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 _` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK s1)` >>
+  `gas_path_ptr F D 0 ctx fn PG G1 tn1 s1 0
     (DRESTRICT G1 (COMPL {vv}))
     (tn1 with t_var := tn1.t_var |+
       (vv,key_taint (if tr then tn1.t_trans else tn1.t_stor) (a+n2w k)))
@@ -262,7 +262,7 @@ Theorem storage_copy_address_path_ptr:
   ptr_covers G tn root s span /\ op_taint tn offset = {} /\
   off < span /\ off+width <= span /\ w2n a+off < dimword(:256) /\
   root <> out /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id ADD [Var root;offset] [out])
       (update_var out (a+n2w off) s))
     (tn with t_var := tn.t_var |+ (out,{}))
@@ -295,7 +295,7 @@ Theorem storage_copy_increment_path_ptr:
   s.vs_inst_idx = LENGTH pre /\
   lookup_var cv s = SOME (n2w k) /\ FLOOKUP G cv = NONE /\
   op_taint tn (Var cv) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT (DRESTRICT G (COMPL {nv})) (COMPL {cv}))
     (tn with t_var := (tn.t_var |+ (nv,{})) |+ (cv,{}))
     (OK (update_var cv (n2w (k+1)) (update_var nv (n2w (k+1)) s)
@@ -312,8 +312,8 @@ Proof
   disch_then (qspecl_then [`PG`, `G`, `D`] mp_tac) >>
   simp[step_prov_def, out_prov_def, first_prov_def, op_prov_def,
        set_prov_def, mk_inst_def, word_add_n2w] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK s1)` >>
-  `gas_path_ptr D 0 ctx fn PG G1 tn1 s1 0
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK s1)` >>
+  `gas_path_ptr F D 0 ctx fn PG G1 tn1 s1 0
     (DRESTRICT G1 (COMPL {cv})) (tn1 with t_var := tn1.t_var |+ (cv,{}))
     (OK (update_var cv (n2w (k+1)) s1 with vs_inst_idx := SUC s1.vs_inst_idx))` by
     (irule copy_loop_scalar_assign_path_ptr >>
@@ -342,7 +342,7 @@ Theorem storage_copy_address_store_path_ptr:
       (update_var out (a+n2w off) s) /\
     tn1 = (tn with t_var := tn.t_var |+ (out,{})) /\
     t1 = (update_var out (a+n2w off) s with vs_inst_idx := SUC s.vs_inst_idx) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G1
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G1
       (tn1 with t_mem :=
         (tn.t_mem DIFF {i | w2n (a+n2w off) <= i /\ i < w2n (a+n2w off)+32}) UNION
         {w2n (a+n2w off)+k | k IN op_taint tn (Var vv)})
@@ -355,12 +355,12 @@ Proof
   drule_all storage_copy_address_path_ptr >>
   disch_then (qspecl_then [`PG`, `D`] mp_tac) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK t1)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t1)` >>
   qexistsl [`G1`, `tn1`, `t1`] >>
   conj_tac >- simp[Abbr `G1`] >>
   conj_tac >- simp[Abbr `tn1`] >>
   conj_tac >- simp[Abbr `t1`] >>
-  `gas_path_ptr D 0 ctx fn PG G1 tn1 t1 0 G1
+  `gas_path_ptr F D 0 ctx fn PG G1 tn1 t1 0 G1
     (tn1 with t_mem :=
       (tn1.t_mem DIFF {i | w2n (a+n2w off) <= i /\ i < w2n (a+n2w off)+32}) UNION
       {w2n (a+n2w off)+k | k IN op_taint tn1 (Var vv)})
@@ -436,7 +436,7 @@ Theorem storage_copy_source_chunk_ptr:
   op_taint tn src = {} /\ op_taint tn (Var cv) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn' t u.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     run_inst_seq
       [mk_inst id ADD [src;Var cv] [sv];
        mk_inst (id+1) (if tr then TLOAD else SLOAD) [Var sv] [vv]] s = OK u /\
@@ -453,7 +453,7 @@ Theorem storage_copy_source_chunk_ptr:
 Proof
   strip_tac >> drule_all storage_copy_source_path_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
   qexistsl [`G'`, `tn'`, `t`,
     `update_var vv (if tr then tload (a+n2w k) s else sload (a+n2w k) s)
       (update_var sv (a+n2w k) s)`] >>
@@ -491,7 +491,7 @@ Theorem storage_copy_store_chunk_ptr:
   off < span /\ off+32 <= span /\ w2n a+off < dimword(:256) /\
   root <> out /\ vv <> out /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn' t u.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     run_inst_seq [mk_inst id ADD [Var root;offset] [out];
       mk_inst (id+1) MSTORE [Var out;Var vv] []] s = OK u /\
     t = (u with vs_inst_idx := s.vs_inst_idx+2) /\
@@ -507,7 +507,7 @@ Theorem storage_copy_store_chunk_ptr:
 Proof
   strip_tac >> drule_all storage_copy_address_store_path_ptr >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn2 (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn2 (OK t)` >>
   qexistsl [`G1`, `tn2`, `t`, `mstore (w2n (a+n2w off)) value
     (update_var out (a+n2w off) s)`] >>
   conj_tac >- simp[] >> conj_tac >-
@@ -535,7 +535,7 @@ Theorem storage_copy_scale_chunk_ptr:
   lookup_var cv s = SOME (n2w k) /\ op_taint tn (Var cv) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn' t u.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     run_inst_seq [mk_inst id MUL [Var cv;Lit 32w] [mv]] s = OK u /\
     t = (u with vs_inst_idx := s.vs_inst_idx+1) /\
     lookup_var mv t = SOME (n2w (32*k)) /\
@@ -554,7 +554,7 @@ Proof
     simp[eval_operand_def, op_taint_def] >>
   drule_all storage_copy_mul_path_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
   qexistsl [`G'`, `tn'`, `t`, `update_var mv (n2w k * 32w) s`] >>
   conj_tac >- simp[] >> conj_tac >-
     (`step_inst_base (mk_inst id MUL [Var cv;Lit 32w] [mv]) s =
@@ -575,7 +575,7 @@ Theorem storage_copy_increment_chunk_ptr:
   lookup_var cv s = SOME (n2w k) /\ FLOOKUP G cv = NONE /\
   op_taint tn (Var cv) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn' t u.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     run_inst_seq [mk_inst id ADD [Var cv;Lit 1w] [nv];
       mk_inst (id+1) ASSIGN [Var nv] [cv]] s = OK u /\
     t = (u with vs_inst_idx := s.vs_inst_idx+2) /\
@@ -591,7 +591,7 @@ Theorem storage_copy_increment_chunk_ptr:
 Proof
   strip_tac >> drule_all storage_copy_increment_path_ptr >>
   disch_then (qspecl_then [`PG`, `D`] assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t)` >>
   qexistsl [`G'`, `tn'`, `t`,
     `update_var cv (n2w (k+1)) (update_var nv (n2w (k+1)) s)`] >>
   conj_tac >- simp[] >> conj_tac >-
@@ -647,7 +647,7 @@ Theorem storage_copy_destination_chunk_ptr:
   32*k+32 <= span /\ w2n a+32*k < dimword(:256) /\
   ALL_DISTINCT [root;cv;vv;mv;dv] /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn' t u.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     run_inst_seq
       [mk_inst id MUL [Var cv;Lit 32w] [mv];
        mk_inst (id+1) ADD [Var root;Var mv] [dv];
@@ -669,7 +669,7 @@ Proof
     simp[get_instruction_def, EL_APPEND_EQN] >>
   drule_all storage_copy_scale_chunk_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] strip_assume_tac) >>
-  rename1 `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK t1)` >>
+  rename1 `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t1)` >>
   `~t1.vs_halted /\ lookup_var root t1 = SOME a /\
    lookup_var vv t1 = SOME value /\ ptr_covers G1 tn1 root t1 span` by
     (drule copy_static_fields >> strip_tac >>
@@ -677,7 +677,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp t1` by
     metis_tac[storage_copy_static_allocas_below_fmp] >>
   `?G2 tn2 t2 u2.
-    gas_path_ptr D 0 ctx fn PG G1 tn1 t1 0 G2 tn2 (OK t2) /\
+    gas_path_ptr F D 0 ctx fn PG G1 tn1 t1 0 G2 tn2 (OK t2) /\
     run_inst_seq [mk_inst (id+1) ADD [Var root;Var mv] [dv];
       mk_inst ((id+1)+1) MSTORE [Var dv;Var vv] []] t1 = OK u2 /\
     t2 = (u2 with vs_inst_idx := t1.vs_inst_idx+2) /\
@@ -736,7 +736,7 @@ Theorem storage_copy_body_path_ptr:
   (!x. MEM x [cv;sv;vv;mv;dv;nv] ==> src <> Var x) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?G' tn' t u.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     run_inst_seq
       [mk_inst id ADD [src;Var cv] [sv];
        mk_inst (id+1) (if tr then TLOAD else SLOAD) [Var sv] [vv];
@@ -772,9 +772,9 @@ Proof
       mk_inst (id+6) ASSIGN [Var nv] [cv]] ++ post)` by simp[] >>
   drule_all storage_copy_source_chunk_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] strip_assume_tac) >>
-  rename1 `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 (OK t1)` >>
+  rename1 `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 (OK t1)` >>
   `?G2 tn2 t2 u2.
-    gas_path_ptr D 0 ctx fn PG G1 tn1 t1 0 G2 tn2 (OK t2) /\
+    gas_path_ptr F D 0 ctx fn PG G1 tn1 t1 0 G2 tn2 (OK t2) /\
     run_inst_seq
       [mk_inst (id+2) MUL [Var cv;Lit 32w] [mv];
        mk_inst ((id+2)+1) ADD [Var root;Var mv] [dv];
@@ -821,7 +821,7 @@ Resume storage_copy_body_path_ptr[increment_and_assemble]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp t2` by
     metis_tac[storage_copy_static_allocas_below_fmp] >>
   `?G3 tn3 t3 u3.
-    gas_path_ptr D 0 ctx fn PG G2 tn2 t2 0 G3 tn3 (OK t3) /\
+    gas_path_ptr F D 0 ctx fn PG G2 tn2 t2 0 G3 tn3 (OK t3) /\
     run_inst_seq [mk_inst (id+5) ADD [Var cv;Lit 1w] [nv];
       mk_inst ((id+5)+1) ASSIGN [Var nv] [cv]] t2 = OK u3 /\
     t3 = (u3 with vs_inst_idx := t2.vs_inst_idx+2) /\
@@ -859,8 +859,8 @@ Resume storage_copy_body_path_ptr[assemble_body]:
     simp[mk_inst_def, is_terminator_def] >>
   drule_all run_inst_seq_cursor_append >> strip_tac >>
   drule_all gas_path_ptr_then >> disch_then (assume_tac o SRULE []) >>
-  qpat_x_assum `gas_path_ptr D 0 ctx fn PG G2 tn2 t2 0 _ _ _` kall_tac >>
-  qpat_x_assum `gas_path_ptr D 0 ctx fn PG G1 tn1 t1 0 G2 tn2 _` kall_tac >>
+  qpat_x_assum `gas_path_ptr F D 0 ctx fn PG G2 tn2 t2 0 _ _ _` kall_tac >>
+  qpat_x_assum `gas_path_ptr F D 0 ctx fn PG G1 tn1 t1 0 G2 tn2 _` kall_tac >>
   drule_all gas_path_ptr_then >> disch_then (assume_tac o SRULE []) >>
   suspend "body_frames"
 QED
@@ -946,12 +946,12 @@ Proof
 QED
 
 Theorem storage_copy_backedge_path_ptr:
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
   ~t.vs_halted /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb t.vs_inst_idx = SOME (mk_inst id JMP [Label hdr] []) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
   copy_prefix loc a b n sbase k t /\ ptr_covers G' tn' root t span ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK (jump_to hdr t)) /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK (jump_to hdr t)) /\
   copy_prefix loc a b n sbase k (jump_to hdr t) /\
   ptr_covers G' tn' root (jump_to hdr t) span /\
   copy_static (jump_to hdr t) = copy_static t /\
@@ -959,7 +959,7 @@ Theorem storage_copy_backedge_path_ptr:
   (!x. lookup_var x (jump_to hdr t) = lookup_var x t)
 Proof
   strip_tac >>
-  `gas_path_ptr D 0 ctx fn PG G' tn' t 0 G' tn' (OK (jump_to hdr t))` by
+  `gas_path_ptr F D 0 ctx fn PG G' tn' t 0 G' tn' (OK (jump_to hdr t))` by
     (irule copy_loop_jump_path_ptr >> simp[mk_inst_def, op_taint_def] >>
      asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accessors, instruction_accfupds,
                      combinTheory.K_THM, opcode_case_def] >> simp[]) >>

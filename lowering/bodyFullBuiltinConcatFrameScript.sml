@@ -30,7 +30,7 @@ Theorem concat_prefix_full:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t G' tn' bv dp oq B ow.
     buf.buf_operand = Var bv /\ data_operand = Var dp /\ ob.buf_operand = Var oq /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = s4.cs_current_bb /\
     t.vs_inst_idx = LENGTH s4.cs_current_insts /\ ~t.vs_halted /\
@@ -165,7 +165,7 @@ Resume concat_prefix_full[zero]:
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all concat_offset_zero_full >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G3,tn')` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl [`G1`, `t1`, `tn1`] >>
@@ -439,7 +439,7 @@ Theorem concat_suffix_full:
   (!name b len. local_region cenv es.scopes s name b len ==>
     regions_disjoint B 32 b len) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
     t = (mstore B (n2w k) (update_var (STRING #"%" (toString sa.cs_next_var)) (n2w k) s)
       with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     t.vs_current_bb = sb.cs_current_bb /\
@@ -544,7 +544,7 @@ Proof
   `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tn'` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >>
      simp[] >> qexists `D` >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tn')` by
     (gen_tac >> irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      simp[] >> qexistsl [`emitted_insts sa sb`, `sa`] >>

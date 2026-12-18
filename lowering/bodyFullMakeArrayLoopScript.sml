@@ -294,7 +294,7 @@ Resume make_array_loop_full[continuation]:
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> Qslot _ _ _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   simp[Abbr `Qslot`] >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[] >> strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>

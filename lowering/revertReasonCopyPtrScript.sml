@@ -322,7 +322,7 @@ Theorem revert_reason_copy_path_ptr:
   isPREFIX (revert_reason_copy id v (Var dst) (Var src))
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (revert_reason_copy id v (Var dst) (Var src)) s = OK t ==>
-  ?Gf tnf. gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+  ?Gf tnf. gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := s.vs_inst_idx+6)) /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem)
 Proof
@@ -455,7 +455,7 @@ Theorem revert_reason_copy_boundary_ptr:
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (revert_reason_copy id v (Var dst) (Var src)) s = OK t ==>
   ?Gf tnf.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
       (OK (t with vs_inst_idx := s.vs_inst_idx+6)) /\
     mload (w2n b) (t with vs_inst_idx := s.vs_inst_idx+6) = n2w L /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\

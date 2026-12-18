@@ -57,7 +57,7 @@ Theorem default_store_dispatch[local]:
   fn_has_code a b func /\ ~s.vs_halted /\
   s.vs_current_bb = a.cs_current_bb /\ s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?u Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,Gf,tm)) /\
     (!mem. mem_agree_outside tm.t_mem u.vs_memory mem ==>
        val_in_memory tv v (w2n dw) mem) /\
@@ -397,12 +397,12 @@ Resume extcall_operand_materialized_full[store]:
   qexistsl_tac [`Gf`,`ee`,`INL v`,`u`,`tm`] >>
   conj_tac >- (drule read_result_gas_obs >> simp[]) >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (z,G',tn') [] _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (z,G',tn') [] _`
         (qspec_then `DF H` assume_tac) >>
-      qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] _`
+      qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] _`
         (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
       simp[]) >>
   simp[] >> suspend "post"
@@ -476,7 +476,7 @@ Resume extcall_operand_materialized_full[frames]:
       (mp_then Any mp_tac stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
   `alloca_history func u` by
     (irule body_full_path_alloca_history >>
-     qpat_assum `!D. gas_origin_ptr_path _ (z,G',tn') [] (OK u,Gf,tm)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (z,G',tn') [] (OK u,Gf,tm)`
        (qspec_then `DF H` (irule_at Any)) >> simp[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `typed_copy_state_frame sc _ _ z u`

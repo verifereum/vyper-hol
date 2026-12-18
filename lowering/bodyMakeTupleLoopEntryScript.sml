@@ -41,7 +41,7 @@ Theorem make_tuple_allocation_loop_entry:
     gas_shadow_state sm ssm /\
     sa.cs_next_id < sm.cs_next_id /\ sa.cs_next_var <= sm.cs_next_var /\
     local_ptrs_reserved cenv sm /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) [] (OK si,Gi,tni)) /\
     (!fn inst z. frag_reachable ctx func si fn inst z ==> dalloca_fmp_headroom inst z) /\
     FLOOKUP si.vs_allocas sa.cs_next_id = SOME (w2n w,type_memory_size_list tvs) /\
@@ -103,7 +103,7 @@ Proof
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn i z. frag_reachable ctx func si fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)`
           (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom)) >>
      asm_rewrite_tac[]) >>

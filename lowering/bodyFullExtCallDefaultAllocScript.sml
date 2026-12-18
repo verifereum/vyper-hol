@@ -31,7 +31,7 @@ Theorem extcall_default_alloc_cut:
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?q w u Ga ta.
     buf.buf_operand = Var q /\ not_fresh_at sn q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK u,Ga,ta)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx e es sa sm s0 ee tv vv u /\

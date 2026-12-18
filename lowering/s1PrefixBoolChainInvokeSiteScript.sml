@@ -4,7 +4,7 @@ Ancestors
   s1PrefixDefs s1PrefixCompose s1PrefixIntCallReturnPrefix fragGasFocus fragGasOriginPtr
 
 Theorem bool_chain_request_site_through_invoke:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     marks (OK t,G1,tn1) /\
   gas_invoke_entry (ctx,func) t callee entered /\
   lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
@@ -19,10 +19,10 @@ Proof
   drule request_site_prepend_path >> disch_then irule >>
   qhdtm_x_assum `request_site` (strip_assume_tac o REWRITE_RULE [request_site_def]) >>
   rewrite_tac[request_site_def] >>
-  rename1 `gas_origin_ptr_focus _ _ left (leaf,leafPG,leafG,leafTn,stop)` >>
+  rename1 `gas_origin_ptr_focus F _ _ left (leaf,leafPG,leafG,leafTn,stop)` >>
   rename1 `step_inst fuel ctx site_inst stop = OK next` >>
   qexistsl_tac [`left`,`leaf`,`leafPG`,`leafG`,`leafTn`,`stop`,
     `site_inst`,`fuel`,`next`] >>
   simp[] >> irule intcall_invoke_focus >>
-  qhdtm_assum `gas_origin_ptr_focus` (irule_at Any) >> simp[]
+  qhdtm_assum `gas_origin_ptr_focus F` (irule_at Any) >> simp[]
 QED

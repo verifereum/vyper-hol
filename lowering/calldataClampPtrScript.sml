@@ -224,7 +224,7 @@ Theorem clamp_scalar_indexed_origin[local]:
   get_instruction bb n = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := n,G,tn) []
     (OK (t with vs_inst_idx := SUC n),
      step_prov PG G (mk_inst id opc ops outs) t,
@@ -290,7 +290,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_origin_joint:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -394,7 +394,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[endpoint]:
       (t with vs_inst_idx := LENGTH sa.cs_current_insts + 3)) ==>
     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by
     suspend "continuation" >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G3,tn3)` by
     suspend "path" >>
   qexistsl_tac [`t with vs_inst_idx := LENGTH sb.cs_current_insts`, `G3`, `tn3`] >>
@@ -476,13 +476,13 @@ QED
 
 Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[path]:
   rpt gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
     (OK (s1 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)),G1,tn1)` by
     (simp_tac (srw_ss()) [Abbr `G1`, Abbr `tn1`, Abbr `i0`] >>
      irule clamp_scalar_indexed_origin >>
      simp[op_taint_def, op_prov_def] >> fs[MEM] >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s1 with vs_inst_idx := LENGTH sa.cs_current_insts + 1,G1,tn1) []
     (OK (s2 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts + 1)),G2,tn2)` by
     (simp_tac (srw_ss()) [Abbr `G2`, Abbr `tn2`, Abbr `i1`] >>
@@ -490,7 +490,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[path]:
      simp[] >> conj_tac >- (Cases_on `signed` >> simp[]) >>
      conj_tac >- (Cases_on `signed` >> simp[]) >>
      simp[allocas_from_def] >> metis_tac[allocas_from_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 2,G2,tn2) []
     (OK (t with vs_inst_idx := SUC (LENGTH sa.cs_current_insts + 2)),G3,tn3)` by
     (simp_tac (srw_ss()) [Abbr `G3`, Abbr `tn3`, Abbr `i2`] >>
@@ -499,7 +499,7 @@ Resume calldata_clamp_overwrite_prefix_uniform_origin_joint[path]:
   qpat_x_assum `s.vs_inst_idx = _` (fn th => assume_tac th) >>
   `s with vs_inst_idx := LENGTH sa.cs_current_insts = s` by
     simp[venom_state_component_equality] >>
-  ntac 3 (qpat_x_assum `gas_origin_ptr_path _ _ _ _` mp_tac) >>
+  ntac 3 (qpat_x_assum `gas_origin_ptr_path F _ _ _ _` mp_tac) >>
   asm_rewrite_tac[arithmeticTheory.ADD1] >>
   POP_ASSUM_LIST (K all_tac) >>
   simp[venom_state_accfupds, arithmeticTheory.ADD_ASSOC] >>
@@ -568,7 +568,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_origin:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -605,7 +605,7 @@ Theorem calldata_clamp_overwrite_prefix_uniform_joint:
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -674,7 +674,7 @@ Theorem calldata_clamp_overwrite_trace_uniform:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK s',G',tn')) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)

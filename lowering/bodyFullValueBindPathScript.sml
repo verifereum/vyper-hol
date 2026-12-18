@@ -18,7 +18,7 @@ Theorem gas_outcome_full_mods_bind_value_path:
     storage_trace_domain cx st0 mid.storage_trace /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL v) mid G1 tn1 t) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,G1,tn1)) /\
     ~t.vs_halted /\ mid.gas_obs = [] ==>
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 (next v)

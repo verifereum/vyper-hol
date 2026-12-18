@@ -373,7 +373,7 @@ Resume raw_call_prefix_prepared_full[prepared_action]:
      qexistsl_tac [`G7`,`n`,`t7`,`tn7`] >>
      conj_tac >-
        (gen_tac >> disch_tac >>
-        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
           drule >> simp[]) >>
      qpat_assum `!gsA av esA gsD bs esD gsK kvs esK b ob gw tA tD t4 tk t7 G7 tn7. _`
        irule >>
@@ -382,7 +382,7 @@ Resume raw_call_prefix_prepared_full[prepared_action]:
        `gasSummary$gas_explicit marksK t4.vs_gas_readings`,`gw`,`ob`,`t4`,`tA`,`tD`,`tk`] >>
      rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[NoAsms] >>
      qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      qpat_x_assum `data = Var x` SUBST_ALL_TAC >>
      qpat_x_assum `len = Var l` SUBST_ALL_TAC >>

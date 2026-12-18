@@ -51,7 +51,7 @@ Theorem bounds_suffix_uniform[local]:
   (!l. idx <> Label l /\ len <> Label l) ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         ((if idx_in_range sgn a b then OK sf else Abort Revert_abort sf),Gf,tnf)) /\
     (idx_in_range sgn a b ==>
       sf.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -75,7 +75,7 @@ Proof
   drule_all (array_bounds_check_nonalias_uniform |> Q.INST [`lo` |-> `0`]) >>
   disch_then (qspecl_then [`{}`, `PG`]
     (qx_choosel_then [`t`, `j0`, `unused_G`, `unused_tn`] strip_assume_tac)) >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` kall_tac >>
+  qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _` kall_tac >>
   qabbrev_tac `code = emitted_insts sa sb` >>
   qabbrev_tac `A = {v | idx = Var v \/ len = Var v}` >>
   `!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}` by
@@ -139,7 +139,7 @@ Theorem array_bounds_check_read_only_joint_ok_frame:
   (!l. idx <> Label l /\ len <> Label l) ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     sf.vs_immutables = s.vs_immutables /\
@@ -182,7 +182,7 @@ Theorem array_bounds_check_joint_oob_frame:
   (!l. idx <> Label l /\ len <> Label l) ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort Revert_abort sf,Gf,tnf)) /\
     sf.vs_immutables = s.vs_immutables /\
     sf.vs_memory = s.vs_memory /\ sf.vs_allocas = s.vs_allocas /\

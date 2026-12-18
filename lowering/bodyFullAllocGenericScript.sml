@@ -21,7 +21,7 @@ Theorem ifexp_alloca_origin_ptr_edge:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id ALLOCA [Lit n] [p]) /\
     step_inst_base (mk_inst id ALLOCA [Lit n] [p]) s = OK u ==>
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G (mk_inst id ALLOCA [Lit n] [p]) u,
        step_taint (mk_inst id ALLOCA [Lit n] [p]) s u tn)
@@ -218,7 +218,7 @@ Theorem compile_store_bytestring_origin_ptr_path:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
       ?Gf tnf sf.
-        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+        (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
         run_inst_seq (emitted_insts sa sb) s = OK sf /\
         tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\

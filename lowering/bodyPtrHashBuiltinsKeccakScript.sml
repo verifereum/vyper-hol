@@ -42,7 +42,7 @@ Theorem hash_sha3_counted_edge:
     mem_bytes_at (w2n w) (w2n n) s.vs_memory = bs /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?t. step_inst_base (mk_inst id SHA3 [Var p; len] [out]) s = OK t /\
-      gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+      gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
         (step_prov PG G (mk_inst id SHA3 [Var p; len] [out]) t)
         (step_taint (mk_inst id SHA3 [Var p; len] [out]) s t tn)
         (OK (t with vs_inst_idx := SUC s.vs_inst_idx))

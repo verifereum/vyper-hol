@@ -78,7 +78,7 @@ Theorem deploy_ctor_entry_joint_raw:
           (deploy_evaluation_context tops am tx)
           (es0 with outcomes := SOME vs.vs_outcomes) s0 /\
         !explicit.
-          gas_origin_ptr_path
+          gas_origin_ptr_path F
             (deploy_dead H tops runtime_bc am tx, imm_len tops, explicit,
              dunit.cu_context, func, [])
             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";

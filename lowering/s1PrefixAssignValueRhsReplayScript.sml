@@ -23,7 +23,7 @@ Theorem body_assign_raw_read_bind_prefix:
      mid.gas_obs = [] /\ ~s.vs_halted /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           A H (INL tv) mid G tn s /\
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s0,G0,tn0) marks (OK s,G,tn)) ==>
      gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
        (bind (eval_target_place cx t) (\p. write_place cx p v)) (mid,s,G,tn)) ==>

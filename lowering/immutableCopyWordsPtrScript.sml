@@ -165,7 +165,7 @@ Theorem compile_imm_copy_to_memory_path_ptr:
   ?t Gf tf.
     copy_runtime_frame sa s sb t /\
     t.vs_memory = (immutable_transfers F ctor a b n off s).vs_memory /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tf
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tf
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     tf.t_mem = immutable_copy_taints ctor a b n off tn.t_mem /\
     tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\

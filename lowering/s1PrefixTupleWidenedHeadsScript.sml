@@ -172,7 +172,7 @@ Resume tuple_widened_prefix_from_nested_heads[rhs_success]:
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   drule_all_then (qx_choose_then `ptys` assume_tac) tuple_rhs_post_type >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) marks (OK v,G',tn') /\
     expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\
     (vv_location vv <> SOME LocMemory ==>
@@ -191,7 +191,7 @@ Resume tuple_widened_prefix_from_nested_heads[rhs_success]:
         compileEnvTheory.is_bytestring_type_def]) >>
   `~block_is_terminated su` by
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-         gas_origin_ptr_path _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
+         gas_origin_ptr_path F _ _ _ _ /\ expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\ _`
        (drule_then strip_assume_tac) >>
      drule_all_then ACCEPT_TAC tuple_rhs_endpoint_open) >>
   `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
@@ -422,7 +422,7 @@ Resume tuple_widened_prefix_from_nested_heads[regular_outcome]:
   `(?ff q Gq tq.
      (!tail. write_place cx p (EL j vs) (mid with gas_obs := tail) =
        (INL (),ff with gas_obs := tail)) /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (sp,Gp,tp) [] (OK q,Gq,tq)) /\
      tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
        (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
@@ -431,7 +431,7 @@ Resume tuple_widened_prefix_from_nested_heads[regular_outcome]:
       (INR (Error (RuntimeError "write in static context")),mid with gas_obs := tail)) /\
     ?q Gq tq. q.vs_call_ctx.cc_static /\
     !H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq))` by
    (irule tuple_widened_place_write_advance >>
     rpt (conj_tac >- simp[ADD_COMM]) >>
@@ -469,7 +469,7 @@ Resume tuple_widened_prefix_from_nested_heads[write_success]:
 QED
 
 Resume tuple_widened_prefix_from_nested_heads[write_static]:
-  qmatch_asmsub_rename_tac `gas_origin_ptr_path _ (sp,Gp,tp) []
+  qmatch_asmsub_rename_tac `gas_origin_ptr_path F _ (sp,Gp,tp) []
     (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq)` >>
   irule gas_outcome_full_exit >> simp[] >>
   qexistsl_tac [`Gq`,`mid`,`Abort ExHalt_abort (halt_state (set_returndata [] q))`,

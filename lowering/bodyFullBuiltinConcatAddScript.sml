@@ -22,7 +22,7 @@ Theorem concat_data_add_fresh_full:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) ==>
   ?dp t G' tn'.
     data_operand = Var dp /\ not_fresh_at sc' dp /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = sc'.cs_current_bb /\
     t.vs_inst_idx = LENGTH sc'.cs_current_insts /\ ~t.vs_halted /\
     lookup_var dp t = SOME (n2w (w2n bw+32)) /\

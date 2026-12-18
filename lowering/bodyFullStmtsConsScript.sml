@@ -189,10 +189,10 @@ Resume stmt_frag_full_cons_env[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+         qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace`
              (drule_then assume_tac)) >>
-         qpat_assum `gas_origin_ptr_path _ _ _ _` mp_tac >>
+         qpat_assum `gas_origin_ptr_path F _ _ _ _` mp_tac >>
          qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
          qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` mp_tac >>
          rpt (pop_assum kall_tac) >>

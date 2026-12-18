@@ -165,7 +165,7 @@ Theorem intcall_args_aggregate_store_nonzero:
   ~z.vs_halted /\ z.vs_current_bb = cu.cs_current_bb /\
   z.vs_inst_idx = LENGTH cu.cs_current_insts /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
        (t,G1,tn1) [] (OK z,G,tn)) ==>
   ?wt wG wtn nw.
     nw <= MAX 32 (type_memory_bytes cenv dty) /\
@@ -183,7 +183,7 @@ Theorem intcall_args_aggregate_store_nonzero:
       (!mem. mem_agree_outside wtn.t_mem wt.vs_memory mem ==>
         val_in_memory rt v (w2n dw) mem)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK wt,wG,wtn))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -212,7 +212,7 @@ Proof
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   `alloca_history func t'` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
        (qspec_then `ARB` assume_tac) >>
      irule body_full_path_alloca_history >> simp[] >>
      goal_assum (drule_at Any) >> simp[]) >>
@@ -1876,7 +1876,7 @@ Theorem intcall_args_aggregate_store_zero:
   ~z.vs_halted /\ z.vs_current_bb = cu.cs_current_bb /\
   z.vs_inst_idx = LENGTH cu.cs_current_insts /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK z,G',tn')) ==>
   ?wt wG wtn nw.
     nw <= MAX 32 (type_memory_bytes cenv dty) /\
@@ -1894,7 +1894,7 @@ Theorem intcall_args_aggregate_store_zero:
       (!mem. mem_agree_outside wtn.t_mem wt.vs_memory mem ==>
         val_in_memory rt v (w2n aw) mem)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (OK wt,wG,wtn))
 Proof
   strip_tac >>
@@ -2124,7 +2124,7 @@ Theorem intcall_args_read_result_guarded_prefix_mods[local]:
   storage_trace_domain cx st0 es.storage_trace /\
   (!x. storage_trace_frame (k x)) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,J,tau)) /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 (k v)
     (es with gas_obs := [],u,J,tau) Q R ==>
@@ -2647,7 +2647,7 @@ Proof
          `lookup_var p t = SOME w0` by metis_tac[] >> gvs[]) >>
       `t.vs_labels = s.vs_labels` by
         (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-             gas_origin_ptr_path _ _ _ _`
+             gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          POP_ASSUM_LIST (K all_tac) >> strip_tac >>
@@ -2732,7 +2732,7 @@ Proof
         (conj_tac
          >- first_assum ACCEPT_TAC >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                      gas_origin_ptr_path _ _ _ _`
+                      gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          disch_then (fn path =>
@@ -2748,7 +2748,7 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >-
         (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-             gas_origin_ptr_path _ _ _ _`
+             gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          POP_ASSUM_LIST (K all_tac) >> strip_tac >>
@@ -2786,7 +2786,7 @@ Proof
          `alloca_inv s` by
            metis_tac[stateRelProjTheory.stmt_state_rel_local_ptrs_alloca] >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                      gas_origin_ptr_path _ _ _ _`
+                      gas_origin_ptr_path F _ _ _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          strip_tac >>
@@ -2812,7 +2812,7 @@ Proof
            (qspecl_then [`marks ++ marks'`,`v::xs`,`ee`,`t'`,`G1'`,`tn1'`] mp_tac) >>
          (impl_tac >- (
            `gas_path ctx func s (LENGTH marks) (OK t)` by
-             (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+             (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
                 (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
               (impl_tac >- first_assum ACCEPT_TAC) >>
               POP_ASSUM_LIST (K all_tac) >> strip_tac >>
@@ -3260,7 +3260,7 @@ Proof
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by
     fs[bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def] >>
   `~t.vs_halted` by
-    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
@@ -3662,7 +3662,7 @@ Proof
      simp[loweringPostsTheory.vv_post_def, loweringPostsTheory.locals_kept_def] >>
      metis_tac[]) >>
   `~at.vs_halted` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK at,aG,atn)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK at,aG,atn)`
        (qspec_then `DF (storage_trace_horizon mid.storage_trace)` mp_tac) >>
      disch_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
      simp[fragExecTheory.exit_result_def]) >>
@@ -3714,7 +3714,7 @@ Proof
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
      ghost_inv_at (DF H) lo d cenv cx mid G' tn' z` by
     (rpt strip_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >> simp[]) >>
   `allocas_from lo z /\ lo <= z.vs_alloca_next` by
     (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> ghost_inv_at _ _ _ _ _ _ G' tn' z`
@@ -3724,7 +3724,7 @@ Proof
      simp[bodyPtrDefsTheory.ghost_inv_at_def] >> rpt strip_tac >>
      fs[bodyPtrDefsTheory.ghost_inv_def]) >>
   `~z.vs_halted` by
-    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec o CONJUNCT1) >>
@@ -3768,7 +3768,7 @@ Proof
       (!mem. mem_agree_outside wtn.t_mem wt.vs_memory mem ==>
         val_in_memory rt v (w2n aw) mem)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (OK wt,wG,wtn))`
   >- (disch_then (qx_choose_then `wt` (qx_choose_then `wG`
         (qx_choose_then `wtn` (qx_choose_then `nw` strip_assume_tac)))) >>
@@ -3785,20 +3785,20 @@ Proof
          >- (drule typedCopyOriginPtrBaseTheory.typed_copy_state_frame_allocas_below_fmp >>
              simp[]) >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                      gas_origin_ptr_path _ (s,G,tn) marks _`
+                      gas_origin_ptr_path F _ (s,G,tn) marks _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >> disch_tac >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                      gas_origin_ptr_path _ (t,G1,tn1) [] (OK wt,wG,wtn)`
+                      gas_origin_ptr_path F _ (t,G1,tn1) [] (OK wt,wG,wtn)`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >> disch_tac >>
          `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-           (qpat_assum `gas_origin_ptr_path _ (s,G,tn) marks (OK t,G1,tn1)` (fn path =>
+           (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) marks (OK t,G1,tn1)` (fn path =>
               qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
                 qpat_assum `!fn i z. frag_reachable ctx func s fn i z ==> _`
                   (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
                    CONJ path o CONJ no_phi)))) >>
-         qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK wt,wG,wtn)` (fn path =>
+         qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK wt,wG,wtn)` (fn path =>
            qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
              qpat_assum `!fn i z. frag_reachable ctx func t fn i z ==> _`
                (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
@@ -3837,9 +3837,9 @@ Proof
            (qspecl_then [`marks ++ marks'`,`v::xs`,`ee`,`t'`,`G1'`,`tn1'`] mp_tac) >>
          (impl_tac >- (
            `gas_path ctx func s (LENGTH marks) (OK wt)` by
-             (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (s,G,tn) marks _`
+             (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ (s,G,tn) marks _`
                 (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-              qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _`
+              qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _`
                 (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
               qpat_assum `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` mp_tac >>
               POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> gvs[] >>
@@ -4030,7 +4030,7 @@ Proof
            (qpat_x_assum `!i. _ ==> (_ <=> _)` (qspec_then `i` mp_tac) >> simp[]) >>
          metis_tac[]) >>
       `wb_frame cenv esi mid si s z` by
-        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (at,aG,atn) _ _ /\ _`
+        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ (at,aG,atn) _ _ /\ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          POP_ASSUM_LIST (K all_tac) >>
@@ -4146,11 +4146,11 @@ Proof
          simp[] >> decide_tac) >>
       `wt.vs_labels = s.vs_labels` by
         (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-             gas_origin_ptr_path _ (s,G,tn) _ _`
+             gas_origin_ptr_path F _ (s,G,tn) _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-             gas_origin_ptr_path _ (t,G1,tn1) _ _`
+             gas_origin_ptr_path F _ (t,G1,tn1) _ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -4636,7 +4636,7 @@ Proof
          metis_tac[compileEnvTheory.type_widens_to_word]) >>
       `post_value_type cenv e = dty` by simp[post_value_type_word] >>
       `eval_operand op z = SOME (typed_val_to_w256 rty v)` by
-        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          qpat_assum `post_value_type cenv e = dty` mp_tac >>
@@ -4679,14 +4679,14 @@ Proof
       (impl_tac >- simp[]) >>
       disch_then (qx_choose_then `wt` (qx_choose_then `wG` (qx_choose_then `wtn` strip_assume_tac))) >>
       `!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (t,G1,tn1) [] (OK wt,wG,wtn)` by
         (gen_tac >> strip_tac >>
-         qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) _ _`
+         qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) _ _`
            (qspec_then `DF H` mp_tac) >>
-         qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (at,aG,atn) _ _ /\ _`
+         qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ (at,aG,atn) _ _ /\ _`
            drule >>
-         qpat_assum `!D. gas_origin_ptr_path _ (z,G',tn') _ _`
+         qpat_assum `!D. gas_origin_ptr_path F _ (z,G',tn') _ _`
            (qspec_then `DF H` mp_tac) >>
          POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
          metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
@@ -4706,7 +4706,7 @@ Proof
                         with vs_inst_idx := LENGTH cs.cs_current_insts` >>
          reverse (rpt conj_tac)
          >- (`alloca_inv z` by
-               (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+               (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
                   (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
                 (impl_tac >- first_assum ACCEPT_TAC) >>
                 POP_ASSUM_LIST (K all_tac) >> simp[expr_post_def] >> rpt strip_tac >>
@@ -4746,7 +4746,7 @@ Proof
      qpat_assum `is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)` drule >>
      simp[]) >>
   `?sw. eval_operand op z = SOME sw` by
-    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      qpat_assum `evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty` mp_tac >>
@@ -5060,14 +5060,14 @@ Proof
          simp[markerTheory.Abbrev_def, typedMemoryCopyTheory.typed_copy_state_frame_def,
               venomStateTheory.lookup_var_def]) >>
       `!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (t,G1,tn1) [] (OK bst,bG,btn)` by
         (gen_tac >> strip_tac >>
-         qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] _`
+         qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] _`
            (qspec_then `DF H` mp_tac) >>
-         qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (at,aG,atn) [] _ /\ _`
+         qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ (at,aG,atn) [] _ /\ _`
            drule >>
-         qpat_assum `!D. gas_origin_ptr_path _ (z,G',tn') [] _`
+         qpat_assum `!D. gas_origin_ptr_path F _ (z,G',tn') [] _`
            (qspec_then `DF H` mp_tac) >>
          qpat_assum `Abbrev (bst = _)` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -5082,7 +5082,7 @@ Proof
             `z.vs_inst_idx = LENGTH cu.cs_current_insts`,
             `run_inst_seq (emitted_insts cu cs) z = OK bt`,
             `bst.vs_inst_idx = LENGTH cs.cs_current_insts`, `Abbrev (bst = _)`,
-            `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (at,aG,atn) [] _ /\ _`,
+            `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ (at,aG,atn) [] _ /\ _`,
             `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`] >>
          POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
          `alloca_inv z` by
@@ -5223,13 +5223,13 @@ Proof
      POP_ASSUM_LIST (K all_tac) >>
      simp[markerTheory.Abbrev_def, oneline compileEnvTheory.is_bytestring_type_def]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK z,G',tn')` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] _`
        (qspec_then `DF H` mp_tac) >>
      qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path _ (at,aG,atn) [] _ /\ _` drule >>
+        gas_origin_ptr_path F _ (at,aG,atn) [] _ /\ _` drule >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
   reverse (Cases_on `type_memory_size rty = 0`)
@@ -5274,7 +5274,7 @@ Proof
          POP_ASSUM_LIST (K all_tac) >>
          rw[exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
       `z.vs_alloca_next < dimword (:256)` by
-        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          POP_ASSUM_LIST (K all_tac) >>
@@ -5311,7 +5311,7 @@ Proof
          POP_ASSUM_LIST (K all_tac) >>
          simp[loweringPostsTheory.wb_frame_def] >> metis_tac[]) >>
       `alloca_inv z` by
-        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
            (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >>
          POP_ASSUM_LIST (K all_tac) >> simp[expr_post_def] >> rpt strip_tac >>
@@ -5936,7 +5936,7 @@ Theorem intcall_args_capture_path[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts entry cap_end)
            entered G' tn' /\
-      !explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (entered,G,tn) []
+      !explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (entered,G,tn) []
         (OK (t with vs_inst_idx := LENGTH cap_end.cs_current_insts),G',tn'))
 Proof
   strip_tac >> drule intcall_args_capture_cut >> strip_tac >>
@@ -6006,7 +6006,7 @@ Theorem intcall_args_fixed_region_path[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!p. not_fresh_at sa p ==>
        FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn'))
 Proof
   strip_tac
@@ -6111,7 +6111,7 @@ Theorem intcall_args_linked_capture_materialization_pre[local]:
     (!n1 n2 b1 sz1 b2 sz2.
        n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
        regions_disjoint b1 sz1 b2 sz2) /\
-    (!D explicit. gas_origin_ptr_path
+    (!D explicit. gas_origin_ptr_path F
         (D,lo,explicit,ctx,callee,MAP (op_prov G) ops)
         (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK t,G',tn'))
 Proof
@@ -6329,7 +6329,7 @@ Theorem args_transient_lock_abort_origin_ptr[local]:
   key_taint tn.t_trans (n2w key) = {} /\
   (tload (n2w key) s = 1w \/ (~view /\ s.vs_call_ctx.cc_static)) ==>
   ?t G' tn'. (tload (n2w key) s = 1w \/ t.vs_call_ctx.cc_static) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort (if tload (n2w key) s = 1w then Revert_abort else ExHalt_abort) t,G',tn')
 Proof
   DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
@@ -6383,7 +6383,7 @@ QED
 
 Theorem args_lock_abort_callee[local]:
   (!H. valid_horizon cx st0 H failed.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,MAP (op_prov G) ops)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,callee,MAP (op_prov G) ops)
       (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK s,Gs,ts) /\
     key_taint ts.t_trans (n2w key) = {} /\
     (tload (n2w key) s = 1w \/ (~view /\ s.vs_call_ctx.cc_static))) /\
@@ -6396,7 +6396,7 @@ Theorem args_lock_abort_callee[local]:
     (?a t. r = Abort a t) /\
     ~oversized_create_abort ctx r /\
     !H. valid_horizon cx st0 H failed.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,MAP (op_prov G) ops)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,callee,MAP (op_prov G) ops)
         (entered,FEMPTY,tn with t_var := FEMPTY) [] (r,Gc,tc)
 Proof
   strip_tac >>
@@ -6415,7 +6415,7 @@ Proof
       qx_gen_tac `H'` >> strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> _` drule >>
       DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-      qpat_assum `gas_origin_ptr_path (DF H',lo,explicit,ctx,callee,_) _ [] (OK s,Gs,ts)`
+      qpat_assum `gas_origin_ptr_path F (DF H',lo,explicit,ctx,callee,_) _ [] (OK s,Gs,ts)`
         (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
       disch_then (qspecl_then [`s`, `Gs`, `ts`, `[]`,
         `Abort (if tload (n2w key) s = 1w then Revert_abort else ExHalt_abort) t`,
@@ -6500,7 +6500,7 @@ Theorem args_materialize_to_lock[local]:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_transient = s.vs_transient /\ t.vs_call_ctx = s.vs_call_ctx /\
     (!D. D IN Ds ==> stor_taint_ok_at D tn' t) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG)
        (s,G,tn) [] (OK t,G',tn'))
 Proof
   DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
@@ -6513,7 +6513,7 @@ Proof
   qpat_assum `mat_frame _ _ _` (strip_assume_tac o REWRITE_RULE [intCallCalleeTheory.mat_frame_def]) >>
   qpat_assum `mat_inv _ _ _ _ m _ _` (strip_assume_tac o REWRITE_RULE [intCallCalleeTheory.mat_inv_def]) >>
   qabbrev_tac `mid = m with vs_inst_idx := LENGTH sm.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG)
       (s,G,tn) [] (OK mid,J,tj)` by simp[Abbr `mid`] >>
   drule args_materialize_current_bb >> strip_tac >>
   `m.vs_halted = s.vs_halted /\ m.vs_current_bb = s.vs_current_bb /\
@@ -6646,24 +6646,24 @@ Proof
   qexistsl_tac [`lock_start`, `step_prov PG J i alloc`, `step_taint i mid alloc tj`] >>
   simp[] >>
   qx_gen_tac `D` >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,callee,PG) (mid,J,tj) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,callee,PG) (mid,J,tj) []
     (OK lock_start,step_prov PG J i alloc,step_taint i mid alloc tj)` by
     (mp_tac (Q.SPECL [`mid`, `ctx`, `lo`, `callee`, `bb`, `sm.cs_next_id`,
         `bytes`, `out`, `alloc`, `D`, `explicit`, `PG`, `J`, `tj`]
         bodyFullAllocGenericTheory.ifexp_alloca_origin_ptr_edge) >>
      simp[Abbr `i`, Abbr `lock_start`]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG)
        (lock_start,step_prov PG J i alloc,step_taint i mid alloc tj) []
        (OK lock_start,step_prov PG J i alloc,step_taint i mid alloc tj)` by
     (irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> first_assum ACCEPT_TAC) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (mid,J,tj) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (mid,J,tj) []
     (OK lock_start,step_prov PG J i alloc,step_taint i mid alloc tj)` by
-    (qpat_assum `gas_origin_ptr_edge _ (mid,J,tj) [] _` (fn edge =>
-       qpat_assum `gas_origin_ptr_path _ (lock_start,_,_) [] _` (fn done =>
+    (qpat_assum `gas_origin_ptr_edge F _ (mid,J,tj) [] _` (fn edge =>
+       qpat_assum `gas_origin_ptr_path F _ (lock_start,_,_) [] _` (fn done =>
          ACCEPT_TAC (SIMP_RULE std_ss [APPEND]
            (MATCH_MP (cj 2 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) (CONJ edge done)))))) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] _` (qspec_then `D` assume_tac) >>
-  qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] _` (qspec_then `D` assume_tac) >>
+  qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] _`
     (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`mid`,`J`,`tj`,`[]`,`OK lock_start`,
     `step_prov PG J i alloc`, `step_taint i mid alloc tj`] mp_tac) >>
@@ -6933,7 +6933,7 @@ Proof
       s.vs_inst_idx = LENGTH lock_start.cs_current_insts /\
       s.vs_transient = fixed.vs_transient /\ s.vs_call_ctx = fixed.vs_call_ctx /\
       (!D. D IN Ds ==> stor_taint_ok_at D ts s) /\
-      (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+      (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
          MAP (op_prov G) ops) (fixed,Gf,tnf) [] (OK s,Gs,ts))` by
     (irule args_materialize_to_lock >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -6969,7 +6969,7 @@ Proof
      simp[NoAsms] >> rpt strip_tac >>
      drule_then ACCEPT_TAC gasOutcomeFullTheory.valid_horizon_append) >>
   `!H. valid_horizon cx st0 H failed.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
         MAP (op_prov G) ops) (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK s,Gs,ts) /\
     key_taint ts.t_trans (n2w global_nonreentrant_slot) = {} /\
     (tload (n2w global_nonreentrant_slot) s = 1w \/
@@ -6989,12 +6989,12 @@ Proof
           (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
         simp[NoAsms, pred_setTheory.IN_IMAGE] >> qexists_tac `H` >> simp[]) >>
      conj_tac
-     >- (qpat_assum `!D explicit. gas_origin_ptr_path _ _ [] (OK fixed,Gf,tnf)`
+     >- (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ [] (OK fixed,Gf,tnf)`
            (qspecl_then [`DF H`, `gas_explicit_sites ctx shadow_ctx`] (mp_tac o
              MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
          disch_then (qspecl_then [`fixed`,`Gf`,`tnf`,`[]`,`OK s`,`Gs`,`ts`] mp_tac) >>
          simp[NoAsms] >>
-         qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK s,Gs,ts)`
+         qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK s,Gs,ts)`
            (qspec_then `DF H` mp_tac) >> simp[NoAsms]) >>
      conj_tac
      >- (qpat_assum `!D. D IN Ds ==> stor_taint_ok_at D ts s`
@@ -7037,7 +7037,7 @@ Proof
     (drule_all_then ACCEPT_TAC bodyFullIntCallReturnSourceTheory.intcall_entry_invoke_ptr) >>
   conj_tac
   >- (qpat_assum `!H. valid_horizon cx st0 H failed.storage_trace ==>
-         gas_origin_ptr_path _ _ [] (Abort a t,Gc,tc)` (drule_then assume_tac) >>
+         gas_origin_ptr_path F _ _ [] (Abort a t,Gc,tc)` (drule_then assume_tac) >>
       irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
       simp[NoAsms, exit_result_def] >>
       irule fragGasOriginPtrInvokeTheory.gas_origin_ptr_invoke_exit >>
@@ -8434,7 +8434,7 @@ Theorem intcall_args_supplied_stage_setup:
     type_memory_bytes cenv ret < 2 ** 64 /\ rc' <= 2 /\ rbs < 2 ** 64 /\
     allocas_from lo s0 /\ lo <= s0.vs_alloca_next /\
     buf_n = (if 0 < rc' then 32 * rc' else rbs) /\ buf_n < dimword (:256) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
     (0 < rc' \/ 0 < rbs ==>
        ?rb q (w:bytes32). compile_alloc_buffer buf_n sa = (rb,st2) /\
@@ -8800,7 +8800,7 @@ Proof
        (drule_then strip_assume_tac) >>
      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
   `!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `(ARB : dead)` (fn path =>
          qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = 0` (fn no_phi =>
            qpat_assum `!fn i u. frag_reachable ctx func s0 fn i u ==> _`
@@ -11045,7 +11045,7 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* Return to the caller context for the entry and lock outcomes. *)
   `gas_path ctx func s0 0 (OK entry)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `DF (storage_trace_horizon ed.storage_trace)` mp_tac) >>
      disch_then (mp_tac o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_erase) >>
      simp[]) >>

@@ -179,7 +179,7 @@ Resume extcall_request_guarded_operand_prefix_address_owned_bundled[address_cut]
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path _ (s0,G0,tn0) marks1 (OK t,G1,tn1)`
+      gas_origin_ptr_path F _ (s0,G0,tn0) marks1 (OK t,G1,tn1)`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (drule (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_origin_ptr_path_dalloca_fmp_headroom) >>
@@ -230,10 +230,10 @@ Resume extcall_request_guarded_operand_prefix_address_owned_bundled[positional_c
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
+      gas_origin_ptr_path F _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
     (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then assume_tac)) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
+    (qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) marks2 (OK u,G2,tn2)`
        (fn path => mp_tac (MATCH_MP
          (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_origin_ptr_path_dalloca_fmp_headroom) path)) >>
      asm_rewrite_tac[]) >>

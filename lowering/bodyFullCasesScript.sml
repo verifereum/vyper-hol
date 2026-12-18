@@ -953,7 +953,7 @@ Theorem selfdestruct_expr_full_from_interfaces:
     ?r. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [op] []) t = r /\
         exit_result r /\
         (!D. ghost_inv_at D lo d cenv cx ee G tn t ==>
-          gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
             (t,G,tn) [] (r,G,tn))) ==>
   !cx ann args dflt DF lo d PG tops ctx shadow_ctx func shadow_func
     cenv env ty es.
@@ -1176,10 +1176,10 @@ Resume selfdestruct_expr_full_from_interfaces[static]:
       simp[Abbr `childR`, exprSimDefsTheory.expr_exit_def,
            exprSimDefsTheory.halt_exit_def]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _` drule >> strip_tac >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G',tn') [] (Abort ExHalt_abort (halt_state (set_returndata [] t)),G',tn')` by
     (first_x_assum irule >> first_assum ACCEPT_TAC) >>
-  qpat_assum `gas_origin_ptr_path _ _ marks (OK t,G',tn')`
+  qpat_assum `gas_origin_ptr_path F _ _ marks (OK t,G',tn')`
     (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   disch_then (qspec_then `t` mp_tac) >> simp[] >>
   disch_then (qspec_then `[]` mp_tac) >> simp[] >>
@@ -1254,10 +1254,10 @@ Resume selfdestruct_expr_full_from_interfaces[halt]:
       simp[fragExecTheory.exit_result_def, Abbr `childR`,
         exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _` drule >> strip_tac >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G',tn') [] (Halt u,G',tn')` by
     (first_x_assum irule >> first_assum ACCEPT_TAC) >>
-  qpat_assum `gas_origin_ptr_path _ _ marks (OK t,G',tn')`
+  qpat_assum `gas_origin_ptr_path F _ _ marks (OK t,G',tn')`
     (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   disch_then (qspec_then `t` mp_tac) >> simp[] >>
   disch_then (qspec_then `[]` mp_tac) >> simp[] >>
@@ -1278,7 +1278,7 @@ Theorem selfdestruct_full_compiled_tail_joint:
     ?r. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [op] []) t = r /\
         exit_result r /\
         (!D. ghost_inv_at D lo d cenv cx ee G tn t ==>
-          gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
             (t,G,tn) [] (r,G,tn))
 Proof
   rpt gen_tac >> strip_tac >>

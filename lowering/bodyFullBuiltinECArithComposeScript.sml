@@ -326,7 +326,7 @@ Resume ec_arith_vv_from_tail_full[second_entry]:
      qpat_assum `MEM func ctx.ctx_functions` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods]) >>
   `!fn inst v. frag_reachable ctx func t fn inst v ==> dalloca_fmp_headroom inst v` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then mp_tac)) >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
      qpat_assum `!fn inst v. frag_reachable ctx func s0 fn inst v ==> _` mp_tac >>
@@ -441,7 +441,7 @@ Proof
     (`valid_horizon cx st0 (storage_trace_horizon es2.storage_trace) es2.storage_trace` by
        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      qpat_assum `!H. valid_horizon _ _ H _ ==>
-       gas_origin_ptr_path _ (t2,G2,tn2) [] (OK u,Gu,tnu) /\ _`
+       gas_origin_ptr_path F _ (t2,G2,tn2) [] (OK u,Gu,tnu) /\ _`
        (qspec_then `storage_trace_horizon es2.storage_trace`
          (drule_then strip_assume_tac)) >>
      qpat_assum `stmt_state_rel _ ctx func cenv cx es2 u`
@@ -460,7 +460,7 @@ Proof
         ec_arith_empty_tail_full) >>
       simp[] >> gen_tac >> strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==>
-        gas_origin_ptr_path _ (t2,G2,tn2) [] _ /\ _`
+        gas_origin_ptr_path F _ (t2,G2,tn2) [] _ /\ _`
         (drule_then strip_assume_tac) >>
       qpat_assum `w2n (64w:256 word) = 64` (fn width =>
         qpat_assum `ptr_covers Gu tnu dst u (w2n (64w:256 word))`
@@ -505,7 +505,7 @@ Proof
   (impl_tac >- (conj_tac
     >- (gen_tac >> strip_tac >>
         qpat_assum `!H. valid_horizon _ _ H _ ==>
-          gas_origin_ptr_path _ (t2,G2,tn2) [] _ /\ _`
+          gas_origin_ptr_path F _ (t2,G2,tn2) [] _ /\ _`
           (qspec_then `H` mp_tac) >> simp[] >> strip_tac >> simp[] >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
     conj_tac
@@ -521,7 +521,7 @@ Proof
   `valid_horizon cx st0 (storage_trace_horizon es2.storage_trace) es2.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H es2.storage_trace ==>
-       gas_origin_ptr_path _ (t2,G2,tn2) [] (OK u,Gu,tnu) /\ _`
+       gas_origin_ptr_path F _ (t2,G2,tn2) [] (OK u,Gu,tnu) /\ _`
     (drule_then strip_assume_tac) >>
   irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>

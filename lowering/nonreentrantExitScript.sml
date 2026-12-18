@@ -47,7 +47,7 @@ Theorem optional_transient_unlock_paths_joint:
     gas_path ctx func s 0 (OK u) /\
     gas_path_mem ctx func s 0 (OK u) /\
     (!D explicit.
-       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK u,G,tn')) /\
     (!D fuel.
        ptr_safe_run F D lo fuel ctx func PG G tn' u ==>
@@ -99,7 +99,7 @@ Proof
      simp[Abbr `code`, mk_inst_def, inst_mem_below_frontier_def,
           inst_dload_in_section_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G,tn1)` by
     (rpt gen_tac >>
@@ -215,7 +215,7 @@ Theorem optional_transient_unlock_stop_joint_at:
         <|vs_inst_idx := LENGTH su.cs_current_insts; vs_returndata := []|>) /\
     (!H explicit.
        dead_lo_ok H (DF H) lo cenv cx /\ stor_taint_ok_at (DF H) tn s ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (Halt ss,G,tn'))
 Proof
   strip_tac >>
@@ -245,7 +245,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `stor_taint_ok_at (DF H) tn' u` by
     (irule optional_transient_unlock_stor_taint >> metis_tac[]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn') []
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn') []
      (Halt (halt_state (u with vs_returndata := [])),G,tn')` by
     (irule exit_inst_origin_ptr >> simp[exit_result_def] >>
      qexists_tac `mk_inst su.cs_next_id STOP [] []` >>
@@ -282,7 +282,7 @@ Theorem optional_transient_unlock_stop_joint:
     ss.vs_pending_deletions = s.vs_pending_deletions /\
     (!H explicit.
        dead_lo_ok H (DF H) lo cenv cx /\ stor_taint_ok_at (DF H) tn s ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (Halt ss,G,tn'))
 Proof
   strip_tac >>

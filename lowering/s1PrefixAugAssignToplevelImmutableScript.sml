@@ -131,7 +131,7 @@ Resume augassign_toplevel_immutable_prefix[load]:
   drule_all augassign_ctor_word_load >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (strip_assume_tac)) >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (s0,G0,tn0) [] (OK u,Gload,tnload)` >>
+  rename1 `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (s0,G0,tn0) [] (OK u,Gload,tnload)` >>
   `(!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x)` by
     fs[ret_pc_ok_def] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -172,7 +172,7 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ (OK u,Gload,tnload)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ (OK u,Gload,tnload)`
        (qspec_then `DF H0` (fn path =>
         qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
           qpat_assum `!fn i z. frag_reachable ctx func s0 fn i z ==> _`

@@ -83,7 +83,7 @@ Theorem tuple_subscript_add_endpoint_mods:
     G2 = step_prov PG G1 i u /\ tn2 = step_taint i s u tn1 /\
     emitted_insts sm sb = [i] /\ sm.cs_next_id < sb.cs_next_id /\
     (!D lo' explicit. allocas_from lo' s ==>
-      gas_origin_ptr_path (D,lo',explicit,ctx,func,PG) (s,G1,tn1) [] (OK t,G2,tn2)) /\
+      gas_origin_ptr_path F (D,lo',explicit,ctx,func,PG) (s,G1,tn1) [] (OK t,G2,tn2)) /\
     eval_operand (vv_operand bvv) t = SOME w /\ eval_operand p t = SOME (w + n2w off) /\
     FLOOKUP G2 out = op_prov G1 (vv_operand bvv) /\ op_taint tn2 p = {} /\
     (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s /\
@@ -112,7 +112,7 @@ Proof
   qabbrev_tac `G2 = step_prov PG G1 i u` >>
   qabbrev_tac `tn2 = step_taint i s u tn1` >>
   `(!D lo' explicit. allocas_from lo' s ==>
-     gas_origin_ptr_path (D,lo',explicit,ctx,func,PG) (s,G1,tn1) [] (OK t,G2,tn2)) /\
+     gas_origin_ptr_path F (D,lo',explicit,ctx,func,PG) (s,G1,tn1) [] (OK t,G2,tn2)) /\
    FLOOKUP G2 (STRING #"%" (toString sm.cs_next_var)) = op_prov G1 (vv_operand bvv) /\
    op_taint tn2 p = {} /\
    tn2.t_mem = tn1.t_mem /\ tn2.t_stor = tn1.t_stor /\

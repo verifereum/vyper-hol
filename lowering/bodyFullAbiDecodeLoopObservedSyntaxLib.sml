@@ -47,7 +47,7 @@ val completed_robust_typed = mk_completed_robust robust_at_typed;
    outcome and normal-return facts at that outcome's state and taint. *)
 val observed_decoder_post = ``\robust live protected start finish s G tn.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
@@ -173,11 +173,11 @@ fun mk_body_observed_statement guarded_plus completed_robust =
         returned.cs_current_insts ++
           abi_decode_backedge_insts returned.cs_next_id iv nv (Var counter) hdr|>) ==>
   (?t Gf tnf.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code anchor finish obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
   (?t Gf tnf.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code anchor finish obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\

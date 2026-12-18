@@ -21,7 +21,7 @@ Theorem bytestring_source_size_full_run:
   ?out t G' tn'.
     limit = Var out /\ not_fresh_at sb out /\
     t = update_var out wl s with vs_inst_idx := LENGTH sb.cs_current_insts /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\

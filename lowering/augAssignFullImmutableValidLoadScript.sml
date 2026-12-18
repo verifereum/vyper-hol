@@ -47,7 +47,7 @@ Theorem augassign_immutable_load_valid_framed_joint:
         !H. valid_horizon cx st0 H es.storage_trace ==>
           off + 32 <= lo /\ w2n ((n2w off):bytes32) = off /\
           mload off s = typed_val_to_w256 tv cur /\
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s,G,tn) [] (OK u,G1,tn1) /\
           eval_operand old u = SOME (typed_val_to_w256 tv cur) /\
           eval_operand (Lit (n2w off)) u = SOME (n2w off) /\
@@ -101,7 +101,7 @@ Proof
   `IS_SOME (FLOOKUP cenv.ce_module_vars (NONE,id))` by simp[] >>
   drule_all augassign_immutable_load_resources >> strip_tac >>
   gvs[] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,G1,tn1) /\
    eval_operand old u = SOME (mload off s) /\
    eval_operand (Lit (n2w off)) u = SOME (n2w off) /\
@@ -178,7 +178,7 @@ Theorem augassign_ctor_word_load_at:
   sa.cs_next_var <= sb.cs_next_var /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
   ?u G1 tn1.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     eval_operand op u = SOME (mload (w2n a) s) /\
     op_taint tn1 op = {} /\ op_prov G1 op = NONE /\
@@ -219,7 +219,7 @@ Proof
     (qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx`
          (ACCEPT_TAC o REWRITE_RULE [venom_state_fupdselfid]))) >>
-  `gas_origin_ptr_path (emptyDead,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (emptyDead,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      simp[] >> qexistsl_tac [`emitted_insts sa sb`,`sa`] >>
@@ -262,7 +262,7 @@ Theorem augassign_ctor_word_load:
   sa.cs_next_var <= sb.cs_next_var /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
   ?u G1 tn1.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     eval_operand op u = SOME (mload (w2n a) s) /\
     op_taint tn1 op = {} /\ op_prov G1 op = NONE /\

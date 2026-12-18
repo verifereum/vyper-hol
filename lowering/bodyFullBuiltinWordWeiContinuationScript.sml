@@ -106,7 +106,7 @@ Proof
         (qpat_assum `mid.gas_obs = []` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
       simp[] >> gen_tac >> disch_tac >>
       qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` drule >> strip_tac >>
-      qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `DF H` strip_assume_tac) >>
       drule (cj 1 bodyPtrWordBuiltinsScalingTheory.word_scale_current_block) >> strip_tac >>
       `ss'.vs_current_bb = t.vs_current_bb /\ ss'.vs_allocas = t.vs_allocas /\

@@ -70,7 +70,7 @@ Theorem abi_decode_owned_word_store_observed[local]:
   EVERY (\(b,bytes). b+LENGTH bytes <= w2n dw \/ w2n dw+32 <= b) protected /\
   (^input_origin) s ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -157,7 +157,7 @@ val observed_clamp_boundary = ``!value clamp sa sb fn ctx s w G tn lo explicit P
   op_taint tn value = {} /\ abi_decoder_operand_live sa.cs_next_var value /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t. r = OK t /\ ~t.vs_halted /\
@@ -209,7 +209,7 @@ val guarded_observed_pre = ``\start finish dst src opc base_op hi info env sf ty
 
 val guarded_observed_post = ``\start finish s G tn tv d.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = OK t /\ ~t.vs_halted /\

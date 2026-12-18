@@ -142,7 +142,7 @@ Theorem hash_alloc_store_sha3_counted:
       [mk_inst aid ALLOCA [Lit 32w] [p];
        mk_inst sid MSTORE [Var p;value] [];
        mk_inst hid SHA3 [Var p;Lit (n2w m)] [out]] s G' tn' /\
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := s.vs_inst_idx+3))
 Proof
   rpt gen_tac >> strip_tac >>

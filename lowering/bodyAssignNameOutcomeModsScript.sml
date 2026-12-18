@@ -27,7 +27,7 @@ Theorem assign_local_memory_full_outcome_mods:
         (INL (),ff with gas_obs := tail)) /\
       ff.storage_trace = mid.storage_trace /\
       (!H. valid_horizon cx st0 H ff.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (u,Gi,ti) [] (OK t,Gf,tf) /\
         P H (INL ()) (ff with gas_obs := []) Gf tf t)) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0

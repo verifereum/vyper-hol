@@ -28,7 +28,7 @@ Theorem sha_bytes_prepare_frame_at:
   ?t G1 tn1 p.
   run_inst_seq (emitted_insts sa sm) s = OK t /\
   inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sm) s G1 tn1 /\
-  (!D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
+  (!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx+2),G1,tn1)) /\
   (t with vs_vars := s.vs_vars) = s /\
   stmt_state_rel H ctx fn cenv cx es t /\
@@ -87,7 +87,7 @@ Proof
      irule (Q.SPECL [`emitted_insts sa sm`, `D'`, `D'`, `lo`,
        `ctx`, `fn`, `PG`, `G`, `tn`, `s`, `G1`, `tn1`] inst_seq_ptr_zero_to_lo) >>
      fs[ghost_inv_at_def]) >>
-  `!D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D'. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx+2),G1,tn1)` by
     (gen_tac >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)

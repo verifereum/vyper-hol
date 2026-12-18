@@ -34,7 +34,7 @@ Theorem for_captured_storage_nil_full_frame:
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,[],es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
       sb H (INL ()) (es with gas_obs := []) G1 tn1 t /\
     t.vs_memory = s.vs_memory /\ tn1.t_mem = tn.t_mem
@@ -70,7 +70,7 @@ Theorem for_captured_storage_nil_full:
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,[],es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
       sb H (INL ()) (es with gas_obs := []) G1 tn1 t
 Proof
@@ -174,7 +174,7 @@ Theorem for_captured_storage_checked_stop_frame:
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,Dynamic cap,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
       sb H (INL ()) (es with gas_obs := []) G1 tn1 t /\
     t.vs_memory = s.vs_memory /\ tn1.t_mem = tn.t_mem
@@ -237,7 +237,7 @@ Theorem for_captured_storage_checked_stop:
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,Dynamic cap,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
       sb H (INL ()) (es with gas_obs := []) G1 tn1 t
 Proof
@@ -387,7 +387,7 @@ Theorem for_captured_storage_backedge[local]:
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
       (lvo,idx,si.cs_current_bb) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G,tn,s)) ==>
   ?t Gf tf. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,Gf,tf,t) /\

@@ -26,7 +26,7 @@ Theorem assign_word_store_edge_ptr:
       SOME (mk_inst id MSTORE [Var p; v] []) /\
     ptr_covers G tn p s 32 /\ op_taint tn v = {} /\
     step_inst_base (mk_inst id MSTORE [Var p; v] []) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id MSTORE [Var p; v] []) u)
       (step_taint (mk_inst id MSTORE [Var p; v] []) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))

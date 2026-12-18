@@ -33,7 +33,7 @@ Theorem calldatalen_full_path:
     tn' = step_taint (mk_inst sa.cs_next_id CALLDATASIZE []
       [STRING #"%" (toString sa.cs_next_var)]) s
       (update_var (STRING #"%" (toString sa.cs_next_var)) w s) tn /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >> gvs[lower_value_calldata_len] >>

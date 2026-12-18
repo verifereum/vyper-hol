@@ -69,7 +69,7 @@ Theorem grouped_default_supplied_cut:
       (!mem. mem_agree_outside tz.t_mem t.vs_memory mem ==> val_in_memory tv v base mem))
       (TAKE k slots) (DROP (LENGTH args - LENGTH ds) vals) /\
     selected_registration_frame s tn t tz /\ tz.t_mem SUBSET tn.t_mem /\
-    (!D exp. gas_origin_ptr_path (D,lo,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz))
+    (!D exp. gas_origin_ptr_path F (D,lo,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all grouped_default_decode_split >> strip_tac >>

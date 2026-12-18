@@ -135,7 +135,7 @@ Proof
      end) >>
   `!k s G tn. Inv k s G tn ==>
     ?u Gu tnu.
-      (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK u,Gu,tnu)) /\
       (!obs. fn_has_code sa sg obs ==> gas_path ctx obs s 0 (OK u)) /\
       (^loop_resource) start k u Gu tnu /\ ~u.vs_halted /\ u.vs_inst_idx = 0 /\

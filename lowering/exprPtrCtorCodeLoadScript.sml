@@ -790,7 +790,7 @@ Theorem code_copy_ctor_range_counted:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) Gf tnf) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)))
 Proof
   strip_tac >> drule code_ctor_copy_insts >> strip_tac >>
@@ -818,7 +818,7 @@ Theorem code_copy_ctor_range_code_cursor:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) Gf tnf) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
   t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted
 Proof

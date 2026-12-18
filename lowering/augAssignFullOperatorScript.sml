@@ -44,7 +44,7 @@ Theorem augassign_operator_joint_success:
   ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
       tn'.t_mem = tn.t_mem /\ stmt_state_rel H ctx func cenv cx es u /\
       storage_well_formed_on cx es (FST H) /\
       expr_val_rel cx ty v op u /\ eval_operand op u = SOME (typed_val_to_w256 tv1 v) /\
@@ -89,7 +89,7 @@ Proof
   drule_all compile_binop_clean_certificate_ptr >> strip_tac >>
   `?G' tn'.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -170,7 +170,7 @@ Theorem augassign_operator_joint_error:
   ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort Revert_abort u,G',tn') /\
       u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
       allocas_from lo u /\ lo <= u.vs_alloca_next /\

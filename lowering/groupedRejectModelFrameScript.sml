@@ -149,7 +149,7 @@ Theorem row22_model_frame:
   fn_inst_ids_distinct fn /\ unit_alloca_budget ctx < dimword (:256) /\
   (ctx_has_dalloca ctx ==> unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (vs with <|vs_outcomes := os0; vs_prev_bb := NONE;
       vs_current_bb := "__entry"; vs_inst_idx := 0|>,FEMPTY,entry_taint)
     [] (OK (u with vs_outcomes := os1),J,tz) /\
@@ -175,7 +175,7 @@ Proof
   `alloca_history fn z /\ abi_alloca_history (fn_insts fn) z` by
     (conj_tac >- metis_tac[body_full_path_alloca_history] >>
      irule grouped_entry_path_abi_history >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >>
      simp[abi_alloca_history_empty]) >>
   `alloca_history fn w /\ abi_alloca_history (fn_insts fn) w` by
     (conj_tac >-

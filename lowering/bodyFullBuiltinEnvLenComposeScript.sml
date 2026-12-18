@@ -53,7 +53,7 @@ Theorem len_full_compose:
     ?n z G2 tn2.
       result_array_length cx tv ee = (INL n,ee) /\
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (t,G,tn) [] (OK z,G2,tn2) /\
         expr_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e])
           es sa sb s0 ee (IntV (&n)) op z /\
@@ -162,7 +162,7 @@ Resume len_full_compose[continuation]:
   `?n z G2 tn2.
      result_array_length cx tv mid = (INL n,mid) /\
      !H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (t,G1,tn1) [] (OK z,G2,tn2) /\
        expr_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e])
          es sa sb s0 mid (IntV (&n)) op z /\
@@ -192,7 +192,7 @@ Resume len_full_compose[continuation]:
   simp[] >> conj_tac
   >- (drule len_ral_gas_obs >> strip_tac >> simp[bind_def, return_def]) >>
   rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `ctor_immutable_kept lo

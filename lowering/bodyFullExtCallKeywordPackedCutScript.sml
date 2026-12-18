@@ -199,7 +199,7 @@ Theorem extcall_request_keyword_packed_cut:
       case ext_call_kwarg EKValue opts kws of NONE => SOME 0 | SOME x => dest_NumV x) /\
     ~z.vs_halted /\ ~zg.vs_halted /\
     (!H. valid_horizon cx st0 H ke.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (z,G3,tn3) (REPLICATE n F) (OK zg,Gg,tng)) /\
     (?calldata t Gf tf.
       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 z.vs_memory /\
@@ -213,7 +213,7 @@ Theorem extcall_request_keyword_packed_cut:
         ?w aid tv. eval_operand defop t = SOME w /\
           evaluate_type (get_tenv cx) dt = SOME tv /\
           FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\ aid < sp.cs_next_id) /\
-      (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (zg,Gg,tng) [] (OK t,Gf,tf)) /\
       alloca_history func t /\ allocas_from lo t /\
       lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -318,7 +318,7 @@ Resume extcall_request_keyword_packed_cut[generated_gas]:
      (!x. not_fresh_at s3 x ==> lookup_var x zg = lookup_var x z /\
        FLOOKUP Gg x = FLOOKUP G3 x /\ op_taint tng (Var x) = op_taint tn3 (Var x)) /\
      (!H. valid_horizon cx st0 H ke.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (z,G3,tn3) (REPLICATE n F) (OK zg,Gg,tng) /\
        ghost_inv_at (DF H) lo d cenv cx ke Gg tng zg /\
        stmt_state_rel H ctx func cenv cx ke zg /\
@@ -388,7 +388,7 @@ Resume extcall_request_keyword_packed_cut[packing_rows]:
        stmt_state_rel H ctx func cenv cx ke zg /\
        ghost_inv_at (DF H) lo d cenv cx ke Gg tng zg` by
     (gen_tac >> disch_tac >> conj_tac >- simp[] >>
-     qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        drule >> simp[]) >>
   `EVERY (\k. source_body_call_supported cx k /\ context_function_live cx k)
     (int_calls_exprs kw_es)` by

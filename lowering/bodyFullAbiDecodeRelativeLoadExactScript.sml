@@ -62,7 +62,7 @@ Theorem abi_decode_relative_load_joint_lower:
     v = Var out /\ not_fresh_at sc out /\
     run_inst_seq (emitted_insts sa sc) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn
        (emitted_insts sa sc) s Gf tnf) /\
@@ -308,7 +308,7 @@ Theorem abi_decode_owned_relative_load_exact:
     v = Var out /\ not_fresh_at sc out /\
     (?u. run_inst_seq (emitted_insts sa sc) s = OK u /\
          t = u with vs_inst_idx := LENGTH sc.cs_current_insts) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand v t = SOME (mload (w2n input_word+p) s) /\
     op_prov Gf v = NONE /\ op_taint tnf v = {} /\

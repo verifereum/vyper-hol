@@ -58,7 +58,7 @@ Theorem abi_decode_bytes_head_joint:
   abi_decoder_operand_live sa.cs_next_var hi /\
   op_prov G src = NONE /\ op_taint tn src = {} /\
   op_prov G hi = NONE /\ op_taint tn hi = {} ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -68,7 +68,7 @@ Theorem abi_decode_bytes_head_joint:
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo t /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x))) \/
-  (?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf))
 Proof
   strip_tac >>
@@ -92,7 +92,7 @@ Theorem abi_decode_bytes_count_joint:
   c < dimword(:256) /\ n < dimword(:256) /\
   abi_decoder_operand_live sa.cs_next_var cnt /\
   op_prov G cnt = NONE /\ op_taint tn cnt = {} ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -100,7 +100,7 @@ Theorem abi_decode_bytes_count_joint:
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo t /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x))) \/
-  (?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf))
 Proof
   strip_tac >>
@@ -131,7 +131,7 @@ Theorem abi_decode_bytes_owned_load_frame_joint:
     addr = Var ar /\ not_fresh_at sc ar /\
     abi_decode_ptr_window Gf tnf t ar
       (input_word+n2w p) (LENGTH input_bytes-p) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand v t = SOME (mload (w2n input_word+p) s) /\
     op_prov Gf v = NONE /\ op_taint tnf v = {} /\

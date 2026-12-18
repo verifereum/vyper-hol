@@ -150,7 +150,7 @@ Resume raw_log_topics_suffix_acc_prefix[compose]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G0,tn0)
      (\H rr ee G tn t. headQ H rr ee G tn t /\
-        ?ms. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        ?ms. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G0,tn0) ms (OK t,G,tn)) headR` by
     (irule gas_outcome_full_post_path >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
@@ -187,7 +187,7 @@ Resume raw_log_topics_suffix_acc_prefix[restart]:
      qpat_assum `MEM func ctx.ctx_functions` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[body_inv_no_phi]) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G0,tn0) _ (OK u,G1,tn1)` mp_tac >>
+    (qpat_assum `gas_origin_ptr_path F _ (s,G0,tn0) _ (OK u,G1,tn1)` mp_tac >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
      qpat_assum `!fn inst st. frag_reachable ctx func s fn inst st ==> _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>

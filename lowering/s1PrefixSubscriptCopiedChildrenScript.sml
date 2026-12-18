@@ -66,7 +66,7 @@ Theorem subscript_copied_children_prefix:
          (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
          vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
          (!H. valid_horizon cx st0 H mid.storage_trace ==>
-           gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+           gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
               (s,G1,tn1) [] (OK u,Gc,tnc) /\
            stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
            ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
@@ -136,7 +136,7 @@ Proof
     (irule gas_outcome_full_post_path >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` (irule_at Any) >>
      simp[Abbr `reach_ok`] >> rpt gen_tac >> strip_tac >>
-     qpat_assum `gas_origin_ptr_path _ _ _ (OK t,_,_)`
+     qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,_,_)`
        (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   suspend "base_bind"
@@ -221,22 +221,22 @@ Resume subscript_copied_children_prefix[index]:
   `gas_admissible (bind (eval_expr cx idx) (read_result cx)) expr_res_ok mid` by
     (drule expr_body_pre_gas_admissible >> simp[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK u,Gc,tnc)` by
     (rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o cj 1))) >>
+       gas_origin_ptr_path F _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o cj 1))) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
      stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
      ghost_inv_at (DF H) lo d ce cx mid Gc tnc u` by
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+       gas_origin_ptr_path F _ (t,G1,tn1) [] _ /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `reach_ok u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (t,G1,tn1) [] _`
+       gas_origin_ptr_path F _ (t,G1,tn1) [] _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gc,tnc)`
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,Gc,tnc)`
        (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      fs[Abbr `reach_ok`] >> metis_tac[]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

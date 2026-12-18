@@ -28,7 +28,7 @@ Theorem fixed_select_counted[local]:
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts /\
   alloca_history fn u ==>
   ?q Gq tq.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G,tn) []
       (if idx_in_range sgn iw (n2w n) then OK q else Abort Revert_abort q,Gq,tq)) /\
     (idx_in_range sgn iw (n2w n) ==>
       ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\

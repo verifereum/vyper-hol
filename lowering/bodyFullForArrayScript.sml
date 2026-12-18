@@ -54,7 +54,7 @@ Theorem for_memory_bytes_element_joint_frame:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
@@ -333,7 +333,7 @@ Theorem for_immutable_large_element_joint_frame:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf z.
     copy_runtime_frame sa s sb z /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf) /\
     z.vs_current_bb = sb.cs_current_bb /\ ~z.vs_halted /\
     val_wf tv v /\ val_in_memory tv v (w2n w) z.vs_memory /\
@@ -864,7 +864,7 @@ Theorem for_immutable_word_element_joint_frame:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?Gf tnf z.
     copy_runtime_frame sa s sb z /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf) /\
     z.vs_current_bb = sb.cs_current_bb /\ ~z.vs_halted /\
     val_wf tv v /\ val_in_memory tv v (w2n w) z.vs_memory /\
@@ -1333,7 +1333,7 @@ Theorem for_memory_relayout_element_joint_frame:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
@@ -1396,7 +1396,7 @@ Theorem for_memory_bulk_element_joint_frame:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
@@ -1470,7 +1470,7 @@ Resume for_memory_bulk_element_joint_frame[positive]:
    (!i. ~(w2n dw <= i /\ i < w2n dw + n) ==> (i IN tf.t_mem <=> i IN tn.t_mem))`
     by suspend "ghost" >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf)`
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf)`
     by suspend "path" >>
   `t.vs_memory = u.vs_memory` by simp[Abbr `t`] >>
   `!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==> val_in_memory dtv v (w2n dw) mem`
@@ -1514,7 +1514,7 @@ Resume for_memory_bulk_element_joint_frame[path]:
     simp[Abbr `inst`, venomInstTheory.mk_inst_def] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   `LENGTH sb.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf)` by
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf)` by
     (drule_all fragGasSeqPtrTheory.straight_line_origin_ptr_edge >>
      disch_then (qspecl_then [`explicit`, `PG`] mp_tac) >> simp[Abbr `t`, Abbr `tf`]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >>
@@ -1583,7 +1583,7 @@ Theorem for_memory_word_element_joint_frame:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
       val_in_memory dtv v (w2n dw) mem) /\
@@ -1637,7 +1637,7 @@ Proof
   drule_all decoderSetupStepPtrTheory.setup_mload_ghost >> strip_tac >>
   qabbrev_tac `tn2 = tn1 with t_mem := tn1.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32}` >>
   qabbrev_tac `t = mstore (w2n dw) w u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn2)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn2)` by
     suspend "path" >>
   suspend "post"
 QED
@@ -1940,7 +1940,7 @@ Theorem for_array_length_checked_packet[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   array_length_loader_ok ctor imm loc addr w sa p sb lo ctx func PG s G tn t G' tn' ==>
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
   eval_operand p t = SOME w /\ ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\ array_length_frame sa s G tn t G' tn'
 Proof
@@ -1993,7 +1993,7 @@ Theorem for_nonslot_array_length_checked:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   run_inst_seq (emitted_insts sa sb) s = OK z ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     eval_operand len_op (z with vs_inst_idx := LENGTH sb.cs_current_insts) =
       SOME (n2w (LENGTH vs)) /\
@@ -2516,7 +2516,7 @@ Resume for_nonslot_array_prefix_full[length]:
     qpat_assum `expr_type e = ArrayT elem bd` SUBST1_TAC >>
     gen_tac >> simp[vyperStateTheory.bind_def, vyperStateTheory.return_def]) >>
   qx_gen_tac `H` >> disch_tac >>
-  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  conj_tac >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
     (qspec_then `DF H` ACCEPT_TAC)) >>
   BETA_TAC >>
   qpat_assum `mid with gas_obs := [] = mid` (SUBST1_TAC) >>

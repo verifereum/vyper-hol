@@ -119,7 +119,7 @@ Theorem abi_decode_bytes_scalar_frame_joint:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?u Gf tnf.
     u = t with vs_inst_idx := LENGTH sb.cs_current_insts /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK u,Gf,tnf)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -234,7 +234,7 @@ Theorem scalar_revert_observed[local]:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (Abort Revert_abort u,Gf,tnf) ==>
   !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort u)
 Proof
@@ -277,7 +277,7 @@ Theorem abi_decode_bytes_head_joint_observed:
   abi_decoder_operand_live sa.cs_next_var hi /\
   op_prov G src = NONE /\ op_taint tn src = {} /\
   op_prov G hi = NONE /\ op_taint tn hi = {} ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -288,7 +288,7 @@ Theorem abi_decode_bytes_head_joint_observed:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t))) \/
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)))
 Proof
@@ -330,7 +330,7 @@ Proof
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`t with vs_inst_idx := j`, `Gf`, `tnf`] >>
   conj_tac >- asm_rewrite_tac[] >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `ARB` assume_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `ARB` assume_tac) >>
   rpt strip_tac >> irule scalar_revert_observed >>
   asm_rewrite_tac[] >> metis_tac[]
 QED
@@ -348,7 +348,7 @@ Theorem abi_decode_bytes_count_joint_observed:
   c < dimword(:256) /\ n < dimword(:256) /\
   abi_decoder_operand_live sa.cs_next_var cnt /\
   op_prov G cnt = NONE /\ op_taint tn cnt = {} ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -357,7 +357,7 @@ Theorem abi_decode_bytes_count_joint_observed:
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t))) \/
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)))
 Proof
@@ -405,7 +405,7 @@ Proof
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`t with vs_inst_idx := j`, `Gf`, `tnf`] >>
   conj_tac >- asm_rewrite_tac[] >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `ARB` assume_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `ARB` assume_tac) >>
   rpt strip_tac >> irule scalar_revert_observed >>
   asm_rewrite_tac[] >> metis_tac[]
 QED
@@ -430,7 +430,7 @@ Theorem abi_decode_bytes_owned_load_frame_joint_observed:
     addr = Var ar /\ not_fresh_at sc ar /\
     abi_decode_ptr_window Gf tnf t ar
       (input_word+n2w p) (LENGTH input_bytes-p) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand v t = SOME (mload (w2n input_word+p) s) /\
     op_prov Gf v = NONE /\ op_taint tnf v = {} /\
@@ -493,7 +493,7 @@ Proof
   `((t with vs_inst_idx := s.vs_inst_idx) with
          vs_inst_idx := LENGTH sc.cs_current_insts) = t` by
     simp[venom_state_component_equality] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >>
      qpat_x_assum `inst_seq_ptr ARB _ _ _ _ _ _ _ _ _ _` kall_tac >>

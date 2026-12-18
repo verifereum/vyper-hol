@@ -76,7 +76,7 @@ Theorem target_add_suffix_full:
   place_readable cx ee pv' ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H trace ==>
-      gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+      gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
         (t, G, tn) [] (OK u, G', tn') /\
       target_post H ctx func cenv cx es sa sb s0 ee pv' vt'
         (dst, FST (SND rb), SOME (value_type_place vt')) u /\
@@ -372,7 +372,7 @@ Resume target_attribute_sim_full[tail]:
   conj_tac >- simp[] >>
   rpt strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H es2.storage_trace ==>
-                    gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+                    gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   simp[] >> strip_tac >> conj_tac
   >- (fs[target_post_def, stmt_state_rel_def, fmp_room_def,
          allocas_below_fmp_def, venomMemDefsTheory.alloca_inv_def,
@@ -479,7 +479,7 @@ Theorem immutable_target_field_add_frame:
     (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x t /\
          FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
       imm_target_post H ctx func cenv cx es sa sb s0 ee src id path' fty
         (dst,SOME LocCode,SOME (ValPT fty)) u /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -506,7 +506,7 @@ Proof
   qexistsl [`u`,`G'`,`tn'`] >> simp[] >> gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `allocas_from lo t` by fs[ghost_inv_at_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn')` by simp[] >>
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn')` by simp[] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by metis_tac[not_fresh_at_mono] >>
   `ghost_inv_at (DF H) lo d cenv cx ee G' tn' u` by
@@ -559,7 +559,7 @@ Theorem immutable_target_field_add[local]:
   ?u G' tn'.
     u.vs_memory = t.vs_memory /\ tn'.t_mem = tn.t_mem /\
     !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
       imm_target_post H ctx func cenv cx es sa sb s0 ee src id path' fty
         (dst,SOME LocCode,SOME (ValPT fty)) u /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -688,7 +688,7 @@ Resume immutable_target_attribute_sim_full[selected]:
   qexistsl_tac [`G'`,`mid`,`INL (ImmutablePlace src id (path ++ [AttrSubscript fld]))`,
     `u`,`tn'`] >> simp[target_root_def] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-      gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+      gas_origin_ptr_path F _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
   simp[target_through_dynarray_def] >> rpt strip_tac >> gvs[] >>
   all_tac >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _ (* g *)`]
   >- (irule ctor_immutable_kept_attribute_frame >>

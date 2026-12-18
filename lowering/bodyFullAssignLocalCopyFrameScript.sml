@@ -205,7 +205,7 @@ Theorem body_assign_local_memory_bytes_copy_effect:
   fn_has_code sa sb func /\ ~u.vs_halted /\
   u.vs_current_bb = sa.cs_current_bb /\ u.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,Gf,tf)) /\
     typed_copy_effect ctx func sa sb u t (w2n dw) (type_memory_size dtv) /\
     (!m. mem_agree_outside tf.t_mem t.vs_memory m ==>
        val_in_memory dtv v (w2n dw) m) /\
@@ -235,7 +235,7 @@ Proof
     val_in_memory dtv v (w2n dw) m` by
     (rpt strip_tac >> irule bytestring_copy_robust_destination >> metis_tac[]) >>
   qabbrev_tac `t = sf with vs_inst_idx := u.vs_inst_idx + LENGTH (emitted_insts sa sb)` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,Gf,tnf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,Gf,tnf)` by
     simp[Abbr `t`] >>
   `gas_marked_path F ctx func u 0 (OK t)` by suspend "marked" >>
   `typed_copy_effect ctx func sa sb u t (w2n dw) n` by suspend "effect" >>
@@ -266,7 +266,7 @@ QED
 
 Resume body_assign_local_memory_bytes_copy_effect[marked]:
   irule gas_marked_path_from_mem >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ (OK t,_,_)` (qspec_then `ARB` mp_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ (OK t,_,_)` (qspec_then `ARB` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
   drule gas_origin_path_erase >> simp[gas_marked_path_def]
 QED
@@ -299,7 +299,7 @@ Theorem body_assign_local_memory_flat_copy_effect:
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\ ~u.vs_halted /\
   u.vs_current_bb = sa.cs_current_bb /\ u.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,Gf,tf)) /\
     typed_copy_effect ctx func sa sb u t (w2n dw) (type_memory_size dtv) /\
     (!m. mem_agree_outside tf.t_mem t.vs_memory m ==>
        val_in_memory dtv v (w2n dw) m) /\
@@ -327,7 +327,7 @@ Proof
   qabbrev_tac `tnf = step_taint (mk_inst sa.cs_next_id MCOPY
     [Var xd; Var xs; Lit (n2w n)] []) u sf tn` >>
   qabbrev_tac `t = sf with vs_inst_idx := u.vs_inst_idx + LENGTH (emitted_insts sa sb)` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,G,tnf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK t,G,tnf)` by
     suspend "path" >>
   `gas_marked_path F ctx func u 0 (OK t)` by suspend "marked" >>
   `typed_copy_effect ctx func sa sb u t (w2n dw) (type_memory_size dtv)` by
@@ -372,7 +372,7 @@ QED
 
 Resume body_assign_local_memory_flat_copy_effect[marked]:
   irule gas_marked_path_from_mem >>
-  qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `ARB` mp_tac) >>
+  qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `ARB` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
   drule gas_origin_path_erase >> simp[gas_marked_path_def]
 QED

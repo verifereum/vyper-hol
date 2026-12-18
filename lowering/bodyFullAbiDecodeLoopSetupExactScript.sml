@@ -210,12 +210,12 @@ Theorem abi_decode_loop_setup_joint_exact:
   op_taint tn (Var dst) = {} /\ op_taint tn (Var counter) = {} /\
   (!name b k. local_region ce es.scopes s name b k ==>
     cell+32 <= b \/ b+k <= cell) ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
   (?u Gu tnu q child.
     child_dst = Var child /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,Gu,tnu)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -366,9 +366,9 @@ QED
 Resume abi_decode_loop_setup_joint_exact[reject]:
   disj1_tac >> qexistsl_tac [`t'`,`Gf'`,`tnf'`] >>
   conj_tac >- (gen_tac >>
-    qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-    qpat_assum `!D. gas_origin_ptr_path _ (t,Gf,tnf) _ _` (qspec_then `D` mp_tac) >>
-    qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tnu) _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (t,Gf,tnf) _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tnu) _ _` (qspec_then `D` mp_tac) >>
     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
     metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
   rpt strip_tac >>
@@ -463,10 +463,10 @@ Resume abi_decode_loop_setup_joint_exact[success]:
   disj2_tac >> qexistsl_tac [`u''`,`Gu''`,`tnu''`,`q`,`child`] >>
   conj_tac >- asm_rewrite_tac[] >>
   conj_tac >- (gen_tac >>
-    qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-    qpat_assum `!D. gas_origin_ptr_path _ (t,Gf,tnf) _ _` (qspec_then `D` mp_tac) >>
-    qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tnu) _ _` (qspec_then `D` mp_tac) >>
-    qpat_assum `!D. gas_origin_ptr_path _ (u',Gu',tnu') _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (t,Gf,tnf) _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tnu) _ _` (qspec_then `D` mp_tac) >>
+    qpat_assum `!D. gas_origin_ptr_path F _ (u',Gu',tnu') _ _` (qspec_then `D` mp_tac) >>
     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
     metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append, APPEND]) >>
   conj_tac >- suspend "observe_success" >>

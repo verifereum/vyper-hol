@@ -168,7 +168,7 @@ Proof
      fs[fragExecTheory.fn_has_code_def, exprLoweringPropsTheory.same_blocks_def] >>
      gvs[rich_listTheory.IS_PREFIX_APPEND] >>
      simp[listTheory.DROP_APPEND]) >>
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path F
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
       lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (raw with vs_inst_idx := s.vs_inst_idx + 2),G2,tn2)` by

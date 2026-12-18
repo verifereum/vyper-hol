@@ -20,7 +20,7 @@ Ancestors
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
 val path = ``\s G tn out H z. !D explicit.
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val pc = ``\st s. fresh_vars_wrt ceiling s /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts``;
@@ -141,13 +141,13 @@ val head_cut = ``!pos hi k st sh p L s G tn ctx func ceiling lo PG.
       (!x. not_fresh_at st x ==> lookup_var x u = lookup_var x s /\
         FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
       z.t_mem = tn.t_mem /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,H,z))
   else
     ?u H z.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,H,z))``;
 
 Theorem malformed_table_head_reentry[local]:
@@ -330,9 +330,9 @@ Proof
         qexistsl [`u`,`Hf`,`zf`] >>
         conj_tac >- gvs[] >>
         rpt gen_tac >>
-        qpat_assum `!D explicit. gas_origin_ptr_path _ (r,H,z) [] _`
+        qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,H,z) [] _`
           (qspecl_then [`D`,`explicit`] mp_tac) >>
-        qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK r,H,z)`
+        qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK r,H,z)`
           (qspecl_then [`D`,`explicit`] mp_tac) >>
         rpt (pop_assum kall_tac) >>
         metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>

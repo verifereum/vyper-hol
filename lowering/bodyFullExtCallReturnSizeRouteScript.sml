@@ -21,7 +21,7 @@ Theorem size_route_read[local]:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?u H tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,H,tm)) /\
     op_prov H rds = NONE /\ op_taint tm rds = {} /\
     H = DRESTRICT G (COMPL {STRING #"%" (toString a.cs_next_var)}) /\
@@ -144,7 +144,7 @@ Theorem size_route_tail_entry[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts /\
   (!x. x IN R ==> not_fresh_at a x) ==>
   ?m u G1 tn1 A B bb.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
     bop_scalar_seq R A (emitted_insts m b) B /\ hi IN B /\
     (!op. op IN A ==> op_prov G1 op = NONE /\ op_taint tn1 op = {}) /\
@@ -205,11 +205,11 @@ Proof
 QED
 
 Theorem size_route_path_append[local]:
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,G1,tn1)) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (u,G1,tn1) [] (res,G2,tn2)) ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (res,G2,tn2)
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (res,G2,tn2)
 Proof
   rpt strip_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED
@@ -221,7 +221,7 @@ Theorem size_route_success[local]:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?Gf tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (v with vs_inst_idx := LENGTH b.cs_current_insts),Gf,tm)) /\
     op_prov Gf hi = NONE /\ op_taint tm hi = {} /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
@@ -265,7 +265,7 @@ Theorem size_route_abort[local]:
   s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?z Gf tm. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort err z,Gf,tm)
 Proof
   strip_tac >>
@@ -332,14 +332,14 @@ Theorem extcall_return_size_route:
   ~entry.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\ allocas_from lo entry /\
   entry.vs_current_bb = a.cs_current_bb /\
   entry.vs_inst_idx = LENGTH a.cs_current_insts /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (t,G,tn) [] (OK entry,GP,tp)) ==>
   if LENGTH bs < low then
-    ?z Gf tm. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    ?z Gf tm. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (t,G,tn) [] (Abort Revert_abort z,Gf,tm)
   else
     ?u Gf tm.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (t,G,tn) [] (OK u,Gf,tm)) /\
       (!H. abi_return_decode_ready H ctx func cenv cx ee a sites dstid live
          base_op dst B cap bs dest n entry ==>
@@ -404,7 +404,7 @@ Proof
   conj_tac
   >- (strip_tac >>
       `gas_path_mem ctx func entry 0 (OK u)` by
-        (qpat_assum `!D. gas_origin_ptr_path _ (entry,GP,tp) [] _`
+        (qpat_assum `!D. gas_origin_ptr_path F _ (entry,GP,tp) [] _`
            (qspec_then `ARB` (mp_tac o MATCH_MP gas_origin_ptr_path_projections)) >>
          strip_tac >> drule gas_origin_path_erase >> simp[gas_marked_path_def, Abbr `u`]) >>
       irule gas_path_mem_zero_history >> simp[] >>

@@ -18,7 +18,7 @@ Triviality loop_round_body_prefix:
        (INL (),eb with gas_obs := tail)) /\
     storage_trace_domain cx st0 eb.storage_trace /\
     (!H. valid_horizon cx st0 H eb.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
        Q H (INL ()) eb G1 tn1 t) ==>
     (?Qb Rb. gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
        (eval_stmts cx body) (eb,t,G1,tn1) Qb Rb) /\
@@ -110,7 +110,7 @@ Theorem bool_chain_loop_rounds_prefix:
       (INL (),eb with gas_obs := tail)) /\
     storage_trace_domain cx st0 eb.storage_trace /\
     (!H. valid_horizon cx st0 H eb.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
        Entry a rs es s G tn H (INL ()) eb G1 tn1 t) ==>
     (?Qb Rb. gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
        (eval_stmts cx body) (eb,t,G1,tn1) Qb Rb) /\

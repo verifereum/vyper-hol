@@ -25,7 +25,7 @@ Theorem mapping_extension_prefix_outcome:
     stmt_state_rel H ctx func cenv cx mid2 t /\
     storage_well_formed_on cx mid2 (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx mid2 G tn t /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (t2,G2,tn2) [] (OK t,G,tn)) ==>
   gas_prefix_full (DF,lo,explicit,ctx,func,PG)
       cx st0 (extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v))

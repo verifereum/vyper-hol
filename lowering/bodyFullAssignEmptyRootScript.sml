@@ -202,7 +202,7 @@ Theorem assign_empty_root_machine[local]:
   return_buf_frame d ce sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ~block_is_terminated sb /\ ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     q.vs_memory = (mstore off 0w s).vs_memory /\
     (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
       vs_immutables := s.vs_immutables; vs_prev_bb := s.vs_prev_bb;

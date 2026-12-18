@@ -18,7 +18,7 @@ Theorem revert_reason_prefix_checked_path:
   ?Gf tnf.
     inst_seq_ptr D 0 ctx func PG G tn
       (revert_reason_prefix id v ms) s Gf tnf /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf
+    gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf
       (OK (t with vs_inst_idx := s.vs_inst_idx + 4))
 Proof
   strip_tac >>

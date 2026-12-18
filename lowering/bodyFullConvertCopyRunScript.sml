@@ -21,7 +21,7 @@ Theorem copy_mcopy_path[local]:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   w2n b+k <= s.vs_alloca_next /\ w2n a+k <= s.vs_alloca_next ==>
   run_inst_seq (emitted_insts sa sb) s = OK (mcopy (w2n b) (w2n a) k s) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((mcopy (w2n b) (w2n a) k s) with vs_inst_idx := LENGTH sb.cs_current_insts),
      step_prov PG G (mk_inst sa.cs_next_id MCOPY [Var dst;Var src;Lit (n2w k)] [])
        (mcopy (w2n b) (w2n a) k s),
@@ -65,7 +65,7 @@ Theorem convert_widen_copy_origin_ptr_path:
   ?u q Gf tnf dst dw z Ga tna sc buf r.
     op = Var dst /\ q = u with vs_inst_idx := LENGTH sb.cs_current_insts /\
     run_inst_seq (emitted_insts sm sb) s = OK u /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK q,Gf,tnf)) /\
     q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func q /\ s.vs_alloca_next <= q.vs_alloca_next /\
@@ -87,7 +87,7 @@ Theorem convert_widen_copy_origin_ptr_path:
     z = r with vs_inst_idx := LENGTH sc.cs_current_insts /\
     Ga = step_prov PG G (mk_inst sm.cs_next_id ALLOCA [Lit (n2w d)] [dst]) r /\
     tna = step_taint (mk_inst sm.cs_next_id ALLOCA [Lit (n2w d)] [dst]) s r tn /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Ga,tna)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,Ga,tna)) /\
     z.vs_current_bb = sc.cs_current_bb /\ z.vs_inst_idx = LENGTH sc.cs_current_insts /\
     z with <|vs_vars := s.vs_vars; vs_allocas := s.vs_allocas;
              vs_alloca_next := s.vs_alloca_next; vs_inst_idx := s.vs_inst_idx|> = s /\

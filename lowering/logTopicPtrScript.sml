@@ -232,7 +232,7 @@ Theorem compile_encode_log_topic_bytes_path_ptr:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?Gf tnf sf.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf (OK sf) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf (OK sf) /\
     eval_operand out sf = SOME
       (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
     op_taint tnf out = {} /\ sf.vs_memory = s.vs_memory /\
@@ -263,7 +263,7 @@ QED
 Theorem compile_encode_log_topic_word_path_ptr:
   compile_encode_log_topic x F sa = (out,sb) /\ ~s.vs_halted /\
   eval_operand x s = SOME w /\ op_taint tn x = {} ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK s) /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK s) /\
   eval_operand out s = SOME w /\ op_taint tn out = {} /\ sb = sa
 Proof
   simp[compile_encode_log_topic_def, comp_return_def] >> strip_tac >>

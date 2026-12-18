@@ -96,7 +96,7 @@ fun range_prefix_bind_tac outcome prefix exceptional requests =
   SIMP_TAC std_ss [sumTheory.INL_11];
 
 val range_split_midpoint_tac =
-  qpat_x_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (strip_assume_tac o PURE_REWRITE_RULE [GSYM CONJ_ASSOC] o
      SIMP_RULE pure_ss [Once IMP_CONJ_THM, Once FORALL_AND_THM]);
 
@@ -294,7 +294,7 @@ Resume range_frag_prefix_from_cons[second]:
   rangeForDriverLib.range_fresh_scope_tac `mid2` >>
   rpt (qpat_x_assum `gas_outcome_full _ _ _ _ (bind (eval_expr _ _) _) _ _ _` kall_tac) >>
   rpt (qpat_x_assum `gas_prefix_full _ _ _ (bind (eval_expr _ _) _) _` kall_tac) >>
-  rpt (qpat_x_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _` kall_tac) >>
   suspend "checked_init"
 QED
 
@@ -456,7 +456,7 @@ fun range_init_replay_tac source =
          (mp_tac o Q.AP_TERM selector) >> simp[NoAsms])
   in
     map_every qx_gen_tac [`marks`,`rs`,`mid`,`G`,`tn`,`t`] >> strip_tac >>
-    qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ (OK t,_,_) /\ _`
+    qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ (OK t,_,_) /\ _`
       (strip_assume_tac o PURE_REWRITE_RULE [GSYM CONJ_ASSOC] o
        SIMP_RULE pure_ss [Once IMP_CONJ_THM, Once FORALL_AND_THM]) >>
     `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -620,7 +620,7 @@ val range_round_entry_tac =
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv))) >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                  gas_origin_ptr_path _ _ _ (OK t,_,_)`
+                  gas_origin_ptr_path F _ _ _ (OK t,_,_)`
        (qspec_then `H` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (mp_then (Pos hd) mp_tac

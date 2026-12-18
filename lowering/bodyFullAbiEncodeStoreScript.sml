@@ -18,7 +18,7 @@ Theorem abi_encode_mstore_origin_path:
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     inst_mem_below_frontier (mk_inst id MSTORE [Var dst;value] []) s /\
     inst_dload_in_section (mk_inst id MSTORE [Var dst;value] []) s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK ((mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx),
        G, step_taint (mk_inst id MSTORE [Var dst;value] []) s (mstore (w2n a) w s) tn)
 Proof

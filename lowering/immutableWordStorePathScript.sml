@@ -20,7 +20,7 @@ Theorem immutable_word_store_path_with_execution[local]:
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tf.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
     same_blocks sa sb /\
     EVERY (\i. MEM i.inst_opcode [ADD; ISTORE]) (emitted_insts sa sb) /\
@@ -91,7 +91,7 @@ Theorem immutable_word_store_path:
   fn_has_code sa sb fn /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
     same_blocks sa sb /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
@@ -131,7 +131,7 @@ Theorem immutable_word_store_path_clean:
   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
   ?Gf tf u.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
     (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;

@@ -264,7 +264,7 @@ Theorem memory_hash_counted_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq code s = OK t ==>
-  ?G' tn'. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+  ?G' tn'. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code)) /\
     ptr_val_ok cx (BaseT (BytesT (Fixed 32))) result (Var out) G' tn' t /\
     ghost_inv H d cenv cx es G' tn' t /\

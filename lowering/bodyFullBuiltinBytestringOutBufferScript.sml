@@ -17,7 +17,7 @@ Theorem bytestring_out_buffer_full_run:
   ?r p w t G' tn'.
     root = Var r /\ data = Var p /\
     not_fresh_at sb r /\ not_fresh_at sb p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
@@ -165,10 +165,10 @@ Proof
      qpat_assum `u with <| vs_vars := _; vs_allocas := _;
                            vs_alloca_next := _; vs_inst_idx := _ |> = s`
        mp_tac >> simp[venom_state_component_equality]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK t,G2,tn2)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_then Any mp_tac gas_origin_ptr_path_append) >> simp[]) >>
   qexistsl_tac [`r`,`p`,`w`,`t`,`G2`,`tn2`] >>

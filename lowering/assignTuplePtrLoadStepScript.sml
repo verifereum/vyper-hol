@@ -66,7 +66,7 @@ Theorem emit_add_zero_path_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id ADD [left;right] [tmp])
       (update_var tmp (a+b) s))
     (step_taint (mk_inst sa.cs_next_id ADD [left;right] [tmp]) s
@@ -99,7 +99,7 @@ Theorem emit_op_zero_path_ptr:
   (!out. step_inst_base (mk_inst sa.cs_next_id opc args [out]) s =
      OK (update_var out w s)) ==>
   ?out. op = Var out /\
-    gas_path_ptr D lo ctx func PG G tn s 0
+    gas_path_ptr F D lo ctx func PG G tn s 0
       (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
       (step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
       (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))
@@ -113,7 +113,7 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) =
     SOME (mk_inst sa.cs_next_id opc args [out])` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `out`]) >>
-  `gas_path_ptr_edge D lo ctx func PG G tn s 0
+  `gas_path_ptr_edge F D lo ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc args [out]) (update_var out w s))
     (step_taint (mk_inst sa.cs_next_id opc args [out]) s (update_var out w s) tn)
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx))` by
@@ -134,7 +134,7 @@ Theorem emit_add_member_path_ptr:
   lookup_var src s = SOME w /\ op_taint tn (Var src) = {} /\
   FLOOKUP G src = SOME site ==>
   ?out t G' tn'. pv = Var out /\ not_fresh_at sm out /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     lookup_var out t = SOME (w+off) /\ op_taint tn' (Var out) = {} /\
     FLOOKUP G' out = SOME site /\
     ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -193,7 +193,7 @@ Theorem emit_mload_member_path_ptr:
   ptr_covers G tn src s 32 /\ lookup_var src s = SOME w /\
   (!i. w2n w <= i /\ i < w2n w+32 ==> i NOTIN tn.t_mem) ==>
   ?out t G' tn'. pv = Var out /\ not_fresh_at sm out /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     lookup_var out t = SOME (mload (w2n w) s) /\ op_taint tn' (Var out) = {} /\
     op_prov G' (Var out) = NONE /\
     ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\

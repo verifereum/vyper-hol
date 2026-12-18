@@ -132,7 +132,7 @@ Theorem abi_decode_caller_allocation_joint:
     ghost_inv_at (DF H) lo delta ce cx es Gh tnh u /\
     ghost_kept_at lo ce es0 origin G0 tn0 s0 Gh tnh) ==>
   ?t G' tn'.
-    (!H:((bool # (256 word) # type_value) list # num list). V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H:((bool # (256 word) # type_value) list # num list). V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (u,Gh,tnh) [] (OK t,G',tn')) /\
     (!obs. fn_has_code header_st ready obs ==> gas_path ctx obs u 0 (OK t)) /\
     (^caller_setup_success) st ready ops s G tn b min_size max_size outsz t G' tn' d
@@ -171,7 +171,7 @@ Resume abi_decode_caller_allocation_joint[origin]:
   `allocas_from lo u /\ lo <= u.vs_alloca_next` by
     (qpat_x_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es u /\ _`
        (qspec_then `H'` mp_tac) >> simp[bodyPtrDefsTheory.ghost_inv_at_def]) >>
-  `gas_origin_ptr_edge (DF H',lo,explicit,ctx,fn,PG) (u,Gh,tnh) []
+  `gas_origin_ptr_edge F (DF H',lo,explicit,ctx,fn,PG) (u,Gh,tnh) []
     (OK (v with vs_inst_idx := SUC u.vs_inst_idx),G1,tn1)` by
     (qpat_x_assum `G1 = _` SUBST1_TAC >>
      qpat_x_assum `tn1 = _` SUBST1_TAC >>
@@ -179,7 +179,7 @@ Resume abi_decode_caller_allocation_joint[origin]:
   drule_all bodyPtrIfExpAllocSourceTheory.alloca_step_contracts >> strip_tac >>
   `~(v with vs_inst_idx := SUC u.vs_inst_idx).vs_halted` by simp[] >>
   pop_assum mp_tac >>
-  qpat_x_assum `gas_origin_ptr_edge _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_edge F _ _ _ _` mp_tac >>
   rpt (pop_assum kall_tac) >>
   metis_tac[gas_origin_ptr_path_rules, APPEND_NIL]
 QED

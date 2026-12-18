@@ -69,7 +69,7 @@ Theorem slot_load_counted_edge:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id load [a] [out]) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id load [a] [out])
       (update_var out (slot_copy_word load s key) s))
     (step_taint (mk_inst id load [a] [out]) s
@@ -130,7 +130,7 @@ Theorem copy_jnz_counted_edge:
   eval_operand op s = SOME (if b then 1w else 0w) /\
   op_taint tn op = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0 G tn
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0 G tn
     (OK (jump_to (if b then yes else no) s))
 Proof
   strip_tac >>
@@ -159,7 +159,7 @@ Theorem copy_eq_counted_edge:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id EQ [Var ctr; Lit n] [out]) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id EQ [Var ctr; Lit n] [out])
       (update_var out (bool_to_word (x = n)) s))
     (step_taint (mk_inst id EQ [Var ctr; Lit n] [out]) s

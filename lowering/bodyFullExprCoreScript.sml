@@ -554,10 +554,10 @@ Proof
        (mp_then Any mp_tac bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
      disch_then (qspec_then `func` mp_tac) >> simp[]) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
-     disch_then (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+     disch_then (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
        bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      strip_tac >> rpt strip_tac >> first_x_assum irule >>
      conj_tac >- first_assum ACCEPT_TAC >> (metisTools.METIS_TAC [])) >>
@@ -694,7 +694,7 @@ Resume bop_bytestring_eqne_sim_full[digest_suffix]:
     `final`, `tnf`] >>
   simp[NoAsms] >> qx_gen_tac `H` >> disch_tac >>
   conj_tac >-
-    (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK final,Gf,tnf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK final,Gf,tnf)`
       (qspec_then `DF H` ACCEPT_TAC)) >>
   `valid_horizon cx st0 H mid.storage_trace` by
     (qpat_assum `bind (eval_expr cx e2) _ _ = _`

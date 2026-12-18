@@ -15,7 +15,7 @@ Theorem literal_bytelike_full_path:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
   alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
   s.vs_alloca_next <= t.vs_alloca_next /\ t.vs_current_bb = sb.cs_current_bb
@@ -96,7 +96,7 @@ Theorem literal_bytelike_full_endpoint:
     storage_well_formed_on cx es (FST H) /\
     inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn') ==>
   !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
     vv_post H ctx func cenv cx (Literal ann l) es sa sb s es (Value v)
       (LocatedValue ann (base_ptr buf))

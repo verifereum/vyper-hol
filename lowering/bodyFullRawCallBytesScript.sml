@@ -34,7 +34,7 @@ Theorem raw_call_bytes_success_full_path:
   ?Gf tf.
     result = Var p /\
     (!D explicit.
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -278,7 +278,7 @@ QED
 
 Resume raw_call_bytes_success_full_path[path]:
   rpt gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     (MAP (\i. (func.fn_name,i.inst_id) IN explicit)
       (FILTER (\i. i.inst_opcode = GAS) code))
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),Gf,tf)`

@@ -62,7 +62,7 @@ Theorem dispatched_selected_registration_preparation_nr:
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0 |>) 0 (OK s1) /\
       (!D explicit.
-         gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+         gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                        vs_inst_idx := 0 |>,FEMPTY,entry_taint)
            [] (OK s1,G1,tn1)) /\
@@ -134,7 +134,7 @@ Proof
   rename1 `fn_has_code st sa efn` >>
   rename1 `fn_has_code sa st' efn` >>
   rename1 `vars_pc_only _ s1` >>
-  rename1 `gas_origin_ptr_path _ _ [] (OK s1,G1,tn1)` >>
+  rename1 `gas_origin_ptr_path F _ _ [] (OK s1,G1,tn1)` >>
   rename1 `runtime_selected_body_start _ _
     (lbl,cenv0,pos_args,min_cds,is_payable,nr,nkey,ut',iv,pbody,rt) st` >>
   rename1 `compile_register_positional_args cenv0 pos_args 4 st = (cenv,sa)` >>

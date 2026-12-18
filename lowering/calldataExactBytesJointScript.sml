@@ -62,7 +62,7 @@ Theorem calldata_exact_bytes_accepted_origin[local]:
     (!name. not_fresh_at st name ==>
       FLOOKUP H name = FLOOKUP G name /\
       op_taint u (Var name) = op_taint tn (Var name)) /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (initial,G,tn) [] (OK v,H,u))
 Proof
   strip_tac >> drule_all calldata_exact_bytes_shape >> strip_tac >>
@@ -134,7 +134,7 @@ Theorem calldata_exact_bytes_joint_limit:
    ?z H u. z.vs_returndata = [] /\
      (?fuel. run_from fuel ctx fn initial = Abort Revert_abort z /\
        mem_safe_run fuel ctx fn initial) /\
-     (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
        (initial,G,tn) [] (Abort Revert_abort z,H,u))) \/
   ?v x sc H u.
     cd_decode F initial.vs_call_ctx.cc_calldata tv (w2n p) = SOME x /\
@@ -174,7 +174,7 @@ Theorem calldata_exact_bytes_joint_limit:
       FLOOKUP u.t_var name = FLOOKUP tn.t_var name) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (initial,G,tn) [] (OK v,H,u))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -206,7 +206,7 @@ Resume calldata_exact_bytes_joint_limit[rejected]:
   drule_all calldata_bytes_rejected_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   disj1_tac >> simp[] >> qexistsl [`z`,`H`,`u`] >> simp[] >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`{}`] mp_tac) >>
   disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_exec) >>
   simp_tac (srw_ss()) [fragExecTheory.exit_result_def] >> metis_tac[]
@@ -245,9 +245,9 @@ Resume calldata_exact_bytes_joint_limit[accepted]:
   pop_assum SUBST_ALL_TAC >>
   `w2n (n2w d:bytes32) = d` by
     (qpat_assum `d < dimword (:256)` mp_tac >> rpt (pop_assum kall_tac) >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
     (initial,G,tn) [] (OK v,G',tn')` by
-    (qpat_x_assum `_ /\ _ ==> !D explicit. gas_origin_ptr_path _ _ _ _` irule >>
+    (qpat_x_assum `_ /\ _ ==> !D explicit. gas_origin_ptr_path F _ _ _ _` irule >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   drule_all default_bytes_decode_exact_sequence >> strip_tac >>
   `t = v with vs_inst_idx := initial.vs_inst_idx` by metis_tac[exec_result_11] >>
@@ -276,7 +276,7 @@ Resume calldata_exact_bytes_joint_limit[accepted_resources]:
      qpat_assum `type_memory_size tv = 32 + _` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[]) >>
   conj_tac >-
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK v,G',tn')`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ (OK v,G',tn')`
        (qspecl_then [`ARB`,`{}`] mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_exec) >>
      simp_tac (srw_ss()) [fragExecTheory.exit_result_def] >> metis_tac[]) >>

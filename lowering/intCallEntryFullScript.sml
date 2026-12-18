@@ -269,7 +269,7 @@ Theorem internal_capture_seq_origin_ptr_path:
   run_inst_seq code s = OK t /\
   (!D. inst_seq_ptr D lo ctx func PG G tn code s G' tn') ==>
   !D explicit.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code), G', tn')
 Proof
   strip_tac >> rpt gen_tac >>
@@ -309,7 +309,7 @@ Theorem internal_capture_origin_ptr_path:
   isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq code s = OK t ==>
   ?G' tn'. !D explicit.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code), G', tn')
 Proof
   strip_tac >> drule_all internal_capture_seq_ptr >>
@@ -341,7 +341,7 @@ Theorem compile_internal_entry_prefix_joint:
     (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s) /\
     !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       !explicit.
-        gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+        gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
           (OK (t with vs_inst_idx :=
                  s.vs_inst_idx + LENGTH (emitted_insts sa sb)), G', tn')
 Proof
@@ -372,7 +372,7 @@ Theorem compile_internal_entry_prefix_origin_ptr:
             SOME (EL ((if has_rb then 1 else 0) + i) s.vs_params)) /\
     (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s) /\
     !D explicit.
-      gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+      gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
         (OK (t with vs_inst_idx :=
                s.vs_inst_idx + LENGTH (emitted_insts sa sb)), G', tn')
 Proof
@@ -396,7 +396,7 @@ Theorem compile_internal_fixed_region_joint:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
       !explicit.
-        gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+        gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
           (OK (t with vs_inst_idx :=
                  s.vs_inst_idx + LENGTH (emitted_insts sa sb)), G', tn')
 Proof

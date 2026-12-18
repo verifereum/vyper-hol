@@ -40,7 +40,7 @@ Theorem compile_group_entries_selected_origin_with_frame:
         fn_has_code checks init fn /\
         compile_entry_point_kwargs common.ec_env vars off k common.ec_common_label init =
           ((),done) /\ fn_has_code init done fn /\
-        (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+        (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (s,G,tn) [] (OK t,G',tn')) /\
         vars_pc_only s t /\ t.vs_current_bb = lbl /\ t.vs_inst_idx = 0 /\
         fresh_vars_wrt checks t /\
@@ -121,7 +121,7 @@ Resume compile_group_entries_selected_origin_with_frame[next]:
     metis_tac[arithmeticTheory.LESS_TRANS] >>
   `cs_extends sa checks'` by metis_tac[cs_extends_trans] >>
   qexistsl_tac [`checks'`,`init'`,`done'`,`t`,`G'`,`tn'`] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,G',tn')` by metis_tac[gas_origin_ptr_path_append, APPEND] >>
   `vars_pc_only s t` by metis_tac[vars_pc_only_trans] >>
   simp[] >>
@@ -183,7 +183,7 @@ Theorem compile_group_entries_missed_origin:
     eval_operand mid s = SOME m /\ op_taint tn mid = {} /\
     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ?t G' tn'.
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
       vars_pc_only s t /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ fresh_vars_wrt sb t /\
@@ -240,7 +240,7 @@ Resume compile_group_entries_missed_origin[walk_tail]:
   impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`G'`,`tn'`] strip_assume_tac) >>
   qexistsl_tac [`t`,`G'`,`tn'`] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,G',tn')` by metis_tac[gas_origin_ptr_path_append, APPEND] >>
   `vars_pc_only s t` by metis_tac[vars_pc_only_trans] >>
   simp[] >> conj_tac

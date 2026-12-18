@@ -210,7 +210,7 @@ val SourceEntryMode = ``\checked.
   ?actual H qt scope fargs ce0.
     (checked ==> fmp_room unit.cu_context func actual) /\
     (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp actual) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
     (checked ==>
       gas_path_mem unit.cu_context func
         (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) 0 (OK actual) /\
@@ -387,7 +387,7 @@ Proof
   `checked ==> fmp_room unit.cu_context fn end_state` by
     (strip_tac >>
      `fn_inst_ids_distinct fn` by fs[deploy_ctor_code_def] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (t,H,qt) _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,H,qt) _ _`
        (qspecl_then [`deploy_dead HS0 tops runtime_bc am tx`, `{}`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> strip_tac >>
      mp_tac (Q.INST [`k` |-> `imm_len tops`, `ctx` |-> `unit.cu_context`,
@@ -478,7 +478,7 @@ Theorem deploy_ptr_entry_prefix_related_raw_checked:
   lookup_function "__deploy" unit.cu_context.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl ==>
   ?actual H qt.
-    (!D explicit. gas_origin_ptr_path (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
+    (!D explicit. gas_origin_ptr_path F (D, (imm_len tops), explicit, unit.cu_context, func, []) ((vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>), FEMPTY, entry_taint) [] (OK actual, H, qt)) /\
     gas_path_mem unit.cu_context func
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) 0 (OK actual) /\
     alloca_history func actual /\
@@ -530,7 +530,7 @@ Proof
        `0`, `H`, `qt`, `actual`] mp_tac gas_path_ptr_safe_run >>
      impl_tac
      >- (conj_tac
-         >- (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+         >- (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
                (qspecl_then [`deploy_dead HS tops runtime_bc am tx`, `{}`] mp_tac) >>
              disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_projections) >>
              simp[]) >>

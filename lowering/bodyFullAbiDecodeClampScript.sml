@@ -60,7 +60,7 @@ Theorem abi_decode_clamp_joint:
   op_taint tn value = {} /\ abi_decoder_operand_live sa.cs_next_var value /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,Gf,tnf)) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t. r = OK t /\ ~t.vs_halted /\

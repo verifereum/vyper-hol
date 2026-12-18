@@ -165,7 +165,7 @@ Theorem hash_fixed_keccak_joint_run:
   ?u Gf tnf.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     u.vs_current_bb = s.vs_current_bb /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     eval_operand op u = SOME (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
     op_taint tnf op = {} /\ op_prov Gf op = NONE /\

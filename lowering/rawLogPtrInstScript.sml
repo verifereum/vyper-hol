@@ -109,7 +109,7 @@ Theorem log_counted_edge:
   step_inst_base
     (mk_inst id LOG (Lit (n2w (LENGTH topics)) :: REVERSE topics ++ [len;pop]) []) s =
     OK (s with vs_logs := logs) ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn
     (OK ((s with vs_logs := logs) with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>

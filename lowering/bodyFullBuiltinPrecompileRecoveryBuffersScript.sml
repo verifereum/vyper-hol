@@ -51,7 +51,7 @@ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
 ?t Gf tnf qi qo wi wo.
   ib.buf_operand = Var qi /\ ob.buf_operand = Var qo /\
   not_fresh_at sz qi /\ not_fresh_at sz qo /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tnf)) /\
   ~t.vs_halted /\ t.vs_current_bb = sz.cs_current_bb /\
   t.vs_inst_idx = LENGTH sz.cs_current_insts /\
@@ -285,7 +285,7 @@ Proof
         vs_alloca_next := _; vs_inst_idx := _|> = s`
        (mp_tac o AP_TERM ``\z. z.vs_halted``) >> simp[]) >>
   qabbrev_tac `s2 = raw2 with vs_inst_idx := LENGTH sp.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s1,G1,tn1) [] (OK s2,G2,tn2)` by
     (gen_tac >> qunabbrev_tac `s2` >>
      MATCH_MP_TAC (Q.SPECL [`emitted_insts sa sp`,`sa`,`sp`,`s1`,
@@ -551,7 +551,7 @@ Proof
         vs_alloca_next := _; vs_inst_idx := _|> = s2`
        (mp_tac o AP_TERM ``\z. z.vs_halted``) >> simp[]) >>
   qabbrev_tac `t = raw4 with vs_inst_idx := LENGTH sz.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s3,G3,tn3) [] (OK t,G3,tn4)` by
     (gen_tac >> qunabbrev_tac `t` >>
      MATCH_MP_TAC (Q.SPECL [`emitted_insts sm sz`,`sm`,`sz`,`s3`,
@@ -663,16 +663,16 @@ Proof
      MATCH_MP_TAC (Q.SPECL [`emitted_insts sm sz`,`sm`,`sz`,`s3`,`raw4`]
        emitted_alloca_history) >>
      fs[EVERY_MEM,same_blocks_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G3,tn4)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (assume_tac o Q.SPEC `D`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s1,G1,tn1) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s1,G1,tn1) _ _`
        (assume_tac o Q.SPEC `D`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s2,G2,tn2) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s2,G2,tn2) _ _`
        (assume_tac o Q.SPEC `D`) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s3,G3,tn3) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s3,G3,tn3) _ _`
        (assume_tac o Q.SPEC `D`) >>
      POP_ASSUM_LIST (fn ths => MAP_EVERY assume_tac (List.take (ths,4))) >>
      metis_tac[gas_origin_ptr_path_append,APPEND]) >>
@@ -1020,7 +1020,7 @@ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
 ?t Gf tnf qi qo wi wo.
   ib.buf_operand = Var qi /\ ob.buf_operand = Var qo /\
   not_fresh_at sz qi /\ not_fresh_at sz qo /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tnf)) /\
   ~t.vs_halted /\ t.vs_current_bb = sz.cs_current_bb /\
   t.vs_inst_idx = LENGTH sz.cs_current_insts /\

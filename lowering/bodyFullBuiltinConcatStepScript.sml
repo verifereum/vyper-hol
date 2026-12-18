@@ -98,7 +98,7 @@ Theorem concat_loop_copy_entry:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sc,s0,op,G0,tn0)
       H (INL v) ee G1 tn1 t /\
-    (?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (?cm. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK t,G1,tn1)) /\
     ~t.vs_halted /\ ee.gas_obs = []) ==>
   ?s2 shadow_s2 u G2 tn2.
@@ -107,7 +107,7 @@ Theorem concat_loop_copy_entry:
       DF lo d ctx shadow_ctx PG mods exps tops func shadow_func cenv cx env st0 ee s2 sb
       shadow_s2 shadow_sb u G2 tn2 dv ov ow binst B bsz oinst /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (OK u,G2,tn2)) /\
     ~u.vs_halted /\ ee.gas_obs = [] /\
     (?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v) /\
@@ -221,21 +221,21 @@ Resume concat_loop_copy_entry[arm]:
     (rpt strip_tac >>
      drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (OK u,G2,tn2)` by
     (rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-         gas_origin_ptr_path _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
+         gas_origin_ptr_path F _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
      first_assum ACCEPT_TAC) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-         gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
+         gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,G2,tn2)`
        (drule_then assume_tac) >>
      rpt strip_tac >>
      drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-         gas_origin_ptr_path _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
+         gas_origin_ptr_path F _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
      qpat_assum `stmt_state_rel _ ctx func cenv cx ee u`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   suspend "ready"

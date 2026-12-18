@@ -557,7 +557,7 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
   `fn_has_code sd sb func` by
     metis_tac[fragExecTheory.fn_has_code_split,compileEnvTheory.cs_extends_trans] >>
   qabbrev_tac `target = zt with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,G2,tn2) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (v,G2,tn2) []
       (OK target,G3,tm)` by
     (gen_tac >> simp[Abbr `target`,NoAsms] >>
      irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
@@ -571,12 +571,12 @@ Resume slice_memory_tail_full_mods[mcopy_checked]:
      qpat_assum `_ = _ ++ [ins] ++ _`
        (mp_tac o Q.AP_TERM `\code. MEM ins code`) >>
      simp[] >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK target,G3,tm)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (zb,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,G2,tn2) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (zb,G1,tn1) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (v,G2,tn2) _ _` (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
   suspend "joint_path"
@@ -1109,7 +1109,7 @@ Resume slice_memory_tail_full_mods[normal_post]:
   qpat_assum `!tail. source _ = _` mp_tac >>
   qpat_assum `i+k <= LENGTH bs` mp_tac >>
   qpat_assum `es with gas_obs := [] = es` mp_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,G3,tm)` mp_tac >>
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK target,G3,tm)` mp_tac >>
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   qpat_assum `vv_store_bound cx a a es (Value result) (LocatedValue a (mk_ptr (Var root) LocMemory)) target` mp_tac >>
   qpat_assum `target.vs_current_bb = sb.cs_current_bb` mp_tac >>

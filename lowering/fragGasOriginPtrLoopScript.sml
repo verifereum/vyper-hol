@@ -12,9 +12,9 @@ Ancestors
 
 (* Zero-mark paths chain through an OK midpoint. *)
 Theorem gas_origin_ptr_path_trans:
-  gas_origin_ptr_path cx st [] (OK s1, G1, tn1) /\
-  gas_origin_ptr_path cx (s1, G1, tn1) [] out ==>
-  gas_origin_ptr_path cx st [] out
+  gas_origin_ptr_path F cx st [] (OK s1, G1, tn1) /\
+  gas_origin_ptr_path F cx (s1, G1, tn1) [] out ==>
+  gas_origin_ptr_path F cx st [] out
 Proof
   strip_tac >> PairCases_on `out` >>
   qspecl_then [`cx`,`st`,`[]`,`(OK s1,G1,tn1)`] mp_tac gas_origin_ptr_path_append >>
@@ -34,7 +34,7 @@ Theorem step_origin_ptr_path_mem_safe:
   ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst 0 ctx i s = OK u /\
   ghost_step F 0 ctx PG G tn i s = (G', tn') ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
 Proof
   strip_tac >>
@@ -45,7 +45,7 @@ Proof
        (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >> simp[]) >>
   `ptr_inst_ok D lo 0 ctx func G tn i s` by metis_tac[ptr_safe_step_inst_ok] >>
   mp_tac straight_line_origin_ptr_edge_mem_safe >> simp[] >> strip_tac >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      (u with vs_inst_idx := SUC s.vs_inst_idx, step_prov PG G i u,
       step_taint i s u tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx), step_prov PG G i u,
@@ -64,7 +64,7 @@ Theorem step_origin_ptr_path:
   ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst 0 ctx i s = OK u /\
   ghost_step F 0 ctx PG G tn i s = (G', tn') ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
 Proof
   strip_tac >>
@@ -90,7 +90,7 @@ Theorem prefix_trace_origin_ptr_indexed[local]:
         ((u j) with vs_inst_idx := k + j) /\
       ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k + j) = (g (SUC j), q (SUC j))) ==>
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
       ((u 0) with vs_inst_idx := k, g 0, q 0) []
       (OK ((u (LENGTH xs)) with vs_inst_idx := k + LENGTH xs),
        g (LENGTH xs), q (LENGTH xs))
@@ -136,14 +136,14 @@ Proof
   `(ctx_has_dalloca ctx ==> dalloca_no_wrap h ((u 0) with vs_inst_idx := k))` by
     (qpat_x_assum `ctx_has_dalloca ctx ==> dalloca_no_wrap h (u 0)` mp_tac >>
      simp[dalloca_no_wrap_def, instIdxIndepTheory.eval_op_inst_idx]) >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      ((u 0) with vs_inst_idx := k, g 0, q 0) []
      (OK ((u 1) with vs_inst_idx := SUC k), g 1, q 1)` by
     (qspecl_then [`(u 0) with vs_inst_idx := k`, `h`, `g 0`, `q 0`,
                   `(u 1) with vs_inst_idx := k`, `g 1`, `q 1`] mp_tac
        (Q.GENL [`s`, `i`, `G`, `tn`, `u`, `G'`, `tn'`] step_origin_ptr_path) >>
      simp[]) >>
-  qpat_x_assum `gas_origin_ptr_path _ ((u 0) with vs_inst_idx := k, g 0, q 0) [] _`
+  qpat_x_assum `gas_origin_ptr_path F _ ((u 0) with vs_inst_idx := k, g 0, q 0) [] _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`(u 1) with vs_inst_idx := SUC k`, `g 1`, `q 1`,
     `[]`, `OK ((u (SUC (LENGTH xs))) with vs_inst_idx := SUC (k + LENGTH xs))`,
@@ -170,7 +170,7 @@ Theorem prefix_trace_origin_ptr_path:
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) /\
       ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) = (g (SUC j), q (SUC j))) ==>
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK ((u (LENGTH xs)) with vs_inst_idx := s.vs_inst_idx + LENGTH xs),
        g (LENGTH xs), q (LENGTH xs))
 Proof
@@ -283,7 +283,7 @@ Theorem emitted_origin_ptr_path:
       unitTransformDefs$dalloca_no_wrap i u) /\
   inst_seq_ptr D lo ctx func PG G tn (emitted_insts st st') s H qt /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts), H, qt)
 Proof
   strip_tac >>
@@ -318,14 +318,14 @@ Theorem jump_origin_ptr_path:
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
   ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst_base i s = OK (jump_to lbl s) /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to lbl s), G, tn)
 Proof
   strip_tac >>
   `step_inst 0 ctx i s = OK (jump_to lbl s)` by simp[step_inst_non_invoke] >>
   `dalloca_no_wrap i s` by
     (simp[dalloca_no_wrap_def] >> metis_tac[is_terminator_def]) >>
-  `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  `gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
      (OK (jump_to lbl s), G, tn)` by
     (PURE_REWRITE_TAC[gas_origin_ptr_edge_def] >> conj_tac
      >- (rewrite_tac[gas_origin_edge_def] >> conj_tac >- simp[] >>
@@ -336,7 +336,7 @@ Proof
      qexistsl_tac [`0`, `bb`, `i`, `OK (jump_to lbl s)`] >>
      simp[gas_count_step_def] >> metis_tac[]) >>
   `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (jump_to lbl s, G, tn)
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (jump_to lbl s, G, tn)
      [] (OK (jump_to lbl s), G, tn)` by simp[gas_origin_ptr_path_rules] >>
   drule_all (cj 2 gas_origin_ptr_path_rules) >> simp[]
 QED
@@ -345,7 +345,7 @@ Theorem jmp_origin_ptr_path:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid JMP [Label lbl] []) /\
   ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to lbl s), G, tn)
 Proof
   strip_tac >>
@@ -373,7 +373,7 @@ Theorem jnz_origin_ptr_path:
     SOME (mk_inst iid JNZ [cond; Label l1; Label l2] []) /\
   eval_operand cond s = SOME w /\ op_taint tn cond = {} /\
   ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to (if w <> 0w then l1 else l2) s), G, tn)
 Proof
   strip_tac >>
@@ -405,17 +405,17 @@ Theorem gas_origin_ptr_path_loop:
     (!s G tn. P (s, G, tn) ==> ~s.vs_halted) /\
     (!s G tn. P (s, G, tn) /\ ~Q (s, G, tn) ==>
        ?s' G' tn'. P (s', G', tn') /\ R (s', G', tn') (s, G, tn) /\
-         gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+         gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
            (OK s', G', tn')) ==>
     !s G tn. P (s, G, tn) ==>
       ?s' G' tn'. P (s', G', tn') /\ Q (s', G', tn') /\
-        gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+        gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
           (OK s', G', tn')
 Proof
   rpt gen_tac >> strip_tac >>
   `!x. P x ==>
      ?s' G' tn'. P (s', G', tn') /\ Q (s', G', tn') /\
-       gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) x []
+       gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) x []
          (OK s', G', tn')` suffices_by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   first_assum (ho_match_mp_tac o MATCH_MP relationTheory.WF_INDUCTION_THM) >>
@@ -428,7 +428,7 @@ Proof
   simp[] >> strip_tac >>
   qpat_x_assum `!y. R y _ ==> _` drule_all >> strip_tac >>
   qexistsl_tac [`s''`, `G''`, `tn''`] >> simp[] >>
-  qpat_x_assum `gas_origin_ptr_path _ (x0, x1, x2) _ _`
+  qpat_x_assum `gas_origin_ptr_path F _ (x0, x1, x2) _ _`
     (assume_tac o MATCH_MP gas_origin_ptr_path_append) >>
   pop_assum (qspecl_then [`s'`, `G'`, `tn'`, `[]`, `OK s''`, `G''`, `tn''`]
     mp_tac) >>

@@ -195,7 +195,7 @@ Proof
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
   `?u Gu tu.
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (t,G1,tn1) [] (OK u,Gu,tu) /\
        stmt_state_rel H ctx func cenv cx mid u /\
        storage_well_formed_on cx mid (FST H) /\
@@ -287,7 +287,7 @@ Resume slice_builtin_none_vv_prefix[bounds]:
   simp[slice_read_frame,slice_terminal_source_frame,storage_trace_frame_bind_all] >>
   qexistsl_tac [`Gu`,`u`,`tu`] >>
   (conj_tac >- (gen_tac >> disch_tac >>
-    qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
       (qspec_then `H` (drule_then strip_assume_tac)) >> simp[])) >>
   `body_expr_full_ok cx start /\ body_expr_prefix_ok cx start` by
     fs[Once body_exprs_full_ok_cons,body_exprs_prefix_ok_def] >>
@@ -305,7 +305,7 @@ Resume slice_builtin_none_vv_prefix[bounds]:
      ty start mid (st0,sc,sd,shadow_sc,shadow_sd,start_op,u,Gu,tu)` by
     (simp[expr_sim_full_pre_def] >> rpt conj_tac >> asm_rewrite_tac[] >>
      gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` (drule_then strip_assume_tac)) >> simp[]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
      (bind (eval_expr cx start) (read_result cx)) (mid,u,Gu,tu)` by

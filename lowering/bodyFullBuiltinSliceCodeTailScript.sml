@@ -218,11 +218,11 @@ Proof
      rpt (pop_assum kall_tac) >> simp[MEM] >> rpt strip_tac >> gvs[] >> metis_tac[])) >>
   disch_then (qx_choose_then `G5` (qx_choose_then `tn5` strip_assume_tac)) >>
   qabbrev_tac `zb = bound_state with vs_inst_idx := LENGTH sd.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK zb,G5,tn5)` by
     (gen_tac >> qunabbrev_tac `zb` >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (zq,G4,tn4) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (zq,G4,tn4) _ _` (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
   `zb = s with <|vs_vars := zb.vs_vars;
@@ -373,12 +373,12 @@ Resume slice_code_tail_full[copy_and_post]:
 QED
 
 Resume slice_code_tail_full[post]:
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK target,HG,tm)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (zb,G5,tn5) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (zb,G5,tn5) _ _`
        (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
@@ -652,11 +652,11 @@ Resume slice_code_tail_full[bounds_abort]:
      rpt (pop_assum kall_tac) >> simp[MEM] >> rpt strip_tac >> gvs[] >> metis_tac[])) >>
   disch_then (qx_choose_then `G6` (qx_choose_then `tn6` strip_assume_tac) o CONJUNCT2) >>
   qabbrev_tac `abort_target = aborted with vs_inst_idx := zq.vs_inst_idx+5` >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort abort_target,G6,tn6)` by
     (gen_tac >> qunabbrev_tac `abort_target` >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (zq,G4,tn4) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (zq,G4,tn4) _ _` (qspec_then `D` mp_tac) >>
      rpt (pop_assum kall_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
   irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>

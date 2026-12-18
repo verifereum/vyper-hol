@@ -57,7 +57,7 @@ Theorem ifexp_arm_conditional_from_step_refs:
     ?v z' Gz tf.
       read_result cx tv ee = (INL v,ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,G,tn) [] (OK z',Gz,tf) /\
         expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
         ghost_inv_at (DF H) lo d cenv cx ee Gz tf z') /\
@@ -276,7 +276,7 @@ QED
 
 Resume ifexp_arm_conditional_from_step_refs[post]:
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp zf` by
     (qpat_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ zf` mp_tac >>
@@ -375,7 +375,7 @@ Theorem ifexp_arm_conditional_from_step:
     ?v z' Gz tf.
       read_result cx tv ee = (INL v,ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,G,tn) [] (OK z',Gz,tf) /\
         expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
         ghost_inv_at (DF H) lo d cenv cx ee Gz tf z') /\

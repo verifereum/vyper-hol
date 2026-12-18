@@ -502,7 +502,7 @@ QED
 Resume augassign_nested_immutable_pre_full[nested_rhs_compose]:
   drule_then assume_tac bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
        (qspec_then `DF H0` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
          qpat_assum `!fn i z. frag_reachable ctx func v fn i z ==> _`
@@ -559,7 +559,7 @@ Resume augassign_nested_immutable_pre_full[nested_rhs_prefix]:
       simp[stmtSimAugAssignTheory.augassign_rhs_trace_frame, aug_place_store_trace_frame]) >>
   simp[] >> qexistsl_tac [`Gload`,`tnload`,`u`] >> conj_tac
   >- (qx_gen_tac `H` >> strip_tac >>
-      qpat_assum `!D. gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+      qpat_assum `!D. gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
         (qspec_then `DF H` ACCEPT_TAC)) >>
   simp[Abbr `goRhs`] >> irule augassign_rhs_bind_full_mods >>
   qexists_tac `\H res ee G tn q. rhsQ H res ee G tn q /\ ~q.vs_halted /\ ee.gas_obs = []` >>
@@ -929,7 +929,7 @@ Resume augassign_nested_immutable_pre_full[nested_store_frame]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      stmt_state_rel H ctx func cenv cx ee w /\ storage_well_formed_on cx ee (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx ee Gw tnw w /\ dead_lo_ok H (DF H) lo cenv cx /\
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (w,Gw,tnw) [] (OK endState,Gf,tf)` by
     (qx_gen_tac `H` >> disch_tac >> asm "opSuccess" (qspec_then `H` (drule_then strip_assume_tac)) >>
      simp[Abbr `endState`]) >>
@@ -1232,7 +1232,7 @@ Proof
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
     (rpt gen_tac >> disch_tac >>
      irule bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
-     qpat_assum `gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)` (irule_at Any) >>
      qpat_assum `frag_reachable ctx func u _ _ _` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H st.storage_trace ==>
@@ -1825,7 +1825,7 @@ Resume augassign_frag_full_pre[bare_load_post]:
   drule_then assume_tac expr_body_pre_mods_gas_admissible >>
   `!bb. MEM bb func.fn_blocks ==> venomExecSemantics$phi_prefix_length bb.bb_instructions = 0` by
     (mp_tac (Q.INST [`fn` |-> `func`] bodyFullIfExpReachTheory.body_inv_no_phi_mods) >> simp[]) >>
-  `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s0,G0,tn0) [] (OK u,Gload,tnload)` by simp[] >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
     (drule bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>

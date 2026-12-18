@@ -200,7 +200,7 @@ Theorem empty_buffer_uniform_run_kept:
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       (!D lo explicit. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
         inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
@@ -352,7 +352,7 @@ Theorem empty_buffer_uniform_run:
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       (!D lo explicit. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)) /\
       (!D lo. allocas_from lo s /\ lo <= s.vs_alloca_next ==>
         inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf)
@@ -395,7 +395,7 @@ Theorem empty_buffer_origin_full_kept:
           (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
         ghost_kept_at lo cenv es sa G tn s Gf tnf) /\
       (!D base explicit. allocas_from base s /\ base <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,base,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,base,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -467,7 +467,7 @@ Theorem empty_buffer_origin_full:
           (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
         ghost_kept_at lo cenv es sa G tn s Gf tnf) /\
       (!D base explicit. allocas_from base s /\ base <= s.vs_alloca_next ==>
-        gas_origin_ptr_path (D,base,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,base,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf))
 Proof
   rpt gen_tac >> strip_tac >>

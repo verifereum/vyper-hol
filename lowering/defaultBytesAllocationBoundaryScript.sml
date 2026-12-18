@@ -44,7 +44,7 @@ Theorem default_bytes_allocation_boundary_footprint:
       {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+cap} /\
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     gas_path_mem ctx fn s 0 (OK a) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK a,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u a) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
@@ -182,7 +182,7 @@ Theorem default_bytes_allocation_boundary:
       {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+cap} /\
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     gas_path_mem ctx fn s 0 (OK a) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK a,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u a) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)

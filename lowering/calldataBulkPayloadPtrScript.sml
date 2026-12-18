@@ -78,7 +78,7 @@ Theorem emit_calldatacopy_endpoint_ptr_origin_joint:
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts /\
       w2n dw + w2n nw <= s.vs_alloca_next ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     (!lower ctx func. fn_has_code sa sb func /\ allocas_from lower s /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ s.vs_current_bb = sa.cs_current_bb /\
@@ -172,7 +172,7 @@ Theorem emit_calldatacopy_endpoint_ptr_origin:
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts /\
       w2n dw + w2n nw <= s.vs_alloca_next ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >> drule_all emit_calldatacopy_endpoint_ptr_origin_joint >>
@@ -206,7 +206,7 @@ Theorem emit_calldatacopy_endpoint_ptr_joint:
       s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
       alloca_inv s /\ w2n dw + w2n nw <= s.vs_alloca_next ==>
       alloca_inv t /\ !D explicit.
-        gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >> drule_all emit_calldatacopy_endpoint_ptr_origin_joint >>
@@ -268,11 +268,11 @@ Theorem calldata_bulk_payload_endpoint_ptr_uniform_origin_joint:
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s) /\
     (~s.vs_halted /\ d+32+n*mem_sz <= s.vs_alloca_next ==>
-     !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+     !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     (alloca_inv s /\ d + capacity <= s.vs_alloca_next /\ ~s.vs_halted ==>
       alloca_inv t /\ !D explicit.
-        gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   simp[abi_decode_bulk_payload_def, compile_abi_dec_addr_def, comp_return_def, comp_bind_def] >>
@@ -376,7 +376,7 @@ Proof
   rename1 `dd = Var q` >>
   qpat_x_assum `frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
   rename1 `u3.t_mem = u2.t_mem` >>
-  rename1 `gas_origin_ptr_path _ (_,H2,u2) [] (_,H3,u3)` >>
+  rename1 `gas_origin_ptr_path F _ (_,H2,u2) [] (_,H3,u3)` >>
   `(!x. sz = Var x ==> not_fresh_at c1 x) /\
    (!x. sd = Var x ==> not_fresh_at c2 x)` by
     (imp_res_tac abiDecoderReentryTheory.abi_decoder_operand_live_emit >>
@@ -424,7 +424,7 @@ Proof
     (SPEC_ALL emit_calldatacopy_endpoint_ptr_origin)) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   rename1 `u4.t_mem SUBSET u3.t_mem` >>
-  rename1 `gas_origin_ptr_path _ (_,H3,u3) [] (_,H4,u4)` >>
+  rename1 `gas_origin_ptr_path F _ (_,H3,u3) [] (_,H4,u4)` >>
   fs[] >>
   `allocas_from lower s1 /\ allocas_from lower s2 /\ allocas_from lower s3 /\
    s1.vs_current_bb = c1.cs_current_bb /\
@@ -473,15 +473,15 @@ Proof
      qpat_assum `!D lower ctx' func. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ G tn s`
        (qspecl_then [`D`,`lower`,`ctx`,`func`] mp_tac) >> simp[]) >>
   rpt strip_tac >> simp[] >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
      (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by metis_tac[] >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
      (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
      (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by metis_tac[] >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
      (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
      (OK (s3 with vs_inst_idx := LENGTH c3.cs_current_insts),H3,u3)` by metis_tac[] >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
      (s3 with vs_inst_idx := LENGTH c3.cs_current_insts,H3,u3) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H4,u4)` by simp[] >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
@@ -514,7 +514,7 @@ Theorem calldata_bulk_payload_endpoint_ptr_uniform_origin:
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s) /\
     (~s.vs_halted /\ d+32+n*mem_sz <= s.vs_alloca_next ==>
-     !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+     !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >> drule_all calldata_bulk_payload_endpoint_ptr_uniform_origin_joint >>

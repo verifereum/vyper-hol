@@ -17,7 +17,7 @@ Theorem default_entry_checks_ptr_endpoint_frame:
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
   ?u G' tn'.
     gas_path_mem ctx fn s 0 (OK u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     vars_pc_only s u /\ fresh_vars_wrt st' u /\ ~u.vs_halted /\
     u.vs_current_bb = st'.cs_current_bb /\
@@ -65,7 +65,7 @@ Theorem default_entry_prefix_joint:
   (pay \/ s.vs_call_ctx.cc_callvalue = 0w) ==>
   ?u G2 tn2.
     gas_path_mem ctx fn s 0 (OK u) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,FEMPTY,entry_taint) [] (OK u,G2,tn2)) /\
     vars_pc_only s u /\ u.vs_gas_readings = s.vs_gas_readings /\
     fresh_vars_wrt st u /\ ~u.vs_halted /\
@@ -97,7 +97,7 @@ Proof
   rename1 `ptr_safe_run F _ _ _ _ _ _ G2 tn2 u` >>
   qexistsl_tac [`u`, `G2`, `tn2`] >>
   `gas_path_mem ctx fn s 0 (OK u)` by metis_tac[gas_path_mem_then, ADD_0] >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (s,FEMPTY,entry_taint) [] (OK u,G2,tn2)` by
     metis_tac[gas_origin_ptr_path_append, APPEND] >>
   `vars_pc_only s u` by metis_tac[vars_pc_only_trans] >>
@@ -128,7 +128,7 @@ Theorem default_entry_checks_ptr_endpoint:
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
   ?u G' tn'.
     gas_path_mem ctx fn s 0 (OK u) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     vars_pc_only s u /\ fresh_vars_wrt st' u /\ ~u.vs_halted /\
     u.vs_current_bb = st'.cs_current_bb /\

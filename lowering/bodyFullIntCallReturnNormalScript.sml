@@ -856,7 +856,7 @@ Theorem intcall_return_normal_owned_kept:
             (res,ee with gas_obs := tail)) /\
        storage_trace_domain cx st0 ee.storage_trace /\
        !H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path
+         gas_origin_ptr_path F
            (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
            (entered,FEMPTY,tn with t_var := FEMPTY) marks (r,Gc,tc) /\
          ((?u. r = OK u /\ F) \/
@@ -928,7 +928,7 @@ Proof
   `entered.vs_gas_readings = t.vs_gas_readings` by
     metis_tac[fragGasFocusTheory.gas_invoke_entry_readings] >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-                    gas_origin_ptr_path _ _ _ _ /\ _`
+                    gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
   simp_tac bool_ss [] >> strip_tac >>
@@ -952,12 +952,12 @@ Resume intcall_return_normal_owned_kept[abort]:
   `!ret se. r <> IntRet ret se` by
     (Cases_on `r` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
   `!H'. valid_horizon cx st0 H' out.storage_trace ==>
-     gas_origin_ptr_edge
+     gas_origin_ptr_edge F
        (DF H',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G,tn) marks (r,G,tn)` by
     (gen_tac >> strip_tac >>
      `valid_horizon cx st0 H' ee.storage_trace` by metis_tac[] >>
-     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H'` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      asm "entry" (qspec_then `H'` mp_tac) >>
@@ -972,13 +972,13 @@ Resume intcall_return_normal_owned_kept[abort]:
   conj_tac >- simp[] >>
   conj_tac >- suspend "abort_domain" >>
   gen_tac >> strip_tac >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge F
     (DF H',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G,tn) marks (r,G,tn)` by metis_tac[] >>
   conj_tac >- simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules] >>
   `create_size_exit_ok ctx (INR ex : eval_result + exception) r` by
     (`valid_horizon cx st0 H' ee.storage_trace` by metis_tac[] >>
-     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      fs[]) >>
   fs[] >>
@@ -989,7 +989,7 @@ Resume intcall_return_normal_owned_kept[abort]:
   simp[] >> conj_tac
   >- (Cases_on `ex = HaltException` >> simp[halt_exit_def] >>
       `valid_horizon cx st0 H' ee.storage_trace` by metis_tac[] >>
-      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H'` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
       disch_then (mp_tac o PURE_REWRITE_RULE
@@ -1000,7 +1000,7 @@ Resume intcall_return_normal_owned_kept[abort]:
       disch_then (qspecl_then [`prev`,`[]`] mp_tac) >>
       simp[halt_exit_def, vyperStateTheory.evaluation_state_fupdcanon]) >>
   rpt strip_tac >> gvs[] >>
-  qpat_assum `!h. _ ==> gas_origin_ptr_edge _ _ _ _`
+  qpat_assum `!h. _ ==> gas_origin_ptr_edge F _ _ _ _`
     (qspec_then `H'` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   strip_tac >> drule_all gas_origin_ptr_edge_halt_fmp >> simp[]
@@ -1067,14 +1067,14 @@ Resume intcall_return_normal_owned_kept[intret]:
   disch_then (qspec_then `PG` strip_assume_tac) >>
   rename1 `bind_outputs _ _ _ = SOME returned` >>
   `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-     gas_origin_ptr_edge
+     gas_origin_ptr_edge F
        (DF H',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G,tn) marks
        (OK (returned with vs_inst_idx := SUC t.vs_inst_idx),
         DRESTRICT G (COMPL (set inst.inst_outputs)),
         tc with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H'` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      `ptr_inst_ok (DF H') lo 0 ctx func G tn inst t` by simp[] >>
@@ -1090,7 +1090,7 @@ Resume intcall_return_normal_owned_kept[intret]:
     (gen_tac >> strip_tac >>
      asm "entry" (qspec_then `H'` mp_tac) >>
      (impl_tac >- metis_tac[]) >> strip_tac >>
-     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H'` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      `dead_lo_ok H' (DF H') lo cenv cx` by simp[] >>
@@ -1102,7 +1102,7 @@ Resume intcall_return_normal_owned_kept[intret]:
     (gen_tac >> strip_tac >>
      asm "entry" (qspec_then `H'` mp_tac) >>
      (impl_tac >- metis_tac[]) >> strip_tac >>
-     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H'` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      `dead_lo_ok H' (DF H') lo cenv cx` by simp[] >>
@@ -1261,14 +1261,14 @@ Resume intcall_return_normal_owned_kept[intret]:
   disch_then (qx_choose_then `stored` (qx_choose_then `Gs`
     (qx_choose_then `ts` strip_assume_tac))) >>
   `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-     gas_origin_ptr_path
+     gas_origin_ptr_path F
        (DF H',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G,tn) marks
        (OK (stored with vs_inst_idx := LENGTH sm.cs_current_insts),Gs,ts)` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
        (qspec_then `DF H'` mp_tac) >>
-     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_edge _ _ _ _`
+     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_edge F _ _ _ _`
        (qspec_then `H'` mp_tac) >>
      qpat_assum `valid_horizon cx st0 H' ee.storage_trace` mp_tac >>
      qpat_assum `LENGTH st4.cs_current_insts = SUC t.vs_inst_idx` mp_tac >>
@@ -1289,10 +1289,10 @@ Resume intcall_return_normal_owned_kept[intret]:
       qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> valid_horizon cx st0 H es1.storage_trace` irule >>
       gvs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
   irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
-  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   strip_tac >>
-  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >>
+  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _` irule >>
   gvs[vyperStorageFootprintTheory.storage_trace_domain_def]
 QED
 Resume intcall_return_normal_owned_kept[register_post]:
@@ -1312,7 +1312,7 @@ Resume intcall_return_normal_owned_kept[register_post]:
      disch_then (qspecl_then [`st0`,`out`,`ee with gas_obs := []`,
        `INL ()`,`cx`,`H'`] mp_tac) >> simp[]) >>
   conj_tac
-  >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >> simp[]) >>
+  >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _` irule >> simp[]) >>
   conj_tac >-
     (irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >> qexistsl_tac [`cs`,`tc`] >>
      rpt conj_tac >> asm_rewrite_tac []
@@ -1327,7 +1327,7 @@ Resume intcall_return_normal_owned_kept[register_post]:
          qexists_tac `lo` >> simp[]) >>
      qpat_assum `ts.t_mem = _ DIFF _` (pure_rewrite_tac o single) >>
      simp[pred_setTheory.IN_DIFF]) >>
-  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H'` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   asm "entry" (qspec_then `H'` mp_tac) >>
@@ -1455,13 +1455,13 @@ Resume intcall_return_normal_owned_kept[intret_void]:
           venomExecSemanticsTheory.merge_callee_state_def] >>
      fs[fragGasFocusTheory.gas_invoke_entry_def]) >>
   `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
-     gas_origin_ptr_path
+     gas_origin_ptr_path F
        (DF H',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G,tn) marks
        (OK (returned with vs_inst_idx := SUC t.vs_inst_idx),G,
         tc with t_var := tn.t_var)` by
     (rpt strip_tac >>
-     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_edge _ _ _ _`
+     qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_edge F _ _ _ _`
        (qspec_then `H'` mp_tac) >>
      qpat_assum `valid_horizon cx st0 H' ee.storage_trace` mp_tac >>
      qpat_assum `~returned.vs_halted` mp_tac >>
@@ -1485,7 +1485,7 @@ Resume intcall_return_normal_owned_kept[intret_void]:
       qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> valid_horizon cx st0 H es1.storage_trace` irule >>
       gvs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
   irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
-  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >>
+  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _` irule >>
   gvs[vyperStorageFootprintTheory.storage_trace_domain_def]
 QED
 Resume intcall_return_normal_owned_kept[void_post]:
@@ -1505,13 +1505,13 @@ Resume intcall_return_normal_owned_kept[void_post]:
      disch_then (qspecl_then [`st0`,`out`,`ee with gas_obs := []`,
        `INL ()`,`cx`,`H'`] mp_tac) >> simp[]) >>
   conj_tac
-  >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >> simp[]) >>
+  >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _` irule >> simp[]) >>
   conj_tac >-
     (qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 cs tc` mp_tac >>
      simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def] >>
      qpat_assum `returned.vs_memory = cs.vs_memory` (pure_rewrite_tac o single) >>
      simp[]) >>
-  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H'` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   asm "entry" (qspec_then `H'` mp_tac) >>
@@ -2073,7 +2073,7 @@ Theorem intcall_return_normal_owned:
             (res,ee with gas_obs := tail)) /\
        storage_trace_domain cx st0 ee.storage_trace /\
        !H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path
+         gas_origin_ptr_path F
            (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
            (entered,FEMPTY,tn with t_var := FEMPTY) marks (r,Gc,tc) /\
          ((?u. r = OK u /\ F) \/

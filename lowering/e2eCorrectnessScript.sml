@@ -1346,9 +1346,9 @@ Proof
   `phi_prefix_length bb.bb_instructions = 0` by
     (irule lower_vyper_runtime_unit_block_phi >> metis_tac[]) >>
   all_tac
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- suspend "focus"
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- suspend "focus"
   >> suspend "exit"
 QED

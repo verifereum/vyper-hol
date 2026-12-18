@@ -190,7 +190,7 @@ Resume raw_log_expr_sim_full[continuation]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all body_inv_no_phi_mods >> simp[]) >>
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
      rpt strip_tac >> drule_all gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
   qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> topicQ _ _ _ _ _ _ /\ _`

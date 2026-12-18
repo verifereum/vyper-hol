@@ -20,7 +20,7 @@ Theorem bool_chain_default_msggas_value_marshal:
   u.vs_inst_idx = LENGTH cm.cs_current_insts /\ u.vs_gas_readings = ws /\
   eval_operand h u = SOME w /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (u,G1,tn1) [] (OK u,G1,tn1))
 Proof
   simp[compile_stage_intcall_args_def, comp_bind_def, comp_return_def,

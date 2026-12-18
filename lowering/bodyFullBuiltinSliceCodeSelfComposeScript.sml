@@ -267,7 +267,7 @@ Proof
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                    gas_origin_ptr_path _ _ marks (OK t,G1,tn1)`
+                    gas_origin_ptr_path F _ _ marks (OK t,G1,tn1)`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> child_post _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
@@ -351,7 +351,7 @@ Proof
      qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
      qpat_assum `MEM func ctx.ctx_functions` (irule_at Any) >> simp[]) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
          qpat_assum `!fn i v. frag_reachable ctx func s0 fn i v ==> _`
            (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o

@@ -27,7 +27,7 @@ Theorem abi_valid_allocated_bytes_joint_observations:
       d (type_memory_bytes ce ty) s t /\
     t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
     abi_decode_ptr_window G' tn' t source (n2w B) L /\
@@ -145,13 +145,13 @@ Proof
      qpat_assum `EVERY (\i. abi_decoder_reentry_opcode _) _`
        (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[abi_decoder_reentry_opcode_def, MEM_APPEND]) >>
-  `!explicit. gas_origin_ptr_path (empty_dead,lo,explicit,ctx,func,PG)
+  `!explicit. gas_origin_ptr_path F (empty_dead,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >> drule_all run_inst_seq_origin_ptr_lift >> simp[Abbr `t`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)` by
     (rpt gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
-     qpat_assum `!explicit. gas_origin_ptr_path (empty_dead,_,_,_,_,_) _ [] _`
+     qpat_assum `!explicit. gas_origin_ptr_path F (empty_dead,_,_,_,_,_) _ [] _`
        (qspec_then `explicit` mp_tac) >> simp[Abbr `empty_dead`]) >>
   `alloca_history func t` by
     (irule body_full_path_alloca_history >> simp[] >> metis_tac[]) >>

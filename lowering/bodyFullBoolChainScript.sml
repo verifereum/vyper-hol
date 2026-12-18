@@ -282,7 +282,7 @@ Resume bool_chain_ops_outcome_full_kept[short]:
   >- (gen_tac >> Cases_on `b` >>
       simp[Once evaluate_def, evaluate_literal_def, read_result_def, bind_return, return_def]) >>
   gen_tac >> strip_tac >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
       (IfExp (BaseT BoolT) c (if p then tail else Literal (BaseT BoolT) (BoolL T))
                             (if p then Literal (BaseT BoolT) (BoolL F) else tail)))

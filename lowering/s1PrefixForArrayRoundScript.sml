@@ -88,7 +88,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
   ?s G tn Inv Done.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
     (!a rs es z J tz.
       ~z.vs_halted /\
@@ -124,7 +124,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
     (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sb /\
@@ -378,7 +378,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
   ?s G tn Inv Done.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gu,tu) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
     (!a rs es z J tz.
       ~z.vs_halted /\
@@ -414,7 +414,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
       gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path bool$F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
     (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sb /\

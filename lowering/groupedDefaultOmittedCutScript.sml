@@ -66,7 +66,7 @@ Theorem grouped_default_omitted_cut:
     ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
   selected_registration_frame s tn t tz /\
   selected_registration_resources ctx fn site 0 last t /\
-  (!D exp. gas_origin_ptr_path (D,0,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)) /\
+  (!D exp. gas_origin_ptr_path F (D,0,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz)) /\
   expr_sim_inv (ce with ce_vars := FEMPTY) cx env es /\
   alloca_history fn t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
@@ -97,7 +97,7 @@ Proof
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
        (qspec_then `H` (drule_then strip_assume_tac)) >>
-     qpat_assum `!D exp. gas_origin_ptr_path _ _ [] _`
+     qpat_assum `!D exp. gas_origin_ptr_path F _ _ [] _`
        (qspecl_then [`DF H`,`gas_explicit_sites ctx shadow_ctx`] assume_tac) >>
      drule_all grouped_empty_scope_decoder_frame >> simp[]) >>
   `LENGTH (TAKE k slots) = LENGTH supplied_vals` by fs[LIST_REL_EL_EQN] >>

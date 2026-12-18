@@ -28,7 +28,7 @@ Theorem bytes_origin_frame[local]:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     op_taint tnf op = {} /\ op_prov Gf op = NONE /\
     tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
@@ -85,7 +85,7 @@ Theorem hash_bytes_keccak_joint_run:
       t.vs_current_bb = s.vs_current_bb /\
       eval_operand op t = SOME (word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) /\
       op_taint tnf op = {} /\ op_prov Gf op = NONE /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
       (!z. not_fresh_at sa z ==> lookup_var z t = lookup_var z s) /\
       t.vs_alloca_next = s.vs_alloca_next /\

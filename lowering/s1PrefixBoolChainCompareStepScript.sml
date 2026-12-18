@@ -95,7 +95,7 @@ Resume bool_chain_compare_prefix_step[right_entry]:
      simp[NoAsms, Abbr `leftQ`] >> strip_tac >> simp[]) >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_x_assum `!K. valid_horizon _ _ K mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!K. valid_horizon _ _ K mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then mp_tac)) >>
   simp[NoAsms, Abbr `leftQ`] >> strip_tac >>
   qpat_x_assum `expr_sim_full_pre _ _ _ _ l es _`

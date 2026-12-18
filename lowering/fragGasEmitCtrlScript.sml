@@ -26,7 +26,7 @@ Theorem emit_jmp_origin_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (OK (jump_to lbl s), G, tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -52,7 +52,7 @@ Proof
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, is_terminator_def] >>
   `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
-  `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
+  `gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG)
      (s, G, tn) [] (OK (jump_to lbl s), G, tn)` by ctrl_edge_tac >>
   metis_tac[gas_origin_ptr_path_rules, APPEND]
 QED
@@ -63,7 +63,7 @@ Theorem emit_jnz_origin_ptr:
   eval_operand op s = SOME (if b then 1w else 0w) /\ op_taint tn op = {} /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (OK (jump_to (if b then lt else lf) s), G, tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -95,7 +95,7 @@ Proof
          inst_dload_in_section_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, is_terminator_def] >>
   `~(jump_to (if b then lt else lf) s).vs_halted` by simp[jump_to_def] >>
-  `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
+  `gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG)
      (s, G, tn) [] (OK (jump_to (if b then lt else lf) s), G, tn)` by
     ctrl_edge_tac >>
   metis_tac[gas_origin_ptr_path_rules, APPEND]
@@ -127,7 +127,7 @@ Theorem emit_abort_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = Abort a t ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (Abort a t, G, tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -203,7 +203,7 @@ Theorem exit_inst_origin_ptr:
   ptr_inst_ok D lo 0 ctx func G tn i s /\ mem_safe_step 0 ctx i s /\
   gas_events_step 0 ctx func.fn_name i s = [] /\
   gas_count_step 0 ctx i s = 0 ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (r, G, tn)
 Proof
   strip_tac >>

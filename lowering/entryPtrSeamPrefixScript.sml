@@ -41,9 +41,9 @@ Proof
 QED
 
 Theorem prefix_joint_then[local]:
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) [] (OK t,G2,tn2)) ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G2,tn2)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) [] (OK t,G2,tn2)) ==>
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G2,tn2)
 Proof
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -69,7 +69,7 @@ Theorem source_linear_selected_ptr_endpoint:
     gas_path_mem unit.cu_context efn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
       0 (OK tt) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>,
         FEMPTY,entry_taint) [] (OK tt,G1,tn1)) /\
     vars_pc_only (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>) tt /\
@@ -197,7 +197,7 @@ Theorem external_entry_reaches_registration_ptr_nr:
         (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                     vs_inst_idx := 0 |>) 0 (OK s1) /\
       (!D explicit.
-         gas_origin_ptr_path (D, 0, explicit, unit.cu_context, efn, [])
+         gas_origin_ptr_path F (D, 0, explicit, unit.cu_context, efn, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                        vs_inst_idx := 0 |>, FEMPTY, entry_taint)
            [] (OK s1, G1, tn1)) /\
@@ -307,7 +307,7 @@ Resume external_entry_reaches_registration_ptr_nr[checks]:
   rename1 `ptr_safe_run F _ _ _ _ _ _ G2 tn2 u` >>
   `gas_path_mem unit.cu_context efn ss 0 (OK u)` by
     (irule prefix_mem_then >> qexists_tac `tt` >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
     (ss,FEMPTY,entry_taint) [] (OK u,G2,tn2)` by
     (irule prefix_joint_then >> qexistsl_tac [`G1`, `tn1`, `tt`] >> simp[]) >>
   `vars_pc_only ss u` by

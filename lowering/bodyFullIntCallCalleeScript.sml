@@ -782,7 +782,7 @@ Theorem intcall_callee_reserve[local]:
      else imm = NONE) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
                    (OK u,G',tn')
 Proof
   reverse (Cases_on `reserve`)
@@ -1125,7 +1125,7 @@ Theorem intcall_callee_fallthrough_exit:
   intcall_callee_src_at cx src name mut nr ss es = (INL NoneV,ee) /\
   ?G' tn'. tn'.t_mem = tn.t_mem /\
     !H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,callee,PG) (s,G,tn) []
         (IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
           (return_unlock_state ce s),G',tn') /\
       intret_q H callee ce (cx with stk updated_by CONS (src,name)) ret_tv NoneV ee
@@ -1424,7 +1424,7 @@ Theorem intcall_callee_scratch_joint[local]:
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!i. i IN tn'.t_mem <=>
          i IN tn.t_mem \/ (s.vs_alloca_next <= i /\ i < u.vs_alloca_next)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
 Proof
   strip_tac >> drule_then strip_assume_tac abiBufferAllocationCodeTheory.compile_alloc_buffer_code >>
   qabbrev_tac `out = STRING #"%" (toString sa.cs_next_var)` >>
@@ -1456,7 +1456,7 @@ Proof
   `fmp_room ctx func u` by
     (qspecl_then [`ctx`,`func`,`t`,`u`] mp_tac fmp_room_fields_cong >>
      simp[Abbr `u`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,step_prov PG G ins t,step_taint ins s t tn)` by
     (`emitted_insts sa sb = [ins]` by simp[Abbr `ins`, Abbr `out`, Abbr `w`] >>
      rpt gen_tac >>
@@ -1959,10 +1959,10 @@ Theorem intcall_callee_lock_path[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ key_taint tn.t_trans (n2w key) = {} ==>
   ?G' tn'. (!D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn') /\
     (!u. run_inst_seq (emitted_insts sa sb) s = OK u ==>
-         !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
+         !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
            (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     (!a u. run_inst_seq (emitted_insts sa sb) s = Abort a u ==>
-         ?j. !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
+         ?j. !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
            (Abort a (u with vs_inst_idx := j),G',tn'))
 Proof
   strip_tac >>
@@ -2390,7 +2390,7 @@ Theorem intcall_callee_final_horizon_taint_frame:
   intcall_callee_src cx name mut nr ss (es1 with gas_obs := xs) =
     (res,ee with gas_obs := ys) /\
   valid_horizon cx st0 H ee.storage_trace /\
-  gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+  gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
     MAP (op_prov G) arg_ops) (entered,FEMPTY,tn with t_var := FEMPTY)
     marks (IntRet ir s',G',tn') ==>
   !i. lo <= i /\ i < t.vs_alloca_next /\ i IN tn'.t_mem /\
@@ -3120,7 +3120,7 @@ val intcall_callee_full_with_prefix_statement = ``
           lock_if_nr cx nr (is_view_mut mut) es1 = (INL (),locked) /\
           storage_trace_domain (cx with stk updated_by CONS (src,name)) st0 locked.storage_trace /\
           at_body.vs_gas_readings = entered.vs_gas_readings /\
-          (!H. gas_origin_ptr_path
+          (!H. gas_origin_ptr_path F
              (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
              (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)) /\
           Run (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
@@ -3336,7 +3336,7 @@ QED
 Theorem intcall_callee_lock_abort_mods[local]:
   ~s.vs_halted /\
   lock_if_nr cx nr (is_view_mut mut) es = (INR (Error (RuntimeError msg)),ee) /\
-  (!H. gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,PG) (s,G,tn) []
+  (!H. gas_origin_ptr_path F (DF H,lo,explicit,ctx,callee,PG) (s,G,tn) []
          (Abort ab u,Gl,tnl)) /\
   ~oversized_create_abort ctx (Abort ab u) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,callee,PG) mods cx st0
@@ -3825,7 +3825,7 @@ Proof
 QED
 
 Theorem selected_clean_return_path[local]:
-  gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG)
     (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir u,J,N) /\
   intcall_ghost_opcodes ctx /\ MEM callee ctx.ctx_functions /\
   ptr_byte_frame_inv (ctx,x) FEMPTY entered /\ lo <= x /\
@@ -3860,7 +3860,7 @@ Proof
 QED
 
 Theorem selected_intret_bytes[local]:
-  gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG)
     (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir u,J,N) /\
   MEM callee ctx.ctx_functions /\ entered.vs_memory = t.vs_memory /\
   (!x. x < t.vs_alloca_next ==> ptr_byte_frame_inv (ctx,x) FEMPTY entered) /\
@@ -3885,7 +3885,7 @@ Proof
      qexistsl_tac [`PG`, `m`, `n`, `t`] >> asm_rewrite_tac[]) >>
   `ptr_byte_frame_inv (ctx,b + x) FEMPTY entered` by simp[] >>
   `read_byte (b + x) u.vs_memory = read_byte (b + x) entered.vs_memory` by
-    (qpat_assum `gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `gas_origin_ptr_path F _ _ _ _`
        (mp_then Any mp_tac ptr_byte_frame_completed_path) >>
      disch_then irule >> asm_rewrite_tac[]) >>
   qpat_x_assum `read_byte _ _ = _` mp_tac >> simp[codegenRelTheory.read_byte_def]
@@ -3921,7 +3921,7 @@ Theorem selected_callee_protected_exit_mods:
   (!setup. setup_callee callee argv t = SOME setup ==> fmp_room ctx callee setup) /\
   (!b sz. MEM (SOME (b,sz)) (MAP (op_prov G) arg_ops) ==>
     ?aid. FLOOKUP t.vs_allocas aid = SOME (b,sz) /\ n <= aid /\ aid < m) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
     (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir u,J,N) /\
   stor_taint_ok_at D N u /\
   (!i. i < lo /\ i IN N.t_mem ==>
@@ -3952,7 +3952,7 @@ Proof
          qpat_x_assum `dead_lo_ok_mods _ _ _ _ _`
            (strip_assume_tac o REWRITE_RULE [dead_lo_ok_mods_def]) >>
          Cases_on `cenv.ce_is_ctor` >> gvs[]) >>
-      qpat_assum `gas_origin_ptr_path _ _ _ _`
+      qpat_assum `gas_origin_ptr_path F _ _ _ _`
         (mp_then Any mp_tac selected_intret_bytes) >>
       disch_then irule >> simp[] >> qexistsl_tac [`m`, `n`] >> asm_rewrite_tac[]) >>
   conj_tac
@@ -3967,7 +3967,7 @@ Proof
      qexistsl_tac [`MAP (op_prov G) arg_ops`, `m`, `n`, `t`] >>
      asm_rewrite_tac[] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
   `i NOTIN N.t_mem` by
-    (qpat_assum `gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `gas_origin_ptr_path F _ _ _ _`
        (mp_then Any mp_tac selected_clean_return_path) >>
      disch_then irule >> asm_rewrite_tac[]) >>
   fs[]
@@ -3986,7 +3986,7 @@ Theorem intcall_callee_return_from_path_mods[local]:
   (!setup. setup_callee callee argv t = SOME setup ==> fmp_room ctx callee setup) /\
   (!b sz. MEM (SOME (b,sz)) (MAP (op_prov G) arg_ops) ==>
     ?aid. FLOOKUP t.vs_allocas aid = SOME (b,sz) /\ n <= aid /\ aid < m) /\
-  gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
+  gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
     (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir u,G',tn') /\
   ce.ce_returns_count = ret_count /\ ce.ce_nonreentrant = (nr,global_nonreentrant_slot,T,view) /\
   (nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot /\ view = is_view_mut mut) /\
@@ -4256,7 +4256,7 @@ Proof
   drule_all intcall_callee_capture_cursor >> strip_tac >>
   qabbrev_tac `at_capture = captured with vs_inst_idx :=
     entered.vs_inst_idx + LENGTH (emitted_insts entry capture)` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
        (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_capture,Gcap,tncap)` by
     (rpt gen_tac >>
      qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
@@ -4288,9 +4288,9 @@ Proof
   drule_all intcall_callee_reserve >>
   disch_then (qspecl_then [`tncap`, `MAP (op_prov G) arg_ops`, `Gcap`] strip_assume_tac) >>
   rename1 `at_reserve = at_capture with <|vs_vars := at_reserve.vs_vars; vs_inst_idx := _|>` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,_) (at_capture,Gcap,tncap) []
+  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,_) (at_capture,Gcap,tncap) []
                        (OK at_reserve,Gres,tnres)` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
       (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_reserve,Gres,tnres)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gcap`,`at_capture`,`tncap`] >> simp[]) >>
@@ -4640,7 +4640,7 @@ Proof
         qpat_assum `borrowed_base = _` (rewrite_tac o single) >>
         simp[NoAsms,arithmeticTheory.ADD_COMM]) >> simp[]) >>
   qabbrev_tac `at_mat = mat_state with vs_inst_idx := LENGTH materialized.cs_current_insts` >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
       (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_mat,Gmat,tnmat)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gres`,`at_reserve`,`tnres`] >> simp[NoAsms, Abbr `at_mat`] >>
@@ -4762,7 +4762,7 @@ Proof
      tnpro.t_stor = tnmat.t_stor /\ tnpro.t_trans = tnmat.t_trans /\ tnpro.t_imm = tnmat.t_imm /\
      (!i. i IN tnpro.t_mem <=> i IN tnmat.t_mem \/
             (at_mat.vs_alloca_next <= i /\ i < at_pro.vs_alloca_next)) /\
-     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+     !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
         (at_mat,Gmat,tnmat) [] (OK at_pro,Gpro,tnpro)` by
     (qpat_assum `prologue = materialized \/ _` strip_assume_tac
      >- (qexistsl_tac [`at_mat`,`Gmat`,`tnmat`] >>
@@ -4775,7 +4775,7 @@ Proof
      rpt conj_tac >>
      (first_assum ACCEPT_TAC ORELSE
        (qexistsl_tac [`buf`,`n`] >> first_assum ACCEPT_TAC))) >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
        (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_pro,Gpro,tnpro)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gmat`,`at_mat`,`tnmat`] >>
@@ -5046,7 +5046,7 @@ Proof
      `alloca_inv entered` by simp[venomMemProofsTheory.alloca_inv_empty_proof] >>
      irule bodyFullPathHistoryTheory.body_full_path_alloca_history >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_pro,Gpro,tnpro)`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK at_pro,Gpro,tnpro)`
        (qspec_then `DF (storage_trace_horizon es1.storage_trace)` (irule_at Any)) >>
      simp[]) >>
   `ret_pc_ok ce1 reserved at_reserve` by
@@ -5400,10 +5400,10 @@ Proof
      (!D. inst_seq_ptr D lo ctx callee (MAP (op_prov G) arg_ops)
         Gpro tnpro (emitted_insts prologue a) at_pro Gl tnl) /\
      (!u. run_inst_seq (emitted_insts prologue a) at_pro = OK u ==>
-       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+       !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
          (at_pro,Gpro,tnpro) [] (OK (u with vs_inst_idx := LENGTH a.cs_current_insts),Gl,tnl)) /\
      (!ab u. run_inst_seq (emitted_insts prologue a) at_pro = Abort ab u ==>
-       ?j. !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+       ?j. !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
          (at_pro,Gpro,tnpro) [] (Abort ab (u with vs_inst_idx := j),Gl,tnl))` by
     (disch_tac >>
      `compile_nonreentrant_lock key T view prologue = ((),a)` by simp[] >>
@@ -5524,7 +5524,7 @@ Proof
      qpat_assum `v = locked` (rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC) >>
   `?u Gl tnl.
      run_inst_seq (emitted_insts prologue a) at_pro = OK u /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
         MAP (op_prov G) arg_ops)
        (entered,FEMPTY,tn with t_var := FEMPTY) []
        (OK (u with vs_inst_idx := LENGTH a.cs_current_insts),Gl,tnl)) /\
@@ -5548,7 +5548,7 @@ Proof
          conj_tac
          >- (qx_gen_tac `Dlock` >> irule gas_origin_ptr_path_trans >>
              qexistsl_tac [`Gpro`,`at_pro`,`tnpro`] >> conj_tac
-             >- (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_pro,Gpro,tnpro)`
+             >- (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK at_pro,Gpro,tnpro)`
                    (qspec_then `Dlock` ACCEPT_TAC)) >>
              qpat_assum `!u. run_inst_seq _ at_pro = OK u ==> !D explicit. _` drule >>
              disch_then (qspecl_then [`Dlock`,`gas_explicit_sites ctx shadow_ctx`] ACCEPT_TAC)) >>
@@ -5784,7 +5784,7 @@ Proof
   `MEM callee ctx.ctx_functions` by
     (qpat_assum `lookup_function lbl ctx.ctx_functions = SOME callee`
        (ACCEPT_TAC o MATCH_MP venomInstTheory.lookup_function_MEM)) >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
       MAP (op_prov G) arg_ops)
       (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)` by
     simp[Abbr `at_body`] >>
@@ -5793,7 +5793,7 @@ Proof
      `alloca_inv entered` by simp[venomMemProofsTheory.alloca_inv_empty_proof] >>
      irule bodyFullPathHistoryTheory.body_full_path_alloca_history >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK at_body,Gl,tnl)`
        (qspec_then `DF Hlock` (irule_at Any)) >>
      simp[]) >>
   `!i. active_inst callee i entered ==> frag_reachable ctx func s0 callee i entered` by
@@ -5828,14 +5828,14 @@ Proof
        (fn reach => qspecl_then [`func`,`s0`] irule (MATCH_MP frag_reachable_trans reach)) >>
      first_assum ACCEPT_TAC) >>
   `!fn inst s. frag_reachable ctx callee at_body fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK at_body,Gl,tnl)`
        (qspec_then `DF Hlock` assume_tac) >>
      `!bb. MEM bb callee.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
           qpat_assum `MEM callee ctx.ctx_functions` (fn member =>
             ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods
               (CONJ inv member))))) >>
-     qpat_assum `gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)` (fn path =>
+     qpat_assum `gas_origin_ptr_path F _ _ [] (OK at_body,Gl,tnl)` (fn path =>
        qpat_assum `!bb. MEM bb callee.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0`
          (fn phi =>
            qpat_assum `!fn inst s. frag_reachable ctx callee entered fn inst s ==> dalloca_fmp_headroom inst s`
@@ -6343,7 +6343,7 @@ Proof
          vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk,
          vyperFiniteStoragePreservationTheory.storage_observations_ok_stk] >>
   `gas_path_mem ctx callee entered 0 (OK at_body)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK at_body,Gl,tnl)`
        (qspec_then `DF Hlock` assume_tac) >>
      drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
      drule fragGasOriginTheory.gas_origin_path_erase >>
@@ -6357,10 +6357,10 @@ Proof
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (ACCEPT_TAC o MATCH_MP
        bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  `!K. gas_origin_ptr_path (DF K,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+  `!K. gas_origin_ptr_path F (DF K,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
       MAP (op_prov G) arg_ops) (entered,FEMPTY,tn with t_var := FEMPTY)
       [] (OK at_body,Gl,tnl)` by
-    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK at_body,Gl,tnl)`
+    (gen_tac >> qpat_assum `!D. gas_origin_ptr_path F _ _ [] (OK at_body,Gl,tnl)`
        MATCH_ACCEPT_TAC) >>
   `storage_trace_domain pushed st0 locked.storage_trace` by
     (rewrite_tac[storage_trace_domain_def] >>
@@ -6434,7 +6434,7 @@ Proof
   strip_tac >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (locked,at_body,Gl,tnl) _ _`
     (fn body =>
-      qpat_assum `!K. gas_origin_ptr_path (DF K,_,_,_,_,_) _ [] (OK at_body,Gl,tnl)`
+      qpat_assum `!K. gas_origin_ptr_path F (DF K,_,_,_,_,_) _ [] (OK at_body,Gl,tnl)`
         (mp_tac o MATCH_MP gas_outcome_full_mods_zero_prefix o
          C CONJ body)) >>
   `!J. (storage_trace_domain pushed st0 locked.storage_trace ==>
@@ -6785,7 +6785,7 @@ Proof
          qpat_assum `ret = NoneT` (pure_rewrite_tac o single) >>
          simp[NoAsms, returns_stack_count_def] >> decide_tac) >>
       `!H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
             MAP (op_prov G) arg_ops) (entered,FEMPTY,tn with t_var := FEMPTY) marks
             (OK body_state,G',tn') /\
          dead_lo_ok H (DF H) lo body_out pushed /\
@@ -6886,7 +6886,7 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       qx_gen_tac `Hfinal` >> disch_tac >>
       qpat_assum `!H. valid_horizon cx st0 H _ ==>
-        gas_origin_ptr_path _ (body_state,G',tn') [] _ /\ _`
+        gas_origin_ptr_path F _ (body_state,G',tn') [] _ /\ _`
         (qspec_then `Hfinal` mp_tac) >>
       impl_tac >- (simp[NoAsms] >> first_assum ACCEPT_TAC) >>
       qpat_assum `Abbrev (iret = _)`
@@ -6895,7 +6895,7 @@ Proof
         (pure_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
       strip_tac >>
       qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path _ (entered,_,_) marks (OK body_state,G',tn') /\ _`
+         gas_origin_ptr_path F _ (entered,_,_) marks (OK body_state,G',tn') /\ _`
         (qspec_then `Hfinal` mp_tac) >>
       impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
       `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn ret_state tnend` by
@@ -6905,12 +6905,12 @@ Proof
          qpat_assum `tnend.t_mem = tn'.t_mem` (fn taint =>
            simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, Abbr `ret_state`,
                 stmtSimReturnTheory.return_unlock_frames, taint])) >>
-      `gas_origin_ptr_path (DF Hfinal,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+      `gas_origin_ptr_path F (DF Hfinal,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
         MAP (op_prov G) arg_ops) (entered,FEMPTY,tn with t_var := FEMPTY) marks
         (IntRet iret ret_state,Gend,tnend)` by
-        (qpat_assum `gas_origin_ptr_path _ _ marks (OK body_state,_,_)`
+        (qpat_assum `gas_origin_ptr_path F _ _ marks (OK body_state,_,_)`
             (fn prefix =>
-              qpat_assum `gas_origin_ptr_path _ (body_state,_,_) [] _`
+              qpat_assum `gas_origin_ptr_path F _ (body_state,_,_) [] _`
                 (fn suffix => mp_tac (MATCH_MP
                   (MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append prefix)
                   (CONJ (REFL (rand (concl prefix))) suffix)))) >>
@@ -7147,7 +7147,7 @@ Theorem intcall_callee_full_with_prefix_singleton:
           lock_if_nr cx nr (is_view_mut mut) es1 = (INL (),locked) /\
           storage_trace_domain (cx with stk updated_by CONS (NONE,name)) st0 locked.storage_trace /\
           at_body.vs_gas_readings = entered.vs_gas_readings /\
-          (!H. gas_origin_ptr_path
+          (!H. gas_origin_ptr_path F
              (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
              (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)) /\
           Run (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)

@@ -96,7 +96,7 @@ Theorem bop_scalar_binop_success_ghost_path:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   es'.scopes = es.scopes ==>
   ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     ghost_inv H d cenv cx es' G' tn'
@@ -164,7 +164,7 @@ QED
 
 Resume bop_scalar_suffix_outcome_ptr[success]:
   `?G' tn'. inst_seq_ptr (D H0) 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
-      gas_path_ptr (D H0) 0 ctx fn PG G tn s 0 G' tn'
+      gas_path_ptr F (D H0) 0 ctx fn PG G tn s 0 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_prov G' op = NONE /\ op_taint tn' op = {} /\
       ghost_inv H0 d cenv cx (es with gas_obs := []) G' tn'
@@ -180,7 +180,7 @@ Resume bop_scalar_suffix_outcome_ptr[success]:
   conj_tac >- simp[] >> qx_gen_tac `H2` >> strip_tac >>
   `ghost_inv H2 d cenv cx es G tn s` by metis_tac[] >>
   `?G2 tn2. inst_seq_ptr (D H2) 0 ctx fn PG G tn (emitted_insts sa sb) s G2 tn2 /\
-      gas_path_ptr (D H2) 0 ctx fn PG G tn s 0 G2 tn2
+      gas_path_ptr F (D H2) 0 ctx fn PG G tn s 0 G2 tn2
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_prov G2 op = NONE /\ op_taint tn2 op = {} /\
       ghost_inv H2 d cenv cx (es with gas_obs := []) G2 tn2

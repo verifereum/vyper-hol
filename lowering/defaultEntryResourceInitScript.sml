@@ -116,7 +116,7 @@ Theorem default_entry_prefix_resources:
     gas_path_mem unit.cu_context fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
       0 (OK s) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (OK s,G,tn)) /\
     vars_pc_only
@@ -205,7 +205,7 @@ Theorem default_runtime_entry_prefix_resources:
     gas_path_mem unit.cu_context fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>)
       0 (OK s) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0|>,
        FEMPTY,entry_taint) [] (OK s,G,tn)) /\
     vars_pc_only
@@ -234,7 +234,7 @@ Proof
     (rpt strip_tac >> drule_all lower_vyper_runtime_unit_block_phi >> simp[]) >>
   `?t G1 tn1.
       gas_path_mem unit.cu_context fn ss 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+      (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
         (ss,FEMPTY,entry_taint) [] (OK t,G1,tn1)) /\
       vars_pc_only ss t /\ fresh_vars_wrt opened t /\ ~t.vs_halted /\
       t.vs_current_bb = opened.cs_current_bb /\ t.vs_inst_idx = 0 /\

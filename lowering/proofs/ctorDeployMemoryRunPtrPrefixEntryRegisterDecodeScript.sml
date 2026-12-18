@@ -73,7 +73,7 @@ val RegisterDecodeModeWith = ``\frame checked.
    op_taint qt (Var x) = op_taint tn (Var x)) /\
  ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
    !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 val RegisterDecodeMode = rhs (concl (SIMP_CONV bool_ss []
@@ -176,7 +176,7 @@ Theorem prefix_entry_register_address_decode_paired_mode:
    op_taint qt (Var x) = op_taint tn (Var x)) /\
  ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt actual) ==>
    !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial)
- /\ (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt))
+ /\ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt))
  /\ (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)
 Proof
  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -216,11 +216,11 @@ Proof
  qexistsl [`actual`,`H`,`qt`,`B`] >> asm_rewrite_tac[] >>
  conj_tac >- suspend "effect" >>
  conj_tac >- suspend "scratch" >>
- `checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+ `checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (initial, G, tn) [] (OK actual, H, qt)` by
    (
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (initial,_,_) _ _` mp_tac >>
-    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path _ (prepared,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (initial,_,_) _ _` mp_tac >>
+    qpat_x_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (prepared,_,_) _ _` mp_tac >>
     rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_trans]) >>
  metis_tac[abi_decode_sim_trans]
 QED

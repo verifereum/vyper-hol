@@ -740,7 +740,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
            <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
           entry_taint = entry_taint) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (vs with
              <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK p,G0,tn0)) ⇒
@@ -772,7 +772,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (mc ≤ LENGTH p.vs_call_ctx.cc_calldata) ⇒
   (gas_path_mem unit.cu_context fn p 0 (OK u)) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (p,G0,tn0)
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[]) (p,G0,tn0)
             [] (OK u,G1,tn1)) ⇒
   (vars_pc_only p u) ⇒
   (fresh_vars_wrt checked u) ⇒
@@ -876,7 +876,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (alloca_history fn s0) ⇒
   (gas_path_mem unit.cu_context fn u 0 (OK s0)) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
             [] (OK s0,G2,tn2)) ⇒
   (∀D. (∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
             ∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
@@ -1579,7 +1579,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
         dispatch_u.vs_alloca_next + pending_alloca_size fn dispatch_u ≤
         w2n dispatch_u.vs_initial_fmp) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK dispatch_u,Gu,tnu)) ⇒
   (∀D. (∀fuel.
                ptr_safe_run F D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
@@ -1671,7 +1671,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
         hit.vs_alloca_next + pending_alloca_size fn hit ≤
         w2n hit.vs_initial_fmp) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (dispatch_u,Gu,tnu) [] (OK hit,Gh,tnh)) ⇒
   (∀D. (∀fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
             ∀fuel.
@@ -1723,7 +1723,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (pay ⇔ mut = Payable) ⇒
   (EVERY group_entry_labels_ok post) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)) ⇒
   (selected_registration_frame vs entry_taint hit tnh) ⇒
   (vs.vs_fmp = vs.vs_initial_fmp) ⇒
@@ -1743,7 +1743,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
            allocas_below_fmp u ∧
            u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ∧
           ∀D explicit.
-            gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
               (start,FEMPTY,entry_taint) [] (OK u,G,tn)) ⇒
   (hit.vs_call_ctx = vs.vs_call_ctx) ⇒
   (hit.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
@@ -1782,7 +1782,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
         allocas_below_fmp u ∧
         u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)) ⇒
   (u.vs_call_ctx = vs.vs_call_ctx) ⇒
   (u.vs_data_section = vs.vs_data_section) ⇒
@@ -1856,12 +1856,12 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (alloca_history fn s0) ⇒
   (gas_path_mem unit.cu_context fn u 0 (OK s0)) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
             [] (OK s0,G2,tn2)) ⇒
   (∀D. (∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
             ∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
   (∀D explicit.
-          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+          gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)) ⇒
   (s0.vs_call_ctx = u.vs_call_ctx) ⇒
   (s0.vs_data_section = u.vs_data_section) ⇒
@@ -1993,7 +1993,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (fn_has_code shadow_body_end shadow_last shadow_fn) ⇒
   (Abbrev
           (explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context)) ⇒
-  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  (∀D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
               (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)) ⇒
   (gas_path_mem unit.cu_context fn start 0 (OK s0)) ⇒
   (s0.vs_gas_readings = start.vs_gas_readings) ⇒
@@ -2629,7 +2629,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_end
      simp[EL_MAP] >> strip_tac >> rename1 `FLOOKUP s0.vs_allocas aid = SOME (addr,n)` >>
      qexistsl_tac [`aid`,`q`,`addr`,`n`] >> simp[]) >>
   `s0.vs_initial_fmp = u.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (u,G1,tn1) [] (OK s0,G2,tn2)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (u,G1,tn1) [] (OK s0,G2,tn2)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[]) >>
   `u.vs_initial_fmp = vs.vs_initial_fmp /\ u.vs_fmp = vs.vs_fmp /\
@@ -3790,28 +3790,28 @@ val linked_linear_registered_route_tac =
   qabbrev_tac `start =
     vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
   qabbrev_tac `explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context` >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK p,G0,tn0)` by
     (gen_tac >> qunabbrev_tac `start` >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) [] (OK p,G0,tn0)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (_,FEMPTY,entry_taint) [] (OK p,G0,tn0)`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK p,G0,tn0)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK p,G0,tn0)`
        (qspec_then `D` (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_append))) >>
      disch_then (qspecl_then [`p`,`G0`,`tn0`,`[]`,`OK u`,`G1`,`tn1`] mp_tac) >>
      simp_tac bool_ss [APPEND] >> disch_then MATCH_MP_TAC >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (p,G0,tn0) [] (OK u,G1,tn1)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (p,G0,tn0) [] (OK u,G1,tn1)`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)`
        (qspec_then `D` (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_append))) >>
      disch_then (qspecl_then [`u`,`G1`,`tn1`,`[]`,`OK s0`,`G2`,`tn2`] mp_tac) >>
      simp_tac bool_ss [APPEND] >> disch_then MATCH_MP_TAC >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (u,G1,tn1) [] (OK s0,G2,tn2)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (u,G1,tn1) [] (OK s0,G2,tn2)`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC));
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_lock]:
@@ -3821,7 +3821,7 @@ QED
 
 val linked_registered_path_tac =
   `gas_path_mem unit.cu_context fn start 0 (OK s0)` by
-    qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
+    qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
       (qspec_then `ARB` (ACCEPT_TAC o MATCH_MP selectedAcceptedInterfacesTheory.selected_zero_path_mem)) >>
   `s0.vs_gas_readings = start.vs_gas_readings` by
     (drule_then mp_tac fragGasPathMemTheory.gas_path_mem_ok_suffix >>
@@ -3846,7 +3846,7 @@ val linked_registered_path_tac =
          `H` |-> `G2`, `u` |-> `tn2`]
          selectedAcceptedInterfacesTheory.selected_zero_path_ptr_pullback) >>
         conj_tac
-        >- qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
+        >- qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
              (qspec_then `D` ACCEPT_TAC) >>
         conj_tac
         >- (map_every qx_gen_tac [`phi_bb`,`phi_label`] >>
@@ -3902,7 +3902,7 @@ val linked_registered_lock_success_tac =
   Cases_on `lock_value` >>
   `?s_b G_b tn_b.
     gas_path_mem unit.cu_context fn start 0 (OK s_b) /\
-    (!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK s_b,G_b,tn_b)) /\
     (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
       !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
@@ -4620,7 +4620,7 @@ fun linked_registered_compose_tac {horizon_tac, tails_tac, exempt_tac,
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac
       >- (gen_tac >> strip_tac >> BETA_TAC >>
-          qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK s_b,G_b,tn_b)`
+          qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK s_b,G_b,tn_b)`
             (qspec_then `cx_dead H cx` (fn start_path =>
               qpat_assum `!D. (!fuel. ptr_safe_run F _ _ _ _ _ _ G_b tn_b s_b) ==> _`
                 (qspec_then `cx_dead H cx` (fn ptr => ACCEPT_TAC (CONJ start_path ptr)))))) >>
@@ -4977,7 +4977,7 @@ fun linked_registered_fallthrough_with_tac normalize_tac ghost_tac result_tac =
   qpat_x_assum `ss_out = ss` SUBST_ALL_TAC >>
   qexistsl_tac [`G`,`tn_out`] >>
   conj_tac
-  >- (qpat_assum `!H explicit. _ ==> gas_origin_ptr_path _ _ [] (Halt ss,G,tn_out)`
+  >- (qpat_assum `!H explicit. _ ==> gas_origin_ptr_path F _ _ [] (Halt ss,G,tn_out)`
         (qspecl_then [`H`,`explicit`] mp_tac) >>
       BETA_TAC >> disch_then irule >>
       ghost_tac) >>
@@ -5145,7 +5145,7 @@ fun linked_registered_finish_with_tac shadow_name result_marks prepare_tac norma
                 PURE_REWRITE_TAC (map GSYM [horizon,domain,dead] @
                   map (GSYM o PURE_REWRITE_RULE
                     [markerTheory.Abbrev_def]) [start, sites])))))) >>
-      qpat_x_assum `(_ /\ ?H l p g t f. gas_origin_ptr_focus _ _ _ _) \/
+      qpat_x_assum `(_ /\ ?H l p g t f. gas_origin_ptr_focus F _ _ _ _) \/
                      (?r. exit_result r /\ _)`
         (DISJ_CASES_THEN2 assume_tac (qx_choose_then `out_r` strip_assume_tac))
       >- (disj1_tac >> first_assum ACCEPT_TAC) >>
@@ -5313,7 +5313,7 @@ QED
 (* Terminal paths determine the erased execution and safety at every fuel. *)
 fun linked_terminal_abort_path_tac marks result =
   `gas_origin_path T explicit unit.cu_context fn start ^marks ^result` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (start,_,_) ^marks (^result,_,_)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (start,_,_) ^marks (^result,_,_)`
       (qspec_then `ARB` (ACCEPT_TAC o CONJUNCT1 o
         MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)))) >>
   `!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
@@ -5321,7 +5321,7 @@ fun linked_terminal_abort_path_tac marks result =
      (reverse conj_tac >-
        (simp[NoAsms, Abbr `start`] >> qexists_tac `entry_bb` >>
         conj_tac >> first_assum ACCEPT_TAC)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (start,_,_) ^marks (^result,_,_)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (start,_,_) ^marks (^result,_,_)`
        (qspec_then `D` (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec)) >>
      simp[NoAsms, exit_result_def] >>
      disch_then (qx_choose_then `run_fuel` strip_assume_tac) >>
@@ -7503,20 +7503,20 @@ val linked_empty_body_return_buffer_tac =
 val linked_linear_empty_path_tac =
   qabbrev_tac `start = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
   qabbrev_tac `explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context` >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,fallback_body_G,fallback_body_taint)` by
     (gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (_ ,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (_ ,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)`
        (qspecl_then [`D`,`explicit`] (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_append))) >>
      disch_then (qspecl_then [`hit`,`Gh`,`tnh`,`[]`,`OK fallback_body_vs`,
          `fallback_body_G`,`fallback_body_taint`] mp_tac) >>
      simp_tac bool_ss [APPEND, Abbr `start`] >>
      disch_then MATCH_MP_TAC >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (hit,Gh,tnh) []
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (hit,Gh,tnh) []
           (OK fallback_body_vs,fallback_body_G,fallback_body_taint)`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   `gas_path_mem unit.cu_context fn start 0 (OK fallback_body_vs)` by
-    qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,_,_)`
+    qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,_,_)`
       (qspec_then `ARB` (ACCEPT_TAC o MATCH_MP selectedAcceptedInterfacesTheory.selected_zero_path_mem));
 
 val linked_empty_entry_open_tac =
@@ -7549,7 +7549,7 @@ val linked_empty_entry_ptr_tac =
          `H` |-> `fallback_body_G`, `u` |-> `fallback_body_taint`]
          selectedAcceptedInterfacesTheory.selected_zero_path_ptr_pullback) >>
         conj_tac
-        >- qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,_,_)`
+        >- qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,_,_)`
              (qspec_then `D` ACCEPT_TAC) >>
         conj_tac
         >- (map_every qx_gen_tac [`phi_bb`,`phi_label`] >>
@@ -7646,7 +7646,7 @@ val linked_empty_registered_cut_tac =
   rename1 `compile_stmts (gas_shadow_env T registered_env) NoLoop _
     (MAP gas_shadow_stmt body_code) shadow_locked = ((),shadow_body_end)` >>
   rename1 `type_stmts entry_types ret body_code = SOME after_body` >>
-  rename1 `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  rename1 `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`;
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_body_guards]:
@@ -8126,7 +8126,7 @@ val linked_grouped_fallback_abort_path_tac =
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[dimword_def]])) >>
   disch_then (qx_choosel_then [`abort_state`,`abort_prov`,`abort_taint`]
      (map_every assume_tac o CONJUNCTS)) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) [] (Abort Revert_abort abort_state,abort_prov,abort_taint)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gh`,`hit`,`tnh`] >> asm_rewrite_tac[]);
@@ -8155,7 +8155,7 @@ val linked_grouped_fallback_reject_tac =
      strip_tac >> asm_rewrite_tac[]) >>
   `gas_origin_path T (gas_explicit_sites unit.cu_context shadow_unit.cu_context)
     unit.cu_context fn start [] (Abort Revert_abort abort_state)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,_,_) [] (Abort Revert_abort abort_state,_,_)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,_,_) [] (Abort Revert_abort abort_state,_,_)`
        (qspecl_then [`ARB`,`gas_explicit_sites unit.cu_context shadow_unit.cu_context`]
         (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)))) >>
   qpat_assum `lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn`
@@ -8195,7 +8195,7 @@ val linked_grouped_fallback_pass_tac =
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[dimword_def]])) >>
   disch_then (qx_choosel_then [`fallback_body_vs`,`fallback_body_G`,`fallback_body_taint`]
     (map_every assume_tac o CONJUNCTS)) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,fallback_body_G,fallback_body_taint)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gh`,`hit`,`tnh`] >> asm_rewrite_tac[]) >>
@@ -8256,7 +8256,7 @@ val linked_grouped_fallback_resources_tac =
   qpat_assum `selected_registration_frame vs entry_taint fallback_body_vs fallback_body_taint`
     (map_every assume_tac o CONJUNCTS o SIMP_RULE (srw_ss())
       [selected_registration_frame_def, entry_taint_def]) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
                 (OK fallback_body_vs,fallback_body_G,fallback_body_taint)`
     (qspecl_then [`ARB`,`{}`] assume_tac) >>
   `fallback_body_vs.vs_initial_fmp = vs.vs_initial_fmp` by
@@ -8436,10 +8436,10 @@ val linked_grouped_fallback_guard_code_tac =
 
 val linked_grouped_fallback_path_tac =
   qabbrev_tac `explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context` >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK fallback_body_vs,fallback_body_G,fallback_body_taint)` by
     (qx_gen_tac `D` >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
        (OK fallback_body_vs,_,_)` (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   `alloca_history fn start` by (irule alloca_history_empty >> asm_rewrite_tac[]) >>
   `alloca_history fn fallback_body_vs` by drule_all_then ACCEPT_TAC body_full_path_alloca_history >>
@@ -8450,7 +8450,7 @@ val linked_grouped_fallback_path_tac =
      qpat_assum `sn.cs_current_insts = []` (fn empty =>
        simp[NoAsms, block_is_terminated_def, empty])) >>
   `fallback_body_vs.vs_labels = vs.vs_labels` by
-    (qpat_assum `gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+    (qpat_assum `gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
        (OK fallback_body_vs,_,_)`
        (mp_tac o MATCH_MP gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels) >>
      simp[NoAsms, Abbr `start`]);
@@ -9061,7 +9061,7 @@ val linked_grouped_reject_path_tac =
        end) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`abort_state`,`abort_prov`,`abort_taint`] strip_assume_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) [] (Abort Revert_abort abort_state,abort_prov,abort_taint)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gh`,`hit`,`tnh`] >> asm_rewrite_tac[]);
@@ -9077,7 +9077,7 @@ val linked_grouped_reject_exit_tac =
      strip_tac >> asm_rewrite_tac[]) >>
   `gas_origin_path T (gas_explicit_sites unit.cu_context shadow_unit.cu_context)
     unit.cu_context fn start [] (Abort Revert_abort abort_state)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,_,_) [] (Abort Revert_abort abort_state,_,_)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,_,_) [] (Abort Revert_abort abort_state,_,_)`
        (qspecl_then [`ARB`,`gas_explicit_sites unit.cu_context shadow_unit.cu_context`]
         (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)))) >>
   qpat_assum `lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn`
@@ -9122,7 +9122,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
     (qpat_assum `EVERY group_entry_labels_ok
        (pre ++ ExternalSingle _ pkg::post)` mp_tac >>
      simp[NoAsms, EVERY_APPEND]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gu`,`u`,`tnu`] >> asm_rewrite_tac[]) >>
@@ -9239,7 +9239,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_posi
      >- (irule alloca_history_empty >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      first_assum ACCEPT_TAC) >>
   `alloca_history fn u` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all_then ACCEPT_TAC body_full_path_alloca_history) >>
   `LENGTH args = LENGTH decoded_tys /\ LENGTH args = LENGTH tx.args` by
@@ -9367,7 +9367,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_posi
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_registered_path]:
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`G1`,`u`,`tn1`] >> asm_rewrite_tac[]) >>
@@ -9383,7 +9383,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_regi
      qpat_assum `tn2.t_trans = entry_taint.t_trans` SUBST1_TAC >>
      qpat_assum `tn2.t_imm = entry_taint.t_imm` SUBST1_TAC >> simp[NoAsms, entry_taint_def]) >>
   `s0.vs_initial_fmp = vs.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all decoder_origin_path_allocation_frame >> simp[NoAsms, Abbr `start`]) >>
   qpat_assum `selected_registration_resources _ fn _ 0 registered s0`
@@ -9585,10 +9585,10 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_shad
   disch_then (qx_choosel_then [`shadow_locked`,`shadow_body_end`]
     (map_every assume_tac o CONJUNCTS)) >>
   qabbrev_tac `explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context` >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)` by
     (gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   linked_registered_path_tac >>
   suspend "linked_grouped_legacy_value_accepted"
@@ -10080,7 +10080,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_sel
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_value_check]:
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (start,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gu`,`u`,`tnu`] >> asm_rewrite_tac[]) >>
@@ -10365,10 +10365,10 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_sup
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_after_supplied]:
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK supplied,Gsupplied,tnsupplied)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+     `gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
         (start,FEMPTY,entry_taint) [] (OK decode_start,Gdecode,tndecode)` by
        (irule gas_origin_ptr_path_trans >>
         qexistsl_tac [`Gh`,`hit`,`tnh`] >> asm_rewrite_tac[]) >>
@@ -10399,7 +10399,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_aft
      >- (irule alloca_history_empty >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      irule alloca_inv_empty >> first_assum ACCEPT_TAC) >>
   `alloca_history fn supplied` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
           (OK supplied,Gsupplied,tnsupplied)`
        (qspecl_then [`ARB`,`ARB`] mp_tac) >>
      strip_tac >> drule_all_then ACCEPT_TAC body_full_path_alloca_history) >>
@@ -10607,7 +10607,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
      asm_rewrite_tac [selected_registration_frame_def] >>
      simp[NoAsms, Abbr `start`]) >>
   `supplied.vs_initial_fmp = start.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
           (OK supplied,Gsupplied,tnsupplied)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all_then (ACCEPT_TAC o CONJUNCT1) decoder_origin_path_allocation_frame) >>
@@ -10657,7 +10657,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
   `abi_alloca_history (fn_insts fn) supplied` by
     (`abi_alloca_history (fn_insts fn) start` by
        (MATCH_MP_TAC abi_alloca_history_empty >> first_assum ACCEPT_TAC) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
                     (OK supplied,Gsupplied,tnsupplied)`
        (qspecl_then [`ARB`,`ARB`] assume_tac) >>
      drule_all_then ACCEPT_TAC grouped_entry_path_abi_history) >>
@@ -10888,7 +10888,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
   `!i. contextCodegenRel$active_inst fn i supplied ==> raw_reachable vs unit.cu_context fn i supplied` by
     (rpt strip_tac >>
      `gas_path unit.cu_context fn start 0 (OK supplied)` by
-       (qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+       (qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
            (OK supplied,Gsupplied,tnsupplied)`
           (qspecl_then [`ARB`,`EMPTY`]
              (mp_tac o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_erase)) >>
@@ -11788,7 +11788,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
      qpat_assum `init_ee with gas_obs := [] = seed` (SUBST1_TAC o SYM) >>
      simp[NoAsms]) >>
   `!H. valid_horizon cx (initial_state am []) H seed.storage_trace ==>
-     gas_origin_ptr_path (cx_dead H cx,0,
+     gas_origin_ptr_path F (cx_dead H cx,0,
        gas_explicit_sites unit.cu_context shadow_unit.cu_context,unit.cu_context,fn,[])
        (start,FEMPTY,entry_taint) init_marks (init_result,Ginit,tninit)` by
     (gen_tac >> strip_tac >>
@@ -11798,7 +11798,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
         simp[NoAsms] >> disch_then SUBST1_TAC >> first_assum ACCEPT_TAC) >>
      qpat_assum `!H. valid_horizon cx (initial_state am []) H init_ee.storage_trace ==> _`
        (drule_then (CONJUNCTS_THEN2 assume_tac kall_tac)) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) []
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) []
        (OK supplied,Gsupplied,tnsupplied)` (qspecl_then
          [`cx_dead H cx`,`gas_explicit_sites unit.cu_context shadow_unit.cu_context`]
          (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
@@ -11995,13 +11995,13 @@ fun linked_default_stopped_rtc_tac termq =
    counter argument. *)
 fun linked_default_decode_normal_path_tac horiz =
   `fragGasPath$gas_path unit.cu_context fn decode_start 0 (OK supplied)` by
-    (qpat_assum `!D exp. gas_origin_ptr_path _ (decode_start,_,_) [] (OK supplied,_,_)`
+    (qpat_assum `!D exp. gas_origin_ptr_path F _ (decode_start,_,_) [] (OK supplied,_,_)`
        (qspecl_then [`cx_dead (` @ horiz @ `) cx`,
                      `gas_explicit_sites unit.cu_context shadow_unit.cu_context`] mp_tac) >>
      disch_then (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)) >>
      simp[NoAsms] >> disch_then (ACCEPT_TAC o MATCH_MP (SPEC_ALL fragGasPathPtrTheory.gas_path_ptr_erase) o CONJUNCT2)) >>
   `fragGasPath$gas_path unit.cu_context fn supplied (LENGTH init_marks) (OK keyword_state)` by
-    (qpat_assum `gas_origin_ptr_path _ (supplied,_,_) init_marks (OK keyword_state,_,_)`
+    (qpat_assum `gas_origin_ptr_path F _ (supplied,_,_) init_marks (OK keyword_state,_,_)`
        (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)) >>
      disch_then (ACCEPT_TAC o MATCH_MP (SPEC_ALL fragGasPathPtrTheory.gas_path_ptr_erase) o CONJUNCT2)) >>
   qpat_assum `fragGasPath$gas_path _ _ decode_start 0 (OK supplied)`
@@ -12526,7 +12526,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_com
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> gvs[]) >>
   linked_default_body_no_reentry_tac () >>
   qpat_assum `init_result = OK keyword_state` (fn result =>
-    qpat_assum `gas_origin_ptr_path _ (supplied,_,_) init_marks (init_result,_,_)`
+    qpat_assum `gas_origin_ptr_path F _ (supplied,_,_) init_marks (init_result,_,_)`
       (assume_tac o PURE_REWRITE_RULE [result])) >>
   `fragGasPath$gas_path unit.cu_context fn decode_start (LENGTH init_marks) (OK keyword_state)` by
     linked_default_decode_normal_path_tac `([],[])` >>
@@ -12539,7 +12539,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_com
      unit.cu_context fn default_env cx (init_ee with gas_obs := []) landed /\
    selected_registration_frame keyword_state tninit landed tninit` by
     (qunabbrev_tac `landed` >>
-     drule_at (Pat `gas_origin_ptr_path _ (supplied,_,_) init_marks (OK keyword_state,_,_)`)
+     drule_at (Pat `gas_origin_ptr_path F _ (supplied,_,_) init_marks (OK keyword_state,_,_)`)
        (INST_TYPE [alpha |-> ``:256``] groupedEntryCommonTheory.grouped_initializer_registration_start) >>
      disch_then (drule_at (Pat `selected_registration_resources _ fn _ 0 supplied_end supplied`)) >>
      disch_then (qspecl_then [`initialised`,`(([],[]):(bool # bytes32 # type_value) list # num list)`,
@@ -12731,37 +12731,37 @@ QED
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_registered_path]:
   qabbrev_tac `es0 = seed with scopes := [envb]` >>
   qabbrev_tac `explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context` >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
         (keyword_state,Ginit,tninit) [] (OK s_b,G_b,tn_b)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Ginit`,`landed`,`tninit`] >> conj_tac
-     >- qpat_assum `!D exp. gas_origin_ptr_path _ (keyword_state,Ginit,tninit) [] _`
+     >- qpat_assum `!D exp. gas_origin_ptr_path F _ (keyword_state,Ginit,tninit) [] _`
           (qspecl_then [`D`,`explicit`] ACCEPT_TAC) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (landed,Ginit,tninit) [] _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (landed,Ginit,tninit) [] _`
        (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   `!H. valid_horizon cx (initial_state am []) H seed.storage_trace ==>
-    gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
+    gas_origin_ptr_path F (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx (initial_state am []) H seed.storage_trace ==>
-        gas_origin_ptr_path _ _ init_marks (init_result,Ginit,tninit)`
+        gas_origin_ptr_path F _ _ init_marks (init_result,Ginit,tninit)`
        (qspec_then `H` (drule_then (fn path =>
          qpat_assum `init_result = OK keyword_state` (fn res =>
            mp_tac (MATCH_MP gas_origin_ptr_path_append (PURE_REWRITE_RULE [res] path)))))) >>
      disch_then (qspecl_then [`keyword_state`,`Ginit`,`tninit`,`[]`,`OK s_b`,`G_b`,`tn_b`] mp_tac) >>
      simp_tac bool_ss [APPEND_NIL] >> disch_then irule >>
-     qpat_assum `!D. gas_origin_ptr_path _ (keyword_state,Ginit,tninit) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (keyword_state,Ginit,tninit) [] _`
        (qspec_then `cx_dead H cx` ACCEPT_TAC)) >>
   `valid_horizon cx (initial_state am []) ([],[]) seed.storage_trace` by
     (qpat_assum `seed.storage_trace = []` SUBST1_TAC >>
      qpat_assum `init_ee.storage_trace = []` (fn tr =>
        qpat_assum `valid_horizon cx (initial_state am []) ([],[]) init_ee.storage_trace`
          (ACCEPT_TAC o PURE_REWRITE_RULE [tr]))) >>
-  `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
          (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)` by
     (gen_tac >>
      qpat_assum `!H. valid_horizon cx (initial_state am []) H seed.storage_trace ==>
-        gas_origin_ptr_path _ _ init_marks (OK s_b,G_b,tn_b)`
+        gas_origin_ptr_path F _ _ init_marks (OK s_b,G_b,tn_b)`
        (qspec_then `([],[])` (drule_then (mp_tac o MATCH_MP
          (SPEC_ALL fragGasOriginPtrDeadTheory.gas_origin_ptr_path_dead_mono)))) >>
      disch_then (qspec_then `D` irule) >>
@@ -12785,7 +12785,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_reg
     !fuel r. run_from fuel unit.cu_context fn s_b = r /\ (!e. r <> Error e) ==>
               ?fuel'. run_context fuel' unit.cu_context vs = r` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)`
        (qspec_then `D` (mp_tac o MATCH_MP
          (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO))
            (Q.INST [`bb` |-> `entry_bb`, `vs` |-> `vs`]
@@ -12906,7 +12906,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_for
   disch_then (qx_choosel_then [`shadow_locked`,`shadow_guarded_body_end`]
     (map_every assume_tac o CONJUNCTS)) >>
   rename1 `return_buf_frame NONE registered_env registered s0` >>
-  rename1 `gas_origin_ptr_path (_,0,_,_,_,_) (_,_,_) _ (OK s0,G2,tn2)` >>
+  rename1 `gas_origin_ptr_path F (_,0,_,_,_,_) (_,_,_) _ (OK s0,G2,tn2)` >>
   linked_registered_lock_cases_tac
     (suspend "linked_grouped_default_lock_success")
     (suspend "linked_grouped_default_lock_abort")
@@ -13033,7 +13033,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      conj_tac >- (qpat_assum `s0.vs_gas_readings = DROP (LENGTH init_marks) vs.vs_gas_readings`
        (fn gas => simp[NoAsms, Abbr `start`, gas])) >>
      conj_tac >- asm "abort_stmtghost" ACCEPT_TAC >>
-     qpat_assum `!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+     qpat_assum `!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
        (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`abort`,`s_abort`,`G_abort`,`tn_abort`]
     (map_every assume_tac o CONJUNCTS)) >>
@@ -13138,7 +13138,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
   >- asm "registered_state" (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM ghost_inv_cx_dead]) >>
   `?s_b G_b tn_b.
     gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s_b) /\
-    (!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)) /\
     (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
       !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
@@ -13185,7 +13185,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
             conj_tac >- qpat_assum `return_buf_frame NONE registered_env registered s0` ACCEPT_TAC >>
             conj_tac >- qpat_assum `alloca_history fn s0` ACCEPT_TAC >>
             conj_tac >- qpat_assum `gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s0)` ACCEPT_TAC >>
-            conj_tac >- qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC >>
+            conj_tac >- qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC >>
             conj_tac >- qpat_assum `!D. (!fuel. ptr_safe_run F D _ fuel _ _ _ G2 tn2 s0) ==> _` ACCEPT_TAC >>
             asm "before_lock_stmtghost" ACCEPT_TAC) >>
          simp_tac bool_ss []) >>
@@ -13200,7 +13200,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      qexistsl_tac [`s0`,`G2`,`tn2`] >>
      simp_tac bool_ss [] >>
      conj_tac >- qpat_assum `gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s0)` ACCEPT_TAC >>
-     conj_tac >- qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC >>
+     conj_tac >- qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC >>
      conj_tac >- qpat_assum `!D. (!fuel. ptr_safe_run F D _ fuel _ _ _ G2 tn2 s0) ==> _` ACCEPT_TAC >>
      conj_tac >- qpat_assum `alloca_history fn s0` ACCEPT_TAC >>
      conj_tac >- qpat_assum `return_buf_frame NONE registered_env registered s0` ACCEPT_TAC >>
@@ -13895,7 +13895,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac
       >- (gen_tac >> strip_tac >> BETA_TAC >>
-          qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)`
+          qpat_assum `!D. gas_origin_ptr_path F _ (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)`
             (qspec_then `cx_dead H cx` (fn start_path =>
               qpat_assum `!D. (!fuel. ptr_safe_run F _ _ _ _ _ _ G_b tn_b s_b) ==> _`
                 (qspec_then `cx_dead H cx` (fn ptr => ACCEPT_TAC (CONJ start_path ptr)))))) >>

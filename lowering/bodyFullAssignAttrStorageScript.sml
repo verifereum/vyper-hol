@@ -211,7 +211,7 @@ Resume compile_assign_attr_storage_full[continue]:
   rename1 `read_result cx tv mid = (INL v,mid)` >>
   rename1 `ptr_val_ok cx _ v op Gu tu z` >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path _ _ _ _ /\ _`
+       gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   mp_tac (Q.INST [`fty` |-> `expr_type e`, `raw` |-> `tv`, `ee` |-> `mid`,
@@ -265,21 +265,21 @@ Resume compile_assign_attr_storage_full[static]:
   `ghost_inv_at (DF H) lo d cenv cx mid Gu tu z` by metis_tac[] >>
   `allocas_from lo z /\ op_taint tu op = {}` by
     fs[ghost_inv_at_def, ptr_val_ok_def] >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (z,Gu,tu) []
      (Abort ExHalt_abort (halt_state (set_returndata [] z)),Gu,tu)` by
     (irule storage_emit_static_origin_ptr >> simp[] >>
      qexistsl [`n2w slot + n2w off`, `dst`, `su`, `sb`, `tr`, `op`,
        `typed_val_to_w256 ftv v`] >> simp[]) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
         (qspec_then `DF H` assume_tac) >>
       qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- simp[]) >> strip_tac >>
-      qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK q,HG,tf)` mp_tac >>
-      qpat_assum `gas_origin_ptr_path _ (q,HG,tf) [] (OK z,Gu,tu)` mp_tac >>
-      qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
+      qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK q,HG,tf)` mp_tac >>
+      qpat_assum `gas_origin_ptr_path F _ (q,HG,tf) [] (OK z,Gu,tu)` mp_tac >>
+      qpat_assum `gas_origin_ptr_path F _ (z,Gu,tu) [] _` mp_tac >>
       rpt (pop_assum kall_tac) >> rpt strip_tac >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   simp[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
@@ -374,18 +374,18 @@ Resume compile_assign_attr_storage_full[store]:
      qexistsl_tac [`s0`, `sa`] >>
      simp[Abbr `stored_state`, Abbr `u`] >> Cases_on `tr` >>
      fs[expr_post_def, tstore_def, sstore_def, lookup_var_def]) >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t,G1,tn1) [] (OK z,Gu,tu)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
        (qspec_then `DF H` assume_tac) >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
        (qspec_then `H` assume_tac) >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t,G1,tn1) [] (OK stored_state,Gu,tnf)` by
     (qunabbrev_tac `stored_state` >> qunabbrev_tac `tnf` >> qunabbrev_tac `u` >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,Gu,tu)` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK z,Gu,tu)` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (z,Gu,tu) [] _` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -409,7 +409,7 @@ Resume compile_assign_attr_storage_full[store]:
      allocas_from (w2n bw + capacity) t` by fs[] >>
   `!bw capacity. d = SOME (bw, capacity) ==>
      allocas_from (w2n bw + capacity) stored_state` by
-    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK stored_state,Gu,tnf)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (t,G1,tn1) [] (OK stored_state,Gu,tnf)` (fn path =>
        qpat_assum `return_buf_frame d cenv sm t` (fn frame =>
          qpat_assum `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t` (fn floor =>
            mp_tac (MATCH_MP return_buf_allocas_suffix (LIST_CONJ [path,frame,floor]))))) >>

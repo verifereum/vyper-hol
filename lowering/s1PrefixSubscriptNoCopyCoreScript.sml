@@ -154,7 +154,7 @@ Resume subscript_nocopy_sim_prefix[base_post]:
   simp[] >> rpt gen_tac >> strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
-  qpat_assum `gas_origin_ptr_path _ _ _ _`
+  qpat_assum `gas_origin_ptr_path F _ _ _ _`
     (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
   simp[] >> metis_tac[]
 QED

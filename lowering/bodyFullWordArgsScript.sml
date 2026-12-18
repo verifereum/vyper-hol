@@ -211,7 +211,7 @@ Proof
      drule_all storage_trace_frame_prefix >> simp[] >> metis_tac[gasOutcomeFullTheory.valid_horizon_append]) >>
   `~t.vs_halted /\
    (!fn i z. frag_reachable ctx func t fn i z ==> dalloca_fmp_headroom i z)` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _` (drule_then assume_tac) >>
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _` (drule_then assume_tac) >>
      conj_tac >- (drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (qpat_assum `contract_inv _ _ _ _ _` mp_tac >>

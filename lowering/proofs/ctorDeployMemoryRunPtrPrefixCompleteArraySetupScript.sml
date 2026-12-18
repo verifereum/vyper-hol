@@ -125,7 +125,7 @@ Theorem prefix_complete_array_guard_entry_mode_exact:
   (checked ==> sb < dimword (:256) /\ sb+32 <= LENGTH s.vs_data_section /\
     alloca_history func s) ==>
   ?t H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==> lookup_var v t = lookup_var v s) /\
     fresh_vars_wrt limit_st t /\ abi_decoder_address_frame st.cs_next_var s t /\
@@ -201,7 +201,7 @@ Proof
      drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `raw`] ctor_checked_emitted_endpoint) >>
      strip_tac >> simp[]) >>
   qmatch_asmsub_abbrev_tac `ptr_safe_run F Ddead lo _ ctx func PG H qt _` >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (raw with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (rpt strip_tac >>
      `run_inst_seq_mem_ok (emitted_insts st st') s` by
@@ -270,7 +270,7 @@ Theorem prefix_complete_array_header_entry_mode_exact:
   (checked ==> w2n a + 32 <= LENGTH s.vs_data_section /\
     d+32 <= s.vs_alloca_next /\ alloca_history func s) ==>
   ?t H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==> lookup_var v t = lookup_var v s) /\
     eval_operand cnt t = SOME (abi_decode_load DLOAD a s) /\
@@ -332,7 +332,7 @@ Proof
   `checked ==> gas_path_mem ctx func s 0
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
     alloca_history func (t with vs_inst_idx := LENGTH st'.cs_current_insts) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (strip_tac >>
      `run_inst_seq_mem_ok (emitted_insts st st') s` by
@@ -390,7 +390,7 @@ Theorem prefix_complete_array_index_entry_mode_fmp:
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts /\
   (checked ==> fn_inst_ids_distinct func /\ alloca_history func s) ==>
   ?t p H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     (^Ok) k ctx func site ids D N d outsz
       st.cs_next_var limit_st tv vs st.cs_next_id p s 0 0 t /\
@@ -449,7 +449,7 @@ Proof
   `checked ==> gas_path_mem ctx func s 0
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
     alloca_history func (t with vs_inst_idx := LENGTH st'.cs_current_insts) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (strip_tac >>
      `st.cs_next_id IN ids` by fs[ctor_actual_sites_def] >>
@@ -546,7 +546,7 @@ Theorem prefix_complete_array_setup_mode_exact_fmp:
   (checked ==> sb < dimword (:256) /\ sb+32 <= LENGTH initial.vs_data_section /\
     fn_inst_ids_distinct func /\ alloca_history func initial) ==>
   ?prepared slot iv H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\
       alloca_history func prepared) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
@@ -677,13 +677,13 @@ Proof
       gas_path_mem ctx func guard 0 (OK t) /\
       gas_path_mem ctx func t 0 (OK t') /\ alloca_history func t'` by metis_tac[] >>
      metis_tac[gas_path_mem_then,ADD_0]) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (initial,G,tn) [] (OK t',H',qt')` by
     (strip_tac >>
      `!D explicit.
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (initial,G,tn) [] (OK guard,GG,gt) /\
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (guard,GG,gt) [] (OK t,H,qt) /\
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,H,qt) [] (OK t',H',qt')` by
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (initial,G,tn) [] (OK guard,GG,gt) /\
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (guard,GG,gt) [] (OK t,H,qt) /\
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,H,qt) [] (OK t',H',qt')` by
        metis_tac[] >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   `frame_fmp ==> t'.vs_fmp = initial.vs_fmp` by
@@ -824,7 +824,7 @@ Theorem prefix_complete_array_setup_loop_mode_exact_fmp:
   lookup_block loop_st.cs_current_bb func.fn_blocks = SOME entry_bb /\
   entry_bb.bb_instructions = loop_st.cs_current_insts ++ [mk_inst jump_id JMP [Label hdr] []] ==>
   ?prepared slot H qt.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK prepared, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\ alloca_history func prepared) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       lookup_var x prepared = lookup_var x initial) /\

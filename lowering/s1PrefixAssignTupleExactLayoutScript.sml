@@ -123,7 +123,7 @@ Resume tuple_assign_exact_owned_rhs_prefix[stores]:
      tuple_exact_prefix_inv (cenv,cx,env,tops,bindings)
        (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
        (gs,tys,tvs,vs) gs vs (mid with gas_obs := []) u Gu tu /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (OK u,Gu,tu))` by
     (irule tuple_exact_prefix_cursor_init >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -132,7 +132,7 @@ Resume tuple_assign_exact_owned_rhs_prefix[stores]:
      simp[] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      simp[extract32_expr_post_end_gas_obs] >>
      qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      `ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G1 tn1 t` by
        (qpat_assum `ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t` mp_tac >>

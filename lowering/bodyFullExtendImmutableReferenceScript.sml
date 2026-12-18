@@ -151,7 +151,7 @@ Triviality immutable_reference_child_bind_ready:
      storage_trace_domain cx st0 mid.storage_trace /\ mid.gas_obs = [] /\ ~u.vs_halted /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL v) mid J tj u) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,J,tj)) ==>
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,J,tj)) ==>
      gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
        (next v) (mid,u,J,tj) Q
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\ R H ee gt r)) ==>
@@ -358,7 +358,7 @@ Resume immutable_reference_attribute_step[add]:
   >- (gen_tac >> simp[bind_def,return_def]) >>
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-      gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+      gas_origin_ptr_path F _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
   `ctor_immutable_kept lo
      (expr_accesses cenv.ce_modules (target_to_expr (AttributeTarget bt fld)))
      cenv cx s0 tn0 u tn'` by
@@ -754,9 +754,9 @@ Resume immutable_reference_subscript_step[index_run]:
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
      qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
+       gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
        (drule_then assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
        (mp_then Any mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _`
        (fn th => pure_rewrite_tac [EQT_INTRO th]) >> simp[]) >>
@@ -1303,7 +1303,7 @@ Resume immutable_reference_subscript_step[tuple_finish]:
       simp[bind_def,return_def,Abbr `site`]) >>
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-      gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+      gas_origin_ptr_path F _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
   simp[] >>
   qexists_tac `tags ++ [NONE]` >>
   simp[rich_listTheory.FILTER_APPEND,MAP_APPEND,LIST_REL_APPEND_suff] >>

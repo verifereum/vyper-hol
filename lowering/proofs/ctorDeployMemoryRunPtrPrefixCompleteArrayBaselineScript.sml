@@ -104,7 +104,7 @@ val InitialPremMode = ``(^InitialPrem) /\ (checked ==>
 Theorem prefix_complete_array_initial_exit_pair_mode_exact_fmp:
   (^CshiftModeWithFmp) checked ty tv ==> (^InitialPremMode) ==>
   ?actual Hout qout A slot.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       lookup_var x actual = lookup_var x initial) /\

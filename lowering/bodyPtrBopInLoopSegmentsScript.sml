@@ -11,7 +11,7 @@ Theorem membership_jnz_path:
   get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id JNZ [op;Label lt;Label lf] []) /\
   eval_operand op s = SOME (bool_to_word b) /\ op_taint tn op = {} ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
     (OK (jump_to (if b then lt else lf) s))
 Proof
   strip_tac >>
@@ -49,7 +49,7 @@ Theorem membership_eq_branch_path:
   op_prov G a = NONE /\ op_prov G b = NONE /\
   op_taint tn a = {} /\ op_taint tn b = {} ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (jump_to (if aw = bw then lt else lf)
         (update_var dst (bool_to_word (aw = bw)) s))) /\
     FLOOKUP G' dst = NONE /\ op_taint tn' (Var dst) = {} /\
@@ -70,14 +70,14 @@ Proof
     simp[mk_inst_def, is_terminator_def] >>
   drule_all straight_line_ptr_edge >>
   disch_then (qspec_then `PG` mp_tac) >> simp[mk_inst_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G1 tn1 (OK s1)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G1 tn1 (OK s1)` >>
   `tn1 = tn with t_var := tn.t_var |+ (dst,{})` by
     (simp[Abbr `tn1`, GSYM mk_inst_def] >> irule membership_scalar_ghost_frame >> simp[]) >>
   `eval_operand (Var dst) s1 = SOME (bool_to_word (aw = bw)) /\
     op_taint tn1 (Var dst) = {}` by
     simp[Abbr `s1`, eval_operand_def, lookup_var_def, update_var_def,
          op_taint_def, FLOOKUP_UPDATE] >>
-  `gas_path_ptr D 0 ctx fn PG G1 tn1 s1 0 G1 tn1
+  `gas_path_ptr F D 0 ctx fn PG G1 tn1 s1 0 G1 tn1
     (OK (jump_to (if aw = bw then lt else lf) s1))` by
     (irule membership_jnz_path >> simp[Abbr `s1`, update_var_def] >>
      qexistsl_tac [`id+1`, `Var dst`] >>
@@ -103,17 +103,17 @@ Theorem membership_found_path:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSIGN [Lit 1w] [dst]) /\
   get_instruction bb (SUC s.vs_inst_idx) =
     SOME (mk_inst (id+1) JMP [Label exit] []) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {dst}))
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {dst}))
     (tn with t_var := set_var_taint tn.t_var [dst] {})
     (OK (jump_to exit (update_var dst 1w s)))
 Proof
   strip_tac >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {dst}))
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {dst}))
     (tn with t_var := set_var_taint tn.t_var [dst] {})
     (OK (update_var dst 1w s with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule membership_assign_literal_path >> metis_tac[]) >>
   qmatch_asmsub_abbrev_tac `OK s1` >>
-  `gas_path_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {dst}))
+  `gas_path_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {dst}))
     (tn with t_var := set_var_taint tn.t_var [dst] {}) s1 0
     (DRESTRICT G (COMPL {dst}))
     (tn with t_var := set_var_taint tn.t_var [dst] {})

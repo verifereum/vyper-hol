@@ -26,7 +26,7 @@ Theorem calldata_bytes_rejected_origin:
     run_inst_seq (emitted_insts st last) initial =
       Abort Revert_abort (z with vs_inst_idx := initial.vs_inst_idx) /\
     z.vs_returndata = [] /\
-    (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
       (initial,G,tn) [] (Abort Revert_abort z,H,u))
 Proof
   strip_tac >> drule calldata_bytestring_decoder_instructions >> strip_tac >>

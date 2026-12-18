@@ -61,7 +61,7 @@ Theorem run_inst_seq_origin_ptr_lift:
   allocas_from lo s /\
   inst_seq_ptr D 0 ctx func PG G tn code s G' tn' /\
   run_inst_seq code s = OK t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn') /\
   allocas_from lo t
 Proof
@@ -76,7 +76,7 @@ Proof
   `inst_seq_ptr D lo ctx func PG G tn code s G' tn'` by
     (irule inst_seq_ptr_lower_bound_transport >> simp[] >>
      qexists_tac `0` >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn)
      (MAP (\i. (func.fn_name, i.inst_id) IN explicit)
         (FILTER (\i. i.inst_opcode = GAS) code))
      (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn')` by

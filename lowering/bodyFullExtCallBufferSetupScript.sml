@@ -22,7 +22,7 @@ Theorem extcall_selector_setup_store[local]:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gu tu.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK u,Gu,tu)) /\
     u = (mstore (w2n w) (calldata_method_id bs) s with
            vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -151,7 +151,7 @@ Theorem extcall_request_buffer_setup:
     FLOOKUP t.vs_allocas sa.cs_next_id = SOME (w2n w,n) /\
     FLOOKUP Gt q = SOME (w2n w,n) /\
     lo <= w2n w /\ w2n w + n < dimword (:256) /\ w2n w + n <= t.vs_alloca_next /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK t,Gt,tt)) /\
     (!H : (bool # bytes32 # type_value) list # num list.
        stmt_state_rel H ctx func cenv cx es s ==> stmt_state_rel H ctx func cenv cx es t) /\
@@ -387,7 +387,7 @@ Theorem extcall_direct_request_buffer:
     lo <= w2n w /\ w2n w + n < dimword (:256) /\ w2n w + n <= t.vs_alloca_next /\
     venomState$read_memory (w2n w + 28) 4 t = bs /\
     (!i. w2n w + 28 <= i /\ i < w2n w + 32 ==> i NOTIN tt.t_mem) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gt,tt)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gt,tt)) /\
     (!H : (bool # bytes32 # type_value) list # num list.
       stmt_state_rel H ctx func cenv cx es s ==> stmt_state_rel H ctx func cenv cx es t) /\
     (!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es Gt tt t) /\

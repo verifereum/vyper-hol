@@ -96,7 +96,7 @@ Theorem convert_signed_decimal_suffix_origin_path:
   ?t Gf tnf.
     (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) Gf tnf) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\u. t) r,Gf,tnf)) /\
     (!u. r = OK u ==>
       t = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)) /\
@@ -167,7 +167,7 @@ Proof
       (!p. ~MEM p [a;b;c;d;e] ==> lookup_var p u = lookup_var p s) /\
       eval_operand x u = eval_operand x s)` by
     (irule double_check_runtime_endpoint >> simp[] >> metis_tac[]) >>
-  `!u D. r = OK u ==> gas_origin_ptr_path
+  `!u D. r = OK u ==> gas_origin_ptr_path F
       (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (rpt gen_tac >> disch_tac >>
@@ -179,7 +179,7 @@ Proof
      `run_inst_seq (emitted_insts sa sb) s = OK u` by metis_tac[] >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[mk_inst_def]) >>
   `!err u. r = Abort err u ==> ?j. !D.
-      gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (Abort err (u with vs_inst_idx := j),H,th)` by
     (rpt gen_tac >> disch_tac >>
      `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by
@@ -210,7 +210,7 @@ Theorem convert_signed_clamp_origin_path:
   ?t Gf tnf.
     (!D q. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
       (s with vs_inst_idx := q) Gf tnf) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (exec_result_map (\u. t) r,Gf,tnf)) /\
     (!u. r = OK u ==>
       t = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)) /\

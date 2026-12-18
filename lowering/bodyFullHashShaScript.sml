@@ -110,7 +110,7 @@ fun sha_memory_prepare_tac4 g = (
 
 fun sha_abort_origin_uniform_tac g = (
   `?j. !H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s,G1,tn1) [F]
        (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
          (t with vs_inst_idx := j),Gf,tf)` by
@@ -125,7 +125,7 @@ fun sha_abort_size_tac g = (
     (`?arg. compile_sha256_bytes arg sm = (op,sn) \/
        (?m. compile_sha256_bytesm arg m sm = (op,sn))` suffices_by
        (disch_then (qx_choose_then `arg` assume_tac) >>
-        qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+        qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
           (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
         drule_all (Q.INST_TYPE [`:'a` |-> `:eval_result`] sha_abort_path_exit_size) >>
         disch_then (qspec_then `INR (Error (RuntimeError "precompile failed"))` ACCEPT_TAC)) >>
@@ -211,7 +211,7 @@ fun sha_memory_abort_post_finish_tac g = (
   rpt strip_tac >>
   simp[fragExecTheory.exit_result_def, exprSimDefsTheory.expr_exit_def,
        exprSimDefsTheory.halt_exit_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _` mp_tac >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _` mp_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ef.storage_trace <=> _` mp_tac >>
   qpat_assum `valid_horizon cx st0 H ef.storage_trace` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]

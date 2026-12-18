@@ -49,7 +49,7 @@ Theorem raw_call_calldata_words_prefix_replay_by:
       (INL vs,esK with gas_obs := tail)) /\
     storage_trace_domain cx st0 esK.storage_trace /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) marksK (OK tk,GK,tnK) /\
       typed_args_post H ctx func cenv cx es sa s0 esK (a::kws) (addr::xs) vs tk /\
       tk.vs_current_bb = s2.cs_current_bb /\

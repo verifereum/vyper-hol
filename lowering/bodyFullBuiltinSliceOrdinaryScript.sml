@@ -109,7 +109,7 @@ Theorem slice_builtin_none_vv_full_from_runs:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?u G' tn'.
       run_inst_seq (emitted_insts sa sb) s = OK u /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
          (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
       eval_operand len u = SOME (n2w (LENGTH bs)) /\
       eval_operand data u = SOME (p+32w) /\
@@ -142,7 +142,7 @@ Theorem slice_builtin_none_vv_full_from_runs:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?root p u t G' tn'.
       buf.buf_operand = Var root /\ not_fresh_at sb root /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK t,G',tn')) /\
       t = mstore (w2n p) w u with vs_inst_idx := LENGTH sb.cs_current_insts /\
       t.vs_current_bb = sb.cs_current_bb /\
@@ -401,10 +401,10 @@ Proof
      (impl_tac >- simp[]) >> simp[NoAsms] >>
      strip_tac >> asm_rewrite_tac[]) >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+      gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-    slice_transport_no_wrap `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+    slice_transport_no_wrap `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
       `!fn i z. frag_reachable ctx func s0 fn i z ==> _` >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by fs[ghost_inv_at_def] >>
   qpat_assum `compile_bytestring_src src_op st1 = ((src_len,src_data),sc)`
@@ -420,7 +420,7 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   slice_use [`compile_bytestring_src src_op st1 = ((src_len,src_data),sc)`,
     `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ src _ _ _ _ mid _ _ t /\ _`,
-    `!D. gas_origin_ptr_path _ _ [] (OK _,capture_G,capture_tn)`,
+    `!D. gas_origin_ptr_path F _ _ [] (OK _,capture_G,capture_tn)`,
     `eval_operand src_op t = SOME src_ptr`]
     exprSimSliceDynamicStartEntryTheory.slice_dynamic_capture_start_entry >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC)) >>
@@ -454,7 +454,7 @@ Proof
     storage_well_formed_on cx mid (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx mid capture_G capture_tn capture_state` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (qspec_then `H` mp_tac) >> simp[]) >>
   qpat_assum `compile_bytestring_src src_op st1 = ((src_len,src_data),sc)`
     (mp_then Any strip_assume_tac slice_bytestring_src_control) >>
@@ -550,7 +550,7 @@ Proof
   qx_genl_tac [`start_marks`,`start_res`,`start_mid`,`start_G`,`start_tn`,`start_state`] >>
   strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
   qpat_x_assum `!H. valid_horizon cx st0 H start_mid.storage_trace ==>
-      gas_origin_ptr_path _ (capture_state,capture_G,capture_tn) start_marks
+      gas_origin_ptr_path F _ (capture_state,capture_G,capture_tn) start_marks
         (OK start_state,start_G,start_tn)`
     (mk_asm "start_path") >>
   `valid_horizon cx st0 (storage_trace_horizon start_mid.storage_trace)
@@ -624,7 +624,7 @@ Proof
     (qspec_then `storage_trace_horizon start_mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst u. frag_reachable ctx func start_state fn inst u ==> dalloca_fmp_headroom inst u` by
     slice_transport_no_wrap
-      `gas_origin_ptr_path _ (capture_state,capture_G,capture_tn) start_marks
+      `gas_origin_ptr_path F _ (capture_state,capture_G,capture_tn) start_marks
         (OK start_state,start_G,start_tn)`
       `!fn i z. frag_reachable ctx func capture_state fn i z ==> _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp start_state` by
@@ -1388,10 +1388,10 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
      qpat_assum `expr_post (storage_trace_horizon mid.storage_trace) _ _ _ _ src _ _ _ _ _ _ _ _`
        (ACCEPT_TAC o MATCH_MP (cj 6 (iffLR loweringPostsTheory.expr_post_def)))) >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+      gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-    slice_transport_no_wrap `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+    slice_transport_no_wrap `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
       `!fn i z. frag_reachable ctx func s0 fn i z ==> _` >>
   slice_use
     [`!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ src _ _ _ _ mid _ _ t /\ _`,
@@ -1536,7 +1536,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   qx_genl_tac [`start_marks`,`start_res`,`start_mid`,`start_G`,`start_tn`,`start_state`] >>
   strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
   qpat_x_assum `!H. valid_horizon cx st0 H start_mid.storage_trace ==>
-      gas_origin_ptr_path _ (captured,capture_G,capture_tn) start_marks
+      gas_origin_ptr_path F _ (captured,capture_G,capture_tn) start_marks
         (OK start_state,start_G,start_tn)`
     (mk_asm "start_path") >>
   `valid_horizon cx st0 (storage_trace_horizon start_mid.storage_trace)
@@ -1606,7 +1606,7 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
     (qspec_then `storage_trace_horizon start_mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst u. frag_reachable ctx func start_state fn inst u ==> dalloca_fmp_headroom inst u` by
     slice_transport_no_wrap
-      `gas_origin_ptr_path _ (captured,capture_G,capture_tn) start_marks
+      `gas_origin_ptr_path F _ (captured,capture_G,capture_tn) start_marks
         (OK start_state,start_G,start_tn)`
       `!fn i z. frag_reachable ctx func captured fn i z ==> _` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp start_state` by

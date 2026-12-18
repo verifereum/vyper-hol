@@ -244,7 +244,7 @@ Theorem store_multi_results_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u H qt.
-    (!D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),H,qt)) /\
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\

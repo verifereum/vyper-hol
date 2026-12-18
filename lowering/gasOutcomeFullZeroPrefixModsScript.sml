@@ -22,18 +22,18 @@ Proof
 QED
 
 Theorem origin_ptr_path_zero_prefix[local]:
-  gas_origin_ptr_path env start [] (OK s1, G1, tn1) /\
-  gas_origin_ptr_path env (s1, G1, tn1) marks out ==>
-  gas_origin_ptr_path env start marks out
+  gas_origin_ptr_path F env start [] (OK s1, G1, tn1) /\
+  gas_origin_ptr_path F env (s1, G1, tn1) marks out ==>
+  gas_origin_ptr_path F env start marks out
 Proof
   PairCases_on `out` >> strip_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ _ [] _`
+  qpat_x_assum `gas_origin_ptr_path F _ _ [] _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   simp[] >> disch_then drule >> simp[]
 QED
 
 Theorem gas_outcome_full_mods_zero_prefix:
-  (!H. gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+  (!H. gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s0, G0, tn0) [] (OK s1, G1, tn1)) /\
   gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s1, G1, tn1) Q R ==>
@@ -42,7 +42,7 @@ Theorem gas_outcome_full_mods_zero_prefix:
 Proof
   strip_tac >>
   `gas_path_mem ctx func s0 0 (OK s1)` by
-    (qpat_assum `!H. gas_origin_ptr_path _ _ [] _`
+    (qpat_assum `!H. gas_origin_ptr_path F _ _ [] _`
        (qspec_then `ARB` assume_tac) >>
      drule gas_origin_ptr_path_projections >> strip_tac >>
      drule gas_origin_path_erase >> simp[gas_marked_path_def]) >>
@@ -54,7 +54,7 @@ Proof
   >- (disj1_tac >> conj_tac >- gvs[gas_bad_storage_at_def] >>
       qexistsl_tac [`H`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`, `finish'`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      qpat_assum `!H. gas_origin_ptr_path _ _ [] _` (qspec_then `H` assume_tac) >>
+      qpat_assum `!H. gas_origin_ptr_path F _ _ [] _` (qspec_then `H` assume_tac) >>
       drule (cj 2 gas_origin_ptr_focus_rules) >> disch_then drule >> simp[])
   >- (disj2_tac >> disj1_tac >>
       qexistsl_tac [`res`, `ee`, `r`, `G'`, `tn'`] >>
@@ -71,6 +71,6 @@ Proof
   qexistsl_tac [`err`, `ee`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`, `finish'`] >>
   conj_tac >- (irule gas_exempt_cert_zero_prefix_mem_mods >> qexists_tac `s1` >> simp[]) >>
   qexists_tac `H` >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!H. gas_origin_ptr_path _ _ [] _` (qspec_then `H` assume_tac) >>
+  qpat_assum `!H. gas_origin_ptr_path F _ _ [] _` (qspec_then `H` assume_tac) >>
   drule (cj 2 gas_origin_ptr_focus_rules) >> disch_then drule >> simp[]
 QED

@@ -44,7 +44,7 @@ Theorem create_ctor_rows_bind_prefix_from_traversal:
             (INL vs,ee with gas_obs := tail)) /\
     storage_trace_domain cx st0 ee.storage_trace /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) marks (OK t,G,tn)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       LENGTH svs = LENGTH xs /\
@@ -145,10 +145,10 @@ Proof
       reverse conj_tac
       >- (simp[] >> qexists `marks` >> simp[] >>
           rpt strip_tac >>
-          qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+          qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
             (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
       qx_gen_tac `H` >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (drule_then strip_assume_tac) >>
       fs[Abbr `rowQ`]) >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.halt_exit_def]

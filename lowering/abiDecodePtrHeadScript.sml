@@ -74,7 +74,7 @@ Theorem abi_decode_getelemptr_success_ptr:
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?out G' tn'. v = Var out /\ not_fresh_at sb out /\
     inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     lookup_var out u = SOME (z + mload (w2n b+p) s) /\
     op_prov G' v = NONE /\ op_taint tn' v = {} /\

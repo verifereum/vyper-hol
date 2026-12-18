@@ -23,7 +23,7 @@ Theorem modular_bind_read:
       expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sb,s,x,G0,tn0)
         H (INL v) ee G1 tn1 t) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G0,tn0) marks (OK t,G1,tn1)) /\
     ~t.vs_halted /\ ee.gas_obs = [] ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
@@ -101,7 +101,7 @@ Theorem modular_read_next_entry:
   (!K. valid_horizon cx st0 K ee.storage_trace ==>
     expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sm,s,x,G0,tn0)
       K (INL v) ee G1 tn1 t) /\
-  gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
+  gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
     (s,G0,tn0) marks (OK t,G1,tn1) /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   ~t.vs_halted /\ gas_admissible (bind (eval_expr cx next) (read_result cx)) expr_res_ok ee ==>

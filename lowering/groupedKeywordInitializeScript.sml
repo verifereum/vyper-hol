@@ -189,7 +189,7 @@ Resume grouped_omitted_initializers[cons]:
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
   `!f inst u. frag_reachable ctx fn tail_state f inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `gas_origin_ptr_path _ _ marks (OK tail_state,_,_)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ _ marks (OK tail_state,_,_)` (fn path =>
        qpat_assum `!bb. MEM bb fn.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!f inst u. frag_reachable ctx fn s f inst u ==> _` (fn bounds =>
          ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
@@ -296,7 +296,7 @@ Theorem grouped_supplied_initializers:
         (TAKE (LENGTH tvs) slots) vals /\
       EVERY (^initialized_slot last t J tz) kept /\
       selected_registration_frame s tn t tz /\ tz.t_mem SUBSET tn.t_mem /\
-      (!D exp. gas_origin_ptr_path (D,lo,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz))
+      (!D exp. gas_origin_ptr_path F (D,lo,exp,ctx,fn,PG) (s,G,tn) [] (OK t,J,tz))
 Proof
   Induct
   >- suspend "nil" >>

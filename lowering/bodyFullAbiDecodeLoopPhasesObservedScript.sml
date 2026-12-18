@@ -47,7 +47,7 @@ Theorem abi_decode_loop_header_observed:
   ?t Gf tnf.
     (^input_origin) t /\
     (!obs. fn_has_code sa sg obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (^owned_decoder_state) live protected sg t Gf tnf /\
     ~t.vs_halted /\ t.vs_inst_idx = 0 /\
@@ -106,13 +106,13 @@ Theorem abi_decode_loop_setup_observed:
   (!name b k. local_region ce es.scopes s name b k ==>
     cell+32 <= b \/ b+k <= cell) ==>
   (^input_origin) s ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
   (?u Gu tnu q child.
     (^input_origin) u /\
     child_dst = Var child /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,Gu,tnu)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -191,7 +191,7 @@ Theorem abi_decode_loop_backedge_observed:
   (^input_origin) s ==>
   ?t Gf tnf.
     t = jump_to hdr (mstore cell (n2w (SUC j)) (update_var nv (n2w (SUC j)) s)) /\
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code start end_st obs ==> gas_path ctx obs s 0 (OK t)) /\
     mem_word_at cell t.vs_memory = n2w (SUC j) /\

@@ -14,7 +14,7 @@ Theorem pointer_sub_counted_edge:
       SOME (mk_inst id SUB [Var root; delta] [out]) /\
     lookup_var root s = SOME a /\ op_taint tn (Var root) = {} /\
     eval_operand delta s = SOME (n2w i) /\ op_taint tn delta = {} ==>
-    gas_path_ptr_edge D 0 ctx func PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id SUB [Var root; delta] [out])
         (update_var out (a - n2w i) s))
       (step_taint (mk_inst id SUB [Var root; delta] [out]) s

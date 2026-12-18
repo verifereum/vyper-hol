@@ -272,7 +272,7 @@ Resume annassign_other_typed_full_execution[suffix_inputs]:
      qpat_assum `emit_inst ALLOCA _ _ _ = _` (irule_at Any) >>
      simp[venomInstTheory.is_terminator_def]) >>
   `gas_path ctx func entry (LENGTH marks) (OK t)` by
-    (qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (drule_then (irule_at Any o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_erase))) >>
   `~block_is_terminated b` by
     (irule gas_path_open_landing >> qexistsl_tac [`ctx`,`func`,`LENGTH marks`,`entry`,`a`] >>

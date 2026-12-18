@@ -81,7 +81,7 @@ Definition runtime_entry_endpoint_def:
           stmt_state_rel H unit.cu_context func cenv
             (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
           !explicit.
-            gas_origin_ptr_path
+            gas_origin_ptr_path bool$F
               (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
                0, explicit, unit.cu_context, func, [])
               (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -179,7 +179,7 @@ Definition runtime_body_endpoint_def:
               (initial_evaluation_context am.sources am.layouts tx NONE) es
               G0 tn0 s0) /\
          !D.
-           gas_origin_ptr_path
+           gas_origin_ptr_path bool$F
              (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,
               unit.cu_context,func,[])
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -208,7 +208,7 @@ Definition runtime_body_endpoint_def:
           G0 tn0 s0 /\
         stmt_state_rel H unit.cu_context func cenv
           (initial_evaluation_context am.sources am.layouts tx NONE) es s0 /\
-        gas_origin_ptr_path
+        gas_origin_ptr_path bool$F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
              0, gas_explicit_sites unit.cu_context shadow_unit.cu_context,
              unit.cu_context, func, [])
@@ -299,7 +299,7 @@ Theorem runtime_entry_endpoint_body_projection:
           stmt_state_rel H unit.cu_context func cenv
             (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
           !explicit.
-            gas_origin_ptr_path
+            gas_origin_ptr_path F
               (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
                0, explicit, unit.cu_context, func, [])
               (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";

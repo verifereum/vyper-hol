@@ -117,11 +117,11 @@ Proof
      tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res mid G1 tn1 t. condQ H res mid G1 tn1 t /\
        ~t.vs_halted /\ mid.gas_obs = [] /\
-       ?marks. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?marks. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) marks (OK t,G1,tn1)) condR` by
     (irule gas_outcome_full_post_source >> qexistsl_tac
        [`\H res mid G1 tn1 t. condQ H res mid G1 tn1 t /\
-          ?marks. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+          ?marks. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
             (s0,G0,tn0) marks (OK t,G1,tn1)`, `condR`] >>
      simp[] >> irule gas_outcome_full_post_path >> qexists_tac `condQ` >>
      conj_tac >- (rpt strip_tac >> simp[] >> goal_assum drule) >>
@@ -166,7 +166,7 @@ Resume compile_assert_reason_frag_prefix_from_raise[selected]:
     (drule_all if_condition_operand >> simp[val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     metis_tac[ptr_val_ok_def, ghost_inv_at_def] >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (t,G1,tn1) [] (OK (jump_to entry.cs_current_bb t),G1,tn1)` by
     (gen_tac >>
      qpat_assum `emit_inst JNZ _ _ s3 = _`
@@ -186,14 +186,14 @@ Resume compile_assert_reason_frag_prefix_from_raise[raise_entry]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> metis_tac[body_inv_no_phi]) >>
   qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
-  `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s0,G0,tn0) marks' (OK (jump_to entry.cs_current_bb t),G1,tn1)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] _`
        (qspec_then `DF H0` assume_tac) >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `!fn inst s. frag_reachable ctx func (jump_to entry.cs_current_bb t) fn inst s ==>
       dalloca_fmp_headroom inst s` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK (jump_to _ t),G1,tn1)`
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK (jump_to _ t),G1,tn1)`
        (fn path =>
          qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
            qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _`

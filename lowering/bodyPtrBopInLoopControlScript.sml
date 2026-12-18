@@ -23,7 +23,7 @@ Theorem membership_assign_literal_path:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id ASSIGN [Lit w] [dst]) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {dst}))
     (tn with t_var := set_var_taint tn.t_var [dst] {})
     (OK ((update_var dst w s) with vs_inst_idx := SUC s.vs_inst_idx))
@@ -49,7 +49,7 @@ Proof
   strip_tac >>
   `~(update_var dst w s with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by
     simp[update_var_def] >>
-  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   `(<|t_mem := tn.t_mem; t_var := set_var_taint tn.t_var [dst] {};
       t_stor := tn.t_stor; t_trans := tn.t_trans; t_imm := tn.t_imm|>) =
     (tn with t_var := set_var_taint tn.t_var [dst] {})` by
@@ -64,7 +64,7 @@ Theorem membership_jump_path:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
 Proof
   strip_tac >>
   `step_inst 0 ctx (mk_inst id JMP [Label lbl] []) s = OK (jump_to lbl s)` by
@@ -88,7 +88,7 @@ Theorem membership_entry_path:
     [mk_inst id ASSIGN [Lit 0w] [idx];
      mk_inst (id+1) ASSIGN [Lit 0w] [result];
      mk_inst (id+2) JMP [Label cond] []] /\ s.vs_inst_idx = 0 ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT (DRESTRICT G (COMPL {idx})) (COMPL {result}))
     (tn with t_var := set_var_taint (set_var_taint tn.t_var [idx] {}) [result] {})
     (OK (jump_to cond (update_var result 0w (update_var idx 0w s))))
@@ -96,7 +96,7 @@ Proof
   strip_tac >>
   `get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id ASSIGN [Lit 0w] [idx])` by simp[get_instruction_def] >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {idx}))
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {idx}))
     (tn with t_var := set_var_taint tn.t_var [idx] {})
     (OK (update_var idx 0w s with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule membership_assign_literal_path >> metis_tac[]) >>
@@ -109,8 +109,8 @@ Proof
   `get_instruction bb s1.vs_inst_idx =
     SOME (mk_inst (id+1) ASSIGN [Lit 0w] [result])` by simp[get_instruction_def] >>
   `lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G tn s 0 G1 tn1 _` >>
-  `gas_path_ptr D 0 ctx fn PG G1 tn1 s1 0 (DRESTRICT G1 (COMPL {result}))
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G tn s 0 G1 tn1 _` >>
+  `gas_path_ptr F D 0 ctx fn PG G1 tn1 s1 0 (DRESTRICT G1 (COMPL {result}))
     (tn1 with t_var := set_var_taint tn1.t_var [result] {})
     (OK (update_var result 0w s1 with vs_inst_idx := SUC s1.vs_inst_idx))` by
     (irule membership_assign_literal_path >> simp[] >> metis_tac[]) >>
@@ -122,8 +122,8 @@ Proof
      simp[Abbr `s2`, update_var_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `get_instruction bb s2.vs_inst_idx =
     SOME (mk_inst (id+2) JMP [Label cond] [])` by simp[get_instruction_def] >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx fn PG G1 tn1 s1 0 G2 tn2 _` >>
-  `gas_path_ptr D 0 ctx fn PG G2 tn2 s2 0 G2 tn2 (OK (jump_to cond s2))` by
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx fn PG G1 tn1 s1 0 G2 tn2 _` >>
+  `gas_path_ptr F D 0 ctx fn PG G2 tn2 s2 0 G2 tn2 (OK (jump_to cond s2))` by
     (irule membership_jump_path >> simp[] >> metis_tac[]) >>
   dxrule_all gas_path_ptr_then >> simp[] >> strip_tac >>
   dxrule_all gas_path_ptr_then >> simp[] >>
@@ -140,15 +140,15 @@ Theorem membership_init_spine:
     [mk_inst (id+1) ASSIGN [Lit 0w] [idx];
      mk_inst (id+2) ASSIGN [Lit 0w] [result];
      mk_inst (id+3) JMP [Label cond] []] ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT (DRESTRICT G (COMPL {idx})) (COMPL {result}))
     (tn with t_var := set_var_taint (set_var_taint tn.t_var [idx] {}) [result] {})
     (OK (jump_to cond (update_var result 0w (update_var idx 0w (jump_to entry s)))))
 Proof
   strip_tac >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to entry s))` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to entry s))` by
     (irule membership_jump_path >> metis_tac[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn (jump_to entry s) 0
+  `gas_path_ptr F D 0 ctx fn PG G tn (jump_to entry s) 0
     (DRESTRICT (DRESTRICT G (COMPL {idx})) (COMPL {result}))
     (tn with t_var := set_var_taint (set_var_taint tn.t_var [idx] {}) [result] {})
     (OK (jump_to cond (update_var result 0w (update_var idx 0w (jump_to entry s)))))` by
@@ -173,7 +173,7 @@ Theorem membership_init_path_ptr:
      mk_inst (sa.cs_next_id+2) ASSIGN [Lit 0w] [result];
      mk_inst (sa.cs_next_id+3) JMP [Label cond] []] ==>
   ?G' tn' t.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     ~t.vs_halted /\ t.vs_current_bb = cond /\ t.vs_inst_idx = 0 /\
     lookup_var idx t = SOME 0w /\ lookup_var result t = SOME 0w /\
     FLOOKUP G' idx = NONE /\ FLOOKUP G' result = NONE /\
@@ -187,7 +187,7 @@ Theorem membership_init_path_ptr:
       vs_prev_bb := t.vs_prev_bb; vs_inst_idx := t.vs_inst_idx|>
 Proof
   strip_tac >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT (DRESTRICT G (COMPL {idx})) (COMPL {result}))
     (tn with t_var := set_var_taint (set_var_taint tn.t_var [idx] {}) [result] {})
     (OK (jump_to cond (update_var result 0w (update_var idx 0w (jump_to entry s)))))` by

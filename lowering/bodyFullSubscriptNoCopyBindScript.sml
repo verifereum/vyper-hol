@@ -293,7 +293,7 @@ Resume subscript_nocopy_bind_full[after_base]:
   strip_tac >> fs[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     gvs[storage_trace_domain_def] >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `baseQ (storage_trace_horizon mid.storage_trace) res mid G1 tn1 s` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> baseQ H _ _ _ _ _ /\ _`
@@ -363,7 +363,7 @@ Resume subscript_nocopy_bind_full[after_base]:
      >~ [`gas_admissible _ _ _`] >- metis_tac[expr_body_pre_mods_gas_admissible]
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
            metis_tac[body_inv_no_phi_mods] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)` (fn path =>
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)` (fn path =>
            qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
            qpat_assum `!fn i v. frag_reachable ctx func s0 fn i v ==> _`
              (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o
@@ -428,7 +428,7 @@ Resume subscript_nocopy_bind_full[selection]:
     suspend "horizon" >>
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then strip_assume_tac)) >>
-  qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then assume_tac)) >>
     suspend "other_selection"
 QED
@@ -473,13 +473,13 @@ Resume subscript_nocopy_bind_full[other_selection]:
         qpat_assum `loc = LocMemory` mp_tac >> simp[Abbr `loc`]) >>
      `EVERY (\op. IS_SOME (eval_operand op it)) (vv_refs bvv)` by
        (irule gas_origin_ptr_path_defined_operands >>
-        qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+        qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
         simp[]) >>
      Cases_on `bd` >> simp[Abbr `refs`, listTheory.EVERY_APPEND, eval_operand_def] >>
      conj_tac
      >- (`EVERY (\op. IS_SOME (eval_operand op it)) [vv_operand bvv]` suffices_by simp[] >>
          irule gas_origin_ptr_path_defined_operands >>
-         qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+         qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
          simp[] >>
          qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ _ _ _ s`
            (mp_then Any ACCEPT_TAC subscript_base_operand_defined)) >>
@@ -487,7 +487,7 @@ Resume subscript_nocopy_bind_full[other_selection]:
        (mp_then Any ACCEPT_TAC subscript_index_operand_defined)) >>
   `loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op out)) refs` by
     (strip_tac >> irule gas_origin_ptr_path_defined_operands >>
-     qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
+     qpat_assum `gas_origin_ptr_path F _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
   rename1 `res = INL selected` >> qexists_tac `selected` >>
   simp[subscript_select_ptr_refs, contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
   conj_tac >- (irule vv_post_mk_ptr_refs >> simp[]) >>

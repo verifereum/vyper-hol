@@ -35,7 +35,7 @@ Theorem bytes_word_empty_convert_origin_path:
     ?dtv t Gf tnf.
       evaluate_type (get_tenv cx) dst = SOME dtv /\ value_has_type dtv vout /\
       eval_operand out t = SOME (typed_val_to_w256 dtv vout) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,Gf,tnf)) /\
       state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
       t.vs_current_bb = sb.cs_current_bb /\
@@ -47,7 +47,7 @@ Theorem bytes_word_empty_convert_origin_path:
       op_prov Gf out = NONE /\ op_taint tnf out = {}) /\
    (!exc. convert_result cx src dst v = INR exc ==>
     (?msg. exc = Error (RuntimeError msg)) /\
-    ?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    ?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -156,7 +156,7 @@ Resume bytes_word_empty_convert_origin_path[path]:
      qpat_assum `dynamic_writes_fresh sa _`
        (mp_tac o Q.SPEC `i` o REWRITE_RULE [dynamic_writes_fresh_def, EVERY_MEM]) >>
      Cases_on `i.inst_opcode = DALLOCA` >> simp[freshWritesTheory.fresh_write_op_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (gen_tac >>
      `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>

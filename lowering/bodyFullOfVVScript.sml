@@ -193,7 +193,7 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
          mp_tac (MATCH_MP ctor_immutable_kept_append (CONJ child unwrap)))) >>
      simp[]) >>
   `EVERY (\r. IS_SOME (eval_operand r z)) (memory_refs vv)` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` drule) >>
      strip_tac >> drule_all gasOriginPtrLabelsTheory.gas_origin_ptr_path_defined_operands >> simp[]) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
@@ -235,7 +235,7 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
         (drule_all_then (qx_choose_then `w` strip_assume_tac) o REWRITE_RULE [expr_val_own_def]) >>
       `eval_operand raw_op z = SOME w` by
         (Cases_on `raw_op` >> fs[eval_operand_def,vv_operand_def] >>
-         qpat_assum `gas_origin_ptr_path (DF H,lo,_,ctx,func,PG) (s,G1,tn1) [] (OK z,G',tn')`
+         qpat_assum `gas_origin_ptr_path F (DF H,lo,_,ctx,func,PG) (s,G1,tn1) [] (OK z,G',tn')`
            (mp_tac o MATCH_MP fragGasPathTheory.gas_path_labels o
             MATCH_MP fragGasModeTheory.gas_marked_path_exec o
             MATCH_MP fragGasOriginTheory.gas_origin_path_erase o

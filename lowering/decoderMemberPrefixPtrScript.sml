@@ -394,7 +394,7 @@ Theorem member_navigation_emit_pointer_pc_uniform_origin:
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
       (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
     (~s.vs_halted ==> !D explicit.
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
         (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -474,7 +474,7 @@ Theorem member_navigation_add_origin_pc[local]:
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
       (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
     (~s.vs_halted ==> !D explicit.
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
         (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -510,7 +510,7 @@ Proof
      (impl_tac >- (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[])) >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
   `~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)` by
     (strip_tac >> rpt gen_tac >>
@@ -542,7 +542,7 @@ Theorem member_navigation_load_origin_pc[local]:
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn
       (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
     (~s.vs_halted ==> !D explicit.
-      gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
         (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -577,7 +577,7 @@ Proof
      (impl_tac >- (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[])) >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
   `~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)` by
     (strip_tac >> rpt gen_tac >>
@@ -611,7 +611,7 @@ Theorem member_navigation_source_origin:
   (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
    !fuel. ptr_safe_run F D lower fuel ctx func PG G tn (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
   (~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -706,14 +706,14 @@ Resume member_navigation_source_origin[dynamic]:
   `t.vs_current_bb = s2.vs_current_bb` by
     (drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`] member_navigation_emit_state_frame)) >> simp[]) >>
   `~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH cs'.cs_current_insts),H,u)` by
     (strip_tac >>
      `~s1.vs_halted /\ ~s2.vs_halted` by simp[] >>
-     qpat_assum `~s.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _` mp_tac >>
-     qpat_assum `~s1.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _` mp_tac >>
-     qpat_assum `~s2.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _` mp_tac >>
+     qpat_assum `~s.vs_halted ==> !D explicit. gas_origin_ptr_path F _ _ _ _` mp_tac >>
+     qpat_assum `~s1.vs_halted ==> !D explicit. gas_origin_ptr_path F _ _ _ _` mp_tac >>
+     qpat_assum `~s2.vs_halted ==> !D explicit. gas_origin_ptr_path F _ _ _ _` mp_tac >>
      qpat_assum `~s.vs_halted` mp_tac >>
      qpat_assum `~s1.vs_halted` mp_tac >>
      qpat_assum `~s2.vs_halted` mp_tac >>
@@ -784,7 +784,7 @@ Theorem calldata_member_setup_endpoint_ptr_uniform_origin:
   (!D. (!fuel. ptr_safe_run F D lower fuel ctx func PG H u (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
    !fuel. ptr_safe_run F D lower fuel ctx func PG G tn (s with vs_inst_idx := LENGTH sa.cs_current_insts)) /\
   (~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
@@ -841,18 +841,18 @@ Proof
   `op_taint u ep = {} /\ op_prov H ep = NONE` by
     (Cases_on `ep` >> gvs[op_taint_def, op_prov_def] >> metis_tac[]) >>
   `~s.vs_halted ==> !D explicit.
-    gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
       (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)` by
     (strip_tac >> rpt gen_tac >>
-     `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+     `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
        (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
        (OK (prepared with vs_inst_idx := LENGTH mid.cs_current_insts),H1,u1)` by
        metis_tac[] >>
      `~prepared.vs_halted` by
        (drule gas_origin_ptr_path_projections >> strip_tac >>
         drule gas_path_ptr_ok_not_halted >> simp[]) >>
-     `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+     `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
        (prepared with vs_inst_idx := LENGTH mid.cs_current_insts,H1,u1) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)` by
        metis_tac[] >>

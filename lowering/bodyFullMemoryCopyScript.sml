@@ -24,7 +24,7 @@ Theorem body_full_memory_copy_frame_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -120,7 +120,7 @@ Resume body_full_memory_copy_frame_path[path]:
          sized_source_write_range_def,eval_operand_def] >>
   `(ctx_has_dalloca ctx ==> dalloca_no_wrap inst s)` by
     simp[Abbr `inst`,mk_inst_def,dalloca_no_wrap_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (sc with vs_inst_idx := SUC s.vs_inst_idx),G,tf)` by
     (`inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
       inst.inst_opcode <> GAS` by
@@ -165,7 +165,7 @@ Theorem body_full_memory_copy_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>

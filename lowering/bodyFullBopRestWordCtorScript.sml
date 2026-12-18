@@ -647,7 +647,7 @@ Theorem rest_word_membership_ctor_load_joint_indexed:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
       membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
       membership_loop_registers sa i 0w (Gt H) (Tt H) t /\
@@ -753,7 +753,7 @@ Theorem rest_word_membership_ctor_load_joint_const:
       s.vs_current_bb = fresh_label_output "in_body" (sa.cs_next_label+2) /\
       s.vs_inst_idx = 0) ==>
     ?t Gt Tt. !H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
         (s,Gs,Ts) [] (OK t,Gt,Tt) /\
       membership_loop_frame sa G0 T0 s0 Gt Tt t /\
       membership_loop_registers sa i 0w Gt Tt t /\

@@ -172,7 +172,7 @@ Proof
     (qspec_then `H` mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   qpat_x_assum `INL v = INL _` (SUBST_ALL_TAC o SYM o SRULE [sumTheory.INL_11]) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >> simp[] >>
   suspend "rounding_post"

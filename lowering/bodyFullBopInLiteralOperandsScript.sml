@@ -178,10 +178,10 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> HeadPost _ _ _ _ _ _ /\ _`
     (drule_then mp_tac) >>
   simp[Abbr `HeadPost`,NoAsms] >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (drule_then assume_tac) >>
   `!fn inst s. frag_reachable ctx func t1 fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t1,G1,tn1)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) _ (OK t1,G1,tn1)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
          ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom

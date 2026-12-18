@@ -135,7 +135,7 @@ Theorem method_id_output_buffer_full_run:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es z /\
       inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK z,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es G' tn' z)
 Proof
@@ -399,7 +399,7 @@ Resume method_id_output_buffer_full_run[memory_safety]:
         simp[mk_inst_def]) >>
      simp[fragExecMemTheory.run_inst_seq_mem_ok_def, exec_result_case_def] >>
      simp[memSafeRunTheory.inst_dload_in_section_def, mk_inst_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G2,tn4)` by
     (gen_tac >>
      qpat_x_assum `q = STRING _ _` kall_tac >>
@@ -597,7 +597,7 @@ Resume method_id_output_buffer_full_run[endpoint_post]:
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     inst_seq_ptr (DF H) lo ctx func PG G tn (emitted_insts sa sb) s G2 tn4 /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G2,tn4) /\
     ghost_inv_at (DF H) lo d cenv cx es G2 tn4
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)` by

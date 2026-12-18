@@ -40,7 +40,7 @@ Proof
       (irule gas_outcome_full_post_path >>
        qpat_assum `gas_outcome_full _ _ _ _ source _ Q R` (irule_at Any) >>
        simp[] >> rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-       goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >> metis_tac[]) >>
+       goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >> metis_tac[]) >>
   `gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (ei,si,Gi,tni)
     (\H res ee G tn t. Q H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = [] /\
        (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))

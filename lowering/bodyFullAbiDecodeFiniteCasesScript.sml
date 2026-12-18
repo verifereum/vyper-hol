@@ -64,7 +64,7 @@ val owned_decoder_pre = ``\start finish dst src opc base_op hi d write_start siz
 
 val owned_decoder_post = ``\start finish s G tn.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
        t.vs_current_bb = finish.cs_current_bb /\

@@ -160,7 +160,7 @@ Theorem array_payload_guard_lifts[local]:
   ((?t. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t) \/
    (?t. run_inst_seq (emitted_insts sa sb) s = OK t /\ P t)) ==>
   (?u Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
          (Abort Revert_abort u,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort u))) \/
   (?t. run_inst_seq (emitted_insts sa sb) s = OK t /\ P t /\
@@ -243,11 +243,11 @@ Theorem array_payload_guard_owned[local]:
   op_prov G first = NONE /\ op_taint tn first = {} /\
   op_prov G hi = NONE /\ op_taint tn hi = {} ==>
   (?v Gv tnv.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort v,Gv,tnv)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort v))) \/
   (?v Gv tnv.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,Gv,tnv)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,Gv,tnv)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK v)) /\
     p + c * stride <= h /\
     ~v.vs_halted /\ v.vs_current_bb = sb.cs_current_bb /\
@@ -274,7 +274,7 @@ Proof
     ASSUME_TAC >-
       (drule_all array_payload_guard_run >> simp[w2n_n2w,LESS_MOD]) >>
   `(?v Gv tnv.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort v,Gv,tnv)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort v))) \/
    (?raw. run_inst_seq (emitted_insts sa sb) s = OK raw /\ p + c * stride <= h /\
@@ -329,7 +329,7 @@ Theorem abi_decode_array_prepare_suffix_width_joint:
   EVERY (\(aid,q,b,k,bytes). b+k <= w2n dw \/ w2n dw+32 <= b) live /\
   EVERY (\(b,bytes). b+LENGTH bytes <= w2n dw \/ w2n dw+32 <= b) protected ==>
   ?r Gp tnp.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,Gu,tnu) [] (r,Gp,tnp)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,Gu,tnu) [] (r,Gp,tnp)) /\
     (!obs. fn_has_code count_st header_st obs ==> gas_path ctx obs u 0 r) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t. r = OK t /\ p+c*stride <= h /\ p+c*stride <= LENGTH input_bytes /\

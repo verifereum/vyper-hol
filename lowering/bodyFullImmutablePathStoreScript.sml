@@ -23,7 +23,7 @@ Ancestors
 Definition immutable_path_store_post_def:
   immutable_path_store_post
     (lo,explicit,ctx,func,PG) off tv v sa sb (s,G,tn) (q,Gf,tf) <=>
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v off m) /\
     (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -193,7 +193,7 @@ Theorem immutable_path_write_outcome_kept:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d ce cx ee G tn s /\ dead_lo_ok H (DF H) lo ce cx /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
   ee.gas_obs = [] /\ storage_trace_domain cx st0 ee.storage_trace /\
   allocas_from lo s0 /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x s = SOME w) /\
@@ -352,7 +352,7 @@ Theorem immutable_path_write_outcome:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d ce cx ee G tn s /\ dead_lo_ok H (DF H) lo ce cx /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
   ee.gas_obs = [] /\ storage_trace_domain cx st0 ee.storage_trace /\
   allocas_from lo s0 /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x s = SOME w) /\

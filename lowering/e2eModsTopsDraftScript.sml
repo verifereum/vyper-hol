@@ -281,7 +281,7 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
                 <|vs_gas_readings := []; vs_fmp := fmp; vs_initial_fmp := fmp|>).
                vs_gas_readings ⧺ tail)) ∧
        (∃H leaf leaf_pg leaf_g leaf_tn finish.
-          gas_origin_ptr_focus
+          gas_origin_ptr_focus F
             (cx_dead H
                (initial_evaluation_context am.sources am.layouts selected NONE),
              0,gas_explicit_sites runtime_unit.cu_context shadow_ctx,
@@ -305,7 +305,7 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
               selected = (res,am',rqs,obs)) ∧
          (source_exempt_mods mods (res,am',rqs) ∧
           (∃H leaf leaf_pg leaf_g leaf_tn finish.
-             gas_origin_ptr_focus
+             gas_origin_ptr_focus F
                (cx_dead H
                   (initial_evaluation_context am.sources am.layouts selected
                      NONE),0,
@@ -5264,7 +5264,7 @@ val linked_ctor_return_fragment_tac =
       final.vs_immutables = sx.vs_immutables /\ final.vs_code = sx.vs_code /\ final.vs_labels = sx.vs_labels /\
       (ctx_has_dalloca deploy_unit.cu_context ==> allocas_below_fmp final) /\
       !H. valid_horizon cx st0 H src.storage_trace ==>
-        gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+        gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
           (sx,G0,tn0) [] (Halt final,G',tn')) ==>
    frame_ret_ok_full_mods mods
@@ -5321,7 +5321,7 @@ val linked_ctor_return_prepend_tac =
     (qpat_assum `ghost_inv_at_mods _ _ _ _ _ _ _ _ s0`
        (mp_tac o REWRITE_RULE [bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def]) >>
      strip_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  Q.SUBGOAL_THEN `gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+  Q.SUBGOAL_THEN `gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
       gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
       (s0,G0,tn0) [] (OK sx,G0,tn0)` assume_tac;
 
@@ -5691,7 +5691,7 @@ val linked_checked_ctor_suffix_open_tac =
 val linked_checked_ctor_entry_goal =
   Q.SUBGOAL_THEN `!vi. raw_variant fmp vi vs ==>
     ?actual Gbody tnbody.
-      (!D explicit. gas_origin_ptr_path (D,imm_len_mods mods,explicit,deploy_unit.cu_context,fn,[])
+      (!D explicit. gas_origin_ptr_path F (D,imm_len_mods mods,explicit,deploy_unit.cu_context,fn,[])
         ((vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>),FEMPTY,entry_taint)
         [] (OK actual,Gbody,tnbody)) /\
       gas_path_mem deploy_unit.cu_context fn
@@ -5736,15 +5736,15 @@ val linked_checked_ctor_entry_goal =
       actual.vs_block_ctx = vi.vs_block_ctx` (mk_asm "linked_ctor_checked_entry");
 
 val linked_checked_ctor_join_origin_goal =
-  Q.SUBGOAL_THEN `!D explicit. gas_origin_ptr_path
+  Q.SUBGOAL_THEN `!D explicit. gas_origin_ptr_path F
     (D,imm_len_mods mods,explicit,deploy_unit.cu_context,fn,[])
     (root,FEMPTY,entry_taint) [] (OK actual,Gbody,tnbody)` ASSUME_TAC;
 
 val linked_checked_ctor_join_origin_tac =
   qx_genl_tac [`D`,`explicit`] >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (root,_,_) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (root,_,_) [] _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,Gpre,tnpre) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,Gpre,tnpre) [] _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
   drule_all_then ACCEPT_TAC fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans;
 
@@ -5768,7 +5768,7 @@ val linked_checked_ctor_cursor_tac =
      simp[NoAsms,allocaFrontierRoomTheory.alloca_frontier_inv_from_def]);
 
 val linked_checked_ctor_end_fmp_tac =
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,Gpre,tnpre) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,Gpre,tnpre) [] _`
     (qspecl_then [`linked_ret_DF (storage_trace_horizon es0.storage_trace)`,`{}:(string # num) set`] assume_tac) >>
   drule_all_then (map_every assume_tac o CONJUNCTS)
     decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
@@ -6070,7 +6070,7 @@ val linked_ctor_uniform_marked_tail_tac =
        ?G' tn'.
          (ctx_has_dalloca deploy_unit.cu_context ==> allocas_below_fmp final) /\
          !H. P H ==>
-           gas_origin_ptr_path
+           gas_origin_ptr_path F
              (DF H,imm_len_mods mods,
               gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
               deploy_unit.cu_context,fn,[]) (s,G,tn) [] (Halt final,G',tn')` by
@@ -6078,7 +6078,7 @@ val linked_ctor_uniform_marked_tail_tac =
        rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
        `?G' tn'. !D. ptr_safe_run F D (imm_len_mods mods) tail_fuel
           deploy_unit.cu_context fn [] G tn s ==>
-          gas_path_ptr D (imm_len_mods mods) deploy_unit.cu_context fn []
+          gas_path_ptr F D (imm_len_mods mods) deploy_unit.cu_context fn []
             G tn s 0 G' tn' (Halt final) /\
           (ctx_has_dalloca deploy_unit.cu_context ==> allocas_below_fmp final)` by
          (irule ctorDeployMemoryRunPtrFrameRetTheory.halting_tail_gas_path_ptr_uniform >>
@@ -6238,7 +6238,7 @@ fun linked_ctor_replay_prefix_goal_tac retain_eval frame =
     ent.vs_gas_readings = root.vs_gas_readings /\
     (!gs. eval_stmts cx cpkg6 (body_src with gas_obs := gs) =
           eval_stmts cx raw_body (body_src with gas_obs := gs)) /\
-    (!H. gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+    (!H. gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
           deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) [] (OK ent,G0,tn0)) /\
     gas_outcome_full_mods (linked_ret_DF,imm_len_mods mods,
@@ -6247,7 +6247,7 @@ fun linked_ctor_replay_prefix_goal_tac retain_eval frame =
       (eval_stmts cx cpkg6) (body_src,ent,G0,tn0) Q R ==>
     ?marks.
       ((?H leaf pg G tn finish.
-           gas_origin_ptr_focus (linked_ret_DF H,imm_len_mods mods,
+           gas_origin_ptr_focus F (linked_ret_DF H,imm_len_mods mods,
              gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
              deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) marks
              (leaf,pg,G,tn,finish)) /\
@@ -6263,7 +6263,7 @@ fun linked_ctor_replay_prefix_goal_tac retain_eval frame =
           (source_finish res (ee with gas_obs := tail),ee.storage_trace)) /\
         storage_trace_domain cx (initial_state am []) ee.storage_trace /\
         !H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-          gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+          gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
             gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
             deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) marks (r,G',tn') /\
           ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
@@ -6272,10 +6272,10 @@ fun linked_ctor_replay_prefix_goal_tac retain_eval frame =
     (mk_asm "linked_ctor_replay_prefix");
 
 val linked_ctor_focus_prepend_tac =
-  rename1 `gas_origin_ptr_focus (linked_ret_DF chosen_horizon,_,_,_,_,_)
+  rename1 `gas_origin_ptr_focus F (linked_ret_DF chosen_horizon,_,_,_,_,_)
                   (ent,G0,tn0) marks (focus_fn,focus_pg,focus_g,focus_tn,focus_end)` >>
-  qpat_assum `gas_origin_ptr_focus _ (ent,G0,tn0) _ _` (fn focus =>
-    qpat_assum `!H. gas_origin_ptr_path _ _ [] (OK ent,G0,tn0)`
+  qpat_assum `gas_origin_ptr_focus F _ (ent,G0,tn0) _ _` (fn focus =>
+    qpat_assum `!H. gas_origin_ptr_path F _ _ [] (OK ent,G0,tn0)`
       (qspec_then `chosen_horizon` (fn pre =>
         qexistsl_tac [`chosen_horizon`,`focus_fn`,`focus_pg`,`focus_g`,`focus_tn`,`focus_end`] >>
         mp_tac (MATCH_MP (cj 2 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules)
@@ -6373,12 +6373,12 @@ val linked_ctor_replay_trace_tac =
 val linked_ctor_replay_path_tac =
   (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   qx_gen_tac `replay_h` >> disch_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (ent,G0,tn0) _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (ent,G0,tn0) _ _ /\ _`
     (qspec_then `replay_h` mp_tac) >>
   (impl_tac >- (FIRST_ASSUM ACCEPT_TAC ORELSE FAIL_TAC "replay horizon")) >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   conj_tac >- (
-    qpat_assum `!H. gas_origin_ptr_path _ _ [] (OK ent,G0,tn0)`
+    qpat_assum `!H. gas_origin_ptr_path F _ _ [] (OK ent,G0,tn0)`
       (qspec_then `replay_h` (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
     simp[NoAsms] >> disch_then irule >>
     (FIRST_ASSUM ACCEPT_TAC ORELSE FAIL_TAC "replay append")) >>
@@ -6543,7 +6543,7 @@ val linked_ctor_install_epilogue_endpoint_tac =
   disch_then (qx_choosel_then [`tail_prov`,`tail_taint`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`tail_final`,`tail_prov`,`tail_taint`,`tail_codepos`] >>
   rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-  qpat_assum `!H. P H ==> gas_origin_ptr_path _ _ _ _` mp_tac >>
+  qpat_assum `!H. P H ==> gas_origin_ptr_path F _ _ _ _` mp_tac >>
   simp[NoAsms, Abbr `P`];
 
 val linked_ctor_install_epilogue_open_tac =
@@ -6614,7 +6614,7 @@ val linked_ctor_fallthrough_goal_tac =
          ghost_inv_at_mods (linked_ret_DF H) (imm_len_mods mods) NONE body_ce cx src body_g body_tn landed) ==>
     ?final tail_g tail_tn.
       !H. valid_horizon cx (initial_state am []) H src.storage_trace ==>
-          gas_origin_ptr_path
+          gas_origin_ptr_path F
             (linked_ret_DF H,imm_len_mods mods,
              gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
             (landed,body_g,body_tn) [] (Halt final,tail_g,tail_tn) /\
@@ -6678,7 +6678,7 @@ val linked_ctor_fallthrough_epilogue_tac =
   qx_gen_tac `fall_h` >> disch_tac;
 
 val linked_ctor_fallthrough_jmp_goal_tac =
-  sg `gas_origin_ptr_path
+  sg `gas_origin_ptr_path F
        (linked_ret_DF fall_h,imm_len_mods mods,
         gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
         (landed,fall_G,fall_tn) [] (OK fall_jump,fall_G,fall_tn)`;
@@ -6695,9 +6695,9 @@ val linked_ctor_fallthrough_jmp_tac =
   FIRST_ASSUM ACCEPT_TAC;
 
 val linked_ctor_fallthrough_append_tac =
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (fall_jump,fall_G,fall_tn) [] _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (fall_jump,fall_G,fall_tn) [] _`
     (drule_then (fn tail =>
-      qpat_assum `gas_origin_ptr_path _ (landed,fall_G,fall_tn) [] _`
+      qpat_assum `gas_origin_ptr_path F _ (landed,fall_G,fall_tn) [] _`
         (fn jump => mp_tac (MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append jump) >>
           simp[NoAsms,tail])));
 
@@ -6749,7 +6749,7 @@ val linked_ctor_terminal_replay_goal_tac =
                       (ee with gas_obs := tail) res (G,tn) out) /\
        halt_exit H cx (ee with gas_obs := []) res out) /\
     (!H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-       gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+       gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
          gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
          (root,FEMPTY,entry_taint) marks (out,G,tn) /\
        ((?t. out = OK t /\ Q H res (ee with gas_obs := []) G tn t) \/
@@ -6758,7 +6758,7 @@ val linked_ctor_terminal_replay_goal_tac =
     ?terminal end_g end_tn. exit_result terminal /\
       create_size_exit_ok deploy_unit.cu_context res terminal /\
       !H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-        gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+        gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
           (root,FEMPTY,entry_taint) marks (terminal,end_g,end_tn) /\
         ((res = INL () \/ res = INR (ReturnException NoneV)) /\
@@ -6776,7 +6776,7 @@ val linked_ctor_terminal_replay_open_tac =
      replay_src.storage_trace` by
     (PURE_REWRITE_TAC [GSYM vyperStorageFootprintTheory.storage_trace_domain_def] >>
      FIRST_ASSUM ACCEPT_TAC) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (replay_out,replay_G,replay_tn) /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (replay_out,replay_G,replay_tn) /\ _`
     (qspec_then `storage_trace_horizon replay_src.storage_trace` mp_tac) >>
   (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   disch_then (DISJ_CASES_THEN2
@@ -6787,7 +6787,7 @@ val linked_ctor_terminal_replay_exit_tac =
   qexistsl_tac [`replay_out`,`replay_G`,`replay_tn`] >>
   ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   qx_gen_tac `replay_h` >> disch_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (replay_out,replay_G,replay_tn) /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (replay_out,replay_G,replay_tn) /\ _`
     (qspec_then `replay_h` mp_tac) >>
   (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "replay_alts")) >>
@@ -6811,12 +6811,12 @@ val linked_ctor_terminal_replay_exit_close_tac =
 val linked_ctor_terminal_replay_landed_tac =
   qpat_x_assum `replay_out = OK replay_landed` SUBST_ALL_TAC >>
   `!H. valid_horizon cx (initial_state am []) H replay_src.storage_trace ==>
-    gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+    gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
          gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,deploy_unit.cu_context,fn,[])
          (replay_root,FEMPTY,entry_taint) replay_marks (OK replay_landed,replay_G,replay_tn) /\
     replay_Q H replay_res (replay_src with gas_obs := []) replay_G replay_tn replay_landed` by
     (qx_gen_tac `hr` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK replay_landed,_,_) /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (OK replay_landed,_,_) /\ _`
        (qspec_then `hr` (drule_then mp_tac)) >>
      simp[NoAsms, exit_result_def]);
 
@@ -6838,7 +6838,7 @@ val linked_ctor_terminal_replay_land_epilogue_tac =
   PURE_REWRITE_TAC [vyperStateTheory.evaluation_state_accfupds] >>
   (impl_tac >- (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
     qx_gen_tac `land_h` >> disch_tac >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK replay_landed,_,_) /\ replay_Q _ _ _ _ _ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (OK replay_landed,_,_) /\ replay_Q _ _ _ _ _ _`
       (qspec_then `land_h` (drule_then (assume_tac o CONJUNCT2))) >>
     qpat_assum `!H t. replay_Q H _ _ _ _ t ==> _`
       (qspecl_then [`land_h`,`replay_landed`] (drule_then strip_assume_tac)) >>
@@ -6848,14 +6848,14 @@ val linked_ctor_terminal_replay_land_epilogue_tac =
   simp[NoAsms, exit_result_def] >> qx_gen_tac `replay_h` >> disch_tac;
 
 val linked_ctor_terminal_replay_land_close_tac =
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK replay_landed,_,_) /\ replay_Q _ _ _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ (OK replay_landed,_,_) /\ replay_Q _ _ _ _ _ _`
     (qspec_then `replay_h` (drule_then (assume_tac o CONJUNCT1))) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (replay_landed,replay_G,replay_tn) [] _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (replay_landed,replay_G,replay_tn) [] _ /\ _`
     (qspec_then `replay_h` (drule_then strip_assume_tac)) >>
   (conj_tac >-
-    (qpat_assum `gas_origin_ptr_path _ (replay_landed,replay_G,replay_tn) [] (Halt terminal_state,_,_)`
+    (qpat_assum `gas_origin_ptr_path F _ (replay_landed,replay_G,replay_tn) [] (Halt terminal_state,_,_)`
        (fn tail =>
-         qpat_assum `gas_origin_ptr_path _ _ replay_marks (OK replay_landed,replay_G,replay_tn)`
+         qpat_assum `gas_origin_ptr_path F _ _ replay_marks (OK replay_landed,replay_G,replay_tn)`
            (qspecl_then [`replay_landed`,`replay_G`,`replay_tn`,`[]`] mp_tac o
             MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
          simp[NoAsms,tail]))) >>
@@ -6913,7 +6913,7 @@ fun linked_ctor_native_replay_projection_goal_tac retain_eval frame =
     ent.vs_gas_readings = root.vs_gas_readings /\
     (!gs. eval_stmts cx cpkg6 (body_src with gas_obs := gs) =
           eval_stmts cx raw_body (body_src with gas_obs := gs)) /\
-    (!H. gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+    (!H. gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
           deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) [] (OK ent,G0,tn0)) /\
     gas_outcome_full_mods (linked_ret_DF,imm_len_mods mods,
@@ -6922,7 +6922,7 @@ fun linked_ctor_native_replay_projection_goal_tac retain_eval frame =
        (eval_stmts cx cpkg6) (body_src,ent,G0,tn0) (native_Q ent G0 tn0) native_R ==>
     ?marks.
       ((?H leaf pg G tn finish.
-           gas_origin_ptr_focus (linked_ret_DF H,imm_len_mods mods,
+           gas_origin_ptr_focus F (linked_ret_DF H,imm_len_mods mods,
              gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
              deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) marks
              (leaf,pg,G,tn,finish)) /\
@@ -6940,7 +6940,7 @@ fun linked_ctor_native_replay_projection_goal_tac retain_eval frame =
         exit_result terminal /\
         create_size_exit_ok deploy_unit.cu_context res terminal /\
         !H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-          gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+          gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
             gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
             deploy_unit.cu_context,fn,[]) (root,FEMPTY,entry_taint) marks (terminal,G',tn') /\
           ((res = INL () \/ res = INR (ReturnException NoneV)) /\
@@ -6961,7 +6961,7 @@ val linked_ctor_native_replay_open_tac =
 
 val linked_ctor_native_replay_terminal_tac =
   disj2_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ nat_marks (nat_out,nat_G,nat_tn) /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ nat_marks (nat_out,nat_G,nat_tn) /\ _`
     (fn path => asm_x "linked_ctor_terminal_replay" (fn end_rule => mp_then Any mp_tac end_rule path)) >>
   impl_tac;
 
@@ -8392,7 +8392,7 @@ fun linked_registered_body_goal_tac frame =
   Q.SUBGOAL_THEN `!vi. raw_variant fmp vi vs /\ LENGTH (call_trace ^frame) < 2 ** 64 ==>
     ?actual Gbody tnbody.
       actual.vs_gas_readings = vi.vs_gas_readings /\
-      (!H. gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+      (!H. gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
           gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
           deploy_unit.cu_context,fn,[])
           (vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>,
@@ -8412,7 +8412,7 @@ val linked_registered_body_open_tac =
   conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
   conj_tac >-
     (qx_gen_tac `H` >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ _ [] (OK actual,Gbody,tnbody)`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ _ [] (OK actual,Gbody,tnbody)`
        (qspecl_then [`linked_ret_DF H`,
           `gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`] ACCEPT_TAC));
 
@@ -8566,7 +8566,7 @@ fun linked_registered_terminal_projection_goal_tac retain_eval frame =
   in Q.SUBGOAL_THEN (`!vi. raw_variant fmp vi vs /\ LENGTH (call_trace ^frame) < 2 ** 64 ==>
     ?marks.
       ((?H leaf pg G tn finish.
-           gas_origin_ptr_focus (linked_ret_DF H,imm_len_mods mods,
+           gas_origin_ptr_focus F (linked_ret_DF H,imm_len_mods mods,
              gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
              deploy_unit.cu_context,fn,[]) (^root,FEMPTY,entry_taint) marks
              (leaf,pg,G,tn,finish)) /\
@@ -8584,7 +8584,7 @@ fun linked_registered_terminal_projection_goal_tac retain_eval frame =
         exit_result terminal /\
         create_size_exit_ok deploy_unit.cu_context res terminal /\
         !H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-          gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+          gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
             gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
             deploy_unit.cu_context,fn,[]) (^root,FEMPTY,entry_taint) marks (terminal,G',tn') /\
           ((res = INL () \/ res = INR (ReturnException NoneV)) /\
@@ -8619,7 +8619,7 @@ val linked_raw_post_goal_tac =
       am tx mods exps = (source_finish res (ee with gas_obs := tail),ee.storage_trace)) /\
     storage_trace_domain cx (initial_state am []) ee.storage_trace /\
     (!H. valid_horizon cx (initial_state am []) H ee.storage_trace ==>
-       gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+       gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
          gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
          deploy_unit.cu_context,fn,[])
          (v with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>,
@@ -8938,7 +8938,7 @@ val linked_raw_post_install_bytes_tac =
 val linked_correct_exit_goal =
   Q.SUBGOAL_THEN `!v m H terminal G' tn'.
     raw_variant fmp v vs /\ code_layout_valid vs /\ exit_result terminal /\
-    gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+    gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
       gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
       deploy_unit.cu_context,fn,[])
       (v with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>,
@@ -8977,7 +8977,7 @@ val linked_correct_exit_run_tac =
   `!s. terminal <> OK s` by
     (qpat_assum `exit_result terminal` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
      Cases_on `terminal` >> simp[exit_result_def]) >>
-  qpat_assum `gas_origin_ptr_path _ (exit_root,_,_) m (terminal,_,_)`
+  qpat_assum `gas_origin_ptr_path F _ (exit_root,_,_) m (terminal,_,_)`
     (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
   qpat_assum `!s. terminal <> OK s` (fn neq =>
     qpat_assum `exit_result terminal` (fn ex => simp[NoAsms, neq, ex])) >>
@@ -9108,7 +9108,7 @@ val linked_correct_exit_cut_tac =
          (drule_then ACCEPT_TAC o CONJUNCT2 o REWRITE_RULE [mem_inv_raw_reachable])]);
 
 val linked_correct_exit_events_tac =
-  qpat_assum `gas_origin_ptr_path _ (exit_root,_,_) m (terminal,_,_)`
+  qpat_assum `gas_origin_ptr_path F _ (exit_root,_,_) m (terminal,_,_)`
     (assume_tac o CONJUNCT1 o MATCH_MP (SPEC_ALL fragGasOriginPtrTheory.gas_origin_ptr_path_projections)) >>
   qpat_assum `Abbrev (exit_root = _)`
     (fn root => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] root)]) >>
@@ -9119,7 +9119,7 @@ val linked_correct_exit_events_tac =
 val linked_correct_exit_producer_goal =
   Q.SUBGOAL_THEN `!v m H terminal G' tn'.
     raw_variant fmp v vs /\ code_layout_valid vs /\ exit_result terminal /\
-    gas_origin_ptr_path (linked_ret_DF H,imm_len_mods mods,
+    gas_origin_ptr_path F (linked_ret_DF H,imm_len_mods mods,
       gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
       deploy_unit.cu_context,fn,[])
       (v with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>,
@@ -9567,7 +9567,7 @@ val linked_focus_dead_wf_tac =
 val linked_focus_producer_goal =
   Q.SUBGOAL_THEN `!v m H leaf pg G tn finish.
     raw_variant fmp v vs /\
-    gas_origin_ptr_focus (linked_ret_DF H,imm_len_mods mods,
+    gas_origin_ptr_focus F (linked_ret_DF H,imm_len_mods mods,
       gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context,
       deploy_unit.cu_context,fn,[])
       (v with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>,
@@ -9619,7 +9619,7 @@ val linked_focus_headroom_tac =
   simp[];
 
 fun linked_focus_check_rule_tac th =
-  drule_at (Pat `gas_origin_ptr_focus _ _ _ _`)
+  drule_at (Pat `gas_origin_ptr_focus F _ _ _ _`)
     (Q.INST [`P` |-> `\nm. set (vyperCompiler$ctx_ptr_param_list deploy_unit.cu_context nm)`] th) >>
   disch_then (qspecl_then [`"__deploy"`,`deploy_unit`] mp_tac);
 
@@ -11888,7 +11888,7 @@ val linked_accepted_gas_select_tac =
   qabbrev_tac `root = vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>`;
 
 val linked_accepted_gas_raw_exec_tac =
-  qpat_assum `gas_origin_ptr_path _ (root,FEMPTY,entry_taint) _ (terminal,_,_)`
+  qpat_assum `gas_origin_ptr_path F _ (root,FEMPTY,entry_taint) _ (terminal,_,_)`
     (mp_tac o MATCH_MP fragGasOriginPtrDeadTheory.gas_origin_ptr_path_dead_mono) >>
   disch_then (qspec_then `D` mp_tac) >>
   (impl_tac >- simp[NoAsms, Abbr `D`]) >>

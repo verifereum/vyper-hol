@@ -70,7 +70,7 @@ Theorem abi_encode_alloc_origin_exact:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?q w t G' tn'.
     buf.buf_operand = Var q /\ not_fresh_at sb q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -152,7 +152,7 @@ Proof
     (strip_tac >> rpt gen_tac >> Cases_on `pre` >>
      simp[] >> strip_tac >>
      gvs[Abbr `ins`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
         step_prov PG G ins t, step_taint ins s t tn)` by
     (gen_tac >> irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>

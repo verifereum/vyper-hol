@@ -44,7 +44,7 @@ Theorem grouped_canonical_bound_registration:
   storage_vars_rel (cf with ce_vars := FEMPTY) cx /\
   transient_vars_rel (cf with ce_vars := FEMPTY) cx /\
   immutable_section_layout (cf with ce_vars := FEMPTY) tops /\
-  (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (s,FEMPTY,entry_taint) [] (OK u,G,tn)) ==>
   ?es t J tz.
     (!gx. external_entry_bound tops am tx vs.vs_outcomes gx mut args [] (es with gas_obs := gx)) /\
@@ -52,7 +52,7 @@ Theorem grouped_canonical_bound_registration:
     at_point sa t /\ fresh_vars_wrt sa t /\ return_buf_frame NONE cf sa t /\
     (!H:(bool # bytes32 # type_value) list # num list.
       stmt_state_rel H ctx fn cf cx es t /\ ghost_inv_at (cx_dead H cx) 0 NONE cf cx es J tz t) /\
-    !D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+    !D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
       (s,FEMPTY,entry_taint) [] (OK t,J,tz)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

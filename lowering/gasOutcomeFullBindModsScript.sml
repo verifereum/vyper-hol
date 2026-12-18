@@ -32,7 +32,7 @@ Theorem gas_outcome_full_mods_bind_all_path:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           Q1 H res mid G1 tn1 t) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+          gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
             (s, G, tn) marks (OK t, G1, tn1)) ==>
      (?v. res = INL v /\
           gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0
@@ -69,7 +69,7 @@ Proof
       disj1_tac >> conj_tac
       >- (irule gas_bad_storage_at_bind_left >> simp[]) >>
       metis_tac[])
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- (asm_rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `marks` >>
       disj2_tac >> disj2_tac >> metis_tac[]) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
@@ -117,7 +117,7 @@ Resume gas_outcome_full_mods_bind_all_path[right]:
        (strip_assume_tac o REWRITE_RULE [gas_marked_exec_def]) >>
      metis_tac[gas_marked_path_exec]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (OK t, G', tn')` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ (next v) _ _ _`
@@ -130,7 +130,7 @@ Resume gas_outcome_full_mods_bind_all_path[right]:
       qexistsl_tac [`H`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`, `finish'`] >>
       conj_tac >- metis_tac[] >>
       irule (cj 2 gas_origin_ptr_focus_rules) >> metis_tac[])
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- (asm_rewrite_tac[gas_outcome_full_mods_def] >>
       qexists_tac `marks ++ marks'` >> disj2_tac >> disj2_tac >>
       qexistsl_tac [`err`, `ee'`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`,

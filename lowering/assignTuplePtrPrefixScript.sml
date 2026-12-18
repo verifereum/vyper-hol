@@ -12,7 +12,7 @@ Theorem emit_inst_zero_path_ptr:
   opc <> INVOKE /\ opc <> GAS /\ ~is_terminator opc /\
   ptr_inst_ok D lo 0 ctx func G tn (mk_inst sa.cs_next_id opc ops outs) s /\
   step_inst_base (mk_inst sa.cs_next_id opc ops outs) s = OK u ==>
-  gas_path_ptr D lo ctx func PG G tn s 0
+  gas_path_ptr F D lo ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc ops outs) u)
     (step_taint (mk_inst sa.cs_next_id opc ops outs) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -22,7 +22,7 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) =
     SOME (mk_inst sa.cs_next_id opc ops outs)` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `gas_path_ptr_edge D lo ctx func PG G tn s 0
+  `gas_path_ptr_edge F D lo ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc ops outs) u)
     (step_taint (mk_inst sa.cs_next_id opc ops outs) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
@@ -43,7 +43,7 @@ Theorem emit_mload_zero_path_ptr:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   ptr_covers G tn src s 32 /\ lookup_var src s = SOME a /\
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id MLOAD [Var src] [tmp])
       (update_var tmp (mload (w2n a) s) s))
     (step_taint (mk_inst sa.cs_next_id MLOAD [Var src] [tmp]) s

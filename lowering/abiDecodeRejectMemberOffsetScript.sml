@@ -146,7 +146,7 @@ Theorem malformed_member_scalar_frame[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  ?H u. (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  ?H u. (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)) /\
     t = s with vs_vars := t.vs_vars /\
     (!op. op IN C ==> op_prov H op = NONE /\ op_taint u op = {}) /\
@@ -193,11 +193,11 @@ QED
 
 (* An empty-trace cut retains the same ghosts for every horizon. *)
 Theorem malformed_member_path_join[local]:
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK m,H,u)) /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (m,H,u) [] (r,J,v)) ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (r,J,v)
 Proof
   metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
@@ -224,7 +224,7 @@ Theorem malformed_member_joint_prefix[local]:
   op_prov G pos = NONE /\ op_taint tn pos = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?H u. (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  ?H u. (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK (r3 with vs_inst_idx := LENGTH c3.cs_current_insts),H,u)) /\
     op_prov H pos = NONE /\ op_taint u pos = {} /\
     op_prov H off = NONE /\ op_taint u off = {} /\
@@ -238,7 +238,7 @@ Proof
     by (simp[] >> rpt strip_tac >> gvs[] >> simp[op_prov_def, op_taint_def]) >>
   drule_all malformed_member_scalar_frame >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  rename1 `gas_origin_ptr_path _ (s,G,tn) [] (OK _,G1,tn1)` >>
+  rename1 `gas_origin_ptr_path F _ (s,G,tn) [] (OK _,G1,tn1)` >>
   `abi_decode_ptr_window G1 tn1 r1 source (n2w B) L` by
     (irule abi_decode_ptr_window_frame >> goal_assum (drule_at Any) >> simp[]) >>
   `w2n (n2w B : bytes32) = B /\ w2n (n2w (B + (b+ao)) : bytes32) = B + (b+ao)` by
@@ -299,9 +299,9 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp r1` mp_tac >>
      simp[NoAsms, allocas_below_fmp_def] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (at2,G2,tn2) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (at2,G2,tn2) []
      (OK (r3 with vs_inst_idx := LENGTH c3.cs_current_insts),G3,tn3)` by
-    (rpt gen_tac >> qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
+    (rpt gen_tac >> qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`,`lo`,`explicit`,`ctx`,`func`] mp_tac) >>
      gvs[venom_state_fupdcanon]) >>
   `!q. not_fresh_at sa q ==> not_fresh_at c1 q /\ not_fresh_at c2 q` by
@@ -341,7 +341,7 @@ Theorem malformed_dynamic_member_offset_cut:
     ?u H z. u.vs_accounts = s.vs_accounts /\
       u.vs_transient = s.vs_transient /\ u.vs_call_ctx = s.vs_call_ctx /\
       u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,H,z))) /\
   compile_getelemptr_abi pos T ao MLOAD (Var source) hi sa = (out,sb) /\
   hi <> Lit 0w /\ eval_operand pos s = SOME (n2w b) /\
@@ -357,7 +357,7 @@ Theorem malformed_dynamic_member_offset_cut:
   (?u H z. u.vs_accounts = s.vs_accounts /\
       u.vs_transient = s.vs_transient /\ u.vs_call_ctx = s.vs_call_ctx /\
       u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,H,z))) \/
     ((b + abi_head_word (DROP (b+ao) xs)) < dimword (:256) /\
      ?u H z. eval_operand out u = SOME (n2w (b + abi_head_word (DROP (b+ao) xs))) /\
@@ -368,7 +368,7 @@ Theorem malformed_dynamic_member_offset_cut:
        z.t_imm = tn.t_imm /\
        (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
          FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
-       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK u,H,z)))
 Proof
   simp_tac bool_ss [LET_THM] >> strip_tac >>

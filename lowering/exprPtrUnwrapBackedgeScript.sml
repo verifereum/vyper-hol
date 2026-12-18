@@ -10,7 +10,7 @@ Theorem copy_jmp_counted_edge:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label target] []) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0 G tn
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0 G tn
     (OK (jump_to target s))
 Proof
   strip_tac >>

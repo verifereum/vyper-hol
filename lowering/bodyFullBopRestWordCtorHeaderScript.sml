@@ -66,7 +66,7 @@ Theorem rest_word_membership_ctor_header_full_joint:
       (elem_size_in_location cenv LocCode ety) (word_scale LocCode)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) (SOME cap) is_in sm = (op,sb) /\
     (!H. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
       membership_loop_frame sa (G H) (TF H) s (GF H) (TFF H) t /\
       eval_operand len t = SOME (n2w n) /\ op_prov (GF H) len = NONE /\ op_taint (TFF H) len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -319,7 +319,7 @@ Theorem rest_word_membership_ctor_header_const_full_joint:
       (elem_size_in_location cenv LocCode ety) (word_scale LocCode)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) (SOME cap) is_in sm = (op,sb) /\
     (!H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
       membership_loop_frame sa G TF s GF TFF t /\
       eval_operand len t = SOME (n2w n) /\ op_prov GF len = NONE /\ op_taint TFF len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\

@@ -172,7 +172,7 @@ Resume proxy_expr_prefix_from_dispatch[salt_cut]:
     (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi) >>
   `!fn i z. frag_reachable ctx func sbuf fn i z ==> dalloca_fmp_headroom i z` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ _ (OK sbuf,Gbuf,tnb)`
+     qpat_assum `!D. gas_origin_ptr_path F _ _ _ (OK sbuf,Gbuf,tnb)`
        (qspec_then `DF (storage_trace_horizon ea.storage_trace)`
          (mp_then Any drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom)) >> simp[]) >>
   rewrite_tac[Once exprSimWordArgsTheory.eval_exprs_cons_action] >>

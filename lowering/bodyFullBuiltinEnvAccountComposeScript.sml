@@ -38,7 +38,7 @@ Theorem self_codesize_full_path[local]:
     tn' = step_taint (mk_inst sa.cs_next_id CODESIZE []
       [STRING #"%" (toString sa.cs_next_var)]) s
       (update_var (STRING #"%" (toString sa.cs_next_var)) w s) tn /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >> fs[exprSimAccountsTheory.lower_value_self_codesize] >>
@@ -239,7 +239,7 @@ Theorem account_full_from_suffix:
       (!tv. evaluate_type (get_tenv cx) (account_item_type item) = SOME tv ==>
         eval_operand op t = SOME (typed_val_to_w256 tv v)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK t,G',tn') /\
         stmt_state_rel H ctx func cenv cx ee t /\
         storage_well_formed_on cx ee (FST H) /\
@@ -409,7 +409,7 @@ Resume account_full_from_suffix[account_suffix]:
   `ptr_val_ok cx (account_item_type item)
       (evaluate_account_op item l (lookup_account (word_of_bytes_be l) mid.accounts))
       op G' tn' t'` by (irule ptr_val_ok_word >> simp[]) >>
-  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>

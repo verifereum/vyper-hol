@@ -80,7 +80,7 @@ Theorem bool_chain_supplied_to_defaults:
     fn_has_code sa st2 func /\ fn_has_code sf sm func /\
     cs_extends sa st2 /\ cs_extends st2 si /\ cs_extends si sf /\
     cs_extends sf sm /\ cs_extends sm sb /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
     (!tail. eval_exprs cx es (es0 with gas_obs := gas_explicit marks entry.vs_gas_readings ++ tail) =
       (INL svs,at_defaults with gas_obs := tail)) /\

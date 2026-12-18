@@ -75,7 +75,7 @@ Theorem unwrap_stack_origin_ptr_lo_frame:
      (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -203,7 +203,7 @@ Theorem unwrap_memory_origin_ptr_lo_frame:
      (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) [] (OK z, G', tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\

@@ -9,7 +9,7 @@ Theorem literal_alloca_ptr_edge:
   get_instruction bb s.vs_inst_idx =
     SOME (mk_inst id ALLOCA [Lit n] [out]) /\
   step_inst_base (mk_inst id ALLOCA [Lit n] [out]) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id ALLOCA [Lit n] [out]) u)
     (step_taint (mk_inst id ALLOCA [Lit n] [out]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))

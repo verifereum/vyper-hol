@@ -157,7 +157,7 @@ Theorem abi_decode_array_scratch_loop_entry_horizon_joint:
   EVERY (\(a,bytes). output_base <= a /\
     a+LENGTH bytes <= output_base+output_cap) protected ==>
   ?t Gf tnf counter cell srcbase.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa loop_st obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = loop_st.cs_current_bb /\
@@ -398,7 +398,7 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[alloc_frame]:
          ~is_terminator i.inst_opcode) [al;st]` by
     simp[Abbr `al`, Abbr `st`, venomInstTheory.mk_inst_def,
          venomInstTheory.is_terminator_def] >>
-  `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)` by
     (qx_gen_tac `H` >> disch_tac >> simp[NoAsms, Abbr `t`] >>
      irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >> simp[] >>
@@ -651,7 +651,7 @@ Theorem abi_decode_array_scratch_loop_entry_joint:
   EVERY (\(a,bytes). output_base <= a /\
     a+LENGTH bytes <= output_base+output_cap) protected ==>
   ?t Gf tnf counter cell srcbase.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa loop_st obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = loop_st.cs_current_bb /\

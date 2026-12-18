@@ -545,7 +545,7 @@ Proof
       qabbrev_tac `Ga = step_prov PG Gbuf gi u` >>
       qabbrev_tac `tna = step_taint gi sbuf u tnbuf` >>
       `!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (sbuf,Gbuf,tnbuf) [F] (Abort ExHalt_abort tabort,Ga,tna)` by
         (qpat_assum `ghost_inv_at (DF (storage_trace_horizon _)) _ _ _ _ _ _ _ sbuf`
            (fn ghost => let
@@ -575,16 +575,16 @@ Proof
                 (strip_assume_tac o MATCH_MP th)) >> simp[])) >>
          simp[Abbr `tabort`, Abbr `Ga`, Abbr `tna`]) >>
       `!H. valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (sarg,G1,tn1) [F] (Abort ExHalt_abort tabort,Ga,tna)` by
         (gen_tac >> strip_tac >>
          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-           gas_origin_ptr_path _ (sbuf,Gbuf,tnbuf) [F] _`
+           gas_origin_ptr_path F _ (sbuf,Gbuf,tnbuf) [F] _`
            (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
              (assume_tac o MATCH_MP th)) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (sarg,G1,tn1) [] _`
+         qpat_assum `!D. gas_origin_ptr_path F _ (sarg,G1,tn1) [] _`
            (fn prefix => qpat_assum
-             `gas_origin_ptr_path (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
+             `gas_origin_ptr_path F (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
              (fn call => let
                 val args = snd (strip_comb (concl call));
                 val actualD = fst (pairSyntax.dest_pair (hd args));
@@ -622,7 +622,7 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       gen_tac >> strip_tac >> conj_tac
       >- (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-            gas_origin_ptr_path _ (sarg,G1,tn1) [F] _`
+            gas_origin_ptr_path F _ (sarg,G1,tn1) [F] _`
             (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
               (ACCEPT_TAC o MATCH_MP th))) >>
       simp[NoAsms, exit_result_def, expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
@@ -689,7 +689,7 @@ Proof
                   GSYM (REWRITE_RULE [markerTheory.Abbrev_def] state)]
                   suffix))))))) >>
       qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-        gas_origin_ptr_path _ _ _ _ /\ _`
+        gas_origin_ptr_path F _ _ _ _ /\ _`
         (fn th => qpat_assum
           `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
           (strip_assume_tac o MATCH_MP th)) >>
@@ -802,7 +802,7 @@ Proof
                  MAP_EVERY assume_tac [covers,allocas,bound]))) >>
          irule ptr_inst_ok_mload_lo >> simp[]) >>
       rename1 `lookup_block scall.vs_current_bb func.fn_blocks = SOME bfin` >>
-      `!D. gas_origin_ptr_edge (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      `!D. gas_origin_ptr_edge F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (scall,Gc,tnc) [] (OK sfin,Gfin,tnfin)` by
         (gen_tac >>
          qpat_assum `!D. ptr_inst_ok D lo 0 ctx func Gc tnc li scall`
@@ -817,26 +817,26 @@ Proof
             rpt conj_tac >> first_assum ACCEPT_TAC)) >>
          simp[Abbr `sfin`,Abbr `Gfin`,Abbr `tnfin`]) >>
       `~sfin.vs_halted` by simp[Abbr `sfin`,Abbr `loaded`,update_var_def] >>
-      `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (scall,Gc,tnc) [] (OK sfin,Gfin,tnfin)` by
         (gen_tac >>
-         qpat_assum `!D. gas_origin_ptr_edge _ _ _ _`
+         qpat_assum `!D. gas_origin_ptr_edge F _ _ _ _`
            (fn edge => qpat_assum `~sfin.vs_halted`
              (fn nh => POP_ASSUM_LIST (K all_tac) >>
                MAP_EVERY assume_tac [Q.SPEC `D` edge,nh])) >>
          metis_tac[gas_origin_ptr_path_rules,APPEND_NIL]) >>
       `!H:(bool # 256 word # type_value) list # num list.
          valid_horizon cx st0 H mid.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (sarg,G1,tn1) [F] (OK sfin,Gfin,tnfin)` by
         (gen_tac >> strip_tac >>
          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-           gas_origin_ptr_path _ _ _ _ /\ _`
+           gas_origin_ptr_path F _ _ _ _ /\ _`
            (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
              (strip_assume_tac o MATCH_MP th)) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (sarg,G1,tn1) [] _`
-           (fn prefix => qpat_assum `!D. gas_origin_ptr_path _ (scall,Gc,tnc) [] _`
-             (fn load => qpat_assum `gas_origin_ptr_path (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
+         qpat_assum `!D. gas_origin_ptr_path F _ (sarg,G1,tn1) [] _`
+           (fn prefix => qpat_assum `!D. gas_origin_ptr_path F _ (scall,Gc,tnc) [] _`
+             (fn load => qpat_assum `gas_origin_ptr_path F (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
                (fn call => let
                   val actualD = fst (pairSyntax.dest_pair
                     (hd (snd (strip_comb (concl call)))));
@@ -874,7 +874,7 @@ Proof
            after_call Gfin tnfin sfin` by
         (gen_tac >> strip_tac >>
          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-           gas_origin_ptr_path _ _ _ _ /\ _`
+           gas_origin_ptr_path F _ _ _ _ /\ _`
            (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
              (strip_assume_tac o MATCH_MP th)) >>
          conj_tac
@@ -1246,7 +1246,7 @@ Proof
           (strip_assume_tac o MATCH_MP th)) >>
       conj_tac
       >- (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-            gas_origin_ptr_path _ (sarg,G1,tn1) [F] (OK sfin,Gfin,tnfin)`
+            gas_origin_ptr_path F _ (sarg,G1,tn1) [F] (OK sfin,Gfin,tnfin)`
             (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
               (ACCEPT_TAC o MATCH_MP th))) >>
       `storage_well_formed_on cx mid (FST H)` by
@@ -1344,15 +1344,15 @@ Proof
     (qx_choose_then `tna` strip_assume_tac))) >>
   `!H:(bool # 256 word # type_value) list # num list.
      valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (sarg,G1,tn1) [F] (Abort Revert_abort tabort,Ga,tna)` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (sbuf,Gbuf,tnbuf) [F] _`
+       gas_origin_ptr_path F _ (sbuf,Gbuf,tnbuf) [F] _`
        (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
          (assume_tac o MATCH_MP th)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (sarg,G1,tn1) [] _`
-       (fn prefix => qpat_assum `gas_origin_ptr_path (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (sarg,G1,tn1) [] _`
+       (fn prefix => qpat_assum `gas_origin_ptr_path F (DF H,_,_,_,_,_) (sbuf,Gbuf,tnbuf) [F] _`
          (fn call => let
             val args = snd (strip_comb (concl call));
             val actualD = fst (pairSyntax.dest_pair (hd args));
@@ -1399,7 +1399,7 @@ Proof
            (ACCEPT_TAC o EQ_MP eq)))) >>
   conj_tac
   >- (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path _ (sarg,G1,tn1) [F] (Abort Revert_abort tabort,Ga,tna)`
+        gas_origin_ptr_path F _ (sarg,G1,tn1) [F] (Abort Revert_abort tabort,Ga,tna)`
         (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
           (ACCEPT_TAC o MATCH_MP th))) >>
   simp[NoAsms,exit_result_def,expr_exit_def,exprSimDefsTheory.halt_exit_def]

@@ -64,7 +64,7 @@ val owned_decoder_pre = ``\start finish dst src opc base_op hi d write_start siz
 
 val owned_decoder_post = ``\start finish s G tn.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
        t.vs_current_bb = finish.cs_current_bb /\
@@ -233,7 +233,7 @@ Proof
          rpt (pop_assum kall_tac) >> simp[]) >>
       `FLOOKUP Gu dstv = SOME (output_base,output_cap) /\ op_taint tnu (Var dstv) = {}` by simp[] >>
       `?t Gf tnf.
-        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+        (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (u,Gu,tnu) [] (OK t,Gf,tnf)) /\
         ~t.vs_halted /\ t.vs_current_bb = finish'.cs_current_bb /\
         t.vs_inst_idx = LENGTH finish'.cs_current_insts /\

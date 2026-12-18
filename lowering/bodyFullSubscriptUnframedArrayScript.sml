@@ -703,7 +703,7 @@ Resume subscript_unframed_array_vv_full[value_code_invalid]:
              vyperStateTheory.lift_sum_def,vyperStateTheory.raise_def])) >>
   conj_tac >- (gen_tac >> strip_tac >>
     conj_tac
-    >- (qpat_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ _ _`
+    >- (qpat_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) _ _ _`
           (qspec_then `DF H` mp_tac) >>
         qpat_assum `~idx_in_range _ _ _` (fn th => simp[NoAsms,th])) >>
     simp[NoAsms,fragExecTheory.exit_result_def,exprSimDefsTheory.expr_exit_def,
@@ -803,7 +803,7 @@ Resume subscript_unframed_array_vv_full[value_code_valid]:
     (irule subscript_reads_object >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `key = IntV i` SUBST_ALL_TAC >>
   qpat_assum `idx_in_range _ _ _` (fn ok =>
-    qpat_x_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ _ _` (assume_tac o REWRITE_RULE [ok])) >>
+    qpat_x_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) _ _ _` (assume_tac o REWRITE_RULE [ok])) >>
   irule gasOutcomeFullIntroModsTheory.gas_outcome_full_mods_intro >>
   qexistsl_tac [`Gf`,`fin`,`[]`,`OK q`,`INL (Value child_val)`,`tnf`] >>
   conj_tac
@@ -819,7 +819,7 @@ QED
 
 Resume subscript_unframed_array_vv_full[value_code_post]:
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ _ _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) _ _ _`
         (qspec_then `DF H` mp_tac) >> simp[NoAsms]) >>
   `fin with gas_obs := [] = fin` by simp[vyperStateTheory.evaluation_state_component_equality] >>
   simp[NoAsms,fragExecTheory.exit_result_def,exprSimDefsTheory.halt_exit_def] >>
@@ -841,7 +841,7 @@ Resume subscript_unframed_array_vv_full[value_code_post]:
        (assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_frame) >>
      drule_all exprSimWordArgsTheory.wb_frame_trans >> simp[]) >>
   `alloca_history func q` by
-    (qpat_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ _ _` (qspec_then `DF H` assume_tac) >>
+    (qpat_assum `!D. gas_origin_ptr_path F (D,_,_,_,_,_) _ _ _` (qspec_then `DF H` assume_tac) >>
      `alloca_inv it` by
        (qpat_assum `stmt_state_rel H ctx func cenv cx fin it`
           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>

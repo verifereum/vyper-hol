@@ -36,7 +36,7 @@ Theorem uint2str_suffix_joint_full:
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn') /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn') /\
       vv_post H ctx fn cenv cx (Builtin (BaseT (StringT n)) (Uint2Str n) [e])
         es sa sb s0 ee (Value (StringV (num_to_dec_string X))) vv t /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' t) /\

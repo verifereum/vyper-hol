@@ -99,7 +99,7 @@ Theorem abi_decode_bytes_payload_joint[local]:
   op_prov G head = NONE /\ op_taint tn head = {} /\
   op_prov G cnt = NONE /\ op_taint tn cnt = {} /\
   op_prov G hi = NONE /\ op_taint tn hi = {} ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -107,7 +107,7 @@ Theorem abi_decode_bytes_payload_joint[local]:
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo t /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x))) \/
-  (?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf))
 Proof
   strip_tac >>
@@ -167,7 +167,7 @@ Theorem abi_decode_bytes_prefix_joint:
   (?t Gf tnf c ar out.
     cnt = Var out /\ addr = Var ar /\
     not_fresh_at sb out /\ not_fresh_at sb ar /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -179,7 +179,7 @@ Theorem abi_decode_bytes_prefix_joint:
     t.vs_memory = s.vs_memory /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x))) \/
-  (?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf))
 Proof
   strip_tac >>
@@ -232,7 +232,7 @@ Resume abi_decode_bytes_prefix_joint[prefix_layout]:
 QED
 
 Resume abi_decode_bytes_prefix_joint[prefix_load]:
-  rename1 `gas_origin_ptr_path _ (s,G,tn) [] (OK u,Gh,tnh)` >>
+  rename1 `gas_origin_ptr_path F _ (s,G,tn) [] (OK u,Gh,tnh)` >>
   `sa.cs_next_var <= sh.cs_next_var` by
     (qpat_x_assum `abi_decode_bytes_head _ _ _ = _` mp_tac >>
      qpat_x_assum `hi <> Lit 0w` mp_tac >>
@@ -242,7 +242,7 @@ Resume abi_decode_bytes_prefix_joint[prefix_load]:
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
      rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[]) >>
   `u.vs_labels = s.vs_labels` by
-    (qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `ARB` mp_tac) >>
+    (qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `ARB` mp_tac) >>
      metis_tac[gas_origin_ptr_path_preserves_labels]) >>
   `eval_operand pos u = SOME (n2w off) /\ op_taint tnh pos = {}` by
     (Cases_on `pos` >>
@@ -287,7 +287,7 @@ Resume abi_decode_bytes_prefix_joint[prefix_count]:
 QED
 
 Resume abi_decode_bytes_prefix_joint[prefix_payload]:
-  rename1 `gas_origin_ptr_path _ (v,Gc,tnc) [] (OK w,Gg,tng)` >>
+  rename1 `gas_origin_ptr_path F _ (v,Gc,tnc) [] (OK w,Gg,tng)` >>
   `sc.cs_next_var <= sg.cs_next_var` by
     (qpat_x_assum `abi_decode_le_guard _ _ _ = _` mp_tac >>
      rpt (pop_assum kall_tac) >>

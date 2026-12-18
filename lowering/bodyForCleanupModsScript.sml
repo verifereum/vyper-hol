@@ -154,7 +154,7 @@ Theorem gas_outcome_full_mods_path_post:
     (es,s,G,tn) Q R ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn) (\H res ee Gf tf t. Q H res ee Gf tf t /\
-      ?marks. gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      ?marks. gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,Gf,tf)) R
 Proof
   pure_rewrite_tac [gas_outcome_full_mods_def] >> strip_tac >> qexists_tac `marks`

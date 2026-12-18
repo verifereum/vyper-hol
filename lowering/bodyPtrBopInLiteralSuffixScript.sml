@@ -65,7 +65,7 @@ Theorem membership_scalar_path:
     OK (update_var out w s)) ==>
   ?out G' tn' t.
     dst = Var out /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx) /\
     eval_operand dst t = SOME w /\
     op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
@@ -828,7 +828,7 @@ Theorem membership_scalar_run_path:
   (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) G' tn') /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
     (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
   (u with vs_vars := s.vs_vars) = s /\
   (u with vs_inst_idx := LENGTH sb.cs_current_insts).vs_current_bb = sb.cs_current_bb
@@ -863,7 +863,7 @@ Theorem literal_in_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u t G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     (u with vs_vars := s.vs_vars) = s /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -894,7 +894,7 @@ Theorem literal_notin_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u t G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     (u with vs_vars := s.vs_vars) = s /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\

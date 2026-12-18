@@ -48,7 +48,7 @@ Theorem emit_abort_zero_path_ptr:
   opc <> INVOKE /\ opc <> GAS /\
   ptr_inst_ok D 0 0 ctx func G tn (mk_inst sa.cs_next_id opc ops []) s /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = Abort a t ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0 G tn (Abort a t)
+  gas_path_ptr F D 0 ctx func PG G tn s 0 G tn (Abort a t)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
   drule_all fn_has_code_same_block >> strip_tac >>
@@ -68,7 +68,7 @@ Theorem compile_empty_revert_ptr_path[local]:
   stmt_state_rel H ctx func cenv cx es s /\ ~ctx_has_dalloca ctx /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?G' tn' t. !D. gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (Abort Revert_abort t)
+  ?G' tn' t. !D. gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (Abort Revert_abort t)
 Proof
   simp[compile_empty_revert_def, comp_bind_def] >>
   pairarg_tac >> simp[] >> strip_tac >>
@@ -112,7 +112,7 @@ Proof
      fs[Abbr `Gu`, Abbr `tu`, Abbr `A`]) >>
   `!D. ptr_inst_ok D 0 0 ctx func G tn A s` by
     simp[Abbr `A`, ptr_inst_ok_alloca] >>
-  `!D. gas_path_ptr_edge D 0 ctx func PG G tn s 0 Gu tu (OK u)` by
+  `!D. gas_path_ptr_edge F D 0 ctx func PG G tn s 0 Gu tu (OK u)` by
     (gen_tac >> mp_tac (Q.INST [`i` |-> `A`, `fn` |-> `func`,
         `u` |-> `raw`, `lo` |-> `0`] straight_line_ptr_edge) >>
      simp[Abbr `u`, Abbr `Gu`, Abbr `tu`, is_terminator_def]) >>
@@ -122,7 +122,7 @@ Proof
   `step_inst_base (mk_inst sm.cs_next_id REVERT [Var p; Lit 0w] []) u =
     Abort Revert_abort (revert_state (set_returndata [] u))` by
     simp[stmtReasonMemoryTheory.step_revert_eq, eval_operand_def] >>
-  `!D. gas_path_ptr D 0 ctx func PG Gu tu u 0 Gu tu
+  `!D. gas_path_ptr F D 0 ctx func PG Gu tu u 0 Gu tu
         (Abort Revert_abort (revert_state (set_returndata [] u)))` by
     (gen_tac >> irule emit_abort_zero_path_ptr >>
      conj_tac >- simp[Abbr `u`] >>
@@ -136,7 +136,7 @@ Proof
      gen_tac >> Cases_on `op = Var p` >> Cases_on `op = Lit 0w` >>
      fs[op_taint_def]) >>
   qexistsl_tac [`Gu`,`tu`,`revert_state (set_returndata [] u)`] >> gen_tac >>
-  qpat_assum `!D. gas_path_ptr_edge D 0 ctx func PG G tn s 0 Gu tu (OK u)`
+  qpat_assum `!D. gas_path_ptr_edge F D 0 ctx func PG G tn s 0 Gu tu (OK u)`
     (qspec_then `D` (mp_then Any mp_tac (cj 2 gas_path_ptr_rules))) >> simp[]
 QED
 
@@ -162,7 +162,7 @@ Proof
            (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
          fs[storage_trace_domain_def]) >>
       drule_all compile_empty_revert_ptr_path >> strip_tac >>
-      qpat_assum `!tn PG G. ?G' tn' t. !D. gas_path_ptr D _ _ _ PG G tn _ _ G' tn' _`
+      qpat_assum `!tn PG G. ?G' tn' t. !D. gas_path_ptr F D _ _ _ PG G tn _ _ G' tn' _`
         (qspecl_then [`tn0`,`PG`,`G0`] strip_assume_tac) >>
       rewrite_tac[gas_outcome_ptr_def] >> qexists_tac `[]` >>
       disj2_tac >> disj1_tac >>
@@ -182,7 +182,7 @@ Proof
          expr_exit (INR (AssertException msg) : unit + exception) (Abort a t)` by
     (simp[expr_exit_def] >> metis_tac[step_revert_zero, step_invalid]) >>
   qexists_tac `Abort a t` >>
-  `!D. gas_path_ptr D 0 ctx func PG G0 tn0 s0 0 G0 tn0 (Abort a t)` by
+  `!D. gas_path_ptr F D 0 ctx func PG G0 tn0 s0 0 G0 tn0 (Abort a t)` by
     (gen_tac >> irule emit_abort_zero_path_ptr >> simp[] >>
      qexistsl_tac [`opc`, `ops`, `sa`, `sb`] >> simp[] >>
      irule ptr_inst_ok_abort_zero >> simp[]) >>

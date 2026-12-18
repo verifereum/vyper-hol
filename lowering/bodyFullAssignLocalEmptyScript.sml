@@ -35,7 +35,7 @@ Theorem body_assign_empty_scalar_suffix:
      (!region. imm = SOME region ==> eval_operand region s = SOME 0w /\
        op_taint tn region = {} /\ op_prov G region = NONE)) ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -74,7 +74,7 @@ Proof
                        d_imm := K {}; d_ret := K {}|>` >>
   `?q Gf tf.
      run_inst_seq (emitted_insts sa sb) s = OK q /\
-     gas_origin_ptr_path (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
+     gas_origin_ptr_path F (D0,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf) /\
      same_blocks sa sb /\
      sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\

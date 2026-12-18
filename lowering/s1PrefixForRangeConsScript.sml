@@ -259,7 +259,7 @@ Resume range_cons_prefix[attach]:
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
-                      gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+                      gas_origin_ptr_path F _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   `!obs. (do v <- read_result cx a; push_scope_with_var id tyv v; clean od)
            (es with gas_obs := obs) = clean (ep with gas_obs := obs)` by

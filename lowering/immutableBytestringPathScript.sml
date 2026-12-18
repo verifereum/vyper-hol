@@ -50,7 +50,7 @@ Theorem body_assign_immutable_bytes_header_joint_fresh:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?r Gf tnf out.
     cnt = Var out /\ not_fresh_at sm out /\ ~not_fresh_at sa out /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,Gf,tnf) /\
     eval_operand cnt r = SOME (n2w (1 + word_size len)) /\
     op_taint tnf cnt = {} /\ op_prov Gf cnt = NONE /\
     (r with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|>) = s /\
@@ -196,7 +196,7 @@ Resume body_assign_immutable_bytes_header_joint_fresh[join]:
          comp_bind_def, comp_ignore_bind_def, comp_return_def,
          fresh_id_def, fresh_var_def, emit_def] >>
      simp[emitted_insts_def, DROP_APPEND, SUB_PLUS, mk_inst_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sm.cs_current_insts),Gf,tnf)` by
     (irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
      conj_tac >-
@@ -337,7 +337,7 @@ Theorem body_assign_immutable_bytes_loop_header_actual[local]:
       key_taint tn.t_imm k = key_taint tn0.t_imm k) /\
     ~q.vs_halted /\ q.vs_current_bb = hdr /\ q.vs_inst_idx = 0 ==>
   ?r G1 tn1.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK r,G1,tn1) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK r,G1,tn1) /\
     j <= n /\
     (r with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
        vs_prev_bb := s0.vs_prev_bb; vs_inst_idx := s0.vs_inst_idx|>) =
@@ -415,7 +415,7 @@ Proof
       adopt_reset_def, store_taint_def, imm_taint_def, mk_inst_def,
       source_memory_write_ranges_def, eval_operand_def, update_var_def,
       range_bytes_def, flookup_thm, SF CONJ_ss, taint_component_equality, EXTENSION] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t0,G1,tn1) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t0,G1,tn1) []
      (OK (jump_to lbl t0),G1,tn1)` by suspend "jump" >>
   qexistsl_tac [`jump_to lbl t0`, `G1`, `tn1`] >>
   conj_tac >- metis_tac[gas_origin_ptr_path_append, APPEND_NIL] >>
@@ -622,7 +622,7 @@ Theorem body_assign_immutable_bytes_loop_init_actual[local]:
   ~s0.vs_halted /\ s0.vs_current_bb = sm.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?r G1 tn1.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK r,G1,tn1) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK r,G1,tn1) /\
     0 <= n /\
     (r with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
        vs_prev_bb := s0.vs_prev_bb; vs_inst_idx := s0.vs_inst_idx|>) =
@@ -691,7 +691,7 @@ Proof
     (qpat_assum `isPREFIX [i0; _] _`
       (mp_then Any strip_assume_tac instruction_prefix_cursor) >>
      drule instruction_prefix_cursor >> simp[ADD1]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t0,G1,tn1) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t0,G1,tn1) []
      (OK (jump_to hdr t0),G1,tn1)` by
     (irule jmp_origin_ptr_path >>
      simp[Abbr `t0`, Abbr `u0`, update_var_def] >>
@@ -1041,7 +1041,7 @@ Theorem body_assign_immutable_bytes_loop_step_actual[local]:
        key_taint tn.t_imm k = key_taint tn0.t_imm k)) /\
     ~q.vs_halted /\ q.vs_current_bb=loop_body /\ q.vs_inst_idx=0 ==>
     ?r G1 tn1.
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK r,G1,tn1) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK r,G1,tn1) /\
       ((j+1) <= n /\
        (r with <|vs_vars := s0.vs_vars;
                  vs_current_bb := s0.vs_current_bb;
@@ -1587,7 +1587,7 @@ Proof
      simp[]) >>
   qpat_x_assum `code = p3 ++ tail` kall_tac >>
   qabbrev_tac `endp = qg with vs_inst_idx := LENGTH code` >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK endp,Gg,tg)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK endp,Gg,tg)` by
     (qpat_assum `run_inst_seq code q = _`
        (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path_mem_safe) >>
      disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn code q _ _`) o SPEC_ALL) >>
@@ -1608,7 +1608,7 @@ Proof
      simp[]) >>
   `endp.vs_current_bb = loop_body /\ ~endp.vs_halted` by
     simp[IgnAsm `qe = istore _ _ _`, Abbr `endp`, Abbr `qf1`, Abbr `qf`, update_var_def] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (endp,Gg,tg) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (endp,Gg,tg) []
      (OK (jump_to hdr endp),Gg,tg)` by
     (irule fragGasOriginPtrLoopTheory.jmp_origin_ptr_path >>
      `endp.vs_inst_idx = LENGTH code` by simp[Abbr `endp`] >>
@@ -1853,7 +1853,7 @@ Theorem immutable_word_copy_loop_bounded:
   ~s0.vs_halted /\ s0.vs_current_bb = sm.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,Gf,tnf) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (t with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
@@ -1911,7 +1911,7 @@ Proof
     (!k. ~(w2n b <= k /\ k < w2n b+32*j) ==>
       key_taint tn.t_imm k = key_taint tn0.t_imm k)` >>
   `?r G1 tn1.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK r,G1,tn1) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK r,G1,tn1) /\
     Inv 0 G1 tn1 r /\ ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0` by
     (immutable_bytes_loop_transition body_assign_immutable_bytes_loop_init_actual >>
      disch_then (qx_choosel_then [`r`, `G1`, `tn1`] strip_assume_tac) >>
@@ -1958,7 +1958,7 @@ Theorem body_assign_immutable_bytes_loop_actual:
   ~s0.vs_halted /\ s0.vs_current_bb = sm.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s0,G0,tn0) [] (OK t,Gf,tnf) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (t with <|vs_vars := s0.vs_vars; vs_current_bb := s0.vs_current_bb;
@@ -2023,7 +2023,7 @@ Theorem body_assign_immutable_bytes_path_copy:
   (!x. imm = SOME (Var x) ==> not_fresh_at sa x) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?len t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     value_has_type dtv v /\
     val_footprint stv v = 32 + len /\ val_footprint dtv v = 32 + len /\
@@ -2140,12 +2140,12 @@ Proof
           IgnAsm `32 + len <= 32 * n`] >> decide_tac)) >>
   disch_then strip_assume_tac >>
   rename1 `t_exit.vs_inst_idx = LENGTH sb.cs_current_insts` >>
-  rename1 `gas_origin_ptr_path _ (_,_,_) [] (OK t_exit,G_exit,tn_exit)` >>
-  `gas_origin_ptr_path (emptyD,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t_exit,G_exit,tn_exit)` by
+  rename1 `gas_origin_ptr_path F _ (_,_,_) [] (OK t_exit,G_exit,tn_exit)` >>
+  `gas_origin_ptr_path F (emptyD,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t_exit,G_exit,tn_exit)` by
     (irule gas_origin_ptr_path_trans >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t_exit,G_exit,tn_exit)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t_exit,G_exit,tn_exit)` by
     (gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
-     qpat_assum `gas_origin_ptr_path (emptyD,_,_,_,_,_) (s,G,tn) [] (OK t_exit,_,_)`
+     qpat_assum `gas_origin_ptr_path F (emptyD,_,_,_,_,_) (s,G,tn) [] (OK t_exit,_,_)`
        mp_tac >> simp[Abbr `emptyD`]) >>
   `(t_exit with <|vs_vars := s.vs_vars; vs_current_bb := s.vs_current_bb;
      vs_prev_bb := s.vs_prev_bb; vs_inst_idx := s.vs_inst_idx|>) =

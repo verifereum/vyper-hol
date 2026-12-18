@@ -36,7 +36,7 @@ Theorem calldata_bulk_payload_endpoint_ptr_uniform_joint:
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s) /\
     (alloca_inv s /\ d + capacity <= s.vs_alloca_next /\ ~s.vs_halted ==>
       alloca_inv t /\ !D explicit.
-        gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >>
@@ -179,7 +179,7 @@ Theorem calldata_bulk_decoder_endpoint_ptr_uniform_origin:
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s) /\
     (d+32+n*mem_sz <= s.vs_alloca_next ==>
-     !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+     !D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u))
 Proof
   strip_tac >> drule_all calldata_bulk_phase_runs >> strip_tac >>
@@ -299,21 +299,21 @@ Proof
         _ ==> !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s`
         (qspecl_then [`D`,`lower`,`ctx`,`func`] mp_tac) >> simp[]) >>
   rpt strip_tac >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG) (s,G,tn) []
     (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by
     (qpat_assum `s1 = s with vs_vars := _`
       (fn eq => simp_tac (srw_ss()) [eq]) >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
     (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
     (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by
       (first_assum irule >> simp[allocas_below_fmp_def] >>
        qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
          (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
     (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H3,u3)` by
       (first_assum irule >> simp[] >> decide_tac) >>
-  NTAC 3 (qpat_x_assum `gas_origin_ptr_path _ _ [] _` mp_tac) >>
+  NTAC 3 (qpat_x_assum `gas_origin_ptr_path F _ _ [] _` mp_tac) >>
   rpt (pop_assum kall_tac) >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED

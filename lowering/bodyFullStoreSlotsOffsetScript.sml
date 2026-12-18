@@ -16,7 +16,7 @@ Theorem offset_add_joint[local]:
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   inst_seq_ptr ARB 0 ctx func PG G tn
     [mk_inst id ADD [op;Lit off] [out]] s Gf tf ==>
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((update_var out (a+off) s) with vs_inst_idx := SUC s.vs_inst_idx),Gf,tf)) /\
   tf.t_imm = tn.t_imm
 Proof
@@ -63,7 +63,7 @@ Theorem compile_lit_byte_offset_origin_ptr_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-   (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+   (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
    eval_operand r t = SOME (a+n2w off) /\ copy_old_operand sb r /\
    op_taint tf r = {} /\ op_prov Gf r = op_prov G op /\

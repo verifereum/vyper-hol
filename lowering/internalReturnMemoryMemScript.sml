@@ -127,7 +127,7 @@ Theorem internal_return_ret_origin_ptr[local]:
   s.vs_inst_idx = LENGTH sc.cs_current_insts /\
   lookup_var rpc s = SOME pc /\ op_taint tn (Var rpc) = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> s,G,tn)
 Proof
   strip_tac >>
@@ -175,7 +175,7 @@ Theorem return_relayout_suffix_origin_ptr[local]:
      ~t.vs_call_ctx.cc_static) /\
   (!tn1. tn1.t_var = tn.t_var /\ tn1.t_mem = tn.t_mem ==>
     ?u Gf tf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (return_unlock_state cenv t,G,tn1) [] (OK u,Gf,tf)) /\
       val_in_memory tv v (w2n bw) u.vs_memory /\
       (!mem. mem_agree_outside tf.t_mem u.vs_memory mem ==>
@@ -192,7 +192,7 @@ Theorem return_relayout_suffix_origin_ptr[local]:
     r = IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
       (copied with <|vs_prev_bb := prev; vs_current_bb := sc.cs_current_bb;
                   vs_inst_idx := LENGTH sc.cs_current_insts|>) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (r,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (r,Gf,tf)) /\
     val_in_memory tv v (w2n bw) copied.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem copied.vs_memory mem ==>
       val_in_memory tv v (w2n bw) mem) /\
@@ -228,10 +228,10 @@ Proof
      qabbrev_tac `info = cenv.ce_nonreentrant` >> PairCases_on `info` >>
      Cases_on `info0` >> Cases_on `info2` >> Cases_on `info3` >>
      fs[return_unlock_state_def,tstore_def,sstore_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gf,tf) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,Gf,tf) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> u,Gf,tf)` by
     (gen_tac >> irule internal_return_ret_origin_ptr >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
     (IntRet <|iret_values := []; iret_adopt_fmp := NONE|> u,Gf,tf)` by
     (gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   qabbrev_tac `copied = u with
@@ -359,7 +359,7 @@ Theorem return_buffer_copy_path[local]:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -433,7 +433,7 @@ Theorem return_buffer_relayout_suffix[local]:
     r = IntRet <|iret_values := []; iret_adopt_fmp := NONE|>
       (copied with <|vs_prev_bb := prev; vs_current_bb := sc.cs_current_bb;
                   vs_inst_idx := LENGTH sc.cs_current_insts|>) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
     val_in_memory tv v (w2n bw) copied.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem copied.vs_memory mem ==>
       val_in_memory tv v (w2n bw) mem) /\

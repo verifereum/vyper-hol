@@ -120,7 +120,7 @@ Theorem prefix_register_address_emit_origin:
   ghost_step F 0 ctx PG G tn
     (mk_inst st.cs_next_id opc ops [STRING #"%" (toString st.cs_next_var)]) s =
     (H, qt) ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (s, G, tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (s, G, tn) []
     (OK (t with vs_inst_idx := LENGTH middle.cs_current_insts), H, qt)
 Proof
   strip_tac >> drule prefix_register_address_emit_shape >> strip_tac >>

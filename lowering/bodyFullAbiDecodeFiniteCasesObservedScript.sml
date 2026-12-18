@@ -95,7 +95,7 @@ val guarded_observed_pre = ``\start finish dst src opc base_op hi info env sf ty
 
 val guarded_observed_post = ``\start finish s G tn tv d.
   ?r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code start finish obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
@@ -196,7 +196,7 @@ Proof
        fresh_var_def, fresh_id_def, emit_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >> rpt strip_tac >> gvs[]) >>
   `u.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK u,Gu,Tu)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK u,Gu,Tu)`
        (qspec_then `ARB` (ACCEPT_TAC o MATCH_MP
           gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
   `eval_operand src u = SOME (n2w off) /\ op_taint Tu src = {}` by
@@ -220,7 +220,7 @@ Proof
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choose_then `out` (qx_choose_then `ar` (qx_choose_then `v`
       (qx_choose_then `Gv` (qx_choose_then `Tv` strip_assume_tac)))))) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,Gv,Tv)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK v,Gv,Tv)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`Tu`] >> simp[]) >>
   `!obs. fn_has_code start sl obs ==> gas_path ctx obs s 0 (OK v)` by
     (qx_gen_tac `obs` >> disch_tac >>
@@ -283,7 +283,7 @@ Proof
           fresh_var_def,fresh_id_def,emit_def,comp_bind_def,comp_ignore_bind_def,
           comp_return_def] >> rpt strip_tac >>
      gvs[abi_decoder_operand_live_def,abi_decoder_older_vars_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK w,Gw,Tw)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK w,Gw,Tw)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gv`,`v`,`Tv`] >> simp[]) >>
   `cs_extends start sl` by metis_tac[cs_extends_trans] >>
   `!obs. fn_has_code start sc obs ==> gas_path ctx obs s 0 (OK w)` by
@@ -294,9 +294,9 @@ Proof
      qexists_tac `v` >> simp[]) >>
   `v.vs_labels = u.vs_labels /\ w.vs_labels = v.vs_labels` by
     (conj_tac
-     >- (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,Tu) _ (OK v,Gv,Tv)`
+     >- (qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,Tu) _ (OK v,Gv,Tv)`
            (qspec_then `ARB` (ACCEPT_TAC o MATCH_MP gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (v,Gv,Tv) _ (OK w,Gw,Tw)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (v,Gv,Tv) _ (OK w,Gw,Tw)`
        (qspec_then `ARB` (ACCEPT_TAC o MATCH_MP gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
   `not_fresh_at sc input /\ local_ptrs_reserved ce sc /\
    (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sc x) /\
@@ -440,7 +440,7 @@ Proof
      simp[LENGTH_NIL,FILTER_EQ_NIL,EVERY_CONJ]) >>
   (* Compose the successful payload guard with the checked prefix. *)
   `cs_extends start sg` by metis_tac[cs_extends_trans] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK y,Gy,Ty)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK y,Gy,Ty)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gw`,`w`,`Tw`] >> simp[]) >>
   `!obs. fn_has_code start sg obs ==> gas_path ctx obs s 0 (OK y)` by
     (qx_gen_tac `obs` >> disch_tac >>
@@ -653,7 +653,7 @@ Proof
   BETA_TAC >>
   qabbrev_tac `z4 = (update_var padvar (n2w d + n2w (32*((c+31) DIV 32))) z3)
                     with vs_inst_idx := LENGTH c4.cs_current_insts` >>
-  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path _ _ [] (_,G4,T4)` >>
+  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F _ _ [] (_,G4,T4)` >>
   strip_tac >>
   `z4 = (update_var padvar (n2w (d + 32*((c+31) DIV 32))) z3)
         with vs_inst_idx := SUC z3.vs_inst_idx` by
@@ -684,12 +684,12 @@ Proof
      irule allocaSiteResourceTheory.alloca_site_registered_below >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `output_id` >> first_assum ACCEPT_TAC) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z3,G3,T3)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z3,G3,T3)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gy`,`y`,`Ty`] >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z4,G4,T4)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z4,G4,T4)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`G3`,`z3`,`T3`] >> simp[]) >>
   `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP z4.vs_allocas aid = SOME b` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK z4,G4,T4)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK z4,G4,T4)`
        (qspec_then `DF (@H. V H)` (mp_tac o CONJUNCT2 o
          MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections)) >>
      disch_then (mp_tac o MATCH_MP forPtrAllocationFrameTheory.gas_path_ptr_old_allocations) >>
@@ -981,7 +981,7 @@ Proof
      drule_all_then strip_assume_tac abiEncoderWindowLeavesTheory.window_emit_copy_run >>
      drule_then strip_assume_tac emitted_insts_emit_void >>
      simp[mk_inst_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK zf,Gf,Tf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK zf,Gf,Tf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`G4`,`z4`,`T4`] >>
      (conj_tac >- simp[]) >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`G5`,`z5`,`T5`] >>
@@ -1019,7 +1019,7 @@ Proof
         `!x. not_fresh_at c6 x ==> lookup_var x zf = _ /\ _`] >>
      asm_rewrite_tac[]) >>
   `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP zf.vs_allocas aid = SOME b` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK zf,Gf,Tf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK zf,Gf,Tf)`
        (qspec_then `DF (@H. V H)` (mp_tac o CONJUNCT2 o
          MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections)) >>
      disch_then (mp_tac o MATCH_MP forPtrAllocationFrameTheory.gas_path_ptr_old_allocations) >>

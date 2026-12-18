@@ -14,7 +14,7 @@ Theorem alloca_counted_edge_covers:
     get_instruction bb s.vs_inst_idx =
       SOME (mk_inst id ALLOCA [Lit (n2w n)] [out]) /\
     step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx func PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id ALLOCA [Lit (n2w n)] [out]) u)
       (step_taint (mk_inst id ALLOCA [Lit (n2w n)] [out]) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx)) /\
@@ -42,7 +42,7 @@ Theorem pointer_offset_counted_edge:
       SOME (mk_inst id ADD [Var root; delta] [out]) /\
     lookup_var root s = SOME a /\ op_taint tn (Var root) = {} /\
     eval_operand delta s = SOME (n2w off) /\ op_taint tn delta = {} ==>
-    gas_path_ptr_edge D 0 ctx func PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx func PG G tn s 0
       (step_prov PG G (mk_inst id ADD [Var root; delta] [out])
         (update_var out (a + n2w off) s))
       (step_taint (mk_inst id ADD [Var root; delta] [out]) s

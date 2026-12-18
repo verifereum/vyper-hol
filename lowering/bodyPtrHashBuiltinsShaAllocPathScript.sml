@@ -15,7 +15,7 @@ Theorem hash_alloca_counted_path:
   inst_seq_ptr D 0 ctx fn PG G tn [mk_inst id ALLOCA [Lit (n2w m)] [q]] s
     (step_prov PG G (mk_inst id ALLOCA [Lit (n2w m)] [q]) t)
     (step_taint (mk_inst id ALLOCA [Lit (n2w m)] [q]) s t tn) /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id ALLOCA [Lit (n2w m)] [q]) t)
     (step_taint (mk_inst id ALLOCA [Lit (n2w m)] [q]) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -45,7 +45,7 @@ Theorem hash_literal_alloc_counted_path:
   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s
     (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w m)] [q]) t)
     (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w m)] [q]) s t tn) /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w m)] [q]) t)
     (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w m)] [q]) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))

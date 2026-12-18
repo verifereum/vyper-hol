@@ -308,7 +308,7 @@ Theorem annassign_memory_full_assign_path:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?u sm Gu tnu t Gf tf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)) /\
       ctor_immutable_kept lo [] ce cx s tn t tf /\
       (!H. stmt_state_rel H ctx func ce cx mid s ==>
@@ -399,7 +399,7 @@ Resume annassign_memory_full_assign_path[staged]:
   disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`u`,`root`,`b`,`Gu`,`tnu`] strip_assume_tac) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `cx_dead H0 cx` mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
   drule gas_origin_path_erase >> strip_tac >>
@@ -446,10 +446,10 @@ Resume annassign_memory_full_assign_path[staged]:
   disch_then (qspecl_then [`explicit`,`ctx`,`PG`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`u`,`Gu`,`tnu`,`[]`,`OK t`,`Gf`,`tf`] mp_tac) >>
@@ -1072,7 +1072,7 @@ Theorem annassign_full_alloc_entry:
       (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
       (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
       ret_pc_ok ce a entry /\ return_buf_frame d ce a entry /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
       ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
       entry.vs_inst_idx = LENGTH a.cs_current_insts /\
@@ -1255,7 +1255,7 @@ Theorem annassign_full_alloc_rhs_prefix_kept:
       (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
       (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
       (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-      (!H. gas_origin_ptr_path
+      (!H. gas_origin_ptr_path F
         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
       ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
@@ -1333,7 +1333,7 @@ Proof
   disch_then (qspecl_then [`PG`,`gas_explicit_sites ctx shadow_ctx`]
     (qx_choosel_then [`w`,`entry`,`Ga`,`tna`] strip_assume_tac)) >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
        (qspec_then `ARB` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
        qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
@@ -1391,7 +1391,7 @@ Theorem annassign_full_alloc_rhs_prefix:
       (!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x) /\
       (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
       (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-      (!H. gas_origin_ptr_path
+      (!H. gas_origin_ptr_path F
         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
       ~entry.vs_halted /\ entry.vs_current_bb = a.cs_current_bb /\
@@ -1568,7 +1568,7 @@ Theorem annassign_memory_full_suffix_post:
   ?t Gf tf.
     lookup_var p t = SOME dw /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
@@ -1703,7 +1703,7 @@ Theorem annassign_memory_full_bytes_store_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
@@ -1836,7 +1836,7 @@ Theorem annassign_memory_full_bytes_suffix_post_kept:
   ?t Gf tf.
     lookup_var p t = SOME dw /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\
@@ -2003,7 +2003,7 @@ Theorem annassign_memory_full_bytes_suffix_post:
   ?t Gf tf.
     lookup_var p t = SOME dw /\
     FLOOKUP t.vs_allocas inst.inst_id = SOME (w2n dw,sz) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     !H. valid_horizon cx st0 H out.storage_trace ==>
       stmt_lands lctx sf (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sf /\

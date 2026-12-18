@@ -457,10 +457,10 @@ Resume compile_log_eval_all_full_store_bound_halt[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
            (drule_then assume_tac) >>
          rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK t,G1,tn1)`
            (irule_at Any) >>
          qpat_assum `frag_reachable ctx func t _ _ _` (irule_at Any) >>
          conj_tac >> first_assum ACCEPT_TAC) >>

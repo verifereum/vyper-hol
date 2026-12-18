@@ -21,7 +21,7 @@ Theorem calldata_count_guard_rejected_origin:
     ?z H u. run_inst_seq (emitted_insts sa sb) s =
               Abort Revert_abort (z with vs_inst_idx := s.vs_inst_idx) /\
             z.vs_returndata = [] /\
-            (!D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,fn,PG)
+            (!D explicit. gas_origin_ptr_path F (D,lower,explicit,ctx,fn,PG)
                (s,G,tn) [] (Abort Revert_abort z,H,u))
 Proof
   rpt gen_tac >> strip_tac >>

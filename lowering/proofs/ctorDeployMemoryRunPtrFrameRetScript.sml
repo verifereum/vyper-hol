@@ -891,7 +891,7 @@ Theorem halting_tail_gas_path_ptr_uniform:
     ret.inst_opcode = RETURN /\
     run_from fuel ctx func s = Halt final ==>
     ?G' tn'. !D. ptr_safe_run F D lo fuel ctx func PG G tn s ==>
-      gas_path_ptr D lo ctx func PG G tn s 0 G' tn' (Halt final) /\
+      gas_path_ptr F D lo ctx func PG G tn s 0 G' tn' (Halt final) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp final)
 Proof
   Induct
@@ -963,13 +963,13 @@ Proof
         (qpat_x_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[ptr_safe_run_def] >>
          drule_all ptr_safe_block_step >> simp[]) >>
-      `gas_path_ptr D lo ctx func PG (FST (ghost_step F fuel ctx PG G tn h s))
+      `gas_path_ptr F D lo ctx func PG (FST (ghost_step F fuel ctx PG G tn h s))
          (SND (ghost_step F fuel ctx PG G tn h s))
          (t with vs_inst_idx := SUC s.vs_inst_idx) 0 G' tn' (Halt final) /\
        (ctx_has_dalloca ctx ==> allocas_below_fmp final)` by
         (res_tac >> asm_rewrite_tac[]) >>
       asm_rewrite_tac[] >>
-      `gas_path_ptr D lo ctx func PG G tn s (0 + 0) G' tn' (Halt final)`
+      `gas_path_ptr F D lo ctx func PG G tn s (0 + 0) G' tn' (Halt final)`
         suffices_by simp[] >>
       irule (cj 2 gas_path_ptr_rules) >>
       qexistsl_tac [`FST (ghost_step F fuel ctx PG G tn h s)`,
@@ -1044,7 +1044,7 @@ Theorem constructor_epilogue_origin_ptr_path:
       gas_path ctx func s 0 (Halt final) /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp final) /\
       !H. P H ==>
-        gas_origin_ptr_path
+        gas_origin_ptr_path F
           (deploy_dead H tops runtime_bc am tx, imm_len tops,
            explicit, ctx, func, [])
           (s, G, tn) [] (Halt final, G', tn')
@@ -1079,7 +1079,7 @@ Proof
                `func`, `ctx`, `cenv`, `cx`, `es`, `s`, `d`, `G`, `tn`]
     mp_tac epilogue_ptr_safe_at >>
   impl_tac >- fs[] >> strip_tac >>
-  `gas_path_ptr (deploy_dead H tops runtime_bc am tx) (imm_len tops)
+  `gas_path_ptr F (deploy_dead H tops runtime_bc am tx) (imm_len tops)
      ctx func [] G tn s 0 G' tn' (Halt final)` by metis_tac[] >>
   irule gas_zero_paths_joint >> simp[exit_result_def]
 QED
@@ -1182,7 +1182,7 @@ Proof
   simp[exit_result_def] >>
   qx_gen_tac `H` >> strip_tac >> conj_tac
   >- (`allocas_from (imm_len tops) s0` by metis_tac[] >>
-      `gas_origin_ptr_path (deploy_dead H tops runtime_bc am tx,
+      `gas_origin_ptr_path F (deploy_dead H tops runtime_bc am tx,
          imm_len tops, gas_explicit_sites ctx shadow_ctx, ctx, func, [])
          (s0, G0, tn0) [] (OK sx, G0, tn0)` by
         (simp[Abbr `sx`] >> irule emit_jmp_origin_ptr >> simp[] >>

@@ -84,7 +84,7 @@ Resume target_mapping_tail_full[execution]:
     t2.vs_alloca_next <= t.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx t2 tn2 t tm /\
     (!H. valid_horizon cx st0 H mid2.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx mid2 t /\
       ghost_inv_at (DF H) lo d cenv cx mid2 HG tm t)` by
@@ -159,7 +159,7 @@ Resume target_mapping_tail_full[outcome]:
   simp[] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _` drule >>
   strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _` drule >>
   rpt strip_tac >> fs[expr_post_def]
 QED

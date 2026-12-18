@@ -218,7 +218,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[start]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx start) (read_result cx)) (es,s0,G0,tn0)
      (\H r ee G tn t. startQ H r ee G tn t /\
-       ?marks. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?marks. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) marks (OK t,G,tn)) startR` by
     (irule gas_outcome_full_post_path >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ startQ startR` (irule_at Any) >>
@@ -340,7 +340,7 @@ Resume slice_builtin_external_vv_prefix_from_tail[length_bind]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx len) (read_result cx)) (mid,t,G1,tn1)
      (\H r ee G tn u. lenQ H r ee G tn u /\
-       ?marks. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       ?marks. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t,G1,tn1) marks (OK u,G,tn)) lenR` by
     (irule gas_outcome_full_post_path >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ lenQ lenR` (irule_at Any) >>

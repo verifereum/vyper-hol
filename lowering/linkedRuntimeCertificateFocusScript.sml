@@ -60,8 +60,8 @@ Proof
      simp[fn_entry_label_def, entry_block_def, lookup_block_def, FIND_thm]) >>
   drule_all_then assume_tac lowering_context_ok_block_phi >>
   all_tac
-  >~ [`gas_origin_ptr_focus _ _ _ _`] >- suspend "focus"
-  >~ [`gas_origin_ptr_focus _ _ _ _`] >- suspend "focus"
+  >~ [`gas_origin_ptr_focus F _ _ _ _`] >- suspend "focus"
+  >~ [`gas_origin_ptr_focus F _ _ _ _`] >- suspend "focus"
   >> suspend "exit"
 QED
 

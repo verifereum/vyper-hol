@@ -154,7 +154,7 @@ Theorem word_neg_counted_normal:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   w2i (FST (type_bounds ty)) < w2i w ==>
   ?t G' tn'.
-    gas_path_ptr D lo ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + 3)) /\
     eval_operand op t = SOME (0w - w)
 Proof
@@ -173,7 +173,7 @@ Theorem word_neg_counted_abort:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   ~(w2i (FST (type_bounds ty)) < w2i w) ==>
-  ?t G' tn' n. gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+  ?t G' tn' n. gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
     (Abort Revert_abort t)
 Proof
   strip_tac >> drule_all compile_neg_run >> simp[] >> strip_tac >>

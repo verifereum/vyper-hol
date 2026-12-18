@@ -66,7 +66,7 @@ Proof
      cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx))
      (es,s0,G0,tn0)
      (\H res ee G tn z. condQ H res ee G tn z /\
-       ?cm. gas_origin_ptr_path
+       ?cm. gas_origin_ptr_path F
          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK z,G,tn)) condR` by
     (irule gas_outcome_full_mods_post_path >>
@@ -134,7 +134,7 @@ QED
 
 Resume ifexp_vv_prefix_root_uniform[jump]:
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (z,G1,tn1) [] (OK (jump_to (if sel then tl else el) z),G1,tn1)` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
@@ -150,7 +150,7 @@ Resume ifexp_vv_prefix_root_uniform[jump]:
      qpat_assum `compile_expr cenv ty arm se = (av,sea)` (irule_at Any) >>
      qpat_assum `compile_ifexp_arm cenv t _ av sea = (aop,sx)` (irule_at Any) >>
      qpat_assum `emit_inst ASSIGN [aop] [rv] sx = ((),sy)` (irule_at Any) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) cm (OK z,G1,tn1)` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) cm (OK z,G1,tn1)` (irule_at Any) >>
      simp[]) >>
   irule gas_prefix_full_zero_prefix_guarded >>
   conj_tac

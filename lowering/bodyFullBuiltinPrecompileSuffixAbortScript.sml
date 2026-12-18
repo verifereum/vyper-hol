@@ -43,7 +43,7 @@ Theorem precompile_suffix_abort_full_family:
     t = (revert_state (set_returndata [] v) with vs_inst_idx := s.vs_inst_idx + 2) /\
     G' = G2 /\ tn' = tn2 /\
     (!H. valid_horizon cx st0 H trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [F] (Abort Revert_abort t,G',tn'))
 Proof
   strip_tac >>
@@ -74,7 +74,7 @@ Proof
      `MEM i [gi;ci]` by
        (qpat_assum `[gi;ci] = _` (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
      fs[MEM] >> gvs[mk_inst_def]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
       (OK (v with vs_inst_idx := s.vs_inst_idx + 2),G2,tn2)` by
     (drule_all run_inst_seq_gas_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >>
@@ -105,10 +105,10 @@ Proof
   `step_inst_base ai w = Abort Revert_abort (revert_state (set_returndata [] w))` by
     (qpat_x_assum `ai = _` SUBST_ALL_TAC >>
      irule step_ASSERT_revert >> gvs[Abbr `w`, eval_operand_def, lookup_var_def]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (w,G2,tn2) []
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (w,G2,tn2) []
       (Abort Revert_abort (revert_state (set_returndata [] w)),G2,tn2)` by
     suspend "assert_origin" >>
-  qpat_assum `gas_origin_ptr_path _ _ [F] (OK _,_,_)`
+  qpat_assum `gas_origin_ptr_path F _ _ [F] (OK _,_,_)`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   simp[NoAsms] >> disch_then drule >>
   simp[Abbr `w`, revert_state_def, set_returndata_def]
@@ -173,7 +173,7 @@ Theorem precompile_suffix_call_abort_full_family:
     tn.t_trans SUBSET (DF H).d_trans s.vs_call_ctx.cc_address
       (s.vs_transient s.vs_call_ctx.cc_address)) ==>
   !H. valid_horizon cx st0 H trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
       (Abort a (t with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G gi u, step_taint gi s u tn)
 Proof
@@ -197,7 +197,7 @@ Proof
      simp[below_frontier_STATICCALL, eval_operand_def, lookup_var_def,
        FLOOKUP_UPDATE, arithmeticTheory.ADD_COMM]) >>
   drule fragGasSeqAbortTheory.instruction_prefix_cursor >> strip_tac >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [F]
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
       step_prov PG G gi u, step_taint gi s u tn)` by
     (`gi.inst_opcode <> INVOKE /\ ~is_terminator gi.inst_opcode /\
@@ -224,7 +224,7 @@ Proof
   `step_inst_base ci w = Abort a (t with vs_inst_idx := SUC s.vs_inst_idx)` by
     (gvs[mk_inst_def, Abbr `w`] >>
      simp[step_inst_inst_idx_indep, is_terminator_def, exec_result_map_def]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
      (w,step_prov PG G gi u,step_taint gi s u tn) []
      (Abort a (t with vs_inst_idx := SUC s.vs_inst_idx),
       step_prov PG G gi u,step_taint gi s u tn)` by

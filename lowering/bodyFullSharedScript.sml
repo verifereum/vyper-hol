@@ -154,7 +154,7 @@ Proof
 QED
 
 Theorem return_buf_allocas_path:
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (OK t, G', tn') /\
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s ==>
   !bw capacity. d = SOME (bw, capacity) ==>
@@ -169,7 +169,7 @@ Proof
 QED
 
 Theorem return_buf_allocas_suffix:
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (OK t, G', tn') /\
   return_buf_frame d cenv sa s /\
   (!bw capacity. d = SOME (bw, capacity) ==>
@@ -209,7 +209,7 @@ Proof
       qexistsl_tac [`res`, `ee`, `r`, `G'`, `tn'`] >> simp[] >>
       rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
       disj1_tac >>
-      qpat_assum `gas_origin_ptr_path _ _ _ (OK t,G',tn')`
+      qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,G',tn')`
         (mp_then Any mp_tac return_buf_allocas_suffix) >>
       simp[] >>
       disch_then (qspecl_then [`sa`,`cenv`] mp_tac) >>

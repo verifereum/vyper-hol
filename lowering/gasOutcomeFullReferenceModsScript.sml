@@ -123,7 +123,7 @@ Theorem append_reference_bind_full:
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==> P H (INL v) mid J tj u) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,J,tj)) ==>
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,J,tj)) ==>
      gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
       (next v) (mid,u,J,tj) Q R) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0

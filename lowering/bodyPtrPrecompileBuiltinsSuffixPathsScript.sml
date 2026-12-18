@@ -14,7 +14,7 @@ Theorem suffix_normal_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX [gi;ci;ai] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [gi;ci;ai] s = OK t ==>
-  gas_path_ptr D lo ctx fn PG G tn s 1
+  gas_path_ptr F D lo ctx fn PG G tn s 1
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))
     (OK (t with vs_inst_idx := s.vs_inst_idx + 3))
@@ -40,7 +40,7 @@ Theorem suffix_revert_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX [gi;ci;ai] (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [gi;ci;ai] s = Abort Revert_abort t ==>
-  ?n j. gas_path_ptr D lo ctx fn PG G tn s n
+  ?n j. gas_path_ptr F D lo ctx fn PG G tn s n
     (step_prov PG (step_prov PG G gi u) ci v)
     (step_taint ci u v (step_taint gi s u tn))
     (Abort Revert_abort (t with vs_inst_idx := j))
@@ -81,10 +81,10 @@ Theorem computed_emitted_suffix_paths:
     tn' = step_taint (EL 1 (emitted_insts sm sb)) u v
           (step_taint (EL 0 (emitted_insts sm sb)) s u tn) /\
     (!t. run_inst_seq (emitted_insts sm sb) s = OK t ==>
-      gas_path_ptr D lo ctx fn PG G tn s 1 G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s 1 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + 3))) /\
     (!t. run_inst_seq (emitted_insts sm sb) s = Abort Revert_abort t ==>
-      ?n j. gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+      ?n j. gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
         (Abort Revert_abort (t with vs_inst_idx := j)))
 Proof
   strip_tac >>
@@ -135,7 +135,7 @@ Theorem computed_suffix_success_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t. run_inst_seq (emitted_insts sm sb) s = OK t /\
-      gas_path_ptr D lo ctx fn PG G tn s 1 G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s 1 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + 3))
 Proof
   strip_tac >>
@@ -162,7 +162,7 @@ Theorem computed_suffix_failure_path:
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t n j. run_inst_seq (emitted_insts sm sb) s =
       Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-      gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
         (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
           (t with vs_inst_idx := j))
 Proof
@@ -187,7 +187,7 @@ Theorem computed_suffix_oracle_failure_path:
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t n j. run_inst_seq (emitted_insts sm sb) s =
       Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-      gas_path_ptr D lo ctx fn PG G tn s n G' tn'
+      gas_path_ptr F D lo ctx fn PG G tn s n G' tn'
         (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
           (t with vs_inst_idx := j))
 Proof

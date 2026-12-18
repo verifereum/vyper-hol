@@ -29,7 +29,7 @@ Theorem u2s_compare_joint_transition:
   s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!n X str. u2s_digits a b n X x str s ==> u2s_digits a b n X x str t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
@@ -98,7 +98,7 @@ Resume u2s_compare_joint_transition[path]:
     simp[run_inst_seq_mem_ok_last, u2s_inst_def, mk_inst_def,
       inst_mem_below_frontier_def, inst_dload_in_section_def,
       source_memory_write_ranges_def, source_memory_read_ranges_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := 1),G1,tn1)` by
     (gen_tac >>
      qspecl_then [`[u2s_inst a iid EQ [Var (u2s_var a 0); Lit 0w] [u2s_var a k]]`,
@@ -106,7 +106,7 @@ Resume u2s_compare_joint_transition[path]:
        mp_tac run_inst_seq_gas_origin_ptr_path >>
      simp[u2s_inst_def, mk_inst_def, is_terminator_def, APPEND_EQ_CONS,
        dalloca_no_wrap_non_dalloca]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (u with vs_inst_idx := 1,G1,tn1) [] (OK t,G1,tn1)` by
     (gen_tac >> simp[Abbr `t`] >>
      `jump_to (if x = 0 then yes else no) u =
@@ -145,7 +145,7 @@ Theorem u2s_cond_joint_transition:
   s.vs_current_bb = u2s_label a 1 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!n X str. u2s_digits a b n X x str s ==> u2s_digits a b n X x str t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
@@ -187,7 +187,7 @@ Theorem u2s_check_joint_transition:
   s.vs_current_bb = u2s_label a 0 /\ s.vs_inst_idx = 0 ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!n X str. u2s_digits a b n X x str s ==> u2s_digits a b n X x str t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
@@ -227,7 +227,7 @@ Theorem u2s_setup_joint_transition:
   s.vs_inst_idx = LENGTH pre ==>
   ?t G' tn'.
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       u2s_safe H ctx fn cenv cx es a (Var p) b sz inst sr t /\
       ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -312,7 +312,7 @@ Resume u2s_setup_joint_transition[path]:
       source_memory_write_ranges_def, source_memory_read_ranges_def,
       step_inst_base_opcode_eqs, eval_operand_def, update_var_def,
       run_inst_seq_mem_ok_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := s.vs_inst_idx + 3),G1,tn1)` by
     (gen_tac >>
      irule (SRULE [u2s_setup_def, u2s_inst_def, mk_inst_def, is_terminator_def]
@@ -326,7 +326,7 @@ Resume u2s_setup_joint_transition[path]:
      `EVERY (\j. j.inst_opcode <> DALLOCA) (prefix ++ [i] ++ suffix)` by
        (qpat_assum `_ = prefix ++ [i] ++ suffix` (SUBST1_TAC o SYM) >> simp[]) >>
      fs[EVERY_APPEND]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (u with vs_inst_idx := s.vs_inst_idx + 3,G1,tn1) [] (OK t,G1,tn1)` by
     (gen_tac >>
      `t = jump_to (u2s_label a 0) (u with vs_inst_idx := s.vs_inst_idx + 3)` by

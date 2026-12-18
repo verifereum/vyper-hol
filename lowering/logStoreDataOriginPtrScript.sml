@@ -38,7 +38,7 @@ Theorem compile_copy_memory_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory tv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) n s t /\
@@ -54,7 +54,7 @@ Theorem compile_copy_memory_origin_ptr_path:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `?t Gf tnf.
-     gas_origin_ptr_path
+     gas_origin_ptr_path F
        (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
            d_ret := K {} |>,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -151,7 +151,7 @@ Resume compile_copy_memory_origin_ptr_path[path]:
           contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def,
           sized_source_write_range_def,
           venomStateTheory.eval_operand_def]) >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) []
@@ -265,7 +265,7 @@ Theorem compile_store_memory_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -362,7 +362,7 @@ Theorem compile_store_memory_word_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     typed_copy_state_frame sa (w2n dw) 32 s t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\

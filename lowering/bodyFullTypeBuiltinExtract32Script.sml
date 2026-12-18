@@ -124,7 +124,7 @@ Resume extract32_vv_full[source_continuation]:
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `!fn inst z. frag_reachable ctx func s fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
+       gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (drule_then assume_tac) >>
      drule bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
      simp[] >> metis_tac[]) >>
@@ -270,26 +270,26 @@ Resume extract32_vv_full[offset_inputs]:
      storage_well_formed_on cx mid (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx mid G2 tn2 u` by
     (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (drule_then strip_assume_tac) >> fs[loweringPostsTheory.expr_post_def]) >>
   `return_buf_frame d cenv s2 u` by
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      qexistsl_tac [`cenv`,`s0`,`sa`] >> simp[] >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
      fs[loweringPostsTheory.expr_post_def]) >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `expr_post _ _ _ _ _ src es sa s2 s0 mid _ _ u`
        (mp_tac o MATCH_MP exprSimWordArgsTheory.expr_post_state) >>
      metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
   `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,G2,tn2)`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] (OK u,G2,tn2)`
        (mp_then Any mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> metis_tac[]) >>
   `~u.vs_halted` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] _` mp_tac >>
+    (qpat_assum `gas_origin_ptr_path F _ (s,G1,tn1) [] _` mp_tac >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_projections,
                 fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -361,7 +361,7 @@ Resume extract32_vv_full[suffix_entry]:
      src es sa s2 s0 mid (BytesV bs) (Var sv) u` by
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> valid_horizon _ _ H mid.storage_trace`
        (drule_then assume_tac) >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   qpat_assum `expr_post (storage_trace_horizon ee.storage_trace) _ _ _ _ off _ _ _ _ _ _ _ _`
     (mk_asm "offset_post") >>
@@ -388,7 +388,7 @@ Resume extract32_vv_full[suffix_memory]:
      simp[bodyPtrDefsTheory.ghost_kept_def, bodyPtrDefsTheory.ghost_kept_at_def] >>
      metis_tac[]) >>
   `ptr_val_ok cx (expr_type src) (BytesV bs) (Var sv) G2 tn2 u` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _ /\ _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   `expr_val_rel cx (expr_type src) (BytesV bs) (Var sv) t` by
     (irule stmtSimLogArgsTheory.log_argument_value_kept >>
@@ -544,7 +544,7 @@ Resume extract32_vv_full[suffix_join]:
     (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> valid_horizon _ _ H mid.storage_trace`
     (drule_then assume_tac) >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ [] _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac >-
     (qpat_assum `expr_post H _ _ _ _ off _ _ _ _ _ _ _ _`

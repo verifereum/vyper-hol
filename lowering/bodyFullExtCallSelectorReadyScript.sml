@@ -23,7 +23,7 @@ Theorem selector_write_frame[local]:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?m Gm tm.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK m,Gm,tm)) /\
     m = (mstore (w2n w) (calldata_method_id bs) s with
           vs_inst_idx := LENGTH sm.cs_current_insts) /\
@@ -82,7 +82,7 @@ Theorem selector_suffix_frame[local]:
     off = Var p /\ not_fresh_at sb p /\ ptr_covers Gf tf p t 4 /\
     lookup_var p t = SOME (n2w (w2n w + 28)) /\
     ptr_covers Gf tf root t capacity /\ lookup_var root t = SOME w /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     m = (mstore (w2n w) (calldata_method_id bs) s with
           vs_inst_idx := LENGTH sm.cs_current_insts) /\
@@ -113,7 +113,7 @@ Proof
   `emit_op ADD [Var root;Lit (n2w 28)] sm = (off,sb)` by simp[] >>
   drule_all (Q.SPECL [`root`,`28`,`4`,`capacity`] typed_copy_origin_ptr_add_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`0`,`0`] strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl [`Gm`,`m`,`tm`] >>
      conj_tac >- simp[] >>
@@ -193,7 +193,7 @@ Theorem selector_packing_run[local]:
     lo <= w2n w /\ w2n w + n < dimword (:256) /\ w2n w + n <= t.vs_alloca_next /\
     venomState$read_memory (w2n w + 28) 4 t = bs /\
     (!i. w2n w + 28 <= i /\ i < w2n w + 32 ==> i NOTIN tf.t_mem) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK t,Gf,tf)) /\
     (!H : (bool # bytes32 # type_value) list # num list.
        stmt_state_rel H ctx func cenv cx ee s ==> stmt_state_rel H ctx func cenv cx ee t) /\
@@ -248,7 +248,7 @@ Proof
   drule_all selector_suffix_frame >>
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choose_then `p` (qx_choose_then `t`
     (qx_choose_then `Gf` (qx_choose_then `tf` (qx_choose_then `m` strip_assume_tac)))))) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl [`Gu`,`u`,`tu`] >> simp[]) >>
   `alloca_history func t` by
     (irule body_full_path_alloca_history >>
@@ -429,7 +429,7 @@ Theorem extcall_selector_packing_ready_lo_frame:
         evaluate_type (get_tenv cx) dt = SOME tv /\
         FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
         aid < sp.cs_next_id) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     alloca_history func t /\ allocas_from lo t /\
     lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\

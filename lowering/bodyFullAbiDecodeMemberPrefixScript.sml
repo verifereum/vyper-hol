@@ -129,7 +129,7 @@ Theorem abi_decode_member_slot_joint_observed[local]:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?u Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK u,Gf,tnf)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -236,11 +236,11 @@ Theorem abi_decode_member_actual_joint_observed[local]:
   not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
-  (?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
   (?u Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,Gf,tnf)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -309,10 +309,10 @@ Theorem abi_decode_member_actual_joint:
   not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
-  (?t Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  (?t Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) \/
   (?u Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,Gf,tnf)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -344,7 +344,7 @@ Theorem abi_decode_member_destination_joint_observed[local]:
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ptr_covers Gf tnf out t k /\ lookup_var out t = SOME (b+n2w q) /\
     FLOOKUP Gf out = FLOOKUP G dst /\
@@ -430,7 +430,7 @@ Theorem abi_decode_member_destination_owned_observed[local]:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ptr_covers Gf tnf out t k /\ lookup_var out t = SOME (b+n2w q) /\
     FLOOKUP Gf out = FLOOKUP G dst /\
@@ -480,7 +480,7 @@ Theorem abi_decode_member_destination_owned:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ptr_covers Gf tnf out t k /\ lookup_var out t = SOME (b+n2w q) /\
     FLOOKUP Gf out = FLOOKUP G dst /\
@@ -615,12 +615,12 @@ Theorem abi_decode_member_select_joint_observed[local]:
   compile_getelemptr_abi src
     (dec_info_needs_offset (type_to_abi_dec_info sf ce ty)) ao opc base_op hi
     start = (elem_src,select_end) /\ fn_has_code start select_end fn ==>
-  ((?rstate Gr tnr. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  ((?rstate Gr tnr. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort rstate,Gr,tnr)) /\
       (!obs. fn_has_code start select_end obs ==>
         gas_path ctx obs s 0 (Abort Revert_abort rstate))) \/
    (?u Gu tnu q h.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
       (!obs. fn_has_code start select_end obs ==> gas_path ctx obs s 0 (OK u)) /\
       tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
       u.vs_memory = s.vs_memory /\
@@ -763,7 +763,7 @@ Proof
     offset_val = Var out /\ not_fresh_at load_end out /\
     (?raw. run_inst_seq (emitted_insts slot_end load_end) u = OK raw /\
            t = raw with vs_inst_idx := LENGTH load_end.cs_current_insts) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (u,Gf,tnf) [] (OK t,Gl,tnl)) /\
     eval_operand offset_val t = SOME (mload (w2n input_word+(off+ao)) u) /\
     op_prov Gl offset_val = NONE /\ op_taint tnl offset_val = {} /\
@@ -863,12 +863,12 @@ Proof
   qpat_x_assum `(^owned_decoder_state) load_end t Gl tnl`
     (assume_tac o BETA_RULE) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by (member_alloca_bound ``t``) >>
-  `(?z Gz tnz. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `(?z Gz tnz. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (t,Gl,tnl) [] (Abort Revert_abort z,Gz,tnz)) /\
      (!obs. fn_has_code load_end select_end obs ==>
        gas_path ctx obs t 0 (Abort Revert_abort z))) \/
    (?z Gz tnz.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t,Gl,tnl) [] (OK z,Gz,tnz)) /\
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t,Gl,tnl) [] (OK z,Gz,tnz)) /\
      ~z.vs_halted /\ z.vs_current_bb = select_end.cs_current_bb /\
      z.vs_inst_idx = LENGTH select_end.cs_current_insts /\
      (^owned_decoder_state) select_end z Gz tnz /\
@@ -891,15 +891,15 @@ Proof
          qpat_x_assum `cs_extends load_end select_end` mp_tac >>
          qpat_x_assum `cs_extends start load_end` mp_tac >>
          MATCH_ACCEPT_TAC member_prefix_observed_then) >>
-      qpat_x_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-      qpat_x_assum `!D. gas_origin_ptr_path _ (u,Gf,tnf) _ _` mp_tac >>
-      qpat_x_assum `!D. gas_origin_ptr_path _ (t,Gl,tnl) _ _` mp_tac >>
+      qpat_x_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+      qpat_x_assum `!D. gas_origin_ptr_path F _ (u,Gf,tnf) _ _` mp_tac >>
+      qpat_x_assum `!D. gas_origin_ptr_path F _ (t,Gl,tnl) _ _` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >>
       metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,Gz,tnz)` by
-    (qpat_x_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_x_assum `!D. gas_origin_ptr_path _ (u,Gf,tnf) _ _` mp_tac >>
-     qpat_x_assum `!D. gas_origin_ptr_path _ (t,Gl,tnl) _ _` mp_tac >>
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,Gz,tnz)` by
+    (qpat_x_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_x_assum `!D. gas_origin_ptr_path F _ (u,Gf,tnf) _ _` mp_tac >>
+     qpat_x_assum `!D. gas_origin_ptr_path F _ (t,Gl,tnl) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   `!x. not_fresh_at start x ==>
@@ -970,14 +970,14 @@ Theorem abi_decode_member_prefix_joint_observed_slice:
       (ao+abi_embedded_static_size ce.ce_struct_fields ty)
       (vo+type_memory_bytes ce ty) tail_start = ((),finish) /\
     ((?rstate Gr tnr.
-        (!D. gas_origin_ptr_path
+        (!D. gas_origin_ptr_path F
           (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort rstate,Gr,tnr)) /\
         (!obs. fn_has_code start finish obs ==>
           gas_path ctx obs s 0 (Abort Revert_abort rstate)) /\
         (!obs. fn_has_code start select_end obs ==>
           gas_path ctx obs s 0 (Abort Revert_abort rstate))) \/
      (?u Gu tnu.
-       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK u,Gu,tnu)) /\
        (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
        (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory =
@@ -992,7 +992,7 @@ Theorem abi_decode_member_prefix_joint_observed_slice:
          lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
          op_taint tnu (Var x) = op_taint tn (Var x)) /\
        (!t Gt tnt.
-         (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+         (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
            (u,Gu,tnu) [] (OK t,Gt,tnt)) /\
          ~t.vs_halted /\ t.vs_current_bb = tail_start.cs_current_bb /\
          t.vs_inst_idx = LENGTH tail_start.cs_current_insts /\
@@ -1086,7 +1086,7 @@ Proof
   `local_ptrs_reserved ce select_end` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `start` >> asm_rewrite_tac[]) >>
   `selected.vs_labels = s.vs_labels` by
-    (qpat_x_assum `!D. gas_origin_ptr_path _ _ [] (OK selected,_,_)` mp_tac >>
+    (qpat_x_assum `!D. gas_origin_ptr_path F _ _ [] (OK selected,_,_)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_preserves_labels]) >>
   `!op. abi_decoder_operand_live start.cs_next_var op ==>
     eval_operand op selected = eval_operand op s /\
@@ -1151,7 +1151,7 @@ Proof
      POP_ASSUM_LIST (K all_tac) >> simp[not_fresh_at_def] >>
      metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   `?u Gu tnu.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (selected,Gs,tns) [] (OK u,Gu,tnu)) /\
      ptr_covers Gu tnu out u (type_memory_size tv) /\
      lookup_var out u = SOME (n2w d+n2w vo) /\
@@ -1174,7 +1174,7 @@ Proof
      simp[]) >>
   pop_assum strip_assume_tac >>
   `u.vs_labels = selected.vs_labels` by
-    (qpat_x_assum `!D. gas_origin_ptr_path _ (selected,_,_) [] (OK u,_,_)` mp_tac >>
+    (qpat_x_assum `!D. gas_origin_ptr_path F _ (selected,_,_) [] (OK u,_,_)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_preserves_labels]) >>
   `!op. abi_decoder_operand_live select_end.cs_next_var op ==>
     eval_operand op u = eval_operand op selected /\
@@ -1220,8 +1220,8 @@ Proof
         `selected.vs_memory = s.vs_memory`] >> simp[]) >>
   disj2_tac >> qexistsl_tac [`u`,`Gu`,`tnu`] >>
   (conj_tac >-
-    (qpat_x_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK selected,_,_)` mp_tac >>
-     qpat_x_assum `!D. gas_origin_ptr_path _ (selected,_,_) [] (OK u,_,_)` mp_tac >>
+    (qpat_x_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK selected,_,_)` mp_tac >>
+     qpat_x_assum `!D. gas_origin_ptr_path F _ (selected,_,_) [] (OK u,_,_)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_trans])) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -1293,7 +1293,7 @@ Proof
      metis_tac[not_fresh_at_def, arithmeticTheory.LE_TRANS])) >>
   rpt gen_tac >> disch_then strip_assume_tac >>
   `t.vs_labels = u.vs_labels` by
-    (qpat_x_assum `!H. V H ==> gas_origin_ptr_path _ _ [] (OK t,_,_)` mp_tac >>
+    (qpat_x_assum `!H. V H ==> gas_origin_ptr_path F _ _ [] (OK t,_,_)` mp_tac >>
      qpat_x_assum `?H. V H` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_preserves_labels]) >>
   `!x. not_fresh_at start x ==>
@@ -1402,12 +1402,12 @@ Theorem abi_decode_member_prefix_joint_observed:
       (ao+abi_embedded_static_size ce.ce_struct_fields ty)
       (vo+type_memory_bytes ce ty) tail_start = ((),finish) /\
     ((?rstate Gr tnr.
-        (!D. gas_origin_ptr_path
+        (!D. gas_origin_ptr_path F
           (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort rstate,Gr,tnr)) /\
         (!obs. fn_has_code start finish obs ==>
           gas_path ctx obs s 0 (Abort Revert_abort rstate))) \/
      (?u Gu tnu.
-       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK u,Gu,tnu)) /\
        (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
        (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory =
@@ -1422,7 +1422,7 @@ Theorem abi_decode_member_prefix_joint_observed:
          lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
          op_taint tnu (Var x) = op_taint tn (Var x)) /\
        (!t Gt tnt.
-         (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+         (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
            (u,Gu,tnu) [] (OK t,Gt,tnt)) /\
          ~t.vs_halted /\ t.vs_current_bb = tail_start.cs_current_bb /\
          t.vs_inst_idx = LENGTH tail_start.cs_current_insts /\
@@ -1462,10 +1462,10 @@ Theorem abi_decode_member_prefix_joint:
       (abi_decoder_member_infos sf ce tys)
       (ao+abi_embedded_static_size ce.ce_struct_fields ty)
       (vo+type_memory_bytes ce ty) tail_start = ((),finish) /\
-    ((?rstate Gr tnr. !D. gas_origin_ptr_path
+    ((?rstate Gr tnr. !D. gas_origin_ptr_path F
         (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort rstate,Gr,tnr)) \/
      (?u Gu tnu.
-       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK u,Gu,tnu)) /\
        (^guarded_to_buf_entry) elem_dst elem_src opc base_op hi
          (type_to_abi_dec_info sf ce ty) env sf ty tv live protected
@@ -1475,7 +1475,7 @@ Theorem abi_decode_member_prefix_joint:
          lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
          op_taint tnu (Var x) = op_taint tn (Var x)) /\
        (!t Gt tnt.
-         (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+         (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
            (u,Gu,tnu) [] (OK t,Gt,tnt)) /\
          ~t.vs_halted /\ t.vs_current_bb = tail_start.cs_current_bb /\
          t.vs_inst_idx = LENGTH tail_start.cs_current_insts /\

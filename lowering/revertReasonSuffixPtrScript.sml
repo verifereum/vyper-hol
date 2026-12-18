@@ -115,7 +115,7 @@ Theorem alloca_store_literal_path_ptr:
      (DROP s.vs_inst_idx bb.bb_instructions) /\
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK s1 ==>
   ?Gf tnf (a:bytes32).
-    gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
       (OK ((mstore (w2n a) value s1) with vs_inst_idx := s.vs_inst_idx+2)) /\
     ptr_covers Gf tnf out
       ((mstore (w2n a) value s1) with vs_inst_idx := s.vs_inst_idx+2) 32 /\

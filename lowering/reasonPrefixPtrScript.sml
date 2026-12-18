@@ -18,7 +18,7 @@ Theorem reason_encoder_emit_path_ptr:
   opc <> INVOKE /\ opc <> GAS /\ ~is_terminator opc /\
   ptr_inst_ok D 0 0 ctx func G tn (mk_inst sa.cs_next_id opc ops outs) s /\
   step_inst_base (mk_inst sa.cs_next_id opc ops outs) s = OK t ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id opc ops outs) t)
     (step_taint (mk_inst sa.cs_next_id opc ops outs) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -32,7 +32,7 @@ Proof
     simp[step_inst_non_invoke, mk_inst_def] >>
   `~t.vs_halted` by
     (drule step_preserves_halted >> simp[mk_inst_def]) >>
-  `gas_path_ptr_edge D 0 ctx func PG G tn s
+  `gas_path_ptr_edge F D 0 ctx func PG G tn s
     (if (mk_inst sa.cs_next_id opc ops outs).inst_opcode = GAS then 1 else 0)
     (step_prov PG G (mk_inst sa.cs_next_id opc ops outs) t)
     (step_taint (mk_inst sa.cs_next_id opc ops outs) s t tn)
@@ -48,7 +48,7 @@ Theorem reason_encoder_alloc_path_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
   step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s = OK t ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0
+  gas_path_ptr F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) t)
     (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -124,7 +124,7 @@ Theorem reason_encoder_prefix_path_ptr:
       b + n < dimword (:256) /\
       buf.buf_operand = Var out /\ payload = Var x /\
       tuple.buf_operand = Var out2 /\
-      gas_path_ptr D 0 ctx func PG G tn s 0 G4 tn4 (OK t) /\
+      gas_path_ptr F D 0 ctx func PG G tn s 0 G4 tn4 (OK t) /\
       t.vs_current_bb = c4.cs_current_bb /\
       t.vs_inst_idx = LENGTH c4.cs_current_insts /\
       eval_operand tuple.buf_operand t = SOME (n2w b2) /\
@@ -160,7 +160,7 @@ Proof
   `step_inst_base (mk_inst c2.cs_next_id ADD [Var out; Lit 32w] [x]) u = OK r` by
     (qpat_x_assum `run_inst_seq (emitted_insts c2 c3) _ = _` mp_tac >>
      simp[run_inst_seq_def, AllCaseEqs()]) >>
-  `gas_path_ptr D 0 ctx func PG G tn s 0 G3 tn4
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 G3 tn4
     (OK (z with vs_inst_idx := LENGTH c4.cs_current_insts))` by suspend "path" >>
   `~z.vs_halted` by (drule gas_path_ptr_ok_not_halted >> simp[]) >>
   qexistsl_tac [`z with vs_inst_idx := LENGTH c4.cs_current_insts`,
@@ -177,7 +177,7 @@ Resume reason_encoder_prefix_path_ptr[endpoint]:
   map_every (fn q => qpat_x_assum q mp_tac)
     [`buf.buf_operand = Var out`, `payload = Var x`, `tuple.buf_operand = Var out2`,
      `b + n < _`, `b2 + m < _`,
-     `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`, `z.vs_current_bb = _`,
+     `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`, `z.vs_current_bb = _`,
      `eval_operand tuple.buf_operand z = _`, `FLOOKUP z.vs_allocas _ = _`,
      `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ z`,
      `local_ptrs_reserved cenv c4`, `eval_operand op z = _`,

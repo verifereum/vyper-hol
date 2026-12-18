@@ -71,7 +71,7 @@ Theorem compile_abi_encode_to_buf_array_window_joint:
       tn'.t_stor = tn.t_stor /\
       tn'.t_trans = tn.t_trans /\
       tn'.t_imm = tn.t_imm /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
   compile_abi_encode_to_buf dst src
     (AbiDynArray ei asz msz active) st = (out,en) /\
@@ -105,7 +105,7 @@ Theorem compile_abi_encode_to_buf_array_window_joint:
     tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')
 Proof
   strip_tac >>
@@ -326,7 +326,7 @@ Proof
     tail_tn.t_stor = index_tn.t_stor /\
     tail_tn.t_trans = index_tn.t_trans /\
     tail_tn.t_imm = index_tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (index_s,index_G,index_tn) [] (OK tail_s,tail_G,tail_tn)` by
     (strip_tac >>
      `abi_encode_array_tail_init count_op asz index_en = (dp,owner)` by
@@ -365,7 +365,7 @@ Proof
     init_tn.t_stor = index_tn.t_stor /\
     init_tn.t_trans = index_tn.t_trans /\
     init_tn.t_imm = index_tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (index_s,index_G,index_tn) [] (OK init_s,init_G,init_tn)` by
     (Cases_on `active`
      >- (qpat_x_assum `T ==> ?tail_s b p tail_G tail_tn. _` mp_tac >>
@@ -409,20 +409,20 @@ Proof
      qpat_assum `op_prov index_G count_op = NONE` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `count_op` >>
      simp_tac (srw_ss()) [op_prov_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK index_s,index_G,index_tn)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (prefix_s,prefix_G,prefix_tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (prefix_s,prefix_G,prefix_tn) _ _`
        (qspec_then `D` mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK init_s,init_G,init_tn)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK index_s,index_G,index_tn)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK index_s,index_G,index_tn)`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (index_s,index_G,index_tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (index_s,index_G,index_tn) _ _`
        (qspec_then `D` mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
@@ -524,7 +524,7 @@ Proof
     (rpt (pop_assum kall_tac) >> gen_tac >>
      simp[step_inst_non_invoke, mk_inst_def,
        venomExecProofsTheory.step_jmp_behavior]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (init_s,init_G,init_tn) []
     (OK (jump_to (FST labels) init_s),init_G,init_tn)` by
     (gen_tac >>
@@ -541,21 +541,21 @@ Proof
      simp[gasEventsTheory.gas_events_step_def, gasCountTheory.gas_count_step_def,
        mk_inst_def, is_terminator_def] >>
      metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (init_s,init_G,init_tn) []
     (OK (jump_to (FST labels) init_s),init_G,init_tn)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_edge _ _ _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_edge F _ _ _ _` (qspec_then `D` mp_tac) >>
      qpat_assum `~init_s.vs_halted` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      `~(jump_to (FST labels) init_s).vs_halted` by simp[jump_to_def] >>
      metis_tac[gas_origin_ptr_path_rules, APPEND]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK (jump_to (FST labels) init_s),init_G,init_tn)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK init_s,init_G,init_tn)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK init_s,init_G,init_tn)`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (init_s,init_G,init_tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (init_s,init_G,init_tn) _ _`
        (qspec_then `D` mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
@@ -786,7 +786,7 @@ Proof
         FLOOKUP u.vs_allocas id = SOME (b,sz) ==> i < b \/ b + sz <= i) ==>
       (i IN nt.t_mem <=> i IN tn.t_mem)) /\
     nt.t_stor = tn.t_stor /\ nt.t_trans = tn.t_trans /\ nt.t_imm = tn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,g,nt)` >>
   `P 0 (jump_to (FST labels) init_s)` by
     (simp_tac bool_ss [Abbr `P`] >>
@@ -888,7 +888,7 @@ Proof
         FLOOKUP jg x = FLOOKUP hg x /\ op_taint jt (Var x) = op_taint ht (Var x)) /\
       jt.t_mem = ht.t_mem /\ jt.t_stor = ht.t_stor /\
       jt.t_trans = ht.t_trans /\ jt.t_imm = ht.t_imm /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,hg,ht) []
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,hg,ht) []
       (OK (jump_to (if k < LENGTH avs then FST (SND labels) else SND (SND labels))
         (abi_encode_array_header_state
           (STRING #"%" (toString owner.cs_next_var))
@@ -1168,7 +1168,7 @@ Proof
         simp[Abbr `hbb`, Abbr `ld`, Abbr `lt`, Abbr `iz`, Abbr `jnz`,
           Abbr `iv`, Abbr `cmp`, Abbr `done`,
           abiEncoderArrayHeaderTheory.abi_encode_array_header_insts_def]) >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,hg,ht) []
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,hg,ht) []
        (OK (r3 with vs_inst_idx := 3),g3,t3)` by
        (gen_tac >>
         qpat_assum `lookup_block u.vs_current_bb func.fn_blocks = SOME hbb` mp_tac >>
@@ -1245,7 +1245,7 @@ Proof
         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
         fs[Abbr `hs`, Abbr `r1`, Abbr `r2`, Abbr `r3`, venomStateTheory.update_var_def,
           Abbr `hbb`, get_instruction_def]) >>
-     `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (hs,g3,t3) []
+     `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (hs,g3,t3) []
        (OK (jump_to target hs),g3,t3)` by
        (gen_tac >>
         qpat_assum `~hs.vs_halted` mp_tac >>
@@ -1272,9 +1272,9 @@ Proof
         simp[mk_inst_def, gasCountTheory.gas_count_step_def,
           is_terminator_def] >> metis_tac[]) >>
      qexistsl_tac [`g3`, `t3`] >> asm_rewrite_tac[] >> gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,hg,ht) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,hg,ht) [] _`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_edge _ (hs,g3,t3) [] _`
+     qpat_assum `!D. gas_origin_ptr_edge F _ (hs,g3,t3) [] _`
        (qspec_then `D` mp_tac) >>
      qpat_assum `~hs.vs_halted` mp_tac >>
      qpat_assum `Abbrev (hs = _)` mp_tac >>
@@ -1286,14 +1286,14 @@ Proof
      qpat_assum `Abbrev (cmp = _)` mp_tac >>
      qpat_assum `Abbrev (done = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (hs,g3,t3) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (hs,g3,t3) []
        (OK (jump_to target hs),g3,t3)` by
        (`~(jump_to target hs).vs_halted` by simp[jump_to_def] >>
         metis_tac[gas_origin_ptr_path_rules, APPEND_NIL]) >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,hg,ht) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,hg,ht) []
        (OK (jump_to target hs),g3,t3)` by
        (fs[Abbr `hs`] >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-     qpat_assum `gas_origin_ptr_path _ (u,hg,ht) [] _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (u,hg,ht) [] _` mp_tac >>
      fs[Abbr `hs`, Abbr `target`, Abbr `r1`, Abbr `r2`, Abbr `r3`,
        Abbr `iv`, Abbr `cmp`, Abbr `done`, jump_to_def, update_var_def,
        abiEncoderArrayHeaderTheory.abi_encode_array_header_state_def]) >>
@@ -1323,10 +1323,10 @@ Proof
        (qspecl_then [`k`, `u`, `kg`, `kt`] mp_tac) >>
      impl_tac >- (asm_rewrite_tac[] >> simp_tac (srw_ss()) [] >> asm_rewrite_tac[]) >>
      disch_then (qx_choose_then `hg` (qx_choose_then `ht` strip_assume_tac)) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,kg,kt) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,kg,kt) [] _`
        (assume_tac o SIMP_RULE (srw_ss()) [ASSUME ``k < LENGTH (avs:abi_value list)``]) >>
      qmatch_assum_abbrev_tac
-       `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,kg,kt) [] (OK hu,hg,ht)` >>
+       `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,kg,kt) [] (OK hu,hg,ht)` >>
      `window_array_transition ctx func owner
        (window_alloca_sites func (frag_ids st en))
        [(d,LENGTH (enc (Array NONE ty) (ListV avs)))] u hu` by
@@ -1390,12 +1390,12 @@ Proof
         qpat_assum `ht.t_mem = kt.t_mem` mp_tac >>
         qpat_assum `hu.vs_memory = u.vs_memory` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK hu,hg,ht)` by
        (gen_tac >>
-        qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK u,kg,kt)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK u,kg,kt)`
           (qspec_then `D` mp_tac) >>
-        qpat_assum `!D. gas_origin_ptr_path _ (u,kg,kt) [] (OK hu,hg,ht)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (u,kg,kt) [] (OK hu,hg,ht)`
           (qspec_then `D` mp_tac) >>
         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
         metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -2047,7 +2047,7 @@ Proof
           abiEncoderWindowSequenceTheory.window_seq_def, fragExecTheory.fn_has_code_def,
           exprLoweringPropsTheory.emitted_insts_def] >>
         rpt strip_tac >> gvs[] >> metis_tac[]) >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (hu,hg,ht) []
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (hu,hg,ht) []
        (OK (ar7 with vs_inst_idx := hu.vs_inst_idx + 7),ag7,at7)` by
        (gen_tac >>
         qpat_assum `lookup_block hu.vs_current_bb func.fn_blocks = SOME abb` mp_tac >>
@@ -2083,9 +2083,9 @@ Proof
         POP_ASSUM_LIST (K ALL_TAC) >>
         simp[exprLoweringPropsTheory.emitted_insts_def] >> strip_tac >> simp[]) >>
      qabbrev_tac `addr_s = ar7 with vs_inst_idx := LENGTH addressed.cs_current_insts` >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (hu,hg,ht) []
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (hu,hg,ht) []
        (OK addr_s,ag7,at7)` by
-       (qpat_assum `!D. gas_origin_ptr_path _ (hu,hg,ht) [] _` mp_tac >>
+       (qpat_assum `!D. gas_origin_ptr_path F _ (hu,hg,ht) [] _` mp_tac >>
         qpat_assum `hu.vs_inst_idx = 0` mp_tac >>
         qpat_assum `LENGTH addressed.cs_current_insts = 7` mp_tac >>
         simp_tac bool_ss [Abbr `addr_s`] >> POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
@@ -2655,14 +2655,14 @@ Proof
              (qspec_then `a0` mp_tac) >>
            qpat_assum `not_fresh_at addressed a0` mp_tac >>
            POP_ASSUM_LIST (K ALL_TAC) >> simp[op_prov_def]) >>
-        `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK child_s,childG,childtn)` by
           (gen_tac >>
-           qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK hu,hg,ht)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK hu,hg,ht)`
              (qspec_then `D` mp_tac) >>
-           qpat_assum `!D. gas_origin_ptr_path _ (hu,hg,ht) [] (OK addr_s,ag7,at7)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (hu,hg,ht) [] (OK addr_s,ag7,at7)`
              (qspec_then `D` mp_tac) >>
-           qpat_assum `!D. gas_origin_ptr_path _ (addr_s,ag7,at7) [] (OK child_s,childG,childtn)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (addr_s,ag7,at7) [] (OK child_s,childG,childtn)`
              (qspec_then `D` mp_tac) >>
            POP_ASSUM_LIST (K ALL_TAC) >>
            metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -3025,12 +3025,12 @@ Proof
              simp[Abbr `back_s`, Abbr `br2`, Abbr `br1`,
                abi_encode_framed_array_backedge] >>
            metis_tac[abi_encode_exec_frame_trans]) >>
-        `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK back_s,bg2,bt2)` by
           (gen_tac >>
-           qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK child_s,childG,childtn)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK child_s,childG,childtn)`
              (qspec_then `D` mp_tac) >>
-           qpat_assum `!D. gas_origin_ptr_path _ (child_s,childG,childtn) [] (OK back_s,bg2,bt2)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (child_s,childG,childtn) [] (OK back_s,bg2,bt2)`
              (qspec_then `D` mp_tac) >>
            POP_ASSUM_LIST (K ALL_TAC) >>
            metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -3447,7 +3447,7 @@ Proof
         qpat_assum `bt2.t_stor = tn.t_stor` mp_tac >>
         qpat_assum `bt2.t_trans = tn.t_trans` mp_tac >>
         qpat_assum `bt2.t_imm = tn.t_imm` mp_tac >>
-        qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK back_s,bg2,bt2)` mp_tac >>
+        qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK back_s,bg2,bt2)` mp_tac >>
         qpat_assum `!values. SUM (MAP (abi_member_tail_size ty) values) = 0` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
         qexists_tac `back_s` >> conj_tac >- first_assum ACCEPT_TAC >>
@@ -3793,7 +3793,7 @@ Proof
         POP_ASSUM_LIST (K ALL_TAC) >> rw[fragExecTheory.fn_has_code_def, IS_PREFIX_APPEND] >>
         qexists_tac `bb` >> qpat_x_assum `bb.bb_instructions = _` SUBST1_TAC >>
         asm_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp_tac (srw_ss()) []) >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (addr_s,ag7,at7) [] (OK tail_s,tg2,tt2)` by
        (gen_tac >>
         qpat_assum `lookup_block addr_s.vs_current_bb func.fn_blocks = SOME tbb` mp_tac >>
@@ -4129,13 +4129,13 @@ Proof
           (EL k avs) (d+32+off) tail_s child_s` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> simp_tac bool_ss [ptr_covers_def] >>
         rpt strip_tac >> metis_tac[window_strong_result_public, abi_encoder_window_result_vars]) >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK child_s,childG,childtn)` by
        (gen_tac >>
-        qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK hu,hg,ht)` (qspec_then `D` mp_tac) >>
-        qpat_assum `!D. gas_origin_ptr_path _ (hu,hg,ht) [] (OK addr_s,ag7,at7)` (qspec_then `D` mp_tac) >>
-        qpat_assum `!D. gas_origin_ptr_path _ (addr_s,ag7,at7) [] (OK tail_s,tg2,tt2)` (qspec_then `D` mp_tac) >>
-        qpat_assum `!D. gas_origin_ptr_path _ (tail_s,tg2,tt2) [] (OK child_s,childG,childtn)` (qspec_then `D` mp_tac) >>
+        qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK hu,hg,ht)` (qspec_then `D` mp_tac) >>
+        qpat_assum `!D. gas_origin_ptr_path F _ (hu,hg,ht) [] (OK addr_s,ag7,at7)` (qspec_then `D` mp_tac) >>
+        qpat_assum `!D. gas_origin_ptr_path F _ (addr_s,ag7,at7) [] (OK tail_s,tg2,tt2)` (qspec_then `D` mp_tac) >>
+        qpat_assum `!D. gas_origin_ptr_path F _ (tail_s,tg2,tt2) [] (OK child_s,childG,childtn)` (qspec_then `D` mp_tac) >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
      `!x. not_fresh_at addressed x ==> not_fresh_at prepared x` by
        (qpat_assum `prepared.cs_next_var = addressed.cs_next_var+2` mp_tac >>
@@ -4458,12 +4458,12 @@ Proof
         qpat_assum `abi_encode_exec_frame func tail_s child_s` mp_tac >>
         qpat_assum `abi_encode_exec_frame func child_s body_s` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[abi_encode_exec_frame_trans]) >>
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK body_s,bodyG,bodytn)` by
        (gen_tac >>
-        qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK child_s,childG,childtn)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK child_s,childG,childtn)`
           (qspec_then `D` mp_tac) >>
-        qpat_assum `!D. gas_origin_ptr_path _ (child_s,childG,childtn) [] (OK body_s,bodyG,bodytn)`
+        qpat_assum `!D. gas_origin_ptr_path F _ (child_s,childG,childtn) [] (OK body_s,bodyG,bodytn)`
           (qspec_then `D` mp_tac) >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
      `!x. not_fresh_at addressed x ==>
@@ -4693,7 +4693,7 @@ Proof
        backtn.t_mem = bodytn.t_mem DIFF {i | bi <= i /\ i < bi+32} /\
        backtn.t_stor = bodytn.t_stor /\ backtn.t_trans = bodytn.t_trans /\
        backtn.t_imm = bodytn.t_imm /\
-       !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (body_s,bodyG,bodytn) [] (OK back_s,backG,backtn)` by
        (irule (Q.INST [
           `s` |-> `body_s`, `G` |-> `bodyG`, `tn` |-> `bodytn`,
@@ -4741,7 +4741,7 @@ Proof
              Abbr `back_s`, Abbr `br2`, Abbr `br1`,
              abiDecoderExecutionTheory.abi_decode_backedge_insts_def] >>
            metis_tac[])) >>
-     rename1 `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     rename1 `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (body_s,bodyG,bodytn) [] (OK back_s,bg2,bt2)` >>
         `!x. not_fresh_at owner x ==> x <> nv` by
           (qpat_assum `owner.cs_next_var <= body_end.cs_next_var` mp_tac >>
@@ -5139,12 +5139,12 @@ Proof
              simp[Abbr `back_s`, Abbr `br2`, Abbr `br1`,
                abi_encode_framed_array_backedge] >>
            metis_tac[abi_encode_exec_frame_trans]) >>
-        `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
           (s,G,tn) [] (OK back_s,bg2,bt2)` by
           (gen_tac >>
-           qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK body_s,bodyG,bodytn)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK body_s,bodyG,bodytn)`
              (qspec_then `D` mp_tac) >>
-           qpat_assum `!D. gas_origin_ptr_path _ (body_s,bodyG,bodytn) [] (OK back_s,bg2,bt2)`
+           qpat_assum `!D. gas_origin_ptr_path F _ (body_s,bodyG,bodytn) [] (OK back_s,bg2,bt2)`
              (qspec_then `D` mp_tac) >>
            POP_ASSUM_LIST (K ALL_TAC) >>
            metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -5495,7 +5495,7 @@ Proof
      qpat_assum `bt2.t_stor = tn.t_stor` mp_tac >>
      qpat_assum `bt2.t_trans = tn.t_trans` mp_tac >>
      qpat_assum `bt2.t_imm = tn.t_imm` mp_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK back_s,bg2,bt2)` mp_tac >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK back_s,bg2,bt2)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      qexists_tac `back_s` >>
      asm_simp_tac (srw_ss()) [Excl "enc_def"] >>
@@ -5518,7 +5518,7 @@ Proof
      metis_tac[window_array_inv_resources, window_array_inv_control]) >>
   qpat_assum `P (LENGTH avs) loop_s` mp_tac >>
   simp_tac bool_ss [Abbr `P`] >> strip_tac >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  rename1 `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK loop_s,loopG,looptn)` >>
   qabbrev_tac `exit_s = jump_to (SND (SND labels))
     (abi_encode_array_header_state
@@ -5546,7 +5546,7 @@ Proof
       op_taint exittn (Var x) = op_taint looptn (Var x)) /\
     exittn.t_mem = looptn.t_mem /\ exittn.t_stor = looptn.t_stor /\
     exittn.t_trans = looptn.t_trans /\ exittn.t_imm = looptn.t_imm /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (loop_s,loopG,looptn) [] (OK exit_s,exitG,exittn)` by
     (qpat_assum `!k u hg ht. _`
        (qspecl_then [`LENGTH (avs:abi_value list)`, `loop_s`, `loopG`, `looptn`] mp_tac) >>
@@ -5586,12 +5586,12 @@ Proof
     (qpat_assum `abi_encode_exec_frame func s loop_s` mp_tac >>
      qpat_assum `abi_encode_exec_frame func loop_s exit_s` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[abi_encode_exec_frame_trans]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK exit_s,exitG,exittn)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK loop_s,loopG,looptn)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK loop_s,loopG,looptn)`
        (qspec_then `D` mp_tac) >>
-     qpat_assum `!D. gas_origin_ptr_path _ (loop_s,loopG,looptn) [] (OK exit_s,exitG,exittn)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (loop_s,loopG,looptn) [] (OK exit_s,exitG,exittn)`
        (qspec_then `D` mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `allocas_from lo exit_s /\ lo <= exit_s.vs_alloca_next` by
@@ -6108,7 +6108,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rw[fragExecTheory.fn_has_code_def, IS_PREFIX_APPEND] >>
      qexists_tac `bb` >> qpat_x_assum `bb.bb_instructions = _` SUBST1_TAC >>
      asm_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp_tac (srw_ss()) []) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (exit_s,exitG,exittn) [] (OK scalar_s,eg3,et3)` by
     (gen_tac >>
      qpat_assum `lookup_block exit_s.vs_current_bb func.fn_blocks = SOME exit_bb` mp_tac >>
@@ -6732,7 +6732,7 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rw[fragExecTheory.fn_has_code_def, IS_PREFIX_APPEND] >>
      qexists_tac `bb` >> qpat_x_assum `bb.bb_instructions = _` SUBST1_TAC >>
      asm_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp_tac (srw_ss()) []) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (scalar_s,eg3,et3) [] (OK finish_s,pfg4,pft4)` by
     (gen_tac >>
      map_every (fn q => qpat_assum q mp_tac)
@@ -6762,13 +6762,13 @@ Proof
         qpat_assum `_ = _ ++ [_] ++ _`
           (mp_tac o AP_TERM ``EVERY (\i. i.inst_opcode <> DALLOCA)``) >>
         simp[EVERY_APPEND])) >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK finish_s,pfg4,pft4)` by
     (gen_tac >>
      map_every (fn q => qpat_assum q (qspec_then `D` mp_tac))
-       [`!D. gas_origin_ptr_path _ (s,G,tn) [] (OK exit_s,exitG,exittn)`,
-        `!D. gas_origin_ptr_path _ (exit_s,exitG,exittn) [] (OK scalar_s,eg3,et3)`,
-        `!D. gas_origin_ptr_path _ (scalar_s,eg3,et3) [] (OK finish_s,pfg4,pft4)`] >>
+       [`!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK exit_s,exitG,exittn)`,
+        `!D. gas_origin_ptr_path F _ (exit_s,exitG,exittn) [] (OK scalar_s,eg3,et3)`,
+        `!D. gas_origin_ptr_path F _ (scalar_s,eg3,et3) [] (OK finish_s,pfg4,pft4)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `scalar_s.vs_memory = exit_s.vs_memory /\

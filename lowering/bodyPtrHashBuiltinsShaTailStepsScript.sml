@@ -139,7 +139,7 @@ Theorem hash_sha256_load_path:
     isPREFIX [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]]
       (DROP s.vs_inst_idx bb.bb_instructions) /\
     run_inst_seq [mk_inst ia ASSERT [Var success] []; mk_inst im MLOAD [Var q] [out]] s = OK t ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 (DRESTRICT G (COMPL {out}))
       (tn with t_var := tn.t_var |+ (out,{}))
       (OK (t with vs_inst_idx := s.vs_inst_idx+2))
 Proof
@@ -161,7 +161,7 @@ Theorem hash_sha256_assert_abort_path:
     ~s.vs_halted /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst ia ASSERT [Var success] []) ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
       (Abort Revert_abort (revert_state (set_returndata [] s)))
 Proof
   rpt gen_tac >> strip_tac >>

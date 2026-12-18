@@ -75,7 +75,7 @@ Theorem dispatched_selected_registration_joint:
         ghost_inv H NONE cenv
           (initial_evaluation_context am.sources am.layouts tx NONE) es0 G0 tn0 s0) /\
       !D explicit.
-        gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+        gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
           (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                       vs_inst_idx := 0 |>, FEMPTY, entry_taint) [] (OK s0,G0,tn0)
 Proof
@@ -153,7 +153,7 @@ Proof
       val_in_memory (EL j tvs) (EL j tx.args) p mem)` by
     suspend "owners" >>
   `s0.vs_initial_fmp = s1.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) [] (OK s0,G0,tn0)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) [] (OK s0,G0,tn0)`
        (qspecl_then [`ARB`, `ARB`] mp_tac) >>
      strip_tac >> drule_all decoder_origin_path_allocation_frame >> simp[]) >>
   `fmp_room unit.cu_context efn s0` by
@@ -226,11 +226,11 @@ Resume dispatched_selected_registration_joint[assembly]:
   simp[loweringPostsTheory.return_buf_frame_def] >>
   conj_tac >- metis_tac[] >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (_,FEMPTY,_) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (_,FEMPTY,_) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) _ _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) _ _`
     (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `gas_origin_ptr_path _ (_,FEMPTY,_) _ _`
+  qpat_assum `gas_origin_ptr_path F _ (_,FEMPTY,_) _ _`
     (fn prefix => MATCH_MP (SPEC_ALL fragGasOriginPtrTheory.gas_origin_ptr_path_append)
       prefix |> Q.SPECL [`s1`,`G1`,`tn1`,`[]`,`OK s0`,`G0`,`tn0`] |> mp_tac) >>
   simp[]

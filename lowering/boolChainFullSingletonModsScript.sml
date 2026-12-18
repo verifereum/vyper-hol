@@ -118,7 +118,7 @@ Resume bool_chain_full_singleton_mods_kept[finish]:
   drule_all bool_chain_full_finish_kept >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Gz`,`tf`] >> gen_tac >> disch_tac >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
     (drule_then strip_assume_tac) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules x) cenv cx s tn t tn1` by
     (asm "midpost" (qspec_then `H` (drule_then strip_assume_tac)) >> simp[]) >>

@@ -19,7 +19,7 @@ Theorem custom_error_revert_slice[local]:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
   ?t. t.vs_returndata = read_memory (w2n off) (w2n n) s /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort t,G,tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
@@ -75,7 +75,7 @@ Theorem custom_error_add_taint_frame[local]:
     t.vs_fmp = s.vs_fmp /\ tn'.t_mem = tn.t_mem /\
     t.vs_current_bb = b.cs_current_bb /\
     t.vs_inst_idx = LENGTH b.cs_current_insts /\ ~t.vs_halted /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn'))
 Proof
   strip_tac >> drule emit_op_facts >> strip_tac >>
@@ -100,7 +100,7 @@ Proof
   `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
     (gen_tac >> irule ptr_inst_ok_lower_bound_transport >>
      simp[] >> qexists_tac `0` >> simp[Abbr `i`, ptr_inst_ok_copy_len_binop]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >>
      mp_tac (Q.INST [`u` |-> `u`, `i` |-> `i`] straight_line_origin_ptr_edge) >>
@@ -110,7 +110,7 @@ Proof
           inst_dload_in_section_def]) >>
   `!x. not_fresh_at a x ==> x <> out'` by
     (rw[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >> irule (SIMP_RULE bool_ss [APPEND_NIL]
        (Q.SPECL [`D`, `lo`, `explicit`, `ctx`, `func`, `PG`, `s`, `G`, `tn`,
@@ -135,7 +135,7 @@ Proof
   fs[Abbr `t`, Abbr `u`, update_var_def, lookup_var_def, FLOOKUP_UPDATE,
      eval_operand_def] >>
   qpat_assum `s.vs_inst_idx = LENGTH a.cs_current_insts` (fn idx =>
-    qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK _,G',tn')`
+    qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) [] (OK _,G',tn')`
       (ACCEPT_TAC o PURE_REWRITE_RULE [idx]))
 QED
 
@@ -155,7 +155,7 @@ Theorem custom_error_terminal_path:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
     t.vs_returndata = read_memory (w2n w+28) (4+k) s /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort t,Gf,tf)
 Proof
   strip_tac >>
@@ -190,7 +190,7 @@ Proof
      allocas_from lo v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
      ~v.vs_halted /\ v.vs_current_bb = c.cs_current_bb /\
      v.vs_inst_idx = LENGTH c.cs_current_insts /\
-     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (u,Gu,tu) [] (OK v,Gv,tv)` by
     (Cases_on `encoded`
      >- (gvs[] >> qexistsl_tac [`u`,`Gu`,`tu`] >>

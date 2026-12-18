@@ -81,7 +81,7 @@ Resume bop_word_pair_value_prefix[right_entry]:
      first_x_assum (qspec_then `H` (drule_then mp_tac)) >>
      simp[NoAsms, Abbr `headQ`, expr_post_def] >> strip_tac >> simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-      gas_origin_ptr_path _ _ _ _ /\ _`
+      gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then mp_tac)) >>
   simp[NoAsms, Abbr `headQ`] >> strip_tac >>
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by

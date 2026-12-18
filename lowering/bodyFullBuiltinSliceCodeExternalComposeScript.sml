@@ -279,7 +279,7 @@ Proof
          ACCEPT_TAC (MATCH_MP body_inv_no_phi_mods (CONJ inv member))))) >>
   `!fn inst v. frag_reachable ctx func t fn inst v ==> dalloca_fmp_headroom inst v` by
     (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path _ _ marks (OK t,_,_)`
+        gas_origin_ptr_path F _ _ marks (OK t,_,_)`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then mp_tac)) >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` mp_tac >>
      qpat_assum `!fn inst v. frag_reachable ctx func s0 fn inst v ==> _` mp_tac >>
@@ -389,7 +389,7 @@ Proof
     (irule slice_read_admissible_mods >> goal_assum (drule_at Any)) >>
   `!fn inst v. frag_reachable ctx func u fn inst v ==> dalloca_fmp_headroom inst v` by
     (qpat_assum `!H. valid_horizon cx st0 H len_mid.storage_trace ==>
-        gas_origin_ptr_path _ _ len_marks (OK u,_,_)`
+        gas_origin_ptr_path F _ _ len_marks (OK u,_,_)`
        (qspec_then `storage_trace_horizon len_mid.storage_trace` (drule_then mp_tac)) >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` mp_tac >>
      qpat_assum `!fn inst v. frag_reachable ctx func t fn inst v ==> _` mp_tac >>

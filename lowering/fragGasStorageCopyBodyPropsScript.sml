@@ -99,7 +99,7 @@ Theorem storage_copy_body_origin_path:
        mk_inst (id+6) ASSIGN [Var nv] [cv];
        mk_inst (id+7) JMP [Label hdr] []]|> ==>
   !D explicit PG. ?r G1 tn1.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,G1,tn1) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,G1,tn1) /\
     (toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 (k+1) G1 tn1 r /\
      allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
     ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0 /\
@@ -131,7 +131,7 @@ Proof
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by
     (simp[Abbr `bb`] >> fs[]) >>
   `isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by simp[Abbr `bb`] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (r with vs_inst_idx := s.vs_inst_idx + LENGTH code),Gf,tnf) /\
    allocas_from lo r` by
     (irule run_inst_seq_origin_ptr_lift >>

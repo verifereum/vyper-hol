@@ -114,7 +114,7 @@ Resume raw_log_expr_sim_prefix[data]:
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-    gas_origin_ptr_path _ _ _ _ /\ _`
+    gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
   `expr_body_pre cenv cx env data mid` by
     (irule bodyRawLogArgPreTheory.expr_body_pre_raw_log_arg >>

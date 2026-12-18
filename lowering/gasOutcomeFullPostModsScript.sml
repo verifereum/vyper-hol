@@ -24,7 +24,7 @@ Theorem linked_outcome_nil_endpoint[local]:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
@@ -45,7 +45,7 @@ Theorem gas_outcome_full_mods_exit:
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   exit_result r /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      create_size_exit_ok ctx res r /\
      R H res (ee with gas_obs := []) (G', tn') r) ==>
@@ -62,7 +62,7 @@ Theorem gas_outcome_full_mods_exit_static:
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   u.vs_call_ctx.cc_static /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (Abort ExHalt_abort u, G', tn') /\
      R H res (ee with gas_obs := []) (G', tn') (Abort ExHalt_abort u)) ==>
   gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source

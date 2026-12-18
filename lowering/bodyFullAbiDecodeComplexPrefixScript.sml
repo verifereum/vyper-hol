@@ -309,7 +309,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint_effect:
   !finish.
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
-  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
+  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path F
     (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (?e sm sb raw j.
       emit_op ADD [src;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))]
@@ -325,7 +325,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint_effect:
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
     compile_abi_decode_range_check src e hi sm = ((),sb) /\
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
@@ -482,7 +482,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint:
   !finish.
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
-  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
+  (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path F
     (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
     (?e sm sb raw j.
       emit_op ADD [src;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))]
@@ -498,7 +498,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint:
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
     compile_abi_decode_range_check src e hi sm = ((),sb) /\
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
@@ -521,7 +521,7 @@ Theorem abi_decode_complex_prefix_joint:
   !finish.
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
-  (?t Gf tnf. !H. V H ==> gas_origin_ptr_path
+  (?t Gf tnf. !H. V H ==> gas_origin_ptr_path F
     (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) \/
   (?env' sf' tys tvs e sm sb t Gf tnf.
     infos = abi_decoder_member_infos sf' ce tys /\
@@ -529,7 +529,7 @@ Theorem abi_decode_complex_prefix_joint:
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
     compile_abi_decode_range_check src e hi sm = ((),sb) /\
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\

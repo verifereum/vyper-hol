@@ -50,7 +50,7 @@ Theorem if_arm_entry_run_mods:
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
     ptr_val_ok cx (post_value_type cenv e) (BoolV b) op G1 tn1 t) ==>
   (
-    (!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!H. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)) /\
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_stmts cx (if b then yes else no)) ((mid with scopes := FEMPTY :: mid.scopes),(jump_to (if b then tl else el) t),G1,tn1)
@@ -96,7 +96,7 @@ Proof
      simp[valueEncodingTheory.val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     fs[ptr_val_ok_def, ghost_inv_at_mods_def] >>
-  `!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!H. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)` by
     (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
      qexistsl_tac [`op`, `pre`, `post`] >> simp[]) >>
@@ -114,7 +114,7 @@ Theorem if_entry_headroom:
   (ctx_has_dalloca ctx ==> !bb. MEM bb func.fn_blocks ==>
       phi_prefix_length bb.bb_instructions = 0) /\
   (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s) /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) marks (OK u,G',tn') ==>
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) marks (OK u,G',tn') ==>
   !fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s
 Proof
   strip_tac >> Cases_on `ctx_has_dalloca ctx`
@@ -182,7 +182,7 @@ Resume if_arm_entry_run_mods[inputs]:
   `!fn inst s. frag_reachable ctx func (jump_to (if b then tl else el) t) fn inst s ==>
                  dalloca_fmp_headroom inst s` by
     (rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `!H. gas_origin_ptr_path _ _ _ _` (qspec_then `H0` assume_tac) >>
+     qpat_assum `!H. gas_origin_ptr_path F _ _ _ _` (qspec_then `H0` assume_tac) >>
      goal_assum (drule_at Any) >> simp[] >> qexists_tac `fn` >> simp[] >>
      first_assum ACCEPT_TAC) >>
   `alloca_history func (jump_to (if b then tl else el) t)` by

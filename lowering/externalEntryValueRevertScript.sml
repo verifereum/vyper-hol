@@ -122,7 +122,7 @@ Theorem external_value_reject_dispatch[local]:
     ~tt.vs_halted /\ tt.vs_current_bb = opened.cs_current_bb /\
     tt.vs_inst_idx = 0 /\ allocas_from 0 tt /\
     tt.vs_call_ctx.cc_callvalue <> 0w /\
-    (!D explicit. gas_origin_ptr_path
+    (!D explicit. gas_origin_ptr_path F
       (D,0,explicit,unit.cu_context,func,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK tt,G,tn)) /\
@@ -188,7 +188,7 @@ Theorem nonpayable_check_joint_reject:
   s.vs_inst_idx = 0 /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   s.vs_call_ctx.cc_callvalue <> 0w ==>
   ?t G' tn'.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,G',tn')) /\
     (!D fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
@@ -228,7 +228,7 @@ Proof
   `step_inst 0 ctx ai check_state = Abort Revert_abort
     (revert_state (set_returndata [] check_state))` by
     simp[Abbr `ai`, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs] >>
-  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (check_state,check_ghost,check_taint) []
     (Abort Revert_abort (revert_state (set_returndata [] check_state)),check_ghost,check_taint)` by
     (rpt gen_tac >> simp[gas_origin_ptr_edge_def] >>
@@ -254,7 +254,7 @@ Proof
   qexistsl_tac [`revert_state (set_returndata [] check_state)`, `check_ghost`, `check_taint`] >>
   conj_tac
   >- (rpt gen_tac >>
-      `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (check_state,check_ghost,check_taint) []
+      `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (check_state,check_ghost,check_taint) []
         (Abort Revert_abort (revert_state (set_returndata [] check_state)),check_ghost,check_taint)` by
         metis_tac[gas_origin_ptr_path_rules, exit_result_def] >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
@@ -285,7 +285,7 @@ Theorem external_value_reject_target[local]:
   ?func t G tn.
     lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
     fn_entry_label func = SOME "__entry" /\
-    (!D explicit. gas_origin_ptr_path
+    (!D explicit. gas_origin_ptr_path F
       (D,0,explicit,unit.cu_context,func,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>,FEMPTY,entry_taint) []

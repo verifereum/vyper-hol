@@ -246,7 +246,7 @@ Proof
           irule storage_trace_frame_raw_call) >>
       qexistsl_tac [`G7`,`ng`,`t7`,`tn7`] >>
       (conj_tac >- (gen_tac >> strip_tac >>
-        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
           (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
       qabbrev_tac `gsK = gasSummary$gas_explicit marks t4.vs_gas_readings` >>
       suspend "prepared_action") >>

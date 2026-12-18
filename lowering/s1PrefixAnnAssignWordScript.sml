@@ -138,7 +138,7 @@ Resume annassign_word_prefix_execution_sep[entry]:
     (Cases_on `ctx_has_dalloca ctx`
      >- (qpat_assum `ctx_has_dalloca ctx ==> (!bb. _) /\ (!fn inst s. _)`
            (drule_then strip_assume_tac) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,G',tn')`
+         qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t,G',tn')`
            (qspec_then `ARB` assume_tac) >>
          rpt strip_tac >>
          drule_all gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>

@@ -90,7 +90,7 @@ Resume compile_raise_reason_literal_frag_full_action[encoder]:
   `local_ptrs_reserved cenv sm` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
   `?z Gz tz. !H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t,Gf,tnf) [] (Abort Revert_abort z,Gz,tz)` by
     (irule reason_literal_encoder_origin_ptr >>
      simp[expr_type_def] >>

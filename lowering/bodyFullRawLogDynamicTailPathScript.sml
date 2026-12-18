@@ -61,7 +61,7 @@ Theorem raw_log_dynamic_tail_path:
     ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
     s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
   ?t u G1 tn1. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G1,tn1) /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ tn1.t_mem = tn.t_mem /\
@@ -200,7 +200,7 @@ Theorem raw_log_dynamic_static_tail_path:
     s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
   ?u G1 tn1. !H. valid_horizon cx st0 H ee.storage_trace ==>
     u.vs_call_ctx.cc_static /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort ExHalt_abort u,G1,tn1)
 Proof
   strip_tac >>
@@ -314,7 +314,7 @@ Proof
         (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
          qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _` mp_tac >>
          simp[EVERY_APPEND]) >>
-      `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,G1,tn1)` by
+      `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,G1,tn1)` by
         (drule_all run_inst_seq_gas_origin_ptr_path >> simp[Abbr `q`]) >>
       `~q.vs_halted /\ q.vs_current_bb = sm.cs_current_bb` by
         (simp[Abbr `q`] >> qpat_assum `t = s with vs_vars := _` SUBST1_TAC >> simp[]) >>
@@ -322,7 +322,7 @@ Proof
        get_instruction bb q.vs_inst_idx = SOME i` by
         (simp[Abbr `q`] >> gvs[IS_PREFIX_APPEND] >>
          simp[venomInstTheory.get_instruction_def, EL_APPEND2, EL_APPEND1]) >>
-      `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
+      `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
          (Abort ExHalt_abort (halt_state (set_returndata [] q)),G1,tn1)` by
         (rewrite_tac[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac
          >- (rewrite_tac[fragGasOriginTheory.gas_origin_edge_def] >> simp[] >>
@@ -333,11 +333,11 @@ Proof
          qexists `0` >>
          simp[step_inst_non_invoke, gasCountTheory.gas_count_step_def,
               ptrSafeRunTheory.ptr_safe_step_def, fragExecTheory.exit_result_def]) >>
-      `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
+      `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (q,G1,tn1) []
          (Abort ExHalt_abort (halt_state (set_returndata [] q)),G1,tn1)` by
         (irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
          simp[fragExecTheory.exit_result_def]) >>
-      qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK q,G1,tn1)`
+      qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK q,G1,tn1)`
         (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
       disch_then (qspecl_then [`q`,`G1`,`tn1`,`[]`] mp_tac) >>
       simp[]) >>

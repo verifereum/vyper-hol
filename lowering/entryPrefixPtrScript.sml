@@ -65,13 +65,13 @@ QED
 
 Theorem dispatch_joint_edge_path[local]:
   gas_path_mem_edge ctx fn s 0 (OK t) /\
-  gas_path_ptr_edge D lo ctx fn PG G tn s 0 G' tn' (OK t) /\
+  gas_path_ptr_edge F D lo ctx fn PG G tn s 0 G' tn' (OK t) /\
   ~t.vs_halted ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG)
     (s, G, tn) [] (OK t, G', tn')
 Proof
   strip_tac >>
-  `gas_origin_ptr_edge (D, lo, explicit, ctx, fn, PG)
+  `gas_origin_ptr_edge F (D, lo, explicit, ctx, fn, PG)
     (s, G, tn) [] (OK t, G', tn')` by
     (simp[gas_origin_ptr_edge_def] >>
      metis_tac[fragGasOriginTheory.gas_path_mem_edge_zero_origin]) >>
@@ -102,7 +102,7 @@ Theorem dispatch_scalar_joint[local]:
   EVERY (\op. op_taint tn op = {}) ops /\
   (!a b. ops <> [Var a; Var b]) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (s,G,tn) []
+  gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (s,G,tn) []
     (OK (update_var out value s with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst id opc ops [out]) (update_var out value s),
      step_taint (mk_inst id opc ops [out]) s (update_var out value s) tn)
@@ -130,7 +130,7 @@ Theorem dispatch_raw_jump_joint[local]:
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
   step_inst_base i s = OK (jump_to lbl s) /\
   ptr_safe_step F D lo 0 ctx fn PG G tn i s ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to lbl s),G,tn)
 Proof
   strip_tac >>
@@ -149,7 +149,7 @@ Theorem dispatch_jmp_joint[local]:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
   ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to lbl s),G,tn)
 Proof
   strip_tac >> irule dispatch_raw_jump_joint >> simp[] >>
@@ -168,7 +168,7 @@ Theorem dispatch_jnz_joint[local]:
     SOME (mk_inst id JNZ [op; Label yes; Label no] []) /\
   ~s.vs_halted /\ eval_operand op s = SOME v /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to (if v <> 0w then yes else no) s),G,tn)
 Proof
   strip_tac >> irule dispatch_raw_jump_joint >> simp[] >>
@@ -195,9 +195,9 @@ Proof
 QED
 
 Theorem dispatch_joint_then[local]:
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) [] (OK t,G2,tn2)) ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G2,tn2)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1)) /\
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) [] (OK t,G2,tn2)) ==>
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,G2,tn2)
 Proof
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -241,7 +241,7 @@ Theorem compile_selector_checks_ptr_endpoint_frame:
              phi_prefix_length bb.bb_instructions = 0) ==>
       ?tt G' tn'.
         gas_path_mem ctx fn ss 0 (OK tt) /\
-        (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (ss, G, tn) [] (OK tt, G', tn')) /\
+        (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (ss, G, tn) [] (OK tt, G', tn')) /\
         vars_pc_only ss tt /\ fresh_vars_wrt st' tt /\ ~tt.vs_halted /\
         eval_operand mid tt = SOME m /\ op_taint tn' mid = {} /\
         tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -312,17 +312,17 @@ Proof
      qexistsl_tac [`bb`, `st.cs_next_id`, `EQ`, `[mid; Lit (n2w sel)]`] >>
      simp[MEM, Abbr `eqi`, Abbr `v`, step_inst_non_invoke, mk_inst_def,
           step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (ss,G,tn) [] (OK u,G1,tn1)` by
     (rpt gen_tac >> simp[NoAsms, Abbr `u`, Abbr `G1`, Abbr `tn1`, Abbr `eqi`] >>
      irule dispatch_scalar_joint >> simp[] >>
      simp[MEM, op_taint_def, Abbr `v`, step_inst_non_invoke, mk_inst_def,
           step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (u,G1,tn1) [] (OK (jump_to (if v <> 0w then match else next) u),G1,tn1)` by
     (rpt gen_tac >> irule dispatch_jnz_joint >> simp[] >>
      qexistsl_tac [`st.cs_next_id + 1`, `Var out`] >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (ss,G,tn) [] (OK (jump_to (if v <> 0w then match else next) u),G1,tn1)` by
     (irule dispatch_joint_then >> metis_tac[]) >>
   `gas_path_mem ctx fn u 0
@@ -378,13 +378,13 @@ Resume compile_selector_checks_ptr_endpoint_frame[hit]:
   `entry_prov fn tt G1 = G1 /\ entry_taint_vars fn tt tn1 = tn1` by
     (irule dispatch_entry_ghost >> simp[Abbr `tt`, jump_to_def] >>
      rpt strip_tac >> first_x_assum irule >> simp[selector_hit_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (jump_to match u,G1,tn1) [] (OK tt,G1,tn1)` by
     (rpt gen_tac >> simp[NoAsms, Abbr `tt`] >> irule dispatch_jmp_joint >>
      simp[jump_to_def, get_instruction_def] >>
      conj_tac >- (qexists_tac `st.cs_next_id + 2` >> simp[]) >>
      fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (ss,G,tn) [] (OK tt,G1,tn1)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G1`, `tn1`, `jump_to match u`] >>
      fs[Abbr `v`, bool_to_word_def]) >>
@@ -429,7 +429,7 @@ Resume compile_selector_checks_ptr_endpoint_frame[miss]:
     (qpat_x_assum `gas_path_mem ctx fn ss 0 (OK (jump_to _ u))` mp_tac >>
      simp[Abbr `v`, bool_to_word_def] >>
      metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (ss,G,tn) [] (OK tt,G',tn')` by
     (irule dispatch_joint_then >> qexistsl_tac [`G1`, `tn1`, `jump_to next u`] >>
      fs[Abbr `v`, bool_to_word_def]) >>
@@ -463,7 +463,7 @@ Theorem dispatch_scalar_update_ptr_endpoint:
     G' = step_prov PG G (mk_inst id opc ops [out]) (update_var out value s) /\
     tn' = step_taint (mk_inst id opc ops [out]) s (update_var out value s) tn /\
     gas_path_mem ctx fn s 0 (OK u) /\
-    (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (s, G, tn) [] (OK u, G', tn')) /\
+    (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (s, G, tn) [] (OK u, G', tn')) /\
     vars_pc_only s u /\ fresh_vars_wrt st_next u /\ ~u.vs_halted /\
     u.vs_current_bb = s.vs_current_bb /\ u.vs_inst_idx = SUC s.vs_inst_idx /\
     eval_operand (Var out) u = SOME value /\
@@ -494,7 +494,7 @@ Proof
     (OK (update_var out value s with vs_inst_idx := SUC s.vs_inst_idx))` by
     (irule dispatch_scalar_path_mem >> simp[] >>
      qexistsl_tac [`id`, `opc`, `ops`] >> gvs[MEM]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (update_var out value s with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst id opc ops [out]) (update_var out value s),
      step_taint (mk_inst id opc ops [out]) s (update_var out value s) tn)` by
@@ -529,7 +529,7 @@ Theorem selector_case_branch_ptr_endpoint:
   (!l b. lookup_block l fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) ==>
   ?t G' tn'.
     gas_path_mem ctx fn s 0 (OK t) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,G',tn')) /\
     vars_pc_only s t /\ ~t.vs_halted /\
     fresh_vars_wrt (st with cs_next_var := SUC st.cs_next_var) t /\
@@ -573,7 +573,7 @@ Proof
   `gas_path_mem ctx fn u 0 (OK t)` by
     (simp[Abbr `t`, Abbr `target`] >> irule for_range_jnz_zero_path_mem >>
      simp[] >> qexistsl_tac [`st.cs_next_id + 1`,`Var out`] >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (u,G1,tn1) [] (OK t,G1,tn1)` by
     (rpt gen_tac >> simp[NoAsms, Abbr `t`, Abbr `target`] >>
      irule dispatch_jnz_joint >> simp[] >>
@@ -581,7 +581,7 @@ Proof
   `entry_prov fn t G1 = G1 /\ entry_taint_vars fn t tn1 = tn1` by
     (irule dispatch_entry_ghost >> metis_tac[]) >>
   `gas_path_mem ctx fn s 0 (OK t)` by metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t,G1,tn1)` by
     (rpt gen_tac >> irule dispatch_joint_then >> metis_tac[]) >>
   `vars_pc_only s t` by simp[Abbr `t`, vars_pc_only_jump_to] >>
@@ -650,7 +650,7 @@ Theorem compile_linear_fn_checks_ptr_endpoint[local]:
       (!l b. lookup_block l fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) ==>
       ?t G' tn'.
         gas_path_mem ctx fn s 0 (OK t) /\
-        (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+        (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
         vars_pc_only s t /\ fresh_vars_wrt fin t /\ ~t.vs_halted /\
         allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
@@ -716,7 +716,7 @@ Proof
   disch_then (qx_choosel_then [`t`,`G2`,`tn2`] strip_assume_tac) >>
   `gas_path_mem ctx fn s 0 (OK t)` by
     metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK t,G2,tn2)` by metis_tac[dispatch_joint_then] >>
   `vars_pc_only s t` by metis_tac[vars_pc_only_trans] >>
   qexistsl_tac [`t`,`G2`,`tn2`] >> simp[selector_hit_def] >>
@@ -776,7 +776,7 @@ Theorem dispatch_prelude_ptr_endpoint:
   (if 4 <= LENGTH ss.vs_call_ctx.cc_calldata then
      ?t G' tn'.
        gas_path_mem ctx fn ss 0 (OK t) /\
-       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (ss,G,tn) [] (OK t,G',tn')) /\
        vars_pc_only ss t /\ fresh_vars_wrt q t /\ ~t.vs_halted /\
        t.vs_current_bb = q.cs_current_bb /\ t.vs_inst_idx = LENGTH q.cs_current_insts /\
@@ -790,7 +790,7 @@ Theorem dispatch_prelude_ptr_endpoint:
    else
      ?t G' tn'.
        gas_path_mem ctx fn ss 0 (OK t) /\
-       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
          (ss,G,tn) [] (OK t,G',tn')) /\
        vars_pc_only ss t /\ fresh_vars_wrt q t /\ ~t.vs_halted /\
        t.vs_current_bb = fallback /\ t.vs_inst_idx = 0 /\
@@ -872,9 +872,9 @@ Resume dispatch_prelude_ptr_endpoint[iszero]:
     (qpat_assum `gas_path_mem ctx fn ss 0 (OK u2)`
        (mp_then Any mp_tac gas_path_mem_then) >>
      disch_then drule >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u2,G2,tn2)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u2,G2,tn2)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G1`, `tn1`, `u1`] >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u3,G3,tn3)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u3,G3,tn3)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G2`, `tn2`, `u2`] >> simp[]) >>
   `vars_pc_only ss u3` by metis_tac[vars_pc_only_trans] >>
   suspend "branch"
@@ -886,7 +886,7 @@ Resume dispatch_prelude_ptr_endpoint[branch]:
     (irule for_range_jnz_zero_path_mem >> simp[] >>
      qexistsl_tac [`st.cs_next_id + 3`,
        `Var (STRING #"%" (toString (st.cs_next_var + 2)))`] >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u3,G3,tn3) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (u3,G3,tn3) []
      (OK (jump_to (if bool_to_word (4 <= LENGTH cd) <> 0w then d else fallback) u3),G3,tn3)` by
     (rpt gen_tac >> irule dispatch_jnz_joint >> simp[] >>
      qexistsl_tac [`st.cs_next_id + 3`,
@@ -907,7 +907,7 @@ Resume dispatch_prelude_ptr_endpoint[short]:
   `entry_prov fn tt G3 = G3 /\ entry_taint_vars fn tt tn3 = tn3` by
     (irule dispatch_entry_ghost >>
      fs[Abbr `tt`, jump_to_def, Abbr `cd`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK tt,G3,tn3)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK tt,G3,tn3)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G3`, `tn3`, `u3`] >>
      fs[Abbr `tt`, bool_to_word_def]) >>
   qexistsl_tac [`tt`, `G3`, `tn3`] >>
@@ -940,7 +940,7 @@ Resume dispatch_prelude_ptr_endpoint[load]:
      qpat_assum `gas_path_mem ctx fn ss 0 (OK u3)`
        (mp_then Any mp_tac gas_path_mem_then) >>
      disch_then drule >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK s4,G3,tn3)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK s4,G3,tn3)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G3`, `tn3`, `u3`] >>
      fs[Abbr `s4`, bool_to_word_def]) >>
   `entry_prov fn s4 G3 = G3 /\ entry_taint_vars fn s4 tn3 = tn3` by
@@ -1007,9 +1007,9 @@ Resume dispatch_prelude_ptr_endpoint[shift]:
     (qpat_assum `gas_path_mem ctx fn ss 0 (OK u5)`
        (mp_then Any mp_tac gas_path_mem_then) >>
      disch_then drule >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u5,G5,tn5)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u5,G5,tn5)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G3`, `tn3`, `s4`] >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u6,G6,tn6)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK u6,G6,tn6)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G5`, `tn5`, `u5`] >> simp[]) >>
   `vars_pc_only ss u6` by metis_tac[vars_pc_only_trans] >>
   suspend "checks"
@@ -1051,7 +1051,7 @@ Theorem linear_runtime_dispatch_ptr_endpoint:
   ?tt G' tn' fin.
     compile_linear_fn_checks mid selectors packages ds = ((),fin) /\
     gas_path_mem ctx fn ss 0 (OK tt) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (ss,G,tn) [] (OK tt,G',tn')) /\
     vars_pc_only ss tt /\ fresh_vars_wrt fin tt /\ ~tt.vs_halted /\
     tt.vs_current_bb = linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback /\
@@ -1109,7 +1109,7 @@ Resume linear_runtime_dispatch_ptr_endpoint[inline_checks]:
   disch_then (qx_choosel_then [`w`,`G2`,`tn2`] strip_assume_tac) >>
   `gas_path_mem ctx fn ss 0 (OK w)` by
     metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (ss,G,tn) [] (OK w,G2,tn2)` by metis_tac[dispatch_joint_then] >>
   `vars_pc_only ss w` by metis_tac[vars_pc_only_trans] >>
   Cases_on `selector_hit (calldata_method_id cd) selectors`
@@ -1133,7 +1133,7 @@ Resume linear_runtime_dispatch_ptr_endpoint[inline_miss]:
      qexistsl_tac [`br`, `mk_inst last.cs_next_id JMP [Label fallback] []`] >>
      simp[mk_inst_def, is_terminator_def, step_inst_base_opcode_eqs] >>
      irule below_frontier_no_ranges >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (w,G2,tn2) [] (OK t,G2,tn2)` by
     (rpt gen_tac >> simp[NoAsms, Abbr `t`] >> irule dispatch_jmp_joint >>
      simp[] >> qexists_tac `last.cs_next_id` >> simp[]) >>
@@ -1141,7 +1141,7 @@ Resume linear_runtime_dispatch_ptr_endpoint[inline_miss]:
     (irule dispatch_entry_ghost >> metis_tac[]) >>
   `gas_path_mem ctx fn ss 0 (OK t)` by
     metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (ss,G,tn) [] (OK t,G2,tn2)` by metis_tac[dispatch_joint_then] >>
   `vars_pc_only ss t` by simp[Abbr `t`, vars_pc_only_jump_to] >>
   `!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G2 tn2 t) ==>
@@ -1172,7 +1172,7 @@ Theorem compile_selector_dispatch_linear_ptr_endpoint:
         phi_prefix_length bb.bb_instructions = 0) ==>
   ?tt G' tn'.
     gas_path_mem ctx fn ss 0 (OK tt) /\
-    (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (ss, G, tn) [] (OK tt, G', tn')) /\
+    (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (ss, G, tn) [] (OK tt, G', tn')) /\
     vars_pc_only ss tt /\ fresh_vars_wrt st' tt /\ ~tt.vs_halted /\
     tt.vs_current_bb = linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback /\
     tt.vs_inst_idx = 0 /\
@@ -1229,7 +1229,7 @@ Resume compile_selector_dispatch_linear_ptr_endpoint[checks]:
     (qpat_assum `gas_path_mem ctx fn ss 0 (OK u6)`
        (mp_then Any mp_tac gas_path_mem_then) >>
      disch_then drule >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK t7,G',tn7)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK t7,G',tn7)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G6`, `tn6`, `u6`] >> simp[]) >>
   `vars_pc_only ss t7` by metis_tac[vars_pc_only_trans] >>
   `fresh_vars_wrt st' t7` by
@@ -1264,10 +1264,10 @@ Resume compile_selector_dispatch_linear_ptr_endpoint[fallback]:
     (qpat_assum `gas_path_mem ctx fn ss 0 (OK t7)`
        (mp_then Any mp_tac gas_path_mem_then) >>
      disch_then drule >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (t7,G',tn7) [] (OK tt,G',tn7)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (t7,G',tn7) [] (OK tt,G',tn7)` by
     (rpt gen_tac >> simp[NoAsms, Abbr `tt`] >> irule dispatch_jmp_joint >> simp[] >>
      qexists_tac `r.cs_next_id` >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK tt,G',tn7)` by
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (ss,G,tn) [] (OK tt,G',tn7)` by
     (irule dispatch_joint_then >> qexistsl_tac [`G'`, `tn7`, `t7`] >> simp[]) >>
   `entry_prov fn tt G' = G' /\ entry_taint_vars fn tt tn7 = tn7` by
     (irule dispatch_entry_ghost >> fs[Abbr `tt`, jump_to_def]) >>
@@ -1305,7 +1305,7 @@ Theorem compile_selector_checks_ptr_endpoint:
              phi_prefix_length bb.bb_instructions = 0) ==>
       ?tt G' tn'.
         gas_path_mem ctx fn ss 0 (OK tt) /\
-        (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, fn, PG) (ss, G, tn) [] (OK tt, G', tn')) /\
+        (!D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, fn, PG) (ss, G, tn) [] (OK tt, G', tn')) /\
         vars_pc_only ss tt /\ fresh_vars_wrt st' tt /\ ~tt.vs_halted /\
         tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
         tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\

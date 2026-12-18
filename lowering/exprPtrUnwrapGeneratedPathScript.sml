@@ -14,7 +14,7 @@ Theorem copy_generated_backedge_path:
   inst_seq_ptr D lo ctx fn PG G tn (TAKE 7 bb.bb_instructions) s Gf tnf /\
   t.vs_current_bb = s.vs_current_bb /\ allocas_from lo t /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7)))
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
@@ -25,7 +25,7 @@ Proof
   simp[slot_copy_body_insts_def, TAKE_def, mk_inst_def] >> strip_tac >>
   `~(t with vs_inst_idx := 7).vs_halted` by
     metis_tac[gas_path_ptr_ok_not_halted] >>
-  `gas_path_ptr_edge D lo ctx fn PG Gf tnf (t with vs_inst_idx := 7) 0 Gf tnf
+  `gas_path_ptr_edge F D lo ctx fn PG Gf tnf (t with vs_inst_idx := 7) 0 Gf tnf
     (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7)))` by
     (irule copy_jmp_counted_edge >> simp[] >>
      qexists `cs.cs_next_id+11` >>
@@ -59,7 +59,7 @@ Theorem copy_generated_body_path:
             (update_var (slot_copy_var cs 4) (n2w off)
               (update_var (slot_copy_var cs 3) (slot_copy_word load s (srcword+k))
                 (update_var (slot_copy_var cs 2) (srcword+k) s)))))) /\
-    gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+    gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
       (OK (jump_to (slot_copy_cond cs) (t with vs_inst_idx := 7))) /\
     op_taint tnf (Var (slot_copy_var cs 0)) = {} /\
     tnf.t_mem =

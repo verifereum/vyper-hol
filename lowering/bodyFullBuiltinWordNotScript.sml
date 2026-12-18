@@ -59,7 +59,7 @@ Theorem word_not_typed_suffix[local]:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       ghost_inv_at (DF H) lo d cenv cx es G' tn' t) /\
@@ -181,7 +181,7 @@ Proof
     `step_taint inst s u tn`] >> simp[] >>
   conj_tac
   >- (rpt strip_tac >>
-      `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK z, step_prov PG G inst u, step_taint inst s u tn)` by
        (`k <> GAS` by
           (qpat_x_assum `k = ISZERO \/ _` strip_assume_tac >> simp[]) >>

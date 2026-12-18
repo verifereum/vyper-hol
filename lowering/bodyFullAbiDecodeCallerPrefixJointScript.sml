@@ -52,7 +52,7 @@ Theorem abi_decode_caller_prefix_joint:
   emit_op MLOAD [data] st = (len,sa) /\
   emit_op ADD [data; Lit 32w] sa = (src,sb) ==>
   ?u Gp tnp.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK u,Gp,tnp)) /\
     (!obs. fn_has_code st sb obs ==> gas_path ctx obs s 0 (OK u)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\

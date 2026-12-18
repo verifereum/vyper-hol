@@ -71,7 +71,7 @@ Theorem abi_decode_ptr_address:
   eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
   p <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. addr = Var out /\ not_fresh_at sb out /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
     run_inst_seq (emitted_insts sa sb) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
@@ -102,7 +102,7 @@ Proof
   drule_all (emit_op_zero_path_ptr |> Q.INST [`opc` |-> `ADD`, `PG` |-> `PG`]
     |> SRULE [is_terminator_def]) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG G tn s 0 H tm (OK t)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 H tm (OK t)` >>
   qexistsl_tac [`out`, `t`, `H`, `tm`] >> asm_rewrite_tac[] >>
   drule emitted_insts_emit_op >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by
@@ -145,7 +145,7 @@ Theorem abi_decode_ptr_relative_load:
   eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
   p+32 <= h /\ w2n b+h < dimword(:256) ==>
   ?out t G' tn'. v = Var out /\ not_fresh_at sc out /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK t) /\
     inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sc) s G' tn' /\
     run_inst_seq (emitted_insts sa sc) s =
       OK (t with vs_inst_idx := s.vs_inst_idx) /\
@@ -178,7 +178,7 @@ Proof
   drule_all (abi_decode_ptr_address |> Q.INST [`D` |-> `D`, `PG` |-> `PG`]) >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>
   rename1 `addr = Var ap` >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG G tn s 0 H tm (OK u)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG G tn s 0 H tm (OK u)` >>
   `lookup_var ap u = SOME (b+n2w p) /\ ptr_covers H tm ap u 32 /\
    (!i. w2n (b+n2w p) <= i /\ i < w2n (b+n2w p)+32 ==> i NOTIN tm.t_mem)` by
     gvs[abi_decode_ptr_window_def, ptr_covers_def] >>
@@ -198,12 +198,12 @@ Proof
   drule_all (emit_op_zero_path_ptr |> Q.INST [`opc` |-> `MLOAD`]
     |> SRULE [is_terminator_def]) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr D 0 ctx func PG H tm u 0 Hf tmf (OK tf)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr F D 0 ctx func PG H tm u 0 Hf tmf (OK tf)` >>
   suspend "load_finish"
 QED
 
 Resume abi_decode_ptr_relative_load[load_finish]:
-  `gas_path_ptr D 0 ctx func PG G tn s 0 Hf tmf (OK tf)` by
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 Hf tmf (OK tf)` by
     (drule_all gas_path_ptr_then >> simp[]) >>
   drule_all (emit_op_raw_checked_ptr |> Q.INST [`opc` |-> `MLOAD`]
     |> SRULE [is_terminator_def]) >>

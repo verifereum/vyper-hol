@@ -88,7 +88,7 @@ Theorem malformed_scalar_load_prefix[local]:
     loaded.vs_memory = s.vs_memory /\ loaded.vs_labels = s.vs_labels /\
     (!x. not_fresh_at st x ==> lookup_var x loaded = lookup_var x s /\
       FLOOKUP HG x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK loaded,HG,th))
 Proof
   strip_tac >> fs[abi_decode_ptr_window_def] >>
@@ -107,7 +107,7 @@ Proof
       tn1.t_mem = tn.t_mem /\
       (!x. not_fresh_at st x ==> lookup_var x raw = lookup_var x s /\
         FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x)) /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK (raw with vs_inst_idx := LENGTH sa.cs_current_insts),G1,tn1))` by
     (`w2n (n2w B:bytes32) + p < dimword(:256)` by simp[] >>
      drule_all (Q.INST [`n` |-> `32`] (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core)) >>
@@ -143,10 +143,10 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp mid` by
     (simp[Abbr `mid`, Abbr `raw`, allocas_below_fmp_updates] >>
      first_assum ACCEPT_TAC) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (mid,G1,tn1) [] (OK (rawload with vs_inst_idx := LENGTH sb.cs_current_insts),HG,th)` by
     (rpt gen_tac >>
-     qpat_assum `!D lower explicit ctx' f. _ ==> gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D lower explicit ctx' f. _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `func`] mp_tac) >> simp[]) >>
   `ctx_has_dalloca ctx ==>
     allocas_below_fmp (rawload with vs_inst_idx := LENGTH sb.cs_current_insts)` by
@@ -161,17 +161,17 @@ Proof
   >- simp[eval_operand_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE,
            abi_decode_load_def, mload_def, update_var_def] >>
   simp[] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (rawload with vs_inst_idx := LENGTH sb.cs_current_insts),HG,th)` by
     (rpt gen_tac >>
-     qpat_x_assum `!D explicit. gas_origin_ptr_path _ (mid,_,_) _ _`
+     qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (mid,_,_) _ _`
        (qspecl_then [`D`, `explicit`] mp_tac) >>
-     qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,_,_) _ _`
+     qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,_,_) _ _`
        (qspecl_then [`D`, `explicit`] mp_tac) >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `st.cs_current_bb = sb.cs_current_bb` by fs[same_blocks_def] >>
   reverse (rpt conj_tac)
-  >- (qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,_,_) _ (OK (rawload with vs_inst_idx := _),_,_)`
+  >- (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,_,_) _ (OK (rawload with vs_inst_idx := _),_,_)`
         mp_tac >> simp[update_var_def, Abbr `mid`])
   >- (rpt strip_tac >>
       `not_fresh_at sa x` by
@@ -232,7 +232,7 @@ Theorem malformed_scalar_prefix_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >>
@@ -261,9 +261,9 @@ Proof
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl_tac [`stopped with vs_inst_idx := j`, `H`, `u`] >> simp[] >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (loaded,_,_) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (loaded,_,_) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s,_,_) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s,_,_) _ _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -292,7 +292,7 @@ Theorem malformed_scalar_allocated_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >>
@@ -476,7 +476,7 @@ Theorem malformed_guard_abort_joint[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >> drule_all malformed_guard_abort_world >> strip_tac >>
@@ -503,7 +503,7 @@ Proof
      disch_then (mp_tac o CONJUNCT1) >> simp[] >> strip_tac >> simp[]) >>
   `?j. !D lower explicit PG G tn H th.
      inst_seq_ptr D lower ctx func PG G tn cut s H th ==>
-     gas_origin_ptr_path (D,lower,explicit,ctx,func,PG)
+     gas_origin_ptr_path F (D,lower,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort (t with vs_inst_idx := j),H,th)` by
     (irule run_inst_seq_abort_origin_ptr_uniform >> fs[EVERY_MEM] >> metis_tac[]) >>
   `!D. ?H th. inst_seq_ptr D 0 ctx func PG G tn cut s H th` by
@@ -534,7 +534,7 @@ Theorem malformed_guard_success_cut[local]:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!op. op IN B ==> op_prov G' op = NONE /\ op_taint tn' op = {}) /\
     tn'.t_mem = tn.t_mem /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn'))
 Proof
   strip_tac >>
@@ -583,13 +583,13 @@ Theorem malformed_complex_head_guard_cut:
       (!x. not_fresh_at st x ==> lookup_var x u = lookup_var x s /\
         FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
       z.t_mem = tn.t_mem /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,H,z))
   else
     ?u H z.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,H,z))
 Proof
   strip_tac >> drule abi_decode_complex_head_guard_prefix_shape >> strip_tac >>
@@ -637,7 +637,7 @@ Theorem malformed_bytes_head_cut[local]:
   (?u G' tn'.
      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort u,G',tn'))) \/
   (p+32 <= L /\ ?u G' tn'.
      u = s with <| vs_vars := u.vs_vars; vs_inst_idx := LENGTH sh.cs_current_insts |> /\
@@ -648,7 +648,7 @@ Theorem malformed_bytes_head_cut[local]:
      eval_operand head u = SOME (n2w (p+32)) /\
      abi_decoder_operand_live sh.cs_next_var head /\
      op_prov G' head = NONE /\ op_taint tn' head = {} /\ tn'.t_mem = tn.t_mem /\
-     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK u,G',tn')))
 Proof
   strip_tac >>
@@ -737,13 +737,13 @@ Theorem malformed_count_compare_cut[local]:
       (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
         FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
       tn'.t_mem = tn.t_mem /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G',tn'))
   else
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >> drule abiDecoderGuardTheory.abi_decode_le_guard_shape >> strip_tac >>
@@ -791,7 +791,7 @@ Theorem malformed_bytes_payload_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >> drule abiDecoderBytesBoundTheory.abi_decode_bytes_payload_guard_fragment_shape >> strip_tac >>
@@ -838,7 +838,7 @@ Theorem malformed_bytes_compare_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   strip_tac >> fs[EVERY_DEF] >>
@@ -964,7 +964,7 @@ Theorem malformed_bytes_allocated_abort[local]:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
@@ -1076,7 +1076,7 @@ val coherent_reject = ``\ce env sf ty tv.
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn'))``;
 
 (* The residual is the passing branch of the checked prefix, with its count
@@ -1248,7 +1248,7 @@ Theorem abi_malformed_allocated_joint_from_success:
         d (type_memory_bytes ce ty) s u /\
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G',tn')) /\
       ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
       abi_decode_ptr_window G' tn' u source (n2w B) L /\
@@ -1292,7 +1292,7 @@ Theorem abi_malformed_allocated_joint_from_success:
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn')))
 Proof
   mp_tac abi_malformed_allocated_joint_from_finite_arm >>

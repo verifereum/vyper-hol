@@ -212,7 +212,7 @@ val caller_setup_input_origin = ``\st b min_size max_size u.
     (abi_builtin_decode_output_site st min_size max_size)``;
 
 val caller_setup_post = ``\st ready ops s G tn b min_size max_size outsz d r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code st ready obs ==> gas_path ctx obs s 0 r) /\
     ((?u. r = Abort Revert_abort u) \/
@@ -221,7 +221,7 @@ val caller_setup_post = ``\st ready ops s G tn b min_size max_size outsz d r G' 
        (^caller_setup_input_origin) st b min_size max_size t))``;
 
 val caller_guarded_post = ``\start cut s G tn tv d r G' tn'.
-    (!H. V H ==> gas_origin_ptr_path
+    (!H. V H ==> gas_origin_ptr_path F
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code start cut obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = OK t /\ ~t.vs_halted /\
@@ -764,12 +764,12 @@ Proof
       CONJUNCTS_THEN2 (mk_asm "dec_obs") (mk_asm "dec_result")))
   >- suspend "setup_abort" >>
   Q_TAC (fn tm => SUBGOAL_THEN tm (mk_asm "joint_path"))
-    `!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    `!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
                  (s,G,tn) [] (r,Gf,tnf)`
   >- (rpt strip_tac >>
-     `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gs,ts)` by
+     `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gs,ts)` by
        (asm "setup_normal" (SUBST1_TAC o SYM) >> simp[L "setup_path"]) >>
-     `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,Gs,ts) [] (r,Gf,tnf)` by
+     `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,Gs,ts) [] (r,Gf,tnf)` by
        simp[L "dec_path"] >>
      drule_all gas_origin_ptr_path_trans >> simp[]) >>
   `!obs. fn_has_code start final obs ==> gas_path ctx obs s 0 r` by

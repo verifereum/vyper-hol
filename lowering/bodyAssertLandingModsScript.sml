@@ -134,7 +134,7 @@ Theorem assert_selected_landing_mods:
   ?b. v = BoolV b /\
     if b then
       !H. valid_horizon cx st0 H mid.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
           (t,G,tn) [] (OK (jump_to sb.cs_current_bb t),G,tn) /\
         stmt_lands lctx sb (INL ()) (jump_to sb.cs_current_bb t) /\
         ~(jump_to sb.cs_current_bb t).vs_halted /\
@@ -163,7 +163,7 @@ Theorem assert_selected_landing_mods:
            off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)
     else
       ?a u G' tn'. (!H. valid_horizon cx st0 H mid.storage_trace ==>
-                      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+                      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
                         (t,G,tn) [] (Abort a u,G',tn')) /\
         expr_exit
           (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
@@ -196,7 +196,7 @@ Proof
      simp[valueEncodingTheory.val_to_w256_def]) >>
   `op_taint tn op = {} /\ allocas_from lo t` by
     fs[ptr_val_ok_def, ghost_inv_at_mods_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
             (t,G,tn) [] (OK (jump_to (if b then ok else fl) t),G,tn)` by
     (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
      qexistsl_tac [`op`, `s3`, `s4`] >> simp[]) >>
@@ -229,7 +229,7 @@ Resume assert_selected_landing_mods[true]:
        (cj 1 compile_stmt_ci_mono)) >>
      simp[ci_mono_def]) >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
        (qspec_then `DF H` (ACCEPT_TAC o REWRITE_RULE [COND_CLAUSES]))) >>
   drule_all assert_success_landing_mods >>
   disch_then (qspec_then `lctx` mp_tac) >>
@@ -274,7 +274,7 @@ Resume assert_selected_landing_mods[false]:
     (irule emit_abort_create_size_exit_ok >>
      qexistsl_tac [`func`,`INVALID`,`[]`,`sfail`,`s5`,`s6`] >> simp[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
        (Abort ExHalt_abort (halt_state (set_returndata [] sfail)),G,tn)` by
     (rpt strip_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`G`,`sfail`,`tn`] >> conj_tac

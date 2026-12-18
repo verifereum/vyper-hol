@@ -22,7 +22,7 @@ Theorem literal_typed_scalar_path:
   s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?u t G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     (u with vs_vars := s.vs_vars) = s /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -61,7 +61,7 @@ Theorem scalar_drop_fresh_path:
   eval_operand dst u = SOME w /\
   (!k. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb)
     (drop_fresh sa s with vs_inst_idx := k) G' tn') ==>
-  ?t. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+  ?t. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     (t with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|>) = s /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -161,7 +161,7 @@ Theorem literal_typed_scalar_path_arbitrary:
   s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?u t G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
     t = (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     (u with vs_vars := s.vs_vars) = s /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\

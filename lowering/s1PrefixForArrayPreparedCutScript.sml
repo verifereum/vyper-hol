@@ -67,7 +67,7 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
           (es,sa,s0,G0,tn0) (vv,se) H rv em G tn u) /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s0,G0,tn0) marks (OK u,G,tn)) /\
      (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx es s0 /\
@@ -214,7 +214,7 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
        for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
          (es,sa,s0,G0,tn0) (vv,se) H rv em G tn u` by simp[] >>
   `!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) marks (OK u,G,tn)` by simp[] >>
   suspend "normal"
 QED
@@ -235,17 +235,17 @@ Resume for_array_prepared_expr_cut_frag_prefix[normal]:
      qexists_tac `observations` >> fs[]) >>
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
-  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `H0` (drule_then assume_tac)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (drule body_inv_no_phi >> disch_then (qspec_then `func` mp_tac) >> simp[]) >>
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (rpt gen_tac >> strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >>
      qexists_tac `fn` >> simp[] >> first_assum ACCEPT_TAC) >>
   `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) u` by
     (rpt gen_tac >> strip_tac >> irule return_buf_allocas_path >>
-     goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `gas_origin_ptr_path F _ _ _ _`)) >>
      qexistsl [`cenv`,`d`,`es`,`sa`] >> simp[]) >>
   `alloca_frame cenv es sa s0 cenv em u` by
     (drule_all vv_post_alloca_frame >> simp[EQ_SYM_EQ]) >>

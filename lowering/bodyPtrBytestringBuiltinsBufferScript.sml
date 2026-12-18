@@ -15,7 +15,7 @@ Theorem compile_alloc_buffer_counted_edge_covers:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s = OK u ==>
-  gas_path_ptr_edge D 0 ctx func PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) u)
     (step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx)) /\
@@ -62,7 +62,7 @@ Theorem compile_alloc_buffer_expr_counted:
     step_inst_base (mk_inst sb.cs_next_id ALLOCA [Lit (n2w n)] [out]) s = OK u /\
     G1 = step_prov PG G (mk_inst sb.cs_next_id ALLOCA [Lit (n2w n)] [out]) u /\
     tn1 = step_taint (mk_inst sb.cs_next_id ALLOCA [Lit (n2w n)] [out]) s u tn /\
-    gas_path_ptr_edge D 0 ctx func PG G tn s 0 G1 tn1
+    gas_path_ptr_edge F D 0 ctx func PG G tn s 0 G1 tn1
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx)) /\
     ptr_covers G1 tn1 out (u with vs_inst_idx := SUC s.vs_inst_idx) n /\
     (!p k. ptr_covers G tn p s k ==> ptr_covers G1 tn1 p u k) /\
@@ -88,7 +88,7 @@ Theorem emit_pointer_offset_counted_covers:
   lookup_var root s = SOME a /\ ptr_covers G tn root s total /\
   eval_operand delta s = SOME (n2w off) /\ op_taint tn delta = {} /\
   off + n <= total /\ w2n a + off < dimword (:256) ==>
-  gas_path_ptr_edge D 0 ctx func PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx func PG G tn s 0
     (step_prov PG G (mk_inst sa.cs_next_id ADD [Var root; delta] [out])
       (update_var out (a + n2w off) s))
     (step_taint (mk_inst sa.cs_next_id ADD [Var root; delta] [out]) s
@@ -144,7 +144,7 @@ Theorem compile_alloc_buffer_counted:
     step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s = OK u /\
     G1 = step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) u /\
     tn1 = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [out]) s u tn /\
-    gas_path_ptr_edge D 0 ctx func PG G tn s 0 G1 tn1
+    gas_path_ptr_edge F D 0 ctx func PG G tn s 0 G1 tn1
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx)) /\
     ptr_covers G1 tn1 out (u with vs_inst_idx := SUC s.vs_inst_idx) n /\
     stmt_state_rel H ctx func cenv cx es u /\ u.vs_memory = s.vs_memory /\
@@ -254,7 +254,7 @@ Theorem compile_slice_out_buf_counted:
       (u with vs_inst_idx := SUC s.vs_inst_idx)
       (update_var p (a + 32w) (u with vs_inst_idx := SUC s.vs_inst_idx)) tn1 /\
     t = ((update_var p (a + 32w) u) with vs_inst_idx := s.vs_inst_idx + 2) /\
-    gas_path_ptr D 0 ctx func PG G tn s 0 G2 tn2 (OK t) /\
+    gas_path_ptr F D 0 ctx func PG G tn s 0 G2 tn2 (OK t) /\
     ptr_covers G2 tn2 r t n /\ ptr_covers G2 tn2 p t (n - 32) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -288,7 +288,7 @@ Resume compile_slice_out_buf_counted[offset]:
     (qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
      simp[step_inst_base_def, mk_inst_def, exec_alloca_def, AllCaseEqs()] >>
      strip_tac >> gvs[update_var_def]) >>
-  qmatch_asmsub_abbrev_tac `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ (OK uh)` >>
+  qmatch_asmsub_abbrev_tac `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ _ _ (OK uh)` >>
   `~uh.vs_halted /\ uh.vs_current_bb = sm.cs_current_bb /\
    uh.vs_inst_idx = LENGTH sm.cs_current_insts /\
    lookup_var r uh = SOME (n2w a) /\ w2n (n2w a : 256 word) + 32 < dimword (:256)` by
@@ -309,20 +309,20 @@ QED
 
 Resume compile_slice_out_buf_counted[compose]:
   qmatch_asmsub_abbrev_tac
-    `gas_path_ptr_edge D 0 ctx func PG G1 tn1 uh 0 G2 tn2 (OK t)` >>
+    `gas_path_ptr_edge F D 0 ctx func PG G1 tn1 uh 0 G2 tn2 (OK t)` >>
   `~t.vs_halted` by simp[Abbr `t`, update_var_def] >>
   `ptr_covers G2 tn2 r t n` by
     (simp_tac pure_ss [Abbr `t`] >> irule attribute_ptr_covers_update >>
      conj_tac >- simp[] >> qexistsl_tac [`G1`, `tn1`] >>
      simp[Abbr `G2`, Abbr `tn2`, copy_len_binop_ghost_frame]) >>
-  `gas_path_ptr D 0 ctx func PG G2 tn2 t 0 G2 tn2 (OK t)` by
+  `gas_path_ptr F D 0 ctx func PG G2 tn2 t 0 G2 tn2 (OK t)` by
     simp[gas_path_ptr_rules] >>
-  `gas_path_ptr D 0 ctx func PG G1 tn1 uh 0 G2 tn2 (OK t)` by
-    (drule_at (Pat `gas_path_ptr_edge _ _ _ _ _ G1 _ _ _ _ _ _`)
+  `gas_path_ptr F D 0 ctx func PG G1 tn1 uh 0 G2 tn2 (OK t)` by
+    (drule_at (Pat `gas_path_ptr_edge F _ _ _ _ _ G1 _ _ _ _ _ _`)
        (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]) >>
-  `gas_path_ptr D 0 ctx func PG G tn s 0 G2 tn2 (OK t)` by
-    (qpat_assum `gas_path_ptr_edge _ _ _ _ _ G tn s _ _ _ _` mp_tac >>
-     qpat_assum `gas_path_ptr _ _ _ _ _ G1 tn1 uh _ _ _ _` mp_tac >>
+  `gas_path_ptr F D 0 ctx func PG G tn s 0 G2 tn2 (OK t)` by
+    (qpat_assum `gas_path_ptr_edge F _ _ _ _ _ G tn s _ _ _ _` mp_tac >>
+     qpat_assum `gas_path_ptr F _ _ _ _ _ G1 tn1 uh _ _ _ _` mp_tac >>
      metis_tac[cj 2 gas_path_ptr_rules, arithmeticTheory.ADD_0]) >>
   suspend "finish"
 QED

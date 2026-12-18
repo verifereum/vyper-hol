@@ -21,7 +21,7 @@ Theorem bulk_payload_copy_endpoint[local]:
   d+k <= s.vs_alloca_next /\ b+k <= s.vs_alloca_next /\
   (!i. b <= i /\ i < b+k ==> i NOTIN tn.t_mem) ==>
   ?tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tf)) /\
     t = mcopy d b k s /\ tf.t_var = tn.t_var /\
     tf.t_mem = tn.t_mem DIFF {i | d <= i /\ i < d+k} /\
@@ -130,7 +130,7 @@ Theorem bulk_payload_scalar_cuts[local]:
   op_taint tn pos = {} /\ op_prov G pos = NONE /\
   (!x. pos = Var x ==> not_fresh_at sa x) ==>
   ?G2 tn2.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),G2,tn2)) /\
     eval_operand sz s2 = SOME (n2w (n*mem_sz)) /\ op_taint tn2 sz = {} /\
     eval_operand off s2 = SOME (n2w (p+32)) /\ op_taint tn2 off = {} /\
@@ -248,7 +248,7 @@ Theorem bulk_payload_address_cuts[local]:
     src = Var x /\ data = Var y /\
     lookup_var x s4 = SOME (n2w (B+p+32)) /\ ptr_covers G4 tn4 x s4 k /\
     lookup_var y s4 = SOME (n2w (d+32)) /\ ptr_covers G4 tn4 y s4 k /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,G2,tn2) []
        (OK (s4 with vs_inst_idx := LENGTH c4.cs_current_insts),G4,tn4)) /\
     (!x. not_fresh_at c2 x ==> lookup_var x s4 = lookup_var x s2 /\
@@ -384,7 +384,7 @@ Theorem abi_decode_bulk_payload_success_joint:
   p+32+n*mem_sz <= L /\ 32+n*mem_sz <= cap /\
   (B+L <= d \/ d+cap <= B) ==>
   ?Gf tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     abi_decode_ptr_window Gf tf t base_v (n2w B) L /\ ptr_covers Gf tf dst t cap /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\

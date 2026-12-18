@@ -54,7 +54,7 @@ Theorem modular_sim_prefix_from_suffix:
             op_taint tn2 (Var q) = op_taint tn1 (Var q)) /\
           ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2) /\
         (!H. valid_horizon cx st0 H ee.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (t,G1,tn1) [] (r,G2,tn2) /\
           (vc <> 0w ==>
             stmt_state_rel H ctx func cenv cx ee t' /\

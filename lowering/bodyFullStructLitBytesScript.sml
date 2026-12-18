@@ -34,7 +34,7 @@ Theorem structlit_bytes_store_origin_ptr_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u G2 tn2.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2)) /\
     val_in_memory dtv v (w2n dw) u.vs_memory /\
     typed_copy_state_frame sa (w2n dw) (type_memory_size dtv) s u /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -112,7 +112,7 @@ QED
 Resume structlit_bytes_store_origin_ptr_path[path]:
   markerLib.RESUME_TAC >>
   `?Gf tnf sf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
     run_inst_seq (emitted_insts sa sb) s = OK sf /\
     tnf.t_imm = tn.t_imm /\ tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\

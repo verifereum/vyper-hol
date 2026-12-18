@@ -178,7 +178,7 @@ Theorem external_entry_registration_joint:
         ghost_inv H NONE cenv
           (initial_evaluation_context am.sources am.layouts tx NONE) es0 G0 tn0 s0) /\
       !D explicit.
-        gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+        gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
           (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                       vs_inst_idx := 0 |>, FEMPTY, entry_taint)
           [] (OK s0,G0,tn0)
@@ -208,11 +208,11 @@ Proof
     (rpt strip_tac >> irule entry_context_continuation >> simp[] >>
      qexistsl_tac [`fuel`, `s0`] >> simp[]) >>
   rpt gen_tac >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (_,FEMPTY,_) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (_,FEMPTY,_) _ _`
     (qspecl_then [`D`, `explicit`] assume_tac) >>
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) _ _`
     (qspecl_then [`D`, `explicit`] assume_tac) >>
-  qpat_x_assum `gas_origin_ptr_path _ (_,FEMPTY,_) _ _`
+  qpat_x_assum `gas_origin_ptr_path F _ (_,FEMPTY,_) _ _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   disch_then (qspecl_then [`s1`, `G1`, `tn1`, `[]`, `OK s0`, `G0`, `tn0`] mp_tac) >>
   simp[]
@@ -258,17 +258,17 @@ QED
 
 (* An empty path's mark list is independent of which GAS sites are explicit. *)
 Theorem gas_origin_ptr_path_empty_sites:
-  gas_origin_ptr_path (D,lo,E,ctx,func,PG) (s,G,tn) [] out ==>
-  gas_origin_ptr_path (D,lo,E',ctx,func,PG) (s,G,tn) [] out
+  gas_origin_ptr_path F (D,lo,E,ctx,func,PG) (s,G,tn) [] out ==>
+  gas_origin_ptr_path F (D,lo,E',ctx,func,PG) (s,G,tn) [] out
 Proof
-  qsuff_tac `!p st marks out. gas_origin_ptr_path p st marks out ==>
+  qsuff_tac `!p st marks out. gas_origin_ptr_path F p st marks out ==>
     marks = [] ==> case p of (D,lo,E,ctx,func,PG) =>
-      gas_origin_ptr_path (D,lo,E',ctx,func,PG) st [] out`
+      gas_origin_ptr_path F (D,lo,E',ctx,func,PG) st [] out`
   >- (disch_then (qspecl_then [`(D,lo,E,ctx,func,PG)`, `(s,G,tn)`, `[]`, `out`]
         mp_tac) >> simp[]) >>
   `!D lo E ctx func PG st out.
-      gas_origin_ptr_edge (D,lo,E,ctx,func,PG) st [] out ==>
-      gas_origin_ptr_edge (D,lo,E',ctx,func,PG) st [] out` by
+      gas_origin_ptr_edge F (D,lo,E,ctx,func,PG) st [] out ==>
+      gas_origin_ptr_edge F (D,lo,E',ctx,func,PG) st [] out` by
     (rpt gen_tac >> PairCases_on `st` >> PairCases_on `out` >>
      simp[gas_origin_ptr_edge_def, fragGasOriginTheory.gas_origin_edge_def] >> metis_tac[]) >>
   ho_match_mp_tac gas_origin_ptr_path_ind >>
@@ -290,7 +290,7 @@ Theorem selected_entry_after_lock:
   cenv.ce_return_pc = NONE /\ return_buf_frame NONE cenv sa s0 /\
   alloca_history func s0 /\
   gas_path_mem ctx func ss (LENGTH marks0) (OK s0) /\
-  (!D. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+  (!D. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
     (ss,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0)) /\
   (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func [] G0 tn0 s0) ==>
     !fuel. ptr_safe_blocks F D 0 fuel ctx func [] FEMPTY entry_taint ss) /\
@@ -299,7 +299,7 @@ Theorem selected_entry_after_lock:
     ghost_inv H NONE cenv cx es0 G0 tn0 s0) ==>
   ?s G tn.
     gas_path_mem ctx func ss (LENGTH marks0) (OK s) /\
-    (!D. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+    (!D. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
       (ss,FEMPTY,entry_taint) marks0 (OK s,G,tn)) /\
     (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func [] G tn s) ==>
       !fuel. ptr_safe_blocks F D 0 fuel ctx func [] FEMPTY entry_taint ss) /\
@@ -336,7 +336,7 @@ Proof
         suffices_by simp[] >>
       irule gas_path_mem_then >> qexists_tac `s0` >> simp[])
   >- (gen_tac >>
-      qpat_assum `!D. gas_origin_ptr_path _ (ss,_,_) _ _`
+      qpat_assum `!D. gas_origin_ptr_path F _ (ss,_,_) _ _`
         (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
       disch_then (qspecl_then [`s0`, `G0`, `tn0`, `[]`,
         `OK s_lock`, `G_lock`, `tn_lock`] mp_tac) >>
@@ -435,7 +435,7 @@ Theorem external_entry_locked_joint:
         stmt_state_rel H unit.cu_context func cenv
           (initial_evaluation_context am.sources am.layouts tx NONE) es_lock s /\
         !explicit.
-          gas_origin_ptr_path
+          gas_origin_ptr_path F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
              0,explicit,unit.cu_context,func,[])
             (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -460,7 +460,7 @@ Proof
   simp[] >> strip_tac >>
   `global_nonreentrant_slot < dimword (:256)` by
     simp[global_nonreentrant_slot_def, wordsTheory.dimword_def] >>
-  `!D. gas_origin_ptr_path
+  `!D. gas_origin_ptr_path F
     (D,0,EMPTY,unit.cu_context,func,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
       vs_inst_idx := 0|>, FEMPTY, entry_taint) [] (OK s0,G0,tn0)` by
@@ -512,7 +512,7 @@ Theorem external_entry_abort_from_registration:
   (!H : (bool # bytes32 # type_value) list # num list.
     stmt_state_rel H ctx func cenv cx es0 s0 /\
     ghost_inv H NONE cenv cx es0 G0 tn0 s0) /\
-  (!D. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+  (!D. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
     (ss,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0)) ==>
   ?a s G tn.
     expr_exit (INR exc : unit + exception) (Abort a s) /\
@@ -520,7 +520,7 @@ Theorem external_entry_abort_from_registration:
      exc = Error (RuntimeError "write in static context")) /\
     s.vs_gas_readings = DROP (LENGTH marks0) ss.vs_gas_readings /\
     (a = Revert_abort \/ (a = ExHalt_abort /\ s.vs_call_ctx.cc_static)) /\
-    !D. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+    !D. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
       (ss,FEMPTY,entry_taint) marks0 (Abort a s,G,tn)
 Proof
   strip_tac >>
@@ -542,7 +542,7 @@ Proof
   qexistsl_tac [`a`,`s_abort`,`G_abort`,`tn_abort`] >>
   simp[] >>
   gen_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (_,FEMPTY,_) _ _`
+  qpat_assum `!D. gas_origin_ptr_path F _ (_,FEMPTY,_) _ _`
     (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
   disch_then (qspecl_then [`s0`,`G0`,`tn0`,`[]`,
     `Abort a s_abort`,`G_abort`,`tn_abort`] mp_tac) >>
@@ -623,7 +623,7 @@ Theorem external_entry_subst_consts_joint:
         stmt_state_rel H unit.cu_context func cenv
           (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
         !explicit.
-          gas_origin_ptr_path
+          gas_origin_ptr_path F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
              0, explicit, unit.cu_context, func, [])
             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";

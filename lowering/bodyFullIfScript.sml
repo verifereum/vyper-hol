@@ -521,7 +521,7 @@ Proof
     (irule gas_outcome_full_mods_post_path >> goal_assum (drule_at Any) >>
      rpt strip_tac >> simp[] >>
      rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
      simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>

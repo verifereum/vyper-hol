@@ -60,7 +60,7 @@ Theorem calldata_count_guard_endpoint_ptr_origin_core_joint:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     op_taint u cnt = {} /\ op_prov HG cnt = NONE /\
     frag_exec_ptr H cx ctx PG sa sb
@@ -320,31 +320,31 @@ Resume calldata_count_guard_endpoint_ptr_origin_core_joint[guard_origin]:
    s3.vs_current_bb = c3.cs_current_bb` by
     (gvs[allocas_from_def] >> metis_tac[]) >>
   gvs[] >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s,G,tn) [] (OK (s with <|vs_vars := vars;
         vs_inst_idx := SUC (LENGTH sa.cs_current_insts)|>),H1,u1)` by
     (qpat_assum `!D lower explicit ctx' func. fn_has_code sa c1 func /\ _ ==> _`
       (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s with <|vs_vars := vars; vs_inst_idx := SUC (LENGTH sa.cs_current_insts)|>,H1,u1)
       [] (OK (s2 with vs_inst_idx := SUC (SUC (LENGTH sa.cs_current_insts))),H2,u2)` by
     (qpat_assum `!D lower explicit ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
       (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s2 with vs_inst_idx := SUC (SUC (LENGTH sa.cs_current_insts)),H2,u2)
       [] (OK (s3 with vs_inst_idx := SUC (SUC (SUC (LENGTH sa.cs_current_insts)))),H3,u3)` by
     (qpat_assum `!D lower explicit ctx' func. fn_has_code c2 c3 func /\ _ ==> _`
       (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >> simp[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s3 with vs_inst_idx := SUC (SUC (SUC (LENGTH sa.cs_current_insts))),H3,u3)
       [] (OK (s3 with vs_inst_idx := LENGTH sb.cs_current_insts),H3,u3)` by
     (qpat_assum `!D lower explicit ctx' func. fn_has_code c3 sb func /\ _ ==> _`
       (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >> simp[]) >>
   map_every (fn p => qpat_assum p mp_tac)
-    [`gas_origin_ptr_path _ (s,G,tn) [] _`,
-     `gas_origin_ptr_path _ (_,H1,u1) [] _`,
-     `gas_origin_ptr_path _ (_,H2,u2) [] _`,
-     `gas_origin_ptr_path _ (_,H3,u3) [] _`] >>
+    [`gas_origin_ptr_path F _ (s,G,tn) [] _`,
+     `gas_origin_ptr_path F _ (_,H1,u1) [] _`,
+     `gas_origin_ptr_path F _ (_,H2,u2) [] _`,
+     `gas_origin_ptr_path F _ (_,H3,u3) [] _`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -412,7 +412,7 @@ Theorem calldata_count_guard_endpoint_joint_core:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     op_taint u cnt = {} /\ op_prov HG cnt = NONE /\
     frag_exec_ptr H cx ctx PG sa sb
@@ -445,7 +445,7 @@ Theorem calldata_count_guard_endpoint_joint:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     op_taint u cnt = {} /\ op_prov HG cnt = NONE /\
     frag_exec_ptr H cx ctx PG sa sb
@@ -502,7 +502,7 @@ Theorem calldata_count_guard_endpoint_ptr_origin_core:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     op_taint u cnt = {} /\ op_prov HG cnt = NONE /\
     frag_exec_ptr H cx ctx PG sa sb
@@ -608,7 +608,7 @@ Theorem calldata_array_header_endpoint_ptr_origin_core_joint:
       ~s.vs_halted /\ d + 32 <= s.vs_alloca_next /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     eval_operand cnt t = SOME (abi_decode_load CALLDATALOAD a s) /\
     (!op. abi_decoder_operand_live sa.cs_next_var op ==>
@@ -773,7 +773,7 @@ Resume calldata_array_header_endpoint_ptr_origin_core_joint[header_origin]:
    LENGTH sb.cs_current_insts = SUC (SUC (LENGTH sa.cs_current_insts))` by
     (imp_res_tac emitted_insts_emit_op >> imp_res_tac emitted_insts_emit_void >>
      fs[same_blocks_def]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
      (OK (s1 with vs_inst_idx := LENGTH sm.cs_current_insts),HG,u)` by
     (first_assum irule >> simp[]) >>
   qabbrev_tac `v = s1 with vs_inst_idx := LENGTH sm.cs_current_insts` >>
@@ -791,9 +791,9 @@ Resume calldata_array_header_endpoint_ptr_origin_core_joint[header_origin]:
     (irule ptr_inst_ok_lower_bound_transport >> simp[] >> qexists_tac `0` >>
      simp[Abbr `i`] >> irule ptr_inst_ok_mstore >>
      gvs[Abbr `v`, ptr_covers_def, lookup_var_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (v,HG,u) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (v,HG,u) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u2)` by
-    (`gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (v,HG,u) []
+    (`gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (v,HG,u) []
        (OK ((t with vs_inst_idx := LENGTH sm.cs_current_insts)
           with vs_inst_idx := SUC v.vs_inst_idx),
         step_prov PG HG i (t with vs_inst_idx := LENGTH sm.cs_current_insts),
@@ -875,7 +875,7 @@ Theorem calldata_array_header_endpoint_joint_core:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ d + 32 <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
     (\g z v. g = G /\ z = tn /\ v = s)
@@ -918,7 +918,7 @@ Theorem calldata_array_header_endpoint_joint:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ d + 32 <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     frag_exec_ptr H cx ctx PG sa sb
     (\g z v. g = G /\ z = tn /\ v = s)
@@ -986,7 +986,7 @@ Theorem calldata_array_header_endpoint_ptr_origin_core:
       ~s.vs_halted /\ d + 32 <= s.vs_alloca_next /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     eval_operand cnt t = SOME (abi_decode_load CALLDATALOAD a s) /\
     (!op. abi_decoder_operand_live sa.cs_next_var op ==>
@@ -1091,7 +1091,7 @@ Theorem actual_array_init_endpoint_ptr_origin_core:
       ~s.vs_halted /\ lower <= s.vs_alloca_next /\ d + 32 <= s.vs_alloca_next /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     FST setup = Var q /\
     eval_operand (FST setup) t = SOME (n2w p) /\
@@ -1240,7 +1240,7 @@ Resume actual_array_init_endpoint_ptr_origin_core[joint_finish]:
       ~s.vs_halted /\ lower <= s.vs_alloca_next /\ d + 32 <= s.vs_alloca_next /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
     (suspend "joint_origin") >>
   rpt (qpat_x_assum `run_inst_seq _ _ = _` kall_tac) >>
@@ -1332,24 +1332,24 @@ Resume actual_array_init_endpoint_ptr_origin_core[joint_origin]:
     (Cases_on `ctx_has_dalloca ctx'` >>
      fs[allocas_below_fmp_def, pending_alloca_size_def] >>
      first_assum ACCEPT_TAC) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
     (OK (s1 with vs_inst_idx := s.vs_inst_idx + 4),H1,u1)` by
     (qpat_assum `!D lower explicit ctx' func.
-       _ ==> gas_origin_ptr_path _ (s,G,tn) [] _`
+       _ ==> gas_origin_ptr_path F _ (s,G,tn) [] _`
        (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
      impl_tac >- simp[] >> strip_tac >> gvs[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
     (s1 with vs_inst_idx := s.vs_inst_idx + 4,H1,u1) []
     (OK (s2 with vs_inst_idx := s.vs_inst_idx + 6),H2,u2)` by
     (qpat_assum `!D lower explicit ctx' func.
-       _ ==> gas_origin_ptr_path _ (_ with vs_inst_idx := _,H1,u1) [] _`
+       _ ==> gas_origin_ptr_path F _ (_ with vs_inst_idx := _,H1,u1) [] _`
        (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
      impl_tac >- simp[] >> strip_tac >> gvs[]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
     (s2 with vs_inst_idx := s.vs_inst_idx + 6,H2,u2) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)` by
     (qpat_assum `!D lower explicit ctx' func.
-       _ ==> gas_origin_ptr_path _ (_ with vs_inst_idx := _,H2,u2) [] _`
+       _ ==> gas_origin_ptr_path F _ (_ with vs_inst_idx := _,H2,u2) [] _`
        (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
      impl_tac >-
        (simp[pending_alloca_size_def] >>
@@ -1358,9 +1358,9 @@ Resume actual_array_init_endpoint_ptr_origin_core[joint_origin]:
         simp[pending_alloca_size_def]) >>
      strip_tac >> gvs[]) >>
   map_every (fn pat => qpat_assum pat mp_tac)
-    [`gas_origin_ptr_path _ (s,G,tn) [] _`,
-     `gas_origin_ptr_path _ (_ with vs_inst_idx := _,H1,u1) [] _`,
-     `gas_origin_ptr_path _ (_ with vs_inst_idx := _,H2,u2) [] _`] >>
+    [`gas_origin_ptr_path F _ (s,G,tn) [] _`,
+     `gas_origin_ptr_path F _ (_ with vs_inst_idx := _,H1,u1) [] _`,
+     `gas_origin_ptr_path F _ (_ with vs_inst_idx := _,H2,u2) [] _`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
 QED
@@ -1434,7 +1434,7 @@ Theorem actual_array_init_endpoint_joint_core:
       (ctx_has_dalloca ctx' ==> allocas_below_fmp s /\
         s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     FST setup = Var q /\
     eval_operand (FST setup) t = SOME (n2w p) /\
@@ -1488,7 +1488,7 @@ Theorem calldata_array_init_endpoint_joint_core:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ d + 32 <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     FST setup = Var q /\
     eval_operand (FST setup) t = SOME (n2w p) /\
@@ -1573,7 +1573,7 @@ Theorem calldata_array_init_endpoint_joint:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ d + 32 <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     FST setup = Var q /\
     eval_operand (FST setup) t = SOME (n2w p) /\

@@ -29,7 +29,7 @@ Theorem rest_word_membership_slot_read_joint_indexed:
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {} /\
     key_taint (if tr then (Ts H).t_trans else (Ts H).t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -78,7 +78,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
     (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
@@ -372,7 +372,7 @@ Theorem rest_word_membership_runtime_address_joint:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_prov (G0 H) arr = NONE /\ op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:num. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -463,7 +463,7 @@ Theorem rest_word_membership_code_read_joint_indexed:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -550,7 +550,7 @@ Theorem rest_word_membership_memory_read_joint_indexed:
     lookup_var src s = SOME w /\ ptr_covers (Gs H) (Ts H) src s 32 /\
     mem_word_taint (Ts H).t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -642,7 +642,7 @@ Theorem rest_word_membership_runtime_address_preserving_joint_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1036,7 +1036,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1405,7 +1405,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_bounded_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1490,7 +1490,7 @@ Theorem rest_word_membership_runtime_address_preserving_joint_bounded_indexed:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint (T0 H) arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1519,7 +1519,7 @@ Theorem rest_word_membership_slot_read_joint_bounded_indexed:
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {} /\
     key_taint (if tr then (Ts H).t_trans else (Ts H).t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1568,7 +1568,7 @@ Proof
   `isPREFIX [ins] (DROP s.vs_inst_idx bb.bb_instructions)` by
     (irule bodyMemAssignTopCopyPathsTheory.topcopy_instruction_prefix >> simp[] >> metis_tac[]) >>
   `run_inst_seq [ins] s = OK u` by simp[run_inst_seq_def] >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
     (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
@@ -1609,7 +1609,7 @@ Theorem rest_word_membership_code_read_joint_bounded_indexed:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint (Ts H) (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1696,7 +1696,7 @@ Theorem rest_word_membership_memory_read_joint_bounded_indexed:
     lookup_var src s = SOME w /\ ptr_covers (Gs H) (Ts H) src s 32 /\
     mem_word_taint (Ts H).t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs H,Ts H) [] (OK t,Gt H,Tt H) /\
     membership_loop_frame sa (G0 H) (T0 H) s0 (Gt H) (Tt H) t /\
     membership_loop_registers sa i r (Gt H) (Tt H) t /\
@@ -1789,7 +1789,7 @@ Theorem rest_word_membership_header_joint_indexed:
       (elem_size_in_location cenv loc ety) (word_scale loc)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) (SOME cap) is_in sm = (op,sb) /\
     (!H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) [] (OK t,GF H,TFF H) /\
       membership_loop_frame sa (G H) (TF H) s (GF H) (TFF H) t /\
       eval_operand len t = SOME (n2w n) /\ op_prov (GF H) len = NONE /\ op_taint (TFF H) len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -1832,7 +1832,7 @@ Proof
      gvs[GSYM mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def]) >>
   `ptr_inst_ok (DF H) lo 0 ctx fn (G H) (TF H) ins s` by
     suspend "checks" >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,fn,PG) (s,G H,TF H) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG (G H) ins u, step_taint ins s u (TF H))` by
     suspend "edge" >>
@@ -1870,7 +1870,7 @@ QED
 
 Resume rest_word_membership_header_joint_indexed[post]:
   markerLib.RESUME_TAC >> gvs[]
-  >>~- ([`gas_origin_ptr_path _ _ _ _`],
+  >>~- ([`gas_origin_ptr_path F _ _ _ _`],
     `~(u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)).vs_halted` by
       simp[Abbr `u`, update_var_def] >>
     drule (cj 2 gas_origin_ptr_path_rules) >>
@@ -1925,7 +1925,7 @@ Theorem rest_word_membership_slot_read_joint_const:
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {} /\
     key_taint (if tr then Ts.t_trans else Ts.t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -1978,7 +1978,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        (Cases_on `tr` >> simp[Abbr `ins`, mk_inst_def]) >>
      membership_nowrap_tac) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
     (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
@@ -2017,7 +2017,7 @@ Theorem rest_word_membership_code_read_joint_const:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2108,7 +2108,7 @@ Theorem rest_word_membership_memory_read_joint_const:
     lookup_var src s = SOME w /\ ptr_covers Gs Ts src s 32 /\
     mem_word_taint Ts.t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2195,7 +2195,7 @@ Theorem rest_word_membership_slot_read_joint_bounded_const:
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {} /\
     key_taint (if tr then Ts.t_trans else Ts.t_stor) w = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2248,7 +2248,7 @@ Proof
     (`EVERY (\i. i.inst_opcode <> DALLOCA) [ins]` by
        (Cases_on `tr` >> simp[Abbr `ins`, mk_inst_def]) >>
      membership_nowrap_tac) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK (u with vs_inst_idx := 3+delta),g,tn) /\
     allocas_from lo u` by
     (drule_at (Pat `inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`)
@@ -2286,7 +2286,7 @@ Theorem rest_word_membership_code_read_joint_bounded_const:
     s.vs_inst_idx = 2+delta /\
     lookup_var src s = SOME w /\ op_taint Ts (Var src) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2377,7 +2377,7 @@ Theorem rest_word_membership_memory_read_joint_bounded_const:
     lookup_var src s = SOME w /\ ptr_covers Gs Ts src s 32 /\
     mem_word_taint Ts.t_mem (w2n w) = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2472,7 +2472,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_const:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint T0 arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\
@@ -2615,7 +2615,7 @@ Theorem rest_word_membership_header_joint_const:
       (elem_size_in_location cenv loc ety) (word_scale loc)
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) (SOME cap) is_in sm = (op,sb) /\
     (!H:'h. guard H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) [] (OK t,GF,TFF) /\
       membership_loop_frame sa G TF s GF TFF t /\
       eval_operand len t = SOME (n2w n) /\ op_prov GF len = NONE /\ op_taint TFF len = {} /\
       ~t.vs_halted /\ allocas_from lo t /\ t.vs_current_bb = sm.cs_current_bb /\
@@ -2656,7 +2656,7 @@ Proof
        combinTheory.K_THM, opcode_case_def] >>
      gvs[GSYM mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def]) >>
   `ptr_inst_ok (DF H) lo 0 ctx fn G TF ins s` by suspend "checks" >>
-  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) []
+  `gas_origin_ptr_edge F (DF H,lo,explicit,ctx,fn,PG) (s,G,TF) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G ins u, step_taint ins s u TF)` by suspend "edge" >>
   conj_tac
@@ -2694,7 +2694,7 @@ QED
 
 Resume rest_word_membership_header_joint_const[post]:
   markerLib.RESUME_TAC >> gvs[]
-  >>~- ([`gas_origin_ptr_path _ _ _ _`],
+  >>~- ([`gas_origin_ptr_path F _ _ _ _`],
     `~(u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)).vs_halted` by
       simp[Abbr `u`, update_var_def] >>
     drule (cj 2 gas_origin_ptr_path_rules) >>
@@ -2744,7 +2744,7 @@ Theorem rest_word_membership_runtime_address_operand_joint_bounded_const:
     s.vs_inst_idx = 0 /\ eval_operand arr s0 = SOME bw /\
     op_taint T0 arr = {}) ==>
   ?t Gt Tt. !H:'h. guard H ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,Gs,Ts) [] (OK t,Gt,Tt) /\
     membership_loop_frame sa G0 T0 s0 Gt Tt t /\
     membership_loop_registers sa i r Gt Tt t /\

@@ -26,7 +26,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_preserves_labels:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (OK t,G',tn') ==> t.vs_labels = s.vs_labels
 Proof
   metis_tac[gas_origin_ptr_path_projections, gas_origin_path_preserves_labels]
@@ -73,7 +73,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_defined_operands:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (OK t,G',tn') /\
   EVERY (\op. IS_SOME (eval_operand op s)) refs ==>
   EVERY (\op. IS_SOME (eval_operand op t)) refs
@@ -83,7 +83,7 @@ Proof
 QED
 
 Theorem member_origin_allocas_from:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (OK t,G',tn') /\
   allocas_from lower s /\ lower <= s.vs_alloca_next /\ lo <= lower ==>
   allocas_from lower t /\ lower <= t.vs_alloca_next

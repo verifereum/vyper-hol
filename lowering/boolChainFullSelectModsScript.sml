@@ -103,7 +103,7 @@ Resume bool_word_forced_select_full_mods[selected]:
        qpat_assum `!tail. _ (es with gas_obs := _ ++ tail) = (_,mid with gas_obs := tail)`
          (qspec_then `[]` (ACCEPT_TAC o PURE_REWRITE_RULE [listTheory.APPEND_NIL,upd])))) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,G1,tn1) /\
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK u,G1,tn1) /\
      expr_post H ctx func cenv cx c es sa sc s mid (BoolV b) op u /\
      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 u` by
     (gen_tac >> strip_tac >>

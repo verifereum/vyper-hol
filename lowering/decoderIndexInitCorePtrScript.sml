@@ -57,7 +57,7 @@ Theorem abi_decode_index_init_endpoint_exact_ptr_origin_core:
       ~s.vs_halted /\ lower <= s.vs_alloca_next /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
     ip = Var q /\ eval_operand ip t = SOME (n2w p) /\
     b <= p /\ p + 32 <= b + cap /\ mload p t = 0w /\
@@ -202,10 +202,10 @@ Resume abi_decode_index_init_endpoint_exact_ptr_origin_core[index_origin]:
    LENGTH allocation_st.cs_current_insts = SUC s.vs_inst_idx /\
    LENGTH sb.cs_current_insts = SUC (SUC s.vs_inst_idx)` by
     (imp_res_tac emit_op_same_blocks >> fs[same_blocks_def]) >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
     (OK v1,HG,u)` by
     (qpat_assum `!D lower explicit ctx' func.
-       _ ==> gas_origin_ptr_path _ (s,G,tn) _ (OK _,HG,u)`
+       _ ==> gas_origin_ptr_path F _ (s,G,tn) _ (OK _,HG,u)`
        (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
      impl_tac >- simp[] >> strip_tac >> fs[Abbr `v1`]) >>
   `step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit 32w]
@@ -256,9 +256,9 @@ Resume abi_decode_index_init_endpoint_exact_ptr_origin_core[index_origin]:
   `step_inst_base ins v1 = OK (mstore p 0w v1)` by
     simp[Abbr `ins`, Abbr `v1`, step_inst_base_opcode_eqs, mk_inst_def,
       exec_write2_def, eval_operand_def, lookup_var_def, w2n_n2w] >>
-  `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (v1,HG,u) []
+  `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (v1,HG,u) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u1)` by
-    (`gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (v1,HG,u) []
+    (`gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (v1,HG,u) []
        (OK (mstore p 0w v1 with vs_inst_idx := SUC v1.vs_inst_idx),
         step_prov PG HG ins (mstore p 0w v1),
         step_taint ins v1 (mstore p 0w v1) u)` suffices_by
@@ -330,7 +330,7 @@ Theorem abi_decode_index_init_endpoint_exact_joint_core:
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

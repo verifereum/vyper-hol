@@ -33,7 +33,7 @@ Theorem typed_copy_origin_ptr_sarray_fast_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -140,7 +140,7 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
           Abbr `n`] >>
      qpat_x_assum `_ = 0 \/ _ <= s.vs_alloca_next` mp_tac >>
      simp[copy_range_below_frontiers_def]) >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) []
@@ -240,7 +240,7 @@ Theorem typed_copy_origin_ptr_sarray_slow_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -276,10 +276,10 @@ Proof
   rpt (pairarg_tac >> gnvs[]) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> gnvs[] >>
   drule_all typed_copy_sarray_slow_layout >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path params _ _ _` >>
+  qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F params _ _ _` >>
   rename1 `fn_has_code sa sb' func` >>
   qsuff_tac `?t Gf tnf.
-    gas_origin_ptr_path params (s,G,tn) [] (OK t,Gf,tnf) /\
+    gas_origin_ptr_path F params (s,G,tn) [] (OK t,Gf,tnf) /\
     (!i. i < N ==> val_in_memory dtv
       (case ALOOKUP kvs i of NONE => default_value stv | SOME v => v)
       (w2n dw + i * type_memory_size dtv) t.vs_memory) /\

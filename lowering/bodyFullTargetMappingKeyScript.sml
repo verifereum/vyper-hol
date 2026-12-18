@@ -135,7 +135,7 @@ Theorem mapping_key_prefix_full_run:
        op_taint tm (Var x) = op_taint tn (Var x)) /\
     ghost_kept_at lo cenv es sa G tn s HG tm /\
     (!H. P H ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,tm) /\
       stmt_state_rel H ctx func cenv cx es
         (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\

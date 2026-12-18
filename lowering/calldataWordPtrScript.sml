@@ -245,7 +245,7 @@ Theorem calldata_word_overwrite_prefix_uniform_origin_joint:
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -350,14 +350,14 @@ Proof
      simp_tac (srw_ss()) []) >>
   pop_assum SUBST1_TAC >>
   `w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,H',u')` by
     (strip_tac >> rpt gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s2,G',tn') [] (OK t,H',u')` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s2,G',tn') [] (OK t,H',u')` by
        (first_x_assum irule >> simp[]) >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s1,H,u) [] (OK s2,G',tn')` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s1,H,u) [] (OK s2,G',tn')` by
        metis_tac[] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,H,u)` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,H,u)` by
        metis_tac[] >>
      metis_tac[gas_origin_ptr_path_append,APPEND_NIL]) >>
   qexistsl_tac [`H'`, `u'`] >>
@@ -490,7 +490,7 @@ Theorem calldata_word_overwrite_prefix_uniform_origin:
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK s',G',tn'))
 Proof
   strip_tac >>

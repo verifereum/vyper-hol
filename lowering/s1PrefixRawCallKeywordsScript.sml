@@ -56,7 +56,7 @@ Theorem raw_call_keywords_prefix_from_entry:
     b+32+LENGTH bs < dimword (:256) /\ local_ptrs_reserved cenv s4 /\
     (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
     (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (tD,GD,tnD) [] (OK t4,G4,tn4)) /\
     eval_operand len t4 = SOME (n2w (LENGTH bs)) /\ eval_operand dp t4 = SOME (n2w (b+32)) /\
     op_taint tn4 len = {} /\ op_taint tn4 dp = {} /\ op_prov G4 len = NONE /\
@@ -141,7 +141,7 @@ Resume raw_call_keywords_prefix_from_entry[header_end]:
     metis_tac[body_inv_no_phi] >>
   `!fn inst u. frag_reachable ctx func t4 fn inst u ==> dalloca_fmp_headroom inst u` by
     (mp_tac (GEN_ALL gas_origin_ptr_path_dalloca_fmp_headroom) >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
+     qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
        (qspec_then `DF (storage_trace_horizon esD.storage_trace)` mp_tac) >>
      qpat_assum `!fn inst u. frag_reachable ctx func tD fn inst u ==> _` mp_tac >>
      qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>

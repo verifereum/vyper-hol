@@ -12,7 +12,7 @@ Triviality marked_normal_post:
     (es,s,G,tn)
     (\H res mid G1 tn1 t.
       Q H res mid G1 tn1 t /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,G1,tn1) /\
       !tail. source (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
         (res,mid with gas_obs := tail)) R
@@ -34,7 +34,7 @@ Theorem eval_exprs_cons_prefix_from_singleton:
       (INL [v],mid with gas_obs := tail)) /\
     storage_trace_domain cx st0 mid.storage_trace /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (OK t,G1,tn1) /\ Head H v mid G1 tn1 t) ==>
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
       (eval_exprs cx rest) (mid,t,G1,tn1)) ==>

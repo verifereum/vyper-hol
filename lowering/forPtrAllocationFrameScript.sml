@@ -32,7 +32,7 @@ Proof
 QED
 
 Theorem gas_path_ptr_edge_old_allocations:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n H tm (OK t) ==>
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n H tm (OK t) ==>
   !aid b. FLOOKUP s.vs_allocas aid = SOME b ==>
     FLOOKUP t.vs_allocas aid = SOME b
 Proof
@@ -46,7 +46,7 @@ QED
 
 Theorem gas_path_ptr_old_allocations:
   !D lo ctx fn PG G tn s n H tm r.
-    gas_path_ptr D lo ctx fn PG G tn s n H tm r ==>
+    gas_path_ptr F D lo ctx fn PG G tn s n H tm r ==>
     !t aid b. r = OK t /\ FLOOKUP s.vs_allocas aid = SOME b ==>
       FLOOKUP t.vs_allocas aid = SOME b
 Proof

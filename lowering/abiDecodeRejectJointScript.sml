@@ -32,7 +32,7 @@ allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s
 ?u G' tn'.
   u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
   u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   mp_tac abi_malformed_allocated_joint_from_success >>

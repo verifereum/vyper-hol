@@ -78,7 +78,7 @@ Proof
 QED
 
 Theorem grouped_entry_resources_path:
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   selected_registration_resources ctx fn site 0 sa s /\
   stmt_state_rel horizon ctx fn ce cx ee t /\
   fn_inst_ids_distinct fn /\
@@ -103,7 +103,7 @@ Proof
 QED
 
 Theorem grouped_entry_origin_continuation:
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
     marks (OK t,G,tn) /\
   fn_inst_ids_distinct fn /\ s.vs_allocas = FEMPTY /\
   ctx.ctx_entry = SOME "__entry" /\

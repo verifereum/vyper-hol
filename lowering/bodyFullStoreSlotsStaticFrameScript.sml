@@ -60,7 +60,7 @@ Theorem store_slots_readonly_edge_frame:
      step_inst fuel ctx i s = OK mid /\ is_terminator i.inst_opcode /\
      lookup_block mid.vs_current_bb func.fn_blocks = SOME target ==>
      phi_prefix_length target.bb_instructions = 0) /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) ==>
   (!sbase. store_copy_normalize sbase u = store_copy_normalize sbase s) /\
   (!x. not_fresh_at sa x ==>
      lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
@@ -105,7 +105,7 @@ Theorem slots_readonly_list_frame[local]:
         step_inst fuel ctx i a = OK mid /\ is_terminator i.inst_opcode /\
         lookup_block mid.vs_current_bb func.fn_blocks = SOME target ==>
         phi_prefix_length target.bb_instructions = 0) /\
-      gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (a,Ga,tna) [] (OK b,Gb,tnb)) ==>
+      gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (a,Ga,tna) [] (OK b,Gb,tnb)) ==>
   (!sbase. store_copy_normalize sbase u = store_copy_normalize sbase s) /\
   (!x. not_fresh_at sa x ==>
     lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
@@ -151,7 +151,7 @@ Theorem store_slots_readonly_prefix_frame:
         step_inst fuel ctx i a = OK mid /\ is_terminator i.inst_opcode /\
         lookup_block mid.vs_current_bb func.fn_blocks = SOME target ==>
         phi_prefix_length target.bb_instructions = 0) /\
-      gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (a,Ga,tna) [] (OK b,Gb,tnb)) ==>
+      gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (a,Ga,tna) [] (OK b,Gb,tnb)) ==>
   store_copy_normalize s u = s /\
   (!x. not_fresh_at sa x ==>
     lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\

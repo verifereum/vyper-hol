@@ -219,7 +219,7 @@ Theorem prefix_loop_increment_path:
   bb.bb_instructions = prefix ++ abi_decode_backedge_insts iid iv fresh (Var ip) hdr /\
   s.vs_inst_idx = LENGTH prefix /\
   run_inst_seq_mem_ok (TAKE 2 (abi_decode_backedge_insts iid iv fresh (Var ip) hdr)) s ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (jump_to hdr (mstore slot (n2w (SUC j)) (update_var fresh (n2w (SUC j)) s))),
      set_prov G [fresh] (first_prov G [Var iv;Lit 1w]),
      step_taint (mk_inst (iid+1) MSTORE [Var ip;Var fresh] [])
@@ -288,7 +288,7 @@ Proof
     (qpat_x_assum `step_inst 0 ctx k _ = _` mp_tac >>
      simp[Abbr `k`,Abbr `qt`] >> strip_tac >>
      drule prefix_mstore_ghost_step >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := s.vs_inst_idx + 2), H, qt)` by
     (qspecl_then [`[a;k]`,`bb`,`s`,`G`,`tn`,
         `\n. if n = 0 then s else if n = 1 then u else t`,
@@ -296,7 +296,7 @@ Proof
         `\n. if n = 0 then tn else if n = 1 then q else qt`]
        mp_tac prefix_trace_origin_ptr_path >>
      impl_tac >- suspend "trace" >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (t with vs_inst_idx := s.vs_inst_idx + 2, H, qt) []
      (OK (jump_to hdr (t with vs_inst_idx := s.vs_inst_idx + 2)), H, qt)` by
     (mp_tac (Q.INST [`s` |-> `t with vs_inst_idx := s.vs_inst_idx + 2`,

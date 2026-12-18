@@ -38,7 +38,7 @@ Theorem malformed_indexed_guard_revert_joint:
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (Abort Revert_abort u,G',tn'))) /\
   emit_op ADD [src_data;off_val] sa = (child,sm) /\
   abi_decode_array_pointer_guard child src_data hi stride sm = ((),sb) /\
@@ -57,7 +57,7 @@ Theorem malformed_indexed_guard_revert_joint:
   ?u G' tn'.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort u,G',tn'))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

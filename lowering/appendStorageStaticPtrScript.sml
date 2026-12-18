@@ -25,7 +25,7 @@ Theorem append_storage_word_static_origin_path:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u j Gf tf. state_frame u = state_frame s /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) []
       (Abort ExHalt_abort
         ((halt_state (set_returndata [] u)) with vs_inst_idx := j),Gf,tf))

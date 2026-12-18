@@ -26,7 +26,7 @@ QED
 Theorem gas_outcome_full_mods_generated_prefix:
   storage_trace_frame source /\ storage_trace_domain cx st0 es.storage_trace /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s0,G0,tn0) (REPLICATE n F) (OK s1,G1,tn1)) /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s1,G1,tn1) Q R ==>
@@ -37,7 +37,7 @@ Proof
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace)
      es.storage_trace` by fs[storage_trace_domain_def] >>
   `gas_path_mem ctx func s0 n (OK s1)` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
      drule gas_origin_ptr_path_projections >> strip_tac >>
@@ -52,7 +52,7 @@ Proof
       qexistsl_tac [`H`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`, `finish'`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
       `valid_horizon cx st0 H es.storage_trace` by simp[] >>
-      qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+      qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
         (drule_then assume_tac) >>
       drule (cj 2 gas_origin_ptr_focus_rules) >> disch_then drule >> simp[])
   >- (disj2_tac >> disj1_tac >>
@@ -72,7 +72,7 @@ Proof
   conj_tac >- (irule exempt_generated_prefix_mods >> qexists_tac `s1` >> simp[]) >>
   qexists_tac `H` >> conj_tac >- first_assum ACCEPT_TAC >>
   `valid_horizon cx st0 H es.storage_trace` by simp[] >>
-  qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _`
     (drule_then assume_tac) >>
   drule (cj 2 gas_origin_ptr_focus_rules) >> disch_then drule >> simp[]
 QED

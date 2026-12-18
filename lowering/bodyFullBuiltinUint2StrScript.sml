@@ -217,7 +217,7 @@ Resume uint2str_builtin_sim_full[suffix]:
   disch_then (qx_choose_then `u` (qx_choose_then `HG` (qx_choose_then `tm` strip_assume_tac))) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-        gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,HG,tm) /\ _`
+        gas_origin_ptr_path F _ (t,G1,tn1) [] (OK u,HG,tm) /\ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[] >> strip_tac >>
      `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx mid u` by

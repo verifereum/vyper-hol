@@ -20,7 +20,7 @@ Theorem bytestring_slice_bounds_full_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u.vs_current_bb = sb.cs_current_bb /\
     w2n wa + w2n wn <= w2n wl /\

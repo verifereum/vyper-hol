@@ -112,7 +112,7 @@ Resume compile_if_stmt_frag_prefix[bind_condition]:
     (irule gas_outcome_full_mods_post_path >> goal_assum (drule_at Any) >>
      rpt strip_tac >> simp[] >>
      rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+     qpat_assum `gas_origin_ptr_path F _ _ _ _` (irule_at Any) >>
      simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
@@ -169,7 +169,7 @@ Resume compile_if_stmt_frag_prefix[selected]:
     (drule_all if_condition_operand >> simp[val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     fs[ptr_val_ok_def, ghost_inv_at_def] >>
-  `!H. gas_origin_ptr_path
+  `!H. gas_origin_ptr_path F
          (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)` by
     (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
@@ -231,7 +231,7 @@ Resume compile_if_stmt_frag_prefix[entry]:
   `!fn inst s. frag_reachable ctx func (jump_to (if b then tl else el) t) fn inst s ==>
      dalloca_fmp_headroom inst s` by
     (rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
-     qpat_assum `!H. gas_origin_ptr_path _ _ _ _` (qspec_then `H0` assume_tac) >>
+     qpat_assum `!H. gas_origin_ptr_path F _ _ _ _` (qspec_then `H0` assume_tac) >>
      goal_assum (drule_at Any) >> simp[] >> qexists_tac `fn` >> simp[] >>
      first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H

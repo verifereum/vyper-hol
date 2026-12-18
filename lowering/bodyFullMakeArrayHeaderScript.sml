@@ -20,7 +20,7 @@ Theorem make_array_header_joint[local]:
   s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t Gf tnf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     t = (mstore base (n2w len) s with vs_inst_idx := LENGTH sh.cs_current_insts) /\
     Gf = step_prov PG G (mk_inst sm.cs_next_id MSTORE [Var q; Lit (n2w len)] [])
@@ -95,7 +95,7 @@ Theorem make_array_header_full:
     storage_well_formed_on cx es (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
   ?t Gf tnf ps.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ci_mono sm sh /\ local_ptrs_reserved cenv sh /\
     ps = (if header then [(BaseTV (UintT 256),IntV (&len),base,32)] else []) /\
@@ -193,7 +193,7 @@ Resume make_array_header_full[packet]:
 QED
 
 Resume make_array_header_full[history]:
-  qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
     (qspecl_then [`ARB`,`ARB`] assume_tac) >>
   drule_all body_full_path_alloca_history >> simp[]
 QED

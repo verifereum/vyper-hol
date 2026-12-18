@@ -91,7 +91,7 @@ Theorem for_nonslot_array_reached_copy_at_address:
     op_prov GCopy (Var out) = NONE /\ local_ptrs_reserved c saCopy) ==>
   ?v t Gf tnf.
     EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (sCopy,GCopy,tnCopy) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (sCopy,GCopy,tnCopy) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sbCopy.cs_current_bb /\
     t.vs_inst_idx = LENGTH sbCopy.cs_current_insts /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
@@ -196,8 +196,8 @@ Theorem for_code_array_element_staged:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?v m Gm tnm t Gf tnf.
     EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK m,Gm,tnm)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK m,Gm,tnm)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     val_in_memory dtv v (w2n dw) t.vs_memory /\
     (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>

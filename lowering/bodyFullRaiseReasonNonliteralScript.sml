@@ -235,7 +235,7 @@ Resume compile_raise_reason_nonliteral_frag_full[encoder]:
        (mp_then Any mp_tac (cj 1 compiler_compile_var)) >> simp[]) >>
   fs[] >>
   `?z Gf tnf. !H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (Abort Revert_abort z,Gf,tnf)` by
     (irule (INST_TYPE [alpha |-> ``:type``] reason_nonliteral_encoder_origin_ptr) >>
      simp[] >>

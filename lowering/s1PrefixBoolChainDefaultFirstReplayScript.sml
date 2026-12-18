@@ -51,7 +51,7 @@ Theorem bool_chain_first_default_msggas_replay:
       (es with gas_obs := gas_explicit [T] s.vs_gas_readings ++ tail) =
       (INL (IntV (&w2n w)), es with gas_obs := tail)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G,tn) [T] (OK u,G1,tn1)) /\
     ~u.vs_halted /\ u.vs_current_bb = cg.cs_current_bb /\
     u.vs_inst_idx = LENGTH cg.cs_current_insts /\ u.vs_gas_readings = ws /\

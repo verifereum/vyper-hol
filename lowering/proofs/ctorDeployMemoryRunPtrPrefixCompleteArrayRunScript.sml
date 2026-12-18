@@ -79,7 +79,7 @@ Theorem prefix_complete_array_header_pair_mode:
     t.vs_code = s.vs_code /\ t.vs_gas_readings = s.vs_gas_readings /\
     t.vs_outcomes = s.vs_outcomes /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
@@ -134,7 +134,7 @@ Proof
   disch_then (mp_tac o Q.INST [`D` |-> `Ddead`] o SPEC_ALL) >>
   strip_tac >>
   TRY (qpat_x_assum `t = jump_to _ _` SUBST_ALL_TAC) >>
-  `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (jump_to (if j < LENGTH vs then body_lbl else exit_lbl)
        (abi_decode_header_state iv cv cmp done j (LENGTH vs) s)),H,qt)` by
     metis_tac[] >>
@@ -205,7 +205,7 @@ Theorem prefix_complete_array_header_reach_pair_mode:
     t.vs_code = s.vs_code /\ t.vs_gas_readings = s.vs_gas_readings /\
     t.vs_outcomes = s.vs_outcomes /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
     ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
@@ -933,7 +933,7 @@ val FramePathModeWithFmp = ``\X Y. (^Frame) X Y /\
   (frame_fmp ==> (FST Y).vs_fmp = (FST X).vs_fmp) /\
   (checked ==> gas_path_mem ctx func (FST X) 0 (OK (FST Y)) /\
     alloca_history func (FST Y) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (FST X,FST (SND X),FST (SND (SND X))) []
       (OK (FST Y),FST (SND Y),FST (SND (SND Y))))``;
 
@@ -1035,7 +1035,7 @@ Theorem prefix_complete_array_body_path_mode[local]:
     (^Frame) X (prepared,H,qt,SND (SND (SND X))) /\
     (checked ==> gas_path_mem ctx func (FST X) 0 (OK prepared) /\
                  alloca_history func prepared /\
-                 !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+                 !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
                    (FST X,FST (SND X),FST (SND (SND X))) [] (OK prepared,H,qt))
 Proof
   PairCases_on `X` >> simp_tac std_ss [] >> strip_tac >>
@@ -1099,7 +1099,7 @@ Proof
      drule_all entry_decoder_sequence_obs >> simp[entry_decoder_obs_fmp]) >>
   `(checked ==> gas_path_mem ctx func X0 0 (OK prepared) /\
                 alloca_history func prepared /\
-                !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+                !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
                   (X0,X1,X2) [] (OK prepared,H,qt))` by
     (strip_tac >> gvs[Excl "enc_def"] >>
      `run_inst_seq_mem_ok (emitted_insts st middle) X0` by
@@ -1361,7 +1361,7 @@ Resume prefix_complete_array_body_iteration_path_mode_fmp[compose]:
   strip_tac >>
   qpat_assum `checked ==> gas_path_mem _ _ X0 _ _ /\ _` drule >> strip_tac >>
   qpat_assum `checked ==> gas_path_mem _ _ prepared _ _ /\ _` drule >> strip_tac >>
-  qpat_assum `checked ==> !D explicit. gas_origin_ptr_path _ (prepared,_,_) _ _` drule >>
+  qpat_assum `checked ==> !D explicit. gas_origin_ptr_path F _ (prepared,_,_) _ _` drule >>
   strip_tac >> rpt conj_tac
   >- metis_tac[gas_path_mem_then,ADD_0]
   >- metis_tac[] >>
@@ -1458,13 +1458,13 @@ Proof
      disch_then (qspec_then `ctx` assume_tac) >>
      `get_instruction bb prepared.vs_inst_idx = SOME (mk_inst id JMP [Label hdr] [])` by
        simp[get_instruction_def,EL_APPEND_EQN] >>
-     `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (prepared,G,tn) []
+     `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (prepared,G,tn) []
         (OK (jump_to hdr prepared),G,tn)` by
        (rpt gen_tac >> match_mp_tac (Q.INST [`iid` |-> `id`] jmp_origin_ptr_path) >>
         asm_rewrite_tac[]) >>
      `(checked ==> gas_path_mem ctx func prepared 0 (OK (jump_to hdr prepared)) /\
        alloca_history func (jump_to hdr prepared) /\
-       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (prepared,G,tn) []
+       !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (prepared,G,tn) []
          (OK (jump_to hdr prepared),G,tn))` by
        (strip_tac >> `alloca_history func prepared` by simp[] >>
         drule_all ctor_checked_jump_path >> simp[]) >>

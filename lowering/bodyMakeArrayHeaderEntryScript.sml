@@ -49,7 +49,7 @@ Theorem make_array_header_loop_entry:
     gas_shadow_state sh ssh /\ fn_has_code sh sb func /\ fn_has_code ssh shadow_sb shadow_func /\
     sa.cs_next_id <= sh.cs_next_id /\ sa.cs_next_var <= sh.cs_next_var /\
     local_ptrs_reserved cenv sh /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) [] (OK sj,Gj,tnj)) /\
     (!fn i z. frag_reachable ctx func sj fn i z ==> dalloca_fmp_headroom i z) /\
     FLOOKUP sj.vs_allocas sa.cs_next_id = SOME (base,cap) /\
@@ -195,15 +195,15 @@ Resume make_array_header_loop_entry[execute_header]:
 QED
 
 Resume make_array_header_loop_entry[entry]:
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (s0,G0,tn0) [] (OK sj,Gj,tnj)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gi`,`si`,`tni`] >> simp[]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
   `!fn i z. frag_reachable ctx func sj fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK sj,Gj,tnj)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK sj,Gj,tnj)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK sj,Gj,tnj)`
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK sj,Gj,tnj)`
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          gas_origin_ptr_path_dalloca_fmp_headroom)) >>
      simp[] >> disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP th))) >>

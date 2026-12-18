@@ -184,7 +184,7 @@ Theorem reason_literal_buffer_ptr_path:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
-  gas_path_ptr D 0 ctx func PG G tn s 0 G' tn'
+  gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn'
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
   t.vs_current_bb = sb.cs_current_bb
 Proof

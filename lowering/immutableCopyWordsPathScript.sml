@@ -240,7 +240,7 @@ Theorem immutable_copy_words_path:
   fn_has_code sa sb func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)) /\
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\

@@ -23,7 +23,7 @@ val bytes_head_cut = ``
     (?u G' tn'.
        u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
        u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (Abort Revert_abort u,G',tn'))) \/
     (p+32 <= L /\ ?u G' tn'.
        u = s with <| vs_vars := u.vs_vars; vs_inst_idx := LENGTH sh.cs_current_insts |> /\
@@ -34,7 +34,7 @@ val bytes_head_cut = ``
        eval_operand head u = SOME (n2w (p+32)) /\
        abi_decoder_operand_live sh.cs_next_var head /\
        op_prov G' head = NONE /\ op_taint tn' head = {} /\ tn'.t_mem = tn.t_mem /\
-       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK u,G',tn')))``;
 
 val scalar_load_cut = ``
@@ -61,7 +61,7 @@ val scalar_load_cut = ``
       loaded.vs_memory = s.vs_memory /\ loaded.vs_labels = s.vs_labels /\
       (!x. not_fresh_at st x ==> lookup_var x loaded = lookup_var x s /\
         FLOOKUP HG x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x)) /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK loaded,HG,th))``;
 
 Theorem malformed_dynarray_head_load_outcome:
@@ -82,7 +82,7 @@ Theorem malformed_dynarray_head_load_outcome:
   (?u H z.
      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (Abort Revert_abort u,H,z))) \/
   (p+32 <= L /\ w2n (mload (B+p) s) = abi_head_word (DROP p xs) /\
    EVERY (abi_decoder_operand_live sl.cs_next_var) [head;cnt;hi] /\
@@ -97,7 +97,7 @@ Theorem malformed_dynarray_head_load_outcome:
      v.vs_current_bb = sl.cs_current_bb /\ v.vs_inst_idx = LENGTH sl.cs_current_insts /\
      v.vs_accounts = s.vs_accounts /\ v.vs_transient = s.vs_transient /\
      v.vs_call_ctx = s.vs_call_ctx /\ v.vs_immutables = s.vs_immutables /\
-     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK v,H,z)))
 Proof
   disch_then (mk_asm "head_cut") >> disch_then (mk_asm "load_cut") >>

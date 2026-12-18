@@ -258,7 +258,7 @@ Theorem append_storage_guard_conditional_uniform:
   fn_has_code st0 st3 func /\ s.vs_current_bb = st0.cs_current_bb /\
   s.vs_inst_idx = LENGTH st0.cs_current_insts ==>
   ?t Gf tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH st3.cs_current_insts),Gf,tf)) /\
     run_inst_seq (emitted_insts st0 st3) s = OK t /\
     state_frame t = state_frame s /\
@@ -326,7 +326,7 @@ Theorem append_storage_guard_abort_conditional_uniform:
   fn_has_code st0 st3 func /\ s.vs_current_bb = st0.cs_current_bb /\
   s.vs_inst_idx = LENGTH st0.cs_current_insts ==>
   ?t j Gf tf.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := j),Gf,tf)) /\
     run_inst_seq (emitted_insts st0 st3) s = Abort Revert_abort t /\
     op_taint tf lop = {} /\

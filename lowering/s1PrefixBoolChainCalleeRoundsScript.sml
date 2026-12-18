@@ -59,7 +59,7 @@ Theorem bool_chain_callee_rounds_prefix:
      ?ce at_body Gl tnl sa sb shadow_sa shadow_sb ce_end.
        ready compiled ce locked /\
        at_body.vs_gas_readings = entered.vs_gas_readings /\
-       (!H. gas_origin_ptr_path
+       (!H. gas_origin_ptr_path F
          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,body_pg)
          (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)) /\
        (!gs. eval_stmts pushed ss (locked with gas_obs := gs) =

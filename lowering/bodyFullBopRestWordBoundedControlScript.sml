@@ -37,7 +37,7 @@ Theorem rest_word_membership_bounded_compare_segment_joint:
   t = update_var dst (bool_to_word (x=y)) s /\
   G1 = step_prov PG G ins t /\ tn1 = step_taint ins s t tn /\
   u = jump_to (if x=y then yes else no) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i r G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -83,7 +83,7 @@ Theorem rest_word_membership_bounded_condition_joint:
   target = (if (n2w i:bytes32) = n2w k then
     fresh_label_output "in_exit" (sa.cs_next_label+5) else
     fresh_label_output "in_body" (sa.cs_next_label+2)) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to target t),G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 (jump_to target t) /\
   membership_loop_registers sa i r G1 tn1 (jump_to target t) /\
@@ -119,7 +119,7 @@ Theorem rest_word_membership_bounded_found_joint:
   G1 = DRESTRICT G (COMPL {dst}) /\
   tn1 = tn with t_var := tn.t_var |+ (dst,{}) /\
   u = jump_to (fresh_label_output "in_exit" (sa.cs_next_label+5)) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i 1w G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -154,7 +154,7 @@ Theorem rest_word_membership_bounded_increment_joint:
   G2 = step_prov PG G1 b v /\
   tn2 = step_taint b (t with vs_inst_idx := 1) v tn1 /\
   u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1)) v ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G2,tn2) /\
   membership_loop_frame sa G0 tn0 s0 G2 tn2 u /\
   membership_loop_registers sa (SUC i) r G2 tn2 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -192,7 +192,7 @@ Theorem rest_word_membership_bounded_notin_joint:
   t = update_var dst (bool_to_word (r=0w)) s /\
   G1 = step_prov PG G ins t /\ tn1 = step_taint ins s t tn /\
   u = t with vs_inst_idx := 1 ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   eval_operand op u = SOME (bool_to_word (r=0w)) /\
   op_prov G1 op = NONE /\ op_taint tn1 op = {} /\
@@ -228,7 +228,7 @@ Theorem rest_word_membership_bounded_capacity_joint:
   G1 = DRESTRICT (DRESTRICT G (COMPL {a})) (COMPL {b}) /\
   tn1 = tn with t_var := tn.t_var |+ (a,{}) |+ (b,{}) /\
   u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1)) t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G1,tn1) /\
   membership_loop_frame sa G0 tn0 s0 G1 tn1 u /\
   membership_loop_registers sa i r G1 tn1 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -254,7 +254,7 @@ Proof
     (rpt strip_tac >>
      `MEM inst code` by metis_tac[MEM_APPEND, MEM] >>
      gvs[Abbr `code`, mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := 5),G1,tn1)` by
     (drule_all run_inst_seq_gas_origin_ptr_path >>
      disch_then (qspec_then `explicit` mp_tac) >>
@@ -263,7 +263,7 @@ Proof
     (qpat_assum `t = update_var _ _ _` SUBST1_TAC >>
      simp[allocas_below_fmp_def, update_var_def] >>
      metis_tac[allocas_below_fmp_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (t with vs_inst_idx := 5,G1,tn1) [] (OK u,G1,tn1)` by
     (`u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1))
        (t with vs_inst_idx := 5)` by simp[jump_to_def] >>
@@ -346,7 +346,7 @@ Theorem rest_word_membership_bounded_init_joint:
   tn3 = tn2 with t_var := tn2.t_var |+ (a,{}) |+ (b,{}) /\
   u = jump_to (fresh_label_output "in_cond" (sa.cs_next_label+1))
         (update_var b 1w (update_var a 0w t)) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G3,tn3) /\
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,G3,tn3) /\
   membership_loop_frame sa G tn s G3 tn3 u /\
   membership_loop_registers sa 0 0w G3 tn3 u /\
   ~u.vs_halted /\ u.vs_inst_idx = 0 /\ allocas_from lo u
@@ -359,7 +359,7 @@ Proof
    isPREFIX [mk_inst (sa.cs_next_id+1) ASSIGN [Lit 0w] [idx];
              mk_inst (sa.cs_next_id+2) ASSIGN [Lit 0w] [result]] entry_bb.bb_instructions` by
     fs[jump_to_def] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := 2),G2,tn2) /\
    membership_loop_frame sa G tn s G2 tn2 (t with vs_inst_idx := 2) /\
    membership_loop_registers sa 0 0w G2 tn2 (t with vs_inst_idx := 2) /\
@@ -376,7 +376,7 @@ Proof
   `eval_operand len (t with vs_inst_idx := 2) = SOME (n2w n) /\
    op_prov G2 len = NONE /\ op_taint tn2 len = {}` by
     (drule_all membership_loop_frame_operand >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (t with vs_inst_idx := 2,G2,tn2) [] (OK u,G3,tn3) /\
    membership_loop_frame sa G tn s G3 tn3 u /\
    membership_loop_registers sa 0 0w G3 tn3 u /\

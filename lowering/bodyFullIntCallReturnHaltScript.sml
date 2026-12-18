@@ -108,7 +108,7 @@ Proof
 QED
 
 Theorem gas_origin_ptr_edge_halt_fmp:
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn)
     marks (Halt h,G',tn') /\ ctx_has_dalloca ctx ==>
   allocas_below_fmp h
 Proof
@@ -125,12 +125,12 @@ Proof
 QED
 
 Theorem gas_origin_ptr_path_halt_fmp:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (Halt h,G',tn') ==>
   (ctx_has_dalloca ctx ==> allocas_below_fmp h)
 Proof
   qsuff_tac
-    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+    `!cx st marks out. gas_origin_ptr_path F cx st marks out ==>
       case (cx, out) of
         ((D,lo,explicit,ctx,func,PG), (r,G',tn')) =>
           !h. r = Halt h /\ ctx_has_dalloca ctx ==> allocas_below_fmp h`

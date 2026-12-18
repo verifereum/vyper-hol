@@ -18,7 +18,7 @@ Theorem raw_log_dynamic_sequence_path:
    step_inst_base i t = OK v /\ inst_mem_below_frontier i t /\
    inst_dload_in_section i t /\ ptr_inst_ok D lo 0 ctx func G1 tn1 i t /\
    step_prov PG G1 i v = G1 /\ step_taint i t v tn1 = tn1) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (v with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn1) /\
   (v with vs_inst_idx := LENGTH sb.cs_current_insts).vs_current_bb = sb.cs_current_bb /\
   (v with vs_inst_idx := LENGTH sb.cs_current_insts).vs_inst_idx = LENGTH sb.cs_current_insts

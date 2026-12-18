@@ -33,7 +33,7 @@ Theorem abi_decode_array_header_success_joint:
   a+32 <= s.vs_alloca_next /\ d+cap <= s.vs_alloca_next /\
   allocas_from lo s ==>
   ?G' tn'.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     ptr_covers G' tn' output u cap /\
     abi_decode_ptr_window G' tn' u output (n2w d) 32 /\
@@ -136,7 +136,7 @@ Proof
     (drule emit_mstore_mem_ok >> disch_then irule >>
      qexists_tac `n2w d` >> simp[eval_operand_def, w2n_n2w] >> decide_tac) >>
   `sb.cs_current_bb = middle.cs_current_bb` by fs[same_blocks_def] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (prepared,G1,tn1) [] (OK (stored with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn2)` by
     (rpt gen_tac >>
      `ptr_inst_ok D lo 0 ctx func G1 tn1 inst prepared` by
@@ -148,10 +148,10 @@ Proof
      simp[] >> qexists_tac `middle` >>
      simp[is_terminator_def, APPEND_EQ_CONS,
           memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G1,tn2)` by
     (rpt gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK prepared,G1,tn1)` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK prepared,G1,tn1)` by
        (simp[Abbr `prepared`] >> first_x_assum irule >> simp[w2n_n2w]) >>
      `stored with vs_inst_idx := LENGTH sb.cs_current_insts =
         u with vs_inst_idx := LENGTH sb.cs_current_insts` by
@@ -705,7 +705,7 @@ Theorem abi_decode_dynarray_position_prefix_success_joint:
   p < dimword (:256) /\ B+L < dimword (:256) /\ B+L <= s.vs_alloca_next /\
   maxn < dimword (:256) /\ maxn*stride < dimword (:256) /\ allocas_from lo s ==>
   ?ar G' tn'. addr = Var ar /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     u = s with vs_vars := u.vs_vars /\
     abi_decode_ptr_window G' tn' u source (n2w B) L /\
@@ -760,7 +760,7 @@ Proof
     <|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>
     lo ctx func PG G tn (emitted_insts sa sb) s H th` by
     (irule (fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport |> Q.INST [`lo0` |-> `0`]) >> simp[]) >>
-  `!explicit. gas_origin_ptr_path
+  `!explicit. gas_origin_ptr_path F
      (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
       lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),H,th)` by

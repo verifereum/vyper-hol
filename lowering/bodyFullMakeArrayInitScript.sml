@@ -29,7 +29,7 @@ Theorem make_array_init_full:
     ba.buf_operand = Var q /\ ci_mono sa sm /\
     sa.cs_next_id < sm.cs_next_id /\ local_ptrs_reserved cenv sm /\
     not_fresh_at sm q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s0,G0,tn0) [] (OK s1,G1,tn1)) /\
     s1 with <|vs_vars := s0.vs_vars; vs_allocas := s0.vs_allocas;
       vs_alloca_next := s0.vs_alloca_next; vs_inst_idx := s0.vs_inst_idx|> = s0 /\

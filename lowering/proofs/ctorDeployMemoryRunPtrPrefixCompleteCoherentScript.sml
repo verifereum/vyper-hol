@@ -73,7 +73,7 @@ val CshiftModeWithFmp = ``\checked ty tv.
                            op_taint qt (Var x) = op_taint tn (Var x)) /\
  ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt actual) ==>
    !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
- (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
+ (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
 Theorem prefix_base_complete_mode_fmp[local]:

@@ -89,7 +89,7 @@ Theorem alloc_buffer_origin_ptr_path_with_raw_endpoint:
     t = r with vs_inst_idx := LENGTH sb.cs_current_insts /\
     G' = step_prov PG G (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) r /\
     tn' = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) s r tn /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -228,7 +228,7 @@ Theorem alloc_buffer_origin_ptr_path_exact:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?q w t G' tn'.
     buf.buf_operand = Var q /\ not_fresh_at sb q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -274,7 +274,7 @@ Theorem alloc_buffer_origin_ptr_path:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?q w t G' tn'.
     buf.buf_operand = Var q /\ not_fresh_at sb q /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -483,7 +483,7 @@ Theorem alloc_buffer_full_path:
     buf.buf_operand = Var p /\ not_fresh_at b p /\ MEM inst (fn_insts func) /\
     inst.inst_opcode = ALLOCA /\ inst.inst_id = a.cs_next_id /\
     inst.inst_outputs = [p] /\ not_local_ptr cenv es.scopes p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es u /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es Gu tu u) /\

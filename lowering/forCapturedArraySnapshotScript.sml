@@ -118,7 +118,7 @@ Theorem for_array_snapshot_length_setup:
     body_const_cells_agree [(NONE,tops)] cx env em /\
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     ~u.vs_halted /\ em with gas_obs := [] = em /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (u,Gu,tu) [] (OK tL,GL,tnL)) /\
     vs = MAP Value xs /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
@@ -269,7 +269,7 @@ Resume for_array_snapshot_length_setup[round_frame]:
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[body_inv_no_phi] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF H0` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em tL` by
@@ -447,7 +447,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (gen_tac >> disch_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 

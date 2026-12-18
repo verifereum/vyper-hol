@@ -276,7 +276,7 @@ Theorem prefix_loop_header_operand_path:
       (abi_decode_header_state iv cv cmp done j n s) /\
     (run_inst_seq_mem_ok (TAKE 4 (abi_decode_header_insts hid
        (Var ip) src DLOAD iv cv cmp done body_lbl exit_lbl)) s ==>
-     !D' explicit. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
+     !D' explicit. gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK t, H, qt)) /\
     abi_decode_sim ctx fn s t /\
     ~t.vs_halted /\ t.vs_inst_idx = 0 /\
@@ -410,7 +410,7 @@ QED
 Resume prefix_loop_header_operand_path[path]:
   strip_tac >> rpt gen_tac >>
   `LENGTH (TAKE 4 ins) = 4` by simp[Abbr `ins`,abi_decode_header_insts_def] >>
-  `gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (s,G,tn) []
      (OK (u4 with vs_inst_idx := 4),g4,q4)` by
     (qspecl_then [`TAKE 4 ins`,`<|bb_label := hdr; bb_instructions := ins|>`,
         `s`,`G`,`tn`,`\k. EL k [s;u1;u2;u3;u4]`,`\k. EL k [G;g1;g2;g3;g4]`,
@@ -435,7 +435,7 @@ Resume prefix_loop_header_operand_path[path]:
      (u4 with vs_inst_idx := 4)` by
     (Cases_on `j<n` >>
      simp[Abbr `t`,bool_to_word_def,jump_to_def,venom_state_component_equality]) >>
-  `gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG) (u4 with vs_inst_idx := 4,g4,q4) []
+  `gas_origin_ptr_path F (D',lo,explicit,ctx,fn,PG) (u4 with vs_inst_idx := 4,g4,q4) []
      (OK (jump_to (if j<n then body_lbl else exit_lbl) u4),g4,q4)` by
     (pop_assum SUBST1_TAC >>
      mp_tac (Q.INST [`s` |-> `u4 with vs_inst_idx := 4`,

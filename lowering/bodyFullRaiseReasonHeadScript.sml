@@ -24,7 +24,7 @@ Theorem reason_head_origin_ptr_path:
     run_inst_seq (reason_head id v M) s = OK t /\
     run_inst_seq_mem_ok (reason_head id v M) s /\
     (!D. inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + 4),Gf,tnf)) /\
     lookup_var ("%" ++ toString v) t = SOME (n2w B) /\
     lookup_var ("%" ++ toString (v + 1)) t = SOME (n2w (B + 32)) /\
@@ -69,7 +69,7 @@ Proof
   `!D. inst_seq_ptr D lo ctx func PG G tn (reason_head id v M) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
      qexists_tac `D` >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := s.vs_inst_idx+4),Gf,tnf)` by
     (gen_tac >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)

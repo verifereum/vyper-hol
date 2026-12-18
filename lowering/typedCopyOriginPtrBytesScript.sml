@@ -464,7 +464,7 @@ Proof
                 `Gf`, `tnf`] >>
   simp[] >>
   (conj_tac
-   >- (qpat_x_assum `!explicit. gas_origin_ptr_path _ _ _ _`
+   >- (qpat_x_assum `!explicit. gas_origin_ptr_path F _ _ _ _`
          (qspec_then `explicit` mp_tac) >> simp[]) >>
    conj_tac
    >- (irule valueCopyTheory.mcopy_val_in_memory >>

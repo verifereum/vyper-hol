@@ -136,7 +136,7 @@ Resume compile_assert_frag_full_mods[selected]:
       irule gas_outcome_full_mods_pure >> simp[] >>
       qexistsl_tac [`G1`,`mid`,`INL ()`,`jump_to sb.cs_current_bb t`,`tn1`] >>
       simp[return_def] >> qx_gen_tac `H` >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
       rpt conj_tac >> asm_rewrite_tac [] >>

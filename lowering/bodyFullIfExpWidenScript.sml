@@ -303,11 +303,11 @@ QED
 
 Theorem ifexp_widen_empty_dead_path:
   compile_ifexp_arm cenv t sty vv sm = (op,sb) /\
-  gas_origin_ptr_path
+  gas_origin_ptr_path F
     (<|d_stor := (\a st. {}); d_trans := (\a st. {});
        d_imm := (\im. {}); d_ret := (\ret. {})|>,
      lo,explicit,ctx,func,PG) (s,G,tn) marks (r,Gf,tf) ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) marks (r,Gf,tf)
 Proof
   qabbrev_tac `E = <|d_stor := (\a st. {}); d_trans := (\a st. {});
@@ -318,16 +318,16 @@ Proof
     (rpt strip_tac >> irule (cj 1 ptr_safe_dead_mono) >>
      qexists_tac `E` >> simp[Abbr `E`]) >>
   `!lo explicit ctx fn PG st marks out D.
-     gas_origin_ptr_edge (E,lo,explicit,ctx,fn,PG) st marks out ==>
-     gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) st marks out` by
+     gas_origin_ptr_edge F (E,lo,explicit,ctx,fn,PG) st marks out ==>
+     gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) st marks out` by
     (rpt gen_tac >> PairCases_on `st` >> PairCases_on `out` >>
      simp[gas_origin_ptr_edge_def, fragGasPathPtrTheory.gas_path_ptr_edge_def] >>
      metis_tac[]) >>
   `!cfg st marks out.
-     gas_origin_ptr_path cfg st marks out ==>
+     gas_origin_ptr_path F cfg st marks out ==>
      !lo explicit ctx fn PG.
        cfg = (E,lo,explicit,ctx,fn,PG) ==>
-       !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) st marks out` by
+       !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) st marks out` by
     (ho_match_mp_tac gas_origin_ptr_path_ind >> rpt conj_tac >>
      rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
      gvs[] >> metis_tac[gas_origin_ptr_path_rules]) >>
@@ -710,7 +710,7 @@ Theorem ifexp_widen_arm_step_full:
        (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
       read_result cx tv ee = (INL v, ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
            (s, G, tn) [] (OK z, G', tn') /\
          expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
          ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
@@ -746,7 +746,7 @@ Theorem ifexp_widen_arm_step_full:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id ALLOCA [Lit n] [p]) /\
     step_inst_base (mk_inst id ALLOCA [Lit n] [p]) s = OK u ==>
-    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G (mk_inst id ALLOCA [Lit n] [p]) u,
        step_taint (mk_inst id ALLOCA [Lit n] [p]) s u tn)) /\
@@ -794,7 +794,7 @@ Theorem ifexp_widen_arm_step_full:
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
       ?Gf tnf sf.
-        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+        (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
           (OK (sf with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
         run_inst_seq (emitted_insts sa sb) s = OK sf /\
         tnf.t_imm = tn.t_imm /\ sf.vs_call_ctx = s.vs_call_ctx /\
@@ -855,7 +855,7 @@ Theorem ifexp_widen_arm_step_full:
   ?v z' Gz tf.
     read_result cx tva ee = (INL v,ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (z, G, tn) [] (OK z', Gz, tf) /\
        expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
        ghost_inv_at (DF H) lo d cenv cx ee Gz tf z') /\
@@ -1060,7 +1060,7 @@ Proof
   drule_all fn_has_code_same_block >> strip_tac >>
   `get_instruction bb z.vs_inst_idx = SOME ai` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `ai`]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (z,G,tn) [] (OK q,Ga,ta)` by
+  `!D. gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (z,G,tn) [] (OK q,Ga,ta)` by
     (gen_tac >> simp_tac bool_ss [Abbr `q`, Abbr `Ga`, Abbr `ta`, Abbr `ai`] >>
      asm "edge" irule >> simp[] >>
      qpat_x_assum `get_instruction bb z.vs_inst_idx = _` mp_tac >> simp[]) >>
@@ -1096,7 +1096,7 @@ Proof
       (map_every assume_tac o CONJUNCTS))))) >>
   rename1 `ptr_val_ok cx (post_value_type cenv e) v src Gu tu su` >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e es1 sa sn u ee v src su` by
-    (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >> simp[]) >>
+    (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >> simp[]) >>
   `value_has_type rty v` by simp[] >>
   `value_has_type ptv v` by simp[] >>
   `expr_val_rel cx (post_value_type cenv e) v src su` by
@@ -1323,12 +1323,12 @@ Proof
   pop_assum strip_assume_tac >>
   rename1 `isPREFIX (emitted_insts sn sb) (DROP su.vs_inst_idx copybb.bb_instructions)` >>
   `allocas_from lo su /\ lo <= su.vs_alloca_next /\ ~su.vs_halted` by
-    (qpat_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
      conj_tac >- fs[ghost_inv_at_def] >>
      conj_tac >- fs[ghost_inv_at_def] >>
-     qpat_x_assum `gas_origin_ptr_path _ _ _ (OK su,Gu,tu)` mp_tac >>
+     qpat_x_assum `gas_origin_ptr_path F _ _ _ (OK su,Gu,tu)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> strip_tac >>
      drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
   `compile_store_bytestring (Var x) (Var p) sn = ((),sb)` by fs[] >>
@@ -1543,15 +1543,15 @@ Proof
        mem_bytes_at i 1 final.vs_memory = _ /\ _` mp_tac >>
      simp[] >> POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,G,tn) [] (OK final,Gf,tnf)` by
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (z,G,tn) [] (OK final,Gf,tnf)` by
     (gen_tac >> strip_tac >>
-     qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ (q,Ga,ta) _ _ /\ _` drule >>
+     qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ (q,Ga,ta) _ _ /\ _` drule >>
      strip_tac >>
-     qpat_x_assum `!D. gas_origin_ptr_edge _ _ _ _` (qspec_then `DF H` mp_tac) >>
-     qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `DF H` mp_tac) >>
-     qpat_x_assum `gas_origin_ptr_path _ (q,Ga,ta) _ _` mp_tac >>
+     qpat_x_assum `!D. gas_origin_ptr_edge F _ _ _ _` (qspec_then `DF H` mp_tac) >>
+     qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `DF H` mp_tac) >>
+     qpat_x_assum `gas_origin_ptr_path F _ (q,Ga,ta) _ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (q,Ga,ta) [] (OK final,Gf,tnf)` by
+     `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (q,Ga,ta) [] (OK final,Gf,tnf)` by
        metis_tac[gas_origin_ptr_path_append, listTheory.APPEND] >>
      metis_tac[gas_origin_ptr_path_rules, listTheory.APPEND]) >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _ /\ _`
@@ -1562,7 +1562,7 @@ Proof
   qpat_x_assum `p = STRING _ _` kall_tac >>
   asm_rewrite_tac[] >>
   conj_tac >- (gen_tac >> strip_tac >>
-    qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ (z,G,tn) _ _` drule >>
+    qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ (z,G,tn) _ _` drule >>
     qpat_x_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _ /\ _` drule >>
     qpat_x_assum `!H. valid_horizon _ _ _ _ ==> ghost_inv_at _ _ _ _ _ _ Gf tnf final /\ _` drule >>
     POP_ASSUM_LIST (K all_tac) >> simp[]) >>

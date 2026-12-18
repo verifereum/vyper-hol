@@ -18,7 +18,7 @@ Theorem mcopy_origin_ptr_path:
     ptr_covers G tn dst s (w2n n) /\ ptr_covers G tn src s (w2n n) /\
     allocas_from lo s /\
     memSafeRun$mem_safe_step 0 ctx (mk_inst id MCOPY [Var dst;Var src;count_op] []) s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (mcopy (w2n b) (w2n a) (w2n n) s with vs_inst_idx := SUC s.vs_inst_idx),
        G, step_taint (mk_inst id MCOPY [Var dst;Var src;count_op] []) s
          (mcopy (w2n b) (w2n a) (w2n n) s) tn)
@@ -53,7 +53,7 @@ Theorem abi_encode_mcopy_origin_path:
     allocas_from lo s /\
     inst_mem_below_frontier (mk_inst id MCOPY [Var dst;Var src;count_op] []) s /\
     inst_dload_in_section (mk_inst id MCOPY [Var dst;Var src;count_op] []) s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (mcopy (w2n b) (w2n a) (w2n n) s with vs_inst_idx := SUC s.vs_inst_idx),
        G, step_taint (mk_inst id MCOPY [Var dst;Var src;count_op] []) s
          (mcopy (w2n b) (w2n a) (w2n n) s) tn)

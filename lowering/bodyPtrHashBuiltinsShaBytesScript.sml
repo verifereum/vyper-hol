@@ -87,7 +87,7 @@ Theorem hash_sha256_bytes_abort_path:
   ~(?outcome rest. s.vs_outcomes = outcome::rest /\ outcome.co_success) ==>
   ?t j Gf tf. run_inst_seq (emitted_insts sa sb) s = Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) (t with vs_inst_idx := j))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -217,7 +217,7 @@ Theorem hash_sha256_bytes_success_path:
   mem_bytes_at (b+32) n s.vs_memory = bs ==>
   ?t Gf tf. run_inst_seq (emitted_insts sa sb) s = OK t /\
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
-    gas_path_ptr D 0 ctx fn PG G tn s 1 Gf tf
+    gas_path_ptr F D 0 ctx fn PG G tn s 1 Gf tf
       (OK (t with vs_inst_idx := s.vs_inst_idx+7)) /\
     eval_operand op t = SOME (SHA_256_bytes bs) /\
     ghost_inv H d cenv cx (es with outcomes := SOME rest) Gf tf

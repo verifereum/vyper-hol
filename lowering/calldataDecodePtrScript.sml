@@ -151,14 +151,14 @@ Theorem decoder_indexed_origin_step:
   (ctx_has_dalloca ctx ==> dalloca_no_wrap i (s with vs_inst_idx := n)) /\
   ptr_inst_ok D lo 0 ctx fn G tn i (s with vs_inst_idx := n) /\
   step_inst_base i s = OK t ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := n,G,tn) []
     (OK (t with vs_inst_idx := SUC n),step_prov PG G i t,step_taint i s t tn)
 Proof
   strip_tac >>
   `step_inst_base i (s with vs_inst_idx := n) = OK (t with vs_inst_idx := n)` by
     simp[step_inst_inst_idx_indep,exec_result_map_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := n,G,tn) []
     (OK (t with vs_inst_idx := SUC n),step_prov PG G i t,step_taint i s t tn)` by
     (mp_tac (Q.INST [`s` |-> `s with vs_inst_idx := n`,
@@ -204,10 +204,10 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence:
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK s',G',tn')) /\
     (w2n dw + C <= s.vs_alloca_next /\ w2n dw + C < dimword (:256) ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK s',G',tn'))
 Proof
   strip_tac >>
@@ -419,13 +419,13 @@ Proof
   `!D. inst_seq_ptr D lo ctx fn PG G tn [i0;i1;i2;i3;i4] s G5 tn5` by
     (gen_tac >> suspend "bytes_ptr") >>
   `w2n dw + C <= s.vs_alloca_next ==>
-     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) []
        (OK (copied with vs_inst_idx := LENGTH sb.cs_current_insts),G5,tn5)` by
     suspend "bytes_path" >>
   `alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
      alloca_inv (copied with vs_inst_idx := LENGTH sb.cs_current_insts) /\
-     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) []
        (OK (copied with vs_inst_idx := LENGTH sb.cs_current_insts),G5,tn5)` by
     (strip_tac >> conj_tac
@@ -731,7 +731,7 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_origin:
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + C <= s.vs_alloca_next /\ w2n dw + C < dimword (:256) ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK s',G',tn'))
 Proof
   strip_tac >> drule_all calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence >>
@@ -773,7 +773,7 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_sequence_joint:
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK s',G',tn'))
 Proof
   strip_tac >> drule_all calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence >>
@@ -814,7 +814,7 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_joint:
      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK s',G',tn'))
 Proof
   strip_tac >> drule_all calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence >>

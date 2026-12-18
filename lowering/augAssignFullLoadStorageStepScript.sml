@@ -32,7 +32,7 @@ Theorem augassign_storage_load_joint_step:
     (!b. (slot,b) NOTIN (if tr then tn.t_trans else tn.t_stor)) /\
     (!H. K H ==> ptr_inst_ok (DF H) lo 0 ctx func G tn i s)
     ==>
-    (!H. K H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    (!H. K H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G1,tn1)) /\
     eval_operand old u = SOME w /\ eval_operand arg u = SOME slot /\
     op_taint tn1 old = {} /\ op_prov G1 old = NONE /\

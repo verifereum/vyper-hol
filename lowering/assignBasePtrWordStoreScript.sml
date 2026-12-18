@@ -13,7 +13,7 @@ Theorem assign_base_mstore_edge_ptr:
     ptr_covers G tn dst s 32 /\ op_taint tn src = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     step_inst_base (mk_inst id MSTORE [Var dst; src] []) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id MSTORE [Var dst; src] []) u)
       (step_taint (mk_inst id MSTORE [Var dst; src] []) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -56,7 +56,7 @@ Theorem assign_base_storage_word_edge_ptr:
     op_taint tn addr = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     step_inst_base (mk_inst id opc [addr; src] []) s = OK u ==>
-    gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+    gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id opc [addr; src] []) u)
       (step_taint (mk_inst id opc [addr; src] []) s u tn)
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx))

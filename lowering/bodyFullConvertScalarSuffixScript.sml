@@ -53,7 +53,7 @@ Theorem scalar_convert_origin_path:
     ?dtv t Gf tnf.
       evaluate_type (get_tenv cx) dst = SOME dtv /\ value_has_type dtv vout /\
       eval_operand out t = SOME (typed_val_to_w256 dtv vout) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
       state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -66,7 +66,7 @@ Theorem scalar_convert_origin_path:
    (!exc. convert_result cx src dst v = INR exc ==>
     (?msg. exc = Error (RuntimeError msg)) /\
     ?err t Gf tnf.
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort err t,Gf,tnf)) /\
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (Abort err t,Gf,tnf)) /\
       (MEM fn ctx.ctx_functions /\ ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) ==>
        ~oversized_create_abort ctx (Abort err t))))
 Proof

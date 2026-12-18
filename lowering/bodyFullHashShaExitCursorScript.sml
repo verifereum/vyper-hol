@@ -86,7 +86,7 @@ Theorem sha_exhalt_path_exit_size[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s = Abort ExHalt_abort t /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks
     (Abort ExHalt_abort (t with vs_inst_idx := j),G',tn') ==>
   create_size_exit_ok ctx res (Abort ExHalt_abort (t with vs_inst_idx := j))
 Proof
@@ -120,7 +120,7 @@ Theorem sha_abort_path_exit_size:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s =
     Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort) t /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks
     (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
       (t with vs_inst_idx := j),G',tn') ==>
   create_size_exit_ok ctx res

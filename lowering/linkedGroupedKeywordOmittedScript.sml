@@ -111,7 +111,7 @@ Proof
   disch_then (qx_choosel_then [`u`,`J`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`u`,`J`,`tz`] >> gen_tac >> strip_tac >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ [] _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ [] _`
         (qspec_then `DF H` ACCEPT_TAC)) >>
   qexists_tac `v` >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`

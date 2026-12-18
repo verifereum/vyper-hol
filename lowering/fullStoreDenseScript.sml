@@ -74,7 +74,7 @@ Theorem dense_single_origin_ptr:
   allocas_from lo s /\ w2n a + 32 <= s.vs_alloca_next /\
   ~s.vs_call_ctx.cc_static ==>
   !D explicit PG.
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((if tr then tstore else sstore) k (mload (w2n a) s)
         (update_var tmp (mload (w2n a) s) s) with vs_inst_idx := s.vs_inst_idx+2),
      DRESTRICT G (COMPL {tmp}),
@@ -121,7 +121,7 @@ Theorem dense_single_compiled_origin_ptr_uniform:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    (!D explicit PG. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit PG. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     store_copy_frame sa (if tr then LocTransient else LocStorage) a k s 1 t /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\

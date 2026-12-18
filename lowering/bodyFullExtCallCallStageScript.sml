@@ -194,7 +194,7 @@ Theorem extcall_fetched_abort_path[local]:
   lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb t.vs_inst_idx = SOME inst /\
   (!fuel. step_inst fuel ctx inst t = Abort a u) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (Abort a u,G,tn)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) [] (Abort a u,G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `access_ok 0 G func inst t` by
@@ -243,7 +243,7 @@ Theorem extcall_fetched_select:
       (\framed. eval_ext_call_effects cx target calldata framed source_gas ee.accounts)
       (ee with gas_obs := tail) =
       (INR (Error (RuntimeError err)),ee with gas_obs := tail)) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
       (Abort ExHalt_abort (halt_state (set_returndata [] t)),G,tn))) \/
   (?framed rq oc consumed. frame_call_value cx value_opt ee = (INL framed,ee) /\
     take_call_outcome (OPTION_BIND source_gas dest_NumV) target calldata framed ee =
@@ -266,7 +266,7 @@ Proof
   `EVERY (\p. op_taint tn p = {}) inst.inst_operands` by
     (Cases_on `stat` >> fs[mk_inst_def,op_taint_def]) >>
   `(!fuel. step_inst fuel ctx inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))) ==>
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
       (Abort ExHalt_abort (halt_state (set_returndata [] t)),G,tn)` by
     (rpt strip_tac >>
      `az <> 0w ==> ?p. off = Var p /\ ptr_covers G tn p t (w2n az)` by metis_tac[] >>
@@ -412,7 +412,7 @@ Theorem extcall_call_landing[local]:
   ~s.vs_halted /\
   (!tail. source (ee with gas_obs := tail) = (res,ef with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ef.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
     ((?z. r = OK z /\ Q H res (ef with gas_obs := []) Gf tf z) \/
      (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r))) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0 source
@@ -534,7 +534,7 @@ Theorem extcall_call_stage_full_lo_frame:
     ?res r Gf tf.
       (!tail. k rd (ee' with gas_obs := tail) = (res,ee' with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee'.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
         ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
@@ -627,7 +627,7 @@ Proof
       conj_tac
       >- (simp[extcall_call_source_replay] >> simp[Once vyperStateTheory.bind_def]) >>
       simp[exit_result_def,expr_exit_def,create_size_exit_ok_non_exhalt] >> rpt strip_tac >>
-      qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _` (drule_then assume_tac) >>
+      qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _` (drule_then assume_tac) >>
       irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
       goal_assum (drule_at Any) >> simp[]) >>
   drule_all extcall_dispatch_label_cursor >>
@@ -666,15 +666,15 @@ Proof
           gen_tac >> simp[extcall_call_source_replay] >>
           simp[vyperStateTheory.bind_def]) >>
       simp[exit_result_def,expr_exit_def,create_size_exit_ok_non_exhalt] >> rpt strip_tac >>
-      qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path _ (t,G1,tn1) _ _`
+      qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path F _ (t,G1,tn1) _ _`
         (drule_then strip_assume_tac) >>
-      qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _`
+      qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _`
         (drule_then assume_tac) >>
       irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
       goal_assum (drule_at Any) >> simp[]) >>
   disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
   ASM_SIMP_TAC bool_ss [] >> strip_tac >>
-  qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path _ (t,G1,tn1) _ _ /\ _`
+  qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path F _ (t,G1,tn1) _ _ /\ _`
     (assume_tac o cj 3) >>
   `!p n. p+n <= lo ==>
       mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory` by
@@ -688,11 +688,11 @@ Proof
       gen_tac >> simp[extcall_call_source_replay] >>
       simp[vyperStateTheory.bind_def]) >>
   rpt gen_tac >> disch_tac >>
-  qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path _ (t,G1,tn1) _ _ /\ _`
+  qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path F _ (t,G1,tn1) _ _ /\ _`
     (drule_then strip_assume_tac) >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s,G,tn) _ _`
     (drule_then assume_tac) >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ (z,Gu,tu) _ _ /\ _`
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (z,Gu,tu) _ _ /\ _`
     (drule_then (CONJUNCTS_THEN assume_tac)) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
@@ -775,7 +775,7 @@ Theorem extcall_call_stage_full:
     ?res r Gf tf.
       (!tail. k rd (ee' with gas_obs := tail) = (res,ee' with gas_obs := tail)) /\
       (!H. valid_horizon cx st0 H ee'.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
         ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0

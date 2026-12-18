@@ -178,8 +178,8 @@ Theorem store_slots_readonly_edge_static:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\
   MEM i.inst_opcode [ASSIGN; ADD; MUL; EQ; LT; ISZERO; SHR; MLOAD; JMP; JNZ] /\
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') ==>
-  gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') ==>
+  gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
     (OK (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)),G',tn')
 Proof
@@ -236,9 +236,9 @@ Theorem store_slots_readonly_prefix_static:
          lookup_block a.vs_current_bb func.fn_blocks = SOME bb /\
          get_instruction bb a.vs_inst_idx = SOME i /\
          MEM i.inst_opcode [ASSIGN; ADD; MUL; EQ; LT; ISZERO; SHR; MLOAD; JMP; JNZ] /\
-         gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
            (a,Ga,tna) [] (OK b,Gb,tnb)) ==>
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
       (OK (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)),G',tn')
 Proof
@@ -254,14 +254,14 @@ Proof
   disch_then (qx_choose_then `bb` (qx_choose_then `i`
     (REPEAT_TCL CONJUNCTS_THEN assume_tac))) >>
   `~b.vs_halted` by
-    (qpat_assum `gas_origin_ptr_edge _ _ [] (OK b,Gb,tnb)`
+    (qpat_assum `gas_origin_ptr_edge F _ _ [] (OK b,Gb,tnb)`
        (mp_tac o MATCH_MP gas_origin_ptr_edge_common_fuel) >>
      rpt (pop_assum kall_tac) >> strip_tac >>
      fs[exit_result_def, jump_to_def] >>
      qpat_x_assum `OK b = _` (SUBST_ALL_TAC o SYM) >>
      fs[exit_result_def]) >>
   drule_all (SRULE[MEM] store_slots_readonly_edge_static) >> strip_tac >>
-  qpat_x_assum `gas_origin_ptr_edge _ (_ with vs_call_ctx := _,_,_) _ _`
+  qpat_x_assum `gas_origin_ptr_edge F _ (_ with vs_call_ctx := _,_,_) _ _`
     (mp_then Any mp_tac (cj 2 gas_origin_ptr_path_rules)) >>
   simp[] >> disch_then irule >>
   qpat_x_assum `!s G tn lo explicit ctx func PG. _` irule >>

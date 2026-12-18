@@ -230,7 +230,7 @@ Theorem raw_call_calldata_word_success_to_call_kept:
       (INL vs,esK with gas_obs := tail)) /\
   storage_trace_domain cx st0 esK.storage_trace /\
   (!H. valid_horizon cx st0 H esK.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) marksK (OK tk,GK,tnK)) /\
   (!H. valid_horizon cx st0 H esK.storage_trace ==>
     typed_args_post H ctx func cenv cx es sa s0 esK (a::kws) (addr::xs) vs tk /\
@@ -244,10 +244,10 @@ Theorem raw_call_calldata_word_success_to_call_kept:
     LENGTH kvs = LENGTH flags.rcf_kws /\ raw_call_value flags.rcf_kws kvs = SOME amount /\
     (case go of NONE => n = 1 | SOME g => gas = g /\ n = 0) /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tk,GK,tnK) (REPLICATE n F) (OK tg,GG,tnG)) /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tg,GG,tnG) [] (OK t7,G7,tn7)) /\
     (^calldata_call_pre) /\ ctor_immutable_kept lo [] cenv cx tk tnK t7 tn7
 Proof
@@ -319,7 +319,7 @@ Proof
      drule_all LIST_REL_MEM_IMP >> metis_tac[]) >>
   `?tg GG tnG gw n.
       (!H. valid_horizon cx st0 H esK.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (tk,GK,tnK) (REPLICATE n F) (OK tg,GG,tnG) /\
         stmt_state_rel H ctx func cenv cx esK tg /\
         storage_well_formed_on cx esK (FST H) /\
@@ -345,7 +345,7 @@ Proof
          strip_tac >> qexistsl [`t`,`G6`,`tn6`,`gw`,`1`] >>
          simp[EVAL ``REPLICATE 1 F``] >> conj_tac
          >- (gen_tac >> disch_tac >>
-             qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+             qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
                (drule_then (map_every assume_tac o CONJUNCTS o
                  REWRITE_RULE [optionTheory.option_case_def])) >>
              rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -379,7 +379,7 @@ Resume raw_call_calldata_word_success_to_call_kept[output_buffer]:
      qexistsl [`GK`,`tnK`] >> simp[] >> rpt strip_tac >>
      `not_fresh_at s2 x` by metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >> simp[]) >>
   `stmt_state_rel (storage_trace_horizon esK.storage_trace) ctx func cenv cx esK tg` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp tg /\
@@ -486,17 +486,17 @@ Resume raw_call_calldata_word_success_to_call_kept[input_buffer]:
        (mp_tac o MATCH_MP state_rel_call_ctx_rel o MATCH_MP stmt_state_rel_state_rel) >>
      drule raw_call_calldata_input_bound >>
      simp[NoAsms,call_ctx_rel_def]) >>
-  `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (s0,G0,tn0) (marksK ++ REPLICATE n F) (OK tout,Gout,tnout)` by
-    (`gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (`gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) marksK (OK tk,GK,tnK)` by
-       (qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ (s0,G0,tn0) _ _`
+       (qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path F _ (s0,G0,tn0) _ _`
          (qspec_then `H0` mp_tac) >> simp[Abbr `H0`]) >>
-     `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tk,GK,tnK) (REPLICATE n F) (OK tg,GG,tnG)` by
-       (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+       (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tk,GK,tnK) _ _ /\ _`
          (qspec_then `H0` mp_tac) >> simp[Abbr `H0`]) >>
-     `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     `gas_origin_ptr_path F (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) (marksK ++ REPLICATE n F) (OK tg,GG,tnG)` by
         metis_tac[gas_origin_ptr_path_append] >>
      dxrule gas_origin_ptr_path_append >>
@@ -554,7 +554,7 @@ Resume raw_call_calldata_word_success_to_call_kept[input_buffer]:
      disch_then (map_every assume_tac o CONJUNCTS) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H esK.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (tg,GG,tnG) [] (OK t7,G7,tn7)` by
     (rpt strip_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`Gout`,`tout`,`tnout`] >> simp[]) >>
@@ -572,10 +572,10 @@ Resume raw_call_calldata_word_success_to_call_kept[call]:
     qpat_assum `stmt_state_rel H0 ctx func cenv cx esK tout`
       (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
   `alloca_history func t7` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (tout,Gout,tnout) [] (OK t7,G7,tn7)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (tout,Gout,tnout) [] (OK t7,G7,tn7)`
        (mp_tac o Q.SPECL [`DF H0`,`gas_explicit_sites ctx shadow_ctx`]) >>
      disch_then
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac body_full_path_alloca_history) >>
+       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac body_full_path_alloca_history) >>
      simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ t7 /\ _`
     (qspec_then `H0` (fn frame =>
@@ -728,7 +728,7 @@ Resume raw_call_calldata_word_success_to_call_kept[call]:
   ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (gen_tac >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tk,GK,tnK) _ _ /\ _`
         (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qpat_x_assum `vo = ext_call_kwarg EKValue flags.rcf_kws xs` SUBST_ALL_TAC >>
@@ -821,7 +821,7 @@ Theorem raw_call_calldata_word_success_to_call:
       (INL vs,esK with gas_obs := tail)) /\
   storage_trace_domain cx st0 esK.storage_trace /\
   (!H. valid_horizon cx st0 H esK.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (s0,G0,tn0) marksK (OK tk,GK,tnK)) /\
   (!H. valid_horizon cx st0 H esK.storage_trace ==>
     typed_args_post H ctx func cenv cx es sa s0 esK (a::kws) (addr::xs) vs tk /\
@@ -835,10 +835,10 @@ Theorem raw_call_calldata_word_success_to_call:
     LENGTH kvs = LENGTH flags.rcf_kws /\ raw_call_value flags.rcf_kws kvs = SOME amount /\
     (case go of NONE => n = 1 | SOME g => gas = g /\ n = 0) /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tk,GK,tnK) (REPLICATE n F) (OK tg,GG,tnG)) /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tg,GG,tnG) [] (OK t7,G7,tn7)) /\
     (^calldata_call_pre)
 Proof

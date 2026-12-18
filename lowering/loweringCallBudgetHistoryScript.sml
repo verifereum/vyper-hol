@@ -331,7 +331,7 @@ Definition lower_budget_certificate_def:
   lower_budget_certificate (D,lo,explicit,ctx) root h_cert marks out <=>
     case out of
       INL (leaf,leaf_pg,leaf_g,leaf_tn,end_state) =>
-        gas_origin_ptr_focus
+        gas_origin_ptr_focus F
           (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
           (root.bp_state,root.bp_prov,root.bp_taint) marks
           (leaf,leaf_pg,leaf_g,leaf_tn,end_state) /\
@@ -340,7 +340,7 @@ Definition lower_budget_certificate_def:
           q.bp_prov = leaf_g /\ q.bp_taint = leaf_tn /\
           q.bp_state = end_state
     | INR (r,G',tn') =>
-        gas_origin_ptr_path
+        gas_origin_ptr_path F
           (D,lo,explicit,ctx,root.bp_fn,root.bp_params)
           (root.bp_state,root.bp_prov,root.bp_taint) marks (r,G',tn') /\
         ?q premarks.

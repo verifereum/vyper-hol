@@ -195,7 +195,7 @@ Theorem convert_signed_loader_uniform:
       eval_operand p t = SOME w) /\
     (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s /\
       FLOOKUP HG p = FLOOKUP G p /\ op_taint th (Var p) = op_taint tn (Var p)) /\
-    (!D. gas_path_ptr D 0 ctx fn PG G tn s 0 HG th
+    (!D. gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx+9)))
 Proof
   strip_tac >>

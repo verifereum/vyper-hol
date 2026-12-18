@@ -343,7 +343,7 @@ Theorem assign_base_bytes_prefix_counted:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
     ?G' tn' q.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
         (OK (q with vs_inst_idx := s.vs_inst_idx + 5)) /\
       eval_operand out q = SOME (n2w (32 + 32 * word_size len)) /\
       op_taint tn' out = {} /\ op_prov G' out = NONE /\

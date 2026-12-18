@@ -75,7 +75,7 @@ Theorem concat_fixed_arm_full_run:
       (mstore (B+32+k) (word_of_bytes_be (PAD_RIGHT 0w 32 bs)) s) with
       <|vs_vars := V; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     (!z. not_fresh_at sa z ==> FLOOKUP V z = FLOOKUP s.vs_vars z) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
     alloca_history func u /\ u.vs_current_bb = sb.cs_current_bb /\
     ~u.vs_halted /\ u.vs_allocas = s.vs_allocas /\
     u.vs_alloca_next = s.vs_alloca_next /\ u.vs_call_ctx = s.vs_call_ctx /\

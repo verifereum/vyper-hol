@@ -22,7 +22,7 @@ Theorem raw_call_revert_suffix_full_exit:
   LENGTH s.vs_returndata < dimword (:256) ==>
   ?u Gf tnf.
     u.vs_returndata = s.vs_returndata /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,Gf,tnf)) /\
     (!H cx ee.
       expr_exit (INR (Error (RevertData s.vs_returndata))) (Abort Revert_abort u) /\
@@ -40,7 +40,7 @@ Proof
    sj.cs_current_insts = call_end.cs_current_insts /\
    s5.cs_current_bb = bad /\ s5.cs_current_insts = []` by suspend "metadata" >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by metis_tac[] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK (jump_to bad s),G,tn)` by
     (map_every (fn q => qpat_assum q mp_tac)
        [`emit_inst JNZ _ _ _ = _`, `fn_has_code sj sn func`,
@@ -54,7 +54,7 @@ Proof
      metis_tac[emit_jnz_origin_ptr]) >>
   `?t. run_inst_seq (emitted_insts s5 s9) (jump_to bad s) = Abort Revert_abort t /\
        t.vs_returndata = s.vs_returndata` by suspend "run" >>
-  `?Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `?Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (jump_to bad s,G,tn) []
     (Abort Revert_abort (t with vs_inst_idx := 3),Gf,tnf)` by
     (mp_tac (Q.SPECL [`ctx`,`func`,`PG`,`lo`,`explicit`,
@@ -69,7 +69,7 @@ Proof
      simp[jump_to_def]) >>
   qexistsl_tac [`t with vs_inst_idx := 3`,`Gf`,`tnf`] >>
   simp[expr_exit_def,halt_exit_def] >> gen_tac >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+  qpat_x_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
     (qspec_then `D` assume_tac) >>
   drule gas_origin_ptr_path_append >> simp[] >>
   disch_then irule >> simp[]

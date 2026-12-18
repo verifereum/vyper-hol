@@ -235,11 +235,11 @@ QED
 
 Theorem abi_decode_loop_select_revert_cursor[local]:
   gas_path ctx fn s 0 (Abort Revert_abort u) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (Abort Revert_abort v,Gf,tnf)) ==> u = v
 Proof
   strip_tac >>
-  qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!D. gas_origin_ptr_path F _ _ _ _`
     (qspec_then `ARB` (strip_assume_tac o MATCH_MP
       fragGasOriginPtrTheory.gas_origin_ptr_path_projections)) >>
   drule gas_path_ptr_erase >> simp[] >> strip_tac >>
@@ -321,11 +321,11 @@ Theorem abi_decode_loop_select_joint_exact:
   not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
-  ((?t Gf tnf. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  ((?t Gf tnf. (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,Gf,tnf)) /\
       (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t))) \/
    (?u Gu tnu q.
-     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+     (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
      (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
      ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
      u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -540,7 +540,7 @@ Resume abi_decode_loop_select_joint_exact[reject]:
   drule_all abi_decode_loop_select_revert_observed >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   `v with vs_inst_idx := k = v with vs_inst_idx := j` by
-    ((qpat_assum `!D. gas_origin_ptr_path _ (t,Gf,tnf) [] _` mp_tac >>
+    ((qpat_assum `!D. gas_origin_ptr_path F _ (t,Gf,tnf) [] _` mp_tac >>
      qpat_assum `!obs. fn_has_code s2 sb obs ==> gas_path _ _ _ _ _`
        (qspec_then `fn` mp_tac) >>
      asm_rewrite_tac[] >>

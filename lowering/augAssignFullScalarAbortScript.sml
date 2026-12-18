@@ -19,7 +19,7 @@ Theorem augassign_scalar_abort_uniform:
   ?j G' tn'.
     (!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn') /\
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort a (t with vs_inst_idx := j),G',tn')) /\
     (!v. ~MEM v (FLAT (MAP (\i. i.inst_outputs) code)) ==>
       FLOOKUP G' v = FLOOKUP G v /\

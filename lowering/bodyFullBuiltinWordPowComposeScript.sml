@@ -53,7 +53,7 @@ Theorem pow_mod256_sim_full_from_suffix:
          op_taint tn2 (Var z) = op_taint tn1 (Var z)) /\
       ghost_kept_at lo cenv ee sm G1 tn1 t G2 tn2 /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+         gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
            (t,G1,tn1) [] (OK t',G2,tn2) /\
          stmt_state_rel H ctx func cenv cx ee t' /\
          ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 t')) ==>
@@ -212,7 +212,7 @@ Proof
       qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post H _ _ _ _ x0 _ _ _ _ _ _ _ _ /\ _`
         (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
         (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
       `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
@@ -438,7 +438,7 @@ Resume pow_mod256_sim_full_from_suffix[parent]:
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ [] (OK u,G3,tn3) /\ _`
+  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path F _ _ [] (OK u,G3,tn3) /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   simp[loweringPostsTheory.post_value_type_word, vyperASTTheory.expr_type_def,

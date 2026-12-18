@@ -26,7 +26,7 @@ Theorem exact_scalar_clamp_abort_joint:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s = Abort a t ==>
   ?j H u.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort a (t with vs_inst_idx := j),H,u)) /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
@@ -53,7 +53,7 @@ Proof
      qpat_x_assum `EVERY _ _` mp_tac >> simp[EVERY_APPEND]) >>
   `?j. !D lo explicit PG G tn HG th.
     inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s HG th ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort a (t with vs_inst_idx := j),HG,th)` by
     (irule run_inst_seq_abort_origin_ptr_uniform >>
      fs[EVERY_MEM] >> metis_tac[]) >>

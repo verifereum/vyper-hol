@@ -357,7 +357,7 @@ Theorem fallback_entry_registration_joint:
       ghost_inv H NONE cenv
         (initial_evaluation_context am.sources am.layouts tx NONE) es0 G0 tn0 s0) /\
     !D explicit.
-      gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+      gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
          FEMPTY,entry_taint) [] (OK s0,G0,tn0)
 Proof

@@ -107,7 +107,7 @@ Theorem grouped_keyword_omitted_store:
     (es,sa,mid,s,src,G,tn) H (INL v) ee G1 tn1 t /\
   expr_result_typed env e (Value v) /\ ~t.vs_halted ==>
   ?u G2 tn2.
-    (!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
     (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
       val_in_memory tv v (w2n b) mem) /\
@@ -184,7 +184,7 @@ Proof
   drule expr_sim_full_endpoint_fields >> strip_tac >>
   `allocas_from 0 t` by simp[allocas_from_def] >>
   `?u G2 tn2.
-    (!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
       (t,G1,tn1) [] (OK u,G2,tn2)) /\
     (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
       val_in_memory tv v (w2n b) mem) /\
@@ -439,7 +439,7 @@ Proof
   disch_then (qx_choosel_then [`u`,`J`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`u`,`J`,`tz`] >> gen_tac >> strip_tac >>
   conj_tac
-  >- (qpat_assum `!D. gas_origin_ptr_path _ _ [] _`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ _ [] _`
         (qspec_then `DF H` ACCEPT_TAC)) >>
   qexists_tac `v` >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`

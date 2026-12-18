@@ -25,7 +25,7 @@ Theorem mload_counted_path:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME (mk_inst id MLOAD [Var src] [out]) /\
     ptr_covers G tn src s 32 /\ lookup_var src s = SOME a ==>
-    gas_path_ptr D 0 ctx fn PG G tn s 0
+    gas_path_ptr F D 0 ctx fn PG G tn s 0
       (step_prov PG G (mk_inst id MLOAD [Var src] [out])
         (update_var out (mload (w2n a) s) s))
       (step_taint (mk_inst id MLOAD [Var src] [out]) s
@@ -34,7 +34,7 @@ Theorem mload_counted_path:
         vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   rpt strip_tac >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id MLOAD [Var src] [out])
       (update_var out (mload (w2n a) s) s))
     (step_taint (mk_inst id MLOAD [Var src] [out]) s
@@ -59,7 +59,7 @@ Theorem mload_counted_clean_ambient:
     ptr_covers G tn src s 32 /\ lookup_var src s = SOME a /\
     (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
     ?G' tn' t.
-      gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
+      gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn' (OK t) /\
       t = (update_var out (mload (w2n a) s) s) with
         vs_inst_idx := SUC s.vs_inst_idx /\
       lookup_var out t = SOME (mload (w2n a) s) /\

@@ -97,7 +97,7 @@ Proof
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
+        gas_origin_ptr_path F _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   irule eval_for_rounds_prefix >>
   conj_tac >-
@@ -119,7 +119,7 @@ Proof
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
+        gas_origin_ptr_path F _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
   first_assum ACCEPT_TAC
 QED

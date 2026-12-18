@@ -45,7 +45,7 @@ Theorem assert_ok_path_ptr:
   eval_operand op s = SOME w /\ w <> 0w /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
     (OK (s with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
@@ -68,7 +68,7 @@ Theorem assert_fail_path_ptr:
   eval_operand op s = SOME 0w /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
     (Abort Revert_abort (revert_state (set_returndata [] s)))
 Proof
   strip_tac >>
@@ -378,7 +378,7 @@ Theorem call_assert_ok_path_ptr:
   ptr_inst_ok D 0 0 ctx fn G tn inst s /\
   step_inst_base inst s = OK u /\
   eval_operand (Var out) u = SOME w /\ w <> 0w ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G inst u) (step_taint inst s u tn)
     (OK (u with vs_inst_idx := SUC (SUC s.vs_inst_idx)))
 Proof
@@ -398,7 +398,7 @@ Proof
        (drule_all step_inst_base_preserves_all >> simp[is_alloca_op_def]) >>
      `allocas_below_fmp s` by metis_tac[] >>
      fs[allocas_below_fmp_def] >> first_assum ACCEPT_TAC) >>
-  `gas_path_ptr D 0 ctx fn PG (step_prov PG G inst u)
+  `gas_path_ptr F D 0 ctx fn PG (step_prov PG G inst u)
     (step_taint inst s u tn) (u with vs_inst_idx := SUC s.vs_inst_idx) 0
     (step_prov PG G inst u) (step_taint inst s u tn)
     (OK ((u with vs_inst_idx := SUC s.vs_inst_idx) with vs_inst_idx :=
@@ -420,7 +420,7 @@ Theorem call_assert_fail_path_ptr:
     SOME (mk_inst aid ASSERT [Var out] []) /\
   ptr_inst_ok D 0 0 ctx fn G tn inst s /\
   step_inst_base inst s = OK u /\ eval_operand (Var out) u = SOME 0w ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G inst u) (step_taint inst s u tn)
     (Abort Revert_abort (revert_state
       (set_returndata [] (u with vs_inst_idx := SUC s.vs_inst_idx))))
@@ -441,7 +441,7 @@ Proof
        (drule_all step_inst_base_preserves_all >> simp[is_alloca_op_def]) >>
      `allocas_below_fmp s` by metis_tac[] >>
      fs[allocas_below_fmp_def] >> first_assum ACCEPT_TAC) >>
-  `gas_path_ptr D 0 ctx fn PG (step_prov PG G inst u)
+  `gas_path_ptr F D 0 ctx fn PG (step_prov PG G inst u)
     (step_taint inst s u tn) (u with vs_inst_idx := SUC s.vs_inst_idx) 0
     (step_prov PG G inst u) (step_taint inst s u tn)
     (Abort Revert_abort (revert_state
@@ -535,7 +535,7 @@ Theorem send_read_checked_tail:
       read_result cx tv od) es = (res, es') ==>
   ((res = INR (Error (RuntimeError "write in static context")) \/
     res = INR (Error (RuntimeError "take_call_outcome"))) /\
-   gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0 G tn
+   gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0 G tn
      (Abort ExHalt_abort (halt_state (set_returndata [] s)))) \/
   ?t u w.
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
@@ -546,11 +546,11 @@ Theorem send_read_checked_tail:
     u = update_var out w t /\ step_inst_base inst s = OK u /\
     eval_operand (Var out) u = SOME w /\
     ((res = INL NoneV /\ w = 1w /\ state_rel H fn cenv cx es' t /\
-      gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0
+      gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0
         (step_prov PG G inst u) (step_taint inst s u tn)
         (OK (u with vs_inst_idx := SUC (SUC s.vs_inst_idx)))) \/
      (res = INR (Error (RuntimeError "send failed")) /\ w = 0w /\
-      gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0
+      gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0
         (step_prov PG G inst u) (step_taint inst s u tn)
         (Abort Revert_abort (revert_state
           (set_returndata [] (u with vs_inst_idx := SUC s.vs_inst_idx))))))
@@ -630,7 +630,7 @@ Theorem send_read_checked_tail_uniform[local]:
   ((res = INR (Error (RuntimeError "write in static context")) \/
     res = INR (Error (RuntimeError "take_call_outcome"))) /\
    !H. valid_horizon cx st0 H es'.storage_trace ==>
-     gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0 G tn
+     gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0 G tn
        (Abort ExHalt_abort (halt_state (set_returndata [] s)))) \/
   ?t u w.
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
@@ -642,12 +642,12 @@ Theorem send_read_checked_tail_uniform[local]:
     ((res = INL NoneV /\ w = 1w /\
       !H. valid_horizon cx st0 H es'.storage_trace ==>
         state_rel H fn cenv cx es' t /\
-        gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0
+        gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0
           (step_prov PG G inst u) (step_taint inst s u tn)
           (OK (u with vs_inst_idx := SUC (SUC s.vs_inst_idx)))) \/
      (res = INR (Error (RuntimeError "send failed")) /\ w = 0w /\
       !H. valid_horizon cx st0 H es'.storage_trace ==>
-        gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0
+        gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0
           (step_prov PG G inst u) (step_taint inst s u tn)
           (Abort Revert_abort (revert_state
             (set_returndata [] (u with vs_inst_idx := SUC s.vs_inst_idx))))))
@@ -773,7 +773,7 @@ Theorem send_tail_path_ptr:
   (do tv <- eval_send cx has_gas (to_v :: amount_v :: gas_vs);
       read_result cx tv od) es1 = (res, es') /\ post_value_type cenv e = expr_type e /\ expr_type e = NoneT ==>
   ?G' tn' r. !H. valid_horizon cx st0 H es'.storage_trace ==>
-    gas_path_ptr (cx_dead H cx) 0 ctx fn PG G tn s 0 G' tn' r /\
+    gas_path_ptr F (cx_dead H cx) 0 ctx fn PG G tn s 0 G' tn' r /\
     ((?z. r = OK z /\ res = INL NoneV /\
           expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z /\
           ghost_inv H d cenv cx es' G' tn' z /\
@@ -896,7 +896,7 @@ QED
 
 Resume send_tail_path_ptr[failed]:
   qpat_x_assum `!H. valid_horizon _ _ H _ ==>
-                  gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`
+                  gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`
     (fn th =>
        let
          val (_, b) = dest_forall (concl th)
@@ -911,7 +911,7 @@ Resume send_tail_path_ptr[failed]:
        end) >>
   qx_gen_tac `H` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==>
-                  gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`
+                  gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `H` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -1034,7 +1034,7 @@ Theorem send_zero_buffer_prefix[local]:
        stmt_state_rel H ctx func cenv cx ee s /\ ghost_inv H d cenv cx ee G tn s) /\
   wb_frame cenv es ee sa s0 s /\ sa.cs_next_var <= a.cs_next_var ==>
   ?u G' tn' w.
-    (!D. gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK u)) /\
+    (!D. gas_path_ptr F D 0 ctx func PG G tn s 0 G' tn' (OK u)) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
          stmt_state_rel H ctx func cenv cx ee u /\ ghost_inv H d cenv cx ee G' tn' u) /\
     ~u.vs_halted /\ u.vs_current_bb = b.cs_current_bb /\
@@ -1072,7 +1072,7 @@ Resume send_zero_buffer_prefix[run]:
       ptr_covers G1 tn1 (STRING #"%" (toString a.cs_next_var))
         (v with vs_inst_idx := SUC s.vs_inst_idx) 0 /\
       not_fresh_at b (STRING #"%" (toString a.cs_next_var)) /\
-      gas_path_ptr D 0 ctx func PG G tn s 0 G1 tn1
+      gas_path_ptr F D 0 ctx func PG G tn s 0 G1 tn1
         (OK (v with vs_inst_idx := SUC s.vs_inst_idx))` by
     (rpt strip_tac >>
      `stmt_state_rel H ctx func cenv cx ee s` by metis_tac[] >>
@@ -1253,7 +1253,7 @@ Resume send_expr_sim_ptr[normal]:
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      gvs[typed_args_post_ptr_def, typed_args_post_def]) >>
   qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-                  gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+                  gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H0` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   qpat_x_assum `gas_outcome_ptr _ _ _ _ _ _ _ _ _ _` kall_tac >>
@@ -1268,7 +1268,7 @@ Resume send_expr_sim_ptr[normal]:
        vyperEvalExprPreservesScopesDomTheory.eval_exprs_preserves_scopes_dom) >>
      simp[Abbr `ee`]) >>
   qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   gvs[] >>
   qpat_x_assum `expr_body_pre _ _ _ _ _` kall_tac >>
   qpat_x_assum `typed_args_ready _ _ _ _ _ _ _` kall_tac >>
@@ -1327,10 +1327,10 @@ Resume send_expr_sim_ptr[tail_summary]:
     `buf` |-> `ret_buf`, `G` |-> `G1`, `tn` |-> `tn1`] send_zero_buffer_prefix) >>
   impl_tac >- (simp[] >> metis_tac[]) >>
   disch_then (qx_choosel_then [`t2`, `G2`, `tn2`, `ret_off`] strip_assume_tac) >>
-  `!D. gas_path_ptr D 0 ctx func PG G tn t 0 G2 tn2 (OK t2)` by
+  `!D. gas_path_ptr F D 0 ctx func PG G tn t 0 G2 tn2 (OK t2)` by
     (gen_tac >>
-     qpat_assum `!D. gas_path_ptr D _ _ _ _ G tn t _ _ _ _` (qspec_then `D` assume_tac) >>
-     qpat_assum `!D. gas_path_ptr D _ _ _ _ G1 tn1 t1 _ _ _ _` (qspec_then `D` assume_tac) >>
+     qpat_assum `!D. gas_path_ptr F D _ _ _ _ G tn t _ _ _ _` (qspec_then `D` assume_tac) >>
+     qpat_assum `!D. gas_path_ptr F D _ _ _ _ G1 tn1 t1 _ _ _ _` (qspec_then `D` assume_tac) >>
      drule_all gas_path_ptr_then >> simp[]) >>
   suspend "allocated_tail"
 QED

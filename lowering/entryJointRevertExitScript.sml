@@ -18,7 +18,7 @@ Theorem entry_joint_revert_exit:
       (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                   vs_inst_idx := 0 |>) entry_taint = entry_taint /\
     (!D.
-      gas_origin_ptr_path (D,0,EMPTY,ctx,func,[])
+      gas_origin_ptr_path F (D,0,EMPTY,ctx,func,[])
         (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                     vs_inst_idx := 0 |>, FEMPTY, entry_taint) marks
         (Abort Revert_abort s,G',tn')) ==>
@@ -26,7 +26,7 @@ Theorem entry_joint_revert_exit:
     gas_path_mem ctx func
       (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                   vs_inst_idx := 0 |>) (LENGTH marks) (Abort Revert_abort s) /\
-    (!D. gas_path_ptr D 0 ctx func [] FEMPTY entry_taint
+    (!D. gas_path_ptr F D 0 ctx func [] FEMPTY entry_taint
       (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                   vs_inst_idx := 0 |>) (LENGTH marks) G' tn' (Abort Revert_abort s)) /\
     (!D fuel. ptr_safe_blocks F D 0 fuel ctx func [] FEMPTY entry_taint
@@ -34,7 +34,7 @@ Theorem entry_joint_revert_exit:
                   vs_inst_idx := 0 |>))
 Proof
   rpt gen_tac >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ (vs0,_,_) _ _` >>
+  qmatch_asmsub_abbrev_tac `gas_origin_ptr_path F _ (vs0,_,_) _ _` >>
   `!D. ?fuel. run_from fuel ctx func vs0 = Abort Revert_abort s /\
        ptr_safe_run F D 0 fuel ctx func [] FEMPTY entry_taint vs0` by
     (gen_tac >>
@@ -42,7 +42,7 @@ Proof
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_exec) >>
      simp[exit_result_def] >> metis_tac[]) >>
   `gas_origin_path T EMPTY ctx func vs0 marks (Abort Revert_abort s) /\
-   !D. gas_path_ptr D 0 ctx func [] FEMPTY entry_taint vs0 (LENGTH marks) G' tn'
+   !D. gas_path_ptr F D 0 ctx func [] FEMPTY entry_taint vs0 (LENGTH marks) G' tn'
          (Abort Revert_abort s)` by
     (conj_tac >>
      metis_tac[gas_origin_ptr_path_projections, LENGTH]) >>

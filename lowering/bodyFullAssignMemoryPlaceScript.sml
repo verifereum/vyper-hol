@@ -69,7 +69,7 @@ Theorem body_assign_memory_place_execution[local]:
   (?name b len. local_region cenv ee.scopes s name b len /\
     b <= w2n dw /\ w2n dw + type_memory_size dtv <= b+len) ==>
   ?sc u Gu tu t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     sa.cs_next_id <= sc.cs_next_id /\ local_ptrs_reserved cenv sc /\
     (!H. stmt_state_rel H ctx func cenv cx ee s ==>
@@ -114,14 +114,14 @@ Proof
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   `gas_marked_path F ctx func s 0 (OK t)` by
     (irule gas_marked_path_from_mem >>
-     qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `cx_dead H0 cx` mp_tac) >>
+     qpat_assum `!D. gas_origin_ptr_path F _ _ _ _` (qspec_then `cx_dead H0 cx` mp_tac) >>
      disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
      drule gas_origin_path_erase >> simp[gas_marked_path_def]) >>
   `typed_copy_effect ctx func sa sb s t (w2n dw) (type_memory_size dtv)` by
     (fs[typed_copy_effect_def,typed_copy_state_frame_def,typed_copy_frame_def,
         venomStateTheory.venom_state_component_equality] >> metis_tac[]) >>
   `alloca_history func t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ _ _ _`
        (qspec_then `cx_dead H0 cx` mp_tac) >>
      strip_tac >>
      metis_tac[body_full_path_alloca_history, stmt_state_rel_local_ptrs_alloca]) >>
@@ -170,7 +170,7 @@ Resume body_assign_memory_place_execution[staged]:
   `compile_store_memory cenv (Var root) (Var xd) dty sty sn = ((),sb)` by
     metis_tac[] >>
   `s.vs_alloca_next <= u.vs_alloca_next` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
       (qspec_then `cx_dead H0 cx` mp_tac) >>
      disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
      drule gas_origin_path_erase >> strip_tac >> drule gas_marked_path_exec >>
@@ -186,16 +186,16 @@ Resume body_assign_memory_place_execution[staged]:
 QED
 
 Resume body_assign_memory_place_execution[staged_finish]:
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspec_then `D` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`u`,`Gu`,`tu`,`[]`,`OK t`,`Gf`,`tf`] mp_tac) >>
      simp[]) >>
   `gas_marked_path F ctx func u 0 (OK t)` by
     (irule gas_marked_path_from_mem >>
-     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) _ _`
+     qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tu) _ _`
        (qspec_then `cx_dead H0 cx` mp_tac) >>
      disch_then (strip_assume_tac o MATCH_MP gas_origin_ptr_path_projections) >>
      drule gas_origin_path_erase >> simp[gas_marked_path_def]) >>
@@ -203,7 +203,7 @@ Resume body_assign_memory_place_execution[staged_finish]:
     (fs[typed_copy_effect_def,typed_copy_state_frame_def,typed_copy_frame_def,
         venomStateTheory.venom_state_component_equality] >> metis_tac[]) >>
   `alloca_history func t` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK t,Gf,tf)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK t,Gf,tf)`
        (qspec_then `cx_dead H0 cx` mp_tac) >>
      strip_tac >>
      metis_tac[body_full_path_alloca_history, stmt_state_rel_local_ptrs_alloca]) >>
@@ -274,7 +274,7 @@ Theorem body_assign_memory_place_joint:
     evaluate_type (get_tenv cx) t0 = SOME entry.type) /\
   lo <= w2n dw ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     (!(H : (bool # 'h word # type_value) list # num list) D d. stmt_state_rel H ctx func cenv cx ee s /\
       ghost_inv_at D lo d cenv cx ee G tn s ==>

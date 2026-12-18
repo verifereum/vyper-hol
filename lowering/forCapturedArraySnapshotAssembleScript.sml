@@ -15,7 +15,7 @@ Triviality snapshot_bind:
           (INL vs,em with gas_obs := tail)) /\
   check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     (eval_for cx tyv id loop_body NONE vs) (em,tL,GL,tnL) Q R ==>
@@ -60,11 +60,11 @@ Theorem array_snapshot_round_outcome[local]:
   check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
   gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
   ~s.vs_halted /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (tL,GL,tnL) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
   (!a rs es' z J tz.
      ~z.vs_halted /\
@@ -85,7 +85,7 @@ Theorem array_snapshot_round_outcome[local]:
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H [] es' J tz z) /\
      gas_admissible (eval_for cx tyv id loop_body NONE []) (stmt_res_ok lctx) es' ==>
      ?t G1 tn1. !H. valid_horizon cx st0 H es'.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es' with gas_obs := []) G1 tn1 t) /\
   (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
      Post H (INL ()) ee G1 tn1 t) /\
@@ -108,7 +108,7 @@ Proof
   qexistsl [`G`,`s`,`tn`] >>
   conj_tac >-
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tL,GL,tnL) _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tL,GL,tnL) _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   sg `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0 (eval_for cx tyv id loop_body NONE vs) (em,s,G,tn)
@@ -126,7 +126,7 @@ Proof
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >-
        (gen_tac >> strip_tac >>
-        qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tL,GL,tnL) _ _ /\ _`
+        qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ (tL,GL,tnL) _ _ /\ _`
           (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
      first_assum ACCEPT_TAC) >>
   irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
@@ -141,11 +141,11 @@ Theorem for_array_snapshot_outcome_from_rounds:
   check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
   gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
   ~s.vs_halted /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (tL,GL,tnL) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
   (!a rs es' z J tz.
      ~z.vs_halted /\
@@ -166,7 +166,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H [] es' J tz z) /\
      gas_admissible (eval_for cx tyv id loop_body NONE []) (stmt_res_ok lctx) es' ==>
      ?t G1 tn1. !H. valid_horizon cx st0 H es'.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es' with gas_obs := []) G1 tn1 t) /\
   (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
      for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb
@@ -194,11 +194,11 @@ Theorem for_array_snapshot_outcome_from_rounds_kept:
   check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
   gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
   ~s.vs_halted /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (tL,GL,tnL) [] (OK s,G,tn) /\ Inv H vs em G tn s) /\
   (!a rs es' z J tz.
      ~z.vs_halted /\
@@ -221,7 +221,7 @@ Theorem for_array_snapshot_outcome_from_rounds_kept:
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H [] es' J tz z) /\
      gas_admissible (eval_for cx tyv id loop_body NONE []) (stmt_res_ok lctx) es' ==>
      ?t G1 tn1. !H. valid_horizon cx st0 H es'.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es' with gas_obs := []) G1 tn1 t) /\
   (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
      for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb

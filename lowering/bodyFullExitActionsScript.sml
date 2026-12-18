@@ -84,7 +84,7 @@ Theorem compile_empty_revert_origin_ptr:
     ctx func cenv cx es s /\ alloca_history func s /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?u G' tn'. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  ?u G' tn'. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort u,G',tn')
 Proof
   simp[compile_empty_revert_def, comp_bind_def] >>

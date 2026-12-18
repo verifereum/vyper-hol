@@ -58,7 +58,7 @@ Theorem send_full_buffer_prefix[local]:
   sa.cs_next_id <= a.cs_next_id /\ wb_frame cenv es ee sa s0 s /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\ s0.vs_alloca_next <= s.vs_alloca_next ==>
   ?u G' tn' w.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee u /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\ stmt_state_rel H ctx func cenv cx es s0) /\

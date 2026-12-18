@@ -16,7 +16,7 @@ Theorem concat_offset_zero_full:
   s.vs_inst_idx = LENGTH sc.cs_current_insts /\
   alloca_history func s /\ alloca_inv s /\ allocas_from lo s ==>
   ?t tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn')) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tn')) /\
     t = (mstore (w2n ow) 0w s with vs_inst_idx := LENGTH sc'.cs_current_insts) /\
     t.vs_current_bb = sc'.cs_current_bb /\
     t.vs_inst_idx = LENGTH sc'.cs_current_insts /\ ~t.vs_halted /\
@@ -85,7 +85,7 @@ Proof
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      qpat_x_assum `[_] = _ ++ _` (mp_tac o SYM) >>
      simp[listTheory.APPEND_EQ_SING] >> strip_tac >> simp[mk_inst_def]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sc'.cs_current_insts),G,tn')` by
     (gen_tac >> irule emitted_origin_ptr_path >>
      conj_tac >- first_assum ACCEPT_TAC >>

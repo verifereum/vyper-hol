@@ -805,7 +805,7 @@ Theorem return_unlock_origin_ptr_taint:
        FST (SND (SND cenv.ce_nonreentrant))) ==>
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
-    !D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    !D. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
           (OK (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >> drule compile_return_unlock_shape >> strip_tac >>
@@ -846,9 +846,9 @@ Proof
       `written_taint tn i s = {}` by
         simp[Abbr `i`, written_taint_def, mk_inst_def] >>
       simp[step_taint_def, mem_taint_def])
-  >~ [`!D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) _ _ _`]
+  >~ [`!D. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) _ _ _`]
   >- (gen_tac >>
-      `gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+      `gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
          (OK (u with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)),
           step_prov PG G i u, step_taint i s u tn)` by
         (mp_tac (SPEC_ALL straight_line_origin_ptr_edge) >>
@@ -882,7 +882,7 @@ Theorem return_unlock_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn'. G' = G /\ tn'.t_var = tn.t_var /\ tn'.t_mem = tn.t_mem /\
-    !D. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    !D. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
           (OK (return_unlock_state cenv s), G', tn')
 Proof
   strip_tac >>
@@ -930,7 +930,7 @@ Theorem emitted_ret_origin_ptr:
   allocas_from lo s /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) []
     (IntRet <| iret_values := vals; iret_adopt_fmp := NONE |> s, G, tn)
 Proof
@@ -984,7 +984,7 @@ Theorem compile_return_none_int_origin_ptr_taint:
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
     !D.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := []; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
@@ -1014,7 +1014,7 @@ Proof
        return_unlock_state_frames >> simp[] >>
      rpt strip_tac >> fs[allocas_from_def, lookup_var_def] >> metis_tac[]) >>
   `op_taint tn' (Var rpc) = {}` by fs[op_taint_def] >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
      (IntRet <| iret_values := []; iret_adopt_fmp := NONE |> s1, G', tn')` by
     (irule (Q.INST [`ops` |-> `[]`] emitted_ret_origin_ptr) >>
      simp[eval_operands_def] >>
@@ -1033,7 +1033,7 @@ Theorem compile_return_none_int_origin_ptr:
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?G' tn'. !D.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := []; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
@@ -1088,7 +1088,7 @@ Proof
   qabbrev_tac `r = IntRet <| iret_values := []; iret_adopt_fmp := NONE |>
                      (return_unlock_state cenv s0)` >>
   `?G' tn'. !H. valid_horizon cx st0 H es.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx,
+     gas_origin_ptr_path F (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx,
                           func, PG) (s0, G0, tn0) [] (r, G', tn') /\
      tn'.t_mem = tn0.t_mem /\
      (((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
@@ -1355,7 +1355,7 @@ Theorem return_word_suffix_origin_ptr_taint:
       tn'.t_stor = tn.t_stor /\ tn'.t_trans SUBSET tn.t_trans /\
       tn'.t_imm = tn.t_imm) /\
     !D.
-    gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (IntRet <| iret_values := [w]; iret_adopt_fmp := NONE |>
          (return_unlock_state cenv s), G', tn')
 Proof
@@ -1377,7 +1377,7 @@ Proof
      rpt strip_tac >> fs[allocas_from_def, lookup_var_def] >> metis_tac[]) >>
   `op_taint tn' op = {} /\ op_taint tn' (Var rpc) = {}` by
     (Cases_on `op` >> fs[op_taint_def]) >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
+  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s1, G', tn') []
      (IntRet <| iret_values := [w]; iret_adopt_fmp := NONE |> s1, G', tn')` by
     (irule (Q.INST [`ops` |-> `[op]`] emitted_ret_origin_ptr) >>
      simp[eval_operands_def] >>

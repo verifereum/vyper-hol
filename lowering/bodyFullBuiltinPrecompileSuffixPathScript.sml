@@ -67,7 +67,7 @@ Theorem precompile_suffix_origin_path:
     (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
     (s.vs_transient s.vs_call_ctx.cc_address) ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [F]
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [F]
     (OK (q with vs_inst_idx := s.vs_inst_idx + 3),G2,tn2)
 Proof
   strip_tac >>

@@ -242,7 +242,7 @@ Theorem code_copy_range_counted:
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   (!k. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb)
     (s with vs_inst_idx := k) Gf tnf) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D lo ctx fn PG G tn s 0 Gf tnf
     (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)))
 Proof
   strip_tac >> drule code_copy_insts >> strip_tac >>

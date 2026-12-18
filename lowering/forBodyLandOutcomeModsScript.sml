@@ -71,7 +71,7 @@ Theorem for_body_cleanup_with_exit_frame[local]:
     ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL () => INL F
          | INR ex => FST (handle_loop_exception ex ef)) = INL b /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK (if raw = INL () then jump_to incr t else t),G1,tn1) /\
       (ef with scopes := rest).gas_obs = [] /\
       ~(if raw = INL () then jump_to incr t else t).vs_halted /\
@@ -133,7 +133,7 @@ Theorem for_body_cleanup_from_raw_landing_mods_kept:
     ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL () => INL F
          | INR ex => FST (handle_loop_exception ex ef)) = INL b /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK (if raw = INL () then jump_to incr t else t),G1,tn1) /\
       (ef with scopes := rest).gas_obs = [] /\
       ~(if raw = INL () then jump_to incr t else t).vs_halted /\
@@ -173,7 +173,7 @@ Theorem for_body_cleanup_from_raw_landing_mods:
     ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL () => INL F
          | INR ex => FST (handle_loop_exception ex ef)) = INL b /\
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
         (t,G1,tn1) [] (OK (if raw = INL () then jump_to incr t else t),G1,tn1) /\
       (ef with scopes := rest).gas_obs = [] /\
       ~(if raw = INL () then jump_to incr t else t).vs_halted /\

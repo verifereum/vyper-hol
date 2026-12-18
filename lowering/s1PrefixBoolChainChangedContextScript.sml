@@ -13,7 +13,7 @@ Theorem bool_chain_bind_changed_context_prefix:
              (INL v, mid with gas_obs := tail)) /\
      storage_trace_domain cx st0 mid.storage_trace /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G1,tn1) /\
        Q1 H (INL v) mid G1 tn1 t) ==>
      ?key entered right.
        mid.storage_trace = entered.storage_trace /\ mid.requests = entered.requests /\

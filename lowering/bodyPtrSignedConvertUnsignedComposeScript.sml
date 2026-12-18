@@ -120,7 +120,7 @@ Theorem unsigned_loader_counted_frame:
   (!x. w2n a <= x /\ x < w2n a+32+n ==> x NOTIN tn.t_mem) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?HG th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx+6)) /\
     op_prov HG out = NONE /\ op_taint th out = {} /\
     op_prov HG bits = NONE /\ op_taint th bits = {} /\
@@ -143,7 +143,7 @@ Proof
     (emitted_insts sa sb)` by simp[mk_inst_def, is_terminator_def] >>
   drule_all run_inst_seq_gas_path_ptr >> strip_tac >>
   qexistsl_tac [`HG`,`th`] >> simp[] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `gas_path_ptr F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[mk_inst_def, arithmeticTheory.ADD_COMM]
 QED
 
@@ -162,7 +162,7 @@ Theorem unsigned_loader_counted_ghost_frame:
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) ==>
   ?HG th.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 HG th
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 HG th
       (OK (t with vs_inst_idx := s.vs_inst_idx+6)) /\
     op_prov HG out = NONE /\ op_taint th out = {} /\
     op_prov HG bits = NONE /\ op_taint th bits = {} /\

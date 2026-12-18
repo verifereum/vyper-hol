@@ -254,7 +254,7 @@ Theorem deploy_joint_terminal_with[local]:
     (initial_state am []) obs /\
   (!H. valid_horizon (deploy_evaluation_context tops am tx)
          (initial_state am []) H obs ==>
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (deploy_dead H tops runtime_bc am tx, imm_len tops,
        gas_explicit_sites dunit.cu_context shadow_ctx,
        dunit.cu_context, func, [])
@@ -267,7 +267,7 @@ Theorem deploy_joint_terminal_with[local]:
         (imm_len tops) fuel dunit.cu_context func [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy";
                    vs_inst_idx := 0|>)) /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (deploy_dead H tops runtime_bc am tx, imm_len tops,
        gas_explicit_sites dunit.cu_context shadow_ctx,
        dunit.cu_context, func, [])
@@ -284,7 +284,7 @@ Proof
      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy";
                 vs_inst_idx := 0|>) marks r` by
     (first_x_assum drule >> strip_tac >>
-     qpat_x_assum `gas_origin_ptr_path _ _ [] (OK s0, G0, tn0)`
+     qpat_x_assum `gas_origin_ptr_path F _ _ [] (OK s0, G0, tn0)`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append) >> simp[] >>
      disch_then drule_all >>
      metis_tac[gas_origin_ptr_path_projections]) >>
@@ -296,7 +296,7 @@ Proof
   gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >> simp[] >>
   `!fuel. ptr_safe_run F (deploy_dead H tops runtime_bc am tx)
      (imm_len tops) fuel dunit.cu_context func [] G0 tn0 s0` by
-    (qpat_x_assum `gas_origin_ptr_path _ (s0, G0, tn0) _ _`
+    (qpat_x_assum `gas_origin_ptr_path F _ (s0, G0, tn0) _ _`
        (strip_assume_tac o MATCH_MP gas_origin_ptr_path_exec) >>
      fs[exit_result_def] >>
      metis_tac[ptr_safe_run_all_fuel, exit_result_not_error]) >>
@@ -604,7 +604,7 @@ Proof
      fs[vyperStateTheory.evaluation_state_fupdcanon] >> metis_tac[]) >>
   `!H. valid_horizon (deploy_evaluation_context tops am tx)
       (initial_state am []) H (es0 with outcomes := SOME vs.vs_outcomes).storage_trace ==>
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (deploy_dead H tops runtime_bc am tx, imm_len tops,
        gas_explicit_sites dunit.cu_context shadow_ctx,
        dunit.cu_context, func, [])
@@ -727,14 +727,14 @@ Proof
     create_size_exit_ok dunit.cu_context src_result r1 /\
     !H. valid_horizon (deploy_evaluation_context tops am tx)
         (initial_state am []) H ee.storage_trace ==>
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (deploy_dead H tops runtime_bc am tx, imm_len tops,
          gas_explicit_sites dunit.cu_context shadow_ctx,
          dunit.cu_context, func, [])
         (s0, G0, tn0) marks (r1, G1, tn1) /\
       deploy_venom_result_rel H tops runtime_bc tx src_result r1` by
     (qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-        gas_origin_ptr_path _ _ _ _ /\ _`
+        gas_origin_ptr_path F _ _ _ _ /\ _`
        (fn th => assume_tac th >>
          qspec_then `storage_trace_horizon ee.storage_trace` mp_tac th) >>
      impl_tac >- simp[] >> strip_tac
@@ -750,7 +750,7 @@ Proof
              (ee with gas_obs := []) G' tn' t` by
            (rpt strip_tac >>
             qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-              gas_origin_ptr_path _ _ _ _ /\ _`
+              gas_origin_ptr_path F _ _ _ _ /\ _`
               (qspec_then `H` mp_tac) >> simp[exit_result_def]) >>
          qspecl_then
            [`\H. valid_horizon (deploy_evaluation_context tops am tx)
@@ -768,19 +768,19 @@ Proof
              (qx_choose_then `fall_tn` strip_assume_tac))) >>
          qexistsl_tac [`Halt final`, `fall_G`, `fall_tn`] >>
          simp[exit_result_def] >> gen_tac >> strip_tac >>
-         `gas_origin_ptr_path
+         `gas_origin_ptr_path F
             (deploy_dead H tops runtime_bc am tx, imm_len tops,
              gas_explicit_sites dunit.cu_context shadow_ctx,
              dunit.cu_context, func, [])
             (s0, G0, tn0) marks (Halt final, fall_G, fall_tn)` by
            (qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-                gas_origin_ptr_path _ _ _ _ /\ _`
+                gas_origin_ptr_path F _ _ _ _ /\ _`
               (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
             qpat_x_assum `!H. _ ==>
-                gas_origin_ptr_path (deploy_dead H tops runtime_bc am tx, _, _, _, _, _)
+                gas_origin_ptr_path F (deploy_dead H tops runtime_bc am tx, _, _, _, _, _)
                   (t, G', tn') [] _`
               (qspec_then `H` mp_tac) >> simp[] >> disch_tac >>
-            qpat_x_assum `gas_origin_ptr_path _ (s0, G0, tn0) marks (OK t, G', tn')`
+            qpat_x_assum `gas_origin_ptr_path F _ (s0, G0, tn0) marks (OK t, G', tn')`
               (mp_tac o MATCH_MP gas_origin_ptr_path_append) >> simp[] >>
             disch_then (qspecl_then [`[]`, `Halt final`, `fall_G`, `fall_tn`] mp_tac) >>
             simp[]) >>
@@ -808,7 +808,7 @@ Proof
      qexistsl_tac [`r`, `G'`, `tn'`] >> simp[] >>
      gen_tac >> strip_tac >>
      qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-       gas_origin_ptr_path _ _ _ _ /\ _`
+       gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >> simp[] >> strip_tac >> fs[exit_result_def] >>
      Cases_on `res = INR HaltException`
      >- (fs[halt_exit_def] >>
@@ -886,7 +886,7 @@ Proof
     (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks _ /\ _`
+       gas_origin_ptr_path F _ (s0,G0,tn0) marks _ /\ _`
        (qspec_then `H` strip_assume_tac) >>
      gvs[] >>
      qpat_assum `!st0 H. valid_horizon _ st0 H _ ==> _`

@@ -146,7 +146,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
   strip_tac >> fs[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     gvs[storage_trace_domain_def] >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `baseQ (storage_trace_horizon mid.storage_trace) res mid G1 tn1 s` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> baseQ H _ _ _ _ _ /\ _`
@@ -220,7 +220,7 @@ Resume subscript_array_framed_memory_full[after_linked_base]:
          goal_assum (drule_at Any))
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
            metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
+         qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) marks (OK s,G1,tn1)`
            (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
          simp[] >> metis_tac[])
      >- (gen_tac >> disch_tac >>
@@ -335,9 +335,9 @@ Resume subscript_array_framed_memory_full[linked_memory_frame]:
     (qpat_assum `compile_expr cenv ty e1 sa = _`
        (mp_then Any mp_tac compiler_compile_refs_not_fresh) >>
      simp[contextTheory.vv_refs_def]) >>
-  `gas_origin_ptr_path (DF (storage_trace_horizon fin.storage_trace),lo,
+  `gas_origin_ptr_path F (DF (storage_trace_horizon fin.storage_trace),lo,
        gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s,G1,tn1) imarks (OK it,Gi,tni)` by
-    (qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then ACCEPT_TAC))) >>
   `EVERY (\op. eval_operand op it = eval_operand op s) p.ptr_refs` by
     (drule_all captured_index_live_refs_frame >> simp[]) >>

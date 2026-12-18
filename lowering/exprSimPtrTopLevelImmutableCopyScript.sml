@@ -28,7 +28,7 @@ Theorem toplevel_immutable_copy_one_counted:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sa sb) s = OK r ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 Gf tnf
     (OK (r with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   strip_tac >> drule toplevel_immutable_copy_one_layout >> strip_tac >>

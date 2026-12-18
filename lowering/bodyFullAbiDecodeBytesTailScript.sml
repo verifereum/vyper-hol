@@ -46,7 +46,7 @@ Theorem abi_decode_tail_round_joint[local]:
   op_prov G cnt = NONE /\ op_taint tn cnt = {} /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -161,7 +161,7 @@ Theorem abi_decode_bytes_tail_owned_joint:
   EVERY (\(aid,p,b,k,bytes). b+k <= d \/ d+32+32*((n+31) DIV 32) <= b) live /\
   EVERY (\(b,bytes). b+LENGTH bytes <= d \/ d+32+32*((n+31) DIV 32) <= b) protected ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -295,9 +295,9 @@ Proof
     (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
      qexists_tac `sa.cs_next_var` >> simp[]) >>
   `ts.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t,Gf,tnf) _ _` mp_tac >>
-     qpat_assum `!D. gas_origin_ptr_path _ (t',Gf',tnf') _ _` mp_tac >>
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (t,Gf,tnf) _ _` mp_tac >>
+     qpat_assum `!D. gas_origin_ptr_path F _ (t',Gf',tnf') _ _` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_preserves_labels]) >>
   `eval_operand cnt ts = SOME (n2w c) /\ op_prov Gs cnt = NONE /\
@@ -483,7 +483,7 @@ QED
 
 Resume abi_decode_bytes_tail_owned_joint[assemble]:
   markerLib.RESUME_TAC >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK tb,Gb,tnb)` by
     (gen_tac >>
      irule gas_origin_ptr_path_trans >> qexistsl [`Gf`, `t`, `tnf`] >>
@@ -503,7 +503,7 @@ Resume abi_decode_bytes_tail_owned_joint[assemble]:
   qexistsl [`tb`, `Gb`, `tnb`] >>
   map_every (fn pat => qpat_assum pat mp_tac)
     [`(^owned_decoder_state) sb tb Gb tnb`,
-     `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK tb,Gb,tnb)`,
+     `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK tb,Gb,tnb)`,
      `!x. not_fresh_at sa x ==> lookup_var x tb = _ /\ _`,
      `~tb.vs_halted`, `tb.vs_current_bb = sb.cs_current_bb`,
      `tb.vs_inst_idx = LENGTH sb.cs_current_insts`] >>

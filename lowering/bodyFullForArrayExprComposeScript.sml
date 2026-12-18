@@ -23,7 +23,7 @@ Theorem for_array_expr_finish_mods:
        for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
          (vv,se) H rv em G tn u) /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) marks (OK u,G,tn)) /\
     gas_admissible
       (bind (array_iterator_results cx (expr_type e) rv)

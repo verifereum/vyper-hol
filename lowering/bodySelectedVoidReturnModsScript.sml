@@ -107,7 +107,7 @@ Proof
                           (return_unlock_state site s0)` >>
   `?G' tn'.
     (!D. (?H. valid_horizon cx st0 H es.storage_trace) ==>
-       gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) [] (r,G',tn')) /\
     ((?H. valid_horizon cx st0 H es.storage_trace) ==>
        tn'.t_stor = tn0.t_stor /\ tn'.t_trans SUBSET tn0.t_trans /\

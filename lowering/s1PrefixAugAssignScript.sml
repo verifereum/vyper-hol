@@ -462,7 +462,7 @@ QED
 
 Resume body_augassign_nested_immutable_prefix[rhs]:
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
        (qspec_then `DF H0` (fn path =>
         qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
           qpat_assum `!fn i z. frag_reachable ctx func v fn i z ==> _`

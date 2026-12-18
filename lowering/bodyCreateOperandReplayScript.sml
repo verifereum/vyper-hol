@@ -42,7 +42,7 @@ Theorem create_bind_operand_mods:
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        C H v ee G1 tn1 t) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
          (s,G,tn) marks (OK t,G1,tn1)) ==>
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
       (next v) (ee,t,G1,tn1) Q
@@ -84,7 +84,7 @@ Theorem create_operand_replay_facts_mods:
     (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
     (INL v,ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) marks (OK t,G1,tn1)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx func cenv cx e es sa sb s ee v op t /\
@@ -102,7 +102,7 @@ Proof
   qpat_assum `!tail. _ = _` (qspec_then `[]` (assume_tac o SIMP_RULE std_ss [listTheory.APPEND_NIL])) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
     by fs[storage_trace_domain_def] >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _` (drule_then assume_tac) >>
+  qpat_assum `!H. _ ==> gas_origin_ptr_path F _ _ _ _` (drule_then assume_tac) >>
   qpat_assum `!H. _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   conj_tac

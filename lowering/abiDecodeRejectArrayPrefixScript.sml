@@ -87,7 +87,7 @@ Theorem malformed_dynarray_prefix_or_bulk_joint:
   (?u H z.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort u,H,z))) \/
   ((elem_dyn \/ dec_info_needs_clamp ei) /\ p+32 <= L /\ ?n.
     n = abi_head_word (DROP p xs) /\ n = w2n (mload (B+p) s) /\

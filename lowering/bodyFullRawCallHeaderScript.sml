@@ -40,7 +40,7 @@ Theorem raw_call_header_joint:
       FLOOKUP G x = SOME (base,cap) /\
       base <= b /\ b+32+LENGTH bs <= base+cap /\
       run_inst_seq_mem_ok (emitted_insts s2 s4) s /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t4,G4,tn4)) /\
       eval_operand len t4 = SOME (n2w (LENGTH bs)) /\
       eval_operand ptr t4 = SOME (n2w (b+32)) /\
@@ -126,7 +126,7 @@ Resume raw_call_header_joint[assemble]:
           FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def] >>
      metis_tac[lookup_var_def]) >>
   `run_inst_seq_mem_ok (emitted_insts s2 s4) s` by suspend "memory" >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
      (s,G,tn) [] (OK t4,G4,tn4)` by suspend "path" >>
   qexistsl_tac [`l`, `p`] >>
   simp[Abbr `G4`, Abbr `tn4`, Abbr `t4`, op_taint_def, op_prov_def,

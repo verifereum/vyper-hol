@@ -286,7 +286,7 @@ Theorem row22_omitted_model_inputs:
   selected_registration_resources ctx fn site 0 sa u /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp u /\
     unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\ w2n vs.vs_initial_fmp < 2 ** 254) /\
-  gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
+  gas_origin_ptr_path F (D,0,explicit,ctx,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
      FEMPTY,entry_taint) [] (OK u,G,tn) ==> 
   ?art es cx env s.
@@ -542,7 +542,7 @@ Theorem row22_omitted_seed_path_if_no_exempt:
   (!st ee err. eval_exprs cx (MAP (\(_,_,_,e). e) vars) st = (INR (Error err),ee) ==>
     ~unspecified_behaviour_exempt (cx_tops cx) err) ==>
   ?D explicit marks r J tz.
-    gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,G,tn) marks (r,J,tz) /\
+    gas_origin_ptr_path F (D,0,explicit,ctx,fn,[]) (s,G,tn) marks (r,J,tz) /\
     (!w. r = OK w ==> at_point sb w)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

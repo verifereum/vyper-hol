@@ -38,7 +38,7 @@ Theorem send_tail_path_full[local]:
       read_result cx tv od) es1 = (res,es') /\
   post_value_type cenv e = expr_type e /\ expr_type e = NoneT ==>
   ?G' tn' r. !H. valid_horizon cx st0 H es'.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn') /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,G',tn') /\
     ((?z. r = OK z /\ res = INL NoneV /\
       expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn' z /\

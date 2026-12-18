@@ -53,7 +53,7 @@ Theorem malformed_table_static_position[local]:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK r,H,u))
 Proof
   strip_tac >> drule getelemptr_static_emit >> strip_tac >>
@@ -90,7 +90,7 @@ Theorem malformed_table_destination_add[local]:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at mid x ==> lookup_var x t = lookup_var x r /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (r,G,tn) [] (OK t,H,u))
 Proof
   strip_tac >>
@@ -185,7 +185,7 @@ Theorem malformed_table_member_setup_cut:
     fn_has_code st mid func /\ mid.cs_next_var <= ceiling.cs_next_var ==>
     (?r G1 tn1. r.vs_accounts = s.vs_accounts /\ r.vs_transient = s.vs_transient /\
       r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort r,G1,tn1)) \/
     (b + abi_head_word (DROP (b+ao) xs) < dimword (:256) /\
      ?r G1 tn1. eval_operand out r = SOME (n2w (b + abi_head_word (DROP (b+ao) xs))) /\
@@ -196,11 +196,11 @@ Theorem malformed_table_member_setup_cut:
       tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
       (!x. not_fresh_at st x ==> lookup_var x r = lookup_var x s /\
         FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x)) /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK r,G1,tn1))) ==>
   (?r G1 tn1. r.vs_accounts = s.vs_accounts /\ r.vs_transient = s.vs_transient /\
     r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort r,G1,tn1)) \/
   (?t H1 u x. SND ops = Var x /\
     abi_malformed_entry H ctx func cenv cx es en sites dstid live
@@ -218,7 +218,7 @@ Theorem malformed_table_member_setup_cut:
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H1 x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,H1,u))
 Proof
   strip_tac >> drule_all malformed_table_setup_split >> strip_tac >>
@@ -234,7 +234,7 @@ Proof
   qabbrev_tac `q = b + (if dyn then abi_head_word (DROP (b+ao) xs) else ao)` >>
   `(?r G1 tn1. r.vs_accounts = s.vs_accounts /\ r.vs_transient = s.vs_transient /\
       r.vs_immutables = s.vs_immutables /\ r.vs_call_ctx = s.vs_call_ctx /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort r,G1,tn1)) \/
    (q < dimword (:256) /\
     ?r G1 tn1. eval_operand (FST ops) r = SOME (n2w q) /\
@@ -245,7 +245,7 @@ Proof
       tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
       (!x. not_fresh_at st x ==> lookup_var x r = lookup_var x s /\
         FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x)) /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK r,G1,tn1))` by
     (Cases_on `dyn`
      >- (qpat_x_assum `!mid out. _` (qspecl_then [`mid`,`FST ops`] mp_tac) >>

@@ -302,7 +302,7 @@ Theorem compile_split_log_topics_path_ptr:
   (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sm p) /\
   (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sm p) /\
   ghost_kept cenv es sa0 G0 tn0 s0 G tn /\ sa0.cs_next_var <= sm.cs_next_var ==>
-  ?t Gf tnf. gas_path_ptr D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
+  ?t Gf tnf. gas_path_ptr F D 0 ctx func PG G tn s 0 Gf tnf (OK t) /\
     LIST_REL (\op w. eval_operand op t = SOME w) ops topics /\
     EVERY (\op. op_taint tnf op = {}) ops /\
     stmt_state_rel H ctx func cenv cx es t /\

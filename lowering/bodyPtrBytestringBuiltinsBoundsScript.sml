@@ -33,7 +33,7 @@ Theorem slice_scalar_counted_edge:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests ==>
-  gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc ops outs) t)
     (step_taint (mk_inst id opc ops outs) s t tn)
     (OK (t with vs_inst_idx := SUC s.vs_inst_idx))
@@ -53,7 +53,7 @@ Theorem slice_assert_abort_counted:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
   step_inst_base (mk_inst id ASSERT [op] []) s = Abort a t ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (Abort a t)
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (Abort a t)
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn (mk_inst id ASSERT [op] []) s` by
@@ -450,7 +450,7 @@ Theorem compile_assert_slice_bounds_reserved_counted_abort:
     run_inst_seq (TAKE 5 (emitted_insts sa sb)) s = OK p /\
     p = s with vs_vars := p.vs_vars /\
     u = revert_state (set_returndata [] p) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!op. (!z. op = Var z ==> not_fresh_at sa z) ==>
       eval_operand op p = eval_operand op s) /\
@@ -577,7 +577,7 @@ Theorem compile_assert_slice_bounds_reserved_counted_ok:
   (!op. MEM op [a;n;limit] ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     u.vs_current_bb = sb.cs_current_bb /\
     w2n wa + w2n wn <= w2n wl /\
@@ -629,7 +629,7 @@ Theorem compile_assert_slice_bounds_counted_ok:
   (!op. MEM op [a;n;limit] ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
   run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     u.vs_current_bb = sb.cs_current_bb /\
     w2n wa + w2n wn <= w2n wl /\
@@ -664,7 +664,7 @@ Theorem compile_assert_slice_bounds_counted_abort:
     run_inst_seq (TAKE 5 (emitted_insts sa sb)) s = OK p /\
     p = s with vs_vars := p.vs_vars /\
     u = revert_state (set_returndata [] p) /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (Abort Revert_abort (u with vs_inst_idx := j)) /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op p = SOME w) /\
     (!x. not_fresh_at sa x ==>

@@ -52,7 +52,7 @@ Theorem add_assert_success_path_ptr:
   isPREFIX [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []]
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s = OK t ==>
-  ?H tm. gas_path_ptr D 0 ctx fn PG G tn s 0 H tm
+  ?H tm. gas_path_ptr F D 0 ctx fn PG G tn s 0 H tm
     (OK (t with vs_inst_idx := s.vs_inst_idx + 2))
 Proof
   strip_tac >>
@@ -72,7 +72,7 @@ Theorem add_assert_abort_path_ptr:
   isPREFIX [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []]
     (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq [mk_inst id ADD [x;y] [z]; mk_inst aid ASSERT [Var z] []] s = Abort a t ==>
-  ?H tm n j. gas_path_ptr D 0 ctx fn PG G tn s n H tm
+  ?H tm n j. gas_path_ptr F D 0 ctx fn PG G tn s n H tm
     (Abort a (t with vs_inst_idx := j))
 Proof
   strip_tac >>

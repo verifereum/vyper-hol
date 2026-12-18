@@ -196,7 +196,7 @@ Theorem indexed_destination_endpoint_ptr_origin_core_exact_frame:
         fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
         s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)) /\
       (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -321,7 +321,7 @@ Proof
     fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
     s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     `fn_has_code st c1 func /\ fn_has_code c1 c2 func /\ fn_has_code c2 ready func` by
@@ -332,16 +332,16 @@ Proof
     `s1.vs_halted = s.vs_halted /\ s2.vs_halted = s1.vs_halted` by
       (conj_tac >> irule run_inst_seq_preserves_halted >> goal_assum (drule_at Any) >>
        imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by
       (first_assum irule >> simp[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
       (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
          (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
        gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c2 ready func /\ _ ==> _`
@@ -391,7 +391,7 @@ Theorem indexed_destination_endpoint_ptr_origin_core:
         fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
         ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
         s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+        gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
           (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -492,7 +492,7 @@ Theorem calldata_dynamic_element_source_endpoint_ptr_origin_core_exact_frame:
       fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
       s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)) /\
     (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -585,7 +585,7 @@ Proof
     fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
     s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     `fn_has_code st mid func /\ fn_has_code mid ready func` by
@@ -595,10 +595,10 @@ Proof
     `m.vs_halted = s.vs_halted` by
       (irule run_inst_seq_preserves_halted >> goal_assum (drule_at Any) >>
        imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (m with vs_inst_idx := LENGTH mid.cs_current_insts),H1,u1)` by
       (first_assum irule >> simp[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (m with vs_inst_idx := LENGTH mid.cs_current_insts,H1,u1) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code mid ready func /\ _ ==> _`
@@ -645,7 +645,7 @@ Theorem calldata_dynamic_element_source_endpoint_ptr_origin_core:
       fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
       s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -756,7 +756,7 @@ Theorem clean_scaled_source_prefix_endpoint_ptr_origin_core_exact_frame:
       fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
       s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)) /\
     (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -910,7 +910,7 @@ Proof
     fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
     s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     `fn_has_code st c1 func /\ fn_has_code c1 c2 func /\ fn_has_code c2 ready func` by
@@ -921,16 +921,16 @@ Proof
     `s1.vs_halted = s.vs_halted /\ s2.vs_halted = s1.vs_halted` by
       (conj_tac >> irule run_inst_seq_preserves_halted >> goal_assum (drule_at Any) >>
        imp_res_tac emitted_insts_emit_op >> simp[mk_inst_def, is_terminator_def]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
       (OK (s1 with vs_inst_idx := LENGTH c1.cs_current_insts),H1,u1)` by
       (first_assum irule >> simp[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s1 with vs_inst_idx := LENGTH c1.cs_current_insts,H1,u1) []
       (OK (s2 with vs_inst_idx := LENGTH c2.cs_current_insts),H2,u2)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c1 c2 func /\ _ ==> _`
          (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
        gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (s2 with vs_inst_idx := LENGTH c2.cs_current_insts,H2,u2) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c2 ready func /\ _ ==> _`
@@ -984,7 +984,7 @@ Theorem clean_scaled_source_prefix_endpoint_ptr_origin_core:
       fn_has_code st ready func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
       s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>
@@ -1108,7 +1108,7 @@ Theorem calldata_array_element_setup_endpoint_ptr_origin_core_exact_frame:
       ~initial.vs_halted /\ slot + 32 <= initial.vs_alloca_next /\
       initial.vs_current_bb = st.cs_current_bb /\
       initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
         (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)) /\
     (!x. not_fresh_at st x ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
@@ -1251,7 +1251,7 @@ Resume calldata_array_element_setup_endpoint_ptr_origin_core_exact_frame[optiona
       fn_has_code c3 c4 func /\ allocas_from lower s3 /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s3) /\
       ~s3.vs_halted /\ s3.vs_current_bb = c3.cs_current_bb /\
       s3.vs_inst_idx = LENGTH c3.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s3,H3,u3) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (s3,H3,u3) []
         (OK (r4 with vs_inst_idx := LENGTH c4.cs_current_insts),H4,u4)) /\
     (!x. not_fresh_at c3 x ==> FLOOKUP u4.t_var x = FLOOKUP u3.t_var x)` by
     (Cases_on `dec_info_needs_offset di`
@@ -1360,7 +1360,7 @@ Resume calldata_array_element_setup_endpoint_ptr_origin_core_exact_frame[compose
     ~initial.vs_halted /\ slot + 32 <= initial.vs_alloca_next /\
     initial.vs_current_bb = st.cs_current_bb /\
     initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
-    gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
+    gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
    (rpt strip_tac >>
     `fn_has_code st c0 func /\ fn_has_code c0 c3 func /\
@@ -1374,33 +1374,33 @@ Resume calldata_array_element_setup_endpoint_ptr_origin_core_exact_frame[compose
       qpat_assum `c3.cs_current_insts = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
       qpat_assum `c4.cs_current_insts = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
       simp[] >> decide_tac) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
       (OK (r0 with vs_inst_idx := LENGTH c0.cs_current_insts),H0,u0)` by
       (first_assum irule >> simp[]) >>
     `~r0.vs_halted` by
       (drule (cj 2 gas_origin_ptr_path_projections) >>
        disch_then (mp_tac o MATCH_MP fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted) >> simp[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (r0 with vs_inst_idx := LENGTH c0.cs_current_insts,H0,u0) []
       (OK (r3 with vs_inst_idx := LENGTH c3.cs_current_insts),H3,u3)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c0 c3 func /\ _ ==> _`
          (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
        gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
     `~r3.vs_halted` by
-      (qpat_assum `gas_origin_ptr_path _ _ [] (OK (r3 with vs_inst_idx := _),_,_)`
+      (qpat_assum `gas_origin_ptr_path F _ _ [] (OK (r3 with vs_inst_idx := _),_,_)`
         (mp_tac o MATCH_MP (cj 2 gas_origin_ptr_path_projections)) >>
        disch_then (mp_tac o MATCH_MP fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted) >> simp[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (r3 with vs_inst_idx := LENGTH c3.cs_current_insts,H3,u3) []
       (OK (r4 with vs_inst_idx := LENGTH c4.cs_current_insts),H4,u4)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c3 c4 func /\ _ ==> _`
          (qspecl_then [`D`,`lower`,`explicit`,`ctx'`,`func`] mp_tac) >>
        gvs[allocas_from_def, same_blocks_def, allocas_below_fmp_def] >> metis_tac[]) >>
     `~r4.vs_halted` by
-      (qpat_assum `gas_origin_ptr_path _ _ [] (OK (r4 with vs_inst_idx := _),_,_)`
+      (qpat_assum `gas_origin_ptr_path F _ _ [] (OK (r4 with vs_inst_idx := _),_,_)`
         (mp_tac o MATCH_MP (cj 2 gas_origin_ptr_path_projections)) >>
        disch_then (mp_tac o MATCH_MP fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted) >> simp[]) >>
-    `gas_origin_ptr_path (D,lower,explicit,ctx',func,PG)
+    `gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG)
       (r4 with vs_inst_idx := LENGTH c4.cs_current_insts,H4,u4) []
       (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u)` by
       (qpat_x_assum `!D lower explicit ctx' func. fn_has_code c4 ready func /\ _ ==> _`
@@ -1459,7 +1459,7 @@ Theorem calldata_array_element_setup_endpoint_ptr_origin_core:
       ~initial.vs_halted /\ slot + 32 <= initial.vs_alloca_next /\
       initial.vs_current_bb = st.cs_current_bb /\
       initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
-      gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
+      gas_origin_ptr_path F (D,lower,explicit,ctx',func,PG) (initial,G,tn) []
         (OK (t with vs_inst_idx := LENGTH ready.cs_current_insts),HG,u))
 Proof
   rpt gen_tac >> disch_tac >>

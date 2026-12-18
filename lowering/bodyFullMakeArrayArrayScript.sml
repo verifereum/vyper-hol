@@ -194,16 +194,16 @@ Resume make_array_vv_sim_full_conditional[elements]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `!fn i z. frag_reachable ctx func si fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
+     qpat_assum `gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (mp_then Any mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   `!fn i z. frag_reachable ctx func sj fn i z ==> dalloca_fmp_headroom i z` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
        (qspecl_then [`DF (storage_trace_horizon es.storage_trace)`,
                      `gas_explicit_sites ctx shadow_ctx`] assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
+     qpat_assum `gas_origin_ptr_path F _ (si,Gi,tni) [] (OK sj,Gj,tnj)`
        (mp_then Any mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   mp_tac (Q.INST [`csbase` |-> `sa`, `ebase` |-> `es`, `sbase` |-> `s0`,

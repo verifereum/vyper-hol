@@ -174,7 +174,7 @@ Theorem bop_bytestring_hash_operational_certificate:
        ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
       eval_operand h u = SOME (word_of_bytes_be (Keccak_256_w64 contents))) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) []
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,HG,un) []
          (OK u,HG',un'))
 Proof
   strip_tac >> qpat_x_assum `m = Var _` SUBST_ALL_TAC >>
@@ -347,10 +347,10 @@ Theorem bop_bytestring_hash_suffix_frame_from_certificate:
      ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
     eval_operand h u = SOME (word_of_bytes_be (Keccak_256_w64 contents))) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) []
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,HG,un) []
        (OK u,HG',un')) ==>
   !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un') /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un') /\
     ?v contents. res = INL v /\
       (v = BytesV contents \/
        ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
@@ -394,7 +394,7 @@ Proof
   `ghost_inv_at (DF H) lo d cenv cx ee HG' un' u` by
     (irule ghost_inv_at_exterior_frame >>
      qexistsl_tac [`HG`, `ee`, `t`, `sa`, `un`] >> simp[]) >>
-  `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un')` by
+  `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un')` by
     metis_tac[] >>
   `~u.vs_halted` by
     (drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
@@ -459,7 +459,7 @@ Theorem bop_bytestring_hash_suffix_from_view:
     mem_bytes_at (b + 32) (LENGTH contents) t.vs_memory = contents /\
     b + 32 < dimword(:256) /\ LENGTH contents < dimword(:256)) ==>
   ?u HG' un'. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un') /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un') /\
     ?v contents. res = INL v /\
       (v = BytesV contents \/
        ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
@@ -518,7 +518,7 @@ Theorem bop_bytestring_hash_suffix_full:
       ghost_kept_at lo cenv es sa G tn s HG un) /\
   (?gs. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (res,ee)) ==>
   ?u HG' un'. !H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un') /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (t,HG,un) [] (OK u,HG',un') /\
     ?v contents. res = INL v /\
       (v = BytesV contents \/
        ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
@@ -580,7 +580,7 @@ fun selected_hash_exit_tac finish_hash g = (
       qexistsl_tac [`u`, `HG'`, `un'`] >>
       gen_tac >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
-          gas_origin_ptr_path _ _ [] (OK u,HG',un') /\ _`
+          gas_origin_ptr_path F _ _ [] (OK u,HG',un') /\ _`
         (qspec_then `H` (drule_then (CONJUNCTS_THEN2 assume_tac
           (qx_choosel_then [`hash_value`, `contents`] (map_every assume_tac o CONJUNCTS))))) >>
       conj_tac >- first_assum ACCEPT_TAC >>

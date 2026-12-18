@@ -25,7 +25,7 @@ Theorem raw_call_failure_block_origin_ptr:
  LENGTH s.vs_returndata < dimword (:256) /\
  run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t ==>
  ?Gf tnf.
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx + 3),Gf,tnf)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -67,11 +67,11 @@ Proof
   qabbrev_tac `c2 = write_memory_with_expansion (w2n pw) s.vs_returndata b2` >>
   qexistsl_tac [`step_prov PG G2 copy c2`,`step_taint copy b2 c2 tn2`] >>
   gen_tac >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a1,G1,tn1)` by
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK a1,G1,tn1)` by
     suspend "read_edge" >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (a1,G1,tn1) [] (OK b2,G2,tn2)` by
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (a1,G1,tn1) [] (OK b2,G2,tn2)` by
     suspend "alloc_edge" >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (b2,G2,tn2) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (b2,G2,tn2) []
     (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx+3),
      step_prov PG G2 copy c2,step_taint copy b2 c2 tn2)` by suspend "pair" >>
   metis_tac[gas_origin_ptr_path_rules,APPEND]
@@ -168,7 +168,7 @@ Theorem raw_call_forward_pair_origin_ptr[local]:
  step_inst_base (mk_inst cid RETURNDATACOPY [dst;Lit 0w;sz] []) s = OK u /\
  step_inst_base (mk_inst rid REVERT [dst;sz] [])
    (u with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort t ==>
- !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+ !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
    (Abort Revert_abort t,
     step_prov PG G (mk_inst cid RETURNDATACOPY [dst;Lit 0w;sz] []) u,
     step_taint (mk_inst cid RETURNDATACOPY [dst;Lit 0w;sz] []) s u tn)
@@ -234,7 +234,7 @@ Proof
   `revert_forward_at bb s.vs_inst_idx /\ revert_forward_at bb v.vs_inst_idx` by
     (simp[Abbr `v`] >> irule revert_forward_pair_adjacent >>
      metis_tac[]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK v,step_prov PG G copy u,step_taint copy s u tn)` by
     (rewrite_tac[gas_origin_ptr_edge_def] >> conj_tac
      >- (simp[gas_origin_edge_def] >> qexists_tac `0` >>
@@ -244,7 +244,7 @@ Proof
      simp[Abbr `copy`, Abbr `v`, is_terminator_def, gas_count_step_def,
           ptr_safe_step_def, step_inst_non_invoke, ghost_step_non_invoke,
           exit_result_def]) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
     (v,step_prov PG G copy u,step_taint copy s u tn) []
     (Abort Revert_abort t,step_prov PG G copy u,step_taint copy s u tn)` by
     (rewrite_tac[gas_origin_ptr_edge_def,gas_origin_edge_def,gas_path_ptr_edge_def] >>
@@ -252,7 +252,7 @@ Proof
      simp[Abbr `rev`, gas_events_step_def, gas_count_step_def,
           step_inst_non_invoke, ptr_safe_step_def, is_terminator_def, exit_result_def] >>
      gvs[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (v,step_prov PG G copy u,step_taint copy s u tn) []
     (Abort Revert_abort t,step_prov PG G copy u,step_taint copy s u tn)` by
     metis_tac[gas_origin_ptr_path_rules,exit_result_def] >>

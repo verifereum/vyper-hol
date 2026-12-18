@@ -69,7 +69,7 @@ Theorem extcall_request_packing_continuation:
         evaluate_type (get_tenv cx) dt = SOME tv /\
         FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
         aid < sp.cs_next_id) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (zg,Gg,tng) [] (OK t,Gf,tf)) /\
     alloca_history func t /\ allocas_from lo t /\
     lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\

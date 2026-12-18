@@ -414,7 +414,7 @@ Resume extcall_request_prefix[keywords]:
         (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
       ?n zg Gg tng.
         (!H. valid_horizon cx st0 H ke.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
             (z,G3,tn3) (REPLICATE n F) (OK zg,Gg,tng)) /\
         gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           cx st0 (eval_ext_call cx stat skip (fname,ats,rt) opts (v::(vs ++ kws)))

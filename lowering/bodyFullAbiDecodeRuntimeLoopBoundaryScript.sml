@@ -35,7 +35,7 @@ Theorem abi_decode_loop_entry_jump_joint:
   lookup_block start.cs_current_bb fn.fn_blocks = SOME
     <|bb_label := start.cs_current_bb; bb_instructions := start.cs_current_insts ++
       [mk_inst start.cs_next_id JMP [Label hdr] []]|> ==>
-  (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+  (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
     (sin,Gin,tnin) [] (OK (jump_to hdr sin),Gin,tnin)) /\
   (^loop_inv) start hdr sin Gin tnin j (jump_to hdr sin) Gin tnin
 Proof
@@ -70,7 +70,7 @@ Proof
 QED
 
 Theorem abi_decode_loop_exit_post:
-  (!H. V H ==> gas_origin_ptr_path
+  (!H. V H ==> gas_origin_ptr_path F
     (DF H,lo,explicit,ctx,fn,PG) (sin,Gin,tnin) [] (OK t,Gf,tnf)) /\
   (^loop_resource) start n t Gf tnf /\
   (^frame) start sin Gin tnin t Gf tnf /\

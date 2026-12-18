@@ -232,7 +232,7 @@ Theorem abi_decode_array_bulk_scalar_joint_effect[local]:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?u Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
            (s,G,tn) [] (OK u,Gf,tnf)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -310,7 +310,7 @@ val bulk_entry = ``
   EVERY (\(a,bytes). a+LENGTH bytes <= d+32 \/ d+32+n*msz <= a) protected``;
 
 val bulk_post = ``\t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
           (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!obs. fn_has_code sa sf obs ==> gas_path ctx obs s 0 (OK t)) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
@@ -547,7 +547,7 @@ Resume abi_decode_array_bulk_joint_effect[payload_copy]:
 QED
 
 Resume abi_decode_array_bulk_joint_effect[join_paths]:
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gd`, `vd`, `tnd`] >> asm_rewrite_tac[] >>

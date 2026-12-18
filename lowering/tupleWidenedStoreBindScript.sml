@@ -11,7 +11,7 @@ Theorem tuple_silent_store_bind_mods:
   ~s.vs_halted /\ fin.gas_obs = [] /\
   (!tail. source (es with gas_obs := tail) = (INL (),fin with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq)) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq)) /\
   storage_trace_frame source /\ storage_trace_frame next /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     next (fin,q,Gq,tq) Q R ==>
@@ -52,7 +52,7 @@ Theorem tuple_target_write_bind_mods:
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       A H res mid Gp tp sp /\ ~sp.vs_halted /\ mid.gas_obs = []) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK sp,Gp,tp)) ==>
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK sp,Gp,tp)) ==>
     ?p. res = INL p /\
       gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
         (bind (write_place cx p v) (\u. assign_tuple_target_list cx todo vs))

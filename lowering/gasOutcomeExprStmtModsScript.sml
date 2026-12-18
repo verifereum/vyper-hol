@@ -13,7 +13,7 @@ Theorem gas_outcome_full_mods_expr_stmt:
               ~is_HashMapRef tv) /\
   (!H res ee G' tn' t marks.
     Q H res ee G' tn' t /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') ==>
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') ==>
     ?tv. res = INL tv /\ Q' H (INL ()) ee G' tn' t) /\
   (!H res ee gt r. R H res ee gt r ==> ?exc. res = INR exc /\ R' H (INR exc) ee gt r) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0

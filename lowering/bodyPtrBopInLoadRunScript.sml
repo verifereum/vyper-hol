@@ -60,7 +60,7 @@ Theorem emitted_load_counted_path:
   inst_seq_ptr D lo ctx fn PG G tn (emitted_insts st st') s G' tn' /\
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
-  gas_path_ptr D lo ctx fn PG G tn s 0 G' tn'
+  gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
     (OK (t with vs_inst_idx := LENGTH (emitted_insts st st') + s.vs_inst_idx))
 Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
@@ -81,7 +81,7 @@ Theorem storage_load_path_clean:
   ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st st'))) /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -167,7 +167,7 @@ Theorem mload_path_clean:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts st st') (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?G' tn'.
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st st'))) /\
     op_prov G' out = NONE /\ op_taint tn' out = {} /\
     (tn' with t_var := tn.t_var) = tn /\

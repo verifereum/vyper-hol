@@ -189,7 +189,7 @@ Theorem hash_keccak_bytes_counted:
     ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
     run_inst_seq (emitted_insts sa sb) s = OK t ==>
-    ?G' tn'. gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    ?G' tn'. gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb))) /\
       op_taint tn' op = {} /\ op_prov G' op = NONE /\
       tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\

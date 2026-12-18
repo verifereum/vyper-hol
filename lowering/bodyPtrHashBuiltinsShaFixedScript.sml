@@ -65,7 +65,7 @@ Theorem hash_alloc_store_counted:
     mk_inst sid MSTORE [Var p;value] []] s = OK (mstore (w2n a) w t) /\
   inst_seq_ptr D 0 ctx fn PG G tn
     [mk_inst aid ALLOCA [Lit 32w] [p]; mk_inst sid MSTORE [Var p;value] []] s G2 tn2 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G2 tn2
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2
     (OK ((mstore (w2n a) w t) with vs_inst_idx := s.vs_inst_idx+2))
 Proof
   strip_tac >>
@@ -128,7 +128,7 @@ Theorem hash_fixed_prepare_endpoint:
   a = t with vs_inst_idx := s.vs_inst_idx+2 /\
   run_inst_seq (emitted_insts sa sm) s = OK t /\
   inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sm) s G2 tn2 /\
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G2 tn2 (OK a) /\
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2 (OK a) /\
   stmt_state_rel H ctx fn cenv cx es a /\ ghost_inv H d cenv cx es G2 tn2 a /\
   ghost_kept cenv es sa G tn s G2 tn2 /\ ib.buf_operand = Var p /\
   eval_operand (Var p) a = SOME w /\ ptr_covers G2 tn2 p a m /\

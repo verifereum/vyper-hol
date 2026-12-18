@@ -41,7 +41,7 @@ Theorem bool_chain_list_sequence_prefix:
           (INL v,mid with gas_obs := tail)) /\
         storage_trace_domain cx st0 mid.storage_trace /\
         (!H. valid_horizon cx st0 H mid.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s,G,tn) marks (OK t,G1,tn1) /\ Q H (INL v) mid G1 tn1 t) ==>
         Ready todo (acc ++ [v]) mid t G1 tn1)) ==>
   !todo acc es s G tn. Ready todo acc es s G tn ==>

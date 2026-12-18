@@ -11,7 +11,7 @@ Theorem mstore_raw_ptr_path:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id MSTORE [Var dst; value] []) /\
   lookup_var dst s = SOME a /\ eval_operand value s = SOME w ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id MSTORE [Var dst; value] [])
       (mstore (w2n a) w s))
     (step_taint (mk_inst id MSTORE [Var dst; value] []) s
@@ -19,7 +19,7 @@ Theorem mstore_raw_ptr_path:
     (OK ((mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id MSTORE [Var dst; value] [])
       (mstore (w2n a) w s))
     (step_taint (mk_inst id MSTORE [Var dst; value] []) s
@@ -59,13 +59,13 @@ Theorem external_load_ptr_path:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc [src] [tmp]) /\
   step_inst_base (mk_inst id opc [src] [tmp]) s = OK u ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc [src] [tmp]) u)
     (step_taint (mk_inst id opc [src] [tmp]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0
     (step_prov PG G (mk_inst id opc [src] [tmp]) u)
     (step_taint (mk_inst id opc [src] [tmp]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by

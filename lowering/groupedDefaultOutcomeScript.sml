@@ -18,14 +18,14 @@ Theorem grouped_default_initializer_outcome:
     ee.storage_trace = es.storage_trace /\
     ((?r J u.
       !H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
+        gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
         ((?t. r = OK t /\ Q H res (ee with gas_obs := []) J u t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\
           R H res (ee with gas_obs := []) (J,u) r))) \/
      (?err H leaf leaf_pg leaf_g leaf_tn finish.
        res = INR (Error err) /\ unspecified_behaviour_exempt tops err /\
        valid_horizon cx st0 H es.storage_trace /\
-       gas_origin_ptr_focus (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks
+       gas_origin_ptr_focus F (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks
          (leaf,leaf_pg,leaf_g,leaf_tn,finish)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -45,7 +45,7 @@ Proof
       asm_rewrite_tac[] >> disj1_tac >> qexistsl_tac [`r`,`G'`,`tn'`] >>
       qpat_assum `ee.storage_trace = es.storage_trace` (fn th => pure_rewrite_tac [SYM th]) >>
       first_assum ACCEPT_TAC) >>
-  qmatch_asmsub_rename_tac `gas_origin_ptr_focus _ _ _ (leaf,leaf_pg,leaf_g,leaf_tn,target)` >>
+  qmatch_asmsub_rename_tac `gas_origin_ptr_focus F _ _ _ (leaf,leaf_pg,leaf_g,leaf_tn,target)` >>
   drule gas_exempt_cert_execution >> strip_tac >>
   `!tail. eval_exprs cx ds
     (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =

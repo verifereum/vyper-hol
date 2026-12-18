@@ -140,7 +140,7 @@ Theorem nonreentrant_lock_paths:
     (!x. not_fresh_at sa x ==>
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
       (s,G,tn) []
       (OK (u with vs_inst_idx :=
         s.vs_inst_idx + LENGTH (transient_lock_code nkey iv sa)),G',tn')) /\
@@ -325,7 +325,7 @@ Theorem nonreentrant_entry_success_joint_with_view:
     gas_path ctx func s_reg 0 (OK s_lock) /\
     gas_path_mem ctx func s_reg 0 (OK s_lock) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (OK s_lock, G_lock, tn_lock)) /\
     (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_lock tn_lock s_lock) ==>
@@ -397,10 +397,10 @@ Proof
   `gas_origin_path T {} ctx func s_reg []
      (OK (u with vs_inst_idx := s_reg.vs_inst_idx +
        LENGTH (transient_lock_code nkey (mut = View) sa))) /\
-   gas_path_ptr (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
+   gas_path_ptr F (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
      (OK (u with vs_inst_idx := s_reg.vs_inst_idx +
        LENGTH (transient_lock_code nkey (mut = View) sa)))` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB:dead`, `{}`] mp_tac) >>
      strip_tac >> drule gas_origin_ptr_path_projections >> simp[]) >>
   `gas_path ctx func s_reg 0
@@ -476,7 +476,7 @@ Theorem nonreentrant_entry_success_joint:
     gas_path ctx func s_reg 0 (OK s_lock) /\
     gas_path_mem ctx func s_reg 0 (OK s_lock) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (OK s_lock, G_lock, tn_lock)) /\
     (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_lock tn_lock s_lock) ==>
@@ -519,7 +519,7 @@ Theorem nonreentrant_entry_abort_joint_with_view:
     gas_path ctx func s_reg 0 (Abort a s_abort) /\
     gas_path_mem ctx func s_reg 0 (Abort a s_abort) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (Abort a s_abort, G_abort, tn_abort)) /\
     expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
     ((tload (n2w nkey) s_reg = 1w /\ a = Revert_abort /\
@@ -624,7 +624,7 @@ Proof
   (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
                 simp[])) >>
   disch_then (qx_choose_then `j` assume_tac) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,func,[])
     (s_reg,G_reg,tn_reg) [] (Abort a (t with vs_inst_idx := j),G',tn')` by
     (rpt gen_tac >>
      mp_tac (Q.INST [`lo` |-> `0`, `PG` |-> `[]`]
@@ -639,9 +639,9 @@ Proof
         goal_assum (drule_at Any) >> metis_tac[]) >>
      metis_tac[]) >>
   `gas_origin_path T {} ctx func s_reg [] (Abort a (t with vs_inst_idx := j)) /\
-   gas_path_ptr (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
+   gas_path_ptr F (ARB:dead) 0 ctx func [] G_reg tn_reg s_reg 0 G' tn'
      (Abort a (t with vs_inst_idx := j))` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB:dead`, `{}`] mp_tac) >>
      strip_tac >> drule gas_origin_ptr_path_projections >> simp[]) >>
   `gas_path ctx func s_reg 0 (Abort a (t with vs_inst_idx := j))` by
@@ -670,7 +670,7 @@ Theorem nonreentrant_entry_abort_joint:
     gas_path ctx func s_reg 0 (Abort a s_abort) /\
     gas_path_mem ctx func s_reg 0 (Abort a s_abort) /\
     (!D explicit.
-       gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
+       gas_origin_ptr_path F (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (Abort a s_abort, G_abort, tn_abort)) /\
     expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
     ((tload (n2w nkey) s_reg = 1w /\ a = Revert_abort /\

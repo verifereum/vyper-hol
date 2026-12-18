@@ -196,7 +196,7 @@ Theorem materialize_stack_origin_ptr:
     lo <= s.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
       s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) ==>
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),
        step_prov PG
          (step_prov PG G (mk_inst id ALLOCA [Lit (n2w region_size)] [dst]) u)
@@ -490,7 +490,7 @@ Theorem materialize_params_full:
         internal_stack_size cenv (MAP (\c. (FST c,FST (SND c))) caps) /\
       (!D. D IN Ds ==> ghost_inv_at D lo d cenv' cx es G' tn' t) /\
       (!i. i < lo ==> (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),G',tn'))
 
 Proof

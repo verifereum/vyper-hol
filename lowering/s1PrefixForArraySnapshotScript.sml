@@ -63,7 +63,7 @@ Proof
     (Q.INST [`mods` |-> `[(NONE,tops)]`] (SPEC_ALL for_array_snapshot_length_setup))) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  rename1 `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)` >>
+  rename1 `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)` >>
   rename1 `vs = MAP Value xs` >>
   `body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by

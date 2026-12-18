@@ -20,7 +20,7 @@ Theorem abi_encode_owned_offset_origin:
       t = (update_var q (base+n2w off) s with vs_inst_idx := SUC s.vs_inst_idx) /\
       lookup_var q t = SOME (n2w (w2n base+off)) /\
       ptr_covers G' tn' q t n /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
       ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
       t.vs_inst_idx = LENGTH b.cs_current_insts /\ not_fresh_at b q /\
@@ -66,7 +66,7 @@ Resume abi_encode_owned_offset_origin[post]:
     (u with vs_inst_idx := SUC s.vs_inst_idx) n` by
     (simp[Abbr `i`, Abbr `u`] >> irule (SRULE [] pointer_offset_covers) >>
      simp[eval_operand_def, op_taint_def] >> metis_tac[ADD_COMM]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
       step_prov PG G i u, step_taint i s u tn)` by suspend "path" >>
   simp[] >> suspend "frame"

@@ -54,7 +54,7 @@ Theorem compile_log_topic_ops_origin_ptr_path:
   s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
            (OK t,Gf,tnf)) /\
     (t with <| vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx |>) = s /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -89,7 +89,7 @@ Proof
   `inst_extends sm sb /\ same_blocks sm sb` by
     metis_tac[log_topics_straight] >>
   `sb.cs_current_bb = sm.cs_current_bb` by fs[same_blocks_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (gen_tac >>
      `inst_seq_ptr D lo ctx func PG G tn (emitted_insts sm sb) s Gf tnf` by
@@ -128,7 +128,7 @@ Theorem compile_log_hash_origin_ptr_path:
   s.vs_inst_idx = LENGTH sm.cs_current_insts /\ allocas_from lo s /\
   lo <= s.vs_alloca_next ==>
   ?t Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (t with <| vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx |>) = s /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_current_bb = sb.cs_current_bb /\ ~t.vs_halted /\
@@ -174,7 +174,7 @@ Theorem compile_log_saved_topics_run:
     compile_log_saved_topics ce [row] a = ([op],b) /\ fn_has_code a b func ==>
     ?v Gv tv.
       P b v Gv tv /\ ~v.vs_halted /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (u,Gu,tu) [] (OK v,Gv,tv)) /\
       safe_operand b op /\ eval_operand op v = SOME w /\ op_taint tv op = {} /\
       (!x. not_fresh_at a x ==>
@@ -185,7 +185,7 @@ Theorem compile_log_saved_topics_run:
     fn_has_code sa sb func /\ P sa s G tn /\ ~s.vs_halted ==>
     ?t Gf tf.
       P sb t Gf tf /\ ~t.vs_halted /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tf)) /\
       LIST_REL (\op w. safe_operand sb op /\
         eval_operand op t = SOME w /\ op_taint tf op = {}) ops ws /\
@@ -240,7 +240,7 @@ Proof
      qpat_assum `!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x u /\ _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      Cases_on `topic_op` >> simp[safe_operand_def, op_taint_def] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,Gf,tf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
@@ -273,7 +273,7 @@ Theorem compile_log_emit_origin_ptr_path:
   fn_has_code sa sb func /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (s with <| vs_logs := s.vs_logs ++
             [<|logger := w2w s.vs_call_ctx.cc_address; topics := topics;
                data := mem_bytes_at (w2n off) (w2n len) s.vs_memory|>];
@@ -342,7 +342,7 @@ Proof
        qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts _ _)`
          (mp_tac o PURE_REWRITE_RULE [code])) >>
      simp[EVERY_APPEND]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G,tn)` suffices_by
     (qpat_assum `t = s with vs_logs := _`
        (fn th => simp_tac (srw_ss()) [th])) >>

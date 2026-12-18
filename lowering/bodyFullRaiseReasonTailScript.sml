@@ -55,7 +55,7 @@ Theorem reason_tail_copy_origin_ptr_path:
   ?Gf tnf.
     (!D. inst_seq_ptr D lo ctx func PG G tn
       (TAKE 6 (reason_tail j u v (Var src))) s Gf tnf /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx+6),Gf,tnf)) /\
     mload (w2n b) t = n2w L /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
@@ -178,7 +178,7 @@ Theorem reason_tail_checked_origin_ptr_path:
   step_inst_base (EL 29 (reason_tail j u v op)) t = Abort Revert_abort z /\
   run_inst_seq_mem_ok (reason_tail j u v op) s /\
   (!D. inst_seq_ptr D lo ctx func PG G tn (reason_tail j u v op) s Gf tnf) ==>
-  ?z'. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  ?z'. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort Revert_abort z',Gf,tnf)
 Proof
   strip_tac >>
@@ -225,7 +225,7 @@ Proof
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` mp_tac >>
      simp[EVERY_APPEND]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := s.vs_inst_idx+29),Gf,tnf)` by
     (drule_all run_inst_seq_gas_origin_ptr_path >>
      `FILTER (\i. i.inst_opcode = GAS) code = []` by
@@ -382,7 +382,7 @@ Theorem reason_tail_origin_ptr_path:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (reason_tail j u v (Var src)) (DROP s.vs_inst_idx bb.bb_instructions) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  ?z Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  ?z Gf tnf. !D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

@@ -51,7 +51,7 @@ QED
 Definition focus_at_def:
   focus_at D lo explicit ctx vs b fn PG G tn s <=>
     ?m out.
-      gas_origin_ptr_focus (D, lo, explicit, ctx, fn, PG) (s, G, tn) m out /\
+      gas_origin_ptr_focus F (D, lo, explicit, ctx, fn, PG) (s, G, tn) m out /\
       LENGTH vs.vs_gas_readings + LENGTH m = b + LENGTH s.vs_gas_readings
 End
 
@@ -372,7 +372,7 @@ QED
 Theorem focus_at_marks[local]:
   focus_at D lo explicit ctx vs b fn PG G tn s /\ gas_cut k vs s /\ k <= b ==>
   ?m out.
-    gas_origin_ptr_focus (D, lo, explicit, ctx, fn, PG) (s, G, tn) m out /\
+    gas_origin_ptr_focus F (D, lo, explicit, ctx, fn, PG) (s, G, tn) m out /\
     LENGTH vs.vs_gas_readings + LENGTH m = b + LENGTH s.vs_gas_readings /\
     m <> []
 Proof
@@ -386,7 +386,7 @@ Theorem focus_at_first[local]:
   focus_at D lo explicit ctx vs b fn PG G tn s /\ gas_cut k vs s /\
   k <= b /\ k <= LENGTH vs.vs_gas_readings ==>
   (?left mid G1 tn1.
-     gas_origin_ptr_edge (D, lo, explicit, ctx, fn, PG) (s, G, tn) left
+     gas_origin_ptr_edge F (D, lo, explicit, ctx, fn, PG) (s, G, tn) left
        (OK mid, G1, tn1) /\
      (gas_cut k vs mid ==> focus_at D lo explicit ctx vs b fn PG G1 tn1 mid)) \/
   (?bb inst name ops callee entered.
@@ -817,7 +817,7 @@ QED
 (* ===== The focused reachable-state boundary ===== *)
 
 Theorem gas_origin_ptr_focus_frame_facts:
-  gas_origin_ptr_focus (D, lo, explicit, ctx, func, [])
+  gas_origin_ptr_focus F (D, lo, explicit, ctx, func, [])
     (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>,
      FEMPTY, entry_taint) marks out /\
   ctx.ctx_entry = SOME name /\
@@ -937,7 +937,7 @@ QED
 (* ===== The bridge ===== *)
 
 Theorem gas_origin_ptr_focus_o1_safe_upto:
-  gas_origin_ptr_focus (D, lo, explicit, ctx, func, [])
+  gas_origin_ptr_focus F (D, lo, explicit, ctx, func, [])
     (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>,
      FEMPTY, entry_taint) marks out /\
   ctx.ctx_entry = SOME name /\
@@ -1007,7 +1007,7 @@ QED
 (* DLOAD validity is projected from the focused frame facts, not from
    o1_safe_upto, whose public conclusion does not retain it. *)
 Theorem gas_origin_ptr_focus_dload_upto:
-  gas_origin_ptr_focus (D, lo, explicit, ctx, func, [])
+  gas_origin_ptr_focus F (D, lo, explicit, ctx, func, [])
     (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>,
      FEMPTY, entry_taint) marks out /\
   ctx.ctx_entry = SOME name /\

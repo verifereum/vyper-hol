@@ -36,7 +36,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -85,7 +85,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -297,7 +297,7 @@ Theorem typed_copy_origin_ptr_add_path:
   ?p t Gf tnf.
     op = Var p /\ lookup_var p t = SOME (n2w (w2n a + off)) /\
     not_fresh_at sb p /\ ptr_covers Gf tnf p t n /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -366,7 +366,7 @@ Resume typed_copy_origin_ptr_add_path[path]:
     (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
         d_ret := K {} |>) lo 0 ctx func G tn i s` by suspend "ptr" >>
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s` by suspend "mem" >>
-  `gas_origin_ptr_edge
+  `gas_origin_ptr_edge F
     (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
         d_ret := K {} |>,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
@@ -437,7 +437,7 @@ Theorem typed_copy_origin_ptr_byte_offset_path:
   ?p t Gf tnf.
     op = Var p /\ lookup_var p t = SOME (n2w (w2n a + off)) /\
     not_fresh_at sb p /\ ptr_covers Gf tnf p t n /\
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -488,7 +488,7 @@ Theorem typed_copy_origin_ptr_offset_path:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tnf.
-    gas_origin_ptr_path
+    gas_origin_ptr_path F
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -609,7 +609,7 @@ Theorem typed_copy_origin_ptr_fields_path:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -672,7 +672,7 @@ Theorem typed_copy_origin_ptr_tuple_entry_from_fields:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\
@@ -810,7 +810,7 @@ Theorem typed_copy_origin_ptr_struct_entry_from_fields:
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t Gf tnf.
-      gas_origin_ptr_path
+      gas_origin_ptr_path F
         (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
             d_ret := K {} |>,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK t,Gf,tnf) /\

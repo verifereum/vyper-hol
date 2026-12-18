@@ -123,7 +123,7 @@ Theorem hash_sha256_tail_success_path:
         (DRESTRICT G (COMPL {gv;sv;out}))
         (tn with <|t_var := tn.t_var |+ (gv,{}) |+ (sv,{}) |+ (out,{});
           t_mem := tn.t_mem DIFF range_bytes [(w2n r,32)]|>) /\
-      gas_path_ptr D 0 ctx fn PG G tn s 1
+      gas_path_ptr F D 0 ctx fn PG G tn s 1
         (DRESTRICT G (COMPL {gv;sv;out}))
         (tn with <|t_var := tn.t_var |+ (gv,{}) |+ (sv,{}) |+ (out,{});
           t_mem := tn.t_mem DIFF range_bytes [(w2n r,32)]|>)
@@ -313,7 +313,7 @@ Theorem hash_inst_seq_abort_zero_path:
       ~is_terminator i.inst_opcode) code /\
     inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
     run_inst_seq code s = Abort a t ==>
-    ?j. gas_path_ptr D lo ctx fn PG G tn s 0 G' tn'
+    ?j. gas_path_ptr F D lo ctx fn PG G tn s 0 G' tn'
       (Abort a (t with vs_inst_idx := j))
 Proof
   Induct >- simp[run_inst_seq_def] >>
@@ -345,7 +345,7 @@ Theorem hash_gas_head_abort_path:
       ~is_terminator i.inst_opcode) code /\
     inst_seq_ptr D lo ctx fn PG G tn (mk_inst id GAS [] [gv]::code) s G' tn' /\
     run_inst_seq (mk_inst id GAS [] [gv]::code) s = Abort a t ==>
-    ?j. gas_path_ptr D lo ctx fn PG G tn s 1 G' tn'
+    ?j. gas_path_ptr F D lo ctx fn PG G tn s 1 G' tn'
       (Abort a (t with vs_inst_idx := j))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -398,7 +398,7 @@ Theorem hash_sha256_tail_abort_path:
          else DRESTRICT G (COMPL {gv;sv}))
         (if s.vs_outcomes = [] then tn with t_var := tn.t_var |+ (gv,{})
          else tn with t_var := tn.t_var |+ (gv,{}) |+ (sv,{})) /\
-      gas_path_ptr D 0 ctx fn PG G tn s 1
+      gas_path_ptr F D 0 ctx fn PG G tn s 1
         (if s.vs_outcomes = [] then DRESTRICT G (COMPL {gv})
          else DRESTRICT G (COMPL {gv;sv}))
         (if s.vs_outcomes = [] then tn with t_var := tn.t_var |+ (gv,{})

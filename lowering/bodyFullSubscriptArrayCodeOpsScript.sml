@@ -17,7 +17,7 @@ Theorem runtime_load_joint_path[local]:
   u = update_var out (word_of_bytes T (0w:bytes32)
     (TAKE 32 (DROP (w2n a) s.vs_data_section ++ REPLICATE 32 0w))) s ==>
   !D lo explicit. allocas_from lo s ==>
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
        step_prov PG G i u,step_taint i s u tn)
 Proof
@@ -37,7 +37,7 @@ Proof
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s` by
     simp[Abbr `i`, inst_mem_below_frontier_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def, inst_dload_in_section_def, mk_inst_def] >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u,step_taint i s u tn)` by
     (mp_tac (straight_line_origin_ptr_edge |> Q.INST [`i` |-> `i`, `u` |-> `u`]) >>
@@ -58,7 +58,7 @@ Theorem compile_imm_load_word_runtime_joint_frame:
   ?out Gf tnf sf.
     op = Var out /\
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME (word_of_bytes T (0w:bytes32)
@@ -121,7 +121,7 @@ Theorem scalar_binop_joint_frame:
   op_taint tn left = {} /\ op_taint tn right = {} /\ op_prov G right = NONE ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME w /\
@@ -156,7 +156,7 @@ Proof
           (update_var o' w s) /\
         tau = step_taint (mk_inst sa.cs_next_id opc [left;right] [o']) s
           (update_var o' w s) tn /\
-        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,K,tau)` by
+        gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,K,tau)` by
         (drule typed_copy_origin_ptr_binop_path >> simp[] >> metis_tac[]) >>
       gvs[Abbr `i`, Abbr `u`]) >>
   `!q. not_fresh_at sa q ==> q <> out` by metis_tac[] >>
@@ -194,7 +194,7 @@ Theorem scalar_mul_add_joint_frame:
   eval_operand idx s = SOME (n2w i) /\ op_taint tn idx = {} /\ op_prov G idx = NONE ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME (a + n2w (i * elem_size)) /\
@@ -261,7 +261,7 @@ Theorem code_dynamic_address_joint_frame:
   eval_operand idx s = SOME (n2w i) /\ op_taint tn idx = {} /\ op_prov G idx = NONE ==>
   ?Gf tnf sf.
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK sf,Gf,tnf)) /\
     sf.vs_current_bb = sb.cs_current_bb /\
     sf.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~sf.vs_halted /\
     lookup_var out sf = SOME (a + n2w (32 + i * elem_size)) /\

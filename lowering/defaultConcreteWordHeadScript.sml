@@ -26,7 +26,7 @@ Theorem default_registration_word_head:
         args all_tvs specs cef sa ce1 st1 (off+sz) rest tvs
         t H1 u1 (owners++[owner]) /\
       gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+      (!D explicit. gas_origin_ptr_path F (D,0,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H1,u1)) /\
       (!D. (!fuel. ptr_safe_run F D 0 fuel ctx fn PG H1 u1 t) ==>
         !fuel. ptr_safe_run F D 0 fuel ctx fn PG G tn s)

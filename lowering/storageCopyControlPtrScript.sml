@@ -14,7 +14,7 @@ Theorem copy_loop_jump_path_ptr:
   (!op. MEM op inst.inst_operands ==> op_taint tn op = {}) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   step_inst_base inst s = OK (jump_to lbl s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
 Proof
   strip_tac >>
   `ptr_safe_step F D 0 0 ctx fn PG G tn inst s` by
@@ -22,7 +22,7 @@ Proof
           allocas_from_def] >>
      gvs[source_memory_write_ranges_def, source_memory_read_ranges_def] >>
      simp[step_inst_non_invoke, jump_to_def] >> metis_tac[]) >>
-  `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))` by
+  `gas_path_ptr_edge F D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))` by
     (rewrite_tac[gas_path_ptr_edge_def] >> simp[] >>
      qexists `0:num` >>
      gvs[step_inst_non_invoke, gas_count_step_def, is_terminator_def] >>
@@ -79,7 +79,7 @@ Theorem copy_loop_eq_path_ptr:
     SOME (mk_inst id EQ [Var cv; Lit (n2w n)] [tv]) /\
   lookup_var cv s = SOME (n2w k) /\ k <= n /\ n < dimword(:256) /\
   op_taint tn (Var cv) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {tv})) (tn with t_var := tn.t_var |+ (tv,{}))
     (OK ((update_var tv (bool_to_word (k = n)) s)
            with vs_inst_idx := SUC s.vs_inst_idx))
@@ -108,7 +108,7 @@ Theorem copy_loop_branch_path_ptr:
     SOME (mk_inst id JNZ [Var tv; Label exit_lbl; Label body_lbl] []) /\
   lookup_var tv s = SOME (bool_to_word done) /\
   op_taint tn (Var tv) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn
+  gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn
     (OK (jump_to (if done then exit_lbl else body_lbl) s))
 Proof
   strip_tac >> irule copy_loop_jump_path_ptr >> simp[] >>
@@ -126,7 +126,7 @@ Theorem copy_loop_header_path_ptr:
      mk_inst (id+1) JNZ [Var tv; Label exit_lbl; Label body_lbl] []] /\
   lookup_var cv s = SOME (n2w k) /\ k <= n /\ n < dimword(:256) /\
   op_taint tn (Var cv) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {tv})) (tn with t_var := tn.t_var |+ (tv,{}))
     (OK (jump_to (if k = n then exit_lbl else body_lbl)
            (update_var tv (bool_to_word (k = n)) s)))
@@ -137,7 +137,7 @@ Proof
     simp[get_instruction_def] >>
   drule_all copy_loop_eq_path_ptr >>
   disch_then (qspecl_then [`PG`, `G`, `D`] assume_tac) >>
-  `gas_path_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {tv}))
+  `gas_path_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {tv}))
     (tn with t_var := tn.t_var |+ (tv,{}))
     (update_var tv (bool_to_word (k = n)) s with vs_inst_idx := 1) 0
     (DRESTRICT G (COMPL {tv})) (tn with t_var := tn.t_var |+ (tv,{}))
@@ -197,7 +197,7 @@ Theorem copy_loop_scalar_assign_path_ptr:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSIGN [a] [cv]) /\
   eval_operand a s = SOME w /\ op_prov G a = NONE /\ op_taint tn a = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
     (OK (update_var cv w s with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
@@ -248,7 +248,7 @@ Theorem copy_loop_entry_path_ptr:
   bb.bb_instructions = pre ++
     [mk_inst id ASSIGN [Lit 0w] [cv]; mk_inst (id+1) JMP [Label hdr] []] /\
   s.vs_inst_idx = LENGTH pre /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
+  gas_path_ptr F D 0 ctx fn PG G tn s 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))
     (OK (jump_to hdr (update_var cv 0w s)))
 Proof
@@ -261,7 +261,7 @@ Proof
     simp[eval_operand_def, op_prov_def, op_taint_def] >>
   drule_all copy_loop_scalar_assign_path_ptr >>
   disch_then (qspecl_then [`PG`, `D`] assume_tac) >>
-  `gas_path_ptr D 0 ctx fn PG (DRESTRICT G (COMPL {cv}))
+  `gas_path_ptr F D 0 ctx fn PG (DRESTRICT G (COMPL {cv}))
     (tn with t_var := tn.t_var |+ (cv,{}))
     (update_var cv 0w s with vs_inst_idx := SUC (LENGTH pre)) 0
     (DRESTRICT G (COMPL {cv})) (tn with t_var := tn.t_var |+ (cv,{}))

@@ -74,7 +74,7 @@ Proof
       >- (irule gas_bad_storage_at_bind_left >> simp[]) >>
       metis_tac[])
   (* the left exempt certificate covers the whole bind *)
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- (asm_rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks` >>
       disj2_tac >> disj2_tac >> metis_tac[]) >>
   (* the left endpoint *)
@@ -86,7 +86,7 @@ Proof
        (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
      metis_tac[valid_horizon_frame_obs]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (r, G', tn') /\
        ((?t. r = OK t /\ Q1 H res (ee with gas_obs := []) G' tn' t) \/
         (exit_result r /\ create_size_exit_ok ctx res r /\ ?exc. res = INR exc /\
@@ -129,7 +129,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [gas_marked_exec_def]) >>
      metis_tac[gas_marked_path_exec]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (OK t, G', tn')` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ (next v) _ _ _`
@@ -144,7 +144,7 @@ Proof
       conj_tac >- metis_tac[] >>
       irule (cj 2 gas_origin_ptr_focus_rules) >> metis_tac[])
   (* the right exempt certificate *)
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- (asm_rewrite_tac[gas_outcome_full_def] >>
       qexists_tac `marks ++ marks'` >> disj2_tac >> disj2_tac >>
       qexistsl_tac [`err`, `ee'`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`,
@@ -209,12 +209,12 @@ Proof
 QED
 
 Theorem origin_ptr_path_zero_suffix[local]:
-  gas_origin_ptr_path cx st marks (OK t, G1, tn1) /\
-  gas_origin_ptr_path cx (t, G1, tn1) [] out ==>
-  gas_origin_ptr_path cx st marks out
+  gas_origin_ptr_path F cx st marks (OK t, G1, tn1) /\
+  gas_origin_ptr_path F cx (t, G1, tn1) [] out ==>
+  gas_origin_ptr_path F cx st marks out
 Proof
   PairCases_on `out` >> strip_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ _ marks _`
+  qpat_x_assum `gas_origin_ptr_path F _ _ marks _`
     (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
   simp[] >> disch_then drule >> simp[]
 QED
@@ -230,7 +230,7 @@ Theorem gas_outcome_full_zero_suffix:
           Q H res ee G1 tn1 t) ==>
      ?t' G2 tn2.
        !H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
            (t, G1, tn1) [] (OK t', G2, tn2) /\
          Q' H res ee G2 tn2 t') ==>
   gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
@@ -276,7 +276,7 @@ Theorem gas_outcome_full_bad_intro:
   gas_bad_storage_at cx st0 source es s marks /\
   (storage_trace_domain cx st0 es.storage_trace ==>
    valid_horizon cx st0 H es.storage_trace) /\
-  gas_origin_ptr_focus (DF H, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_focus F (DF H, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (leaf, leaf_pg, leaf_g, leaf_tn, stop_state) ==>
   gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
     (es, s, G, tn) Q R
@@ -305,7 +305,7 @@ Theorem gas_outcome_full_pure:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (OK t, G', tn') /\
      Q H res (ee with gas_obs := []) G' tn' t) ==>
   gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
@@ -328,7 +328,7 @@ Theorem gas_outcome_full_exit:
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   exit_result r /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      create_size_exit_ok ctx res r /\
      R H res (ee with gas_obs := []) (G', tn') r) ==>
@@ -364,7 +364,7 @@ Theorem gas_outcome_full_exit_static:
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   u.vs_call_ctx.cc_static /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (Abort ExHalt_abort u, G', tn') /\
      R H res (ee with gas_obs := []) (G', tn') (Abort ExHalt_abort u)) ==>
   gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0 source
@@ -415,7 +415,7 @@ Theorem gas_outcome_full_zero_suffix_mono:
           Q H res ee G1 tn1 t) ==>
      ?u G2 tn2.
        !H. valid_horizon cx st0 H ee.storage_trace ==>
-         gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
            (t, G1, tn1) [] (OK u, G2, tn2) /\
          Q' H res ee G2 tn2 u) /\
   (!H res ee gt r. R H res ee gt r ==> R' H res ee gt r) ==>
@@ -474,7 +474,7 @@ Theorem gas_outcome_full_intro:
        (res, ee with gas_obs := tail)) /\
   storage_trace_domain cx st0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) marks (r, G', tn') /\
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
@@ -519,7 +519,7 @@ Theorem gas_outcome_full_bind_all_path:
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
           Q1 H res mid G1 tn1 t) /\
      (!H. valid_horizon cx st0 H mid.storage_trace ==>
-          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+          gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
             (s, G, tn) marks (OK t, G1, tn1)) ==>
      (?v. res = INL v /\
           gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
@@ -558,7 +558,7 @@ Proof
       >- (irule gas_bad_storage_at_bind_left >> simp[]) >>
       metis_tac[])
   (* the left exempt certificate covers the whole bind *)
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- (asm_rewrite_tac[gas_outcome_full_def] >> qexists_tac `marks` >>
       disj2_tac >> disj2_tac >> metis_tac[]) >>
   (* the left endpoint *)
@@ -570,7 +570,7 @@ Proof
        (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
      metis_tac[valid_horizon_frame_obs]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (r, G', tn') /\
        ((?t. r = OK t /\ Q1 H res (ee with gas_obs := []) G' tn' t) \/
         (exit_result r /\ create_size_exit_ok ctx res r /\ ?exc. res = INR exc /\
@@ -614,7 +614,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [gas_marked_exec_def]) >>
      metis_tac[gas_marked_path_exec]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (s, G, tn) marks (OK t, G', tn')` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ (next v) _ _ _`
@@ -629,7 +629,7 @@ Proof
       conj_tac >- metis_tac[] >>
       irule (cj 2 gas_origin_ptr_focus_rules) >> metis_tac[])
   (* the right exempt certificate *)
-  >~ [`gas_origin_ptr_focus _ _ _ _`]
+  >~ [`gas_origin_ptr_focus F _ _ _ _`]
   >- (asm_rewrite_tac[gas_outcome_full_def] >>
       qexists_tac `marks ++ marks'` >> disj2_tac >> disj2_tac >>
       qexistsl_tac [`err`, `ee'`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`,
@@ -676,7 +676,7 @@ Theorem linked_outcome_nil_endpoint[local]:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
@@ -696,7 +696,7 @@ Theorem gas_outcome_full_mods_pure:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (OK t, G', tn') /\
      Q H res (ee with gas_obs := []) G' tn' t) ==>
   gas_outcome_full_mods (DF, lo, explicit, ctx, func, PG) mods cx st0 source
@@ -712,7 +712,7 @@ Theorem gas_outcome_full_mods_exit:
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   exit_result r /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      create_size_exit_ok ctx res r /\
      R H res (ee with gas_obs := []) (G', tn') r) ==>

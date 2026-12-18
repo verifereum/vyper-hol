@@ -228,7 +228,7 @@ QED
 (* ===== Counted paths ===== *)
 
 Theorem gas_path_ptr_edge_allocas_from[local]:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' (OK t) /\
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' (OK t) /\
   allocas_from lower s /\ lower <= s.vs_alloca_next ==>
   allocas_from lower t /\ lower <= t.vs_alloca_next
 Proof
@@ -239,22 +239,22 @@ Proof
 QED
 
 Theorem gas_path_ptr_edge_lower_bound_transport:
-  gas_path_ptr_edge D lo0 ctx fn PG G tn s n G' tn' r /\ lo0 <= lo /\
+  gas_path_ptr_edge F D lo0 ctx fn PG G tn s n G' tn' r /\ lo0 <= lo /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r /\
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r /\
   !t. r = OK t ==> allocas_from lo t /\ lo <= t.vs_alloca_next
 Proof
   strip_tac >> conj_tac
-  >- (qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  >- (qpat_x_assum `gas_path_ptr_edge F _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
       simp[gas_path_ptr_edge_def] >> metis_tac[ptr_safe_lower_bound_transport]) >>
   rpt strip_tac >> gvs[] >> metis_tac[gas_path_ptr_edge_allocas_from]
 QED
 
 Theorem gas_path_ptr_lower_bound_transport:
   !D lo0 ctx fn PG G tn s n G' tn' r.
-    gas_path_ptr D lo0 ctx fn PG G tn s n G' tn' r ==>
+    gas_path_ptr F D lo0 ctx fn PG G tn s n G' tn' r ==>
     !lo. lo0 <= lo /\ allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-         gas_path_ptr D lo ctx fn PG G tn s n G' tn' r
+         gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r
 Proof
   ho_match_mp_tac gas_path_ptr_ind >> rpt conj_tac
   >- simp[gas_path_ptr_rules]
@@ -267,12 +267,12 @@ Proof
 QED
 
 Theorem gas_path_ptr_edge_dead_mono:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r /\
+  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r /\
   (!a st. D.d_stor a st SUBSET D'.d_stor a st) /\
   (!a st. D.d_trans a st SUBSET D'.d_trans a st) /\
   (!i. D.d_imm i SUBSET D'.d_imm i) /\
   (!r. D.d_ret r SUBSET D'.d_ret r) ==>
-  gas_path_ptr_edge D' lo ctx fn PG G tn s n G' tn' r
+  gas_path_ptr_edge F D' lo ctx fn PG G tn s n G' tn' r
 Proof
   rewrite_tac[gas_path_ptr_edge_def] >> strip_tac >> simp[] >>
   qexists_tac `fuel` >> gvs[] >>
@@ -281,12 +281,12 @@ QED
 
 Theorem gas_path_ptr_dead_mono:
   !D lo ctx fn PG G tn s n G' tn' r.
-    gas_path_ptr D lo ctx fn PG G tn s n G' tn' r ==>
+    gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r ==>
     !D'. (!a st. D.d_stor a st SUBSET D'.d_stor a st) /\
          (!a st. D.d_trans a st SUBSET D'.d_trans a st) /\
          (!i. D.d_imm i SUBSET D'.d_imm i) /\
          (!r. D.d_ret r SUBSET D'.d_ret r) ==>
-         gas_path_ptr D' lo ctx fn PG G tn s n G' tn' r
+         gas_path_ptr F D' lo ctx fn PG G tn s n G' tn' r
 Proof
   ho_match_mp_tac gas_path_ptr_ind >> rpt conj_tac
   >- simp[gas_path_ptr_rules]
@@ -301,10 +301,10 @@ QED
 (* A path checked with nothing dead is a path under every dead mask, with
    the same ghost and result. *)
 Theorem gas_path_ptr_from_no_dead:
-  gas_path_ptr <| d_stor := K (K {}); d_trans := K (K {});
+  gas_path_ptr F <| d_stor := K (K {}); d_trans := K (K {});
                   d_imm := K {}; d_ret := K {} |>
     lo ctx fn PG G tn s n G' tn' r ==>
-  gas_path_ptr D lo ctx fn PG G tn s n G' tn' r
+  gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r
 Proof
   strip_tac >> drule gas_path_ptr_dead_mono >> simp[]
 QED
@@ -313,13 +313,13 @@ QED
    D0's dead bytes and every ALLOCA site, and the frontier, is at or above
    lo where it starts. *)
 Theorem gas_path_ptr_zero_to_lo:
-  gas_path_ptr D0 0 ctx fn PG G tn s n G' tn' r /\
+  gas_path_ptr F D0 0 ctx fn PG G tn s n G' tn' r /\
   (!a st. D0.d_stor a st SUBSET D.d_stor a st) /\
   (!a st. D0.d_trans a st SUBSET D.d_trans a st) /\
   (!i. D0.d_imm i SUBSET D.d_imm i) /\
   (!r. D0.d_ret r SUBSET D.d_ret r) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  gas_path_ptr D lo ctx fn PG G tn s n G' tn' r
+  gas_path_ptr F D lo ctx fn PG G tn s n G' tn' r
 Proof
   strip_tac >>
   drule gas_path_ptr_dead_mono >> disch_then (qspec_then `D` mp_tac) >>
@@ -331,7 +331,7 @@ QED
    independent of the floor used to check pointer safety. *)
 Theorem gas_path_ptr_allocas_from:
   !D lo ctx fn PG G tn s marks H u r.
-    gas_path_ptr D lo ctx fn PG G tn s marks H u r ==>
+    gas_path_ptr F D lo ctx fn PG G tn s marks H u r ==>
     !lower t. r = OK t /\ allocas_from lower s /\
       lower <= s.vs_alloca_next ==>
       allocas_from lower t /\ lower <= t.vs_alloca_next
@@ -345,7 +345,7 @@ QED
 
 Theorem member_path_allocas_from:
   !D lo ctx fn PG G tn s marks H u r.
-    gas_path_ptr D lo ctx fn PG G tn s marks H u r ==>
+    gas_path_ptr F D lo ctx fn PG G tn s marks H u r ==>
     !lower t. r = OK t /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ lo <= lower ==>
       allocas_from lower t /\ lower <= t.vs_alloca_next

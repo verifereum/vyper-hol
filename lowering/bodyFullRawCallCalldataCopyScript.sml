@@ -72,7 +72,7 @@ Theorem calldata_memory_joint_run_no_phi:
   fn_has_code sa sb func /\
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   MEM func ctx.ctx_functions /\ ctx_has_dalloca ctx /\
-  gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG)
+  gas_origin_ptr_path F (D0,lo,explicit0,ctx,func,PG)
     (s0,G0,tn0) marks (OK s,G,tn) /\
   (!fn inst v. contextRawReachable$frag_reachable ctx func s0 fn inst v ==>
      dalloca_fmp_headroom inst v) /\
@@ -82,7 +82,7 @@ Theorem calldata_memory_joint_run_no_phi:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
   ?t G' tn' p.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     dp = Var p /\ eval_operand dp t = SOME s.vs_fmp /\
     eval_operand dl t = SOME (n2w (LENGTH s.vs_call_ctx.cc_calldata)) /\
@@ -138,12 +138,12 @@ Proof
   `step_inst_base size_inst s = OK v` by
     simp[Abbr `size_inst`, Abbr `v`, Abbr `n`, mk_inst_def,
          step_inst_base_opcode_eqs, exec_read0_def, bind_outputs_def] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK s1,G1,tn1)` by
     (rpt gen_tac >>
      `ptr_inst_ok D lo 0 ctx func G tn size_inst s` by
        (simp[Abbr `size_inst`] >> irule ptr_inst_ok_scalar_builtin_at >> simp[]) >>
-     `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
+     `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK s1,G1,tn1)` by
        (mp_tac (Q.INST [`i` |-> `size_inst`, `u` |-> `v`] straight_line_origin_ptr_edge) >>
         impl_tac >-
@@ -160,7 +160,7 @@ Proof
 QED
 
 Resume calldata_memory_joint_run_no_phi[allocate]:
-  `gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG)
+  `gas_origin_ptr_path F (D0,lo,explicit0,ctx,func,PG)
        (s0,G0,tn0) marks (OK s1,G1,tn1)` by
     (drule gas_origin_ptr_path_append >>
      disch_then (qspecl_then [`s`,`G`,`tn`,`[]`,`OK s1`,`G1`,`tn1`] mp_tac) >> simp[]) >>
@@ -182,8 +182,8 @@ Resume calldata_memory_joint_run_no_phi[allocate]:
     (irule contextRawReachableTheory.frag_reachable_start >>
      drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> simp[]) >>
   `dalloca_fmp_headroom alloc_inst s1` by
-    (qpat_assum `gas_origin_ptr_path _ _ _ (OK s1,G1,tn1)`
-       (mp_then (Pat `gas_origin_ptr_path _ _ _ _`) mp_tac
+    (qpat_assum `gas_origin_ptr_path F _ _ _ (OK s1,G1,tn1)`
+       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
           gas_origin_ptr_path_dalloca_fmp_headroom) >>
      disch_then (qspecl_then [`func`,`alloc_inst`,`s1`] mp_tac) >> simp[] >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
@@ -296,24 +296,24 @@ Resume calldata_memory_joint_run_no_phi[path]:
         >- first_assum ACCEPT_TAC >>
         disch_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
-  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) []
+  `gas_origin_ptr_edge F (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) []
       (OK (u with vs_inst_idx := SUC s2.vs_inst_idx),G2,step_taint copy_inst s2 u tn2)` by
     (mp_tac (Q.INST [`i` |-> `copy_inst`, `s` |-> `s2`, `G` |-> `G2`,
        `tn` |-> `tn2`] non_gas_mem_safe_origin_ptr_edge) >>
      impl_tac >- (rpt conj_tac >>
        FIRST [first_assum ACCEPT_TAC, simp[Abbr `copy_inst`, mk_inst_def, is_terminator_def]]) >>
      simp[Abbr `copy_inst`, mk_inst_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) []
       (OK (u with vs_inst_idx := SUC s2.vs_inst_idx),G2,step_taint copy_inst s2 u tn2)` by
     (drule (cj 2 gas_origin_ptr_path_rules) >>
      disch_then (qspec_then `[]` mp_tac) >> simp[] >> disch_then irule >>
      irule (cj 1 gas_origin_ptr_path_rules) >>
      simp[Abbr `u`, write_memory_with_expansion_def]) >>
   irule gas_origin_ptr_path_trans >> qexistsl [`G1`,`s1`,`tn1`] >> conj_tac
-  >- (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK s1,G1,tn1)`
+  >- (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] (OK s1,G1,tn1)`
         (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   irule gas_origin_ptr_path_trans >> qexistsl [`G2`,`s2`,`tn2`] >> conj_tac
-  >- (qpat_assum `!D explicit. gas_origin_ptr_path _ (s1,G1,tn1) [] (OK s2,G2,tn2)`
+  >- (qpat_assum `!D explicit. gas_origin_ptr_path F _ (s1,G1,tn1) [] (OK s2,G2,tn2)`
         (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
   first_assum ACCEPT_TAC
 QED
@@ -426,7 +426,7 @@ Theorem calldata_memory_joint_run:
   compile_msg_data_to_memory sa = ((dp,dl),sb) /\
   fn_has_code sa sb func /\ body_inv tops ctx cenv cx /\
   MEM func ctx.ctx_functions /\ ctx_has_dalloca ctx /\
-  gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG)
+  gas_origin_ptr_path F (D0,lo,explicit0,ctx,func,PG)
     (s0,G0,tn0) marks (OK s,G,tn) /\
   (!fn inst v. contextRawReachable$frag_reachable ctx func s0 fn inst v ==>
      dalloca_fmp_headroom inst v) /\
@@ -436,7 +436,7 @@ Theorem calldata_memory_joint_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
   ?t G' tn' p.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     dp = Var p /\ eval_operand dp t = SOME s.vs_fmp /\
     eval_operand dl t = SOME (n2w (LENGTH s.vs_call_ctx.cc_calldata)) /\

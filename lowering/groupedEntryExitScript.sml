@@ -26,7 +26,7 @@ Theorem grouped_entry_matched_exit:
   create_size_exit_ok unit.cu_context res r /\
   (!H. valid_horizon cx (initial_state am []) H obs ==>
     external_call_result_rel H tops ret tx (res,am',rqs) r /\
-    ?G tn. gas_origin_ptr_path
+    ?G tn. gas_origin_ptr_path F
       (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
       (s,FEMPTY,entry_taint) marks (r,G,tn)) ==>
   source_unit_execution_correct_with shadow_ctx marks tops ret am tx unit vs /\
@@ -81,7 +81,7 @@ Theorem grouped_entry_value_rejected:
   t.vs_inst_idx = 0 /\ allocas_from 0 t /\
   (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp t) /\
   t.vs_call_ctx.cc_callvalue <> 0w /\
-  (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
      FEMPTY,entry_taint) [] (OK t,G,tn)) ==>
   (source_unit_execution_correct_with shadow_ctx [] tops ret am tx unit vs /\

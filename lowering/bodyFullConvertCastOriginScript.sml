@@ -132,7 +132,7 @@ Theorem convert_cast_origin_path:
   allocas_from lo s /\ lo <= s.vs_alloca_next ==>
   out = Var src /\
   (L <= n ==> ?t H th.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,th)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,th)) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     state_frame t = state_frame (s with vs_inst_idx := t.vs_inst_idx) /\
@@ -141,7 +141,7 @@ Theorem convert_cast_origin_path:
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
     th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm) /\
   (n < L ==> ?t H th.
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort t,H,th))
 Proof
   strip_tac >> drule convert_cast_static_frame >> strip_tac >> simp[] >>
@@ -184,7 +184,7 @@ Resume convert_cast_origin_path[success]:
   strip_tac >> drule_all convert_cast_run_frame >> strip_tac >>
   `FILTER (\ins. ins.inst_opcode = GAS) (emitted_insts sa sb) = []` by
     (fs[EVERY_MEM, FILTER_EQ_NIL] >> metis_tac[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (tt with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),H,th)` by
     (gen_tac >>
      `inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H th` by metis_tac[] >>

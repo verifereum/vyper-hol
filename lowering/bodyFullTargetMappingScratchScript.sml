@@ -54,7 +54,7 @@ Theorem mapping_slot_full_run_kept:
     s.vs_alloca_next <= t.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (!H. P H ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
        stmt_state_rel H ctx func cenv cx es t /\
        ghost_inv_at (DF H) lo d cenv cx es HG tm t)
@@ -259,7 +259,7 @@ Resume mapping_slot_full_run_kept[runtime]:
   conj_tac >- simp[] >>
   conj_tac >- suspend "immutable_frame" >>
   gen_tac >> disch_tac >>
-  qpat_assum `!H. P H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+  qpat_assum `!H. P H ==> gas_origin_ptr_path F _ _ _ _ /\ _` drule >>
   strip_tac >>
   conj_tac >-
     (irule gas_origin_ptr_path_trans >>
@@ -300,7 +300,7 @@ Theorem mapping_slot_full_run:
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     (!H. P H ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+       gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
        stmt_state_rel H ctx func cenv cx es t /\
        ghost_inv_at (DF H) lo d cenv cx es HG tm t)

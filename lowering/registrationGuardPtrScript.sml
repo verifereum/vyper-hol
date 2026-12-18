@@ -184,7 +184,7 @@ Theorem guard_scalar_indexed_origin[local]:
   get_instruction bb n = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s with vs_inst_idx := n,G,tn) []
     (OK (t with vs_inst_idx := SUC n),
      step_prov PG G (mk_inst id opc ops outs) t,
@@ -236,7 +236,7 @@ Theorem registration_ptr_guard_origin_frame:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?vars G' tn'.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) []
       (OK (s with <|vs_vars := vars; vs_inst_idx := LENGTH sb.cs_current_insts|>),G',tn')) /\
     fresh_vars_wrt sb (s with vs_vars := vars) /\
@@ -320,19 +320,19 @@ Resume registration_ptr_guard_origin_frame[ghosts]:
     (fn th => pure_rewrite_tac[th]) >>
   conj_tac >-
     (rpt gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s with vs_inst_idx := LENGTH sa.cs_current_insts,G,tn) []
        (OK (s1 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts)),G1,tn1)` by
        (simp[Abbr `G1`,Abbr `tn1`,Abbr `i0`] >> irule guard_scalar_indexed_origin >>
         goal_assum $ drule_at Any >> simp[op_taint_def,op_prov_def] >>
         qexists_tac `bb` >> simp[]) >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s1 with vs_inst_idx := LENGTH sa.cs_current_insts + 1,G1,tn1) []
        (OK (s2 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts + 1)),G2,tn2)` by
        (simp[Abbr `G2`,Abbr `tn2`,Abbr `i1`] >> irule guard_scalar_indexed_origin >>
         goal_assum $ drule_at Any >> fs[Abbr `s1`,update_var_def,allocas_from_def,allocas_below_fmp_def] >>
         metis_tac[]) >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 2,G2,tn2) []
        (OK (s2 with vs_inst_idx := SUC (LENGTH sa.cs_current_insts + 2)),G3,tn3)` by
        (simp[Abbr `G3`,Abbr `tn3`,Abbr `i2`] >> irule guard_scalar_indexed_origin >>
@@ -349,9 +349,9 @@ Resume registration_ptr_guard_origin_frame[ghosts]:
        (qpat_assum `s.vs_inst_idx = LENGTH sa.cs_current_insts`
           (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
      asm_rewrite_tac[] >>
-     qpat_assum `gas_origin_ptr_path _ (_,G,tn) _ _` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (_,G1,tn1) _ _` mp_tac >>
-     qpat_assum `gas_origin_ptr_path _ (_,G2,tn2) _ _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (_,G,tn) _ _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (_,G1,tn1) _ _` mp_tac >>
+     qpat_assum `gas_origin_ptr_path F _ (_,G2,tn2) _ _` mp_tac >>
      qpat_assum `s with vs_inst_idx := LENGTH sa.cs_current_insts = s` mp_tac >>
      qpat_assum `LENGTH sb.cs_current_insts = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -479,7 +479,7 @@ Theorem grouped_keyword_pointer_guard:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t G' tn'.
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
          !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\

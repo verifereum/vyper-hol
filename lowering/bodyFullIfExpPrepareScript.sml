@@ -158,7 +158,7 @@ Theorem ifexp_nocopy_physical_family[local]:
   storage_trace_domain cx st0 ee.storage_trace /\
   read_result cx raw ee = (INL v,ee) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK z,Gz,tf) /\
     expr_post H ctx func ce cx e es sa sb u ee v op z /\
     ghost_inv_at (DF H) lo d ce cx ee Gz tf z) /\
@@ -169,7 +169,7 @@ Theorem ifexp_nocopy_physical_family[local]:
     eval_operand op z = SOME w ==>
     type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z.vs_alloca_next) ==>
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK z,Gz,tf) /\
     expr_post H ctx func ce cx (IfExp t c a b) es sa sb u ee v op z /\
     ghost_inv_at (DF H) lo d ce cx ee Gz tf z) /\
@@ -481,7 +481,7 @@ Theorem ifexp_selected_arm_step_full_kept:
   ?v z' Gz tf.
     read_result cx tva ee = (INL v,ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+       gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
          (z, G, tn) [] (OK z', Gz, tf) /\
        expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
        ghost_inv_at (DF H) lo d cenv cx ee Gz tf z') /\
@@ -558,7 +558,7 @@ Resume ifexp_selected_arm_step_full_kept[nocopy]:
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   `ctor_immutable_kept lo [] cenv cx z tn z' tn'` by ifexp_unwrap_kept_tac >>
   `z'.vs_labels = z.vs_labels` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
      impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      strip_tac >> drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >>
@@ -576,7 +576,7 @@ Resume ifexp_selected_arm_step_full_kept[nocopy]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z'` by
     (rpt strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
      qpat_x_assum `expr_post H ctx func cenv cx e es1 sa sb u ee v op z'` mp_tac >>
@@ -639,7 +639,7 @@ Resume ifexp_selected_arm_step_full_kept[physical]:
      simp[NoAsms] >> metis_tac[]) >>
   `value_has_type rty v` by metis_tac[] >>
   `z'.vs_labels = z.vs_labels` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
      impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
      strip_tac >> drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >>
@@ -806,7 +806,7 @@ Resume ifexp_selected_arm_step_full_kept[widened_nocopy]:
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   `z'.vs_labels = z.vs_labels` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >>
      drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >>
      strip_tac >> drule fragGasPathPtrTheory.gas_path_ptr_erase >>
@@ -822,7 +822,7 @@ Resume ifexp_selected_arm_step_full_kept[widened_nocopy]:
     expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z'` by
     (rpt strip_tac >>
      irule exprSimLayoutTransportTheory.expr_post_same_layout >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
        (drule_then (irule_at (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`) o cj 2)) >>
      simp[post_value_type_def, expr_type_def, expr_has_effect_thm] >> metis_tac[]) >>
   `vv_at cenv cx t sa sb ee (Value v) (LocatedValue t (mk_ptr op LocMemory)) z'` by
@@ -1214,7 +1214,7 @@ Theorem ifexp_root_jnz_origin_path:
   ~u.vs_halted /\ u.vs_current_bb = sc.cs_current_bb /\
   u.vs_inst_idx = LENGTH sc.cs_current_insts /\
   allocas_from lo u /\ op_taint tn cop = {} ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
     (u,G,tn) [] (OK (jump_to (if sel then tl else el) u),G,tn)
 Proof
   strip_tac >> irule fragGasEmitCtrlTheory.emit_jnz_origin_ptr >> simp[] >>
@@ -1361,7 +1361,7 @@ Theorem ifexp_arm_finish_vv_family[local]:
      fn_has_code sm sm' func /\ fn_has_code sm' sm'' func) /\
   EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts) ==>
   ?z Gz tf. !H. valid_horizon cx st0 H tr ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
     (?tv'. INL tv = INL tv' /\
       vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv'
         (if is_word_type t then StackValue t (Var rv)
@@ -1438,7 +1438,7 @@ Proof
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H tr ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     drule >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H tr ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H tr ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     drule >> strip_tac >>
   `z.vs_current_bb = xl /\ z.vs_inst_idx = 0` by simp[Abbr `z`, jump_to_def] >>
   `z.vs_allocas = u.vs_allocas /\ z.vs_alloca_next = u.vs_alloca_next /\
@@ -1617,7 +1617,7 @@ Theorem ifexp_vv_full_root_uniform:
       ?v z' Gz tf.
         read_result cx tv ee = (INL v,ee) /\
         (!H. valid_horizon cx st0 H ee.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
             (z,G,tn) [] (OK z',Gz,tf) /\
           expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
           ghost_inv_at (DF H) lo d cenv cx ee Gz tf z') /\
@@ -1767,7 +1767,7 @@ Resume ifexp_vv_full_root_uniform[condition_success]:
   qpat_x_assum `sc' = sc` SUBST_ALL_TAC >>
   qpat_x_assum `shadow_sc' = shadow_sc` SUBST_ALL_TAC >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (z,G1,tn1) [] (OK (jump_to (if sel then tl else el) z),G1,tn1)` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?v. _) /\ _`
@@ -1838,11 +1838,11 @@ Resume ifexp_vv_full_root_uniform[condition_success]:
 QED
 
 Resume ifexp_vv_full_root_uniform[selected_arm]:
-  `gas_origin_ptr_path
+  `gas_origin_ptr_path F
      (DF (storage_trace_horizon mid.storage_trace),lo,
       gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (z,G1,tn1) [] (OK (jump_to (if sel then tl else el) z),G1,tn1)` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ (z,G1,tn1) [] _`
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ (z,G1,tn1) [] _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[]) >>
   `!i. active_inst func i (jump_to (if sel then tl else el) z) ==>
        frag_reachable ctx func s0 func i (jump_to (if sel then tl else el) z)` by
@@ -1850,7 +1850,7 @@ Resume ifexp_vv_full_root_uniform[selected_arm]:
      qpat_assum `compile_expr cenv ty (if sel then a else b) se = (av,sea)` (irule_at Any) >>
      qpat_assum `compile_ifexp_arm cenv t _ av sea = (aop,sx)` (irule_at Any) >>
      qpat_assum `emit_inst ASSIGN [aop] [rv] sx = ((),sy)` (irule_at Any) >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ (s0,G0,tn0) marks _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ (s0,G0,tn0) marks _`
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> disch_then (irule_at Any) >> simp[]) >>
   `!fn inst s. frag_reachable ctx func (jump_to (if sel then tl else el) z) fn inst s ==>

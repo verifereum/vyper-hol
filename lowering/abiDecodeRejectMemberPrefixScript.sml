@@ -12,7 +12,7 @@ Ancestors
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
 val path = ``\s G tn out H z. !D explicit.
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val pc = ``\st s. fresh_vars_wrt ceiling s /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts``;
@@ -152,9 +152,9 @@ Proof
       asm_simp_tac bool_ss [] >> gvs[])) >>
     disch_then (qx_choose_then `u` (qx_choose_then `H` (qx_choose_then `z` strip_assume_tac))) >>
     qexistsl_tac [`u`, `H`, `z`] >> simp[] >> rpt gen_tac >>
-    qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+    qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
       (qspecl_then [`D`, `explicit`] mp_tac) >>
-    qpat_assum `!D explicit. gas_origin_ptr_path _ (r,G1,tn1) [] _`
+    qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,G1,tn1) [] _`
       (qspecl_then [`D`, `explicit`] mp_tac) >>
     POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   asm_x "view" mp_tac >> simp_tac bool_ss [EQ_SYM_EQ, numTheory.NOT_SUC, LET_THM] >>
@@ -245,11 +245,11 @@ Proof
         qpat_assum `t.vs_immutables = r.vs_immutables` SUBST1_TAC >>
         qpat_assum `r.vs_immutables = s.vs_immutables` (fn th => simp_tac bool_ss [th]))) >>
   rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (r,G1,tn1) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (r,G1,tn1) [] _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,G2,tn2) [] _`
+  qpat_assum `!D explicit. gas_origin_ptr_path F _ (t,G2,tn2) [] _`
     (qspecl_then [`D`, `explicit`] mp_tac) >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED

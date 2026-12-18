@@ -55,7 +55,7 @@ Theorem raw_call_fetched_early_exit[local]:
   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ ~t.vs_halted /\
   lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb t.vs_inst_idx = SOME inst ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] t)),G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -500,7 +500,7 @@ Proof
           else [gas;addr;dp;len;op;Lit (n2w cap)])
          [STRING #"%" (toString s7.cs_next_var)]` by
         simp[Abbr `inst`,Abbr `opc`,Abbr `ops`] >>
-      qmatch_goalsub_abbrev_tac `gas_origin_ptr_path (deadH,_,_,_,_,_) _ _ _` >>
+      qmatch_goalsub_abbrev_tac `gas_origin_ptr_path F (deadH,_,_,_,_,_) _ _ _` >>
       mp_tac (Q.INST [`t` |-> `t7`, `G` |-> `G7`, `tn` |-> `tn7`,
           `D` |-> `deadH`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
           `value` |-> `vop`, `dl` |-> `len`, `id` |-> `s7.cs_next_id`,
@@ -609,7 +609,7 @@ Proof
       let Gq = step_prov PG G7 inst u;
           tnq = step_taint inst t7 u tn7;
           q = u with vs_inst_idx := LENGTH sc.cs_current_insts
-      in gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      in gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
            (t7,G7,tn7) [] (OK q,Gq,tnq) /\
          ghost_inv_at (DF H) lo dframe cenv cx es2 Gq tnq q /\
          ghost_kept_at lo cenv esK s7 G7 tn7 t7 Gq tnq /\
@@ -1015,7 +1015,7 @@ Proof
      qexistsl_tac [`x`,`n2w ob`,`alloc`,`var`,`t7`,`n2w ro:bytes32`,`tn7`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H es2.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t7,G7,tn7) [] (OK q,Gq,tnq) /\
     stmt_state_rel H ctx func cenv cx es2 q /\
     storage_well_formed_on cx es2 (FST H) /\
@@ -1107,17 +1107,17 @@ Proof
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H es2.storage_trace ==>
-                    gas_origin_ptr_path (DF H,lo,_,ctx,func,PG) (t7,G7,tn7) [] _ /\ _`
+                    gas_origin_ptr_path F (DF H,lo,_,ctx,func,PG) (t7,G7,tn7) [] _ /\ _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t7,G7,tn7) [] (r,Gf,tnf)` by
-    (qpat_assum `gas_origin_ptr_path (DF H,lo,_,ctx,func,PG)
+    (qpat_assum `gas_origin_ptr_path F (DF H,lo,_,ctx,func,PG)
                   (t7,G7,tn7) [] (OK q,Gq,tnq)`
        (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
      disch_then (qspecl_then [`q`,`Gq`,`tnq`,`[]`,`r`,`Gf`,`tnf`] mp_tac) >>
      simp[NoAsms] >>
      disch_then irule >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
+     qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
        (qspec_then `DF H` ACCEPT_TAC)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qpat_assum `es2 with gas_obs := [] = es2` (fn th => rewrite_tac[th]) >>
@@ -1173,7 +1173,7 @@ Proof
        (qspec_then `DF H` mp_tac) >> disch_then irule >>
      first_assum ACCEPT_TAC) >>
   `s0.vs_alloca_next <= z.vs_alloca_next` by
-    (qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
+    (qpat_assum `!D. gas_origin_ptr_path F (D,lo,_,ctx,func,PG) (q,Gq,tnq) [] _`
        (qspec_then `DF H` mp_tac) >>
      qpat_assum `r = OK z` (fn th => rewrite_tac[th]) >>
      disch_then (mp_tac o MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)) >>

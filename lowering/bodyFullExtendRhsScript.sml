@@ -217,7 +217,7 @@ Theorem extend_stage_unwrapped_rhs:
     ptr_covers Gf tf scratch_name t (32 + LENGTH vs * type_memory_size dtv) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\
-    (!dead. gas_origin_ptr_path (dead,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
+    (!dead. gas_origin_ptr_path F (dead,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)) /\
     w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (32 + LENGTH vs * type_memory_size dtv) /\
     t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_alloca_next = s.vs_alloca_next /\
     allocas_below_fmp t /\ allocas_from lo t /\
@@ -386,7 +386,7 @@ Theorem extend_unwrap_and_stage_rhs:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?z Gu tu scratch_name t Gf tf.
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
       expr_post H ctx func cenv cx e es sa sc s0 ee (ArrayV (DynArrayV vs)) op z /\
       ghost_inv_at (DF H) lo d cenv cx ee Gu tu z) /\
     wb_frame cenv ee ee sb s z /\ ghost_kept_at lo cenv ee sb G tn s Gu tu /\
@@ -445,16 +445,16 @@ Proof
   qabbrev_tac `h : (bool # bytes32 # type_value) list # num list =
     storage_trace_horizon ee.storage_trace` >>
   `valid_horizon cx st0 h ee.storage_trace` by fs[Abbr `h`,storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
   `z.vs_labels = s.vs_labels` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK z,Gu,tu)`
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK z,Gu,tu)`
        (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_preserves_labels)) >>
   `~z.vs_halted` by
     (drule_then (ACCEPT_TAC o MATCH_MP gas_path_ptr_ok_not_halted o CONJUNCT2)
        gas_origin_ptr_path_projections) >>
   `!fn i u. frag_reachable ctx func z fn i u ==> dalloca_fmp_headroom i u` by
-    (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK z,Gu,tu)` (fn path =>
+    (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK z,Gu,tu)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn i u. frag_reachable ctx func s fn i u ==> _` (fn safe =>
          ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
@@ -473,11 +473,11 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`z`,`Gu`,`tu`,`scratch_name`,`t`,`Gf`,`tf`] >> asm_rewrite_tac[] >>
   rpt strip_tac
-  >- (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  >- (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
         (drule_then (mp_tac o CONJUNCT1)) >>
       disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
       disch_then (qspecl_then [`z`,`Gu`,`tu`,`[]`,`OK t`,`Gf`,`tf`] mp_tac) >>
       asm_rewrite_tac[listTheory.APPEND]) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (drule_then (strip_assume_tac o CONJUNCT2)) >> first_assum ACCEPT_TAC
 QED

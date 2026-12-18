@@ -114,7 +114,7 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
        [`body_inv (cx_tops cx) ctx bc cx`,`MEM func ctx.ctx_functions`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[body_inv_no_phi]) >>
   `!f inst w. frag_reachable ctx func z f inst w ==> dalloca_fmp_headroom inst w` by
-    (qpat_assum `gas_origin_ptr_path _ _ marks (OK z,GG,tt)`
+    (qpat_assum `gas_origin_ptr_path F _ _ marks (OK z,GG,tt)`
        (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac[]) >>
   `body_stmts_prefix_ok cx stmts` by

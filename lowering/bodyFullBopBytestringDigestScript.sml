@@ -32,7 +32,7 @@ Theorem bop_bytestring_digest_operational:
     tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
     op_prov Gf op = NONE /\ op_taint tnf op = {} /\
     (!x. op = Var x ==> not_fresh_at sb x) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tnf))
 Proof
   strip_tac >> drule_all (SRULE [LET_THM, pairTheory.UNCURRY] comparison_digest_run) >>
@@ -86,7 +86,7 @@ Proof
     (qpat_x_assum `raw with vs_vars := _ = s` mp_tac >>
      disch_then (fn th => mp_tac (Q.AP_TERM `\st. st.vs_halted` th) >>
                          mp_tac (Q.AP_TERM `\st. st.vs_current_bb` th)) >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (raw with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tnf)` by
     (gen_tac >>
      qpat_x_assum `inst_seq_ptr ARB 0 _ _ _ _ _ _ _ _ _` kall_tac >>

@@ -148,7 +148,7 @@ Theorem reason_literal_message_full_entry:
     ptr_val_ok cx (BaseT (StringT ml)) (StringV str) (Var p) Gf tnf t /\
     ptr_buf_ok cenv (Literal (BaseT (StringT ml)) (StringL str)) (Var p) Gf t /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+      gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
       expr_post H ctx func cenv cx (Literal (BaseT (StringT ml)) (StringL str))
         es sa sb s es (StringV str) (Var p) t /\
       ghost_inv_at (DF H) lo d cenv cx es Gf tnf t)

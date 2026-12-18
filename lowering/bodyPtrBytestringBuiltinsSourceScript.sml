@@ -29,7 +29,7 @@ Theorem emit_bytestring_length_counted:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
   !D PG. ?out G' tn'.
     op = Var out /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G' tn'
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G' tn'
       (OK ((update_var out (n2w L) s) with vs_inst_idx := SUC s.vs_inst_idx)) /\
     op_taint tn' op = {} /\ op_prov G' op = NONE /\
     ptr_covers G' tn' src (update_var out (n2w L) s) (32+L) /\
@@ -86,7 +86,7 @@ Theorem compile_bytestring_src_counted:
   (!i. w2n a <= i /\ i < w2n a + 32 ==> i NOTIN tn.t_mem) ==>
   !D PG. ?l p t G2 tn2.
     len = Var l /\ data = Var p /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G2 tn2 (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2 (OK t) /\
     eval_operand len t = SOME (n2w L) /\
     op_prov G2 len = NONE /\ op_taint tn2 len = {} /\
     lookup_var p t = SOME (a + 32w) /\
@@ -124,14 +124,14 @@ QED
 
 Resume compile_bytestring_src_counted[compose]:
   qmatch_asmsub_abbrev_tac
-    `gas_path_ptr_edge D 0 ctx fn PG G' tn' u 0 G2 tn2 (OK t)` >>
+    `gas_path_ptr_edge F D 0 ctx fn PG G' tn' u 0 G2 tn2 (OK t)` >>
   `~t.vs_halted` by simp[Abbr `t`, update_var_def] >>
-  `gas_path_ptr D 0 ctx fn PG G' tn' u 0 G2 tn2 (OK t)` by
-    (`gas_path_ptr D 0 ctx fn PG G2 tn2 t 0 G2 tn2 (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G' tn' u 0 G2 tn2 (OK t)` by
+    (`gas_path_ptr F D 0 ctx fn PG G2 tn2 t 0 G2 tn2 (OK t)` by
        simp[gas_path_ptr_rules] >>
-     drule_at (Pat `gas_path_ptr_edge _ _ _ _ _ G' _ _ _ _ _ _`)
+     drule_at (Pat `gas_path_ptr_edge F _ _ _ _ _ G' _ _ _ _ _ _`)
        (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]) >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G2 tn2 (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2 (OK t)` by
     metis_tac[gas_path_ptr_then, arithmeticTheory.ADD_0] >>
   suspend "frame"
 QED
@@ -165,7 +165,7 @@ Theorem emit_scratch_word_counted:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   !D PG. ?t tn'.
     t = (mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx /\
-    gas_path_ptr D 0 ctx fn PG G tn s 0 G tn' (OK t) /\
+    gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn' (OK t) /\
     ptr_covers G tn' dst t 32 /\
     (!root cap. ptr_covers G tn root s cap ==> ptr_covers G tn' root t cap) /\
     mem_word_at (w2n a) t.vs_memory = w /\
@@ -203,7 +203,7 @@ Resume emit_scratch_word_counted[scratch_path]:
   qabbrev_tac `tn' = step_taint (mk_inst sa.cs_next_id MSTORE [Var dst; value] [])
     s (mstore (w2n a) w s) tn` >>
   qabbrev_tac `t = (mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `gas_path_ptr D 0 ctx fn PG G tn s 0 G tn' (OK t)` by
+  `gas_path_ptr F D 0 ctx fn PG G tn s 0 G tn' (OK t)` by
     (simp_tac pure_ss [Abbr `t`, Abbr `tn'`] >>
      `~(mstore (w2n a) w s).vs_halted` by simp[mstore_def] >>
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>

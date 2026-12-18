@@ -251,7 +251,7 @@ Theorem compile_guarded_body_stop_path:
       !H cx G tn.
         stor_taint_ok H cx tn t ==>
         ?G' tn'.
-          gas_origin_ptr_path (cx_dead H cx, 0, E, ctx, func, [])
+          gas_origin_ptr_path F (cx_dead H cx, 0, E, ctx, func, [])
             (t, G, tn) [] (Halt ss, G', tn')
 Proof
   rpt gen_tac >> strip_tac >>
@@ -285,7 +285,7 @@ Proof
          codegenRelTheory.source_memory_write_ranges_def,
          venomInstTheory.mk_inst_def] >>
   qexists_tac `halt_state (t with vs_returndata := [])` >>
-  rpt conj_tac >~ [`gas_origin_ptr_path`]
+  rpt conj_tac >~ [`gas_origin_ptr_path F`]
   >- (rpt strip_tac >> qexistsl_tac [`G`, `tn`] >>
       `!fuel. ptr_safe_step F (cx_dead H cx) 0 fuel ctx func [] G tn
                 (mk_inst sb.cs_next_id STOP [] []) t` by
@@ -667,12 +667,12 @@ Theorem runtime_lock_abort_result_with:
   create_size_exit_ok unit.cu_context (INR exc : unit + exception) (Abort a t) /\
   (exc = Error (RuntimeError "nonreentrant lock") \/
    exc = Error (RuntimeError "write in static context")) /\
-  (!D. gas_origin_ptr_path
+  (!D. gas_origin_ptr_path F
      (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,
       unit.cu_context,func,[])
      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                 vs_inst_idx := 0|>,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0)) /\
-  (!D. gas_origin_ptr_path
+  (!D. gas_origin_ptr_path F
      (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,
       unit.cu_context,func,[])
      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -724,14 +724,14 @@ Proof
   conj_tac >-
     (fs[createSizeExitTheory.create_size_exit_ok_inr]) >>
   conj_tac >-
-    (qpat_assum `!D. gas_origin_ptr_path _ (entry,_,_) _ (Abort _ _,_,_)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (entry,_,_) _ (Abort _ _,_,_)`
        (mp_tac o CONJUNCT1 o MATCH_MP gas_origin_ptr_path_projections o Q.SPEC `ARB:dead`) >>
      simp[Abbr `entry`]) >>
   rpt gen_tac >> strip_tac >>
   conj_tac >-
     (qpat_assum `exc = _ \/ exc = _` (DISJ_CASES_THEN SUBST1_TAC) >>
      simp[external_call_result_rel_def]) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (entry,_,_) _ (Abort _ _,_,_)`
+  qpat_assum `!D. gas_origin_ptr_path F _ (entry,_,_) _ (Abort _ _,_,_)`
     (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec o Q.SPEC
       `cx_dead (H : (bool # bytes32 # type_value) list # num list)
          (initial_evaluation_context am.sources am.layouts tx NONE)`) >>
@@ -902,7 +902,7 @@ Proof
           (Abort a s_abort) /\
         (exc = Error (RuntimeError "nonreentrant lock") \/
          exc = Error (RuntimeError "write in static context")) /\
-        !D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+        !D. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,func,[])
           (entry,FEMPTY,entry_taint) marks0 (Abort a s_abort,G_abort,tn_abort)` by
         (mp_tac (Q.INST [`cx` |-> `cx`, `ctx` |-> `unit.cu_context`,
            `ss` |-> `entry`, `fbody` |-> `compiled_body`,
@@ -1095,7 +1095,7 @@ Proof
                    (mp_tac o MATCH_MP stmtFragPtrTheory.cenv_top_ext_is_ctor) >> simp[]) >>
               qpat_assum `ghost_inv_at _ 0 NONE cenv' _ _ G1 tn1 t`
                 (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-              qpat_assum `!H explicit. _ ==> gas_origin_ptr_path _ _ [] (Halt ss,_,_)`
+              qpat_assum `!H explicit. _ ==> gas_origin_ptr_path F _ _ [] (Halt ss,_,_)`
                 (qspecl_then [`H1`,`explicit`] mp_tac) >>
               BETA_TAC >> impl_tac >- simp[dead_lo_ok_def] >>
               disch_then (fn path =>
@@ -1412,7 +1412,7 @@ Theorem runtime_body_joint_from_start:
                (gas_explicit marks vs.vs_gas_readings ++ tail))) /\
         ?(H : (bool # bytes32 # type_value) list # num list)
            leaf leaf_pg leaf_g leaf_tn finish.
-          gas_origin_ptr_focus
+          gas_origin_ptr_focus F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
              0, gas_explicit_sites unit.cu_context shadow_ctx,
              unit.cu_context, func, [])
@@ -1426,7 +1426,7 @@ Theorem runtime_body_joint_from_start:
          ((source_exempt tops (res, am', rqs) /\
            ?(H : (bool # bytes32 # type_value) list # num list)
               leaf leaf_pg leaf_g leaf_tn finish.
-             gas_origin_ptr_focus
+             gas_origin_ptr_focus F
                (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
                 0, gas_explicit_sites unit.cu_context shadow_ctx,
                 unit.cu_context, func, [])
@@ -1537,7 +1537,7 @@ Theorem lower_vyper_runtime_unit_body_joint:
                (gas_explicit marks vs.vs_gas_readings ++ tail))) /\
         ?(H : (bool # bytes32 # type_value) list # num list)
            leaf leaf_pg leaf_g leaf_tn finish.
-          gas_origin_ptr_focus
+          gas_origin_ptr_focus F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
              0, gas_explicit_sites unit.cu_context shadow_ctx,
              unit.cu_context, func, [])
@@ -1551,7 +1551,7 @@ Theorem lower_vyper_runtime_unit_body_joint:
          ((source_exempt tops (res, am', rqs) /\
            ?(H : (bool # bytes32 # type_value) list # num list)
               leaf leaf_pg leaf_g leaf_tn finish.
-             gas_origin_ptr_focus
+             gas_origin_ptr_focus F
                (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
                 0, gas_explicit_sites unit.cu_context shadow_ctx,
                 unit.cu_context, func, [])

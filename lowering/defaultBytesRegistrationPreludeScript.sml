@@ -55,7 +55,7 @@ Theorem default_bytes_alloc_origin:
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK ((update_var (STRING #"%" (toString st.cs_next_var)) (n2w s.vs_alloca_next)
       (s with <|vs_allocas := s.vs_allocas |+ (st.cs_next_id,(s.vs_alloca_next,cap));
         vs_alloca_next := s.vs_alloca_next+cap|>))
@@ -112,7 +112,7 @@ Theorem default_registration_alloc_boundary:
     a.vs_inst_idx = LENGTH allocated.cs_current_insts /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp a) /\
     gas_path_mem ctx fn s 0 (OK a) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK a,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u a) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
@@ -125,7 +125,7 @@ Proof
   qabbrev_tac `u = tn with <|t_var := tn.t_var |+ (p,{});
       t_mem := tn.t_mem UNION {j | s.vs_alloca_next <= j /\
         j < s.vs_alloca_next+cap}|>` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK a,H,u)` by
     (drule_all default_bytes_alloc_origin >>
      disch_then (qspecl_then [`tn`, `PG`, `G`] mp_tac) >>
@@ -142,7 +142,7 @@ Proof
      simp[Abbr `p`]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp a` by
     (`a.vs_fmp = s.vs_fmp` by simp[update_var_def] >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`
        (qspecl_then [`ARB`, `ARB`] assume_tac) >>
      metis_tac[decoder_origin_path_room]) >>
   `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u a) ==>
@@ -212,7 +212,7 @@ Theorem default_bytes_registration_prelude_footprint:
     u.t_mem = tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+cap} /\
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     gas_path_mem ctx fn s 0 (OK ready) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
@@ -283,14 +283,14 @@ Proof
   drule compile_alloc_buffer_parts >> strip_tac >>
   `p <> "%" ++ toString (st.cs_next_var+2)` by
     simp[ASCIInumbersTheory.toString_11] >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK ready,H,u)` by
     (rpt gen_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (s,G,tn) _ _`
        (qspecl_then [`D`, `explicit`] assume_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (a,H0,u0) _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (a,H0,u0) _ _`
        (qspecl_then [`D`, `explicit`] assume_tac) >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (guarded,H1,u1) _ _`
+     qpat_assum `!D explicit. gas_origin_ptr_path F _ (guarded,H1,u1) _ _`
        (qspecl_then [`D`, `explicit`] assume_tac) >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `gas_path_mem ctx fn s 0 (OK ready)` by
@@ -435,7 +435,7 @@ Theorem default_bytes_registration_prelude:
     u.t_mem = tn.t_mem UNION {j | s.vs_alloca_next <= j /\ j < s.vs_alloca_next+cap} /\
     u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     gas_path_mem ctx fn s 0 (OK ready) /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)

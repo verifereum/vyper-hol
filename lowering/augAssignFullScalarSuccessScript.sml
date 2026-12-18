@@ -22,7 +22,7 @@ Theorem augassign_scalar_success_uniform:
   ?G' tn'.
     (!D. inst_seq_ptr D 0 ctx func PG G tn code s G' tn') /\
     (!D lo explicit. allocas_from lo s ==>
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code),G',tn') /\
       allocas_from lo t) /\
     op_prov G' result = NONE /\ op_taint tn' result = {} /\

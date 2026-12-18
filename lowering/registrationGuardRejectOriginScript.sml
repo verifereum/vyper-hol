@@ -20,7 +20,7 @@ Theorem registration_ptr_guard_reject_origin:
   s.vs_inst_idx = LENGTH sa.cs_current_insts
   ==>
   ?z H u. z.vs_returndata = [] /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (Abort Revert_abort z,H,u))
 Proof
   strip_tac >>
@@ -88,7 +88,7 @@ Resume registration_ptr_guard_reject_origin[paths]:
   qexistsl_tac [`revert_state (set_returndata [] s2)`, `G2`, `tn2`] >>
   conj_tac >- simp[revert_state_def, set_returndata_def] >>
   rpt gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
     (simp_tac (srw_ss()) [Abbr `s1`, Abbr `G1`, Abbr `tn1`] >>
      irule straight_line_step_origin >>
      goal_assum $ drule_at Any >> fs[Abbr `i0`, mk_inst_def,
@@ -98,7 +98,7 @@ Resume registration_ptr_guard_reject_origin[paths]:
      irule scalar_ptr_inst_ok_lo >>
      gvs[mk_inst_def, scalar_shape_def, scalar_binary_def,
        scalar_unary_def, op_taint_def, op_prov_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) [] (OK s2,G2,tn2)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) [] (OK s2,G2,tn2)` by
     (simp[Abbr `s2`, Abbr `G2`, Abbr `tn2`] >>
      irule straight_line_step_origin >>
      goal_assum $ drule_at Any >> simp[Abbr `i1`, mk_inst_def,
@@ -121,7 +121,7 @@ Resume registration_ptr_guard_reject_origin[exit]:
     (simp[Abbr `i2`] >> irule step_ASSERT_revert >>
      simp[Abbr `s2`, Abbr `t2`, eval_operand_def, lookup_var_def,
        update_var_def, FLOOKUP_UPDATE]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s2,G2,tn2) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s2,G2,tn2) []
       (Abort Revert_abort (revert_state (set_returndata [] s2)),G2,tn2)` by
     (irule exit_inst_origin_ptr >>
      simp_tac (srw_ss()) [exit_result_def] >>
@@ -137,9 +137,9 @@ Resume registration_ptr_guard_reject_origin[exit]:
      gvs[scalar_shape_def, scalar_binary_def, scalar_unary_def,
        allocas_from_def, Abbr `s2`, Abbr `t2`, Abbr `s1`, Abbr `t1`, update_var_def,
        op_prov_def, op_taint_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ (s1,G1,tn1) _ _` mp_tac >>
-  qpat_x_assum `gas_origin_ptr_path _ (s2,G2,tn2) _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_path F _ (s1,G1,tn1) _ _` mp_tac >>
+  qpat_x_assum `gas_origin_ptr_path F _ (s2,G2,tn2) _ _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
   metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
 QED

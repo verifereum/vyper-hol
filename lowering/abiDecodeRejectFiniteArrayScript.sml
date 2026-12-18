@@ -24,7 +24,7 @@ Ancestors abiDecoderIndexInit[qualified,ignore_grammar]
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
 val path = ``\s G tn out H z. !D explicit.
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (out,H,z)``;
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val parent = ``\s. abi_malformed_entry H0 ctx func cenv cx es st sites dstid live
   (Var source) hi pos (Var output) B L xs p d outsz s``;

@@ -191,7 +191,7 @@ Theorem abi_decode_array_prepare_width_joint:
   EVERY (\(b,bytes). output_base <= b /\ b+LENGTH bytes <= output_base+output_cap) protected /\
   (^prepare_origin) s ==>
   ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
     (!obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 r) /\
     ((?t. r = Abort Revert_abort t) \/
      (?t n cvar. r = OK t /\ cnt = Var cvar /\ n <= maxn /\
@@ -266,7 +266,7 @@ Resume abi_decode_array_prepare_width_joint[load]:
      strip_tac >> gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
      rpt strip_tac >> irule fresh_var_distinct >> decide_tac) >>
   `sh.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK sh,_,_)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK sh,_,_)`
        (qspec_then `ARB` (mp_then Any ACCEPT_TAC
           gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
   `eval_operand src sh = SOME (n2w off) /\ op_taint tnh src = {}` by
@@ -381,7 +381,7 @@ Resume abi_decode_array_prepare_width_joint[prepared]:
   `!x. not_fresh_at start x ==> lookup_var x u = lookup_var x s /\
     FLOOKUP Gu x = FLOOKUP G x /\ op_taint tnu (Var x) = op_taint tn (Var x)` by
     (rpt strip_tac >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)` by
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gl`,`sl`,`tnl`] >> conj_tac
      >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gh`,`sh`,`tnh`] >> simp[]) >>
@@ -390,11 +390,11 @@ Resume abi_decode_array_prepare_width_joint[prepared]:
     `(^prepare_origin) u` >-
     (irule abi_decode_input_origin_transport >> qexistsl_tac [`s`,`start`] >>
      asm_rewrite_tac[] >> conj_tac >- simp[] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK u,_,_)`
+     qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK u,_,_)`
        (qspec_then `ARB` (mp_then Any mp_tac gas_origin_ptr_path_projections)) >>
      strip_tac >> drule gas_path_ptr_old_allocations >> simp[]) >>
   `u.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK u,_,_)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (s,G,tn) _ (OK u,_,_)`
        (qspec_then `ARB` (mp_then Any ACCEPT_TAC
           gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
   `u.vs_labels = sh.vs_labels` by simp[] >>
@@ -579,7 +579,7 @@ Resume abi_decode_array_prepare_width_joint[finish]:
        FLOOKUP Gp x = FLOOKUP G x /\ op_taint tnp (Var x) = op_taint tn (Var x)` by
     (rpt strip_tac >> simp[]) >>
   `t.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tnu) _ (r,_,_)`
+    (qpat_assum `!D. gas_origin_ptr_path F _ (u,Gu,tnu) _ (r,_,_)`
        (qspec_then `ARB` mp_tac) >>
      qpat_assum `r = OK t` (rewrite_tac o single) >>
      disch_then (mp_then Any assume_tac gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels) >> simp[]) >>

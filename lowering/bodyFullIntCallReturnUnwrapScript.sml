@@ -197,7 +197,7 @@ Resume intcall_return_unwrap_kept[read]:
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- (drule read_result_gas_obs >> simp[]) >>
   qx_gen_tac `HH` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path F _ _ _ _ /\ _`
     (qspec_then `HH` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   simp[bodyFullPostsModsTheory.linked_expr_post] >>

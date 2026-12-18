@@ -60,7 +60,7 @@ Theorem abi_decode_loop_counter_load_exact:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)) /\
     eval_operand (Var out) t = SOME (mload (w2n a) s) /\
     op_prov Gf (Var out) = NONE /\ op_taint tnf (Var out) = {} /\
@@ -249,7 +249,7 @@ Theorem abi_decode_loop_owned_branch_exact:
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sd obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (^owned_decoder_state) sd t Gf tnf /\
     ~t.vs_halted /\ t.vs_inst_idx = 0 /\
@@ -267,7 +267,7 @@ Proof
   first_assum (qspecl_then [`explicit`, `PG`,
     `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>`]
     strip_assume_tac) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK t,Gf,tnf)` by
     (gen_tac >> first_x_assum (qspecl_then [`explicit`,`PG`,`D`] mp_tac) >>
      rpt strip_tac >> gvs[]) >>
@@ -362,7 +362,7 @@ Theorem abi_decode_loop_header_joint_exact:
   j <= n /\ n < dimword (:256) ==>
   ?t Gf tnf.
     (!obs. fn_has_code sa sg obs ==> gas_path ctx obs s 0 (OK t)) /\
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,Gf,tnf)) /\
     (^owned_decoder_state) sg t Gf tnf /\
     ~t.vs_halted /\ t.vs_inst_idx = 0 /\

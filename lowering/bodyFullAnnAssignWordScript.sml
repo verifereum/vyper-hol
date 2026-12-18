@@ -384,7 +384,7 @@ Theorem annassign_word_full_runtime_preparation[local]:
     cs_extends sa a /\ cs_extends a b /\ cs_extends b sf /\
     MEM (mk_inst sa.cs_next_id ALLOCA [Lit 32w] [p]) (fn_insts func) /\
     local_ptrs_reserved cenv' a /\ not_fresh_at a p /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (s0,G0,tn0) [] (OK t,Ga,tna)) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ lookup_var p t = SOME w /\
     ptr_covers Ga tna p t 32 /\
@@ -490,7 +490,7 @@ Resume annassign_word_full_runtime_preparation[linked_rhs]:
     (Cases_on `ctx_has_dalloca ctx`
      >- (qpat_assum `ctx_has_dalloca ctx ==> (!bb. _) /\ (!fn inst s. _)`
            (drule_then strip_assume_tac) >>
-         qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,Ga,tna)`
+         qpat_assum `!D. gas_origin_ptr_path F _ (s0,G0,tn0) [] (OK t,Ga,tna)`
            (qspec_then `ARB` (fn path =>
            qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
            qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>

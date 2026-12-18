@@ -46,7 +46,7 @@ Theorem abi_decode_caller_header_joint:
      SOME (d,outsz)) /\
   abi_builtin_decode_header data min_size max_size st = (inputs,header_st) ==>
   ?r Gh tnh.
-    (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
+    (!H. V H ==> gas_origin_ptr_path F (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,Gh,tnh)) /\
     (!obs. fn_has_code st header_st obs ==> gas_path ctx obs s 0 r) /\
     ((?u. r = Abort Revert_abort u) \/

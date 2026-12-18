@@ -109,7 +109,7 @@ Theorem bop_in_literal_origin_uniform:
   isPREFIX (emitted_insts sm sb) (DROP s.vs_inst_idx bb.bb_instructions) /\
   run_inst_seq (emitted_insts sm sb) s = OK u /\
   (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sb) s G' tn') ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sm sb)),G',tn')
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

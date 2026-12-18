@@ -171,7 +171,7 @@ Theorem as_wei_value_success_origin:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
@@ -258,7 +258,7 @@ Theorem as_wei_value_success_full_kept:
     ghost_kept_at lo cenv es0 sc G0 tn0 s0 G' tn' /\
     t = s with vs_vars := t.vs_vars /\ tn'.t_mem = tn.t_mem /\
     (!x. not_fresh_at sc x ==> lookup_var x t = lookup_var x s) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
        (ghost_inv_at D lo d cenv cx es G tn s ==>
         ghost_inv_at D lo d cenv cx es' G' tn'
@@ -296,7 +296,7 @@ Theorem as_wei_value_success_full:
     ghost_kept_at lo cenv es0 sc G0 tn0 s0 G' tn' /\
     t = s with vs_vars := t.vs_vars /\
     (!x. not_fresh_at sc x ==> lookup_var x t = lookup_var x s) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn') /\
        (ghost_inv_at D lo d cenv cx es G tn s ==>
         ghost_inv_at D lo d cenv cx es' G' tn'
@@ -333,7 +333,7 @@ Theorem as_wei_value_abort_origin:
   allocas_from lo s /\ lo <= s.vs_alloca_next /\
   run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t ==>
   ?G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx + 5),G',tn')) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -375,7 +375,7 @@ Proof
     (qpat_x_assum `isPREFIX (emitted_insts sa sb) _` mp_tac >>
      pure_rewrite_tac[rich_listTheory.IS_PREFIX_APPEND] >> strip_tac >>
      qexists_tac `[q] ++ l` >> metis_tac[APPEND_ASSOC]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := s.vs_inst_idx + 5),G',tn')` by
     (first_x_assum (qspec_then `D` assume_tac) >>
      drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
@@ -394,7 +394,7 @@ Proof
         simp[rich_listTheory.DROP_APPEND, rich_listTheory.DROP_DROP_T,
              rich_listTheory.DROP_LENGTH_NIL, arithmeticTheory.ADD_COMM]) >>
      drule fragGasSeqAbortTheory.instruction_prefix_cursor >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (u with vs_inst_idx := s.vs_inst_idx + 5,G',tn') []
       (Abort Revert_abort (t with vs_inst_idx := s.vs_inst_idx + 5),G',tn')` by
     (irule exit_inst_origin_ptr >>
@@ -427,7 +427,7 @@ Proof
      qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  qpat_x_assum `gas_origin_ptr_path _ (s,G,tn) _ (OK _,_,_)`
+  qpat_x_assum `gas_origin_ptr_path F _ (s,G,tn) _ (OK _,_,_)`
     (mp_then Any mp_tac fragGasOriginPtrTheory.gas_origin_ptr_path_append) >>
   simp[] >> disch_then irule >> metis_tac[]
 QED
@@ -465,7 +465,7 @@ Theorem as_wei_value_abort_full:
     ghost_kept_at lo cenv es0 sc G0 tn0 s0 G' tn' /\
     t = revert_state (set_returndata [] (s with vs_vars := t.vs_vars)) /\
     (!x. not_fresh_at sc x ==> lookup_var x t = lookup_var x s) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    !D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
          (Abort Revert_abort (t with vs_inst_idx := j),G',tn') /\
         (ghost_inv_at D lo d cenv cx es G tn s ==>
          ghost_inv_at D lo d cenv cx es' G' tn' (t with vs_inst_idx := j))

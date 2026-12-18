@@ -223,7 +223,7 @@ Theorem return_stack_aggregate_load_ret[local]:
   fn_has_code sa sb func /\ fn_has_code sb sc func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
                 iret_adopt_fmp := NONE|> t,Gf,tf)) /\
     t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
@@ -286,13 +286,13 @@ Proof
      qx_gen_tac `x` >> disch_tac >>
      qpat_assum `!x. not_fresh_at sa x ==> _` (qspec_then `x` mp_tac) >> simp[]) >>
   gen_tac >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,Gf,tf) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (t,Gf,tf) []
      (IntRet <|iret_values := vals; iret_adopt_fmp := NONE|> t,Gf,tf)` by
     (mp_tac (Q.INST [`ops` |-> `elems`, `sa` |-> `sb`, `sb` |-> `sc`,
        `s` |-> `t`, `G` |-> `Gf`, `tn` |-> `tf`] emitted_ret_origin_ptr) >>
      (impl_tac >- simp[]) >>
      disch_then ACCEPT_TAC) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
      (IntRet <|iret_values := vals; iret_adopt_fmp := NONE|> t,Gf,tf)` by
     metis_tac[gas_origin_ptr_path_append] >>
   qpat_assum `vals = _` (fn eq => once_rewrite_tac [GSYM eq]) >>
@@ -323,7 +323,7 @@ Theorem return_stack_aggregate_suffix:
   ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
                 iret_adopt_fmp := NONE|> t,Gf,tf)) /\
     t = (return_unlock_state cenv s) with
@@ -369,7 +369,7 @@ Proof
   qexistsl_tac [`t`,`Gf`,`tf`] >>
   conj_tac >-
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ [])
         (IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
                   iret_adopt_fmp := NONE|> t,Gf,tf)` by
        metis_tac[gas_origin_ptr_path_append] >> fs[]) >>

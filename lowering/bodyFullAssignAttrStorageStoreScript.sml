@@ -23,7 +23,7 @@ Theorem storage_field_store_origin_ptr:
   ghost_inv_at D lo d cenv cx es G tn s /\ dead_lo_ok H D lo cenv cx /\
   es'.scopes = es.scopes /\ MEM (tr,root,StructTV fs) (FST H) /\
   struct_field_slot fs fld = SOME (off,ftv) /\ type_slot_size ftv = 1 ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK ((if tr then tstore (root + n2w off) w s
            else sstore (root + n2w off) w s)
          with vs_inst_idx := LENGTH sb.cs_current_insts), G,
@@ -88,7 +88,7 @@ Proof
     (Cases_on `tr` >> simp[Abbr `inst`, mk_inst_def, is_terminator_def]) >>
   `inst.inst_opcode <> DALLOCA` by
     (Cases_on `tr` >> simp[Abbr `inst`, mk_inst_def]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G,tn')` by
     (irule emitted_origin_ptr_path >> simp[] >>
      qexistsl_tac [`[inst]`, `sa`] >> simp[] >>

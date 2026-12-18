@@ -146,7 +146,7 @@ Theorem extend_write_memory_payload:
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
        val_in_memory (ArrayTV tv (Dynamic source_cap)) (ArrayV (DynArrayV ys)) (w2n sw-32) m) ==>
   ?t tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
     t.vs_inst_idx = LENGTH sf.cs_current_insts /\ t.vs_vars = s.vs_vars /\
     typed_copy_state_frame sa (w2n dw) (32+(LENGTH xs+LENGTH ys)*type_memory_size tv) s t /\
@@ -178,7 +178,7 @@ Proof
          inst_mem_below_frontiers_def, inst_dload_in_section_def,
          source_memory_read_ranges_def, source_memory_write_ranges_def,
          sized_source_write_range_def, eval_operand_def] >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G,tu)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G,tu)` by
     (qspecl_then [`s`, `ctx`, `func`, `copy_bb`, `sa.cs_next_id`, `suffix`,
       `scratch`, `count_op`, `sw`, `tw`, `nw`, `D`, `lo`, `explicit`, `PG`, `G`, `tn`]
       mp_tac mcopy_origin_ptr_path >> simp[Abbr `i`, Abbr `copy`, Abbr `u`, Abbr `tu`]) >>
@@ -216,7 +216,7 @@ Proof
    SOME (mk_inst sb.cs_next_id MSTORE [Var target;len_op] [])` by
     (qpat_assum `LENGTH sb.cs_current_insts = _` (REWRITE_TAC o single o SYM) >>
      qpat_assum `get_instruction store_bb _ = SOME (mk_inst _ MSTORE _ [])` ACCEPT_TAC) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,G,tu) [] (OK t,G,tf)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (u,G,tu) [] (OK t,G,tf)` by
     (qspecl_then [`u`, `ctx`, `func`, `store_bb`, `sb.cs_next_id`, `target`, `len_op`,
       `dw`, `n2w (LENGTH xs+LENGTH ys)`, `D`, `lo`, `explicit`, `PG`, `G`, `tu`]
       mp_tac abi_encode_mstore_origin_path >> fs[Abbr `stored`, Abbr `t`, Abbr `tf`]) >>
@@ -231,7 +231,7 @@ Proof
     (PURE_REWRITE_TAC[RIGHT_ADD_DISTRIB] >> decide_tac) >>
   qexistsl_tac [`t`, `tf`] >>
   conj_tac
-  >- (qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK u,G,tu)`
+  >- (qpat_assum `gas_origin_ptr_path F _ (s,G,tn) [] (OK u,G,tu)`
         (mp_then Any (qspecl_then [`u`, `G`, `tu`, `[]`, `OK t`, `G`, `tf`] mp_tac)
           gas_origin_ptr_path_append) >>
       asm_rewrite_tac[APPEND]) >>
@@ -264,7 +264,7 @@ Theorem extend_restore_staged_fmp:
   w2n s.vs_initial_fmp <= w2n old /\ w2n old <= w2n s.vs_fmp ==>
   allocas_below_fmp (s with vs_fmp := old) /\
   sb.cs_current_bb = sa.cs_current_bb /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (s with <|vs_fmp := old; vs_inst_idx := LENGTH sb.cs_current_insts|>),G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -289,7 +289,7 @@ Theorem extend_payload_base:
   ?p t Gf tf.
     op = Var p /\ not_fresh_at sb p /\ lookup_var p t = SOME (n2w (w2n w+32)) /\
     ptr_covers Gf tf p t n /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     typed_copy_state_frame sa 0 0 s t /\ t.vs_memory = s.vs_memory /\
     allocas_below_fmp t /\ allocas_from lo t /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -323,7 +323,7 @@ Theorem extend_payload_suffix:
   ?p t Gf tf.
     dest_op = Var p /\ not_fresh_at sb p /\
     lookup_var p t = SOME (n2w (w2n dw+32+i*stride)) /\ ptr_covers Gf tf p t n /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     typed_copy_state_frame sa 0 0 s t /\ t.vs_memory = s.vs_memory /\
     allocas_below_fmp t /\ allocas_from lo t /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -399,7 +399,7 @@ Theorem extend_memory_setup:
     lookup_var dst_ptr t = SOME (n2w (w2n dw+32+i*stride)) /\
     eval_operand count_op t = SOME (n2w (j*stride)) /\ op_taint tf count_op = {} /\
     ptr_covers Gf tf src_ptr t (j*stride) /\ ptr_covers Gf tf dst_ptr t (j*stride) /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     typed_copy_state_frame sa 0 0 s t /\ t.vs_memory = s.vs_memory /\
     allocas_below_fmp t /\ allocas_from lo t /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -462,8 +462,8 @@ Proof
     (irule ptr_covers_lookup_frame >> qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
   `ptr_covers Gf tf dst_ptr t (j*stride)` by
     (irule ptr_covers_lookup_frame >> qexistsl_tac [`Gv`,`v`,`tv`] >> simp[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (v,Gv,tv) _ _` (assume_tac o Q.SPEC `D`) >>
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
+    (qpat_assum `!D. gas_origin_ptr_path F _ (v,Gv,tv) _ _` (assume_tac o Q.SPEC `D`) >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >>
      conj_tac >- first_assum ACCEPT_TAC >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gv`,`v`,`tv`] >>
@@ -504,7 +504,7 @@ Theorem extend_execute_memory_tail:
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
        val_in_memory (ArrayTV tv (Dynamic source_cap)) (ArrayV (DynArrayV ys)) (w2n old) m) ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_fmp = old /\ allocas_below_fmp t /\
     typed_copy_state_frame sa (w2n dw) (32+(LENGTH xs+LENGTH ys)*stride) s
@@ -653,7 +653,7 @@ Theorem extend_memory_check_capacity:
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       ((if n+mlen <= cap then OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)
         else Abort Revert_abort (revert_state (set_returndata [] t))),Gf,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
@@ -693,7 +693,7 @@ Proof
   `typed_copy_state_frame sa 0 0 s t` by
     (irule typed_copy_state_frame_trans >> qexists_tac `u` >> asm_rewrite_tac[] >>
      irule typed_copy_state_frame_mono >> qexists_tac `sp` >> asm_rewrite_tac[]) >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     ((if n+mlen <= cap then OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)
       else Abort Revert_abort (revert_state (set_returndata [] t))),Gf,tf)` by
     (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tu`] >>
@@ -743,7 +743,7 @@ Theorem extend_execute_memory_after_stage:
       val_in_memory (ArrayTV tv (Dynamic source_cap)) (ArrayV (DynArrayV ys)) (w2n old) m)
   ==>
   ?r Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
     (if LENGTH xs + LENGTH ys <= cap then
        ?t. r = OK t /\ ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
            t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -870,7 +870,7 @@ Theorem extend_execute_compiled_memory:
       val_in_memory (ArrayTV tv (Dynamic source_cap)) (ArrayV (DynArrayV ys)) (w2n old) m)
   ==>
   ?r Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
     (if LENGTH xs + LENGTH ys <= cap then
        ?t. r = OK t /\ ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
            t.vs_inst_idx = LENGTH sb.cs_current_insts /\

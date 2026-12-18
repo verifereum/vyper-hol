@@ -16,7 +16,7 @@ Theorem slot_void_origin_path[local]:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s Gf tf /\
   step_inst_base (mk_inst sa.cs_next_id opc ops []) s = OK q ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts),Gf,tf)
 Proof
   strip_tac >> drule emitted_insts_emit_void >> strip_tac >>
@@ -55,7 +55,7 @@ Theorem slot_flat_copy[local]:
   val_wf tv v /\ val_footprint tv v <= n /\
   (!m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory tv v (w2n a) m) ==>
   ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) n s q /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\
@@ -121,7 +121,7 @@ Theorem slot_word_store[local]:
   eval_operand op s = SOME (typed_val_to_w256 tv v) /\ op_taint tn op = {} /\
   is_word_type ty /\ evaluate_type tenv ty = SOME tv /\ value_has_type tv v ==>
   ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) 32 s q /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\
@@ -203,7 +203,7 @@ Theorem extcall_tuple_slot_write:
           type_memory_size tv <> 0 /\ lo <= s.vs_alloca_next /\
           not_fresh_at sa dst /\ (!x. src = Var x ==> not_fresh_at sa x)))) ==>
   ?q Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gf,tf)) /\
     (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory tv v (w2n b) m) /\
     typed_copy_state_frame sa (w2n b) (type_memory_size tv) s q /\
     (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\

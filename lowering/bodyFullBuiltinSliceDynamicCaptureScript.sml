@@ -29,7 +29,7 @@ Theorem slice_dynamic_capture_full_run:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?u G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     eval_operand len u = SOME (n2w (LENGTH bs)) /\
     eval_operand data u = SOME (p+32w) /\

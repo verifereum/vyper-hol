@@ -177,7 +177,7 @@ Theorem ec_arith_permitted_tail_full:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0) /\
   (!H. valid_horizon cx st0 H es2.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (t2,G2,tn2) [] (OK u,Gu,tnu) /\
     ghost_kept_at lo cenv es2 s2 G2 tn2 t2 Gu tnu /\
     wb_frame cenv es2 es2 s2 t2 u /\
@@ -246,7 +246,7 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   qpat_assum `storage_trace_domain _ _ _`
     (assume_tac o REWRITE_RULE [storage_trace_domain_def]) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
     (drule_then strip_assume_tac) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `stmt_state_rel _ ctx func cenv cx es2 u`
@@ -293,7 +293,7 @@ Resume ec_arith_permitted_tail_full[abort]:
      simp[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``]) >>
     rpt conj_tac >> TRY (REFL_TAC ORELSE first_assum ACCEPT_TAC) >>
     gen_tac >> strip_tac >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
       (drule_then strip_assume_tac) >>
     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `bad` (qx_choose_then `Gout`
@@ -329,11 +329,11 @@ Resume ec_arith_permitted_tail_full[abort]:
         (qspec_then `H` (fn eq =>
           qpat_assum `valid_horizon cx st0 H source_end.storage_trace`
             (ACCEPT_TAC o EQ_MP eq)))) >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
       (drule_then strip_assume_tac) >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [F] _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [F] _`
       (drule_then assume_tac) >>
-    qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] _`
+    qpat_assum `gas_origin_ptr_path F _ (t2,G2,tn2) [] _`
       (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
     simp[NoAsms] >> disch_then drule >> simp[NoAsms])) >>
   disch_then ACCEPT_TAC
@@ -363,7 +363,7 @@ Resume ec_arith_permitted_tail_full[success]:
     rpt conj_tac >> TRY (REFL_TAC ORELSE first_assum ACCEPT_TAC) >>~
     [`addr <> 1w ==> _`] >- simp[] >>
     gen_tac >> strip_tac >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
       (drule_then strip_assume_tac) >>
     rpt conj_tac >> TRY (first_assum ACCEPT_TAC ORELSE (simp[] >> NO_TAC)) >>
     disch_tac >> rpt gen_tac >>
@@ -417,14 +417,14 @@ Resume ec_arith_permitted_tail_full[success_path]:
         (qspec_then `H` (fn eq =>
           qpat_assum `valid_horizon cx st0 H ee.storage_trace`
             (ACCEPT_TAC o EQ_MP eq)))) >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [] _ /\ _`
       (drule_then strip_assume_tac) >>
-    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [F] _ /\ _`
+    qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path F _ _ [F] _ /\ _`
       (drule_then strip_assume_tac) >>
     `ctx_has_dalloca ctx ==> allocas_below_fmp ec_tail_end` by
       (qpat_assum `stmt_state_rel H ctx func cenv cx _ ec_tail_end`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-    conj_tac >- (qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] _`
+    conj_tac >- (qpat_assum `gas_origin_ptr_path F _ (t2,G2,tn2) [] _`
       (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
       simp[NoAsms] >> disch_then drule >> simp[NoAsms]) >>
     qpat_assum `(ee with gas_obs := []) = ee`

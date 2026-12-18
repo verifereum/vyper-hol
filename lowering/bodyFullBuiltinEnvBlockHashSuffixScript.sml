@@ -33,7 +33,7 @@ Theorem blockhash_full_suffix:
    ghost_inv_at (DF H) lo d cenv cx mid G tn s) ==>
  ?r G' tn'.
  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,G',tn') /\
    case unop_result cx (BaseT (BytesT (Fixed 32))) BlockHash
           [BaseT (UintT 256)] (IntV i) mid of
    | INL v => ?t. r = OK t /\
@@ -263,7 +263,7 @@ Proof
       contextCodegenRelTheory.source_memory_read_ranges_def,
       source_memory_write_ranges_def]) >>
  `!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u4 with vs_inst_idx := s.vs_inst_idx + 4),G4,tn4)` by
    (gen_tac >> strip_tac >>
     `allocas_from lo s` by
@@ -309,13 +309,13 @@ Proof
     IF_CASES_TAC >> simp[] >> fs[allocas_from_def]) >>
  `word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) ==>
    !H. valid_horizon cx st0 H mid.storage_trace ==>
-     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+     gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
        (Abort Revert_abort (revert_state (set_returndata [] v4)),G4,tn4)` by
    (strip_tac >> gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (v4,G4,tn4) []
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v4,G4,tn4) []
        (Abort Revert_abort (revert_state (set_returndata [] v4)),G4,tn4)` by
       (irule exit_inst_origin_ptr >>
        simp[exit_result_def] >> qexistsl [`bb`,`j5`] >>
@@ -325,7 +325,7 @@ Proof
          memSafeRunTheory.inst_dload_in_section_def,
          source_memory_write_ranges_def, contextCodegenRelTheory.source_memory_read_ranges_def,
          gasEventsTheory.gas_events_step_def, gasCountTheory.gas_count_step_def] >> metis_tac[]) >>
-    qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _` drule >>
+    qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path F _ _ _ _` drule >>
     strip_tac >>
     drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >>
     simp[]) >>
@@ -419,7 +419,7 @@ Proof
     metis_tac[]) >>
  `~word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) ==>
    !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (u6 with vs_inst_idx := s.vs_inst_idx + 6),G6,tn6)` by
    (strip_tac >> gen_tac >> strip_tac >>
     `allocas_from lo s` by
@@ -478,13 +478,13 @@ Proof
  `~word_lt (n2w n:bytes32) (n2w cx.txn.block_number - 256w) /\
   ~(n < cx.txn.block_number) ==>
    !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort Revert_abort (revert_state (set_returndata [] v6)),G6,tn6)` by
    (strip_tac >> gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
        simp[ghost_inv_at_def]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) []
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) []
        (Abort Revert_abort (revert_state (set_returndata [] v6)),G6,tn6)` by
       (irule exit_inst_origin_ptr >> simp[exit_result_def] >> qexistsl [`bb`,`j7`] >>
        simp[Abbr `j7`, mk_inst_def, step_inst_def, step_inst_base_def,
@@ -493,7 +493,7 @@ Proof
          memSafeRunTheory.inst_dload_in_section_def,
          source_memory_write_ranges_def, contextCodegenRelTheory.source_memory_read_ranges_def,
          gasEventsTheory.gas_events_step_def, gasCountTheory.gas_count_step_def] >> metis_tac[]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
     drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >> simp[]) >>
  drule_all compile_blockhash_run >>
  `cx.txn.block_number < 2 ** 256` by fs[] >>
@@ -577,7 +577,7 @@ Resume blockhash_full_suffix[success]:
     simp[inst_seq_ptr_def, step_inst_inst_idx_indep, exec_result_map_def,
       Abbr `G8`, Abbr `tn8`] >> metis_tac[]) >>
  `!H. valid_horizon cx st0 H mid.storage_trace ==>
-   gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t8,G8,tn8)` by
+   gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t8,G8,tn8)` by
    (gen_tac >> strip_tac >>
     `allocas_from lo s` by
       (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _ /\ _ /\ _` drule >>
@@ -608,10 +608,10 @@ Resume blockhash_full_suffix[success]:
        fs[MEM] >> simp[Abbr `j7`, Abbr `j8`, mk_inst_def]) >>
     `lookup_block v6.vs_current_bb func.fn_blocks = SOME bb` by
       metis_tac[Abbr `v6`] >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) [] (OK t8,G8,tn8)` by
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (v6,G6,tn6) [] (OK t8,G8,tn8)` by
       (drule_all run_inst_seq_gas_origin_ptr_path >>
        simp[Abbr `j7`, Abbr `j8`, mk_inst_def, Abbr `t8`, Abbr `v6`]) >>
-    `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
+    `gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK v6,G6,tn6)` by metis_tac[] >>
     drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >> simp[]) >>
  `!p. not_fresh_at sa p ==> lookup_var p t8 = lookup_var p s /\
    FLOOKUP G8 p = FLOOKUP G p /\ op_taint tn8 (Var p) = op_taint tn (Var p)` by

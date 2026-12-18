@@ -23,7 +23,7 @@ Theorem extend_length_binop[local]:
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?out t Gf tf.
     result_op = Var out /\ not_fresh_at b out /\
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     eval_operand result_op t = SOME w /\
     op_prov Gf result_op = NONE /\ op_taint tf result_op = {} /\
     typed_copy_state_frame a off 0 s t /\ t.vs_memory = s.vs_memory /\ allocas_from lo t /\
@@ -94,7 +94,7 @@ Theorem extend_capacity_assert[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     ((if ok then OK (s with vs_inst_idx := LENGTH b.cs_current_insts)
       else Abort Revert_abort (revert_state (set_returndata [] s))),G,tn) /\
   b.cs_current_bb = a.cs_current_bb
@@ -114,7 +114,7 @@ Proof
              inst_dload_in_section_def, is_terminator_def,
              source_memory_read_ranges_def, source_memory_write_ranges_def] >>
       simp[Abbr `inst`, bop_assert_ghost] >> strip_tac >>
-      `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
         (s with vs_inst_idx := SUC (LENGTH a.cs_current_insts),G,tn) []
         (OK (s with vs_inst_idx := SUC (LENGTH a.cs_current_insts)),G,tn)` by
         simp[gas_origin_ptr_path_rules] >>
@@ -139,7 +139,7 @@ Theorem extend_check_capacity:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       ((if n + m <= cap then OK (t with vs_inst_idx := LENGTH d.cs_current_insts)
         else Abort Revert_abort (revert_state (set_returndata [] t))),Gf,tf) /\
     eval_operand sum_op t = SOME (n2w (n + m)) /\
@@ -205,7 +205,7 @@ Theorem extend_read_slots_length:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\ t.vs_inst_idx = LENGTH b.cs_current_insts /\
     lookup_var out t = SOME (n2w n) /\ not_fresh_at b out /\
     FLOOKUP Gf out = NONE /\ op_taint tf (Var out) = {} /\
@@ -299,7 +299,7 @@ Theorem extend_read_code_length:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\ t.vs_inst_idx = LENGTH b.cs_current_insts /\
     lookup_var out t = SOME (n2w n) /\ not_fresh_at b out /\
     FLOOKUP Gf out = NONE /\ op_taint tf (Var out) = {} /\
@@ -348,7 +348,7 @@ Proof
      qpat_assum `!k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
        (qspec_then `s.vs_inst_idx` assume_tac) >> fs[]) >>
   qabbrev_tac `t = u with vs_inst_idx := LENGTH b.cs_current_insts` >>
-  `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
+  `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
     (simp_tac (srw_ss()) [Abbr `t`] >> irule emitted_origin_ptr_path >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `a` >> asm_rewrite_tac[]) >>
@@ -381,7 +381,7 @@ Theorem extend_guard_code_length:
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
   s.vs_inst_idx = LENGTH a.cs_current_insts ==>
   ?t Gf tf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
     eval_operand lop t = SOME (n2w n) /\ op_taint tf lop = {} /\ op_prov Gf lop = NONE /\
     typed_copy_state_frame a 0 0 s t /\ t.vs_memory = s.vs_memory /\
@@ -428,7 +428,7 @@ Theorem extend_read_staged_check_capacity:
   ~s.vs_halted /\ s.vs_current_bb = sp.cs_current_bb /\
   s.vs_inst_idx = LENGTH sp.cs_current_insts ==>
   ?t Gf tf.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       ((if n+mlen <= cap then OK (t with vs_inst_idx := LENGTH sb.cs_current_insts)
         else Abort Revert_abort (revert_state (set_returndata [] t))),Gf,tf) /\
     ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\

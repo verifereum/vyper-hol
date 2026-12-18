@@ -163,7 +163,7 @@ val SetupPremMode = ``(^SetupPrem) /\ (checked ==>
 Theorem prefix_complete_array_setup_exit_pair_mode_exact_fmp:
   (^CshiftModeWithFmp) checked ty tv ==> (^SetupPremMode) ==>
   ?prepared slot H qt actual Hout qout A.
-    (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
+    (checked ==> !D explicit. gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, Hout, qout)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       lookup_var x prepared = lookup_var x initial) /\
@@ -194,7 +194,7 @@ Proof
     (^FrameModeWithFmp) (prepared,H,qt,range_bytes [(d,32)]) (actual,Hout,qout,A) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp actual /\
       actual.vs_alloca_next + pending_alloca_size func actual <= w2n actual.vs_initial_fmp) /\
-    (checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (checked ==> !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (prepared,H,qt) [] (OK actual,Hout,qout)) /\
     val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs)) d actual.vs_memory /\
     (!mem. (!a. a IN A ==> mem_bytes_at a 1 mem = mem_bytes_at a 1 actual.vs_memory) ==>

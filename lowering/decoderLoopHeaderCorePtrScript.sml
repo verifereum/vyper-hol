@@ -39,7 +39,7 @@ Theorem decoder_index_header_ptr_core_uniform_origin_frame:
     (!x. MEM x [iv;cv;cmp;done] ==>
        op_taint u (Var x) = {} /\ op_prov H (Var x) = NONE) /\
     (slot + 32 <= s.vs_alloca_next ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
@@ -207,10 +207,10 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `slot + 32 <= s.vs_alloca_next ==>
-    !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H4,u4)` by
     (strip_tac >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (a with vs_inst_idx := 1),H1,u1)` by
     (rpt gen_tac >>
      `slot < dimword (:256)` by decide_tac >>
@@ -221,7 +221,7 @@ Proof
      simp[Abbr `i0`, mk_inst_def, is_terminator_def, get_instruction_def,
        abi_decode_header_insts_def, below_frontier_MLOAD, memSafeRunTheory.inst_dload_in_section_other,
        eval_operand_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (a with vs_inst_idx := 1,H1,u1) []
       (OK (b with vs_inst_idx := 2),H2,u2)` by
     (rpt gen_tac >>
@@ -229,7 +229,7 @@ Proof
      `step_prov PG H1 i1 (b with vs_inst_idx := 1) = step_prov PG H1 i1 b /\
       step_taint i1 (a with vs_inst_idx := 1) (b with vs_inst_idx := 1) u1 =
         step_taint i1 a b u1` by simp[step_prov_inst_idx, step_taint_inst_idx] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (a with vs_inst_idx := 1,H1,u1) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (a with vs_inst_idx := 1,H1,u1) []
        (OK ((b with vs_inst_idx := 1) with vs_inst_idx := SUC (a with vs_inst_idx := 1).vs_inst_idx),
         step_prov PG H1 i1 (b with vs_inst_idx := 1),
         step_taint i1 (a with vs_inst_idx := 1) (b with vs_inst_idx := 1) u1)` suffices_by simp[] >>
@@ -237,12 +237,12 @@ Proof
      simp[Abbr `i1`, mk_inst_def, is_terminator_def, get_instruction_def,
        abi_decode_header_insts_def, below_frontier_no_ranges, memSafeRunTheory.inst_dload_in_section_other,
        Abbr `a`, update_var_def, step_inst_inst_idx_indep, exec_result_map_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (b with vs_inst_idx := 2,H2,u2) []
       (OK (c with vs_inst_idx := 3),H3,u3)` by
     (rpt gen_tac >>
      simp_tac bool_ss [Abbr `H3`, Abbr `u3`] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (b with vs_inst_idx := 2,H2,u2) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (b with vs_inst_idx := 2,H2,u2) []
        (OK ((c with vs_inst_idx := 2) with vs_inst_idx := SUC (b with vs_inst_idx := 2).vs_inst_idx),
         step_prov PG H2 i2 (c with vs_inst_idx := 2),
         step_taint i2 (b with vs_inst_idx := 2) (c with vs_inst_idx := 2) u2)` suffices_by
@@ -251,12 +251,12 @@ Proof
      simp[Abbr `i2`, mk_inst_def, is_terminator_def, get_instruction_def,
        abi_decode_header_insts_def, below_frontier_no_ranges, memSafeRunTheory.inst_dload_in_section_other,
        Abbr `b`, Abbr `a`, update_var_def, step_inst_inst_idx_indep, exec_result_map_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (c with vs_inst_idx := 3,H3,u3) []
       (OK (d with vs_inst_idx := 4),H4,u4)` by
     (rpt gen_tac >>
      simp_tac bool_ss [Abbr `H4`, Abbr `u4`] >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (c with vs_inst_idx := 3,H3,u3) []
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (c with vs_inst_idx := 3,H3,u3) []
        (OK ((d with vs_inst_idx := 3) with vs_inst_idx := SUC (c with vs_inst_idx := 3).vs_inst_idx),
         step_prov PG H3 i3 (d with vs_inst_idx := 3),
         step_taint i3 (c with vs_inst_idx := 3) (d with vs_inst_idx := 3) u3)` suffices_by
@@ -265,7 +265,7 @@ Proof
      simp[Abbr `i3`, mk_inst_def, is_terminator_def, get_instruction_def,
        abi_decode_header_insts_def, below_frontier_no_ranges, memSafeRunTheory.inst_dload_in_section_other,
        Abbr `c`, Abbr `b`, Abbr `a`, update_var_def, step_inst_inst_idx_indep, exec_result_map_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
       (d with vs_inst_idx := 4,H4,u4) [] (OK t,H4,u4)` by
     (rpt gen_tac >>
      `t = jump_to (if bool_to_word (~(j < ncount)) <> 0w then exit_lbl else body_lbl)
@@ -289,11 +289,11 @@ Proof
      rpt gen_tac >>
      map_every (fn pat => qpat_assum pat
        (qspecl_then [`D`,`explicit`] mp_tac))
-       [`!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`,
-        `!D explicit. gas_origin_ptr_path _ (a with vs_inst_idx := 1,H1,u1) [] _`,
-        `!D explicit. gas_origin_ptr_path _ (b with vs_inst_idx := 2,H2,u2) [] _`,
-        `!D explicit. gas_origin_ptr_path _ (c with vs_inst_idx := 3,H3,u3) [] _`,
-        `!D explicit. gas_origin_ptr_path _ (d with vs_inst_idx := 4,H4,u4) [] _`] >>
+       [`!D explicit. gas_origin_ptr_path F _ (s,G,tn) [] _`,
+        `!D explicit. gas_origin_ptr_path F _ (a with vs_inst_idx := 1,H1,u1) [] _`,
+        `!D explicit. gas_origin_ptr_path F _ (b with vs_inst_idx := 2,H2,u2) [] _`,
+        `!D explicit. gas_origin_ptr_path F _ (c with vs_inst_idx := 3,H3,u3) [] _`,
+        `!D explicit. gas_origin_ptr_path F _ (d with vs_inst_idx := 4,H4,u4) [] _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `!x. ~MEM x [iv;cv;cmp;done] ==> FLOOKUP u4.t_var x = FLOOKUP tn.t_var x` by
@@ -435,7 +435,7 @@ Theorem decoder_index_header_ptr_core_uniform_origin:
     (!x. MEM x [iv;cv;cmp;done] ==>
        op_taint u (Var x) = {} /\ op_prov H (Var x) = NONE) /\
     (slot + 32 <= s.vs_alloca_next ==>
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
     (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)

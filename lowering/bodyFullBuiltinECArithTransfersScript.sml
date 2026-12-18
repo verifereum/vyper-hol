@@ -20,7 +20,7 @@ Theorem ec_scalar_store_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_memory = (mstore (w2n bw + pd) sw s).vs_memory /\
     tn'.t_mem = tn.t_mem DIFF {i | w2n bw + pd <= i /\ i < w2n bw + pd + 32} /\
@@ -142,7 +142,7 @@ Theorem ec_point_word_load_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sm) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?u Gu tu.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gu,tu)) /\
     eval_operand value u = SOME (mem_word_at (w2n pw + ps) s.vs_memory) /\
     op_taint tu value = {} /\
@@ -286,7 +286,7 @@ Theorem ec_point_word_transfer_origin_ptr_path:
   ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions) ==>
   ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     t.vs_memory = (mstore (w2n bw+pd)
       (mem_word_at (w2n pw+ps) s.vs_memory) s).vs_memory /\
@@ -352,7 +352,7 @@ Proof
   qexistsl [`t`,`G'`,`tn'`] >>
   conj_tac >-
     (gen_tac >>
-     `gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ []) (OK t,G',tn')` by
+     `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) ([] ++ []) (OK t,G',tn')` by
        metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append] >> fs[]) >>
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
     (fs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>

@@ -48,7 +48,7 @@ Theorem account_prefix_from_suffix:
         (!tv. evaluate_type (get_tenv cx) (account_item_type item) = SOME tv ==>
           eval_operand op t = SOME (typed_val_to_w256 tv v)) /\
         (!H. valid_horizon cx st0 H ee.storage_trace ==>
-          gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+          gas_origin_ptr_path F (DF H,lo,explicit,ctx,func,PG)
             (s,G,tn) [] (OK t,G',tn') /\
           stmt_state_rel H ctx func cenv cx ee t /\
           storage_well_formed_on cx ee (FST H) /\

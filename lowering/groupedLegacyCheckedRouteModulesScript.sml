@@ -99,7 +99,7 @@ Theorem grouped_legacy_checked_route_with_modules:
     transient_vars_rel (cf with ce_vars := FEMPTY)
       (initial_evaluation_context am.sources am.layouts tx NONE) /\
     immutable_section_layout (cf with ce_vars := FEMPTY) tops /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    (!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
       (s,FEMPTY,entry_taint) [] (OK u,G,tn)) ==>
     ?es t J tz.
       (!gx. external_entry_bound tops am tx vs.vs_outcomes gx mut args [] (es with gas_obs := gx)) /\
@@ -111,7 +111,7 @@ Theorem grouped_legacy_checked_route_with_modules:
           (initial_evaluation_context am.sources am.layouts tx NONE) es t /\
         ghost_inv_at (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
           0 NONE cf (initial_evaluation_context am.sources am.layouts tx NONE) es J tz t) /\
-      !D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+      !D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
         (s,FEMPTY,entry_taint) [] (OK t,J,tz)) ==>
   (?es. runtime_body_endpoint tops rpolicy unit am tx vs es mut nr args [] ret
     (subst_consts_stmts (module_consts_env tops []) fbody)) \/
@@ -245,7 +245,7 @@ Resume grouped_legacy_checked_route_with_modules[installed]:
      qpat_assum `selected_registration_frame u tnu hit tnhit`
        (strip_assume_tac o REWRITE_RULE [selected_registration_frame_def]) >>
      simp[selected_registration_frame_def,Abbr `s`]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
      (s,FEMPTY,entry_taint) [] (OK hit,G',tnhit)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
   drule_all (REWRITE_RULE [numLib.REDUCE_CONV ``2 ** 254:num``] grouped_legacy_check_seam) >>
@@ -305,7 +305,7 @@ Resume grouped_legacy_checked_route_with_modules[reject]:
   `LENGTH tx.args <= LENGTH args` by simp[] >>
   `LENGTH args - LENGTH tx.args <= 0` by simp[] >>
   qpat_assum `s = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` (fn eq =>
-    qpat_assum `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+    qpat_assum `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,fn,[])
        (s,FEMPTY,entry_taint) [] (OK hit,G',tnhit)` (assume_tac o REWRITE_RULE [eq])) >>
   `ctx_has_dalloca unit.cu_context ==> allocas_below_fmp hit` by metis_tac[] >>
   drule_all (REWRITE_RULE [LENGTH] (Q.INST [`defaults` |-> `[]`]
@@ -358,7 +358,7 @@ Resume grouped_legacy_checked_route_with_modules[accept]:
      `pkg9 = subst_consts_stmts _ _`, `pkg10 = _`] >>
   qpat_x_assum `pkg7` (SUBST_ALL_TAC o EQT_INTRO) >>
   `nr ==> fresh_vars_wrt sa t` by simp[] >>
-  `!D. gas_origin_ptr_path
+  `!D. gas_origin_ptr_path F
       (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,unit.cu_context,fn,[])
       (s,FEMPTY,entry_taint) [] (OK t,J,tz)` by
     (gen_tac >> first_assum MATCH_ACCEPT_TAC) >>

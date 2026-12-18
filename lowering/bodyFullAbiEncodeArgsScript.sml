@@ -496,7 +496,7 @@ Resume abi_encode_vv_full_from_packaging[setup_frame]:
     mem_bytes_at (p+32+k) (LENGTH bytes) q.vs_memory = bytes /\
     (!j. p+32+k <= j /\ j < p+32+k + LENGTH bytes ==> j NOTIN tq.t_mem) /\
     pure_frame ce func mid' st t q /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (pre,Gpre,tnpre) [] (OK q,Gq,tq))` by
     (Cases_on `single` >- suspend "standalone_payload" >> suspend "wrapped_payload") >>
   suspend "finish_payload"
@@ -1312,7 +1312,7 @@ Resume abi_encode_vv_full_from_packaging[standalone_result]:
        `outs` |-> `[(p+32+k,LENGTH (bytes:word8 list))]`,
        `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] abi_encode_saved_state_phase_pure) >>
   (impl_tac >- suspend "standalone_phase_premises") >> strip_tac >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (pre,Gpre,tnpre) [] (OK q,Gq,tq)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gz`,`z`,`tz`] >> asm_rewrite_tac[]) >>
@@ -1532,7 +1532,7 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
      qpat_assum `type_memory_bytes ce (lowered_value_type ce (TypeBuiltin ann _ _ _)) = N`
        (fn th => rewrite_tac[th, LESS_EQ_REFL]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+  `!D. gas_origin_ptr_path F (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     (t,G1,tn1) [] (OK actual,Gf,tf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gu`,`u`,`tu`] >> asm_rewrite_tac[] >>
@@ -1759,7 +1759,7 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
   qpat_assum `out = Var root` SUBST1_TAC >>
   qpat_assum `out' = Var root` SUBST1_TAC >>
   simp[NoAsms, vv_location_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK actual,Gf,tf)`
+  >- (qpat_assum `!D. gas_origin_ptr_path F _ (t,G1,tn1) [] (OK actual,Gf,tf)`
         (qspec_then `DF H` ACCEPT_TAC))
   >- (irule (REWRITE_RULE [expr_type_def]
         (Q.INST [`e` |-> `TypeBuiltin ann (AbiEncode ensure mid) target args`,

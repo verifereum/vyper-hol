@@ -131,7 +131,7 @@ Resume raw_call_forced_args_full[data_entry]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0`
     by metis_tac[body_inv_no_phi_mods] >>
   `!fn inst s. frag_reachable ctx func tA fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s0,G0,tn0) _ _`
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (s0,G0,tn0) _ _`
        (drule_then assume_tac) >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> metis_tac[]) >>
   qpat_assum `!H. _ ==> headP _ _ _ _ _ _` mp_tac >>
@@ -224,7 +224,7 @@ Resume raw_call_forced_args_full[data_exit]:
   `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace`
     by fs[storage_trace_domain_def] >>
   `!fn inst s. frag_reachable ctx func tD fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!H. _ ==> gas_origin_ptr_path _ (tA,GA,tnA) _ _`
+    (qpat_assum `!H. _ ==> gas_origin_ptr_path F _ (tA,GA,tnA) _ _`
        (drule_then assume_tac) >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H esD.storage_trace ==> valid_horizon cx st0 H esA.storage_trace` by

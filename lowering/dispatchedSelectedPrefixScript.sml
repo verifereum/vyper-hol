@@ -65,7 +65,7 @@ Theorem dispatched_selected_registration_prefix_nr:
         (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                     vs_inst_idx := 0 |>) 0 (OK s1) /\
       (!D explicit.
-         gas_origin_ptr_path (D, 0, explicit, unit.cu_context, efn, [])
+         gas_origin_ptr_path F (D, 0, explicit, unit.cu_context, efn, [])
            (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl;
                        vs_inst_idx := 0 |>, FEMPTY, entry_taint)
            [] (OK s1, G1, tn1)) /\
@@ -170,7 +170,7 @@ Resume dispatched_selected_registration_prefix_nr[checks]:
   rename1 `ptr_safe_run F _ _ _ _ _ _ G2 tn2 u` >>
   `gas_path_mem unit.cu_context efn ss 0 (OK u)` by
     metis_tac[gas_path_mem_then, ADD_0] >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
+  `!D explicit. gas_origin_ptr_path F (D,0,explicit,unit.cu_context,efn,[])
     (ss,FEMPTY,entry_taint) [] (OK u,G2,tn2)` by
     metis_tac[gas_origin_ptr_path_append, APPEND] >>
   `vars_pc_only ss u` by metis_tac[vars_pc_only_trans] >>
