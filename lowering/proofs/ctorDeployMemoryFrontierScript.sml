@@ -339,7 +339,8 @@ Proof
   `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
   drule_all ptr_ok_check_sound >> strip_tac >>
   qspecl_then [`D`, `lo`, `\nm. set (ctx_ptr_param_list ctx nm)`, `ctx`,
-               `vs`, `name`, `fn`, `lbl`] mp_tac ptr_safe_ptr_discipline >>
+               `vs`, `name`, `fn`, `lbl`] mp_tac
+    (Q.INST [`retaint` |-> `F`] ptr_safe_ptr_discipline) >>
   disch_then irule >> fs[EVERY_MEM]
 QED
 

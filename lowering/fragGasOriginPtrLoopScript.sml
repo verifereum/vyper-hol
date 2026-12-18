@@ -17,7 +17,8 @@ Theorem gas_origin_ptr_path_trans:
   gas_origin_ptr_path F cx st [] out
 Proof
   strip_tac >> PairCases_on `out` >>
-  qspecl_then [`cx`,`st`,`[]`,`(OK s1,G1,tn1)`] mp_tac gas_origin_ptr_path_append >>
+  qspecl_then [`cx`,`st`,`[]`,`(OK s1,G1,tn1)`] mp_tac
+    (Q.INST [`retaint` |-> `F`] gas_origin_ptr_path_append) >>
   impl_tac >- first_assum ACCEPT_TAC >> simp[] >>
   disch_then drule >> simp[]
 QED

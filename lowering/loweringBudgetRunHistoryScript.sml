@@ -138,7 +138,8 @@ Proof
     (MAP (op_prov p.bp_prov) ops) FEMPTY (p.bp_taint with t_var := FEMPTY) cs` by
     (qspecl_then [`D`, `lo`, `SUC child_fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `inst`, `s`, `name`, `ops`, `callee`,
-       `args`, `cs`] mp_tac ptr_safe_step_invoke >> simp[]) >>
+       `args`, `cs`] mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_step_invoke) >>
+     simp[]) >>
   `ptr_safe_run F D lo child_fuel ctx callee callee_point.bp_params
     callee_point.bp_prov callee_point.bp_taint entered` by
     (qpat_x_assum `ptr_safe_blocks F _ _ _ _ callee _ _ _ cs` mp_tac >>
