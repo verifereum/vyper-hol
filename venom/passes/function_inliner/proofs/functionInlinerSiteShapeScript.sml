@@ -2780,18 +2780,6 @@ Proof
   Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem site_return_arity[local]:
-  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
-  MEM callee (reachable_ctx C).ctx_functions /\
-  MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE /\
-  call.inst_operands = Label callee.fn_name::args /\
-  MEM r (fn_insts callee) /\ (r.inst_opcode = RET \/ r.inst_opcode = RETFMP) ==>
-  raw_return_user_arity r = SOME (LENGTH call.inst_outputs)
-Proof
-  mp_tac (Q.INST [`shape` |-> `ShapeO1`] site_return_arity_at) >>
-  simp[]
-QED
-
 Theorem inline_one_site_vars_in_context_at[local]:
   inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
@@ -2951,6 +2939,30 @@ Proof
   fs[no_param_insts_queries, FILTER_APPEND_DISTRIB]
 QED
 
+Theorem inline_one_site_signatures_at:
+  inline_one_site caller callee site ist = SOME (caller',ist') /\
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions ==>
+  canonical_param_prefix caller' /\
+  get_params (fn_entry_insts caller') = get_params (fn_entry_insts caller) /\
+  fn_retpc_param caller' = fn_retpc_param caller /\
+  FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller') =
+  FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller) /\
+  (!i. MEM i (fn_return_insts caller') ==> MEM i (fn_return_insts caller))
+Proof
+  strip_tac >>
+  `canonical_param_prefix caller /\ canonical_param_prefix callee /\ no_dret caller /\ no_dret callee` by
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def, o1_ctx_shape_at_def,
+        o1_fn_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `!call args. MEM call (fn_insts caller) /\ call.inst_id = site /\ call.inst_opcode = INVOKE /\
+    call.inst_operands = Label callee.fn_name::args ==>
+    LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
+    (rpt strip_tac >> Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def] >> metis_tac[LESS_EQ_REFL]) >>
+  drule_all inline_one_site_param_layout >> strip_tac >>
+  simp[inline_canonical_param_filter] >> metis_tac[inline_one_site_return_signature]
+QED
+
 Theorem inline_one_site_signatures:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
@@ -2962,15 +2974,8 @@ Theorem inline_one_site_signatures:
   FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller) /\
   (!i. MEM i (fn_return_insts caller') ==> MEM i (fn_return_insts caller))
 Proof
-  strip_tac >>
-  `canonical_param_prefix caller /\ canonical_param_prefix callee /\ no_dret caller /\ no_dret callee` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `!call args. MEM call (fn_insts caller) /\ call.inst_id = site /\ call.inst_opcode = INVOKE /\
-    call.inst_operands = Label callee.fn_name::args ==>
-    LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
-    (rpt strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[LESS_EQ_REFL]) >>
-  drule_all inline_one_site_param_layout >> strip_tac >>
-  simp[inline_canonical_param_filter] >> metis_tac[inline_one_site_return_signature]
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_signatures_at) >>
+  simp[]
 QED
 
 Theorem inline_map_phi_format[local]:
@@ -4028,8 +4033,8 @@ Proof
   simp[fn_label_refs_ok_at_def]
 QED
 
-Theorem inline_da_selected_return_layout:
-  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+Theorem inline_da_selected_return_layout_at:
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) ==>
   !ri. MEM ri (fn_insts callee) /\ (ri.inst_opcode = RET \/ ri.inst_opcode = RETFMP) ==>
@@ -4041,12 +4046,25 @@ Proof
   `MEM (EL i (EL b caller.fn_blocks).bb_instructions) (fn_insts caller)` by
     metis_tac[fn_insts_def, MEM_fn_insts_blocks, EL_MEM] >>
   gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >> conj_tac
-  >- metis_tac[site_return_arity] >>
-  fs[inliner_shape_ok_def, EVERY_MEM] >>
-  qpat_assum `!fn. MEM fn _ ==> canonical_param_prefix fn /\ _`
-    (qspec_then `callee` mp_tac) >> simp[] >> strip_tac >>
-  qpat_assum `!inst. MEM inst (fn_insts callee) ==> _`
-    (qspec_then `ri` mp_tac) >> simp[]
+  >- metis_tac[site_return_arity_at] >>
+  `EVERY (inst_shape_ok_at shape) (fn_insts callee)` by
+    metis_tac[inline_source_instruction_shape_at] >>
+  qpat_x_assum `EVERY _ (fn_insts callee)` (mp_tac o Q.SPEC `ri` o REWRITE_RULE[EVERY_MEM]) >>
+  simp[] >> strip_tac >>
+  `~MEM ri.inst_opcode [DJMP; OFFSET; CODECOPY; ADD]` by fs[] >>
+  fs[inst_shape_ok_at_regular_opcode, inst_shape_ok_def]
+QED
+
+Theorem inline_da_selected_return_layout:
+  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) ==>
+  !ri. MEM ri (fn_insts callee) /\ (ri.inst_opcode = RET \/ ri.inst_opcode = RETFMP) ==>
+    raw_return_user_arity ri = SOME (LENGTH (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs) /\
+    label_positions_ok ri
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_da_selected_return_layout_at) >>
+  simp[]
 QED
 
 Definition inline_da_caller_view_def:
@@ -4586,9 +4604,9 @@ Proof
   simp[] >> irule inline_da_clone_end_projection >> metis_tac[]
 QED
 
-Theorem inline_one_site_defs_reach_uses:
+Theorem inline_one_site_defs_reach_uses_at:
   inline_one_site caller callee site_id ist = SOME (out,ist') /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions ==>
   fn_defs_reach_uses out
@@ -4596,14 +4614,16 @@ Proof
   strip_tac >>
   `wf_function caller /\ wf_function callee /\ fn_inst_wf callee /\
    fn_defs_reach_uses caller /\ fn_defs_reach_uses callee /\ first_block_no_phi callee` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `inliner_phi_labels_closed caller` by metis_tac[inliner_input_phi_labels_closed] >>
-  drule_all inline_one_site_cfg_transport >> simp[LET_THM] >> strip_tac >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def, o1_ctx_shape_at_def,
+        o1_fn_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  `inliner_phi_labels_closed caller` by metis_tac[inliner_reachable_fn_shape_at] >>
+  drule_all inline_one_site_cfg_transport_at >> simp[LET_THM] >> strip_tac >>
   drule_all inline_cfg_find_site_fresh >> simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   `!ri. MEM ri (fn_insts callee) /\ (ri.inst_opcode = RET \/ ri.inst_opcode = RETFMP) ==>
        raw_return_user_arity ri = SOME (LENGTH (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs) /\
        label_positions_ok ri` by
-    (rpt gen_tac >> disch_tac >> metis_tac[inline_da_selected_return_layout]) >>
+    (rpt gen_tac >> disch_tac >> metis_tac[inline_da_selected_return_layout_at]) >>
   qabbrev_tac `split = EL b caller.fn_blocks` >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
@@ -4631,6 +4651,17 @@ Proof
   qexistsl_tac [`rotate_invoke_ops (EL i split.bb_instructions).inst_operands`,
     `callee`,`caller`,`callpre`,`cont`,`i`,`jump`, `(EL i split.bb_instructions).inst_outputs`,
     `p`,`r`,`split`] >> asm_rewrite_tac[]
+QED
+
+Theorem inline_one_site_defs_reach_uses:
+  inline_one_site caller callee site_id ist = SOME (out,ist') /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions ==>
+  fn_defs_reach_uses out
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_defs_reach_uses_at) >>
+  simp[]
 QED
 
 Triviality inline_copy_phi_match:
@@ -4958,9 +4989,9 @@ Proof
   metis_tac[venomExecProofsTheory.is_fn_path_rtc]
 QED
 
-Theorem inline_one_site_retpc_return_source:
+Theorem inline_one_site_retpc_return_source_at:
   inline_one_site caller callee site ist = SOME (out,ist') /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   MEM ret (fn_insts (reachable_fn out)) /\ MEM ret.inst_opcode [RET; RETFMP] ==>
@@ -4968,8 +4999,10 @@ Theorem inline_one_site_retpc_return_source:
 Proof
   strip_tac >>
   `wf_function caller /\ wf_function callee /\ retpc_shape_ok caller` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  drule_all inline_one_site_cfg_transport >> simp[LET_THM] >> strip_tac >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_def, o1_ctx_shape_at_def,
+        o1_fn_shape_def, o1_fn_shape_at_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all inline_one_site_cfg_transport_at >> simp[LET_THM] >> strip_tac >>
   drule_all inline_cfg_find_site_fresh >> simp[LET_THM] >> strip_tac >>
   qpat_x_assum `MEM ret (fn_insts (reachable_fn out))` mp_tac >>
   simp[MEM_reachable_fn_insts] >> disch_then (qx_choose_then `tb` strip_assume_tac) >>
@@ -4984,6 +5017,18 @@ Proof
   `MEM ret (fn_insts (reachable_fn caller))` by
     (simp[MEM_reachable_fn_insts] >> metis_tac[reachable_inst_fields]) >>
   fs[retpc_shape_ok_def] >> metis_tac[reachable_retpc_var]
+QED
+
+Theorem inline_one_site_retpc_return_source:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  MEM ret (fn_insts (reachable_fn out)) /\ MEM ret.inst_opcode [RET; RETFMP] ==>
+  ?front x. ret.inst_operands = front ++ [Var x] /\ retpc_var caller x
+Proof
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_retpc_return_source_at) >>
+  simp[]
 QED
 
 (* Protected instruction origins. PHI repair preserves ids, writes, and
@@ -5125,8 +5170,8 @@ Proof
   simp[MEM_fn_insts_blocks_iff] >> metis_tac[]
 QED
 
-Theorem inline_protected_old_names[local]:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inline_protected_old_names_at[local]:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE ==>
   (!x. (retpc_var caller x \/
@@ -5141,7 +5186,7 @@ Proof
    EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts caller)) = 1)
     (FLAT (MAP (\i. i.inst_outputs)
            (FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller))))` by
-    (fs[inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `!i x. MEM i (fn_insts caller) /\ MEM x i.inst_outputs ==>
          !v. x <> STRCAT (inline_prefix ist.is_inline_count) v` by
     (rpt strip_tac >>
@@ -5169,8 +5214,8 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem inline_protected_site_raw[local]:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inline_protected_site_raw_at[local]:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site_id ist = SOME (out,ist') ==>
   ?raw cut r rb. out = fix_inline_phis cut r rb raw /\
@@ -5196,24 +5241,24 @@ Proof
   `MEM call (fn_insts caller)` by
     (simp[Abbr `call`, fn_insts_def, MEM_fn_insts_blocks_iff] >>
      qexists_tac `bb` >> simp[Abbr `bb`, EL_MEM]) >>
-  drule_all inline_protected_old_names >> simp[GSYM markerTheory.Abbrev_def, LET_THM] >>
+  drule_all inline_protected_old_names_at >> simp[GSYM markerTheory.Abbrev_def, LET_THM] >>
   strip_tac >>
   qexistsl_tac [`raw`, `bb.bb_label`, `r`,
     `<|bb_label := r; bb_instructions := DROP (SUC i) bb.bb_instructions|>`] >>
   conj_tac
   >- (`wf_function caller /\ wf_function callee` by
-        (drule_then strip_assume_tac inliner_shape_context_functions >>
-         fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
+        (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def,
+         reachable_ctx_def, MEM_FILTER, EVERY_MEM]) >>
       drule_all inline_cfg_find_site_fresh >> simp[LET_THM, GSYM markerTheory.Abbrev_def]) >>
   reverse conj_tac
   >- (rpt strip_tac >> simp[Abbr `raw`] >> irule inline_call_site_retains_noninvoke >>
       simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>
   `canonical_param_prefix callee /\
    LENGTH (get_params (fn_entry_insts callee)) <= LENGTH (rotate_invoke_ops call.inst_operands)` by
-    (fs[inliner_shape_ok_def, EVERY_MEM] >> metis_tac[LESS_EQ_REFL]) >>
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[LESS_EQ_REFL]) >>
   `!ci. MEM ci (fn_insts callee) /\ (ci.inst_opcode = RET \/ ci.inst_opcode = RETFMP) ==>
        raw_return_user_arity ci = SOME (LENGTH call.inst_outputs)` by
-    (rpt strip_tac >> irule site_return_arity >> metis_tac[]) >>
+    (rpt strip_tac >> irule site_return_arity_at >> metis_tac[]) >>
   `oEL b caller.fn_blocks = SOME bb` by simp[Abbr `bb`, oEL_THM] >>
   gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac mp_tac) >>
   `MEM j (fn_insts caller) \/ ~is_param_opcode j.inst_opcode /\
@@ -5225,6 +5270,30 @@ Proof
      simp[GSYM markerTheory.Abbrev_def, Abbr `call`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt strip_tac >> gvs[is_param_opcode_def] >> metis_tac[]
+QED
+
+Theorem inline_one_site_protected_origins_at:
+  inline_one_site caller callee site_id ist = SOME (out,ist') /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
+  LENGTH (fn_entry_insts caller) < dimword (:256) /\
+  LENGTH (fn_entry_insts callee) < dimword (:256) ==>
+  (!j. MEM j (fn_insts out) /\ (j.inst_opcode = PARAM \/ j.inst_opcode = RETPC_PARAM) ==>
+       ?i. MEM i (fn_insts caller) /\ inline_protected_inst_match i j) /\
+  (!j x. MEM j (fn_insts out) /\ MEM x j.inst_outputs /\
+        (retpc_var caller x \/
+         ?i. MEM i (fn_insts caller) /\ i.inst_opcode = PARAM /\ MEM x i.inst_outputs) ==>
+       ?i. MEM i (fn_insts caller) /\ inline_protected_inst_match i j) /\
+  (!i x. MEM i (fn_insts caller) /\ MEM x i.inst_outputs /\ retpc_var caller x ==>
+       ?j. MEM j (fn_insts out) /\ inline_protected_inst_match i j) /\
+  (!j x. MEM j (fn_insts out) /\ MEM (Var x) j.inst_operands /\ retpc_var caller x ==>
+       ?i. MEM i (fn_insts caller) /\ inline_protected_inst_match i j)
+Proof
+  strip_tac >> drule_all inline_protected_site_raw_at >> strip_tac >>
+  qspecl_then [`cut`, `r`, `rb`, `raw`] mp_tac inline_protected_fix_phis >>
+  simp[inline_protected_inst_match_def] >> strip_tac >>
+  rpt conj_tac >> rpt gen_tac >> disch_tac >>
+  metis_tac[]
 QED
 
 Theorem inline_one_site_protected_origins:
@@ -5244,11 +5313,8 @@ Theorem inline_one_site_protected_origins:
   (!j x. MEM j (fn_insts out) /\ MEM (Var x) j.inst_operands /\ retpc_var caller x ==>
        ?i. MEM i (fn_insts caller) /\ inline_protected_inst_match i j)
 Proof
-  strip_tac >> drule_all inline_protected_site_raw >> strip_tac >>
-  qspecl_then [`cut`, `r`, `rb`, `raw`] mp_tac inline_protected_fix_phis >>
-  simp[inline_protected_inst_match_def] >> strip_tac >>
-  rpt conj_tac >> rpt gen_tac >> disch_tac >>
-  metis_tac[]
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_protected_origins_at) >>
+  simp[]
 QED
 
 (* An earlier block occurrence is itself the end of a strictly shorter
@@ -5514,9 +5580,9 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem inline_one_site_retpc_origins:
+Theorem inline_one_site_retpc_origins_at:
   inline_one_site caller callee site ist = SOME (out,ist') /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   LENGTH (fn_entry_insts caller) < dimword (:256) /\
   LENGTH (fn_entry_insts callee) < dimword (:256) /\
@@ -5539,13 +5605,14 @@ Proof
   `retpc_shape_ok caller /\ opaque_use_ok caller /\
    EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts caller)) = 1)
      (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller))))` by
-    (qpat_assum `inliner_shape_ok C`
-       (strip_assume_tac o SIMP_RULE (srw_ss()) [inliner_shape_ok_def, LET_THM]) >>
+    (Cases_on `shape` >>
+     qpat_assum `inliner_shape_ok_at _ C`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM]) >>
      qpat_assum `EVERY (\fn. canonical_param_prefix fn /\ _) _`
        (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      disch_then (qspec_then `caller` mp_tac) >> simp[EVERY_MEM]) >>
   `fn_inst_ids_distinct out` by fs[wf_function_def] >>
-  drule_all inline_one_site_protected_origins >> simp[inline_protected_inst_match_def] >> strip_tac >>
+  drule_all inline_one_site_protected_origins_at >> simp[inline_protected_inst_match_def] >> strip_tac >>
   mp_tac inline_retpc_full_from_protected_origins >>
   impl_tac
   >-
@@ -5561,14 +5628,39 @@ Proof
      simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
      qexists_tac `EL b caller.fn_blocks` >> simp[EL_MEM]) >>
   pop_assum strip_assume_tac >>
-  drule_all inline_protected_old_names >>
+  drule_all inline_protected_old_names_at >>
   disch_then (mp_tac o CONJUNCT1) >>
   metis_tac[]
 QED
 
-Theorem inline_one_site_retpc_and_param_shape[local]:
+Theorem inline_one_site_retpc_origins:
   inline_one_site caller callee site ist = SOME (out,ist') /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
+  LENGTH (fn_entry_insts caller) < dimword (:256) /\
+  LENGTH (fn_entry_insts callee) < dimword (:256) /\
+  wf_function out ==>
+  (!x. retpc_var out x <=> retpc_var caller x) /\
+  (!v. ~retpc_var out (STRCAT (inline_prefix ist.is_inline_count) v)) /\
+  opaque_use_ok out /\
+  (!inst x. MEM inst (fn_insts out) /\ MEM x inst.inst_outputs /\ retpc_var out x ==>
+     inst.inst_opcode = RETPC_PARAM \/
+     (inst.inst_opcode = ASSIGN /\ ?y. inst.inst_operands = [Var y] /\ retpc_var out y) \/
+     (inst.inst_opcode = PHI /\
+      (?y. MEM (Var y) inst.inst_operands /\ retpc_var out y) /\
+      (!y. MEM (Var y) inst.inst_operands ==> retpc_var out y))) /\
+  (!i j x. MEM i (fn_insts out) /\ MEM j (fn_insts out) /\
+     MEM x i.inst_outputs /\ MEM x j.inst_outputs /\ retpc_var out x ==> i = j) /\
+  EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts out)) = 1)
+    (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts out))))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_retpc_origins_at))
+QED
+
+Theorem inline_one_site_retpc_and_param_shape_at[local]:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   LENGTH (fn_entry_insts caller) < dimword (:256) /\
   LENGTH (fn_entry_insts callee) < dimword (:256) /\
@@ -5578,7 +5670,7 @@ Theorem inline_one_site_retpc_and_param_shape[local]:
   EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts out)) = 1)
     (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts out))))
 Proof
-  strip_tac >> drule_all inline_one_site_retpc_origins >> strip_tac >>
+  strip_tac >> drule_all inline_one_site_retpc_origins_at >> strip_tac >>
   `!i. MEM i (fn_insts (reachable_fn out)) /\ MEM i.inst_opcode [RET; RETFMP; DRET] ==>
        ?front x. i.inst_operands = front ++ [Var x] /\ retpc_var out x` by
     (gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
@@ -5588,14 +5680,14 @@ Proof
           (strip_assume_tac o REWRITE_RULE[MEM_reachable_fn_insts]) >>
         metis_tac[fn_insts_def, MEM_fn_insts_blocks, reachable_inst_fields]) >>
      `MEM i.inst_opcode [RET; RETFMP]` by fs[] >>
-     drule_all inline_one_site_retpc_return_source >> strip_tac >>
+     drule_all inline_one_site_retpc_return_source_at >> strip_tac >>
      qexistsl_tac [`front`,`x`] >> simp[]) >>
   simp[] >> irule inline_retpc_pruning_from_writers >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem inline_one_site_entry_restrictions[local]:
-  inline_one_site caller callee site ist = SOME (out,ist') /\ inliner_shape_ok C /\
+Theorem inline_one_site_entry_restrictions_at[local]:
+  inline_one_site caller callee site ist = SOME (out,ist') /\ inliner_shape_ok_at shape C /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   canonical_param_prefix out /\
   get_params (fn_entry_insts out) = get_params (fn_entry_insts caller) ==>
@@ -5607,22 +5699,61 @@ Proof
   `out.fn_name = caller.fn_name` by metis_tac[inline_one_site_name] >>
   `C.ctx_entry <> SOME callee.fn_name` by
     (strip_tac >> drule inline_one_site_selected_call >> strip_tac >>
-     `inliner_call_path C caller.fn_name callee.fn_name` by
-       metis_tac[inliner_reachable_call_path] >>
-     metis_tac[inliner_no_path_to_entry]) >>
-  `o1_fn_shape (reachable_ctx C) caller /\ o1_fn_shape (reachable_ctx C) callee /\
-   canonical_param_prefix caller` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  fs[o1_fn_shape_def, reachable_ctx_def] >>
-  conj_tac
-  >- (strip_tac >>
-      qpat_assum `C.ctx_entry = SOME caller.fn_name ==> _` (drule_then strip_assume_tac) >>
-      drule_all inline_one_site_entry_function >> simp[]) >>
-  strip_tac >> mp_tac inline_one_site_no_stop_return >> simp[]
+     Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, reachable_ctx_def] >>
+     metis_tac[reachable_ctx_def]) >>
+  `o1_fn_shape_at shape (reachable_ctx C) caller /\ o1_fn_shape_at shape (reachable_ctx C) callee` by
+    metis_tac[inliner_reachable_fn_shape_at] >>
+  `canonical_param_prefix caller` by
+    (Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def, reachable_ctx_def] >>
+  (conj_tac
+   >- (strip_tac >>
+       qpat_assum `C.ctx_entry = SOME caller.fn_name ==> _` (drule_then strip_assume_tac) >>
+       drule_all inline_one_site_entry_function >> simp[]) >>
+   strip_tac >> mp_tac inline_one_site_no_stop_return >> simp[])
 QED
 
 (* Intrinsic clauses of the changed caller, independent of output call
    targets and of the pointer discipline used for the DALLOCA clause. *)
+Theorem inline_one_site_local_shape_at:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions ==>
+  wf_function out /\ fn_inst_wf out /\ fn_shape_ok_at shape out /\
+  first_block_no_preds out /\ first_block_no_phi out /\ fn_label_refs_ok_at shape out /\ no_dret out /\
+  (C.ctx_entry = SOME out.fn_name ==> entry_fn_no_return out /\ entry_fn_no_params out) /\
+  (C.ctx_entry <> SOME out.fn_name ==>
+     EVERY (\i. ~MEM i.inst_opcode [STOP; RETURN]) (fn_insts out)) /\
+  fn_defs_reach_uses out /\ fn_phis_cover_preds out /\ canonical_param_prefix out /\
+  EVERY (\x. LENGTH (FILTER (\i. MEM x i.inst_outputs) (fn_insts out)) = 1)
+    (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. i.inst_opcode = PARAM) (fn_insts out)))) /\
+  EVERY (\i. (i.inst_opcode = PHI ==>
+       EVERY (\op. !l. op = Label l ==> MEM l (fn_labels out)) i.inst_operands) /\
+    (i.inst_opcode = INVOKE ==>
+       ALL_DISTINCT i.inst_outputs /\
+       EVERY (\op. !v. op = Var v ==> ~MEM v i.inst_outputs) (TL i.inst_operands)))
+    (fn_insts out) /\
+  get_params (fn_entry_insts out) = get_params (fn_entry_insts caller) /\
+  fn_retpc_param out = fn_retpc_param caller /\
+  (!r. MEM r (fn_return_insts out) ==> MEM r (fn_return_insts caller))
+Proof
+  strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
+  drule_all inline_one_site_signatures_at >> strip_tac >>
+  drule_all inline_one_site_cfg_transport_at >> simp[LET_THM] >> strip_tac >>
+  drule_all inline_one_site_defs_reach_uses_at >> strip_tac >>
+  `LENGTH (fn_entry_insts caller) < dimword (:256) /\
+   LENGTH (fn_entry_insts callee) < dimword (:256)` by fs[EVERY_MEM] >>
+  drule_all inline_one_site_retpc_and_param_shape_at >> strip_tac >>
+  drule_all inline_one_site_entry_restrictions_at >> strip_tac >>
+  simp[fn_shape_ok_at_components] >>
+  fs[EVERY_MEM, inliner_phi_labels_closed_def] >> metis_tac[]
+QED
+
 Theorem inline_one_site_local_shape:
   inline_one_site caller callee site ist = SOME (out,ist') /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -5648,17 +5779,9 @@ Theorem inline_one_site_local_shape:
   fn_retpc_param out = fn_retpc_param caller /\
   (!r. MEM r (fn_return_insts out) ==> MEM r (fn_return_insts caller))
 Proof
-  strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  drule_all inline_one_site_signatures >> strip_tac >>
-  drule_all inline_one_site_cfg_transport >> simp[LET_THM] >> strip_tac >>
-  drule_all inline_one_site_defs_reach_uses >> strip_tac >>
-  `LENGTH (fn_entry_insts caller) < dimword (:256) /\
-   LENGTH (fn_entry_insts callee) < dimword (:256)` by fs[EVERY_MEM] >>
-  drule_all inline_one_site_retpc_and_param_shape >> strip_tac >>
-  drule_all inline_one_site_entry_restrictions >> strip_tac >>
-  simp[fn_shape_ok_def] >>
-  fs[EVERY_MEM, inst_shape_ok_def, inliner_phi_labels_closed_def] >> metis_tac[]
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_local_shape_at) >>
+  simp[fn_label_refs_ok_at_def] >>
+  simp[fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >> metis_tac[]
 QED
 
 Theorem site_reachable_ctx_ids[local]:
