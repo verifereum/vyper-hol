@@ -11,7 +11,7 @@ Proof
 QED
 
 Overload result_error[local] =
-  ``\r. case r of Error e => SOME e | _ => NONE``
+  ``\(r:exec_result). case r of Error e => SOME e | _ => NONE``
 
 val error_case_ss = pure_ss ++ boolSimps.BOOL_ss ++ rewrites
   [list_case_def, pair_case_thm, pairTheory.UNCURRY, pairTheory.FST,
