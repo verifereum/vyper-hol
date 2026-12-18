@@ -879,6 +879,60 @@ Proof
  metis_tac[lookup_block_label]
 QED
 
+Definition cse_last_run_def:
+ cse_last_run ctx fn fuel0 s0 events pre m db d u t post ⇔
+   events = pre ++ [CseStep m db d u t] ++ post ∧
+   cse_prefix ctx fn fuel0 s0 pre (CseExec m db u) ∧
+   get_instruction db u.vs_inst_idx = SOME d ∧
+   EVERY (λev. ∀n' b' s' t'. ev ≠ CseStep n' b' d s' t') post ∧
+   EVERY (λev. ∀x. MEM x d.inst_outputs ⇒ ¬cse_event_writes ev x) post
+End
+
+Definition cse_live_run_def:
+ cse_live_run ctx fn fuel0 s0 events d u ⇔
+   ∃pre m db t post. cse_last_run ctx fn fuel0 s0 events pre m db d u t post
+End
+
+Definition cse_table_point_def:
+ (cse_table_point events (CseExec n bb s) p ⇔
+    p = (bb.bb_label, s.vs_inst_idx)) ∧
+ (cse_table_point events (CseRun n s) p ⇔
+    ∃pre m bb term u.
+      events = pre ++ [CseStep m bb term u s] ∧
+      p = (bb.bb_label, LENGTH bb.bb_instructions))
+End
+
+Theorem cse_prefix_project_table_point:
+ wf_function fn /\ fn_inst_wf fn /\
+ cse_prefix ctx fn fuel0 s0 events phase /\ cse_table_point events phase p ==>
+ cse_static_trace fn (MAP FST (cse_history_points 0 events) ++
+   (case phase of CseExec _ _ _ => [p] | CseRun _ _ => [])) /\
+ LAST (MAP FST (cse_history_points 0 events) ++
+   (case phase of CseExec _ _ _ => [p] | CseRun _ _ => [])) = p
+Proof
+ strip_tac >> Cases_on `phase` >> gvs[cse_table_point_def]
+ >- (qpat_x_assum `cse_prefix _ _ _ _ _ (CseRun _ _)`
+       (strip_assume_tac o PURE_ONCE_REWRITE_RULE [cse_prefix_cases]) >>
+     gvs[rich_listTheory.SNOC_APPEND] >>
+     drule_all cse_prefix_project_exec >> strip_tac >>
+     drule_all cse_prefix_exec_control >> strip_tac >>
+     drule_all cse_terminator_boundary >> strip_tac >>
+     gvs[cse_history_points_append, cse_history_points_def,
+         cse_event_points_def, cse_project_trace_def, cse_phase_point_def] >>
+     qpat_assum `SUC s.vs_inst_idx = LENGTH bb.bb_instructions`
+       (fn th => rewrite_tac[GSYM th]) >>
+     `s.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+     `cse_static_trace fn
+        ((MAP FST (cse_history_points 0 events) ++
+          [(s.vs_current_bb,s.vs_inst_idx)]) ++
+          [(s.vs_current_bb,SUC s.vs_inst_idx)])` suffices_by
+       rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+     irule (cj 2 cse_static_trace_rules) >>
+     simp[] >> metis_tac[]) >>
+ drule_all cse_prefix_project_exec >>
+ simp[cse_project_trace_def, cse_phase_point_def]
+QED
+
 Theorem cse_event_points_covers:
  MEM (p,SOME ((j:num),k)) (cse_event_points j ev) ==>
  ?bb inst. p = (bb.bb_label,k) /\ cse_event_covers ev bb k inst
@@ -2035,6 +2089,110 @@ Proof
  first_x_assum drule_all >> strip_tac >>
  qexistsl [`h::pre`, `ev`, `post`, `b`] >>
  simp[arithmeticTheory.ADD_CLAUSES]
+QED
+
+Theorem cse_nonphi_history_no_run[local]:
+ wf_function fn /\ fn_inst_wf fn /\
+ cse_prefix ctx fn fuel0 s0 events phase /\
+ MEM d (fn_insts fn) /\ d.inst_opcode <> PHI /\
+ EVERY (λev. MEM ev events) post /\
+ EVERY (λev. ∀n b s t. ev ≠ CseStep n b d s t) post ==>
+ ∀q. MEM q (MAP FST (cse_history_points start post)) ==>
+     ¬cse_point_has_id fn q d.inst_id
+Proof
+ strip_tac >> Cases >> simp[MEM_MAP, pairTheory.EXISTS_PROD] >> rpt strip_tac >>
+ drule_all cse_prefix_history_point_instruction >> strip_tac >> gvs[] >>
+ Cases_on `ev` >> gvs[cse_event_covers_def, EVERY_MEM] >>
+ rename1 `get_instruction bb k = SOME d` >>
+ qpat_x_assum `_ < phi_prefix_length _` mp_tac >>
+ qpat_x_assum `get_instruction _ _ = SOME d` mp_tac >>
+ simp[get_instruction_def, AllCaseEqs()] >>
+ rpt strip_tac >>
+ qspec_then `bb.bb_instructions` mp_tac analysisSimProofsBaseTheory.phi_prefix_all_phi >>
+ rewrite_tac[EVERY_EL] >> disch_then (qspec_then `k` mp_tac) >>
+ gvs[LENGTH_TAKE, EL_TAKE, phi_prefix_length_le]
+QED
+
+Theorem cse_dominated_no_rewrite:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ cse_prefix ctx fn fuel0 s0 events ph ∧ cse_table_point events ph p ∧
+ cse_last_run ctx fn fuel0 s0 events pre m db d u v post ∧
+ (∀ps. cse_static_trace fn ps ∧ LAST ps = p ⇒
+    ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q d.inst_id) ∧
+ MEM a (fn_insts fn) ∧ cse_path_preorder fn a.inst_id d.inst_id ∧
+ a.inst_id ≠ d.inst_id ∧ MEM x a.inst_outputs ⇒
+ EVERY (λev. ¬cse_event_writes ev x) post
+Proof
+ strip_tac >> fs[cse_last_run_def] >>
+ `cse_prefix ctx fn fuel0 s0 events ph` by metis_tac[] >>
+ `cse_table_point events ph p` by metis_tac[] >>
+ `MEM (CseStep m db d u v) events` by simp[MEM_APPEND] >>
+ `cse_point_has_id fn (db.bb_label,u.vs_inst_idx) d.inst_id` by
+   (irule cse_prefix_covered_point_has_id >> simp[] >>
+    metis_tac[cse_event_covers_def]) >>
+ `d.inst_opcode <> PHI` by
+   (mp_tac (Q.SPECL [`ctx`, `fn`, `fuel0`, `s0`, `events`, `ph`]
+      cse_prefix_event_provenance) >>
+    simp[] >> disch_then (qspec_then `CseStep m db d u v` mp_tac) >>
+    simp[] >> metis_tac[step_inst_ok_imp_not_phi]) >>
+ `MEM d (fn_insts fn)` by
+   (simp[fn_insts_def] >> irule fmp_fn_insts_blocks_intro >>
+    drule cse_prefix_exec_control >> simp[] >> strip_tac >>
+    qexists_tac `db` >>
+    gvs[fn_insts_def, get_instruction_def, AllCaseEqs()] >>
+    metis_tac[lookup_block_MEM, EL_MEM]) >>
+ `ssa_form fn` by fs[cse_reachable_wf_ssa_def] >>
+ simp[EVERY_MEM] >> rpt strip_tac >>
+ `MEM ev events` by gvs[MEM_APPEND] >>
+ drule_all (Q.INST [`definst` |-> `a`, `events` |-> `events`]
+   cse_prefix_writing_static_definer) >>
+ strip_tac >>
+ `cse_point_has_id fn (bb.bb_label,k) a.inst_id` by
+   metis_tac[cse_prefix_covered_point_has_id] >>
+ qabbrev_tac `start = LENGTH pre + 1` >>
+ qabbrev_tac `suffix = MAP FST (cse_history_points start post)` >>
+ `MEM (bb.bb_label,k) suffix` by
+   (qpat_x_assum `MEM ev post`
+      (strip_assume_tac o PURE_ONCE_REWRITE_RULE [MEM_SPLIT]) >>
+    simp[Abbr `suffix`, cse_history_points_append, cse_history_points_def, MEM_MAP] >>
+    metis_tac[cse_event_covers_points, pairTheory.FST]) >>
+ `EVERY (λev. MEM ev events) post` by simp[EVERY_MEM, MEM_APPEND] >>
+ `∀q. MEM q suffix ==> ¬cse_point_has_id fn q d.inst_id` by
+   (mp_tac (Q.INST [`ctx` |-> `ctx`, `events` |-> `events`, `phase` |-> `ph`,
+       `fuel0` |-> `fuel0`, `s0` |-> `s0`, `fn` |-> `fn`, `post` |-> `post`,
+       `d` |-> `d`, `start` |-> `start`] cse_nonphi_history_no_run) >>
+    simp[Abbr `suffix`]) >>
+ drule_all cse_prefix_project_exec >> strip_tac >>
+ drule_all cse_prefix_project_table_point >> strip_tac >>
+ qabbrev_tac `lead = MAP FST (cse_history_points 0 (pre ++ [CseStep m db d u v]))` >>
+ qabbrev_tac `ending = case ph of CseExec _ _ _ => [p] | CseRun _ _ => []` >>
+ `MAP FST (cse_history_points 0 events) ++ ending = lead ++ suffix ++ ending` by
+   simp[Abbr `lead`, Abbr `suffix`, Abbr `start`, cse_history_points_append,
+        LENGTH_APPEND, arithmeticTheory.ADD1, APPEND_ASSOC] >>
+ qpat_x_assum `MEM (bb.bb_label,k) suffix`
+   (strip_assume_tac o PURE_ONCE_REWRITE_RULE [MEM_SPLIT]) >>
+ `MAP FST (cse_history_points 0 events) ++ ending =
+    (lead ++ l1) ++ (bb.bb_label,k)::(l2 ++ ending)` by
+   (qpat_assum `MAP FST (cse_history_points 0 events) ++ ending = _` SUBST1_TAC >>
+    qpat_assum `suffix = l1 ++ _` SUBST1_TAC >>
+    PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> REFL_TAC) >>
+ `LAST ((bb.bb_label,k)::(l2 ++ ending)) = p` by
+   metis_tac[rich_listTheory.LAST_APPEND_NOT_NIL, NOT_CONS_NIL] >>
+ `∃q. MEM q (FRONT ((bb.bb_label,k)::(l2 ++ ending))) ∧
+      cse_point_has_id fn q d.inst_id` by
+   (irule cse_strict_dominator_in_suffix >> rpt conj_tac
+    >- metis_tac[]
+    >- simp[]
+    >- (qexists_tac `lead ++ l1` >> metis_tac[])
+    >- (qexists_tac `a.inst_id` >> simp[]) >>
+    qexists_tac `cse_project_trace pre (CseExec m db u)` >> simp[]) >>
+ `MEM q suffix` by
+   (qpat_assum `suffix = _` SUBST1_TAC >> simp[MEM_APPEND] >>
+    qpat_x_assum `MEM q (FRONT _)` mp_tac >>
+    Cases_on `ph` >>
+    simp[Abbr `ending`, FRONT_CONS_NOT_NIL, rich_listTheory.FRONT_APPEND_NOT_NIL] >>
+    metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL, NOT_CONS_NIL, MEM]) >>
+ metis_tac[]
 QED
 
 Theorem cse_prefix_ordinary_suffix_crossing:

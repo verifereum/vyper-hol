@@ -439,6 +439,29 @@ Proof
  metis_tac[cse_path_preorder_reachable_antisym]
 QED
 
+Theorem cse_strict_dominator_in_suffix:
+ wf_function fn /\ cse_static_trace fn reach /\ cse_point_has_id fn (LAST reach) d /\
+ cse_path_preorder fn a d /\ a <> d /\
+ cse_static_trace fn (pre ++ q::tail) /\ cse_point_has_id fn q a /\
+ (!ps. cse_static_trace fn ps /\ LAST ps = LAST (q::tail) ==>
+       ?r. MEM r (FRONT ps) /\ cse_point_has_id fn r d) ==>
+ ?r. MEM r (FRONT (q::tail)) /\ cse_point_has_id fn r d
+Proof
+ strip_tac >>
+ `~cse_path_preorder fn d a` by metis_tac[cse_path_preorder_reachable_antisym] >>
+ qpat_x_assum `~cse_path_preorder fn d a` mp_tac >>
+ simp[cse_path_preorder_def] >> strip_tac >>
+ `LAST ps = q` by metis_tac[cse_point_has_id_injective] >>
+ `cse_static_trace fn (ps ++ tail)` by
+   (irule cse_static_trace_splice >> metis_tac[]) >>
+ `LAST (ps ++ tail) = LAST (q::tail)` by
+   (Cases_on `tail` >> gvs[rich_listTheory.LAST_APPEND_NOT_NIL]) >>
+ first_x_assum (qspec_then `ps ++ tail` mp_tac) >> simp[] >> strip_tac >>
+ Cases_on `tail`
+ >- (gvs[] >> metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL, cse_static_trace_nonempty]) >>
+ gvs[rich_listTheory.FRONT_APPEND_NOT_NIL, listTheory.MEM_APPEND] >> metis_tac[]
+QED
+
 Theorem cse_trace_input_source:
   ∀fn ps. cse_static_trace fn ps ⇒
   wf_function fn ∧ avail_analyze fn = SOME result ⇒
