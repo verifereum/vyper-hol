@@ -90,8 +90,8 @@ Theorem request_cut_frontier_guards_reloc:
   (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
     r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
   mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
-  (guarded ==> code_end_offset_ok
-    (\ctx fn i s. raw_reachable v7 ctx fn i s /\ LENGTH s.vs_requests <= k) C7) /\
+  code_end_offset_ok
+    (\ctx fn i s. raw_reachable v7 ctx fn i s /\ LENGTH s.vs_requests <= k) C7 /\
   (!off. FLOOKUP lo "code_end" = SOME off ==>
     FLOOKUP initial.vs_labels "code_end" = SOME (n2w off)) /\
   (inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==>
@@ -115,7 +115,7 @@ Theorem request_cut_frontier_guards_reloc:
             ?a. step_inst 0 C9 inst9 s9 = Abort a post) \/
    (~source_memory_reads_disjoint cpl inst9 s9 \/
     ~context_source_memory_writes_disjoint cpl inst9 s9) \/
-   (guarded /\ ?dst x sz src off.
+   (?dst x sz src off.
      inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
      code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
      FLOOKUP lo "code_end" = SOME off /\
@@ -183,9 +183,6 @@ Resume request_cut_frontier_guards_reloc[paired]:
          asm_simp_tac bool_ss [] >>
          disch_then (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac) >>
          `FLOOKUP initial.vs_labels "code_end" = SOME (n2w off)` by metis_tac[] >>
-         `code_end_offset_ok
-           (\ctx fn i s. raw_reachable v7 ctx fn i s /\ LENGTH s.vs_requests <= k) C7` by
-           metis_tac[] >>
          mp_tac request_cut_retained_code_end_at >>
          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
          metis_tac[]) >>
@@ -228,9 +225,8 @@ Resume request_cut_frontier_guards_reloc[halted_guard]:
       qpat_x_assum `(inst9.inst_opcode <> INVOKE /\ _) \/ _` mp_tac >>
       asm_simp_tac bool_ss [] >>
       disch_then (DISJ_CASES_THEN2 ACCEPT_TAC
-        (CONJUNCTS_THEN2 assume_tac
-          (qx_choosel_then [`dst`, `x`, `sz`, `src`, `off`]
-            (map_every assume_tac o CONJUNCTS)))) >>
+        (qx_choosel_then [`dst`, `x`, `sz`, `src`, `off`]
+          (map_every assume_tac o CONJUNCTS))) >>
       `MEM (Var x) inst9.inst_operands` by simp[] >>
       drule_all_then strip_assume_tac request_cut_cfg_codecopy >>
       `Eff_MEMORY IN write_effects inst8.inst_opcode` by simp[write_effects_def] >>

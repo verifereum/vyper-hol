@@ -856,7 +856,7 @@ val replay_endpoint_observation =
      simp_tac (srw_ss()) [wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
   qpat_assum `mem_inv _ (stage 7) v7` (assume_tac o REWRITE_RULE [request_cut_def]) >>
   qpat_assum `code_end_offset_ok _ (stage 7)`
-    (assume_tac o DISCH ``fin = asm_opt_finalizer`` o REWRITE_RULE [request_cut_def]) >>
+    (assume_tac o REWRITE_RULE [request_cut_def]) >>
   `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==>
     (((?fn7 u ws. raw_reachable v7 (stage 7) fn7 inst8 (u with vs_gas_readings := ws) /\
       ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
@@ -915,8 +915,7 @@ val replay_endpoint_block =
 val replay_endpoint_legacy_guard =
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `initial` |-> `vs0`, `p` |-> `p`, `d` |-> `d`,
-    `h8` |-> `hist8`, `h9` |-> `hist9`, `current` |-> `(current0,current1)`,
-    `guarded` |-> `fin = asm_opt_finalizer`]
+    `h8` |-> `hist8`, `h9` |-> `hist9`, `current` |-> `(current0,current1)`]
     (Q.INST [`lo` |-> `lo_reloc prog prog'`,
        `pad` |-> `gas_pad orc (p:(num # num) list) (d:num) bb8 s8`] request_cut_frontier_guards_reloc)) >>
   (impl_tac >- (rpt conj_tac >>
@@ -973,6 +972,9 @@ val replay_endpoint_guard_returned =
   qpat_assum `~(k < LENGTH s9.vs_requests)` (fn no_cross => simp_tac bool_ss [no_cross]);
 
 val replay_static_crossing =
+  qpat_assum `code_end_offset_ok
+    (\ctx fn i s. raw_reachable v7 ctx fn i s /\ LENGTH s.vs_requests <= k) (stage 7)`
+    (assume_tac o DISCH ``fin = asm_opt_finalizer``) >>
   `ALL_DISTINCT (fn_labels fn8)` by
     (qpat_assum `EVERY wf_function (stage 8).ctx_functions` mp_tac >>
      qpat_assum `MEM fn8 (stage 8).ctx_functions` mp_tac >>
