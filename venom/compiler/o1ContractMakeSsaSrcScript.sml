@@ -9,6 +9,7 @@
  *)
 Theory o1ContractMakeSsaSrc
 Ancestors
+  o1MakeSsaStageFrame
   o1PassContract ptrDiscipline unitMemInv lowerDloadDefs venomPassSchedule
   list o1PassLift contextRawReachable venomInst venomWf venomFnScheduleRunner
   makeSsaDefs makeSsaCurrentProps makeSsaCurrentSim
@@ -115,7 +116,7 @@ Theorem make_ssa_src_stage_named_runs[local]:
                        make_ssa_input_ok fn /\ o1_fn_shape C fn)
     C.ctx_functions C'.ctx_functions
 Proof
-  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   `LENGTH C.ctx_functions = LENGTH C'.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
   simp[LIST_REL_EL_EQN] >> gen_tac >> strip_tac >>
   rename1 `n < LENGTH C'.ctx_functions` >>
@@ -139,10 +140,8 @@ Theorem make_ssa_src_stage_frame_sim:
                      frame_sim L C C' fn fn')
     C.ctx_functions C'.ctx_functions
 Proof
-  strip_tac >> drule_all make_ssa_src_stage_named_runs >> strip_tac >>
-  irule LIST_REL_mono >> goal_assum (drule_at Any) >> rpt strip_tac >>
-  gvs[] >> irule make_ssa_current_fn_frame_sim >>
-  gvs[make_ssa_input_ok_def, o1_fn_shape_def] >> metis_tac[]
+  strip_tac >> drule_all make_ssa_stage_named_frame >> disch_then (qspec_then `L` assume_tac) >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem make_ssa_src_stage_lookup_labels[local]:
@@ -176,7 +175,7 @@ Proof
     (simp[Abbr `d`, ctx_has_dalloca_def, EXISTS_MEM, MEM_EL, PULL_EXISTS] >>
      rpt strip_tac >>
      `n < LENGTH C.ctx_functions` by
-       metis_tac[make_ssa_src_stage_fns, LIST_REL_LENGTH] >>
+       metis_tac[make_ssa_stage_functions, LIST_REL_LENGTH] >>
      drule_all make_ssa_src_stage_el >> strip_tac >>
      `MEM (EL n' (fn_insts (EL n C'.ctx_functions)))
           (fn_insts (EL n C'.ctx_functions))` by simp[EL_MEM] >>
@@ -186,7 +185,7 @@ Proof
   >- (drule_all make_ssa_src_stage_lookup_labels >>
       disch_then (qspec_then `name` mp_tac) >>
       Cases_on `lookup_function name C'.ctx_functions` >>
-      fs[OPTREL_def] >> metis_tac[make_ssa_src_stage_fns]) >>
+      fs[OPTREL_def] >> metis_tac[make_ssa_stage_functions]) >>
   rpt gen_tac >> strip_tac >>
   drule_all make_ssa_stage_raw_frame >> strip_tac >>
   fs[dload_headroom_ok_def, ctx_has_dalloca_def, Abbr `k`, Abbr `d`,
