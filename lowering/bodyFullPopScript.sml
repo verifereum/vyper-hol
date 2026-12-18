@@ -1,6 +1,8 @@
 Theory bodyFullPop
 Ancestors
   bodyFullTarget bodyFullTargetRoots[qualified] exprBodyPreProps[qualified]
+  bodyGhostSiteFragment[qualified] gasOriginGhostSitePlacement[qualified] loweringShapeDefs[qualified]
+  ctorCallFreeRules[qualified] ctorCallFreeValues[qualified]
   vyperTypeCallGraph[qualified] supportedProgram[qualified]
   targetPlaceSim[qualified] supportedExprTraverse supportedExprs[qualified] allocLimits[qualified]
   targetPlaceSimCasesBase[qualified] bodyFullTargetDefs bodyFullPreds bodySimFull bodyFullOfVV
@@ -1456,6 +1458,20 @@ Proof
     (qpat_assum `compile_dynarray_pop _ _ _ _ _ _ _ = _` mp_tac >>
      qpat_assum `sb' = sb` (SUBST1_TAC o SYM) >>
      metis_tac[ci_mono_compile_dynarray_pop, pairTheory.SND]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                 GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+     qpat_assum `compile_dynarray_pop _ _ _ _ _ _ sm = _` (fn compile =>
+       let
+         val code = REWRITE_RULE [pairTheory.SND] (Q.AP_TERM `SND` compile)
+         val rule = BETA_RULE (Q.INST [`allow_params` |-> `F`,
+           `P` |-> `\opc. opc <> PARAM`, `prefix_len` |-> `LENGTH (state_insts sm)`]
+           ctorCallFreeValuesTheory.opcode_every_dynarray_pop)
+       in
+         mp_tac (REWRITE_RULE [code] (PART_MATCH (rand o rand o rand o rand) rule
+           (lhs (concl code))))
+       end) >>
+     simp[ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL]) >>
   `fn_has_code sa sm func /\ fn_has_code sm sb func` by
     (irule fn_has_code_split >> gvs[ci_mono_def]) >>
   `cs_extends shadow_sm shadow_sb` by
@@ -2257,6 +2273,23 @@ Resume pop_vv_full_of_target[immutable_suffix]:
     (qpat_assum `out_s with <|vs_vars := _; vs_memory := _; vs_immutables := _;
        vs_prev_bb := _; vs_current_bb := _; vs_inst_idx := _|> = t` mp_tac >>
      simp[NoAsms,venom_state_component_equality]) >>
+  `ghost_sites_placed ctx Ge out_s` by
+    (`alloca_inv t` by
+       (qpat_assum `stmt_state_rel _ ctx func cenv cx mid t`
+          (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+     `cs_extends sm sb` by fs[ci_mono_def] >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK out_s,Ge,te)`
+       (qspec_then `DF H0` (fn path =>
+          let
+            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+            val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+              `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+          end)) >>
+     disch_then (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `gas_path_mem ctx func t 0 (OK out_s)` by
     (qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK out_s,Ge,te)`
        (qspec_then `DF H0` mp_tac) >>
@@ -2471,7 +2504,7 @@ Resume pop_vv_full_of_target[immutable_value]:
   conj_tac
   >- (qpat_assum `vv_post H ctx func cenv cx (Pop ann bt) es sa sb s0 fin _ _ out_s`
         (ACCEPT_TAC o REWRITE_RULE [contextTheory.mk_ptr_def])) >>
-  rpt conj_tac >> (asm_rewrite_tac []) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   simp[] >> qexistsl_tac [`src`,`id`,`off`,`root_ty`,`itv`] >> simp[]
 QED
 
@@ -2865,6 +2898,25 @@ Resume pop_vv_full_of_target[memory_suffix]:
         (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
       qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
       simp[NoAsms, allocas_below_fmp_def] >> metis_tac[]) >>
+  conj_tac
+  >- (`alloca_inv t` by
+        (qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
+           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+      `cs_extends sm sb` by fs[ci_mono_def] >>
+      `u.vs_current_bb = sm.cs_current_bb` by
+        (qpat_assum `u = t with <|vs_vars := _; vs_memory := _|>`
+           (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
+      qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK (u with vs_inst_idx := _),G',tn')`
+        (qspec_then `DF H` (fn path =>
+           let
+             val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+               bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+             val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+           in
+             mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+               `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+           end)) >>
+      simp[memory_pop_insts_def]) >>
   conj_tac
   >- (qpat_assum `u = t with <|vs_vars := _; vs_memory := _|>`
         (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]) >>
@@ -3609,6 +3661,11 @@ Resume pop_vv_full_of_target[storage_positive]:
       qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
       Cases_on `tr` >> simp[NoAsms, sstore_def, tstore_def, allocas_below_fmp_def] >>
       metis_tac[]) >>
+  conj_tac
+  >- (qpat_assum `!D. inst_seq_ptr _ _ _ _ _ G1 tn1 (nested_pop_suffix _ _ _ _ _ _ _ _ _ _ _) t G' tn'`
+        (qspec_then `DF H` (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed))) >>
+      Cases_on `tr` >> simp[nested_pop_suffix_def,mk_inst_def,is_terminator_def]) >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "storage_ghost" >> conj_tac >- suspend "storage_pointer" >>
   conj_tac >- simp[Abbr `result`, NoAsms] >>

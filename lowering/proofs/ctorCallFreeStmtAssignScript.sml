@@ -443,7 +443,7 @@ Proof
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
-Theorem outcomes_free_recheck_target[local]:
+Theorem outcomes_free_recheck_target:
   (!opc. MEM opc [ADD; MLOAD; SLOAD; TLOAD; ILOAD; DLOAD; CALLDATALOAD; LT; ASSERT] ==> P opc) ==>
   !ancestors ce st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
   EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (compile_recheck_target ce ancestors st)))

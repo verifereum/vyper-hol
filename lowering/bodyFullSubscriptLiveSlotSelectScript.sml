@@ -1,6 +1,8 @@
 (* The captured storage or transient slot at the array-index cut. *)
 Theory bodyFullSubscriptLiveSlotSelect
 Ancestors vyperTypeExprSoundness[qualified,ignore_grammar]
+  bodyGhostSiteFragment[qualified] ctorCallFreeCallbacks[qualified]
+  ctorCallFreeRules[qualified] ctorCallFreeValues[qualified] loweringShapeDefs[qualified]
   accountsRelProps stmtSimAugAssignPlaceStorage vyperStorageFootprint
   vyperStorageWritePreservation loweringStateRelDefs
   bodyFullSubscriptExprSlotRegion bodyFullSubscriptPopSlotRegion
@@ -68,6 +70,7 @@ Proof
 QED
 
 Theorem subscript_live_slot_select_full:
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
   expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
   expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
   post_value_type cenv obj = expr_type obj /\
@@ -92,6 +95,7 @@ Theorem subscript_live_slot_select_full:
   storage_trace_domain cx st0 fin.storage_trace /\ fin.gas_obs = [] /\
   ~u.vs_halted /\ u.vs_current_bb = sn.cs_current_bb /\
   u.vs_inst_idx = LENGTH sn.cs_current_insts /\ alloca_history func u /\
+  ghost_sites_placed ctx Gi u /\
   s0.vs_alloca_next <= s.vs_alloca_next /\ s.vs_alloca_next <= u.vs_alloca_next /\
   ptr_vv_ok cx (post_value_type cenv obj) (PlaceR (StoragePlace tr slot vt)) bvv mid G1 tn1 s /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
@@ -115,6 +119,7 @@ Theorem subscript_live_slot_select_full:
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G t /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ptr_vv_ok cx (post_value_type cenv (Subscript ann obj idx)) tv (LocatedValue ann (mk_ptr dst loc)) ee G tn t /\
@@ -371,6 +376,51 @@ Proof
      qexistsl [`Gq`,`fin`,`Abort Revert_abort q`,`INR (Error (RuntimeError msg))`,`tnq`] >>
      gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def,
          fragExecTheory.exit_result_def]) >>
+  `ghost_sites_placed ctx Gq q` by
+    (`alloca_inv u` by
+       (qpat_assum `stmt_state_rel H0 ctx func cenv cx fin u`
+          (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `cs_extends sn sb` by
+       (`ci_mono sn sb` suffices_by simp[exprLoweringPropsTheory.ci_mono_def] >>
+        qpat_assum `compile_array_subscript p.ptr_operand iop dyn cnt 1 _ _ _ sn = _`
+          (SUBST1_TAC o SYM o PURE_REWRITE_RULE [pairTheory.SND] o Q.AP_TERM `SND`) >>
+        irule exprLoweringPropsTheory.ci_mono_compile_array_subscript >>
+        simp[exprLoweringPropsTheory.ci_mono_compile_ptr_load]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sn sb)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `s` |-> `sn`,
+          `prefix_len` |-> `LENGTH (state_insts sn)`,
+          `loader` |-> `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca (slot_loc tr)`,
+          `b` |-> `p.ptr_operand`, `i` |-> `iop`, `d` |-> `dyn`, `n` |-> `cnt`,
+          `ws` |-> `1`, `sz` |-> `type_slot_size etv`, `sg` |-> `is_signed_type (expr_type idx)`]
+          ctorCallFreeCallbacksTheory.outcomes_free_array_subscript_suffix) >>
+        qpat_assum `compile_array_subscript p.ptr_operand iop dyn cnt 1 _ _ _ sn = _`
+          (fn code => simp[NoAsms,code,ctorCallFreeRulesTheory.state_inst_suffix_def,
+                           rich_listTheory.DROP_LENGTH_NIL]) >>
+        disch_then irule >> rpt gen_tac >> rename1 `compile_ptr_load _ _ _ off cur` >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sn)`, `ctor` |-> `cenv.ce_is_ctor`,
+          `imm` |-> `cenv.ce_imm_alloca`, `loc` |-> `slot_loc tr`,
+          `off` |-> `off`, `s` |-> `cur`]
+          ctorCallFreeValuesTheory.outcomes_free_ptr_load_suffix) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def]) >>
+     `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (u,Gi,tni) [] (OK q,Gq,tnq)` by
+       (qpat_assum `idx_in_range _ iw nw` (fn in_range =>
+          qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,tni) [] (if _ then _ else _,Gq,tnq)`
+            (ACCEPT_TAC o SIMP_RULE bool_ss [in_range]))) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (u,Gi,tni) [] (OK q,Gq,tnq)`
+       (qspec_then `DF H0` (fn path =>
+          let
+            val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+              bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+            val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+          in
+            mp_tac (MP (Q.INST [`sa` |-> `sn`, `sb` |-> `sb`,
+              `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+          end)) >>
+     simp[]) >>
   qpat_assum `idx_in_range _ iw nw <=> _` (drule_then strip_assume_tac o iffLR) >>
   `!n. bd = Dynamic n ==> Num i < w2n (lookup_storage slot (get_storage cx fin tr))` by
     (qx_gen_tac `n` >> disch_tac >>
