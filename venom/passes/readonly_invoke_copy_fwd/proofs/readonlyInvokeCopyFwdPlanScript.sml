@@ -86,22 +86,6 @@ Inductive ricf_block_trace:
     ricf_block_trace bb (e::es) bb')
 End
 
-(* Original header before the scratch arity adaptation.
-Theorem ricf_one_forward_certificate:
-  ricf_try_forward ctx bb k = SOME (sv, sites) ==>
-  ricf_block_trace bb
-    [<| rfe_ctx := ctx; rfe_index := k;
-        rfe_source := sv; rfe_sites := sites |>]
-    (ricf_event_apply
-      <| rfe_ctx := ctx; rfe_index := k;
-         rfe_source := sv; rfe_sites := sites |> bb)
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  strip_tac >> irule ricf_block_trace_cons >>
-  simp[ricf_event_ok_def, ricf_block_trace_nil]
-QED
-*)
 Theorem ricf_one_forward_certificate:
   !rule fn ctx bb k sv sites.
   ricf_try_forward rule ctx fn bb k = SOME (sv, sites) ==>
@@ -112,7 +96,8 @@ Theorem ricf_one_forward_certificate:
       <| rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := fn; rfe_index := k;
          rfe_source := sv; rfe_sites := sites |> bb)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> irule ricf_block_trace_cons >>
+  simp[ricf_event_ok_def, ricf_block_trace_nil]
 QED
 
 Theorem ricf_block_trace_append:
@@ -374,59 +359,45 @@ Proof
   cheat
 QED
 
-(* Original header before the scratch arity adaptation.
-Theorem ricf_block_step_certificate:
-  !ctx c bb i. ?es.
-    ricf_block_trace bb es (SND (ricf_block_step ctx (c,bb) i)) /\
-    EVERY (\e. e.rfe_ctx = ctx) es
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  rpt gen_tac >> rw[ricf_block_step_def] >>
-  TRY (qexists_tac `[]` >> simp[ricf_block_trace_nil] >> NO_TAC) >>
-  Cases_on `ricf_try_forward ctx bb i` >> simp[]
-  >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
-  PairCases_on `x` >> simp[] >>
-  qexists_tac `[<| rfe_ctx := ctx; rfe_index := i;
-                  rfe_source := x0; rfe_sites := x1 |>]` >>
-  drule ricf_one_forward_certificate >>
-  simp[ricf_event_apply_def, ricf_event_source_def]
-QED
-*)
 Theorem ricf_block_step_certificate:
   !rule ctx fn pre post c bb i. ?es.
     ricf_block_trace bb es (SND (ricf_block_step rule ctx fn pre post (c,bb) i)) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
-  cheat
+  rpt gen_tac >> simp[ricf_block_step_def] >>
+  Cases_on `i >= LENGTH bb.bb_instructions` >> simp[]
+  >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
+  Cases_on `(EL i bb.bb_instructions).inst_opcode <> MCOPY` >> simp[]
+  >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
+  Cases_on
+    `ricf_try_forward rule ctx (fn with fn_blocks := pre ++ [bb] ++ post) bb i` >>
+  simp[]
+  >- (qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
+  PairCases_on `x` >> simp[] >>
+  qexists_tac `[<| rfe_ctx := ctx; rfe_rule := rule;
+                   rfe_live_fn := fn with fn_blocks := pre ++ [bb] ++ post;
+                   rfe_index := i; rfe_source := x0; rfe_sites := x1 |>]` >>
+  drule ricf_one_forward_certificate >>
+  simp[ricf_event_apply_def, ricf_event_source_def]
 QED
 
-(* Original header before the scratch arity adaptation.
-Theorem ricf_block_fold_certificate:
-  !is c bb. ?es.
-    ricf_block_trace bb es (SND (FOLDL (ricf_block_step ctx) (c,bb) is)) /\
-    EVERY (\e. e.rfe_ctx = ctx) es
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  Induct >> simp[]
-  >- (rpt gen_tac >> qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
-  rpt gen_tac >>
-  qspecl_then [`ctx`,`c`,`bb`,`h`] strip_assume_tac
-    ricf_block_step_certificate >>
-  Cases_on `ricf_block_step ctx (c,bb) h` >> gvs[] >>
-  first_x_assum (qspecl_then [`q`,`r`] strip_assume_tac) >>
-  qexists_tac `es ++ es'` >> simp[] >>
-  metis_tac[ricf_block_trace_append]
-QED
-*)
 Theorem ricf_block_fold_certificate:
   !rule ctx fn pre post is c bb. ?es.
     ricf_block_trace bb es
       (SND (FOLDL (ricf_block_step rule ctx fn pre post) (c,bb) is)) /\
     EVERY (\e. e.rfe_ctx = ctx) es
 Proof
-  cheat
+  gen_tac >> gen_tac >> gen_tac >> gen_tac >> gen_tac >>
+  Induct >> simp[]
+  >- (rpt gen_tac >> qexists_tac `[]` >> simp[ricf_block_trace_nil]) >>
+  rpt gen_tac >>
+  qspecl_then [`rule`, `ctx`, `fn`, `pre`, `post`, `c`, `bb`, `h`]
+    strip_assume_tac ricf_block_step_certificate >>
+  Cases_on `ricf_block_step rule ctx fn pre post (c,bb) h` >> gvs[] >>
+  rename1 `ricf_block_step rule ctx fn pre post (c,bb) h = (changed,next_bb)` >>
+  first_x_assum (qspecl_then [`changed`, `next_bb`] strip_assume_tac) >>
+  qexists_tac `es ++ es'` >> simp[] >>
+  metis_tac[ricf_block_trace_append]
 QED
 
 (* Original header before the scratch arity and return projection adaptation.

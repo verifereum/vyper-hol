@@ -1450,31 +1450,6 @@ Proof
   simp[mk_nop_inst_def]
 QED
 
-(* Original header before the scratch arity and return projection adaptation.
-Theorem ircf_transform_block_phis:
-  phi_prefix_length (SND (ircf_transform_block ctx bb)).bb_instructions =
-    phi_prefix_length bb.bb_instructions /\
-  eval_phis s (SND (ircf_transform_block ctx bb)).bb_instructions =
-    eval_phis s bb.bb_instructions
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  simp[ircf_transform_block_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL fold_step _ _` >>
-  `!xs acc. phi_prefix_length (SND (FOLDL fold_step acc xs)).bb_instructions =
-      phi_prefix_length (SND acc).bb_instructions /\
-    eval_phis s (SND (FOLDL fold_step acc xs)).bb_instructions =
-      eval_phis s (SND acc).bb_instructions` by
-    (Induct >> simp[] >> rpt gen_tac >>
-     first_x_assum (qspec_then `fold_step acc h` mp_tac) >>
-     PairCases_on `acc` >> simp[Abbr `fold_step`] >>
-     Cases_on `h >= LENGTH acc1.bb_instructions` >> simp[] >>
-     Cases_on `(EL h acc1.bb_instructions).inst_opcode <> MCOPY` >> simp[] >>
-     Cases_on `ircf_try_forward ctx acc1 h` >> simp[] >>
-     metis_tac[ircf_try_forward_phis]) >>
-  simp[]
-QED
-*)
 Theorem ircf_transform_block_phis:
   !ctx fn pre post bb s.
   phi_prefix_length (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions =
@@ -1482,7 +1457,21 @@ Theorem ircf_transform_block_phis:
   eval_phis s (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_instructions =
     eval_phis s bb.bb_instructions
 Proof
-  cheat
+  rpt gen_tac >> simp[ircf_transform_block_def] >>
+  qmatch_goalsub_abbrev_tac
+    `FOLDL fold_block (F,ctx,bb) (COUNT_LIST (LENGTH bb.bb_instructions))` >>
+  `!ks acc.
+    phi_prefix_length (SND (SND (FOLDL fold_block acc ks))).bb_instructions =
+      phi_prefix_length (SND (SND acc)).bb_instructions /\
+    eval_phis s (SND (SND (FOLDL fold_block acc ks))).bb_instructions =
+      eval_phis s (SND (SND acc)).bb_instructions` suffices_by simp[] >>
+  Induct >> simp[] >> rpt gen_tac >>
+  first_x_assum (qspec_then `fold_block acc h` mp_tac) >>
+  PairCases_on `acc` >> simp[Abbr `fold_block`] >>
+  Cases_on `h >= LENGTH acc2.bb_instructions` >> simp[] >>
+  Cases_on `(EL h acc2.bb_instructions).inst_opcode <> MCOPY` >> simp[] >>
+  Cases_on `ircf_try_forward acc1 acc2 h` >> simp[] >>
+  metis_tac[ircf_try_forward_phis]
 QED
 
 Theorem ircf_block_plan_classification:

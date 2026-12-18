@@ -4115,6 +4115,19 @@ Proof
   cheat
 QED
 
+Theorem ircf_try_forward_well_formed[local]:
+  ircf_try_forward ctx bb k = SOME ins /\ bb_well_formed bb ==>
+  bb_well_formed (bb with bb_instructions := ins)
+Proof
+  strip_tac >>
+  drule ircf_try_forward_prefix_and_copy >> strip_tac >>
+  drule ircf_try_forward_inst_fields >> strip_tac >>
+  irule passSharedPropsTheory.bb_well_formed_transfer >>
+  qexists_tac `bb.bb_instructions` >> simp[] >>
+  conj_tac >> rpt strip_tac >>
+  Cases_on `i = k` >> gvs[mk_nop_inst_def, is_terminator_def]
+QED
+
 Theorem ircf_tbb_well_formed:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ircf_no_dst_write_alias C.ctx_functions /\
@@ -4122,15 +4135,20 @@ Theorem ircf_tbb_well_formed:
   bb_well_formed (ircf_tbb fm rma C fn bb)
 Proof
   strip_tac >>
-  `wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
-   ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, wf_ssa_def] >>
+  `bb_well_formed bb` by
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, wf_function_def] >>
      metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
-  irule ircf_block_plan_well_formed >> qexistsl_tac [`bb`, `fn`] >>
-  conj_tac
-  >- (fs[wf_function_def, EVERY_MEM] >> metis_tac[]) >>
-  simp[ircf_tbb_def] >> irule ircf_transform_block_plan >>
-  fs[EVERY_MEM] >> metis_tac[]
+  simp[ircf_tbb_def, ircf_transform_block_def] >>
+  qmatch_goalsub_abbrev_tac `FOLDL fold_block (F,_,bb) _` >>
+  `!ks acc. bb_well_formed (SND (SND acc)) ==>
+     bb_well_formed (SND (SND (FOLDL fold_block acc ks)))` suffices_by simp[] >>
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >>
+  PairCases_on `acc` >> gvs[Abbr `fold_block`] >>
+  Cases_on `h >= LENGTH acc2.bb_instructions` >> simp[] >>
+  Cases_on `(EL h acc2.bb_instructions).inst_opcode <> MCOPY` >> simp[] >>
+  Cases_on `ircf_try_forward acc1 acc2 h` >> simp[] >>
+  metis_tac[ircf_try_forward_well_formed]
 QED
 
 Theorem ircf_block_target_transport:
