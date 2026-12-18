@@ -167,13 +167,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem icf_collect_aliases_some_empty:
-  icf_collect_aliases md dfg v = SOME aliases ==>
-  icf_collect_aliases {} dfg v = SOME aliases
-Proof
-  simp[icf_collect_aliases_def, AllCaseEqs()]
-QED
-
 Triviality producer_count:
   !insts.
     LENGTH (FLAT (MAP (\inst. MAP (K inst) (FILTER ($= v) inst.inst_outputs))
