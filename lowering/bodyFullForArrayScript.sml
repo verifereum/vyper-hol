@@ -415,6 +415,7 @@ Theorem for_array_expr_prefix_full_root:
   (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
   return_buf_frame d c sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -432,6 +433,7 @@ Theorem for_array_expr_prefix_full_root:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G1 t /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
@@ -512,6 +514,7 @@ Theorem for_array_expr_prefix_full:
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
   return_buf_frame d c sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func c cx es s /\
@@ -528,6 +531,7 @@ Theorem for_array_expr_prefix_full:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G1 t /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
@@ -2134,6 +2138,7 @@ Theorem for_nonslot_array_prefix_full:
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
   return_buf_frame d c sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func c cx es s /\
@@ -2216,6 +2221,7 @@ Proof
       vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G1 t /\
       s.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
