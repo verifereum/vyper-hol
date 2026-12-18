@@ -3,7 +3,8 @@ Ancestors
   compileEnv context exprLoweringProps fragExec loweringShapeDefs
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
   list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix pointerClosure
-  lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure
+  lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure stmtLoweringMono loweringShapeRules
+  loweringOutputFreshnessScratch
 
 val one_origin = ``\P func v.
   inline_ptr_single_root P func (Var v)``;
@@ -99,6 +100,59 @@ Proof
   `pointer_derived_vars func {r1} SUBSET fn_pv P func` by
     (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
   metis_tac[SUBSET_DEF]
+QED
+
+Triviality scalar_output:
+  (!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = inst) /\
+  inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\
+  inst.inst_opcode <> PARAM /\
+  (is_pointer_preserving_op inst.inst_opcode ==>
+   !u. MEM (Var u) inst.inst_operands ==> u NOTIN fn_pv P func) ==>
+  v NOTIN fn_pv P func
+Proof
+  strip_tac >>
+  `v NOTIN ptr_roots P func` by
+    (spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss())
+       [ptr_roots_def, alloca_roots_def]) >>
+     `MEM v inst'.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
+     `inst' = inst` by metis_tac[] >>
+     gvs[]) >>
+  spose_not_then assume_tac >>
+  `MEM v (pointer_use_vars func (SET_TO_LIST (ptr_roots P func)))` by
+    fs[fn_pv_def, pointer_derived_vars_def] >>
+  drule_then strip_assume_tac pointer_use_vars_mem_char
+  >- fs[MEM_SET_TO_LIST, FINITE_ptr_roots] >>
+  rename1 `MEM edge blk.bb_instructions` >>
+  `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
+  `edge = inst` by metis_tac[] >>
+  `u IN fn_pv P func` by simp[fn_pv_def, pointer_derived_vars_def] >>
+  metis_tac[]
+QED
+
+Triviality scalar_dynarray_element:
+  (!i. MEM i (fn_insts func) /\ MEM data_var i.inst_outputs ==>
+       i = mk_inst data_id ADD [Lit base_word; Lit overhead] [data_var]) /\
+  (!i. MEM i (fn_insts func) /\ MEM index_var i.inst_outputs ==>
+       i = mk_inst index_id MUL [len; Lit elem_width] [index_var]) /\
+  (!i. MEM i (fn_insts func) /\ MEM addr_var i.inst_outputs ==>
+       i = mk_inst addr_id ADD [Var data_var; Var index_var] [addr_var]) ==>
+  addr_var NOTIN fn_pv P func
+Proof
+  strip_tac >>
+  `data_var NOTIN fn_pv P func` by
+    (irule scalar_output >>
+     qexists_tac `mk_inst data_id ADD [Lit base_word; Lit overhead] [data_var]` >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, mk_inst_def]) >>
+  `index_var NOTIN fn_pv P func` by
+    (irule scalar_output >>
+     qexists_tac `mk_inst index_id MUL [len; Lit elem_width] [index_var]` >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, mk_inst_def, is_pointer_preserving_op_def]) >>
+  irule scalar_output >>
+  qexists_tac `mk_inst addr_id ADD [Var data_var; Var index_var] [addr_var]` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[mk_inst_def, is_pointer_preserving_op_def, DISJ_IMP_THM]
 QED
 
 Triviality observed_load_scalar:
@@ -344,4 +398,59 @@ Proof
     write_root_invariant_append)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   simp[mk_inst_def] >> fs[mk_inst_def]
+QED
+
+Triviality drop_instruction_prefix:
+  DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
+Proof
+  simp[rich_listTheory.DROP_APPEND, rich_listTheory.DROP_LENGTH_APPEND]
+QED
+
+Triviality write_root_invariant_append_literal_dynarray:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  compile_dynarray_append ce (Lit base_word) val_op ws sz dst_ty src_ty cap T LocMemory
+    before_emit = ((),after_emit) /\
+  ci_mono after_emit last /\
+  (!i j v. MEM i (added_insts before_emit after_emit) /\ i.inst_opcode <> ASSIGN /\
+    MEM v i.inst_outputs /\ MEM j (fn_insts func) /\ MEM v j.inst_outputs ==> j = i) ==>
+  ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  `ci_mono before_emit after_emit` by
+    (mp_tac (Q.SPECL [`ce`, `Lit base_word`, `val_op`, `ws`, `sz`,
+        `dst_ty`, `src_ty`, `cap`, `T`, `LocMemory`, `before_emit`]
+        ci_mono_compile_dynarray_append) >> simp[]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+    write_root_invariant_append)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[] >>
+  qpat_x_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[exprLoweringTheory.compile_dynarray_append_def, compile_ptr_load_def, compile_ptr_store_def,
+       comp_bind_def, comp_ignore_bind_def, pairTheory.UNCURRY, emit_op_eq, emit_void_eq] >>
+  disch_then (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `!i j v. MEM i (added_insts _ _) /\ _ ==> _` mp_tac >>
+  simp[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, drop_instruction_prefix, APPEND] >>
+  disch_tac >> conj_tac >- simp[mk_inst_def] >>
+  rpt gen_tac >> PURE_REWRITE_TAC [MEM] >>
+  disch_then (fn th =>
+    mp_tac (CONJUNCT2 th) >>
+    REPEAT_TCL DISJ_CASES_THEN
+      (fn eq => if aconv (concl eq) boolSyntax.F then CONTR_TAC eq else SUBST1_TAC eq)
+      (CONJUNCT1 th)) >>
+  simp[mk_inst_def, mem_write_ops_def] >>
+  strip_tac >> gvs[] >>
+  qmatch_goalsub_abbrev_tac `inline_ptr_single_root P func (Var addr)` >>
+  `addr NOTIN fn_pv P func` suffices_by
+    (strip_tac >> simp[] >> irule (BETA_RULE scalar_one_origin) >> simp[]) >>
+  irule scalar_dynarray_element >>
+  qexistsl_tac [`before_emit.cs_next_id + 5`, `base_word`,
+    `before_emit.cs_next_id + 3`, `STRING #"%" (toString (before_emit.cs_next_var + 2))`,
+    `n2w sz`, `before_emit.cs_next_id + 4`, `STRING #"%" (toString (before_emit.cs_next_var + 3))`,
+    `Var (STRING #"%" (toString before_emit.cs_next_var))`, `n2w ws`] >>
+  qpat_x_assum `Abbrev (addr = _)` (SUBST_ALL_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  rpt conj_tac >> gen_tac >> strip_tac >>
+  qpat_assum `!i j v. _ ==> j = i`
+    irule >>
+  rpt conj_tac >> simp_tac (srw_ss()) [mk_inst_def] >> first_assum ACCEPT_TAC
 QED
