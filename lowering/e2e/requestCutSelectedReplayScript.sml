@@ -31,7 +31,7 @@ Ancestors
   blockSimHelpers codegenRel dftGasInvTerminalReach venomExecProps rich_list
   fnPlanPlaceRevertPostamble asmRelocDataEnv asmSpliceOwn
   asmSymBridge codegenLabelDisciplined symbolResolve createHaltDefs callTrace
-  dftPacketReservedMask dftPacketWindowGas dftPacketReservedGas dftGasAheadDefs
+  dftGasAheadDefs
   requestCutStoppedObservation requestCutCfgWindowEvidence dftWaveStaticMemoryInv
   createHaltRunPin[qualified]
   dftGasFromListLookup o1DftStageSsa dftGasInvMemoryRanges
@@ -271,118 +271,9 @@ val discharge_replay_hypotheses =
   disch_then (qx_choosel_then [`Ds`, `source_fuel`, `extra`] strip_assume_tac) >>
   qexistsl_tac [`Ds`, `source_fuel`, `extra`] >> asm_rewrite_tac[];
 
-Theorem replay_reserve_window[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk PG G tn fn inst s oms om hs hist) raw_slots sites unused /\
-  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) ==>
-  ?bb bt ps xs ys order in_state h0 body_entry pos wkeys n resv slots.
-    FLOOKUP blocks (p,d) =
-      SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE) /\
-    wkeys = FILTER (\key. MEM key keys)
-      (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
-        (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
-    n = MIN (LENGTH wkeys) (LENGTH unused) /\
-    resv = ZIP (TAKE n wkeys, TAKE n unused) /\
-    slots = MAP (ALOOKUP (obs ++ resv)) keys /\
-    LENGTH slots = LENGTH raw_slots /\
-    PERM (MAP THE (FILTER IS_SOME slots) ++ DROP n unused)
-      (MAP THE (FILTER IS_SOME raw_slots) ++ unused) /\
-    (!raw. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) slots raw ==>
-      LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all request_cut_packet_mask_observations >> strip_tac >>
-  `(?bb bt ps xs ys order in_state h0 body_entry pos.
-      FLOOKUP blocks (p,d) =
-        SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE)) /\
-   PERM (MAP (\(key,slot). (key,THE slot))
-     (FILTER (\(key,slot). IS_SOME slot) (ZIP (keys,raw_slots)))) obs` by
-    (qhdtm_assum `dft_focus_packet_rel`
-      (strip_assume_tac o SIMP_RULE bool_ss [dft_focus_packet_rel_def, LET_THM]) >>
-     qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _`
-       (map_every (SUBST_ALL_TAC o SYM) o CONJUNCTS o PURE_REWRITE_RULE [joint_config_11]) >>
-     qpat_x_assum `(j,obs) = _`
-       (fn th =>
-         let val (index_eq, obs_eq) = CONJ_PAIR (PURE_REWRITE_RULE [pairTheory.PAIR_EQ] th)
-         in SUBST_ALL_TAC (SYM index_eq) >>
-            assume_tac (PURE_REWRITE_RULE [SYM index_eq] obs_eq) end) >>
-     conj_tac
-     >- (qpat_assum `FLOOKUP blocks (p,d) = SOME (_,_,_,_,_,_,_,_,_,_,OK s,F,NONE)` (fn row =>
-           let val fields = pairSyntax.strip_pair (rand (rhs (concl row)))
-           in map_every EXISTS_TAC (List.take (fields, 10)) >> ACCEPT_TAC row end)) >>
-     qpat_assum `obs = trace_gas _` (fn obs_eq =>
-       qpat_assum `keys = FLAT _` (fn keys_eq =>
-         qpat_assum `raw_slots = FLAT _` (fn slots_eq =>
-           qpat_assum `PERM (MAP _ (FILTER _ (ZIP (FLAT _, FLAT _)))) (trace_gas _)`
-             (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM keys_eq, GSYM slots_eq, GSYM obs_eq]))))) >>
-  qabbrev_tac `wkeys = FILTER (\key. MEM key keys)
-    (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
-      (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys)))))` >>
-  qabbrev_tac `n = MIN (LENGTH wkeys) (LENGTH unused)` >>
-  qabbrev_tac `resv = ZIP (TAKE n wkeys, TAKE n unused)` >>
-  qabbrev_tac `slots = MAP (ALOOKUP (obs ++ resv)) keys` >>
-  `ALL_DISTINCT wkeys /\ EVERY (\key. ~MEM key (MAP FST obs) /\ MEM key keys) wkeys` by
-    (mp_tac (Q.INST [`h` |-> `hist`, `sched` |-> `order`] packet_window_gas_keys) >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[Abbr `wkeys`])) >>
-     simp[Abbr `wkeys`, EVERY_MEM, MEM_FILTER] >>
-     metis_tac[]) >>
-  mp_tac (INST_TYPE [alpha |-> ``:(num # num) list # num # num``,
-    beta |-> ``:256 word``] reserved_mask) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-    simp[Abbr `n`, Abbr `resv`, Abbr `slots`])) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qexistsl_tac [`bb`,`bt`,`ps`,`xs`,`ys`,`order`,`in_state`,`h0`,`body_entry`,`pos`,
-    `wkeys`,`n`,`resv`,`slots`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  simp[Abbr `wkeys`, Abbr `n`, Abbr `resv`, Abbr `slots`]
-QED
-
-Theorem replay_frontier_gas[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk PG G tn fn inst s oms om hs hist) raw_slots sites unused /\
-  FLOOKUP blocks (p,d) =
-    SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE) /\
-  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
-  wkeys = FILTER (\key. MEM key keys)
-    (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
-      (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
-  n = MIN (LENGTH wkeys) (LENGTH unused) /\
-  resv = ZIP (TAKE n wkeys, TAKE n unused) /\
-  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
-  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of NONE => 0w | SOME w => w) /\
-  inv_memory_observation inst.inst_opcode /\ ~in_revert_forward fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME gas_bb ==>
-  gas_ahead_agree orc p d fn
-    (s with <|vs_gas_readings := s.vs_gas_readings ++ gas_pad orc p d gas_bb s;
-              vs_outcomes := os|>)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`packet` |-> `(j,obs)`, `h` |-> `hist`] dft_packet_guarded_cursor) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[])) >>
-  disch_then (choose_named
-    ["sf","inc","entry","ord","b0","b1","pp","xx","yy","row_order","entry_state",
-     "hh","be","hbe","count","q","z"] (map_every assume_tac o CONJUNCTS)) >>
-  `body_entry = SOME (be,hbe)` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-      [`FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE)`,
-       `FLOOKUP blocks (p,d) = SOME (_,_,_,_,_,_,_,_,SOME (be,hbe),_,OK s,F,NONE)`] >>
-     simp[NoAsms]) >>
-  qpat_x_assum `body_entry = SOME (be,hbe)` SUBST_ALL_TAC >>
-  irule gas_pad_agree >>
-  conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  mp_tac (Q.INST [`h` |-> `hist`, `sched` |-> `order`] reserved_gas_agree_readings) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
-QED
-
 val replay_select =
   disch_then (qx_choosel_then
-    [`raw_slots`, `sites`, `unused`, `N`, `root_sf`, `root_tf`, `root_entry`, `lbl7`,
+    [`slots`, `runused`, `resv`, `raw_slots`, `sites`, `unused`, `N`, `root_sf`, `root_tf`, `root_entry`, `lbl7`,
      `q80`, `q90`, `evs8`, `qs8`, `evs9`, `qs9`, `schedules`, `current`, `saved`,
      `asm_fuel`, `ast`, `ss`, `j`, `obs`, `acts`, `blocks`, `calls`, `ms_tab`, `es_tab`, `ks_tab`,
      `rooted_eval`, `p`, `d`,
@@ -390,33 +281,17 @@ val replay_select =
      `stk9`, `PG9`, `G9`, `tn9`, `fn9`, `inst9`, `s9`, `oms9`, `om9`, `hs9`, `hist9`]
     (map_every assume_tac o CONJUNCTS));
 
-val replay_reserve =
+val replay_packet_filling =
   qabbrev_tac `keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` >>
+      (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` >>
   `keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` by simp[Abbr `keys`] >>
-  qhdtm_assum `dft_focus_packet_rel` (fn packet =>
-    qpat_assum `keys = FLAT _` (mp_tac o MATCH_MP replay_reserve_window o CONJ packet)) >>
-  disch_then (qx_choosel_then
-    [`resv_bb`,`resv_bt`,`resv_ps`,`resv_xs`,`resv_ys`,`resv_order`,`resv_in`,`resv_h0`,
-     `resv_body`,`resv_pos`,`wkeys`,`nresv`,`resv`,`slots`]
-    (map_every assume_tac o CONJUNCTS));
-
-val replay_reserve_fill =
-  qexistsl_tac [`slots`, `sites`, `DROP nresv unused`] >>
-  conj_tac >- (
-    qpat_assum `LENGTH slots = LENGTH raw_slots` SUBST1_TAC >>
-    first_assum ACCEPT_TAC) >>
-  conj_tac >- (
-    irule sortingTheory.PERM_TRANS >>
-    qexists_tac `MAP THE (FILTER IS_SOME raw_slots) ++ unused` >>
-    conj_tac >> first_assum ACCEPT_TAC) >>
+      (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` by simp[Abbr `keys`] >>
+  qexistsl_tac [`slots`, `sites`, `runused`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `raw` >> strip_tac >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw` by
-    (qpat_assum `!raw. LIST_REL _ slots raw ==> _` drule >> simp[]) >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (MAP (ALOOKUP (obs ++ resv)) keys) raw` by
-    (qpat_assum `slots = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!raw. LIST_REL _ slots raw ==> _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
   conj_tac >- (qpat_assum `!raw. LIST_REL _ raw_slots raw ==> _` drule >> simp[]) >>
   conj_tac >- suspend "exit" >>
   qx_genl_tac [`D`, `k`, `vs`, `fn`, `inst`, `s`, `fuel`, `post`] >>
@@ -924,17 +799,10 @@ val replay_endpoint_memory_gas =
       (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ gas_pad orc p d gas_bb s8;
                  vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)` by
     (qx_gen_tac `gas_bb` >> strip_tac >>
-     mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `s` |-> `s8`,
-        `inst` |-> `inst8`, `fn` |-> `fn8`, `stk` |-> `stk8`, `PG` |-> `PG8`,
-        `G` |-> `G8`, `tn` |-> `tn8`, `oms` |-> `oms8`, `om` |-> `om8`,
-        `hs` |-> `hs8`, `hist` |-> `hist8`, `bb` |-> `resv_bb`,
-        `bt` |-> `resv_bt`, `ps` |-> `resv_ps`, `xs` |-> `resv_xs`, `ys` |-> `resv_ys`,
-        `order` |-> `resv_order`, `in_state` |-> `resv_in`, `h0` |-> `resv_h0`,
-        `body_entry` |-> `resv_body`, `pos` |-> `resv_pos`, `n` |-> `nresv`,
-        `os` |-> `TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes`] replay_frontier_gas) >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-        simp_tac bool_ss [Abbr `orc`, focus_gas_oracle_def])) >>
-     disch_then ACCEPT_TAC);
+     qpat_assum `!bb os. inv_memory_observation _ /\ _ ==> gas_ahead_agree _ _ _ _ _`
+       (qspecl_then [`gas_bb`, `TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes`] mp_tac) >>
+     simp_tac (srw_ss()) [Abbr `orc`, Abbr `keys`, focus_gas_oracle_def] >>
+     disch_then irule >> asm_rewrite_tac[]);
 
 val replay_endpoint_local_memory =
   `?bb8. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8` by
@@ -1481,8 +1349,7 @@ Proof
   (impl_tac >- discharge_replay_hypotheses) >>
   PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   replay_select >>
-  replay_reserve >>
-  replay_reserve_fill >>
+  replay_packet_filling >>
   drule_all_then strip_assume_tac request_cut_stage_facts >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `v` |-> `vs0`, `es` |-> `es0`]
     request_cut_entry_facts_own) >>

@@ -456,8 +456,8 @@ fun prove_selected_replay select replay =
         val witnesses = fst (strip_exists (concl selected))
         fun use_selection th =
           let
-            val facts = CONJUNCTS th
-            val prefix = List.take (witnesses, 3)
+            val facts = CONJUNCTS (CONJUNCT1 th)
+            val prefix = List.take (List.drop (witnesses, 3), 3)
           in
             map_every EXISTS_TAC prefix >> conj_tac >- first_assum ACCEPT_TAC >>
             conj_tac >- first_assum ACCEPT_TAC >> finish facts
