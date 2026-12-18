@@ -13,7 +13,7 @@ Ancestors
   symbolicSourceCompilerBuiltinFrame symbolicSourceCompilerCallFrame
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
   loweringShapeDefs loweringShapeRules loweringStateRelDefs unitShapeDefs[qualified]
-  rich_list arithmetic abiEncoder
+  rich_list arithmetic abiEncoder entryStateRel[qualified]
 
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
@@ -4616,4 +4616,151 @@ Proof
   impl_tac >- (rpt gen_tac >> Cases_on `iter` >>
     simp[peak_scope_compile_range, peak_scope_compile_array]) >>
   simp[peak_scope_program_def] >> metis_tac[]
+QED
+
+Triviality peak_scope_program_stmts:
+  loop_ctx_shape_ok lc ==>
+  peak_scope_program (peak_stmt_targets ce lc) {} (\st. cenv_shape_mode_ok F st ce)
+    (compile_stmts ce lc ty ss)
+Proof
+  simp[peak_scope_program_def, peak_compile_stmts_scope]
+QED
+
+Triviality peak_scope_program_lock:
+  shape_mode_stable F P /\ peak_scope_program t p P n ==>
+  peak_scope_program t p P
+    (comp_ignore_bind (if nr then compile_nonreentrant_lock key tr view else comp_return ()) n)
+Proof
+  strip_tac >> simp[comp_ignore_bind_def] >> irule peak_scope_program_prepend_closed >>
+  conj_tac
+  >- (IF_CASES_TAC >> simp[compile_nonreentrant_lock_def] >> peak_stage_tac []) >>
+  qexists_tac `K P` >> simp[combinTheory.K_DEF] >>
+  IF_CASES_TAC
+  >- (irule shape_step_frame_from_mode >> irule_at Any compile_nonreentrant_lock_shape_mode >>
+      qexists_tac `P` >> simp[]) >>
+  irule shape_step_return_mode >> simp[]
+QED
+
+Triviality peak_scope_program_unlock:
+  shape_mode_stable F P /\ peak_scope_program t p P n ==>
+  peak_scope_program t p P
+    (comp_ignore_bind (if nr then compile_nonreentrant_unlock key tr view else comp_return ()) n)
+Proof
+  strip_tac >> simp[comp_ignore_bind_def] >> irule peak_scope_program_prepend_closed >>
+  conj_tac
+  >- (IF_CASES_TAC >> simp[compile_nonreentrant_unlock_def] >> peak_stage_tac []) >>
+  qexists_tac `K P` >> simp[combinTheory.K_DEF] >>
+  IF_CASES_TAC
+  >- (irule shape_step_frame_from_mode >> irule_at Any compile_nonreentrant_unlock_shape_mode >>
+      qexists_tac `P` >> simp[]) >>
+  irule shape_step_return_mode >> simp[]
+QED
+
+Triviality peak_scope_program_guarded_body:
+  peak_stmt_targets ce NoLoop SUBSET t ==>
+  peak_scope_program t p (\st. cenv_shape_mode_ok F st ce)
+    (compile_guarded_body ce nr key tr view ss ret)
+Proof
+  strip_tac >> simp[compile_guarded_body_def] >>
+  irule peak_scope_program_lock >> simp[cenv_shape_ok_stable_mode] >>
+  irule peak_scope_program_branches >>
+  simp[peak_scope_program_stmts, loop_ctx_shape_ok_def] >>
+  conj_tac
+  >- (rpt strip_tac >> simp[compile_nonreentrant_unlock_def] >>
+      Cases_on `ret` >> simp[] >> avoid_scope_tac []) >>
+  irule peak_scope_program_get >> gen_tac >> BETA_TAC >>
+  IF_CASES_TAC >> simp[peak_scope_program_return] >>
+  irule peak_scope_program_unlock >> simp[cenv_shape_ok_stable_mode] >>
+  Cases_on `ret` >> simp[] >>
+  irule peak_scope_program_expr >>
+  simp[peak_expr_stage_emit, peak_extend_window_targets_mk_inst] >>
+  irule_at Any (SIMP_RULE bool_ss [ETA_AX] shape_step_emit_inst_under_mode) >>
+  simp (cenv_shape_ok_stable_mode :: peak_scope_emit_rules)
+QED
+
+Theorem peak_compile_guarded_body_scope:
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  peak_stmt_targets ce NoLoop SUBSET allowed ==>
+  peak_scope_step allowed a (SND (compile_guarded_body ce nr key tr view ss ret a))
+Proof
+  strip_tac >> drule (Q.INST [`p` |-> `{}`] peak_scope_program_guarded_body) >>
+  simp[peak_scope_program_def] >> metis_tac[]
+QED
+
+Triviality peak_scope_decode_args_stage:
+  !args ce off hi adj.
+    peak_expr_stage t {} (compile_decode_args ce args off CALLDATALOAD hi adj)
+Proof
+  Induct >> simp[compile_decode_args_def, peak_expr_stage_refl] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_decode_args_def] >>
+  peak_stage_tac [peak_stage_abi_decode_helpers, peak_stage_abi_decode,
+    compile_abi_arg_ptr_guard_def]
+QED
+
+Triviality peak_scope_positional_stage:
+  !args ce offset. peak_expr_stage t {} (compile_register_positional_args ce args offset)
+Proof
+  Induct >> simp[compile_register_positional_args_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_register_positional_args_def] >>
+  peak_stage_tac [peak_scope_decode_args_stage, peak_stage_context_base]
+QED
+
+Triviality peak_scope_positional_shape:
+  shape_mode_step F F compiler_label (\st. cenv_shape_mode_ok F st ce)
+    (compile_register_positional_args ce args offset)
+    (\env st. cenv_shape_mode_ok F st env /\ env.ce_ctor_exit_label = ce.ce_ctor_exit_label)
+Proof
+  rw[shape_mode_step_def] >>
+  mp_tac (Q.SPECL [`args`,`ce`,`offset`]
+    (Q.INST [`static` |-> `F`] compile_register_positional_args_shape_mode)) >>
+  simp[shape_mode_step_def] >> disch_then drule_all >> strip_tac >>
+  drule (cj 1 entryStateRelTheory.compile_register_positional_args_cenv) >>
+  disch_then (mp_tac o AP_TERM ``\env:compile_env. env.ce_ctor_exit_label``) >> simp[]
+QED
+
+Theorem peak_compile_external_body_scope:
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  peak_stmt_targets ce NoLoop SUBSET allowed ==>
+  peak_scope_step allowed a
+    (SND (compile_external_function_body ce args nr key tr view ss ret a))
+Proof
+  strip_tac >>
+  `peak_scope_program allowed {} (\st. cenv_shape_mode_ok F st ce)
+      (compile_external_function_body ce args nr key tr view ss ret)` suffices_by
+    simp[peak_scope_program_def] >>
+  simp[compile_external_function_body_def] >>
+  irule peak_scope_program_prepend_closed >>
+  irule_at Any peak_scope_positional_shape >> simp[peak_scope_positional_stage] >>
+  gen_tac >> BETA_TAC >>
+  Cases_on `x.ce_ctor_exit_label = ce.ce_ctor_exit_label`
+  >- (simp[] >> irule peak_scope_program_guarded_body >> fs[peak_stmt_targets_def]) >>
+  simp[peak_scope_program_def]
+QED
+
+Theorem peak_compile_fallback_body_scope:
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  peak_stmt_targets ce NoLoop SUBSET allowed ==>
+  peak_scope_step allowed a
+    (SND (compile_fallback_body ce pay nr key tr view ss ret a))
+Proof
+  strip_tac >>
+  `peak_scope_program allowed {} (\st. cenv_shape_mode_ok F st ce)
+      (compile_fallback_body ce pay nr key tr view ss ret)` suffices_by
+    simp[peak_scope_program_def] >>
+  simp[compile_fallback_body_def, comp_ignore_bind_def] >>
+  irule peak_scope_program_prepend_closed >> conj_tac >- peak_stage_tac [] >>
+  qexists_tac `K (\st. cenv_shape_mode_ok F st ce)` >> simp[combinTheory.K_DEF] >>
+  conj_tac >- (irule peak_scope_program_guarded_body >> simp[]) >>
+  IF_CASES_TAC >> simp[shape_step_return_mode] >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\op st. cenv_shape_mode_ok F st ce /\ plain_operand st op` >>
+  reverse conj_tac >- peak_scope_shape_op_tac `\st. cenv_shape_mode_ok F st ce` [] >>
+  gen_tac >> BETA_TAC >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\op st. cenv_shape_mode_ok F st ce /\ plain_operand st op` >>
+  reverse conj_tac >- peak_scope_shape_op_tac `\st. cenv_shape_mode_ok F st ce` [] >>
+  gen_tac >> BETA_TAC >>
+  irule shape_step_conseq_mode >> irule_at Any shape_step_emit_void_plain_mode >>
+  qexists_tac `\st. cenv_shape_mode_ok F st ce` >>
+  simp[cenv_shape_ok_stable_mode] >> peak_scope_plain_emit_tac []
 QED
