@@ -512,7 +512,8 @@ val B_inner = subst [nf_j |-> ``LENGTH ^nf_evs_v``, nf_var "allow_own" |-> T,
                      nf_var "own" |-> ``^vs0.vs_code``]
                 (list_mk_conj [nf_inner, subst [nf_j |-> ``SUC (LENGTH ^nf_evs_v)``] size_before]);
 val B_hyps = list_mk_conj (filter (fn h => not (List.exists (aconv h) nf_outer) andalso
-                                         not (is_eq h andalso aconv (lhs h) (rhs h)))
+                                         not ((is_eq h orelse numSyntax.is_leq h) andalso
+                                              aconv (rand (rator h)) (rand h)))
                                   (strip_conj B_inner) @
   [``^nf_qlast = JointConfig stk PG G tn fn inst s oms om hs h``,
    ``~in_revert_forward fn s /\ focus_s7_symbolic_guard_own ^nf_lo ^nf_cpl fn inst s``,
@@ -539,8 +540,7 @@ val site_hyps =
                               lowered_mem_fact eom ctx fn inst s) ^nf_unit.cu_context ^vs0``,
    ``mem_inv (\ctx fn inst s. inst_create_size_ok inst s) ^nf_unit.cu_context ^vs0``,
    ``code_end_offset_ok (\ctx fn inst u. raw_reachable ^vs0 ctx fn inst u /\
-                           ~in_static_abort_prefix fn u) ^nf_unit.cu_context``,
-   ``terminates (run_context fuel ^nf_unit.cu_context ^vs0)``]);
+                           ~in_static_abort_prefix fn u) ^nf_unit.cu_context``]);
 val site_text =
   let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
       val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars site_hyps)
