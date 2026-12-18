@@ -45,6 +45,8 @@ Definition resolve_json_type_def:
     JT_StaticArray (resolve_json_type decls ty) n) ∧
   (resolve_json_type decls (JT_DynArray ty n) =
     JT_DynArray (resolve_json_type decls ty) n) ∧
+  (resolve_json_type decls (JT_DynArrayWildcard ty) =
+    JT_DynArrayWildcard (resolve_json_type decls ty)) ∧
   (resolve_json_type decls (JT_Tuple tys) =
     JT_Tuple (resolve_json_types decls tys)) ∧
   (resolve_json_type decls (JT_HashMap kt vt) =
