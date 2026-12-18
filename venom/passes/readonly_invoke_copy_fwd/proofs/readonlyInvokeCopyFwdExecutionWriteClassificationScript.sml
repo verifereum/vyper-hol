@@ -11,6 +11,7 @@ Ancestors
   o1LowerDloadRelocationKernel occurrenceGeometry occurrenceAccess occurrenceOrigin
   venomWfProps venomWf venomExecProps venomInst
   ptrDiscipline taintAgree venomState finite_map list pred_set words
+  readonlyMemoryArgsDefs
 
 Theorem ricf_analyzed_translation_origin_write_exclusion:
   ricf_aligned_translation_origin vs C ctxP log stk PG G tn fn inst s U B key tr /\

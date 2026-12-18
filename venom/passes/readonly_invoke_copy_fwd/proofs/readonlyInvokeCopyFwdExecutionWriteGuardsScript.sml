@@ -6,6 +6,7 @@ Ancestors
   readonlyInvokeCopyFwdHistoryPhase invokeCopyFwdCommonDefs
   o1LowerDloadOccurrence occurrenceGeometry ptrDiscipline
   list rich_list pred_set arithmetic
+  readonlyMemoryArgsDefs
 
 Theorem ricf_saved_phase_range_origin[local]:
   MEM gam (ricf_phase_stack_ranges stk certificates) /\

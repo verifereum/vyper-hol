@@ -6,6 +6,7 @@ Ancestors
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs
   reachableFnSim passSimulationDefs ptrDiscipline contextCodegenRel
   o1PassContract unitShapeDefs unitMemInv venomWf venomInst list finite_map pair
+  readonlyMemoryArgsDefs
 
 Theorem ricf_execution_family:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\

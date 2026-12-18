@@ -360,6 +360,26 @@ Definition rma_analyze_def:
     | SOME (_, final_st) => final_st
 End
 
+(* ===== Canonical Analysis Builders ===== *)
+
+Definition icf_fn_meta_of_fn_def:
+  icf_fn_meta_of_fn (fn : ir_function) : invoke_fn_meta =
+    <| ifm_invoke_param_count := LENGTH (fn_user_param_insts fn);
+       ifm_has_memory_return_buffer :=
+         (fn.fn_call_abi.ica_has_memory_return_buffer = SOME T) |>
+End
+
+Definition icf_fn_meta_of_def:
+  icf_fn_meta_of (ctx : venom_context) : (string, invoke_fn_meta) fmap =
+    FOLDL (\fm fn. fm |+ (fn.fn_name, icf_fn_meta_of_fn fn))
+      FEMPTY ctx.ctx_functions
+End
+
+Definition readonly_mem_analyze_def:
+  readonly_mem_analyze (ctx : venom_context) : (string, bool list) fmap =
+    rma_analyze (icf_fn_meta_of ctx) ctx
+End
+
 (* Extract readonly parameter indices from the analysis result.
    Returns the list of indices that are readonly.
    Matches Python get_readonly_invoke_arg_idxs. *)

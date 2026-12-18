@@ -7,6 +7,7 @@ Ancestors
   readonlyMemoryArgsSound readonlyMemoryArgsOrigin readonlyMemoryArgsParam
   readonlyMemoryArgsProps
   invokeCopyFwdCommonDefs venomWf finite_map list pred_set
+  readonlyMemoryArgsDefs
 
 Theorem ricf_readonly_function_analysis:
   !C fn k.
