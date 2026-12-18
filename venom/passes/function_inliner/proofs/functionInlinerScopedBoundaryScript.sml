@@ -5728,8 +5728,9 @@ Triviality inl_boundary_window_decoder:
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inliner_shape_ok C /\ vs.vs_allocas = FEMPTY /\
-  (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) /\
+  a.ia_state.vs_alloca_next < 2 ** 254 /\
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   extend_decode_window_ok fn ob k mids cb r /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -5775,15 +5776,9 @@ Proof
   `raw_reachable vs C' opn.ia_fn opn.ia_inst opn.ia_state /\
    raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
     (fs[inl_at_activation_def] >> metis_tac[inl_pending_context_reachable]) >>
-  `ctx_has_dalloca C'` by
-    (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
-     metis_tac[raw_reachable_members, raw_reachable_active, active_inst_mem_fn_insts]) >>
-  `w2n opn.ia_state.vs_fmp < 2 ** 254 /\ a.ia_state.vs_alloca_next < 2 ** 254` by
-    (qpat_x_assum `!code inst st. raw_reachable _ _ code inst st ==> _`
-       (fn th => MAP_EVERY (mp_tac o C Q.SPECL th)
-         [[`opn.ia_fn`, `opn.ia_inst`, `opn.ia_state`],
-          [`a.ia_fn`, `a.ia_inst`, `a.ia_state`]]) >>
-     simp[inl_scoped_headroom_at_def, inl_room_fmp_position_def]) >>
+  `w2n opn.ia_state.vs_fmp < 2 ** 254` by
+    (first_assum irule >> qexists_tac `opn.ia_fn` >>
+     qexists_tac `opn.ia_inst` >> asm_rewrite_tac[]) >>
   qabbrev_tac `extra = pointer_derived_vars fn {v}` >>
   qabbrev_tac `discard' = \serial. if serial = owner then discarded owner UNION extra else discarded serial` >>
   mp_tac (SPEC_ALL inl_boundary_project_more) >>
@@ -9287,8 +9282,10 @@ Triviality inl_boundary_decoder_projection:
     (inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)) tq links /\
   tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state /\
   fmp_free_ctx C' /\ cut_safe_decode_stop G tn fn s /\
-  (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) ==>
+  inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state)
+    C' a.ia_fn a.ia_inst a.ia_state /\
+  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) ==>
   ?discard' g.
     inl_site_boundary_projected discard' vs C C' lo D site
       (JointConfig stk PG G tn fn i s oms om hs h)
@@ -9323,22 +9320,35 @@ Proof
       disch_then (qx_choosel_then [`ob`, `k`, `mids`, `cb`, `r`, `bb`] strip_assume_tac) >>
       mp_tac (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
       (SPEC_ALL inl_boundary_window_decoder)) >>
-      impl_tac >- (BETA_TAC >> asm_simp_tac (srw_ss()) []) >>
+      impl_tac >-
+        (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         fs[inl_scoped_headroom_at_def]) >>
       disch_then (qx_choosel_then [`discard'`, `g`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
       qexistsl_tac [`discard'`,`g`] >>
       asm_rewrite_tac[]) >>
   `inl_room_decoder_position a.ia_fn a.ia_state` by
     (mp_tac (SPEC_ALL inl_room_decoder_position_splice) >> simp[]) >>
   `a.ia_state.vs_alloca_next < 2 ** 254 /\ (ctx_has_dalloca C ==> w2n a.ia_state.vs_fmp < 2 ** 254)` by
-    (qpat_x_assum `!fn inst st. raw_reachable vs C' fn inst st ==> _`
-       (qspecl_then [`a.ia_fn`, `a.ia_inst`, `a.ia_state`] mp_tac) >>
-     drule_then assume_tac inl_site_layout_has_dalloca >>
-     simp[inl_scoped_headroom_at_def, inl_room_fmp_position_def] >>
-     strip_tac >> rpt strip_tac >> res_tac) >>
+    (drule_then assume_tac inl_site_layout_has_dalloca >>
+     fs[inl_scoped_headroom_at_def, inl_room_fmp_position_def]) >>
   drule_all_then assume_tac inl_projected_decode_room_from_headroom >>
   qexistsl_tac [`discarded`,`f`] >>
   simp[] >> rpt strip_tac >> irule inl_boundary_discarded_decode >>
   qexistsl_tac [`fn`, `s.vs_current_bb`] >> simp[]
+QED
+
+Triviality inl_global_scoped_open:
+  (!fn inst st. raw_reachable vs C fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C fn inst st) ==>
+  !fn inst st. raw_reachable vs C fn inst st /\ inst.inst_opcode = DALLOCA ==>
+    w2n st.vs_fmp < 2 ** 254
+Proof
+  strip_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `ctx_has_dalloca C` by
+    (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+     metis_tac[raw_reachable_members, raw_reachable_active, active_inst_mem_fn_insts]) >>
+  first_x_assum (qspecl_then [`fn`,`inst`,`st`] mp_tac) >>
+  simp[inl_scoped_headroom_at_def, inl_room_fmp_position_def]
 QED
 
 Theorem inl_projected_prefix_decoder:
@@ -9391,9 +9401,14 @@ Proof
     `suspended`,`sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
     (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (K ALL_TAC))) >>
+  drule_all_then assume_tac inl_projected_target_raw >>
+  drule_then assume_tac inl_global_scoped_open >>
   mp_tac (Q.INST [`opening_ok` |-> `combin$K (combin$K T) : instruction -> venom_state -> bool`]
     (SPEC_ALL inl_boundary_decoder_projection)) >>
-  impl_tac >- (BETA_TAC >> asm_simp_tac (srw_ss()) []) >>
+  impl_tac >-
+    (BETA_TAC >> asm_simp_tac (srw_ss()) [] >>
+     qpat_assum `!f j t. _ /\ j.inst_opcode = DALLOCA ==> _`
+       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
   disch_then (qx_choosel_then [`discard'`,`g`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`discard'`,`n`,`owner`,`U`,`B`,`HP`,`H`,`g`,`fs`,`a`,`suspended`,`sites`,`dyn`] >>
   asm_rewrite_tac[]
@@ -9467,6 +9482,12 @@ Proof
   drule_all inl_guarded_prov_endpoint >> simp[]
 QED
 
+Triviality inl_boundary_active_unique:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ active_inst fn j s ==> i = j
+Proof
+  strip_tac >> imp_res_tac active_inst_block_lookup >> gvs[]
+QED
+
 Theorem inl_projected_actual_decode_cut:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
@@ -9476,8 +9497,12 @@ Theorem inl_projected_actual_decode_cut:
   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
   inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
-  (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+((!fn inst st. raw_reachable vs C' fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) \/
+  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) /\
+  inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
+    C' point.bp_fn inst point.bp_state) /\
   active_inst point.bp_fn inst point.bp_state /\ cut_safe_decode_stop G tn fn s ==>
   cut_safe_decode_stop point.bp_prov point.bp_taint point.bp_fn point.bp_state
 Proof
@@ -9496,8 +9521,38 @@ Proof
       `C` |-> `C'`, `marks` |-> `tmarks`] (SPEC_ALL inl_boundary_recorded_prov)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
+  drule_all_then assume_tac inl_projected_target_raw >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (drule_then strip_assume_tac raw_reachable_members >>
+     fs[EVERY_MEM, wf_function_def]) >>
+  `active_inst a.ia_fn inst a.ia_state` by
+    (qpat_assum `active_inst point.bp_fn inst point.bp_state`
+       (ACCEPT_TAC o PURE_REWRITE_RULE
+         [ASSUME ``point.bp_fn = a.ia_fn``, ASSUME ``point.bp_state = a.ia_state``])) >>
+  `inst = a.ia_inst` by
+    (drule_then assume_tac raw_reachable_active >>
+     irule inl_boundary_active_unique >>
+     qexistsl_tac [`a.ia_fn`,`a.ia_state`] >> fs[]) >>
+  `inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state)
+     C' a.ia_fn a.ia_inst a.ia_state /\
+   (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+      opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254)` by
+    (qpat_assum `(!fn inst st. raw_reachable _ _ _ _ _ ==> _) \/ _`
+       (DISJ_CASES_THEN2 assume_tac (MAP_EVERY assume_tac o CONJUNCTS))
+     >- (conj_tac
+         >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+         drule_then assume_tac inl_global_scoped_open >>
+         qx_genl_tac [`f'`,`j`,`st`] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+         first_assum irule >> qexistsl_tac [`f'`,`j`] >> simp[]) >>
+     conj_tac
+     >- (qpat_assum `inl_scoped_headroom_at _ C' point.bp_fn inst point.bp_state`
+           (ACCEPT_TAC o PURE_REWRITE_RULE [ASSUME ``point.bp_fn = a.ia_fn``,
+             ASSUME ``point.bp_state = a.ia_state``, ASSUME ``inst = a.ia_inst``])) >>
+     first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`tq` |-> `point`] (SPEC_ALL inl_boundary_decoder_projection)) >>
-  impl_tac >- (BETA_TAC >> asm_simp_tac (srw_ss()) []) >>
+  impl_tac >-
+    (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     asm_simp_tac (srw_ss()) []) >>
   disch_then (qx_choosel_then [`discard'`,`g`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `inl_frame_projection (discarded owner) f s G H tn.t_var /\ f.if_owner = owner /\
    inl_frame_projection (discard' owner) g s G H tn.t_var /\ g.if_fn = fn` by
@@ -9637,12 +9692,6 @@ Proof
    `ALL_DISTINCT (fn_labels before_point.bp_fn)` by res_tac >>
    drule_all inl_boundary_forward_window_steps >>
    disch_then (qspec_then `C` strip_assume_tac) >> fs[] >> res_tac)
-QED
-
-Triviality inl_boundary_active_unique:
-  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ active_inst fn j s ==> i = j
-Proof
-  strip_tac >> imp_res_tac active_inst_block_lookup >> gvs[]
 QED
 
 Theorem inl_projected_actual_forward_window:
@@ -10249,7 +10298,12 @@ Proof
   namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
   qpat_x_assum `~inl_before_first_cut _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [joint_config_case_def] o BETA_RULE)
-  >- (drule_all_then assume_tac inl_projected_actual_decode_cut >> fs[]) >>
+  >- (mp_tac (Q.INST [`opening_ok` |-> `combin$K (combin$K T)`,
+        `point` |-> `cq`] (SPEC_ALL (INST_TYPE
+          [alpha |-> ``:origin_event option # joint_config``] inl_projected_actual_decode_cut))) >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        disj1_tac >> first_assum ACCEPT_TAC) >>
+      fs[]) >>
   disj2_tac >> disj2_tac >> disj1_tac >>
   mp_tac (Q.INST [`opening_ok` |-> `combin$K (combin$K T)`,
         `point` |-> `cq`, `final` |-> `point`,
