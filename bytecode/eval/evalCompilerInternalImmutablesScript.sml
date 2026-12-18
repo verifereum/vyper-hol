@@ -27,18 +27,18 @@ End
 (* The incoming internal env has ce_alloca_locals = F and ce_imm_alloca = NONE.
    compile_internal_function must set BOTH: the local receives its own ALLOCA,
    and loading the second immutable adds offset 32 to the fixed-region base.
-   RETPC_PARAM remains the physical entry prefix, ahead of materialization. *)
+   The fixed-region base precedes RETPC_PARAM at entry. *)
 Theorem constructor_internal_local_reads_staged_immutable:
   internal_immutable_lowered.cs_blocks = [] /\
   MAP (\i. (i.inst_opcode, i.inst_operands, i.inst_outputs))
     internal_immutable_lowered.cs_current_insts =
-    [(RETPC_PARAM, [Lit 0w], ["%0"]);
-     (ASSIGN, [Lit 0w], ["%1"]);
+    [(ASSIGN, [Lit 0w], ["%0"]);
+     (RETPC_PARAM, [Lit 0w], ["%1"]);
      (ALLOCA, [Lit 32w], ["%2"]);
-     (ADD, [Lit 32w; Var "%1"], ["%3"]);
+     (ADD, [Lit 32w; Var "%0"], ["%3"]);
      (ILOAD, [Var "%3"], ["%4"]);
      (MSTORE, [Var "%2"; Var "%4"], []);
-     (RET, [Var "%0"], [])]
+     (RET, [Var "%1"], [])]
 Proof
   EVAL_TAC
 QED
