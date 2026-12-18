@@ -633,6 +633,93 @@ Proof
   simp[FORALL_PROD, added_insts_return_every]
 QED
 
+Triviality contained_extcall_invokes:
+  (!e ty st. MEM e es ==>
+     ci_mono st (SND (cfn ce ty e st)) /\
+     (fn_has_code st (SND (cfn ce ty e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (cfn ce ty e st))))) ==>
+  !st. ci_mono st (SND (compile_call cfn ce rt ty
+        (ExtCall static skip (name,tys,ret) opts) es default_ret st)) /\
+    (fn_has_code st (SND (compile_call cfn ce rt ty
+        (ExtCall static skip (name,tys,ret) opts) es default_ret st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st
+      (SND (compile_call cfn ce rt ty
+        (ExtCall static skip (name,tys,ret) opts) es default_ret st))))
+Proof
+  Cases_on `es` >-
+    (simp[compile_call_def] >> gen_tac >>
+     Cases_on `emit_inst INVALID [] [] st` >> simp[] >>
+     mp_tac (Q.SPECL [`INVALID`, `[]:operand list`, `[]:string list`, `st`]
+       (cj 3 fixed_emit_no_invoke)) >> simp[]) >>
+  rename1 `MEM _ (addr_e::args)` >> strip_tac >>
+  qabbrev_tac `pos = TAKE (LENGTH tys) args` >>
+  qabbrev_tac `kws = DROP (LENGTH tys) args` >>
+  qabbrev_tac `arg_types = MAP (lowered_value_type ce) pos` >>
+  `!st. ci_mono st (SND (lower_value cfn ce (BaseT AddressT) addr_e st)) /\
+    (fn_has_code st (SND (lower_value cfn ce (BaseT AddressT) addr_e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (lower_value cfn ce (BaseT AddressT) addr_e st))))` by
+    (irule contained_lower_value_invokes >> simp[]) >>
+  `!st. ci_mono st (SND (compile_ext_call_args cfn ce kws arg_types pos st)) /\
+    (fn_has_code st (SND (compile_ext_call_args cfn ce kws arg_types pos st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_ext_call_args cfn ce kws arg_types pos st))))` by
+    (irule contained_ext_call_args_invokes >> simp[Abbr `pos`] >>
+     metis_tac[MEM_TAKE, MEM]) >>
+  `!st. ci_mono st (SND (compile_ext_call_kwargs cfn ce ret opts kws st)) /\
+    (fn_has_code st (SND (compile_ext_call_kwargs cfn ce ret opts kws st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_ext_call_kwargs cfn ce ret opts kws st))))` by
+    (irule contained_ext_call_kwargs_invokes >> simp[Abbr `kws`] >>
+     metis_tac[MEM_DROP_IMP, MEM]) >>
+  simp[compile_call_def] >>
+  qpat_assum `Abbrev (pos = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (kws = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (arg_types = _)` (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+  rename1 `lower_value cfn ce (BaseT AddressT) addr_e st = (addr_op,after_addr)` >>
+  rename1 `compile_ext_call_args cfn ce kws arg_types pos after_addr = (vs,after_args)` >>
+  rename1 `compile_ext_call_kwargs cfn ce ret opts kws after_args = (_,after_kws)` >>
+  `ci_mono st after_addr /\ (fn_has_code st after_addr func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st after_addr))` by
+    (qpat_assum `!st. ci_mono st (SND (lower_value _ _ _ _ st)) /\ _`
+       (fn th => qpat_assum `lower_value _ _ _ _ st = _`
+         (fn eq => ACCEPT_TAC (SIMP_RULE bool_ss [eq, SND] (Q.SPEC `st` th))))) >>
+  `ci_mono after_addr after_args /\ (fn_has_code after_addr after_args func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts after_addr after_args))` by
+    (qpat_assum `!st. ci_mono st (SND (compile_ext_call_args _ _ _ _ _ st)) /\ _`
+       (fn th => qpat_assum `compile_ext_call_args _ _ _ _ _ after_addr = _`
+         (fn eq => ACCEPT_TAC (SIMP_RULE bool_ss [eq, SND] (Q.SPEC `after_addr` th))))) >>
+  `ci_mono after_args after_kws /\ (fn_has_code after_args after_kws func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts after_args after_kws))` by
+    (qpat_assum `!st. ci_mono st (SND (compile_ext_call_kwargs _ _ _ _ _ st)) /\ _`
+       (fn th => qpat_assum `compile_ext_call_kwargs _ _ _ _ _ after_args = _`
+         (fn eq => ACCEPT_TAC (SIMP_RULE bool_ss [eq, SND] (Q.SPEC `after_args` th))))) >>
+  rename1 `(case gas_opt of NONE => emit_op GAS [] after_kws
+      | SOME g => (g,after_kws)) = (gas_arg,after_gas)` >>
+  `ci_mono after_kws after_gas /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts after_kws after_gas)` by
+    (Cases_on `gas_opt`
+     >- (gvs[] >>
+         mp_tac (Q.SPECL [`GAS`,`[]:operand list`,`after_kws`] (cj 1 fixed_emit_no_invoke)) >>
+         simp[]) >>
+     gvs[ci_mono_refl, added_insts_def]) >>
+  rename1 `compile_external_call_kwargs _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ after_gas =
+    (_,after_call)` >>
+  `ci_mono after_gas after_call /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts after_gas after_call)` by
+    (qpat_assum `compile_external_call_kwargs _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+       (fn eq => mp_tac (PART_MATCH (rand o rand o fst o dest_conj)
+         ext_call_finish_no_invoke (lhs (concl eq)))) >>
+     simp[]) >>
+  Cases_on `ret = NoneT` >> simp[] >>
+  EVERY (map (fn cut =>
+    match_mp_tac (BETA_RULE (Q.INST [`b` |-> cut,
+      `P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`] added_insts_contained_join)) >> simp[])
+    [`after_gas`, `after_kws`, `after_args`, `after_addr`])
+QED
+
 Triviality contained_send_invokes:
   (!e ty st. MEM e es ==>
     ci_mono st (SND (cfn ce ty e st)) /\
