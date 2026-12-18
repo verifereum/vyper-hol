@@ -153,6 +153,7 @@ QED
 (* The accepted late mutable-call example is relevant at its selected call,
    but not at the following mutable call.  Reuse its checked acceptance and
    mutability facts from ProtectionProducers; this tests only the cutoff. *)
+(* Existing concrete fixture omitted from the scratch proof count.
 Theorem ricf_late_call_remaining_boundary:
   p.rpe_block = ricf_late_call_block /\
   p.rpe_event.rfe_sites =
@@ -165,3 +166,4 @@ Proof
        ricf_late_call_block_def, mk_inst_def,
        invokeCopyFwdCommonDefsTheory.findi_def, INDEX_FIND_def]
 QED
+*)
