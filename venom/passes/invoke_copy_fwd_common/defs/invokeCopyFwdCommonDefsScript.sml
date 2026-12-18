@@ -17,6 +17,7 @@
  * TOP-LEVEL:
  *   icf_ctx                  — analysis context for copy forwarding
  *   icf_build_ctx            — build context from function + readonly analysis
+ *   icf_multi_defined_vars   — variables with more than one definition
  *   icf_assign_root          — follow assign chain to root variable
  *   icf_assign_root_op       — same for operand
  *   icf_collect_aliases      — collect all assign chain aliases
@@ -48,8 +49,16 @@ Datatype:
     icf_aliases : alias_sets;
     icf_rma : (string, bool list) fmap;
     icf_fn_meta : (string, invoke_fn_meta) fmap;
-    icf_functions : ir_function list
+    icf_functions : ir_function list;
+    icf_multi_defined : string set
   |>
+End
+
+(* Variables with more than one definition, as before SSA.
+   Matches Python _collect_multi_defined_vars. *)
+Definition icf_multi_defined_vars_def:
+  icf_multi_defined_vars fn =
+    {v | ?insts. FLOOKUP (fn_var_defs fn) v = SOME insts /\ 1 < LENGTH insts}
 End
 
 (* Build context for a function.
@@ -70,29 +79,34 @@ Definition icf_build_ctx_def:
        icf_aliases := aliases;
        icf_rma := rma_result;
        icf_fn_meta := fn_meta;
-       icf_functions := functions |>
+       icf_functions := functions;
+       icf_multi_defined := icf_multi_defined_vars fn |>
 End
 
 (* ===== Assign Chain Traversal ===== *)
 
 (* Follow ASSIGN chain to root variable.
    Matches Python _assign_root_var: iterates through ASSIGN instructions
-   until a non-ASSIGN producer or non-variable source is found.
+   until a non-ASSIGN producer or non-variable source is found, and has no
+   root (NONE) when the chain meets a variable in md, the multiply defined
+   variables, whose root differs per path.
    Uses visited set for termination. *)
 Definition icf_assign_root_def:
-  icf_assign_root (dfg : dfg_analysis) (visited : string set) (v : string) =
-    if v IN visited then v
+  icf_assign_root (md : string set) (dfg : dfg_analysis)
+                  (visited : string set) (v : string) =
+    if v IN md then NONE
+    else if v IN visited then SOME v
     else
       case dfg_get_def dfg v of
-        NONE => v
+        NONE => SOME v
       | SOME inst =>
           if inst.inst_opcode = ASSIGN then
             case inst.inst_operands of
-              [Var src] => icf_assign_root dfg (v INSERT visited) src
-            | _ => v
-          else v
+              [Var src] => icf_assign_root md dfg (v INSERT visited) src
+            | _ => SOME v
+          else SOME v
 Termination
-  WF_REL_TAC `measure (\(dfg, visited, v).
+  WF_REL_TAC `measure (\(md, dfg, visited, v).
     CARD (FDOM dfg.dfg_defs DIFF visited))`
   >> rw[]
   >> irule pred_setTheory.CARD_PSUBSET >> conj_tac
@@ -106,16 +120,18 @@ End
 (* Follow assign chain for an operand.
    Matches Python _assign_root. *)
 Definition icf_assign_root_op_def:
-  icf_assign_root_op dfg (Var v) = Var (icf_assign_root dfg {} v) /\
-  icf_assign_root_op dfg op = op
+  icf_assign_root_op md dfg (Var v) = OPTION_MAP Var (icf_assign_root md dfg {} v) /\
+  icf_assign_root_op md dfg op = SOME op
 End
 
 (* ===== Alias Collection ===== *)
 
 (* Collect all variables reachable through ASSIGN chains from a root.
-   Matches Python _collect_assign_aliases: BFS through ASSIGN uses.
-   We model this as a fixpoint: start with {root}, repeatedly add
-   outputs of ASSIGN instructions that use any alias.
+   Matches Python _collect_assign_aliases: BFS through ASSIGN uses, failing
+   (NONE) when it would add a variable in md, the multiply defined
+   variables.  We model this as a fixpoint: start with {root}, repeatedly
+   add outputs of ASSIGN instructions that use any alias; the BFS meets a
+   variable in md exactly when the fixpoint holds one besides the root.
 
    Uses OWHILE for termination. *)
 Definition icf_aliases_step_def:
@@ -136,13 +152,14 @@ Definition icf_aliases_step_def:
 End
 
 Definition icf_collect_aliases_def:
-  icf_collect_aliases dfg root =
+  icf_collect_aliases md dfg root =
     let result = OWHILE (\(changed, _). changed)
       (\(_, als). icf_aliases_step dfg als)
       (T, {root}) in
-    case result of
-      NONE => {root}
-    | SOME (_, aliases) => aliases
+    let aliases = case result of
+                    NONE => {root}
+                  | SOME (_, aliases) => aliases in
+    if DISJOINT (aliases DELETE root) md then SOME aliases else NONE
 End
 
 (* ===== Alloca Checks ===== *)
@@ -328,13 +345,14 @@ End
 Definition ircf_no_dst_write_alias_def:
   ircf_no_dst_write_alias (fn : ir_function) : bool <=>
     let dfg = dfg_build_function fn in
-    !bb copy_inst dst src sz.
+    let md = icf_multi_defined_vars fn in
+    !bb copy_inst dst src sz dst_root dst_aliases.
       MEM bb fn.fn_blocks /\
       MEM copy_inst bb.bb_instructions /\
       copy_inst.inst_opcode = MCOPY /\
-      copy_inst.inst_operands = [Var dst; Var src; Lit sz] ==>
-      let dst_root = icf_assign_root dfg {} dst in
-      let dst_aliases = icf_collect_aliases dfg dst_root in
+      copy_inst.inst_operands = [Var dst; Var src; Lit sz] /\
+      icf_assign_root md dfg {} dst = SOME dst_root /\
+      icf_collect_aliases md dfg dst_root = SOME dst_aliases ==>
       !bb2 use_inst v.
         MEM bb2 fn.fn_blocks /\
         MEM use_inst bb2.bb_instructions /\
@@ -350,17 +368,19 @@ End
 Definition ricf_full_alloca_copies_def:
   ricf_full_alloca_copies (fn : ir_function) : bool <=>
     let dfg = dfg_build_function fn in
+    let md = icf_multi_defined_vars fn in
     !bb copy_inst dst src_op size_op.
       MEM bb fn.fn_blocks /\
       MEM copy_inst bb.bb_instructions /\
       copy_inst.inst_opcode = MCOPY /\
       copy_inst.inst_operands = [Var dst; src_op; size_op] ==>
-      (!dst_inst.
-         dfg_get_def dfg (icf_assign_root dfg {} dst) = SOME dst_inst /\
+      (!root dst_inst.
+         icf_assign_root md dfg {} dst = SOME root /\
+         dfg_get_def dfg root = SOME dst_inst /\
          icf_is_alloca dst_inst ==>
          ?s. size_op = Lit s /\ icf_matches_alloca_size dst_inst s) /\
       (!sv src_inst.
-         icf_assign_root_op dfg src_op = Var sv /\
+         icf_assign_root_op md dfg src_op = SOME (Var sv) /\
          dfg_get_def dfg sv = SOME src_inst /\
          icf_is_alloca src_inst ==>
          ?s. size_op = Lit s /\ icf_matches_alloca_size src_inst s)
@@ -371,13 +391,14 @@ End
 Definition ricf_no_derived_mutable_sibling_def:
   ricf_no_derived_mutable_sibling (fn : ir_function) : bool <=>
     let dfg = dfg_build_function fn in
-    !bb copy_inst dst src_op size_op.
+    let md = icf_multi_defined_vars fn in
+    !bb copy_inst dst src_op size_op root aliases.
       MEM bb fn.fn_blocks /\
       MEM copy_inst bb.bb_instructions /\
       copy_inst.inst_opcode = MCOPY /\
-      copy_inst.inst_operands = [Var dst; src_op; size_op] ==>
-      let root = icf_assign_root dfg {} dst in
-      let aliases = icf_collect_aliases dfg root in
+      copy_inst.inst_operands = [Var dst; src_op; size_op] /\
+      icf_assign_root md dfg {} dst = SOME root /\
+      icf_collect_aliases md dfg root = SOME aliases ==>
       !bb2 use_inst v.
         MEM bb2 fn.fn_blocks /\
         MEM use_inst bb2.bb_instructions /\
@@ -396,13 +417,15 @@ End
 Definition ricf_src_alloca_def:
   ricf_src_alloca (fn : ir_function) : bool <=>
     let dfg = dfg_build_function fn in
-    !bb k copy_inst dst src_op size_op dst_inst.
+    let md = icf_multi_defined_vars fn in
+    !bb k copy_inst dst src_op size_op root dst_inst.
       MEM bb fn.fn_blocks /\
       k < LENGTH bb.bb_instructions /\
       EL k bb.bb_instructions = copy_inst /\
       copy_inst.inst_opcode = MCOPY /\
       copy_inst.inst_operands = [Var dst; src_op; size_op] /\
-      dfg_get_def dfg (icf_assign_root dfg {} dst) = SOME dst_inst /\
+      icf_assign_root md dfg {} dst = SOME root /\
+      dfg_get_def dfg root = SOME dst_inst /\
       icf_is_alloca dst_inst ==>
       ?sv src_inst.
         src_op = Var sv /\

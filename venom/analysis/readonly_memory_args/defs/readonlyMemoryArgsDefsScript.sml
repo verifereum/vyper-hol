@@ -7,9 +7,9 @@
  * of each function are read-only (never written to).
  *
  * The analysis iterates to fixpoint over all functions. For each function,
- * it traces memory operands back through assign/phi/add/sub chains
- * to find which invoke parameter indices may alias a memory write.
- * Parameters never aliased are read-only.
+ * it traces memory operands back through assign/phi/add/sub chains, over
+ * every definition of each variable, to find which invoke parameter
+ * indices may alias a memory write. Parameters never aliased are read-only.
  *
  * Consumed by both invoke copy forwarding passes.
  *
@@ -17,6 +17,7 @@
  *   invoke_fn_meta         — per-function invoke metadata
  *   fn_param_info          — collected parameter info
  *   collect_param_info     — extract invoke params from entry block
+ *   fn_var_defs            — every defining instruction of each variable
  *   has_ret_instruction    — check if function has a RET terminator
  *   root_param_indices     — trace variable origins to param indices
  *   root_param_indices_op  — trace operand origins to param indices
@@ -32,7 +33,7 @@
 
 Theory readonlyMemoryArgsDefs
 Ancestors
-  dfgDefs memLocDefs venomInst venomEffects While
+  dfgDefs memLocDefs venomInst venomEffects callLayoutDefs While
 
 (* ===== Invoke Function Metadata ===== *)
 
@@ -90,17 +91,15 @@ Definition build_param_index_def:
 End
 
 (* Collect parameter info for a function.
-   Matches Python _collect_param_info:
-   - Get PARAM outputs from entry block
+   Matches Python _collect_param_info over FunctionCallLayout.user_params:
+   - Get the outputs of every PARAM in the entry block, wherever it sits
    - Determine invoke param count from metadata or RET heuristic
    - Take that many leading params as invoke params *)
 Definition collect_param_info_def:
   collect_param_info (fn_meta : (string, invoke_fn_meta) fmap)
                      (fn : ir_function) =
-    let params =
-      case entry_block fn of
-        NONE => []
-      | SOME bb => entry_param_outputs bb.bb_instructions in
+    let params = FLAT (MAP (\inst. inst.inst_outputs)
+                           (fn_user_param_insts fn)) in
     if NULL params then
       <| fpi_invoke_params := [];
          fpi_invoke_param_index := FEMPTY |>
@@ -151,19 +150,31 @@ Definition root_from_inst_ops_def:
     | _ => []
 End
 
-(* Trace variable origins through DFG to find param indices.
+(* Every defining instruction of each variable, in block order.
+   Matches the definitions map of Python MemoryParamRootResolver; before
+   SSA a variable can have several. *)
+Definition fn_var_defs_def:
+  fn_var_defs (fn : ir_function) =
+    FOLDL (\m inst.
+      FOLDL (\m out.
+        m |+ (out, (case FLOOKUP m out of SOME l => l | NONE => []) ++ [inst]))
+        m inst.inst_outputs)
+      FEMPTY (FLAT (MAP (\bb. bb.bb_instructions) fn.fn_blocks))
+End
+
+(* Trace variable origins over all definitions to find param indices.
+   Matches Python MemoryParamRootResolver._resolve_var / _resolve_inst.
    Uses visited set for termination (same pattern as normalize_operand).
    all_count: number of invoke params (for cycle fallback).
 
    On cycle (v IN visited): return {0..all_count-1} conservatively.
-   If v is an invoke param: return {its index}.
-   Otherwise: look up producing instruction, extract child vars,
-   recursively trace all of them, and union results.
+   Otherwise union over every definition of v: an invoke param's own
+   PARAM gives {its index}; any other definition traces its child vars.
 
    Uses mutual recursion with root_param_indices_list for HOL4's
    termination checker (avoids FOLDL with recursive calls). *)
 Definition root_param_indices_def:
-  root_param_indices (dfg : dfg_analysis)
+  root_param_indices (defs : (string, instruction list) fmap)
     (param_idx : (string, num) fmap)
     (all_count : num)
     (visited : string set)
@@ -171,26 +182,28 @@ Definition root_param_indices_def:
   (if v IN visited then
     count all_count
   else
-    case FLOOKUP param_idx v of
-      SOME idx => {idx}
-    | NONE =>
-        case dfg_get_def dfg v of
-          NONE => {}
-        | SOME inst =>
-            root_param_indices_list dfg param_idx all_count
-              (v INSERT visited) (root_from_inst_ops inst)) /\
-  root_param_indices_list dfg param_idx all_count visited [] = {} /\
-  root_param_indices_list dfg param_idx all_count visited (cv::cvs) =
-    root_param_indices dfg param_idx all_count visited cv UNION
-    root_param_indices_list dfg param_idx all_count visited cvs
+    case FLOOKUP defs v of
+      NONE => {}
+    | SOME insts =>
+        (case FLOOKUP param_idx v of
+           SOME idx =>
+             if EXISTS (\inst. inst.inst_opcode = PARAM) insts then {idx}
+             else {}
+         | NONE => {}) UNION
+        root_param_indices_list defs param_idx all_count
+          (v INSERT visited) (FLAT (MAP root_from_inst_ops insts))) /\
+  root_param_indices_list defs param_idx all_count visited [] = {} /\
+  root_param_indices_list defs param_idx all_count visited (cv::cvs) =
+    root_param_indices defs param_idx all_count visited cv UNION
+    root_param_indices_list defs param_idx all_count visited cvs
 Termination
   (* Avoid WF_REL_TAC's global datatype/size simplifier: only the sum
      cases and lexicographic comparison are needed for these calls. *)
   qexists_tac `inv_image ($< LEX $<) (\x. case x of
-    INL (dfg, param_idx, all_count, visited, v) =>
-      (CARD (FDOM dfg.dfg_defs DIFF visited), 0)
-  | INR (dfg, param_idx, all_count, visited, cvs) =>
-      (CARD (FDOM dfg.dfg_defs DIFF visited), SUC (LENGTH cvs)))`
+    INL (defs, param_idx, all_count, visited, v) =>
+      (CARD (FDOM defs DIFF visited), 0)
+  | INR (defs, param_idx, all_count, visited, cvs) =>
+      (CARD (FDOM defs DIFF visited), SUC (LENGTH cvs)))`
   >> conj_tac
   >- (irule relationTheory.WF_inv_image
       >> irule pairTheory.WF_LEX
@@ -202,14 +215,14 @@ Termination
   >> simp[pred_setTheory.PSUBSET_DEF, pred_setTheory.SUBSET_DEF,
           pred_setTheory.EXTENSION]
   >> qexists_tac `v`
-  >> fs[finite_mapTheory.FLOOKUP_DEF, dfgDefsTheory.dfg_get_def_def]
+  >> fs[finite_mapTheory.FLOOKUP_DEF]
 End
 
 (* Trace an operand (not just a variable) to param indices. *)
 Definition root_param_indices_op_def:
-  root_param_indices_op dfg param_idx all_count visited op =
+  root_param_indices_op defs param_idx all_count visited op =
     case op of
-      Var v => root_param_indices dfg param_idx all_count visited v
+      Var v => root_param_indices defs param_idx all_count visited v
     | _ => {}
 End
 
@@ -269,12 +282,12 @@ End
 Definition rma_analyze_fn_def:
   rma_analyze_fn (functions : ir_function list)
                  (readonly_by_fn : (string, bool list) fmap)
-                 (dfg : dfg_analysis)
+                 (defs : (string, instruction list) fmap)
                  (info : fn_param_info)
                  (fn : ir_function) =
     let n = LENGTH info.fpi_invoke_params in
     if n = 0 then [] else
-    let root_fn = root_param_indices_op dfg info.fpi_invoke_param_index n {} in
+    let root_fn = root_param_indices_op defs info.fpi_invoke_param_index n {} in
     (* Collect all mutable indices across all instructions *)
     let mutable_idxs =
       BIGUNION (set (MAP (\bb.
@@ -297,13 +310,13 @@ End
 Definition rma_fixpoint_step_def:
   rma_fixpoint_step (functions : ir_function list)
                     (infos : (string, fn_param_info) fmap)
-                    (dfgs : (string, dfg_analysis) fmap)
+                    (defs_by_fn : (string, (string, instruction list) fmap) fmap)
                     (readonly_by_fn : (string, bool list) fmap) =
     FOLDL (\(changed, st) fn.
-      case (FLOOKUP infos fn.fn_name, FLOOKUP dfgs fn.fn_name) of
-        (SOME info, SOME dfg) =>
+      case (FLOOKUP infos fn.fn_name, FLOOKUP defs_by_fn fn.fn_name) of
+        (SOME info, SOME defs) =>
           let new_state =
-            rma_analyze_fn functions st dfg info fn in
+            rma_analyze_fn functions st defs info fn in
           let old_state =
             case FLOOKUP st fn.fn_name of
               NONE => []
@@ -338,12 +351,12 @@ Definition rma_analyze_def:
     let infos = FOLDL (\fm fn.
       fm |+ (fn.fn_name, collect_param_info fn_meta fn))
       FEMPTY functions in
-    let dfgs = FOLDL (\fm fn.
-      fm |+ (fn.fn_name, dfg_build_function fn))
+    let defs_by_fn = FOLDL (\fm fn.
+      fm |+ (fn.fn_name, fn_var_defs fn))
       FEMPTY functions in
     let init = rma_init_state functions infos in
     let result = OWHILE (\(changed, _). changed)
-      (\(_, st). rma_fixpoint_step functions infos dfgs st)
+      (\(_, st). rma_fixpoint_step functions infos defs_by_fn st)
       (T, init) in
     case result of
       NONE => FEMPTY  (* non-termination: conservative *)
