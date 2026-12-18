@@ -3769,6 +3769,89 @@ val stopped_filling_text =
     val body' = list_mk_conj (List.take (cs, length cs - 1) @ [link'])
   in close_tm (mk_imp (hs, mk_disj (mk_exists (orc, body'), d2))) end;
 
+(* R59: create_window_general's third conjunct restated in place: the size
+   is asked on the window's own pinned value at j, the pin taken verbatim
+   from the first case.  The size walk on s0 goes whole: passed creates take
+   their size from the window walk's OK step, j from the pin. *)
+val cwg = concl createHaltWindowInductionTheory.create_window_general;
+val (cwg_vs, cwg_body) = strip_forall cwg;
+val (cwg_h, cwg_c) = dest_imp cwg_body;
+val (cwg_12, cwg_3) = dest_conj cwg_c;
+val cwg_pin_walk =
+  let val (_, exA) = dest_imp (fst (dest_conj cwg_12))
+      val (_, b) = strip_exists exA
+  in snd (dest_conj b) end;
+val [cwg_RQ, cwg_SZ, cwg_rq, cwg_RD] =
+  map (fn n => valOf (List.find (fn v => fst (dest_var v) = n) (free_vars cwg_pin_walk)))
+      ["RQ", "SZ", "rq", "RD"];
+val pinned_size = list_mk_exists ([cwg_RQ, cwg_SZ, cwg_rq, cwg_RD],
+  mk_conj (cwg_pin_walk, ``w2n ^cwg_SZ <= 2 * max_code_size``));
+val (cwg_3h, cwg_bound) = dest_imp cwg_3;
+val cwg_3hs = strip_conj cwg_3h;
+val () = if length cwg_3hs = 3 andalso
+            String.isSubstring "inst_create_size_ok" (term_to_string (List.last cwg_3hs))
+         then () else raise Fail "third conjunct not as read";
+val window_size_third_old = close_tm (mk_imp (cwg_h, cwg_3));
+val window_size_third_new = close_tm (mk_imp (cwg_h,
+  mk_imp (list_mk_conj (List.take (cwg_3hs, 2) @ [pinned_size]), cwg_bound)));
+val window_general_new_text = list_mk_forall (cwg_vs, mk_imp (cwg_h, mk_conj (cwg_12,
+  mk_imp (list_mk_conj (List.take (cwg_3hs, 2) @ [pinned_size]), cwg_bound))));
+
+(* E after R59: the window walk on s0 keeps its window predicate only, and
+   the pinned size line at n = LENGTH s0.vs_outcomes, pad = [] joins. *)
+val (E_size_walk, E_window_walk, E_pinned) =
+  let
+    val [w] = filter (fn h => is_comb h andalso
+                       String.isSubstring "create_halt_run" (term_to_string (fst (strip_comb h))) andalso
+                       String.isSubstring "inst_create_size_ok" (term_to_string h))
+                     (strip_conj E_hyps)
+    val (f, args) = strip_comb w
+    val M = hd args
+    val (mvs, mb) = strip_abs M
+    val M' = list_mk_abs (mvs, fst (dest_conj mb))
+    val w' = list_mk_comb (f, M' :: tl args)
+    fun ev n = valOf (List.find (fn v => fst (dest_var v) = n) (free_vars E_hyps))
+    fun cv n = valOf (List.find (fn v => fst (dest_var v) = n) cwg_vs)
+    val sub = map (fn n => cv n |-> ev n) ["cpl", "fn0", "bb", "j", "s0"] @
+              [cv "n" |-> ``LENGTH ^(ev "s0").vs_outcomes``,
+               cv "pad" |-> ``[]:bytes32 list``]
+  in (w, w', subst sub pinned_size) end;
+val E_hyps_new = list_mk_conj (List.concat (map (fn h =>
+  if aconv h E_size_walk then [E_window_walk, E_pinned] else [h]) (strip_conj E_hyps)));
+val E_new_text = list_mk_forall (E_outer_vs, mk_imp (E_outer, mk_exists (E_N,
+  list_mk_forall (E_in_vs, mk_imp (E_hyps_new, snd (dest_imp E_imp)))))) ;
+
+(* R60: the one link the oversized kind needs. An oversized pinned size at
+   the window's j of an excused stage-9 state within the cut is the size of
+   a create the stage-7 run reaches within the cut, oversized_create_walk's
+   start.  Its chain hypotheses are oversized_create_walk's own. *)
+val ocw = concl o1CreateSizeTransportTheory.oversized_create_walk;
+val (ocw_vs, ocw_body) = strip_forall ocw;
+val (ocw_h, ocw_c) = dest_imp ocw_body;
+val ocw_hs = strip_conj ocw_h;
+val ocw_chain = List.take (ocw_hs, length ocw_hs - 4);
+val ocw_start = list_mk_conj (List.drop (ocw_hs, length ocw_hs - 4));
+fun ov n = valOf (List.find (fn v => fst (dest_var v) = n) ocw_vs);
+val (o_v7, o_stage, o_k) = (ov "v7", ov "stage", ov "k");
+val [o_fn, o_i, o_t] = map ov ["fn", "i", "t"];
+val pin_link_text =
+  let
+    fun cv n = valOf (List.find (fn v => fst (dest_var v) = n) cwg_vs)
+    val s0 = cv "s0"
+    val pin9 = subst [cv "n" |-> ``LENGTH ^s0.vs_outcomes``, cv "pad" |-> ``[]:bytes32 list``]
+                 cwg_pin_walk
+    val c9 = ``^o_stage (LENGTH o1_fn_passes)``
+  in close_tm (mk_imp (list_mk_conj (ocw_chain @
+       [``max_live_eom ^c9 = SOME eom``,
+        ``raw_reachable ^o_v7 ^c9 ^(cv "fn0") inst0 ^s0``,
+        ``~lowered_mem_fact eom ^c9 ^(cv "fn0") inst0 ^s0``,
+        ``create_halt_exempt (lowered_mem_fact eom ^c9) ^(cv "fn0") ^s0``,
+        ``LENGTH ^s0.vs_requests <= ^o_k``,
+        ``lookup_block ^s0.vs_current_bb ^(cv "fn0").fn_blocks = SOME ^(cv "bb")``,
+        pin9, ``2 * max_code_size < w2n ^cwg_SZ``]),
+       list_mk_exists ([o_fn, o_i, o_t], ocw_start)))
+  end;
+
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
   else raise Fail ("not a closed proposition: " ^ l))
@@ -3777,4 +3860,9 @@ val () = List.app (fn (l, t) =>
    ("R55 request_cut_window_outcomes, frame outcome count", window_outcomes_generic_text),
    ("R56 R54 hypotheses at the deploy gas site", setup_lifted_deploy_text),
    ("R57 call correctness excuse arm from the general exit", call_correct_excuse_close_text),
-   ("R58 focus_stopped_filling_replay_for, link with gas_ahead_agree", stopped_filling_text)];
+   ("R58 focus_stopped_filling_replay_for, link with gas_ahead_agree", stopped_filling_text),
+   ("R59 old: create_window_general third conjunct", window_size_third_old),
+   ("R59 new: third conjunct with the size on the window pin", window_size_third_new),
+   ("R59 create_window_general restated", window_general_new_text),
+   ("R59 E after the change", E_new_text),
+   ("R60 oversized pinned size to the stage-7 create", pin_link_text)];
