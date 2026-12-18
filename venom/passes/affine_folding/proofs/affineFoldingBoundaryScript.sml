@@ -1,7 +1,7 @@
 Theory affineFoldingBoundary
 Ancestors
   affineFoldingProofs affineFoldingDefs ssaBoundaryState dfgAnalysisProps dfgDefs
-  loadElimNormalizeAvailability venomExecProofs venomExecProps ssaAvailablePred venomWf venomWfProps venomFnInstsProofs
+  loadElimNormalizeAvailability venomSsaAvailability[qualified, ignore_grammar] venomExecProofs venomExecProps ssaAvailablePred venomWf venomWfProps venomFnInstsProofs
   venomInst venomState venomExecSemantics list rich_list alist finite_map
 Libs
   BasicProvers
@@ -212,19 +212,6 @@ Proof
   drule_all af_var_info_base_available >> metis_tac[]
 QED
 
-Theorem output_unavailable_at_definition:
-  wf_ssa fn /\ wf_function fn /\
-  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-  MEM v inst.inst_outputs ==>
-  ~def_available_at fn bb (SOME inst) v
-Proof
-  strip_tac >> CCONTR_TAC >> gvs[wf_ssa_def, wf_function_def, def_available_at_def] >>
-  ‘def_bb = bb /\ def_inst = inst’ by metis_tac[ssa_unique_output_block] >>
-  gvs[] >>
-  ‘i < LENGTH bb.bb_instructions’ by decide_tac >>
-  ‘i = j’ by metis_tac[inst_ids_el_eq] >> decide_tac
-QED
-
 Definition af_vi_value_def:
   af_vi_value (VarInfo vb voff) s val <=>
     case vb of
@@ -290,7 +277,8 @@ Proof
      ‘vi_base (vi_lookup (FOLDL af_compute_info_step [] pre) op) = SOME (Var b)’
         by simp[vi_base_def] >>
      drule vi_lookup_base_var >> strip_tac >> gvs[] >>
-     metis_tac[af_operand_base_available, output_unavailable_at_definition, EL_MEM]) >>
+     `ssa_form fn` by fs[wf_ssa_def] >>
+     metis_tac[af_operand_base_available, venomSsaAvailabilityTheory.ssa_output_unavailable_at_definition, EL_MEM]) >>
   gvs[lookup_var_def, FLOOKUP_UPDATE]
 QED
 

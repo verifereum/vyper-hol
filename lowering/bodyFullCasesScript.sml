@@ -1055,10 +1055,11 @@ Resume selfdestruct_expr_full_from_interfaces[compiler]:
        (gas_shadow_expr e))` by
     irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_lower_value_env >>
   asm "layout_contract" drule_all >> strip_tac >>
+  rename1 `compile_selfdestruct destruct_operand sm = ((),sb)` >>
   drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
   qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
-  disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `op'`,
+  disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `destruct_operand`,
     `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
   strip_tac >> suspend "compose"
@@ -1138,9 +1139,9 @@ Resume selfdestruct_expr_full_from_interfaces[child_complete]:
   gvs[] >>
   `post_value_type cenv e = BaseT AddressT` by simp[is_word_type_def] >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e
-     es sa sm s0 (ee with gas_obs := []) v op' t` by metis_tac[] >>
-  `eval_operand op' t = SOME (typed_val_to_w256 (BaseTV AddressT) v) /\ ~t.vs_halted /\
-   op_taint tn' op' = {} /\ op_prov G' op' = NONE` by
+     es sa sm s0 (ee with gas_obs := []) v destruct_operand t` by metis_tac[] >>
+  `eval_operand destruct_operand t = SOME (typed_val_to_w256 (BaseTV AddressT) v) /\ ~t.vs_halted /\
+   op_taint tn' destruct_operand = {} /\ op_prov G' destruct_operand = NONE` by
     (conj_tac
      >- (qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[NoAsms, expr_post_def] >> strip_tac >>
@@ -1170,7 +1171,7 @@ Resume selfdestruct_expr_full_from_interfaces[normal]:
        `INL v`, `cx`, `storage_trace_horizon ee.storage_trace`] mp_tac) >>
      simp[]) >>
   `gas_value_prefix (storage_trace_horizon ee.storage_trace) T
-     (ctx,func,cenv,cx) (expr_type e,e) (sa,sm,op')
+     (ctx,func,cenv,cx) (expr_type e,e) (sa,sm,destruct_operand)
      (es,s0) marks (v,ee,t)` by
     (simp[gasNormalPrefixTheory.gas_value_prefix_def] >>
      simp[gasSummaryTheory.gas_marked_exec_def,
@@ -1222,7 +1223,7 @@ Resume selfdestruct_expr_full_from_interfaces[static]:
       >- (strip_tac >> drule_all selfdestruct_compiled_cursor >> strip_tac >>
           conj_tac
           >- (irule static_write_result_ok_non_create_cursor >>
-              qexistsl_tac [`bb`, `func`, `mk_inst sm.cs_next_id SELFDESTRUCT [op'] []`] >>
+              qexistsl_tac [`bb`, `func`, `mk_inst sm.cs_next_id SELFDESTRUCT [destruct_operand] []`] >>
               simp[mk_inst_def]) >>
           irule static_write_request_agreement_abort >>
           qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ _`
@@ -1258,7 +1259,7 @@ Resume selfdestruct_expr_full_from_interfaces[overflow]:
       rewrite_tac[gasExemptOriginModsTheory.gas_exempt_origin_mods_def] >>
       qexistsl [`storage_trace_horizon ee.storage_trace`, `cenv`, `cx`, `ty`,
         `NoneT`, `e`, `NONE`, `sa`, `sb`, `sm`,
-        `StackValue NoneT (Lit 0w)`, `op'`, `v`,
+        `StackValue NoneT (Lit 0w)`, `destruct_operand`, `v`,
         `w2w (typed_val_to_w256 (BaseTV AddressT) v)`] >> simp[]) >>
   qexists `storage_trace_horizon ee.storage_trace` >> simp[] >>
   irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
@@ -1269,7 +1270,7 @@ QED
 
 Resume selfdestruct_expr_full_from_interfaces[halt]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-     ?u. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [op'] []) t = Halt u /\
+     ?u. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [destruct_operand] []) t = Halt u /\
          u.vs_returndata = [] /\
          halt_rel H cx
            (selfdestruct_final cx
@@ -1284,7 +1285,7 @@ Resume selfdestruct_expr_full_from_interfaces[halt]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `step_inst_base _ t = Halt u` mp_tac >>
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
-     qpat_assum `eval_operand op' t = SOME _` mp_tac >>
+     qpat_assum `eval_operand destruct_operand t = SOME _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> strip_tac >>
      simp[step_inst_base_opcode_eqs, mk_inst_def, eval_operands_def] >>
      rpt (COND_CASES_TAC >> simp[LET_THM]) >>

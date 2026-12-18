@@ -53,33 +53,3 @@ Proof
   `stmts_no_fallthrough fbody` by simp[] >>
   drule (cj 2 no_fallthrough_eval_no_success) >> metis_tac[]
 QED
-
-Theorem external_body_source_ok:
-  !tops am tx ret vs mut args fbody env es0 gs res es'.
-    supported_program tops /\ source_typing_ok tops am tx /\
-    source_deployment_rel tops am tx /\
-    lookup_function NONE tx.function_name External tops =
-      SOME (mut, F, args, [], ret, fbody) /\
-    bind_arguments (type_env tops) args tx.args = SOME env /\
-    send_call_value mut
-      (initial_evaluation_context am.sources am.layouts tx NONE)
-      (initial_state am [env] with
-         <| outcomes := SOME vs.vs_outcomes; requests := [] |>) =
-      (INL (), es0) /\
-    eval_stmts (initial_evaluation_context am.sources am.layouts tx NONE)
-      fbody (es0 with gas_obs := gs) = (res, es') ==>
-    stmt_res_ok NoLoop res /\ (res = INL () ==> ret = NoneT)
-Proof
-  rpt strip_tac >>
-  drule_all external_entry_bound_no_defaults >>
-  disch_then (qspec_then `es0.gas_obs` assume_tac) >>
-  `es0 with gas_obs := es0.gas_obs = es0` by
-    simp[evaluation_state_component_equality] >>
-  qpat_x_assum `es0 with gas_obs := _ = es0` (fn th =>
-    qpat_x_assum `external_entry_bound _ _ _ _ _ _ _ _ _`
-      (assume_tac o REWRITE_RULE [th])) >>
-  mp_tac (Q.SPECL [`tops`, `am`, `tx`, `ret`, `vs.vs_outcomes`, `mut`, `F`,
-    `args`, `[]`, `fbody`, `es0.gas_obs`, `es0`, `es0`, `gs`, `res`, `es'`]
-    external_body_source_ok_nr) >>
-  simp[lock_if_nr_def, vyperStateTheory.return_def]
-QED

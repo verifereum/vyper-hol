@@ -10,17 +10,18 @@ Ancestors
   finite_map list pred_set words
 
 Theorem ricf_cert_zero_copy:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs
     (mcopy db sb 0 s) t
 Proof
   strip_tac >>
-  `ricf_cert_core D ids stk PG G
+  `ricf_cert_core dyn D ids stk PG G
     (if s.vs_prev_bb = NONE then tn0 else entry_taint_vars fn s tn0)
     fn sites maps targets G0 tn0 (cur UNION {(db,sb,0)}) curs
     (mcopy db sb 0 s) t` by
     (irule ricf_cert_activate_copy >>
-     simp[SUBSET_DEF, EXTENSION] >> metis_tac[arithmeticTheory.LESS_EQ_CASES]) >>
+     simp[SUBSET_DEF, EXTENSION] >>
+     conj_tac >- decide_tac >> metis_tac[arithmeticTheory.LESS_EQ_CASES]) >>
   `tn = if s.vs_prev_bb = NONE then tn0 else entry_taint_vars fn s tn0` by
     fs[ricf_cert_core_def, ricf_live_boundary_core_def] >>
   fs[ricf_cert_core_def, ircf_cross_def] >> metis_tac[]
@@ -39,18 +40,18 @@ Theorem ricf_operational_zero_copy:
   s.vs_inst_idx = e.rfe_index /\
   active_inst fn (ricf_event_copy e (EL b fn.fn_blocks)) s /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;Lit 0w] /\
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
   ricf_support_agree B E tn s t /\
   nop.inst_opcode = NOP /\ nop.inst_operands = [] /\ nop.inst_outputs = [] ==>
   ?u.
     step_inst fuel C (ricf_event_copy e (EL b fn.fn_blocks)) s = OK u /\
     step_inst fuel C' nop t = OK t /\
-    ricf_cert_core D ids stk PG
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG
       (step_prov PG G (ricf_event_copy e (EL b fn.fn_blocks)) u)
       (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn)
       fn sites maps targets G0 tn0 cur curs u t /\
-    ricf_cert_core D ids stk PG
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG
       (step_prov PG G (ricf_event_copy e (EL b fn.fn_blocks)) u)
       (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn)
       fn sites maps targets G0 tn0 cur curs
@@ -88,7 +89,7 @@ Proof
         taint_agree_def, o1LowerDloadSharedTheory.ld_shared_agree_def] >>
      first_x_assum (mp_tac o AP_TERM ``\v:venom_state. v.vs_inst_idx``) >> simp[]) >>
   qmatch_goalsub_abbrev_tac `step_prov PG G inst u` >>
-  `ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs u t` by
+  `ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs u t` by
     (simp[Abbr `u`] >> irule ricf_cert_zero_copy >> metis_tac[]) >>
   `step_prov PG G inst u = G /\ step_taint inst s u tn = tn` by
     (`eval_operand (Var dst) s = SOME (n2w db) /\
@@ -98,13 +99,15 @@ Proof
      conj_tac >- simp[step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
      drule_all step_taint_mcopy >>
      simp[Abbr `u`, EXTENSION]) >>
-  `ricf_cert_core D ids stk PG (step_prov PG G inst u) (step_taint inst s u tn)
+  `ricf_cert_core (ctx_has_dalloca C) D ids stk PG (step_prov PG G inst u) (step_taint inst s u tn)
      fn sites maps targets G0 tn0 cur curs
      (u with vs_inst_idx := SUC s.vs_inst_idx)
      (t with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ricf_cert_copy_successor >> simp[Abbr `u`] >>
      conj_tac
      >- (qexistsl_tac [`db MOD dimword (:256)`, `sb MOD dimword (:256)`] >> simp[]) >>
+     qpat_assum `~ctx_has_dalloca C`
+       (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th])) >>
      fs[ricf_effective_taint_def] >> metis_tac[]) >>
   gvs[] >>
   conj_tac >- simp[Once step_inst_def, step_inst_base_def] >>

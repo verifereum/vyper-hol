@@ -6,14 +6,14 @@ Ancestors
   readonlyInvokeCopyFwdMemory spillSim
 
 Theorem ricf_cert_write_equal_bytes:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   LENGTH xs = len /\
   (!gam. gam = cur \/ MEM gam curs \/ gam = ricf_site_triples sites \/
       (?j. j < LENGTH stk /\ gam = ricf_site_triples (EL j maps)) ==>
     !db sb sz k. (db,sb,sz) IN gam /\ k < sz ==>
       ~(a <= db+k /\ db+k < a+len) /\
       ~(a <= sb+k /\ sb+k < a+len)) ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (write_memory_with_expansion a xs s) G0)
     (ricf_effective_taint fn (write_memory_with_expansion a xs s)
       (tn0 with t_mem := tn0.t_mem DIFF {i | a <= i /\ i < a+len})) fn
@@ -31,7 +31,7 @@ Proof
 QED
 
 Theorem ricf_cert_data_copy:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   MEM inst.inst_opcode [CALLDATACOPY; DLOADBYTES; CODECOPY] /\
   inst.inst_operands = [dst;src;sizeop] /\
   eval_operand dst s = SOME (n2w a) /\ eval_operand dst t = SOME (n2w a) /\
@@ -50,7 +50,7 @@ Theorem ricf_cert_data_copy:
       ~(a <= sb+k /\ sb+k < a+len)) ==>
   step_inst_base inst s = OK (write_memory_with_expansion a xs s) /\
   step_inst_base inst t = OK (write_memory_with_expansion a xs t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (write_memory_with_expansion a xs s) G0)
     (ricf_effective_taint fn (write_memory_with_expansion a xs s)
       (tn0 with t_mem := tn0.t_mem DIFF {i | a <= i /\ i < a+len})) fn
@@ -67,7 +67,7 @@ Proof
 QED
 
 Theorem ricf_cert_returndatacopy:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [dst;src;sizeop] /\
   eval_operand dst s = SOME (n2w a) /\ eval_operand dst t = SOME (n2w a) /\
   eval_operand src s = SOME (n2w b) /\ eval_operand src t = SOME (n2w b) /\
@@ -82,7 +82,7 @@ Theorem ricf_cert_returndatacopy:
       ~(a <= sb+k /\ sb+k < a+len)) ==>
   step_inst_base inst s = OK (write_memory_with_expansion a xs s) /\
   step_inst_base inst t = OK (write_memory_with_expansion a xs t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (write_memory_with_expansion a xs s) G0)
     (ricf_effective_taint fn (write_memory_with_expansion a xs s)
       (tn0 with t_mem := tn0.t_mem DIFF {i | a <= i /\ i < a+len})) fn
@@ -99,7 +99,7 @@ Proof
 QED
 
 Theorem ricf_cert_extcodecopy:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sizeop] /\
   eval_operand addr s = SOME account /\ eval_operand addr t = SOME account /\
   eval_operand dst s = SOME (n2w a) /\ eval_operand dst t = SOME (n2w a) /\
@@ -116,7 +116,7 @@ Theorem ricf_cert_extcodecopy:
       ~(a <= sb+k /\ sb+k < a+len)) ==>
   step_inst_base inst s = OK (write_memory_with_expansion a xs s) /\
   step_inst_base inst t = OK (write_memory_with_expansion a xs t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (write_memory_with_expansion a xs s) G0)
     (ricf_effective_taint fn (write_memory_with_expansion a xs s)
       (tn0 with t_mem := tn0.t_mem DIFF {i | a <= i /\ i < a+len})) fn
@@ -153,19 +153,19 @@ Proof
 QED
 
 Theorem ricf_frame_istore:
-  ricf_frame_agree D X sites PG G tn s t /\
+  ricf_frame_agree dyn D X sites PG G tn s t /\
   word_agree_except m x y /\ m SUBSET count 32 /\
   (!db sb sz k. (db,sb,sz) IN ricf_site_triples sites /\ k < sz ==>
     ~(a <= db+k /\ db+k < a+32) /\
     ~(a <= sb+k /\ sb+k < a+32)) ==>
-  ricf_frame_agree D X sites PG G
+  ricf_frame_agree dyn D X sites PG G
     (tn with <|t_mem := (tn.t_mem DIFF {i | a <= i /\ i < a+32}) UNION
                           {a+k | k IN m};
                t_imm := key_update tn.t_imm a m|>)
     (istore a x s) (istore a y t)
 Proof
   strip_tac >>
-  `taint_agree D X
+  `taint_agree dyn D X
     (tn with <|t_mem := (tn.t_mem DIFF {i | a <= i /\ i < a+32}) UNION
                           {a+k | k IN m};
                t_imm := key_update tn.t_imm a m|>)
@@ -191,7 +191,7 @@ Proof
 QED
 
 Theorem ricf_cert_istore:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   word_agree_except m x y /\ m SUBSET count 32 /\
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [addr;value] /\
   eval_operand addr s = SOME (n2w a) /\ eval_operand addr t = SOME (n2w a) /\
@@ -207,13 +207,13 @@ Theorem ricf_cert_istore:
       ~(a <= sb+k /\ sb+k < a+32)) ==>
   step_inst_base inst s = OK (istore a x s) /\
   step_inst_base inst t = OK (istore a y t) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (istore a x s) G0)
     (ricf_effective_taint fn (istore a x s) mask) fn
     sites maps targets G0 mask cur curs (istore a x s) (istore a y t)
 Proof
   strip_tac >> simp[step_inst_base_opcode_eqs] >>
-  qpat_x_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `ricf_cert_core dyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_cert_core_def, ricf_live_boundary_core_def]) >>
   irule ricf_cert_reconstruct >>
   conj_tac >- (gvs[] >> irule ricf_cross_istore >> metis_tac[arithmeticTheory.ADD_COMM]) >>
