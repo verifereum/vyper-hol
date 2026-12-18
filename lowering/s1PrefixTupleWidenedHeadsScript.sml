@@ -11,7 +11,7 @@ Ancestors
   fragExec vyperState vyperInterpreter tupleWidenedStoreEntry arithmetic
   supportedStmts tupleTargetStoreProps vyperTypeSystem vyperTypeValues
   s1PrefixTupleBaseStore s1PrefixFrame s1PrefixAssignTupleFlatTrace
-  gasExemptCert targetPlaceSim exprSimDefs fragGasPath vyperTypeDefaults
+  gasExemptCert targetPlaceSim exprSimDefs fragGasPath vyperTypeDefaults staticWriteExit createSizeExit
   bodyFullOfVV[qualified] bodyFullAssignImmutableFrontier[qualified] compileEnv[qualified]
 
 Theorem tuple_widened_prefix_from_nested_heads:
@@ -430,9 +430,13 @@ Resume tuple_widened_prefix_from_nested_heads[regular_outcome]:
    ((!tail. write_place cx p (EL j vs) (mid with gas_obs := tail) =
       (INR (Error (RuntimeError "write in static context")),mid with gas_obs := tail)) /\
     ?q Gq tq. q.vs_call_ctx.cc_static /\
+    static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+      (Abort ExHalt_abort (halt_state (set_returndata [] q))) /\
     !H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq))` by
+        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq) /\
+      static_write_request_agreement H cx.txn.target ctx mid.requests
+        (Abort ExHalt_abort (halt_state (set_returndata [] q))))` by
    (irule tuple_widened_place_write_advance >>
     rpt (conj_tac >- simp[ADD_COMM]) >>
     qexistsl_tac [`G1`,`c0`,`dtvs`,`dtys`,`head`,`[(NONE,tops)]`,`place_cs`,
@@ -474,8 +478,13 @@ Resume tuple_widened_prefix_from_nested_heads[write_static]:
   irule gas_outcome_full_exit >> simp[] >>
   qexistsl_tac [`Gq`,`mid`,`Abort ExHalt_abort (halt_state (set_returndata [] q))`,
     `INR (Error (RuntimeError "write in static context"))`,`tq`] >>
-  simp[Abbr `storeR`,exit_result_def, venomStateTheory.halt_state_def,
-       venomStateTheory.set_returndata_def]
+  `~oversized_create_abort ctx (Abort ExHalt_abort (halt_state (set_returndata [] q)))` by
+    simp[oversized_create_abort_def,venomStateTheory.halt_state_def,venomStateTheory.set_returndata_def] >>
+  simp[Abbr `storeR`,exit_result_def,create_size_exit_ok_def] >>
+  qx_gen_tac `H` >> disch_tac >>
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+      gas_origin_ptr_path _ (sp,Gp,tp) [] _ /\ _`
+    (qspec_then `H` (drule_then (fn facts => simp[NoAsms,facts])))
 QED
 
 Finalise tuple_widened_prefix_from_nested_heads

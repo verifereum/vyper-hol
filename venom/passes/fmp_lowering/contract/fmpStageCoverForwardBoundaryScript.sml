@@ -4,7 +4,7 @@ Ancestors
   fmpStageCoverForwardActual fmpStageCoverForwardPrefix
   fmpRestoreErase fmpRestoreErasePlan fmpRestoreEraseShape fmpRestoreEraseProps
   contextCodegenRel o1PassContract list rich_list
-  fmpStageRel irSupply unitMemInv venomInst venomExecSemantics
+  fmpStageRel fmpLowerDefs irSupply unitMemInv venomInst venomExecSemantics
 
 Triviality restore_prefix_same_after:
   !xs a b. EVERY (\i. i.inst_opcode = SETFMP ==> i.inst_outputs = []) xs ==>
@@ -53,6 +53,32 @@ Proof
   drule restore_prefix_same_after >> simp[]
 QED
 
+Theorem fmp_lowered_copy_prefix_same_after:
+  wf_function fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
+  ir_supply_covers_fn sp fn /\
+  fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+    (strip_dalloca_restores fn) = SOME (fn',sp') /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' /\
+  get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
+  get_instruction bb' tp = SOME inst /\
+  (!v. a = Var v ==> MEM v (fn_ir_vars fn)) /\
+  (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
+  same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
+  same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b
+Proof
+  strip_tac >> drule_all fmp_lowered_target_block_ids_distinct >> strip_tac >>
+  drule_all fmp_copy_prefix_erased >> strip_tac >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+    simp[strip_dalloca_restores_def] >>
+  irule fmp_prefix_function_same_after >>
+  conj_tac >- simp[] >>
+  qexistsl_tac [`ebb`, `strip_ctx_dalloca_restores ctx`, `strip_dalloca_restores fn`,
+    `fn'`, `inst`, `lbl`, `q`, `sp`, `sp'`] >>
+  simp[fmp_strip_pre_fmp_syntax, fmp_strip_supply_covers] >>
+  rpt strip_tac >> irule fmp_strip_has_source_var >> simp[] >> res_tac
+QED
+
 Theorem fmp_stage_copy_prefix_same_after:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   MEM fn C.ctx_functions /\
@@ -66,16 +92,6 @@ Theorem fmp_stage_copy_prefix_same_after:
   same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
   same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b
 Proof
-  strip_tac >>
-  drule_all fmp_stage_covered_lowering >> strip_tac >>
-  drule_all fmp_stage_target_block_ids_distinct >> strip_tac >>
-  drule_all fmp_copy_prefix_erased >> strip_tac >>
-  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
-    simp[strip_dalloca_restores_def] >>
-  irule fmp_prefix_function_same_after >>
-  conj_tac >- simp[] >>
-  qexistsl_tac [`ebb`, `strip_ctx_dalloca_restores ctx`, `strip_dalloca_restores fn`,
-    `fn'`, `inst`, `lbl`, `q`, `sp`, `sp'`] >>
-  simp[fmp_strip_pre_fmp_syntax, fmp_strip_supply_covers] >>
-  rpt strip_tac >> irule fmp_strip_has_source_var >> simp[] >> res_tac
+  strip_tac >> drule_all fmp_stage_covered_lowering >> strip_tac >>
+  fs[o1_fn_shape_def] >> drule_all fmp_lowered_copy_prefix_same_after >> simp[]
 QED

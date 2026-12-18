@@ -37,18 +37,6 @@ Definition nophi_inv_def:
                   s.vs_current_bb 0).sl_vals x <> SOME CL_Top)
 End
 
-(* An entry state with empty variables satisfies the nophi invariant *)
-Theorem nophi_inv_entry:
-  !f s.
-    fn_entry_label f = SOME s.vs_current_bb /\
-    FDOM s.vs_vars = {} ==>
-    nophi_inv f s
-Proof
-  rpt strip_tac >>
-  simp[nophi_inv_def] >>
-  metis_tac[entry_label_in_dfs_pre]
-QED
-
 (* eval_phis_preserves_current_bb is now in venomExecProofsTheory *)
 (* eval_phis preserves lookup for variables that are not PHI outputs
    of any instruction in the list. *)

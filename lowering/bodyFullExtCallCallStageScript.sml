@@ -8,6 +8,7 @@ Ancestors
   pred_set list exprSimRawCallCalldata exprSimExtCallCase extCallOracleStep
   abiCallerAllocation exprLoweringProps emitHelperProps
   gasOutcomeFullCompose createSizeExit vyperStorageTrace vyperStorageFootprint exprSimDefs
+  staticWriteExit venomRunBounded
 
 Theorem extcall_call_intervals:
   (if ret_type = NoneT /\ ~skip then compile_extcodesize_check addr
@@ -222,6 +223,32 @@ Proof
   gvs[mk_inst_def, exit_result_def, gas_events_step_def, gas_count_step_def]
 QED
 
+(* A fetched call can be a static write only with nonzero CALL value. *)
+Theorem extcall_fetched_static_result[local]:
+  lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb t.vs_inst_idx = SOME inst /\
+  MEM func ctx.ctx_functions /\
+  inst = mk_inst id (if stat then STATICCALL else CALL)
+    (if stat then [gas;addr;off;len;buf;Lit (n2w cap)]
+     else [gas;addr;value;off;len;buf;Lit (n2w cap)]) [out] /\
+  eval_operand value t = SOME vw /\
+  (t.vs_call_ctx.cc_static /\ ~stat /\ vw <> 0w ==>
+    err = "write in static context") ==>
+  static_write_result_ok ctx (INR (Error (RuntimeError err)))
+    (Abort ExHalt_abort (halt_state (set_returndata [] t)))
+Proof
+  strip_tac >> simp[static_write_result_ok_inr] >> rpt strip_tac >>
+  drule_all static_write_abort_at_cursor >> strip_tac >>
+  qpat_assum `static_write_abort_at _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [static_write_abort_at_def, static_write_instruction_def]) >>
+  Cases_on `stat`
+  >- gvs[mk_inst_def] >>
+  `eval_operand value reached = SOME vw` by
+    (qpat_assum `!op. eval_operand op reached = eval_operand op t` (qspec_then `value` mp_tac) >>
+     simp[]) >>
+  gvs[mk_inst_def, eval_operands_def, AllCaseEqs(), inst_create_size_ok_def]
+QED
+
 (* All errors before a successful take halt at the fetched instruction. *)
 Theorem extcall_fetched_select:
   extcall_request_ready st0 ctx func cenv cx ret_type es sa s0 sp stat
@@ -243,6 +270,9 @@ Theorem extcall_fetched_select:
       (\framed. eval_ext_call_effects cx target calldata framed source_gas ee.accounts)
       (ee with gas_obs := tail) =
       (INR (Error (RuntimeError err)),ee with gas_obs := tail)) /\
+    (MEM func ctx.ctx_functions ==>
+      static_write_result_ok ctx (INR (Error (RuntimeError err)) : eval_result + exception)
+        (Abort ExHalt_abort (halt_state (set_returndata [] t)))) /\
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (t,G,tn) []
       (Abort ExHalt_abort (halt_state (set_returndata [] t)),G,tn))) \/
   (?framed rq oc consumed. frame_call_value cx value_opt ee = (INL framed,ee) /\
@@ -253,6 +283,10 @@ Proof
   qhdtm_assum `extcall_request_ready`
     (strip_assume_tac o REWRITE_RULE [extcall_request_ready_def]) >>
   `stmt_state_rel H ctx func cenv cx ee t` by metis_tac[] >>
+  `t.vs_call_ctx.cc_static = cx.txn.is_static` by
+    (qpat_assum `stmt_state_rel H ctx func cenv cx ee t`
+       (mp_tac o MATCH_MP state_rel_call_ctx_rel o MATCH_MP stmt_state_rel_state_rel) >>
+     simp[call_ctx_rel_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx ee t`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
@@ -292,10 +326,17 @@ Proof
       `(value_opt = NONE ==> vw = 0w)` by (Cases_on `value_opt` >> gs[w2n_eq_0]) >>
       drule_all extcall_fetched_exhausted >>
       disch_then (qspecl_then [`target`,`source_gas`,`calldata`] strip_assume_tac)
-      >- (disj1_tac >> qexists_tac `"take_call_outcome"` >> simp[] >> gen_tac >>
-          Cases_on `cx.txn.is_static` >>
-          gvs[frame_call_value_def,vyperStateTheory.bind_def,vyperStateTheory.ignore_bind_def,
-              vyperStateTheory.check_def,vyperStateTheory.assert_def,vyperStateTheory.return_def]) >>
+      >- (disj1_tac >> qexists_tac `"take_call_outcome"` >>
+          conj_tac
+          >- (gen_tac >> Cases_on `cx.txn.is_static` >>
+              gvs[frame_call_value_def,vyperStateTheory.bind_def,vyperStateTheory.ignore_bind_def,
+                  vyperStateTheory.check_def,vyperStateTheory.assert_def,vyperStateTheory.return_def]) >>
+          conj_tac >-
+            (strip_tac >> irule extcall_fetched_static_result >>
+             qexistsl_tac [`addr`,`bb`,`buf`,`cap`,`func`,`gas`,`sp.cs_next_id`,`inst`,
+                           `len`,`off`,`out`,`stat`,`value`,`vw`] >>
+             Cases_on `value_opt` >> gvs[w2n_eq_0]) >>
+          simp[]) >>
       disj2_tac >> metis_tac[]) >>
   `value_opt = SOME (w2n vw) /\ vw <> 0w /\ ~stat` by
     (Cases_on `value_opt` >> gs[] >> metis_tac[w2n_eq_0]) >>
@@ -317,6 +358,10 @@ Proof
              vyperStateTheory.assert_def,vyperStateTheory.raise_def]))) >>
       qpat_assum `frame_call_value _ _ (ee with gas_obs := tail) = _`
         (fn th => simp[NoAsms,vyperStateTheory.bind_def,th])) >>
+  conj_tac >-
+    (strip_tac >> irule extcall_fetched_static_result >>
+     qexistsl_tac [`addr`,`bb`,`buf`,`cap`,`func`,`gas`,`sp.cs_next_id`,`inst`,
+                   `len`,`off`,`out`,`stat`,`value`,`vw`] >> simp[]) >>
   qpat_assum `(!fuel. step_inst fuel _ _ _ = _) ==> _` irule >>
   simp[step_inst_non_invoke]
 QED
@@ -414,7 +459,11 @@ Theorem extcall_call_landing[local]:
   (!H. valid_horizon cx st0 H ef.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf) /\
     ((?z. r = OK z /\ Q H res (ef with gas_obs := []) Gf tf z) \/
-     (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r))) ==>
+     (exit_result r /\ create_size_exit_ok ctx res r /\
+      (MEM func ctx.ctx_functions ==>
+       static_write_result_ok ctx res r /\
+       static_write_request_agreement H cx.txn.target ctx ef.requests r) /\
+      expr_exit res r))) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0 source
     (ee,s,G,tn) Q (\H res es gt r. expr_exit res r)
 Proof
@@ -536,7 +585,7 @@ Theorem extcall_call_stage_full_lo_frame:
       (!H. valid_horizon cx st0 H ee'.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
         ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
+         ((?u. r = Abort Revert_abort u) /\ expr_exit res r)))) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (do accounts <- get_accounts;
         check (ext_call_precheck_ok skip ret_type target accounts)
@@ -569,14 +618,12 @@ Proof
   reverse (Cases_on `ext_call_precheck_ok skip ret_type target ee.accounts`)
   >- (disch_then (qspecl_then [`explicit`,`d`,`PG`] mp_tac) >>
       ASM_SIMP_TAC bool_ss [] >> strip_tac >>
-      `create_size_exit_ok ctx (INR (Error (RuntimeError "ExtCall target has no code"))) r` by
-        (qpat_assum `r = Abort Revert_abort _` (SUBST1_TAC) >>
-         simp[create_size_exit_ok_non_exhalt]) >>
       irule extcall_call_landing >> reverse conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl_tac [`G1`,`ee`,`r`,`INR (Error (RuntimeError "ExtCall target has no code"))`,`tn1`] >>
+      qpat_assum `r = Abort Revert_abort _` SUBST_ALL_TAC >>
       simp[get_accounts_def, vyperStateTheory.bind_def, vyperStateTheory.ignore_bind_def,
            vyperStateTheory.check_def, vyperStateTheory.assert_def, vyperStateTheory.raise_def,
-           vyperStateTheory.return_def]) >>
+           vyperStateTheory.return_def, exit_result_def, expr_exit_def]) >>
   disch_then (qspecl_then [`explicit`,`d`,`PG`] mp_tac) >>
   ASM_SIMP_TAC bool_ss [] >> strip_tac >>
   qpat_x_assum `r = OK t` SUBST_ALL_TAC >>
@@ -621,15 +668,31 @@ Proof
          qpat_assum `inst = mk_inst _ _ _ _` (fn th =>
            simp[NoAsms, th, mk_inst_def, COND_RATOR, COND_RAND] >>
            Cases_on `stat` >> simp[NoAsms])) >>
+      `!H. valid_horizon cx st0 H ee.storage_trace ==>
+        static_write_request_agreement H cx.txn.target ctx ee.requests
+          (Abort ExHalt_abort (halt_state (set_returndata [] t)))` by
+        (qx_gen_tac `hexit` >> strip_tac >> irule static_write_request_agreement_abort >>
+         simp[halt_state_def,set_returndata_def] >>
+         qpat_assum `extcall_request_ready st0 ctx func cenv cx ret_type es sa s0 s1 stat
+                       addr value gas buf off len cap target value_opt calldata has_default
+                       default_op default_ty default_opt ee t`
+           (mp_tac o cj 2 o REWRITE_RULE [extcall_request_ready_def]) >>
+         disch_then (qspec_then `hexit`
+           (drule_then (mp_tac o MATCH_MP stmt_state_rel_state_rel o cj 1))) >>
+         simp[NoAsms,state_rel_def]) >>
+      qpat_assum `MEM func ctx.ctx_functions ==> static_write_result_ok ctx _ _`
+        (assume_tac o REWRITE_RULE [static_write_result_ok_inr]) >>
       irule extcall_call_landing >> reverse conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl_tac [`G1`,`ee`,`Abort ExHalt_abort (halt_state (set_returndata [] t))`,
         `INR (Error (RuntimeError err))`,`tn1`] >>
       conj_tac
       >- (simp[extcall_call_source_replay] >> simp[Once vyperStateTheory.bind_def]) >>
-      simp[exit_result_def,expr_exit_def,create_size_exit_ok_non_exhalt] >> rpt strip_tac >>
-      qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _` (drule_then assume_tac) >>
-      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-      goal_assum (drule_at Any) >> simp[]) >>
+      simp[exit_result_def,expr_exit_def] >> gen_tac >> strip_tac >>
+      conj_tac
+      >- (qpat_assum `!H. _ ==> gas_origin_ptr_path _ (s,G,tn) _ _` (drule_then assume_tac) >>
+          irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+          goal_assum (drule_at Any) >> simp[]) >>
+      simp[static_write_result_ok_inr]) >>
   drule_all extcall_dispatch_label_cursor >>
   SIMP_TAC bool_ss [LET_THM] >> strip_tac >>
   qabbrev_tac `p = s1 with cs_next_label := s4.cs_next_label` >>
@@ -694,11 +757,16 @@ Proof
     (drule_then assume_tac) >>
   qpat_assum `!H. _ ==> gas_origin_ptr_path _ (z,Gu,tu) _ _ /\ _`
     (drule_then (CONJUNCTS_THEN assume_tac)) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-  goal_assum (drule_at Any) >>
-  irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-  goal_assum (drule_at Any) >> first_assum ACCEPT_TAC
+  conj_tac
+  >- (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+      goal_assum (drule_at Any) >>
+      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+      goal_assum (drule_at Any) >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `(?u. r = OK u /\ _) \/ ((?u. r = Abort Revert_abort u) /\ _)`
+    (DISJ_CASES_THEN strip_assume_tac)
+  >- (disj1_tac >> goal_assum (drule_at (Pat `r = OK _`)) >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `r = Abort Revert_abort _` SUBST_ALL_TAC >>
+  simp[exit_result_def]
 QED
 
 Theorem extcall_call_stage_full:
@@ -777,7 +845,7 @@ Theorem extcall_call_stage_full:
       (!H. valid_horizon cx st0 H ee'.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
         ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
+         ((?u. r = Abort Revert_abort u) /\ expr_exit res r)))) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (do accounts <- get_accounts;
         check (ext_call_precheck_ok skip ret_type target accounts)

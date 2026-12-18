@@ -13,7 +13,7 @@ Theory fmpStageCoverCall
 Ancestors
   fmpStageCoverBack fmpCoverSavedOutputs fmpCoverInvokeIndex[qualified]
   fmpStageBlockSimCode[qualified] fmpStageRunnerFacts[qualified]
-  fnFrameBoundaryInvoke
+  fnFrameBoundaryInvoke fmpStageFmpStepsCallEntry
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
   unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
   simplifyCfgAvailability o1ContractSimplifyCfgSrcFrame
@@ -22,29 +22,6 @@ Ancestors
   finite_map words list
   o1LowerDloadStackFunctions ctxLookupAgreeHelpers
   unitShapeDefs o2UnitShapeDefs o2UnitShapeProps venomWf
-
-Theorem fmp_call_entry_ancestry[local]:
-  !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
-    !names. callee_first names C.ctx_functions ==>
-    EVERY (\g. C.ctx_entry = SOME g.fn_name \/
-      ?root. C.ctx_entry = SOME root /\ list_precedes g.fn_name root names)
-      (fn :: MAP (\f. f.cf_fn) stk)
-Proof
-  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
-  >- (rpt strip_tac >> drule lookup_function_selected_name >> simp[])
-  >- (rpt strip_tac >> metis_tac[])
-  >- (rpt strip_tac >> metis_tac[])
-  >- (rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-      first_x_assum drule >> strip_tac >>
-      `MEM fn C.ctx_functions` by
-        metis_tac[scfg_frame_reachable_functions] >>
-      `list_precedes fn'.fn_name fn.fn_name names` by
-        (irule ld_active_callee_precedes >> metis_tac[]) >>
-      gvs[] >> metis_tac[ld_list_precedes_trans])
-  >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  first_x_assum drule >> simp[]
-QED
 
 (* Saved INVOKE control survives the return merge and output assignment. *)
 Theorem fmp_back_saved_continuation[local]:
@@ -130,13 +107,8 @@ Proof
      fs[ctx_fn_names_def] >> metis_tac[lookup_function_not_mem]) >>
   `?names. callee_first names C.ctx_functions` by
     (fs[fmp_stage_ctx_def, o1_inv_def] >> metis_tac[]) >>
-  `list_precedes callee.fn_name fn.fn_name names` by
-    (irule ld_active_callee_precedes >> metis_tac[]) >>
   `C.ctx_entry <> SOME nm` by
-    (drule_all fmp_call_entry_ancestry >> simp[] >> strip_tac >>
-     drule lookup_function_selected_name >> strip_tac >>
-     strip_tac >> gvs[] >>
-     metis_tac[ld_list_precedes_trans, ld_list_precedes_irrefl]) >>
+    metis_tac[fmpStageRunnerFactsTheory.fmp_invoke_not_entry] >>
   `inst_shape_ok ivk` by
     (fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\op. ~is_label_operand op) ops` by
@@ -153,22 +125,15 @@ Proof
      simp[EVERY_MEM] >> disch_then (qspec_then `Label l` mp_tac) >>
      simp[stackPlanTypesTheory.is_label_operand_def]) >>
   Cases_on `eval_operands ops s` >> gvs[] >>
+  rename1 `eval_operands ops s = SOME args` >>
   `wf_function callee /\ first_block_no_phi callee` by
     (fs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
      metis_tac[lookup_function_MEM]) >>
-  `callee.fn_blocks <> []` by
-    (fs[wf_function_def, fn_has_entry_def] >> Cases_on `callee.fn_blocks` >> fs[]) >>
-  Cases_on `callee.fn_blocks` >> gvs[] >> rename1 `callee.fn_blocks = bb::bbs` >>
-  `bb.bb_instructions <> []` by
-    metis_tac[wf_function_def, bb_well_formed_def, MEM] >>
-  Cases_on `bb.bb_instructions` >> gvs[] >> rename1 `bb.bb_instructions = first::rest` >>
-  `first.inst_opcode <> PHI` by fs[first_block_no_phi_def] >>
-  simp[setup_callee_def] >>
-  qmatch_goalsub_abbrev_tac `enters_block callee cs` >>
-  qexistsl_tac [`cs`, `first`] >>
-  simp[enters_block_def, active_inst_def, Abbr `cs`, lookup_block_def,
-       get_instruction_def, eval_phis_def, phi_prefix_length_def, FIND_thm] >>
-  qexists_tac `bb` >> simp[]
+  `?cs. setup_callee callee args s = SOME cs` by
+    (Cases_on `callee.fn_blocks` >> fs[wf_function_def, fn_has_entry_def, setup_callee_def]) >>
+  drule_all fmp_setup_callee_active >> strip_tac >>
+  qexistsl_tac [`cs`, `cs`, `ei`] >>
+  drule_all fmp_call_setup_entry >> simp[]
 QED
 
 (* Why it holds: the source RET has nonempty, defined operands, so it

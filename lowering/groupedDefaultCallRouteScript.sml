@@ -5,6 +5,7 @@ Ancestors
   groupedDefaultValueRejection groupedDefaultPassingExecution groupedDefaultBoundEntry
   groupedDefaultGuardedStart groupedDefaultCutTransport groupedEntryCut entryRejectCode
   runtimeDefaultRejectExpr fragObserverCodeProps
+  fragGasCallContext[qualified,ignore_grammar]
   fragGasPathPtr fragGasPath fragFuelRuntimeBody fragFuelRuntimePackage fragFuelCtx fragFuel fragFuelUnit
   loweringShapeDefs entryCodeOwnership emitHelperProps exprLoweringProps
   groupedDefaultArguments groupedDefaultSource groupedDefaultState groupedDefaultSyntax
@@ -584,7 +585,7 @@ Resume grouped_default_call_route[cut_path]:
      qpat_assum `gas_path_ptr _ _ _ _ _ _ _ s _ _ _ (OK u)`
        (strip_assume_tac o SIMP_RULE bool_ss [] o MATCH_MP (SPEC_ALL gas_path_ptr_erase)) >>
      qpat_assum `gas_path _ _ s _ (OK u)`
-       (mp_tac o MATCH_MP (SPEC_ALL grouped_cut_call_ctx)) >>
+       (mp_tac o MATCH_MP (SPEC_ALL fragGasCallContextTheory.grouped_cut_call_ctx)) >>
      qpat_assum `s = _` (fn th => simp_tac (srw_ss()) [th])) >>
   suspend "cut_bounds"
 QED

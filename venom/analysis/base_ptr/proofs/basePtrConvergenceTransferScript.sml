@@ -28,6 +28,14 @@ Inductive bp_write:
      i.inst_operands = [Var x; Var y] /\
      bp_get_ptrs r x = [] /\ bp_get_ptrs r y <> [] ==>
      bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r y)))
+[~add_label_left:]
+  (!i r out x l. bp_inst_output i = SOME out /\ i.inst_opcode = ADD /\
+     i.inst_operands = [Var x; Label l] /\ bp_get_ptrs r x <> [] ==>
+     bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r x)))
+[~add_label_right:]
+  (!i r out l y. bp_inst_output i = SOME out /\ i.inst_opcode = ADD /\
+     i.inst_operands = [Label l; Var y] /\ bp_get_ptrs r y <> [] ==>
+     bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r y)))
 [~sub_lit:]
   (!i r out src n. bp_inst_output i = SOME out /\ i.inst_opcode = SUB /\
      i.inst_operands = [Var src; Lit n] /\ bp_get_ptrs r src <> [] ==>
@@ -36,6 +44,10 @@ Inductive bp_write:
   (!i r out x y. bp_inst_output i = SOME out /\ i.inst_opcode = SUB /\
      i.inst_operands = [Var x; Var y] /\
      bp_get_ptrs r x <> [] /\ bp_get_ptrs r y = [] ==>
+     bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r x)))
+[~sub_label:]
+  (!i r out x l. bp_inst_output i = SOME out /\ i.inst_opcode = SUB /\
+     i.inst_operands = [Var x; Label l] /\ bp_get_ptrs r x <> [] ==>
      bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r x)))
 End
 

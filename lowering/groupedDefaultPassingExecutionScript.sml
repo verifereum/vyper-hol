@@ -2,7 +2,7 @@
 Theory groupedDefaultPassingExecution
 Ancestors
   groupedDefaultSuppliedCut groupedDefaultOmittedCut groupedSelectedOmittedReadiness
-  groupedDefaultSuffixReadings groupedDefaultExitResult deployBodyReachability
+  groupedDefaultSuffixReadings groupedDefaultExitResult deployBodyReachability staticWriteExit
   externalBodyFrame exprSimHypsDefs
   bodyFullIfExpReach bodyFullPathHistory vyperTypeABI venomExecProofs venomState
   contextCodegenRel contextRawReachable fragExec ptrDiscipline unitTransformDefs
@@ -332,13 +332,15 @@ Resume grouped_default_passing_execution_trace[exception]:
          (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)` by simp[] >>
   `(?r Gu tu. exit_result r /\
        create_size_exit_ok ^pctx (INR ex : value list + exception) r /\
+       static_write_result_ok ^pctx (INR ex : value list + exception) r /\
        !H. valid_horizon ^pcx ^pst H ee.storage_trace ==>
          gas_origin_ptr_path (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
            (t,J,tz) marks (r,Gu,tu) /\
+         static_write_request_agreement H tx.target ^pctx ee.requests r /\
          expr_exit (INR ex : value list + exception) r /\
          halt_exit H ^pcx (ee with gas_obs := []) (INR ex : value list + exception) r) \/
    (?err H leaf leaf_pg leaf_g leaf_tn finish.
-       ex = Error err /\ unspecified_behaviour_exempt tops err /\
+       ex = Error err /\ ~tx.is_static /\ unspecified_behaviour_exempt tops err /\
        valid_horizon ^pcx ^pst H es.storage_trace /\
        gas_origin_ptr_focus (cx_dead H ^pcx,0,^pexp,^pctx,fn,[])
          (t,J,tz) marks (leaf,leaf_pg,leaf_g,leaf_tn,finish))` suffices_by
@@ -375,17 +377,21 @@ Resume grouped_default_passing_execution_trace[exception]:
     (qx_choosel_then [`r`,`Gu`,`tu`] assume_tac)
     (strip_assume_tac o SIMP_RULE bool_ss [sumTheory.INR_11]))
   >- (disj1_tac >> qexistsl_tac [`r`,`Gu`,`tu`] >>
+      `MEM fn (^pctx).ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
       qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
         (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac o
            SIMP_RULE bool_ss [sumTheory.sum_distinct1, sumTheory.INR_11])) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- metis_tac[] >>
       qx_gen_tac `h` >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
         (qspec_then `h` (drule_then strip_assume_tac o
             SIMP_RULE bool_ss [sumTheory.sum_distinct1, sumTheory.INR_11])) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >> metis_tac[]
+      fs[initial_evaluation_context_def] >>
+      qpat_assum `ee with gas_obs := [] = es with gas_obs := []`
+        (pure_rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC) >>
+  metis_tac[]
 QED
 
 Finalise grouped_default_passing_execution_trace[local]

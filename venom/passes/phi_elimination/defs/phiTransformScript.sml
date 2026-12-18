@@ -32,7 +32,7 @@
 Theory phiTransform
 Ancestors
   list finite_map pred_set sorting rich_list
-  venomState venomInst venomWf venomWfProps venomExecSemantics phiDefs phiOrigins
+  venomState venomInst venomWf venomWfProps venomExecSemantics phiDefs phiOrigins cfgDefs
 
 (* ==========================================================================
    PHI Elimination Transformation
@@ -50,13 +50,17 @@ End
 
 (* Python's ensure_well_formed uses stable sort by key:
    PHI/PARAM first, regular instructions next, terminators last. *)
+Definition phi_partition_insts_def:
+  phi_partition_insts insts =
+    FILTER (\inst. is_pseudo inst.inst_opcode) insts ++
+    FILTER (\inst. ~is_pseudo inst.inst_opcode /\
+                   ~is_terminator inst.inst_opcode) insts ++
+    FILTER (\inst. is_terminator inst.inst_opcode) insts
+End
+
 Definition transform_insts_def:
   transform_insts dfg insts =
-    let insts' = MAP (transform_inst dfg) insts in
-      FILTER (\inst. is_pseudo inst.inst_opcode) insts' ++
-      FILTER (\inst. ~is_pseudo inst.inst_opcode /\
-                     ~is_terminator inst.inst_opcode) insts' ++
-      FILTER (\inst. is_terminator inst.inst_opcode) insts'
+    phi_partition_insts (MAP (transform_inst dfg) insts)
 End
 
 (* TOP-LEVEL: Transform a basic block by transforming and reordering instructions *)
@@ -65,11 +69,15 @@ Definition transform_block_def:
     bb with bb_instructions := transform_insts dfg bb.bb_instructions
 End
 
-(* TOP-LEVEL: Transform a function - builds DFG and transforms all blocks *)
+(* Rewrite reachable blocks and reorder every block. *)
 Definition transform_function_def:
   transform_function fn =
     let dfg = dfg_build_function fn in
-    fn with fn_blocks := MAP (transform_block dfg) fn.fn_blocks
+    let cfg = cfg_analyze fn in
+    fn with fn_blocks := MAP (\bb.
+      if cfg_reachable_of cfg bb.bb_label then transform_block dfg bb
+      else bb with bb_instructions := phi_partition_insts bb.bb_instructions)
+      fn.fn_blocks
 End
 
 (* TOP-LEVEL: Transform a context (all functions) - main entry point *)
@@ -89,23 +97,19 @@ Proof
   rw[transform_block_def]
 QED
 
-Triviality transform_partition_length:
-  !insts.
-    LENGTH (FILTER (\inst. is_pseudo inst.inst_opcode) insts ++
-            FILTER (\inst. ~is_pseudo inst.inst_opcode /\
-                           ~is_terminator inst.inst_opcode) insts ++
-            FILTER (\inst. is_terminator inst.inst_opcode) insts) =
-    LENGTH insts
+Theorem phi_partition_insts_length:
+  !insts. LENGTH (phi_partition_insts insts) = LENGTH insts
 Proof
-  Induct >> simp[LENGTH_APPEND] >> Cases_on `h.inst_opcode` >>
+  Induct >> simp[phi_partition_insts_def, LENGTH_APPEND] >>
+  Cases_on `h.inst_opcode` >>
   simp[is_pseudo_def, is_terminator_def, LENGTH_APPEND] >>
-  fs[LENGTH_APPEND] >> decide_tac
+  fs[phi_partition_insts_def, LENGTH_APPEND] >> decide_tac
 QED
 
 Theorem transform_insts_length:
   !dfg insts. LENGTH (transform_insts dfg insts) = LENGTH insts
 Proof
-  rw[transform_insts_def, transform_partition_length]
+  rw[transform_insts_def, phi_partition_insts_length]
 QED
 
 Theorem transform_block_length:
@@ -121,15 +125,10 @@ Proof
   Cases >> simp_tac std_ss [is_terminator_def, is_pseudo_def]
 QED
 
-Triviality transform_partition_perm:
-  !insts.
-    PERM insts
-      (FILTER (\inst. is_pseudo inst.inst_opcode) insts ++
-       FILTER (\inst. ~is_pseudo inst.inst_opcode /\
-                      ~is_terminator inst.inst_opcode) insts ++
-       FILTER (\inst. is_terminator inst.inst_opcode) insts)
+Theorem phi_partition_insts_perm:
+  !insts. PERM insts (phi_partition_insts insts)
 Proof
-  Induct >> simp[PERM_REFL] >> rpt strip_tac >>
+  simp[phi_partition_insts_def] >> Induct >> simp[PERM_REFL] >> rpt strip_tac >>
   Cases_on `is_pseudo h.inst_opcode` >> fs[PERM_CONS_IFF] >-
     (`~is_terminator h.inst_opcode` by metis_tac[terminator_not_pseudo] >>
      simp[]) >>
@@ -151,7 +150,7 @@ QED
 Theorem transform_insts_perm:
   !dfg insts. PERM (MAP (transform_inst dfg) insts) (transform_insts dfg insts)
 Proof
-  rw[transform_insts_def, transform_partition_perm]
+  rw[transform_insts_def, phi_partition_insts_perm]
 QED
 
 Triviality append_pred_prefix:
@@ -187,21 +186,27 @@ Proof
   metis_tac[]
 QED
 
-Theorem transform_insts_pseudos_prefix:
-  !dfg insts lbl.
-    pseudos_prefix <| bb_label := lbl; bb_instructions := transform_insts dfg insts |>
+Theorem phi_partition_insts_pseudos_prefix:
+  !insts lbl.
+    pseudos_prefix <| bb_label := lbl; bb_instructions := phi_partition_insts insts |>
 Proof
-  rw[transform_insts_def] >>
-  qabbrev_tac `insts' = MAP (transform_inst dfg) insts` >>
+  rw[phi_partition_insts_def] >>
   qspecl_then
-    [`FILTER (\inst. is_pseudo inst.inst_opcode) insts'`,
+    [`FILTER (\inst. is_pseudo inst.inst_opcode) insts`,
      `FILTER (\inst. ~is_pseudo inst.inst_opcode /\
-              ~is_terminator inst.inst_opcode) insts' ++
-      FILTER (\inst. is_terminator inst.inst_opcode) insts'`]
+              ~is_terminator inst.inst_opcode) insts ++
+      FILTER (\inst. is_terminator inst.inst_opcode) insts`]
     mp_tac append_pseudos_prefix >>
   simp[EVERY_APPEND, EVERY_MEM, MEM_FILTER] >>
   impl_tac >- metis_tac[terminator_not_pseudo] >>
   simp[]
+QED
+
+Theorem transform_insts_pseudos_prefix:
+  !dfg insts lbl.
+    pseudos_prefix <| bb_label := lbl; bb_instructions := transform_insts dfg insts |>
+Proof
+  simp[transform_insts_def, phi_partition_insts_pseudos_prefix]
 QED
 
 Theorem transform_block_pseudos_prefix:
@@ -391,7 +396,7 @@ Theorem transform_insts_phi_prefix:
       (EL i (transform_insts dfg insts)).inst_opcode = PHI
 Proof
   rpt strip_tac >>
-  fs[bb_well_formed_def, transform_insts_def] >>
+  fs[bb_well_formed_def, transform_insts_def, phi_partition_insts_def] >>
   qabbrev_tac `phis = FILTER (\inst. inst.inst_opcode = PHI /\ phi_single_origin dfg inst = NONE) insts` >>
   qabbrev_tac `params = FILTER (\inst. is_param_opcode inst.inst_opcode) insts` >>
   qabbrev_tac `regulars = FILTER (\inst. ~is_pseudo inst.inst_opcode /\ ~is_terminator inst.inst_opcode)
@@ -405,7 +410,7 @@ Proof
   qpat_x_assum `!i j. i < j /\ j < LENGTH insts /\ _ ==> _` kall_tac >>
   qpat_x_assum `!i. i < LENGTH insts /\ _ ==> _` kall_tac >>
   sg `transform_insts dfg insts = phis ++ params ++ regulars ++ terms`
-  >- simp[transform_insts_def, Abbr `regulars`, Abbr `terms`] >>
+  >- simp[transform_insts_def, phi_partition_insts_def, Abbr `regulars`, Abbr `terms`] >>
   sg `EVERY (\inst. inst.inst_opcode = PHI) phis`
   >- simp[Abbr `phis`, EVERY_MEM, MEM_FILTER] >>
   sg `EVERY (\inst. inst.inst_opcode <> PHI) (params ++ regulars ++ terms)`
@@ -500,7 +505,7 @@ Theorem transform_insts_decompose_phi_prefix:
       FILTER (\inst. is_terminator inst.inst_opcode) (MAP (transform_inst dfg) insts)
 Proof
   rpt strip_tac >>
-  simp[transform_insts_def, LET_DEF] >>
+  simp[transform_insts_def, phi_partition_insts_def, LET_DEF] >>
   `FILTER (\inst. is_pseudo inst.inst_opcode) (MAP (transform_inst dfg) insts) =
    FILTER (\inst. inst.inst_opcode = PHI /\ phi_single_origin dfg inst = NONE) insts ++
    FILTER (\inst. is_param_opcode inst.inst_opcode) insts` by
@@ -576,7 +581,7 @@ Proof
     (unabbrev_all_tac >> irule filter_pseudo_transform_phi_prefix >>
      fs[bb_well_formed_def] >> rpt strip_tac >> metis_tac[]) >>
   `transform_insts dfg insts = kept ++ (params ++ regulars ++ terms)` by
-    simp[transform_insts_def, Abbr `regulars`, Abbr `terms`, APPEND_ASSOC] >>
+    simp[transform_insts_def, phi_partition_insts_def, Abbr `regulars`, Abbr `terms`, APPEND_ASSOC] >>
   `EVERY (\inst. inst.inst_opcode = PHI) kept` by
     simp[Abbr `kept`, EVERY_MEM, MEM_FILTER] >>
   `EVERY (\inst. inst.inst_opcode <> PHI) (params ++ regulars ++ terms)` by
@@ -626,46 +631,27 @@ Proof
   rw[transform_inst_non_phi]
 QED
 
-Theorem transform_insts_outputs_perm:
-  !dfg insts.
-    PERM (FLAT (MAP (\i. i.inst_outputs) (transform_insts dfg insts)))
-         (FLAT (MAP (\i. i.inst_outputs) insts))
+Theorem phi_transform_function_map_perm:
+  (!i. f (transform_inst (dfg_build_function fn) i) = f i) ==>
+  PERM (MAP f (fn_insts (transform_function fn))) (MAP f (fn_insts fn))
 Proof
-  rpt strip_tac >>
-  `PERM (MAP (\i. i.inst_outputs) (MAP (transform_inst dfg) insts))
-        (MAP (\i. i.inst_outputs) (transform_insts dfg insts))` by
-    metis_tac[transform_insts_perm, PERM_MAP] >>
-  `MAP (\i. i.inst_outputs) (MAP (transform_inst dfg) insts) =
-   MAP (\i. i.inst_outputs) insts` by
-    simp[MAP_MAP_o, combinTheory.o_DEF, transform_inst_preserves_outputs] >>
-  metis_tac[PERM_FLAT, PERM_SYM]
-QED
-
-Theorem transform_insts_ids_perm:
-  !dfg insts.
-    PERM (MAP (\i. i.inst_id) (transform_insts dfg insts))
-         (MAP (\i. i.inst_id) insts)
-Proof
-  rpt strip_tac >>
-  `PERM (MAP (\i. i.inst_id) (MAP (transform_inst dfg) insts))
-        (MAP (\i. i.inst_id) (transform_insts dfg insts))` by
-    metis_tac[transform_insts_perm, PERM_MAP] >>
-  `MAP (\i. i.inst_id) (MAP (transform_inst dfg) insts) =
-   MAP (\i. i.inst_id) insts` by
-    simp[MAP_MAP_o, combinTheory.o_DEF, transform_inst_preserves_id] >>
-  metis_tac[PERM_SYM]
-QED
-
-Theorem transform_blocks_outputs_perm:
-  !dfg blocks.
-    PERM (FLAT (MAP (\i. i.inst_outputs)
-             (fn_insts_blocks (MAP (transform_block dfg) blocks))))
-         (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks blocks)))
-Proof
-  gen_tac >> Induct >> simp[fn_insts_blocks_def] >>
-  simp[transform_block_def, MAP_APPEND, FLAT_APPEND] >>
-  rpt strip_tac >>
-  metis_tac[transform_insts_outputs_perm, PERM_CONG]
+  strip_tac >> simp[transform_function_def, fn_insts_def] >>
+  qabbrev_tac `dfg = dfg_build_function fn` >>
+  qabbrev_tac `cfg = cfg_analyze fn` >>
+  `!bbs. PERM
+    (MAP f (fn_insts_blocks (MAP (\bb.
+      if cfg_reachable_of cfg bb.bb_label then transform_block dfg bb
+      else bb with bb_instructions := phi_partition_insts bb.bb_instructions) bbs)))
+    (MAP f (fn_insts_blocks bbs))` suffices_by simp[] >>
+  Induct >> simp[fn_insts_blocks_def] >>
+  rpt strip_tac >> irule PERM_CONG >> simp[] >>
+  Cases_on `cfg_reachable_of cfg h.bb_label` >>
+  simp[transform_block_def] >-
+    (`MAP f (MAP (transform_inst dfg) h.bb_instructions) =
+      MAP f h.bb_instructions` by
+       (simp[MAP_MAP_o, combinTheory.o_DEF] >> irule MAP_CONG >> simp[]) >>
+     metis_tac[transform_insts_perm, PERM_MAP, PERM_SYM]) >>
+  metis_tac[phi_partition_insts_perm, PERM_MAP, PERM_SYM]
 QED
 
 (* SSA form is preserved: instruction outputs remain unique per function after
@@ -673,20 +659,11 @@ QED
 Theorem phi_elim_preserves_ssa_form:
   ∀fn. ssa_form fn ⇒ ssa_form (transform_function fn)
 Proof
-  rw[transform_function_def, LET_DEF, venomWfTheory.ssa_form_def,
-     venomInstTheory.fn_insts_def] >>
-  metis_tac[transform_blocks_outputs_perm, ALL_DISTINCT_PERM]
-QED
-
-Theorem transform_blocks_ids_perm:
-  !dfg blocks.
-    PERM (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
-             (MAP (transform_block dfg) blocks)))
-         (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions) blocks))
-Proof
-  gen_tac >> Induct >> simp[transform_block_def] >>
-  rpt strip_tac >>
-  metis_tac[transform_insts_ids_perm, PERM_CONG]
+  rw[venomWfTheory.ssa_form_def] >>
+  `PERM (MAP (\i. i.inst_outputs) (fn_insts (transform_function fn)))
+        (MAP (\i. i.inst_outputs) (fn_insts fn))` by
+    (irule phi_transform_function_map_perm >> simp[transform_inst_preserves_outputs]) >>
+  metis_tac[PERM_FLAT, ALL_DISTINCT_PERM]
 QED
 
 Theorem transform_inst_preserves_terminator:
@@ -720,6 +697,17 @@ Proof
   Cases_on `P h` >> gvs[FILTER, LAST_DEF]
 QED
 
+Triviality phi_partition_insts_last:
+  insts <> [] /\ is_terminator (LAST insts).inst_opcode ==>
+  LAST (phi_partition_insts insts) = LAST insts
+Proof
+  strip_tac >>
+  `FILTER (\i. is_terminator i.inst_opcode) insts <> [] /\
+   LAST (FILTER (\i. is_terminator i.inst_opcode) insts) = LAST insts` by
+    (irule filter_last_when_last_passes >> simp[]) >>
+  simp[phi_partition_insts_def, LAST_APPEND_NOT_NIL]
+QED
+
 Theorem transform_insts_last:
   !dfg insts.
     insts <> [] /\
@@ -727,20 +715,13 @@ Theorem transform_insts_last:
     LAST (transform_insts dfg insts) = LAST insts
 Proof
   rpt strip_tac >>
-  rw[transform_insts_def] >>
-  qabbrev_tac `insts' = MAP (transform_inst dfg) insts` >>
-  `insts' <> []` by simp[Abbr `insts'`] >>
-  `LAST insts' = transform_inst dfg (LAST insts)` by
-    simp[Abbr `insts'`, LAST_MAP] >>
-  `is_terminator (LAST insts').inst_opcode` by
-    simp[transform_inst_preserves_terminator] >>
-  `FILTER (\inst. is_terminator inst.inst_opcode) insts' <> [] /\
-   LAST (FILTER (\inst. is_terminator inst.inst_opcode) insts') = LAST insts'` by
-    (irule filter_last_when_last_passes >> simp[]) >>
-  `transform_inst dfg (LAST insts) = LAST insts` by
-    (irule transform_inst_non_phi >>
+  `LAST (MAP (transform_inst dfg) insts) = LAST insts` by
+    (simp[LAST_MAP] >> irule transform_inst_non_phi >>
      fs[is_phi_inst_def] >> metis_tac[is_terminator_not_phi]) >>
-  simp[LAST_APPEND_NOT_NIL]
+  simp[transform_insts_def] >>
+  `LAST (phi_partition_insts (MAP (transform_inst dfg) insts)) =
+    LAST (MAP (transform_inst dfg) insts)` by
+    (irule phi_partition_insts_last >> simp[]) >> simp[]
 QED
 
 Triviality filter_terminator_singleton:
@@ -771,6 +752,71 @@ Proof
   simp[]
 QED
 
+Theorem phi_partition_block_succs:
+  bb_well_formed bb ==>
+  bb_succs (bb with bb_instructions := phi_partition_insts bb.bb_instructions) =
+  bb_succs bb
+Proof
+  strip_tac >> fs[bb_well_formed_def] >>
+  `phi_partition_insts bb.bb_instructions <> []` by
+    (strip_tac >> qspec_then `bb.bb_instructions` mp_tac phi_partition_insts_length >> simp[]) >>
+  `LAST (phi_partition_insts bb.bb_instructions) = LAST bb.bb_instructions` by
+    simp[phi_partition_insts_last] >>
+  Cases_on `bb.bb_instructions` >> gvs[] >>
+  Cases_on `phi_partition_insts (h::t)` >> gvs[bb_succs_def]
+QED
+
+Triviality phi_partition_phi_prefix:
+  (!i j. i < j /\ j < LENGTH insts /\ (EL j insts).inst_opcode = PHI ==>
+         (EL i insts).inst_opcode = PHI) ==>
+  ?phis rest. phi_partition_insts insts = phis ++ rest /\
+    EVERY (\i. i.inst_opcode = PHI) phis /\
+    EVERY (\i. i.inst_opcode <> PHI) rest
+Proof
+  strip_tac >>
+  qspecl_then [`\i:instruction. i.inst_opcode = PHI`, `insts`]
+    (mp_tac o iffLR) every_prefix_split >> simp[] >>
+  impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  disch_then (qx_choose_then `phis` (qx_choose_then `rest` strip_assume_tac)) >>
+  qexistsl [`phis`, `phi_partition_insts rest`] >> simp[] >>
+  conj_tac
+  >- (`FILTER (\i. is_pseudo i.inst_opcode) phis = phis /\
+       FILTER (\i. ~is_pseudo i.inst_opcode /\ ~is_terminator i.inst_opcode) phis = [] /\
+       FILTER (\i. is_terminator i.inst_opcode) phis = []` by
+       (simp[FILTER_EQ_ID, FILTER_EQ_NIL, EVERY_MEM] >>
+        fs[EVERY_MEM] >> rpt strip_tac >> gvs[is_pseudo_def, is_terminator_def]) >>
+     simp[phi_partition_insts_def, FILTER_APPEND]) >>
+  metis_tac[EVERY_MEM, phi_partition_insts_perm, PERM_MEM_EQ]
+QED
+
+Theorem phi_partition_block_well_formed:
+  bb_well_formed bb ==>
+  bb_well_formed (bb with bb_instructions := phi_partition_insts bb.bb_instructions)
+Proof
+  simp[bb_well_formed_def] >> strip_tac >>
+  qabbrev_tac `insts = bb.bb_instructions` >>
+  `phi_partition_insts insts <> []` by
+    (strip_tac >> qspec_then `insts` mp_tac phi_partition_insts_length >> simp[]) >> simp[] >>
+  conj_tac >- simp[phi_partition_insts_last] >>
+  conj_tac
+  >- (`FILTER (\i. is_terminator i.inst_opcode) insts = [LAST insts]` by
+        (irule filter_terminator_singleton >> simp[]) >>
+      qabbrev_tac `prefix = FILTER (\i. is_pseudo i.inst_opcode) insts ++
+        FILTER (\i. ~is_pseudo i.inst_opcode /\ ~is_terminator i.inst_opcode) insts` >>
+      `phi_partition_insts insts = prefix ++ [LAST insts]` by
+        simp[phi_partition_insts_def, Abbr `prefix`] >>
+      `EVERY (\i. ~is_terminator i.inst_opcode) prefix` by
+        (simp[Abbr `prefix`, EVERY_APPEND, EVERY_MEM, MEM_FILTER] >>
+         metis_tac[terminator_not_pseudo]) >>
+      simp[] >> rpt strip_tac >>
+      Cases_on `i < LENGTH prefix`
+      >- gvs[EL_APPEND1, EVERY_EL] >>
+      fs[LENGTH_APPEND] >> decide_tac) >>
+  qspecl_then [`\i:instruction. i.inst_opcode = PHI`, `phi_partition_insts insts`]
+    (mp_tac o iffRL) every_prefix_split >>
+  impl_tac >- (BETA_TAC >> irule phi_partition_phi_prefix >> FIRST_ASSUM ACCEPT_TAC) >> simp[]
+QED
+
 Triviality transform_insts_terminator_only_last:
   !dfg insts i.
     insts <> [] /\
@@ -782,7 +828,7 @@ Triviality transform_insts_terminator_only_last:
     i = PRE (LENGTH (transform_insts dfg insts))
 Proof
   rpt strip_tac >>
-  rw[transform_insts_def] >>
+  rw[transform_insts_def, phi_partition_insts_def] >>
   qabbrev_tac `insts' = MAP (transform_inst dfg) insts` >>
   qabbrev_tac `pseudos = FILTER (\inst. is_pseudo inst.inst_opcode) insts'` >>
   qabbrev_tac `regulars = FILTER (\inst. ~is_pseudo inst.inst_opcode /\ ~is_terminator inst.inst_opcode) insts'` >>
@@ -811,7 +857,7 @@ Proof
   `pseudos ++ regulars ++ terms = prefix ++ [LAST insts]` by
     simp[Abbr `prefix`] >>
   `transform_insts dfg insts = prefix ++ [LAST insts]` by
-    (simp[transform_insts_def, Abbr `insts'`, Abbr `pseudos`,
+    (simp[transform_insts_def, phi_partition_insts_def, Abbr `insts'`, Abbr `pseudos`,
           Abbr `regulars`, Abbr `terms`] >>
      simp[Abbr `prefix`]) >>
   `EVERY (\inst. ~is_terminator inst.inst_opcode) prefix` by
@@ -882,7 +928,7 @@ Proof
     u::MAP (transform_inst dfg) post` by
     (qpat_x_assum `bb.bb_instructions = _` (fn th => once_rewrite_tac[th]) >>
      simp[MAP_APPEND, Abbr `d`, Abbr `u`]) >>
-  simp[transform_block_def, transform_insts_def] >>
+  simp[transform_block_def, transform_insts_def, phi_partition_insts_def] >>
   pop_assum SUBST1_TAC >>
   qabbrev_tac `p = MAP (transform_inst dfg) pre` >>
   qabbrev_tac `m = MAP (transform_inst dfg) mid` >>
@@ -924,11 +970,28 @@ Proof
   simp[bb_succs_def]
 QED
 
+Theorem phi_guarded_block_label:
+  (if rewrite then transform_block dfg bb
+   else bb with bb_instructions := phi_partition_insts bb.bb_instructions).bb_label =
+  bb.bb_label
+Proof
+  Cases_on `rewrite` >> simp[transform_block_label]
+QED
+
+Theorem phi_guarded_block_succs:
+  bb_well_formed bb ==>
+  bb_succs (if rewrite then transform_block dfg bb
+            else bb with bb_instructions := phi_partition_insts bb.bb_instructions) =
+  bb_succs bb
+Proof
+  Cases_on `rewrite` >> simp[transform_block_succs, phi_partition_block_succs]
+QED
+
 Theorem MEM_transform_inst_transform_insts:
   !dfg inst insts.
     MEM inst insts ==> MEM (transform_inst dfg inst) (transform_insts dfg insts)
 Proof
-  rw[transform_insts_def, MEM_FILTER, MEM_MAP] >>
+  rw[transform_insts_def, phi_partition_insts_def, MEM_FILTER, MEM_MAP] >>
   Cases_on `is_pseudo (transform_inst dfg inst).inst_opcode` >> simp[] >-
     metis_tac[] >>
   Cases_on `is_terminator (transform_inst dfg inst).inst_opcode` >> simp[] >>
@@ -941,6 +1004,20 @@ Theorem MEM_transform_inst_transform_block:
     MEM (transform_inst dfg inst) (transform_block dfg bb).bb_instructions
 Proof
   rw[transform_block_def, MEM_transform_inst_transform_insts]
+QED
+
+Theorem phi_transform_function_inst_mem:
+  MEM inst (fn_insts (transform_function fn)) ==>
+  ?src. MEM src (fn_insts fn) /\
+    (inst = src \/ inst = transform_inst (dfg_build_function fn) src)
+Proof
+  simp[transform_function_def, fn_insts_def, fn_insts_blocks_flat,
+       MEM_FLAT, MEM_MAP] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  Cases_on `cfg_reachable_of (cfg_analyze fn) bb.bb_label` >>
+  gvs[transform_block_def, transform_insts_def, phi_partition_insts_def,
+      MEM_MAP, MEM_FILTER] >> metis_tac[]
 QED
 
 (* Helper for callers that separately establish the stable-sort result is unchanged. *)
@@ -1091,7 +1168,7 @@ Proof
     (simp[FILTER_MAP, listTheory.FILTER_EQ_NIL, EVERY_MAP, EVERY_MEM,
           transform_inst_preserves_terminator] >>
      fs[EVERY_MEM] >> metis_tac[is_terminator_not_phi]) >>
-  asm_rewrite_tac[transform_insts_def, LET_THM, GSYM APPEND_ASSOC,
+  asm_rewrite_tac[transform_insts_def, phi_partition_insts_def, LET_THM, GSYM APPEND_ASSOC,
                   MAP_APPEND, FILTER_APPEND] >>
   BETA_TAC >> asm_rewrite_tac[FILTER_APPEND] >>
   asm_simp_tac pure_ss [filter_regular_transform_phi_prefix] >>

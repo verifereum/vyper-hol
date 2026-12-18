@@ -157,7 +157,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
          (keep ==> !i. i < lo ==>
            mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
+         ((?z. r = Abort Revert_abort z) /\ expr_exit res r)))) ==>
   !DF lo d explicit ctx PG func cenv cx env es ann stat skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sp sr u result_op vv
    addr value gas buf off len cap target target_v rest value_opt calldata
@@ -363,7 +363,9 @@ Proof
           qexistsl_tac [`s`,`tn`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
       first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disj2_tac >> conj_tac
+  >- goal_assum (drule_at (Pat `r_f = Abort Revert_abort _`)) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem extcall_ready_return_outcome_kept =
