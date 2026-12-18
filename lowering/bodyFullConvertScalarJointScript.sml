@@ -12,7 +12,7 @@ Ancestors
   bodyTypeBuiltinAbiMods exprBodyPreProps bodyFullBopRestWordSource
   bodyFullExprModsProjection bodyFullPostsMods[qualified] bodyFullWordNotSource
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified] stateRelProj
-  exprSimAbiDecodeCompose[qualified]
+  exprSimAbiDecodeCompose[qualified] staticWriteExit
 
 Theorem convert_scalar_vv_sim_full:
   (contract_inv mods exps ctx cenv cx /\
@@ -264,8 +264,9 @@ Resume convert_scalar_vv_sim_full[error]:
   qexistsl_tac [`Gf`,`mid`,`Abort err t'`,`INR (Error (RuntimeError msg))`,`tnf`] >>
   simp[fragExecTheory.exit_result_def, exprSimDefsTheory.expr_exit_def,
        halt_exit_not_halt, createSizeExitTheory.create_size_exit_ok_def] >>
-  rpt strip_tac >>
-  qpat_assum `_ ==> ~oversized_create_abort ctx (Abort err t')` mp_tac >> simp[]
+  qpat_assum `MEM func ctx.ctx_functions ==> (_ ==> _) /\ !res H target rqs. _`
+    (drule_then strip_assume_tac) >>
+  simp[] >> rpt strip_tac >> fs[]
 QED
 
 Finalise convert_scalar_vv_sim_full

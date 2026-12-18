@@ -2,7 +2,7 @@
    (Expr, scoped bodies); shared by the full body leaves. *)
 Theory gasOutcomeFullStmts
 Ancestors
-  createSizeExit gasOutcomeFullCompose gasOutcomeFull fragGasOriginPtr fragGasOrigin
+  createSizeExit staticWriteExit gasOutcomeFullCompose gasOutcomeFull fragGasOriginPtr fragGasOrigin
   fragGasMode fragGasPath fragExec gasOutcome gasExemptCert gasSummary
   gasSummaryCompose gasStorage fragGasPathMem stmtSimExpr stmtSimIfProps
   bodyDeclMemoryCompose
@@ -129,7 +129,7 @@ Proof
   conj_tac >- (gen_tac >> irule eval_expr_stmt_exception >> metis_tac[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt strip_tac >> res_tac >> gvs[fragExecTheory.exit_result_def] >>
-  res_tac >> gvs[]
+  res_tac >> gvs[static_write_result_ok_inr]
 QED
 
 Theorem gas_bad_storage_at_finally[local]:
@@ -248,6 +248,9 @@ Theorem gas_outcome_full_handler_transport:
          (s, G, tn) marks (r, G', tn') /\
        ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
         (exit_result r /\ create_size_exit_ok ctx res r /\
+         (MEM func ctx.ctx_functions ==>
+          static_write_result_ok ctx res r /\
+          static_write_request_agreement H cx.txn.target ctx ee.requests r) /\
          R H res (ee with gas_obs := []) (G', tn') r))) ==>
      ?marks' res' ee' r' G'' tn''.
        (!tail. wrapped (es_out with gas_obs :=
@@ -262,12 +265,18 @@ Theorem gas_outcome_full_handler_transport:
             (s, G, tn) marks (r, G', tn') /\
           ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
            (exit_result r /\ create_size_exit_ok ctx res r /\
+            (MEM func ctx.ctx_functions ==>
+             static_write_result_ok ctx res r /\
+             static_write_request_agreement H cx.txn.target ctx ee.requests r) /\
             R H res (ee with gas_obs := []) (G', tn') r)) ==>
           gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
             (s, G, tn) marks' (r', G'', tn'') /\
           ((?t. r' = OK t /\
                 Q' H res' (ee' with gas_obs := []) G'' tn'' t) \/
            (exit_result r' /\ create_size_exit_ok ctx res' r' /\
+            (MEM func ctx.ctx_functions ==>
+             static_write_result_ok ctx res' r' /\
+             static_write_request_agreement H cx.txn.target ctx ee'.requests r') /\
             R' H res' (ee' with gas_obs := []) (G'', tn'') r')))) ==>
   gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
     wrapped (es_out, s, G, tn) Q' R'

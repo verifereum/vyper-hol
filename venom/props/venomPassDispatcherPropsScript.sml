@@ -11,7 +11,7 @@ Ancestors
   algebraicOptChainProofs[qualified,ignore_grammar]
   algebraicOptWfProofs[qualified,ignore_grammar]
   algebraicOptShapeProofs[qualified,ignore_grammar]
-  assignElimCorrectness[qualified,ignore_grammar]
+  assignElimStructure[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
 
 Theorem strip_dalloca_restores_scan[local]:
@@ -1046,22 +1046,6 @@ Proof
   metis_tac[ao_offset_invoke_origin]
 QED
 
-Triviality assign_elim_inst_invoke_origin:
-  venomWf$inst_wf i /\
-  j = assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-    (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx) i /\
-  j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
-  i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
-Proof
-  strip_tac >>
-  qpat_x_assum `j = _` SUBST_ALL_TAC >>
-  Cases_on `i.inst_opcode = PHI` >>
-  fs[assignElimDefsTheory.assign_elim_inst_def] >>
-  Cases_on `passSharedDefs$is_forwardable_assign (passSharedDefs$phi_used_vars fn) i` >>
-  gvs[passSharedDefsTheory.mk_nop_inst_def] >>
-  gvs[venomWfTheory.inst_wf_def, passSharedDefsTheory.subst_op_map_def]
-QED
-
 Triviality cse_inst_origin:
   j = cseDefs$cse_inst cutoff bb_ids canon (dfg,av) i /\
   (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==> j = i
@@ -1295,15 +1279,9 @@ Proof
         ao_transform_function_supply_invoke) >>
       metis_tac[])
   >~ [`assignElimDefs$assign_elim_function _`]
-  >- (simp[assignElimDefsTheory.assign_elim_function_def,
-           passSharedDefsTheory.clear_nops_function_def,
-           passSharedDefsTheory.clear_nops_block_def,
-           passTransformTheory.analysis_function_transform_def,
-           passTransformTheory.analysis_block_transform_def,
-           passTransformTheory.function_map_transform_def,
-           MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      rpt strip_tac >> gvs[venomWfTheory.fn_inst_wf_def] >>
-      metis_tac[assign_elim_inst_invoke_origin, EL_MEM])
+  >- metis_tac[SIMP_RULE (srw_ss())
+       [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+       assignElimStructureTheory.assign_elim_function_invoke_origin]
   >~ [`mmTransformSupply$transform_function_supply _ _ = _`]
   >- (rw[] >>
       imp_res_tac (SIMP_RULE (srw_ss())

@@ -60,7 +60,7 @@ Ancestors
   registrationRejectMetadata rejectPrefixSourceShape entryRejectAllocationIds
   defaultDispatchFacts groupedCanonicalCallRoute groupedDefaultCallRoute
   groupedFallbackCallRoute groupedLegacyCallRoute runtimeBodyComposeCreateSize
-  runtimeBoundLockDomain
+  runtimeBoundLockDomain staticWriteExit
 Libs
   runtimeBodyEndpointPrepareLib[qualified]
 
@@ -553,8 +553,8 @@ fun runtime_body_compose_from_tac compose readings relation marks =
                    vs_inst_idx := 0 |>`,
        readings,
        relation,
-       `source_exempt tops :
-          ((value + exception) # abstract_machine # call_request list) -> bool`,
+       `\c : (value + exception) # abstract_machine # call_request list.
+          ~tx.is_static /\ source_exempt tops c`,
        marks]
       (fn th => mp_tac (SIMP_RULE (srw_ss()) [] th))) compose;
 
@@ -665,6 +665,12 @@ Theorem runtime_lock_abort_result_with:
   phi_prefix_length bb.bb_instructions = 0 /\
   expr_exit (INR exc : unit + exception) (Abort a t) /\
   create_size_exit_ok unit.cu_context (INR exc : unit + exception) (Abort a t) /\
+  static_write_result_ok unit.cu_context (INR exc : unit + exception) (Abort a t) /\
+  (!H. valid_horizon
+     (initial_evaluation_context am.sources am.layouts tx NONE)
+     (initial_state am []) H es_abort.storage_trace ==>
+     static_write_request_agreement H tx.target unit.cu_context
+       es_abort.requests (Abort a t)) /\
   (exc = Error (RuntimeError "nonreentrant lock") \/
    exc = Error (RuntimeError "write in static context")) /\
   (!D. gas_origin_ptr_path
@@ -723,6 +729,7 @@ Proof
   simp[exit_result_def] >>
   conj_tac >-
     (fs[createSizeExitTheory.create_size_exit_ok_inr]) >>
+  conj_tac >- fs[static_write_result_ok_inr] >>
   conj_tac >-
     (qpat_assum `!D. gas_origin_ptr_path _ (entry,_,_) _ (Abort _ _,_,_)`
        (mp_tac o CONJUNCT1 o MATCH_MP gas_origin_ptr_path_projections o Q.SPEC `ARB:dead`) >>
@@ -900,6 +907,11 @@ Proof
         expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
         create_size_exit_ok unit.cu_context (INR exc : unit + exception)
           (Abort a s_abort) /\
+        static_write_result_ok unit.cu_context (INR exc : unit + exception)
+          (Abort a s_abort) /\
+        (!H : (bool # bytes32 # type_value) list # num list.
+           static_write_request_agreement H tx.target unit.cu_context
+             es_lock.requests (Abort a s_abort)) /\
         (exc = Error (RuntimeError "nonreentrant lock") \/
          exc = Error (RuntimeError "write in static context")) /\
         !D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
@@ -920,7 +932,8 @@ Proof
             pure_asm_rewrite_tac[]
             >- simp[createSizeExitTheory.create_size_exit_ok_non_exhalt] >>
             irule createSizeExitTheory.create_size_exit_ok_static >> simp[]) >>
-         qexistsl_tac [`a`,`s`,`G`,`tn`] >> simp[]) >>
+         qexistsl_tac [`a`,`s`,`G`,`tn`] >>
+         fs[Abbr `cx`, initial_evaluation_context_def]) >>
       pop_assum strip_assume_tac >>
       qexistsl_tac [`shadow_unit`,`marks0`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
@@ -977,7 +990,7 @@ Proof
   PURE_REWRITE_TAC [GSYM gas_outcome_full_singleton_def] >>
   strip_tac >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-    (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_create_size]) >>
+    (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_exit_facts]) >>
   runtime_body_compose_from_tac
     (Q.ISPEC `\(cr : value + exception).
        cr <> INR (Error (RuntimeError "msg.gas: no gas reading"))`
@@ -985,7 +998,9 @@ Proof
     `\g. call_external_trace (SOME vs.vs_outcomes) (prefix ++ g) am tx`
     `\(H : (bool # bytes32 # type_value) list # num list) c r.
        external_call_result_rel H tops ret tx c r /\
-       create_size_exit_ok unit.cu_context (FST c) r` `marks0` >>
+       create_size_exit_ok unit.cu_context (FST c) r /\
+       (static_write_result_ok unit.cu_context (FST c) r /\
+        static_write_request_agreement H tx.target unit.cu_context (SND (SND c)) r)` `marks0` >>
   impl_tac
   >- (rpt conj_tac
       >- simp[evaluate_storage_trace_frame]
@@ -1046,6 +1061,9 @@ Proof
                      (PURE_REWRITE_RULE [eq] (REWRITE_RULE [APPEND_NIL] eval)))))) >>
              simp[Abbr `res`]) >>
           runtime_bound_unlock_tac `ret` `gx` `res` `ee with gas_obs := []` >>
+          `vs.vs_call_ctx.cc_static = tx.is_static` by
+            fs[initial_venom_state_rel_def, venom_env_rel_def,
+               loweringStateRelDefsTheory.call_ctx_rel_def] >>
           gvs[Abbr `res`, source_exempt_def])
       >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
           `res = INL () /\ ~block_is_terminated sb /\ ~t.vs_halted /\
@@ -1138,7 +1156,23 @@ Proof
           runtime_locked_eval_tac >>
           runtime_bound_unlock_tac `ret` `gx` `res` `ee with gas_obs := []` >>
           reverse conj_tac
-          >- (simp[createSizeExitTheory.create_size_exit_ok_def] >> strip_tac >>
+          >- (reverse conj_tac
+              >- (irule (INST_TYPE [alpha |-> ``:unit``] static_write_exit_facts_forward) >>
+                  qexistsl_tac [`ee.requests`,`res`] >>
+                  `cx.txn.target = tx.target` by simp[Abbr `cx`,initial_evaluation_context_def] >>
+                  qpat_assum `MEM func unit.cu_context.ctx_functions ==>
+                       static_write_result_ok _ res r /\ _`
+                    (drule_then (fn facts =>
+                      qpat_assum `cx.txn.target = tx.target`
+                        (fn target => simp[NoAsms, REWRITE_RULE [target] facts]))) >>
+                  gen_tac >> strip_tac >>
+                  qpat_assum `call_external_trace _ (prefix ++ gx) _ _ = (cr,_,_,_)`
+                    (fn trace => qpat_x_assum `call_external_trace _ (prefix ++ gx) _ _ = (_,_,_,_)`
+                      (strip_assume_tac o SIMP_RULE (srw_ss()) [trace])) >>
+                  qpat_assum `!e. res = INR e /\ _ ==> _`
+                    (qspec_then `Error err` mp_tac) >>
+                  simp[]) >>
+              simp[createSizeExitTheory.create_size_exit_ok_def] >> strip_tac >>
               `res = INR (Error (RuntimeError "create initcode too large"))` by
                 fs[createSizeExitTheory.create_size_exit_ok_def] >>
               qpat_x_assum `call_external_trace _ (prefix ++ gx) _ _ = (cr,_,_,_)`
@@ -1226,7 +1260,7 @@ Proof
   conj_tac
   >- (pure_rewrite_tac[source_unit_execution_correct_with_def] >>
       qexistsl_tac [`func`,`shadow_func`] >> simp[] >> disj2_tac >>
-      qpat_x_assum `(source_exempt _ _ /\ _) \/ (?r. _)`
+      qpat_x_assum `((~tx.is_static /\ source_exempt _ _) /\ _) \/ (?r. _)`
         (DISJ_CASES_THEN2 strip_assume_tac (qx_choose_then `r` strip_assume_tac))
       >- (disj1_tac >> simp[] >> metis_tac[]) >>
       disj2_tac >> qexists_tac `r` >> simp[] >>

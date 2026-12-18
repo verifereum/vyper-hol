@@ -13,6 +13,7 @@ Ancestors
   bodyFullStoreSlotsStaticWrites exprSimAbiDecodeSuffixWrites loweringStateRelDefs
   fragGasOriginPtrDead bodyPtrDefs stmtSimStoreCopy
   bodyFullStoreSlotsStaticHorizon bodyFullStoreSlotsStaticExit bodyFullStoreSlotsStaticTransfer
+  staticWriteExit augAssignFullStore[qualified]
 
 (* The dynamic disjunct is checked at the actual frontier, not a lifted one. *)
 Theorem extend_slots_elements_syntax[local]:
@@ -419,6 +420,7 @@ Theorem extend_slots_replay_edge[local]:
     extend_slots_replay_state L sa.cs_current_bb frontier u v /\
     H = extend_slots_narrow (rlo,len) b n J /\
     u.vs_initial_fmp = s.vs_initial_fmp /\ u.vs_fmp = s.vs_fmp /\
+    v.vs_requests = t.vs_requests /\
     (u.vs_current_bb = L ==> LENGTH sa.cs_current_insts <= u.vs_inst_idx) /\
     (!x. (!inst. MEM inst (frag_code sa sb) ==> ~MEM x inst.inst_outputs) ==>
       FLOOKUP J x = FLOOKUP G x) /\
@@ -497,6 +499,8 @@ Resume extend_slots_replay_edge[ordinary]:
     extend_slots_narrow (rlo,len) b n (step_prov PG G inst m) /\
     step_taint inst s mid tn = step_taint inst t m tn` by
     metis_tac[extend_slots_replay_ghost] >>
+  `m.vs_requests = t.vs_requests` by
+    (drule_all extend_slots_replay_step >> simp[]) >>
   qexistsl [`m with vs_inst_idx := SUC s.vs_inst_idx`,`step_prov PG G inst m`] >>
   `lookup_block t.vs_current_bb fn.fn_blocks = SOME original /\
    get_instruction original t.vs_inst_idx = SOME inst /\ ~t.vs_halted /\
@@ -524,6 +528,10 @@ Triviality extend_slots_readonly_or_store:
       (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
       (OK (u with vs_call_ctx := (u.vs_call_ctx with cc_static := T)),J,un)) \/
   (?bad Gb tb. bad.vs_call_ctx.cc_static /\
+   bad.vs_requests = t.vs_requests /\
+   (MEM fn ctx.ctx_functions ==>
+     static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+       (Abort ExHalt_abort bad)) /\
         !D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
       (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
       (Abort ExHalt_abort bad,Gb,tb))
@@ -542,10 +550,17 @@ Proof
      gnvs[step_inst_non_invoke,step_inst_base_opcode_eqs,exit_result_def]) >>
   `i.inst_opcode = if i.inst_opcode = TSTORE then TSTORE else SSTORE` by metis_tac[] >>
   drule_all store_slots_fetched_static >> strip_tac >>
+  qabbrev_tac `reached = t with vs_call_ctx := (t.vs_call_ctx with cc_static := T)` >>
+  `MEM fn ctx.ctx_functions ==>
+    static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+      (Abort ExHalt_abort (halt_state (set_returndata [] reached)))` by
+    (disch_tac >>
+     irule augAssignFullStoreTheory.storage_static_result_ok_at_cursor >>
+     qexistsl_tac [`bb`, `fn`, `i`, `i.inst_opcode = TSTORE`] >>
+     simp[Abbr `reached`]) >>
   disj2_tac >>
-  qexistsl_tac [`halt_state (set_returndata []
-     (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T)))`,`G`,`tn`] >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[halt_state_def,set_returndata_def])
+  qexistsl_tac [`halt_state (set_returndata [] reached)`,`G`,`tn`] >>
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `reached`,halt_state_def,set_returndata_def])
 QED
 
 Theorem extend_slots_replay_path[local]:
@@ -567,6 +582,10 @@ Theorem extend_slots_replay_path[local]:
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (OK (v with vs_call_ctx := (v.vs_call_ctx with cc_static := T)),J,un)) \/
       (?bad Gb tb. bad.vs_call_ctx.cc_static /\
+       bad.vs_requests = t.vs_requests /\
+       (MEM fn ctx.ctx_functions ==>
+         static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+           (Abort ExHalt_abort bad)) /\
         !D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (Abort ExHalt_abort bad,Gb,tb)))
@@ -592,7 +611,8 @@ Proof
         strip_assume_tac
       >- (disj1_tac >> gen_tac >> metis_tac[cj 2 gas_origin_ptr_path_rules,APPEND]) >>
       disj2_tac >> qexistsl_tac [`bad`,`Gb`,`tb`] >>
-      conj_tac >- first_assum ACCEPT_TAC >> gen_tac >> metis_tac[cj 2 gas_origin_ptr_path_rules,APPEND]) >>
+      rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
+      gen_tac >> metis_tac[cj 2 gas_origin_ptr_path_rules,APPEND]) >>
   disj2_tac >> metis_tac[]
 QED
 
@@ -613,6 +633,10 @@ Theorem extend_slots_replay_success[local]:
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (OK (v with vs_call_ctx := (v.vs_call_ctx with cc_static := T)),J,un)) \/
       (?bad Gb tb. bad.vs_call_ctx.cc_static /\
+       bad.vs_requests = t.vs_requests /\
+       (MEM fn ctx.ctx_functions ==>
+         static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+           (Abort ExHalt_abort bad)) /\
         !D'. gas_origin_ptr_path (D',lo,explicit,ctx,fn,PG)
         (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T),G,tn) []
         (Abort ExHalt_abort bad,Gb,tb)))
@@ -787,6 +811,10 @@ Theorem extend_slots_elements_live_path:
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T)),Gf,tnf)) \/
        (?bad Gb tb. bad.vs_call_ctx.cc_static /\
+        bad.vs_requests = s.vs_requests /\
+        (MEM func ctx.ctx_functions ==>
+          static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+            (Abort ExHalt_abort bad)) /\
         !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (Abort ExHalt_abort bad,Gb,tb)))
@@ -844,6 +872,10 @@ Proof
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T)),J,un)) \/
        (?bad Gb tb. bad.vs_call_ctx.cc_static /\
+        bad.vs_requests = s.vs_requests /\
+        (MEM func ctx.ctx_functions ==>
+          static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+            (Abort ExHalt_abort bad)) /\
         !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
          (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T),G,tn) []
          (Abort ExHalt_abort bad,Gb,tb)))`
