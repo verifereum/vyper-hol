@@ -40,7 +40,7 @@ Proof
        stage_args_no_types]
 QED
 
-Triviality stage_args_length:
+Theorem stage_args_length:
   !es cfn env flags tys start ops st.
     compile_stage_intcall_args cfn env es flags tys start = (ops,st) ==>
     LENGTH ops = LENGTH es

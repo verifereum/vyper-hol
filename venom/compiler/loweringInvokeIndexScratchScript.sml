@@ -1986,6 +1986,103 @@ Proof
   metis_tac[]
 QED
 
+val invoke_argument_pointer_properties = ``\ctx func nm args k.
+  (k IN set (ctx_ptr_param_list ctx nm) <=>
+   ?v. EL k args = Var v /\ v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func) /\
+  (k IN set (ctx_ptr_param_list ctx nm) ==>
+   inline_ptr_single_root (\name. set (ctx_ptr_param_list ctx name)) func (EL k args))``;
+
+val invoke_argument_stage = ``\ctx nm args k env es flags tys stage_start ops j.
+  j < LENGTH es /\ EL k args = EL j ops /\
+  (k IN set (ctx_ptr_param_list ctx nm) <=> ~EL j flags) /\
+  ?at_arg vv after_expr.
+     compile_stage_intcall_args compile_expr env (TAKE j es) flags tys
+       stage_start = (TAKE j ops,at_arg) /\
+     compile_expr env (expr_type (EL j es)) (EL j es) at_arg = (vv,after_expr) /\
+     (if EL j flags then
+        ?after_value. unwrap_value env vv after_expr = (EL k args,after_value)
+      else
+        ?buf after_alloc. compile_alloc_buffer (MAX 32 (type_memory_bytes env (EL j tys)))
+          after_expr = (buf,after_alloc) /\ EL k args = buf.buf_operand)``;
+
+Triviality staged_argument_at_position:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  compile_stage_intcall_args compile_expr env es flags tys stage_start = (ops,end_stage) /\
+  fn_has_code stage_start end_stage func /\
+  j < LENGTH es /\ j < LENGTH flags /\ j < LENGTH tys /\ EL k args = EL j ops /\
+  (EL j flags ==> k NOTIN set (ctx_ptr_param_list ctx nm)) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  ^invoke_argument_pointer_properties ctx func nm args k /\
+  ^invoke_argument_stage ctx nm args k env es flags tys stage_start ops j
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)
+    staged_argument_properties >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality staged_arguments_follow_return_prefix:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,prefix ++ supplied_ops ++ default_ops) /\
+  compile_stage_intcall_args compile_expr ce supplied flags tys
+    after_return = (supplied_ops,after_supplied) /\
+  compile_stage_intcall_args compile_expr default_ce defaults
+    (DROP (LENGTH supplied) flags) (DROP (LENGTH supplied) tys)
+    after_supplied = (default_ops,before_invoke) /\
+  fn_has_code after_return after_supplied func /\
+  fn_has_code after_supplied before_invoke func /\
+  LENGTH supplied + LENGTH defaults = LENGTH tys /\ LENGTH flags = LENGTH tys /\
+  (!j. j < LENGTH flags /\ EL j flags ==>
+       LENGTH prefix + j NOTIN set (ctx_ptr_param_list ctx nm)) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) /\
+  LENGTH prefix <= k /\ k < LENGTH (prefix ++ supplied_ops ++ default_ops) ==>
+  ^invoke_argument_pointer_properties ctx func nm (prefix ++ supplied_ops ++ default_ops) k /\
+  (if k < LENGTH prefix + LENGTH supplied then
+     ^invoke_argument_stage ctx nm (prefix ++ supplied_ops ++ default_ops) k
+       ce supplied flags tys after_return supplied_ops (k - LENGTH prefix)
+   else
+     ^invoke_argument_stage ctx nm (prefix ++ supplied_ops ++ default_ops) k
+       default_ce defaults (DROP (LENGTH supplied) flags) (DROP (LENGTH supplied) tys)
+       after_supplied default_ops (k - (LENGTH prefix + LENGTH supplied)))
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_assum `_ after_return = (supplied_ops,after_supplied)`
+    (assume_tac o MATCH_MP stage_args_length) >>
+  qpat_assum `_ after_supplied = (default_ops,before_invoke)`
+    (assume_tac o MATCH_MP stage_args_length) >>
+  Cases_on `k < LENGTH prefix + LENGTH supplied` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+  >- (`k - LENGTH prefix < LENGTH supplied` by decide_tac >>
+      `EL k (prefix ++ supplied_ops ++ default_ops) = EL (k - LENGTH prefix) supplied_ops` by
+        simp[EL_APPEND_EQN] >>
+      match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `inst`, `end_stage` |-> `after_supplied`]
+        staged_argument_at_position)) >>
+      asm_rewrite_tac[] >> rpt conj_tac >> TRY decide_tac >>
+      strip_tac >> first_x_assum (qspec_then `k - LENGTH prefix` mp_tac) >>
+      `LENGTH prefix + (k - LENGTH prefix) = k` by decide_tac >> simp[]) >>
+  qabbrev_tac `j = k - (LENGTH prefix + LENGTH supplied)` >>
+  `j < LENGTH defaults` by
+    (fs[LENGTH_APPEND, Abbr `j`] >> decide_tac) >>
+  `LENGTH prefix + (j + LENGTH supplied) = k` by
+    (fs[Abbr `j`] >> decide_tac) >>
+  `j < LENGTH (DROP (LENGTH supplied) flags)` by
+    (simp[LENGTH_DROP] >> decide_tac) >>
+  `j < LENGTH (DROP (LENGTH supplied) tys)` by
+    (simp[LENGTH_DROP] >> decide_tac) >>
+  `EL k (prefix ++ supplied_ops ++ default_ops) =
+    EL j default_ops` by simp[EL_APPEND_EQN, Abbr `j`] >>
+  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `inst`, `end_stage` |-> `before_invoke`]
+    staged_argument_at_position)) >>
+  asm_rewrite_tac[] >>
+  simp[EL_DROP] >> strip_tac >>
+  first_x_assum (qspec_then `j + LENGTH supplied` mp_tac) >>
+  simp[] >> decide_tac
+QED
+
 Triviality spilled_param_not_pointer_position:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
