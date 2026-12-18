@@ -1,7 +1,7 @@
 Theory assignElimPassProofs
 Ancestors
   assignElimDefs passSharedDefs venomInst venomWf o1PassLift
-  assignElimStructure assignElimDataflow assignElimPreserve
+  assignElimStructure assignElimDataflow assignElimPreserve assignElimResolveProps[qualified, ignore_grammar]
   finite_map assignElimFunction passTransform passSimulationProps stateEquivProps
   assignElimMap venomFnInstsProofs o2UnitShapeDefs unitShapeDefs stackPlanTypes
   rich_list list
@@ -84,19 +84,11 @@ Proof
   metis_tac[pin_o2_no_label_assign]
 QED
 
-Triviality pin_resolve_no_label:
-  !n op. (!v l. FLOOKUP m v <> SOME (Label l)) /\ (!l. op <> Label l) ==>
-  !l. assign_elim_resolve m n op <> Label l
-Proof
-  Induct >> simp[assign_elim_resolve_def] >> Cases >> simp[] >> rpt strip_tac >>
-  Cases_on `FLOOKUP m s` >> gvs[] >> metis_tac[]
-QED
-
 Theorem assign_elim_pin_shape_o2_label_safe:
   EVERY (inst_shape_ok_at ShapeO2) (fn_insts fn) ==> assign_elim_pin_label_safe fn
 Proof
   strip_tac >> drule pin_copy_no_label >> strip_tac >>
   simp[assign_elim_pin_label_safe_def, assign_elim_copies_def, FLOOKUP_o_f] >>
   rpt strip_tac >> Cases_on `FLOOKUP (assign_elim_copy fn) v` >> gvs[] >>
-  metis_tac[pin_resolve_no_label]
+  metis_tac[assignElimResolvePropsTheory.assign_elim_resolve_label_origin]
 QED
