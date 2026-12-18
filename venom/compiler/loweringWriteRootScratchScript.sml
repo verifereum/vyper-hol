@@ -816,6 +816,12 @@ Proof
   qexists_tac `issued` >> simp[]
 QED
 
+Triviality write_step_return_frame:
+  ^write_step last pre (comp_return v) (\w issued st. pre issued st)
+Proof
+  simp[comp_return_def, ci_mono_refl] >> metis_tac[SUBSET_REFL]
+QED
+
 Triviality write_step_consequence:
   (!issued st. pre issued st ==> pre' issued st) /\
   ^write_step last pre' m post' /\
@@ -868,6 +874,9 @@ QED
 
 val usable_write_address = ``\P func issued v.
   (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v``;
+
+val usable_write_operand = ``\P func issued dst.
+  !v. dst = Var v ==> ^usable_write_address P func issued v``;
 
 Triviality write_step_emit_void:
   opc <> INVOKE /\
@@ -950,15 +959,15 @@ Triviality write_step_store_or_copy:
   ((opc = MSTORE /\ LENGTH args = 1) \/ (opc = MCOPY /\ LENGTH args = 2)) ==>
   ^(inst [alpha |-> ``:unit``] write_step) last
     (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
-                 ?v. dst = Var v /\ ^usable_write_address P func issued v)
+                 ^usable_write_operand P func issued dst)
     (emit_void opc (dst::args))
     (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\
-                   ?v. dst = Var v /\ ^usable_write_address P func issued v)
+                   ^usable_write_operand P func issued dst)
 Proof
   strip_tac >>
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   match_mp_tac (full_beta (Q.INST [`frame` |->
-    `\issued. ?v. dst = Var v /\ ^usable_write_address P func issued v`]
+    `\issued. ^usable_write_operand P func issued dst`]
     write_step_emit_void)) >>
   gvs[] >> rpt gen_tac >> Cases_on `args` >> gvs[mk_inst_def, mem_write_ops_def]
   >- (strip_tac >> gvs[]) >>
@@ -1006,13 +1015,12 @@ Proof
       match_mp_tac (full_beta write_step_add) >> simp[]) >>
   qx_gen_tac `dst` >>
   ho_match_mp_tac (full_beta (Q.INST [`pre'` |->
-    `\issued st. frame_ok issued st /\ ?v. dst = Var v /\ ^usable_write_address P func issued v`,
+    `\issued st. frame_ok issued st /\ ^usable_write_operand P func issued dst`,
     `post'` |-> `\u issued st. frame_ok issued st /\
-                   ?v. dst = Var v /\ ^usable_write_address P func issued v`]
+                   ^usable_write_operand P func issued dst`]
     (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> conj_tac
-  >- (rpt strip_tac >> rename1 `dst = Var output` >>
-      simp[] >> qexists_tac `output` >> simp[]) >>
+  >- (rpt strip_tac >> gvs[]) >>
   conj_tac
   >- (qunabbrev_tac `frame_ok` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
       match_mp_tac (full_beta write_step_store_or_copy) >> first_assum ACCEPT_TAC) >>
@@ -1079,6 +1087,67 @@ Proof
   simp[] >> conj_tac >- metis_tac[ci_mono_trans] >>
   imp_res_tac (cj 1 (iffLR ci_mono_def)) >>
   drule_all added_insts_append >> simp[mk_inst_def, mem_write_ops_def]
+QED
+
+Triviality write_step_copy_memory:
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                 ^usable_write_operand P func issued dst)
+    (compile_copy_memory dst src nbytes)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                   ^usable_write_operand P func issued dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  Cases_on `nbytes` >> PURE_REWRITE_TAC [compile_copy_memory_def]
+  >- MATCH_ACCEPT_TAC (full_beta (Q.INST [`pre` |->
+    `\issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                  ^usable_write_operand P func issued dst`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_return_frame))) >>
+  match_mp_tac (full_beta write_step_store_or_copy) >> simp[]
+QED
+
+Triviality write_step_bytestring_copy_length:
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (compile_bytestring_copy_len src)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [compile_bytestring_copy_len_def] >>
+  qabbrev_tac
+    `frame_ok = \issued st. ^write_root_invariant P first last func ce issued reserved st` >>
+  `!issued st. frame_ok issued st <=>
+      ^write_root_invariant P first last func ce issued reserved st` by simp[Abbr `frame_ok`] >>
+  pop_assum (fn th => PURE_REWRITE_TAC [GSYM (full_beta th)]) >>
+  rpt (FIRST [
+    ho_match_mp_tac (full_beta (Q.INST [`post` |-> `\v. frame_ok`] write_step_bind)) >>
+    conj_tac,
+    gen_tac,
+    (qunabbrev_tac `frame_ok` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     match_mp_tac (full_beta write_step_emit_op_nonwrite) >>
+     simp[mk_inst_def, mem_write_ops_def])])
+QED
+
+Triviality write_step_store_bytestring:
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                 ^usable_write_operand P func issued dst)
+    (compile_store_bytestring src dst)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                   ^usable_write_operand P func issued dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def] >>
+  ho_match_mp_tac (full_beta (Q.INST [`post` |->
+    `\v issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                   ^usable_write_operand P func issued dst`] write_step_bind)) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [`frame` |->
+        `\issued. ^usable_write_operand P func issued dst`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+      conj_tac >- MATCH_ACCEPT_TAC (full_beta write_step_bytestring_copy_length) >>
+      simp[SUBSET_DEF] >> metis_tac[]) >>
+  gen_tac >> match_mp_tac (full_beta write_step_store_or_copy) >> simp[]
 QED
 
 Triviality drop_instruction_prefix:
