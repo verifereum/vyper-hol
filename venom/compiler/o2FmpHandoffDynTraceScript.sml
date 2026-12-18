@@ -346,35 +346,6 @@ Proof
   fs[fmp_dyn_visit_def] >> metis_tac[]
 QED
 
-Theorem fmp_dyn_trace_blocks_ind:
-  (!fuel d s bb u. P s /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-     eval_phis s bb.bb_instructions = OK u ==>
-     EVERY Q (o2FmpLoweringHandoffDefs$frame_visits p
-       (trace_block p d fuel ctx fn bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)))) /\
-  (!fuel s bb u t. P s /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-     eval_phis s bb.bb_instructions = OK u /\
-     exec_block fuel ctx bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions) = OK t /\
-     ~t.vs_halted ==> P t) ==>
-  !fuel d s. P s ==>
-    EVERY Q (o2FmpLoweringHandoffDefs$frame_visits p (trace_blocks p d fuel ctx fn s))
-Proof
-  strip_tac >> Induct >> simp[o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  REWRITE_TAC [GSYM o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  rpt strip_tac >> Cases_on `lookup_block s.vs_current_bb fn.fn_blocks`
-  >- simp[Once trace_defs, o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  rename1 `lookup_block _ _ = SOME bb` >> Cases_on `eval_phis s bb.bb_instructions` >>
-  simp[Once trace_defs, o2FmpLoweringHandoffDefsTheory.frame_visits_def, FILTER_APPEND_DISTRIB] >>
-  REWRITE_TAC [GSYM o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  rename1 `eval_phis s bb.bb_instructions = OK u` >>
-  conj_tac >- metis_tac[] >>
-  Cases_on `exec_block fuel ctx bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
-  simp[o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  REWRITE_TAC [GSYM o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  rename1 `exec_block _ _ _ _ = OK t` >> Cases_on `t.vs_halted` >>
-  simp[o2FmpLoweringHandoffDefsTheory.frame_visits_def] >>
-  REWRITE_TAC [GSYM o2FmpLoweringHandoffDefsTheory.frame_visits_def] >> metis_tac[]
-QED
-
 Theorem fmp_dyn_trace_prefix_indices:
   k <= LENGTH vs /\ DROP k vs = pre ++ rest ==>
   k + LENGTH pre <= LENGTH vs /\ DROP (k + LENGTH pre) vs = rest /\
