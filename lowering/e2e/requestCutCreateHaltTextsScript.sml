@@ -9,7 +9,7 @@ Ancestors
   venomInst venomState extCallOracle list words
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
-  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
+  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport createWindowExitRequest relation
   asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace requestCutGasCount
   linkedDeployEntry vyperTypeContract immSectionDead
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
@@ -3821,36 +3821,22 @@ val E_hyps_new = list_mk_conj (List.concat (map (fn h =>
 val E_new_text = list_mk_forall (E_outer_vs, mk_imp (E_outer, mk_exists (E_N,
   list_mk_forall (E_in_vs, mk_imp (E_hyps_new, snd (dest_imp E_imp)))))) ;
 
-(* R60: the one link the oversized kind needs. An oversized pinned size at
-   the window's j of an excused stage-9 state within the cut is the size of
-   a create the stage-7 run reaches within the cut, oversized_create_walk's
-   start.  Its chain hypotheses are oversized_create_walk's own. *)
-val ocw = concl o1CreateSizeTransportTheory.oversized_create_walk;
-val (ocw_vs, ocw_body) = strip_forall ocw;
-val (ocw_h, ocw_c) = dest_imp ocw_body;
-val ocw_hs = strip_conj ocw_h;
-val ocw_chain = List.take (ocw_hs, length ocw_hs - 4);
-val ocw_start = list_mk_conj (List.drop (ocw_hs, length ocw_hs - 4));
-fun ov n = valOf (List.find (fn v => fst (dest_var v) = n) ocw_vs);
-val (o_v7, o_stage, o_k) = (ov "v7", ov "stage", ov "k");
-val [o_fn, o_i, o_t] = map ov ["fn", "i", "t"];
-val pin_link_text =
-  let
-    fun cv n = valOf (List.find (fn v => fst (dest_var v) = n) cwg_vs)
-    val s0 = cv "s0"
-    val pin9 = subst [cv "n" |-> ``LENGTH ^s0.vs_outcomes``, cv "pad" |-> ``[]:bytes32 list``]
-                 cwg_pin_walk
-    val c9 = ``^o_stage (LENGTH o1_fn_passes)``
-  in close_tm (mk_imp (list_mk_conj (ocw_chain @
-       [``max_live_eom ^c9 = SOME eom``,
-        ``raw_reachable ^o_v7 ^c9 ^(cv "fn0") inst0 ^s0``,
-        ``~lowered_mem_fact eom ^c9 ^(cv "fn0") inst0 ^s0``,
-        ``create_halt_exempt (lowered_mem_fact eom ^c9) ^(cv "fn0") ^s0``,
-        ``LENGTH ^s0.vs_requests <= ^o_k``,
-        ``lookup_block ^s0.vs_current_bb ^(cv "fn0").fn_blocks = SOME ^(cv "bb")``,
-        pin9, ``2 * max_code_size < w2n ^cwg_SZ``]),
-       list_mk_exists ([o_fn, o_i, o_t], ocw_start)))
-  end;
+(* R60: the size link with the matched stage-7 create as a hypothesis.
+   window_exit_request_agrees's own hypotheses without the OK step at y
+   (ev_step ... = OK u7 and k < LENGTH u7.vs_requests); the conclusion is
+   y's size operand at sy being the window's pinned SZ. *)
+val wera = concl createWindowExitRequestTheory.window_exit_request_agrees;
+val (wera_vs, wera_body) = strip_forall wera;
+val (wera_h, _) = dest_imp wera_body;
+fun wv n = valOf (List.find (fn v => fst (dest_var v) = n) wera_vs);
+val wera_u7 = wv "u7";
+val wera_kept = filter (fn h => not (free_in wera_u7 h)) (strip_conj wera_h);
+val () = if length wera_kept + 2 = length (strip_conj wera_h) then ()
+         else raise Fail "window_exit_request_agrees: OK step not as read";
+val size_link_text =
+  list_mk_forall (filter (fn v => not (aconv v wera_u7)) wera_vs,
+    mk_imp (list_mk_conj wera_kept,
+      ``eval_operand (EL 2 ^(wv "y").inst_operands) ^(wv "sy") = SOME ^(wv "SZ")``));
 
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
@@ -3865,4 +3851,4 @@ val () = List.app (fn (l, t) =>
    ("R59 new: third conjunct with the size on the window pin", window_size_third_new),
    ("R59 create_window_general restated", window_general_new_text),
    ("R59 E after the change", E_new_text),
-   ("R60 oversized pinned size to the stage-7 create", pin_link_text)];
+   ("R60 pinned size is the matched stage-7 create's size", size_link_text)];
