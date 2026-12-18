@@ -32,7 +32,7 @@ Proof
   simp[compute_phi_action_def] >> strip_tac >> gvs[]
 QED
 
-Triviality le_fold_member_origin:
+Triviality le_visit_fold_member_origin:
   !P Q advance.
     (!acc item. P (advance acc item) ==> P acc \/ Q item) ==>
     !items acc. P (FOLDL advance acc items) ==> P acc \/ EXISTS Q items
@@ -101,7 +101,7 @@ Proof
                           MEM pa (FST cur)`,
                        `(receipt:string -> num # instruction -> bool) bb.bb_label`,
                        `load_elim_visit_inst ctx cfg result max_id bb.bb_label`]
-                      le_fold_member_origin) >>
+                      le_visit_fold_member_origin) >>
      simp[] >>
      disch_then (qspecl_then
        [`items bb`, `(actions,supply,graph,REVERSE (TAKE (omitted bb) bb.bb_instructions))`] mp_tac) >>
@@ -111,7 +111,7 @@ Proof
                     `\bb. EXISTS ((receipt:string -> num # instruction -> bool) bb.bb_label)
                                  ((items:basic_block -> (num # instruction) list) bb)`,
                     `advance:(phi_action list # ir_supply # dfg_analysis # basic_block list) ->
-                              basic_block -> phi_action list # ir_supply # dfg_analysis # basic_block list`] le_fold_member_origin) >>
+                              basic_block -> phi_action list # ir_supply # dfg_analysis # basic_block list`] le_visit_fold_member_origin) >>
   simp[] >>
   disch_then (qspecl_then [`fn.fn_blocks`, `([],su,ctx.lctx_dfg,[])`] mp_tac) >>
   simp[EXISTS_MEM, Abbr `items`, MEM_MAPi, Abbr `receipt`, Abbr `omitted`, pairTheory.UNCURRY] >>

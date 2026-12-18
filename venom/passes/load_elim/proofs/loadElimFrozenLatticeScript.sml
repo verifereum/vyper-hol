@@ -16,7 +16,7 @@ Ancestors
   loadElimActualGeneration loadElimSolverProvenance
   loadElimStaticAvailability loadElimNormalizedCuts loadElimReachableSSA dfgDefs indexedLists
   loadElimReachedStore loadElimReplacementSound contextCodegenRel
-  loadElimStaticPointClosure loadElimResultComposition
+  loadElimStaticPointClosure loadElimResultComposition makeSsaCurrentWfSsa[qualified,ignore_grammar]
   cfgTransformProofs cfgTransform
   stateFrame venomExecSemantics venomExecProps venomExecProofs venomFnInstsProofs venomState venomWf venomWfProps
   memLocDefs list rich_list
@@ -1163,7 +1163,7 @@ Proof
      qexistsl [`snapshot`, `key`, `pred`, `[Var v]`] >> gvs[]) >>
   `v NOTIN G` by (fs[DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
   qexistsl [`pred`, `pairs`, `v`, `w`] >>
-  fs[le_cfg_preds_distinct, padded_exec_equiv_def] >> metis_tac[]
+  fs[makeSsaCurrentWfSsaTheory.cfg_analyze_preds_distinct, padded_exec_equiv_def] >> metis_tac[]
 QED
 
 Theorem le_frozen_entry_phi_batch:

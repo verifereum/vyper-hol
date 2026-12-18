@@ -9,7 +9,7 @@ Ancestors
   cfgTransform dfgCorrectnessProof memoryCopyElisionSound stateEquiv
   stateFrame loadElimRoundComposition loadElimKeyShapeInvariant
   loadElimMemoryRel loadElimPaddedNoncall loadElimBPEmpty
-  loadElimReachableSSA loadElimRoundNames loadElimSentinelHelpers
+  loadElimReachableSSA loadElimActionFreshness loadElimRoundNames loadElimSentinelHelpers
 
 (* Result relations for load elimination.  A redundant store the pass
    removes may be the one that grew memory (Venom's mload doesn't grow
@@ -31,11 +31,6 @@ Definition le_state_equiv_def:
     s1.vs_current_bb = s2.vs_current_bb /\
     s1.vs_inst_idx = s2.vs_inst_idx /\
     s1.vs_prev_bb = s2.vs_prev_bb
-End
-
-Definition le_new_vars_def:
-  le_new_vars su fn =
-    set (fn_ir_vars (FST (load_elim_function_supplied su fn))) DIFF set (fn_ir_vars fn)
 End
 
 Theorem le_exec_equiv_padded:
