@@ -39,7 +39,7 @@ Proof
   qmatch_asmsub_abbrev_tac `step_inst_base inst s = OK u` >>
   drule_all unwrap_alloc_code_prefix >> strip_tac >>
   qpat_x_assum `s.vs_inst_idx = _` (fn th => rewrite_tac[GSYM th]) >>
-  qspec_then `[inst]` mp_tac run_inst_seq_gas_origin_ptr_path >>
+  qspec_then `[inst]` mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   simp[Abbr `inst`, mk_inst_def, is_terminator_def, arithmeticTheory.ADD1] >>
   disch_then irule >>
   simp[run_inst_seq_def, GSYM mk_inst_def] >>

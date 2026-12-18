@@ -44,7 +44,7 @@ Proof
       (mk_inst id (if tr then TLOAD else SLOAD) [a] [out]).inst_opcode /\
    (mk_inst id (if tr then TLOAD else SLOAD) [a] [out]).inst_opcode <> INVOKE`
     by (Cases_on `tr` >> simp[mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   `step_prov PG G (mk_inst id (if tr then TLOAD else SLOAD) [a] [out])
       (update_var out (if tr then tload slot s else sload slot s) s) =
     DRESTRICT G (COMPL {out})` by
@@ -115,7 +115,7 @@ Proof
   `~is_terminator (mk_inst id MSTORE [Var p;v] []).inst_opcode /\
    (mk_inst id MSTORE [Var p;v] []).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[mk_inst_def, is_terminator_def] >>
   simp[GSYM mk_inst_def, storage_copy_store_ghost] >> strip_tac >>
@@ -156,7 +156,7 @@ Proof
   `~is_terminator (mk_inst id ADD [left;right] [out]).inst_opcode /\
    (mk_inst id ADD [left;right] [out]).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[mk_inst_def, is_terminator_def] >>
   simp[GSYM mk_inst_def, scalar_add_taint, update_var_def] >>
@@ -196,7 +196,7 @@ Proof
   `~is_terminator (mk_inst id MUL [left;right] [out]).inst_opcode /\
    (mk_inst id MUL [left;right] [out]).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[mk_inst_def, is_terminator_def] >> simp[GSYM mk_inst_def] >>
   simp[typed_copy_loop_arith_ghost, update_var_def,

@@ -341,7 +341,7 @@ Proof
   mp_tac (Q.INST [`D` |-> `D`,`lo` |-> `lo`,`PG` |-> `PG`,
      `explicit` |-> `explicit`]
     (Q.SPECL [`emitted_insts sa sb`,`s`,`u`,`G`,`tn`,`Gf`,`tf`,`ctx`,`func`,`bb`]
-      run_inst_seq_gas_origin_ptr_path)) >>
+      (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path))) >>
   simp[] >> disch_then irule >>
   qpat_assum `ctx_has_dalloca ctx ==> !pre i post v. _` mp_tac >> simp[]
 QED
