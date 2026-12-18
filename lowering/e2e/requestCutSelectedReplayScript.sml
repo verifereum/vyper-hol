@@ -374,12 +374,12 @@ val request_cut_symbolic_plan_own =
 fun own_steps th = PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES] th;
 
 val request_cut_replay_own =
-  BETA_RULE (Q.INST
-    [`asm_lo` |-> `lo_reloc prog prog'`,
+  PURE_REWRITE_RULE [OR_CLAUSES, IMP_CLAUSES, AND_CLAUSES] (BETA_RULE (Q.INST
+    [`guarded` |-> `T`, `asm_lo` |-> `lo_reloc prog prog'`,
      `symbolic` |-> `sym_steps_own prog (asm_data_env prog' vs0.vs_code) vs0.vs_code`,
      `frame` |-> `normal_frame_symbolic_plan_own T (lo_reloc prog prog')
        (asm_data_env prog' vs0.vs_code) vs0.vs_code rpolicy out.po_unit cpl prog vs0 es0`]
-    focus_stopped_filling_replay_for);
+    focus_stopped_filling_replay_for));
 
 val request_cut_frame_projection_own =
   let
@@ -395,6 +395,7 @@ val request_cut_frame_projection_own =
 
 val discharge_replay_hypotheses =
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  TRY (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qpat_assum `Abbrev (keys = _)`
     (fn eq => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
     first_assum ACCEPT_TAC >> NO_TAC) >>
@@ -1396,10 +1397,9 @@ Theorem focus_finalizer_selected_request_replay_own:
         dead_wf D /\
         o1_pre_walk_inv D unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-        (fin = asm_opt_finalizer ==>
-           mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-                     s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
-             unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                  s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+          unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) ==>
         (((?orc.
           (!fuel. gas_res_rel (run_context fuel (stage 7)
             (vs0 with vs_gas_readings := raw ++ [0w]))
@@ -1506,7 +1506,8 @@ Proof
      LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
     (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   request_cut_setup_own >>
-  mp_tac focus_walk_stopped_selection_own >>
+  mp_tac (PURE_REWRITE_RULE [OR_CLAUSES, IMP_CLAUSES, AND_CLAUSES]
+    (Q.INST [`guarded` |-> `T`] focus_walk_stopped_selection_own)) >>
   (impl_tac >- discharge_replay_hypotheses) >>
   PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   replay_select >>
@@ -2275,7 +2276,8 @@ Resume focus_finalizer_selected_request_replay_own[exit]:
         (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ _` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
       mp_tac focus_static_replay_exit_for >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      (impl_tac >- (rpt conj_tac >>
+        (first_assum ACCEPT_TAC ORELSE (disch_tac >> first_assum ACCEPT_TAC)))) >>
       disch_then ACCEPT_TAC) >>
   conj_tac >- (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_tac >>

@@ -670,23 +670,31 @@ Proof
   `fin = asm_opt_finalizer ==>
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                 ~MEM (Label "code_end") inst.inst_operands) /\
-     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                       ds.ds_items) unit.cu_data_segment /\
-     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                 MEM inst (fn_insts fn) /\
-                 MEM (Label "runtime_begin") inst.inst_operands) ==>
-      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
      LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+    (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+       mp_tac >> metis_tac[]) >>
+  qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+    (fn th =>
+      let
+        val opt = lhand (concl th)
+        val facts = UNDISCH th
+        val data_facts = CONJUNCT2 (CONJUNCT2 facts)
+        val data = CONJ (CONJUNCT1 data_facts) (CONJUNCT1 (CONJUNCT2 data_facts))
+        val label = CONJUNCT1 facts
+      in
+        assume_tac (DISCH opt data) >>
+        assume_tac (DISCH opt (CONJ label data))
+      end) >>
   let
-    val replay = BETA_RULE (Q.INST
+    fun unguarded th =
+      PURE_REWRITE_RULE [OR_CLAUSES]
+        (Q.INST [`guarded` |-> `F`] th)
+    val replay = unguarded (BETA_RULE (Q.INST
       [`asm_lo` |-> `lo_reloc prog prog'`,
        `symbolic` |-> `sym_steps_own prog (asm_data_env prog' vs0.vs_code) vs0.vs_code`,
        `frame` |-> `normal_frame_symbolic_plan_own T (lo_reloc prog prog')
          (asm_data_env prog' vs0.vs_code) vs0.vs_code rpolicy out.po_unit cpl prog vs0 es0`]
-      gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for)
+      gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for))
     val frame_projection = valOf (List.find (fn tm =>
       let val (arguments, implication) = strip_forall tm in
         length arguments = 13 andalso is_imp_only implication andalso
@@ -695,7 +703,8 @@ Proof
   in
     SUBGOAL_THEN frame_projection assume_tac
       >- (rpt gen_tac >> strip_tac >> drule_all_then ACCEPT_TAC focus_own_frame_projection) >>
-    prove_selected_replay gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own replay
+    prove_selected_replay
+      (unguarded gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own) replay
   end
 QED
 
