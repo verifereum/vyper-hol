@@ -109,12 +109,6 @@ Proof
   metis_tac[joint_append_compose]
 QED
 
-Theorem joint_mat_frame_refl[local]:
-  mat_frame st s s
-Proof
-  simp[mat_frame_def, venom_state_component_equality]
-QED
-
 Theorem joint_mat_frame_trans[local]:
   mat_frame a s t /\ mat_frame b t u /\ joint_append a b ==>
   mat_frame a s u
@@ -787,7 +781,8 @@ Proof
   Induct
   >- (simp[compile_internal_prologue_args_def, comp_return_def] >> rpt strip_tac >> gvs[] >>
       qexistsl_tac [`s`,`G`,`tn`] >>
-      simp[emitted_insts_refl, internal_stack_size_def, run_inst_seq_def, joint_mat_frame_refl] >>
+      simp[emitted_insts_refl, internal_stack_size_def, run_inst_seq_def,
+           mat_frame_def, venom_state_component_equality] >>
       irule joint_ghost_result_refl >> metis_tac[]) >>
   Cases >> rpt gen_tac >>
   simp[compile_internal_prologue_args_def, comp_bind_def] >>
