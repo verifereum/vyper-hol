@@ -8,6 +8,7 @@ Ancestors
   o1PassContract staticAbortDefs unitShapeDefs codegenSymRel codegenEntrySim
   contextCodegenRel frameJointTransition stateFrame venomEffects
   venomInst venomState venomWf finite_map list words arithmetic
+  decodeAbortProps
 
 fun var_named t n =
   case List.find (fn v => fst (dest_var v) = n) (free_vars t) of
@@ -197,4 +198,26 @@ Proof
   disch_then (qspecl_then [`fn7`, `inst9`, `u with vs_gas_readings := ws`,
     `dst`, `x`, `sz`, `src`, `n2w off`] mp_tac) >>
   gvs[eval_operand_def, lookup_var_def]
+QED
+
+
+val selected_decode = [
+  ``C7:venom_context`` |-> ``stage 7 : venom_context``,
+  ``C8:venom_context`` |-> ``stage 8 : venom_context``,
+  ``initial:venom_state`` |-> ``vs0:venom_state``,
+  ``src:ir_function`` |-> ``fn7:ir_function``,
+  ``dst:ir_function`` |-> ``fn8:ir_function``,
+  ``t:venom_state`` |-> ``s8 with vs_gas_readings := vs0.vs_gas_readings``,
+  ``inst:instruction`` |-> ``inst8:instruction``];
+
+val selected_decode_step_text =
+  let val (hyps, _) = dest_imp (subst selected_decode retained_observation_decode_text)
+  in ``^hyps /\ decode_read_at fn7 inst8 u ==> decode_read_at fn8 inst8 s8`` end;
+
+Theorem selected_request_replay_decode_caller:
+  ^(mk_imp (list_mk_forall (free_vars retained_observation_decode_text,
+                           retained_observation_decode_text), selected_decode_step_text))
+Proof
+  disch_then (mp_tac o INST selected_decode o SPEC_ALL) >>
+  simp[decode_read_at_gas_readings]
 QED
