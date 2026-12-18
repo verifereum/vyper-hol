@@ -6850,9 +6850,11 @@ Triviality inl_boundary_block_saved:
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites dyn g na /\
     inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner) /\
-    (!tG tt. inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
-      inl_boundary_live_frames discarded' sites dyn g fs na.ia_state
-        (entry_prov a.ia_fn tp tG) (entry_taint_vars a.ia_fn tp tt).t_var)
+    (!tPG tG tt.
+      inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+      inl_boundary_active_ghosts discarded' lo sites dyn g fs g.if_state na.ia_state
+        HP PG (entry_taint_vars fn sp tn) tPG (entry_prov a.ia_fn tp tG)
+        (entry_taint_vars a.ia_fn tp tt))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_boundary_source_shape >> strip_tac >>
@@ -6931,11 +6933,27 @@ Proof
        (SPEC_ALL inl_boundary_windows_block))) >>
      impl_tac >- simp[Abbr `discarded'`] >> disch_then ACCEPT_TAC) >>
   qexistsl_tac [`g`,`na`,`tp`,`discarded'`] >>
-  simp[] >>
-  qpat_assum `inl_boundary_unwritten fn sn.vs_current_bb sn.vs_inst_idx _`
-    (ACCEPT_TAC o PURE_REWRITE_RULE
-      [ASSUME ``sn.vs_current_bb = sp.vs_current_bb``,
-       ASSUME ``sn.vs_inst_idx = phi_prefix_length dest.bb_instructions``])
+  BETA_TAC >> asm_rewrite_tac[] >> conj_tac
+  >- (simp[] >>
+      qpat_assum `inl_boundary_unwritten fn sn.vs_current_bb sn.vs_inst_idx _`
+        (ACCEPT_TAC o PURE_REWRITE_RULE
+          [ASSUME ``sn.vs_current_bb = sp.vs_current_bb``,
+           ASSUME ``sn.vs_inst_idx = phi_prefix_length dest.bb_instructions``])) >>
+  qx_genl_tac [`tPG`,`tG`,`tt`] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (qpat_assum `!tG tt. _ ==> inl_boundary_live_frames _ _ _ g _ _ _ _`
+      (qspecl_then [`tG`,`tt`] (mp_tac o BETA_RULE)) >>
+      impl_tac >- first_assum (ACCEPT_TAC o BETA_RULE) >>
+      simp[Abbr `discarded'`]) >>
+  asm_rewrite_tac[] >>
+  qpat_assum `inl_reach_shared_taint tn tt` mp_tac >>
+  qpat_assum `inl_reach_mem_taint lo sites dyn tn tt` mp_tac >>
+  rpt (pop_assum kall_tac) >>
+  Cases_on `lookup_block sp.vs_current_bb fn.fn_blocks` >>
+  Cases_on `lookup_block tp.vs_current_bb a.ia_fn.fn_blocks` >>
+  simp[inl_reach_shared_taint_def, inl_reach_mem_taint_def, entry_taint_vars_def] >>
+  rpt strip_tac >> first_x_assum drule_all >> simp[]
 QED
 
 Overload inl_boundary_root[local] =
