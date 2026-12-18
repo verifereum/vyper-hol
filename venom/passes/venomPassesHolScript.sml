@@ -10,8 +10,8 @@ Ancestors
   assertElim
   overflowElim
   literalsCodesize
-  removeUnused
-  concretizeMemLoc
+  removeUnused removeUnusedCarries
+  concretizeMemLoc concretizeReachability
   (* FmpLowering stage proof *)
   ctxSealAgree
   fmpStageReclaimSound
@@ -25,11 +25,11 @@ Ancestors
   (* lower dload/dloadbytes *)
   lowerDload
   (* branch optimization *)
-  branchOpt
+  branchOpt branchOptCarries
   (* single use expansion *)
   singleUseExpansion
   (* assert combiner *)
-  assertCombiner
+  assertCombiner acReachability
   (* affine folding *)
   affineFolding o2ContractAffineFolding affineFoldingWfSsa
   (* algebraic optimization *)
@@ -58,9 +58,10 @@ Ancestors
   loadElim
   deadStoreElim
   memoryCopyElision
+  mmSsaCarries
   (* dataflow-driven passes *)
   assignElim
-  cse
+  cse cseReachability
   sccp sccpWeakSsa
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
