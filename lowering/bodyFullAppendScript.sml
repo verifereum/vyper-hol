@@ -11939,7 +11939,9 @@ Resume body_append_nested_frag_full[immutable_append_source]:
            stmt_state_rel hh ctx func cenv cx rhs_state ready /\ _`
           (qspec_then `H` (drule_then (ACCEPT_TAC o cj 2 o
              MATCH_MP stmt_state_rel_local_ptrs_alloca o cj 1)))) >>
-     `cs_extends ast sb` by fs[ci_mono_def] >>
+     `cs_extends ast sb` by
+       (qpat_assum `ci_mono ast sb`
+          (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def])) >>
      qpat_assum `!D. gas_origin_ptr_path _ (ready,Js,ts) [] (OK q,Jf,tf)`
        (qspec_then `DF H` (append_compiled_placement `ast` `sb`))) >>
   `allocas_from lo s0` by

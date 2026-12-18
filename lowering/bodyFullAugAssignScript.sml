@@ -1250,7 +1250,9 @@ Proof
         metis_tac[stmt_state_rel_local_ptrs_alloca]) >>
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts ca cb)` by
        (qpat_assum `emit_op _ _ ca = (old,cb)` (mp_tac o MATCH_MP added_insts_emit_op) >>
-        Cases_on `loc` >> strip_tac >> gvs[venomInstTheory.mk_inst_def]) >>
+        Cases_on `loc` >> strip_tac >>
+        qpat_assum `added_insts ca cb = _` (fn suffix =>
+          simp[NoAsms, suffix, venomInstTheory.mk_inst_def])) >>
      qpat_assum `ci_mono ca cb` (assume_tac o cj 1 o
        REWRITE_RULE [exprLoweringPropsTheory.ci_mono_def]) >>
      simp[]) >>
