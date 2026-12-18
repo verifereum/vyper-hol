@@ -5814,7 +5814,7 @@ Overload inl_boundary_windows_with[local] =
       inl_boundary_pending_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites dyn f a ob k mids cb r``
 
-Triviality inl_boundary_window_decoder:
+Triviality inl_boundary_window_decoder_at:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -5822,7 +5822,7 @@ Triviality inl_boundary_window_decoder:
   inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
-  inliner_shape_ok C /\ vs.vs_allocas = FEMPTY /\
+  inliner_shape_ok_at shape C /\ vs.vs_allocas = FEMPTY /\
   (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
     opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) /\
   a.ia_state.vs_alloca_next < 2 ** 254 /\
@@ -5862,10 +5862,9 @@ Proof
    inl_dynamic_geometry (dyn_floor C vs) saved s0 opn.ia_state /\ inl_at_activation vs C' opn` by
     fs[inl_site_boundary_projected_def] >>
   `canonical_param_prefix f0.if_fn /\ retpc_shape_ok fn` by
-    (drule_all inl_boundary_source_shape >> simp[]) >>
+    (drule_all inl_boundary_source_shape_at >> simp[]) >>
   `inl_scratch_live_values (pointer_derived_vars fn {v}) saved dyn f a.ia_state opn.ia_state.vs_fmp` by
-    (mp_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
-       (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_boundary_window_live_values))) >> gvs[]) >>
+    (mp_tac (SPEC_ALL inl_boundary_window_live_values) >> gvs[]) >>
   `i0 = EL k ob.bb_instructions` by
     fs[inl_restore_live_cut_def, get_instruction_def, AllCaseEqs()] >>
   `i0.inst_outputs = [v]` by metis_tac[] >>
@@ -9839,9 +9838,9 @@ Proof
   fs[inl_reach_prov_def, inl_decode_forward_room_def] >> metis_tac[]
 QED
 
-Triviality inl_boundary_decoder_projection:
+Triviality inl_boundary_decoder_projection_at:
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -9875,7 +9874,7 @@ Proof
   BETA_TAC >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  drule_all inl_boundary_source_shape >> strip_tac >>
+  drule_all inl_boundary_source_shape_at >> strip_tac >>
   `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state /\
    inl_site_frame_position site f fs a /\ f.if_state = s /\ f.if_fn = fn` by
     (fs[inl_site_boundary_projected_def, inl_frame_projection_def, inl_at_activation_def] >>
@@ -9885,16 +9884,16 @@ Proof
   Cases_on `inl_restore_interior_at a.ia_fn a.ia_state`
   >- (`pre_fmp_syntax_ok a.ia_fn` by
         (drule raw_reachable_members >> fs[fmp_free_ctx_def, EVERY_MEM]) >>
-      `site.site_callee <> site.site_caller` by metis_tac[inl_boundary_site_distinct] >>
+      `site.site_callee <> site.site_caller` by metis_tac[inl_boundary_site_distinct_at] >>
       `i.inst_opcode <> SETFMP` by metis_tac[inl_boundary_decoder_not_setfmp] >>
       mp_tac (Q.SPECL [`inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)`,
                         `source`, `target`]
-        (Q.GENL [`q`, `h`, `th`] inl_splice_target_interior_has_certified_source)) >>
+        (Q.GENL [`q`, `h`, `th`] inl_splice_target_interior_has_certified_source_at)) >>
       impl_tac >- simp[joint_config_case_def] >>
       simp[joint_config_case_def] >>
       disch_then (qx_choosel_then [`ob`, `k`, `mids`, `cb`, `r`, `bb`] strip_assume_tac) >>
       mp_tac (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
-      (SPEC_ALL inl_boundary_window_decoder)) >>
+      (SPEC_ALL inl_boundary_window_decoder_at)) >>
       impl_tac >-
         (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
          fs[inl_scoped_headroom_at_def]) >>
@@ -9902,14 +9901,52 @@ Proof
       qexistsl_tac [`discard'`,`g`] >>
       asm_rewrite_tac[]) >>
   `inl_room_decoder_position a.ia_fn a.ia_state` by
-    (mp_tac (SPEC_ALL inl_room_decoder_position_splice) >> simp[]) >>
+    (mp_tac (SPEC_ALL inl_room_decoder_position_splice_at) >> simp[]) >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by
+    metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
   `a.ia_state.vs_alloca_next < 2 ** 254 /\ (ctx_has_dalloca C ==> w2n a.ia_state.vs_fmp < 2 ** 254)` by
-    (drule_then assume_tac inl_site_layout_has_dalloca >>
-     fs[inl_scoped_headroom_at_def, inl_room_fmp_position_def]) >>
+    fs[inl_scoped_headroom_at_def, inl_room_fmp_position_def] >>
   drule_all_then assume_tac inl_projected_decode_room_from_headroom >>
   qexistsl_tac [`discarded`,`f`] >>
   simp[] >> rpt strip_tac >> irule inl_boundary_discarded_decode >>
   qexistsl_tac [`fn`, `s.vs_current_bb`] >> simp[]
+QED
+
+Triviality inl_boundary_decoder_projection:
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inl_boundary_windows_with opening_ok (inl_boundary_saved_point snapshots) discarded
+    vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a /\
+  lower_budget_entry_point vs C root /\
+  lower_budget_path F (D,lo,explicit,C) root source marks
+    (inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)) /\
+  lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
+  inl_splice_recorded_path C C' site root troot source target
+    (inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)) tq links /\
+  tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state /\
+  fmp_free_ctx C' /\ cut_safe_decode_stop G tn fn s /\
+  inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state)
+    C' a.ia_fn a.ia_inst a.ia_state /\
+  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) ==>
+  ?discard' g.
+    inl_site_boundary_projected discard' vs C C' lo D site
+      (JointConfig stk PG G tn fn i s oms om hs h)
+      n owner U B HP H g fs a suspended sites dyn /\
+    discarded owner SUBSET discard' owner /\
+    g.if_fn = f.if_fn /\ g.if_var = f.if_var /\
+    inl_decode_forward_room sites dyn g a.ia_state /\
+    (!v. v IN discard' owner ==> ~retpc_var fn v) /\
+    (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+      inl_decode_no_stale_reads (discard' owner) (DROP s.vs_inst_idx bb.bb_instructions))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_decoder_projection_at))
 QED
 
 Triviality inl_global_scoped_open:
@@ -10060,10 +10097,10 @@ Proof
   strip_tac >> imp_res_tac active_inst_block_lookup >> gvs[]
 QED
 
-Theorem inl_projected_actual_decode_cut_at:
+Theorem inl_projected_actual_decode_cut_at_shape:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
@@ -10087,9 +10124,9 @@ Proof
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
-  drule_all_then strip_assume_tac inl_reach_source_shape >>
-  drule_all_then assume_tac inl_boundary_target_functions >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  drule_all_then assume_tac inl_boundary_target_functions_at >>
   `guarded_frame_reachable vs C' point.bp_stack point.bp_params point.bp_prov
       point.bp_taint point.bp_fn inst point.bp_state` by
     (qpat_assum `inlined_frames_fit vs C' /\ _ \/ _`
@@ -10127,7 +10164,7 @@ Proof
            (ACCEPT_TAC o PURE_REWRITE_RULE [ASSUME ``point.bp_fn = a.ia_fn``,
              ASSUME ``point.bp_state = a.ia_state``, ASSUME ``inst = a.ia_inst``])) >>
      first_assum ACCEPT_TAC) >>
-  mp_tac (Q.INST [`tq` |-> `point`] (SPEC_ALL inl_boundary_decoder_projection)) >>
+  mp_tac (Q.INST [`tq` |-> `point`] (SPEC_ALL inl_boundary_decoder_projection_at)) >>
   impl_tac >-
     (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      asm_simp_tac (srw_ss()) []) >>
@@ -10154,13 +10191,37 @@ Proof
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`discarded` |-> `discard'`, `f` |-> `g`,
-    `t` |-> `inl_boundary_cursor point inst`] (SPEC_ALL inl_reach_projected_live_decode_cut_annotated)) >>
+    `t` |-> `inl_boundary_cursor point inst`] (SPEC_ALL inl_reach_projected_live_decode_cut_annotated_at)) >>
   BETA_TAC >> simp_tac (srw_ss()) [inl_reach_active_def] >>
   impl_tac >- (asm_rewrite_tac[] >>
     qpat_assum `inl_reach_live_ghost (discard' owner) sites dyn g _ _`
       (mp_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
     fs[inl_frame_projection_def, op_taint_def]) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem inl_projected_actual_decode_cut_at:
+  inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  (inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' \/
+   guarded_frame_reachable vs C' point.bp_stack point.bp_params point.bp_prov point.bp_taint
+     point.bp_fn inst point.bp_state) /\ fmp_free_ctx C' /\
+((!fn inst st. raw_reachable vs C' fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) \/
+  (!fn inst st. raw_reachable vs C' fn inst st /\ inst.inst_opcode = DALLOCA /\
+    opening_ok inst st ==> w2n st.vs_fmp < 2 ** 254) /\
+  inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
+    C' point.bp_fn inst point.bp_state) /\
+  active_inst point.bp_fn inst point.bp_state /\ cut_safe_decode_stop G tn fn s ==>
+  cut_safe_decode_stop point.bp_prov point.bp_taint point.bp_fn point.bp_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_actual_decode_cut_at_shape))
 QED
 
 Theorem inl_projected_actual_decode_cut:
@@ -10187,10 +10248,10 @@ Proof
   drule_all_then ACCEPT_TAC inl_projected_actual_decode_cut_at
 QED
 
-Triviality inl_projected_actual_forward_enter:
+Triviality inl_projected_actual_forward_enter_at:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s /\
   active_inst point.bp_fn inst point.bp_state ==>
@@ -10205,9 +10266,9 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst) >>
+  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst_at) >>
   impl_tac >- simp[is_param_opcode_def] >> strip_tac >>
   `f.if_fn = fn /\ f.if_state = s /\ inl_at_activation vs C' a /\
    inl_site_frame_position site f fs a` by
@@ -10232,7 +10293,7 @@ Proof
       simp[get_instruction_def]) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`t` |-> `inl_boundary_cursor point inst`,
-    `u` |-> `inl_boundary_cursor next inst`] (SPEC_ALL inl_reach_forward_enter)) >>
+    `u` |-> `inl_boundary_cursor next inst`] (SPEC_ALL inl_reach_forward_enter_at)) >>
   BETA_TAC >> simp_tac (srw_ss()) [inl_reach_active_def] >>
   impl_tac >- (rpt conj_tac >> fs[]) >> gvs[]
 QED
@@ -10296,10 +10357,10 @@ Proof
    disch_then (qspec_then `C` strip_assume_tac) >> fs[] >> res_tac)
 QED
 
-Theorem inl_projected_actual_forward_window:
+Theorem inl_projected_actual_forward_window_at:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s /\
   active_inst point.bp_fn inst point.bp_state /\
@@ -10310,8 +10371,8 @@ Theorem inl_projected_actual_forward_window:
   inliner_cut_safe_window final.bp_fn final.bp_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_projected_actual_forward_enter >>
-  drule_all_then assume_tac inl_boundary_target_functions >>
+  drule_all_then strip_assume_tac inl_projected_actual_forward_enter_at >>
+  drule_all_then assume_tac inl_boundary_target_functions_at >>
   qpat_assum `inl_boundary_actual_row opening_ok _ _ _ _ _ _ _ _ _ _ _`
     (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
@@ -10351,6 +10412,23 @@ Proof
          fs[]) >>
      drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >> simp[]) >>
   drule_all_then ACCEPT_TAC inl_boundary_forward_window_path
+QED
+
+Theorem inl_projected_actual_forward_window:
+  inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\
+  i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s /\
+  active_inst point.bp_fn inst point.bp_state /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) next_marks next /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual marks final /\
+  LENGTH target < LENGTH actual ==>
+  inliner_cut_safe_window final.bp_fn final.bp_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_actual_forward_window_at))
 QED
 
 Theorem inl_boundary_checked_sources:
@@ -11195,8 +11273,8 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inl_projected_scoped_cut_at))
 QED
 
-Triviality inl_projected_cut_window:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+Triviality inl_projected_cut_window_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\ ctx_wf C' /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C' /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256)) (reachable_ctx C).ctx_functions /\
@@ -11231,7 +11309,7 @@ Proof
       qpat_x_assum `root = actual_root` SUBST_ALL_TAC >>
       mp_tac (Q.INST [`opening_ok` |-> `inl_opening_room C'`,
         `point` |-> `cq`] (SPEC_ALL (INST_TYPE
-          [alpha |-> ``:origin_event option # joint_config``] inl_projected_actual_decode_cut_at))) >>
+          [alpha |-> ``:origin_event option # joint_config``] inl_projected_actual_decode_cut_at_shape))) >>
       impl_tac >-
         (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
          >- (qpat_assum `inl_reverse_target_room vs C' actual`
@@ -11260,9 +11338,30 @@ Proof
         `point` |-> `cq`, `final` |-> `point`,
     `next_marks` |-> `marks`, `marks` |-> `actual_marks`]
     (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
-      inl_projected_actual_forward_window))) >>
+      inl_projected_actual_forward_window_at))) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
+QED
+
+Triviality inl_projected_cut_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ctx_wf C' /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ fmp_free_ctx C' /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256)) (reachable_ctx C).ctx_functions /\
+  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  inl_reverse_target_room vs C' actual /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site
+    (pre:(origin_event option # joint_config) list) q target cq /\
+  LENGTH target < LENGTH actual /\
+  lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
+  active_inst cq.bp_fn inst cq.bp_state /\ ~cut_safe_decode_stop cq.bp_prov cq.bp_taint cq.bp_fn cq.bp_state /\
+  ~inl_before_first_cut q ==>
+  inliner_cut_safe_window point.bp_fn point.bp_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_cut_window_at))
 QED
 
 Theorem inl_projected_reverse_boundary:
@@ -11550,6 +11649,53 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem inl_projected_scoped_reverse_boundary_at:
+  joint_initial vs C start /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  EVERY (lower_event_obeys (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)) actual /\ active_inst point.bp_fn active point.bp_state /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok_at shape C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  (?P W. (!nm. W nm SUBSET P nm) /\
+         EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f)) C.ctx_functions /\
+         inline_ptr_ok P W (reachable_ctx C)) /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  lo <= vs.vs_alloca_next /\ fmp_free_ctx C' /\ inl_boundary_scoped_access vs C lo D /\
+  inl_reverse_target_room vs C' actual ==>
+  (?pre q cut. LENGTH cut = LENGTH actual /\ joint_segment C start pre q /\ inl_boundary_scoped_source vs C q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site pre q cut point) \/
+  MEM active.inst_opcode [ASSIGN; JMP] \/ inliner_cut_safe_window point.bp_fn point.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_boundary_target_functions_at >>
+  `!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)` by
+    fs[EVERY_MEM, wf_function_def] >>
+  mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+    (SPEC_ALL inl_projected_scoped_cut_at)) >>
+  BETA_TAC >> impl_tac >- asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN2 assume_tac
+    (qx_choosel_then [`pre`,`q`,`target`,`cq`,`ev`,`marks`,`next`,`inst`]
+      (MAP_EVERY assume_tac o CONJUNCTS))))
+  >- (disj1_tac >> first_assum ACCEPT_TAC)
+  >- (disj2_tac >> simp[]) >>
+  Cases_on `inl_before_first_cut q`
+  >- (qpat_x_assum `~inl_before_first_cut q \/ _`
+        (assume_tac o SIMP_RULE bool_ss [ASSUME ``inl_before_first_cut q``]) >>
+     namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
+     mp_tac (SPEC_ALL inl_scoped_prefix_progress) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choosel_then [`e`,`dst`] assume_tac) >>
+     qpat_assum `!e dst. ~joint_transition C _ e dst` (qspecl_then [`e`,`dst`] mp_tac) >>
+     simp[]) >>
+  disj2_tac >> disj2_tac >> drule_all_then ACCEPT_TAC inl_projected_cut_window_at
+QED
+
 Theorem inl_projected_scoped_reverse_boundary:
   joint_initial vs C start /\
   lower_budget_entry_point vs C' actual_root /\
@@ -11573,29 +11719,8 @@ Theorem inl_projected_scoped_reverse_boundary:
      inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site pre q cut point) \/
   MEM active.inst_opcode [ASSIGN; JMP] \/ inliner_cut_safe_window point.bp_fn point.bp_state
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then assume_tac inl_boundary_target_functions >>
-  `!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)` by
-    fs[EVERY_MEM, wf_function_def] >>
-  mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
-    (SPEC_ALL inl_projected_scoped_cut)) >>
-  BETA_TAC >> impl_tac >- asm_rewrite_tac[] >>
-  disch_then (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`pre`,`q`,`target`,`cq`,`ev`,`marks`,`next`,`inst`]
-      (MAP_EVERY assume_tac o CONJUNCTS))))
-  >- (disj1_tac >> first_assum ACCEPT_TAC)
-  >- (disj2_tac >> simp[]) >>
-  Cases_on `inl_before_first_cut q`
-  >- (qpat_x_assum `~inl_before_first_cut q \/ _`
-        (assume_tac o SIMP_RULE bool_ss [ASSUME ``inl_before_first_cut q``]) >>
-     namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
-     `inliner_shape_ok_at ShapeO1 C` by simp[inliner_shape_ok_at_o1] >>
-     mp_tac (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_scoped_prefix_progress)) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then (qx_choosel_then [`e`,`dst`] assume_tac) >>
-     qpat_assum `!e dst. ~joint_transition C _ e dst` (qspecl_then [`e`,`dst`] mp_tac) >>
-     simp[]) >>
-  disj2_tac >> disj2_tac >> drule_all_then ACCEPT_TAC inl_projected_cut_window
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_scoped_reverse_boundary_at))
 QED
 
 Triviality inl_boundary_source_entry:
