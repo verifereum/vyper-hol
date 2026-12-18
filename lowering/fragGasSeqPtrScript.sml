@@ -71,7 +71,7 @@ Theorem straight_line_ptr_edge:
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
   ptr_inst_ok D lo 0 ctx fn G tn i s /\
   step_inst_base i s = OK u ==>
-  gas_path_ptr_edge F D lo ctx fn PG G tn s
+  gas_path_ptr_edge retaint D lo ctx fn PG G tn s
     (if i.inst_opcode = GAS then 1 else 0)
     (step_prov PG G i u) (step_taint i s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
@@ -324,7 +324,7 @@ Theorem straight_line_origin_ptr_edge_mem_safe:
   mem_safe_step 0 ctx i s /\
   ptr_inst_ok D lo 0 ctx func G tn i s /\
   step_inst_base i s = OK u ==>
-  gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG) (s, G, tn)
+  gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
     (if i.inst_opcode = GAS then [(func.fn_name, i.inst_id) IN explicit] else [])
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u, step_taint i s u tn)
@@ -499,7 +499,7 @@ Theorem run_inst_seq_gas_origin_ptr_path_mem_safe:
       run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u) /\
     inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
-    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn)
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
       (MAP (\i. (func.fn_name, i.inst_id) IN explicit)
         (FILTER (\i. i.inst_opcode = GAS) code))
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code), G', tn')
@@ -535,7 +535,7 @@ Proof
      simp[run_inst_seq_def, mem_safe_step_non_invoke,
           unitTransformDefsTheory.inst_mem_below_frontiers_def,
           unitTransformDefsTheory.dalloca_no_wrap_def, eval_op_inst_idx]) >>
-  qpat_assum `!s t G tn G' tn' ctx func bb. _ ==> gas_origin_ptr_path F _ _ _ _`
+  qpat_assum `!s t G tn G' tn' ctx func bb. _ ==> gas_origin_ptr_path retaint _ _ _ _`
     (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
       `t with vs_inst_idx := SUC s.vs_inst_idx`, `step_prov PG G h u`,
       `step_taint h s u tn`, `G'`, `tn'`, `ctx`, `func`, `bb`] mp_tac) >>
@@ -544,7 +544,7 @@ Proof
     (pure_once_rewrite_tac[GSYM APPEND_ASSOC] >>
      pure_rewrite_tac[APPEND] >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  `gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG) (s, G, tn)
+  `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
     (if h.inst_opcode = GAS then [(func.fn_name, h.inst_id) IN explicit] else [])
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G h u, step_taint h s u tn)` by
@@ -566,7 +566,7 @@ Theorem run_inst_seq_gas_origin_ptr_path:
         unitTransformDefs$dalloca_no_wrap i u) /\
     inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t ==>
-    gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn)
+    gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn)
       (MAP (\i. (func.fn_name, i.inst_id) IN explicit)
         (FILTER (\i. i.inst_opcode = GAS) code))
       (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH code), G', tn')
