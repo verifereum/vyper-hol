@@ -1,7 +1,7 @@
 Theory functionInlinerSiteInv
 Ancestors
   fcgReachableContext
-  functionInlinerContract functionInlinerRestoreContract functionInlinerShapeCheck functionInlinerDefs o1PassContract lowerDloadDefs
+  o2FunctionInlinerContract functionInlinerContract functionInlinerRestoreContract functionInlinerShapeCheck functionInlinerDefs o1PassContract lowerDloadDefs
   ptrDiscipline contextRawReachable unitMemInv unitTransformDefs callLayoutDefs
   unitShapeDefs contextCodegenRel venomExecSemantics venomWf venomInst venomState
   allocaFrontierBound ctxLookupAgreeHelpers fcgCorrectnessProof fcgDefs
@@ -41,9 +41,9 @@ Definition inliner_uncut_rfp_checked_def:
       access_ok lo G (fn with fn_blocks := []) inst s
 End
 
-Definition inliner_site_inv_def:
-  inliner_site_inv D C vs ist <=>
-    inliner_shape_ok C /\
+Definition inliner_site_inv_at_def:
+  inliner_site_inv_at shape D C vs ist <=>
+    inliner_shape_ok_at shape C /\
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
     mem_inv (\ctx fn inst s.
       inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
@@ -64,6 +64,16 @@ Definition inliner_site_inv_def:
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
 End
+
+Definition inliner_site_inv_o1_def:
+  inliner_site_inv D C vs ist <=> inliner_site_inv_at ShapeO1 D C vs ist
+End
+
+Theorem inliner_site_inv_def =
+  REWRITE_RULE [inliner_site_inv_at_def, inliner_shape_ok_at_o1]
+    inliner_site_inv_o1_def
+
+Theorem inliner_site_inv_at_o1[simp] = GSYM inliner_site_inv_o1_def
 
 Definition inlined_frames_fit_def:
   inlined_frames_fit vs C <=>
@@ -136,9 +146,9 @@ Proof
   simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[]
 QED
 
-Theorem inliner_stage_inv_site_inv:
-  inliner_stage_inv D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
-  inliner_site_inv D C vs
+Theorem inliner_stage_inv_site_inv_at:
+  inliner_stage_inv_at shape D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
+  inliner_site_inv_at shape D C vs
     <| is_inline_count := 0; is_label_counter := 0;
        is_next_inst_id :=
          FOLDL (\n id. MAX n (SUC id)) 0
@@ -153,26 +163,46 @@ Proof
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
   `EVERY inl_restore_discipline (reachable_ctx C).ctx_functions` by
     fs[inliner_input_guard_def, EVERY_MEM] >>
-  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def,
+  fs[inliner_stage_inv_at_def, o1_src_inv_def, inliner_input_guard_def,
      inliner_input_memory_ok_def] >>
   `!lo. inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (irule frame_reachable_inliner_ctx >>
         drule frame_reachable_while_unrestricted >> strip_tac >>
-        fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
+        Cases_on `shape` >> fs[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
      gvs[rfp_cut_safe_at_def] >>
      metis_tac[selected_block_mem]) >>
   `EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions` by fs[EVERY_MEM] >>
-  simp[inliner_site_inv_def, inliner_site_fresh_def,
+  simp[inliner_site_inv_at_def, inliner_site_fresh_def,
        inliner_initial_id_bound] >> fs[] >> metis_tac[]
+QED
+
+Theorem inliner_stage_inv_site_inv:
+  inliner_stage_inv D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
+  inliner_site_inv D C vs
+    <| is_inline_count := 0; is_label_counter := 0;
+       is_next_inst_id :=
+         FOLDL (\n id. MAX n (SUC id)) 0
+           (FLAT (MAP fn_ir_inst_ids C.ctx_functions)) |>
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_site_inv_at_o1, inliner_stage_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_stage_inv_site_inv_at))
+QED
+
+Theorem inliner_site_inv_wf_at:
+  inliner_site_inv_at shape D C vs ist ==> EVERY wf_function C.ctx_functions
+Proof
+  Cases_on `shape` >> simp[inliner_site_inv_at_def, inliner_site_inv_def,
+                              inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM]
 QED
 
 Theorem inliner_site_inv_wf:
   inliner_site_inv D C vs ist ==> EVERY wf_function C.ctx_functions
 Proof
-  simp[inliner_site_inv_def, inliner_shape_ok_def, LET_THM]
+  ACCEPT_TAC (REWRITE_RULE [inliner_site_inv_at_o1, inliner_stage_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_site_inv_wf_at))
 QED
 
 Theorem reachable_active_inst_mem[local]:
@@ -310,14 +340,14 @@ Proof
   rw[] >> fs[] >> decide_tac
 QED
 
-Theorem inliner_site_inv_stage_inv_static:
-  inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C /\
+Theorem inliner_site_inv_stage_inv_static_at:
+  inliner_site_inv_at shape D C vs ist /\ inlined_allocas_fit vs C /\
   mem_inv (\ctx fn inst s.
     s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C vs ==>
-  inliner_stage_inv D C vs
+  inliner_stage_inv_at shape D C vs
 Proof
-  strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
-  fs[inliner_site_inv_def] >>
+  strip_tac >> drule inliner_site_inv_wf_at >> strip_tac >>
+  fs[inliner_site_inv_at_def] >>
   `mem_inv dload_headroom_ok C vs` by
     (fs[mem_inv_raw_reachable] >>
      rpt gen_tac >> strip_tac >> simp[dload_headroom_ok_def] >>
@@ -326,7 +356,17 @@ Proof
      drule_all inlined_alloca_budget_at_state >> strip_tac >>
      drule raw_reachable_initial_fmp >> strip_tac >>
      fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>
-  simp[inliner_stage_inv_def, o1_src_inv_def] >> metis_tac[]
+  simp[inliner_stage_inv_at_def, o1_src_inv_def] >> metis_tac[]
+QED
+
+Theorem inliner_site_inv_stage_inv_static:
+  inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C /\
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C vs ==>
+  inliner_stage_inv D C vs
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_site_inv_at_o1, inliner_stage_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_site_inv_stage_inv_static_at))
 QED
 
 Theorem inliner_site_inv_stage_inv:

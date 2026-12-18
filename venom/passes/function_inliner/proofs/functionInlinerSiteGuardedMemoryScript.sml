@@ -13,7 +13,7 @@ Ancestors
   taintAgree venomRetProps o1FrameLockstep
   o1PassContract contextCodegenRel venomExecProofs venomExecSemantics
   venomState venomInst unitTransformDefs ptrDiscipline words arithmetic list
-  functionInlinerContract decodeStopReach decodeAbortDefs finite_map pred_set
+  functionInlinerOrigin functionInlinerContract o2FunctionInlinerContract o2PassContract decodeStopReach decodeAbortDefs finite_map pred_set
 
 (* Bounds of an entire provenance site, not just of the word held by a
    variable. Parameters may name sites allocated in a suspended caller. *)
@@ -362,9 +362,9 @@ Proof
   fs[]
 QED
 
-Triviality guarded_restore_closing:
+Triviality guarded_restore_closing_at:
   guarded_frame_reachable vs C stk PG G tn fn i s /\
-  inliner_shape_ok C /\ fmp_free_ctx C /\
+  inliner_shape_ok_at shape C /\ fmp_free_ctx C /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   i.inst_opcode = SETFMP ==>
   ?opening k mids bb v.
@@ -381,7 +381,7 @@ Proof
   drule_then strip_assume_tac guarded_frame_reachable_members >>
   drule guarded_frame_reachable_plain >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-    metis_tac[inliner_shape_ctx_wf, inliner_shape_context_functions] >>
+    metis_tac[inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
   `inl_restore_discipline fn /\ ALL_DISTINCT (fn_labels fn) /\ pre_fmp_syntax_ok fn` by
@@ -391,7 +391,8 @@ Proof
    EL s.vs_inst_idx bb.bb_instructions = i` by
     (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[lookup_block_MEM]) >>
   `retpc_shape_ok fn` by
-    (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `inl_restore_discipline fn`
     (qspecl_then [`bb`, `s.vs_inst_idx`] mp_tac o PURE_REWRITE_RULE [inl_restore_discipline_def]) >>
   simp[] >> strip_tac >>
@@ -412,7 +413,8 @@ Triviality guarded_base_restore_step:
   guarded_base_maps t (w2n t.vs_fmp) PG G
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all guarded_restore_closing >> strip_tac >>
+  drule_all (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] guarded_restore_closing_at)) >> strip_tac >>
   `?w. lookup_var v s = SOME w /\ guarded_base_maps s (w2n w) PG G` by
     (qpat_assum `!ob k mids cb r v. _`
        (qspecl_then [`opening`, `k`, `mids`, `bb`, `s.vs_inst_idx`, `v`] mp_tac) >>
@@ -568,13 +570,21 @@ Proof
   simp[inl_guarded_cache_def]
 QED
 
+Triviality guarded_base_distinct_at:
+  guarded_frame_reachable vs C stk PG G tn fn i s /\ inliner_shape_ok_at shape C ==>
+  ALL_DISTINCT (fn_labels fn)
+Proof
+  strip_tac >> drule_then strip_assume_tac guarded_frame_reachable_members >>
+  drule inliner_shape_context_functions_at >> fs[EVERY_MEM, wf_function_def] >>
+  metis_tac[]
+QED
+
 Triviality guarded_base_distinct:
   guarded_frame_reachable vs C stk PG G tn fn i s /\ inliner_shape_ok C ==>
   ALL_DISTINCT (fn_labels fn)
 Proof
-  strip_tac >> drule_then strip_assume_tac guarded_frame_reachable_members >>
-  drule inliner_shape_context_functions >> fs[EVERY_MEM, wf_function_def] >>
-  metis_tac[]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] guarded_base_distinct_at))
 QED
 
 Triviality guarded_frame_reachable_base_bounds:
@@ -987,7 +997,7 @@ Overload guarded_live_frame[local] =
       guarded_window_extents fn PG G discarded s``
 
 Triviality guarded_live_restore_step:
-  guarded_frame_reachable vs C stk PG G tn fn i s /\ inliner_shape_ok C /\
+  guarded_frame_reachable vs C stk PG G tn fn i s /\ inliner_shape_ok_at shape C /\
   fmp_free_ctx C /\ EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   i.inst_opcode = SETFMP /\ step_inst fuel C i s = OK t /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx discarded /\
@@ -995,7 +1005,7 @@ Triviality guarded_live_restore_step:
   guarded_live_frame fn PG (step_prov PG G i t) (t with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all guarded_restore_closing >>
+  drule_all guarded_restore_closing_at >>
   disch_then (qx_choosel_then [`opening`, `k`, `mids`, `bb`, `v`]
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `?w. lookup_var v s = SOME w /\
@@ -1009,7 +1019,7 @@ Proof
   `t = s with vs_fmp := w` by
     (drule_all setfmp_var_execution >> disch_then (qspecl_then [`s`, `t`] mp_tac) >> simp[]) >>
   `ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s` by
-    metis_tac[guarded_base_distinct, guarded_frame_reachable_members] >>
+    metis_tac[guarded_base_distinct_at, guarded_frame_reachable_members] >>
   qexists_tac `discarded UNION pointer_derived_vars fn {v}` >> conj_tac
   >- (mp_tac (BETA_RULE (Q.INST [`closing` |-> `bb`, `lbl` |-> `s.vs_current_bb`,
        `r` |-> `s.vs_inst_idx`] (SPEC_ALL inl_first_cut_discarded_restore))) >>
@@ -1026,7 +1036,7 @@ QED
 
 Triviality guarded_live_frame_step:
   guarded_frame_reachable vs C stk PG G tn fn i s /\ o1_run_state_ok vs /\
-  inliner_shape_ok C /\ fmp_free_ctx C /\
+  inliner_shape_ok_at shape C /\ fmp_free_ctx C /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   inliner_allocation_fits vs C i s /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
@@ -1039,7 +1049,7 @@ Proof
       impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC) >>
   `pre_fmp_opcode i.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
   `ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s` by
-    metis_tac[guarded_base_distinct, guarded_frame_reachable_members] >>
+    metis_tac[guarded_base_distinct_at, guarded_frame_reachable_members] >>
   `alloca_inv s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
     metis_tac[guarded_base_state_bounds] >>
   `alloca_inv t` by metis_tac[alloca_inv_step_inst] >>
@@ -1069,7 +1079,7 @@ Proof
 QED
 
 Triviality guarded_live_frame_block:
-  guarded_frame_reachable vs C stk PG G tn fn i s /\ inliner_shape_ok C /\
+  guarded_frame_reachable vs C stk PG G tn fn i s /\ inliner_shape_ok_at shape C /\
   inliner_allocation_fits vs C i s /\
   is_terminator i.inst_opcode /\ step_inst fuel C i s = OK t /\
   ~t.vs_halted /\ enters_block fn t u /\ active_inst fn j u /\
@@ -1079,23 +1089,23 @@ Proof
   strip_tac >>
   `active_inst fn i s /\ MEM fn C.ctx_functions /\
    ALL_DISTINCT (fn_labels fn)` by
-    metis_tac[guarded_frame_reachable_members, guarded_base_distinct] >>
+    metis_tac[guarded_frame_reachable_members, guarded_base_distinct_at] >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   `wf_function fn` by
-    (drule inliner_shape_context_functions >> fs[EVERY_MEM] >> metis_tac[]) >>
+    (drule inliner_shape_context_functions_at >> fs[EVERY_MEM] >> metis_tac[]) >>
   `MEM i.inst_opcode [JMP; JNZ; DJMP]` by
     (drule_all step_inst_ok_terminator_jump >> simp[]) >>
   `MEM t.vs_current_bb (extend_window_targets i)` by
     (drule_all_then ACCEPT_TAC extend_step_target) >>
   `i.inst_outputs = []` by
     (`EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-       metis_tac[inliner_shape_ctx_wf, inliner_shape_context_functions] >>
+       metis_tac[inliner_shape_ctx_wf_at, inliner_shape_context_functions_at] >>
      drule guarded_frame_reachable_plain >> strip_tac >>
      drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
      drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
      `fn_inst_wf fn` by
-       (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-        metis_tac[]) >>
+       (drule_all inliner_reachable_fn_shape_at >>
+        Cases_on `shape` >> simp[o1_fn_shape_at_def, o1_fn_shape_def]) >>
      `inst_wf i` by
        (fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>
      metis_tac[terminator_no_outputs]) >>
@@ -1149,7 +1159,7 @@ Overload guarded_live_saved[local] =
 Triviality guarded_frame_reachable_live_bounds:
   !vs C stk PG G tn fn inst s.
     guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-    o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+    o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ fmp_free_ctx C /\
     EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
     guarded_live_frame fn PG G s /\ EVERY guarded_live_saved stk
 Proof
@@ -1164,7 +1174,7 @@ Proof
               `G` |-> `FEMPTY:string |-> num # num`, `discarded` |-> `{}:string set`]
               (SPEC_ALL guarded_window_extents_entry))) >>
       impl_tac >- (simp[] >> imp_res_tac lookup_function_MEM >>
-        drule inliner_shape_context_functions >> fs[EVERY_MEM, wf_function_def] >>
+        drule inliner_shape_context_functions_at >> fs[EVERY_MEM, wf_function_def] >>
         metis_tac[]) >>
       disch_then mp_tac >> simp[prov_sites_def, param_sites_def])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
@@ -1189,7 +1199,7 @@ Resume guarded_frame_reachable_live_bounds[call]:
   ntac 6 (disch_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `ALL_DISTINCT (fn_labels fn')` by
     (imp_res_tac lookup_function_MEM >>
-     drule inliner_shape_context_functions >> fs[EVERY_MEM, wf_function_def] >>
+     drule inliner_shape_context_functions_at >> fs[EVERY_MEM, wf_function_def] >>
      metis_tac[]) >>
   `fn_entry_label fn' = SOME cs.vs_current_bb` by
     metis_tac[setup_enters_block_entry, enters_block_current_bb] >>
@@ -1197,7 +1207,7 @@ Resume guarded_frame_reachable_live_bounds[call]:
   >- (qexists_tac `discarded` >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexists_tac `{}:string set` >> simp[prov_sites_def, param_sites_def, EVERY_MAP, EVERY_MEM] >>
   conj_tac
-  >- (`ALL_DISTINCT (fn_labels fn)` by metis_tac[guarded_base_distinct] >>
+  >- (`ALL_DISTINCT (fn_labels fn)` by metis_tac[guarded_base_distinct_at] >>
       `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
             get_instruction bb s.vs_inst_idx = SOME inst` by
         metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
@@ -1238,7 +1248,7 @@ Resume guarded_frame_reachable_live_bounds[ret]:
   disch_then (strip_assume_tac o MATCH_MP frame_alias_reachable_invariant) >>
   fs[] >>
   `ALL_DISTINCT (fn_labels f.cf_fn)` by
-    (drule inliner_shape_context_functions >> fs[EVERY_MEM, wf_function_def] >> metis_tac[]) >>
+    (drule inliner_shape_context_functions_at >> fs[EVERY_MEM, wf_function_def] >> metis_tac[]) >>
   `active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE` by simp[] >>
   `?bb. lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb /\
         get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by
@@ -1273,16 +1283,17 @@ Finalise guarded_frame_reachable_live_bounds
 
 Triviality guarded_memory_operand_sites:
   guarded_frame_reachable vs C stk PG G tn fn inst s /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ fmp_free_ctx C /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
   !v site. MEM (Var v) inst.inst_operands /\ FLOOKUP G v = SOME site ==>
            guarded_memory_site s site
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule guarded_frame_reachable_live_bounds >> simp[] >>
+  drule guarded_frame_reachable_live_bounds >>
+  disch_then (qspec_then `shape` mp_tac) >> simp[] >>
   disch_then (strip_assume_tac o CONJUNCT1) >>
   `ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s` by
-    metis_tac[guarded_base_distinct, guarded_frame_reachable_members] >>
+    metis_tac[guarded_base_distinct_at, guarded_frame_reachable_members] >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (BETA_RULE (Q.INST [`i` |-> `inst`, `lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
     (SPEC_ALL inl_boundary_discarded_reads))) >>
@@ -1295,9 +1306,9 @@ Proof
   simp[FLOOKUP_DRESTRICT]
 QED
 
-Theorem guarded_site_frame_restore_memory:
+Theorem guarded_site_frame_restore_memory_at:
   guarded_frame_reachable vs C stk PG G tn fn inst s /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  o1_run_state_ok vs /\ inliner_shape_ok_at shape C /\ fmp_free_ctx C /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s ==>
   inst_mem_below_frontiers inst s \/ in_revert_forward fn s
@@ -1309,4 +1320,15 @@ Proof
   mp_tac (SPEC_ALL guarded_memory_access_ranges) >> simp[] >>
   disch_then irule >>
   mp_tac (SPEC_ALL guarded_memory_operand_sites) >> simp[]
+QED
+
+Theorem guarded_site_frame_restore_memory:
+  guarded_frame_reachable vs C stk PG G tn fn inst s /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s ==>
+  inst_mem_below_frontiers inst s \/ in_revert_forward fn s
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] guarded_site_frame_restore_memory_at))
 QED

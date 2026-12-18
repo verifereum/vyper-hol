@@ -1,5 +1,6 @@
 Theory functionInlinerScopedLoop
 Ancestors
+  o2FunctionInlinerContract
   fcgReachableContext functionInlinerScopedCandidate functionInlinerScopedRemoval
   functionInlinerScopedBoundary functionInlinerRoundShape functionInlinerRemovalShape
   functionInlinerResultTransport functionInlinerPtrCheck functionInlinerContract
@@ -17,12 +18,12 @@ Overload inliner_sim[local] = ``\D vs A B.
      ?fuel' t. run_context fuel' B vs = Abort Revert_abort t /\
                t.vs_returndata = s.vs_returndata)``
 
-Triviality inliner_scoped_round:
+Triviality inliner_scoped_round_at:
   function_inliner_round C walk threshold ist = SOME (C',walk',ist') /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-  o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv lo D C vs ist ==>
+  o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at shape lo D C vs ist ==>
   EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
-  inliner_scoped_site_inv lo D C' vs ist' /\
+  inliner_scoped_site_inv_at shape lo D C' vs ist' /\
   (scoped_fits vs C' ==> scoped_fits vs C /\ inliner_sim D vs C C')
 Proof
   BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -39,13 +40,13 @@ Proof
   `MEM callee (reachable_ctx C).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
   drule_all_then (MAP_EVERY assume_tac o CONJUNCTS)
-    (BETA_RULE inline_candidate_scoped_transport) >>
-  qpat_assum `inliner_scoped_site_inv lo D C vs ist`
-    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_def]) >>
-  drule_all_then strip_assume_tac inline_candidate_shape >>
+    (BETA_RULE inline_candidate_scoped_transport_at) >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_all_then strip_assume_tac inline_candidate_shape_at >>
   `ctx_has_dalloca A ==> ctx_has_dalloca (remove_function name A)` by
-    metis_tac[function_inliner_round_has_dalloca] >>
-  drule_all_then (MAP_EVERY assume_tac o CONJUNCTS) remove_function_scoped_inv >>
+    metis_tac[function_inliner_round_has_dalloca_at] >>
+  drule_all_then (MAP_EVERY assume_tac o CONJUNCTS) remove_function_scoped_inv_at >>
   conj_tac
   >- (simp[EVERY_MEM, MEM_FILTER, remove_function_reachable_names] >>
       rpt strip_tac >>
@@ -61,32 +62,33 @@ Proof
   asm_rewrite_tac[] >> first_assum ACCEPT_TAC
 QED
 
-Triviality scoped_loop_refl:
-  dead_wf D /\ inliner_scoped_site_inv lo D C vs ist ==>
-  (?k. inliner_scoped_site_inv lo D C vs k) /\
+Triviality scoped_loop_refl_at:
+  dead_wf D /\ inliner_scoped_site_inv_at shape lo D C vs ist ==>
+  (?k. inliner_scoped_site_inv_at shape lo D C vs k) /\
   (scoped_fits vs C ==> scoped_fits vs C /\ inliner_sim D vs C C)
 Proof
   BETA_TAC >> strip_tac >>
   conj_tac >- (qexists_tac `ist` >> first_assum ACCEPT_TAC) >>
-  disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-  drule inliner_result_transport_laws >>
-  disch_then (irule o CONJUNCT1 o BETA_RULE o Q.SPEC `vs`) >>
-  fs[inliner_scoped_site_inv_def]
+  disch_tac >>
+  `inliner_shape_ok_at shape C` by fs[inliner_scoped_site_inv_at_def] >>
+  drule inliner_result_transport_laws_at >>
+  disch_then (mp_tac o Q.SPEC `C` o CONJUNCT1 o BETA_RULE o Q.SPECL [`shape`,`vs`]) >>
+  asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]
 QED
 
-Theorem function_inliner_loop_scoped_transport:
+Theorem function_inliner_loop_scoped_transport_at:
   !n C walk ist F.
     function_inliner_loop n C walk threshold ist = F /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv lo D C vs ist ==>
-    (?k. inliner_scoped_site_inv lo D F vs k) /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at shape lo D C vs ist ==>
+    (?k. inliner_scoped_site_inv_at shape lo D F vs k) /\
     (scoped_fits vs F ==> scoped_fits vs C /\ inliner_sim D vs C F)
 Proof
   BETA_TAC >> Induct
   >- (PURE_REWRITE_TAC [CONJUNCT1 function_inliner_loop_def] >>
       rpt gen_tac >> strip_tac >>
       qpat_x_assum `C = (_:venom_context)` (SUBST_ALL_TAC o SYM) >>
-      drule_all_then ACCEPT_TAC (BETA_RULE scoped_loop_refl)) >>
+      drule_all_then ACCEPT_TAC (BETA_RULE scoped_loop_refl_at)) >>
   rpt gen_tac >>
   Cases_on `function_inliner_round C walk threshold ist`
   >- (`function_inliner_loop (SUC n) C walk threshold ist = C` by
@@ -94,7 +96,7 @@ Proof
       qpat_assum `function_inliner_loop (SUC n) C _ _ _ = C`
         (fn th => PURE_REWRITE_TAC [th]) >>
       strip_tac >> qpat_x_assum `C = (_:venom_context)` (SUBST_ALL_TAC o SYM) >>
-      drule_all_then ACCEPT_TAC (BETA_RULE scoped_loop_refl)) >>
+      drule_all_then ACCEPT_TAC (BETA_RULE scoped_loop_refl_at)) >>
   PairCases_on `x` >>
   rename1 `function_inliner_round C walk threshold ist = SOME (A,next,j)` >>
   `function_inliner_loop (SUC n) C walk threshold ist =
@@ -103,7 +105,7 @@ Proof
     (fn th => PURE_REWRITE_TAC [th]) >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   rename1 `function_inliner_loop n A next threshold j = target` >>
-  drule_all_then (MAP_EVERY assume_tac o CONJUNCTS) (BETA_RULE inliner_scoped_round) >>
+  drule_all_then (MAP_EVERY assume_tac o CONJUNCTS) (BETA_RULE inliner_scoped_round_at) >>
   qpat_assum `!A w j F. function_inliner_loop n A w threshold j = F /\ _ ==> _`
     (drule_all_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -119,4 +121,16 @@ Proof
     BETA_RULE o Q.SPEC `vs`) >>
   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem function_inliner_loop_scoped_transport:
+  !n C walk ist F.
+    function_inliner_loop n C walk threshold ist = F /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv lo D C vs ist ==>
+    (?k. inliner_scoped_site_inv lo D F vs k) /\
+    (scoped_fits vs F ==> scoped_fits vs C /\ inliner_sim D vs C F)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] function_inliner_loop_scoped_transport_at))
 QED

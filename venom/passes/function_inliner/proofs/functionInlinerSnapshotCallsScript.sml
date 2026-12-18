@@ -1,5 +1,6 @@
 Theory functionInlinerSnapshotCalls
 Ancestors
+  o2FunctionInlinerContract
   functionInlinerSiteShape functionInlinerSiteLayout functionInlinerOrigin
   functionInlinerWf functionInlinerDefs functionInlinerContract
   functionInlinerPhiInvokeProjection o1PassContract o1FnScheduleDecompHelpers
@@ -120,8 +121,8 @@ Proof
     (Q.AP_TERM `MEM j` fix_inline_phis_filter_invoke)]
 QED
 
-Theorem clone_function_invoke_targets[local]:
-  inliner_shape_ok G /\ MEM callee (reachable_ctx G).ctx_functions ==>
+Theorem clone_function_invoke_targets_at[local]:
+  inliner_shape_ok_at shape G /\ MEM callee (reachable_ctx G).ctx_functions ==>
   ((?i args. MEM i (fn_insts (clone_function p callee)) /\ i.inst_opcode = INVOKE /\
              i.inst_operands = Label target::args) <=>
    (?i args. MEM i (fn_insts callee) /\ i.inst_opcode = INVOKE /\
@@ -130,11 +131,11 @@ Proof
   strip_tac >> eq_tac
   >- (rpt strip_tac >> drule clone_function_inst_origin >> strip_tac >>
       `orig.inst_opcode = INVOKE` by fs[clone_instruction_def] >>
-      drule_all inliner_root_invoke >> strip_tac >>
-      drule_all inliner_reachable_clone_call_signature >> strip_tac >>
+      drule_all inliner_root_invoke_at >> strip_tac >>
+      drule_all inliner_reachable_clone_call_signature_at >> strip_tac >>
       gvs[] >> metis_tac[]) >>
   rpt strip_tac >>
-  drule_all inliner_reachable_clone_call_signature >>
+  drule_all inliner_reachable_clone_call_signature_at >>
   disch_then (qspec_then `p` strip_assume_tac) >>
   rename1 `MEM src (fn_insts callee)` >>
   qexists_tac `clone_instruction p (fn_labels callee) src` >>
@@ -143,23 +144,23 @@ Proof
   fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]
 QED
 
-Theorem callee_clone_no_self_invoke[local]:
-  inliner_shape_ok G /\ MEM callee (reachable_ctx G).ctx_functions ==>
+Theorem callee_clone_no_self_invoke_at[local]:
+  inliner_shape_ok_at shape G /\ MEM callee (reachable_ctx G).ctx_functions ==>
   ~(?i args. MEM i (fn_insts (clone_function p callee)) /\ i.inst_opcode = INVOKE /\
              i.inst_operands = Label callee.fn_name::args)
 Proof
   strip_tac >>
   `~(?i args. MEM i (fn_insts callee) /\ i.inst_opcode = INVOKE /\
               i.inst_operands = Label callee.fn_name::args)` suffices_by
-    metis_tac[clone_function_invoke_targets] >>
+    metis_tac[clone_function_invoke_targets_at] >>
   rpt strip_tac >>
-  metis_tac[inliner_reachable_call_target_not_self]
+  metis_tac[inliner_reachable_call_target_not_self_at]
 QED
 
-Theorem inline_one_site_snapshot_calls:
+Theorem inline_one_site_snapshot_calls_at:
   inline_one_site caller callee sid ist = SOME (out,ist') /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts caller)) /\
-  inliner_shape_ok G /\ MEM callee (reachable_ctx G).ctx_functions ==>
+  inliner_shape_ok_at shape G /\ MEM callee (reachable_ctx G).ctx_functions ==>
   (!i. MEM i (fn_insts caller) /\ i.inst_opcode = INVOKE /\ i.inst_id <> sid ==>
        MEM i (fn_insts out)) /\
   (!i args. MEM i (fn_insts out) /\ i.inst_opcode = INVOKE /\
@@ -176,7 +177,7 @@ Proof
   >- (rpt strip_tac >>
       `~(?j ops. MEM j (fn_insts (clone_function p callee)) /\
                  j.inst_opcode = INVOKE /\ j.inst_operands = Label callee.fn_name::ops)`
-        by metis_tac[callee_clone_no_self_invoke] >>
+        by metis_tac[callee_clone_no_self_invoke_at] >>
       `~MEM i copies` by
         (strip_tac >>
          `?j. MEM j copies /\ inline_inst_fields j = inline_inst_fields i` by
@@ -191,11 +192,29 @@ Proof
   `?src ops. MEM src (fn_insts (clone_function p callee)) /\
             src.inst_opcode = INVOKE /\ src.inst_operands = Label target::ops` by
     (qpat_x_assum `!j. j.inst_opcode = INVOKE ==> _` kall_tac >>
-     metis_tac[clone_function_invoke_targets]) >>
+     metis_tac[clone_function_invoke_targets_at]) >>
   `?j. MEM j copies /\ inline_inst_fields j = inline_inst_fields src` by
     (qpat_x_assum `!j. j.inst_opcode = INVOKE ==> _` (qspec_then `src` mp_tac) >>
      simp[] >> metis_tac[]) >>
   fs[inline_inst_fields_def] >>
   rename1 `MEM j copies` >> qexistsl_tac [`j`, `ops`] >> simp[] >>
   first_x_assum drule >> simp[]
+QED
+
+Theorem inline_one_site_snapshot_calls:
+  inline_one_site caller callee sid ist = SOME (out,ist') /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts caller)) /\
+  inliner_shape_ok G /\ MEM callee (reachable_ctx G).ctx_functions ==>
+  (!i. MEM i (fn_insts caller) /\ i.inst_opcode = INVOKE /\ i.inst_id <> sid ==>
+       MEM i (fn_insts out)) /\
+  (!i args. MEM i (fn_insts out) /\ i.inst_opcode = INVOKE /\
+            i.inst_operands = Label callee.fn_name::args ==>
+       MEM i (fn_insts caller) /\ i.inst_id <> sid) /\
+  (!i target args. MEM i (fn_insts callee) /\ i.inst_opcode = INVOKE /\
+                   i.inst_operands = Label target::args ==>
+       ?j args'. MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\
+                 j.inst_operands = Label target::args')
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_snapshot_calls_at))
 QED

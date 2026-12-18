@@ -1,9 +1,19 @@
 Theory functionInlinerCandidateMask
 Ancestors
+  o2FunctionInlinerContract functionInlinerSiteShape functionInlinerOrigin
   fcgReachableContext
   functionInlinerSiteRun functionInlinerSiteShape functionInlinerOrigin
   functionInlinerContract functionInlinerDefs fmpLowerProps fcgDefs
   venomInst list arithmetic option pair
+
+Theorem inliner_reachable_callee_lookup_at:
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions ==>
+  lookup_function callee.fn_name C.ctx_functions = SOME callee /\
+  ~(?call args. MEM call (fn_insts callee) /\ call.inst_opcode = INVOKE /\
+                call.inst_operands = Label callee.fn_name::args)
+Proof
+  metis_tac[inliner_reachable_fn_lookup_self_at, inliner_reachable_call_target_not_self_at]
+QED
 
 Theorem inliner_reachable_callee_lookup:
   inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions ==>
@@ -11,7 +21,8 @@ Theorem inliner_reachable_callee_lookup:
   ~(?call args. MEM call (fn_insts callee) /\ call.inst_opcode = INVOKE /\
                 call.inst_operands = Label callee.fn_name::args)
 Proof
-  metis_tac[inliner_reachable_fn_lookup_self, inliner_reachable_call_target_not_self]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_reachable_callee_lookup_at))
 QED
 
 Triviality inline_at_site_mask_cong:
@@ -26,8 +37,8 @@ QED
 
 (* Reachability of the callee itself may change while processing the snapshot.
    Neither mask can select that record, as it cannot invoke itself. *)
-Theorem inliner_snapshot_site_mask:
-  inliner_shape_ok C /\
+Theorem inliner_snapshot_site_mask_at:
+  inliner_shape_ok_at shape C /\
   lookup_function callee.fn_name C.ctx_functions = SOME callee /\
   ~(?call args. MEM call (fn_insts callee) /\ call.inst_opcode = INVOKE /\
                 call.inst_operands = Label callee.fn_name::args) /\
@@ -39,7 +50,7 @@ Theorem inliner_snapshot_site_mask:
     SOME callee
 Proof
   strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_context_functions_at] >>
   `inline_one_site callee callee id ist = NONE` by
     (Cases_on `inline_one_site callee callee id ist` >> simp[] >>
      PairCases_on `x` >> metis_tac[inline_one_site_selected_call]) >>
@@ -54,6 +65,41 @@ Proof
   Cases_on `caller.fn_name = callee.fn_name` >> gvs[]
 QED
 
+Theorem inliner_snapshot_site_mask:
+  inliner_shape_ok C /\
+  lookup_function callee.fn_name C.ctx_functions = SOME callee /\
+  ~(?call args. MEM call (fn_insts callee) /\ call.inst_opcode = INVOKE /\
+                call.inst_operands = Label callee.fn_name::args) /\
+  (!nm. nm <> callee.fn_name ==>
+        (MEM nm reach <=> fcg_is_reachable (fcg_analyze C) nm)) ==>
+  inline_at_site reach callee id C.ctx_functions ist =
+    inline_at_site (fcg_analyze C).fcg_reachable callee id C.ctx_functions ist /\
+  lookup_function callee.fn_name (FST (inline_at_site reach callee id C.ctx_functions ist)) =
+    SOME callee
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_snapshot_site_mask_at))
+QED
+
+Theorem inliner_unreachable_callee_site_noop_at:
+  inliner_shape_ok_at shape C /\
+  lookup_function callee.fn_name C.ctx_functions = SOME callee /\
+  ~fcg_is_reachable (fcg_analyze C) callee.fn_name ==>
+  inline_at_site (fcg_analyze C).fcg_reachable callee id C.ctx_functions ist =
+    (C.ctx_functions,ist)
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_context_functions_at] >>
+  Cases_on `inline_at_site (fcg_analyze C).fcg_reachable callee id C.ctx_functions ist` >>
+  drule_all inl_site_context_lookup >> strip_tac >- gvs[] >>
+  `MEM caller (reachable_ctx C).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER, fcg_is_reachable_def] >>
+     metis_tac[lookup_function_MEM]) >>
+  drule inline_one_site_selected_call >> strip_tac >>
+  drule_all inliner_root_invoke_at >> strip_tac >>
+  gvs[reachable_ctx_def, MEM_FILTER]
+QED
+
 Theorem inliner_unreachable_callee_site_noop:
   inliner_shape_ok C /\
   lookup_function callee.fn_name C.ctx_functions = SOME callee /\
@@ -61,14 +107,6 @@ Theorem inliner_unreachable_callee_site_noop:
   inline_at_site (fcg_analyze C).fcg_reachable callee id C.ctx_functions ist =
     (C.ctx_functions,ist)
 Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
-  Cases_on `inline_at_site (fcg_analyze C).fcg_reachable callee id C.ctx_functions ist` >>
-  drule_all inl_site_context_lookup >> strip_tac >- gvs[] >>
-  `MEM caller (reachable_ctx C).ctx_functions` by
-    (simp[reachable_ctx_def, MEM_FILTER, fcg_is_reachable_def] >>
-     metis_tac[lookup_function_MEM]) >>
-  drule inline_one_site_selected_call >> strip_tac >>
-  drule_all inliner_root_invoke >> strip_tac >>
-  gvs[reachable_ctx_def, MEM_FILTER]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_unreachable_callee_site_noop_at))
 QED

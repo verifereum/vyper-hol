@@ -11892,15 +11892,15 @@ Theorem inliner_scoped_site_inv_def =
 
 Theorem inliner_scoped_site_inv_at_o1 = GSYM inliner_scoped_site_inv_o1_def
 
-Theorem inliner_site_inv_scoped:
-  inliner_site_inv D C vs ist ==>
-  ?lo. inliner_scoped_site_inv lo D C vs ist
+Theorem inliner_site_inv_scoped_at:
+  inliner_site_inv_at shape D C vs ist ==>
+  ?lo. inliner_scoped_site_inv_at shape lo D C vs ist
 Proof
-  PURE_REWRITE_TAC [inliner_site_inv_def] >>
+  PURE_REWRITE_TAC [inliner_site_inv_at_def] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `?lo. fixed_region_reserved lo C /\ _` (qx_choose_then `lo` strip_assume_tac) >>
   `lo <= vs.vs_alloca_next` by fs[ptr_discipline_def] >>
-  qexists_tac `lo` >> PURE_REWRITE_TAC [inliner_scoped_site_inv_def] >>
+  qexists_tac `lo` >> PURE_REWRITE_TAC [inliner_scoped_site_inv_at_def] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
       qpat_assum `inl_scoped_checked_reachable _ _ _ _ _ _ _ _ _ _`
@@ -11926,7 +11926,7 @@ Proof
   qpat_assum `inl_scoped_checked_reachable _ _ _ _ _ _ _ _ _ _`
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [inl_scoped_checked_reachable_def]) >>
   drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
-  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions_at >>
   drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
   conj_tac
   >- fs[unitMemInvTheory.mem_inv_raw_reachable] >>
@@ -11935,6 +11935,14 @@ Proof
       drule opcodeClassTheory.step_inst_base_halt_opcodes >> simp[MEM]) >>
   drule_then assume_tac raw_reachable_active >>
   drule_all_then ACCEPT_TAC inl_halt_taint
+QED
+
+Theorem inliner_site_inv_scoped:
+  inliner_site_inv D C vs ist ==>
+  ?lo. inliner_scoped_site_inv lo D C vs ist
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_site_inv_at_o1, inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_site_inv_scoped_at))
 QED
 
 Triviality inl_boundary_scoped_frame_at:

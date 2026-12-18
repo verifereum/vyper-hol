@@ -1,5 +1,6 @@
 Theory functionInlinerScopedRemoval
 Ancestors
+  o2FunctionInlinerContract
   functionInlinerRemovalShape functionInlinerRemovalAgree
   functionInlinerScopedBoundary functionInlinerScopedRoom
   functionInlinerSiteGuard functionInlinerSiteInv functionInlinerRestoreContract
@@ -27,18 +28,18 @@ Proof
   drule_all frame_reachable_while_ctx_agree_back >> simp[]
 QED
 
-Theorem remove_function_scoped_inv:
-  inliner_scoped_site_inv lo D C vs ist /\
+Theorem remove_function_scoped_inv_at:
+  inliner_scoped_site_inv_at shape lo D C vs ist /\
   ~fcg_is_reachable (fcg_analyze C) name /\
   (ctx_has_dalloca C ==> ctx_has_dalloca (remove_function name C)) ==>
-  inliner_scoped_site_inv lo D (remove_function name C) vs ist /\
+  inliner_scoped_site_inv_at shape lo D (remove_function name C) vs ist /\
   (!fuel. run_context fuel (remove_function name C) vs = run_context fuel C vs)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `inliner_scoped_site_inv _ _ _ _ _`
-    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_def]) >>
+  qpat_x_assum `inliner_scoped_site_inv_at shape _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
   rename1 `inline_ptr_ok P writes (reachable_ctx C)` >>
-  drule_all_then strip_assume_tac remove_function_shape_transport >>
+  drule_all_then strip_assume_tac remove_function_shape_transport_at >>
   drule_all remove_function_run_agreement >>
   disch_then (qx_choose_then `R` strip_assume_tac) >>
   qabbrev_tac `E = remove_function name C` >>
@@ -56,7 +57,7 @@ Proof
     (rpt gen_tac >> disch_tac >> drule_all_then ACCEPT_TAC scoped_checked_removal_back) >>
   reverse conj_tac
   >- (gen_tac >> sym_tac >> irule run_context_ctx_agree >> metis_tac[]) >>
-  PURE_REWRITE_TAC [inliner_scoped_site_inv_def] >> BETA_TAC >>
+  PURE_REWRITE_TAC [inliner_scoped_site_inv_at_def] >> BETA_TAC >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- simp[]
   >- simp[Abbr `E`, remove_function_def, EVERY_FILTER_IMP]
@@ -87,6 +88,17 @@ Proof
   conj_tac >- (PURE_REWRITE_TAC [dload_offset_ok_def] >>
     first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [dload_offset_ok_def])) >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem remove_function_scoped_inv:
+  inliner_scoped_site_inv lo D C vs ist /\
+  ~fcg_is_reachable (fcg_analyze C) name /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca (remove_function name C)) ==>
+  inliner_scoped_site_inv lo D (remove_function name C) vs ist /\
+  (!fuel. run_context fuel (remove_function name C) vs = run_context fuel C vs)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] remove_function_scoped_inv_at))
 QED
 
 Theorem remove_function_scoped_fits:

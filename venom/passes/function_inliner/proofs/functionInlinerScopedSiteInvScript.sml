@@ -206,17 +206,17 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_fit_back_at))
 QED
 
-Theorem inliner_scoped_site_inv_full:
-  inliner_scoped_site_inv lo D C vs ist /\ o1_run_state_ok vs /\
+Theorem inliner_scoped_site_inv_full_at:
+  inliner_scoped_site_inv_at shape lo D C vs ist /\ o1_run_state_ok vs /\
   inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
   mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C vs ==>
-  inliner_site_inv D C vs ist
+  inliner_site_inv_at shape D C vs ist
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `inliner_scoped_site_inv lo D C vs ist`
-    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_def]) >>
-  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions >>
-  drule_then strip_assume_tac inliner_shape_entry_witness >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions_at >>
+  drule_then strip_assume_tac inliner_shape_entry_witness_at >>
   rename1 `lookup_function _ C.ctx_functions = SOME entry_fn` >>
   `vs.vs_allocas = FEMPTY /\ vs.vs_vars = FEMPTY /\ vs.vs_fmp = vs.vs_initial_fmp`
     by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -291,7 +291,7 @@ Proof
               (qpat_assum `!stk PG G tn fn i s. frame_reachable_while _ vs C stk PG G tn fn i s /\
                  _ ==> ptr_state_ok lo G tn fn i s /\ _` drule_all >>
                simp[ptr_state_ok_def]) >>
-            drule_all guarded_site_frame_restore_memory >> metis_tac[]) >>
+            drule_all guarded_site_frame_restore_memory_at >> metis_tac[]) >>
         metis_tac[inl_decode_tail_no_memory]) >>
      `dload_offset_ok C fn i s` by
        (Cases_on `MEM i.inst_opcode [DLOAD; DLOADBYTES]` >-
@@ -341,9 +341,19 @@ Proof
      disch_then (qspec_then `t` mp_tac o PURE_REWRITE_RULE [inl_halt_taint_at_def, LET_THM]
        o (fn th => List.nth (CONJUNCTS th, 4))) >>
      BETA_TAC >> asm_rewrite_tac[]) >>
-  simp[inliner_site_inv_def, mem_inv_raw_reachable] >> conj_tac
+  simp[inliner_site_inv_at_def, mem_inv_raw_reachable] >> conj_tac
   >- (qexists_tac `lo` >> simp[] >> metis_tac[]) >>
   qexistsl_tac [`P`,`W'`] >> simp[]
+QED
+
+Theorem inliner_scoped_site_inv_full:
+  inliner_scoped_site_inv lo D C vs ist /\ o1_run_state_ok vs /\
+  inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C vs ==>
+  inliner_site_inv D C vs ist
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_site_inv_at_o1, inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inliner_scoped_site_inv_full_at))
 QED
 
 Theorem inl_scoped_site_inv:

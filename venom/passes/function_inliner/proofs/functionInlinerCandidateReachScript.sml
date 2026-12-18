@@ -1,5 +1,6 @@
 Theory functionInlinerCandidateReach
 Ancestors
+  o2FunctionInlinerContract
   fcgReachableContext
   functionInlinerSiteShape functionInlinerSiteRun functionInlinerSiteLayout
   functionInlinerOrigin functionInlinerWf functionInlinerDefs functionInlinerContract
@@ -41,9 +42,9 @@ Proof
   metis_tac[]
 QED
 
-Triviality splice_invoke_edges:
+Triviality splice_invoke_edges_at:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions ==>
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions ==>
   !target. (?inst args.
      MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
      inst.inst_operands = Label target::args /\ target <> callee.fn_name) \/
@@ -67,7 +68,7 @@ Proof
         (simp[Abbr `raw`] >>
          irule splice_retains_unselected >> metis_tac[]) >>
       qexists_tac `inst` >> fs[Abbr `raw`, Abbr `r`, Abbr `p`]) >>
-  drule_all inliner_reachable_clone_call_signature >> strip_tac >>
+  drule_all inliner_reachable_clone_call_signature_at >> strip_tac >>
   `?j. MEM j (fn_insts raw) /\
        inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)` by
     (simp[Abbr `raw`] >>
@@ -79,9 +80,9 @@ QED
 
 (* All edges survive except possibly caller -> callee. Every old successor
    of callee is also a successor of caller in the new graph. *)
-Triviality splice_context_edges:
+Triviality splice_context_edges_at:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   lookup_function caller.fn_name C.ctx_functions = SOME caller /\
   (!nm. lookup_function nm C'.ctx_functions =
         if nm = caller.fn_name then SOME caller' else lookup_function nm C.ctx_functions) ==>
@@ -92,21 +93,21 @@ Proof
   strip_tac >> simp[fn_directly_calls_def] >> conj_tac
   >- (rpt gen_tac >> Cases_on `a = caller.fn_name` >> simp[] >>
       rpt strip_tac >> gvs[] >>
-      irule splice_invoke_edges >> simp[] >> metis_tac[]) >>
+      irule splice_invoke_edges_at >> simp[] >> metis_tac[]) >>
   rpt strip_tac >>
   `lookup_function callee.fn_name C.ctx_functions = SOME callee` by
-    metis_tac[inliner_reachable_fn_lookup_self] >>
-  gvs[] >> irule splice_invoke_edges >> simp[] >> metis_tac[]
+    metis_tac[inliner_reachable_fn_lookup_self_at] >>
+  gvs[] >> irule splice_invoke_edges_at >> simp[] >> metis_tac[]
 QED
 
-Triviality selected_callee_not_entry:
-  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+Triviality selected_callee_not_entry_at:
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   C.ctx_entry = SOME entry ==>
   entry <> callee.fn_name
 Proof
   strip_tac >> drule inline_one_site_selected_call >> strip_tac >>
-  fs[inliner_shape_ok_def, reachable_ctx_def] >> metis_tac[]
+  metis_tac[inliner_reachable_invoke_not_entry_at]
 QED
 
 (* In the right-induction invariant, at the bypassed vertex preserve
@@ -126,6 +127,36 @@ Proof
   rpt strip_tac >> Cases_on `y = a` >> gvs[] >> metis_tac[RTC_RULES_RIGHT1]
 QED
 
+Theorem inline_at_site_reachable_other_at:
+  inline_at_site reach callee site C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok_at shape C /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  nm <> callee.fn_name ==>
+  (fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) nm <=>
+   fcg_is_reachable (fcg_analyze C) nm)
+Proof
+  strip_tac >> iff_tac >- metis_tac[inline_at_site_reachable_name_at] >> strip_tac >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_context_functions_at] >>
+  drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
+  qabbrev_tac `C' = C with ctx_functions := fns` >>
+  `ctx_wf C` by
+    metis_tac[inliner_shape_ctx_wf_at] >>
+  `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry /\ ctx_wf C'` by
+    (simp[Abbr `C'`] >> metis_tac[inline_at_site_context_shape]) >>
+  drule_all fcg_analyze_reachable_sound >> strip_tac >>
+  `MEM nm (ctx_fn_names C)` by metis_tac[fcg_analyze_reachable_in_context] >>
+  `MEM caller (reachable_ctx C).ctx_functions` by
+    (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+  drule_all selected_callee_not_entry_at >> strip_tac >>
+  `(!a b. fn_directly_calls C a b /\ (a <> caller.fn_name \/ b <> callee.fn_name) ==>
+          fn_directly_calls C' a b) /\
+   (!b. fn_directly_calls C callee.fn_name b ==> fn_directly_calls C' caller.fn_name b)` by
+    (irule splice_context_edges_at >> simp[Abbr `C'`] >> metis_tac[]) >>
+  irule fcg_analyze_reachable_complete >> simp[fcg_path_def] >>
+  irule rtc_splice_shortcut >> fs[fcg_path_def] >> metis_tac[]
+QED
+
 Theorem inline_at_site_reachable_other:
   inline_at_site reach callee site C.ctx_functions ist = (fns,ist') /\
   inliner_shape_ok C /\
@@ -135,23 +166,6 @@ Theorem inline_at_site_reachable_other:
   (fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) nm <=>
    fcg_is_reachable (fcg_analyze C) nm)
 Proof
-  strip_tac >> iff_tac >- metis_tac[inline_at_site_reachable_name] >> strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
-  drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
-  qabbrev_tac `C' = C with ctx_functions := fns` >>
-  `ctx_wf C` by
-    metis_tac[inliner_shape_ctx_wf] >>
-  `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry /\ ctx_wf C'` by
-    (simp[Abbr `C'`] >> metis_tac[inline_at_site_context_shape]) >>
-  drule_all fcg_analyze_reachable_sound >> strip_tac >>
-  `MEM nm (ctx_fn_names C)` by metis_tac[fcg_analyze_reachable_in_context] >>
-  `MEM caller (reachable_ctx C).ctx_functions` by
-    (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
-  drule_all selected_callee_not_entry >> strip_tac >>
-  `(!a b. fn_directly_calls C a b /\ (a <> caller.fn_name \/ b <> callee.fn_name) ==>
-          fn_directly_calls C' a b) /\
-   (!b. fn_directly_calls C callee.fn_name b ==> fn_directly_calls C' caller.fn_name b)` by
-    (irule splice_context_edges >> simp[Abbr `C'`] >> metis_tac[]) >>
-  irule fcg_analyze_reachable_complete >> simp[fcg_path_def] >>
-  irule rtc_splice_shortcut >> fs[fcg_path_def] >> metis_tac[]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_reachable_other_at))
 QED

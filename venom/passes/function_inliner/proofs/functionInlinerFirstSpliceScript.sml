@@ -1,5 +1,6 @@
 Theory functionInlinerFirstSplice
 Ancestors
+  o2FunctionInlinerContract
   fcgReachableContext
   functionInlinerSiteShape functionInlinerOrigin functionInlinerWf
   functionInlinerDefs functionInlinerContract fcgCorrectnessProof fcgDefs
@@ -75,10 +76,10 @@ Proof
   PairCases_on `x` >> gvs[AllCaseEqs()] >> metis_tac[inline_one_site_counter]
 QED
 
-Theorem selected_candidate_first_splice:
+Theorem selected_candidate_first_splice_at:
   select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
   lookup_function name C.ctx_functions = SOME callee /\
-  inliner_shape_ok C /\ EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk ==>
+  inliner_shape_ok_at shape C /\ EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk ==>
   (!id st. inline_one_site callee callee id st = NONE) /\
   ?site sites mid st caller caller'.
     fcg_get_call_sites (fcg_analyze C) callee.fn_name = site::sites /\
@@ -94,8 +95,8 @@ Proof
   conj_asm1_tac
   >- (rpt gen_tac >> Cases_on `inline_one_site callee callee id st` >> simp[] >>
       PairCases_on `x` >> drule inline_one_site_selected_call >> strip_tac >>
-      metis_tac[inliner_reachable_call_target_not_self]) >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+      metis_tac[inliner_reachable_call_target_not_self_at]) >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
   Cases_on `fcg_get_call_sites (fcg_analyze C) callee.fn_name` >> gvs[] >>
   rename1 `fcg_get_call_sites _ _ = site::sites` >>
   `MEM site (fcg_get_call_sites (fcg_analyze C) callee.fn_name)` by simp[] >>
@@ -114,11 +115,26 @@ Proof
   rename1 `inline_one_site src callee _ _ = SOME (out,st)` >>
   `src.fn_name <> callee.fn_name` by
     (strip_tac >> `MEM src C.ctx_functions` by simp[] >>
-     `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
+     `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_context_functions_at] >>
      drule_all venomInstPropsTheory.lookup_function_self >>
      qpat_x_assum `C.ctx_functions = _` kall_tac >> simp[] >>
      disch_then SUBST_ALL_TAC >>
      qpat_x_assum `inline_one_site _ _ _ _ = SOME _` mp_tac >> simp[]) >>
   qexistsl_tac [`mid`, `st`, `src`, `out`] >> simp[] >>
   drule inline_one_site_name >> simp[]
+QED
+
+Theorem selected_candidate_first_splice:
+  select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+  lookup_function name C.ctx_functions = SOME callee /\
+  inliner_shape_ok C /\ EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk ==>
+  (!id st. inline_one_site callee callee id st = NONE) /\
+  ?site sites mid st caller caller'.
+    fcg_get_call_sites (fcg_analyze C) callee.fn_name = site::sites /\
+    inline_at_site (fcg_analyze C).fcg_reachable callee site.inst_id C.ctx_functions ist = (mid,st) /\
+    MEM caller' mid /\ caller'.fn_name <> name /\
+    inline_one_site caller callee site.inst_id ist = SOME (caller',st)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] selected_candidate_first_splice_at))
 QED
