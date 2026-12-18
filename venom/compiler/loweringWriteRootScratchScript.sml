@@ -553,6 +553,57 @@ Proof
   metis_tac[]
 QED
 
+Triviality write_root_invariant_alloc_buffer:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  compile_alloc_buffer sz before_emit = (buf,after_emit) /\
+  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
+  ^unique_nonassign_definitions func ==>
+  ?v. buf.buf_operand = Var v /\ v IN fn_pv P func /\
+      ^one_origin P func v /\
+      ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  drule added_insts_allocate >> strip_tac >>
+  rename1 `buf.buf_operand = Var v` >>
+  qexists_tac `v` >> conj_tac >- first_assum ACCEPT_TAC >>
+  qabbrev_tac `alloc = mk_inst before_emit.cs_next_id ALLOCA [Lit (n2w sz)] [v]` >>
+  `^write_root_invariant P first last func ce issued reserved after_emit` by
+    (BETA_TAC >> match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+       write_root_invariant_append_nonwrites)) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[Abbr `alloc`, mk_inst_def, mem_write_ops_def]) >>
+  rule_assum_tac BETA_RULE >>
+  `ci_mono first before_emit /\ ci_mono first after_emit /\ fn_has_code first last func` by
+    (qpat_assum `ci_mono first before_emit /\ _` (strip_assume_tac o BETA_RULE) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[ci_mono_trans]) >>
+  `MEM alloc (added_insts first after_emit)` by
+    (mp_tac (Q.INST [`a` |-> `first`, `b` |-> `before_emit`, `c` |-> `after_emit`]
+       added_insts_append) >> fs[ci_mono_def] >> simp[]) >>
+  `MEM alloc (fn_insts func)` by
+    (qpat_assum `ci_mono first after_emit /\ _` (strip_assume_tac o BETA_RULE) >>
+     first_assum irule >> first_assum ACCEPT_TAC) >>
+  `v IN ptr_roots P func` by
+    (simp[ptr_roots_def, alloca_roots_def] >> disj1_tac >> disj1_tac >>
+     qexists_tac `alloc` >> simp[Abbr `alloc`, mk_inst_def, inst_output_def]) >>
+  `FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [alloc]` by
+    (qpat_assum `!i v. MEM i (fn_insts func) /\ _ ==> _`
+       (qspecl_then [`alloc`, `v`] mp_tac) >> simp[Abbr `alloc`, mk_inst_def]) >>
+  conj_tac >- metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  conj_tac
+  >- (match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `alloc`] one_origin_root_output)) >>
+      simp[Abbr `alloc`, mk_inst_def, is_pointer_preserving_op_def] >>
+      rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
+      rpt conj_tac >> first_assum (ACCEPT_TAC o REWRITE_RULE [mk_inst_def])) >>
+  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `alloc`] write_root_invariant_issue_root)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `~MEM alloc (added_insts after_emit last)` by
+    (match_mp_tac (Q.INST [`first` |-> `first`] added_insts_before_not_after) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `~MEM alloc (added_insts after_emit last)` mp_tac >>
+  simp[Abbr `alloc`, mk_inst_def, inst_output_def]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
