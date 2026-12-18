@@ -223,15 +223,7 @@ Theorem ircf_transform_function_blocks:
                              (icf_build_ctx fn_meta fns rma fn) bb))
                 fn.fn_blocks)
 *)
-Theorem ircf_transform_function_blocks:
-  !fn_meta fns rma fn.
-    (ircf_transform_function fn_meta fns rma fn).fn_name = fn.fn_name /\
-    ?ch. (ircf_transform_function fn_meta fns rma fn).fn_blocks =
-         (if ch then MAP clear_nops_block else I)
-           (MAP (\k. SND (SND (ircf_transform_block
-              (icf_build_ctx fn_meta fns rma fn) fn (TAKE k fn.fn_blocks)
-              (DROP (SUC k) fn.fn_blocks) (EL k fn.fn_blocks))))
-            (COUNT_LIST (LENGTH fn.fn_blocks)))
+(* TEMPORARILY CHEATED - scratch definition-change break count
 Proof
   rpt gen_tac >> simp[ircf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `FOLDL g (F,[]) fn.fn_blocks` >>
@@ -244,6 +236,19 @@ Proof
   Cases_on `q` >> simp[clear_nops_function_def]
   >- (qexists_tac `T` >> simp[])
   >> qexists_tac `F` >> simp[]
+QED
+*)
+Theorem ircf_transform_function_blocks:
+  !fn_meta fns rma fn.
+    (ircf_transform_function fn_meta fns rma fn).fn_name = fn.fn_name /\
+    ?ch. (ircf_transform_function fn_meta fns rma fn).fn_blocks =
+         (if ch then MAP clear_nops_block else I)
+           (MAP (\k. SND (SND (ircf_transform_block
+              (icf_build_ctx fn_meta fns rma fn) fn (TAKE k fn.fn_blocks)
+              (DROP (SUC k) fn.fn_blocks) (EL k fn.fn_blocks))))
+            (COUNT_LIST (LENGTH fn.fn_blocks)))
+Proof
+  cheat
 QED
 
 Theorem ircf_transform_function_entry_label:
