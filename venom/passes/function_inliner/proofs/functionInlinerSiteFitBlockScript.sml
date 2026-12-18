@@ -7,7 +7,7 @@ Ancestors
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteRel
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReachBranch frameCfgBoundary
   functionInlinerSiteGuard functionInlinerSiteInv functionInlinerContract
-  functionInlinerSiteShape o2FunctionInlinerContract o2UnitShapeProps o2PassContract
+  functionInlinerSiteShape functionInlinerOrigin o2FunctionInlinerContract o2UnitShapeProps o2PassContract
   functionInlinerDefs functionInlinerSiteLayout functionInlinerPhiTransport unitShapeDefs unitTransformDefs
   pointerConfinedDefs memLocDefs frameRelocationGuardedValues cfgNormBase
   stackPlanTypes simplifyCfgFragments simplifyCfgStruct cfgTransform
@@ -18,8 +18,26 @@ Ancestors
   ptrDiscipline venomExecProofs venomExecProps venomWf venomExecSemantics
   venomInst venomState finite_map pred_set string list words
 
-(* Shape is needed on the reachable function, not merely on the two
-   functions named in the splice. In particular it excludes DJMP. *)
+Theorem inl_fit_block_shape_at:
+  inliner_shape_ok_at shape C /\ raw_reachable vs C fn i s ==>
+  wf_function fn /\ opaque_use_ok fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
+  MEM fn (reachable_ctx C).ctx_functions /\
+  EVERY (\j. inst_shape_ok_at shape j /\ inst_wf j /\
+     (j.inst_opcode = PHI ==>
+      EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands))
+    (fn_insts fn)
+Proof
+  strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn` by
+    (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+  fs[fn_shape_ok_at_components, fmpStepStructuralTheory.fn_inst_wf_fn_insts,
+     inliner_phi_labels_closed_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
 Theorem inl_fit_block_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn i s ==>
   wf_function fn /\ opaque_use_ok fn /\
@@ -28,11 +46,9 @@ Theorem inl_fit_block_shape:
       EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands))
     (fn_insts fn)
 Proof
-  strip_tac >> drule_all inl_fit_reachable_fn_shape >> strip_tac >>
-  fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def, EVERY_MEM] >>
-  gen_tac >> strip_tac >> conj_tac
-  >- (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  metis_tac[]
+  strip_tac >>
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inl_fit_block_shape_at) >>
+  simp[]
 QED
 
 Theorem inl_fit_branch_opcode:
