@@ -51,3 +51,9 @@ A fate marked (read) rests on a statement read. One marked (proposal) rests on t
 - E_prot, E_fin NEW (R49, 01c9557293): the excuse bound in protected-window form, and on the running program for both finalisers (adds env = asm_data_env prog' vs0.vs_code). excuse_surplus_from_supplier proved in scratch. No new surplus lemma. (ruled)
 - sym_gas_prefix NEW (R50), window_halt_kind NEW (R51, adds ~cc_static) at 168ab34cb0. (texts)
 - STOP with the plan session: E's window entry (joint trace, pre-j0 guard, walk) has no excuse-case supplier; deploy has none of that machinery.
+- Point 5 (ruled read): a frame in the excuse case whose own run never fails the plain fact gets o1_lowered_inv by mem_inv_raw_reachable; normal gas route unchanged. Failing state -> joint trace by raw_reachable_joint_trace (jointRequestCut:632).
+- Point 4: create_window_general's read trace has no size conjunct; gas tops exempt the oversized kind and already supply inst_create_size_ok over the run (e2eGasSufficient:567/844/1282/1439). OPEN: create_halt_run's ASSERT case past an abort leaves E's size conjunct unsupplied there.
+- Point 2: code_end_offset_ok from o1_pipeline_code_end_offset_ok_static_abort's first conjunct, no memory invariant, finaliser-free; serves K SOME.
+- Table additions (focus read): dft_ctx_replay_gas_wave_static_abort (class "static" wrong), o1_walk_dft_exit_static_abort_fixed, focus_static_* and focus_producer_finalizer_static_own (non-static call-correctness users), and the static-abort pipeline family under item :8.
+- dft_ctx_sim_gas_oracle_excuse check finding: BOUNDED marker hyp from metis_tac[Once ev_reachable_cases] (dftContractGas:266, 278, 363).
+- R53 least failing configuration, R54 request_cut_codegen_setup lifted, R55 window outcomes by frame outcome count NEW (ffc7de22e0, typechecked). Point 3 text held (size invariant serves it).
