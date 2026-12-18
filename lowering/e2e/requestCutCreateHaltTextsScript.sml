@@ -18,6 +18,8 @@ Ancestors
   asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
   decodeReadProtected createSizeExit dftFinitePacket dftGasFromListTraceDefs
   o1PipelineCorrect dftWaveStaticGasContract dftContractGas
+  asmOwnReadTrace asmOwnReadTraceClosure asmOwnReadTraceReplay asmOptOwnReadTrace
+  staticAbortProtectedActualPrefix createHaltRunPin createHaltRequestIndependence
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1017,7 +1019,7 @@ val read_trace_def_text = ``
           !w. asm_own_read_trace Exit Cond p env own h
                 (own_decode_read_result off read_size w a)))``;
 
-fun protected_exit rq = ``\p r. ?out. r = SymRevert out /\
+fun protected_exit rq = ``\(p:asm_inst list) r. ?out. r = SymRevert out /\
   out.sym_base.as_requests = ^rq /\ out.sym_base.as_returndata = []``;
 fun protected_cond rq = ``\a:sym_state. a.sym_base.as_requests = ^rq``;
 
@@ -1907,3 +1909,47 @@ val () = List.app (uncurry print_text)
 val () = List.app (uncurry print_text)
   [("SIGNED AS IS focus_finalizer_selected_request_replay_own", concl focus_finalizer_selected_request_replay_own),
    ("SIGNED AS IS codegen_request_cut_outcome", concl codegen_request_cut_outcome)];
+
+(* ===== Round 27: the ruled window form (plan ruling 2026-12-18, brief 6) =====
+   The window exit with the recording create carrying the pre-create count,
+   the remaining gas readings and the requests after the create. *)
+val RD_v = mk_var ("RD", type_of ``(c:sym_state).sym_base.as_gas_readings``);
+fun window_exit_rec rq sz nrq rd = ``\p r.
+  (?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests ^rq) \/
+  (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests ^rq) \/
+  (?c c' v off stk. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
+       MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+       c.sym_stack = Val v :: Val off :: Val ^sz :: stk /\
+       LENGTH c.sym_base.as_requests = LENGTH ^rq /\
+       c.sym_base.as_gas_readings = ^rd /\
+       sym_steps_own p env own 1 c = SymOK c' /\
+       c'.sym_base.as_requests = ^rq ++ [^nrq])``;
+val window_exit_rec_text =
+  window_exit_rec ``RQ:call_request list`` ``SZ:bytes32`` ``rq:call_request`` RD_v;
+
+(* (a) A replayed installed-code window, with a request still pending in the
+   frame and the window's terminal request count at most k, takes its
+   recording exit. The revert and fault exits are rejected after the concrete
+   replay, by the frame's request prefix. *)
+val window_recording_exit_text = ``
+  !q data es0 env own h ss b k RQ rq ^RD_v SZ.
+    asm_static_wf q /\ asm_frame_prog_ok q /\
+    asm_frame_rel q data es0 b es0 /\
+    asm_sym_rel_own (SND (compute_label_offsets q)) q env own b ss /\
+    asm_own_read_trace ^window_exit_rec_text (\a. T) q env own h ss /\
+    k < LENGTH (call_requests es0) /\ LENGTH RQ <= k ==>
+    ?n c c'.
+      asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b = AsmOK c /\
+      asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q (n + 1) b = AsmOK c' /\
+      LENGTH c.as_requests = LENGTH RQ /\ c.as_gas_readings = ^RD_v /\
+      c'.as_requests = RQ ++ [rq]``;
+val () = if is_const (fst (strip_comb (find_term (fn t => is_comb t andalso
+              (fst (dest_const (fst (strip_comb t))) = "asm_own_read_trace" handle HOL_ERR _ => false))
+              window_recording_exit_text)))
+         then () else raise Fail "asm_own_read_trace is not the constant";
+val () = if null (free_vars window_recording_exit_text) then ()
+         else raise Fail "(a) has free variables";
+val () = List.app (uncurry print_text)
+  [("R27 window exit, recording create strengthened",
+    mk_eq (mk_var ("Exit", type_of window_exit_rec_text), window_exit_rec_text)),
+   ("R27 (a) replayed window takes its recording exit", window_recording_exit_text)];
