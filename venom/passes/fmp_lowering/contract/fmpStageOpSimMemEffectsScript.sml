@@ -403,15 +403,6 @@ Proof
   rpt strip_tac >> gvs[static_abort_terminal_opcode_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
-Proof
-  strip_tac >>
-  `IS_SOME (eval_operands inst.inst_operands t)` by
-    (irule fmp_mem_effect_defined >> fs[static_abort_terminal_opcode_def] >> metis_tac[]) >>
-  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-  fs[static_abort_terminal_opcode_def] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
-QED
-*)
 Theorem fmp_mem_effect_abort[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -420,7 +411,20 @@ Theorem fmp_mem_effect_abort[local]:
   IS_SOME (eval_operands inst.inst_operands s) ==>
   step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))
 Proof
-  cheat
+  strip_tac >>
+  `IS_SOME (eval_operands inst.inst_operands t)` by
+    (Cases_on `static_only_abort_opcode inst.inst_opcode`
+     >- (irule fmp_mem_effect_defined >> fs[static_only_abort_opcode_def] >> metis_tac[]) >>
+     `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\
+      (!v. ~retpc_use_ok inst v)` by
+       gvs[static_abort_terminal_opcode_def, retpc_use_ok_def] >>
+     fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM op inst.inst_operands` >>
+     `?x. eval_operand op s = SOME x` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
+     `!v. op = Var v ==> ~retpc_var fn v` by metis_tac[fmp_mem_operand_non_retpc] >>
+     drule_all fmp_stage_operand >> strip_tac >> simp[]) >>
+  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+  fs[static_abort_terminal_opcode_def] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED
 
 Theorem fmp_mem_effects_sim:
