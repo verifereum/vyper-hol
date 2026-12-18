@@ -37,7 +37,7 @@ Proof
   metis_tac[inv_flipped_memory_impossible]
 QED
 
-Theorem inv_reachable_memory_observation_cut:
+Theorem inv_reachable_memory_observation_crossed_requests:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -73,7 +73,15 @@ Theorem inv_reachable_memory_observation_cut:
        get_instruction bb (SUC sH.vs_inst_idx + n) = SOME inst /\
        MEM create.inst_opcode [CREATE; CREATE2] /\
        ev_step orc p d 0 C create sH =
-         Abort ExHalt_abort (halt_state (set_returndata [] sH))))
+         Abort ExHalt_abort (halt_state (set_returndata [] sH)) /\
+       !k. LENGTH t.vs_requests <= k /\ k < LENGTH sH.vs_requests ==>
+         ?y sy u m.
+           ev_reachable orc initial C p d fn y sy /\
+           sy.vs_current_bb = t.vs_current_bb /\
+           get_instruction bb (SUC sy.vs_inst_idx + m) = SOME inst /\
+           MEM y.inst_opcode [CREATE; CREATE2] /\
+           LENGTH sy.vs_requests = k /\ ev_step orc p d 0 C y sy = OK u /\
+           k < LENGTH u.vs_requests))
 Proof
   strip_tac >> drule inv_paired_history >> disch_then (qspec_then `C` mp_tac) >>
   simp[] >> strip_tac >>
@@ -121,7 +129,8 @@ Proof
       asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND])) >>
   disch_then (qx_choose_then `originals` (CONJUNCTS_THEN2 assume_tac
     (DISJ_CASES_THEN2 (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS))
-      strip_assume_tac)))
+      (qx_choosel_then [`done`, `create`, `rest`, `sH`]
+        (map_every assume_tac o CONJUNCTS)))))
   >- (qexistsl_tac [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
                     `scheduled`, `targetpost`] >>
       asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND] >>
@@ -160,7 +169,83 @@ Proof
     (qpat_x_assum `srcpre = done ++ create::rest` kall_tac >>
      simp[get_instruction_def, EL_APPEND_EQN]) >>
   qexistsl_tac [`create`, `sH`, `LENGTH rest`] >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[MEM, arithmeticTheory.ADD_COMM])
+  asm_simp_tac bool_ss [] >> conj_tac
+  >- metis_tac[arithmeticTheory.ADD_COMM] >>
+  conj_tac >- fs[MEM] >>
+  qx_gen_tac `k` >> strip_tac >>
+  qpat_assum `!k. LENGTH t.vs_requests <= k /\ k < LENGTH sH.vs_requests ==> _`
+    (qspec_then `k` (drule_all_then
+      (qx_choosel_then [`pre`, `y`, `tail`, `sy`, `u`]
+        (map_every assume_tac o CONJUNCTS)))) >>
+  `sy.vs_current_bb = s0.vs_current_bb /\
+   sy.vs_inst_idx = LENGTH pseudos + LENGTH pre` by
+    metis_tac[inv_ev_ftrace_current_bb, inv_ev_ftrace_idx] >>
+  `bb.bb_instructions = pseudos ++ (pre ++ y::(tail ++ create::(rest ++ inst::srcpost)))` by
+    simp[APPEND_ASSOC] >>
+  `get_instruction bb sy.vs_inst_idx = SOME y` by
+    (qpat_assum `bb.bb_instructions = _ ++ (_ ++ y::_)` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[get_instruction_def, EL_APPEND_EQN]) >>
+  `inv_ev_prefix orc p d C bb (LENGTH pre) s0 sy` by
+    (irule (iffLR inv_ev_ftrace_slice) >>
+     conj_tac
+     >- (qexistsl_tac [`pseudos`, `y::(tail ++ create::(rest ++ inst::srcpost))`] >>
+         simp[APPEND_ASSOC]) >> simp[]) >>
+  `ev_reachable orc initial C p d fn y sy` by
+    (irule inv_ev_prefix_reachable >>
+     qexistsl_tac [`bb`, `startinst`, `LENGTH pre`, `s0`] >> simp[]) >>
+  `get_instruction bb (LENGTH tail + SUC (LENGTH rest) + SUC sy.vs_inst_idx) =
+   SOME inst` by
+    (`LENGTH tail + SUC (LENGTH rest) + SUC sy.vs_inst_idx =
+      LENGTH pseudos + LENGTH srcpre` by (simp[] >> decide_tac) >>
+     pop_assum (fn eq => PURE_REWRITE_TAC [eq]) >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`y`, `sy`, `u`, `LENGTH tail + SUC (LENGTH rest)`] >>
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[MEM]]
+QED
+
+Theorem inv_reachable_memory_observation_cut:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial /\
+  ev_reachable orc initial C' p d fn' inst t /\
+  inv_memory_observation inst.inst_opcode ==>
+  ?fn bb bb' s0 pseudos srcpre srcpost scheduled targetpost.
+    MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+    lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    MEM bb fn.fn_blocks /\
+    bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+    bb'.bb_instructions = pseudos ++ (scheduled ++ inst::targetpost) /\
+    EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+    EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+    EVERY inst_shape_ok bb.bb_instructions /\
+    dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+    s0.vs_current_bb = t.vs_current_bb /\ s0.vs_inst_idx = LENGTH pseudos /\
+    t.vs_inst_idx = LENGTH pseudos + LENGTH scheduled /\
+    inv_ev_ftrace orc p d C scheduled s0 t /\
+    ((?sS. ev_reachable orc initial C p d fn inst sS /\
+       sS.vs_current_bb = t.vs_current_bb /\
+       (!op. MEM op inst.inst_operands ==> eval_operand op sS = eval_operand op t) /\
+       sS.vs_initial_fmp = t.vs_initial_fmp /\
+       (?extra.
+         (t.vs_requests = sS.vs_requests ++ extra /\
+          t.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+         (sS.vs_requests = t.vs_requests ++ extra /\
+          sS.vs_outcomes = DROP (LENGTH extra) t.vs_outcomes)) /\
+       inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS) \/
+     (?create sH n. ev_reachable orc initial C p d fn create sH /\
+       sH.vs_current_bb = t.vs_current_bb /\
+       get_instruction bb (SUC sH.vs_inst_idx + n) = SOME inst /\
+       MEM create.inst_opcode [CREATE; CREATE2] /\
+       ev_step orc p d 0 C create sH =
+         Abort ExHalt_abort (halt_state (set_returndata [] sH))))
+Proof
+  strip_tac >> drule_all inv_reachable_memory_observation_crossed_requests >>
+  disch_then (qx_choosel_then [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
+    `scheduled`, `targetpost`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`fn`, `bb`, `bb'`, `s0`, `pseudos`, `srcpre`, `srcpost`,
+    `scheduled`, `targetpost`] >>
+  asm_simp_tac bool_ss [] >> metis_tac[]
 QED
 
 Theorem inv_reachable_memory_observation_oracle:

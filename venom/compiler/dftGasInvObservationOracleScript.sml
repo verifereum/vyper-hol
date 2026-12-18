@@ -173,7 +173,15 @@ Theorem inv_lookup_normalized_observation_oracle:
     inv_ev_ftrace orc p d ctx done s0 sH /\
     MEM create.inst_opcode [CREATE; CREATE2] /\
     ev_step orc p d 0 ctx create sH =
-      Abort ExHalt_abort (halt_state (set_returndata [] sH)))
+      Abort ExHalt_abort (halt_state (set_returndata [] sH)) /\
+    (?extra. sH.vs_requests = sT.vs_requests ++ extra /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) done)) /\
+    !k. LENGTH sT.vs_requests <= k /\ k < LENGTH sH.vs_requests ==>
+      ?pre y tail sy u.
+        done = pre ++ y::tail /\ inv_ev_ftrace orc p d ctx pre s0 sy /\
+        MEM y.inst_opcode [CREATE; CREATE2] /\ LENGTH sy.vs_requests = k /\
+        ev_step orc p d 0 ctx y sy = OK u /\ k < LENGTH u.vs_requests)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac inv_lookup_normalized_observation_core >>
@@ -181,31 +189,8 @@ Proof
   disch_then (DISJ_CASES_THEN2
     (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS))
     (fn th => disj2_tac >> ACCEPT_TAC th)) >>
-  `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
-  `ALL_DISTINCT consumed /\ ~MEM obs consumed` by
-    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  `EVERY (\i. MEM i (srcpre ++ obs::srcpost)) consumed` by
-    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
-     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
-  `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
-  drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all inv_lookup_missing_predecessors >> strip_tac >>
-  `~sT.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
-  `dft_remaining_inv fn bb
-      (FILTER (\i. ~MEM i consumed) srcpre ++
-       obs::FILTER (\i. ~MEM i consumed) srcpost) sT` by
-    (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
-  drule_all (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `sT`]
-    (Q.INST [`fuel` |-> `0`] inv_remaining_trace_extension)) >>
-  (disch_then (qspecl_then [`p`, `orc`, `d`, `ctx`]
-    (DISJ_CASES_THEN2
-      (qx_choose_then `u` (map_every assume_tac o CONJUNCTS))
-      (qx_choosel_then [`done`, `create`, `rest`, `stopped`]
-        (map_every assume_tac o CONJUNCTS)))) >|
-   [ALL_TAC, disj2_tac >> drule_all inv_lookup_missing_create_stop >>
-    disch_then (qx_choosel_then [`pre`, `after`, `sH`]
-      (map_every assume_tac o CONJUNCTS)) >>
-    qexistsl_tac [`pre`, `create`, `after`, `sH`] >> asm_rewrite_tac[]]) >>
+  qpat_x_assum `?u. inv_ev_trace _ _ _ _ _ _ sT u`
+    (qx_choose_then `u` assume_tac) >>
   `inv_ev_ftrace orc p d ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u` by
     metis_tac[inv_ev_trace_ftrace] >>
   `inv_ev_ftrace orc p d ctx
@@ -233,6 +218,7 @@ Proof
     dftGasInvCreateCrossingTheory.inv_ev_crossed_request_trace) >>
   asm_simp_tac bool_ss [] >>
   disch_then (qx_choose_then `early_requests` (map_every assume_tac o CONJUNCTS)) >>
+  drule_all inv_lookup_block_contract >> strip_tac >>
   drule_all dft_fn_rel_lookup_order >> strip_tac >>
   drule_all dftGasInvCreateCrossingTheory.inv_create_crossings_one_side >>
   disch_then (DISJ_CASES_THEN assume_tac)
@@ -279,7 +265,15 @@ Theorem inv_lookup_scheduled_observation_oracle:
         inv_ev_ftrace orc p d ctx done s0 sH /\
         MEM create.inst_opcode [CREATE; CREATE2] /\
         ev_step orc p d 0 ctx create sH =
-          Abort ExHalt_abort (halt_state (set_returndata [] sH))))
+          Abort ExHalt_abort (halt_state (set_returndata [] sH)) /\
+        (?extra. sH.vs_requests = sT.vs_requests ++ extra /\
+           LENGTH extra =
+             LENGTH (FILTER (\i. ~MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) done)) /\
+        !k. LENGTH sT.vs_requests <= k /\ k < LENGTH sH.vs_requests ==>
+          ?pre y tail sy u.
+            done = pre ++ y::tail /\ inv_ev_ftrace orc p d ctx pre s0 sy /\
+            MEM y.inst_opcode [CREATE; CREATE2] /\ LENGTH sy.vs_requests = k /\
+            ev_step orc p d 0 ctx y sy = OK u /\ k < LENGTH u.vs_requests))
 Proof
   strip_tac >>
   `FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = pseudos /\

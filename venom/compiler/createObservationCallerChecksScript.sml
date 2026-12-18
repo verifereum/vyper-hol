@@ -78,6 +78,33 @@ val observation_or_static_write_text =
     mk_imp (hyps, list_mk_disj [changed arm1 arm1', arm2, halted base t])
   end;
 
+val observation_crossed_requests_text =
+  let
+    val base = observation_or_static_write_text
+    val (hyps, arms) = dest_imp base
+    val (visit, others) = dest_disj arms
+    val (static, halt) = dest_disj others
+    val (nonstatic, witness) = dest_conj halt
+    val (vars, steps) = strip_exists witness
+    val [C7, C8, initial, orc, p, d, fn8, inst, t] =
+      map (var_named base) ["C7", "C8", "initial", "orc", "p", "d", "fn8", "inst", "t"]
+    val [fn7, bb, s] = map (var_named steps) ["fn7", "bb", "s"]
+    val requests = ``
+      !k. LENGTH ^t.vs_requests <= k /\ k < LENGTH ^s.vs_requests ==>
+        ?y sy u7 m.
+          ev_reachable ^orc ^initial ^C7 ^p ^d ^fn7 y sy /\
+          sy.vs_current_bb = ^t.vs_current_bb /\
+          get_instruction ^bb (SUC sy.vs_inst_idx + m) = SOME ^inst /\
+          MEM y.inst_opcode [CREATE; CREATE2] /\
+          LENGTH sy.vs_requests = k /\ ev_step ^orc ^p ^d 0 ^C7 y sy = OK u7 /\
+          k < LENGTH u7.vs_requests``
+    val halt' = mk_conj (nonstatic,
+      list_mk_exists (vars, list_mk_conj (strip_conj steps @ [requests])))
+  in
+    list_mk_forall ([C7, C8, initial, orc, p, d, fn8, inst, t],
+      mk_imp (hyps, list_mk_disj [visit, static, halt']))
+  end;
+
 val native_observation_or_static_write_text =
   let
     val base = (``
@@ -187,7 +214,7 @@ val frontier_observation_text =
   in mk_imp (hyps, mk_disj (goal, halted)) end;
 
 
-val () = if aconv (concl request_cut_observation_or_static_write) observation_or_static_write_text
+val () = if aconv (concl request_cut_observation_or_static_write) observation_crossed_requests_text
   then () else raise Fail "request_cut_observation_or_static_write differs from its frozen text";
 val () = if aconv (concl request_cut_native_observation_or_static_write) native_observation_or_static_write_text
   then () else raise Fail "request_cut_native_observation_or_static_write differs from its frozen text";
