@@ -212,11 +212,10 @@ val stage_facts_text = close_tm ``
              (oversize_cause C vs) D_v))``;
 val () = print_text "2 in ROOT stage facts over the walk" stage_facts_text;
 
-(* deploy_gas_optimized_result restated in place: its hypotheses and its
-   existential prefix unchanged, today's conjuncts after raw_variant or the
-   root's third case at the deploy unit (the trace form at the frozen cause,
-   the source exceptional halt, compiled termination).  The third case uses
-   only vs_in of the prefix. *)
+(* deploy_gas_optimized_result restated in place: its hypotheses unchanged;
+   after vs_in and raw_variant, today's conjuncts under their own witnesses
+   or the root's third case at the deploy unit (the trace form at the frozen
+   cause, the source exceptional halt, compiled termination). *)
 val deploy_old = concl deploy_gas_optimized_result;
 val (deploy_hyps, deploy_concl) = dest_imp deploy_old;
 val (deploy_xs, deploy_body) = strip_exists deploy_concl;
@@ -239,8 +238,13 @@ val () = if List.all (fn v => tmem v (free_vars deploy_old) orelse
                               tmem v deploy_xs)
                      (free_vars deploy_root_excuse) then ()
          else raise Fail "deploy excuse has a variable the lemma does not bind";
+val (vs_in_v, today_xs) = (hd deploy_xs, tl deploy_xs);
+val () = if fst (dest_var vs_in_v) = "vs_in" andalso
+            not (exists (fn v => tmem v (free_vars deploy_root_excuse)) today_xs) then ()
+         else raise Fail "the third case binds a witness other than vs_in";
 val deploy_new = mk_imp (deploy_hyps,
-  list_mk_exists (deploy_xs,
-    mk_conj (deploy_variant, mk_disj (deploy_today, deploy_root_excuse))));
+  mk_exists (vs_in_v,
+    mk_conj (deploy_variant,
+             mk_disj (list_mk_exists (today_xs, deploy_today), deploy_root_excuse))));
 val () = print_text "deploy: deploy_gas_optimized_result restated, third case as an alternative"
   (close_tm deploy_new);
