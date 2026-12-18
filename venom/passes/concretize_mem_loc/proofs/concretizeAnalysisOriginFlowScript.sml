@@ -6,7 +6,9 @@ Ancestors
 
 Definition bp_flow_def:
   bp_flow fn aid v <=>
-    ?x. sw_seed (bp_descriptor_stream (fn_insts fn)) (Allocation aid) x /\
+    ?inst x seed sources.
+        MEM inst (fn_insts fn) /\ inst.inst_opcode <> BUMP /\
+        bp_descriptor inst = SOME (x,seed,sources) /\ Allocation aid IN seed /\
         RTC (sw_edge (bp_descriptor_stream (fn_insts fn))) x v
 End
 
@@ -16,13 +18,12 @@ Definition origin_local_flow_def:
 End
 
 Theorem bp_flow_seed:
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
+  MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [ALLOCA; DALLOCA] /\
   inst_output inst = SOME v ==> bp_flow fn inst.inst_id v
 Proof
-  rpt strip_tac >> simp[bp_flow_def] >> qexists `v` >>
-  simp[sw_seed_def, bp_descriptor_stream_member] >>
-  qexistsl [`{Allocation inst.inst_id}`, `{}`] >> simp[] >>
-  qexists `inst` >> simp[bp_descriptor_def]
+  strip_tac >> simp[bp_flow_def] >>
+  qexistsl [`inst`, `v`, `{Allocation inst.inst_id}`, `{}`] >>
+  gvs[bp_descriptor_def]
 QED
 
 Theorem bp_flow_edge:
@@ -47,9 +48,9 @@ QED
 
 Theorem bp_descriptor_seed_support:
   bp_descriptor inst = SOME (v,seed,sources) /\ a IN seed ==>
-  inst.inst_opcode = ALLOCA /\ inst_output inst = SOME v
+  MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\ bp_inst_output inst = SOME v
 Proof
-  Cases_on `inst_output inst` >> simp[bp_descriptor_def] >>
+  Cases_on `bp_inst_output inst` >> simp[bp_descriptor_def] >>
   Cases_on `inst.inst_opcode` >> simp[] >>
   rpt strip_tac >> gvs[AllCaseEqs()]
 QED
@@ -59,11 +60,11 @@ Theorem bp_descriptor_edge_support:
   u = v \/ (is_pointer_preserving_op inst.inst_opcode /\
     MEM (Var u) inst.inst_operands /\ MEM v inst.inst_outputs)
 Proof
-  Cases_on `inst_output inst` >> simp[bp_descriptor_def] >>
+  Cases_on `bp_inst_output inst` >> simp[bp_descriptor_def] >>
   Cases_on `inst.inst_opcode` >> simp[] >>
   rpt strip_tac >> gvs[AllCaseEqs(), is_pointer_preserving_op_def] >>
   gvs[MEM_MAP] >>
-  gvs[inst_output_def, AllCaseEqs()] >>
+  gvs[bp_inst_output_def, inst_output_def, AllCaseEqs()] >>
   PairCases_on `y` >> simp[] >>
   drule cfgNormBaseTheory.phi_pairs_mem_var >> simp[]
 QED
@@ -73,11 +74,10 @@ Theorem bp_flow_support:
 Proof
   simp[bp_flow_def] >> rpt strip_tac >>
   `x IN fn_pv P fn` by
-    (gvs[sw_seed_def, bp_descriptor_stream_member] >>
-     drule_all bp_descriptor_seed_support >> strip_tac >>
+    (drule_all bp_descriptor_seed_support >> strip_tac >>
      simp[fn_pv_def] >>
      `x IN ptr_roots P fn` by
-       (simp[ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
+       (gvs[ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
      metis_tac[concretizeAnalysisRootsTheory.ptr_roots_finite,
        pointer_derived_vars_roots, SUBSET_DEF]) >>
   `!u w. RTC (sw_edge (bp_descriptor_stream (fn_insts fn))) u w ==>

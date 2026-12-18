@@ -1,7 +1,7 @@
 Theory ctorDeployMemoryRunMemEntryBoundary
 Ancestors
   ctorDeployLoweringDefs deployUnitProducers vyperCompiler venomInst list
-  moduleLowering context compileVyper compileEnv
+  moduleLowering context compileVyper compileEnv entryArgPtrs
   ctorDeployDefs e2eEntry o1PassContract allocaHistory venomState
 
 Theorem ctor_checked_lookup_identity:
@@ -42,7 +42,8 @@ Proof
   Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  first_x_assum drule >> simp[]
+  first_x_assum drule >> simp[] >>
+  drule compile_register_abi_arg_phases_source >> strip_tac >> simp[]
 QED
 
 Theorem ctor_checked_package_return_buf:

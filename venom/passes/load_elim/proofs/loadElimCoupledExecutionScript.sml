@@ -163,7 +163,7 @@ Proof
   `pa.pa_load_lbl = s.vs_current_bb` by metis_tac[] >>
   drule_all le_reached_collected_action_latest_join >> strip_tac >>
   `?w. le_key_read ctx.lctx_addr_space
-     (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+     (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
        (normalize_operand ctx.lctx_dfg []) i) u = SOME w /\
      lookup_var pa.pa_phi_out t = SOME w` by
     (fs[le_latest_captures_def, Excl "isPREFIX"] >> metis_tac[]) >>

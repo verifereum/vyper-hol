@@ -7,7 +7,8 @@ Ancestors
   vyperStorageFootprint vyperState loweringPosts bodyPtrDefs
   exprLoweringProps loweringStateRelDefs localPtrsProps compileEnv
   venomState venomMemDefs ptrDiscipline finite_map words arithmetic pred_set
-  bodyFullForArrayItemReserved[qualified]
+  bodyFullForArrayItemReserved[qualified] exprSimBufferStore[qualified]
+  bodyPtrMakeArrayCopyStateFrame[qualified]
 
 Theorem array_copy_scope_imm_base[local]:
   cenv_top_ext c bc scopes ==> bc.ce_imm_alloca = c.ce_imm_alloca
@@ -77,7 +78,7 @@ Proof
   decide_tac
 QED
 
-Theorem array_copy_frame_old_ghost[local]:
+Theorem for_array_copy_preserves_old_ghost:
   stmt_state_rel (H:(bool # bytes32 # type_value) list # num list) ctx func c cx es s /\
   ghost_inv_at D lo d c cx es G tn s /\
   return_buf_frame d c sa s /\ local_ptrs_reserved c sa /\
@@ -118,6 +119,50 @@ Proof
       qpat_assum `!j. _ ==> (j IN tf.t_mem <=> _)` (qspec_then `i` mp_tac) >> simp[])
   >> qpat_assum `!a n. _ ==> mem_bytes_at a n _ = _`
        (qspecl_then [`0`,`lo`] mp_tac) >> simp[]
+QED
+
+(* A staging write targets an allocation with no source-language binding. *)
+Theorem for_array_copy_to_scratch_state:
+  stmt_state_rel H ctx func c cx es s /\ local_ptrs_reserved c sa /\
+  fn_inst_ids_distinct func /\ not_local_ptr c es.scopes x /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_outputs = [x] /\
+  FLOOKUP s.vs_allocas inst.inst_id = SOME (off,cap) /\
+  typed_copy_state_frame sa off cap s t ==>
+  stmt_state_rel H ctx func c cx es t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `q = t with <|vs_prev_bb := s.vs_prev_bb;
+                            vs_current_bb := s.vs_current_bb;
+                            vs_inst_idx := s.vs_inst_idx|>` >>
+  `stmt_state_rel H ctx func c cx es q` suffices_by
+    (simp[Abbr `q`,bodyPtrMakeArrayCopyStateFrameTheory.literal_stmt_state_rel_cursor]) >>
+  irule exprSimBufferStoreTheory.buffer_store_state_frame >>
+  qexistsl [`off`,`cap`,`s`,`sa`] >>
+  qpat_assum `typed_copy_state_frame _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def,typed_copy_frame_def]) >>
+  simp[Abbr `q`] >> rpt conj_tac
+  >- (rpt strip_tac >>
+      drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
+      drule_all local_ptrs_rel_alloca_disjoint >>
+      simp[loweringStateRelDefsTheory.regions_disjoint_def,DISJ_COMM])
+  >- (rpt strip_tac >> fs[lookup_var_def])
+  >- (rpt strip_tac >>
+      qpat_assum `!a n. _ ==> mem_bytes_at a n t.vs_memory = _` irule >>
+      simp[]) >>
+  disch_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `immutable_alloca_sep func (c with ce_module := src) cx es s` by
+    (Cases_on `src = c.ce_module` >>
+     fs[stmt_state_rel_def, state_rel_def, optionTheory.IS_SOME_EXISTS,
+        compileEnvTheory.compile_env_component_equality] >> metis_tac[]) >>
+  rename1 `regions_disjoint imm_off (type_memory_size tv) off cap` >>
+  qpat_x_assum `immutable_alloca_sep _ _ _ _ _`
+    (mp_tac o SIMP_RULE (srw_ss()) [immutable_alloca_sep_def]) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!name tv v off. _ ==> _ /\ _ /\ _`
+    (qspecl_then [`name`,`tv`,`v`,`imm_off`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> _`
+    (drule_all_then ACCEPT_TAC)
 QED
 
 Theorem array_copy_extend_ghost[local]:
@@ -195,7 +240,7 @@ Proof
   >- (irule array_copy_install_state >> simp[] >>
       qexistsl [`c`,`dw`,`inst`,`s`,`sa`] >> gvs[]) >>
   `ghost_inv_at (DF H) lo d c cx es Gf tnf t` by
-    (irule array_copy_frame_old_ghost >>
+    (irule for_array_copy_preserves_old_ghost >>
      goal_assum (drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `typed_copy_state_frame _ _ _ _ _`)) >>

@@ -162,7 +162,8 @@ Theorem layout_canonical_ordinary_memory_pending:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
@@ -254,7 +255,8 @@ Theorem layout_canonical_ordinary_memory_success[local]:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
@@ -299,7 +301,8 @@ Theorem layout_canonical_memory_success_headroom_static:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
@@ -337,7 +340,8 @@ Theorem layout_canonical_memory_success:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend

@@ -2,7 +2,7 @@ Theory sueReadWindow
 Ancestors decodeAbortDefs singleUseExpansionSupplySim singleUseExpansionSupplyProofs
   singleUseExpansionDefs dfgDefs venomWf venomInst irSupply list rich_list arithmetic relation pred_set
   readWindowTransport stateEquiv stateFrame venomState venomExecSemantics
-  analysisSimDefs venomExecProps finite_map
+  analysisSimDefs venomExecProps finite_map singleUseExpansionBlockSegments
 
 Triviality sue_segment_copy_provenance:
   ir_supply_inst_ok s /\ sue_expand_inst_supply dfg s inst = (out,s') ==>
@@ -17,16 +17,25 @@ Triviality sue_segment_copy_provenance:
 Proof
   strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
   >- (gvs[sue_expand_inst_supply_def, LIST_REL_EL_EQN]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> fs[sue_expand_inst_supply_def] >>
-  rename1 `sue_expand_ops_supply dfg inst s inst.inst_operands 0 = (copies,ops,final_supply)` >>
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  qabbrev_tac `ist = inst with inst_operands := stored` >>
+  Cases_on `sue_expand_ops_supply dfg ist s stored 0` >> PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply dfg ist s stored 0 = (copies,ops,final_supply)` >>
+  `stored = DROP 0 ist.inst_operands` by simp[Abbr `ist`] >>
   drule_all sue_expand_ops_supply_prefix >> strip_tac >>
-  drule sue_expand_ops_supply_copies >> strip_tac >>
-  drule sue_expand_ops_supply_provenance >> strip_tac >>
-  qexists_tac `copies` >> gvs[] >>
+  drule_all sue_expand_ops_supply_copies >> strip_tac >>
+  drule_all sue_expand_ops_supply_provenance >> strip_tac >>
+  `out = copies ++ [inst with inst_operands :=
+                     python_stack_operands inst.inst_opcode ops]` by
+    fs[sue_expand_inst_supply_def, Abbr `ist`, Abbr `stored`] >>
+  `LENGTH ops = LENGTH inst.inst_operands` by
+    (drule sue_expand_ops_supply_length >> simp[Abbr `stored`]) >>
+  qexists_tac `copies` >> simp[] >>
   conj_tac
-  >- (fs[EVERY_MEM, MEM_FLAT, MEM_MAP] >> rpt strip_tac >>
+  >- (fs[EVERY_MEM, MEM_FLAT, MEM_MAP, Abbr `stored`] >> rpt strip_tac >>
       metis_tac[MEM]) >>
+  qpat_x_assum `LIST_REL _ stored ops` mp_tac >>
+  simp[Abbr `stored`, sue_stack_operands_rel] >> strip_tac >>
   irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
@@ -81,18 +90,43 @@ Proof
   drule_all sue_segment_offset_el >> simp[EL_APPEND2]
 QED
 
+Triviality sue_read_segments_index:
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\ i < LENGTH xs ==>
+  i < LENGTH segs /\
+  sue_block_seg_rel dfg s fn' (EL i xs) (EL i segs) /\
+  EL i segs <> []
+Proof
+  simp[LIST_REL_EL_EQN] >> metis_tac[sue_block_seg_shape]
+QED
+
+Triviality sue_read_segment_expansion:
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  sue_block_seg_rel dfg s fn' inst seg /\ ir_supply_inst_ok s ==>
+  ?si sf. sue_supply_extends s si /\ ir_supply_inst_ok si /\
+          sue_expand_inst_supply dfg si inst = (seg,sf)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule decode_window_opcode_facts >> strip_tac >>
+  drule_all (iffLR sue_block_seg_ordinary_exact) >> strip_tac >>
+  qexistsl [`si`, `sj`] >> fs[sue_supply_extends_def]
+QED
+
 Triviality sue_segment_paths:
-  sue_segments_supply dfg s xs = (segs,s') /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
   ir_supply_inst_ok s /\ i < LENGTH xs /\
+  (pure_decode_opcode (EL i xs).inst_opcode \/
+   MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
   MEM (Var v) (EL i xs).inst_operands ==>
   ?h. h < LENGTH (EL i segs) /\
       MEM (Var v) (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_operands /\
       RTC (pure_dda_step (FLAT segs))
         (sue_segment_offset segs (SUC i) - 1) (sue_segment_offset segs i + h)
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
-  drule_all sue_segments_supply_index >> strip_tac >>
-  `ir_supply_inst_ok si` by metis_tac[sue_supply_extends_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule sue_block_segs_shape >> strip_tac >>
+  drule_all sue_read_segments_index >> strip_tac >>
+  drule_all sue_read_segment_expansion >> strip_tac >>
   drule_all sue_segment_copy_provenance >>
   disch_then (qx_choose_then `copies` (map_every assume_tac o CONJUNCTS)) >>
   qabbrev_tac `end_inst = LAST (EL i segs)` >>
@@ -124,24 +158,24 @@ Proof
 QED
 
 Triviality sue_segment_protected_write:
-  sue_segments_supply dfg s xs = (segs,s') /\
-  ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ MEM v s.irs_used_vars /\
   i < LENGTH xs /\ h < LENGTH (EL i segs) /\
   MEM v (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_outputs ==>
   h = LENGTH (EL i segs) - 1 /\ MEM v (EL i xs).inst_outputs
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
-  drule_all sue_segments_supply_index >> strip_tac >>
-  `ir_supply_inst_ok si /\ MEM v si.irs_used_vars` by
-    metis_tac[sue_supply_extends_def, sue_supply_extends_members] >>
-  drule_all sue_expand_inst_supply_segment >> strip_tac >>
-  `i < LENGTH segs` by simp[] >>
+  strip_tac >> drule_all sue_read_segments_index >> strip_tac >>
+  drule sue_block_seg_shape >> strip_tac >>
+  fs[LIST_REL_EL_EQN] >>
+  `sue_segment_copies fn s (EL i xs) (EL i segs)` by metis_tac[] >>
   drule_all sue_segment_offset_el >> strip_tac >>
-  Cases_on `h < LENGTH assigns`
-  >- (gvs[EL_APPEND1, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
-      metis_tac[EL_MEM]) >>
-  `h = LENGTH assigns` by (fs[] >> decide_tac) >>
-  gvs[EL_APPEND2]
+  Cases_on `h < LENGTH (FRONT (EL i segs))`
+  >- (`EL h (EL i segs) = EL h (FRONT (EL i segs))` by
+        metis_tac[EL_FRONT, NULL_EQ] >>
+      fs[sue_segment_copies_def, EVERY_EL] >> metis_tac[MEM]) >>
+  `h = LENGTH (EL i segs) - 1` by (fs[listTheory.LENGTH_FRONT] >> decide_tac) >>
+  `EL h (EL i segs) = LAST (EL i segs)` by simp[LAST_EL, PRE_SUB1] >>
+  metis_tac[ADD_COMM]
 QED
 
 Triviality sue_segment_last_index_shift:
@@ -154,16 +188,15 @@ Proof
 QED
 
 Triviality sue_segments_protected_interval:
-  sue_segments_supply dfg s xs = (segs,s') /\
-  ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
   l <= n /\ n < LENGTH xs /\
   sue_segment_offset segs l <= lo /\
   hi <= sue_segment_offset segs (SUC n) - 1 /\
   ~writes_between xs v l n ==>
   ~writes_between (FLAT segs) v lo hi
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
-  drule sue_segments_supply_nonempty >> strip_tac >>
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
   PURE_REWRITE_TAC [writes_between_def] >> strip_tac >>
   rename1 `lo <= p` >> drule sue_segment_interior >> strip_tac >>
   `i < LENGTH xs` by metis_tac[] >>
@@ -189,7 +222,7 @@ Proof
 QED
 
 Triviality sue_segment_bounds:
-  sue_segments_supply dfg s xs = (segs,s') /\ i < LENGTH xs ==>
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\ i < LENGTH xs ==>
   (EL (sue_segment_offset segs (SUC i) - 1) (FLAT segs)).inst_opcode =
     (EL i xs).inst_opcode /\
   (EL (sue_segment_offset segs (SUC i) - 1) (FLAT segs)).inst_outputs =
@@ -199,32 +232,37 @@ Triviality sue_segment_bounds:
   (!j. j < LENGTH (EL i segs) ==>
        sue_segment_offset segs i + j <= sue_segment_offset segs (SUC i) - 1)
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
-  drule_all sue_segments_supply_index >> strip_tac >>
-  drule sue_expand_inst_supply_nonempty >> strip_tac >>
-  drule sue_expand_inst_supply_last >> strip_tac >>
+  strip_tac >> drule_all sue_read_segments_index >> strip_tac >>
+  drule sue_block_seg_shape >> strip_tac >>
   `i < LENGTH segs` by simp[] >>
   drule_all sue_segment_last_index_shift >> strip_tac >>
   `0 < LENGTH (EL i segs)` by (Cases_on `EL i segs` >> fs[]) >>
   `LENGTH (EL i segs) - 1 < LENGTH (EL i segs)` by decide_tac >>
-  drule_all sue_segments_supply_last_outputs >> strip_tac >>
   `EL (sue_segment_offset segs (SUC i) - 1) (FLAT segs) = LAST (EL i segs)` by
     (drule_all sue_segment_offset_el >>
      simp[LAST_EL, PRE_SUB1] >> metis_tac[]) >>
-  simp[sue_segment_offset_suc] >> decide_tac
+  `sue_segment_offset segs (SUC i) <= LENGTH (FLAT segs)` by
+    (irule sue_segment_offset_bound >> simp[]) >>
+  `sue_segment_offset segs (SUC i) =
+   sue_segment_offset segs i + LENGTH (EL i segs)` by
+    (irule sue_segment_offset_suc >> simp[]) >>
+  simp[] >> decide_tac
 QED
 
 Triviality sue_segments_dda_step:
-  sue_segments_supply dfg s xs = (segs,s') /\ ir_supply_inst_ok s /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\
   (!i v. i < LENGTH xs /\ MEM (Var v) (EL i xs).inst_operands ==>
-         MEM v s.irs_used_vars) /\ pure_dda_step xs p d ==>
+         MEM v s.irs_used_vars) /\ pure_dda_step xs p d /\
+  (pure_decode_opcode (EL p xs).inst_opcode \/
+   MEM (EL p xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   RTC (pure_dda_step (FLAT segs))
     (sue_segment_offset segs (SUC p) - 1) (sue_segment_offset segs (SUC d) - 1)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `pure_dda_step xs p d` (strip_assume_tac o REWRITE_RULE [pure_dda_step_def]) >>
   `d < LENGTH xs` by decide_tac >>
-  drule sue_segments_supply_length >> strip_tac >>
+  drule sue_block_segs_shape >> strip_tac >>
   drule_all sue_segment_paths >> strip_tac >>
   `p < LENGTH segs` by simp[] >>
   `sue_segment_offset segs p + h < LENGTH (FLAT segs)` by
@@ -240,7 +278,7 @@ Proof
   `~writes_between (FLAT segs) v (SUC (sue_segment_offset segs (SUC d) - 1))
      (sue_segment_offset segs p + h)` by
     (irule sue_segments_protected_interval >>
-     qexistsl_tac [`dfg`, `SUC d`, `p`, `s`, `s'`, `xs`] >>
+     qexistsl_tac [`dfg`, `fn`, `fn'`, `SUC d`, `p`, `s`, `xs`] >>
      asm_rewrite_tac[] >> decide_tac) >>
   `(EL (sue_segment_offset segs (SUC d) - 1) (FLAT segs)).inst_opcode =
     (EL d xs).inst_opcode /\
@@ -254,27 +292,30 @@ Proof
 QED
 
 Triviality sue_segments_dda_path:
-  sue_segments_supply dfg s xs = (segs,s') /\ ir_supply_inst_ok s /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\
   (!i v. i < LENGTH xs /\ MEM (Var v) (EL i xs).inst_operands ==>
          MEM v s.irs_used_vars) ==>
   !p d. RTC (pure_dda_step xs) p d ==>
+    (pure_decode_opcode (EL p xs).inst_opcode \/
+     MEM (EL p xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
     RTC (pure_dda_step (FLAT segs))
       (sue_segment_offset segs (SUC p) - 1) (sue_segment_offset segs (SUC d) - 1)
 Proof
-  strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [
-    `R` |-> `pure_dda_step xs`,
-    `Q` |-> `RTC (pure_dda_step (FLAT (segs:instruction list list)))`,
-    `f` |-> `\i. sue_segment_offset (segs:instruction list list) (SUC i) - 1`]
-    (INST_TYPE [alpha |-> ``:num``, beta |-> ``:num``]
-      RTC_lifts_reflexive_transitive_relations))) >>
-  impl_tac >- (simp[] >> metis_tac[sue_segments_dda_step]) >>
-  disch_then ACCEPT_TAC
+  strip_tac >> ho_match_mp_tac RTC_INDUCT >> conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >> disch_tac >>
+  qpat_assum `pure_dda_step xs _ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [pure_dda_step_def]) >>
+  drule_all_then assume_tac sue_segments_dda_step >>
+  irule RTC_TRANS >> qexists_tac `sue_segment_offset segs (SUC p') - 1` >>
+  simp[]
 QED
 
 Triviality sue_segment_use_or_copy:
-  sue_segments_supply dfg s xs = (segs,s') /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
   ir_supply_inst_ok s /\ i < LENGTH xs /\ h < LENGTH (EL i segs) /\
+  (pure_decode_opcode (EL i xs).inst_opcode \/
+   MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
   MEM (Var v) (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_operands ==>
   MEM (Var v) (EL i xs).inst_operands \/
   ?j. j < h /\
@@ -287,18 +328,16 @@ Triviality sue_segment_use_or_copy:
           MEM (Var w) (EL i xs).inst_operands
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule sue_segments_supply_length >> strip_tac >>
-  drule_all sue_segments_supply_index >> strip_tac >>
-  `ir_supply_inst_ok si` by metis_tac[sue_supply_extends_def] >>
+  drule sue_block_segs_shape >> strip_tac >>
+  drule_all sue_read_segments_index >> strip_tac >>
+  drule_all sue_read_segment_expansion >> strip_tac >>
   drule_all sue_segment_copy_provenance >>
   disch_then (qx_choose_then `copies` (map_every assume_tac o CONJUNCTS)) >>
   qabbrev_tac `end_inst = LAST (EL i segs)` >>
   `i < LENGTH segs` by simp[] >>
   drule_all sue_segment_offset_el >> strip_tac >>
   Cases_on `h < LENGTH copies`
-  >- (disj1_tac >> fs[EVERY_EL, EL_APPEND1] >>
-      qpat_x_assum `!n. n < LENGTH copies ==> _` (mp_tac o Q.SPEC `h`) >>
-      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> gvs[]) >>
+  >- (disj1_tac >> fs[EVERY_MEM, EL_APPEND1] >> metis_tac[EL_MEM, MEM]) >>
   `h = LENGTH copies` by (fs[] >> decide_tac) >>
   `MEM (Var v) end_inst.inst_operands` by fs[EL_APPEND2] >>
   qpat_x_assum `LIST_REL _ _ _` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [LIST_REL_EL_EQN]) >>
@@ -337,8 +376,8 @@ Proof
 QED
 
 Triviality sue_segments_use_interval:
-  sue_segments_supply dfg s xs = (segs,s') /\
-  ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\ MEM v s.irs_used_vars /\
   u < LENGTH xs /\ p < LENGTH xs /\
   j < LENGTH (EL u segs) /\ h < LENGTH (EL p segs) /\
   ~writes_between xs v (MIN u p) (MAX u p) ==>
@@ -346,12 +385,12 @@ Triviality sue_segments_use_interval:
     (MIN (sue_segment_offset segs u + j) (sue_segment_offset segs p + h))
     (MAX (sue_segment_offset segs u + j) (sue_segment_offset segs p + h))
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
   `MIN u p <= u /\ MIN u p <= p /\ u <= MAX u p /\ p <= MAX u p /\
     MAX u p < LENGTH xs /\ MIN u p <= MAX u p` by
     (simp[MIN_DEF, MAX_DEF] >> decide_tac) >>
   irule sue_segments_protected_interval >>
-  qexistsl_tac [`dfg`, `MIN u p`, `MAX u p`, `s`, `s'`, `xs`] >>
+  qexistsl_tac [`dfg`, `fn`, `fn'`, `MIN u p`, `MAX u p`, `s`, `xs`] >>
   asm_rewrite_tac[] >>
   `sue_segment_offset segs (MIN u p) <= sue_segment_offset segs u /\
     sue_segment_offset segs (MIN u p) <= sue_segment_offset segs p` by
@@ -366,20 +405,31 @@ Proof
 QED
 
 Triviality sue_segments_anchor_use:
-  sue_segments_supply dfg s xs = (segs,s') /\ ir_supply_inst_ok s /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\
   (!i v. i < LENGTH xs /\ MEM (Var v) (EL i xs).inst_operands ==>
          MEM v s.irs_used_vars) /\
   k < LENGTH xs /\ p < LENGTH xs /\ h < LENGTH (EL p segs) /\ u <= j /\ j <= k /\
   (j = k \/ (EL j xs).inst_opcode = ASSERT) /\
+  MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3] /\
+
   RTC (pure_dda_step xs) j u /\ MEM (Var v) (EL u xs).inst_operands /\
   ~writes_between xs v (MIN u p) (MAX u p) ==>
   anchored_before (FLAT segs) (sue_segment_offset segs (SUC k) - 1)
     (sue_segment_offset segs p + h) v
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule sue_segments_supply_length >> strip_tac >>
+  drule sue_block_segs_shape >> strip_tac >>
   `j < LENGTH xs /\ u < LENGTH xs` by decide_tac >>
   `MEM v s.irs_used_vars` by metis_tac[] >>
+  Q.SUBGOAL_THEN `pure_decode_opcode (EL j xs).inst_opcode \/
+    MEM (EL j xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+  >- (qpat_x_assum `j = k \/ _` DISJ_CASES_TAC >> fs[]) >>
+  Q.SUBGOAL_THEN `pure_decode_opcode (EL u xs).inst_opcode \/
+    MEM (EL u xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+  >- (qpat_assum `RTC (pure_dda_step xs) j u`
+        (mp_tac o ONCE_REWRITE_RULE [RTC_CASES2]) >>
+      strip_tac >> fs[pure_dda_step_def]) >>
   drule_all sue_segment_paths >> strip_tac >> rename1 `t < LENGTH (EL u segs)` >>
   `RTC (pure_dda_step (FLAT segs))
       (sue_segment_offset segs (SUC j) - 1) (sue_segment_offset segs (SUC u) - 1)`
@@ -397,10 +447,10 @@ Proof
 QED
 
 Triviality sue_segment_end_before:
-  sue_segments_supply dfg s xs = (segs,s') /\ i < j /\ j < LENGTH xs ==>
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\ i < j /\ j < LENGTH xs ==>
   sue_segment_offset segs (SUC i) - 1 < sue_segment_offset segs j
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
   `SUC (sue_segment_offset segs (SUC i) - 1) = sue_segment_offset segs (SUC i)` by
     metis_tac[sue_segment_bounds, LESS_TRANS] >>
   `SUC i <= j /\ j <= LENGTH segs` by decide_tac >>
@@ -411,10 +461,12 @@ QED
 
 Triviality sue_segments_anchor_transport:
   !xs k p v. anchored_before xs k p v ==>
-    sue_segments_supply dfg s xs = (segs,s') /\ ir_supply_inst_ok s /\
+    LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\
     (!i v. i < LENGTH xs /\ MEM (Var v) (EL i xs).inst_operands ==>
            MEM v s.irs_used_vars) /\
-    k < LENGTH xs /\ p < LENGTH xs /\ MEM v s.irs_used_vars ==>
+    k < LENGTH xs /\ p < LENGTH xs /\
+    MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3] /\ MEM v s.irs_used_vars ==>
     !h. h < LENGTH (EL p segs) ==>
       anchored_before (FLAT segs) (sue_segment_offset segs (SUC k) - 1)
         (sue_segment_offset segs p + h) v
@@ -424,13 +476,12 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt strip_tac >> rename1 `d < MIN k p` >>
   `d < k /\ d < p /\ d < LENGTH xs` by (fs[MIN_DEF, AllCaseEqs()] >> decide_tac) >>
-  drule sue_segments_supply_length >> strip_tac >>
+  drule sue_block_segs_shape >> strip_tac >>
   qabbrev_tac `read_pos = sue_segment_offset segs (SUC k) - 1` >>
   qabbrev_tac `def_pos = sue_segment_offset segs (SUC d) - 1` >>
   qabbrev_tac `use_pos = sue_segment_offset segs p + h` >>
   `sue_segment_offset segs k <= read_pos` by
-    (drule sue_segments_supply_nonempty >> strip_tac >>
-     `k < LENGTH segs` by simp[] >>
+    (`k < LENGTH segs` by simp[] >>
      `EL k segs <> []` by fs[EVERY_EL] >>
      drule_all sue_segment_last_index_shift >> simp[Abbr `read_pos`]) >>
   `def_pos < MIN read_pos use_pos` by
@@ -448,12 +499,11 @@ Proof
      metis_tac[sue_segment_offset_mono]) >>
   `~writes_between (FLAT segs) v (SUC def_pos) use_pos` by
     (irule sue_segments_protected_interval >>
-     qexistsl_tac [`dfg`, `SUC d`, `p`, `s`, `s'`, `xs`] >>
+     qexistsl_tac [`dfg`, `fn`, `fn'`, `SUC d`, `p`, `s`, `xs`] >>
      fs[Abbr `use_pos`] >> decide_tac) >>
   irule (CONJUNCT2 anchored_before_rules) >> qexists_tac `def_pos` >>
   asm_rewrite_tac[] >> gen_tac >> strip_tac >>
   `d < LENGTH segs` by simp[] >>
-  drule sue_segments_supply_nonempty >> strip_tac >>
   `EL d segs <> []` by fs[EVERY_EL] >>
   `LENGTH (EL d segs) - 1 < LENGTH (EL d segs)` by (Cases_on `EL d segs` >> fs[]) >>
   `def_pos = sue_segment_offset segs d + (LENGTH (EL d segs) - 1)` by
@@ -478,24 +528,26 @@ Proof
 QED
 
 Triviality sue_segment_opcode:
-  sue_segments_supply dfg s xs = (segs,s') /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
   ir_supply_inst_ok s /\ i < LENGTH xs /\ h < LENGTH (EL i segs) ==>
   (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_opcode = ASSIGN \/
   (EL (sue_segment_offset segs i + h) (FLAT segs)).inst_opcode = (EL i xs).inst_opcode
 Proof
-  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
-  drule_all sue_segments_supply_index >> strip_tac >>
-  `ir_supply_inst_ok si` by metis_tac[sue_supply_extends_def] >>
-  drule_all sue_expand_inst_supply_segment >> strip_tac >>
-  `i < LENGTH segs` by simp[] >>
+  strip_tac >> drule_all sue_read_segments_index >> strip_tac >>
+  drule sue_block_seg_shape >> strip_tac >>
   drule_all sue_segment_offset_el >> strip_tac >>
-  Cases_on `h < LENGTH assigns` >- fs[EL_APPEND1, EVERY_EL] >>
-  `h = LENGTH assigns` by (fs[] >> decide_tac) >>
-  fs[EL_APPEND2]
+  Cases_on `h < LENGTH (FRONT (EL i segs))`
+  >- (`EL h (EL i segs) = EL h (FRONT (EL i segs))` by
+        metis_tac[EL_FRONT, NULL_EQ] >>
+      fs[EVERY_EL]) >>
+  `h = LENGTH (EL i segs) - 1` by (fs[listTheory.LENGTH_FRONT] >> decide_tac) >>
+  `EL h (EL i segs) = LAST (EL i segs)` by simp[LAST_EL, PRE_SUB1] >>
+  metis_tac[ADD_COMM]
 QED
 
 Triviality sue_segments_read_window:
-  sue_segments_supply dfg s xs = (segs,s') /\ ir_supply_inst_ok s /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
+  LIST_REL (sue_segment_copies fn s) xs segs /\ ir_supply_inst_ok s /\
   (!i v. i < LENGTH xs /\ MEM (Var v) (EL i xs).inst_operands ==>
          MEM v s.irs_used_vars) /\ read_window_anchored xs k m ==>
   read_window_anchored (FLAT segs)
@@ -509,8 +561,7 @@ Proof
   qabbrev_tac `b = sue_segment_offset segs (SUC m) - 1` >>
   `a < sue_segment_offset segs m /\ sue_segment_offset segs m <= b` by
     (unabbrev_all_tac >> conj_tac >- metis_tac[sue_segment_end_before] >>
-     drule sue_segments_supply_length >> strip_tac >>
-     drule sue_segments_supply_nonempty >> strip_tac >>
+     drule sue_block_segs_shape >> strip_tac >>
      `m < LENGTH segs` by simp[] >>
      `EL m segs <> []` by fs[EVERY_EL] >>
      drule_all sue_segment_last_index_shift >> simp[]) >>
@@ -522,7 +573,7 @@ Proof
   asm_rewrite_tac[read_window_anchored_def] >> gen_tac >> strip_tac >>
   `p < LENGTH (FLAT segs)` by decide_tac >>
   drule sue_segment_interior >> strip_tac >>
-  drule sue_segments_supply_length >> strip_tac >>
+  drule sue_block_segs_shape >> strip_tac >>
   `i < LENGTH xs` by metis_tac[] >>
   `k < i /\ i <= m` by
     (conj_tac >> CCONTR_TAC
@@ -544,6 +595,9 @@ Proof
       metis_tac[sue_segment_opcode]) >>
   gen_tac >> strip_tac >>
   `MEM (Var v) (EL (sue_segment_offset segs i + j) (FLAT segs)).inst_operands` by metis_tac[] >>
+  Q.SUBGOAL_THEN `pure_decode_opcode (EL i xs).inst_opcode \/
+    MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+  >- fs[] >>
   drule_all sue_segment_use_or_copy >> disch_then (DISJ_CASES_THEN strip_assume_tac)
   >- (qpat_x_assum `!v. MEM (Var v) (EL i xs).inst_operands ==> _` drule >>
       disch_then (DISJ_CASES_THEN strip_assume_tac)
@@ -562,11 +616,10 @@ Proof
 QED
 
 Theorem sue_segments_read_window_anchored:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
-  EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
   MEM bb fn.fn_blocks /\ ir_supply_inst_ok supply /\
   set (fn_ir_vars fn) SUBSET set supply.irs_used_vars /\
-  sue_segments_supply (dfg_build_function fn) supply bb.bb_instructions = (segs,supply') /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn') bb.bb_instructions segs /\
+  LIST_REL (sue_segment_copies fn supply) bb.bb_instructions segs /\
   read_window_anchored bb.bb_instructions k m ==>
   read_window_anchored (FLAT segs)
     (sue_segment_offset segs (SUC k) - 1)
@@ -574,7 +627,7 @@ Theorem sue_segments_read_window_anchored:
 Proof
   strip_tac >> irule sue_segments_read_window >>
   goal_assum (drule_at Any) >>
-  qexistsl_tac [`dfg_build_function fn`, `supply`, `supply'`] >> asm_rewrite_tac[] >>
+  qexistsl_tac [`dfg_build_function fn`, `fn`, `fn'`, `supply`] >> asm_rewrite_tac[] >>
   rpt strip_tac >>
   `v IN set (fn_ir_vars fn)` by
     (simp[irSupplyTheory.fn_ir_vars_member] >> metis_tac[EL_MEM, operand_var_in_inst_uses]) >>
@@ -656,105 +709,112 @@ Proof
          Cases_on `step_inst_base inst t` >>
          gvs[step_inst_non_invoke, sue_result_rel_def, lift_result_def]) >>
       gvs[sue_expand_inst_supply_def] >> qexists_tac `t` >> simp[run_insts_def]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  `(!a v. MEM a q /\ a.inst_operands = [Var v] ==> v IN FDOM u.vs_vars) /\
-   EVERY (\a. a.inst_opcode = ASSIGN) q` by
-    (drule sue_expand_ops_supply_copies >>
-     rw[EVERY_MEM] >> metis_tac[sue_decode_operand_defined, operand_11, CONS_11]) >>
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  qabbrev_tac `ist = inst with inst_operands := stored` >>
+  Cases_on `sue_expand_ops_supply dfg ist s stored 0` >> PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply dfg ist s stored 0 = (copies,ops,final_supply)` >>
+  `stored = DROP 0 ist.inst_operands` by simp[Abbr `ist`] >>
+  `!v. MEM (Var v) stored ==> v IN P` by simp[Abbr `stored`] >>
+  `(!a v. MEM a copies /\ a.inst_operands = [Var v] ==> v IN FDOM u.vs_vars) /\
+   EVERY (\a. a.inst_opcode = ASSIGN) copies` by
+    (drule_all sue_expand_ops_supply_copies >>
+     rw[EVERY_MEM, Abbr `stored`] >>
+     metis_tac[sue_decode_operand_defined, operand_11, CONS_11]) >>
   drule_all sue_expand_ops_supply_sim >>
   disch_then (qspecl_then [`0`, `C`] strip_assume_tac) >>
-  `decode_fault_at inst u ==> decode_fault_at (inst with inst_operands := r0) uu` by
+  qabbrev_tac `i' = inst with inst_operands := python_stack_operands inst.inst_opcode ops` >>
+  `segment = copies ++ [i']` by
+    fs[sue_expand_inst_supply_def, Abbr `ist`, Abbr `stored`, Abbr `i'`] >>
+  `LIST_REL (\op nop. eval_operand nop uu = eval_operand op u)
+     inst.inst_operands i'.inst_operands` by
+    (`LENGTH ops = LENGTH inst.inst_operands` by
+       (drule sue_expand_ops_supply_length >> simp[Abbr `stored`]) >>
+     qpat_x_assum `LIST_REL _ stored ops` mp_tac >>
+     simp[Abbr `i'`, Abbr `stored`, sue_stack_operands_rel]) >>
+  `i'.inst_opcode = inst.inst_opcode` by simp[Abbr `i'`] >>
+  `decode_fault_at inst u ==> decode_fault_at i' uu` by
     (strip_tac >> irule read_window_paired_fault >>
      qexistsl_tac [`inst`, `u`] >> fs[LIST_REL_EL_EQN]) >>
-  `!u1. step_inst_base inst u = OK u1 ==>
-     ?w1. step_inst_base (inst with inst_operands := r0) uu = OK w1 /\ sue_state_rel P u1 w1` by
-    (rpt strip_tac >>
-     `?w. run_insts 0 C q t = OK w /\ sue_state_rel P u w /\ w.vs_inst_idx = t.vs_inst_idx /\
-         sue_result_rel P (step_inst 0 C inst u)
-           (step_inst 0 C (inst with inst_operands := r0) w)` by
-       (irule sue_expand_ops_supply_step_sim >> metis_tac[]) >>
-     `uu = w` by gvs[] >>
-     Cases_on `step_inst_base (inst with inst_operands := r0) w` >>
-     gvs[step_inst_non_invoke, sue_result_rel_def, lift_result_def]) >>
-  qexists_tac `uu` >> simp[]
+  `sue_result_rel P (step_inst 0 C inst u) (step_inst 0 C i' uu)` by
+    (`sue_result_rel P (step_inst 0 C inst u) (step_inst 0 C (LAST segment) uu)`
+       suffices_by simp[LAST_APPEND_CONS] >>
+     irule sue_expand_inst_supply_step_values >>
+     simp[LAST_APPEND_CONS] >> metis_tac[]) >>
+  qexistsl [`copies`, `i'`, `uu`] >> simp[] >> rpt strip_tac >>
+  Cases_on `step_inst_base i' uu` >>
+  gvs[step_inst_non_invoke, sue_result_rel_def, lift_result_def]
 QED
 
 Triviality sue_decode_run_segments:
-  !xs s segs s' u t.
-    sue_segments_supply dfg s xs = (segs,s') /\
+  !xs segs u t.
+    LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
     ir_supply_inst_ok s /\ P SUBSET set s.irs_used_vars /\
     EVERY (\inst. inst_wf inst /\ (!v. MEM (Var v) inst.inst_operands ==> v IN P)) xs /\
     sue_state_rel P u t /\ pure_decode_run xs u ==>
     pure_decode_run (FLAT segs) t
 Proof
   Induct >- simp[pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac >> fs[] >>
-  Cases_on `sue_expand_inst_supply dfg s h` >>
-  Cases_on `sue_segments_supply dfg r xs` >> gvs[sue_segments_supply_def] >>
-  `?copies i' w. q = copies ++ [i'] /\
-      EVERY (\a. a.inst_opcode = ASSIGN) copies /\ run_insts 0 C copies t = OK w /\
-      (decode_fault_at h u ==> decode_fault_at i' w) /\
-      (!u1. step_inst_base h u = OK u1 ==>
+  Cases_on `segs` >> simp[] >> rpt gen_tac >> strip_tac >>
+  rename1 `pure_decode_run (inst::xs) u` >>
+  rename1 `sue_state_rel P u target` >>
+  rename1 `sue_block_seg_rel dfg s fn' inst seg` >>
+  Q.SUBGOAL_THEN `pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+  >- (qpat_assum `pure_decode_run (inst::xs) u`
+        (mp_tac o ONCE_REWRITE_RULE [pure_decode_run_def]) >>
+      simp[decode_fault_at_def] >> metis_tac[]) >>
+  drule_all sue_read_segment_expansion >> strip_tac >>
+  `P SUBSET set si.irs_used_vars` by
+    fs[sue_supply_extends_def, SUBSET_DEF] >>
+  Q.SUBGOAL_THEN `(pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+    (decode_fault_at inst u \/ ?u1. step_inst_base inst u = OK u1)` assume_tac
+  >- (qpat_assum `pure_decode_run (inst::xs) u`
+        (mp_tac o ONCE_REWRITE_RULE [pure_decode_run_def]) >>
+      simp[decode_fault_at_def] >> metis_tac[]) >>
+  `?copies i' w. seg = copies ++ [i'] /\
+      EVERY (\a. a.inst_opcode = ASSIGN) copies /\ run_insts 0 C copies target = OK w /\
+      (decode_fault_at inst u ==> decode_fault_at i' w) /\
+      (!u1. step_inst_base inst u = OK u1 ==>
         ?w1. step_inst_base i' w = OK w1 /\ sue_state_rel P u1 w1) /\
       (pure_decode_opcode i'.inst_opcode \/ i'.inst_opcode = ASSERT)` by
-    (irule sue_decode_segment >> simp[] >> conj_tac
-     >- (qexistsl_tac [`dfg`, `s`, `r`] >> simp[]) >>
-     fs[pure_decode_run_def, decode_fault_at_def] >> metis_tac[]) >>
-  (qpat_assum `q = copies ++ [i']`
+    (irule sue_decode_segment >> fs[] >>
+     qexistsl [`dfg`, `si`, `sf`] >> fs[]) >>
+  qpat_assum `seg = copies ++ [i']`
     (fn th => PURE_REWRITE_TAC [th, GSYM APPEND_ASSOC, APPEND]) >>
   irule sue_decode_prepend_assigns >> simp[] >>
   qexistsl_tac [`C`, `w`] >> simp[] >>
   once_rewrite_tac[pure_decode_run_def] >>
-  Cases_on `decode_fault_at h u` >> simp[] >>
+  Cases_on `decode_fault_at inst u` >> simp[] >>
   fs[pure_decode_run_def] >>
-  rename1 `step_inst_base h u = OK u1` >>
+  rename1 `step_inst_base inst u = OK u1` >>
   `?w1. step_inst_base i' w = OK w1 /\ sue_state_rel P u1 w1` by metis_tac[] >>
   disj2_tac >> qexists_tac `w1` >> simp[] >>
-  `ir_supply_inst_ok r /\ P SUBSET set r.irs_used_vars` by
-    (drule_all sue_expand_inst_supply_extends >>
-     fs[sue_supply_extends_def, SUBSET_DEF] >> metis_tac[MEM_APPEND]) >>
-  qpat_x_assum `!si segs sj u t. _`
-    (qspecl_then [`r`, `q'`, `r''`, `u1 with vs_inst_idx := SUC u.vs_inst_idx`,
-      `w1 with vs_inst_idx := SUC w.vs_inst_idx`] mp_tac) >> simp[])
+  first_x_assum irule >> simp[] >>
+  qexists_tac `u1 with vs_inst_idx := SUC u.vs_inst_idx` >>
+  fs[sue_state_rel_def]
 QED
 
 Triviality sue_decode_window_slice:
-  sue_segments_supply dfg s xs = (segs,s') /\ k <= j /\ j < LENGTH xs ==>
-  ?sm se middle. sue_segments_supply dfg sm (TAKE (SUC j - k) (DROP k xs)) =
-    (middle,se) /\
-    TAKE (sue_segment_offset segs (SUC j) - sue_segment_offset segs k)
-         (DROP (sue_segment_offset segs k) (FLAT segs)) = FLAT middle /\
-    (ir_supply_inst_ok s /\ P SUBSET set s.irs_used_vars ==>
-     ir_supply_inst_ok sm /\ P SUBSET set sm.irs_used_vars)
+  k <= j /\ j < LENGTH segs ==>
+  TAKE (sue_segment_offset segs (SUC j) - sue_segment_offset segs k)
+       (DROP (sue_segment_offset segs k) (FLAT segs)) =
+  FLAT (TAKE (SUC j - k) (DROP k segs))
 Proof
   strip_tac >>
-  `sue_segments_supply dfg s (TAKE k xs ++ DROP k xs) = (segs,s')` by simp[] >>
-  drule sue_segments_supply_append >> strip_tac >>
-  `SUC j - k <= LENGTH (DROP k xs)` by simp[LENGTH_DROP] >>
-  drule_all sue_segments_supply_take >> strip_tac >>
-  qexistsl_tac [`sm`, `sm'`, `TAKE (SUC j - k) sy`] >> simp[] >>
-  `k <= LENGTH xs` by decide_tac >>
-  `LENGTH sx = k` by
-    (qpat_assum `sue_segments_supply _ _ (TAKE k xs) = (sx,sm)`
-       (mp_tac o MATCH_MP sue_segments_supply_length) >> simp[LENGTH_TAKE_EQ]) >>
-  `TAKE (SUC j) (sx ++ sy) = sx ++ TAKE (SUC j - k) sy /\ TAKE k sx = sx` by
-    (simp[TAKE_APPEND2] >> metis_tac[TAKE_LENGTH_ID]) >>
-  conj_tac
-  >- (simp[sue_segment_offset_def, TAKE_APPEND1, DROP_APPEND, DROP_LENGTH_TOO_LONG,
-           FLAT_APPEND] >>
-      `FLAT sy = FLAT (TAKE (SUC j - k) sy) ++ FLAT (DROP (SUC j - k) sy)` by
-        metis_tac[TAKE_DROP, FLAT_APPEND] >>
-      qpat_x_assum `FLAT sy = _` (fn th =>
-        CONV_TAC (LAND_CONV (RAND_CONV (REWR_CONV th)))) >>
-      simp[TAKE_APPEND1]) >>
-  strip_tac >>
-  metis_tac[sue_segments_supply_flat, sue_expand_insts_supply_extends,
-            sue_supply_extends_def, SUBSET_DEF, MEM_APPEND]
+  `TAKE (SUC j) segs = TAKE k segs ++ TAKE (SUC j - k) (DROP k segs)` by
+    (`k + (SUC j - k) = SUC j` by decide_tac >>
+     metis_tac[TAKE_SUM]) >>
+  `FLAT segs = FLAT (TAKE k segs) ++
+      (FLAT (TAKE (SUC j - k) (DROP k segs)) ++
+       FLAT (DROP (SUC j - k) (DROP k segs)))` by
+    metis_tac[TAKE_DROP, FLAT_APPEND] >>
+  simp[sue_segment_offset_def, FLAT_APPEND] >>
+  qpat_x_assum `FLAT segs = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  simp[DROP_APPEND, DROP_LENGTH_TOO_LONG, TAKE_APPEND1]
 QED
 
 Theorem sue_decode_window_run:
-  sue_segments_supply dfg s xs = (segs,s') /\ k < m /\ m < LENGTH xs /\
+  LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\ k < m /\ m < LENGTH xs /\
   ir_supply_inst_ok s /\ P SUBSET set s.irs_used_vars /\
   EVERY (\inst. inst_wf inst /\ (!v. MEM (Var v) inst.inst_operands ==> v IN P)) xs /\
   sue_state_rel P u t /\ pure_decode_run (TAKE (m - k) (DROP (SUC k) xs)) u ==>
@@ -762,11 +822,11 @@ Theorem sue_decode_window_run:
     (TAKE (sue_segment_offset segs (SUC m) - sue_segment_offset segs (SUC k))
           (DROP (sue_segment_offset segs (SUC k)) (FLAT segs))) t
 Proof
-  strip_tac >>
-  `SUC k <= m` by decide_tac >>
-  drule_all sue_decode_window_slice >> disch_then (qspec_then `P` strip_assume_tac) >>
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
+  `SUC k <= m /\ m < LENGTH segs` by decide_tac >>
+  drule_all sue_decode_window_slice >> strip_tac >>
   `SUC m - SUC k = m - k` by decide_tac >>
   simp[] >> irule sue_decode_run_segments >>
-  qexistsl_tac [`P`, `dfg`, `sm`, `se`, `u`, `TAKE (m - k) (DROP (SUC k) xs)`] >>
-  fs[EVERY_MEM] >> metis_tac[MEM_TAKE, MEM_DROP_IMP]
+  qexistsl [`P`, `dfg`, `fn'`, `s`, `u`, `TAKE (m - k) (DROP (SUC k) xs)`] >>
+  simp[LIST_REL_TAKE, LIST_REL_DROP, EVERY_TAKE, EVERY_DROP]
 QED

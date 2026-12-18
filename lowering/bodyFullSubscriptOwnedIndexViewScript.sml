@@ -6,7 +6,7 @@ Ancestors
   bodyPtrDefs bodyPtrBopHashFootprint logValueFramePtr
   context exprLoweringProps compileEnv vyperState vyperValue words
   exprSimHypsDefs[qualified] bodyFullSubscriptSlotSource bodyFullSubscriptCutTyping
-  exprBodyPreTypingProps vyperTypeExprSoundness vyperTypeInvariants
+  exprBodyPreTypingProps vyperTypeExprSoundness vyperTypeInvariants allocLimits
   vyperTypeEvalCaseProofs[qualified]
 
 Theorem owned_stack_memory_post[local]:
@@ -24,14 +24,15 @@ QED
 Theorem owned_value_memory_post[local]:
   vv_post H ctx fn ce cx obj es sa sm s0 mid (Value av) vv s /\
   (vv_own ce cx (post_value_type ce obj) sa sm mid (Value av) vv s \/
-   vv_detached_local ce cx (post_value_type ce obj) mid av vv s) /\
+   vv_detached_local ce cx (post_value_type ce obj) mid av vv s \/
+   vv_widened_local ce cx obj (post_value_type ce obj) mid av vv s) /\
   ~is_word_type (post_value_type ce obj) /\
   (case vv_location vv of NONE => LocMemory | SOME l => l) = LocMemory ==>
   vv_post H ctx fn ce cx obj es sa sm s0 mid (Value av)
     (LocatedValue (post_value_type ce obj) (mk_ptr (vv_operand vv) LocMemory)) s
 Proof
   Cases_on `vv` >> simp[vv_operand_def, vv_location_def]
-  >- (simp[vv_detached_local_def] >> metis_tac[owned_stack_memory_post]) >>
+  >- (simp[vv_detached_local_def, vv_widened_local_def] >> metis_tac[owned_stack_memory_post]) >>
   strip_tac >>
   gvs[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, vv_storage_live_def, mk_ptr_def,
       read_result_def, return_def] >> metis_tac[]
@@ -60,12 +61,14 @@ Theorem subscript_value_array_index_view:
   expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
   eval_expr cx obj es = (INL (Value av),mid) /\
   expr_type obj = ArrayT et bd /\
+  ~copies_subscript_base ce obj idx /\ ~widened_ifexp_subscript_overlap ce obj idx /\
   post_value_type ce obj = expr_type obj /\
   evaluate_type (get_tenv cx) (expr_type obj) = SOME (ArrayTV etv bd) /\
   vv_post H ctx fn ce cx obj es sa sm s0 mid (Value av) vv s /\
   (vv_own ce cx (post_value_type ce obj) sa sm mid (Value av) vv s \/
    (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-    vv_detached_local ce cx (post_value_type ce obj) mid av vv s)) /\
+    vv_detached_local ce cx (post_value_type ce obj) mid av vv s) \/
+    vv_widened_local ce cx obj (post_value_type ce obj) mid av vv s) /\
   ptr_vv_ok cx (post_value_type ce obj) (Value av) vv mid G tn s /\
   (!t' p. vv = LocatedValue t' p ==> p.ptr_location = LocMemory) /\
   ptr_buf_ok ce obj (vv_operand vv) G s /\
@@ -80,7 +83,9 @@ Theorem subscript_value_array_index_view:
       (LocatedValue (expr_type obj) (mk_ptr (vv_operand vv) LocMemory)) u \/
    (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
     vv_detached_local ce cx (expr_type obj) fin av
-      (LocatedValue (expr_type obj) (mk_ptr (vv_operand vv) LocMemory)) u)) /\
+      (LocatedValue (expr_type obj) (mk_ptr (vv_operand vv) LocMemory)) u) \/
+    vv_widened_local ce cx obj (expr_type obj) fin av
+      (LocatedValue (expr_type obj) (mk_ptr (vv_operand vv) LocMemory)) u) /\
   vv_at ce cx (expr_type obj) sa sm fin (Value av)
     (LocatedValue (expr_type obj) (mk_ptr (vv_operand vv) LocMemory)) u /\
   ptr_vv_ok cx (expr_type obj) (Value av) vv fin G' tn' u /\
@@ -109,7 +114,8 @@ Proof
   `~is_word_type (post_value_type ce obj)` by simp[is_word_type_def] >>
   Q.SUBGOAL_THEN
     `vv_own ce cx (post_value_type ce obj) sa sm mid (Value av) vv s \/
-     vv_detached_local ce cx (post_value_type ce obj) mid av vv s` ASSUME_TAC
+     vv_detached_local ce cx (post_value_type ce obj) mid av vv s \/
+     vv_widened_local ce cx obj (post_value_type ce obj) mid av vv s` ASSUME_TAC
   >- metis_tac[] >>
   drule_all_then assume_tac owned_value_memory_post >>
   drule_all_then strip_assume_tac owned_value_memory_guarantees >>
@@ -124,6 +130,7 @@ Proof
        metis_tac[runtime_consistent_def,vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
      gvs[eval_result_typed_def]) >>
   qabbrev_tac `p = mk_ptr (vv_operand vv) LocMemory` >>
+  `val_wf (ArrayTV etv bd) av` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `p.ptr_location = LocMemory /\ p.ptr_operand = vv_operand vv` by
     simp[Abbr `p`, mk_ptr_def] >>
   `ptr_vv_ok cx (post_value_type ce obj) (Value av)
@@ -134,19 +141,29 @@ Proof
        (LocatedValue (post_value_type ce obj) p) u \/
      (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
       vv_detached_local ce cx (post_value_type ce obj) fin av
-       (LocatedValue (post_value_type ce obj) p) u)) /\
+       (LocatedValue (post_value_type ce obj) p) u) \/
+       vv_widened_local ce cx obj (post_value_type ce obj) fin av
+         (LocatedValue (post_value_type ce obj) p) u) /\
     ptr_vv_ok cx (post_value_type ce obj) (Value av)
      (LocatedValue (post_value_type ce obj) p) fin G' tn' u /\
     ?w. eval_operand p.ptr_operand s = SOME w /\ eval_operand p.ptr_operand u = SOME w` by
-    (qpat_assum `vv_own _ _ _ _ _ mid _ vv s \/ (_ /\ _)` strip_assume_tac
+    (qpat_assum `vv_own _ _ _ _ _ mid _ vv s \/ ((_ /\ _) \/ _)`
+       (REPEAT_TCL DISJ_CASES_THEN strip_assume_tac)
      >- (`vv_own ce cx (post_value_type ce obj) sa sm mid (Value av)
            (LocatedValue (post_value_type ce obj) p) s` by metis_tac[] >>
-         drule_all_then strip_assume_tac subscript_owned_value_transport >> metis_tac[]) >>
-     `?t p'. vv = LocatedValue t p'` by fs[vv_detached_local_def] >>
-     `vv_detached_local ce cx (post_value_type ce obj) mid av
-        (LocatedValue (post_value_type ce obj) p) s` by metis_tac[] >>
-     drule_all_then strip_assume_tac subscript_detached_value_transport >> metis_tac[]) >>
-  `val_wf (ArrayTV etv bd) av` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+         drule_all_then strip_assume_tac subscript_owned_value_transport >> metis_tac[])
+     >- (`?t p'. vv = LocatedValue t p'` by fs[vv_detached_local_def] >>
+         `vv_detached_local ce cx (post_value_type ce obj) mid av
+            (LocatedValue (post_value_type ce obj) p) s` by metis_tac[] >>
+         drule_all_then strip_assume_tac subscript_detached_value_transport >> metis_tac[]) >>
+     `vv_widened_local ce cx obj (post_value_type ce obj) mid av
+        (LocatedValue (post_value_type ce obj) p) s` by
+       (Cases_on `vv` >- fs[vv_widened_local_def] >>
+        qpat_x_assum `vv_widened_local _ _ _ _ _ _ (LocatedValue _ _) s` mp_tac >>
+        simp[NoAsms, Abbr `p`, vv_widened_local_def, mk_ptr_def, vv_operand_def] >>
+        strip_tac >> qexistsl_tac [`id`,`entry`,`path`,`k`,`src`,`dst`,`b`,`sz`,`w`] >> simp[]) >>
+     `is_ArrayT (expr_type obj)` by simp[vyperASTTheory.is_ArrayT_def] >>
+     drule_all_then strip_assume_tac subscript_widened_value_transport >> metis_tac[]) >>
   `!x. vv_operand vv = Var x ==> FLOOKUP G' x = FLOOKUP G x` by
     (fs[ghost_kept_at_def] >> metis_tac[]) >>
   `ptr_buf_ok ce obj (vv_operand vv) G' u` by

@@ -11,7 +11,7 @@ Ancestors
 Theorem nonslot_iterator_expr_pre_with_support:
   contract_inv mods exps ctx c cx /\
   supported_iterator support_tops typ (Array e) n /\
-  expr_type e = ArrayT typ bd /\ well_typed_iterator env typ (Array e) /\
+  well_typed_iterator env typ (Array e) /\
   expr_sim_inv_mods mods c cx env es /\ stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root c env)
     (For id typ (Array e) n loop_body) /\
@@ -61,6 +61,5 @@ Proof
     (drule_all_then (mp_tac o cj 1) supported_stmts_main_calls_mods >>
      disch_then (qspecl_then [`bindings`, `For id typ (Array e) n loop_body`, `ret_ty`, `env'`] mp_tac) >>
      simp[]) >>
-  drule_then strip_assume_tac type_stmt_for_array_bound >>
   drule_all_then ACCEPT_TAC nonslot_iterator_expr_pre_with_support
 QED

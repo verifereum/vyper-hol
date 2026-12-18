@@ -7,6 +7,7 @@ import re
 
 import bytecode_program_bytes as byte_builtins
 import bytecode_program_contract as contract
+import bytecode_program_defaults as defaults
 import bytecode_program_control_flow as control_flow
 import bytecode_program_numeric as numeric
 import bytecode_program_sequence as sequence
@@ -982,7 +983,8 @@ def state_create(amount: uint256) -> address:
     self.state_creations += 1
     return create_copy_of(self, value=amount)
 
-""" + control_flow.source(seed) + family(seed).source(seed) + (witness.source if witness else "")
+""" + control_flow.source(seed) + family(seed).source(seed) + (
+        witness.source + defaults.source(seed) if witness else "")
 
 
 def generated_deployment(seed: str) -> dict:
@@ -1035,7 +1037,8 @@ def family(seed: str):
 
 
 def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
-               *, generated: bool = False, call_seed: str | None = None) -> list[dict]:
+               *, generated: bool = False, call_seed: str | None = None,
+               sequence_index: int = 0) -> list[dict]:
     call_seed = seed if call_seed is None else call_seed
     rng = random.Random(call_seed)
     functions = [item for item in abi if item.get("type") == "function"]
@@ -1043,6 +1046,7 @@ def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
         raise ValueError("generated program has no external functions")
     prefix = []
     contract_call = []
+    default_calls = []
     witness = None
     payment_rng = random.Random(f"{call_seed}:payment")
     if generated:
@@ -1064,6 +1068,11 @@ def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
                 "args": [abi_value(arg, payment_rng, addresses) for arg in witness["inputs"]],
                 "value": payment_rng.randint(0, 32) if witness["stateMutability"] == "payable" else 0,
             })
+        if any(item["name"] == defaults.ENTRY for item in functions):
+            slots = count - len(prefix) - len(contract_call)
+            witness_count = min(2, max(0, slots - 1))
+            default_calls = [{"function": defaults.ENTRY, "args": [selector]}
+                             for selector in defaults.selectors(seed, sequence_index, witness_count)]
         functions = [item for item in functions
                      if not item["name"].startswith("state_")]
     rng.shuffle(functions)
@@ -1073,5 +1082,5 @@ def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
          **({"value": payment_rng.randint(0, 32)}
             if witness is not None and item["stateMutability"] == "payable" else {})}
         for item in (functions[index % len(functions)]
-                     for index in range(count - len(prefix) - len(contract_call)))
-    ] + contract_call
+                     for index in range(count - len(prefix) - len(contract_call) - len(default_calls)))
+    ] + contract_call + default_calls

@@ -165,6 +165,19 @@ Theorem outcomes_free_compile_select =
   SIMP_RULE bool_ss [state_inst_suffix_zero]
     (Q.INST [`prefix_len` |-> `0`, `allow_params` |-> `T`] outcomes_free_compile_select_suffix)
 
+Theorem outcomes_free_compile_shift_suffix:
+  P SLT /\ P SUB /\ P SAR /\ P SHR /\ P SHL /\ P XOR /\ P MUL /\
+  EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len s) ==>
+  EVERY (\i. P i.inst_opcode)
+    (state_inst_suffix prefix_len (SND (compile_shift v n signed signed_amount s)))
+Proof
+  strip_tac >>
+  Cases_on `signed_amount` >> Cases_on `signed` >> simp[compile_shift_def] >>
+  rpt (FIRST [irule every_state_insts_bind_suffix >> conj_tac, gen_tac, strip_tac,
+    CHANGED_TAC (simp[opcode_every_emit_op_suffix, outcomes_free_compile_select_suffix])])
+QED
+
+
 
 Theorem outcomes_free_binop:
   (!opc. MEM opc [ADD; SUB; MUL; SDIV; Div; SMOD; Mod; EQ; ISZERO; OR; NOT;

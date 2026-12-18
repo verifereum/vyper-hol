@@ -10,9 +10,19 @@
               pop_subscript_storage_view_index_ok,
               pop_subscript_storage_program_rejected,
               nested_pop_target_rejected,
-              nested_pop_target_constant_index_ok. *)
+              nested_pop_target_constant_index_ok,
+              internal_pop_overlap_runtime,
+              internal_pop_overlap_sparse_runtime,
+              internal_pop_overlap_deploy,
+              linked_internal_pop_overlap_runtime,
+              linked_internal_pop_overlap_deploy. *)
 Theory evalCompilerPopSubscriptOverlap
-Ancestors compileVyper
+Ancestors compileUnit dispatchForTesting venomPipelineDriver alist integer_word
+Libs finite_mapLib computeLib wordsLib cv_transLib
+
+val () = computeLib.upd_compset add_finite_map_compset
+val () = computeLib.upd_compset (computeLib.add_thms [fmap_to_alist_FEMPTY, i2w_pos])
+val () = computeLib.upd_compset (wordsLib.add_words_compset true)
 
 (* The element and array types: uint256[1] and DynArray[uint256[1], 2]. *)
 Definition pop_elem_ty_def:
@@ -209,4 +219,110 @@ Theorem nested_pop_target_constant_index_ok:
     (nested_pop_target_fn (Literal (BaseT (UintT 256)) (IntL 0)))
 Proof
   ACCEPT_TAC (EQT_ELIM nested_pop_target_constant_index_ok_eval)
+QED
+
+(* Both compilers reject the overlapping assignment when they emit the helper. *)
+Definition internal_pop_overlap_def:
+  internal_pop_overlap =
+    FunctionDecl Internal Pure F F "unused" [] [] (BaseT (UintT 256))
+      [AnnAssign "xs" (ArrayT (BaseT (UintT 256)) (Dynamic 2))
+         (Builtin (ArrayT (BaseT (UintT 256)) (Dynamic 2))
+           (MakeArray (SOME (BaseT (UintT 256))) (Dynamic 2))
+           [Literal (BaseT (UintT 256)) (IntL 9);
+            Literal (BaseT (UintT 256)) (IntL 4)]);
+       AugAssign (BaseT (UintT 256))
+         (SubscriptTarget (NameTarget "xs") (Literal (BaseT (UintT 256)) (IntL 0)))
+         Add (Pop (BaseT (UintT 256)) (NameTarget "xs"));
+       Return (SOME
+         (Subscript (BaseT (UintT 256))
+           (Name (ArrayT (BaseT (UintT 256)) (Dynamic 2)) "xs")
+           (Literal (BaseT (UintT 256)) (IntL 0))))]
+End
+
+Definition internal_pop_overlap_entry_def:
+  internal_pop_overlap_entry src calls =
+    FunctionDecl External Pure F F "run" [] [] (BaseT (UintT 256))
+      [Return (SOME (if calls then
+         Call (BaseT (UintT 256)) (IntCall F (src,"unused")) [] NONE
+       else Literal (BaseT (UintT 256)) (IntL 42)))]
+End
+
+Definition internal_pop_overlap_ctor_def:
+  internal_pop_overlap_ctor src calls =
+    FunctionDecl Deploy Nonpayable F F "__init__" [] [] NoneT
+      (if calls then
+         [AnnAssign "ignored" (BaseT (UintT 256))
+           (Call (BaseT (UintT 256)) (IntCall F (src,"unused")) [] NONE)]
+       else [Pass])
+End
+
+Definition pop_overlap_policy_def:
+  pop_overlap_policy = THE (resolve_o1_policy (o1_policy all_capabilities))
+End
+
+Theorem pop_overlap_run_selector[local]:
+  function_selector "run" [] = [0xc0w; 0x40w; 0x62w; 0x26w]
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> EVAL_TAC
+QED
+
+val () = computeLib.upd_compset (computeLib.add_thms [pop_overlap_run_selector])
+
+Theorem internal_pop_overlap_runtime:
+  IS_SOME (lower_vyper_runtime_unit
+    [internal_pop_overlap; internal_pop_overlap_entry NONE F] pop_overlap_policy) ∧
+  lower_vyper_runtime_unit
+    [internal_pop_overlap; internal_pop_overlap_entry NONE T] pop_overlap_policy = NONE
+Proof
+  conj_tac >- EVAL_TAC >>
+  EVAL_TAC
+QED
+
+Theorem internal_pop_overlap_sparse_runtime:
+  IS_SOME (lower_vyper_runtime_unit_dispatch Sparse
+    [internal_pop_overlap; internal_pop_overlap_entry NONE F] pop_overlap_policy) ∧
+  lower_vyper_runtime_unit_dispatch Sparse
+    [internal_pop_overlap; internal_pop_overlap_entry NONE T] pop_overlap_policy = NONE
+Proof
+  conj_tac >- EVAL_TAC >>
+  EVAL_TAC
+QED
+
+Theorem internal_pop_overlap_deploy:
+  IS_SOME (lower_vyper_deploy_unit
+    [internal_pop_overlap; internal_pop_overlap_ctor NONE F] pop_overlap_policy []) ∧
+  lower_vyper_deploy_unit
+    [internal_pop_overlap; internal_pop_overlap_ctor NONE T] pop_overlap_policy [] = NONE
+Proof
+  conj_tac >- EVAL_TAC >>
+  EVAL_TAC
+QED
+
+Theorem linked_internal_pop_overlap_runtime:
+  IS_SOME (lower_vyper_runtime_unit_mods
+    [(NONE,[]); (SOME 1,[internal_pop_overlap; internal_pop_overlap_entry (SOME 1) F])]
+    [("run",1)] pop_overlap_policy) ∧
+  lower_vyper_runtime_unit_mods
+    [(NONE,[]); (SOME 1,[internal_pop_overlap; internal_pop_overlap_entry (SOME 1) T])]
+    [("run",1)] pop_overlap_policy = NONE
+Proof
+  conj_tac >- EVAL_TAC >>
+  EVAL_TAC
+QED
+
+Definition linked_internal_pop_overlap_deploy_mods_def:
+  linked_internal_pop_overlap_deploy_mods calls =
+    [(NONE,[FunctionDecl Deploy Nonpayable F F "__init__" [] [] NoneT
+       [Expr (Call NoneT (IntCall F (SOME 1,"__init__")) [] NONE)]]);
+     (SOME 1,[internal_pop_overlap; internal_pop_overlap_ctor (SOME 1) calls])]
+End
+
+Theorem linked_internal_pop_overlap_deploy:
+  IS_SOME (lower_vyper_deploy_unit_mods (linked_internal_pop_overlap_deploy_mods F)
+    [] pop_overlap_policy []) ∧
+  lower_vyper_deploy_unit_mods (linked_internal_pop_overlap_deploy_mods T)
+    [] pop_overlap_policy [] = NONE
+Proof
+  conj_tac >- EVAL_TAC >>
+  EVAL_TAC
 QED

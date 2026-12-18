@@ -1,7 +1,7 @@
 Theory vyperContext
 Ancestors
   arithmetic alist combin option list finite_map pair rich_list
-  cv cv_std vfmState vfmCompute[ignore_grammar] sha2
+  cv cv_std expMod vfmState vfmCompute[ignore_grammar] sha2
   vyperAST vyperABI vyperMisc vyperNsidFmap vyperValue vyperValueOperation vyperStorage
 Libs
   cv_transLib wordsLib intLib
@@ -548,7 +548,7 @@ Definition evaluate_builtin_def:
     | PowMod256 =>
         (case vs of
          | [IntV base; IntV exp] =>
-             INL $ IntV $ &(vfmExecution$modexp (Num base) (Num exp) (2 ** 256) 1)
+             INL $ IntV $ &(expMod$exp_mod_binary (Num base) (Num exp) (2 ** 256))
          | _ => INR (TypeError "builtin"))
     | Floor =>
         (case vs of
@@ -627,6 +627,18 @@ Definition evaluate_builtin_def:
     | BoolChain _ _ =>
         (case vs of
          | [BoolV b] => INL (BoolV b)
+         | _ => INR (TypeError "builtin"))
+    | Shift =>
+        (case vs of
+         | [IntV i; IntV bits] =>
+             let x = i2w i : bytes32;
+                 signed = (ty = BaseT (IntT 256));
+                 result =
+                   if bits < 0 then
+                     let k = MIN 256 (Num (-bits)) in
+                     if signed then word_asr x k else word_lsr x k
+                   else word_lsl x (MIN 256 (Num bits))
+             in INL (IntV (if signed then w2i result else &(w2n result)))
          | _ => INR (TypeError "builtin"))
     | _ => INR (TypeError "builtin")
 End
@@ -724,7 +736,8 @@ Definition builtin_args_length_ok_def:
   builtin_args_length_ok ECMul n = (n = 2) ∧
   builtin_args_length_ok PowMod256 n = (n = 2) ∧
   builtin_args_length_ok NamedConst n = (n = 1) ∧
-  builtin_args_length_ok (BoolChain _ _) n = (n = 1)
+  builtin_args_length_ok (BoolChain _ _) n = (n = 1) ∧
+  builtin_args_length_ok Shift n = (n = 2)
 End
 
 val () = cv_auto_trans builtin_args_length_ok_def;

@@ -47,22 +47,22 @@ Proof
       abi_decoder_coherent_flag_iff]
   >- (rename1 `BaseT bt` >> Cases_on `bt` >>
       FIRST [rename1 `BytesT bound` >> Cases_on `bound`, all_tac] >>
-      simp[abi_static_size_def, vyper_base_to_abi_type_def, abi_static_length_def])
+      simp[abi_static_size_def, vyper_base_to_abi_type_def, vyperABITheory.abi_static_length_def])
   >- suspend "tuple"
   >- (rename1 `ArrayT elem bound` >>
       qpat_x_assum `abi_decoder_coherent _ _ _ elem _`
         (mp_tac o MATCH_MP abi_decode_coherent_shape) >>
       simp[abi_caller_abi_shape_def] >> strip_tac >>
-      Cases_on `bound` >> simp[abi_static_size_def, abi_static_length_def] >> metis_tac[])
+      Cases_on `bound` >> simp[abi_static_size_def, vyperABITheory.abi_static_length_def] >> metis_tac[])
   >- suspend "struct"
   >> simp[abi_static_size_def, vyper_to_abi_type_def,
-        abi_static_length_def, static_length_def]
+        vyperABITheory.abi_static_length_def, static_length_def]
 QED
 Resume abi_decode_coherent_minimum[tuple]:
   rename1 `TupleT tys` >> rpt strip_tac >>
   `EVERY (abi_caller_abi_shape sf env) tys` by
     (gvs[LIST_REL_EL_EQN, EVERY_EL] >> metis_tac[abi_decode_coherent_shape]) >>
-  simp[abi_static_size_def, abi_static_length_def] >>
+  simp[abi_static_size_def, vyperABITheory.abi_static_length_def] >>
   irule abi_decode_shape_list_heads >> simp[]
 QED
 Resume abi_decode_coherent_minimum[struct]:
@@ -72,7 +72,7 @@ Resume abi_decode_coherent_minimum[struct]:
   `EVERY (abi_caller_abi_shape (sf \\ nsid_to_string nsid) (env \\ nsid))
      (MAP (FST o SND) fields)` by
     (gvs[LIST_REL_EL_EQN, EVERY_EL] >> metis_tac[abi_decode_coherent_shape]) >>
-  simp[abi_static_size_def, abi_static_length_def, vyper_to_abi_type_def] >>
+  simp[abi_static_size_def, vyperABITheory.abi_static_length_def, vyper_to_abi_type_def] >>
   irule abi_decode_shape_list_heads >> simp[]
 QED
 Finalise abi_decode_coherent_minimum

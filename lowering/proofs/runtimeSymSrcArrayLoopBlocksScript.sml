@@ -3,7 +3,8 @@ Ancestors
   runtimeSymSrcBlockEmission
   runtimeSymSrcArrayIterator runtimeSymSrcInterfaces runtimeSymSrcEmission
   supportedStmts supportedExprs supportedExprTraverse exprLowering vyperAST
-  runtimeSymSrcContext runtimeSymSrcContextTypedArrays runtimeSymSrcContextCopy compileEnv
+  runtimeSymSrcContext runtimeSymSrcContextTyped runtimeSymSrcContextTypedArrays
+  runtimeSymSrcContextCopy compileEnv
   context venomInst stackPlanTypes list emitHelper loweringShapeDefs
 
 Theorem runtime_sym_array_iterator_eval:
@@ -163,6 +164,31 @@ Proof
   drule_all runtime_sym_typed_array_tail >> simp[]
 QED
 
+Triviality runtime_sym_array_copy_to:
+  (!src dst sz loc slots dt st s u s'.
+    runtime_sym_env tops ce /\ ~is_label_operand src /\ ~is_label_operand dst /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_iter_elem_copy ce src dst sz loc slots dt st s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) ==>
+  runtime_sym_env tops ce /\ ~is_label_operand src /\ ~is_label_operand dst /\
+  EVERY runtime_sym_inst (state_insts s) /\
+  OPTION_ALL (λp. ~is_label_operand p) staged /\
+  (case staged of
+     NONE => compile_iter_elem_copy ce src dst sz loc slots dt st
+   | SOME p =>
+       do compile_iter_elem_copy ce src p sz loc slots st st;
+          compile_store_memory ce p dst dt st
+       od) s = (u,s') ==>
+  EVERY runtime_sym_inst (state_insts s')
+Proof
+  strip_tac >> Cases_on `staged` >>
+  simp[optionTheory.OPTION_ALL_def, comp_ignore_bind_def, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  first_x_assum (drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)) >>
+  simp[] >> strip_tac >>
+  drule_all runtimeSymSrcContextTypedTheory.runtime_sym_store_memory >> simp[]
+QED
+
 Theorem runtime_sym_array_copy:
   (!src dst sz loc slots dt st s u s'.
     runtime_sym_env tops ce /\ ~is_label_operand src /\ ~is_label_operand dst /\
@@ -171,11 +197,22 @@ Theorem runtime_sym_array_copy:
     EVERY runtime_sym_inst (state_insts s')) ==>
   runtime_sym_env tops ce /\ runtime_sym_env tops body_ce /\
   ~is_label_operand src /\ EVERY runtime_sym_inst (state_insts s) /\
+  OPTION_ALL (λp. ~is_label_operand p) staged /\
   (case FLOOKUP body_ce.ce_vars id of
      SOME (MemLoc off _) =>
-       compile_iter_elem_copy ce src (Lit (n2w off)) sz loc slots dt st
+       (case staged of
+          NONE => compile_iter_elem_copy ce src (Lit (n2w off)) sz loc slots dt st
+        | SOME p =>
+            do compile_iter_elem_copy ce src p sz loc slots st st;
+               compile_store_memory ce p (Lit (n2w off)) dt st
+            od)
    | SOME (PtrVar ptr_op _) =>
-       compile_iter_elem_copy ce src ptr_op sz loc slots dt st
+       (case staged of
+          NONE => compile_iter_elem_copy ce src ptr_op sz loc slots dt st
+        | SOME p =>
+            do compile_iter_elem_copy ce src p sz loc slots st st;
+               compile_store_memory ce p ptr_op dt st
+            od)
    | _ => emit_void INVALID []) s = (u,s') ==>
   EVERY runtime_sym_inst (state_insts s')
 Proof
@@ -186,8 +223,9 @@ Proof
   Cases_on `x` >> gvs[runtime_sym_loc_def]
   >>~- ([`emit_void INVALID [] _ = _`],
          drule_at (Pat `emit_void _ _ _ = _`) runtime_sym_emit_void >> simp[]) >>
-  first_x_assum (drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)) >>
-  simp[is_label_operand_def]
+  drule_at (Pat `_ _ = (_, _)`) runtime_sym_array_copy_to >>
+  disch_then (qspec_then `tops` mp_tac) >> simp[is_label_operand_def] >>
+  (impl_tac >- first_assum MATCH_ACCEPT_TAC) >> simp[]
 QED
 
 Theorem runtime_sym_array_length:

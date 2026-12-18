@@ -114,9 +114,9 @@ End
 
 (* Process one instruction: create MnUse and/or MnDef if it accesses memory. *)
 Definition mem_ssa_process_inst_def:
-  mem_ssa_process_inst bp addr_sp blk_lbl ms inst =
-    let rloc = bp_get_read_location bp inst addr_sp in
-    let wloc = bp_get_write_location bp inst addr_sp in
+  mem_ssa_process_inst dfg bp addr_sp blk_lbl ms inst =
+    let rloc = bp_get_read_location dfg bp inst addr_sp in
+    let wloc = bp_get_write_location dfg bp inst addr_sp in
     (* Create use if instruction reads memory *)
     let ms1 =
       if rloc = ml_empty then ms
@@ -145,21 +145,21 @@ End
 
 (* Process all instructions in a basic block. *)
 Definition mem_ssa_process_block_def:
-  mem_ssa_process_block bp addr_sp blk_lbl ms [] = ms ∧
-  mem_ssa_process_block bp addr_sp blk_lbl ms (inst::insts) =
-    mem_ssa_process_block bp addr_sp blk_lbl
-      (mem_ssa_process_inst bp addr_sp blk_lbl ms inst) insts
+  mem_ssa_process_block dfg bp addr_sp blk_lbl ms [] = ms ∧
+  mem_ssa_process_block dfg bp addr_sp blk_lbl ms (inst::insts) =
+    mem_ssa_process_block dfg bp addr_sp blk_lbl
+      (mem_ssa_process_inst dfg bp addr_sp blk_lbl ms inst) insts
 End
 
 (* Process blocks in DFS pre-order. *)
 Definition mem_ssa_process_blocks_def:
-  mem_ssa_process_blocks bp addr_sp fn ms [] = ms ∧
-  mem_ssa_process_blocks bp addr_sp fn ms (lbl::lbls) =
+  mem_ssa_process_blocks dfg bp addr_sp fn ms [] = ms ∧
+  mem_ssa_process_blocks dfg bp addr_sp fn ms (lbl::lbls) =
     case lookup_block lbl fn.fn_blocks of
-      NONE => mem_ssa_process_blocks bp addr_sp fn ms lbls
+      NONE => mem_ssa_process_blocks dfg bp addr_sp fn ms lbls
     | SOME bb =>
-        mem_ssa_process_blocks bp addr_sp fn
-          (mem_ssa_process_block bp addr_sp lbl ms bb.bb_instructions) lbls
+        mem_ssa_process_blocks dfg bp addr_sp fn
+          (mem_ssa_process_block dfg bp addr_sp lbl ms bb.bb_instructions) lbls
 End
 
 (* ==========================================================================
@@ -326,7 +326,7 @@ Definition mem_ssa_build_def:
     let order = cfg.cfg_dfs_pre in
     let fuel = LENGTH (fn_labels fn) in
     (* Phase 1: collect defs and uses *)
-    let ms = mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order in
+    let ms = mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init order in
     (* Phase 2: insert phi nodes *)
     let def_blocks = MAP FST (fmap_to_alist ms.ms_block_defs) in
     let ms = mem_ssa_insert_phis ms cfg dom fuel (fuel * fuel) def_blocks in

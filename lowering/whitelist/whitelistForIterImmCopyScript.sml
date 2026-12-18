@@ -519,13 +519,13 @@ Proof
        comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   rename1 `compile_lit_byte_offset src off sa = (src_op,s1)` >>
-  rename1 `compile_imm_load_word ctor imm src_op s1 = (value,s2)` >>
-  rename1 `compile_lit_byte_offset dst off s2 = (dst_op,s3)` >>
+  rename1 `compile_lit_byte_offset dst off s1 = (dst_op,s2)` >>
+  rename1 `compile_imm_load_word ctor imm src_op s2 = (value,s3)` >>
   rename1 `emit_void MSTORE [dst_op; value] s3 = ((),s4)` >>
   drule_all immutable_byte_offset_static >> strip_tac >>
   qpat_x_assum `compile_lit_byte_offset src off sa = _` kall_tac >>
-  drule immutable_iter_load_static >> strip_tac >>
   drule_all immutable_byte_offset_static >> strip_tac >>
+  drule immutable_iter_load_static >> strip_tac >>
   drule immutable_store_static >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
   match_mp_tac immutable_static_trans >> qexists_tac `s1` >>

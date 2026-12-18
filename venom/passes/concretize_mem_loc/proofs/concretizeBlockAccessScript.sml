@@ -9,6 +9,7 @@ Theorem concretize_block_access:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\

@@ -58,7 +58,8 @@ Proof
       (SND (split_log_ops (ZIP (saved,MAP (lowered_value_type ce) args)) x2))` by
     (irule every_split_log_ops >> simp[]) >>
   drule_all runtime_sym_log_saved_topics >> strip_tac
-  >- (irule runtime_sym_emit_inst >> goal_assum (drule_at Any) >> qexists `0` >>
+  >- (drule_all runtime_sym_alloc_buffer >> strip_tac >>
+      irule runtime_sym_emit_inst >> goal_assum (drule_at Any) >> qexists `0` >>
       goal_assum (drule_at Any) >> irule runtime_sym_ordinary_inst >>
       simp[EVERY_APPEND, EVERY_REVERSE, is_label_operand_def]) >>
   drule_all runtime_sym_alloc_buffer >> strip_tac >>

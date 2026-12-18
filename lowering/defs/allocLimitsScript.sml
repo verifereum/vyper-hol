@@ -128,6 +128,42 @@ Definition pop_subscript_overlap_def:
         any_written reads idx_as \/ MEM RiskyAcc idx_as
 End
 
+Definition base_from_widened_ifexp_def:
+  base_from_widened_ifexp cenv (IfExp t _ x y) =
+    (~is_word_type t /\
+     ((same_memory_layout cenv (lowered_value_type cenv x) t /\
+       (expr_type x <> t /\ ~is_bytestring_type t \/
+        base_from_widened_ifexp cenv x)) \/
+      (same_memory_layout cenv (lowered_value_type cenv y) t /\
+       (expr_type y <> t /\ ~is_bytestring_type t \/
+        base_from_widened_ifexp cenv y)))) /\
+  base_from_widened_ifexp cenv (Subscript _ e _) =
+    base_from_widened_ifexp cenv e /\
+  base_from_widened_ifexp cenv (Attribute _ e _) =
+    base_from_widened_ifexp cenv e /\
+  base_from_widened_ifexp cenv _ = F
+End
+
+Definition widened_ifexp_base_accesses_def:
+  widened_ifexp_base_accesses access base =
+    case base of
+      IfExp _ _ x y => access x ++ access y
+    | _ => access base
+End
+
+(* For a conditional base, the overlap check uses reads of both arms. *)
+Definition widened_ifexp_subscript_overlap_def:
+  widened_ifexp_subscript_overlap cenv base idx <=>
+    is_ArrayT (expr_type base) /\ base_from_widened_ifexp cenv base /\
+    ~copies_subscript_base cenv base idx /\
+    let mods = cenv.ce_modules;
+        reads = nonconstant_reads mods
+                  (widened_ifexp_base_accesses (expr_accesses mods) base) in
+      reads <> [] /\
+      let idx_as = expr_accesses mods idx in
+        any_written reads idx_as \/ MEM RiskyAcc idx_as
+End
+
 (* The place type of an assignment target: a local's from ce_var_type,
    a module variable's from its hashmap or declared type, and an element
    or member's from its base's.  NONE when a type is unknown. *)
@@ -216,11 +252,7 @@ Definition alloc_limits_expr_def:
   alloc_limits_expr cenv (FlagMember t _ _) = type_alloc_ok cenv t /\
   alloc_limits_expr cenv (IfExp t c x y) =
     (type_alloc_ok cenv t /\ alloc_limits_expr cenv c /\
-     alloc_limits_expr cenv x /\ alloc_limits_expr cenv y /\
-     ~(expr_type x <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
-       same_memory_layout cenv (expr_type x) t) /\
-     ~(expr_type y <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
-       same_memory_layout cenv (expr_type y) t)) /\
+     alloc_limits_expr cenv x /\ alloc_limits_expr cenv y) /\
   alloc_limits_expr cenv (Literal t l) =
     (type_alloc_ok cenv t /\ literal_alloc_ok l) /\
   alloc_limits_expr cenv (StructLit t nsid kes) =
@@ -232,6 +264,7 @@ Definition alloc_limits_expr_def:
      (array_slot_base cenv x \/ alloc_limits_expr cenv x) /\
      alloc_limits_expr cenv y /\
      ~pop_subscript_overlap cenv.ce_modules x y /\
+     ~widened_ifexp_subscript_overlap cenv x y /\
      (copies_subscript_base cenv x y ==>
       type_memory_bytes cenv (expr_type x) < 2 ** 64)) /\
   alloc_limits_expr cenv (Attribute t x _) =

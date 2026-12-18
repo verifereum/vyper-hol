@@ -21,8 +21,9 @@ Ancestors
   finite_map list pred_set words arithmetic
 
 Theorem ricf_opaque_frame_source_mcopy_frontier[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
-  {i | db <= i /\ i < db+len /\ i < s.vs_alloca_next} SUBSET X /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
+  {i | db <= i /\ i < db+len /\
+       (i < s.vs_alloca_next \/ (dyn /\ w2n s.vs_initial_fmp <= i))} SUBSET X /\
   (db+len <= sb \/ sb+len <= db) /\
   (!q. q < len /\ sb+q NOTIN tn.t_mem ==>
     read_byte (sb+q) s.vs_memory = read_byte (sb+q) t.vs_memory) /\
@@ -32,7 +33,7 @@ Theorem ricf_opaque_frame_source_mcopy_frontier[local]:
   (!b c z k. (b,c,z) IN ricf_site_triples sites /\ k < z ==>
     ~(db <= b+k /\ b+k < db+len) /\
     ~(db <= c+k /\ c+k < db+len)) ==>
-  ricf_opaque_frame_agree fn D X sites PG G tn' (mcopy db sb len s) t
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn' (mcopy db sb len s) t
 Proof
   pure_rewrite_tac[ricf_opaque_frame_agree_def] >> strip_tac >>
   `ricf_opaque_view fn PG G (mcopy db sb len s) =
@@ -40,6 +41,7 @@ Proof
     simp[ricf_opaque_view_def, mcopy_def,
       write_memory_with_expansion_def] >>
   `(ricf_opaque_view fn PG G s).vs_alloca_next = s.vs_alloca_next /\
+   (ricf_opaque_view fn PG G s).vs_initial_fmp = s.vs_initial_fmp /\
    (ricf_opaque_view fn PG G s).vs_memory = s.vs_memory /\
    (ricf_opaque_view fn PG G t).vs_memory = t.vs_memory` by
     simp[ricf_opaque_view_def] >>
@@ -49,9 +51,10 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_source_mcopy_frontier[local]:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t /\
   (!j i. j < LENGTH stk /\ db <= i /\ i < db+len /\
-    i < (EL j stk).cf_state.vs_alloca_next ==>
+    (i < (EL j stk).cf_state.vs_alloca_next \/
+     (dyn /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
     i IN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk)) /\
   (db+len <= sb \/ sb+len <= db) /\
   (!q. q < len /\ sb+q NOTIN tn.t_mem ==>
@@ -63,7 +66,7 @@ Theorem ricf_opaque_live_stack_source_mcopy_frontier[local]:
     (b,c,z) IN ricf_site_triples (EL j maps) /\ k < z ==>
     ~(db <= b+k /\ b+k < db+len) /\
     ~(db <= c+k /\ c+k < db+len)) ==>
-  ricf_opaque_live_stack_agree D ids tn' maps stk targets (mcopy db sb len s) t
+  ricf_opaque_live_stack_agree dyn D ids tn' maps stk targets (mcopy db sb len s) t
 Proof
   pure_rewrite_tac [ricf_opaque_live_stack_agree_def, ricf_mcopy_merge] >>
   strip_tac >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
@@ -115,11 +118,13 @@ Proof
   `ricf_heterogeneous_saved_map_origins vs C stk PG G tn fn next
     (u with vs_inst_idx := SUC s.vs_inst_idx) U B maps` by
     (drule_all ricf_heterogeneous_saved_map_origins_next >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G rt u t` by
     (simp[] >> irule ricf_opaque_frame_source_mcopy_frontier >>
      simp[SUBSET_DEF, EXTENSION] >> metis_tac[LESS_EQ_CASES]) >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) rt maps stk targets u t` by
+  `ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) rt maps stk targets u t` by
     (simp[] >> irule ricf_opaque_live_stack_source_mcopy_frontier >>
      simp[EXTENSION] >> metis_tac[LESS_EQ_CASES]) >>
   `ircf_cross rt (ricf_phase_ranges 0 ledger) u t` by
@@ -135,7 +140,7 @@ Proof
   simp[step_inst_def, step_inst_base_opcode_eqs] >>
   gvs[ircf_dead_def, mcopy_def, write_memory_with_expansion_def] >>
   conj_tac
-  >- (qpat_assum `ricf_opaque_frame_agree fn _ _ _ _ _ _ (_ with vs_memory := _) _`
+  >- (qpat_assum `ricf_opaque_frame_agree F fn _ _ _ _ _ _ (_ with vs_memory := _) _`
         (mp_then Any (qspec_then `SUC s.vs_inst_idx` mp_tac) ricf_opaque_frame_inst_idx) >>
       simp[ircf_dead_def]) >>
   conj_tac
@@ -288,7 +293,7 @@ Proof
    rt with t_mem := (rt.t_mem DIFF {i | db <= i /\ i < db+w2n z}) UNION
      {db+q | q < w2n z /\ sb+q IN rt.t_mem}` by
     (drule_all step_taint_mcopy >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G
     (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u rt) u t` by
     (simp[] >> match_mp_tac (ricf_opaque_frame_source_mcopy_frontier |>
@@ -298,7 +303,7 @@ Proof
          simp[SUBSET_DEF]) >>
      qpat_assum `!x y w k. (x,y,w) IN ricf_site_triples sites /\ k < w ==> _`
        mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u rt)
     maps stk targets u t` by
     (simp[] >> match_mp_tac (ricf_opaque_live_stack_source_mcopy_frontier |>
@@ -350,6 +355,8 @@ Proof
     (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn) fn next
     (u with vs_inst_idx := SUC s.vs_inst_idx) U B maps` by
     (irule ricf_heterogeneous_saved_map_origins_next >> metis_tac[]) >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   qexists_tac `p` >>
   simp[step_inst_def, step_inst_base_opcode_eqs] >>
   simp[ircf_dead_def, mcopy_def, write_memory_with_expansion_def,
@@ -361,14 +368,14 @@ Proof
          step_prov_def, set_prov_def, DRESTRICT_UNIV,
          occurrence_sites_step_def, occurrence_step_def]) >>
   conj_tac >-
-    (qpat_assum `ricf_opaque_frame_agree fn _ _ _ _ _ _ u t`
+    (qpat_assum `ricf_opaque_frame_agree F fn _ _ _ _ _ _ u t`
        (mp_then Any (qspec_then `SUC s.vs_inst_idx` mp_tac) ricf_opaque_frame_inst_idx) >>
      qpat_assum `u = mcopy db sb (w2n z) s` mp_tac >>
      qpat_assum `s.vs_inst_idx = e.rfe_index` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[ircf_dead_def, mcopy_def, write_memory_with_expansion_def]) >>
   conj_tac >-
-    (qpat_x_assum `ricf_opaque_live_stack_agree _ _ _ _ _ _ u t` mp_tac >>
+    (qpat_x_assum `ricf_opaque_live_stack_agree F _ _ _ _ _ _ u t` mp_tac >>
      qpat_assum `u = mcopy db sb (w2n z) s` mp_tac >>
      qpat_assum `s.vs_inst_idx = e.rfe_index` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>

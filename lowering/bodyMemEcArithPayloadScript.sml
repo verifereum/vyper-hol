@@ -7,7 +7,7 @@ Ancestors
   bodyMemEcArithPrefix fragExecMem
 
 (* Restatement of private exprSimECArith.ecmul_input_stores_run;
-   original: alan-ref/base/exprSimECArithScript.sml.txt, lines 951-1020.
+   original: the earlier combined exprSimECArithScript, lines 951-1020.
    Uses the scalar boundary rather than repeating instruction execution. *)
 Theorem ecmul_input_stores_run:
   (do xp <- emit_op ADD [p; Lit 0w];

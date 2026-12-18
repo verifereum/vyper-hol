@@ -3,6 +3,7 @@ Ancestors venomWfProps concretizeAnalysisOriginCoverage concretizeAnalysisOrigin
   concretizeAnalysisBaseModel concretizeAnalysisAffine concretizeAnalysisRoots
   concretizePtrClosure concretizePtrBPOrigins pointerClosure pointerConfinedDefs
   ptrDiscipline venomWf venomInst basePtrDefs list pred_set removeUnusedSsaProofs
+  fmpRestoreEraseProps fmpRestoreCheck
 
 Theorem ptr_flow_step_descriptor[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
@@ -43,7 +44,7 @@ Proof
 QED
 
 Theorem ptr_bp_derived_flow:
-  fn_ptr_ok P fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ EVERY inst_wf (fn_insts fn) /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
   bp_flow fn aid v
 Proof
@@ -60,16 +61,20 @@ Proof
       >> `inst_wf inst` by fs[EVERY_MEM] >>
       drule_all ptr_flow_step_descriptor >> strip_tac >>
       irule bp_flow_descriptor >> metis_tac[])
-  >> simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac
-  >- (simp[fn_pv_def] >>
-      `x IN ptr_roots P fn` by
-        (simp[ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
-      metis_tac[pointer_derived_vars_roots, ptr_roots_finite, SUBSET_DEF])
-  >> metis_tac[bp_flow_seed]
+  >> simp[SUBSET_DEF, ptr_bp_alloc_roots_def] >> rpt strip_tac >>
+  `inst.inst_opcode <> BUMP` by
+    (drule_all pre_fmp_syntax_ok_opcode >> simp[pre_fmp_opcode_def] >>
+     metis_tac[]) >>
+  gvs[] >>
+  `bp_flow fn inst.inst_id x` by metis_tac[bp_flow_seed, MEM] >>
+  simp[fn_pv_def] >>
+  `x IN ptr_roots P fn` by
+    (gvs[ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
+  metis_tac[pointer_derived_vars_roots, ptr_roots_finite, SUBSET_DEF]
 QED
 
 Theorem ptr_bp_production_coverage:
-  fn_ptr_ok P fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\ EVERY inst_wf (fn_insts fn) /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) ==>
   ?off. MEM (Ptr (Allocation aid) off)

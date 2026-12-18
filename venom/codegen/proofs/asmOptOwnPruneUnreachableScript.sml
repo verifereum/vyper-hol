@@ -2,7 +2,8 @@
    programs read the same fixed own-code bytes. *)
 Theory asmOptOwnPruneUnreachable
 Ancestors symbolResolve[qualified,ignore_grammar]
-  asmOptPruneUnreachable asmFinalizerPrefixUnreachable asmOwnSpliceStep asmSpliceOwn asmSymPcOwn finalizerContractOwn
+  asmOptPruneUnreachable asmFinalizerPrefixUnreachable asmOwnSpliceStep staticAbortOptPruneUnreachableWalk
+  asmSpliceOwn asmSymPcOwn finalizerContractOwn
   asmSplice asmSymPc asmSymOwnCode asmSymSem asmOptimizer asmWf asmSem list
 
 Theorem sym_steps_own_one:
@@ -64,8 +65,7 @@ Proof
   mp_tac (Q.INST [`pat` |-> `[t; x]`, `repl` |-> `[t]`, `sfx` |-> `rest`]
             asm_splice_window_refines_own) >>
   impl_tac
-  >- gvs[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def,
-         symbolResolveTheory.asm_inst_size_def] >>
+  >- (conj_tac >- metis_tac[terminal_nondata_splice_ok] >> gvs[]) >>
   REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
   disch_then ACCEPT_TAC
 QED
@@ -75,19 +75,14 @@ Theorem prune_unreachable_walk_refines_own_under:
     (d ⇒ ∃pre t. pfx = pre ++ [t] ∧ asm_terminal_op t) ⇒
     asm_refines_own (pfx ++ sfx) (pfx ++ FST (prune_unreachable_walk d sfx))
 Proof
-  Induct >- simp[prune_unreachable_walk_def, asm_refines_own_refl] >>
-  rpt strip_tac >> simp[prune_unreachable_walk_fst] >>
-  IF_CASES_TAC
-  >- (gvs[] >> irule asm_refines_own_trans >>
-      qexists_tac `pre ++ t :: sfx` >> conj_tac
-      >- (REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-          irule prune_one_refines_own >> simp[]) >>
-      first_x_assum (qspecl_then [`T`, `pre ++ [t]`] mp_tac) >>
-      impl_tac >- (strip_tac >> qexistsl_tac [`pre`, `t`] >> simp[]) >>
-      REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
-  first_x_assum (qspecl_then [`asm_terminal_op h`, `pfx ++ [h]`] mp_tac) >>
-  impl_tac >- (strip_tac >> qexistsl_tac [`pfx`, `h`] >> simp[]) >>
-  REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]
+  rpt strip_tac >>
+  mp_tac (Q.INST [`P` |-> `asm_refines_own (pfx ++ sfx)`]
+    prune_unreachable_walk_preserves_contextual_under) >>
+  impl_tac
+  >- (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+      metis_tac[prune_one_refines_own, asm_refines_own_trans]) >>
+  disch_then (qspecl_then [`sfx`, `d`, `pfx`] mp_tac) >>
+  simp[asm_refines_own_refl]
 QED
 
 Theorem prune_unreachable_code_refines_own:

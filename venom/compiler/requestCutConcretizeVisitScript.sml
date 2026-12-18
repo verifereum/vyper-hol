@@ -52,6 +52,7 @@ Theorem request_cut_concretize_visit:
   code_layout_valid clip0 /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C clip0 /\ fixed_region_reserved lo C /\ ptr_discipline lo C clip0 /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom CT = SOME eom /\

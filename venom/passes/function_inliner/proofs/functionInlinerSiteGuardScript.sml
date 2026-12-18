@@ -157,7 +157,7 @@ Proof
   >> metis_tac[guarded_frame_reachable_ret]
 QED
 
-Triviality inl_reach_strengthen:
+Theorem inl_reach_strengthen:
   !Q vs C stk PG G tn fn inst s.
     frame_reachable_while Q vs C stk PG G tn fn inst s ==>
     (!stk PG G tn fn inst s.

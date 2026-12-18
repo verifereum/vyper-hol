@@ -59,9 +59,12 @@ Proof
       simp[step_inst_base_opcode_eqs, SRULE [] exec_ext_call_fmp_update,
            SRULE [] exec_delegatecall_fmp_update, SRULE [] exec_create_fmp_update] >>
       rpt (PURE_TOP_CASE_TAC >>
-           simp[SRULE [] exec_ext_call_fmp_update, SRULE [] exec_delegatecall_fmp_update,
-                SRULE [] exec_create_fmp_update, exec_result_map_def,
-                halt_state_def, set_returndata_def])) >>
+           asm_simp_tac bool_ss
+             [list_case_def, optionTheory.option_case_def, pairTheory.pair_case_thm,
+              TypeBase.case_def_of ``:exec_result``, exec_result_map_def,
+              SRULE [] exec_ext_call_fmp_update, SRULE [] exec_delegatecall_fmp_update,
+              SRULE [] exec_create_fmp_update]) >>
+      simp[NoAsms, halt_state_def, set_returndata_def]) >>
   irule step_inst_base_nonexternal_fmp_update_under_operand >> simp[]
 QED
 

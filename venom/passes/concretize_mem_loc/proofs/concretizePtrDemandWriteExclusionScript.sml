@@ -26,6 +26,7 @@ Theorem ptr_demand_protected_token_interval_static:
   ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
     births PT TG saved entries H /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -104,6 +105,7 @@ Theorem ptr_demand_protected_token_interval:
   ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
     births PT TG saved entries H /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -165,6 +167,7 @@ Definition ptr_demand_interval_def:
   (ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
     births PT TG saved entries H /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -219,6 +222,7 @@ Definition ptr_demand_interval_static_def:
   (ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
     births PT TG saved entries H /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -282,6 +286,7 @@ Theorem ptr_demand_interval_exists_static:
   ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
     births PT TG saved entries H /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -323,6 +328,7 @@ Theorem ptr_demand_interval_exists:
   ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
     births PT TG saved entries H /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -703,9 +709,9 @@ Theorem ptr_other_owner_separation_from_liveset:
   lookup_function owner.fn_name C'.ctx_functions = SOME out'.fpo_function /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   ctx_fn_names observed'.cu_context = ctx_fn_names C /\
-  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
+  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
   fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
-  owner.fn_eom = NONE /\ fn_ptr_ok P owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
+  owner.fn_eom = NONE /\ fn_ptr_ok P owner /\ pre_fmp_syntax_ok owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
   fn_inst_wf owner /\ EVERY inst_wf (fn_insts owner) /\ ptr_history_cfg_ok owner (cfg_analyze owner) /\
   MEM (Allocation aid,pa,sz) out.fpo_function.fn_mems_used /\
   MEM (Allocation bid,pb,sb) out'.fpo_function.fn_mems_used /\
@@ -754,6 +760,8 @@ Proof
            qpat_assum `LENGTH A.po_stack - d - 1 = _` (fn slot =>
              qpat_assum `(ptr_owner_view d A).cf_fn = fn`
                (ACCEPT_TAC o SYM o SIMP_RULE bool_ss [ptr_owner_view_def, suspended, slot])))) >>
+      `~allocation_is_dynamic (dfg_build_function fn) (Allocation bid)` by
+        metis_tac[static_alloca_item_not_dynamic] >>
       drule_all ptr_source_tagged_owner_call_liveset >>
       disch_then (qspec_then `observed.cu_context` strip_assume_tac) >>
       `MEM ((ptr_owner_view d A).cf_state.vs_current_bb,
@@ -811,7 +819,8 @@ Resume ptr_other_owner_separation_from_liveset[active_same_depth]:
   `?ys. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn)
       observed.cu_context fn bp (cfg_analyze fn)) (Allocation bid) = SOME ys /\
     MEM (A.po_state.vs_current_bb,A.po_state.vs_inst_idx) ys` by
-    (irule ptr_active_write_liveset >> metis_tac[]) >>
+    (irule ptr_active_write_liveset >> asm_rewrite_tac[] >>
+     metis_tac[staticLayoutAllocatorProofsTheory.static_alloca_item_not_dynamic]) >>
   `MEM (A.po_state.vs_current_bb,A.po_state.vs_inst_idx) xs` by
     (qpat_x_assum `MEM (_,_) xs` mp_tac >> simp[ptr_owner_view_def]) >>
   `MEM (Allocation bid,sb) itemsA /\
@@ -967,6 +976,8 @@ Proof
        (simp[ptr_owner_view_def] >> irule EL_MEM >>
         qpat_x_assum `A = EL j h` (fn th => fs[th]) >> decide_tac) >>
      fs[EVERY_MEM] >> metis_tac[]) >>
+  `pre_fmp_syntax_ok fn /\ pre_fmp_syntax_ok owner` by
+    (fs[ptr_demand_interval_static_def, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
   `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
     (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> metis_tac[lookup_function_member_iff]) >>
   drule_all ptr_stage_lookup_origin >> strip_tac >>
@@ -1028,26 +1039,6 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-
-Theorem ptr_demand_other_owner_separation:
-  ptr_demand_interval R vs C C' h endpoint ht at done tokens registry births
-    PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
-    rpolicy s out names w /\ w < j /\ j+1 < LENGTH h /\ A = EL j h /\
-  EL j H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
-  ptr_stage_placements C' positions /\
-  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
-  inst_write_op A.po_inst = SOME (Var dv) /\
-  FLOOKUP TGj dv = SOME (tokB,bid) /\
-  FLOOKUP A.po_prov dv = SOME (db,sb) /\
-  FLOOKUP positions (Allocation bid) = SOME (pb,sb) /\
-  0 < sb /\ (tokB <> token \/ bid <> aid) ==>
-  reserved_intervals_disjoint (pa,sz) (pb,sb)
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_demand_other_owner_separation_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def,
-    ptr_demand_interval_static_compat] >>
-  tautLib.TAUT_TAC
-QED
 
 (* Conditional paired ordinary-write consumer. Operand classification, word
    bounds, and paired CALL returndata lengths are inputs, not consequences

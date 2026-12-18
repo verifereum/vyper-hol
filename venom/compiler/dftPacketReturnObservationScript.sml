@@ -1,6 +1,6 @@
 Theory dftPacketReturnObservation
 Ancestors
-  dftPacketCallFreshCaller dftPacketCommonOracle dftPacketSuccessorObservation
+  dftPacketResumedRowObservation dftContractGas
   dftGasFromListTraceDefs dftRunRel dftWf venomWf venomExecSemantics
   arithmetic rich_list list
 
@@ -39,20 +39,7 @@ Theorem dft_packet_return_observation:
   (!op. MEM op next.inst_operands ==> eval_operand op u = eval_operand op v) /\
   u.vs_initial_fmp = v.vs_initial_fmp
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `hbe <= SUC j` by decide_tac >>
-  `lookup_block be.vs_current_bb tf.fn_blocks = SOME bt` by simp[] >>
-  `obs = trace_gas (TAKE (SUC j) (trace_blocks [] 0 N C8 root_tf root_entry))` by metis_tac[] >>
-  drule_all_then assume_tac dft_packet_call_target_prefix_covered >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (FLAT (TAKE q ms)) (FLAT kgss)` by
-    (qpat_assum `LIST_REL (LIST_REL _) (TAKE q ms) kgss` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     metis_tac[REWRITE_RULE [quotientTheory.FUN_REL] finite_setTheory.FLAT_relates]) >>
-  `ALL_DISTINCT (FLAT (TAKE q ks))` by
-    (`ALL_DISTINCT (FLAT (TAKE q ks) ++ FLAT (DROP q ks))` by
-       (pure_rewrite_tac[GSYM FLAT_APPEND, TAKE_DROP] >> first_assum ACCEPT_TAC) >>
-     pop_assum (mp_tac o REWRITE_RULE [ALL_DISTINCT_APPEND]) >> simp[NoAsms]) >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) dft_packet_common_oracle >>
-  `(EL (SUC pn) ys).inst_id = next.inst_id` by metis_tac[] >>
-  drule_all_then ACCEPT_TAC dft_packet_successor_observation_agreement
+  strip_tac >>
+  `EVERY wf_function C8.ctx_functions` by metis_tac[o1_ctx_shape_wf_functions] >>
+  drule_all_then ACCEPT_TAC dft_packet_resumed_row_observation
 QED

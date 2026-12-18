@@ -42,15 +42,6 @@ Proof
   fs[adopt_return_fmp_def, merge_callee_state_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem setup_callee_outcome_suffix[local]:
-  setup_callee f args s = SOME t ==>
-  setup_callee f args (s with vs_outcomes := s.vs_outcomes ++ tail) =
-    SOME (t with vs_outcomes := t.vs_outcomes ++ tail)
-Proof
-  strip_tac >> simp[setup_callee_outcome_update] >>
-  drule calleeTransportTheory.setup_callee_oracle >> simp[]
-QED
-
 Theorem entry_ghost_outcome_update[simp]:
   entry_prov f (s with vs_outcomes := os) G = entry_prov f s G /\
   entry_taint_vars f (s with vs_outcomes := os) tn = entry_taint_vars f s tn

@@ -2,7 +2,7 @@ Theory staticAbortOptPruneUnreachableWalk
 Ancestors
   asmOptimizer asmOptPruneUnreachable
 
-Theorem prune_unreachable_walk_preserves_contextual_under[local]:
+Theorem prune_unreachable_walk_preserves_contextual_under:
   (!pre op x tail.
     asm_terminal_op op /\ ~asm_reachable_marker x /\
     P (pre ++ [op;x] ++ tail) ==> P (pre ++ [op] ++ tail)) ==>

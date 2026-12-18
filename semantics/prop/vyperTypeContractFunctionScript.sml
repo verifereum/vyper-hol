@@ -208,9 +208,11 @@ Theorem well_typed_iterator_static_maps_transfer_env[local]:
   well_typed_iterator env1 typ it /\ static_maps_transfer_env env1 env2 ==>
   well_typed_iterator env2 typ it
 Proof
-  Cases_on `it` >>
-  rw[well_typed_iterator_def] >>
-  metis_tac[well_typed_expr_static_maps_transfer_env]
+  strip_tac >>
+  `env2.type_defs = env1.type_defs` by fs[static_maps_transfer_env_def] >>
+  Cases_on `it` >> fs[well_typed_iterator_def] >>
+  rpt conj_tac >> irule well_typed_expr_static_maps_transfer_env >>
+  qexists_tac `env1` >> simp[]
 QED
 
 Theorem atarget_accepts_static_maps_transfer_env[local]:
@@ -572,14 +574,13 @@ Theorem check_function_body_static_maps_transfer_initial[local]:
     (!n b. FLOOKUP env_body.var_assignable n = SOME b ==>
        ?id typ. MEM (id,typ) args /\ n = id) /\
     LIST_REL
-      (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (get_tenv (initial_evaluation_context sources layouts tx src)) t u))
+      (type_widens_to (get_tenv (initial_evaluation_context sources layouts tx src)))
       (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args))
 Proof
   rpt strip_tac >>
   qpat_x_assum `asg <=> _` SUBST_ALL_TAC >>
   gns[check_function_body_def] >>
   qpat_x_assum `params_ok _ _ /\ _` (map_every assume_tac o CONJUNCTS) >>
-  drule_all params_ok_default_types >> strip_tac >>
   `?ret_tv. evaluate_type (type_env_all_modules mods) ret = SOME ret_tv` by
     (Cases_on `evaluate_type (type_env_all_modules mods) ret` >> gvs[]) >>
   `?env_after_art. type_stmts (function_entry_env art mods entry_src vis args) ret body = SOME env_after_art` by

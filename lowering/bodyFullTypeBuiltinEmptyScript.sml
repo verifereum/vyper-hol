@@ -148,7 +148,8 @@ Resume empty_expr_full_ok[post]:
       qpat_assum `!i. i < s0.vs_alloca_next /\ i IN tnf.t_mem ==> _` irule >>
       simp[] >> decide_tac) >>
   strip_tac >>
-  simp[loweringPostsTheory.vv_own_def, vyperTypeSystemTheory.expr_writes_ok_def,
+  simp[loweringPostsTheory.vv_own_def, loweringPostsTheory.vv_widened_local_def,
+       allocLimitsTheory.base_from_widened_ifexp_def, vyperTypeSystemTheory.expr_writes_ok_def,
        read_result_def, return_def,
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def] >>
   rename1 `eval_operand buf.buf_operand t = SOME alloc_word` >>

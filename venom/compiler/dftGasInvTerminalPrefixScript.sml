@@ -1,5 +1,6 @@
 Theory dftGasInvTerminalPrefix
 Ancestors
+  o2UnitShapeDefs
   dftGasInvMemoryObservation dftGasInvExtraction dftGasInvFlexibleTrace
   dftGasInvPrefixRun dftGasInvCrossingProbe dftRunRel dftScheduleOrder
   dftStructural dftCorrectness dftSsaPreserve dftWf venomWf venomInst
@@ -18,14 +19,14 @@ Proof
   Cases_on `post` >> gvs[]
 QED
 
-Theorem inv_lookup_dret_prefix:
+Theorem inv_lookup_dret_prefix_at:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
   bb.bb_instructions = pseudos ++ sourcebody /\
   EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
   EVERY (\i. ~is_pseudo i.inst_opcode) sourcebody /\
-  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
   bb'.bb_instructions = pseudos ++ (scheduled ++ inst::targetpost) /\
   inst.inst_opcode = DRET /\ s0.vs_inst_idx = LENGTH pseudos /\
   inv_ev_ftrace orc p d ctx scheduled s0 t ==>
@@ -82,9 +83,9 @@ Proof
     (asm_rewrite_tac[MAP_APPEND, MAP] >> metis_tac[APPEND_ASSOC, APPEND]) >>
   qpat_x_assum `!x y. _` kall_tac >>
   qpat_x_assum `!x y. _` kall_tac >>
-  `EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
+  `EVERY (\x. inst_shape_ok_at shape x /\ ~is_terminator x.inst_opcode /\
       ~dft_must_order x inst) (FILTER (\i. ~MEM i originals) srcpre)` by
-    (irule inv_lookup_missing_predecessors >>
+    (irule inv_lookup_missing_predecessors_at >>
      goal_assum (drule_at Any) >> simp[] >>
      qexistsl_tac [`bb`, `fn`, `fn'`, `name`, `[]`] >>
      simp[APPEND_ASSOC]) >>
@@ -105,4 +106,23 @@ Proof
         (irule inv_ev_ftrace_slice >> qexistsl_tac [`pseudos`, `[inst]`] >> simp[]) >>
       metis_tac[]) >>
   metis_tac[inv_ev_ftrace_idx]
+QED
+
+Theorem inv_lookup_dret_prefix:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ sourcebody /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) sourcebody /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  bb'.bb_instructions = pseudos ++ (scheduled ++ inst::targetpost) /\
+  inst.inst_opcode = DRET /\ s0.vs_inst_idx = LENGTH pseudos /\
+  inv_ev_ftrace orc p d ctx scheduled s0 t ==>
+  ?srcpre. sourcebody = srcpre ++ [inst] /\
+    inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 t /\
+    t.vs_inst_idx = LENGTH pseudos + LENGTH srcpre
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_dret_prefix_at))
 QED

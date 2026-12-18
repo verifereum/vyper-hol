@@ -490,7 +490,11 @@ Proof
 QED
 
 Resume frame_asm_group_observers[arith]:
-  markerLib.RESUME_TAC >> rpt strip_tac >> gvs[asm_step_arith_def, AllCaseEqs()] >>
+  markerLib.RESUME_TAC >> rpt strip_tac >>
+  qpat_x_assum `SOME _ = asm_step_arith _ _` (mp_tac o SYM) >>
+  rpt (qpat_x_assum `name <> _` kall_tac) >>
+  simp[NoAsms, asm_step_arith_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
   metis_tac[frame_asm_stack_observers, MEM]
 QED
 Resume frame_asm_group_observers[compare]:

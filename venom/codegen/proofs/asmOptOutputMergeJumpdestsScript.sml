@@ -1,6 +1,6 @@
 Theory asmOptOutputMergeJumpdests
 Ancestors
-  asmOptMergeJumpdests asmOptimizer asmIR list rich_list
+  asmOptMergeJumpdests staticAbortOptMergeJumpdestsWalk asmOptimizer asmIR list rich_list
 
 Overload out_mask[local] = ``\b i. case i of
     AsmOp _ => AsmOp ""
@@ -42,22 +42,19 @@ Theorem merge_jumpdests_walk_relation:
       !done rest changed.
         R (REVERSE done ++ rest) (FST (merge_jumpdests_walk done rest changed))
 Proof
-  gen_tac >> disch_then (CONJUNCTS_THEN2 (mk_asm "refl") (mk_asm "rename")) >>
-  recInduct merge_jumpdests_walk_ind >> rpt gen_tac >> strip_tac >>
-  Cases_on `rest` >- (simp[merge_jumpdests_walk_def] >> asm "refl" MATCH_ACCEPT_TAC) >>
-  rename1 `_::r1` >> Cases_on `r1` >- (simp[merge_jumpdests_walk_def] >> asm "refl" MATCH_ACCEPT_TAC) >>
-  rename1 `_::_::r2` >> Cases_on `r2` >- (simp[merge_jumpdests_walk_def] >> asm "refl" MATCH_ACCEPT_TAC) >>
-  rename1 `first::next::third::tail` >>
-  Cases_on `first` >>
-  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
-  ONCE_REWRITE_TAC[merge_jumpdests_walk_def] >> simp[] >>
-  RULE_ASSUM_TAC (REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >> fs[] >>
-  qmatch_asmsub_abbrev_tac `target = NONE` >>
-  Cases_on `target` >> fs[] >>
-  rename1 `rename_push_label old new (AsmLabel old)` >>
-  asm "rename" irule >> qexistsl_tac [`old`, `new`] >>
-  conj_tac >- simp[MAP_APPEND, MAP_REVERSE] >>
-  Cases_on `next` >> fs[AllCaseEqs(), asm_label_refs_def]
+  gen_tac >> strip_tac >> rpt gen_tac >>
+  qspec_then `\p p'. !q. R p' q ==> R p q` mp_tac
+    staticAbortOptMergeJumpdestsWalkTheory.merge_jumpdests_walk_preserves_preorder >>
+  BETA_TAC >> impl_tac
+  >- (rpt conj_tac
+      >- simp[]
+      >- metis_tac[] >>
+      rpt strip_tac >>
+      qpat_x_assum `!x y p q. _` irule >>
+      goal_assum (drule_at Any) >>
+      gvs[asm_label_refs_def]) >>
+  disch_then (qspecl_then [`LENGTH rest`, `done`, `rest`, `changed`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Triviality merge_jumpdests_walk_output_views:

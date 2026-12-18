@@ -121,7 +121,7 @@ Theorem ctor_checked_register_one_world_bound_from:
  (!id b sz. local_region ce' [scope] actual id b sz ==> q <= b)
 Proof
  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
- drule_all ctor_checked_alloc_buffer_world_actual_from >>
+ drule_all ctorDeployMemoryRunMemEntryShiftedAllocTheory.ctor_checked_alloc_buffer_actual_from >>
  disch_then (qx_choose_then `a` (map_every assume_tac o CONJUNCTS)) >>
  `!id b sz. local_region ce [scope] a id b sz ==> q <= b` by
    (rpt strip_tac >> irule ctor_local_lower_bound_old_vars >>

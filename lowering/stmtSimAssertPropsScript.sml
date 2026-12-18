@@ -4,6 +4,7 @@ Ancestors
   stmtSimIfProps stmtSimDefs exprSimDefs vyperInterpreter vyperState
   gasContext gasExemptCert stmtSimProps fragGasPath gasCount
   bodyMemoryDefs allocaHistory
+  abiBuiltinAllocation fragGasSeqAbort fragGasMode stmtReasonMemory finite_map list
   emitHelperProps compileEnv venomExecSemantics venomExecProofs venomInst
   venomState fragExec loweringPosts stmtLowering exprLowering emitHelper exprLoweringProps
 Libs
@@ -58,6 +59,19 @@ Proof
 QED
 
 
+Theorem assert_abort_code_extends[local]:
+  (if ak = AssertBare then compile_empty_revert else emit_inst INVALID [] []) sa = ((),sb) ==>
+  cs_extends sa sb
+Proof
+  IF_CASES_TAC >> simp[]
+  >- (simp[compile_empty_revert_def] >>
+      `ci_mono sa (SND ((do buf <- compile_alloc_buffer 0;
+        emit_inst REVERT [buf.buf_operand; Lit 0w] [] od) sa))` by
+        (irule ci_mono_bind >> simp[ci_mono_compile_alloc_buffer, ci_mono_emit_inst]) >>
+      strip_tac >> fs[ci_mono_def]) >>
+  metis_tac[cs_appends_emit_helpers, cs_appends_def]
+QED
+
 Theorem compile_assert_parts:
   (ak = AssertBare \/ ak = AssertUnreachable) /\
   stmt_env cenv lctx ty (Assert e ak) sa = (cenv',sb) ==>
@@ -68,13 +82,23 @@ Theorem compile_assert_parts:
     fresh_label "assert_fail" s2 = (fl,s3) /\
     emit_inst JNZ [op; Label ok; Label fl] [] s3 = ((),s4) /\
     new_block fl s4 = (s4.cs_current_bb,s5) /\
-    emit_inst (if ak = AssertBare then REVERT else INVALID)
-      (if ak = AssertBare then [Lit 0w; Lit 0w] else []) [] s5 = ((),s6) /\
+    (if ak = AssertBare then compile_empty_revert else emit_inst INVALID [] []) s5 = ((),s6) /\
+    cs_extends s5 s6 /\
     new_block ok s6 = (s6.cs_current_bb,sb)
 Proof
-  strip_tac >> gvs[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  qabbrev_tac `abort_code = if ak = AssertBare then compile_empty_revert else emit_inst INVALID [] []` >>
+  `compile_stmt cenv lctx ty (Assert e ak) =
+    do op <- lower_value compile_expr cenv (BaseT BoolT) e;
+       ok <- fresh_label "assert_ok";
+       fl <- fresh_label "assert_fail";
+       emit_inst JNZ [op; Label ok; Label fl] [];
+       new_block fl; abort_code; new_block ok; return ()
+    od` by
+    (qpat_assum `ak = _ \/ _` (DISJ_CASES_THEN SUBST_ALL_TAC) >>
+     simp[Once compile_stmt_def, Abbr `abort_code`]) >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
-  simp[stmt_env_def, declare_stmt_local_def, compile_stmt_def,
+  simp[stmt_env_def, declare_stmt_local_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   Cases_on `lower_value compile_expr cenv (BaseT BoolT) e sa` >>
   rename1 `_ = (op,s1)` >> simp[] >>
@@ -83,11 +107,16 @@ Proof
   Cases_on `emit_inst JNZ [op; Label ok; Label fl] [] s3` >>
   rename1 `_ = (u,s4)` >> simp[] >>
   Cases_on `new_block fl s4` >> rename1 `_ = (v,s5)` >> simp[] >>
-  qmatch_goalsub_abbrev_tac `emit_inst opc ops [] s5` >>
-  Cases_on `emit_inst opc ops [] s5` >> rename1 `_ = (u6,s6)` >>
+  Cases_on `abort_code s5` >> rename1 `abort_code s5 = (u6,s6)` >>
+  Cases_on `u6` >>
   simp[] >> Cases_on `new_block ok s6` >> rename1 `_ = (x7,s7)` >>
   simp[] >> strip_tac >> gvs[] >>
-  imp_res_tac new_block_props >> gvs[]
+  imp_res_tac new_block_props >> gvs[] >>
+  qunabbrev_tac `abort_code` >> fs[] >>
+  FIRST
+    [drule (SIMP_RULE (srw_ss()) [] (Q.INST [`ak` |-> `AssertBare`] assert_abort_code_extends)),
+     drule (SIMP_RULE (srw_ss()) [] (Q.INST [`ak` |-> `AssertUnreachable`] assert_abort_code_extends))] >>
+  simp[]
 QED
 
 (* The instruction a bare or unreachable raise, or a failed assert, ends its
@@ -112,13 +141,67 @@ Proof
   qexistsl_tac [`opc`, `ops`, `sa`, `sb`] >> gvs[]
 QED
 
+Theorem compile_empty_revert_zero_path:
+  compile_empty_revert sa = ((),sb) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
+  ?t. gas_path ctx func s 0 (Abort Revert_abort t)
+Proof
+  simp[compile_empty_revert_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  rename1 `compile_alloc_buffer 0 sa = (buf,sm)` >>
+  drule abi_builtin_alloc_buffer_shape >> strip_tac >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  drule emit_op_extends >> strip_tac >>
+  qpat_assum `emit_inst REVERT _ [] sm = _`
+    (mp_then Any strip_assume_tac emit_inst_extends) >>
+  qabbrev_tac `p = STRING #"%" (toString sa.cs_next_var)` >>
+  qabbrev_tac `alloc = mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]` >>
+  `sb.cs_current_insts = sa.cs_current_insts ++
+     [alloc; mk_inst sm.cs_next_id REVERT [Var p; Lit 0w] []]` by
+    simp[Abbr `alloc`, Abbr `p`, APPEND_ASSOC] >>
+  `sb.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
+  drule_all fn_has_code_same_block >> strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME alloc` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `?mid off. step_inst_base alloc s = OK mid /\
+      eval_operand (Var p) mid = SOME off /\
+      mid.vs_current_bb = s.vs_current_bb /\ ~mid.vs_halted` by
+    (simp[Abbr `alloc`, step_inst_base_opcode_eqs, mk_inst_def, eval_operand_def,
+          exec_alloca_def] >>
+     Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id` >>
+     simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     rename1 `FLOOKUP s.vs_allocas sa.cs_next_id = SOME region` >>
+     PairCases_on `region` >> simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  qabbrev_tac `u = mid with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `t = revert_state (set_returndata [] u)` >>
+  `step_inst_base (mk_inst sm.cs_next_id REVERT [Var p; Lit 0w] []) u =
+    Abort Revert_abort t` by
+    fs[step_revert_eq, Abbr `u`, Abbr `t`, eval_operand_def, lookup_var_def] >>
+  `fn_has_code sm sb func` by
+    (mp_tac (Q.SPECL [`sa`, `sm`, `sb`, `sb`, `func`] fn_has_code_mid) >>
+     simp[cs_extends_refl] >> metis_tac[cs_appends_emit_helpers, cs_appends_def]) >>
+  `sm.cs_current_bb = sa.cs_current_bb` by metis_tac[] >>
+  `emit_inst REVERT [Var p; Lit 0w] [] sm = ((),sb)` by metis_tac[] >>
+  `gas_path ctx func u 0 (Abort Revert_abort t)` by
+    (irule emit_abort_zero_path >>
+     conj_tac >- simp[Abbr `u`] >>
+     qexistsl_tac [`REVERT`, `[Var p; Lit 0w]`, `sm`, `sb`] >>
+     simp[Abbr `u`]) >>
+  qexists_tac `t` >>
+  mp_tac (Q.SPECL [`F`, `ctx`, `func`, `s`, `bb`, `alloc`, `mid`, `0`,
+      `Abort Revert_abort t`] gas_marked_path_step) >>
+  simp[Abbr `alloc`, mk_inst_def, is_terminator_def, gas_marked_path_def,
+       GSYM markerTheory.Abbrev_def, Abbr `u`]
+QED
+
 Theorem assert_compiler_code:
   cs_extends sa s1 /\
   fresh_label "assert_ok" s1 = (ok,s2) /\
   fresh_label "assert_fail" s2 = (fl,s3) /\
   emit_inst JNZ [op; Label ok; Label fl] [] s3 = ((),s4) /\
   new_block fl s4 = (x5,s5) /\
-  emit_inst opc ops [] s5 = ((),s6) /\
+  cs_extends s5 s6 /\
   new_block ok s6 = (x7,s7) /\ fn_has_code sa s7 func ==>
   cs_extends s1 s2 /\ cs_extends s2 s3 /\ cs_extends s3 s4 /\
   cs_extends s4 s5 /\ cs_extends s5 s6 /\ cs_extends s6 s7 /\

@@ -2,7 +2,7 @@ Theory ctorUnitShape
 Ancestors
   list rich_list string
   ctorGeneratorShape loweringShapeProps loweringShapeDefs vyperCompiler
-  moduleLowering compileEnv context emitHelper unitShapeDefs venomInst
+  moduleLowering compileEnv context emitHelper unitShapeDefs venomInst loweringPackageInsts
 
 Theorem deploy_label_names[local]:
   ~jump_label_ok "__deploy" /\ ~reserved_label "__deploy"
@@ -107,22 +107,27 @@ Proof
   strip_tac >> gvs[] >>
   conj_tac
   >- (irule deploy_unit_reservation_shape >> qexists_tac `[]` >>
-      irule entry_unit_source_ok_mode >> simp[deploy_label_names] >>
+      irule ordered_entry_unit_source_ok_mode >> simp[deploy_label_names] >>
       rpt conj_tac >> gs[] >>
       qexists_tac `static` >> simp[] >> Cases_on `static` >> simp[] >>
       drule lowering_context_fn_ptr_ok >>
       simp[install_immutable_reservation_def, mk_venom_context_def]) >>
-  simp[install_immutable_reservation_def, mk_venom_context_def] >>
-  simp[fn_insts_def, mk_raw_function_def, EVERY_MEM,
-       MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  rpt strip_tac >>
-  qpat_x_assum `EVERY (\bb. EVERY (\i. _ \/ _) bb.bb_instructions) entry_blocks`
-    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-  disch_then drule >> BETA_TAC >> disch_then drule >>
-  simp[lowered_inst_mode_ok_def, lowered_restore_ok_def, is_param_opcode_def] >>
-  strip_tac >>
-  qpat_x_assum `is_param_opcode inst.inst_opcode` mp_tac >>
-  simp[is_param_opcode_def]
+  simp[install_immutable_reservation_def, mk_venom_context_def, EVERY_MAP] >>
+  conj_tac
+  >- (simp[fn_insts_def, mk_raw_function_def, EVERY_MEM,
+           MEM_fn_insts_blocks_iff, PULL_EXISTS, order_abi_encode_blocks_mem] >>
+      rpt strip_tac >>
+      qpat_x_assum `EVERY (\bb. EVERY (\i. _ \/ _) bb.bb_instructions) entry_blocks`
+        (qspec_then `bb` mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+      impl_tac >- simp[] >>
+      disch_then (qspec_then `inst` mp_tac o
+        SIMP_RULE bool_ss [EVERY_MEM]) >>
+      simp[lowered_inst_mode_ok_def, lowered_restore_ok_def] >>
+      strip_tac >> fs[is_param_opcode_def]) >>
+  qpat_x_assum `static ==> EVERY _ _ /\ EVERY _ _` mp_tac >>
+  simp[EVERY_MEM, order_abi_encode_blocks_fn_insts_mem,
+       fn_insts_def, mk_raw_function_def, MEM_fn_insts_blocks_iff,
+       order_abi_encode_blocks_mem] >> rpt strip_tac >> res_tac
 QED
 
 Theorem run_deploy_lowering_source_unit_ok:

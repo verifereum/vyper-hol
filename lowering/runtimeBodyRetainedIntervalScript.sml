@@ -1,10 +1,10 @@
 (* Retention of a selected external body in a lowered entry function. *)
 Theory runtimeBodyRetainedInterval
 Ancestors
-  entryRejectCode actualRegistrationCode actualDecoderPackaging
+  entryRejectCode runtimeBodyStartDefs actualRegistrationCode actualDecoderPackaging
   entryCodeOwnership entryCompileIntervals
   moduleLowering compileVyper vyperCompiler loweringShapeDefs
-  rawEntryCode loweringShapeProps compileEnv fragExec venomInst list
+  rawEntryCode loweringShapeProps compileEnv fragExec venomInst list pair
 
 val _ = Parse.hide "body";
 
@@ -36,16 +36,13 @@ Proof
 QED
 
 Theorem run_lowering_pinned_body_interval:
-  run_lowering sels (pre ++ (lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt)::post)
-    ints fb rp buckets metadata dense info "__entry" = SOME unit /\
-  EVERY (\(lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt). jump_label_ok lbl)
-    (pre ++ (lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt)::post) /\
+  run_lowering sels packs ints fb rp buckets metadata dense info "__entry" =
+    SOME unit /\
+  EVERY (\(lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt). jump_label_ok lbl) packs /\
   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
-  fresh_label "fallback" (initial_compile_state "__entry") = (fl,ls) /\
-  compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels)
-    fl ls = ((),ds) /\
-  compile_external_fn_bodies pre ds = ((),opened) /\
-  new_block lbl opened = (opened.cs_current_bb,checks) /\
+  linear_runtime_dispatch_prefix fl ls mid ds /\
+  linear_runtime_selected_open (MAP (\(sel,l,z). (sel,l)) sels) packs mid ds
+    (lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt) checks /\
   compile_entry_checks mincd pay checks = ((),st) /\
   compile_register_positional_args ce pos 4 st = (cenv,sa) /\
   compile_guarded_body cenv nr key ut iv body rt sa = ((),st') ==>
@@ -55,30 +52,22 @@ Theorem run_lowering_pinned_body_interval:
     fn_has_code sa st' func
 Proof
   strip_tac >> drule_all run_lowering_entry_coverage >> strip_tac >>
-  drule runtime_external_internal_phase_split >> strip_tac >>
-  gvs[compile_internal_fn_bodies_def, comp_return_def] >>
-  `compile_external_function_body ce pos nr key ut iv body rt st = ((),st')` by
-    simp[compile_external_function_body_def, comp_bind_def] >>
-  `compile_external_fn_bodies
-    [(lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt)] opened = ((),st')` by
-    simp[compile_external_fn_bodies_def, comp_bind_def, comp_ignore_bind_def,
-         comp_return_def] >>
-  `compile_external_fn_bodies post st' = ((),external_st)` by
-    (qpat_x_assum `compile_external_fn_bodies (_ ++ _) _ = _` mp_tac >>
-     rewrite_tac[external_bodies_append] >> strip_tac >> gvs[] >>
-     qpat_x_assum `compile_external_fn_bodies (_::_) _ = _` mp_tac >>
-     pure_once_rewrite_tac[external_bodies_cons_split] >> strip_tac >> gvs[]) >>
-  rename1 `new_block fallback_lbl external_st = (_,fallback_st)` >>
-  `comp_ignore_bind (new_block fallback_lbl)
-    (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-      | SOME (ce,pay,nr,key,ut,iv,body,rt) =>
-        compile_fallback_body ce pay nr key ut iv body rt) external_st =
-    ((),entry_end)` by
-    simp[comp_ignore_bind_def, comp_bind_def] >>
-  `cs_extends sa st'` by metis_tac[cs_appends_def, cs_appends_guarded_body] >>
-  `cs_extends st' external_st` by
-    metis_tac[cs_appends_def, cs_appends_external_fn_bodies] >>
-  `cs_extends external_st entry_end` by
-    metis_tac[cs_appends_def, cs_appends_runtime_fallback_suffix] >>
-  metis_tac[cs_extends_trans, fn_has_code_retained_interval]
+  qpat_assum `linear_runtime_selected_open _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [linear_runtime_selected_open_def]) >>
+  `MEM lbl (MAP SND (MAP (\(sel,l,z). (sel,l)) sels))` by
+    (simp[MAP_APPEND, MEM_APPEND]) >>
+  `MAP SND (MAP (\(sel,l,z). (sel,l)) sels) = MAP (FST o SND) sels` by
+    (simp[MAP_MAP_o] >> AP_THM_TAC >> AP_TERM_TAC >> simp[FUN_EQ_THM, FORALL_PROD]) >>
+  `MEM lbl (MAP (FST o SND) sels)` by metis_tac[] >>
+  drule_all run_lowering_selected_entry_code >>
+  disch_then (qx_choosel_then
+    [`selected_fl`,`selected_ls`,`selected_mid`,`selected_ds`,`sc`,`sk`,
+     `selected_env`,`selected_sa`,`selected_end`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `mid = selected_mid /\ ds = selected_ds` by
+    (fs[linear_runtime_dispatch_prefix_def] >>
+     qpat_x_assum `(_,_) = fresh_label _ _` (assume_tac o SYM) >>
+     gvs[]) >>
+  `checks = sc` by metis_tac[linear_runtime_selected_open_unique] >>
+  gvs[]
 QED

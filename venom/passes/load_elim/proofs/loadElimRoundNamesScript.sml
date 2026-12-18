@@ -31,7 +31,7 @@ Proof
       `MEM i bb.bb_instructions` by metis_tac[MEM_TAKE] >>
       `MEM bb fn.fn_blocks` by metis_tac[lookup_block_mem] >>
       simp[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
-  irule le_boundary_joined_supported >> metis_tac[le_analyze_boundary_supported]
+  simp[le_analyze_input_supported]
 QED
 
 Theorem le_analyze_point_var_source:

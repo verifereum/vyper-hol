@@ -1,6 +1,6 @@
 Theory concretizeLayoutStageSimulation
 Ancestors
-  o1CtxShapeProps concretizeLayoutLocalReturn
+  o1CtxShapeProps concretizeLayoutLocalReturn dfgDefs fmpRestoreCheck
   concretizeLayoutCutSafe frameGasEvents gasEvents concretizeLayoutCanonicalContract concretizeLayoutStageEntry
   frameSelectedSimulation frameDecorationComplete frameResolvedCoherent frameFiniteJointDecoration frameJointTrace
   frameSelectedDecoration list concretizePtrParamShape unitTransformDefs o1PassContract
@@ -99,7 +99,8 @@ Theorem layout_stage_selected_run_fuel_headroom_static:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   joint_trace vs0 C q0 es qs qend /\
@@ -142,7 +143,8 @@ Theorem layout_stage_selected_run_fuel:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   joint_trace vs0 C q0 es qs qend /\
@@ -233,6 +235,7 @@ Theorem layout_stage_terminating_events:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
@@ -401,7 +404,7 @@ Proof
      `!mems sizes k bpr cfg. mem_liveness_analyze_fuel k bpr mems sizes [] cfg (lift g) =
                               mem_liveness_analyze_fuel k bpr mems sizes [] cfg g` by
        (simp[mem_liveness_analyze_fuel_def, ml_mark_stores_live_def,
-             ml_compute_livesets_def, ml_escaped_allocas_def, venomInstTheory.fn_insts_def]) >>
+             ml_compute_livesets_def, ml_escaped_allocas_def, dfg_build_function_def, venomInstTheory.fn_insts_def]) >>
      qabbrev_tac `imports = imported_mems_used V g` >>
      `(\a. if context_alloca_size (lift g) imports a = 0 then NONE
             else SOME (context_alloca_size (lift g) imports a)) =
@@ -410,7 +413,7 @@ Proof
      pop_assum (mk_asm "sizes") >>
      `!k bpr cfg. context_mem_livesets k Vb (lift g) bpr cfg =
                    context_mem_livesets k V g bpr cfg` by
-       (simp[context_mem_livesets_def] >>
+       (simp[context_mem_livesets_def, dfg_build_function_def, venomInstTheory.fn_insts_def] >>
         asm "sizes" SUBST1_TAC >> simp[]) >>
      `!k bpr mems sizes cfg. ml_ordered_keys k bpr mems sizes [] cfg (lift g) =
                              ml_ordered_keys k bpr mems sizes [] cfg g` by
@@ -421,7 +424,7 @@ Proof
         compute_alloc_map_fuel_in_context k Vb (lift g) bpr cfg seed reserved =
         compute_alloc_map_fuel_in_context k V g bpr cfg seed reserved` by
        (simp[compute_alloc_map_fuel_in_context_def,
-             alloc_liveset_items_ordered_def, ml_escaped_allocas_def,
+             alloc_liveset_items_ordered_def, ml_escaped_allocas_def, dfg_build_function_def,
              venomInstTheory.fn_insts_def] >> asm "sizes" SUBST1_TAC >> simp[]) >>
      `!k reserved lay. concretize_entry_block_ends k Vb reserved lay (lift g) =
                         concretize_entry_block_ends k V reserved lay g` by
@@ -481,8 +484,12 @@ Proof
          simp[] >> BasicProvers.every_case_tac >> gvs[])
      >- (rpt gen_tac >> strip_tac >>
          CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-         Cases_on `get_instruction bb s.vs_inst_idx` >> gvs[] >>
-         BasicProvers.every_case_tac >> gvs[])
+         Cases_on `get_instruction b s.vs_inst_idx` >> simp[] >>
+         rename1 `get_instruction b s.vs_inst_idx = SOME inst` >>
+         `step_inst k (X with ctx_functions := MAP lift X.ctx_functions) inst s =
+          step_inst k X inst s` by metis_tac[] >>
+         Cases_on `step_inst k X inst s` >> simp[] >>
+         IF_CASES_TAC >> simp[])
      >- (rpt gen_tac >> strip_tac >>
          CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
          Cases_on `k` >> gvs[] >> BasicProvers.every_case_tac >> gvs[])) >>
@@ -716,13 +723,15 @@ Proof
      simp[fn_defs_reach_uses_def, def_on_all_paths_def, cfgWfTheory.all_reachable_def]) >>
   `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
   `EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+   EVERY pre_fmp_syntax_ok B.ctx_functions /\
    EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
    callee_first names B.ctx_functions` by
     (`!g. fn_defs_reach_uses (lift g) = fn_defs_reach_uses g /\
          all_reachable (lift g) = all_reachable g` by (gen_tac >> first_x_assum irule >> simp[]) >>
      `!g. (lift g).fn_eom = g.fn_eom` by
        (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
-     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, venomInstTheory.fn_insts_def,
+     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, pre_fmp_syntax_ok_def,
+        venomInstTheory.fn_insts_def,
         callee_first_def, venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def]) >>
   `EVERY wf_function B.ctx_functions` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
@@ -837,6 +846,7 @@ Theorem layout_stage_terminating_context:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
@@ -902,12 +912,15 @@ Proof
   strip_tac >>
   qpat_assum `o1_ptr_safe_upto D lo n C vs`
     (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def]) >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   `?B f. ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
            (o1_walk_view rpolicy 2) B C' /\
          B.ctx_entry = SOME name /\ lookup_function name B.ctx_functions = SOME f /\
          f.fn_bb_eom = fn'.fn_bb_eom /\ fn_entry_label f = SOME lbl /\
          o1_ctx_shape B /\ ctx_inst_ids_distinct B /\
          EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+         EVERY pre_fmp_syntax_ok B.ctx_functions /\
          EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
          callee_first names B.ctx_functions /\ ctx_has_dalloca B = ctx_has_dalloca C /\
          fixed_region_reserved lo B /\ ptr_discipline_upto lo n B vs /\
@@ -1047,7 +1060,7 @@ Proof
         `!mems sizes k bpr cfg. mem_liveness_analyze_fuel k bpr mems sizes [] cfg (lift g) =
                                  mem_liveness_analyze_fuel k bpr mems sizes [] cfg g` by
           (simp[mem_liveness_analyze_fuel_def, ml_mark_stores_live_def,
-                ml_compute_livesets_def, ml_escaped_allocas_def, venomInstTheory.fn_insts_def]) >>
+                ml_compute_livesets_def, ml_escaped_allocas_def, dfg_build_function_def, venomInstTheory.fn_insts_def]) >>
         qabbrev_tac `imports = imported_mems_used V g` >>
         `(\a. if context_alloca_size (lift g) imports a = 0 then NONE
                else SOME (context_alloca_size (lift g) imports a)) =
@@ -1056,7 +1069,7 @@ Proof
         pop_assum (mk_asm "sizes") >>
         `!k bpr cfg. context_mem_livesets k Vb (lift g) bpr cfg =
                       context_mem_livesets k V g bpr cfg` by
-          (simp[context_mem_livesets_def] >>
+          (simp[context_mem_livesets_def, dfg_build_function_def, venomInstTheory.fn_insts_def] >>
            asm "sizes" SUBST1_TAC >> simp[]) >>
         `!k bpr mems sizes cfg. ml_ordered_keys k bpr mems sizes [] cfg (lift g) =
                                 ml_ordered_keys k bpr mems sizes [] cfg g` by
@@ -1067,7 +1080,7 @@ Proof
            compute_alloc_map_fuel_in_context k Vb (lift g) bpr cfg seed reserved =
            compute_alloc_map_fuel_in_context k V g bpr cfg seed reserved` by
           (simp[compute_alloc_map_fuel_in_context_def,
-                alloc_liveset_items_ordered_def, ml_escaped_allocas_def,
+                alloc_liveset_items_ordered_def, ml_escaped_allocas_def, dfg_build_function_def,
                 venomInstTheory.fn_insts_def] >> asm "sizes" SUBST1_TAC >> simp[]) >>
         `!k reserved lay. concretize_entry_block_ends k Vb reserved lay (lift g) =
                            concretize_entry_block_ends k V reserved lay g` by
@@ -1125,7 +1138,17 @@ Proof
        (ho_match_mp_tac run_defs_ind >> rpt conj_tac
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
-            simp[] >> BasicProvers.every_case_tac >> gvs[])
+            Cases_on `i.inst_opcode = INVOKE` >> simp[] >>
+            Cases_on `decode_invoke i` >> simp[] >>
+            rename1 `decode_invoke i = SOME call` >> PairCases_on `call` >> simp[] >>
+            Cases_on `lookup_function call0 X.ctx_functions` >> simp[] >>
+            rename1 `lookup_function call0 X.ctx_functions = SOME callee` >>
+            Cases_on `eval_operands call1 u` >> simp[] >>
+            rename1 `eval_operands call1 u = SOME args` >>
+            Cases_on `setup_callee callee args u` >> simp[] >>
+            rename1 `setup_callee callee args u = SOME entry` >>
+            qpat_x_assum `!a b c d e. _ ==> run_blocks k X d e = _` mp_tac >>
+            simp[])
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
             qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>
@@ -1146,7 +1169,17 @@ Proof
        (ho_match_mp_tac gas_events_defs_ind >> rpt conj_tac
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_step_def])) >>
-            simp[] >> BasicProvers.every_case_tac >> gvs[])
+            Cases_on `i.inst_opcode = INVOKE` >> simp[] >>
+            Cases_on `decode_invoke i` >> simp[] >>
+            rename1 `decode_invoke i = SOME call` >> PairCases_on `call` >> simp[] >>
+            Cases_on `lookup_function call0 X.ctx_functions` >> simp[] >>
+            rename1 `lookup_function call0 X.ctx_functions = SOME callee` >>
+            Cases_on `eval_operands call1 u` >> simp[] >>
+            rename1 `eval_operands call1 u = SOME args` >>
+            Cases_on `setup_callee callee args u` >> simp[] >>
+            rename1 `setup_callee callee args u = SOME entry` >>
+            qpat_x_assum `!a b c d e. _ ==> gas_events_blocks k X d e = _` mp_tac >>
+            simp[])
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_block_def])) >>
             qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>
@@ -1366,6 +1399,7 @@ Proof
           metis_tac[] >>
         simp[fn_defs_reach_uses_def, def_on_all_paths_def, cfgWfTheory.all_reachable_def]) >>
      `EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+      EVERY pre_fmp_syntax_ok B.ctx_functions /\
       EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
       callee_first names B.ctx_functions` by
        (`B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
@@ -1373,7 +1407,8 @@ Proof
              all_reachable (lift g) = all_reachable g` by (gen_tac >> first_x_assum irule >> simp[]) >>
         `!g. (lift g).fn_eom = g.fn_eom` by
           (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
-        fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, venomInstTheory.fn_insts_def,
+        fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, pre_fmp_syntax_ok_def,
+        venomInstTheory.fn_insts_def,
            callee_first_def, venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def]) >>
      map_every qexists_tac [`B`, `f`] >> simp[]) >>
   `EVERY wf_function B.ctx_functions` by
@@ -1615,7 +1650,8 @@ Theorem layout_selected_payload_induction[local]:
       (EL (SUC k) (q0::MAP SND path))
       (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
       (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   joint_trace vs0 C q0 es qs qend ==>
@@ -1973,6 +2009,7 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
@@ -2136,7 +2173,7 @@ Proof
      `!mems sizes k bpr cfg. mem_liveness_analyze_fuel k bpr mems sizes [] cfg (lift g) =
                               mem_liveness_analyze_fuel k bpr mems sizes [] cfg g` by
        (simp[mem_liveness_analyze_fuel_def, ml_mark_stores_live_def,
-             ml_compute_livesets_def, ml_escaped_allocas_def, venomInstTheory.fn_insts_def]) >>
+             ml_compute_livesets_def, ml_escaped_allocas_def, dfg_build_function_def, venomInstTheory.fn_insts_def]) >>
      qabbrev_tac `imports = imported_mems_used V g` >>
      `(\a. if context_alloca_size (lift g) imports a = 0 then NONE
             else SOME (context_alloca_size (lift g) imports a)) =
@@ -2145,7 +2182,7 @@ Proof
      pop_assum (mk_asm "sizes") >>
      `!k bpr cfg. context_mem_livesets k Vb (lift g) bpr cfg =
                    context_mem_livesets k V g bpr cfg` by
-       (simp[context_mem_livesets_def] >>
+       (simp[context_mem_livesets_def, dfg_build_function_def, venomInstTheory.fn_insts_def] >>
         asm "sizes" SUBST1_TAC >> simp[]) >>
      `!k bpr mems sizes cfg. ml_ordered_keys k bpr mems sizes [] cfg (lift g) =
                              ml_ordered_keys k bpr mems sizes [] cfg g` by
@@ -2156,7 +2193,7 @@ Proof
         compute_alloc_map_fuel_in_context k Vb (lift g) bpr cfg seed reserved =
         compute_alloc_map_fuel_in_context k V g bpr cfg seed reserved` by
        (simp[compute_alloc_map_fuel_in_context_def,
-             alloc_liveset_items_ordered_def, ml_escaped_allocas_def,
+             alloc_liveset_items_ordered_def, ml_escaped_allocas_def, dfg_build_function_def,
              venomInstTheory.fn_insts_def] >> asm "sizes" SUBST1_TAC >> simp[]) >>
      `!k reserved lay. concretize_entry_block_ends k Vb reserved lay (lift g) =
                         concretize_entry_block_ends k V reserved lay g` by
@@ -2218,8 +2255,14 @@ Proof
          simp[] >> BasicProvers.every_case_tac >> gvs[])
      >- (rpt gen_tac >> strip_tac >>
          CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-         Cases_on `get_instruction bb s.vs_inst_idx` >> gvs[] >>
-         BasicProvers.every_case_tac >> gvs[])
+         Cases_on `get_instruction b s.vs_inst_idx` >> simp[] >>
+         rename1 `get_instruction b s.vs_inst_idx = SOME inst` >>
+         `step_inst k (X with ctx_functions := MAP lift X.ctx_functions) inst s =
+          step_inst k X inst s` by
+           (qpat_x_assum `!i. SOME inst = SOME i ==> step_inst k X i s = _`
+              (mp_tac o Q.SPEC `inst`) >> simp[]) >>
+         Cases_on `step_inst k X inst s` >> simp[] >>
+         IF_CASES_TAC >> simp[])
      >- (rpt gen_tac >> strip_tac >>
          CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
          Cases_on `k` >> gvs[] >> BasicProvers.every_case_tac >> gvs[])) >>
@@ -2430,6 +2473,7 @@ Proof
        metis_tac[] >>
      simp[fn_defs_reach_uses_def, def_on_all_paths_def, cfgWfTheory.all_reachable_def]) >>
   `EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+   EVERY pre_fmp_syntax_ok B.ctx_functions /\
    EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
    callee_first names B.ctx_functions` by
     (`B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
@@ -2437,7 +2481,8 @@ Proof
           all_reachable (lift g) = all_reachable g` by (gen_tac >> first_x_assum irule >> simp[]) >>
      `!g. (lift g).fn_eom = g.fn_eom` by
        (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
-     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, venomInstTheory.fn_insts_def,
+     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, pre_fmp_syntax_ok_def,
+        venomInstTheory.fn_insts_def,
         callee_first_def, venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def]) >>
   (* Decorate the rebased source run and initialize the exact target row. *)
   `EVERY wf_function B.ctx_functions` by
@@ -2549,6 +2594,7 @@ Theorem layout_stage_terminating_context_fuel_headroom_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
@@ -2572,6 +2618,7 @@ Theorem layout_stage_context_revert_payload:
   (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
    code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\

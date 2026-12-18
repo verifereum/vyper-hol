@@ -129,7 +129,8 @@ Proof
         [`R` |-> `\aid q n. MEM (mk_inst aid ALLOCA [Lit (n2w n)] [q]) (fn_insts fn)`]
         registration_owned_prefix_invariant_update)) >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl_tac [`G`,`ce`,`i`,`p`,`q`,`s`,`st`,`tn`] >>
+      qexistsl_tac [`G`,`ce`,`i`,`st.cs_next_id + (if dyn then 6 else 1)`,
+        `p`,`q`,`s`,`st`,`tn`] >>
       qpat_assum `Abbrev (tv = _)`
         (fn th => pure_once_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
       rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC))

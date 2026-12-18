@@ -58,7 +58,10 @@ Theorem nonword_builtin_cases:
   (?elem bd. bi = MakeArray elem bd) \/ bi = ECAdd \/ bi = ECMul \/
   bi = Acc Code \/ bi = NamedConst
 Proof
-  Cases_on `bi` >>
+  Cases_on `bi`
+  >~ [`Builtin _ Shift _`]
+  >- (strip_tac >> fs[well_typed_expr_def, well_typed_builtin_app_def] >>
+      gvs[is_word_type_def]) >>
   simp[well_typed_expr_def, well_typed_builtin_app_def, is_word_type_def] >>
   rpt strip_tac >> gvs[]
   >- (Cases_on `HD (MAP expr_type args)` >>
@@ -393,6 +396,11 @@ Proof
     (irule word_builtin_as_wei_value >> goal_assum (drule_at Any) >> metis_tac[])
   >~ [`Len`] >- metis_tac[word_builtin_len]
   >~ [`MethodId`] >- metis_tac[word_builtin_method_id]
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+    (gvs[compile_builtin_dispatch_body_def, LET_THM] >>
+     rpt (pairarg_tac >> gvs[]) >>
+     irule as_stack_val_word_result_ok >> goal_assum (drule_at Any) >>
+     metis_tac[compile_shift_safe_operand])
   >~ [`NamedConst`] >-
     (gvs[well_typed_expr_def, well_typed_builtin_app_def] >>
      gvs[compile_builtin_dispatch_body_def, LET_THM] >>

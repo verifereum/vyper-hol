@@ -34,6 +34,21 @@ Proof
   drule_all_then ACCEPT_TAC (cj 1 bodyFullForExprCutTheory.for_array_replay_empty)
 QED
 
+Theorem for_held_array_source_type:
+  expr_body_pre_mods mods c cx env e es /\
+  eval_expr cx e (es with gas_obs := obs) = (INL rv,em) /\
+  expr_type e = ArrayT sty bd ==>
+  ?stv. evaluate_type (get_tenv cx) sty = SOME stv
+Proof
+  strip_tac >>
+  drule_all bodyFullAssignAttrStorageSourceTheory.assign_attr_rhs_typed_mods >>
+  simp[] >>
+  disch_then (qx_choose_then `tv` strip_assume_tac o CONJUNCT2) >>
+  drule_then (qx_choose_then `stv` strip_assume_tac)
+    vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
+  qexists_tac `stv` >> first_assum ACCEPT_TAC
+QED
+
 (* A held immutable iterator either copied an array or retains a selected
    path, with both the declared-path and the runtime-path reads available. *)
 Theorem for_held_immutable_capture:

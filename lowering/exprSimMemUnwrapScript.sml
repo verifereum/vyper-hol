@@ -1100,57 +1100,48 @@ Theorem body_ctor_one_mem_ok[local]:
 Proof
   simp[immutable_copy_one_def, immutable_comp_bind_cases] >> strip_tac >>
   drule_all copy_runtime_offset >> strip_tac >>
-  rename1 `compile_lit_byte_offset src off sa = (sop,s1)` >>
   rename1 `copy_runtime_frame sa s s1 t1` >>
+  `copy_old_operand s1 dst /\ eval_operand dst t1 = SOME b` by
+    metis_tac[copy_runtime_frame_operand, copy_old_operand_mono, copy_runtime_frame_def] >>
+  `run_inst_seq_mem_ok (emitted_insts sa s1) s` by
+    metis_tac[body_immutable_byte_offset_mem_ok] >>
+  qpat_x_assum `compile_lit_byte_offset src off sa = _` kall_tac >>
+  drule_all copy_runtime_offset >> strip_tac >>
+  rename1 `copy_runtime_frame s1 t1 s2 t2` >>
+  `copy_runtime_frame sa s s2 t2` by metis_tac[copy_runtime_frame_trans] >>
+  `copy_old_operand s2 src_op /\ eval_operand src_op t2 = SOME (a + n2w off)` by
+    metis_tac[copy_runtime_frame_operand, copy_old_operand_mono, copy_runtime_frame_def] >>
   `!region. imm = SOME region ==>
-      eval_operand region t1 = SOME 0w /\ copy_old_operand s1 region` by
+      eval_operand region t2 = SOME 0w /\ copy_old_operand s2 region` by
     (gen_tac >> strip_tac >>
      qpat_x_assum `!region. imm = SOME region ==>
                      eval_operand region s = _ /\ _`
        (qspec_then `region` mp_tac) >>
      simp[] >> strip_tac >>
-     drule_all copy_runtime_frame_operand >> strip_tac >>
-     conj_tac >- simp[] >>
-     irule copy_old_operand_mono >> qexists_tac `sa` >>
-     fs[copy_runtime_frame_def]) >>
+     metis_tac[copy_runtime_frame_operand, copy_old_operand_mono,
+               copy_runtime_frame_def]) >>
   drule_all copy_ctor_load >> strip_tac >>
-  rename1 `compile_imm_load_word T imm sop s1 = (value,s2)` >>
-  rename1 `copy_runtime_frame s1 t1 s2 t2` >>
-  `copy_runtime_frame sa s s2 t2` by metis_tac[copy_runtime_frame_trans] >>
-  `copy_old_operand s2 dst` by
-    metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
-  `eval_operand dst t2 = SOME b` by metis_tac[copy_runtime_frame_operand] >>
-  `run_inst_seq_mem_ok (emitted_insts sa s1) s` by
-    metis_tac[body_immutable_byte_offset_mem_ok] >>
-  `t1.vs_alloca_next = s.vs_alloca_next` by
-    metis_tac[body_copy_frame_frontier] >>
-  `w2n (a + n2w off) + 32 <= t1.vs_alloca_next` by
-    (irule body_immutable_copy_offset_range >> simp[] >> decide_tac) >>
-  `run_inst_seq_mem_ok (emitted_insts s1 s2) t1` by
-    (irule body_ctor_load_mem_ok >> metis_tac[]) >>
-  qpat_x_assum `compile_lit_byte_offset src off sa = _` kall_tac >>
-  drule_all copy_runtime_offset >> strip_tac >>
-  rename1 `compile_lit_byte_offset dst off s2 = (dop,s3)` >>
   rename1 `copy_runtime_frame s2 t2 s3 t3` >>
-  `copy_old_operand s3 value` by
-    metis_tac[copy_old_operand_mono, copy_runtime_frame_def] >>
-  `eval_operand value t3 = SOME (immutable_copy_read T (a + n2w off) t1)` by
-    metis_tac[copy_runtime_frame_operand] >>
+  `copy_old_operand s3 dst_op /\ eval_operand dst_op t3 = SOME (b + n2w off)` by
+    metis_tac[copy_runtime_frame_operand, copy_old_operand_mono, copy_runtime_frame_def] >>
   drule_all copy_runtime_store >> strip_tac >>
   `run_inst_seq_mem_ok (emitted_insts s3 sb) t3` by
     (drule body_immutable_store_mem_ok >> disch_then irule >>
      goal_assum (drule_at Any) >>
-     `t3.vs_alloca_next = s.vs_alloca_next` by
-       metis_tac[body_copy_frame_frontier, copy_runtime_frame_trans] >>
+     `t3.vs_alloca_next = s.vs_alloca_next` by metis_tac[body_copy_frame_frontier] >>
      irule body_immutable_copy_offset_range >> simp[] >> decide_tac) >>
+  `t2.vs_alloca_next = s.vs_alloca_next` by
+    metis_tac[body_copy_frame_frontier] >>
+  `w2n (a + n2w off) + 32 <= t2.vs_alloca_next` by
+    (irule body_immutable_copy_offset_range >> simp[] >> decide_tac) >>
+  `run_inst_seq_mem_ok (emitted_insts s2 s3) t2` by
+    (drule body_ctor_load_mem_ok >> disch_then irule >> metis_tac[]) >>
   `run_inst_seq_mem_ok (emitted_insts s2 sb) t2` by
-    (irule body_copy_frame_mem_append >> goal_assum (drule_at Any) >>
-     goal_assum (drule_at Any) >> simp[] >>
-     metis_tac[body_immutable_byte_offset_mem_ok]) >>
+    (irule body_copy_frame_mem_append >> qexistsl [`s3`,`t3`] >>
+     simp[] >> metis_tac[]) >>
   `run_inst_seq_mem_ok (emitted_insts s1 sb) t1` by
-    (irule body_copy_frame_mem_append >>
-     qexistsl [`s2`,`t2`] >> simp[] >>
-     metis_tac[copy_runtime_frame_trans]) >>
+    (irule body_copy_frame_mem_append >> qexistsl [`s2`,`t2`] >> simp[] >>
+     metis_tac[body_immutable_byte_offset_mem_ok, copy_runtime_frame_trans]) >>
   irule body_copy_frame_mem_append >> qexistsl [`s1`,`t1`] >> simp[] >>
   metis_tac[copy_runtime_frame_trans]
 QED

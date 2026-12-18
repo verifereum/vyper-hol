@@ -510,13 +510,13 @@ Theorem base_vv_at_mem[local]:
                               b + sz <= lb \/ lb + lsz <= b)) \/
      (?n b sz. local_region cenv es.scopes s n b sz /\
                b <= w2n w /\ w2n w + val_footprint tvt v <= b + sz /\
-               local_path_at cenv cx n (w2n w - b) tvt /\
+               local_val_at cenv cx n (w2n w - b) tvt v /\
                local_place_at cenv cx n (w2n w - b) tvt tv) \/
      val_footprint tvt v = 0)
 Proof
   rpt gen_tac >> Cases_on `vv` >>
   simp[vv_at_def, vv_loc_def, vv_location_def, vv_operand_def,
-       expr_val_at_def, local_val_at_def] >>
+       expr_val_at_def] >>
   rpt strip_tac >> gvs[] >>
   TRY (first_x_assum drule_all >> strip_tac >> gvs[]) >>
   gvs[local_place_at_def] >> metis_tac[]
@@ -546,7 +546,7 @@ Theorem tuple_elem_ptr[local]:
                               b + sz <= lb \/ lb + lsz <= b)) \/
      (?n b sz. local_region cenv es1.scopes q n b sz /\
                b <= w2n w /\ w2n w + type_memory_size_list tvs <= b + sz /\
-               local_path_at cenv cx n (w2n w - b) (TupleTV tvs) /\
+               local_val_at cenv cx n (w2n w - b) (TupleTV tvs) (ArrayV (TupleV vs)) /\
                local_place_at cenv cx n (w2n w - b) (TupleTV tvs) tv) \/
      type_memory_size_list tvs = 0)
 Proof
@@ -618,10 +618,14 @@ Proof
       `local_place_at cenv cx n
          (w2n w - b + SUM (TAKE k (MAP type_memory_size tvs))) (EL k tvs) tv'` by
         (irule local_place_at_step >> metis_tac[]) >>
-      drule_all local_path_at_step >>
+      `local_val_at cenv cx n (w2n w - b + SUM (TAKE k (MAP type_memory_size tvs)))
+         (EL k tvs) (EL k vs)` by
+        (irule local_val_at_step >>
+         goal_assum (drule_at (Pat `mem_step_offset _ _ = _`)) >>
+         goal_assum (drule_at (Pat `local_val_at _ _ _ _ _ _`))) >>
       `w2n w - b + SUM (TAKE k (MAP type_memory_size tvs)) =
        w2n w + SUM (TAKE k (MAP type_memory_size tvs)) - b` by decide_tac >>
-      gvs[local_path_at_val_at] >> decide_tac) >>
+      gvs[] >> decide_tac) >>
   disj2_tac >> disj2_tac >> decide_tac
 QED
 

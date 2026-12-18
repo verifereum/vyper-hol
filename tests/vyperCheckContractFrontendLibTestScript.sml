@@ -64,6 +64,17 @@ val _ = check_bool_call "interface before builtin"
 val _ = app (fn tc => check_bool_call "builtin with negative interface tag"
   (call_name ``"len"`` tc) ``Builtin (BaseT BoolT) Len [^call_arg]``)
   [``NONE : string option``, ``SOME "interfaces"``];
+val shift_args = ``[Name (BaseT (UintT 256)) "x"; Name (BaseT (IntT 128)) "n"]``;
+val shift_expr = ``Builtin (BaseT (UintT 256)) Shift ^shift_args``;
+val _ = let
+  val func = call_name ``"shift"`` ``SOME "builtin_function"``
+  val translated = EVAL
+    ``translate_call ^call_ctx ^func ^shift_args [] (JT_Integer 256 F)
+        JMissingSource NONE``
+in
+  if aconv (rhs (concl translated)) shift_expr then ()
+  else raise Fail "translate_call dispatch: runtime shift builtin"
+end;
 val rejected = rhs (concl (EVAL ``rejected_expr``));
 (* A bare-name call is always a builtin in Vyper (functions are called through
    self), so an unknown name is rejected rather than read as an internal call. *)
@@ -72,7 +83,7 @@ val _ = app (fn tc => check_bool_call "non-interface name"
   [``NONE : string option``, ``SOME "interfaces"``, ``SOME "module"``];
 val _ = app (fn name => check_bool_call "unsupported builtin" (call_name name
   ``SOME "builtin_function"``) rejected)
-  [``"print"``, ``"breakpoint"``, ``"shift"``];
+  [``"print"``, ``"breakpoint"``];
 val _ = app (fn shortcut => check_bool_call "interface shortcut before self"
   (call_attr self_name shortcut ``NONE : string option``) iface_result)
   [``"__at__"``, ``"__interface__"``];
@@ -738,6 +749,8 @@ val _ = check_fixture false "imported_flag/main.json";
 val _ = check_fixture false "imported_constants/main.json";
 val _ = check_fixture true "imported_constants/main.json";
 val _ = check_fixture false "imported_interface/main.json";
+(* Generated at VYPER_PIN from interface_errors with vyper -f annotated_ast,layout main.vy. *)
+val _ = check_fixture false "interface_errors/main.json";
 (* A .vyi stub's defaults (`= []`, `= ""`) are never analysed, so untyped. *)
 val _ = check_fixture false "interface_defaults/main.json";
 val _ = check_fixture false "duplicate_interface/main/c.json";
@@ -788,8 +801,8 @@ fun check_fixture_rejected_in in_deploy path =
 
 val check_fixture_rejected = check_fixture_rejected_in false;
 
-(* Pinned Vyper accepts these inputs. The checker keeps exact types for
-   non-bytestring defaults, including arrays with wider element strides. *)
+(* Pinned Vyper accepts these inputs, including defaults with narrower
+   array capacities and element strides. *)
 val _ = app (fn (name, accepted) =>
   let
     val path = "fitprobe/" ^ name ^ ".json"
@@ -799,8 +812,8 @@ val _ = app (fn (name, accepted) =>
   end)
   [("mapkey_name", true), ("eq_name", true), ("extcall_tuple", true),
    ("custom_error", true), ("default_rv", true), ("default_arg_imm", true),
-   ("array_default", false), ("imm_default40", false),
-   ("const_default40", false)];
+   ("array_default", true), ("imm_default40", true),
+   ("const_default40", true)];
 
 (* Both code generators at the pin reject mutating calls in revert reasons.
    The nested calls check traversal through arguments as well as roots. *)
@@ -808,12 +821,21 @@ val _ = app check_fixture_rejected
   ["assert_mutating_reason.json", "raise_mutating_reason.json",
    "assert_mutating_custom_error.json", "raise_mutating_custom_error.json"];
 
-(* A same-named internal function doesn't capture a bare builtin call: Vyper
-   compiles these to the builtin (a console call, INVALID, a runtime shift),
-   which the frontend doesn't support. *)
+(* Vyper compiles bare calls to the builtin even with a same-named internal
+   function, so print and breakpoint remain unsupported and shift is a builtin. *)
 val _ = check_fixture_rejected "builtin_shadow_print.json";
 val _ = check_fixture_rejected "builtin_shadow_breakpoint.json";
-val _ = check_fixture_rejected "builtin_shadow_shift.json";
+val _ = let
+  val checked = vyperCheckContractFrontendLib.check_contract_file
+    {in_deploy = false, address = address,
+     path = fixture_dir ^ "builtin_shadow_shift.json"}
+  val (input, result) = dest_eq (concl checked)
+in
+  if optionSyntax.is_some result andalso
+     not (null (find_terms (aconv ``Return (SOME ^shift_expr)``) input))
+  then ()
+  else raise Fail "builtin_shadow_shift: expected an accepted return of builtin shift"
+end;
 
 (* A Decimal node's value is its source span, signs Vyper folded and comments
    included; the values are those the pinned compiler stores. *)

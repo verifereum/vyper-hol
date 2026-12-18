@@ -69,7 +69,7 @@ Proof
   simp[inst_ptr_ok_check_def]
 QED
 
-Theorem raw_context_no_dret[local]:
+Theorem raw_context_no_dret:
   lowering_context_ok ctx /\ MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
   i.inst_opcode <> DRET
 Proof

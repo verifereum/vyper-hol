@@ -1,0 +1,586 @@
+Upstream PR: https://github.com/vyperlang/vyper/pull/5470
+Status: open, not merged, head 87014c6c6ae7012274f14b9b4f976eaff3dccef7
+Oracle: bytecode/getters-constants/oracle/c26_const_array_local.json
+
+Give each folded constant use its own typed value.
+
+diff --git a/tests/functional/codegen/features/test_constant_uses.py b/tests/functional/codegen/features/test_constant_uses.py
+new file mode 100644
+index 0000000000..199a94ddd2
+--- /dev/null
++++ b/tests/functional/codegen/features/test_constant_uses.py
+@@ -0,0 +1,361 @@
++import pytest
++
++# a constant is folded into every expression which uses it, and every use is
++# type checked on its own. a use can give the value a wider type than the
++# declaration does, e.g. `DynArray[DynArray[uint256, 4], 4]` for a constant
++# declared as `DynArray[DynArray[uint256, 2], 2]`. in these tests the use
++# with the wider type is type checked last (functions are type checked in
++# source order).
++
++NESTED_T = "DynArray[DynArray[uint256, 2], 2]"
++NESTED = [[1], [2, 3]]
++
++# (declared type, value, a wider type the constant can also be used with)
++TWO_BOUNDS = [
++    (NESTED_T, NESTED, "DynArray[DynArray[uint256, 4], 4]"),
++    (NESTED_T, NESTED, "DynArray[DynArray[uint256, INF], INF]"),
++    (NESTED_T, [[], [2, 3]], "DynArray[DynArray[uint256, 4], 2]"),
++    (
++        "DynArray[DynArray[DynArray[uint256, 2], 2], 2]",
++        [[[1], [2, 3]], [[4]]],
++        "DynArray[DynArray[DynArray[uint256, 4], 3], 2]",
++    ),
++    (
++        "DynArray[DynArray[DynArray[uint256, 2], 2], 2]",
++        [[[1], [2, 3]], [[4]]],
++        "DynArray[DynArray[DynArray[uint256, INF], INF], INF]",
++    ),
++    ("DynArray[uint256, 2][2]", NESTED, "DynArray[uint256, 4][2]"),
++    (
++        "DynArray[DynArray[Bytes[5], 2], 2]",
++        [[b"a"], [b"bc", b"d"]],
++        "DynArray[DynArray[Bytes[8], 3], 2]",
++    ),
++]
++
++
++def _skip_unbounded_on_legacy(typ, experimental_codegen):
++    if "INF" in typ and not experimental_codegen:
++        pytest.skip("unbounded sequence types require --experimental-codegen")
++
++
++def test_constant_returned_with_two_bounds(get_contract):
++    # GH 5458
++    code = """
++C: constant(DynArray[DynArray[uint256, 2], 2]) = [[1]]
++
++@external
++def f() -> DynArray[DynArray[uint256, 2], 2]:
++    return C
++
++@external
++def g() -> DynArray[DynArray[uint256, 9], 2]:
++    return C
++    """
++    c = get_contract(code)
++    assert c.f() == [[1]]
++    assert c.g() == [[1]]
++
++
++@pytest.mark.parametrize("typ,value,wide_typ", TWO_BOUNDS)
++def test_constant_used_with_two_bounds(get_contract, experimental_codegen, typ, value, wide_typ):
++    _skip_unbounded_on_legacy(wide_typ, experimental_codegen)
++
++    code = f"""
++C: constant({typ}) = {value}
++
++@external
++def narrow() -> {typ}:
++    x: {typ} = C
++    return x
++
++@external
++def wide() -> {wide_typ}:
++    x: {wide_typ} = C
++    return x
++    """
++    c = get_contract(code)
++    assert c.narrow() == value
++    assert c.wide() == value
++
++
++def test_tuple_constant_used_with_two_bounds(get_contract):
++    code = """
++C: constant((DynArray[uint256, 2], uint256)) = ([1, 2], 3)
++
++@external
++def narrow() -> (DynArray[uint256, 2], uint256):
++    return C
++
++@external
++def wide() -> (DynArray[uint256, 4], uint256):
++    return C
++    """
++    c = get_contract(code)
++    assert c.narrow() == ([1, 2], 3)
++    assert c.wide() == ([1, 2], 3)
++
++
++NARROW_USES = {
++    "return_value": f"""
++@external
++def narrow() -> {NESTED_T}:
++    return C
++    """,
++    "internal_argument": f"""
++@internal
++def _identity(xs: {NESTED_T}) -> {NESTED_T}:
++    return xs
++
++@external
++def narrow() -> {NESTED_T}:
++    return self._identity(C)
++    """,
++    "default_argument": f"""
++@external
++def narrow(xs: {NESTED_T} = C) -> {NESTED_T}:
++    return xs
++    """,
++    "storage": f"""
++s: {NESTED_T}
++
++@external
++def narrow() -> {NESTED_T}:
++    self.s = C
++    return self.s
++    """,
++    "struct_member": f"""
++struct S:
++    xs: {NESTED_T}
++
++@external
++def narrow() -> {NESTED_T}:
++    s: S = S(xs=C)
++    return s.xs
++    """,
++    "ternary_arm": f"""
++@external
++def narrow() -> {NESTED_T}:
++    xs: {NESTED_T} = [[5]]
++    return C if len(xs) == 1 else xs
++    """,
++    "subscript": f"""
++@external
++def narrow() -> {NESTED_T}:
++    i: uint256 = 1
++    return [C[0], C[i]]
++    """,
++}
++
++
++@pytest.mark.parametrize("narrow_use", NARROW_USES)
++@pytest.mark.parametrize("wide_bound", ("4", "INF"))
++def test_constant_narrow_use_before_wider_use(
++    get_contract, experimental_codegen, narrow_use, wide_bound
++):
++    wide_typ = f"DynArray[DynArray[uint256, {wide_bound}], {wide_bound}]"
++    _skip_unbounded_on_legacy(wide_typ, experimental_codegen)
++
++    code = f"""
++C: constant({NESTED_T}) = {NESTED}
++{NARROW_USES[narrow_use]}
++@external
++def wide() -> {wide_typ}:
++    return C
++    """
++    c = get_contract(code)
++    assert c.narrow() == NESTED
++    assert c.wide() == NESTED
++
++
++# (declarations, expression with the declared bounds, expression used with wider bounds)
++DERIVED = {
++    "wider_alias": (
++        f"""
++C: constant({NESTED_T}) = {NESTED}
++D: constant(DynArray[DynArray[uint256, 4], 4]) = C
++        """,
++        "C",
++        "D",
++    ),
++    "element_of_constant": (
++        f"""
++A: constant(DynArray[uint256, 2]) = [1]
++C: constant({NESTED_T}) = [A, [2, 3]]
++        """,
++        "C",
++        "C",
++    ),
++    "subscript_of_constant": (
++        f"""
++C: constant(DynArray[{NESTED_T}, 2]) = [{NESTED}, [[4]]]
++        """,
++        "C[0]",
++        "C[0]",
++    ),
++    "ternary_of_constants": (
++        f"""
++A: constant({NESTED_T}) = {NESTED}
++B: constant({NESTED_T}) = [[4]]
++C: constant({NESTED_T}) = A if True else B
++        """,
++        "C",
++        "C",
++    ),
++}
++
++
++@pytest.mark.parametrize("derived", DERIVED)
++def test_constant_built_from_constant_used_with_two_bounds(get_contract, derived):
++    declarations, narrow_expr, wide_expr = DERIVED[derived]
++    code = f"""
++{declarations}
++@external
++def narrow() -> {NESTED_T}:
++    x: {NESTED_T} = {narrow_expr}
++    return x
++
++@external
++def wide() -> DynArray[DynArray[uint256, 4], 4]:
++    return {wide_expr}
++    """
++    c = get_contract(code)
++    assert c.narrow() == NESTED
++    assert c.wide() == NESTED
++
++
++# the inner lists have the same length, so the literal alone could also be
++# typed as an array of static arrays
++SQUARE = [[1, 2], [3, 4]]
++
++
++@pytest.mark.parametrize(
++    "annotation", ("constant(DynArray[uint256, 2][2])", "public(constant(DynArray[uint256, 2][2]))")
++)
++def test_constant_element_of_wider_constant(get_contract, annotation):
++    code = f"""
++C: {annotation} = {SQUARE}
++D: constant(DynArray[uint256, 5][2][1]) = [C]
++
++@external
++def c_ij(i: uint256, j: uint256) -> uint256:
++    return C[i][j]
++
++@external
++def d_ij(i: uint256, j: uint256) -> uint256:
++    return D[0][i][j]
++    """
++    c = get_contract(code)
++    for i in range(2):
++        for j in range(2):
++            assert c.c_ij(i, j) == SQUARE[i][j]
++            assert c.d_ij(i, j) == SQUARE[i][j]
++
++
++# where the use with the declared bounds is: (function of the library, expression in the importer)
++IMPORTED_NARROW_USES = {
++    "in_library": (
++        f"""
++@internal
++def narrow() -> {NESTED_T}:
++    x: {NESTED_T} = C
++    return x
++        """,
++        "lib.narrow()",
++    ),
++    "in_importer": ("", "lib.C"),
++}
++
++
++@pytest.mark.parametrize("narrow_use", IMPORTED_NARROW_USES)
++def test_imported_constant_used_with_two_bounds(get_contract, make_input_bundle, narrow_use):
++    lib_function, narrow_expr = IMPORTED_NARROW_USES[narrow_use]
++    lib = f"""
++C: constant({NESTED_T}) = {NESTED}
++{lib_function}
++    """
++    main = f"""
++import lib
++
++@external
++def narrow() -> {NESTED_T}:
++    return {narrow_expr}
++
++@external
++def wide() -> DynArray[DynArray[uint256, 4], 4]:
++    return lib.C
++    """
++    input_bundle = make_input_bundle({"lib.vy": lib})
++    c = get_contract(main, input_bundle=input_bundle)
++    assert c.narrow() == NESTED
++    assert c.wide() == NESTED
++
++
++@pytest.mark.parametrize("typ", ("DynArray[DynArray[uint256, 2], 2]", "DynArray[uint256, 2][2]"))
++def test_public_constant_used_in_function(get_contract, typ):
++    code = f"""
++C: public(constant({typ})) = {SQUARE}
++
++@external
++def get() -> {typ}:
++    return C
++    """
++    c = get_contract(code)
++    assert c.get() == SQUARE
++    for i in range(2):
++        for j in range(2):
++            assert c.C(i, j) == SQUARE[i][j]
++
++
++@pytest.mark.parametrize("exports", ("lib.C", "lib.__interface__"))
++def test_exported_constant_returned_with_wider_bound(get_contract, make_input_bundle, exports):
++    lib = f"""
++C: public(constant(DynArray[uint256, 2][2])) = {SQUARE}
++    """
++    main = f"""
++import lib
++
++exports: {exports}
++
++@external
++def wide() -> DynArray[uint256, 5][2]:
++    return lib.C
++    """
++    input_bundle = make_input_bundle({"lib.vy": lib})
++    c = get_contract(main, input_bundle=input_bundle)
++    assert c.wide() == SQUARE
++    for i in range(2):
++        for j in range(2):
++            assert c.C(i, j) == SQUARE[i][j]
++
++
++def test_exported_constant_stored_with_wider_bound(get_contract, make_input_bundle):
++    lib = f"""
++C: public(constant(DynArray[uint256, 2][2])) = {SQUARE}
++
++def narrow() -> DynArray[uint256, 2][2]:
++    return C
++    """
++    main = """
++import lib
++
++exports: lib.C
++
++x: DynArray[uint256, 3][2]
++
++@external
++def wide() -> DynArray[uint256, 3][2]:
++    self.x = lib.C
++    return self.x
++
++@external
++def narrow() -> DynArray[uint256, 2][2]:
++    return lib.narrow()
++    """
++    input_bundle = make_input_bundle({"lib.vy": lib})
++    c = get_contract(main, input_bundle=input_bundle)
++    assert c.wide() == SQUARE
++    assert c.narrow() == SQUARE
++    for i in range(2):
++        for j in range(2):
++            assert c.C(i, j) == SQUARE[i][j]
+diff --git a/vyper/ast/nodes.py b/vyper/ast/nodes.py
+index 2a6deb2f86..9e04265eb4 100644
+--- a/vyper/ast/nodes.py
++++ b/vyper/ast/nodes.py
+@@ -157,6 +157,15 @@ def _to_node(obj, parent):
+     return obj
+
+
++def _copy_tree(value, keep_metadata):
++    # if value is a Vyper node or a list of them, copy it
++    if isinstance(value, VyperNode):
++        return value._copy_tree(keep_metadata)
++    if isinstance(value, list):
++        return [_copy_tree(i, keep_metadata) for i in value]
++    return value
++
++
+ def _to_dict(value):
+     # if value is a Vyper node, convert to a dict
+     if isinstance(value, VyperNode):
+@@ -430,12 +439,58 @@ def _set_folded_value(self, node: "VyperNode") -> None:
+         # set the "original node" so that exceptions can point to the original
+         # node and not the folded node
+         cls = node.__class__
++        content_cache = node._metadata.get("content_cache")
+         # make a fresh copy so that the node metadata is fresh.
+         node = cls(**{i: getattr(node, i) for i in node.get_fields() if hasattr(node, i)})
++        if content_cache is not None:
++            # the copy has the contents of the node, as in `_copy_tree`
++            node._metadata["content_cache"] = content_cache
+         node._original_node = self
+
+         self._metadata["folded_value"] = node
+
++    def _copy_tree(self, keep_metadata: bool = False) -> "VyperNode":
++        """
++        Copy this node and the nodes below it. The copies keep their original
++        node. `_expr_info` is left behind.
++
++        By default `_metadata` is left behind too: a use of a constant is
++        annotated afresh. Only the cache of results which depend on nothing
++        but a node's contents is shared with the copy.
++
++        With `keep_metadata`, `_metadata` is kept, with the nodes in it
++        (folded values) copied and the rest (types) shared: the getter of a
++        constant needs the annotations of the declaration.
++
++        Unlike `copy.deepcopy`, this does not follow the references of a
++        node to its parent and to its original node, which reach the whole
++        module.
++        """
++        fields = {}
++        for name in self.get_fields():
++            if not hasattr(self, name):
++                # e.g. a folded `Dict` has no `keys`
++                continue
++            fields[name] = _copy_tree(getattr(self, name), keep_metadata)
++        if isinstance(self, Compare):
++            # the constructor takes these two fields as python's ast has them
++            fields["ops"] = [fields.pop("op")]
++            fields["comparators"] = [fields.pop("right")]
++
++        ret = type(self)(**fields)
++        # a folded value has no parent, its module is found through this node
++        ret._original_node = self._original_node
++        if keep_metadata:
++            # the types are needed: a number in a tuple has no single type as a literal
++            ret._metadata.update(
++                {k: _copy_tree(v, keep_metadata) for k, v in self._metadata.items()}
++            )
++        else:
++            # a place for the results which only depend on the contents of a
++            # node. they hold for all of its copies (cf. `_TypeSynthesizer.visit`)
++            ret._metadata["content_cache"] = self._metadata.setdefault("content_cache", {})
++        return ret
++
+     def get_original_node(self) -> "VyperNode":
+         return self._original_node or self
+
+diff --git a/vyper/ast/nodes.pyi b/vyper/ast/nodes.pyi
+index ebbdb4ba51..b55bceea6f 100644
+--- a/vyper/ast/nodes.pyi
++++ b/vyper/ast/nodes.pyi
+@@ -47,6 +47,7 @@ class VyperNode:
+     def get_folded_value(self) -> ExprNode: ...
+     def reduced(self) -> ExprNode: ...
+     def _set_folded_value(self, node: ExprNode) -> None: ...
++    def _copy_tree(self, keep_metadata: bool = ...) -> VyperNode: ...
+     @classmethod
+     def from_node(cls, node: VyperNode, **kwargs: Any) -> Any: ...
+     def to_dict(self) -> dict: ...
+diff --git a/vyper/semantics/analysis/constant_folding.py b/vyper/semantics/analysis/constant_folding.py
+index 0c6e45f8dc..33a60eec93 100644
+--- a/vyper/semantics/analysis/constant_folding.py
++++ b/vyper/semantics/analysis/constant_folding.py
+@@ -85,10 +85,15 @@ def visit_Constant(self, node) -> vy_ast.ExprNode:
+
+     def visit_Name(self, node) -> vy_ast.ExprNode:
+         try:
+-            return self._constants[node.id]
++            ret = self._constants[node.id]
+         except KeyError:
+             raise UnfoldableNode("unknown name", node)
+
++        # every use of a constant is type checked separately, and annotates
++        # the nodes of the value with the types they have at that use. so
++        # every use gets its own copy of the value.
++        return ret._copy_tree()
++
+     def visit_Attribute(self, node) -> vy_ast.ExprNode:
+         namespace = get_namespace()
+         path = []
+@@ -112,10 +117,13 @@ def visit_Attribute(self, node) -> vy_ast.ExprNode:
+
+             varinfo = module_t.get_member(node.attr, node)
+
+-            return varinfo.decl_node.value.get_folded_value()
++            ret = varinfo.decl_node.value.get_folded_value()
+         except (VyperException, AttributeError, KeyError):
+             raise UnfoldableNode("not a module")
+
++        # a copy, as in `visit_Name`
++        return ret._copy_tree()
++
+     def visit_UnaryOp(self, node):
+         operand = node.operand.get_folded_value()
+
+diff --git a/vyper/semantics/analysis/getters.py b/vyper/semantics/analysis/getters.py
+index 6e6d205db9..27f7765fbd 100644
+--- a/vyper/semantics/analysis/getters.py
++++ b/vyper/semantics/analysis/getters.py
+@@ -1,40 +1,9 @@
+ import copy
+-from typing import TypeVar
+
+ from vyper import ast as vy_ast
+ from vyper.exceptions import CompilerPanic
+ from vyper.semantics.types.function import ContractFunctionT
+
+-_NodeT = TypeVar("_NodeT", bound=vy_ast.VyperNode)
+-
+-
+-def _copy_node(node: _NodeT) -> _NodeT:
+-    """
+-    Copy a node with its descendants, each with its metadata. The nodes in
+-    the metadata (folded values) are copied, the types are shared.
+-    """
+-
+-    def _copy(value):
+-        if isinstance(value, vy_ast.VyperNode):
+-            return _copy_node(value)
+-        if isinstance(value, list):
+-            return [_copy(i) for i in value]
+-        return value
+-
+-    fields = {k: _copy(getattr(node, k)) for k in node.get_fields()}
+-    if isinstance(node, vy_ast.Compare):
+-        # the constructor takes these two fields as python's ast has them
+-        fields["ops"] = [fields.pop("op")]
+-        fields["comparators"] = [fields.pop("right")]
+-
+-    ret = type(node)(**fields)
+-    # a folded value has no parent, its module is found through this node
+-    ret._original_node = node._original_node
+-    # the types are needed: a number in a tuple has no single type as a literal
+-    ret._metadata.update({k: _copy(v) for k, v in node._metadata.items()})
+-
+-    return ret
+-
+
+ # CMC 2024-02-20 NOTE: it may be beneficial to remove this function; it
+ # causes correctness and performance problems because of copying and mutating
+@@ -64,7 +33,7 @@ def generate_public_variable_getters(vyper_module: vy_ast.Module) -> None:
+             # the getter indexes the value, which types a list literal as a
+             # static array. the other uses of the constant read the type from
+             # the declaration's node, so the getter works on a copy.
+-            return_expr = _copy_node(node.value)
++            return_expr = node.value._copy_tree(keep_metadata=True)
+         else:
+             # the base return statement is an `Attribute` node, e.g.
+             # `self.<var_name>`. for each input type we wrap it in a
+diff --git a/vyper/semantics/analysis/utils.py b/vyper/semantics/analysis/utils.py
+index 68878970f4..f5d100478a 100644
+--- a/vyper/semantics/analysis/utils.py
++++ b/vyper/semantics/analysis/utils.py
+@@ -95,7 +95,14 @@ def visit(self, node, allow_type_exprs: bool = False) -> list[VyperType]:
+         k = "possible_types_from_node"
+         if self.keep_wildcards:
+             k = "possible_types_from_node_keep_wildcards"
+-        if k not in node._metadata:
++        cache = node._metadata
++        if not isinstance(node, vy_ast.Tuple):
++            # the copies of a literal (e.g. one per use of a constant) have
++            # the same possible types, so they share one cache. this is not
++            # the case for a tuple: its type is built from the types its
++            # members are annotated with, which can differ between copies.
++            cache = node._metadata.get("content_cache", cache)
++        if k not in cache:
+             # we don't pass `allow_type_exprs` to the `visit_...` nodes, as they shouldn't handle it
+             possible_types = super().visit(node)
+
+@@ -108,9 +115,9 @@ def fn(t: VyperType):
+
+                 possible_types.sort(key=fn, reverse=True)
+
+-            node._metadata[k] = possible_types
++            cache[k] = possible_types
+
+-        ret = node._metadata[k].copy()
++        ret = cache[k].copy()
+
+         if not allow_type_exprs:
+             for t in ret:

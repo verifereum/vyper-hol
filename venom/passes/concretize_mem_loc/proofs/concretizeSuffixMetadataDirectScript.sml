@@ -44,7 +44,7 @@ Theorem sue_expand_function_supply_mems_used:
   out.fn_mems_used = fn.fn_mems_used
 Proof
   simp[sue_expand_function_supply_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs()]
+  IF_CASES_TAC >> pairarg_tac >> rw[] >> simp[]
 QED
 
 Theorem dft_fn_mems_used:

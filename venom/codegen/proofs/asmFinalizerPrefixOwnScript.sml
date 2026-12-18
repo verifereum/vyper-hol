@@ -7,7 +7,7 @@ Ancestors
   asmFinalizerPrefixPruneJumps asmOptPruneJumps
   asmFinalizerPrefixInefficient asmOptInefficientJumps
   asmFinalizerPrefixUnreachable asmOptPruneUnreachable
-  asmFinalizerPrefixUnused asmOptPruneUnused asmFinalizerPrefixPeephole
+  asmFinalizerPrefixUnused asmOptPruneUnused staticAbortOptStackWalk
   asmFinalizerPrefixPeepFixed asmFinalizerPrefixPeepSwap asmFinalizerPrefixPeepComm
   symbolResolve arithmetic list rich_list finite_map pair
 

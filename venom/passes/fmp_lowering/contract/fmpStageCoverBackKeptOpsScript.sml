@@ -5,7 +5,7 @@ Ancestors
   passSimulationDefs venomExecSemantics venomState venomInst venomWf
   unitShapeDefs stackPlanTypes finite_map words list fmpRestoreEraseProps
 
-Theorem kept_operand_defined[local]:
+Theorem kept_operand_defined:
   (!v. MEM (Var v) ops ==> IS_SOME (lookup_var v s)) /\
   s.vs_labels = t.vs_labels ==>
   !op. MEM op ops /\ IS_SOME (eval_operand op t) ==>
@@ -101,8 +101,8 @@ Proof
 QED
 
 Theorem kept_base_terminates[local]:
-  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+  inst_wf inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM; DJMP] /\
   (!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op t) ==>
         IS_SOME (eval_operand op s)) /\
   terminates (step_inst k' C' inst t) ==>
@@ -110,119 +110,119 @@ Theorem kept_base_terminates[local]:
 Proof
   strip_tac >> Cases_on `inst.inst_opcode`
   >~ [`inst.inst_opcode = ADD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SUB`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = MUL`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = Div`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = Mod`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SDIV`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SMOD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = Exp`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = ADDMOD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure3])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure3])
   >~ [`inst.inst_opcode = MULMOD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure3])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure3])
   >~ [`inst.inst_opcode = EQ`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = LT`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = GT`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SLT`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SGT`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = ISZERO`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure1])
   >~ [`inst.inst_opcode = AND`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = OR`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = XOR`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = NOT`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure1])
   >~ [`inst.inst_opcode = SHL`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SHR`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SAR`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = SIGNEXTEND`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = BYTE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_pure2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = MLOAD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = MSTORE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_write2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_write2])
   >~ [`inst.inst_opcode = MSTORE8`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_write2])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_write2])
   >~ [`inst.inst_opcode = SLOAD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = TLOAD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = CALLER`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = ADDRESS`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = CALLVALUE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = GAS`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_gas])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_gas])
   >~ [`inst.inst_opcode = ORIGIN`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = GASPRICE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = CHAINID`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = COINBASE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = TIMESTAMP`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = NUMBER`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = PREVRANDAO`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = GASLIMIT`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = BASEFEE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = BLOBBASEFEE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = BLOCKHASH`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = BLOBHASH`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = BALANCE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = SELFBALANCE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = CALLDATASIZE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = CALLDATALOAD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = RETURNDATASIZE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = MEMTOP`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = CODESIZE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read0])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read0])
   >~ [`inst.inst_opcode = EXTCODESIZE`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = EXTCODEHASH`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = ILOAD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = DLOAD`] >-
-    (fs[step_inst_non_invoke, step_inst_base_def] >> metis_tac[kept_read1])
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_read1])
   >~ [`inst.inst_opcode = INVOKE`] >- gvs[]
   >~ [`inst.inst_opcode = DALLOCA`] >- gvs[]
   >~ [`inst.inst_opcode = RETPC_PARAM`] >- gvs[]
@@ -317,16 +317,17 @@ Proof
      gvs[step_inst_non_invoke, step_inst_base_opcode_eqs,
          eval_operands_def, terminates_def] >>
      rpt (IF_CASES_TAC >> gvs[]) >> rpt (pairarg_tac >> gvs[]))
-  >~ [`inst.inst_opcode = DJMP`] >- gvs[inst_shape_ok_def]
-  >~ [`inst.inst_opcode = OFFSET`] >- gvs[inst_shape_ok_def]
+  >~ [`inst.inst_opcode = DJMP`] >- gvs[]
+  >~ [`inst.inst_opcode = OFFSET`] >-
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = NOP`] >-
-    simp[step_inst_non_invoke, step_inst_base_def, terminates_def]
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, terminates_def]
   >~ [`inst.inst_opcode = STOP`] >-
-    simp[step_inst_non_invoke, step_inst_base_def, terminates_def]
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, terminates_def]
   >~ [`inst.inst_opcode = SINK`] >-
-    simp[step_inst_non_invoke, step_inst_base_def, terminates_def]
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, terminates_def]
   >~ [`inst.inst_opcode = INVALID`] >-
-    simp[step_inst_non_invoke, step_inst_base_def, terminates_def]
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, terminates_def]
   >~ [`inst.inst_opcode = MCOPY`] >-
     (fs[step_inst_non_invoke] >>
      Cases_on `step_inst_base inst t` >> gvs[terminates_def] >>
@@ -482,7 +483,8 @@ Proof
      Cases_on `eval_operand b s` >> gvs[])
   >~ [`inst.inst_opcode = CALL`] >-
     (fs[step_inst_non_invoke] >> Cases_on `step_inst_base inst t` >>
-     gvs[terminates_def, step_inst_base_opcode_eqs, exec_ext_call_def, AllCaseEqs()] >>
+     gvs[terminates_def, step_inst_base_opcode_eqs] >>
+     gvs[exec_ext_call_def, AllCaseEqs()] >>
      rename1 `inst.inst_operands = [a;b;c;d;e;f;g]` >>
      first_assum (qspec_then `a` assume_tac) >>
      first_assum (qspec_then `b` assume_tac) >>
@@ -503,7 +505,8 @@ Proof
      Cases_on `s.vs_outcomes = []` >> simp[exec_ext_call_def])
   >~ [`inst.inst_opcode = STATICCALL`] >-
     (fs[step_inst_non_invoke] >> Cases_on `step_inst_base inst t` >>
-     gvs[terminates_def, step_inst_base_opcode_eqs, exec_ext_call_def, AllCaseEqs()] >>
+     gvs[terminates_def, step_inst_base_opcode_eqs] >>
+     gvs[exec_ext_call_def, AllCaseEqs()] >>
      rename1 `inst.inst_operands = [a;b;c;d;e;f]` >>
      first_assum (qspec_then `a` assume_tac) >>
      first_assum (qspec_then `b` assume_tac) >>
@@ -546,9 +549,9 @@ Proof
      first_assum (qspec_then `b` mp_tac) >> simp[])
 QED
 
-Theorem fmp_stage_back_kept_nonparam_point:
-  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+Theorem fmp_frame_back_kept_nonparam_point:
+  inst_wf inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM; DJMP] /\
   (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) /\
   s.vs_labels = t.vs_labels /\ terminates (step_inst k' C' inst t) ==>
   terminates (step_inst k C inst s)
@@ -556,6 +559,30 @@ Proof
   strip_tac >> irule kept_base_terminates >> simp[] >>
   qexistsl_tac [`C'`, `k'`, `t`] >> simp[] >>
   ho_match_mp_tac kept_operand_defined >> simp[]
+QED
+
+Theorem fmp_stage_back_kept_nonparam_point:
+  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+  (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) /\
+  s.vs_labels = t.vs_labels /\ terminates (step_inst k' C' inst t) ==>
+  terminates (step_inst k C inst s)
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> DJMP` by fs[inst_shape_ok_def] >>
+  irule fmp_frame_back_kept_nonparam_point >> fs[MEM] >>
+  qexistsl_tac [`C'`, `k'`, `t`] >> fs[MEM]
+QED
+
+Theorem fmp_frame_back_setfmp:
+  pre_fmp_syntax_ok fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = SETFMP /\
+  (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) ==>
+  terminates (step_inst k C inst s)
+Proof
+  strip_tac >> drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `?value. lookup_var v s = SOME value` by
+    (fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  simp[step_inst_non_invoke, step_inst_base_def, eval_operand_def, terminates_def]
 QED
 
 Theorem fmp_stage_back_kept_nonparam:
@@ -570,12 +597,7 @@ Theorem fmp_stage_back_kept_nonparam:
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   Cases_on `inst.inst_opcode = SETFMP`
-  >- (drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
-      `?value. lookup_var v s = SOME value` by
-        (fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
-      simp[venomExecSemanticsTheory.step_inst_non_invoke,
-           venomExecSemanticsTheory.step_inst_base_def,
-           venomStateTheory.eval_operand_def, passSimulationDefsTheory.terminates_def]) >>
+  >- (drule_all fmp_frame_back_setfmp >> simp[]) >>
   `pre_fmp_opcode inst.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
   `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>

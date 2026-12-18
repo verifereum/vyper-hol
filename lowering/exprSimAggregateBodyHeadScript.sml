@@ -90,7 +90,7 @@ Proof
         metis_tac[expr_post_rebased_lookup]) >>
      first_x_assum drule >> simp[arithmeticTheory.ADD_COMM]) >>
   Cases_on `post_value_type ce e = expr_type e \/
-    tuple_memory_layout_eq (expr_type e) (post_value_type ce e)`
+    same_memory_layout ce (post_value_type ce e) (expr_type e)`
   >- suspend "same_layout" >>
   pop_assum (strip_assume_tac o SRULE [DE_MORGAN_THM]) >>
   `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
@@ -159,16 +159,24 @@ Proof
 QED
 
 Resume aggregate_store_body_rebased_slice_fields[same_layout]:
-  (* Equal types, or tuples with equal member layouts: both store by a
-     same-type bulk copy. *)
   `compile_store_memory ce op (Var x) (expr_type e) (expr_type e) su = ((),sb) /\
    expr_val_rel cx (expr_type e) v op s` by
-    (qpat_x_assum `post_value_type ce e = expr_type e \/ _` strip_assume_tac
+    (Cases_on `post_value_type ce e = expr_type e`
      >- gvs[expr_post_def] >>
+     `same_memory_layout ce (post_value_type ce e) (expr_type e)` by fs[] >>
      conj_tac
      >- (qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-         simp[contextTheory.compile_store_memory_def]) >>
-     drule_all aggregate_child_tuple_layout_val_rel >> simp[]) >>
+         simp[contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
+              contextTheory.punnable_reflexive]) >>
+     `~is_word_type (expr_type e)` by metis_tac[post_value_type_word] >>
+     `type_widens_to (get_tenv cx) (post_value_type ce e) (expr_type e)` by
+       (`expr_sim_inv ce cx env es` by fs[expr_body_pre_def] >>
+        drule_all post_value_type_widens >>
+        fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
+           vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+     `~is_word_type (post_value_type ce e)` by
+       metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
+     drule_all aggregate_child_same_layout_val_rel >> simp[]) >>
   `type_memory_size tv + 64 < dimword (:256)` by
     (Cases_on `is_word_type (expr_type e)`
      >- (drule_all word_tv_memory_size >> simp[wordsTheory.dimword_def]) >>

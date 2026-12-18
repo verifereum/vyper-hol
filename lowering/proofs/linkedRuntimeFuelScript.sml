@@ -165,7 +165,7 @@ Proof
   `rpolicy.rpol_frontend_dispatch = Linear` by fs[lowering_policy_ok_def] >>
   qpat_assum `rpolicy.rpol_frontend_dispatch = Linear` (fn th =>
     qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _`
-      (assume_tac o REWRITE_RULE [th, compile_generate_runtime_linear_split])) >>
+      (assume_tac o REWRITE_RULE [th, fragFuelRuntimeTheory.compile_generate_runtime_linear_split])) >>
   qmatch_asmsub_abbrev_tac
     `comp_ignore_bind prefix (comp_bind (compile_internal_fn_bodies ips) _) _` >>
   match_mp_tac (Q.SPECL [`prefix`, `ips`, `st1`, `ctx`, `data`]
@@ -176,7 +176,7 @@ Proof
           (MAP (\bb. bb.bb_label) (all_blocks
             (SND (compile_generate_runtime sels eps [] fbp Linear 0 0 []
               (build_dense_entry_info sels eps) (initial_compile_state "__entry")))))`
-        >- simp[compile_generate_runtime_linear_split, compile_internal_fn_bodies_def,
+        >- simp[fragFuelRuntimeTheory.compile_generate_runtime_linear_split, compile_internal_fn_bodies_def,
                 comp_ignore_bind_def, comp_bind_def, comp_return_def, ELIM_UNCURRY] >>
         irule bound_labels_runtime_linear_no_internals >>
         simp[jump_label_ok_def, initial_compile_state_def, all_blocks_def,

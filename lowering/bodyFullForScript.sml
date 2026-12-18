@@ -92,12 +92,12 @@ QED
 
 Resume compile_for_frag_full[array]:
   rename1 `For id typ (Array e) n body` >>
-  Cases_on `?bd src name ts tr slot.
-    e = TopLevelName (ArrayT typ bd) (src,name) /\
+  Cases_on `?sty bd src name ts tr slot.
+    e = TopLevelName (ArrayT sty bd) (src,name) /\
     ALOOKUP mods src = SOME ts /\
-    find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
+    find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT sty bd),name) /\
     lookup_var_slot_from_layout cx tr src name = SOME slot`
-  >- (pop_assum (qx_choosel_then [`bd`,`src`,`name`,`ts`,`tr`,`slot`] strip_assume_tac) >>
+  >- (pop_assum (qx_choosel_then [`sty`,`bd`,`src`,`name`,`ts`,`tr`,`slot`] strip_assume_tac) >>
       qpat_assum `e = TopLevelName _ _` SUBST_ALL_TAC >>
       irule bodyFullForStorageRouteTheory.compile_for_storage_array_frag_full >>
       conj_tac >- MATCH_ACCEPT_TAC stmtSimDefsTheory.alloca_frame_trans >>

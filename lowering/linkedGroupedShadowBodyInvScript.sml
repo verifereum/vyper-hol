@@ -1,7 +1,7 @@
 Theory linkedGroupedShadowBodyInv
 Ancestors
   linkedShadowBodyInvRuns bodyFullShadowInternalRun bodyFullShadowInternalCode
-  bodyFullShadowBodyInv groupedInternalLabels gasShadowRunLowering gasShadowRuntime
+  bodyFullShadowBodyInv groupedRuntimeBodyCode groupedInternalLabels gasShadowRunLowering gasShadowRuntime
   gasShadowModuleDefs gasShadowUnit gasShadowState gasShadow
   compileUnit compileVyper compileEnv moduleLowering constSubstMods
   loweringShapeDefs vyperCompiler venomInst list pair option rich_list alist
@@ -60,26 +60,9 @@ Proof
   `EVERY group_entry_labels_ok groups` by
     (qpat_assum `groups = MAP _ exts` SUBST1_TAC >>
      simp[EVERY_MAP, package_external_group_unit_labels]) >>
-  `!group. group_entry_labels_ok (case group of
-           ExternalSingle selector package =>
-             ExternalSingle selector (gas_shadow_external_package package)
-         | ExternalDefaults common entries specs head_offset =>
-             ExternalDefaults
-               (common with <|ec_env := gas_shadow_env T common.ec_env;
-                              ec_body := MAP gas_shadow_stmt common.ec_body|>)
-               entries (MAP (\(name,ty,e). (name,ty,gas_shadow_expr e)) specs)
-               head_offset) <=> group_entry_labels_ok group` by
-    (Cases >> simp[group_entry_labels_ok_def] >>
-     rename1 `(internal_label_ok (FST (gas_shadow_external_package package)) <=> _)` >>
-     PairCases_on `package` >> simp[gas_shadow_external_package_def]) >>
   `EVERY group_entry_labels_ok shadow_groups` by
     (qpat_assum `shadow_groups = MAP _ groups` SUBST1_TAC >>
-     simp_tac bool_ss [EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
-     qx_gen_tac `group` >> strip_tac >>
-     qpat_assum `!g. group_entry_labels_ok _ <=> group_entry_labels_ok g`
-       (qspec_then `group` (fn label_eq => PURE_REWRITE_TAC [label_eq])) >>
-     qpat_assum `EVERY group_entry_labels_ok groups`
-       (drule_then ACCEPT_TAC o REWRITE_RULE [EVERY_MEM])) >>
+     irule group_entry_labels_ok_shadow >> first_assum ACCEPT_TAC) >>
   qpat_assum `run_grouped_lowering groups ips fall _ _ = _`
     (mp_then Any mp_tac grouped_internal_run_labels) >>
   impl_tac >- FIRST_ASSUM ACCEPT_TAC >>

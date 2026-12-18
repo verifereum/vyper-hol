@@ -33,7 +33,10 @@ def main() -> None:
     build_dir = TemporaryDirectory(dir=binary.parent) if args.profile else nullcontext(binary.parent)
     with build_dir as directory:
         output = Path(directory) / binary.name
-        names = (binary.parent / "RunTestML.names.tsv").read_bytes() if args.profile else b""
+        if args.profile:
+            names = (binary.parent / "RunTestML.names.tsv").read_bytes()
+            results = (binary.parent / "RunTestML.results.tsv").read_bytes()
+            source = (binary.parent / "RunTestML.sml").read_bytes()
         # MLton otherwise lets its heap grow with the size of the machine.
         subprocess.run(
             ["mlton", "@MLton", "max-heap", "12g", "--",
@@ -46,6 +49,12 @@ def main() -> None:
             sidecar = output.with_suffix(".names.tsv")
             sidecar.write_bytes(f"runner_sha256\t{digest}\n".encode() + names)
             sidecar.replace(binary.with_suffix(".names.tsv"))
+            coverage = output.with_suffix(".coverage.tsv")
+            source_digest = hashlib.sha256(source).hexdigest()
+            coverage.write_bytes(
+                f"runner_sha256\t{digest}\nsource_sha256\t{source_digest}\n".encode() + results
+            )
+            coverage.replace(binary.with_suffix(".coverage.tsv"))
             output.replace(binary)
     print(f"Emitted executable: {binary}", flush=True)
     if args.smoke:

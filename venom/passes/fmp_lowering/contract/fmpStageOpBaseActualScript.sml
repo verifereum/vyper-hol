@@ -17,12 +17,13 @@ Proof
   metis_tac[fn_ir_vars_member]
 QED
 
-Theorem fmp_actual_step_witness[local]:
+Theorem fmp_actual_step_witness_at:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
   pre_fmp_syntax_ok fn ==>
-  ?infos runner.
-    fmp_stage_lowered infos observed.cu_context runner fn out.fpo_function /\
-    !i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs
+  ?infos.
+    fmp_stage_lowered infos observed.cu_context (FST (fresh_ir_var sp))
+      fn out.fpo_function /\
+    !i. MEM i (fn_insts fn) ==> ~MEM (FST (fresh_ir_var sp)) i.inst_outputs
 Proof
   strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
   drule fmp_fn_pass_step_lookup >> strip_tac >>
@@ -32,8 +33,18 @@ Proof
      metis_tac[lookup_unique_function_member]) >>
   drule fmp_actual_runner_fresh >> strip_tac >>
   gvs[fmp_lower_function_def, AllCaseEqs()] >>
-  qexistsl [`infos`, `FST (fresh_ir_var sp)`] >>
+  qexists_tac `infos` >>
   simp[fmp_stage_lowered_def] >> metis_tac[]
+QED
+
+Theorem fmp_actual_step_witness:
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
+  pre_fmp_syntax_ok fn ==>
+  ?infos runner.
+    fmp_stage_lowered infos observed.cu_context runner fn out.fpo_function /\
+    !i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs
+Proof
+  metis_tac[fmp_actual_step_witness_at]
 QED
 
 Theorem fmp_stage_actual_witness:

@@ -44,7 +44,7 @@ fun range_driver_layout_tac prepare =
       [`st`, `bc`, `body_cenv`, `body_env'`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
        `p`, `sz`, `ainst`, `cv`, `ev`, `dv`, `nv`, `entry_lbl`, `cond_lbl`, `exit_lbl`,
        `body_lbl`, `incr_lbl`, `j1`, `j2`, `j3`, `bbb`, `i1`, `i2`, `i3`, `sj`,
-       `op1`, `s1`, `op2`, `rv`, `g1`, `z1`, `g2`, `z2`]
+       `op1`, `s1`, `op2`, `spre`, `rv`, `g1`, `z1`, `g2`, `z2`]
       (fn pkg =>
         let val clauses = CONJUNCTS pkg in
           EVERY (map assume_tac (Lib.butlast clauses)) >>
@@ -91,10 +91,16 @@ fun range_checked_code_with_tac alloca_locals =
       (mp_then Any strip_assume_tac (cj 2 compile_expr_grows))
   in
     grows `lower_value _ _ _ e1 sa = (op1,s1)` >>
-    grows `lower_value _ _ _ e2 s1 = (op2,st)` >>
+    grows `lower_value _ _ _ e2 s1 = (op2,spre)` >>
     grows `lower_value _ _ _ (gas_shadow_expr e1) shadow_sa = (op1,shadow_s1)` >>
     grows `lower_value _ _ _ (gas_shadow_expr e2) shadow_s1 = (op2,shadow_st)`
   end >>
+  `cs_extends spre st /\ spre.cs_next_var <= st.cs_next_var` by
+    (mp_tac (Q.SPECL [`SUB`,`[op2;op1]`,`spre`] ci_mono_emit_op) >>
+     simp[ci_mono_def]) >>
+  `cs_extends sa spre` by
+    (irule cs_extends_trans >> qexists_tac `s1` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `cs_extends shadow_sa shadow_st` by
     (irule cs_extends_trans >> qexists_tac `shadow_s1` >>
      conj_tac >> first_assum ACCEPT_TAC) >>
@@ -130,7 +136,8 @@ fun range_checked_code_with_tac alloca_locals =
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac
   in
     split `sa` `st` `sb` `func` >>
-    split `sa` `s1` `st` `func` >>
+    split `sa` `spre` `st` `func` >>
+    split `sa` `s1` `spre` `func` >>
     split `shadow_sa` `shadow_st` `shadow_sb` `shadow_func` >>
     split `shadow_sa` `shadow_s1` `shadow_st` `shadow_func`
   end;
@@ -236,7 +243,7 @@ val range_first_endpoint_tac =
 
 fun range_second_endpoint_tac ready =
   range_endpoint_full_tac `e2` `mid1`
-    [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`] ready >>
+    [`s1`,`spre`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`] ready >>
   range_endpoint_headroom_tac
     `gas_outcome_full cfg tops' cx st0 (bind (eval_expr cx e2) _) (mid1,t1,G1,tn1) Q0 R0`
     `gas_outcome_full cfg tops' cx st0 (bind (eval_expr cx e2) (read_result cx))
@@ -449,19 +456,19 @@ fun range_checked_operands_with_tac word_shapes =
     qpat_assum `ptr_val_ok _ _ _ op2 G2 tn2 t2`
       (strip_assume_tac o REWRITE_RULE [ptr_val_ok_def,wt])) >>
   `!x. op1 = Var x \/ op2 = Var x ==>
-       not_fresh_at st x /\ op_prov G2 (Var x) = NONE /\ op_taint tn2 (Var x) = {}` by
+       not_fresh_at spre x /\ op_prov G2 (Var x) = NONE /\ op_taint tn2 (Var x) = {}` by
     (qx_gen_tac `x` >> strip_tac
      >- (`not_fresh_at s1 x` by (first_assum irule >> first_assum ACCEPT_TAC) >>
          qpat_assum `!x. not_fresh_at s1 x ==> FLOOKUP G2 x = _ /\ _`
            (drule_then strip_assume_tac) >>
-         `not_fresh_at st x` by
+         `not_fresh_at spre x` by
            (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `s1` >> simp[]) >>
          qpat_assum `op1 = Var x` (fn eq =>
            qpat_assum `op_prov G1 op1 = NONE`
              (assume_tac o SRULE [eq,op_prov_def]) >>
            qpat_assum `op_taint tn1 op1 = {}` (assume_tac o REWRITE_RULE [eq])) >>
          simp[op_prov_def]) >>
-     qpat_assum `!z. op2 = Var z ==> not_fresh_at st z`
+     qpat_assum `!z. op2 = Var z ==> not_fresh_at spre z`
        (drule_then assume_tac) >>
      qpat_assum `op2 = Var x` (SUBST1_TAC o SYM) >>
      rpt conj_tac >> first_assum ACCEPT_TAC);
@@ -471,7 +478,7 @@ val range_checked_operands_tac = range_checked_operands_with_tac
      (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
    disch_then (qspecl_then [`cx`,`env`,`es`] mp_tac) >>
    impl_tac >- simp[] >> strip_tac >>
-   qpat_assum `lower_value _ _ _ e2 s1 = (op2,st)`
+   qpat_assum `lower_value _ _ _ e2 s1 = (op2,spre)`
      (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
    disch_then (qspecl_then [`cx`,`env`,`mid1`] mp_tac) >>
    impl_tac >- simp[] >> strip_tac);
@@ -571,14 +578,18 @@ fun range_init_outcome_tac initializer states select_code =
        (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
          (return (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))))`;
 
-fun range_computed_init_tac computed_bound initializer =
+fun range_computed_pre_init_tac computed_bound =
   `local_ptrs_reserved cenv st` by
-    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `ret_pc_ok cenv sa t2` by
     (irule ret_pc_ok_frame >>
      qpat_assum `ret_pc_ok cenv sa s0` (irule_at Any) >>
      asm_rewrite_tac [arithmeticTheory.LESS_EQ_REFL]) >>
-  `return_buf_frame d cenv st t2` by
+  `sa.cs_next_var <= spre.cs_next_var` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `s1.cs_next_var` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `return_buf_frame d cenv spre t2` by
     (irule return_buf_frame_frame >>
      qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC]) >>
@@ -592,19 +603,237 @@ fun range_computed_init_tac computed_bound initializer =
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `n < dimword (:256)` by
     (qpat_assum `type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env'`
-       (mp_then Any mp_tac computed_bound) >> asm_rewrite_tac []) >>
-  range_init_size_tac >>
-  `st.cs_next_var <= st.cs_next_var + 9` by decide_tac >>
-  range_init_outcome_tac initializer [`mid2`,`t2`,`G2`,`tn2`]
-    (disj2_tac >> qexistsl_tac [`op1`,`op2`,`rv`,`g1`,`z1`,`g2`,`z2`] >>
+       (mp_then Any mp_tac computed_bound) >>
+     impl_tac >- first_assum ACCEPT_TAC >> disch_then ACCEPT_TAC) >>
+  `type_memory_bytes cenv typ < dimword (:256)` by
+    (irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, wordsTheory.dimword_def, venomMemPropsTheory.dimindex_256,
+          bitTheory.TWOEXP_MONO]);
+
+val range_computed_sub_reservations_tac =
+  `local_ptrs_reserved cenv spre` by
+    (irule local_ptrs_reserved_next_var >> qexists_tac `s1` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `!x. not_fresh_at sa x ==> not_fresh_at spre x` by
+    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+     qexists_tac `sa` >> conj_tac >> first_assum ACCEPT_TAC);
+
+fun range_computed_return_reservations_tac var =
+  sg (var @ ` ==> not_fresh_at spre x`) >-
+    (rpt strip_tac >> qpat_assum `!x. not_fresh_at sa x ==> not_fresh_at spre x` irule >>
+     qpat_assum (var @ ` ==> not_fresh_at sa x`)
+       (qspecl_then [`x`,`z`] MATCH_MP_TAC) >>
+     first_assum ACCEPT_TAC);
+
+val range_computed_sub_returns_tac =
+  range_computed_return_reservations_tac
+    `!x z. cenv.ce_return_buf = SOME (PtrVar (Var x) z)` >>
+  range_computed_return_reservations_tac
+    `!x z. cenv.ce_return_pc = SOME (PtrVar (Var x) z)`;
+
+val range_computed_sub_inputs_tac =
+  `allocas_from lo t2` by
+    (qpat_assum `ghost_inv_at _ lo d cenv cx mid2 G2 tn2 t2` mp_tac >>
+     simp[NoAsms, ghost_inv_at_def]) >>
+  `!v. op1 = Var v \/ op2 = Var v ==>
+    op_prov G2 (Var v) = NONE /\ op_taint tn2 (Var v) = {}` by
+    (rpt strip_tac >>
+     qpat_assum `!x. _ ==> not_fresh_at spre x /\ _`
+       (qspec_then `v` mp_tac) >> simp[]) >>
+  `!l. op1 <> Label l /\ op2 <> Label l` by simp[];
+
+fun range_computed_sub_tac rounds_step =
+  mp_tac (Q.INST [`a` |-> `i2w n1`, `b` |-> `i2w n2`,
+    `s` |-> `t2`, `G` |-> `G2`, `tn` |-> `tn2`,
+    `tail` |-> `[mk_inst st.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes cenv typ))] [p];
+                 mk_inst (st.cs_next_id + 1) JMP [Label entry_lbl] []]`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] rounds_step) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`gR`,`tnR`] strip_assume_tac) >>
+  qabbrev_tac `tR = update_var rv (i2w n2 - i2w n1) t2 with
+                     vs_inst_idx := LENGTH st.cs_current_insts`;
+
+val range_computed_sub_frame_tac =
+  `tR.vs_current_bb = st.cs_current_bb /\ tR.vs_inst_idx = LENGTH st.cs_current_insts /\
+   ~tR.vs_halted /\ tR.vs_allocas = t2.vs_allocas /\
+   tR.vs_alloca_next = t2.vs_alloca_next /\ tR.vs_memory = t2.vs_memory /\
+   tR.vs_call_ctx = t2.vs_call_ctx /\ tR.vs_accounts = t2.vs_accounts /\
+   tR.vs_transient = t2.vs_transient /\ tR.vs_immutables = t2.vs_immutables` by
+    simp[Abbr `tR`, update_var_def];
+
+val range_computed_sub_vars_tac =
+  `!x. not_fresh_at spre x ==>
+    lookup_var x tR = lookup_var x t2 /\ FLOOKUP gR x = FLOOKUP G2 x /\
+    op_taint tnR (Var x) = op_taint tn2 (Var x)` by
+    (qx_gen_tac `x` >> disch_tac >>
+     `x <> rv` by
+       (disch_then SUBST_ALL_TAC >>
+        qpat_assum `~not_fresh_at spre rv` (irule o NOT_ELIM) >>
+        first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qpat_assum `x <> rv` (fn neq =>
+          simp[NoAsms, Abbr `tR`, lookup_var_def, update_var_def, FLOOKUP_UPDATE, neq])) >>
+     qpat_assum `!x. x <> rv ==> FLOOKUP gR x = _ /\ _`
+       (MATCH_MP_TAC o Q.SPEC `x`) >> first_assum ACCEPT_TAC) >>
+  `!x. not_fresh_at sa x ==>
+    lookup_var x tR = lookup_var x t2 /\ FLOOKUP gR x = FLOOKUP G2 x /\
+    op_taint tnR (Var x) = op_taint tn2 (Var x)` by
+    (qx_gen_tac `x` >> strip_tac >> qpat_assum
+       `!x. not_fresh_at spre x ==> lookup_var x tR = _ /\ _` (MATCH_MP_TAC o Q.SPEC `x`) >>
+     qpat_assum `!x. not_fresh_at sa x ==> not_fresh_at spre x` irule >>
+     first_assum ACCEPT_TAC) >>
+  `lookup_var rv tR = SOME (i2w n2 - i2w n1)` by
+    simp[NoAsms, Abbr `tR`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  `not_local_ptr cenv mid2.scopes rv` by
+    (irule exprSimOperandsTheory.fresh_not_local_ptr >> qexists_tac `spre` >>
+     conj_tac >> first_assum ACCEPT_TAC);
+
+val range_computed_sub_rel_tac =
+  `!H. valid_horizon cx st0 H mid2.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx mid2 tR /\
+    storage_well_formed_on cx mid2 (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx mid2 gR tnR tR` by
+    (qx_gen_tac `H` >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ t2 /\ _`
+       (qspec_then `H` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     conj_tac >-
+       (simp[NoAsms, Abbr `tR`, stmt_state_rel_inst_idx] >>
+        irule stmt_state_rel_update_var >> conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     irule bodyFullTargetAttributeTheory.ghost_inv_at_fresh_write >>
+     qexistsl_tac [`G2`,`t2`,`spre`,`tn2`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC);
+
+val range_computed_sub_alloca_tac =
+  `ret_pc_ok cenv sa tR` by
+    (irule ret_pc_ok_frame >> qpat_assum `ret_pc_ok cenv sa t2` (irule_at Any) >>
+     simp[NoAsms] >> rpt strip_tac >>
+     qpat_assum `!x. not_fresh_at sa x ==> lookup_var x tR = _ /\ _`
+       (drule_then (fn th => pure_rewrite_tac[CONJUNCT1 th])) >>
+     first_assum ACCEPT_TAC) >>
+  `return_buf_frame d cenv st tR` by
+    (irule return_buf_frame_frame >>
+     qpat_assum `return_buf_frame d cenv spre t2` (irule_at Any) >>
+     simp[NoAsms] >> rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+       (qmatch_goalsub_rename_tac `t2.vs_alloca_next <= tR.vs_alloca_next` >>
+        qpat_assum `tR.vs_alloca_next = t2.vs_alloca_next` (fn th => simp[NoAsms, th])),
+       (rpt strip_tac >>
+        qpat_assum `!x. not_fresh_at spre x ==> lookup_var x tR = _ /\ _`
+          (drule_then (fn th => pure_rewrite_tac[CONJUNCT1 th])) >>
+        first_assum ACCEPT_TAC)]) >>
+  `alloca_frame cenv es sa s0 cenv mid2 tR` by
+    (qpat_assum `alloca_frame cenv es sa s0 cenv mid2 t2` (fn frame =>
+       qpat_assum `not_local_ptr cenv mid2.scopes rv` (fn local_ptr =>
+         mp_tac (MATCH_MP (Q.INST [`w` |-> `i2w n2 - i2w n1`] alloca_frame_update_var)
+           (CONJ frame local_ptr)))) >>
+     simp[Abbr `tR`, NoAsms, alloca_frame_def, local_region_def, lookup_var_def]) >>
+  `(ctx_has_dalloca ctx ==> allocas_below_fmp tR)` by
+    (`allocas_below_fmp tR <=> allocas_below_fmp t2` by
+       simp[NoAsms, Abbr `tR`, allocas_below_fmp_def, update_var_def] >>
+     pop_assum (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC);
+
+val range_computed_sub_operands_tac =
+  let fun operand opn n =
+    qspecl_then [opn,`spre`,`t2`,`tR`,`i2w ` @ n] mp_tac
+      exprBopSimPropsTheory.eval_operand_frame >>
+    impl_tac >-
+      (rpt conj_tac >>
+       FIRST [first_assum ACCEPT_TAC,
+              (qx_gen_tac `x` >> disch_tac >>
+               qpat_assum `!v. op1 = Var v \/ op2 = Var v ==> not_fresh_at spre v /\ _`
+                 (qspec_then `x` mp_tac) >>
+               impl_tac >- (FIRST [DISJ1_TAC >> first_assum ACCEPT_TAC,
+                                    DISJ2_TAC >> first_assum ACCEPT_TAC]) >>
+               disch_then (ACCEPT_TAC o CONJUNCT1)),
+              (rpt strip_tac >>
+               qpat_assum `!x. not_fresh_at spre x ==> lookup_var x tR = _ /\ _`
+                 (drule_then (fn th => pure_rewrite_tac[CONJUNCT1 th])) >>
+               first_assum ACCEPT_TAC)]) >>
+    disch_then assume_tac
+  in operand `op1` `n1` >> operand `op2` `n2` end >>
+  `!x. op1 = Var x \/ op2 = Var x ==>
+    not_fresh_at st x /\ op_prov gR (Var x) = NONE /\ op_taint tnR (Var x) = {}` by
+    (qx_gen_tac `x` >> disch_tac >>
+     qpat_assum `!x. op1 = Var x \/ op2 = Var x ==> not_fresh_at spre x /\ _`
+       (qspec_then `x` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+     conj_tac >-
+       (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `spre` >>
+        conj_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!x. not_fresh_at spre x ==> lookup_var x tR = _ /\ _`
+       (qspec_then `x` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+     strip_tac >>
+     conj_tac >-
+       (qpat_assum `FLOOKUP gR x = FLOOKUP G2 x` (fn eq =>
+          qpat_assum `op_prov G2 (Var x) = NONE` (fn pr =>
+            simp[NoAsms, op_prov_def, eq, SRULE [op_prov_def] pr]))) >>
+     qpat_assum `op_taint tnR (Var x) = op_taint tn2 (Var x)` SUBST1_TAC >>
+     first_assum ACCEPT_TAC);
+
+val range_computed_sub_anchor_tac =
+  `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x tR = SOME w` by
+    (rpt strip_tac >>
+     qpat_assum `!x. not_fresh_at sa x ==> lookup_var x tR = _ /\ _`
+       (drule_then (fn th => pure_rewrite_tac[CONJUNCT1 th])) >>
+     qpat_assum `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x t2 = SOME w`
+       irule >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `!x. not_fresh_at sa x ==>
+       FLOOKUP gR x = FLOOKUP G0 x /\ op_taint tnR (Var x) = op_taint tn0 (Var x)` by
+    (qx_gen_tac `x` >> disch_tac >>
+     qpat_assum `!x. not_fresh_at sa x ==> lookup_var x tR = _ /\ _`
+       (drule_then (fn th => pure_rewrite_tac[CONJUNCT2 th])) >>
+     qpat_assum `!x. not_fresh_at sa x ==> FLOOKUP G2 x = _ /\ _`
+       (MATCH_MP_TAC o Q.SPEC `x`) >> first_assum ACCEPT_TAC);
+
+fun range_computed_init_tac initializer =
+  `st.cs_next_var = spre.cs_next_var + 1` by
+    (qpat_assum `emitHelper$emit_op SUB [op2;op1] spre = (Var rv,st)`
+       (mp_then Any (ACCEPT_TAC o cj 4) emitHelperPropsTheory.emitted_insts_emit_op)) >>
+  qspecl_then
+    ([`DF`,`lo`,`gas_explicit_sites ctx shadow_ctx`,`d`,`ctx`,`func`,`PG`,
+      `cx_tops cx`,`cx`,`st0`,`RetQ`,`cenv`,`env`,`es`,`sa`,`s0`,`G0`,`tn0`] @
+      [`mid2`,`tR`,`gR`,`tnR`] @ [`st`,`sb0`,`entry_lbl`,`cond_lbl`,`p`,`cv`,`ev`,
+                `n`,`typ`,`tyv`,`n1`,`n2`,`sz`,`id`]) mp_tac initializer >>
+  simp[NoAsms,LET_THM] >>
+  (impl_tac >-
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- simp[] >>
+     conj_tac >- (disj2_tac >> qexistsl_tac [`op1`,`op2`,`rv`,`g1`,`z1`,`g2`,`z2`] >>
      asm_rewrite_tac [] >>
-     simp[NoAsms,ASCIInumbersTheory.toString_inj,not_fresh_at_def,
-          DISJ_IMP_THM,FORALL_AND_THM]) >>
+     qpat_assum `st.cs_next_var = spre.cs_next_var + 1` (fn next =>
+       simp[NoAsms,ASCIInumbersTheory.toString_inj,not_fresh_at_def,
+            DISJ_IMP_THM,FORALL_AND_THM,next])) >> asm_rewrite_tac [] >> simp[NoAsms])) >>
+  disch_then (qx_choose_then `w` assume_tac) >>
+  qabbrev_tac
+    `init = bind (lift_sum (get_range_limits (IntV n1) (IntV n2)))
+       (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
+         (return (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))))`;
+
+val range_computed_init_prefix_tac =
+  `!u tv. ctor_immutable_kept lo [] cenv cx tR tnR u tv <=>
+           ctor_immutable_kept lo [] cenv cx t2 tn2 u tv` by
+    (qpat_assum `tR.vs_memory = t2.vs_memory` (fn mem =>
+       qpat_assum `tnR.t_mem = tn2.t_mem` (fn taint =>
+         simp[NoAsms, ctor_immutable_kept_def, mem, taint]))) >>
+  `!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       (t2,G2,tn2) [] (OK tR,gR,tnR)` by
+    (qx_gen_tac `H` >> simp[NoAsms, Abbr `tR`] >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t2,G2,tn2) [] _`
+       (qspec_then `DF H` ACCEPT_TAC)) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (mid2,tR,gR,tnR) _ _` (fn suffix =>
+    qpat_assum `!u tv. ctor_immutable_kept lo [] cenv cx tR tnR u tv <=> _` (fn imm =>
+      qpat_assum `!H. gas_origin_ptr_path (DF H,_,_,_,_,_) _ [] (OK tR,gR,tnR)` (fn prefix =>
+        assume_tac (MATCH_MP gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix
+          (CONJ prefix (BETA_RULE (REWRITE_RULE [imm] suffix)))))));
+
+val range_computed_init_source_tac =
   `bind (lift_sum (get_range_limits v1 v2))
      (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
        (eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
    bind init (eval_for cx tyv id body NONE)` by
-    (simp[Abbr `init`, ignore_bind_def, bind_assoc, bind_return]) >>
+    (qpat_assum `v1 = IntV n1` SUBST1_TAC >> qpat_assum `v2 = IntV n2` SUBST1_TAC >>
+     simp[NoAsms, Abbr `init`, ignore_bind_def, bind_assoc, bind_return]) >>
   pop_assum (fn th => mk_asm "init_bind" th >> SUBST1_TAC th);
 
 val range_literal_code_tac =

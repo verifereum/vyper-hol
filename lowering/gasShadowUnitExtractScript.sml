@@ -66,6 +66,67 @@ Proof
   simp[internal_fn_descriptors_def, gas_shadow_internal_package_def]
 QED
 
+Theorem gas_shadow_abi_encode_exit_placement[local]:
+  gas_shadow_block bb cb ==>
+  abi_encode_exit_placement bb = abi_encode_exit_placement cb
+Proof
+  strip_tac >>
+  `LIST_REL gas_shadow_inst (REVERSE bb.bb_instructions)
+                            (REVERSE cb.bb_instructions)`
+    by (irule LIST_REL_REVERSE >> fs[gas_shadow_block_def]) >>
+  `bb.bb_label = cb.bb_label` by fs[gas_shadow_block_def] >>
+  simp[abi_encode_exit_placement_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `REVERSE bb.bb_instructions` >>
+  Cases_on `REVERSE cb.bb_instructions` >> gvs[] >>
+  qpat_x_assum `gas_shadow_inst _ _` mp_tac >>
+  simp[gas_shadow_inst_def] >> strip_tac >> gvs[] >>
+  BasicProvers.every_case_tac >> fs[]
+QED
+
+Theorem gas_shadow_place_abi_encode_exit[local]:
+  !bs cs labels. LIST_REL gas_shadow_block bs cs ==>
+    LIST_REL gas_shadow_block (place_abi_encode_exit bs labels)
+                              (place_abi_encode_exit cs labels)
+Proof
+  rpt gen_tac >> PairCases_on `labels` >> strip_tac >>
+  drule gas_shadow_split_blocks_at >>
+  disch_then (qspec_then `labels0` mp_tac) >>
+  simp[place_abi_encode_exit_def] >>
+  Cases_on `split_blocks_at labels0 bs` >>
+  Cases_on `split_blocks_at labels0 cs` >> simp[] >>
+  PairCases_on `x` >> PairCases_on `x'` >> simp[] >>
+  Cases_on `x1` >> Cases_on `x'1` >> simp[] >> strip_tac >>
+  drule_then (qspec_then `labels1` mp_tac) gas_shadow_split_blocks_at >>
+  BasicProvers.every_case_tac >> fs[] >> strip_tac >>
+  PURE_REWRITE_TAC[GSYM APPEND_ASSOC] >>
+  irule LIST_REL_APPEND_suff >> simp[] >>
+  irule LIST_REL_APPEND_suff >> simp[]
+QED
+
+Theorem gas_shadow_order_abi_encode_blocks[local]:
+  LIST_REL gas_shadow_block bs cs ==>
+  LIST_REL gas_shadow_block (order_abi_encode_blocks bs)
+                            (order_abi_encode_blocks cs)
+Proof
+  `!scan scan' placed placed'.
+     LIST_REL gas_shadow_block scan scan' /\
+     LIST_REL gas_shadow_block placed placed' ==>
+     LIST_REL gas_shadow_block
+       (FOLDL (\acc bb. case abi_encode_exit_placement bb of
+                           NONE => acc | SOME p => place_abi_encode_exit acc p)
+         placed scan)
+       (FOLDL (\acc bb. case abi_encode_exit_placement bb of
+                           NONE => acc | SOME p => place_abi_encode_exit acc p)
+         placed' scan')` suffices_by simp[order_abi_encode_blocks_def] >>
+  Induct >> Cases_on `scan'` >> simp[] >>
+  rpt strip_tac >>
+  drule gas_shadow_abi_encode_exit_placement >> strip_tac >>
+  simp[] >> first_x_assum irule >>
+  Cases_on `abi_encode_exit_placement h` >>
+  simp[gas_shadow_place_abi_encode_exit]
+QED
+
 Theorem gas_shadow_extract_context_with_internals:
   !s t entry ints. gas_shadow_state s t ==>
     OPTREL (\(c,d) (c',d'). gas_shadow_context c c' /\ d = d')
@@ -90,7 +151,11 @@ Proof
   PairCases_on `x` >> PairCases_on `x'` >> simp[] >> strip_tac >>
   gvs[gas_shadow_state_def] >>
   irule gas_shadow_mk_venom_context >>
-  simp[gas_shadow_mk_raw_function]
+  simp[gas_shadow_mk_raw_function, gas_shadow_order_abi_encode_blocks] >>
+  simp[LIST_REL_MAP1, LIST_REL_MAP2, combinTheory.o_DEF] >>
+  irule LIST_REL_mono >> qexists_tac `gas_shadow_function` >> simp[] >>
+  rw[gas_shadow_function_def, gas_shadow_order_abi_encode_blocks] >>
+  gvs[ir_function_component_equality]
 QED
 
 Theorem gas_shadow_install_immutable_reservation:

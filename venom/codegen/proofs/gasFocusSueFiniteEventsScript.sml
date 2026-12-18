@@ -6,7 +6,7 @@ Ancestors o1ContractSue[qualified]
   venomExecSemantics venomWf venomInst venomState
   analysisSimDefs instIdxIndep execEquivParamProofs passSharedSubst
   venomFnScheduleRunner ctxLookupAgreeHelpers cfgWf contextCodegenRelProps
-  venomWfProps
+  venomWfProps singleUseExpansionBlockSegments
 
 Theorem sue_assign_prefix_gas_events[local]:
   !assigns k bb tail t u.
@@ -58,114 +58,108 @@ Proof
   simp[gas_events_step_def]
 QED
 
-Theorem sue_preserved_gas_events_step[local]:
-  sue_state_rel P s t /\ inst_wf inst /\
-  (!v. MEM (Var v) inst.inst_operands ==> v IN P) ==>
-  gas_events_step fuel ctx owner inst t = gas_events_step fuel ctx owner inst s
+Theorem sue_segment_gas_events_step[local]:
+  inst.inst_opcode <> PHI /\ inst_wf inst /\
+  sue_block_seg_rel dfg supply fn' inst seg /\ sue_state_rel P s u /\
+  (!v. MEM (Var v) inst.inst_operands ==> v IN P) /\
+  (!a op v. MEM a (FRONT seg) /\ a.inst_operands = [op] /\ a.inst_outputs = [v] ==>
+       lookup_var v u = eval_operand op s) ==>
+  gas_events_step fuel ctx owner (LAST seg) u = gas_events_step fuel ctx owner inst s
 Proof
-  strip_tac >>
-  `gas_events_step fuel ctx owner (inst with inst_operands := inst.inst_operands) t =
-   gas_events_step fuel ctx owner inst s` suffices_by simp[] >>
-  irule sue_rewritten_gas_events_step >> fs[sue_state_rel_def] >>
-  simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
-  irule sue_state_rel_eval_operand >> qexists_tac `P` >>
-  simp[sue_state_rel_def] >> metis_tac[listTheory.MEM_EL]
+  strip_tac >> drule_all sue_block_seg_operand_provenance >> strip_tac >>
+  drule sue_block_seg_syntax >> strip_tac >> fs[sue_seg_syntax_def] >>
+  fs[rich_listTheory.LAST_APPEND_NOT_NIL, rich_listTheory.FRONT_APPEND_NOT_NIL] >>
+  `execution_frame s = execution_frame u` by fs[sue_state_rel_def] >>
+  `!i. i < LENGTH inst.inst_operands ==>
+      !lbl. EL i inst.inst_operands = Label lbl ==> EL i ops = Label lbl` by
+    (qpat_x_assum `inst.inst_opcode <> PHI ==> LIST_REL _ _ _` mp_tac >>
+     simp[listTheory.LIST_REL_EL_EQN] >> metis_tac[]) >>
+  `LIST_REL (\op nop. eval_operand nop u = eval_operand op s) inst.inst_operands ops` by
+    (qpat_x_assum `LIST_REL _ inst.inst_operands ops` mp_tac >>
+     simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >> simp[] >> rpt strip_tac >>
+     qpat_x_assum `!n. n < LENGTH _ ==> _ \/ _` (qspec_then `n` mp_tac) >>
+     impl_tac >- decide_tac >> strip_tac
+     >- (simp[] >> irule sue_state_rel_eval_operand >> qexists_tac `P` >>
+         simp[] >> metis_tac[listTheory.EL_MEM]) >>
+     simp[eval_operand_def] >> metis_tac[]) >>
+  irule sue_rewritten_gas_events_step >> simp[] >> fs[execution_frame_def, venom_state_component_equality]
+QED
+
+Theorem sue_gas_events_step_idx[local]:
+  gas_events_step fuel ctx owner inst (u with vs_inst_idx := k) =
+  gas_events_step fuel ctx owner inst u
+Proof
+  simp[gas_events_step_def, setup_callee_def, eval_ops_inst_idx]
 QED
 
 Theorem sue_segment_indexed_gas_events[local]:
-  ir_supply_inst_ok supply /\ P SUBSET set supply.irs_used_vars /\
-  sue_segments_supply dfg supply bb.bb_instructions = (segs,supply') /\
-  i < LENGTH bb.bb_instructions /\ bb' = bb with bb_instructions := FLAT segs /\
-  inst = EL i bb.bb_instructions /\ inst_wf inst /\ ~is_alloca_op inst.inst_opcode /\
-  (!v. MEM (Var v) inst.inst_operands ==> v IN P) /\
-  (~sue_should_skip inst.inst_opcode ==>
-    !v. MEM (Var v) inst.inst_operands ==> v IN FDOM s.vs_vars) /\
-  sue_state_rel P s t /\ t.vs_inst_idx = sue_segment_offset segs i ==>
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
+  bb.bb_label = s.vs_current_bb /\ i < LENGTH bb.bb_instructions /\
+  inst = EL i bb.bb_instructions /\ inst_wf inst /\
+  inst.inst_opcode <> PHI /\ ~is_alloca_op inst.inst_opcode /\
+  sue_boundary_defined fn bb i s /\ ir_supply_covers_fn supply fn /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn') bb.bb_instructions segs /\
+  LIST_REL (sue_segment_copies fn supply) bb.bb_instructions segs /\
+  bb' = bb with bb_instructions := FLAT segs /\
+  sue_state_rel (set (fn_ir_vars fn)) s t /\ t.vs_inst_idx = sue_segment_offset segs i ==>
   ?k u inst'.
     gas_events_block fuel ctx owner bb' t = gas_events_block fuel ctx owner bb' u /\
     gas_events_step fuel ctx owner inst' u = gas_events_step fuel ctx owner inst s /\
     u.vs_inst_idx = k /\ k < LENGTH bb'.bb_instructions /\
     EL k bb'.bb_instructions = inst' /\ inst'.inst_opcode = inst.inst_opcode /\
     SUC k = sue_segment_offset segs (SUC i) /\
-    sue_result_rel P (step_inst fuel ctx inst s) (step_inst fuel ctx inst' u)
+    sue_result_rel (set (fn_ir_vars fn)) (step_inst fuel ctx inst s) (step_inst fuel ctx inst' u)
 Proof
-  strip_tac >> drule_all sue_segments_supply_index_ready >> strip_tac >>
-  `i < LENGTH segs` by metis_tac[sue_segments_supply_length] >>
-  drule sue_segment_offset_drop >> strip_tac >>
-  drule sue_segment_offset_suc >> strip_tac >>
-  Cases_on `sue_should_skip inst.inst_opcode`
-  >- suspend "skip" >>
-  Cases_on `sue_expand_ops_supply dfg inst si inst.inst_operands 0` >>
-  PairCases_on `r` >>
-  rename1 `sue_expand_ops_supply dfg inst si inst.inst_operands 0 = (assigns,ops,sj')` >>
-  `EL i segs = assigns ++ [inst with inst_operands := ops]` by
-    gvs[sue_expand_inst_supply_def] >>
-  `!a v. MEM a assigns /\ a.inst_operands = [Var v] ==> v IN FDOM s.vs_vars` by
-    (drule sue_expand_ops_supply_copy_sources >>
-     simp[listTheory.EVERY_MEM] >> metis_tac[listTheory.CONS_11]) >>
-  drule_all sue_expand_ops_supply_step_sim >>
-  disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
-  suspend "expanded"
-QED
-
-Resume sue_segment_indexed_gas_events[skip]:
-  `EL i segs = [inst]` by metis_tac[sue_expand_inst_supply_skip, pairTheory.PAIR_EQ] >>
-  `sue_segment_offset segs i < LENGTH (FLAT segs) /\
-   EL (sue_segment_offset segs i) (FLAT segs) = inst` by
-    (fs[] >>
-     `sue_segment_offset segs i < LENGTH (FLAT segs)` by
-       (qpat_x_assum `DROP _ _ = _` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >>
-        simp[listTheory.LENGTH_DROP]) >>
-     fs[rich_listTheory.DROP_CONS_EL]) >>
-  qexistsl [`sue_segment_offset segs i`, `t`, `inst`] >> simp[] >>
-  conj_tac >- (irule sue_preserved_gas_events_step >> simp[] >> metis_tac[]) >>
-  irule sue_step_inst_preserves >> simp[] >> metis_tac[]
-QED
-
-Resume sue_segment_indexed_gas_events[expanded]:
-  `EVERY (\a. a.inst_opcode = ASSIGN) assigns` by
-    (drule_all sue_expand_ops_supply_prefix >>
-     simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
+  `i < LENGTH segs` by simp[] >>
+  `sue_block_seg_rel (dfg_build_function fn) supply fn' inst (EL i segs) /\
+   sue_segment_copies fn supply inst (EL i segs)` by
+    (qpat_x_assum `inst = _` SUBST_ALL_TAC >> fs[listTheory.LIST_REL_EL_EQN]) >>
+  drule sue_block_seg_shape >> strip_tac >>
+  drule_all sue_joined_segment_prefix_step >>
+  disch_then (qspecl_then [`fuel`,`ctx`] strip_assume_tac) >>
+  `EVERY (\a. a.inst_opcode = ASSIGN) (FRONT (EL i segs))` by
+    fs[listTheory.EVERY_MEM] >>
   `DROP (sue_segment_offset segs i) bb'.bb_instructions =
-    assigns ++ (inst with inst_operands := ops)::FLAT (DROP (SUC i) segs)` by
-    (simp[] >> pure_asm_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
+     FRONT (EL i segs) ++ LAST (EL i segs)::FLAT (DROP (SUC i) segs)` by
+    (simp[sue_segment_offset_drop] >>
+     metis_tac[listTheory.APPEND_FRONT_LAST,listTheory.APPEND_ASSOC,listTheory.APPEND]) >>
   `t with vs_inst_idx := sue_segment_offset segs i = t` by
-    (qpat_x_assum `t.vs_inst_idx = _` (SUBST1_TAC o SYM) >> simp[]) >>
-  drule_all sue_assign_prefix_gas_events >>
-  disch_then (qspec_then `owner` assume_tac) >>
-  `sue_segment_offset segs i + LENGTH assigns < LENGTH bb'.bb_instructions /\
-    EL (sue_segment_offset segs i + LENGTH assigns) bb'.bb_instructions =
-      inst with inst_operands := ops` by
-    (drule singleUseExpansionSupplySimTheory.sue_drop_prefix_index >> simp[]) >>
-  qexistsl [`sue_segment_offset segs i + LENGTH assigns`,
-    `u with vs_inst_idx := sue_segment_offset segs i + LENGTH assigns`,
-    `inst with inst_operands := ops`] >>
-  simp[] >> suspend "end"
+    simp[venom_state_component_equality] >>
+  drule_all sue_assign_prefix_gas_events >> disch_then (qspec_then `owner` assume_tac) >>
+  qabbrev_tac `k = sue_segment_offset segs i + LENGTH (FRONT (EL i segs))` >>
+  `k < LENGTH bb'.bb_instructions /\ EL k bb'.bb_instructions = LAST (EL i segs)` by
+    (qpat_assum `DROP _ bb'.bb_instructions = _ ++ _::_`
+       (mp_tac o MATCH_MP sue_drop_prefix_index) >> simp[Abbr `k`]) >>
+  `0 < LENGTH (EL i segs)` by (Cases_on `EL i segs` >> fs[]) >>
+  `SUC k = sue_segment_offset segs (SUC i)` by
+    (simp[Abbr `k`, sue_segment_offset_suc, rich_listTheory.LENGTH_FRONT] >> decide_tac) >>
+  `gas_events_step fuel ctx owner (LAST (EL i segs)) u =
+   gas_events_step fuel ctx owner inst s` by
+    (irule sue_segment_gas_events_step >> simp[] >>
+     conj_tac
+     >- metis_tac[] >>
+     conj_tac
+     >- (qexists_tac `set (fn_ir_vars fn)` >> simp[] >>
+         metis_tac[sue_original_operand_covered,listTheory.EL_MEM]) >>
+     qexistsl [`dfg_build_function fn`,`fn'`,`supply`] >> metis_tac[]) >>
+  qexistsl [`k`,`u with vs_inst_idx := k`,`LAST (EL i segs)`] >> simp[] >>
+  rpt conj_tac
+  >- (qpat_x_assum `gas_events_block fuel ctx owner bb' _ = _` mp_tac >> simp[Abbr `k`])
+  >- (simp[sue_gas_events_step_idx] >> metis_tac[]) >>
+  qpat_x_assum `sue_result_rel _ _ _` mp_tac >>
+  once_rewrite_tac[GSYM (Q.INST [`n` |-> `0`, `m` |-> `0`] sue_result_rel_idx)] >>
+  pure_rewrite_tac[sue_step_inst_idx_norm] >> simp[]
 QED
-
-Resume sue_segment_indexed_gas_events[end]:
-  conj_tac
-  >- (qpat_x_assum `gas_events_block _ _ _ _ _ = _` mp_tac >>
-      simp[arithmeticTheory.ADD_COMM]) >>
-  reverse conj_tac
-  >- (qpat_x_assum `sue_result_rel _ _ _` mp_tac >>
-      once_rewrite_tac[GSYM (Q.INST [`n` |-> `0`, `m` |-> `0`] sue_result_rel_idx)] >>
-      pure_rewrite_tac[sue_step_inst_idx_norm] >> simp[]) >>
-  drule_all sue_expand_ops_supply_eval >> strip_tac >>
-  drule sue_expand_ops_supply_structure >> strip_tac >>
-  irule sue_rewritten_gas_events_step >>
-  gvs[sue_state_rel_def, execution_frame_def, eval_op_inst_idx]
-QED
-
-Finalise sue_segment_indexed_gas_events[local]
 
 Theorem sue_block_supply_gas_events:
   !i s t.
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
   bb.bb_label = s.vs_current_bb /\ fn_reachable fn s.vs_current_bb /\
   EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  ir_supply_inst_ok supply /\ set (fn_ir_vars fn) SUBSET set supply.irs_used_vars /\
-  sue_segments_supply (dfg_build_function fn) supply bb.bb_instructions = (segs,supply') /\
+  ir_supply_covers_fn supply fn /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn') bb.bb_instructions segs /\
+  LIST_REL (sue_segment_copies fn supply) bb.bb_instructions segs /\
   bb' = bb with bb_instructions := FLAT segs /\
   phi_prefix_length bb.bb_instructions <= i /\ i <= LENGTH bb.bb_instructions /\
   s.vs_inst_idx = i /\ t.vs_inst_idx = sue_segment_offset segs i /\
@@ -174,7 +168,7 @@ Theorem sue_block_supply_gas_events:
 Proof
   measureInduct_on `LENGTH bb.bb_instructions - i` >> rpt gen_tac >> strip_tac >>
   Cases_on `i = LENGTH bb.bb_instructions`
-  >- (`LENGTH segs = LENGTH bb.bb_instructions` by metis_tac[sue_segments_supply_length] >>
+  >- (`LENGTH segs = LENGTH bb.bb_instructions` by metis_tac[sue_block_segs_shape] >>
       `sue_segment_offset segs i = LENGTH (FLAT segs)` by metis_tac[sue_segment_offset_end] >>
       gvs[] >> simp[Once gas_events_block_def, get_instruction_def] >>
       simp[Once gas_events_block_def, get_instruction_def]) >>
@@ -208,7 +202,8 @@ Proof
     SUC k = sue_segment_offset segs (SUC i) /\
     sue_result_rel (set (fn_ir_vars fn))
       (step_inst fuel ctx (EL i bb.bb_instructions) s) (step_inst fuel ctx inst' u)` by
-    (irule sue_segment_indexed_gas_events >> simp[] >> metis_tac[]) >>
+    (irule sue_segment_indexed_gas_events >> simp[] >>
+     qexistsl [`bb`,`fn'`,`supply`] >> simp[]) >>
   suspend "step"
 QED
 
@@ -243,7 +238,8 @@ Theorem sue_function_supply_gas_events:
   ir_supply_covers_fn supply fn /\ ir_supply_inst_ok supply /\
   sue_expand_function_supply supply fn = (fn',supply') /\
   fn_reachable fn st.vs_current_bb /\ strict_dom_vars_defined fn st /\
-  sue_state_rel (set (fn_ir_vars fn)) st tt ==>
+  sue_state_rel (set (fn_ir_vars fn)) st tt /\
+  sue_function_phi_ready fn supply st tt ==>
   gas_events_blocks fuel ctx fn' tt = gas_events_blocks fuel ctx fn st
 Proof
   Induct >> rpt gen_tac >> strip_tac
@@ -255,20 +251,19 @@ Proof
          drule_all sue_function_lookup_ready_back >> simp[]) >>
       pure_once_rewrite_tac[gas_events_blocks_def] >> simp[]) >>
   rename1 `lookup_block st.vs_current_bb fn.fn_blocks = SOME bb` >>
-  drule_all sue_function_lookup_ready >> strip_tac >>
+  drule_all sue_function_exec_segments >> strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = st.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `EVERY (\inst. inst.inst_opcode = PHI ==>
-      !v. MEM (Var v) inst.inst_operands ==> v IN set (fn_ir_vars fn)) bb.bb_instructions` by
-    (simp[listTheory.EVERY_MEM] >> metis_tac[sue_original_operand_covered]) >>
+  `sue_phi_values_agree st tt bb.bb_instructions segs` by
+    (fs[sue_function_phi_ready_def] >>
+     first_x_assum irule >> fs[listTheory.LIST_REL_EL_EQN]) >>
   `sue_result_rel (set (fn_ir_vars fn))
      (eval_phis st bb.bb_instructions) (eval_phis tt (FLAT segs))` by
-    (irule sue_expanded_phi_entry >> simp[] >> metis_tac[]) >>
-  `phi_prefix_length (FLAT segs) = phi_prefix_length bb.bb_instructions` by
-    (drule sue_segments_supply_flat >> strip_tac >>
-     drule_all sue_expand_insts_supply_phis >> simp[]) >>
+    (irule sue_joined_phi_entry >> simp[] >>
+     qexistsl [`dfg_build_function fn`, `fn'`, `supply`] >> simp[]) >>
+  drule sue_block_segs_phi_prefix >> strip_tac >>
   `sue_segment_offset segs (phi_prefix_length bb.bb_instructions) =
-    phi_prefix_length bb.bb_instructions` by metis_tac[sue_segments_phi_offset] >>
+    phi_prefix_length bb.bb_instructions` by simp[sue_segment_offset_def] >>
   pure_once_rewrite_tac[gas_events_blocks_def] >> simp[] >>
   Cases_on `eval_phis st bb.bb_instructions` >>
   Cases_on `eval_phis tt (FLAT segs)` >>
@@ -287,11 +282,17 @@ Resume sue_function_supply_gas_events[block]:
     (v' with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
    gas_events_block fuel ctx fn.fn_name bb
     (v with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
-    (simp[] >> irule sue_block_supply_gas_events >> simp[phi_prefix_length_le] >> metis_tac[]) >>
+    (simp[] >> irule sue_block_supply_gas_events >> simp[phi_prefix_length_le] >>
+     qexistsl [`fn`,`fn'`,`segs`,`supply`] >> simp[]) >>
   `sue_result_rel (set (fn_ir_vars fn))
     (exec_block fuel ctx bb (v with vs_inst_idx := phi_prefix_length bb.bb_instructions))
     (exec_block fuel ctx (bb with bb_instructions := FLAT segs)
-      (v' with vs_inst_idx := phi_prefix_length bb.bb_instructions))` by
+      (v' with vs_inst_idx := phi_prefix_length bb.bb_instructions)) /\
+    (!x y. exec_block fuel ctx bb
+        (v with vs_inst_idx := phi_prefix_length bb.bb_instructions) = OK x /\
+      exec_block fuel ctx (bb with bb_instructions := FLAT segs)
+        (v' with vs_inst_idx := phi_prefix_length bb.bb_instructions) = OK y ==>
+      sue_block_exit_values bb segs x y)` by
     (irule sue_exec_block_supply_sim >> simp[phi_prefix_length_le] >> metis_tac[]) >>
   Cases_on `exec_block fuel ctx bb
     (v with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
@@ -309,10 +310,13 @@ Resume sue_function_supply_gas_events[exit]:
      simp[execution_frame_def, venom_state_component_equality]) >>
   Cases_on `src.vs_halted` >> gvs[] >>
   first_x_assum irule >> simp[] >>
-  irule sue_exec_block_defined_exit >> simp[] >>
-  qexistsl [`bb`, `ctx`, `fuel`,
-    `v with vs_inst_idx := phi_prefix_length bb.bb_instructions`] >>
-  simp[phi_prefix_length_le]
+  `fn_reachable fn src.vs_current_bb /\ strict_dom_vars_defined fn src` by
+    (irule sue_exec_block_defined_exit >> simp[] >>
+     qexistsl [`bb`, `ctx`, `fuel`,
+       `v with vs_inst_idx := phi_prefix_length bb.bb_instructions`] >>
+     simp[phi_prefix_length_le]) >>
+  simp[] >> irule sue_block_exit_phi_ready >> simp[] >>
+  qexistsl [`bb`,`segs`] >> simp[]
 QED
 
 Finalise sue_function_supply_gas_events

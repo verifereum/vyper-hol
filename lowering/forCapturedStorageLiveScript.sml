@@ -2,6 +2,7 @@ Theory forCapturedStorageLive
 Ancestors
   exprSimHypsDefs[qualified]
   bodyFullPredsMods[qualified]
+  bodyFullForArrayRound[qualified]
   bodyFullForStorageCapture bodyFullPreds bodyFullForFrame loweringStateRelDefs
   stmtSimDefs bodyPtrDefs allocaHistory ptrDiscipline compileEnv
   vyperStorageFootprint vyperStoragePlaceObserved vyperStoragePlaceRegion
@@ -15,7 +16,7 @@ Ancestors
 Definition for_captured_storage_live_def:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd)
+    (lvo,idx,cond) (p,dst,nb,sd,stage)
     (H : (bool # 256 word # type_value) list # num list,k,rs,ee,G,tn,s) <=>
     k <= len /\ len = LENGTH vs /\ len <= bound_length bd /\
     len < dimword (:256) /\ rs = DROP k vs /\
@@ -30,6 +31,7 @@ Definition for_captured_storage_live_def:
     evaluate_type (get_tenv cx) typ = SOME tyv /\ well_formed_type_value tyv /\
     s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
     lookup_var idx s = SOME (n2w k) /\ FLOOKUP G idx = NONE /\
+    bodyFullForArrayRound$nonslot_stage_at stage G tn s /\
     op_taint tn (Var idx) = {} /\
     eval_operand lvo s = SOME (n2w len) /\ op_taint tn lvo = {} /\
     op_prov G lvo = NONE /\
@@ -65,7 +67,7 @@ End
 Theorem for_captured_storage_live_observed:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,ee,G,tn,s) /\
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,ee,G,tn,s) /\
   valid_horizon cx st0 H ee.storage_trace ==>
   storage_place_observed H (StoragePlace tr slot (ArrayTV tyv bd))
 Proof
@@ -81,7 +83,7 @@ QED
 Theorem for_captured_storage_live_child:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ee,G,tn,s) /\
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G,tn,s) /\
   valid_horizon cx st0 H ee.storage_trace ==>
   k < len /\ rs = DROP (SUC k) vs /\
   a = PlaceR (StoragePlace tr

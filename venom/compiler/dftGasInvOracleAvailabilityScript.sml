@@ -17,8 +17,10 @@ Theorem inv_ev_step_fdom_mono:
 Proof
   strip_tac >> Cases_on `is_terminator i.inst_opcode`
   >- (`step_inst fuel ctx i s = OK t` by
-        (Cases_on `i.inst_opcode` >>
-         gvs[is_terminator_def, Once ev_step_def, Once step_inst_def]) >>
+        (Cases_on `i.inst_opcode = GAS` >- gvs[is_terminator_def] >>
+         drule is_terminator_not_invoke >> strip_tac >>
+         qpat_x_assum `ev_step _ _ _ _ _ _ _ = OK _` mp_tac >>
+         simp[Once ev_step_def, step_inst_non_invoke]) >>
       drule_all step_terminator_preserves_vars >> strip_tac >>
       simp[SUBSET_DEF] >> rpt strip_tac >>
       irule lookup_var_fdom >> qexists_tac `s` >> metis_tac[]) >>

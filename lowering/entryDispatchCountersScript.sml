@@ -11,7 +11,9 @@ Proof
   Induct
   >- simp[compile_selector_checks_def, comp_return_def] >>
   Cases >> rpt gen_tac >>
-  simp[Once compile_selector_checks_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[Once compile_selector_checks_def, compile_selector_case_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   first_x_assum drule >> strip_tac >>
   imp_res_tac emitted_insts_emit_op >>
@@ -24,7 +26,9 @@ Theorem compile_selector_dispatch_linear_next_var_exact:
   compile_selector_dispatch_linear sels fallback st = (x,st') ==>
   st'.cs_next_var = st.cs_next_var + 5 + LENGTH sels
 Proof
-  simp[compile_selector_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   drule compile_selector_checks_next_var_exact >> strip_tac >>
   imp_res_tac emitted_insts_emit_op >>

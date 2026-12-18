@@ -96,7 +96,7 @@ Theorem dse_local_agrees_undefined_read:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\
-  bp_get_read_location bp (EL idx bb.bb_instructions) sp = ml_undefined ==>
+  bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) sp = ml_undefined ==>
   s = t
 Proof
   strip_tac >> drule_all dse_pending_at_undefined_read >> strip_tac >>
@@ -107,7 +107,7 @@ Theorem dse_local_agrees_undefined_read_step:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\
-  bp_get_read_location bp (EL idx bb.bb_instructions) sp = ml_undefined ==>
+  bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) sp = ml_undefined ==>
   step_inst fuel ctx (EL idx bb.bb_instructions) s =
   step_inst fuel ctx (EL idx bb.bb_instructions) t
 Proof
@@ -168,7 +168,7 @@ Theorem dse_local_agrees_undefined_read_ok:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\
-  bp_get_read_location bp (EL idx bb.bb_instructions) sp = ml_undefined /\
+  bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) sp = ml_undefined /\
   step_inst fuel ctx (EL idx bb.bb_instructions) s = OK s1 ==>
   step_inst fuel ctx (EL idx bb.bb_instructions) t = OK s1 /\
   dse_local_agrees sp [] s1 s1 /\
@@ -183,7 +183,7 @@ Theorem dse_local_agrees_undefined_read_ok_inst_idx:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb idx P s /\
   idx < LENGTH bb.bb_instructions /\
-  bp_get_read_location bp (EL idx bb.bb_instructions) sp = ml_undefined /\
+  bp_get_read_location (dfg_build_function fn) bp (EL idx bb.bb_instructions) sp = ml_undefined /\
   step_inst fuel ctx (EL idx bb.bb_instructions) s = OK s1 ==>
   step_inst fuel ctx (EL idx bb.bb_instructions) t = OK s1 /\
   dse_local_agrees sp [] (s1 with vs_inst_idx := next_idx)

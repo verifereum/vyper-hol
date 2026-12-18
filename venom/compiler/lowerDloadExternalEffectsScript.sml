@@ -92,9 +92,21 @@ Proof
     store_taint TSTORE u i x u.t_trans = u.t_trans` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
      strip_tac >> simp[imm_taint_def, store_taint_def]) >>
-  Cases_on `MEM i.inst_opcode [CALL;DELEGATECALL;CREATE;CREATE2] /\ adopted` >>
-  gvs[ld_shared_state_def, step_taint_def, adopt_reset_def,
-      storage_agree_except_def, word_agree_except_def]
+  PURE_REWRITE_TAC[step_taint_def, LET_THM, adopt_reset_def, ld_shared_state_def] >>
+  qpat_x_assum `adopted <=> adopt_guard s.vs_call_ctx.cc_static s s' _`
+    (PURE_REWRITE_TAC o single o SYM) >>
+  qpat_x_assum `adopted <=> adopt_guard t.vs_call_ctx.cc_static t t' _`
+    (PURE_REWRITE_TAC o single o SYM) >>
+  qpat_x_assum `!x r u. imm_taint _ _ _ = _ /\ _`
+    (PURE_REWRITE_TAC o CONJUNCTS o SPEC_ALL) >>
+  qpat_x_assum `ld_shared_state tn un s' t'`
+    (strip_assume_tac o PURE_REWRITE_RULE [ld_shared_state_def]) >>
+  Cases_on `MEM i.inst_opcode [CALL;DELEGATECALL;CREATE;CREATE2] /\ adopted`
+  >- (qpat_assum `MEM i.inst_opcode [CALL;DELEGATECALL;CREATE;CREATE2] /\ adopted` (fn guard =>
+        qpat_assum `_ /\ adopted ==> _` (strip_assume_tac o C MP guard)) >>
+      BETA_TAC >> simp[storage_agree_except_def] >>
+      gvs[word_agree_except_def]) >>
+  BETA_TAC >> gvs[]
 QED
 
 Theorem ld_call_consume_shared:

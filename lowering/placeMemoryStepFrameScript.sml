@@ -68,6 +68,51 @@ Resume typed_memory_step_read[field]:
 QED
 Finalise typed_memory_step_read
 
+Theorem snapshot_tuple_index_memory[local]:
+  !tvs vs j b mem.
+    j < LENGTH tvs /\ j < LENGTH vs /\
+    tuple_val_wf vs tvs /\ tuple_in_memory vs tvs b mem ==>
+    val_wf (EL j tvs) (EL j vs) /\
+    val_in_memory (EL j tvs) (EL j vs)
+      (b + type_memory_size_list (TAKE j tvs)) mem
+Proof
+  Induct >> Cases_on `vs` >> Cases_on `j` >>
+  simp[val_wf_def, val_in_memory_def, type_memory_size_def,
+       AC ADD_ASSOC ADD_COMM] >>
+  rpt strip_tac >> first_x_assum
+    (qspecl_then [`t`,`n`,`b + type_memory_size h'`,`mem`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac []) >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[arithmeticTheory.ADD_ASSOC]
+QED
+
+(* A detached aggregate keeps the physical source type. Its snapshot
+   includes the value-shape and bounds needed to read these children. *)
+Theorem snapshot_index_memory:
+  val_wf tv v /\ val_in_memory tv v b mem /\
+  mem_step_offset tv (ValueSubscript (IntV i)) = SOME (k,ct) /\
+  evaluate_subscripts tv v [ValueSubscript (IntV i)] = INL child ==>
+  val_wf ct child /\ val_in_memory ct child (b + k) mem
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac mem_step_offset_shape >>
+  Cases_on `v` >> gvs[evaluate_subscripts_def] >>
+  rename1 `val_wf _ (ArrayV av)` >> Cases_on `av` >>
+  gvs[val_wf_def, evaluate_subscripts_def, array_index_def, oEL_THM, AllCaseEqs()]
+  >- (drule typed_memory_sparse_lookup_wf >>
+      disch_then (qspec_then `Num i` assume_tac) >>
+      drule_all_then assume_tac typed_memory_sarray_element >>
+      Cases_on `ALOOKUP l (Num i)` >> gvs[])
+  >- (drule typed_memory_sparse_lookup_wf >>
+      disch_then (qspec_then `Num i` assume_tac) >>
+      drule_all_then assume_tac typed_memory_sarray_element >>
+      Cases_on `ALOOKUP l (Num i)` >> gvs[])
+  >- (drule_all_then assume_tac elems_val_wf_EL >>
+      gvs[val_in_memory_dynarray] >>
+      drule_all elems_in_memory_EL >> simp[AC ADD_ASSOC ADD_COMM]) >>
+  gvs[val_in_memory_tuple] >>
+  drule_all snapshot_tuple_index_memory >> simp[]
+QED
+
 Theorem typed_memory_step_restore:
   value_has_type tv a /\ well_formed_type_value tv /\
   val_in_memory tv a off mem /\ mem_step_offset tv sb = SOME (k,etv) /\

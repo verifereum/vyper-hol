@@ -6,12 +6,13 @@ Ancestors
   venomExecSemantics venomExecProofs venomState venomWf venomInst arithmetic string
   ptrDiscipline
 
-Theorem inl_replay_clone_continuation:
+Theorem inl_replay_clone_continuation_edges:
   inl_site_layout C C' id ist ist' site /\ inl_at_activation vs C' a /\
   a.ia_fn = site.site_target /\
   get_instruction site.site_block (SUC site.site_index) = SOME next /\
   lookup_block a.ia_state.vs_current_bb site.site_target.fn_blocks = SOME tb /\
   exec_block fuel C' tb a.ia_state = OK (jump_to site.site_return u) ==>
+  enters_block a.ia_fn (jump_to site.site_return u) (jump_to site.site_return u) /\
   inl_at_activation vs C' (a with <| ia_inst := next; ia_state := jump_to site.site_return u |>)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
@@ -50,9 +51,22 @@ Proof
      qexistsl_tac [`tb`, `a.ia_inst`, `jump_to site.site_return u`,
                    `OK (jump_to site.site_return u)`, `a.ia_state`] >>
      asm_rewrite_tac[]) >>
+  conj_tac >-
+    (qpat_x_assum `enters_block site.site_target _ _` mp_tac >> simp[]) >>
   simp_tac (srw_ss()) [inl_at_activation_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   metis_tac[]
+QED
+
+Theorem inl_replay_clone_continuation:
+  inl_site_layout C C' id ist ist' site /\ inl_at_activation vs C' a /\
+  a.ia_fn = site.site_target /\
+  get_instruction site.site_block (SUC site.site_index) = SOME next /\
+  lookup_block a.ia_state.vs_current_bb site.site_target.fn_blocks = SOME tb /\
+  exec_block fuel C' tb a.ia_state = OK (jump_to site.site_return u) ==>
+  inl_at_activation vs C' (a with <| ia_inst := next; ia_state := jump_to site.site_return u |>)
+Proof
+  strip_tac >> drule_all inl_replay_clone_continuation_edges >> simp[]
 QED
 
 Theorem inl_replay_clone_ret_fetch:

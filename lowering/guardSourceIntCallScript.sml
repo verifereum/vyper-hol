@@ -425,7 +425,6 @@ Resume finite_prefix_Expr_Call_IntCall[lock_success]:
      qpat_assum `sig.param_types = MAP SND callable2` (fn th => rewrite_tac[th]) >>
      qpat_assum `sig.num_defaults = LENGTH callable3` (fn th => rewrite_tac[th]) >>
      simp[] >> decide_tac) >>
-  drule_then assume_tac vyperTypeBindArgumentsTheory.default_types_widen >>
   qmatch_asmsub_rename_tac `exprs_runtime_typed env es actual_vs` >>
   qmatch_asmsub_rename_tac
     `exprs_runtime_typed (defaults_env env_body) (DROP _ callable3) dflt_vs` >>

@@ -151,19 +151,16 @@ Theorem ptr_tag_roots_local:
   ~(?i idx v. MEM i (fn_insts fn) /\ i.inst_opcode = PARAM /\
     MEM v i.inst_outputs /\ i.inst_operands = [Lit idx] /\
     w2n idx < LENGTH PT /\ EL (w2n idx) PT = SOME (tok,aid)) ==>
-  ptr_tag_roots fn tok PT (tok,aid) = ptr_bp_alloc_roots fn aid
+  ptr_tag_roots fn tok PT (tok,aid) SUBSET ptr_bp_alloc_roots fn aid
 Proof
-  strip_tac >> simp[EXTENSION, ptr_tag_roots_def, ptr_bp_alloc_roots_def] >>
-  gen_tac >> eq_tac
-  >- (strip_tac
-      >- (`LENGTH i.inst_outputs = 1` by metis_tac[] >>
-          qpat_x_assum `!i. _` kall_tac >>
-          qpat_x_assum `~(?i idx v. _)` kall_tac >>
-          qexists `i` >> gvs[] >>
-          Cases_on `i.inst_outputs` >> gvs[inst_output_def]) >>
-      metis_tac[]) >>
-  strip_tac >> qexists `inst` >> simp[] >>
-  gvs[inst_output_def, AllCaseEqs()] >> simp[]
+  strip_tac >> simp[SUBSET_DEF, ptr_tag_roots_def, ptr_bp_alloc_roots_def] >>
+  rpt strip_tac
+  >- (`LENGTH i.inst_outputs = 1` by metis_tac[] >>
+      qpat_x_assum `!i. _` kall_tac >>
+      qpat_x_assum `~(?i idx v. _)` kall_tac >>
+      qexists `i` >> gvs[basePtrDefsTheory.bp_inst_output_def] >>
+      Cases_on `i.inst_outputs` >> gvs[inst_output_def]) >>
+  metis_tac[]
 QED
 
 Theorem ptr_tag_roots_foreign_param:
@@ -192,7 +189,11 @@ Theorem ptr_tag_roots_local_supported:
   v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)
 Proof
   strip_tac >> drule_all ptr_tag_roots_local >> strip_tac >>
-  gvs[ptr_site_supported_def] >> metis_tac[]
+  `pointer_derived_vars fn (ptr_tag_roots fn tok PT (tok,aid)) SUBSET
+   pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)` by
+    (irule lowerDloadPtrClosureTheory.pointer_derived_vars_mono >>
+     simp[ptr_tag_roots_finite, ptr_bp_alloc_roots_finite]) >>
+  fs[ptr_site_supported_def, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem ptr_tag_roots_local_wf:

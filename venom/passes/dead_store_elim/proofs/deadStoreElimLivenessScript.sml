@@ -8,13 +8,14 @@ Ancestors
    a complete overwrite. Reads at the current index precede its clobber. *)
 Definition dse_suffix_dead_def:
   dse_suffix_dead cfg aliases bp loc space fn bb idx <=>
+    let dfg = dfg_build_function fn in
     (!j. idx <= j /\ j < LENGTH bb.bb_instructions /\
          (!k. idx <= k /\ k < j ==>
-              ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)) ==>
-         ~dse_inst_reads_alias aliases bp space loc
+              ~dse_inst_clobbers dfg bp space loc (EL k bb.bb_instructions)) ==>
+         ~dse_inst_reads_alias dfg aliases bp space loc
             (EL j bb.bb_instructions)) /\
     ((!k. idx <= k /\ k < LENGTH bb.bb_instructions ==>
-          ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)) ==>
+          ~dse_inst_clobbers dfg bp space loc (EL k bb.bb_instructions)) ==>
      !succ target. MEM succ (cfg_succs_of cfg bb.bb_label) /\
        RTC (\a b. MEM b (cfg_succs_of cfg a) /\
             block_no_full_clobber bp space loc fn a) succ target ==>
@@ -34,7 +35,7 @@ QED
 Theorem dse_suffix_dead_no_read:
   dse_suffix_dead cfg aliases bp loc space fn bb idx /\
   idx < LENGTH bb.bb_instructions ==>
-  ~dse_inst_reads_alias aliases bp space loc (EL idx bb.bb_instructions)
+  ~dse_inst_reads_alias (dfg_build_function fn) aliases bp space loc (EL idx bb.bb_instructions)
 Proof
   simp[dse_suffix_dead_def] >> rpt strip_tac >>
   first_x_assum (qspec_then `idx` mp_tac) >> simp[]
@@ -42,19 +43,23 @@ QED
 
 Theorem dse_suffix_dead_step:
   dse_suffix_dead cfg aliases bp loc space fn bb idx /\
-  ~dse_inst_clobbers bp space loc (EL idx bb.bb_instructions) ==>
+  ~dse_inst_clobbers (dfg_build_function fn) bp space loc (EL idx bb.bb_instructions) ==>
   dse_suffix_dead cfg aliases bp loc space fn bb (SUC idx)
 Proof
-  rewrite_tac[dse_suffix_dead_def] >> strip_tac >> conj_tac
+  simp[dse_suffix_dead_def] >> strip_tac >> conj_tac
   >- (gen_tac >> strip_tac >>
-      qpat_x_assum `!j. _ ==> ~dse_inst_reads_alias _ _ _ _ _`
+      qpat_x_assum `!j. _ ==> ~dse_inst_reads_alias _ _ _ _ _ _`
         (qspec_then `j` mp_tac) >>
-      impl_tac >- (simp[] >> rpt strip_tac >>
-        Cases_on `k = idx` >> gvs[]) >> simp[]) >>
+      (impl_tac >-
+        (`idx <= j` by decide_tac >> simp[] >> rpt strip_tac >>
+         Cases_on `k = idx` >> gvs[] >>
+         first_x_assum irule >> decide_tac)) >> simp[]) >>
   strip_tac >>
   `!k. idx <= k /\ k < LENGTH bb.bb_instructions ==>
-       ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)` by
-    (rpt strip_tac >> Cases_on `k = idx` >> gvs[]) >>
+       ~dse_inst_clobbers (dfg_build_function fn) bp space loc
+         (EL k bb.bb_instructions)` by
+    (rpt strip_tac >> Cases_on `k = idx` >> gvs[] >>
+     first_x_assum irule >> decide_tac) >>
   qpat_x_assum `(_ ==> !succ target. _)` mp_tac >> simp[]
 QED
 
@@ -67,7 +72,7 @@ End
 
 Theorem block_no_full_clobber_from_instructions:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  EVERY (\inst. ~dse_inst_clobbers bp space loc inst) bb.bb_instructions ==>
+  EVERY (\inst. ~dse_inst_clobbers (dfg_build_function fn) bp space loc inst) bb.bb_instructions ==>
   block_no_full_clobber bp space loc fn bb.bb_label
 Proof
   rpt strip_tac >> simp[block_no_full_clobber_def] >> rpt strip_tac >>
@@ -92,7 +97,7 @@ Theorem dse_label_dead_suffix:
   wf_function fn /\ MEM bb fn.fn_blocks ==>
   dse_suffix_dead cfg aliases bp loc space fn bb 0
 Proof
-  rpt strip_tac >> rewrite_tac[dse_suffix_dead_def] >> conj_tac
+  rpt strip_tac >> simp[dse_suffix_dead_def] >> conj_tac
   >- (gen_tac >> strip_tac >> strip_tac >>
       `block_has_unclobbered_read aliases bp space loc fn bb.bb_label` by
         (simp[block_has_unclobbered_read_def] >>
@@ -123,21 +128,22 @@ Theorem dse_suffix_dead_advance:
   !count idx.
     dse_suffix_dead cfg aliases bp loc space fn bb idx /\
     (!k. idx <= k /\ k < idx + count ==>
-         ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)) ==>
+         ~dse_inst_clobbers (dfg_build_function fn) bp space loc (EL k bb.bb_instructions)) ==>
     dse_suffix_dead cfg aliases bp loc space fn bb (idx + count)
 Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  rewrite_tac[arithmeticTheory.ADD_CLAUSES] >>
+  Induct >> simp[arithmeticTheory.ADD_CLAUSES] >> rpt strip_tac >>
   irule dse_suffix_dead_step >> conj_tac
-  >- (qpat_x_assum `!k. _ ==> ~dse_inst_clobbers _ _ _ _` irule >>
+  >- (qpat_x_assum `!k. _ ==> ~dse_inst_clobbers _ _ _ _ _` irule >>
       decide_tac) >>
+  once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
   first_x_assum irule >> simp[] >> rpt strip_tac >>
   first_x_assum irule >> decide_tac
 QED
 
 Theorem dse_phi_no_clobber:
-  inst.inst_opcode = PHI /\ loc.ml_size <> SOME 0 ==>
-  ~dse_inst_clobbers bp space loc inst
+  !dfg.
+    inst.inst_opcode = PHI /\ loc.ml_size <> SOME 0 ==>
+    ~dse_inst_clobbers dfg bp space loc inst
 Proof
   strip_tac >> Cases_on `space` >>
   simp[dse_inst_clobbers_def, bp_get_write_location_def,

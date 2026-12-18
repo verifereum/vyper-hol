@@ -90,9 +90,9 @@ Proof
           `inst.inst_opcode <> ctx.lctx_config.lc_load` by
             (spose_not_then assume_tac >>
              drule_all le_configured_load_opcode >> gvs[]) >>
-          `key IN FDOM (load_invalidate ctx.lctx_aliases ctx.lctx_bp
+          `key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp
             ctx.lctx_addr_space (unwrap_load_lattice initial)
-            (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+            (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
               (normalize_operand ctx.lctx_dfg []) inst))` by
             (irule le_retained_store_invalidation_member >> simp[] >> metis_tac[]) >>
           irule le_retained_store_read_step >> metis_tac[]) >>
@@ -143,7 +143,7 @@ Proof
       `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME w` by
         metis_tac[le_inst_operands_valid_eval, MEM] >>
       `le_key_address ctx.lctx_addr_space
-        (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+        (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
           (normalize_operand ctx.lctx_dfg []) inst) s = SOME (w2n w)` by
         (Cases_on `inst.inst_opcode = DLOAD`
          >- (gvs[] >> drule_all le_dload_key_address >> simp[]) >>
@@ -157,7 +157,7 @@ Proof
   `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME w` by
     metis_tac[le_inst_operands_valid_eval, MEM] >>
   `le_key_address ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst) s = SOME (w2n w)` by
     (irule le_empty_write_key_address >> simp[] >> metis_tac[]) >>
   drule_all le_generating_store_state >> strip_tac >>

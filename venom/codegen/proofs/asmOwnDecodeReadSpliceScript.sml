@@ -4,18 +4,19 @@ Ancestors
   asmOwnDecodeReadValue asmSplice asmSymPc asmSem arithmetic list
 
 Theorem own_decode_read_result_splice:
-  let p:asm_inst list = pre ++ pat ++ post in
-  let q = pre ++ repl ++ post in
-  let relpc = splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) in
-  let j = ss.sym_base.as_pc in
-    pat <> [] /\ j < LENGTH p /\
-    (j < LENGTH pre \/ LENGTH pre + LENGTH pat <= j) ==>
-    relpc j < LENGTH q /\ EL (relpc j) q = EL j p /\
-    relpc (SUC j) = SUC (relpc j) /\
-    (!off read_size w. own_decode_read_result off read_size w (sym_with_pc (relpc j) ss) =
-             sym_with_pc (relpc (SUC j)) (own_decode_read_result off read_size w ss))
+  pat <> [] /\ ss.sym_base.as_pc < LENGTH (pre ++ pat ++ post : asm_inst list) /\
+  (ss.sym_base.as_pc < LENGTH pre \/ LENGTH pre + LENGTH pat <= ss.sym_base.as_pc) ==>
+  splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) ss.sym_base.as_pc <
+    LENGTH (pre ++ repl ++ post) /\
+  EL (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) ss.sym_base.as_pc)
+    (pre ++ repl ++ post) = EL ss.sym_base.as_pc (pre ++ pat ++ post) /\
+  splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) (SUC ss.sym_base.as_pc) =
+    SUC (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) ss.sym_base.as_pc) /\
+  (!off read_size w. own_decode_read_result off read_size w
+    (sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) ss.sym_base.as_pc) ss) =
+    sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) (SUC ss.sym_base.as_pc))
+      (own_decode_read_result off read_size w ss))
 Proof
-  simp_tac bool_ss [LET_THM] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all splice_fetch >> disch_then (qspec_then `repl:asm_inst list` strip_assume_tac) >>
   `0 < LENGTH pat` by (Cases_on `pat` >> fs[]) >>

@@ -13,10 +13,11 @@ Definition dse_barrier_case_def:
 End
 
 Theorem dse_barrier_read_location:
-  dse_barrier_case sp inst.inst_opcode ==>
-  bp_get_read_location bp inst sp = ml_undefined
+  !dfg.
+    dse_barrier_case sp inst.inst_opcode ==>
+    bp_get_read_location dfg bp inst sp = ml_undefined
 Proof
-  pure_rewrite_tac[dse_barrier_case_def] >> strip_tac
+  gen_tac >> pure_rewrite_tac[dse_barrier_case_def] >> strip_tac
   >- (gvs[] >> irule dse_memory_barrier_read_location >> simp[]) >>
   irule dse_key_barrier_read_location >> simp[]
 QED
@@ -25,7 +26,7 @@ Theorem dse_local_agrees_undefined_read_instruction:
   dse_local_agrees sp P s t /\
   dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  bp_get_read_location bp inst sp = ml_undefined ==> s = t
+  bp_get_read_location (dfg_build_function fn) bp inst sp = ml_undefined ==> s = t
 Proof
   strip_tac >> irule dse_local_agrees_undefined_read >>
   fs[get_instruction_def, AllCaseEqs()] >> metis_tac[]

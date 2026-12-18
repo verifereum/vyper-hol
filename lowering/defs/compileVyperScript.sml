@@ -1862,11 +1862,12 @@ Definition lower_vyper_runtime_unit_def:
     let external_fns =
           MAP (set_external_package_target rpolicy.rpol_target o
                package_external_fn tops use_trans nkey_map) ext_fns in
+    let ordered_int_fns =
+          order_internals (runtime_internal_order tops int_fns) int_fns in
     let runtime_int_fns =
           MAP (set_internal_package_target rpolicy.rpol_target o
                package_internal_fn tops use_trans nkey_map F 0)
-              (order_internals (runtime_internal_order tops int_fns)
-                 int_fns) in
+              ordered_int_fns in
     let fallback_fn =
           set_fallback_package_target rpolicy.rpol_target
             (package_fallback_fn tops use_trans nkey_map fb_fn) in
@@ -1880,7 +1881,7 @@ Definition lower_vyper_runtime_unit_def:
                         ret_opt))
          fallback_fn ∧
        EVERY (fn_allocs_ok tops)
-         (ext_fns ++ int_fns ++ (case fb_fn of NONE => [] | SOME f => [f])) ∧
+         (ext_fns ++ ordered_int_fns ++ (case fb_fn of NONE => [] | SOME f => [f])) ∧
        EVERY (no_sha256_expr o SND) (module_consts_env tops []) ∧
        EVERY (no_neg_exp_expr o SND) (module_consts_env tops []) ∧
        EVERY no_neg_exp_fn
@@ -1930,7 +1931,8 @@ Theorem lower_vyper_runtime_unit_no_external_defaults:
            (package_fallback_fn tops T
              (K global_nonreentrant_slot : string -> num) fb_fn)) ∧
        EVERY (fn_allocs_ok tops)
-         (ext_fns ++ int_fns ++ (case fb_fn of NONE => [] | SOME f => [f])) ∧
+         (ext_fns ++ order_internals (runtime_internal_order tops int_fns) int_fns ++
+          (case fb_fn of NONE => [] | SOME f => [f])) ∧
        EVERY (no_sha256_expr o SND) (module_consts_env tops []) ∧
        EVERY (no_neg_exp_expr o SND) (module_consts_env tops []) ∧
        EVERY no_neg_exp_fn
@@ -1970,12 +1972,13 @@ Proof
   gvs[listTheory.EVERY_MEM, listTheory.MEM_MAP, PULL_EXISTS]
 QED
 
-(* A unit that lowers has every function's static buffers below the limit. *)
+(* Every function emitted in a lowered runtime unit has valid allocations. *)
 Theorem lower_vyper_runtime_unit_allocs_ok:
   ∀tops rpolicy unit exts ints fb ctor f.
     lower_vyper_runtime_unit tops rpolicy = SOME unit ∧
     classify_functions tops = (exts, ints, fb, ctor) ∧
-    (MEM f exts ∨ MEM f ints ∨ fb = SOME f) ⇒
+    (MEM f exts ∨ MEM f (order_internals (runtime_internal_order tops ints) ints) ∨
+     fb = SOME f) ⇒
     fn_allocs_ok tops f
 Proof
   rpt gen_tac >> strip_tac >>
@@ -2020,16 +2023,17 @@ Definition lower_vyper_deploy_unit_def:
     let use_trans = T in
     let (ext_fns, int_fns, fb_fn, ctor_fn) = classify_functions tops in
     let has_constructor = IS_SOME ctor_fn in
+    let ordered_int_fns =
+          order_internals (deploy_internal_order ctor_fn int_fns) int_fns in
     let deploy_int_fns =
           if has_constructor then
             MAP (set_internal_package_target rpolicy.rpol_target o
                  package_internal_fn tops use_trans nkey_map T immutables_len)
-                (order_internals (deploy_internal_order ctor_fn int_fns)
-                   int_fns)
+                ordered_int_fns
           else [] in
     if ¬(immutables_len < 0x6000) ∨
        ¬EVERY (fn_allocs_ok tops)
-          (int_fns ++ (case ctor_fn of NONE => [] | SOME f => [f])) ∨
+          (ordered_int_fns ++ (case ctor_fn of NONE => [] | SOME f => [f])) ∨
        ¬EVERY (no_sha256_expr o SND) (module_consts_env tops []) ∨
        ¬EVERY (no_neg_exp_expr o SND) (module_consts_env tops []) ∨
        ¬EVERY no_neg_exp_fn
@@ -2083,13 +2087,13 @@ Proof
   gvs[lower_vyper_deploy_unit_def, AllCaseEqs(), combinTheory.o_DEF, SF ETA_ss]
 QED
 
-(* A deploy unit that lowers has the constructor's and every internal
-   function's static buffers below the limit. *)
+(* Every function emitted in a lowered deploy unit has valid allocations. *)
 Theorem lower_vyper_deploy_unit_allocs_ok:
   ∀tops rpolicy bytes unit exts ints fb ctor f.
     lower_vyper_deploy_unit tops rpolicy bytes = SOME unit ∧
     classify_functions tops = (exts, ints, fb, ctor) ∧
-    (MEM f ints ∨ ctor = SOME f) ⇒
+    (MEM f (order_internals (deploy_internal_order ctor ints) ints) ∨
+     ctor = SOME f) ⇒
     fn_allocs_ok tops f
 Proof
   rpt gen_tac >> strip_tac >>

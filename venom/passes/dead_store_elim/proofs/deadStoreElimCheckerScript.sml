@@ -6,12 +6,12 @@ Ancestors
   relation arithmetic
 
 Theorem dse_read_before_clobber_EL:
-  !l. dse_read_before_clobber aliases bp space loc l <=>
+  !dfg l. dse_read_before_clobber dfg aliases bp space loc l <=>
       ?j. j < LENGTH l /\
-          (!k. k < j ==> ~dse_inst_clobbers bp space loc (EL k l)) /\
-          dse_inst_reads_alias aliases bp space loc (EL j l)
+          (!k. k < j ==> ~dse_inst_clobbers dfg bp space loc (EL k l)) /\
+          dse_inst_reads_alias dfg aliases bp space loc (EL j l)
 Proof
-  Induct >> simp[dse_read_before_clobber_def] >> rpt strip_tac >> eq_tac
+  gen_tac >> Induct >> simp[dse_read_before_clobber_def] >> rpt strip_tac >> eq_tac
   >- (strip_tac
       >- (qexists_tac `0` >> simp[]) >>
       qexists_tac `SUC j` >> simp[] >>
@@ -24,7 +24,7 @@ Proof
 QED
 
 Theorem dse_clobber_free_eq:
-  dse_clobber_free bp space loc fn lbl <=>
+  dse_clobber_free (dfg_build_function fn) bp space loc fn lbl <=>
   block_no_full_clobber bp space loc fn lbl
 Proof
   simp[dse_clobber_free_def, block_no_full_clobber_def, EVERY_MEM] >>
@@ -32,10 +32,11 @@ Proof
 QED
 
 Theorem dse_rest_read_before_clobber[local]:
-  j > inst_idx /\ j < LENGTH l /\
-  (!k. inst_idx < k /\ k < j ==> ~dse_inst_clobbers bp space loc (EL k l)) /\
-  dse_inst_reads_alias aliases bp space loc (EL j l) ==>
-  dse_read_before_clobber aliases bp space loc (DROP (SUC inst_idx) l)
+  !dfg.
+    j > inst_idx /\ j < LENGTH l /\
+    (!k. inst_idx < k /\ k < j ==> ~dse_inst_clobbers dfg bp space loc (EL k l)) /\
+    dse_inst_reads_alias dfg aliases bp space loc (EL j l) ==>
+    dse_read_before_clobber dfg aliases bp space loc (DROP (SUC inst_idx) l)
 Proof
   rw[dse_read_before_clobber_EL] >>
   qexists_tac `j - SUC inst_idx` >> simp[EL_DROP] >>
@@ -44,8 +45,9 @@ Proof
 QED
 
 Theorem dse_rest_clobber[local]:
-  EXISTS (dse_inst_clobbers bp space loc) (DROP (SUC inst_idx) l) ==>
-  ?k. inst_idx < k /\ k < LENGTH l /\ dse_inst_clobbers bp space loc (EL k l)
+  !dfg.
+    EXISTS (dse_inst_clobbers dfg bp space loc) (DROP (SUC inst_idx) l) ==>
+    ?k. inst_idx < k /\ k < LENGTH l /\ dse_inst_clobbers dfg bp space loc (EL k l)
 Proof
   rw[EXISTS_MEM, MEM_EL] >>
   qexists_tac `n + SUC inst_idx` >> gvs[EL_DROP]
@@ -54,7 +56,7 @@ QED
 Theorem dse_unclobbered_read_exists[local]:
   block_has_unclobbered_read aliases bp space loc fn lbl ==>
   EXISTS (\bb'. bb'.bb_label = lbl /\
-                dse_read_before_clobber aliases bp space loc bb'.bb_instructions)
+                dse_read_before_clobber (dfg_build_function fn) aliases bp space loc bb'.bb_instructions)
          fn.fn_blocks
 Proof
   rw[block_has_unclobbered_read_def, EXISTS_MEM, dse_read_before_clobber_EL] >>
@@ -62,10 +64,10 @@ Proof
 QED
 
 Theorem dse_reach_mem[local]:
-  !n lbls. MEM x lbls ==>
-    MEM x (FUNPOW (dse_reach_step cfg bp space loc fn) n lbls)
+  !dfg n lbls. MEM x lbls ==>
+    MEM x (FUNPOW (dse_reach_step dfg cfg bp space loc fn) n lbls)
 Proof
-  Induct >> simp[FUNPOW_SUC, dse_reach_step_def]
+  gen_tac >> Induct >> simp[FUNPOW_SUC, dse_reach_step_def]
 QED
 
 Theorem dse_reach_closed[local]:
@@ -79,15 +81,16 @@ Proof
 QED
 
 Theorem dse_not_live_check_sound:
-  dse_not_live_check cfg aliases bp loc space fn bb inst_idx ==>
+  dse_not_live_check (dfg_build_function fn) cfg aliases bp loc space fn bb inst_idx ==>
   ~dse_mem_def_live cfg aliases bp loc space fn bb inst_idx
 Proof
   rewrite_tac[dse_not_live_check_def] >> simp_tac std_ss [LET_THM] >>
-  qabbrev_tac `reached = FUNPOW (dse_reach_step cfg bp space loc fn)
+  qabbrev_tac `reached = FUNPOW (dse_reach_step (dfg_build_function fn) cfg bp space loc fn)
                            (SUC (LENGTH fn.fn_blocks))
                            (cfg_succs_of cfg bb.bb_label)` >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-  rewrite_tac[dse_mem_def_live_def] >> strip_tac
+  rewrite_tac[dse_mem_def_live_def, LET_THM] >>
+  CONV_TAC (RAND_CONV BETA_CONV) >> strip_tac
   >- metis_tac[dse_rest_read_before_clobber] >>
   qpat_x_assum `EXISTS _ _ \/ EVERY _ _` strip_assume_tac
   >- metis_tac[dse_rest_clobber] >>
@@ -105,8 +108,8 @@ Theorem dse_checked_analysis_dead_stores:
   all_dead_stores (dse_checked_analysis cand space fn) (cfg_analyze fn)
     FEMPTY (bp_analyze (cfg_analyze fn) fn) space fn
 Proof
-  rewrite_tac[all_dead_stores_def] >> rpt strip_tac >>
-  `dse_dead_store_check (cfg_analyze fn) FEMPTY
+  simp_tac std_ss [all_dead_stores_def, LET_THM] >> rpt strip_tac >>
+  `dse_dead_store_check (dfg_build_function fn) (cfg_analyze fn) FEMPTY
      (bp_analyze (cfg_analyze fn) fn) space fn id` by
     fs[dse_checked_analysis_def, MEM_FILTER] >>
   pop_assum mp_tac >>

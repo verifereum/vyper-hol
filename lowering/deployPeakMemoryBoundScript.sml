@@ -35,7 +35,7 @@ Proof
   Induct >> simp[compile_register_constructor_args_def, dalloca_windows_return] >>
   rpt gen_tac >> PairCases_on `h` >>
   simp[compile_register_constructor_args_def] >>
-  windows_tac [dalloca_windows_decode_args]
+  windows_tac [dalloca_windows_register_abi_arg]
 QED
 
 Theorem dalloca_windows_deploy_epilogues[local]:
@@ -244,10 +244,7 @@ Proof
   rename1 `var_location_memory_size loc` >>
   Cases_on `var_location_memory_size loc` >>
   simp[fragFuelTheory.comp_bind_return] >>
-  irule deploy_region_bind >>
-  simp[runtime_region_alloc_buffer] >> rpt strip_tac >>
-  irule deploy_region_ignore >>
-  simp[packaged_region_decode_args_load]
+  irule deploy_region_bind >> simp[runtime_region_register_abi_arg]
 QED
 
 Theorem deploy_region_payable[local]:
@@ -489,14 +486,19 @@ Proof
     (qpat_assum `EVERY (\d. isPREFIX "internal " (FST d)) _` mp_tac >>
      pure_rewrite_tac[EVERY_MEM] >> metis_tac[deploy_entry_region_descriptor]) >>
   drule_all_then strip_assume_tac runtime_internal_region_segments >>
-  `!fn. MEM fn ctx.ctx_functions ==> fn.fn_blocks = all_blocks mid \/ MEM fn.fn_blocks segs` by
+  `!fn. MEM fn ctx.ctx_functions ==>
+    fn.fn_blocks = order_abi_encode_blocks (all_blocks mid) \/
+    ?seg. MEM seg segs /\ fn.fn_blocks = order_abi_encode_blocks seg` by
     (drule_at (Pat `extract_context_with_internals _ _ _ = SOME _`)
        (Q.INST [`tail_label_ok` |-> `isPREFIX "@"`] runtime_extract_region_segments) >>
-     rpt gen_tac >> disch_then (qspecl_then [`segs`,`all_blocks mid`] mp_tac) >> simp[]) >>
+     disch_then (qspecl_then [`segs`,`all_blocks mid`] mp_tac) >> simp[]) >>
   rpt strip_tac >>
   qpat_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac
-  >- metis_tac[deploy_entry_region_windows] >>
-  fs[EVERY_MEM] >> metis_tac[]
+  >- (irule function_dalloca_windows_order_abi_encode_blocks >>
+      qexists_tac `all_blocks mid` >> simp[] >>
+      irule deploy_entry_region_windows >> qexists_tac `mid` >> simp[]) >>
+  irule function_dalloca_windows_order_abi_encode_blocks >>
+  qexists_tac `seg` >> fs[EVERY_MEM]
 QED
 
 Theorem run_deploy_lowering_region_windows:

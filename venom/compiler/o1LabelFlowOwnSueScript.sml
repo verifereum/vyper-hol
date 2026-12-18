@@ -37,6 +37,7 @@ QED
 
 Theorem sue_row_code_end_uses:
   fn_pass_step rp (CFP_Simple VP_SingleUseExpansion) observed s f out /\
+  wf_function f /\ fn_inst_wf f /\
   (!i x. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands /\
     code_end_var f x ==>
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/

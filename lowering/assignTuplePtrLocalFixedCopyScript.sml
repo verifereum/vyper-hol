@@ -60,7 +60,8 @@ Theorem compile_fixed_copy_code_ptr:
       [dst;src;Lit (n2w (type_memory_bytes cenv ty))] []]
 Proof
   strip_tac >> Cases_on `type_memory_bytes cenv ty` >>
-  gvs[compile_store_memory_def, compile_copy_memory_def, emit_void_def,
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+      compile_copy_memory_def, emit_void_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       fresh_id_def, emit_def, emitted_insts_def, DROP_APPEND1]
 QED

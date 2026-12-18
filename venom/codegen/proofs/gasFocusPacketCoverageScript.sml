@@ -1198,9 +1198,12 @@ Triviality cover_memory_observation:
   inv_memory_observation inst.inst_opcode
 Proof
   Cases_on `inst.inst_opcode` >>
-  simp[dftGasInvCrossingProbeTheory.inv_memory_observation_def,
-    source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
-    source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def]
+  simp[dftGasInvCrossingProbeTheory.inv_memory_observation_def, MEM] >>
+  qpat_assum `inst.inst_opcode = _` (fn eq =>
+    pure_rewrite_tac [eq, source_memory_reads_disjoint_def,
+      context_source_memory_writes_disjoint_def, source_memory_read_ranges_def,
+      codegenRelTheory.source_memory_write_ranges_def, opcode_case_def, EVERY_DEF]) >>
+  simp_tac bool_ss []
 QED
 
 Triviality cover_trace_gas_length:

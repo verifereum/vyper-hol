@@ -231,11 +231,11 @@ Theorem body_local_val_at_field:
   fields_layout fields fs /\ ALOOKUP fs fld = SOME ftv ==>
   local_val_at cenv cx n (k + struct_field_offset fields fld) ftv fv
 Proof
-  rw[local_val_at_def] >> disj1_tac >>
+  strip_tac >>
   `mem_step_offset (StructTV fs) (AttrSubscript fld) =
    SOME (struct_field_offset fields fld, ftv)` by
     (simp[mem_step_offset_def] >> irule mem_field_offset_layout >> simp[]) >>
-  drule_all local_path_at_step >> simp[]
+  drule_all local_val_at_step >> simp[]
 QED
 
 Theorem body_attr_memory_at_field:

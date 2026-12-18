@@ -7,6 +7,7 @@ Ancestors
   frameIncomingArgument frameOpenCall concretizeAnalysisScanCoverage concretizeAnalysisWriteSafety
   concretizeAnalysisLivenessPaths concretizeAnalysisLivenessTransfer
   frameOriginHistory frameOriginReachable frameAllocationOwnership
+  frameAllocationHistory staticLayoutAllocatorProofs concretizeAnalysisBoundary
   o1PassContract ptrDiscipline concretizeMemLocDefs basePtrDefs cfgAnalysis
   venomExecSemantics contextCodegenRel venomInst venomWf finite_map list pred_set
 
@@ -31,7 +32,8 @@ Proof
 QED
 
 Theorem joint_incoming_production_argument:
-  gas_cut ncut vs0 s /\
+  gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
+  EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   o1_ctx_shape ctx /\ ptr_discipline_upto lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\
@@ -47,11 +49,13 @@ Theorem joint_incoming_production_argument:
     Allocation aid IN bp_bases
       (bp_analyze_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
         (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn) u /\
+    ~allocation_is_dynamic (dfg_build_function (EL k stk).cf_fn) (Allocation aid) /\
     (!mems sizes pallocas la us.
       (!name. OL alloc_to (mems name)) /\ OL alloc_to pallocas /\
       ml_iterate_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
-        (bp_analyze_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
-          (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn)
+        (ml_static_ptrs (dfg_build_function (EL k stk).cf_fn)
+          (bp_analyze_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
+            (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn))
         mems sizes pallocas (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn
         FEMPTY FEMPTY = (la,us) ==>
       MEM (Allocation aid) (ml_lookup la
@@ -70,7 +74,7 @@ Proof
   `EVERY wf_function ctx.ctx_functions` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `wf_function (EL k stk).cf_fn /\ all_reachable (EL k stk).cf_fn /\
-   ssa_form (EL k stk).cf_fn` by metis_tac[EVERY_MEM] >>
+   pre_fmp_syntax_ok (EL k stk).cf_fn /\ ssa_form (EL k stk).cf_fn` by metis_tac[EVERY_MEM] >>
   `Allocation aid IN bp_bases
       (bp_analyze_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
         (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn) u` by
@@ -78,7 +82,20 @@ Proof
      `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
        (fs[EVERY_MEM] >> metis_tac[]) >>
      metis_tac[origin_frame_saved_production_coverage]) >>
+  `~allocation_is_dynamic (dfg_build_function (EL k stk).cf_fn) (Allocation aid)` by
+    (`MEM (EL k stk) stk` by simp[EL_MEM] >>
+     drule origin_frame_erasure >> strip_tac >>
+     PairCases_on `site` >>
+     drule_all frame_reachable_saved_allocation_syntax >> strip_tac >>
+     metis_tac[alloca_inst_not_dynamic]) >>
   qexistsl_tac [`k`,`aid`,`u`,`nm`,`ops`] >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `Allocation aid IN bp_bases
+    (ml_static_ptrs (dfg_build_function (EL k stk).cf_fn)
+      (bp_analyze_fuel (concretize_memloc_fuel (EL k stk).cf_fn)
+        (cfg_analyze (EL k stk).cf_fn) (EL k stk).cf_fn)) u` by
+    fs[bp_bases_find_base_allocas, GSYM (CONJUNCT2 find_base_allocas_opt_def),
+       find_base_allocas_opt_static_ptrs] >>
   metis_tac[active_invoke_argument_generators]
 QED
 
@@ -87,6 +104,7 @@ Theorem concretize_untainted_incoming_read_liveat_headroom_static:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   (ctx_has_dalloca C ==> byte < w2n vs0.vs_initial_fmp) /\
@@ -104,7 +122,8 @@ Theorem concretize_untainted_incoming_read_liveat_headroom_static:
     (!p observed bp sizes mems pallocas la us.
       activation_location (EL n (q0::qs)) d owner p /\
       o1_walk_view rpolicy 2 C' owner observed /\
-      bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner /\
+      bp = ml_static_ptrs (dfg_build_function owner)
+        (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner) /\
       sizes = (\a. if context_alloca_size owner
         (imported_mems_used observed.cu_context owner) a = 0 then NONE
         else SOME (context_alloca_size owner (imported_mems_used observed.cu_context owner) a)) /\
@@ -123,6 +142,7 @@ Proof
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `byte < w2n vs0.vs_initial_fmp` by metis_tac[] >>
      rewrite_tac[pairTheory.FST] >> decide_tac) >>
+  `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule_all joint_incoming_production_argument >> strip_tac >>
   qabbrev_tac `d = LENGTH stk - SUC k` >>
   qabbrev_tac `owner = (EL k stk).cf_fn` >>
@@ -130,7 +150,6 @@ Proof
     (simp[Abbr `d`] >> decide_tac) >>
   `activation_cache (EL j (q0::qs)) d owner aid (b,sz)` by
     gvs[activation_cache_def, Abbr `owner`] >>
-  `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `!t. n <= t /\ t <= j ==>
     d <= activation_depth (EL t (q0::qs)) /\
     activation_cache (EL t (q0::qs)) d owner aid (b,sz)` by
@@ -150,7 +169,7 @@ Proof
     (drule joint_origin_history_erasure >> strip_tac >>
      drule origin_frame_erasure >> strip_tac >>
      drule_all ptrSafeRunTheory.frame_reachable_functions_member >> simp[EVERY_EL, Abbr `owner`] >> metis_tac[]) >>
-  `wf_function owner /\ all_reachable owner` by
+  `wf_function owner /\ all_reachable owner /\ pre_fmp_syntax_ok owner` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   qexistsl_tac [`k`,`aid`,`owner`,`d`] >>
   (conj_tac >- simp[]) >>
@@ -165,7 +184,8 @@ Proof
   `ml_read_gen (Allocation aid) bp mems (EL k stk).cf_inst` by
     (`ml_operand_gen (Allocation aid) bp (EL k stk).cf_inst` by
        (simp[ml_operand_gen_def] >> qexists_tac `Var u` >>
-        gvs[decode_invoke_def, AllCaseEqs(), bp_bases_find_base_allocas, Abbr `owner`]) >>
+        gvs[decode_invoke_def, AllCaseEqs(), bp_bases_find_base_allocas, Abbr `owner`,
+          GSYM (CONJUNCT2 find_base_allocas_opt_def), find_base_allocas_opt_static_ptrs]) >>
      gvs[decode_invoke_def, AllCaseEqs()] >> simp[ml_read_gen_def]) >>
   `activation_guard (EL j (q0::qs)) d
       (\i. ~ptr_ml_can_kill (Allocation aid) bp sizes i)` by
@@ -186,45 +206,10 @@ Proof
   qexistsl_tac [`byte`,`j`] >> gvs[]
 QED
 
-Theorem concretize_untainted_incoming_read_liveat:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
-  (ctx_has_dalloca C ==> byte < w2n vs0.vs_initial_fmp) /\
-  joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
-  EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  FLOOKUP om v = SOME (OriginParameter param,(b,sz)) /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-  b <= byte /\ byte < b + sz /\ lo <= byte /\ byte IN joint_reads (EL j (q0::qs)) /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward current s /\
-  (!t. n <= t /\ t < j ==> byte NOTIN joint_writes (EL t (q0::qs)) (EL t es)) ==>
-  ?k aid owner d.
-    k < LENGTH stk /\ owner = (EL k stk).cf_fn /\ d = LENGTH stk - SUC k /\
-    FLOOKUP (EL k stk).cf_state.vs_allocas aid = SOME (b,sz) /\
-    activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\
-    (!p observed bp sizes mems pallocas la us.
-      activation_location (EL n (q0::qs)) d owner p /\
-      o1_walk_view rpolicy 2 C' owner observed /\
-      bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner /\
-      sizes = (\a. if context_alloca_size owner
-        (imported_mems_used observed.cu_context owner) a = 0 then NONE
-        else SOME (context_alloca_size owner (imported_mems_used observed.cu_context owner) a)) /\
-      (!nm. OL alloc_to (mems nm)) /\ OL alloc_to pallocas /\
-      ml_iterate_fuel (concretize_memloc_fuel owner) bp mems sizes pallocas
-        (cfg_analyze owner) owner FEMPTY FEMPTY = (la,us) ==>
-      MEM (Allocation aid) (ml_lookup la p))
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_untainted_incoming_read_liveat_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 (* Incoming provenance selects the suspended owner, not the physical writer. *)
 Theorem joint_incoming_used_generator:
-  gas_cut ncut vs0 s /\
+  gas_cut ncut vs0 s /\ vs0.vs_allocas = FEMPTY /\
+  EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
   o1_ctx_shape ctx /\ ptr_discipline_upto lo ncut ctx vs0 /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY all_reachable ctx.ctx_functions /\

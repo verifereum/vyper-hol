@@ -13,11 +13,11 @@ Theorem le_collected_action_at_position:
     inst.inst_opcode = ctx.lctx_config.lc_load /\
     inst.inst_operands = [addr] /\ inst.inst_outputs = [dst] /\
     FLOOKUP (unwrap_load_lattice (df_at NONE result bb.bb_label n))
-      (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+      (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
         (normalize_operand ctx.lctx_dfg []) inst) = SOME vs /\
     LENGTH vs > 1 /\
     compute_phi_action m cfg result
-      (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+      (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
         (normalize_operand ctx.lctx_dfg []) inst) bb.bb_label inst = SOME pa
 Proof
   strip_tac >> drule phi_action_lookup_member >> strip_tac >>

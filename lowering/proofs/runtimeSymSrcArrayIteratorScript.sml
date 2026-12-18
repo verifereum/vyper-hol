@@ -2,16 +2,15 @@ Theory runtimeSymSrcArrayIterator
 Ancestors
   supportedStmts supportedExprs vyperAST list runtimeSymSrcInterfaces
   runtimeSymSrcEmission exprLowering context finite_map venomInst stackPlanTypes
+  vyperTypeSystem
 
 Theorem runtime_sym_array_iterator_type:
   supported_iterator tops fty (Array e) n ==>
-  ?bd. expr_type e = ArrayT fty bd /\ bound_length bd <= n
+  ?elem bd. expr_type e = ArrayT elem bd /\ arg_type_fits elem fty /\ bound_length bd <= n
 Proof
-  Cases_on `e` >> simp[supported_iterator_def, expr_type_def] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `t` >> gvs[] >>
-  Cases_on `b` >>
-  gvs[bound_length_def] >> metis_tac[bound_length_def]
+  Cases_on `expr_type e` >> Cases_on `e` >>
+  gvs[supported_iterator_def, expr_type_def] >>
+  Cases_on `b` >> gvs[bound_length_def]
 QED
 
 Theorem runtime_sym_toplevel_name_eval:

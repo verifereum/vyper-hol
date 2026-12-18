@@ -21,7 +21,7 @@ Ancestors
   o1ContractSimplifyCfgParams o1ContractSimplifyCfgSrcStatic o1ContractSimplifyCfgSrcFrame o1ContractSimplifyCfgSrcHeadroom o1ContractSimplifyCfgStep o1PassContract o1ComposeSupport o1PassLift simplifyCfgCorrectness simplifyCfgProof
   simplifyCfgDefs simplifyCfgStruct simplifyCfgInvariant
   unitMemInv ptrDiscipline venomPassSchedule venomCompilerTypes
-  venomWf cfgWf simplifyCfgLabelProps venomPassDispatcher
+  venomWf venomWeakSsaDefs cfgWf simplifyCfgLabelProps venomPassDispatcher
   opcodeClass ctxLookupAgreeHelpers venomExecSemantics venomExecProofs list rich_list arithmetic simplifyCfgPhiProps allocaRemapSSA venomInst
 
 Theorem simplify_cfg_pass_step_function:
@@ -550,7 +550,7 @@ Proof
       irule simplify_cfg_preserves_wf_ssa >>
       gvs[o1_ctx_shape_def, o1_ssa_inv_def, EVERY_MEM] >>
       `o1_fn_shape C y` by metis_tac[] >>
-      gvs[o1_fn_shape_def]) >>
+      gvs[o1_fn_shape_def] >> metis_tac[wf_ssa_ssa_weak]) >>
   irule simplify_cfg_establishes_all_reachable >>
   gvs[o1_ctx_shape_def, EVERY_MEM] >>
   `o1_fn_shape C y` by metis_tac[] >>
@@ -591,8 +591,9 @@ Proof
      (TL (simplify_cfg_fn fn).fn_blocks)` by
     (drule simplify_cfg_fn_param_prefix >> simp[]) >>
   `wf_ssa (simplify_cfg_fn fn)` by
-    (irule simplify_cfg_preserves_wf_ssa >> gvs[o1_fn_shape_def] >>
-     irule simplify_cfg_fn_ok_ssa >> gvs[o1_fn_shape_def]) >>
+    (irule simplify_cfg_preserves_wf_ssa >> gvs[o1_fn_shape_def] >> conj_tac
+     >- (irule simplify_cfg_fn_ok_ssa >> gvs[o1_fn_shape_def]) >>
+     metis_tac[wf_ssa_ssa_weak]) >>
   `all_reachable (simplify_cfg_fn fn)` by
     (irule simplify_cfg_establishes_all_reachable >> gvs[o1_fn_shape_def]) >>
   gvs[simplify_cfg_fn_no_alloca]

@@ -5,7 +5,7 @@ Ancestors
   emitHelper context exprLowering exprCallBounds exprCallbackContracts
   ctorCallFreeRules ctorCallFreeCallbacks supportedExprTraverse e2eDeployDefs
   exprBopLowering abiBuiltinDispatchCorrect ctorCallFreeValues builtinHashing builtinMisc
-  ctorCallFreeBoolChain
+  ctorCallFreeBoolChain ctorCallFreeOps builtinMath builtinSimple
 
 Theorem builtin_lower_value_child[local]:
   (!e ety st. expr_size e < list_size expr_size args /\
@@ -419,7 +419,8 @@ local
 in
 Theorem outcomes_free_builtin_dispatch_body:
   P ADD /\ P MLOAD /\ P MSTORE /\ P EQ /\ P ISZERO /\
-  P ASSIGN /\ P JMP /\ P JNZ ==>
+  P ASSIGN /\ P JMP /\ P JNZ /\
+  P SLT /\ P SUB /\ P SAR /\ P SHR /\ P SHL /\ P XOR /\ P MUL ==>
   (
   (!vv st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (unwrap_value cenv vv st)))) /\
@@ -560,6 +561,26 @@ Proof
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ AddMod args`] >- branch "mod3" >>
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ MulMod args`] >- branch "mod3" >>
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ PowMod256 args`] >- branch "mod2" >>
+    all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ Shift args`] >- (
+      Cases_on `args` >- gvs[] >> rename1 `value::rest` >>
+      Cases_on `rest` >- gvs[] >> rename1 `value::amount::rest` >>
+      simp[compile_builtin_dispatch_body_def, as_stack_val_pair] >> rpt strip_tac >>
+      ntac 2 (pairarg_tac >> simp[]) >>
+      irule outcomes_free_compile_shift_suffix >> simp[] >>
+      rename1 `lower_value cfn cenv (expr_type amount) amount st1 = _` >>
+      qpat_assum `!e ety. MEM e _ ==> _`
+        (qspecl_then [`amount`, `expr_type amount`] mp_tac) >>
+      simp[NoAsms, MEM] >> disch_then (qspec_then `st1` mp_tac) >>
+      qpat_assum `lower_value cfn cenv (expr_type amount) amount st1 = _`
+        (fn th => simp[NoAsms, th]) >>
+      disch_then irule >>
+      qpat_assum `!e ety. MEM e _ ==> _`
+        (qspecl_then [`value`, `expr_type value`] mp_tac) >>
+      simp[NoAsms, MEM] >> disch_then (qspec_then `st` mp_tac) >>
+      qpat_assum `lower_value cfn cenv (expr_type value) value st = _`
+        (fn th => simp[NoAsms, th]) >>
+      disch_then irule >> simp[]
+    ) >>
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ NamedConst args`] >- (
       Cases_on `args` >- gvs[] >> rename1 `arg::rest` >>
       child_facts [`arg`] >> Cases_on `is_word_type ret_ty` >>

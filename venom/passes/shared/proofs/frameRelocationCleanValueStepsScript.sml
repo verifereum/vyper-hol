@@ -103,7 +103,7 @@ Theorem guarded_selector_mul_execution:
 Proof
   strip_tac >>
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-  simp[step_inst_base_def, exec_pure2_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   `?x1. eval_operand a t = SOME x1 /\ word_agree_except (op_taint tn a) v1 x1` by
     (drule guarded_masked_operand >> disch_then irule >>
      simp[] >> metis_tac[]) >>

@@ -337,6 +337,7 @@ Proof
   Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[] >>
   first_x_assum drule >> simp[]
 QED
 
@@ -921,5 +922,5 @@ Proof
      code := (lookup_account tx.target st.accounts).code =
    lookup_account tx.target before.vs_accounts` by
     simp[vfmStateTheory.account_state_component_equality] >>
-  fs[vfmProgTheory.lookup_account_process_deletions_other]
+  fs[vfmExecutionPropTheory.lookup_account_process_deletions_other]
 QED

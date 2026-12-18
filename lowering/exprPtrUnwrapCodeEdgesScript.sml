@@ -18,8 +18,8 @@ QED
 Theorem runtime_code_copy_step:
   compile_imm_copy_to_memory F imm src dst (SUC n) off =
     do src_op <- compile_lit_byte_offset src off;
-       value <- emit_op DLOAD [src_op];
        dst_op <- compile_lit_byte_offset dst off;
+       value <- emit_op DLOAD [src_op];
        emit_void MSTORE [dst_op; value];
        compile_imm_copy_to_memory F imm src dst n (off + 32)
     od

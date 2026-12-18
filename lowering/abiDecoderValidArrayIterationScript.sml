@@ -80,7 +80,15 @@ Proof
       `sz` |-> `type_memory_bytes ce ty`] abi_decoder_address_then_effect) >>
      asm_simp_tac bool_ss []) >>
   `eval_operand (FST ops) actual = SOME (n2w j) /\ eval_operand ip actual = SOME p`
-    by (fs[abi_decoder_effect_def, Excl "enc_def"] >> metis_tac[]) >>
+    by (conj_tac
+        >- (qpat_assum `abi_decoder_effect _ _ _ _ _ _ _ _ _ _ prepared actual`
+              (qspecl_then [`FST ops`, `n2w j:256 word`] match_mp_tac o cj 3 o
+               PURE_REWRITE_RULE [abi_decoder_effect_def]) >>
+            asm_rewrite_tac []) >>
+        qpat_assum `abi_decoder_effect _ _ _ _ _ _ _ _ _ _ initial actual`
+          (qspecl_then [`ip`, `p`] match_mp_tac o cj 3 o
+           PURE_REWRITE_RULE [abi_decoder_effect_def]) >>
+        asm_rewrite_tac []) >>
   `abi_decode_sim ctx func initial actual` by metis_tac[abi_decode_sim_trans] >>
   qexists_tac `actual` >> asm_simp_tac bool_ss []
 QED

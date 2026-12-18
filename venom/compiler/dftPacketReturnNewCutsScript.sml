@@ -240,7 +240,7 @@ Proof
      qpat_assum `levels0 = []` SUBST1_TAC >>
      simp_tac (srw_ss()) [LENGTH,LENGTH_NIL] >> first_assum ACCEPT_TAC) >>
   `PRE (LENGTH cuts0) < LENGTH cuts0 /\ SUC (PRE (LENGTH cuts0)) = LENGTH cuts0` by
-    (`0 < LENGTH cuts0` by (Cases_on `cuts0` >> fs[]) >> decide_tac) >>
+    (`0 < LENGTH cuts0` by simp[LENGTH_NON_NIL] >> decide_tac) >>
   qabbrev_tac `p = LAST cuts0` >> PairCases_on `p` >>
   `EL (PRE (LENGTH cuts0)) cuts0 = (p0,p1,p2,p3,p4)` by metis_tac[LAST_EL] >>
   first_x_assum (drule_all_then strip_assume_tac) >>

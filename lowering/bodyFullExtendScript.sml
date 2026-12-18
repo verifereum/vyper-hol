@@ -29,7 +29,7 @@ Ancestors
   targetPlaceSimCases targetPlaceSimCasesBase vyperExprNoControl
   valueEncoding valueEncodingProps valueEncodingDefs valueEncodingTyping
   memoryValueTyping memoryValueFrame
-  venomLayout createSizeExit fragGasOriginPtrDead
+  venomLayout createSizeExit fragGasOriginPtrDead staticWriteExit
   placeRelayoutOutcome placeRelayoutFrag placeMemoryStateRebuild
   bodyFullShared bodyFullPathHistory fragGasOriginPtrLoop fragGasOriginPtr fragGasOrigin fragGasMode
   vyperEvalExprPreservesScopesDom vyperScopePreservation
@@ -1434,7 +1434,9 @@ Resume body_extend_case_full[immutable_destination_view]:
   `n <= src_cap` by
     (drule_all (Q.SPECL [`cenv`,`e`] copy_lowered_fits_mods) >> simp[arg_type_fits_def]) >>
   `LENGTH ys <= src_cap` by
-    (`LENGTH ys <= n` by fs[val_wf_def] >>
+    (`LENGTH ys <= n` by
+       (qpat_assum `val_wf (ArrayTV stv (Dynamic n)) (ArrayV (DynArrayV ys))` mp_tac >>
+        simp[NoAsms, val_wf_def]) >>
      qpat_assum `LENGTH ys <= n` mp_tac >>
      qpat_assum `n <= src_cap` mp_tac >> POP_ASSUM_LIST kall_tac >> decide_tac) >>
   `LENGTH xs + LENGTH ys < dimword (:256) /\ SUC cap < dimword (:256)` by
@@ -2222,8 +2224,12 @@ Triviality extend_immutable_transfer_fields:
 Proof
   Induct >> simp[immutableCopyExecutionTheory.immutable_transfers_def] >>
   rpt gen_tac >> first_x_assum (qspecl_then [`off+32`,`immutable_word_transfer T T a b off s`] mp_tac) >>
-  simp[immutableCopyExecutionTheory.immutable_word_transfer_def,venomExecSemanticsTheory.istore_def,mstore_def,
-       venom_state_component_equality]
+  disch_then
+    (mp_tac o Q.AP_TERM `\st:venom_state. st with
+      <|vs_memory := s.vs_memory; vs_immutables := s.vs_immutables|>`) >>
+  simp_tac (srw_ss()) [LET_THM, venom_state_fupdfupds, venom_state_fupdcanon,
+    venom_state_fupdselfid, immutableCopyExecutionTheory.immutable_word_transfer_def,
+    venomExecSemanticsTheory.istore_def, mstore_def]
 QED
 
 Triviality extend_immutable_write_memory:
@@ -3027,6 +3033,23 @@ Resume body_extend_case_full[storage_tail_static]:
        create_size_exit_ok_def,oversized_create_abort_def,evaluation_state_component_equality] >>
   qx_gen_tac `hh` >> disch_tac >>
   `valid_horizon cx st0 hh rhs_state.storage_trace` by simp[] >>
+  `aborted.vs_requests = unwrapped.vs_requests` by
+    (qpat_assum `aborted.vs_requests = ready.vs_requests` (pure_rewrite_tac o single) >>
+     map_every (fn frame => qpat_assum frame
+       (mp_tac o Q.AP_TERM `\v. v.vs_requests` o cj 1 o REWRITE_RULE [typed_copy_state_frame_def]))
+       [`typed_copy_state_frame after_stage 0 0 staged_state ready`,
+        `typed_copy_state_frame after_unwrap _ _ (unwrapped with vs_fmp := _) staged_state`] >>
+     simp[NoAsms]) >>
+  `static_write_request_agreement hh cx.txn.target ctx rhs_state.requests
+       (Abort ExHalt_abort aborted)` by
+    (irule static_write_request_agreement_abort >>
+     qpat_assum `aborted.vs_requests = unwrapped.vs_requests` SUBST1_TAC >>
+     qpat_assum `!h. valid_horizon cx st0 h rhs_state.storage_trace ==>
+        gas_origin_ptr_path _ (gu,Gg,tg) [] (OK staged_state,Gs,ts) /\
+        expr_post h ctx func cenv cx e mid sp after_unwrap target_state rhs_state _ _ unwrapped /\ _`
+       (qspec_then `hh` (drule_then
+          (ACCEPT_TAC o cj 12 o REWRITE_RULE [state_rel_def] o
+           MATCH_MP stmt_state_rel_state_rel o cj 1 o REWRITE_RULE [expr_post_def] o cj 2)))) >>
   qpat_assum `valid_horizon cx st0 hh rhs_state.storage_trace` (fn horizon =>
     qpat_assum `!hh. valid_horizon _ _ hh rhs_state.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
       (qspec_then `hh` (mp_tac o MATCH_MP gas_origin_ptr_path_append o cj 1 o
@@ -3220,7 +3243,9 @@ Resume body_extend_case_full[memory_ready]:
   `cap <= cap * type_memory_size dtv` by
     (`1 * cap <= type_memory_size dtv * cap` by simp[arithmeticTheory.LE_MULT_RCANCEL] >>
      pop_assum mp_tac >> once_rewrite_tac[arithmeticTheory.MULT_COMM] >> simp[]) >>
-  `LENGTH ys <= n` by fs[val_wf_def] >>
+  `LENGTH ys <= n` by
+    (qpat_assum `val_wf (ArrayTV _ (Dynamic n)) (ArrayV (DynArrayV ys))` mp_tac >>
+     simp[NoAsms, val_wf_def]) >>
   `LENGTH ys < 2 ** 64` by
     (drule_all_then (ACCEPT_TAC o cj 1) (Q.INST [`stride` |-> `type_memory_size dtv`]
        extend_stage_allocation_size)) >>

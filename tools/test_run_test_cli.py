@@ -79,6 +79,38 @@ class NativeInputTests(unittest.TestCase):
                 self.assertEqual(record["name"], name)
                 self.assertEqual(record["status"], "passed")
 
+    def test_export_runs_siblings_after_decode_error(self) -> None:
+        fixture = RUNNER.parents[1] / "fixtures/run_test_json/basic.json"
+        exported = json.loads(fixture.read_text())
+        passing = exported["test_basic_code"]
+        deployment = copy.deepcopy(exported["setup"]["traces"][0])
+        function = deployment["annotated_ast"]["ast"]["body"][0]
+        product = function["body"][0]["value"]
+        rejected_call = {
+            "ast_type": "Call",
+            "func": {"ast_type": "Name", "id": "shift"},
+            "args": [],
+            "keywords": [],
+            "type": product["type"],
+        }
+        function["args"]["defaults"] = [{**product, "left": rejected_call}]
+        document = json.dumps({
+            "setup": exported["setup"],
+            "before": passing,
+            "refused": {**passing, "traces": [deployment, *passing["traces"]]},
+            "after": passing,
+        })
+        result = self.run_document(document, "file")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "")
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual([(row["name"], row["status"]) for row in records],
+                         [("before", "passed"), ("refused", "decode-error"),
+                          ("after", "passed")])
+        self.assertIn("frontend rejected an expression", records[1]["error"])
+        self.assertNotIn("input", records[1])
+        self.assertNotIn("result", records[1])
+
     def test_dump_input_requires_raw_storage(self) -> None:
         result = subprocess.run(
             [str(RUNNER), "--live-storage", "--dump-input"],

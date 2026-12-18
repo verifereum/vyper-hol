@@ -5,10 +5,13 @@ Ancestors
   concretizeAnalysisTemporalDemand frameOriginHistory ptrDiscipline
   concretizePtrIncomingOrigins frameOriginCacheReach frameWriteOwnership
   frameJointTaint frameDemandOwnership frameDemandLastWrite frameOriginReachable frameJointTrace frameJointTransition
+  concretizeAnalysisRuntimeItems concretizeAnalysisLivenessTransfer
+  staticLayoutAllocatorProofs concretizeMemLocDefs dfgDefs
   frameActivationSeparation frameActivationCache frameIncomingArgument venomInst o1PassContract cfgWf venomWf finite_map list arithmetic
 
 Theorem joint_write_past_owner_generator:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\
   l <= m /\ m < LENGTH es /\ activation_depth (EL l (q0::qs)) = d /\
@@ -136,6 +139,7 @@ QED
 
 Theorem joint_untainted_cache_past_owner_generator:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ j <= LENGTH es /\
   activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
@@ -178,6 +182,7 @@ QED
 
 Theorem joint_untainted_cache_used:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ n <= LENGTH es /\
   activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\
@@ -189,13 +194,22 @@ Theorem joint_untainted_cache_used:
     ~in_revert_forward fn s) /\
   wf_function owner /\ all_reachable owner /\
   (!nm. OL alloc_to (mems nm)) /\ OL alloc_to pallocas /\
-  bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner /\
+  bp = ml_static_ptrs (dfg_build_function owner)
+    (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner) /\
   ml_iterate_fuel (concretize_memloc_fuel owner) bp mems sizes pallocas
     (cfg_analyze owner) owner FEMPTY FEMPTY = (la,us) ==>
   MEM (Allocation aid) (ml_lookup us p)
 Proof
   strip_tac >> drule_all joint_untainted_cache_past_owner_generator >>
   disch_then (qspec_then `mems` strip_assume_tac) >>
+  `t < LENGTH es` by decide_tac >>
+  `joint_transition C (EL t (q0::qs)) (EL t es) (EL (SUC t) (q0::qs))` by
+    metis_tac[joint_trace_edge_at] >>
+  `~allocation_is_dynamic (dfg_build_function owner) (Allocation aid)` by
+    (drule_all allocation_birth_source_instruction >> strip_tac >>
+     metis_tac[alloca_inst_not_dynamic]) >>
+  `ml_used_gen (Allocation aid) bp mems instc` by
+    fs[ml_static_ptrs_generators] >>
   `c <= n` by decide_tac >>
   `!k. c <= k /\ k <= n ==> d <= activation_depth (EL k (q0::qs))` by
     (rpt strip_tac >> `t < k /\ k <= n` by decide_tac >> metis_tac[]) >>
@@ -208,6 +222,7 @@ QED
 
 Theorem joint_untainted_demand_owner_used:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   vs0.vs_allocas = FEMPTY /\ n <= j /\ j <= LENGTH es /\
   activation_cache (EL n (q0::qs)) d owner aid (b,sz) /\
@@ -221,7 +236,8 @@ Theorem joint_untainted_demand_owner_used:
     ~in_revert_forward fn s) /\
   wf_function owner /\ all_reachable owner /\
   (!nm. OL alloc_to (mems nm)) /\ OL alloc_to pallocas /\
-  bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner /\
+  bp = ml_static_ptrs (dfg_build_function owner)
+    (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner) /\
   ml_iterate_fuel (concretize_memloc_fuel owner) bp mems sizes pallocas
     (cfg_analyze owner) owner FEMPTY FEMPTY = (la,us) ==>
   MEM (Allocation aid) (ml_lookup us p)

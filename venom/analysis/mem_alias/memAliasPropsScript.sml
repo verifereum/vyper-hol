@@ -56,9 +56,9 @@ QED
 (* When bp_segment_from_ops produces a fixed mem_loc (known offset + size),
  * memloc_runtime_region returns the matching runtime region. *)
 Theorem bp_segment_from_ops_runtime_region:
-  ∀bp ops ml s.
+  ∀dfg bp ops ml s.
     bp_ptr_sound bp s ∧
-    bp_segment_from_ops bp ops = ml ∧
+    bp_segment_from_ops dfg bp ops = ml ∧
     ml_is_fixed ml ∧
     IS_SOME (eval_operand ops.iao_ofst s) ⇒
     ∃addr.

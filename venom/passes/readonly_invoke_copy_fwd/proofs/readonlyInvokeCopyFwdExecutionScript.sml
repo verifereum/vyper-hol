@@ -14,9 +14,9 @@ Definition ricf_execution_invariant_def:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt <=>
   ricf_heterogeneous_source_ledger vs C stk PG G tn fn inst s n a U B HP H ledger /\
-  ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G rt s t /\
-  ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) rt maps stk targets s t /\
+  ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) rt maps stk targets s t /\
   ircf_cross rt (ricf_phase_ranges 0 ledger) s t /\
   ricf_cert_crosses rt (ricf_phase_stack_ranges stk ledger) stk s t /\
   ricf_heterogeneous_support_origins vs C a fn U stk B E /\
@@ -58,11 +58,11 @@ Theorem ricf_execution_next:
   active_inst fn inst s /\ ~is_terminator inst.inst_opcode /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
-  ricf_opaque_frame_agree fn D
+  ricf_opaque_frame_agree (ctx_has_dalloca C) fn D
     (ircf_dead (ricf_original_copy_ids C) u stk) sites
     (ricf_complete_params PG u.vs_params) (step_prov PG G inst u)
     (step_taint inst s u rt) u v /\
-  ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (step_taint inst s u rt) maps stk targets u v /\
   ircf_cross (step_taint inst s u rt) (ricf_phase_ranges 0 ledger) u v /\
   ricf_cert_crosses (step_taint inst s u rt)
@@ -115,9 +115,11 @@ Proof
     (occurrence_sites_step a B inst u) E` by
     (irule ricf_heterogeneous_support_actual_next >>
      fs[ricf_heterogeneous_source_ledger_def] >> metis_tac[]) >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   simp[] >> rpt conj_tac
   >- (irule ricf_opaque_frame_inst_idx >> fs[ircf_dead_def])
-  >- (qpat_x_assum `ricf_opaque_live_stack_agree _ _ _ _ _ _ u v` mp_tac >>
+  >- (qpat_x_assum `ricf_opaque_live_stack_agree _ _ _ _ _ _ _ u v` mp_tac >>
       simp[ricf_opaque_live_stack_agree_def, merge_callee_state_def])
   >- (qpat_x_assum `ircf_cross _ _ u v` mp_tac >> simp[ircf_cross_def])
   >- (qpat_x_assum `ricf_cert_crosses _ _ _ u v` mp_tac >>
@@ -153,14 +155,16 @@ Theorem ricf_execution_bind_next:
     (step_taint inst s (update_var out x s) rt)
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G rt s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) rt maps stk targets s t /\
+   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) rt maps stk targets s t /\
    ircf_cross rt (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses rt (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E rt s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all ricf_opaque_frame_bind >> strip_tac >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   irule ricf_execution_next >>
   simp[Once ircf_dead_def, update_var_def] >>
   fs[ircf_dead_def, ricf_opaque_live_stack_agree_def,
@@ -194,7 +198,7 @@ Proof
     gvs[step_inst_def, step_inst_base_opcode_eqs, AllCaseEqs()] >>
   `MEM inst (fn_insts fn)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G rt s t` by
     fs[ricf_execution_invariant_def] >>
   `?y. eval_operand op t = SOME y` by

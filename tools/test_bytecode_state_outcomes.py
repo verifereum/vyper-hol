@@ -257,7 +257,7 @@ class ExecutionOutcomeTests(unittest.TestCase):
             expect(oracle.CompilerRejected, lambda: reference("not valid Vyper"))
             with patch.object(base_env, "_compile", side_effect=EvmError("compiler setup")):
                 expect(EvmError, reference)
-            expect(TypeError, lambda: reference(constructor_args=[123]))
+            expect(ValueError, lambda: reference(constructor_args=[123]))
 
             run = reference(INVALID_SOURCE)
             run.call({"function": "put", "args": [17, True]})

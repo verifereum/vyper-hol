@@ -18,6 +18,7 @@ functor JsonTraceDecodeFn (
     (string * JSON.value * 'a) list -> string list ->
     (string * JSON.value * 'a) list
   val decode_cases : JSON.value -> (string * B.term list) list
+  val decode_native_cases : JSON.value -> (string * (unit -> B.term list)) list
   val source_codes_json : JSON.value -> string list
   (* Complete-state checkpoint evidence, checked by StateCheckpoint traces. *)
   val state_checkpoint : B.term JSONDecode.decoder
@@ -638,16 +639,59 @@ val state_checkpoint : term decoder =
                 (checkpoint_unique_array checkpoint_transient_less checkpoint_transient),
               field "logs" (array checkpoint_log)))
 
+val outcome_kind =
+  let fun kind name = constant {Thy="extCallOracle",Name=name} in
+    andThen (field "kind" string) (fn value =>
+      case value of
+        "call" => succeed (kind "MessageCall")
+      | "delegatecall" => succeed (kind "DelegateMessageCall")
+      | "create" => succeed (kind "CreateCall")
+      | "create2" => JSONDecode.map (curry mk_comb (kind "Create2Call"))
+                       (field "salt" checkpoint_topic)
+      | _ => fail "invalid outcome kind")
+  end
+
+val replay_outcome_ty = runner_type "replay_outcome"
+val replay_outcome =
+  checkpoint_object $
+  JSONDecode.map (fn ((kind,target,value,data),(static,created,success,returned),
+                      (accounts,transient,logs,deletions)) =>
+    mk_record (replay_outcome_ty,
+      [("observedKind",kind),("observedTarget",target),("observedValue",value),
+       ("observedData",data),("observedStatic",static),("observedCreated",created),
+       ("observedSuccess",success),("observedReturn",returned),
+       ("observedAccounts",mk_list (accounts,checkpoint_account_ty)),
+       ("observedTransient",mk_list (transient,transient_entry_ty)),
+       ("observedLogs",mk_list (logs,log_entry_ty)),
+       ("observedDeletions",mk_list (deletions,word_ty 160))])) $
+  tuple3 (tuple4 (outcome_kind,field "target" checkpoint_address,
+                  field "value" checkpoint_word_num,field "data" checkpoint_bytes),
+          tuple4 (field "static" booltm,field "created" checkpoint_address,
+                  field "success" booltm,field "return_data" checkpoint_bytes),
+          tuple4 (field "state" $ field "accounts"
+                    (checkpoint_unique_array checkpoint_address_less checkpoint_account),
+                  field "state" $ field "transient_storage"
+                    (checkpoint_unique_array checkpoint_transient_less checkpoint_transient),
+                  field "state" $ field "logs" (array checkpoint_log),
+                  field "deletions" (array checkpoint_address)))
+
+fun with_outcomes direct supplied body =
+  JSONDecode.map (fn (trace,NONE) => mk_comb (direct,trace)
+                   | (trace,SOME outcomes) =>
+                       list_mk_comb (runner_const supplied,
+                         [trace,mk_list (outcomes,replay_outcome_ty)])) $
+  tuple2 (body,fieldD "outcomes" (JSONDecode.map SOME (array replay_outcome)) NONE)
+
 val trace : term decoder =
   check rawObject checkpoint_trace_members "duplicate checkpoint member" $
   andThen (field "trace_type" string) (fn kind =>
     case kind of
-      "call" => JSONDecode.map (curry mk_comb Call_tm) call
+      "call" => with_outcomes Call_tm "SuppliedCall" call
     | "deployment" =>
         andThen (field "deployment_type" string) (fn deployment_kind =>
           if deployment_kind = "raw_bytecode" orelse deployment_kind = "ir"
           then JSONDecode.map (curry mk_comb RawDeployment_tm) raw_deployment
-          else JSONDecode.map (curry mk_comb Deployment_tm) deployment)
+          else with_outcomes Deployment_tm "SuppliedDeployment" deployment)
     | "clear_transient_storage" => succeed ClearTransientStorage_tm
     | "state_checkpoint" =>
         JSONDecode.map (curry mk_comb (runner_const "StateCheckpoint"))
@@ -702,33 +746,52 @@ fun resolve_fixtures fixtures deps =
       (fn (name, _, _) => name = fixture_name_of_dep dep) fixtures of
       SOME fixture => fixture
     | NONE => raise Fail ("unresolved fixture dependency: " ^ dep)) deps
-(* Fixture dependencies are already flattened by the exporter. Resolve only
-   their final path component, preserving the exported dependency order. *)
-fun decode_cases (JSON.ARRAY values) =
-      [("case", decode indexed_traces (JSON.ARRAY values))]
-  | decode_cases (original as JSON.OBJECT items) = let
-      fun item_kind (_, json) = decode (field "item_type" string) json
-      val () = List.app (fn item =>
-        case item_kind item of
-          "test" => ()
-        | "fixture" => ()
-        | kind => raise JSONError
-            (Fail ("unknown item type: " ^ kind), #2 item)) items
-      val fixtures = List.mapPartial (fn (name,json) =>
-        if item_kind (name,json) = "fixture"
-        then SOME (name, json, decode fixture_decoder json)
-        else NONE) items
-      fun decode_test (name,json) =
-        if item_kind (name,json) = "fixture" then NONE
-        else let
-          val (deps,traces) = decode test_with_deps_decoder json
-          val resolved = resolve_fixtures fixtures deps
-            handle e as Fail _ => raise JSONError (e, original)
-          val setup = List.concat
-            (List.map (fn (_, _, fixture_traces) => fixture_traces) resolved)
-        in SOME (name, setup @ traces) end
-    in List.mapPartial decode_test items end
+fun prepare_fixture (_, json) = let
+  val traces = decode fixture_decoder json
+in fn () => traces end
+
+(* Keep each fixture's decode outcome for all tests that depend on it. *)
+fun prepare_native_fixture (fixture as (name, _)) =
+  prepare_fixture fixture
+  handle e => let
+    val message = "fixture " ^ name ^ ": " ^ exnMessage e
+  in fn () => raise Fail message end
+
+fun export_case_decoders prepare (original, items) = let
+  fun item_kind (_, json) = decode (field "item_type" string) json
+  val () = List.app (fn item =>
+    case item_kind item of
+      "test" => ()
+    | "fixture" => ()
+    | kind => raise JSONError
+        (Fail ("unknown item type: " ^ kind), #2 item)) items
+  val fixtures = List.mapPartial (fn (item as (name,json)) =>
+    if item_kind item = "fixture"
+    then SOME (name, json, prepare item)
+    else NONE) items
+  fun decode_test json () = let
+    val (deps,traces) = decode test_with_deps_decoder json
+    val resolved = resolve_fixtures fixtures deps
+      handle e as Fail _ => raise JSONError (e, original)
+    val setup = List.concat
+      (List.map (fn (_, _, fixture_traces) => fixture_traces ()) resolved)
+  in setup @ traces end
+  fun test_case (item as (name,json)) =
+    if item_kind item = "fixture" then NONE
+    else SOME (name, decode_test json)
+in List.mapPartial test_case items end
+
+fun decode_cases (json as JSON.ARRAY _) =
+      [("case", decode indexed_traces json)]
+  | decode_cases (original as JSON.OBJECT items) =
+      List.map (fn (name, traces) => (name, traces ()))
+        (export_case_decoders prepare_fixture (original, items))
   | decode_cases json = raise JSONError
       (Fail "expected exported test object or trace array", json)
+
+fun decode_native_cases (original as JSON.OBJECT items) =
+      export_case_decoders prepare_native_fixture (original, items)
+  | decode_native_cases json =
+      List.map (fn (name, traces) => (name, fn () => traces)) (decode_cases json)
 
 end

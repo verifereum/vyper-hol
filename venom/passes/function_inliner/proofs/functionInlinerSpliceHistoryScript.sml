@@ -1,0 +1,897 @@
+Theory functionInlinerSpliceHistory
+Ancestors
+  functionInlinerScopedRoom functionInlinerSiteRun loweringCallBudgetHistory
+  contextCodegenRel o1PassLift ptrDiscipline venomInst venomState list pair arithmetic
+  venomWf venomExecProofs rich_list extendRestoreGeometry functionInlinerRestoreDiscipline
+  functionInlinerContract functionInlinerDefs functionInlinerSiteLayout
+  loweringBudgetDallocaWindows loweringBudgetPathDeterminism
+  functionInlinerSiteShape functionInlinerSiteGuard unitShapeDefs loadElimOccurrence
+
+Definition inl_splice_block_index_def:
+  inl_splice_block_index site src dst (label,k) (tlabel,tk) <=>
+    if src = site.site_caller then
+      dst = site.site_target /\
+      (if label = site.site_block.bb_label /\ site.site_index < k then
+         tlabel = site.site_return /\ tk = k - SUC site.site_index
+       else tlabel = label /\ tk = k)
+    else if src = site.site_callee /\ dst = site.site_target then
+      tlabel = STRCAT site.site_prefix label /\ tk = k
+    else dst = src /\ tlabel = label /\ tk = k
+End
+
+(* A flattened return can execute several target instructions for one
+   source return. Only the first target record shares the source PC. *)
+Inductive inl_splice_recorded_path:
+[~entry:]
+  (!C C' site root troot name.
+    C.ctx_entry = SOME name /\ C'.ctx_entry = SOME name /\
+    lookup_function name C.ctx_functions = SOME root.bp_fn /\
+    lookup_function name C'.ctx_functions = SOME troot.bp_fn /\
+    root.bp_stack = [] /\ troot.bp_stack = [] /\
+    fn_entry_state root.bp_fn root.bp_state /\
+    fn_entry_state troot.bp_fn troot.bp_state /\
+    troot.bp_fn = (if root.bp_fn = site.site_caller then site.site_target else root.bp_fn) /\
+    inl_splice_block_index site root.bp_fn troot.bp_fn
+      (root.bp_state.vs_current_bb,root.bp_state.vs_inst_idx)
+      (troot.bp_state.vs_current_bb,troot.bp_state.vs_inst_idx) ==>
+    inl_splice_recorded_path C C' site root troot [] [] root troot [])
+[~edge:]
+  (!C C' site root troot h th p tp links e te extra q tq.
+    inl_splice_recorded_path C C' site root troot h th p tp links /\
+    (?D lo explicit marks tmarks.
+      lower_budget_path F (D,lo,explicit,C) root (h ++ [e]) marks q /\
+      lower_budget_path F (D,lo,explicit,C') troot (th ++ te::extra) tmarks tq) /\
+    (!sp dst. MEM (sp,dst) [(p,tp);(q,tq)] ==>
+      inl_splice_block_index site sp.bp_fn dst.bp_fn
+        (sp.bp_state.vs_current_bb,sp.bp_state.vs_inst_idx)
+        (dst.bp_state.vs_current_bb,dst.bp_state.vs_inst_idx) /\
+      dst.bp_fn =
+        (if sp.bp_fn = site.site_caller \/
+            (sp.bp_fn = site.site_callee /\
+             ?cf rest. sp.bp_stack = cf::rest /\ cf.cf_fn = site.site_caller /\
+               cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+               cf.cf_state.vs_inst_idx = site.site_index)
+         then site.site_target else sp.bp_fn)) /\
+    (case (e,te) of
+       (BudgetStep n ep i fuel res eq,BudgetStep tn etp ti tfuel tres etq) =>
+         ep = p /\ eq = q /\ etp = tp /\ etq = tq /\ extra = [] /\
+         p.bp_fn = q.bp_fn /\ p.bp_stack = q.bp_stack /\
+         tp.bp_fn = tq.bp_fn /\ tp.bp_stack = tq.bp_stack /\
+         (lower_event_allocates e <=> lower_event_allocates te) /\
+         (lower_event_consumes e <=> lower_event_consumes te) /\
+         (lower_event_sets_fmp e <=> lower_event_sets_fmp te)
+     | (BudgetCall n ep i f cs eq,BudgetCall tn etp ti tf tcs etq) =>
+         ep = p /\ eq = q /\ etp = tp /\ etq = tq /\ extra = []
+     | (BudgetReturn n ep i f r s b eq,BudgetReturn tn etp ti tf tr ts tb etq) =>
+         ep = p /\ eq = q /\ etp = tp /\ etq = tq /\ extra = []
+     | (BudgetCall n ep i f cs eq,BudgetStep tn etp ti tf tres etq) =>
+         ep = p /\ eq = q /\ etp = tp /\ etq = tq /\ extra = [] /\
+         p.bp_fn = site.site_caller /\ p.bp_state.vs_current_bb = site.site_block.bb_label /\
+         p.bp_state.vs_inst_idx = site.site_index /\ ti.inst_opcode = JMP
+     | (BudgetReturn n ep i f r s b eq,BudgetStep tn etp ti tf tres etq) =>
+         ep = p /\ eq = q /\ etp = tp /\
+         p.bp_fn = site.site_callee /\ tp.bp_fn = site.site_target /\
+         tp.bp_fn = tq.bp_fn /\ tp.bp_stack = tq.bp_stack /\
+         EVERY (\event. case event of
+           BudgetStep k pre j fuel res post => MEM j.inst_opcode [ASSIGN; JMP]
+         | _ => F) (te::extra)
+     | _ => F) ==>
+    inl_splice_recorded_path C C' site root troot (h ++ [e]) (th ++ te::extra)
+      q tq (links ++ [(LENGTH h,LENGTH th)]))
+End
+
+Overload inl_splice_quiet[local] =
+  ``\e. case e of
+          BudgetStep n p i fuel res q =>
+            ~lower_event_allocates e /\ ~lower_event_consumes e /\
+            ~lower_event_sets_fmp e
+        | _ => F``
+
+Triviality inl_splice_path_position:
+  inl_splice_recorded_path C C' site root troot h th p tp links ==>
+  inl_splice_block_index site p.bp_fn tp.bp_fn
+    (p.bp_state.vs_current_bb,p.bp_state.vs_inst_idx)
+    (tp.bp_state.vs_current_bb,tp.bp_state.vs_inst_idx)
+Proof
+  simp[Once inl_splice_recorded_path_cases, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  first_x_assum (qspecl_then [`p`, `tp`] mp_tac) >> simp[]
+QED
+
+Triviality inl_splice_pending_records:
+  !C C' site root troot h th q tq links.
+  inl_splice_recorded_path C C' site root troot h th q tq links ==>
+  !n. n < LENGTH h /\ lower_event_allocates (EL n h) /\
+      (!j. n < j /\ j < LENGTH h ==> inl_splice_quiet (EL j h)) ==>
+    ?tn. tn < LENGTH th /\ lower_event_allocates (EL tn th) /\
+      MEM (n,tn) links /\
+      (!j. tn < j /\ j < LENGTH th ==> inl_splice_quiet (EL j th)) /\
+      case (EL n h,EL tn th) of
+        (BudgetStep a p i fuel post next,BudgetStep ta tp ti tfuel tpost tnext) =>
+          tp.bp_fn = tq.bp_fn /\ tp.bp_stack = tq.bp_stack /\
+          inl_splice_block_index site p.bp_fn tp.bp_fn
+            (p.bp_state.vs_current_bb,p.bp_state.vs_inst_idx)
+            (tp.bp_state.vs_current_bb,tp.bp_state.vs_inst_idx)
+      | _ => F
+Proof
+  ho_match_mp_tac inl_splice_recorded_path_ind >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  rename1 `n < LENGTH (h ++ [e])` >>
+  Cases_on `n < LENGTH h`
+  >- (`inl_splice_quiet e` by
+        (first_x_assum (qspec_then `LENGTH h` mp_tac) >> simp[EL_APPEND_EQN]) >>
+      `!j. n < j /\ j < LENGTH h ==> inl_splice_quiet (EL j h)` by
+        (rpt strip_tac >> first_x_assum (qspec_then `j` mp_tac) >>
+         simp[EL_APPEND_EQN]) >>
+      `lower_event_allocates (EL n h)` by fs[EL_APPEND_EQN] >>
+      qpat_x_assum `!n. n < LENGTH h /\ _ ==> _` (qspec_then `n` mp_tac) >>
+      impl_tac >- simp[] >>
+      disch_then (qx_choose_then `tn` strip_assume_tac) >>
+      Cases_on `e` >> gvs[] >>
+      Cases_on `te` >> gvs[] >>
+      qexists_tac `tn` >>
+      simp[EL_APPEND_EQN, MEM_APPEND] >>
+      rpt strip_tac >> Cases_on `j < LENGTH th` >> simp[] >>
+      `j = LENGTH th` by decide_tac >> simp[]) >>
+  `n = LENGTH h` by fs[] >>
+  `lower_event_allocates e` by fs[EL_APPEND_EQN] >>
+  Cases_on `e` >> fs[lower_event_allocates_def] >>
+  Cases_on `te` >> gvs[] >>
+  qexists_tac `LENGTH th` >>
+  simp[EL_APPEND_EQN, MEM_APPEND] >>
+  metis_tac[]
+QED
+
+Triviality inl_splice_interior_positions:
+  MEM inst (inl_restore_interior opening a mids closing r) /\
+  (opening <> closing ==> r <= LENGTH closing.bb_instructions) ==>
+  ?bb k. k < LENGTH bb.bb_instructions /\
+    inl_restore_inside opening a mids closing r bb k /\
+    EL k bb.bb_instructions = inst
+Proof
+  Cases_on `opening = closing` >>
+  simp[inl_restore_interior_def, inl_restore_inside_def, MEM_APPEND,
+       MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  simp[MEM_EL, LENGTH_TAKE, LENGTH_DROP, EL_TAKE, EL_DROP, arithmeticTheory.MIN_DEF] >>
+  rpt strip_tac >> gvs[]
+  >- (qexists_tac `SUC a + n` >> fs[LENGTH_TAKE_EQ, LENGTH_DROP,
+       arithmeticTheory.MIN_DEF, EL_TAKE, EL_DROP] >> gvs[] >> decide_tac)
+  >- (qexistsl_tac [`opening`, `SUC a + n`] >> fs[EL_DROP] >> decide_tac)
+  >- (rename1 `k < LENGTH (EL m mids).bb_instructions` >>
+      qexistsl_tac [`EL m mids`, `k`] >> simp[] >> metis_tac[])
+  >- (qexistsl_tac [`closing`, `n`] >> fs[EL_TAKE] >> decide_tac)
+QED
+
+Theorem inl_splice_inside_instruction:
+  inl_restore_inside opening a mids closing r bb k /\
+  k < LENGTH bb.bb_instructions ==>
+  MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r)
+Proof
+  Cases_on `opening = closing` >>
+  simp[inl_restore_inside_def, inl_restore_interior_def, MEM_APPEND, MEM_FLAT,
+       MEM_MAP, PULL_EXISTS, DISJ_ASSOC] >>
+  rpt strip_tac >> gvs[]
+  >- (simp[MEM_EL, LENGTH_TAKE, LENGTH_DROP, arithmeticTheory.MIN_DEF] >>
+      qexists_tac `k - SUC a` >>
+      simp[EL_TAKE, EL_DROP, LENGTH_TAKE_EQ, LENGTH_DROP, arithmeticTheory.MIN_DEF] >> decide_tac)
+  >- (disj1_tac >> disj1_tac >> simp[MEM_EL, LENGTH_DROP] >>
+      qexists_tac `k - SUC a` >> simp[EL_DROP] >> decide_tac)
+  >- (disj1_tac >> disj2_tac >> metis_tac[EL_MEM, MEM_EL])
+  >- (disj2_tac >> simp[MEM_EL, LENGTH_TAKE, arithmeticTheory.MIN_DEF] >>
+      qexists_tac `k` >> simp[EL_TAKE, LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF])
+QED
+
+Triviality inl_splice_window_member:
+  extend_restore_ok bbs opening a mids closing r /\
+  inl_restore_inside opening a mids closing r bb k ==> MEM bb bbs
+Proof
+  Cases_on `opening = closing` >>
+  simp[extend_restore_ok_def, LET_THM, inl_restore_inside_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Triviality inl_splice_inside_opcodes:
+  extend_restore_ok bbs opening a mids closing r /\
+  inl_restore_inside opening a mids closing r bb k /\
+  k < LENGTH bb.bb_instructions ==>
+  ~MEM (EL k bb.bb_instructions).inst_opcode [DALLOCA; INVOKE; PHI]
+Proof
+  strip_tac >> drule_all inl_splice_inside_instruction >> strip_tac >>
+  fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Triviality inl_splice_unique_position:
+  wf_function func /\ lookup_block l func.fn_blocks = SOME tb /\
+  get_instruction tb k = SOME inst /\ MEM bb func.fn_blocks /\
+  j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = inst ==>
+  tb = bb /\ l = bb.bb_label /\ k = j
+Proof
+  strip_tac >>
+  `lookup_block bb.bb_label func.fn_blocks = SOME bb` by metis_tac[wf_lookup_block] >>
+  `get_instruction bb j = SOME inst` by simp[get_instruction_def] >>
+  `l = bb.bb_label /\ k = j` by
+    (irule inl_distinct_instruction_location >>
+     fs[wf_function_def, fn_inst_ids_distinct_def] >> metis_tac[]) >>
+  fs[]
+QED
+
+Triviality inl_splice_caller_fetch:
+  inl_site_layout C C' id ist ist' site /\
+  MEM bb site.site_caller.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  ~MEM (EL k bb.bb_instructions).inst_opcode [PHI; INVOKE] /\
+  inl_splice_block_index site site.site_caller site.site_target
+    (bb.bb_label,k) (l,idx) ==>
+  ?tb. lookup_block l site.site_target.fn_blocks = SOME tb /\
+    get_instruction tb idx = SOME (EL k bb.bb_instructions)
+Proof
+  strip_tac >>
+  `wf_function site.site_caller` by fs[inl_site_layout_def, LET_THM] >>
+  `lookup_block bb.bb_label site.site_caller.fn_blocks = SOME bb` by
+    metis_tac[wf_lookup_block] >>
+  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by
+    simp[get_instruction_def] >>
+  `bb.bb_label = site.site_block.bb_label ==> k <> site.site_index` by
+    (strip_tac >> CCONTR_TAC >> gvs[] >>
+     fs[inl_site_layout_def, LET_THM] >> gvs[]) >>
+  mp_tac (Q.INST [`l` |-> `bb.bb_label`,
+                  `inst` |-> `EL k bb.bb_instructions`]
+    (SPEC_ALL inl_site_layout_caller_inst)) >>
+  impl_tac >- fs[] >>
+  fs[inl_splice_block_index_def] >> rw[] >> gvs[] >> metis_tac[]
+QED
+
+Triviality inl_splice_caller_anchor:
+  inl_site_layout C C' id ist ist' site /\
+  MEM bb site.site_caller.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  ~MEM (EL k bb.bb_instructions).inst_opcode [PHI; INVOKE] /\
+  MEM tb site.site_target.fn_blocks /\ tk < LENGTH tb.bb_instructions /\
+  EL tk tb.bb_instructions = EL k bb.bb_instructions ==>
+  inl_splice_block_index site site.site_caller site.site_target
+    (bb.bb_label,k) (tb.bb_label,tk)
+Proof
+  strip_tac >>
+  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+  qabbrev_tac `post_split = (bb.bb_label = site.site_block.bb_label /\ site.site_index < k)` >>
+  qabbrev_tac `l = if post_split then site.site_return else bb.bb_label` >>
+  qabbrev_tac `idx = if post_split then k - SUC site.site_index else k` >>
+  `inl_splice_block_index site site.site_caller site.site_target (bb.bb_label,k) (l,idx)` by
+    (Cases_on `bb.bb_label = site.site_block.bb_label /\ site.site_index < k` >>
+     simp[inl_splice_block_index_def, Abbr `post_split`, Abbr `l`, Abbr `idx`]) >>
+  drule_all inl_splice_caller_fetch >> strip_tac >>
+  drule_all inl_splice_unique_position >> strip_tac >> gvs[]
+QED
+
+Triviality inl_splice_caller_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\
+  extend_restore_ok site.site_caller.fn_blocks opening a mids closing r /\
+  inl_restore_inside opening a mids closing r bb k /\ k < LENGTH bb.bb_instructions /\
+  inl_splice_block_index site site.site_caller site.site_target
+    (bb.bb_label,k) (cl,ck) ==>
+  ?topening ta tmids tclosing tr tb.
+    extend_restore_ok site.site_target.fn_blocks topening ta tmids tclosing tr /\
+    inl_splice_block_index site site.site_caller site.site_target
+      (opening.bb_label,a) (topening.bb_label,ta) /\
+    inl_splice_block_index site site.site_caller site.site_target
+      (closing.bb_label,r) (tclosing.bb_label,tr) /\
+    lookup_block cl site.site_target.fn_blocks = SOME tb /\
+    ck < LENGTH tb.bb_instructions /\ inl_restore_inside topening ta tmids tclosing tr tb ck
+Proof
+  strip_tac >>
+  qpat_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+  drule_all inl_restore_splice_caller_window >> strip_tac >>
+  `MEM opening site.site_caller.fn_blocks /\ MEM closing site.site_caller.fn_blocks /\
+   a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+   (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+   (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `MEM topening site.site_target.fn_blocks /\ MEM tclosing site.site_target.fn_blocks /\
+   ta < LENGTH topening.bb_instructions /\ tr < LENGTH tclosing.bb_instructions` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `inl_splice_block_index site site.site_caller site.site_target
+      (opening.bb_label,a) (topening.bb_label,ta) /\
+   inl_splice_block_index site site.site_caller site.site_target
+      (closing.bb_label,r) (tclosing.bb_label,tr)` by
+    (conj_tac >> irule inl_splice_caller_anchor >> simp[] >> metis_tac[]) >>
+  drule_all inl_splice_inside_instruction >> strip_tac >>
+  drule_all inl_splice_inside_opcodes >> strip_tac >>
+  `MEM bb site.site_caller.fn_blocks` by metis_tac[inl_splice_window_member] >>
+  `~MEM (EL k bb.bb_instructions).inst_opcode [PHI; INVOKE]` by fs[] >>
+  drule_all inl_splice_caller_fetch >> strip_tac >>
+  `r < LENGTH closing.bb_instructions /\ tr < LENGTH tclosing.bb_instructions` by simp[] >>
+  `?cb j. j < LENGTH cb.bb_instructions /\
+    inl_restore_inside topening ta tmids tclosing tr cb j /\
+    EL j cb.bb_instructions = EL k bb.bb_instructions` by
+    (irule inl_splice_interior_positions >> simp[] >> decide_tac) >>
+  `MEM cb site.site_target.fn_blocks` by metis_tac[inl_splice_window_member] >>
+  drule_all inl_splice_unique_position >> strip_tac >>
+  qexistsl_tac [`topening`, `ta`, `tmids`, `tclosing`, `tr`, `tb`] >> fs[]
+QED
+
+Overload inl_splice_ordinary[local] =
+  ``\i. ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP``
+
+Overload inl_splice_fields[local] =
+  ``\site i. inline_inst_fields
+    (clone_instruction site.site_prefix (fn_labels site.site_callee) i)``
+
+Triviality inl_splice_clone_suffix:
+  inl_site_layout C C' id ist ist' site /\
+  MEM bb site.site_callee.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  EVERY inl_splice_ordinary (DROP k bb.bb_instructions) ==>
+  ?tb. lookup_block (STRCAT site.site_prefix bb.bb_label) site.site_target.fn_blocks = SOME tb /\
+    MAP inline_inst_fields (DROP k tb.bb_instructions) =
+    MAP (inl_splice_fields site) (DROP k bb.bb_instructions)
+Proof
+  strip_tac >>
+  qpat_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+  `lookup_block bb.bb_label site.site_callee.fn_blocks = SOME bb` by
+    metis_tac[wf_lookup_block] >>
+  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by simp[get_instruction_def] >>
+  `bb_well_formed bb /\ MEM bb.bb_label (fn_labels site.site_callee)` by
+    (fs[wf_function_def, fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  `site.site_index < LENGTH site.site_block.bb_instructions /\
+    (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `DROP k bb.bb_instructions = EL k bb.bb_instructions :: DROP (SUC k) bb.bb_instructions` by
+    metis_tac[DROP_BY_DROP_SUC] >>
+  `inl_splice_ordinary (EL k bb.bb_instructions) /\
+    EVERY inl_splice_ordinary (DROP (SUC k) bb.bb_instructions)` by
+    fs[] >>
+  `!args outs label n.
+    rewrite_inline_insts args outs label
+      (MAP (clone_instruction site.site_prefix (fn_labels site.site_callee))
+        (DROP (SUC k) bb.bb_instructions)) n =
+    (MAP (clone_instruction site.site_prefix (fn_labels site.site_callee))
+       (DROP (SUC k) bb.bb_instructions),n)` by
+    (rpt gen_tac >> irule inl_restore_interior_rewrite >>
+     fs[EVERY_MAP, clone_instruction_def]) >>
+  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
+                  `source` |-> `site.site_block`, `fn'` |-> `site.site_target`,
+                  `site_id` |-> `id`, `i` |-> `site.site_index`, `lbl` |-> `bb.bb_label`,
+                  `cb` |-> `bb`, `p` |-> `site.site_prefix`, `r` |-> `site.site_return`,
+                  `inst` |-> `EL k bb.bb_instructions`]
+    (SPEC_ALL inl_site_clone_rewrite)) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  simp[rewrite_inline_inst_def, clone_instruction_def, MAP_MAP_o, combinTheory.o_DEF]
+QED
+
+Triviality inl_splice_clone_interval:
+  inl_site_layout C C' id ist ist' site /\
+  MEM bb site.site_callee.fn_blocks /\ lo < hi /\ hi <= LENGTH bb.bb_instructions /\
+  (!k. lo <= k /\ k < hi ==> inl_splice_ordinary (EL k bb.bb_instructions)) ==>
+  ?tb. lookup_block (STRCAT site.site_prefix bb.bb_label) site.site_target.fn_blocks = SOME tb /\
+    hi <= LENGTH tb.bb_instructions /\
+    !k. lo <= k /\ k < hi ==>
+      inline_inst_fields (EL k tb.bb_instructions) =
+      inl_splice_fields site (EL k bb.bb_instructions)
+Proof
+  strip_tac >>
+  `lookup_block bb.bb_label site.site_callee.fn_blocks = SOME bb` by
+    (irule wf_lookup_block >> fs[inl_site_layout_def, LET_THM]) >>
+  `!k. lo <= k /\ k < hi ==>
+    ?tb j. lookup_block (STRCAT site.site_prefix bb.bb_label) site.site_target.fn_blocks = SOME tb /\
+      get_instruction tb k = SOME j /\
+      inline_inst_fields j = inl_splice_fields site (EL k bb.bb_instructions)` by
+    (rpt strip_tac >>
+     `k < LENGTH bb.bb_instructions` by decide_tac >>
+     `get_instruction bb k = SOME (EL k bb.bb_instructions)` by simp[get_instruction_def] >>
+     `inl_splice_ordinary (EL k bb.bb_instructions)` by
+       (first_x_assum irule >> simp[]) >> fs[] >>
+     drule_all inl_site_layout_clone_inst >> metis_tac[]) >>
+  qpat_assum `!k. _ ==> ?tb j. _` (qspec_then `PRE hi` mp_tac) >>
+  impl_tac >- decide_tac >>
+  strip_tac >> qexists_tac `tb` >>
+  fs[get_instruction_def, AllCaseEqs()]
+QED
+
+Triviality inl_splice_recorded_steps:
+  !checked cfg root h marks q.
+    lower_budget_path checked cfg root h marks q ==>
+    !n m p i fuel res next. n < LENGTH h /\ EL n h = BudgetStep m p i fuel res next ==>
+      m = n /\ ?post. res = OK post
+Proof
+  ho_match_mp_tac lower_budget_path_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  gvs[EL_APPEND_EQN] >>
+  rename1 `n < LENGTH h + 1` >>
+  `n < LENGTH h \/ n = LENGTH h` by decide_tac >>
+  pop_assum strip_assume_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality inl_splice_target_pending:
+  lower_budget_path F (D,lo,explicit,C) root h marks q /\
+  lower_history_pairs h pair /\ n < LENGTH h /\ lower_event_allocates (EL n h) /\
+  (!j. n < j /\ j < LENGTH h ==> inl_splice_quiet (EL j h)) /\
+  (!i. active_inst q.bp_fn i q.bp_state ==> i.inst_opcode <> DALLOCA) ==>
+  lower_history_restore_pending h q n /\ pair n = LENGTH h
+Proof
+  strip_tac >> conj_tac
+  >- (simp[lower_history_restore_pending_def] >>
+      rpt strip_tac >>
+      qpat_x_assum `!j. _ ==> inl_splice_quiet _` (qspec_then `j` mp_tac) >> simp[] >>
+      Cases_on `EL j h` >> simp[] >> strip_tac >>
+      drule inl_splice_recorded_steps >>
+      disch_then drule_all >> metis_tac[]) >>
+  qpat_assum `lower_history_pairs h pair`
+    (mp_tac o hd o CONJUNCTS o REWRITE_RULE [lower_history_pairs_def]) >>
+  disch_then (qspec_then `n` mp_tac) >> simp[] >> strip_tac
+  >- (qpat_x_assum `!j. _ ==> inl_splice_quiet _` (qspec_then `pair n` mp_tac) >>
+      simp[] >> Cases_on `EL (pair n) h` >> simp[]) >>
+  fs[lower_history_restored_def] >>
+  qpat_x_assum `!j. _ ==> inl_splice_quiet _` (qspec_then `pair n` mp_tac) >>
+  simp[lower_event_sets_fmp_def]
+QED
+
+Triviality inl_splice_clone_slice:
+  lo <= hi /\ hi <= LENGTH xs /\ hi <= LENGTH ys /\
+  (!k. lo <= k /\ k < hi ==> left (EL k xs) = right (EL k ys)) ==>
+  MAP left (TAKE (hi - lo) (DROP lo xs)) =
+  MAP right (TAKE (hi - lo) (DROP lo ys))
+Proof
+  strip_tac >> simp[LIST_EQ_REWRITE, LENGTH_TAKE_EQ, LENGTH_DROP, arithmeticTheory.MIN_DEF] >>
+  rpt strip_tac >>
+  rename1 `n < hi - lo` >>
+  `n < hi - lo /\ lo + n < hi /\ lo <= lo + n` by decide_tac >>
+  simp[EL_MAP, EL_TAKE, EL_DROP, LENGTH_TAKE_EQ, LENGTH_DROP, ADD_COMM] >>
+  first_x_assum (qspec_then `lo + n` mp_tac) >> simp[ADD_COMM]
+QED
+
+Triviality inl_splice_clone_middle_blocks:
+  !mids tmids.
+    inl_site_layout C C' id ist ist' site /\
+    EVERY (\bb. MEM bb site.site_callee.fn_blocks /\
+      EVERY inl_splice_ordinary bb.bb_instructions) mids /\
+    EVERY (\tb. MEM tb site.site_target.fn_blocks) tmids /\
+    MAP (\tb. tb.bb_label) tmids = MAP (\bb. STRCAT site.site_prefix bb.bb_label) mids ==>
+    MAP inline_inst_fields (FLAT (MAP (\tb. tb.bb_instructions) tmids)) =
+    MAP (inl_splice_fields site) (FLAT (MAP (\bb. bb.bb_instructions) mids))
+Proof
+  Induct_on `mids` >> Cases_on `tmids` >> simp[] >> rpt strip_tac >> fs[] >>
+  rename1 `MEM bb site.site_callee.fn_blocks` >>
+  rename1 `MEM tb site.site_target.fn_blocks` >>
+  `wf_function site.site_callee /\ wf_function site.site_target` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `bb_well_formed bb` by fs[wf_function_def] >>
+  `0 < LENGTH bb.bb_instructions` by (Cases_on `bb.bb_instructions` >> fs[bb_well_formed_def]) >>
+  mp_tac (Q.INST [`k` |-> `0`] (SPEC_ALL inl_splice_clone_suffix)) >>
+  impl_tac >- simp[] >> simp[] >> strip_tac >>
+  `lookup_block tb.bb_label site.site_target.fn_blocks = SOME tb` by
+    metis_tac[wf_lookup_block] >>
+  gvs[]
+QED
+
+Triviality inl_splice_window_code:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  MEM topening dst.fn_blocks /\ MEM tclosing dst.fn_blocks /\
+  EVERY (\bb. MEM bb dst.fn_blocks) tmids /\
+  a < LENGTH topening.bb_instructions /\ r < LENGTH tclosing.bb_instructions /\
+  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) dst.fn_blocks /\
+  (if topening = tclosing then tmids = [] /\ a < r
+   else inl_restore_cfg_region dst.fn_blocks topening tmids tclosing) /\
+  inline_inst_fields (EL a topening.bb_instructions) = inl_splice_fields site (EL a opening.bb_instructions) /\
+  inline_inst_fields (EL r tclosing.bb_instructions) = inl_splice_fields site (EL r closing.bb_instructions) /\
+  MAP inline_inst_fields (inl_restore_interior topening a tmids tclosing r) =
+  MAP (inl_splice_fields site) (inl_restore_interior opening a mids closing r) ==>
+  extend_restore_ok dst.fn_blocks topening a tmids tclosing r
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`bbs` |-> `dst.fn_blocks`, `opening` |-> `topening`,
+    `closing` |-> `tclosing`, `mids` |-> `tmids`] (SPEC_ALL inl_restore_window_cfg)) >>
+  impl_tac >- simp[] >>
+  disch_then (fn th => REWRITE_TAC [th]) >>
+  `?v. (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+    (EL a opening.bb_instructions).inst_outputs = [v] /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+    (EL r closing.bb_instructions).inst_operands = [Var v] /\
+    EVERY (\i. ~MEM v i.inst_outputs /\ ~MEM i.inst_opcode
+      [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+       INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI])
+      (inl_restore_interior opening a mids closing r)` by
+    fs[extend_restore_ok_def, inl_restore_interior_def, LET_THM] >>
+  `(EL a topening.bb_instructions).inst_opcode = DALLOCA /\
+   (EL a topening.bb_instructions).inst_outputs = [STRCAT site.site_prefix v] /\
+   (EL r tclosing.bb_instructions).inst_opcode = SETFMP /\
+   (EL r tclosing.bb_instructions).inst_operands = [Var (STRCAT site.site_prefix v)]` by
+    fs[inline_inst_fields_def, clone_instruction_def, clone_operand_def] >>
+  qexists_tac `STRCAT site.site_prefix v` >> asm_rewrite_tac[] >>
+  simp_tac bool_ss [EVERY_MEM] >> rpt gen_tac >> disch_tac >>
+  `MEM (inline_inst_fields i)
+      (MAP inline_inst_fields (inl_restore_interior topening a tmids tclosing r))` by
+    (simp[MEM_MAP] >> metis_tac[]) >>
+  `MEM (inline_inst_fields i)
+      (MAP (inl_splice_fields site) (inl_restore_interior opening a mids closing r))` by
+    metis_tac[] >>
+  pop_assum (mp_tac o REWRITE_RULE [MEM_MAP]) >>
+  disch_then (qx_choose_then `src_inst` strip_assume_tac) >>
+  qpat_x_assum `inline_inst_fields i = _`
+    (REWRITE_TAC o CONJUNCTS o SIMP_RULE (srw_ss()) [inline_inst_fields_def, clone_instruction_def]) >>
+  qpat_assum `EVERY _ (inl_restore_interior opening a mids closing r)`
+    ((qspec_then `src_inst` mp_tac) o REWRITE_RULE [EVERY_MEM]) >>
+  simp[MEM_MAP, stringTheory.STRCAT_11]
+QED
+
+Triviality inl_splice_target_block_shape:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist ==>
+  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) site.site_target.fn_blocks
+Proof
+  strip_tac >>
+  qpat_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  fs[EVERY_MEM, wf_function_def, fn_inst_wf_def] >> rpt strip_tac >>
+  `bb_well_formed bb` by metis_tac[] >> simp[] >>
+  `MEM (LAST bb.bb_instructions) bb.bb_instructions` by
+    (qpat_assum `bb_well_formed bb` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >>
+     metis_tac[LAST_MEM]) >>
+  `MEM (LAST bb.bb_instructions) (fn_insts site.site_target)` by
+    (simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+  irule inl_restore_targets_label_positions >> conj_tac >- metis_tac[] >>
+  irule simplifyCfgShapeCoreTheory.label_positions_ok_scfg_label_positions >>
+  fs[inst_shape_ok_def]
+QED
+
+Triviality inl_splice_clone_same_block:
+  inl_site_layout C C' id ist ist' site /\
+  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) site.site_target.fn_blocks /\
+  canonical_param_prefix site.site_callee /\
+  extend_restore_ok site.site_callee.fn_blocks bb a [] bb r ==>
+  ?tb. lookup_block (STRCAT site.site_prefix bb.bb_label) site.site_target.fn_blocks = SOME tb /\
+    extend_restore_ok site.site_target.fn_blocks tb a [] tb r
+Proof
+  strip_tac >>
+  drule_all inl_restore_window_interior_ordinary >>
+  simp[inl_restore_interior_def, EVERY_EL, LENGTH_TAKE_EQ, LENGTH_DROP,
+       arithmeticTheory.MIN_DEF] >> strip_tac >>
+  `a < r /\ r < LENGTH bb.bb_instructions /\ MEM bb site.site_callee.fn_blocks /\
+    (EL a bb.bb_instructions).inst_opcode = DALLOCA /\
+    (EL r bb.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `!k. a <= k /\ k < SUC r ==> inl_splice_ordinary (EL k bb.bb_instructions)` by
+    (rpt strip_tac >>
+     Cases_on `k = a \/ k = r` >> gvs[is_param_opcode_def] >>
+     first_x_assum (qspec_then `k - SUC a` mp_tac) >>
+     `k - SUC a < r - SUC a /\ k - SUC a < LENGTH bb.bb_instructions - SUC a /\
+       k - SUC a + SUC a = k` by decide_tac >>
+     simp[EL_TAKE, EL_DROP, LENGTH_TAKE_EQ, LENGTH_DROP, arithmeticTheory.MIN_DEF]) >>
+  mp_tac (Q.INST [`lo` |-> `a`, `hi` |-> `SUC r`] (SPEC_ALL inl_splice_clone_interval)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qexists_tac `tb` >> simp[] >>
+  `MEM tb site.site_target.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `a < LENGTH tb.bb_instructions /\ r < LENGTH tb.bb_instructions` by decide_tac >>
+  `inline_inst_fields (EL a tb.bb_instructions) = inl_splice_fields site (EL a bb.bb_instructions) /\
+   inline_inst_fields (EL r tb.bb_instructions) = inl_splice_fields site (EL r bb.bb_instructions)` by
+    (conj_tac >> first_x_assum irule >> simp[]) >>
+  `MAP inline_inst_fields (TAKE (r - SUC a) (DROP (SUC a) tb.bb_instructions)) =
+    MAP (inl_splice_fields site) (TAKE (r - SUC a) (DROP (SUC a) bb.bb_instructions))` by
+    (irule inl_splice_clone_slice >> simp[] >> rpt strip_tac >>
+     first_x_assum irule >> decide_tac) >>
+  mp_tac (Q.INST [`fn` |-> `site.site_callee`, `dst` |-> `site.site_target`,
+    `opening` |-> `bb`, `closing` |-> `bb`, `mids` |-> `[]:basic_block list`,
+    `topening` |-> `tb`, `tclosing` |-> `tb`, `tmids` |-> `[]:basic_block list`]
+    (SPEC_ALL inl_splice_window_code)) >>
+  simp[inl_restore_interior_def]
+QED
+
+Triviality inl_splice_clone_open_tail:
+  inl_site_layout C C' id ist ist' site /\
+  lookup_block (STRCAT site.site_prefix bb.bb_label) site.site_target.fn_blocks = SOME tb /\
+  MEM bb site.site_callee.fn_blocks /\ a < LENGTH bb.bb_instructions /\
+  inl_splice_ordinary (EL a bb.bb_instructions) /\
+  EVERY inl_splice_ordinary (DROP (SUC a) bb.bb_instructions) ==>
+  a < LENGTH tb.bb_instructions /\
+  inline_inst_fields (EL a tb.bb_instructions) = inl_splice_fields site (EL a bb.bb_instructions) /\
+  MAP inline_inst_fields (DROP (SUC a) tb.bb_instructions) =
+  MAP (inl_splice_fields site) (DROP (SUC a) bb.bb_instructions)
+Proof
+  strip_tac >>
+  `DROP a bb.bb_instructions = EL a bb.bb_instructions :: DROP (SUC a) bb.bb_instructions` by
+    metis_tac[DROP_BY_DROP_SUC] >>
+  `EVERY inl_splice_ordinary (DROP a bb.bb_instructions)` by simp[] >>
+  drule_all inl_splice_clone_suffix >> strip_tac >> gvs[] >>
+  `a < LENGTH tb.bb_instructions` by
+    (qpat_assum `MAP inline_inst_fields (DROP a tb.bb_instructions) = _`
+       (mp_tac o Q.AP_TERM `LENGTH`) >>
+     simp[LENGTH_DROP] >> decide_tac) >>
+  `DROP a tb.bb_instructions = EL a tb.bb_instructions :: DROP (SUC a) tb.bb_instructions` by
+    metis_tac[DROP_BY_DROP_SUC] >>
+  fs[]
+QED
+
+Triviality inl_splice_clone_multiblock:
+  inl_site_layout C C' id ist ist' site /\
+  canonical_param_prefix site.site_callee /\
+  EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
+    get_successors (LAST bb.bb_instructions)) site.site_target.fn_blocks /\
+  extend_restore_ok site.site_callee.fn_blocks opening a mids closing r /\
+  opening <> closing /\ topening <> tclosing /\
+  extend_restore_ok site.site_target.fn_blocks topening ta tmids tclosing tr /\
+  topening.bb_label = STRCAT site.site_prefix opening.bb_label /\
+  tclosing.bb_label = STRCAT site.site_prefix closing.bb_label /\
+  MAP (\bb. bb.bb_label) tmids = MAP (\bb. STRCAT site.site_prefix bb.bb_label) mids ==>
+  extend_restore_ok site.site_target.fn_blocks topening a tmids tclosing r
+Proof
+  strip_tac >>
+  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+  `MEM topening site.site_target.fn_blocks /\ MEM tclosing site.site_target.fn_blocks /\
+   EVERY (\bb. MEM bb site.site_target.fn_blocks) tmids /\
+   ta < LENGTH topening.bb_instructions /\ tr < LENGTH tclosing.bb_instructions` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  `inl_restore_cfg_region site.site_target.fn_blocks topening tmids tclosing` by
+    (mp_tac (Q.INST [`bbs` |-> `site.site_target.fn_blocks`, `opening` |-> `topening`,
+       `closing` |-> `tclosing`, `mids` |-> `tmids`, `a` |-> `ta`, `r` |-> `tr`]
+       (SPEC_ALL inl_restore_window_cfg)) >> simp[] >> strip_tac >> simp[]) >>
+  `lookup_block (STRCAT site.site_prefix opening.bb_label) site.site_target.fn_blocks = SOME topening /\
+   lookup_block (STRCAT site.site_prefix closing.bb_label) site.site_target.fn_blocks = SOME tclosing` by
+    metis_tac[wf_lookup_block] >>
+  `MEM opening site.site_callee.fn_blocks /\ MEM closing site.site_callee.fn_blocks /\
+   EVERY (\bb. MEM bb site.site_callee.fn_blocks) mids /\
+   a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions /\
+   (EL a opening.bb_instructions).inst_opcode = DALLOCA /\
+   (EL r closing.bb_instructions).inst_opcode = SETFMP` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  drule_all inl_restore_window_interior_ordinary >>
+  simp[inl_restore_interior_def, EVERY_APPEND, EVERY_FLAT, EVERY_MAP] >> strip_tac >>
+  `inl_splice_ordinary (EL a opening.bb_instructions)` by simp[is_param_opcode_def] >>
+  drule_all inl_splice_clone_open_tail >> strip_tac >>
+  `!k. 0 <= k /\ k < SUC r ==> inl_splice_ordinary (EL k closing.bb_instructions)` by
+    (gen_tac >> strip_tac >> Cases_on `k = r` >> gvs[is_param_opcode_def] >>
+     `k < r` by decide_tac >>
+     qpat_assum `EVERY inl_splice_ordinary (TAKE r closing.bb_instructions)`
+       (mp_tac o Q.SPEC `k` o REWRITE_RULE [EVERY_EL]) >>
+     simp[LENGTH_TAKE_EQ, EL_TAKE, arithmeticTheory.MIN_DEF]) >>
+  mp_tac (Q.INST [`bb` |-> `closing`, `lo` |-> `0`, `hi` |-> `SUC r`]
+    (SPEC_ALL inl_splice_clone_interval)) >>
+  impl_tac >- simp[] >> simp[] >> strip_tac >> gvs[] >>
+  `MAP inline_inst_fields (TAKE r tclosing.bb_instructions) =
+    MAP (inl_splice_fields site) (TAKE r closing.bb_instructions)` by
+    (`MAP inline_inst_fields (TAKE (r - 0) (DROP 0 tclosing.bb_instructions)) =
+       MAP (inl_splice_fields site) (TAKE (r - 0) (DROP 0 closing.bb_instructions))`
+       suffices_by simp[] >>
+     irule inl_splice_clone_slice >> simp[] >>
+     rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  `EVERY (\bb. MEM bb site.site_callee.fn_blocks /\ EVERY inl_splice_ordinary bb.bb_instructions) mids` by
+    simp[EVERY_CONJ] >>
+  drule_all inl_splice_clone_middle_blocks >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `site.site_callee`, `dst` |-> `site.site_target`]
+    (SPEC_ALL inl_splice_window_code)) >>
+  simp[inl_restore_interior_def, MAP_APPEND]
+QED
+
+Triviality inl_splice_clone_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ extend_restore_ok site.site_callee.fn_blocks opening a mids closing r ==>
+  ?topening tmids tclosing.
+    extend_restore_ok site.site_target.fn_blocks topening a tmids tclosing r /\
+    topening.bb_label = STRCAT site.site_prefix opening.bb_label /\
+    tclosing.bb_label = STRCAT site.site_prefix closing.bb_label /\
+    MAP (\bb. bb.bb_label) tmids = MAP (\bb. STRCAT site.site_prefix bb.bb_label) mids
+Proof
+  strip_tac >>
+  qpat_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+  `canonical_param_prefix site.site_callee` by
+    (qpat_x_assum `inliner_shape_ok C`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inliner_shape_ok_def, LET_THM, EVERY_MEM]) >>
+     res_tac) >>
+  drule_all inl_splice_target_block_shape >> strip_tac >>
+  Cases_on `opening = closing`
+  >- (`mids = []` by fs[extend_restore_ok_def, LET_THM] >> gvs[] >>
+      drule_all inl_splice_clone_same_block >> strip_tac >>
+      qexistsl_tac [`tb`, `tb`] >> simp[] >> metis_tac[lookup_block_label]) >>
+  drule_all inl_restore_splice_callee_window >> strip_tac >>
+  `topening <> tclosing` by
+    (`MEM opening site.site_callee.fn_blocks /\ MEM closing site.site_callee.fn_blocks` by
+       fs[extend_restore_ok_def, LET_THM] >>
+     fs[wf_function_def] >>
+     metis_tac[stringTheory.STRCAT_11, makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
+  qexistsl_tac [`topening`, `tmids`, `tclosing`] >> simp[] >>
+  mp_tac (Q.INST [`ta` |-> `ta`, `tr` |-> `tr`]
+    (SPEC_ALL inl_splice_clone_multiblock)) >> simp[]
+QED
+
+Triviality inl_splice_block_lookup:
+  wf_function func /\ MEM bb func.fn_blocks /\ MEM tb func.fn_blocks ==>
+  (bb.bb_label = tb.bb_label <=> bb = tb)
+Proof
+  metis_tac[wf_lookup_block, optionTheory.SOME_11]
+QED
+
+Triviality inl_splice_clone_inside:
+  wf_function src /\ wf_function dst /\
+  extend_restore_ok src.fn_blocks opening a mids closing r /\
+  extend_restore_ok dst.fn_blocks topening a tmids tclosing r /\
+  topening.bb_label = STRCAT prefix opening.bb_label /\
+  tclosing.bb_label = STRCAT prefix closing.bb_label /\
+  MAP (\bb. bb.bb_label) tmids = MAP (\bb. STRCAT prefix bb.bb_label) mids /\
+  inl_restore_inside opening a mids closing r bb k /\ MEM tb dst.fn_blocks /\
+  tb.bb_label = STRCAT prefix bb.bb_label ==>
+  inl_restore_inside topening a tmids tclosing r tb k
+Proof
+  strip_tac >>
+  `MEM bb src.fn_blocks` by metis_tac[inl_splice_window_member] >>
+  `MEM opening src.fn_blocks /\ MEM closing src.fn_blocks /\
+   MEM topening dst.fn_blocks /\ MEM tclosing dst.fn_blocks /\
+   EVERY (\bb. MEM bb dst.fn_blocks) tmids` by fs[extend_restore_ok_def, LET_THM] >>
+  `(topening = tclosing <=> opening = closing) /\
+    (tb = topening <=> bb = opening) /\ (tb = tclosing <=> bb = closing)` by
+    metis_tac[inl_splice_block_lookup, stringTheory.STRCAT_11] >>
+  `MEM bb mids ==> MEM tb tmids` by
+    (strip_tac >>
+     `MEM (STRCAT prefix bb.bb_label) (MAP (\bb. STRCAT prefix bb.bb_label) mids)` by
+       (simp[MEM_MAP] >> qexists_tac `bb` >> simp[]) >>
+     `MEM tb.bb_label (MAP (\bb. bb.bb_label) tmids)` by simp[] >>
+     qpat_x_assum `MEM _ (MAP (\bb. bb.bb_label) tmids)`
+       (strip_assume_tac o REWRITE_RULE [MEM_MAP]) >>
+     fs[EVERY_MEM] >> metis_tac[inl_splice_block_lookup]) >>
+  Cases_on `opening = closing` >> fs[inl_restore_inside_def] >> metis_tac[]
+QED
+
+Triviality inl_splice_aligned_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ wf_function src /\ wf_function dst /\
+  extend_restore_ok src.fn_blocks opening a mids closing r /\
+  inl_restore_inside opening a mids closing r bb k /\ k < LENGTH bb.bb_instructions /\
+  inl_splice_block_index site src dst (bb.bb_label,k) (cl,ck) /\
+  lookup_block cl dst.fn_blocks = SOME tb /\ ck < LENGTH tb.bb_instructions ==>
+  ?topening ta tmids tclosing tr.
+    extend_restore_ok dst.fn_blocks topening ta tmids tclosing tr /\
+    inl_splice_block_index site src dst (opening.bb_label,a) (topening.bb_label,ta) /\
+    inl_splice_block_index site src dst (closing.bb_label,r) (tclosing.bb_label,tr) /\
+    inl_restore_inside topening ta tmids tclosing tr tb ck
+Proof
+  strip_tac >> Cases_on `src = site.site_caller`
+  >- (`dst = site.site_target` by fs[inl_splice_block_index_def] >>
+      gvs[] >> drule_all inl_splice_caller_window >>
+      strip_tac >> gvs[] >> metis_tac[]) >>
+  Cases_on `src = site.site_callee /\ dst = site.site_target`
+  >- (gvs[] >>
+      drule_all inl_splice_clone_window >> strip_tac >>
+      qexistsl_tac [`topening`, `a`, `tmids`, `tclosing`, `r`] >>
+      fs[inl_splice_block_index_def] >>
+      `MEM tb site.site_target.fn_blocks /\
+        tb.bb_label = STRCAT site.site_prefix bb.bb_label` by
+        metis_tac[lookup_block_MEM, lookup_block_label] >>
+      mp_tac (Q.INST [`src` |-> `site.site_callee`, `dst` |-> `site.site_target`,
+        `bb` |-> `bb`, `opening` |-> `opening`, `mids` |-> `mids`, `closing` |-> `closing`,
+        `prefix` |-> `site.site_prefix`] (SPEC_ALL inl_splice_clone_inside)) >>
+      simp[]) >>
+  gvs[inl_splice_block_index_def] >>
+  `MEM bb dst.fn_blocks` by metis_tac[inl_splice_window_member] >>
+  `tb = bb` by metis_tac[wf_lookup_block, optionTheory.SOME_11] >>
+  qexistsl_tac [`opening`, `a`, `mids`, `closing`, `r`] >> simp[] >> metis_tac[]
+QED
+
+Triviality inl_splice_root_member:
+  !C C' site root troot h th q tq links.
+    inl_splice_recorded_path C C' site root troot h th q tq links ==>
+    MEM root.bp_fn C.ctx_functions
+Proof
+  ho_match_mp_tac inl_splice_recorded_path_ind >>
+  simp[PULL_EXISTS] >> metis_tac[venomInstTheory.lookup_function_MEM]
+QED
+
+Triviality inl_splice_cursor_wf:
+  inl_splice_recorded_path C C' site root troot h th q tq links /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  lower_budget_path F (D,lo,explicit,C) root h marks q /\ root.bp_stack = [] ==>
+  wf_function q.bp_fn /\ wf_function tq.bp_fn
+Proof
+  strip_tac >> drule inl_splice_root_member >> strip_tac >>
+  drule_all lower_budget_path_current_fn_mem >> strip_tac >>
+  `wf_function q.bp_fn` by fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+  drule inl_splice_path_position >> simp[inl_splice_block_index_def] >>
+  rpt IF_CASES_TAC >> simp[]
+QED
+
+Triviality inl_splice_allocation_link:
+  inl_splice_recorded_path C C' site root troot h th q tq links /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
+  lower_history_restore_pending h q n /\
+  EL n h = BudgetStep n p i fuel (OK post) next ==>
+  ?tn tp ti tfuel tpost tnext.
+    tn < LENGTH th /\ lower_event_allocates (EL tn th) /\
+    MEM (n,tn) links /\
+    (!j. tn < j /\ j < LENGTH th ==> inl_splice_quiet (EL j th)) /\
+    EL tn th = BudgetStep tn tp ti tfuel (OK tpost) tnext /\
+    tp.bp_fn = tq.bp_fn /\ tp.bp_stack = tq.bp_stack /\
+    inl_splice_block_index site p.bp_fn tp.bp_fn
+      (p.bp_state.vs_current_bb,p.bp_state.vs_inst_idx)
+      (tp.bp_state.vs_current_bb,tp.bp_state.vs_inst_idx)
+Proof
+  strip_tac >>
+  qpat_assum `lower_history_restore_pending h q n`
+    (strip_assume_tac o REWRITE_RULE [lower_history_restore_pending_def]) >>
+  `!j. n < j /\ j < LENGTH h ==> inl_splice_quiet (EL j h)` by
+    (rpt strip_tac >> res_tac >> simp[]) >>
+  drule_all inl_splice_pending_records >> strip_tac >>
+  Cases_on `EL tn th` >> fs[lower_event_allocates_def] >> gvs[] >>
+  `lower_event_ordinal (EL tn th) = tn` by metis_tac[lower_budget_path_ordinals] >>
+  gvs[lower_event_ordinal_def] >>
+  rename1 `EL tn th = BudgetStep tn tp ti tfuel (OK tpost) tnext` >>
+  qexistsl_tac [`tn`, `tp`, `ti`, `tfuel`, `tpost`, `tnext`] >>
+  simp[lower_event_allocates_def]
+QED
+
+Triviality inl_splice_opening_fetch:
+  lower_budget_path F (D,lo,explicit,C) root h marks q /\
+  n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK post) next /\
+  wf_function p.bp_fn /\ MEM b p.bp_fn.fn_blocks /\
+  p.bp_state.vs_current_bb = b.bb_label /\ p.bp_state.vs_inst_idx = k ==>
+  lookup_block p.bp_state.vs_current_bb p.bp_fn.fn_blocks = SOME b /\
+  get_instruction b k = SOME i
+Proof
+  strip_tac >> drule_all lower_budget_path_at_base_step >> strip_tac >>
+  drule_all le_active_inst_lookup >> strip_tac >>
+  `lookup_block b.bb_label p.bp_fn.fn_blocks = SOME b` by metis_tac[wf_lookup_block] >>
+  gvs[get_instruction_def]
+QED
+
+Triviality inl_splice_position_unique:
+  inl_splice_block_index site src dst (l,k) (l1,k1) /\
+  inl_splice_block_index site src dst (l,k) (l2,k2) ==>
+  l1 = l2 /\ k1 = k2
+Proof
+  simp[inl_splice_block_index_def] >> rpt IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_rooted_splice_restore_history:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  lower_budget_path F (D,lo,explicit,C) root h marks q /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
+  root.bp_stack = [] /\ troot.bp_stack = [] /\
+  inl_splice_recorded_path C C' site root troot h th q tq links /\
+  lower_history_pairs h pair /\ lower_history_pairs th tpair /\
+  inl_room_history_restore h pair q n opening a mids closing r ==>
+  ?topening ta tmids tclosing tr tn.
+    inl_room_history_restore th tpair tq tn topening ta tmids tclosing tr /\
+    MEM (n,tn) links /\
+    inl_splice_block_index site q.bp_fn tq.bp_fn
+      (opening.bb_label,a) (topening.bb_label,ta) /\
+    inl_splice_block_index site q.bp_fn tq.bp_fn
+      (closing.bb_label,r) (tclosing.bb_label,tr)
+Proof
+  strip_tac >>
+  drule_all inl_splice_cursor_wf >> strip_tac >>
+  drule inl_splice_path_position >> strip_tac >>
+  qpat_x_assum `inl_room_history_restore h pair q n opening a mids closing r`
+    (strip_assume_tac o REWRITE_RULE [inl_room_history_restore_def]) >>
+  drule_all inl_splice_allocation_link >> strip_tac >>
+  `?ti. active_inst tq.bp_fn ti tq.bp_state` by
+    (qpat_assum `lower_budget_path F (D,lo,explicit,C') troot th tmarks tq`
+       (mp_tac o ONCE_REWRITE_RULE [lower_budget_path_cases]) >>
+     simp[PULL_EXISTS] >> metis_tac[]) >>
+  drule_all le_active_inst_lookup >> strip_tac >>
+  rename1 `lookup_block tq.bp_state.vs_current_bb tq.bp_fn.fn_blocks = SOME tb` >>
+  `q.bp_state.vs_current_bb = bb.bb_label` by metis_tac[lookup_block_label] >>
+  `inl_splice_block_index site q.bp_fn tq.bp_fn
+    (bb.bb_label,q.bp_state.vs_inst_idx)
+    (tq.bp_state.vs_current_bb,tq.bp_state.vs_inst_idx)` by metis_tac[] >>
+  drule_all inl_splice_aligned_window >> strip_tac >>
+  `!j. active_inst tq.bp_fn j tq.bp_state ==> j.inst_opcode <> DALLOCA` by
+    (rpt strip_tac >>
+     drule_all le_active_inst_lookup >> strip_tac >> gvs[] >>
+     drule_all inl_splice_inside_opcodes >> simp[]) >>
+  drule_all inl_splice_target_pending >> strip_tac >>
+  `p.bp_state.vs_current_bb = opening.bb_label` by metis_tac[lookup_block_label] >>
+  `inl_splice_block_index site q.bp_fn tq.bp_fn (opening.bb_label,a)
+     (tp.bp_state.vs_current_bb,tp.bp_state.vs_inst_idx)` by metis_tac[] >>
+  `tp.bp_state.vs_current_bb = topening.bb_label /\ tp.bp_state.vs_inst_idx = ta` by
+    metis_tac[inl_splice_position_unique] >>
+  `MEM topening tp.bp_fn.fn_blocks` by fs[extend_restore_ok_def, LET_THM] >>
+  `wf_function tp.bp_fn` by metis_tac[] >>
+  drule_all inl_splice_opening_fetch >> strip_tac >>
+  qexistsl_tac [`topening`, `ta`, `tmids`, `tclosing`, `tr`, `tn`] >>
+  simp[inl_room_history_restore_def] >>
+  metis_tac[]
+QED

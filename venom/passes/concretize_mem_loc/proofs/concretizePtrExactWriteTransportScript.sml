@@ -15,9 +15,10 @@ Theorem ptr_paired_source_write_range[local]:
     (!off. MEM (off,len) (source_memory_write_ranges inst t) ==> off = w2n y)
 Proof
   strip_tac >> gen_tac >>
-  simp[ptr_source_write_classification, ptr_classified_write_range_def] >>
   Cases_on `inst.inst_opcode` >>
-  gvs[mem_write_ops_def, eval_operand_def, AllCaseEqs()] >>
+  fs[mem_write_ops_def] >> gvs[AllCaseEqs()] >>
+  gvs[ptr_source_write_classification, ptr_classified_write_range_def,
+      eval_operand_def] >>
   metis_tac[IS_SOME_EXISTS]
 QED
 

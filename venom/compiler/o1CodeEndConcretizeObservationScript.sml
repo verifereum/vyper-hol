@@ -108,6 +108,8 @@ Proof
    EVERY fn_defs_reach_uses C.ctx_functions` by
     (fs[EVERY_MEM, make_ssa_input_ok_def] >> metis_tac[]) >>
   `ctx_inst_ids_distinct C` by fs[o1_ctx_shape_def] >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   drule_all (SIMP_RULE bool_ss [PULL_EXISTS] ptr_stage_paired_bridge_static) >>
   disch_then (qx_choosel_then [`R`,`lp`,`positions`] strip_assume_tac) >>
   drule_all (SIMP_RULE bool_ss [PULL_EXISTS] ptr_stage_frame_retpc_shape_static) >>

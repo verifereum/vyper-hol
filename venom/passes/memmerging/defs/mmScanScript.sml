@@ -117,9 +117,9 @@ Definition invalidate_loads_def:
   invalidate_loads ss iv =
     ss with ss_loads :=
       DRESTRICT ss.ss_loads
-        (FDOM ss.ss_loads DIFF
-         { v | ?ptr. FLOOKUP ss.ss_loads v = SOME ptr /\
-                     load_conflicts iv ptr })
+        (\v. case FLOOKUP ss.ss_loads v of
+               NONE => F
+             | SOME ptr => ~load_conflicts iv ptr)
 End
 
 (* ===== Hazard flush helper ===== *)
@@ -339,8 +339,17 @@ Datatype:
   |>
 End
 
-(* Check if a dload output has a single use that is an mstore.
-   Python: uses = self.dfg.get_uses(dload_out); len(uses) == 1 *)
+Definition dload_store_destination_def:
+  dload_store_destination out_var inst =
+    if inst.inst_opcode = MSTORE then
+      case inst.inst_operands of
+        [dst; Var v] =>
+          if v = out_var /\ dst <> Var out_var then SOME dst else NONE
+      | _ => NONE
+    else NONE
+End
+
+(* A single use may be in another block. *)
 Definition find_dload_mstore_pair_def:
   find_dload_mstore_pair dfg inst =
     if inst.inst_opcode <> DLOAD then NONE
@@ -348,18 +357,13 @@ Definition find_dload_mstore_pair_def:
       ([src_op], [out_var]) =>
         (case dfg_get_uses dfg out_var of
            [use_inst] =>
-             if use_inst.inst_opcode = MSTORE then
-               (* Semantic order: MSTORE [addr; val] *)
-               case use_inst.inst_operands of
-                 [dst_op; Var v] =>
-                   if v = out_var /\ dst_op <> Var out_var then
-                     SOME <| dp_dload_id := inst.inst_id;
-                             dp_mstore_id := use_inst.inst_id;
-                             dp_src := src_op;
-                             dp_dst := dst_op |>
-                   else NONE
-               | _ => NONE
-             else NONE
+             (case dload_store_destination out_var use_inst of
+                NONE => NONE
+              | SOME dst_op =>
+                  SOME <| dp_dload_id := inst.inst_id;
+                          dp_mstore_id := use_inst.inst_id;
+                          dp_src := src_op;
+                          dp_dst := dst_op |>)
          | _ => NONE)
     | _ => NONE
 End

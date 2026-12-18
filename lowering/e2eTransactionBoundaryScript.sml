@@ -11,6 +11,7 @@ Ancestors
   vfmExecutionProp vfmRunCall vfmTotalBalance vfmCalldataBound
   vfmReturndataBound vfmAccountFrame vfmSameFrame vfmStoragePredicates
   vfmProg[qualified,ignore_grammar] e2eDefs[qualified,ignore_grammar]
+  vfmTransactionFrame[qualified,ignore_grammar]
 
 Triviality initial_state_entry:
   initial_state dom static chainId ph blk accs tx = SOME s ==>
@@ -86,14 +87,9 @@ Theorem run_create_entry:
        s.rollback.accounts = transfer_value tx.from ctxt.msgParams.callee tx.value
          (increment_nonce ctxt.msgParams.callee (clear_storage ctxt.msgParams.callee acc)))
 Proof
-  strip_tac >>
-  Cases_on `initial_state dom static chainId ph blk accs tx` >>
-  gvs[run_create_def] >>
-  drule initial_state_entry >> strip_tac >>
-  Cases_on `tx.to` >>
-  gvs[AllCaseEqs(), initial_rollback_def, callee_from_tx_to_def, code_from_tx_def,
-      unused_gas_def, e2eDefsTheory.frame_fresh_def] >>
-  metis_tac[]
+  PURE_REWRITE_TAC[e2eDefsTheory.frame_fresh_def, GSYM CONJ_ASSOC] >>
+  ACCEPT_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]
+    vfmTransactionFrameTheory.run_create_entry_fields)
 QED
 
 Theorem run_create_gas_budget:
@@ -165,10 +161,10 @@ Triviality initial_state_contract_fields:
 Proof
   strip_tac >>
   drule initial_state_entry >> strip_tac >>
-  drule vfmProgTheory.pre_transaction_updates_contract >>
+  drule vfmExecutionPropTheory.pre_transaction_updates_contract >>
   disch_then (qspec_then `a` strip_assume_tac) >>
   `lookup_account a start.originalAccounts = lookup_account a debited` by
-    (drule vfmProgTheory.process_authorizations_contract >> simp[NULL_EQ]) >>
+    (drule vfmExecutionPropTheory.process_authorizations_contract >> simp[NULL_EQ]) >>
   gvs[initial_rollback_def]
 QED
 
@@ -266,9 +262,9 @@ Proof
   rpt (pairarg_tac >> gvs[]) >>
   gen_tac >>
   Cases_on `e` >> Cases_on `MEM a s.rollback.toDelete` >>
-  gvs[vfmProgTheory.lookup_account_two_credits, account_state_component_equality,
-       vfmProgTheory.lookup_account_process_deletions_other,
-       vfmProgTheory.lookup_account_process_deletions_deleted]
+  gvs[vfmExecutionPropTheory.lookup_account_two_credits, account_state_component_equality,
+       vfmExecutionPropTheory.lookup_account_process_deletions_other,
+       vfmExecutionPropTheory.lookup_account_process_deletions_deleted]
 QED
 
 Triviality wf_post_transaction_accounting:

@@ -2,8 +2,24 @@
    Only the window definitions, not the general splice theorem, are used. *)
 Theory asmOwnPruneWalk
 Ancestors
-  asmOptOwnPruneUnreachable asmSymPcOwn asmSpliceOwn finalizerContractOwn asmSymOwnCode asmSplice asmSymPc
-  asmSymSem asmOptimizer asmWf asmSem
+  asmOptOwnPruneUnreachable staticAbortOptUnusedLabelsWalk asmSymPcOwn asmSpliceOwn finalizerContractOwn asmSymOwnCode
+  asmSpliceSimulation asmSplice asmSymPc asmSymSem asmOptimizer asmWf asmSem
+
+Theorem unused_label_steps:
+  p = pfx ++ [AsmLabel l] ++ sfx /\ ss.sym_base.as_pc = LENGTH pfx /\
+  ss.sym_base.as_stack = [] /\ splice_steps_equations p srcStep srcSteps /\
+  srcStep (AsmLabel l) ss = sym_step p env (AsmLabel l) ss ==>
+  ?a. srcSteps (SUC 0) ss = SymOK a /\
+      a.sym_base.as_pc = LENGTH pfx + 1 /\ sym_with_pc (LENGTH pfx) a = ss
+Proof
+  strip_tac >>
+  `LENGTH pfx < LENGTH p /\ EL (LENGTH pfx) p = AsmLabel l`
+    by simp[listTheory.EL_APPEND_EQN] >>
+  qexists_tac `ss with sym_base := asm_next ss.sym_base` >>
+  simp[arithmeticTheory.NOT_LESS_EQUAL, listTheory.EL_APPEND_EQN, sym_step_def, sym_lift_def,
+       asm_step_def, asm_next_def, sym_with_pc_def, sym_state_component_equality,
+       asm_state_component_equality]
+QED
 
 Theorem unused_label_window_results:
   u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
@@ -33,24 +49,10 @@ Theorem filter_unused_refines_own_under:
     asm_refines_own (pfx ++ sfx)
       (pfx ++ FILTER ($~ o asm_unused_label used) sfx)
 Proof
-  strip_tac >> Induct >- simp[asm_refines_own_refl] >>
-  rpt strip_tac >> rename1 `pfx ++ x :: sfx` >>
-  reverse (Cases_on `asm_unused_label used x`) >> simp[]
-  >- (first_x_assum (qspec_then `pfx ++ [x]` mp_tac) >>
-      REWRITE_TAC[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-      disch_then irule >> simp[]) >>
-  Cases_on `x` >> gvs[asm_unused_label_def] >>
-  rename1 `AsmLabel l0` >>
-  irule asm_refines_own_trans >>
-  qexists_tac `pfx ++ sfx` >>
-  `!l. MEM l (asm_label_refs (pfx ++ sfx)) ==> MEM l used`
-    by (qpat_assum `!l. MEM l (asm_label_refs (pfx ++ AsmLabel l0 :: sfx)) ==> _`
-          mp_tac >>
-        simp[label_refs_append, asm_label_refs_def]) >>
-  `~MEM l0 (asm_label_refs (pfx ++ AsmLabel l0 :: sfx))`
-    by metis_tac[] >>
-  simp[] >>
-  first_x_assum (qspecl_then [`pfx`, `l0`, `sfx`] mp_tac) >>
-  REWRITE_TAC[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-  simp[]
+  rpt strip_tac >>
+  mp_tac (Q.INST [`P` |-> `asm_refines_own (pfx ++ sfx)`]
+    unused_labels_filter_preserves_contextual_under) >>
+  impl_tac >- metis_tac[asm_refines_own_trans] >>
+  disch_then (qspecl_then [`sfx`, `pfx`, `used`] mp_tac) >>
+  simp[asm_refines_own_refl]
 QED

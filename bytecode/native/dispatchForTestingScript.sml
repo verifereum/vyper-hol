@@ -32,11 +32,12 @@ Definition lower_vyper_runtime_unit_dispatch_def:
     let external_fns =
           MAP (set_external_package_target rpolicy.rpol_target o
                package_external_fn tops use_trans nkey_map) ext_fns in
+    let ordered_int_fns =
+          order_internals (runtime_internal_order tops int_fns) int_fns in
     let runtime_int_fns =
           MAP (set_internal_package_target rpolicy.rpol_target o
                package_internal_fn tops use_trans nkey_map F 0)
-              (order_internals (runtime_internal_order tops int_fns)
-                 int_fns) in
+              ordered_int_fns in
     let fallback_fn =
           set_fallback_package_target rpolicy.rpol_target
             (package_fallback_fn tops use_trans nkey_map fb_fn) in
@@ -52,7 +53,7 @@ Definition lower_vyper_runtime_unit_dispatch_def:
                         ret_opt))
          fallback_fn ∧
        EVERY (fn_allocs_ok tops)
-         (ext_fns ++ int_fns ++ (case fb_fn of NONE => [] | SOME f => [f])) ∧
+         (ext_fns ++ ordered_int_fns ++ (case fb_fn of NONE => [] | SOME f => [f])) ∧
        EVERY (no_sha256_expr o SND) (module_consts_env tops []) ∧
        EVERY (no_neg_exp_expr o SND) (module_consts_env tops []) ∧
        EVERY no_neg_exp_fn

@@ -223,7 +223,13 @@ Proof
    allocas_from lo sl /\ lo <= sl.vs_alloca_next` by
     (qpat_assum `sl = s with vs_vars := _`
        (fn eq => once_rewrite_tac[eq]) >>
-     fs[allocas_from_def, same_blocks_def, Excl "state_frame_def"] >> metis_tac[]) >>
+     qpat_assum `same_blocks sa sm` mp_tac >>
+     qpat_assum `allocas_from lo s` mp_tac >>
+     qpat_assum `s.vs_current_bb = sa.cs_current_bb` mp_tac >>
+     qpat_assum `~s.vs_halted` mp_tac >>
+     qpat_assum `lo <= s.vs_alloca_next` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[allocas_from_def, same_blocks_def] >> metis_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp sl` by
     (`allocas_below_fmp sl <=> allocas_below_fmp s` by
        (qpat_assum `sl = s with vs_vars := _` SUBST1_TAC >>

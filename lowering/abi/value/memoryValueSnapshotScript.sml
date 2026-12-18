@@ -54,7 +54,8 @@ Theorem compile_materialize_aggregate_code:
 Proof
   rpt gen_tac >> DISCH_TAC >> Cases_on `type_memory_bytes cenv ty` >>
   gvs[compile_materialize_vv_def, unwrap_value_def, compile_alloc_buffer_def,
-    compile_store_memory_def, compile_copy_memory_def, emit_op_def, emit_void_def,
+    compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+    compile_copy_memory_def, emit_op_def, emit_void_def,
     fresh_id_def, fresh_var_def, emit_def, comp_bind_def,
     comp_ignore_bind_def, comp_return_def, emitted_insts_def,
     same_blocks_def, DROP_APPEND1, DROP_LENGTH_NIL]

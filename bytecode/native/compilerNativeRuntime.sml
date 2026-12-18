@@ -334,6 +334,14 @@ structure compilerNativeRuntime = struct
         List.foldl (fn ((k, _), acc) => if s k then acc else hn_fdomsub acc k)
           m (bindings m)
   fun hn_FUPDATE_LIST m kvs = List.foldl (fn (kv, m) => hn_FUPDATE m kv) m kvs
+  fun hn_o_f f (Plain xs) = Plain (List.map (fn (k, v) => (k, f v)) xs)
+    | hn_o_f f (Indexed (hash, head, index)) = let
+        fun map_index Empty = Empty
+          | map_index (Leaf (h, entries)) =
+              Leaf (h, List.map (fn (k, (v, prev, next)) => (k, (f v, prev, next))) entries)
+          | map_index (Branch (p, bit, left, right)) =
+              Branch (p, bit, map_index left, map_index right)
+      in Indexed (hash, head, map_index index) end
   fun hn_FEVERY p m = List.all p (bindings m)
   fun hn_fmap_eq m n = let val a = bindings m in
     length a = length (bindings n) andalso

@@ -73,6 +73,34 @@ Proof
   metis_tac[evaluate_type_well_formed_type_value]
 QED
 
+Theorem subscript_widened_array_element:
+  vv_widened_local ce cx obj (ArrayT et bd) es (ArrayV av)
+    (LocatedValue ann (mk_ptr old_op LocMemory)) u /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  value_has_type (ArrayTV etv bd) (ArrayV av) /\
+  evaluate_subscripts (ArrayTV etv bd) (ArrayV av) [ValueSubscript (IntV i)] = INL v /\
+  mem_step_offset (ArrayTV etv bd) (ValueSubscript (IntV i)) = SOME (j,etv) /\
+  q.vs_memory = u.vs_memory /\
+  (!id b sz. local_region ce es.scopes u id b sz ==> local_region ce es.scopes q id b sz) /\
+  eval_operand old_op u = SOME w /\ eval_operand old_op q = SOME w /\
+  eval_operand dst q = SOME dw /\ w2n dw = w2n w + j ==>
+  vv_widened_local ce cx (Subscript et obj idx) et es v
+    (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := refs)) q
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `vv_widened_local ce cx obj (ArrayT et bd) es (ArrayV av)
+    (LocatedValue ann (mk_ptr old_op LocMemory)) q` by
+    (irule vv_widened_local_frame >>
+     qpat_assum `vv_widened_local _ _ _ _ _ _ _ u` (irule_at Any) >>
+     simp[mk_ptr_def, locals_kept_def]) >>
+  irule vv_widened_local_project >>
+  qpat_assum `vv_widened_local _ _ _ _ _ _ _ q` (irule_at Any) >>
+  qpat_assum `mem_step_offset _ _ = _` (irule_at Any) >>
+  qexistsl_tac [`w`,`dw`] >>
+  simp[mk_ptr_def] >> metis_tac[evaluate_type_well_formed_type_value]
+QED
+
 Theorem subscript_value_at_index:
   vv_post H ctx fn ce cx obj es sa sm s0 mid (Value v)
     (LocatedValue ann (mk_ptr bop LocMemory)) s /\

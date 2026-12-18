@@ -8,7 +8,7 @@ Ancestors
   compileEnv emitHelper venomInst arithmetic moduleLowering abiEncoder
   abiCallerAllocation abiDecoderFrame valueEncodingProps valueEncoding venomMemDefs
   fragExec abiDecoderAppend calldataDynOwned allocLimitsProps
-  calldataWordLive safeSequence instMemFrontier
+  calldataWordLive safeSequence instMemFrontier entryStateRel entryArgPtrs loweringHalt
 
 Theorem registration_emit_step_mem:
   emit_op opc args st = (out,last) /\
@@ -530,8 +530,7 @@ QED
 
 Finalise registration_address_owned_run
 
-(* Allocation and literal address calculation, stopping exactly at the
-   universal decoder boundary. No source values are assumed. *)
+(* Address calculation and allocation up to the universal decoder boundary. *)
 Theorem registration_singleton_owned_prefix:
   compile_register_positional_args ce [(name,prim,dyn,sz,info)] off st =
     (cef,final) /\
@@ -542,7 +541,7 @@ Theorem registration_singleton_owned_prefix:
   alloca_inv initial /\ alloca_frontier_inv ctx fn site initial /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   n < dimword (:256) /\ unit_alloca_budget ctx < dimword (:256) /\
-  (!entry. FLOOKUP initial.vs_allocas st.cs_next_id = SOME entry ==>
+  (!entry. FLOOKUP initial.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) = SOME entry ==>
     ?p. entry = (p,n) /\ p+n < dimword (:256)) /\
   ~initial.vs_halted /\ initial.vs_current_bb = st.cs_current_bb /\
   initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
@@ -552,7 +551,7 @@ Theorem registration_singleton_owned_prefix:
     FLOOKUP cef.ce_vars name = SOME (PtrVar dst n) /\
     compile_abi_decode_to_buf dst src CALLDATALOAD (Lit 0w) (Lit 0w) info first =
       ((),final) /\ fn_has_code first final fn /\
-    st.cs_next_id < first.cs_next_id /\
+    (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) < first.cs_next_id /\
     st.cs_next_var <= first.cs_next_var /\
     ~ready.vs_halted /\ ready.vs_current_bb = first.cs_current_bb /\
     ready.vs_inst_idx = LENGTH first.cs_current_insts /\
@@ -560,7 +559,7 @@ Theorem registration_singleton_owned_prefix:
     eval_operand dst ready = SOME (n2w p) /\
     abi_decoder_operand_live first.cs_next_var src /\
     abi_decoder_operand_live first.cs_next_var dst /\
-    FLOOKUP ready.vs_allocas st.cs_next_id = SOME (p,n) /\
+    FLOOKUP ready.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) = SOME (p,n) /\
     p+n < dimword (:256) /\
     alloca_inv ready /\ alloca_frontier_inv ctx fn site ready /\
     initial.vs_alloca_next <= ready.vs_alloca_next /\
@@ -571,77 +570,60 @@ Theorem registration_singleton_owned_prefix:
       eval_operand op ready = eval_operand op initial) /\
     (!id entry. FLOOKUP initial.vs_allocas id = SOME entry ==>
       FLOOKUP ready.vs_allocas id = SOME entry) /\
-    (!id. id <> st.cs_next_id ==>
+    (!id. id <> (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) ==>
       FLOOKUP ready.vs_allocas id = FLOOKUP initial.vs_allocas id) /\
     (!fuel r. run_from fuel ctx fn ready = r /\ (!err. r <> Error err) ==>
       ?fuel'. run_from fuel' ctx fn initial = r /\
         (mem_safe_run fuel ctx fn ready ==> mem_safe_run fuel' ctx fn initial))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all register_singleton_allocated_boundary >> strip_tac >>
+  drule_all register_singleton_allocated_boundary >>
+  disch_then (strip_assume_tac o MATCH_MP compile_register_abi_arg_phases) >>
   `FLOOKUP cef.ce_vars name = SOME (PtrVar buf.buf_operand n)` by
     simp[FLOOKUP_UPDATE] >>
-  `var_location_decode_operand (PtrVar buf.buf_operand n) =
-    SOME buf.buf_operand` by simp[var_location_decode_operand_def] >>
-  drule_all registration_decoder_prelude >> strip_tac >>
-  `cs_extends st allocated /\ cs_extends allocated final` by
-    metis_tac[loweringHaltTheory.compile_alloc_buffer_extends,
-      actualRegistrationCodeTheory.decode_args_suffix_extends] >>
-  `fn_has_code st allocated fn /\ fn_has_code allocated final fn` by
+  `(if prim then DecPrimWord (case info of DecPrimWord cl => cl | _ => NoClamp)
+    else info) = info` by (Cases_on `prim` >> gvs[]) >>
+  drule_all registration_address_prelude_id >> strip_tac >>
+  drule_all registration_address_prelude_bounds >> strip_tac >>
+  `ci_mono before_alloc alloc_st` by metis_tac[ci_mono_compile_alloc_buffer, pairTheory.SND] >>
+  `cs_extends alloc_st final` by
+    metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND] >>
+  `cs_extends before_alloc final` by metis_tac[ci_mono_def, cs_extends_trans] >>
+  `fn_has_code st before_alloc fn /\ fn_has_code before_alloc final fn` by
     metis_tac[fn_has_code_split] >>
-  `cs_extends allocated first /\ allocated.cs_next_id < first.cs_next_id /\
-    allocated.cs_next_var <= first.cs_next_var` by
-    (drule_all registration_address_prelude_bounds >> simp[]) >>
-  `cs_extends first final` by
-    metis_tac[abiDecoderAppendTheory.cs_appends_abi_decode_mutual,
-      cs_appends_def] >>
-  `fn_has_code allocated first fn /\ fn_has_code first final fn` by
-    metis_tac[fn_has_code_split] >>
-  drule_all actual_alloc_buffer_owned_run >> strip_tac >>
-  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
-  qpat_x_assum `compile_register_positional_args _ _ _ _ = _` kall_tac >>
-  qpat_x_assum `compile_decode_args _ _ _ _ _ _ _ = _` kall_tac >>
-  qpat_x_assum `!entry. FLOOKUP initial.vs_allocas _ = SOME entry ==> _` kall_tac >>
-  qpat_x_assum `alloca_inv initial` kall_tac >>
-  qpat_x_assum `alloca_frontier_inv _ _ _ initial` kall_tac >>
+  `fn_has_code before_alloc alloc_st fn /\ fn_has_code alloc_st final fn` by
+    metis_tac[ci_mono_def, fn_has_code_split] >>
   drule_all registration_address_owned_run >> strip_tac
-  >- suspend "revert" >>
+  >- metis_tac[] >>
+  `!entry. FLOOKUP t.vs_allocas before_alloc.cs_next_id = SOME entry ==>
+    ?p. entry = (p,n) /\ p+n < dimword (:256)` by simp[] >>
+  drule_all actual_alloc_buffer_owned_run >> strip_tac >>
+  drule compile_alloc_buffer_parts >> strip_tac >>
   disj2_tac >>
-  qexistsl_tac [`buf.buf_operand`,`src`,`first`,`t`,`p`] >> simp[] >>
-  conj_tac >- suspend "pointer_live" >>
-  conj_tac >- suspend "old_live" >>
-  suspend "continuation"
-QED
-
-Resume registration_singleton_owned_prefix[revert]:
-  disj1_tac >>
-  qpat_x_assum `!fuel r. run_from fuel ctx fn v = r /\ _ ==> _`
-    (qspecl_then [`fuel`, `Abort Revert_abort z`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-
-Resume registration_singleton_owned_prefix[pointer_live]:
-  qpat_x_assum `abi_decoder_operand_live allocated.cs_next_var _` mp_tac >>
-  qpat_x_assum `allocated.cs_next_var <= first.cs_next_var` mp_tac >>
-  qpat_x_assum `buf.buf_operand = _` SUBST_ALL_TAC >>
-  POP_ASSUM_LIST (K all_tac) >> metis_tac[abi_decoder_operand_live_mono]
-QED
-
-Resume registration_singleton_owned_prefix[old_live]:
-  qpat_x_assum `!op. abi_decoder_operand_live st.cs_next_var op ==> _` mp_tac >>
-  qpat_x_assum `!op. abi_decoder_operand_live allocated.cs_next_var op ==> _` mp_tac >>
-  qpat_x_assum `allocated.cs_next_var = _` mp_tac >>
-  POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-  metis_tac[abi_decoder_operand_live_mono, LESS_EQ_ADD]
-QED
-
-Resume registration_singleton_owned_prefix[continuation]:
-  qpat_x_assum `!fuel r. run_from fuel ctx fn t = r /\ _ ==> _` mp_tac >>
-  qpat_x_assum `!fuel r. run_from fuel ctx fn v = r /\ _ ==> _` mp_tac >>
+  qexistsl_tac [`buf.buf_operand`,`src`,`alloc_st`,`v`,`p`] >>
+  fs[ci_mono_def] >>
+  `abi_decoder_operand_live (before_alloc.cs_next_var + 1) src` by
+    (irule abi_decoder_operand_live_mono >> qexists_tac `before_alloc.cs_next_var` >> simp[]) >>
+  `eval_operand src v = eval_operand src t` by simp[] >>
+  `st.cs_next_var <= alloc_st.cs_next_var` by decide_tac >>
+  `initial.vs_alloca_next <= v.vs_alloca_next` by fs[] >>
+  `!op. abi_decoder_operand_live st.cs_next_var op ==>
+    eval_operand op v = eval_operand op initial` by
+    (rpt strip_tac >>
+     `abi_decoder_operand_live before_alloc.cs_next_var op` by
+       (irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]) >>
+     simp[]) >>
+  `!id entry. FLOOKUP initial.vs_allocas id = SOME entry ==>
+    FLOOKUP v.vs_allocas id = SOME entry` by fs[] >>
+  `!id. id <> before_alloc.cs_next_id ==>
+    FLOOKUP v.vs_allocas id = FLOOKUP initial.vs_allocas id` by fs[] >>
+  `FLOOKUP v.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) =
+    SOME (p,n)` by metis_tac[] >>
+  fs[] >>
+  qpat_x_assum `!fuel. _ ==> ?fuel'. run_from fuel' ctx fn t = _ /\ _` mp_tac >>
+  qpat_x_assum `!fuel. _ ==> ?fuel'. run_from fuel' ctx fn initial = _ /\ _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
-
-Finalise registration_singleton_owned_prefix
 
 Theorem registration_singleton_owned_run:
   abi_decoder_coherent ce env sf ty tv /\
@@ -655,10 +637,10 @@ Theorem registration_singleton_owned_run:
   ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
   type_memory_size tv < dimword (:256) /\
   unit_alloca_budget ctx < dimword (:256) /\
-  (!entry. FLOOKUP initial.vs_allocas st.cs_next_id = SOME entry ==>
+  (!entry. FLOOKUP initial.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) = SOME entry ==>
     ?p. entry = (p,type_memory_size tv) /\
       p+type_memory_size tv < dimword (:256)) /\
-  (!id q k. st.cs_next_id < id /\ id < final.cs_next_id /\
+  (!id q k. (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) < id /\ id < final.cs_next_id /\
     FLOOKUP initial.vs_allocas id = SOME (q,k) ==>
     k = 32 /\ q < dimword (:256) /\ q+32 <= initial.vs_alloca_next /\
     ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
@@ -677,7 +659,7 @@ Theorem registration_singleton_owned_run:
     FLOOKUP cef.ce_vars name = SOME (PtrVar dst (type_memory_size tv)) /\
     eval_operand dst v = SOME (n2w p) /\
     abi_decoder_operand_live final.cs_next_var dst /\
-    FLOOKUP v.vs_allocas st.cs_next_id = SOME (p,type_memory_size tv) /\
+    FLOOKUP v.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) = SOME (p,type_memory_size tv) /\
     p+type_memory_size tv < dimword (:256) /\
     st.cs_next_id < lo /\ lo <= final.cs_next_id /\
     alloca_inv v /\ alloca_frontier_inv ctx fn site v /\
@@ -700,6 +682,9 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all registration_singleton_owned_prefix >> strip_tac
   >- (disj1_tac >> qexistsl_tac [`fuel`,`z`] >> simp[]) >>
+  `st.cs_next_id < first.cs_next_id` by
+    (irule LESS_EQ_LESS_TRANS >> goal_assum (drule_at Any) >>
+     simp_tac std_ss [LESS_EQ_ADD]) >>
   `first.cs_next_id <= final.cs_next_id /\
    first.cs_next_var <= final.cs_next_var` by
     (qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` mp_tac >>
@@ -740,13 +725,13 @@ Resume registration_singleton_owned_run[success]:
   qpat_x_assum `compile_register_positional_args _ _ _ _ = _` kall_tac >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` kall_tac >>
   qpat_x_assum `!entry. FLOOKUP initial.vs_allocas _ = SOME entry ==> _` kall_tac >>
-  qpat_x_assum `!id q k. st.cs_next_id < id /\ _ ==> _` kall_tac >>
+  qpat_x_assum `!id q k. (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) < id /\ _ ==> _` kall_tac >>
   qpat_x_assum `!id q k. first.cs_next_id <= id /\ _ /\ FLOOKUP ready.vs_allocas _ = _ ==> _` kall_tac >>
   qpat_x_assum `!id q k. first.cs_next_id <= id /\ _ /\ FLOOKUP v.vs_allocas _ = _ ==> _` kall_tac >>
   `eval_operand dst v = SOME (n2w p)` by metis_tac[] >>
   `abi_decoder_operand_live final.cs_next_var dst` by
     metis_tac[abi_decoder_operand_live_mono] >>
-  `FLOOKUP v.vs_allocas st.cs_next_id = SOME (p,type_memory_size tv)` by
+  `FLOOKUP v.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) = SOME (p,type_memory_size tv)` by
     metis_tac[] >>
   asm_rewrite_tac[] >>
   conj_tac >- decide_tac >>
@@ -758,10 +743,11 @@ Resume registration_singleton_owned_run[success]:
 QED
 
 Resume registration_singleton_owned_run[scratch_input]:
+  qabbrev_tac `aid = st.cs_next_id + (if dyn /\ ~prim then 6 else 1)` >>
   rpt gen_tac >> strip_tac >>
-  `id <> st.cs_next_id /\ st.cs_next_id < id` by decide_tac >>
+  `id <> aid /\ aid < id` by decide_tac >>
   `FLOOKUP initial.vs_allocas id = SOME (q,k)` by metis_tac[] >>
-  qpat_x_assum `!id q k. st.cs_next_id < id /\ _ ==> _` drule >>
+  qpat_x_assum `!id q k. aid < id /\ _ ==> _` drule >>
   simp[]
 QED
 
@@ -772,12 +758,15 @@ Resume registration_singleton_owned_run[old_slots]:
 QED
 
 Resume registration_singleton_owned_run[outside]:
-  qpat_x_assum `!id. id <> st.cs_next_id ==> _` mp_tac >>
+  qabbrev_tac `aid = st.cs_next_id + (if dyn /\ ~prim then 6 else 1)` >>
+  `st.cs_next_id <= aid` by simp[Abbr `aid`] >>
+  qpat_x_assum `!id. id <> aid ==> _` mp_tac >>
   qpat_x_assum `!id. id < first.cs_next_id \/ _ ==> _` mp_tac >>
-  qpat_x_assum `st.cs_next_id < first.cs_next_id` mp_tac >>
+  qpat_x_assum `aid < first.cs_next_id` mp_tac >>
   qpat_x_assum `first.cs_next_id <= final.cs_next_id` mp_tac >>
+  qpat_x_assum `st.cs_next_id <= aid` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-  `id <> st.cs_next_id /\ (id < first.cs_next_id \/ final.cs_next_id <= id)` by
+  `id <> aid /\ (id < first.cs_next_id \/ final.cs_next_id <= id)` by
     decide_tac >> metis_tac[]
 QED
 
@@ -847,16 +836,10 @@ Theorem registration_unmentioned_binding:
     ~MEM name (MAP (\(n,prim,dyn,sz,info). n) args) ==>
     FLOOKUP cef.ce_vars name = FLOOKUP ce.ce_vars name
 Proof
-  Induct >- simp[compile_register_positional_args_def, comp_return_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[Once compile_register_positional_args_def] >>
-  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[]
-  >- metis_tac[] >>
-  Cases_on `var_location_memory_size x` >> simp[]
-  >- metis_tac[] >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  first_x_assum drule >> simp[finite_mapTheory.FLOOKUP_UPDATE]
+  rpt strip_tac >>
+  `MAP (\(n,prim,dyn,sz,info). n) args = MAP FST args` by
+    (irule listTheory.MAP_CONG >> simp[pairTheory.FORALL_PROD]) >>
+  drule compile_register_positional_args_cenv >> metis_tac[]
 QED
 
 Theorem registration_dec_info_env_cong:
@@ -885,16 +868,8 @@ Theorem registration_env_fields:
     cef.ce_struct_fields = ce.ce_struct_fields /\
     cef.ce_flag_n_members = ce.ce_flag_n_members
 Proof
-  Induct >- simp[compile_register_positional_args_def, comp_return_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[Once compile_register_positional_args_def] >>
-  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[]
-  >- metis_tac[] >>
-  Cases_on `var_location_memory_size x` >> simp[]
-  >- metis_tac[] >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  first_x_assum drule >> simp[]
+  rpt gen_tac >> strip_tac >> drule compile_register_positional_args_cenv >>
+  disch_then (SUBST1_TAC o CONJUNCT1) >> simp[]
 QED
 
 Theorem registration_ptr_guard_ci_mono[local]:
@@ -936,10 +911,13 @@ Proof
   Cases_on `FLOOKUP ce.ce_vars h0` >>
   simp[Once compile_register_positional_args_def] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
-  rpt (FIRST [irule ci_mono_bind, irule ci_mono_ignore_bind] >>
-    rpt conj_tac >> rpt gen_tac >> BETA_TAC) >>
-  simp[ci_mono_compile_alloc_buffer, ci_mono_comp_return,
-    registration_decode_ci_mono]
+  ho_match_mp_tac ci_mono_bind >> conj_tac
+  >- (gen_tac >> simp_tac (srw_ss()) [compile_register_abi_arg_def, LET_THM] >>
+      rpt (FIRST [irule ci_mono_bind, irule ci_mono_ignore_bind, IF_CASES_TAC] >>
+           rpt conj_tac >> rpt gen_tac >> BETA_TAC) >>
+      simp[ci_mono_emit_op, ci_mono_compile_alloc_buffer, ci_mono_comp_return,
+           ci_mono_compile_abi_decode, registration_ptr_guard_ci_mono]) >>
+  simp[]
 QED
 
 Theorem registration_compile_counters:
@@ -948,19 +926,6 @@ Theorem registration_compile_counters:
 Proof
   strip_tac >>
   qspecl_then [`args`, `ce`, `off`, `st`] mp_tac registration_compile_ci_mono >>
-  simp[ci_mono_def]
-QED
-
-Theorem registration_singleton_id_strict[local]:
-  compile_register_positional_args ce [(name,prim,dyn,sz,info)] off st = (cef,final) /\
-  FLOOKUP ce.ce_vars name = SOME loc /\
-  var_location_memory_size loc = SOME n ==>
-  st.cs_next_id < final.cs_next_id
-Proof
-  strip_tac >> drule_all register_singleton_allocated_boundary >> strip_tac >>
-  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
-  qspecl_then [`[(name,prim,dyn,sz,info)]`, `cef`, `off`,
-    `CALLDATALOAD`, `Lit 0w`, `4`, `allocated`] mp_tac registration_decode_ci_mono >>
   simp[ci_mono_def]
 QED
 
@@ -1109,8 +1074,10 @@ Proof
      qpat_assum `compile_register_positional_args _ (MAP _ _) _ _ = _`
        (mp_then Any mp_tac registration_suffix_empty_phi) >>
      simp[] >> disch_then (qspecl_then [`fn`,`bb`] mp_tac) >> simp[]) >>
-  `st.cs_next_id < stm.cs_next_id` by
-    (drule_all registration_singleton_id_strict >> simp[]) >>
+  drule_all register_singleton_alloca_site >> strip_tac >>
+  qabbrev_tac `aid = st.cs_next_id + (if h2 /\ ~h1 then 6 else 1)` >>
+  `st.cs_next_id <= aid /\ aid < stm.cs_next_id` by
+    (simp[Abbr `aid`] >> metis_tac[]) >>
   `!id. st.cs_next_id <= id /\ id < stm.cs_next_id ==>
     FLOOKUP initial.vs_allocas id = NONE` by
     (rpt strip_tac >> first_x_assum irule >> decide_tac) >>
@@ -1119,6 +1086,8 @@ Proof
   disch_then (drule_at (Pat `abi_decoder_coherent _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `alloca_frontier_inv _ _ _ _`)) >>
   disch_then (drule_at (Pat `FLOOKUP _ _ = SOME _`)) >>
+  qpat_assum `Abbrev (aid = _)` (fn th =>
+    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   impl_tac >- (simp[] >> rpt strip_tac >>
     `FLOOKUP initial.vs_allocas id = NONE` by
       (qpat_assum `!id. st.cs_next_id <= id /\ id < final.cs_next_id ==> _`
@@ -1127,18 +1096,14 @@ Proof
   disch_then DISJ_CASES_TAC
   >- (disj1_tac >> first_assum ACCEPT_TAC) >>
   pop_assum (qx_choose_then `mid` strip_assume_tac) >>
-  `?vname ins. dst = Var vname /\ MEM ins (fn_insts fn) /\
-    ins.inst_opcode = ALLOCA /\ ins.inst_outputs = [vname] /\
-    ins.inst_id = st.cs_next_id` by
-    (drule_all register_singleton_alloca_output >> strip_tac >> gvs[] >>
-     goal_assum (drule_at Any) >> simp[]) >>
+  `dst = Var vname` by gvs[] >>
   `Frame ctx fn site st stm initial mid ((p,type_memory_size h5)::sc)` by
     (qpat_assum `Abbrev (Frame = _)` (fn th =>
       simp_tac std_ss [REWRITE_RULE[markerTheory.Abbrev_def] th]) >>
      simp[] >> rpt conj_tac
      >- (rpt strip_tac >> first_assum irule >> simp[]) >>
      rpt gen_tac >> strip_tac
-     >- (qexists `st.cs_next_id` >> simp[]) >>
+     >- (qexists `aid` >> simp[]) >>
      qpat_assum `!q k. MEM (q,k) sc ==> _` drule >> strip_tac >>
      goal_assum (drule_at Any) >> decide_tac) >>
   `cenvm.ce_struct_fields = ce.ce_struct_fields /\
@@ -1193,7 +1158,7 @@ Proof
   qpat_assum `Frame ctx fn site stm final mid v fp` mp_tac >>
   qpat_assum `Abbrev (Frame = _)` (fn th =>
     simp_tac std_ss [REWRITE_RULE[markerTheory.Abbrev_def] th]) >> strip_tac >>
-  `FLOOKUP v.vs_allocas st.cs_next_id = SOME (p,type_memory_size h5)` by
+  `FLOOKUP v.vs_allocas aid = SOME (p,type_memory_size h5)` by
     (qpat_assum `!id q k. FLOOKUP mid.vs_allocas id = SOME (q,k) ==> _` irule >>
      simp[]) >>
   `val_in_memory h5 x p v.vs_memory` by
@@ -1213,7 +1178,8 @@ Proof
       (qspec_then `dst` mp_tac) >> simp[]) >>
   `abi_decoder_operand_live final.cs_next_var dst` by
     metis_tac[abi_decoder_operand_live_mono] >>
-  disj2_tac >> qexistsl_tac [`v`,`(x,dst,p,st.cs_next_id)::outputs`,
+  `aid < final.cs_next_id` by decide_tac >>
+  disj2_tac >> qexistsl_tac [`v`,`(x,dst,p,aid)::outputs`,
     `((p,type_memory_size h5)::sc) ++ fp`] >> simp[] >> conj_tac
   >- (qpat_assum `Abbrev (Owned = _)` (fn th =>
         simp_tac std_ss [REWRITE_RULE[markerTheory.Abbrev_def] th]) >>
@@ -1256,7 +1222,7 @@ QED
 
 Resume registration_list_owned_provenance[list_fp_owned]:
   rpt gen_tac >> strip_tac
-  >- (gvs[] >> qexists `st.cs_next_id` >> simp[] >> decide_tac)
+  >- (qexists `aid` >> simp[])
   >- (first_x_assum (drule_at (Pat `MEM _ sc`)) >>
       strip_tac >> qexists `id` >> simp[] >> decide_tac) >>
   first_x_assum (drule_at (Pat `MEM _ fp`)) >>
@@ -1349,12 +1315,12 @@ Theorem registration_singleton_owned_backing:
   var_location_memory_size loc = SOME n /\
   fn_has_code st final fn /\
   FLOOKUP cef.ce_vars name = SOME (PtrVar dst n) /\
-  FLOOKUP v.vs_allocas st.cs_next_id = SOME (p,n) /\
+  FLOOKUP v.vs_allocas (st.cs_next_id + (if dyn /\ ~prim then 6 else 1)) = SOME (p,n) /\
   alloca_inv v ==>
   ?vname. dst = Var vname /\ local_backed fn vname v p n /\
     p+n <= v.vs_alloca_next
 Proof
-  strip_tac >> drule_all register_singleton_alloca_output >> strip_tac >>
+  strip_tac >> drule_all register_singleton_alloca_site >> strip_tac >>
   gvs[] >> conj_tac
   >- (simp[local_backed_def] >> disj1_tac >>
       goal_assum $ drule_at Any >> simp[]) >>

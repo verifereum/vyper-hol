@@ -1,6 +1,6 @@
 Theory bodyFullBuiltinECPointClean
 Ancestors
-  bodyRawLocalBytesLayoutMods exprSimProps representationCleanPtr vyperValue
+  bodyRawLocalBytesLayoutMods localPathLengthSeparationMods[qualified] exprSimProps representationCleanPtr vyperValue
   vyperABI contractABI loweringPosts exprLowering bodyPtrDefs valueEncoding
   bodyPtrPrecompileBuiltinsGhost vyperAST venomExecSemantics exprSimHypsDefs compileEnv
 
@@ -27,7 +27,7 @@ Proof
   `val_footprint (ArrayTV (BaseTV (UintT 256)) (Fixed 2)) v = 64` by
     (Cases_on `v` >> simp[val_footprint_def, type_memory_size_def]) >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_val_at_def, local_val_at_def, evaluate_type_def,
+  simp[expr_val_at_def, evaluate_type_def,
        is_word_type_def, type_slot_size_def, wordsTheory.dimword_def] >>
   strip_tac
   >- metis_tac[ghost_kept_alloca_clean] >>
@@ -36,8 +36,8 @@ Proof
     (rpt strip_tac >>
      `dynarray_free (ArrayTV (BaseTV (UintT 256)) (Fixed 2))` by
        simp[dynarray_free_fixed, dynarray_free_base] >>
-     drule_all local_path_at_dynarray_apart_mods >>
-     simp[type_memory_size_def] >> decide_tac) >>
+     drule_all localPathLengthSeparationModsTheory.local_val_at_dynarray_apart_mods >>
+     decide_tac) >>
   drule ghost_kept_local_clean >>
   disch_then drule >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> disch_then ACCEPT_TAC

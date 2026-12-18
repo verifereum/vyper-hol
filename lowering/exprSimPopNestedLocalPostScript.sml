@@ -267,7 +267,7 @@ Proof
   `LENGTH vs - 1 < n` by
     (gvs[value_has_type_def] >> Cases_on `vs` >> gvs[]) >>
   `local_val_at cenv cx id (w2n w - locbase) etv (LAST vs)` by
-    (simp[local_val_at_def] >> disj1_tac >>
+    (simp[local_val_at_def] >> disj1_tac >> qexists_tac `etv` >> simp[] >>
      drule_all local_path_at_dynamic_element >>
      pure_rewrite_tac[ADD_ASSOC] >> simp[]) >>
   irule local_memory_vv_post >> simp[] >>

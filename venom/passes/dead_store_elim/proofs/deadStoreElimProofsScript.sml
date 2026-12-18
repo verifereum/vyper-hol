@@ -371,16 +371,17 @@ Proof
   conj_tac >- (EVAL_TAC >> rewrite_tac[w2n_32_256] >> simp[]) >>
   rpt (conj_tac >- (EVAL_TAC >> simp[w2n_32_256] >> NO_TAC)) >>
   CCONTR_TAC >>
-  pop_assum (fn th => ASSUME_TAC (REWRITE_RULE[dse_mem_def_live_def] th)) >>
+  pop_assum (ASSUME_TAC o BETA_RULE o
+             REWRITE_RULE[dse_mem_def_live_def, LET_THM]) >>
   pop_assum DISJ_CASES_TAC >- (
     pop_assum strip_assume_tac >>
     `LENGTH (EL 1 cex_fn.fn_blocks).bb_instructions = 3` by EVAL_TAC >>
     Cases_on `j` >- decide_tac >>
     Cases_on `n` >- (
-      qpat_x_assum `dse_inst_reads_alias _ _ _ _ _` mp_tac >>
+      qpat_x_assum `dse_inst_reads_alias _ _ _ _ _ _` mp_tac >>
       EVAL_TAC) >>
     Cases_on `n'` >- (
-      qpat_x_assum `dse_inst_reads_alias _ _ _ _ _` mp_tac >>
+      qpat_x_assum `dse_inst_reads_alias _ _ _ _ _ _` mp_tac >>
       EVAL_TAC) >>
     decide_tac) >>
   pop_assum strip_assume_tac >>
@@ -908,13 +909,14 @@ Proof
   conj_tac >- (EVAL_TAC >> rewrite_tac[w2n_32_256] >> simp[]) >>
   rpt (conj_tac >- (EVAL_TAC >> simp[w2n_100_256, w2n_32_256] >> NO_TAC)) >>
   CCONTR_TAC >>
-  pop_assum (fn th => ASSUME_TAC (REWRITE_RULE[dse_mem_def_live_def] th)) >>
+  pop_assum (ASSUME_TAC o BETA_RULE o
+             REWRITE_RULE[dse_mem_def_live_def, LET_THM]) >>
   pop_assum DISJ_CASES_TAC >- (
     pop_assum strip_assume_tac >>
     `LENGTH (HD cex2_fn.fn_blocks).bb_instructions = 2` by EVAL_TAC >>
     Cases_on `j` >- decide_tac >>
     Cases_on `n` >- (
-      qpat_x_assum `dse_inst_reads_alias _ _ _ _ _` mp_tac >>
+      qpat_x_assum `dse_inst_reads_alias _ _ _ _ _ _` mp_tac >>
       EVAL_TAC) >>
     decide_tac) >>
   pop_assum strip_assume_tac >>

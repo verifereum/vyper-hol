@@ -170,10 +170,11 @@ Proof
   simp[Excl "asm_consume_call_outcome_eq", asm_step_call_staticcall_gas,
        asm_exec_call_def, asm_exec_staticcall_def] >>
   simp[asm_consume_call_outcome_eq, asm_call_memory_def, asm_call_request_def] >>
-  simp[asm_expand_memory_def, computed_precompile_addresses, take_outcome_def,
-       record_request_def, adopt_outcome_def, adopt_outcome_deletions_def,
-       asm_next_def,
-       asm_state_component_equality] >> EVAL_TAC
+  simp[computed_precompile_addresses, take_outcome_def] >>
+  simp[record_request_def, adopt_outcome_def, adopt_outcome_deletions_def] >>
+  AP_TERM_TAC >>
+  simp[asm_state_component_equality, asm_expand_memory_def, DROP_REPLICATE] >>
+  EVAL_TAC
 QED
 
 Theorem gas_live_readings_and_exhaustion:

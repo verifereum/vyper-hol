@@ -140,6 +140,62 @@ QED
 (* Replay a retained callee's return with the saved pair, not by executing
    the whole INVOKE in one base step. The memory is that of the completed
    callee, while both FMPs and the parameter lists come from the callers. *)
+Theorem inl_fit_retained_resume_edges:
+  inl_at_activation vs C' a0 /\ inl_at_activation vs C' a /\
+  wf_function a0.ia_fn /\ wf_function a.ia_fn /\ inl_target_call C' a0 a /\
+  step_inst k C' a.ia_inst a.ia_state = IntRet ret a.ia_state /\
+  inl_site_frame_position site f fs a0 /\
+  ~(fs = [] /\ f.if_fn = site.site_caller /\
+    f.if_state.vs_current_bb = site.site_block.bb_label /\
+    f.if_state.vs_inst_idx = site.site_index) /\
+  inl_R lo D before sites dyn (inl_site_clone_ids site) (f::fs) a0.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state a0.ia_state) (f::fs) /\
+  inl_site_memory_agree sites dyn lo tn.t_mem s.vs_memory a.ia_state.vs_memory /\
+  ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn s a.ia_state /\
+  s.vs_returndata = a.ia_state.vs_returndata /\
+  ALL_DISTINCT outs /\ INJ f.if_var UNIV UNIV /\
+  (!g v k. MEM g fs /\ MEM v outs /\ k IN FDOM g.if_state.vs_vars ==>
+    g.if_var k <> f.if_var v) /\
+  a0.ia_inst.inst_outputs = MAP f.if_var outs /\ ret.iret_adopt_fmp = NONE /\
+  bind_outputs outs ret.iret_values (merge_callee_state f.if_state s) = SOME post ==>
+  ?b q. bind_outputs a0.ia_inst.inst_outputs ret.iret_values
+      (merge_callee_state a0.ia_state a.ia_state) = SOME q /\
+       b.ia_state = q with vs_inst_idx := SUC a0.ia_state.vs_inst_idx /\
+       inl_at_activation vs C' b /\ b.ia_fn = a0.ia_fn /\ b.ia_entry = a0.ia_entry /\
+       inl_site_frame_position site (f with <|if_state := (post with vs_inst_idx := SUC
+         f.if_state.vs_inst_idx); if_occ := DRESTRICT f.if_occ (COMPL (set outs)); if_prov :=
+         DRESTRICT f.if_prov (COMPL (set outs)); if_tvar := DRESTRICT f.if_tvar (COMPL (set
+         outs))|>) fs b /\
+       inl_R lo D tn sites dyn (inl_site_clone_ids site) ((f with <|if_state := (post with
+         vs_inst_idx := SUC f.if_state.vs_inst_idx); if_occ := DRESTRICT f.if_occ (COMPL (set
+         outs)); if_prov := DRESTRICT f.if_prov (COMPL (set outs)); if_tvar := DRESTRICT f.if_tvar
+         (COMPL (set outs))|>)::fs) b.ia_state /\
+       EVERY (\g. inl_available g.if_var g.if_state b.ia_state) ((f with <|if_state := (post with
+         vs_inst_idx := SUC f.if_state.vs_inst_idx); if_occ := DRESTRICT f.if_occ (COMPL (set
+         outs)); if_prov := DRESTRICT f.if_prov (COMPL (set outs)); if_tvar := DRESTRICT f.if_tvar
+         (COMPL (set outs))|>)::fs) /\
+       (post with vs_inst_idx := SUC f.if_state.vs_inst_idx).vs_fmp = f.if_state.vs_fmp /\
+         b.ia_state.vs_fmp = a0.ia_state.vs_fmp /\
+       (post with vs_inst_idx := SUC f.if_state.vs_inst_idx).vs_params = f.if_state.vs_params /\
+         b.ia_state.vs_params = a0.ia_state.vs_params
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  SIMP_TAC bool_ss [LET_THM] >>
+  drule_all inl_replay_retained_binding >> strip_tac >>
+  `bind_outputs a0.ia_inst.inst_outputs ret.iret_values
+      (merge_callee_state a0.ia_state a.ia_state) = SOME q` by simp[] >>
+  drule_all inl_replay_retained_return_activation >> strip_tac >>
+  drule inl_replay_bind_fields >> strip_tac >>
+  qpat_assum `bind_outputs outs _ _ = SOME post`
+    (strip_assume_tac o MATCH_MP inl_replay_bind_fields) >>
+  qexistsl_tac [`b`,`q`] >> simp[] >> rpt conj_tac
+  >- (irule inl_replay_retained_position >> simp[] >> conj_tac
+      >- metis_tac[] >> qexists_tac `a0` >> simp[])
+  >- (drule inl_replay_return_bump_rel >> simp[])
+  >- (irule inl_replay_available_set_idx >> fs[]) >>
+  fs[EVERY_MEM,inl_available_def,lookup_var_def] >> metis_tac[]
+QED
+
 Theorem inl_fit_retained_resume:
   inl_at_activation vs C' a0 /\ inl_at_activation vs C' a /\
   wf_function a0.ia_fn /\ wf_function a.ia_fn /\ inl_target_call C' a0 a /\
@@ -176,19 +232,5 @@ Theorem inl_fit_retained_resume:
        (post with vs_inst_idx := SUC f.if_state.vs_inst_idx).vs_params = f.if_state.vs_params /\
          b.ia_state.vs_params = a0.ia_state.vs_params
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  SIMP_TAC bool_ss [LET_THM] >>
-  drule_all inl_replay_retained_binding >> strip_tac >>
-  `bind_outputs a0.ia_inst.inst_outputs ret.iret_values
-      (merge_callee_state a0.ia_state a.ia_state) = SOME q` by simp[] >>
-  drule_all inl_replay_retained_return_activation >> strip_tac >>
-  drule inl_replay_bind_fields >> strip_tac >>
-  qpat_assum `bind_outputs outs _ _ = SOME post`
-    (strip_assume_tac o MATCH_MP inl_replay_bind_fields) >>
-  qexists_tac `b` >> simp[] >> rpt conj_tac
-  >- (irule inl_replay_retained_position >> simp[] >> conj_tac
-      >- metis_tac[] >> qexists_tac `a0` >> simp[])
-  >- (drule inl_replay_return_bump_rel >> simp[])
-  >- (irule inl_replay_available_set_idx >> fs[]) >>
-  fs[EVERY_MEM,inl_available_def,lookup_var_def] >> metis_tac[]
+  strip_tac >> drule_all inl_fit_retained_resume_edges >> strip_tac >> metis_tac[]
 QED

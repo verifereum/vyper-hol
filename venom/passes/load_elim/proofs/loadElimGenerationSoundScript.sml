@@ -45,30 +45,31 @@ Proof
 QED
 
 Theorem le_generating_load_key:
-  MEM (inst.inst_opcode,space)
-    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
-     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata);
-     (DLOAD,AddrSp_Data)] /\
-  (!v. bp_get_ptrs bp v = []) /\
-  inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-  (!v. load_get_read_key bp space norm inst = LK_Op (Var v) ==> v <> out) /\
-  step_inst fuel ctx inst s = OK t ==>
-  le_key_read space (load_get_read_key bp space norm inst) t = lookup_var out t
+  !dfg.
+    MEM (inst.inst_opcode,space)
+      [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+       (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata);
+       (DLOAD,AddrSp_Data)] /\
+    (!v. bp_get_ptrs bp v = []) /\
+    inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
+    (!v. load_get_read_key dfg bp space norm inst = LK_Op (Var v) ==> v <> out) /\
+    step_inst fuel ctx inst s = OK t ==>
+    le_key_read space (load_get_read_key dfg bp space norm inst) t = lookup_var out t
 Proof
-  strip_tac >>
-  `le_key_address space (load_get_read_key bp space norm inst) s = SOME (w2n w)` by
+  gen_tac >> strip_tac >>
+  `le_key_address space (load_get_read_key dfg bp space norm inst) s = SOME (w2n w)` by
     (Cases_on `inst.inst_opcode = DLOAD`
      >- (gvs[] >> drule_all le_dload_key_address >> simp[]) >>
      irule le_empty_read_key_address >> gvs[]) >>
-  `le_absolute_key space (load_get_read_key bp space norm inst)` by
+  `le_absolute_key space (load_get_read_key dfg bp space norm inst)` by
     (Cases_on `inst.inst_opcode = DLOAD`
      >- (gvs[] >> simp[le_dload_key_shape]) >>
      irule le_empty_read_key_shape >> gvs[] >> qexists `addr` >> simp[]) >>
   drule_all le_generating_load_state >> strip_tac >>
   qpat_x_assum `t = _` SUBST_ALL_TAC >>
-  `le_key_address space (load_get_read_key bp space norm inst)
-      (update_var out v s) = le_key_address space (load_get_read_key bp space norm inst) s` by
+  `le_key_address space (load_get_read_key dfg bp space norm inst)
+      (update_var out v s) = le_key_address space (load_get_read_key dfg bp space norm inst) s` by
     (irule le_absolute_key_update_var >> metis_tac[]) >>
   simp[le_key_read_def] >>
   simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]
@@ -107,22 +108,23 @@ Proof
 QED
 
 Theorem le_generating_store_key:
-  MEM (inst.inst_opcode,space)
-    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
-  (!v. bp_get_ptrs bp v = []) /\
-  inst.inst_operands = [addr;value] /\
-  eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
-  step_inst fuel ctx inst s = OK t ==>
-  le_key_read space (load_get_write_key bp space norm inst) t = eval_operand value t
+  !dfg.
+    MEM (inst.inst_opcode,space)
+      [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+    (!v. bp_get_ptrs bp v = []) /\
+    inst.inst_operands = [addr;value] /\
+    eval_operand addr s = SOME w /\ eval_operand (norm addr) s = SOME w /\
+    step_inst fuel ctx inst s = OK t ==>
+    le_key_read space (load_get_write_key dfg bp space norm inst) t = eval_operand value t
 Proof
-  strip_tac >>
-  `le_key_address space (load_get_write_key bp space norm inst) s = SOME (w2n w)` by
+  gen_tac >> strip_tac >>
+  `le_key_address space (load_get_write_key dfg bp space norm inst) s = SOME (w2n w)` by
     (irule le_empty_write_key_address >> simp[] >> metis_tac[]) >>
-  `le_absolute_key space (load_get_write_key bp space norm inst)` by
+  `le_absolute_key space (load_get_write_key dfg bp space norm inst)` by
     (irule le_empty_write_key_shape >> simp[] >> metis_tac[]) >>
   drule_all le_generating_store_state >> strip_tac >>
-  `le_key_address space (load_get_write_key bp space norm inst) t =
-   le_key_address space (load_get_write_key bp space norm inst) s` by
+  `le_key_address space (load_get_write_key dfg bp space norm inst) t =
+   le_key_address space (load_get_write_key dfg bp space norm inst) s` by
     (irule le_absolute_key_same_bindings >> simp[]) >>
   `eval_operand value t = eval_operand value s` by
     (Cases_on `value` >> gvs[eval_operand_def, lookup_var_def]) >>

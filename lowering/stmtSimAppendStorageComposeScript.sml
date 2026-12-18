@@ -1301,7 +1301,7 @@ Proof
   strip_tac >>
   `cs_extends sb sc` by metis_tac[compile_alloc_buffer_extends] >>
   `compile_copy_memory buf.buf_operand raw n sc = ((),sd)` by
-    gvs[compile_store_memory_def] >>
+    gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   `cs_extends sc sd` by
     (drule compile_copy_memory_extends >> strip_tac >>
      gvs[same_blocks_def] >> irule cs_extends_same_block >> simp[IS_PREFIX_APPEND]) >>
@@ -1456,7 +1456,7 @@ Proof
   `cs_extends sa sB` by metis_tac[cj 2 compile_expr_grows] >>
   `cs_extends sB sc` by metis_tac[compile_alloc_buffer_extends] >>
   `compile_copy_memory tmp.buf_operand raw (type_memory_bytes cenv elem) sc = ((),sd)` by
-    gvs[compile_store_memory_def] >>
+    gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   `cs_extends sc sd` by
     (drule compile_copy_memory_extends >> strip_tac >>
      gvs[same_blocks_def] >> irule cs_extends_same_block >> simp[IS_PREFIX_APPEND]) >>

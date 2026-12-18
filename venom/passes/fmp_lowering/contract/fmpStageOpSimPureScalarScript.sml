@@ -1,54 +1,49 @@
 (* Clean scalar instructions at the FMP boundary. *)
 Theory fmpStageOpSimPureScalar
 Ancestors
-  fmpStageOpBase fmpStageRel o1LowerDloadRelocationKernel
+  fmpStageFocus fmpStageOpBase fmpStageRel o1LowerDloadRelocationKernel
   ptrStaticDiscipline ptrDiscipline o1PassContract contextCodegenRel
   venomExecSemantics venomState venomInst pointerConfinedDefs
   finite_map list pred_set words memLocDefs arithmetic
 
 Theorem fmp_scalar_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
   MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\ word_agree_except (op_taint tn op) x y
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule fmp_stage_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (irule fmp_static_use_retained >> fs[MEM]) >>
+  strip_tac >>
   `op_prov G op = NONE` by
     (Cases_on `op` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
          mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def,
          MEM] >> metis_tac[]) >>
+  `MEM inst (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
   `!v. op = Var v ==> ~retpc_var fn v` by
     (rpt strip_tac >>
-     `opaque_use_ok fn` by
-       gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
   `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
-  drule_all fmp_stage_operand >>
+  drule_all fmp_frame_operand_at >>
   simp[fmp_value_rel_def, ld_value_agree_scalar]
 QED
 
 Theorem fmp_clean_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
   MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
   `op_taint tn op = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
      SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by
@@ -84,17 +79,17 @@ Proof
 QED
 
 Theorem fmp_mul_operands[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   inst.inst_opcode = MUL /\ inst.inst_operands = [p; q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME z ==>
   ?y w. eval_operand p t = SOME y /\ eval_operand q t = SOME w /\
     word_agree_except (out_taint tn inst s) (x * z) (y * w)
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
   `MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
      SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by
     simp[] >>
@@ -145,11 +140,11 @@ Proof
 QED
 
 Theorem fmp_mul_step[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   inst.inst_opcode = MUL /\ step_inst k C inst s = OK s1 ==>
   ?out x y. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
     step_inst k C' inst t = OK (update_var out y t) /\
@@ -171,11 +166,11 @@ Proof
 QED
 
 Theorem fmp_clean_step[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
   step_inst k C inst s = OK s1 ==>
@@ -280,6 +275,44 @@ Proof
       ld_value_agree_scalar, o1LowerDloadSharedTheory.ld_shared_agree_def]
 QED
 
+Theorem fmp_focus_clean_scalar_update:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\
+  MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
+  step_inst k C inst s = r /\ terminates r ==>
+  ?out x y m. inst.inst_outputs = [out] /\
+    r = OK (update_var out x s) /\
+    step_inst k C' inst t = OK (update_var out y t) /\
+    step_taint inst s (update_var out x s) tn = tn with t_var := tn.t_var |+ (out,m) /\
+    FLOOKUP (step_prov PG G inst (update_var out x s)) out = NONE /\
+    word_agree_except m x y
+Proof
+  strip_tac >> drule_all fmp_clean_terminating_result >> strip_tac >>
+  qpat_x_assum `r = _` SUBST_ALL_TAC >>
+  `?out x y m. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
+     step_inst k C' inst t = OK (update_var out y t) /\
+     step_taint inst s s1 tn = tn with t_var := tn.t_var |+ (out,m) /\
+     word_agree_except m x y` by
+    (Cases_on `inst.inst_opcode = MUL`
+     >- (drule_all fmp_mul_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+         qexistsl [`out`,`x`,`y`,`out_taint tn inst s`] >> simp[]) >>
+     `MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
+        SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by
+       metis_tac[MEM] >>
+     drule_all fmp_clean_step >> disch_then (qspec_then `C'` strip_assume_tac) >>
+     drule_all fmp_clean_update_taint >>
+     disch_then (qspecl_then [`x`,`tn`,`s`] assume_tac) >>
+     qexistsl [`out`,`x`,`x`,`{}`] >> simp[fmp_word_agree_refl]) >>
+  qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
+  drule_all fmp_scalar_prov >>
+  disch_then (qspec_then `update_var out x s` assume_tac) >>
+  qexistsl [`out`, `x`, `y`, `m`] >> simp[]
+QED
+
 Theorem fmp_stage_sim_clean:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -330,29 +363,22 @@ Theorem fmp_stage_sim_clean:
     | Abort ab se => dead_result_rel D r r'
     | _ => F
 Proof
-  strip_tac >> drule_all fmp_clean_terminating_result >> strip_tac >>
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
+  `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
+    fs[o1_fn_shape_def, make_ssa_input_ok_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `?P. FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst` by
+    (drule fmp_stage_prov_support >>
+     disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+     qexists_tac `P` >> fs[EVERY_MEM] >> metis_tac[fmp_static_use_retained]) >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
+  drule_all fmp_focus_clean_scalar_update >> disch_then (qspec_then `C'` strip_assume_tac) >>
   qpat_x_assum `r = _` SUBST_ALL_TAC >>
-  `?out x y m. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
-     step_inst k C' inst t = OK (update_var out y t) /\
-     step_taint inst s s1 tn = tn with t_var := tn.t_var |+ (out,m) /\
-     word_agree_except m x y` by
-    (Cases_on `inst.inst_opcode = MUL`
-     >- (drule_all fmp_mul_step >> strip_tac >>
-         qexistsl [`out`,`x`,`y`,`out_taint tn inst s`] >> simp[]) >>
-     `MEM inst.inst_opcode [Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-        SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by
-       metis_tac[MEM] >>
-     drule_all fmp_clean_step >> strip_tac >>
-     drule_all fmp_clean_update_taint >>
-     disch_then (qspecl_then [`x`,`tn`,`s`] assume_tac) >>
-     qexistsl [`out`,`x`,`x`,`{}`] >> simp[fmp_word_agree_refl]) >>
-  qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
-  `FLOOKUP (step_prov PG G inst (update_var out x s)) out = NONE` by
-    (drule_all fmp_scalar_prov >> simp[]) >>
   qexistsl [`k`,`OK (update_var out y t)`] >> simp_tac (srw_ss()) [] >>
   conj_tac >- simp[] >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
   mp_tac (Q.INST [`eom` |-> `fmp_memory_ceiling eom floor`] fmp_scalar_update_post) >>
   impl_tac >- (simp[] >> gvs[]) >>
   strip_tac >> gvs[] >> qexists_tac `floor` >> simp[]

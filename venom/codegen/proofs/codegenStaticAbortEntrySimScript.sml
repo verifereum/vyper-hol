@@ -135,7 +135,19 @@ Resume gen_fn_abort_simulations[nonentry_ok]:
       (s' with vs_inst_idx := phi_prefix_length bb.bb_instructions))` by
     (irule block_body_frame_sim_abort >>
      simp[NoAsms, body_inv_abort_def] >>
-     rpt (goal_assum (drule_at Any)) >> gvs[] >> metis_tac[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rename1 `generate_block_plan liveness dfg cfg fn bb
+       (ps with <|ps_cleanup_height := phi_height; ps_cleanup_promised := phi_promise|>) =
+       SOME (block_ops, after_phi)` >>
+     rename1 `block_plan_state liveness dfg cfg fn bb
+       (ps with <|ps_cleanup_height := phi_height; ps_cleanup_promised := phi_promise|>)
+       (phi_prefix_length bb.bb_instructions) phi_plan` >>
+     rename1 `block_ops = SOLabel bb.bb_label :: phi_prefix_ops ++ phi_rest_ops` >>
+     qexistsl_tac [`Inv`, `phi_height`, `i`, `lbl_ctr`, `as.as_pc`, `phi_prefix_ops`,
+       `phi_promise`, `phi_plan`, `after_phi`, `ps_dfs`, `ps_dfs_after`, `ps_end`,
+       `ps`, `ra`, `phi_rest_ops`, `rpolicy`, `unit`] >>
+     gvs[] >> metis_tac[]) >>
   drule_all body_result_abort_prefix >>
   simp[body_result_abort_def]
 QED

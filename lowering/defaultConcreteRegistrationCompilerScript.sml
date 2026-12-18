@@ -79,25 +79,32 @@ Theorem default_registration_singleton_update:
 Proof
   strip_tac >> drule register_positional_args_step >>
   simp[var_location_memory_size_def, register_positional_args_nil] >>
-  disch_then (fn th => fs[th, register_positional_args_nil]) >> gvs[] >>
-  drule loweringHaltTheory.compile_alloc_buffer_emission >> strip_tac >> gvs[] >>
-  drule decode_args_suffix_extends >> strip_tac >>
-  qexists `p` >> simp[] >>
+  disch_then (fn th => fs[th, register_positional_args_nil]) >>
+  drule compile_register_abi_arg_phases >>
+  disch_then (qx_choosel_then
+    [`head`,`after_head`,`src`,`prepared`,`buf`,`allocated`]
+    (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
+  `cs_extends st prepared /\ st.cs_next_var <= prepared.cs_next_var` by
+    (qpat_assum `if dyn /\ ~prim then _ else _` mp_tac >>
+     qpat_assum `emit_op ADD _ st = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     metis_tac[calldataRegistrationExecTheory.registration_address_prelude_bounds]) >>
+  drule loweringHaltTheory.compile_alloc_buffer_emission >> strip_tac >>
+  `cs_extends allocated st1` by
+    metis_tac[abiDecoderAppendTheory.cs_extends_abi_decode] >>
+  `allocated.cs_next_var <= st1.cs_next_var` by
+    metis_tac[abiDecoderCountersTheory.abi_decoder_vars_mono_mutual,
+      abiDecoderCountersTheory.abi_decoder_vars_mono_def, pairTheory.SND] >>
   `cs_extends st st1` by metis_tac[cs_extends_trans] >>
-  `sa.cs_next_var <= st1.cs_next_var` by
-    (qmatch_asmsub_abbrev_tac `compile_decode_args updated _ _ _ _ _ _` >>
-     qspecl_then [`[(name,prim,dyn,sz,info)]`,`updated`,`off`,
-       `CALLDATALOAD`,`Lit 0w`,`4`,`sa`] mp_tac
-       calldataRegistrationExecTheory.registration_decode_ci_mono >>
-     simp[exprLoweringPropsTheory.ci_mono_def] >> gvs[]) >>
+  `~not_fresh_at st p /\ not_fresh_at st1 p` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `st.cs_next_var <= st1.cs_next_var` by decide_tac >>
-  `not_fresh_at st1 p` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  qexists_tac `p` >>
   simp[] >>
   qpat_x_assum `default_registration_ptr_reservation ce st` mp_tac >>
   qpat_x_assum `~not_fresh_at st p` mp_tac >>
   qpat_x_assum `not_fresh_at st1 p` mp_tac >>
-  `st.cs_next_var <= st1.cs_next_var` by decide_tac >>
-  pop_assum mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+  qpat_x_assum `st.cs_next_var <= st1.cs_next_var` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
   simp[default_registration_ptr_reservation_def, FLOOKUP_UPDATE] >>
   rpt strip_tac >> gvs[AllCaseEqs()] >>
   metis_tac[freshWritesTheory.not_fresh_at_mono]

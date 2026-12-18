@@ -1,6 +1,7 @@
 Theory loadElimBPEmpty
 Ancestors
-  finite_map pred_set list basePtrDefs venomInst venomExecProps dfIterateDefs While loadElimAllocationExclusion venomWf
+  finite_map pred_set list basePtrDefs venomInst venomExecProps dfIterateDefs
+  While loadElimAllocationExclusion venomWf venomFnInstsProofs
 
 Definition le_bp_empty_writes_def:
   le_bp_empty_writes inst =
@@ -26,7 +27,7 @@ Proof
 QED
 
 Theorem le_bp_empty_transfer_form:
-  (!v. bp_get_ptrs r v = []) /\ inst.inst_opcode <> ALLOCA ==>
+  (!v. bp_get_ptrs r v = []) /\ inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP ==>
   SND (bp_handle_inst r inst) =
     case inst_output inst of
       NONE => r
@@ -34,9 +35,9 @@ Theorem le_bp_empty_transfer_form:
                       (?src. inst.inst_operands = [Var src])
                   then r |+ (out, []) else r
 Proof
-  strip_tac >> Cases_on `inst_output inst` >> simp[bp_handle_inst_def]
+  strip_tac >> Cases_on `inst_output inst` >> simp[bp_handle_inst_def, bp_inst_output_def]
   >> Cases_on `inst.inst_opcode`
-  >> gvs[bp_handle_inst_def, le_bp_empty_phi]
+  >> gvs[bp_handle_inst_def, bp_inst_output_def, le_bp_empty_phi]
   >> namedCases_on `inst.inst_operands` ["", "a rest"] >> gvs[]
   >> Cases_on `a` >> gvs[]
   >> namedCases_on `rest` ["", "b tail"] >> gvs[]
@@ -45,7 +46,7 @@ Proof
 QED
 
 Theorem le_bp_empty_transfer:
-  (!v. bp_get_ptrs r v = []) /\ inst.inst_opcode <> ALLOCA ==>
+  (!v. bp_get_ptrs r v = []) /\ inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP ==>
   (!v. bp_get_ptrs (SND (bp_handle_inst r inst)) v = [])
 Proof
   strip_tac >> drule_all le_bp_empty_transfer_form >> disch_then SUBST1_TAC
@@ -56,7 +57,7 @@ Proof
 QED
 
 Theorem le_bp_empty_transfer_domain:
-  (!v. bp_get_ptrs r v = []) /\ inst.inst_opcode <> ALLOCA ==>
+  (!v. bp_get_ptrs r v = []) /\ inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP ==>
   FDOM (SND (bp_handle_inst r inst)) =
     FDOM r UNION le_bp_empty_writes inst
 Proof
@@ -91,7 +92,7 @@ End
 Theorem le_bp_empty_block:
   !insts r.
     (!v. bp_get_ptrs r v = []) /\
-    EVERY (\inst. inst.inst_opcode <> ALLOCA) insts ==>
+    EVERY (\inst. inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) insts ==>
     (!v. bp_get_ptrs (SND (bp_process_block r insts)) v = []) /\
     FDOM (SND (bp_process_block r insts)) =
       FDOM r UNION le_bp_block_empty_writes insts
@@ -111,7 +112,7 @@ Theorem le_bp_empty_pass_aux:
   !order r.
     (!v. bp_get_ptrs r v = []) /\
     (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-               inst.inst_opcode <> ALLOCA) ==>
+               inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
     (!v. bp_get_ptrs (SND (bp_one_pass_aux fn r order)) v = []) /\
     FDOM (SND (bp_one_pass_aux fn r order)) =
       FDOM r UNION le_bp_pass_empty_writes fn order
@@ -122,7 +123,7 @@ Proof
   >- (simp[bp_one_pass_aux_def, le_bp_pass_empty_writes_def] >>
       first_x_assum irule >> metis_tac[])
   >> `MEM x fn.fn_blocks` by metis_tac[FIND_MEM]
-  >> `EVERY (\inst. inst.inst_opcode <> ALLOCA) x.bb_instructions` by
+  >> `EVERY (\inst. inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) x.bb_instructions` by
        (simp[EVERY_MEM] >> metis_tac[])
   >> drule_all le_bp_empty_block >> strip_tac
   >> first_x_assum drule_all >> strip_tac
@@ -134,7 +135,7 @@ QED
 Theorem le_bp_empty_pass:
   (!v. bp_get_ptrs r v = []) /\
   (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-             inst.inst_opcode <> ALLOCA) ==>
+             inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
   (!v. bp_get_ptrs (SND (bp_one_pass fn order r)) v = []) /\
   FDOM (SND (bp_one_pass fn order r)) =
     FDOM r UNION le_bp_pass_empty_writes fn order
@@ -145,7 +146,7 @@ QED
 Theorem le_bp_empty_pass_idempotent:
   (!v. bp_get_ptrs r v = []) /\
   (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-             inst.inst_opcode <> ALLOCA) ==>
+             inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
   SND (bp_one_pass fn order (SND (bp_one_pass fn order r))) =
     SND (bp_one_pass fn order r)
 Proof
@@ -167,7 +168,7 @@ QED
 
 Theorem le_bp_analyze_empty:
   (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-             inst.inst_opcode <> ALLOCA) ==>
+             inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
   (!v. bp_get_ptrs (bp_analyze cfg fn) v = [])
 Proof
   strip_tac
@@ -181,12 +182,16 @@ QED
 
 Theorem le_step_preserves_analyze_empty:
   fn_inst_wf fn /\ le_step_preserves bp dfg fn /\
-  bp_assigns_stable bp dfg /\ dfg_assigns_sound dfg s ==>
+  bp_assigns_stable bp dfg /\ dfg_assigns_sound dfg s /\
+  (!inst. MEM inst (fn_insts fn) ==>
+    inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
   (!v. bp_get_ptrs (bp_analyze cfg fn) v = [])
 Proof
   strip_tac >> irule le_bp_analyze_empty >> rpt gen_tac >> strip_tac
-  >> irule le_step_preserves_no_alloca
-  >> gvs[fn_inst_wf_def] >> metis_tac[]
+  >> simp[] >> rpt conj_tac
+  >- (irule le_step_preserves_no_alloca >>
+      gvs[fn_inst_wf_def] >> metis_tac[])
+  >> drule_all MEM_fn_insts >> metis_tac[]
 QED
 
 Theorem le_bp_empty_ptr_from_op:
@@ -197,7 +202,9 @@ QED
 
 Theorem le_step_preserves_analyze_ptr_none:
   fn_inst_wf fn /\ le_step_preserves bp dfg fn /\
-  bp_assigns_stable bp dfg /\ dfg_assigns_sound dfg s ==>
+  bp_assigns_stable bp dfg /\ dfg_assigns_sound dfg s /\
+  (!inst. MEM inst (fn_insts fn) ==>
+    inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) ==>
   bp_ptr_from_op (bp_analyze cfg fn) op = NONE
 Proof
   strip_tac >> irule le_bp_empty_ptr_from_op

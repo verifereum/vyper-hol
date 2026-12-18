@@ -11,13 +11,34 @@ Definition bp_base_covers_def:
   bp_base_covers r s <=> !v. bp_bases r v SUBSET bp_bases s v
 End
 
+Theorem ml_static_ptrs_lookup:
+  bp_get_ptrs (ml_static_ptrs dfg bp) v =
+    FILTER (\p. ~allocation_is_dynamic dfg (ptr_base p)) (bp_get_ptrs bp v)
+Proof
+  simp[ml_static_ptrs_def, bp_get_ptrs_def, FLOOKUP_o_f] >>
+  Cases_on `FLOOKUP bp v` >> simp[]
+QED
+
+Theorem find_base_allocas_opt_static_ptrs:
+  MEM a (find_base_allocas_opt (ml_static_ptrs dfg bp) op) <=>
+    MEM a (find_base_allocas_opt bp op) /\ ~allocation_is_dynamic dfg a
+Proof
+  `!xs. set (incr_ssort alloc_to xs) = set xs` by
+    metis_tac[enumeralTheory.set_OWL_thm, enumeralTheory.OWL] >>
+  `(!p. (case p of Ptr alloc off => alloc) = ptr_base p)` by
+    (Cases >> simp[ptr_base_def]) >>
+  Cases_on `op` >> simp[find_base_allocas_opt_def] >>
+  Cases_on `x` >> fs[EXTENSION, find_base_allocas_def, SF ETA_ss] >>
+  simp[ml_static_ptrs_lookup, MEM_FILTER, MEM_MAP] >> metis_tac[]
+QED
+
 Theorem bp_assign_base_transfer:
   inst_output inst = SOME out /\ inst.inst_opcode = ASSIGN /\
   inst.inst_operands = [Var src] ==>
   bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r src
 Proof
   rpt strip_tac >>
-  simp[bp_bases_def, bp_handle_inst_def, bp_get_ptrs_update]
+  simp[bp_bases_def, bp_handle_inst_def, bp_inst_output_def, bp_get_ptrs_update]
 QED
 
 Theorem bp_add_base_transfer:
@@ -27,7 +48,7 @@ Theorem bp_add_base_transfer:
   bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r x
 Proof
   rpt strip_tac >>
-  simp[bp_bases_def, bp_handle_inst_def, bp_get_ptrs_update, MAP_MAP_o, o_DEF] >>
+  simp[bp_bases_def, bp_handle_inst_def, bp_inst_output_def, bp_get_ptrs_update, MAP_MAP_o, o_DEF] >>
   AP_TERM_TAC >> irule MAP_CONG >> simp[] >> Cases >> rename1 `Ptr a off` >> Cases_on `off` >> simp[offset_by_def, ptr_base_def]
 QED
 
@@ -64,7 +85,7 @@ Theorem bp_sub_base_transfer:
   bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r x
 Proof
   rpt strip_tac >>
-  simp[bp_bases_def, bp_handle_inst_def, bp_get_ptrs_update, MAP_MAP_o, o_DEF] >>
+  simp[bp_bases_def, bp_handle_inst_def, bp_inst_output_def, bp_get_ptrs_update, MAP_MAP_o, o_DEF] >>
   AP_TERM_TAC >> irule MAP_CONG >> simp[] >> Cases >>
   rename1 `Ptr a off` >> Cases_on `off` >>
   simp[offset_by_def, ptr_base_def]
@@ -80,7 +101,7 @@ Proof
   `bp_bases (SND (bp_handle_inst r inst)) out =
    set (MAP ptr_base (bp_normalize (bp_get_ptrs r out ++
      FLAT (MAP (bp_get_ptrs r) (MAP SND (phi_pairs inst.inst_operands))))))`
-    by (simp[bp_handle_inst_def] >>
+    by (simp[bp_handle_inst_def, bp_inst_output_def] >>
         Cases_on `bp_normalize (bp_get_ptrs r out ++
           FLAT (MAP (bp_get_ptrs r) (MAP SND (phi_pairs inst.inst_operands)))) = []`
         >- gvs[bp_normalize_eq_nil, bp_bases_def] >>
@@ -132,7 +153,7 @@ QED
 Theorem bp_param_passthrough:
   inst.inst_opcode = PARAM ==> bp_handle_inst r inst = (F,r)
 Proof
-  strip_tac >> Cases_on `inst_output inst` >> simp[bp_handle_inst_def]
+  strip_tac >> Cases_on `inst_output inst` >> simp[bp_handle_inst_def, bp_inst_output_def]
 QED
 
 (* Origin audit (interfaces, not a completeness theorem).

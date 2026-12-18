@@ -7,7 +7,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   exprPtrUnwrapFrames[qualified,ignore_grammar]
   bodyFullGhostFrame[qualified,ignore_grammar] augAssignFullStoreGhost[qualified,ignore_grammar]
   ghostPcTransportPtr[qualified,ignore_grammar]
-  bodyIntCallSeams bodyFullPredsMods bodyIntCallImportedAllocSelection[qualified]
+  bodyIntCallSeams bodyFullPredsMods
   bodySelectedCheckedBodySupportMods[qualified] bodyFullShadowInternalRun[qualified]
   bodySelectedVoidReturnMods bodySelectedWordReturnMods bodySelectedStackReturnMods
   bodySelectedUnlockTaintMods
@@ -18,6 +18,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   vyperCompiler[qualified,ignore_grammar]
   bodyIntCallArgMetadataMods[qualified] gasOutcomeFullBindMods typedCopyPtr[qualified]
   fragGasFocus fragGasOriginPtr gasOriginGhostSitePlacement gasOutcomeFullCompose gasOutcomeFull gasOutcomeFullMods gasStorage
+  staticWriteExit fragGasSeqAbortCursor nonreentrantEntryPath[qualified]
   gasOutcomeFullZeroPrefixMods gasExemptCertMods[qualified]
   vyperStorageFootprint vyperStorageTrace vyperState venomState createSizeExit[qualified]
   contextRawReachable contextCodegenRel contextCodegenRelProps
@@ -218,25 +219,7 @@ Theorem packaged_invoke_entry_label[local]:
   lookup_function lbl raw.ctx_functions = SOME callee ==>
   fn_entry_label callee = SOME lbl
 Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP FST (internal_fn_descriptors ips))` by
-    (drule_then assume_tac extract_context_internal_names >> fs[ctx_fn_names_def]) >>
-  qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
-  simp[vyperCompilerTheory.extract_context_with_internals_def, AllCaseEqs()] >> strip_tac >>
-  gvs[mk_venom_context_def, ctx_fn_names_def, lookup_function_def,
-      listTheory.FIND_thm, mk_raw_function_def] >>
-  fs[GSYM lookup_function_def] >>
-  drule_then assume_tac lookup_function_MEM >>
-  drule_then assume_tac lookup_function_name >>
-  drule_then assume_tac vyperCompilerTheory.package_internal_blocks_metadata >>
-  drule_all listTheory.LIST_REL_MEM_IMP_R >> strip_tac >>
-  rename1 `internal_fn_matches_descriptor desc callee` >> PairCases_on `desc` >>
-  gvs[vyperCompilerTheory.internal_fn_matches_descriptor_def] >>
-  drule_all package_internal_blocks_mem >> strip_tac >>
-  drule_all lookup_function_self >>
-  gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
-  disch_then (mp_tac o Q.AP_TERM `\f. f.fn_blocks`) >>
-  simp[vyperCompilerTheory.mk_internal_function_metadata] >> strip_tac >>
+  strip_tac >> drule_all extract_context_internal_entry >>
   simp[fn_entry_label_def, entry_block_def, listTheory.NULL_EQ]
 QED
 
@@ -1980,8 +1963,12 @@ Theorem intcall_callee_lock_path[local]:
          !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
            (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     (!a u. run_inst_seq (emitted_insts sa sb) s = Abort a u ==>
-         ?j. !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
-           (Abort a (u with vs_inst_idx := j),G',tn'))
+         ?j. (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
+           (Abort a (u with vs_inst_idx := j),G',tn')) /\
+           (!msg. MEM callee ctx.ctx_functions /\
+              (a = ExHalt_abort ==> msg = "write in static context") ==>
+              static_write_result_ok ctx (INR (Error (RuntimeError msg)) : value + exception)
+                (Abort a (u with vs_inst_idx := j))))
 Proof
   strip_tac >>
   drule_then assume_tac transientLockPropsTheory.compile_nonreentrant_lock_transient_code >>
@@ -2013,10 +2000,27 @@ Proof
         isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
     (fs[emitHelperPropsTheory.inst_extends_def] >>
      drule_all stmtReasonLitFragMemoryTheory.fn_has_code_code >> metis_tac[]) >>
-  drule_all fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform >>
-  disch_then (qx_choose_then `j` assume_tac) >>
-  qexists_tac `j` >> rpt gen_tac >>
-  first_assum irule >> first_assum MATCH_ACCEPT_TAC
+  mp_tac (Q.SPECL [`emitted_insts sa sb`,`s`,`a`,`u`,`ctx`,`callee`,`bb`]
+    run_inst_seq_abort_origin_ptr_cursor) >>
+  impl_tac >-
+    (qpat_assum `ctx_has_dalloca ctx ==> !pre i post w. _` mp_tac >>
+     simp[listTheory.APPEND_ASSOC]) >>
+  disch_then (qx_choose_then `j` strip_assume_tac) >>
+  qexists_tac `j` >> conj_tac
+  >- (rpt gen_tac >> first_assum irule >> first_assum MATCH_ACCEPT_TAC) >>
+  rpt strip_tac >>
+  Cases_on `a`
+  >- simp[static_write_exit_non_exhalt] >>
+  `msg = "write in static context"` by fs[] >>
+  pop_assum SUBST1_TAC >>
+  `MEM i (transient_lock_code key view sa)` by
+    (qpat_assum `emitted_insts sa sb = _` (SUBST1_TAC o SYM) >>
+     first_assum ACCEPT_TAC) >>
+  drule_all nonreentrantEntryPathTheory.transient_lock_exhalt_is_store >>
+  strip_tac >>
+  qpat_assum `u with vs_inst_idx := j = _` SUBST1_TAC >>
+  irule static_write_result_ok_non_create_cursor >>
+  qexistsl_tac [`bb`,`callee`,`i`] >> simp[venomInstTheory.mk_inst_def]
 QED
 
 Theorem intcall_callee_lock_run[local]:
@@ -2027,16 +2031,17 @@ Theorem intcall_callee_lock_run[local]:
   (?e u. lock_if_nr cx T view es = (INL (),e) /\
           run_inst_seq (emitted_insts sa sb) s = OK u) \/
   (?e u. lock_if_nr cx T view es = (INR (Error (RuntimeError "nonreentrant lock")),e) /\
-          run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort u) \/
+          run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort u /\
+          e.requests = es.requests /\ u.vs_requests = s.vs_requests) \/
   (?e u. lock_if_nr cx T view es = (INR (Error (RuntimeError "write in static context")),e) /\
           run_inst_seq (emitted_insts sa sb) s = Abort ExHalt_abort u /\
-          u.vs_call_ctx.cc_static)
+          u.vs_call_ctx.cc_static /\ e.requests = es.requests /\ u.vs_requests = s.vs_requests)
 Proof
   strip_tac >> drule_then assume_tac transientLockPropsTheory.compile_nonreentrant_lock_transient_code >>
   Cases_on `tload (n2w key) s = 1w` >> Cases_on `view` >> Cases_on `cx.txn.is_static` >>
   simp[transientLockPropsTheory.transient_lock_code_execution,
        transientLockPropsTheory.transient_lock_checked_state_def,
-       update_var_def, halt_state_def, set_returndata_def, lock_if_nr_def,
+       update_var_def, revert_state_def, halt_state_def, set_returndata_def, lock_if_nr_def,
        acquire_nonreentrant_lock_execution, ignore_bind_def, bind_def,
        return_def, check_not_static_def, check_def, assert_def, raise_def]
 QED
@@ -3357,6 +3362,10 @@ Theorem intcall_callee_lock_abort_mods[local]:
   lock_if_nr cx nr (is_view_mut mut) es = (INR (Error (RuntimeError msg)),ee) /\
   (!H. gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,PG) (s,G,tn) []
          (Abort ab u,Gl,tnl)) /\
+  (MEM callee ctx.ctx_functions ==>
+    static_write_result_ok ctx (INR (Error (RuntimeError msg)) : value + exception) (Abort ab u) /\
+    !H. valid_horizon cx st0 H ee.storage_trace ==>
+      static_write_request_agreement H cx.txn.target ctx ee.requests (Abort ab u)) /\
   ~oversized_create_abort ctx (Abort ab u) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,callee,PG) mods cx st0
     (intcall_callee_src_at cx src name mut nr ss) (es,s,G,tn) Q
@@ -3550,30 +3559,6 @@ Proof
     (drule_then strip_assume_tac) >>
   simp[] >> qexistsl_tac [`pv`, `v`] >> simp[]
 QED
-
-Theorem intcall_callee_classified_member[local]:
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
-  MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (FST (SND (classify_functions_unit mods exps))) \/
-  (cx.in_deploy /\
-    MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (SND (SND (SND (SND (classify_functions_unit mods exps))))))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >>
-  Cases_on `vis = Internal`
-  >- (disj1_tac >>
-      irule bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-      qexists_tac `tops` >>
-      qpat_assum `vis = Internal` (SUBST_ALL_TAC) >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >>
-  qpat_x_assum `vis = Internal \/ _` mp_tac >> simp[] >> strip_tac >>
-  qpat_assum `vis = Deploy` SUBST_ALL_TAC >>
-  drule_all_then MATCH_ACCEPT_TAC
-    bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified
-QED
-
 
 Theorem intcall_callee_body_exempt_mods[local]:
   (!tail. lock_if_nr cx nr (is_view_mut mut) (es with gas_obs := tail) =
@@ -5446,8 +5431,12 @@ Proof
        !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
          (at_pro,Gpro,tnpro) [] (OK (u with vs_inst_idx := LENGTH a.cs_current_insts),Gl,tnl)) /\
      (!ab u. run_inst_seq (emitted_insts prologue a) at_pro = Abort ab u ==>
-       ?j. !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
-         (at_pro,Gpro,tnpro) [] (Abort ab (u with vs_inst_idx := j),Gl,tnl))` by
+       ?j. (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+         (at_pro,Gpro,tnpro) [] (Abort ab (u with vs_inst_idx := j),Gl,tnl)) /\
+         (!msg. MEM callee ctx.ctx_functions /\
+            (ab = ExHalt_abort ==> msg = "write in static context") ==>
+            static_write_result_ok ctx (INR (Error (RuntimeError msg)) : value + exception)
+              (Abort ab (u with vs_inst_idx := j))))` by
     (disch_tac >>
      `compile_nonreentrant_lock key T view prologue = ((),a)` by simp[] >>
      drule_then strip_assume_tac intcall_callee_lock_shape >>
@@ -5462,10 +5451,12 @@ Proof
   `nr ==> (?e u. lock_if_nr cx T view es1 = (INL (),e) /\
                    run_inst_seq (emitted_insts prologue a) at_pro = OK u) \/
            (?e u. lock_if_nr cx T view es1 = (INR (Error (RuntimeError "nonreentrant lock")),e) /\
-                   run_inst_seq (emitted_insts prologue a) at_pro = Abort Revert_abort u) \/
+                   run_inst_seq (emitted_insts prologue a) at_pro = Abort Revert_abort u /\
+                   e.requests = es1.requests /\ u.vs_requests = at_pro.vs_requests) \/
            (?e u. lock_if_nr cx T view es1 = (INR (Error (RuntimeError "write in static context")),e) /\
                    run_inst_seq (emitted_insts prologue a) at_pro = Abort ExHalt_abort u /\
-                   u.vs_call_ctx.cc_static)` by
+                   u.vs_call_ctx.cc_static /\ e.requests = es1.requests /\
+                   u.vs_requests = at_pro.vs_requests)` by
     (disch_tac >>
      `compile_nonreentrant_lock key T view prologue = ((),a)` by simp[] >>
      irule intcall_callee_lock_run >> conj_tac >- simp[] >>
@@ -5485,31 +5476,68 @@ Proof
       `?msg ee ab u. lock_if_nr cx nr (is_view_mut mut) es1 =
                        (INR (Error (RuntimeError msg)),ee) /\
                      run_inst_seq (emitted_insts prologue a) at_pro = Abort ab u /\
-                     (ab = Revert_abort \/ u.vs_call_ctx.cc_static)` by
+                     (ab = Revert_abort \/ u.vs_call_ctx.cc_static) /\
+                     (ab = ExHalt_abort ==> msg = "write in static context") /\
+                     ee.requests = es1.requests /\ u.vs_requests = at_pro.vs_requests` by
         (qpat_assum `nr ==> (?e u. _) \/ _` drule >>
          qpat_assum `nr` (pure_rewrite_tac o single) >>
          qpat_assum `view = is_view_mut mut` (pure_rewrite_tac o single) >>
-         strip_tac
+         disch_then (DISJ_CASES_THEN2 strip_assume_tac (DISJ_CASES_THEN strip_assume_tac))
          >- (qpat_assum `~(?l. lock_if_nr cx nr _ es1 = (INL (),l))` mp_tac >>
              qpat_assum `nr` (pure_rewrite_tac o single) >>
              qpat_assum `lock_if_nr cx T _ es1 = (INL (),_)` mp_tac >>
-             POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-         goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
+             POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
+         >- (rename1 `lock_if_nr cx T _ es1 = (INR _,failed)` >>
+             rename1 `run_inst_seq _ at_pro = Abort Revert_abort stopped` >>
+             qexistsl_tac [`"nonreentrant lock"`,`failed`,`Revert_abort`,`stopped`] >> simp[]) >>
+         rename1 `lock_if_nr cx T _ es1 = (INR _,failed)` >>
+         rename1 `run_inst_seq _ at_pro = Abort ExHalt_abort stopped` >>
+         qexistsl_tac [`"write in static context"`,`failed`,`ExHalt_abort`,`stopped`] >> simp[]) >>
       qpat_assum `!ab u. run_inst_seq _ at_pro = Abort ab u ==> ?j. _` drule >>
-      disch_then (qx_choose_then `j` assume_tac) >>
-      irule intcall_callee_lock_abort_mods >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-      FIRST
-        [qexistsl_tac [`ee`,`msg`] >> first_assum ACCEPT_TAC >> NO_TAC,
-         qexistsl_tac [`Gl`,`ab`,`tnl`,`u with vs_inst_idx := j`] >>
-         conj_tac
-         >- (gen_tac >> irule gas_origin_ptr_path_trans >>
-             qexistsl_tac [`Gpro`,`at_pro`,`tnpro`] >>
-             conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
-         FIRST
-           [qpat_assum `ab = Revert_abort` (fn eq => simp[eq]),
-            qpat_assum `u.vs_call_ctx.cc_static` (fn static =>
-              simp[static, createSizeExitTheory.oversized_create_abort_def])]]) >>
+      disch_then (qx_choose_then `j` strip_assume_tac) >>
+      `ee.storage_trace = es1.storage_trace ++ [StorageLock key]` by
+        (`cx.nonreentrant_slot = SOME key` by simp[] >>
+         drule intcall_callee_lock_trace >>
+         disch_then (qspecl_then [`is_view_mut mut`,`es1`] mp_tac) >>
+         qpat_assum `nr` (fn nr =>
+           qpat_assum `lock_if_nr cx nr _ es1 = (INR _,ee)`
+             (fn lock => simp[NoAsms, REWRITE_RULE [nr] lock]))) >>
+      `!H. valid_horizon cx st0 H ee.storage_trace ==>
+         static_write_request_agreement H cx.txn.target ctx ee.requests
+           (Abort ab (u with vs_inst_idx := j))` by
+        (qx_gen_tac `Hlock` >> disch_tac >>
+         `valid_horizon cx st0 Hlock es1.storage_trace` by
+           (qpat_assum `valid_horizon cx st0 Hlock ee.storage_trace` mp_tac >>
+            qpat_assum `ee.storage_trace = _` (pure_rewrite_tac o single) >>
+            disch_then (ACCEPT_TAC o CONJUNCT1 o MATCH_MP intcall_callee_lock_horizon)) >>
+         irule static_write_request_agreement_abort >>
+         qpat_assum `ee.requests = es1.requests` SUBST1_TAC >>
+         qpat_assum `u.vs_requests = at_pro.vs_requests` (fn req =>
+           simp[NoAsms, req]) >>
+         qpat_assum `!H. valid_horizon cx st0 H es1.storage_trace ==>
+                        state_rel H callee body_ce cx es1 at_pro`
+           (qspec_then `Hlock` (drule_then
+             (ACCEPT_TAC o cj 12 o REWRITE_RULE [loweringStateRelDefsTheory.state_rel_def])))) >>
+      `!H. gas_origin_ptr_path
+          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,MAP (op_prov G) arg_ops)
+          (entered,FEMPTY,tn with t_var := FEMPTY) []
+          (Abort ab (u with vs_inst_idx := j),Gl,tnl)` by
+        (gen_tac >> irule gas_origin_ptr_path_trans >>
+         qexistsl_tac [`Gpro`,`at_pro`,`tnpro`] >>
+         conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+      `~oversized_create_abort ctx (Abort ab (u with vs_inst_idx := j))` by
+        simp[createSizeExitTheory.oversized_create_abort_def] >>
+      `MEM callee ctx.ctx_functions ==>
+        static_write_result_ok ctx (INR (Error (RuntimeError msg)) : value + exception)
+          (Abort ab (u with vs_inst_idx := j)) /\
+        !H. valid_horizon cx st0 H ee.storage_trace ==>
+          static_write_request_agreement H cx.txn.target ctx ee.requests
+            (Abort ab (u with vs_inst_idx := j))` by
+        (strip_tac >> conj_tac >- (first_assum irule >> simp[]) >>
+         first_assum ACCEPT_TAC) >>
+      match_mp_tac (Q.INST [`Gl` |-> `Gl`,`ab` |-> `ab`,`ee` |-> `ee`,`msg` |-> `msg`,
+          `tnl` |-> `tnl`,`u` |-> `u with vs_inst_idx := j`] intcall_callee_lock_abort_mods) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   pop_assum strip_assume_tac >>
   `~nr ==> locked = es1` by
     (strip_tac >> qpat_x_assum `lock_if_nr _ _ _ es1 = (INL (),locked)` mp_tac >>
@@ -6164,19 +6192,9 @@ Proof
        mp_tac >>
      simp[NoAsms, check_function_body_def, Abbr `checked_env`,
           optionTheory.IS_SOME_EXISTS]) >>
-  Cases_on `classify_functions_unit mods exps` >>
-  rename1 `classify_functions_unit mods exps = classified` >>
-  PairCases_on `classified` >>
-  rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor_decl,imp_ctors)` >>
-  mp_tac (Q.INST [`exps` |-> `exps`, `cx` |-> `cx`, `src` |-> `src`,
-    `tops` |-> `tops`, `vis` |-> `vis`, `art` |-> `art`,
-    `mut` |-> `mut`, `nr` |-> `nr`, `rr` |-> `rr`, `name` |-> `name`,
-    `args` |-> `args`, `ret` |-> `ret`, `dflts` |-> `dflts`, `ss` |-> `ss`]
-    intcall_callee_classified_member) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  qpat_assum `classify_functions_unit mods exps = _`
-    (fn classified => simp_tac bool_ss [LET_THM, classified, pairTheory.FST, pairTheory.SND]) >>
-  disch_then assume_tac >>
+  `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+      (mut,nr,rr,name,args,dflts,ret,ss))` by
+    drule_all_then ACCEPT_TAC intCallAllocationPropsTheory.selected_decl_allocs >>
   `?bindings. supported_stmts (main_module mods) bindings compiled_ss /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) compiled_ss ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -6339,14 +6357,6 @@ Proof
      irule memoryLocalRhsPropsTheory.allocation_limit_word_room >>
      qpat_assum `type_memory_bytes cenv ret = type_memory_size rtv`
        (pure_rewrite_tac o single o SYM) >>
-     `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
-        (mut,nr,rr,name,args,dflts,ret,ss))` by
-       (match_mp_tac (Q.INST [`caller` |-> `cenv`, `ctor` |-> `ctor_decl`,
-           `ctx` |-> `ctx`, `cx` |-> `cx`, `exps` |-> `exps`,
-           `exts` |-> `exts`, `fb` |-> `fb`, `imp_ctors` |-> `imp_ctors`,
-           `ints` |-> `ints`, `policy` |-> `rpolicy`, `unit` |-> `unit`]
-           intCallAllocationPropsTheory.selected_classified_allocs) >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `fn_allocs_ok_unit mods _` mp_tac >>
      simp_tac bool_ss [fn_allocs_ok_unit_def, subst_consts_fn_mods_def, LET_THM] >>
      disch_then (mp_tac o cj 5) >>
@@ -6715,6 +6725,18 @@ Proof
                 val eq = MATCH_MP
                   (REWRITE_RULE [createSizeExitTheory.create_size_exit_ok_def] valid) oversize
               in simp[NoAsms, eq, handle_function_def, raise_def] end))) >>
+      conj_tac >-
+        (disch_tac >>
+         qpat_assum `MEM callee ctx.ctx_functions ==> _` (drule_then strip_assume_tac) >>
+         conj_tac
+         >- (simp[NoAsms, static_write_result_ok_def, Abbr `vres`] >>
+             strip_tac >> qx_genl_tac [`inst`,`reached`] >> disch_tac >>
+             qpat_assum `static_write_result_ok ctx res r`
+               (mp_tac o REWRITE_RULE [static_write_result_ok_def]) >>
+             disch_then (drule_then (qspecl_then [`inst`,`reached`] mp_tac)) >>
+             simp[handle_function_def, raise_def]) >>
+         qpat_assum `static_write_request_agreement Hfinal _ ctx ee.requests r` mp_tac >>
+         simp[NoAsms, Abbr `pushed`]) >>
       qpat_assum `!tail. stmt_exit_ptr (RetQ Hfinal) _ res _ r`
         (qspec_then `[]` mp_tac) >>
       pure_rewrite_tac[bodyPtrDefsTheory.stmt_exit_ptr_def] >> strip_tac

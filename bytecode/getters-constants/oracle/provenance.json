@@ -45,7 +45,7 @@
     },
     "c26_const_array_local": {
       "deploy_sha256": "3d00a2d6b129a95a05fa8f6acdcf69a30fd491ef7d39216dfdaff24061180526",
-      "frontend_sha256": "3485785eced71c7aa20359c3815f7cef24eba567362c80d6893e9e9ebb842b0d",
+      "frontend_sha256": "f80c1fdbd94c7a37dce4bf205c7f5a4737c1d69ecfe2586fe5521b1ee356d9a5",
       "runtime_sha256": "34703e689047951853f95797a484b0850f9b6a9ef93fc30308e052976f24dd42",
       "source": "sources/c26_const_array_local.vy",
       "source_sha256": "a45dcad0a00e36f64437713232411dcb20888f53952804b467a48aae7231ebee"

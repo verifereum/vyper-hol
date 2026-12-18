@@ -41,27 +41,29 @@ Proof
 QED
 
 Theorem dse_copy_write_location:
-  ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
-    inst.inst_operands = [op_dst; src; szop]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    ?addr. inst.inst_operands = [addr; op_dst; src; szop])) ==>
-  bp_get_write_location bp inst AddrSp_Memory =
-    bp_segment_from_ops bp
-      <|iao_ofst := op_dst; iao_size := SOME szop; iao_max_size := SOME szop|>
+  !dfg.
+    ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
+      inst.inst_operands = [op_dst; src; szop]) \/
+     (inst.inst_opcode = EXTCODECOPY /\
+      ?addr. inst.inst_operands = [addr; op_dst; src; szop])) ==>
+    bp_get_write_location dfg bp inst AddrSp_Memory =
+      bp_segment_from_ops dfg bp
+        <|iao_ofst := op_dst; iao_size := SOME szop; iao_max_size := SOME szop|>
 Proof
-  simp[] >> strip_tac >>
+  simp[] >> rpt strip_tac >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
        write_effects_def, mem_write_ops_def]
 QED
 
 Theorem dse_mcopy_read_region:
-  inst.inst_opcode = MCOPY /\ inst.inst_operands = [op_dst; src; szop] /\
-  eval_operand src s = SOME b /\ eval_operand szop s = SOME n /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s ==>
-  dse_region_matches (bp_get_read_location bp inst AddrSp_Memory)
-    s (w2n b) (w2n n)
+  !dfg.
+    inst.inst_opcode = MCOPY /\ inst.inst_operands = [op_dst; src; szop] /\
+    eval_operand src s = SOME b /\ eval_operand szop s = SOME n /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s ==>
+    dse_region_matches (bp_get_read_location dfg bp inst AddrSp_Memory)
+      s (w2n b) (w2n n)
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   simp[bp_get_read_location_def, is_raw_fmp_opcode_def,
        read_effects_def, mem_read_ops_def] >>
   irule bp_segment_region_matches >> simp[] >>
@@ -70,36 +72,40 @@ Proof
 QED
 
 Theorem dse_copy_write_region:
-  ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
-    inst.inst_operands = [op_dst; src; szop]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
-  eval_operand op_dst s = SOME a /\ eval_operand szop s = SOME n /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s ==>
-  dse_region_matches (bp_get_write_location bp inst AddrSp_Memory)
-    s (w2n a) (w2n n)
+  !dfg.
+    ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
+      inst.inst_operands = [op_dst; src; szop]) \/
+     (inst.inst_opcode = EXTCODECOPY /\
+      ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
+    eval_operand op_dst s = SOME a /\ eval_operand szop s = SOME n /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s ==>
+    dse_region_matches (bp_get_write_location dfg bp inst AddrSp_Memory)
+      s (w2n a) (w2n n)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all dse_copy_write_location >>
-  disch_then (qspec_then `bp` SUBST1_TAC) >>
+  disch_then (qspecl_then [`bp`, `dfg`] SUBST1_TAC) >>
   irule bp_segment_region_matches >> simp[] >>
   qexistsl_tac [`inst`, `AddrSp_Memory`] >>
   fs[bp_access_ops_def, mem_write_ops_def]
 QED
 
 Theorem dse_copy_write_size:
-  ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
-    inst.inst_operands = [op_dst; src; szop]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
-  eval_operand szop s = SOME n /\
-  (bp_get_write_location bp inst AddrSp_Memory).ml_size = SOME k ==>
-  k = w2n n
+  !dfg.
+    ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
+      inst.inst_operands = [op_dst; src; szop]) \/
+     (inst.inst_opcode = EXTCODECOPY /\
+      ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
+    eval_operand szop s = SOME n /\
+    (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME k ==>
+    k = w2n n
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all dse_copy_write_location >>
-  disch_then (qspec_then `bp` assume_tac) >> gvs[] >>
-  drule bp_segment_size_eval >> simp[] >> metis_tac[]
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `bp_get_write_location dfg bp inst AddrSp_Memory =
+   bp_segment_from_ops dfg bp
+     <|iao_ofst := op_dst; iao_size := SOME szop; iao_max_size := SOME szop|>` by
+    (irule dse_copy_write_location >> metis_tac[]) >>
+  gvs[] >> drule bp_segment_size_eval >> simp[] >> metis_tac[]
 QED
 
 Theorem dse_mcopy_snapshot:
@@ -112,7 +118,7 @@ Theorem dse_mcopy_snapshot:
 Proof
   strip_tac >> Cases_on `sp = AddrSp_Memory`
   >- (fs[] >>
-      `dse_region_matches (bp_get_read_location bp inst AddrSp_Memory)
+      `dse_region_matches (bp_get_read_location (dfg_build_function fn) bp inst AddrSp_Memory)
          s (w2n b) (w2n n)` by (irule dse_mcopy_read_region >> metis_tac[]) >>
       irule dse_pending_at_read_memory >>
       fs[dse_local_agrees_def, alloca_inv_def] >> metis_tac[]) >>
@@ -120,21 +126,22 @@ Proof
 QED
 
 Theorem dse_copy_clobber_covered:
-  dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
-  ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
-    inst.inst_operands = [op_dst; src; szop]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
-  eval_operand op_dst s = SOME a /\ eval_operand szop s = SOME n /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  MEM (loc,(b,m)) P /\ dse_inst_clobbers bp AddrSp_Memory loc inst ==>
-  w2n a <= b /\ b+m <= w2n a + w2n n
+  !dfg.
+    dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
+    ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
+      inst.inst_operands = [op_dst; src; szop]) \/
+     (inst.inst_opcode = EXTCODECOPY /\
+      ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
+    eval_operand op_dst s = SOME a /\ eval_operand szop s = SOME n /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    MEM (loc,(b,m)) P /\ dse_inst_clobbers dfg bp AddrSp_Memory loc inst ==>
+    w2n a <= b /\ b+m <= w2n a + w2n n
 Proof
-  strip_tac >> drule_all dse_pending_at_member >> strip_tac >>
-  `?k. (bp_get_write_location bp inst AddrSp_Memory).ml_size = SOME k` by
+  gen_tac >> strip_tac >> drule_all dse_pending_at_member >> strip_tac >>
+  `?k. (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME k` by
     (fs[dse_inst_clobbers_def, completely_contains_def] >>
-     Cases_on `(bp_get_write_location bp inst AddrSp_Memory).ml_size` >> fs[]) >>
-  `dse_region_matches (bp_get_write_location bp inst AddrSp_Memory)
+     Cases_on `(bp_get_write_location dfg bp inst AddrSp_Memory).ml_size` >> fs[]) >>
+  `dse_region_matches (bp_get_write_location dfg bp inst AddrSp_Memory)
     s (w2n a) (w2n n)` by (irule dse_copy_write_region >> metis_tac[]) >>
   `k = w2n n` by (irule dse_copy_write_size >> metis_tac[]) >> gvs[] >>
   drule_all dse_pending_at_clobber_covered >> simp[]
@@ -208,32 +215,33 @@ Proof
 QED
 
 Theorem dse_copy_pending_insert_step:
-  dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
-  EL idx bb.bb_instructions = inst /\
-  ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
-    inst.inst_operands = [op_dst; src; szop]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
-  eval_operand op_dst s = SOME a /\ eval_operand szop s = SOME n /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  LENGTH bytes = w2n n /\
-  (bp_get_write_location bp inst AddrSp_Memory).ml_size <> SOME 0 /\
-  ml_is_fixed (bp_get_write_location bp inst AddrSp_Memory) /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location bp inst AddrSp_Memory)
-    AddrSp_Memory fn bb (SUC idx) ==>
-  dse_pending_at cfg bp AddrSp_Memory fn bb (SUC idx)
-    ((bp_get_write_location bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
-      FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P)
-    (write_memory_with_expansion (w2n a) bytes s)
+  !dfg.
+    dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
+    EL idx bb.bb_instructions = inst /\
+    ((inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY} /\
+      inst.inst_operands = [op_dst; src; szop]) \/
+     (inst.inst_opcode = EXTCODECOPY /\
+      ?addr. inst.inst_operands = [addr; op_dst; src; szop])) /\
+    eval_operand op_dst s = SOME a /\ eval_operand szop s = SOME n /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    LENGTH bytes = w2n n /\
+    (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size <> SOME 0 /\
+    ml_is_fixed (bp_get_write_location dfg bp inst AddrSp_Memory) /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst AddrSp_Memory)
+      AddrSp_Memory fn bb (SUC idx) ==>
+    dse_pending_at cfg bp AddrSp_Memory fn bb (SUC idx)
+      ((bp_get_write_location dfg bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
+        FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P)
+      (write_memory_with_expansion (w2n a) bytes s)
 Proof
-  strip_tac >> irule dse_pending_at_allocas_extend >>
+  gen_tac >> strip_tac >> irule dse_pending_at_allocas_extend >>
   qexists_tac `s` >> simp[write_memory_with_expansion_def] >>
   irule dse_pending_at_cons >> simp[] >>
-  `?k. (bp_get_write_location bp inst AddrSp_Memory).ml_size = SOME k` by
+  `?k. (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME k` by
     (fs[ml_is_fixed_def] >>
-     Cases_on `(bp_get_write_location bp inst AddrSp_Memory).ml_size` >> fs[]) >>
+     Cases_on `(bp_get_write_location dfg bp inst AddrSp_Memory).ml_size` >> fs[]) >>
   `k = w2n n` by (irule dse_copy_write_size >> metis_tac[]) >>
-  `dse_region_matches (bp_get_write_location bp inst AddrSp_Memory)
+  `dse_region_matches (bp_get_write_location dfg bp inst AddrSp_Memory)
     s (w2n a) (w2n n)` by (irule dse_copy_write_region >> metis_tac[]) >>
   `dse_pending_at cfg bp AddrSp_Memory fn bb (SUC idx)
     (FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P) s` by
@@ -245,22 +253,23 @@ Proof
 QED
 
 Theorem dse_local_agrees_mcopy_deleted_step:
-  inst.inst_opcode = MCOPY /\ inst.inst_outputs = [] /\
-  dse_local_agrees AddrSp_Memory P s t /\
-  dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  ml_is_fixed (bp_get_write_location bp inst AddrSp_Memory) /\
-  (bp_get_write_location bp inst AddrSp_Memory).ml_size <> SOME 0 /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location bp inst AddrSp_Memory)
-    AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
-  step_inst fuel ctx inst s = OK s1 ==>
-  ?P1. dse_local_agrees AddrSp_Memory P1
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t with vs_inst_idx := SUC t.vs_inst_idx) /\
-    dse_pending_at cfg bp AddrSp_Memory fn bb (SUC s.vs_inst_idx) P1 s1
+  !dfg.
+    inst.inst_opcode = MCOPY /\ inst.inst_outputs = [] /\
+    dse_local_agrees AddrSp_Memory P s t /\
+    dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ml_is_fixed (bp_get_write_location dfg bp inst AddrSp_Memory) /\
+    (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size <> SOME 0 /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst AddrSp_Memory)
+      AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
+    step_inst fuel ctx inst s = OK s1 ==>
+    ?P1. dse_local_agrees AddrSp_Memory P1
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+        (t with vs_inst_idx := SUC t.vs_inst_idx) /\
+      dse_pending_at cfg bp AddrSp_Memory fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `EL s.vs_inst_idx bb.bb_instructions = inst` by
     fs[get_instruction_def, AllCaseEqs()] >>
   drule_all dse_mcopy_ok_shape >> strip_tac >>
@@ -268,7 +277,7 @@ Proof
   `LENGTH bytes = w2n n` by simp[Abbr `bytes`, read_memory_def, LENGTH_TAKE_EQ] >>
   `s.vs_inst_idx = t.vs_inst_idx` by
     fs[dse_local_agrees_def, dse_operational_agrees_def] >>
-  qexists_tac `(bp_get_write_location bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
+  qexists_tac `(bp_get_write_location dfg bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
     FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P` >>
   conj_tac
   >- (qpat_x_assum `s1 = _` SUBST1_TAC >>
@@ -280,11 +289,12 @@ Proof
 QED
 
 Theorem dse_copy_other_write_location:
-  inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY; EXTCODECOPY} /\
-  sp <> AddrSp_Memory ==>
-  bp_get_write_location bp inst sp = ml_empty
+  !dfg.
+    inst.inst_opcode IN {MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY; EXTCODECOPY} /\
+    sp <> AddrSp_Memory ==>
+    bp_get_write_location dfg bp inst sp = ml_empty
 Proof
-  strip_tac >> Cases_on `sp` >>
+  simp[] >> rpt strip_tac >> Cases_on `sp` >>
   fs[bp_get_write_location_def, is_raw_fmp_opcode_def, write_effects_def]
 QED
 
@@ -300,8 +310,8 @@ Proof
   qexists_tac `s` >> simp[write_memory_with_expansion_def] >>
   irule dse_pending_at_step >> simp[] >> rpt strip_tac >>
   drule_all dse_pending_at_member >> strip_tac >>
-  drule_all dse_copy_other_write_location >>
-  disch_then (qspec_then `bp` assume_tac) >>
+  `bp_get_write_location (dfg_build_function fn) bp inst sp = ml_empty` by
+    (irule dse_copy_other_write_location >> simp[]) >>
   fs[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED
 

@@ -87,6 +87,38 @@ val () = check_map "inserting above a branch preserves and restores its bindings
    hn_FLOOKUP odd_added other = SOME "c" andalso
    hn_fdomsub odd_added other = evens);
 
+(* o_f_FEMPTY and o_f_FUPDATE map the values while keeping the keys. *)
+fun check_o_f name empty_values empty_lengths =
+  let
+    val values = hn_FUPDATE_LIST empty_values
+      [(collision, "old"), (key, "a"), (other, "ccc"), (collision, "bb")]
+    val lengths = hn_FUPDATE_LIST empty_lengths [(key, 1), (other, 3), (collision, 2)]
+  in
+    check_map name ({map = hn_o_f String.size values} = {map = lengths})
+  end;
+val () = check_o_f "o_f on a plain map" hn_FEMPTY_plain hn_FEMPTY_plain;
+val () = check_o_f "o_f on an indexed map" hn_FEMPTY_position hn_FEMPTY_position;
+
+(* Lookup expectations are HOL EVAL results for these literal maps. *)
+fun check_o_f_lookups name empty (updates : (string * int) list) expected =
+  let
+    val m = hn_FUPDATE_LIST empty updates
+    val mapped = hn_o_f SOME m
+    val keys = ["a", "b", "missing"]
+  in
+    check_map ("o_f lookup on " ^ name)
+      (List.map (hn_FLOOKUP mapped) keys = expected andalso
+       List.map (Option.map SOME o hn_FLOOKUP m) keys = expected)
+  end;
+val () = check_o_f_lookups "empty" hn_FEMPTY_string []
+  [NONE, NONE, NONE];
+val () = check_o_f_lookups "plain" hn_FEMPTY_plain [("a", 1), ("b", 4)]
+  [SOME (SOME 1), SOME (SOME 4), NONE];
+val () = check_o_f_lookups "indexed" hn_FEMPTY_string [("b", 6), ("a", 12)]
+  [SOME (SOME 12), SOME (SOME 6), NONE];
+val () = check_o_f_lookups "overwritten" hn_FEMPTY_string [("a", 0), ("b", 7), ("a", 5)]
+  [SOME (SOME 5), SOME (SOME 7), NONE];
+
 val () = if !failures = 0 then print "compilerNativeRuntimeTest: all checks passed\n"
          else (print ("compilerNativeRuntimeTest: " ^ Int.toString (!failures) ^
                       " checks failed\n");

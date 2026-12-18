@@ -194,6 +194,8 @@ Proof
       drule_all concretizeStageShapeTheory.concretize_stage_max_live_eom >>
       strip_tac >>
       fs[fmp_variant_room_def] >>
+      `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+        (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
       mp_tac (Q.INST [`rpolicy` |-> `rp`, `post` |-> `s`]
         concretize_stage_revert_payload) >>
       simp[] >> metis_tac[])

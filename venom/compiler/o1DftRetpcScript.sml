@@ -9,6 +9,7 @@
  *)
 Theory o1DftRetpc
 Ancestors
+  o2UnitShapeDefs
   dftCorrectness dftLifting unitShapeDefs dftDefs venomWf
   dftSsaPreserve dftShape venomEffects passSharedDefs venomInst dftStructural list
 
@@ -165,9 +166,9 @@ Proof
   metis_tac[retpc_special_not_flippable]
 QED
 
-Theorem dft_fn_retpc_shape_ok:
+Theorem dft_fn_retpc_shape_ok_at:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_pseudos_prefix fn /\
-  EVERY inst_shape_ok (fn_insts fn) /\ retpc_shape_ok fn ==>
+  EVERY (inst_shape_ok_at shape) (fn_insts fn) /\ retpc_shape_ok fn ==>
   retpc_shape_ok (dft_fn fn)
 Proof
   strip_tac >>
@@ -184,4 +185,13 @@ Proof
       qpat_x_assum `!inst x. MEM inst (fn_insts fn) /\ _ ==> _`
         (qspecl_then [`inst`, `x`] mp_tac) >> simp[]) >>
   metis_tac[dft_retpc_var]
+QED
+
+Theorem dft_fn_retpc_shape_ok:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ fn_pseudos_prefix fn /\
+  EVERY inst_shape_ok (fn_insts fn) /\ retpc_shape_ok fn ==>
+  retpc_shape_ok (dft_fn fn)
+Proof
+  metis_tac[Q.SPEC `ShapeO1` (GEN ``shape:shape_level`` dft_fn_retpc_shape_ok_at),
+            inst_shape_ok_at_o1]
 QED

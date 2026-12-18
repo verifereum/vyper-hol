@@ -2710,7 +2710,11 @@ Proof
   drule_all_then strip_assume_tac cfg_norm_iter_supply_invariants_with_relabels >>
   `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
   drule_all_then assume_tac cfg_supply_covers_functions_mono >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
+  rename1 `cfg_norm_functions_supply s1 fns = SOME (tail_fns,tail_rels,s')` >>
+  qpat_x_assum `!s0 fns0 s0' rels0. _ ==>
+      cfg_functions_supply_contract s0 fns0 s0' /\ _`
+    (qspecl_then [`s1`, `tail_fns`, `s'`, `tail_rels`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `cfg_supply_extends s1 s'` by fs[cfg_functions_supply_contract_def] >>
   `cfg_supply_covers_fn s' h'` by
     (irule cfg_supply_covers_fn_mono >> qexists `s1` >> simp[]) >>
@@ -2719,7 +2723,32 @@ Proof
   gvs[cfg_functions_supply_contract_def,cfg_supply_covers_functions_def,
       cfg_functions_id_declared_def,cfg_functions_var_declared_def,
       cfg_functions_label_declared_def,cfg_fn_supply_contract_def] >>
-  metis_tac[cfg_supply_extends_trans,cfg_supply_extends_members]
+  conj_tac >-
+    (irule cfg_supply_extends_trans >> qexists_tac `s1` >> asm_rewrite_tac[]) >>
+  let
+    fun apply_declared name premise =
+      qpat_assum premise (qspec_then name irule) >>
+      conj_tac >> first_assum ACCEPT_TAC
+    fun declared_tac name middle head tail =
+      qx_gen_tac name >> strip_tac >> Cases_on middle
+      >- (disj1_tac >> apply_declared name head) >>
+      disj2_tac >> apply_declared name tail
+  in
+    conj_tac >-
+      declared_tac `id` `MEM id s1.irs_used_inst_ids`
+        `!id. MEM id s1.irs_used_inst_ids /\ _ ==> cfg_fn_id_declared h' id`
+        `!id. MEM id s'.irs_used_inst_ids /\ _ ==>
+          EXISTS (\fn. cfg_fn_id_declared fn id) tail_fns` >>
+    conj_tac
+    >- declared_tac `v` `MEM v s1.irs_used_vars`
+         `!v. MEM v s1.irs_used_vars /\ _ ==> cfg_fn_var_declared h' v`
+         `!v. MEM v s'.irs_used_vars /\ _ ==>
+           EXISTS (\fn. cfg_fn_var_declared fn v) tail_fns`
+    >- declared_tac `l` `MEM l s1.irs_used_labels`
+         `!l. MEM l s1.irs_used_labels /\ _ ==> cfg_fn_label_declared h' l`
+         `!l. MEM l s'.irs_used_labels /\ _ ==>
+           EXISTS (\fn. cfg_fn_label_declared fn l) tail_fns`
+  end
 QED
 
 

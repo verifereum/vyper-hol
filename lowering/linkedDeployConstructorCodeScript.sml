@@ -94,7 +94,7 @@ Proof
      fs[lowering_context_ok_def, ctx_fn_names_def, install_immutable_reservation_def]) >>
   drule_all deploy_ctor_packaged_entry_by_labels >> strip_tac >>
   drule_all deploy_ctor_member_certificates >> strip_tac >>
-  qabbrev_tac `fn = mk_raw_function "__deploy" (all_blocks st_final)` >>
+  qabbrev_tac `fn = mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))` >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) unit.cu_context.ctx_functions)` by
     fs[lowering_context_ok_def, ctx_fn_names_def, install_immutable_reservation_def] >>
   `venomInst$lookup_function "__deploy" unit.cu_context.ctx_functions = SOME fn` by

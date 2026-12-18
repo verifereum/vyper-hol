@@ -1,7 +1,7 @@
 Theory concretizePtrFixedReadAudit
 Ancestors concretizePtrOwnedReadAudit concretizePtrStageReserved
   concretizePtrExactWriteTransport concretizePtrHistoricalWriteClassification
-  concretizePtrHistoryOrigin concretizePtrActiveWriteOwner
+  concretizePtrHistoryObservation concretizePtrActiveWriteOwner
   concretizePtrActualByteFrame concretizePtrPairedFields
   ptrDiscipline list pred_set arithmetic finite_map
 

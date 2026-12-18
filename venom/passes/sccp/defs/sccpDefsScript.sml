@@ -1,11 +1,9 @@
 (*
  * Sparse Conditional Constant Propagation — Definitions
  *
- * Upstream: vyperlang/vyper@e1dead045 (sunset GEP, #4895)
- * Ports vyper/venom/passes/sccp/ to HOL4.
+ * Follows vyper/venom/passes/sccp/ at VYPER_PIN.
  *
- * Implements the Wegman-Zadeck SCCP algorithm using the generic
- * dataflow framework (df_analyze) with worklist iteration:
+ * Implements the Wegman-Zadeck SCCP algorithm with worklist iteration:
  *   - Edge executability encoded in lattice (sl_targets)
  *   - PHI evaluation in edge_transfer (per-predecessor filtering)
  *   - Constant folding for 25 arithmetic operations
@@ -14,14 +12,15 @@
  *
  * TOP-LEVEL:
  *   sccp_lattice              — lattice type (const vals + exec targets)
- *   sccp_df_analyze           — analysis via df_analyze Forward
+ *   sccp_df_analyze           — forward dataflow analysis
  *   sccp_inst                 — per-instruction transform
  *   sccp_function             — function-level transform (uses df_at)
  *)
 
 Theory sccpDefs
 Ancestors
-  dfAnalyzeDefs passTransform passSharedDefs venomExecSemantics
+  cfgDefs dfAnalyzeDefs finite_map passTransform passSharedDefs
+  venomExecSemantics worklistDefs
 
 (* ===== Constant lattice ===== *)
 
@@ -147,77 +146,52 @@ Definition is_sccp_foldable_def:
   is_sccp_foldable _ = F
 End
 
-(* ===== SCCP Lattice for df_analyze ===== *)
+(* ===== SCCP Lattice ===== *)
 
-(* Combined lattice: variable values + outgoing executable targets.
-   sl_targets records which successor blocks are reachable from
-   this block (determined by the terminator's condition value).
-   PHI evaluation happens in edge_transfer, not in block transfer. *)
+(* sl_executable records that an incoming edge has been taken.
+   sl_targets records the outgoing edges found executable so far. *)
 Datatype:
   sccp_lattice = <|
-    sl_vals    : const_lattice;
-    sl_targets : string set
+    sl_vals       : const_lattice;
+    sl_executable : bool;
+    sl_targets    : (string, unit) fmap
   |>
 End
 
 Definition sccp_bottom_def:
   sccp_bottom : sccp_lattice =
-    <| sl_vals := FEMPTY; sl_targets := {} |>
+    <| sl_vals := FEMPTY; sl_executable := F; sl_targets := FEMPTY |>
 End
 
-(* Per-variable meet + target set union *)
 Definition sccp_join_def:
   sccp_join (a : sccp_lattice) (b : sccp_lattice) =
     <| sl_vals :=
-         let keys = FDOM a.sl_vals UNION FDOM b.sl_vals in
-         FUN_FMAP (\v. const_meet (const_lookup a.sl_vals v)
-                                  (const_lookup b.sl_vals v))
-                  keys;
-       sl_targets := a.sl_targets UNION b.sl_targets |>
+         FMAP_MAP2 (\(v,_). const_meet (const_lookup a.sl_vals v)
+                                       (const_lookup b.sl_vals v))
+                   (FUNION a.sl_vals b.sl_vals);
+       sl_executable := (a.sl_executable \/ b.sl_executable);
+       sl_targets := FUNION a.sl_targets b.sl_targets |>
 End
 
 (* ===== Per-instruction transfer ===== *)
 
-(* Transfer for non-PHI, non-terminator instructions.
-   PHIs are handled in edge_transfer; terminators update sl_targets. *)
 Definition sccp_transfer_inst_def:
   sccp_transfer_inst (fn : ir_function) inst (lat : sccp_lattice) =
-    if inst.inst_opcode = PHI then
-      lat with sl_vals :=
-        FOLDL (\l v. l |+ (v, CL_Bottom)) lat.sl_vals inst.inst_outputs
+    if ~lat.sl_executable \/ inst.inst_opcode = PHI then lat
     else if is_terminator inst.inst_opcode then
-      (* Terminator: determine outgoing executable edges *)
-      if inst.inst_opcode = JMP then
-        (case inst.inst_operands of
-           [Label dst] =>
-             lat with sl_targets := {dst} UNION lat.sl_targets
-         | _ => lat)
-      else if inst.inst_opcode = JNZ then
-        let cond_val =
-          case inst.inst_operands of
-            (cond_op :: _) =>
-              const_eval_operand lat.sl_vals cond_op
-          | _ => CL_Bottom in
-        (case inst.inst_operands of
-           [_; Label t_lbl; Label f_lbl] =>
-             (case cond_val of
-                CL_Const c =>
-                  if c <> 0w then
-                    lat with sl_targets :=
-                      {t_lbl} UNION lat.sl_targets
-                  else
-                    lat with sl_targets :=
-                      {f_lbl} UNION lat.sl_targets
-              | _ =>
-                  lat with sl_targets :=
-                    {t_lbl; f_lbl} UNION lat.sl_targets)
-         | _ => lat)
-      else if inst.inst_opcode = DJMP then
-        let targets = FOLDR (\op acc.
-          case op of Label dst => dst INSERT acc | _ => acc)
-          {} (TL inst.inst_operands) in
-        lat with sl_targets := targets UNION lat.sl_targets
-      else lat (* STOP, REVERT, etc. — no successors *)
+      let targets =
+        case (inst.inst_opcode, inst.inst_operands) of
+          (JMP, [Label dst]) => [dst]
+        | (JNZ, [cond; Label t_lbl; Label f_lbl]) =>
+            (case const_eval_operand lat.sl_vals cond of
+               CL_Const c => [if c <> 0w then t_lbl else f_lbl]
+             | _ => [t_lbl; f_lbl])
+        | (DJMP, selector :: dsts) =>
+            (case const_eval_operand lat.sl_vals selector of
+               CL_Label dst => [dst]
+             | _ => MAP THE (FILTER IS_SOME (MAP get_label dsts)))
+        | _ => [] in
+      lat with sl_targets := lat.sl_targets |++ MAP (\dst. (dst, ())) targets
     else if inst.inst_outputs = [] then lat
     else if inst.inst_opcode = ASSIGN then
       (case (inst.inst_operands, inst.inst_outputs) of
@@ -287,26 +261,49 @@ End
 Definition sccp_edge_transfer_def:
   sccp_edge_transfer (fn : ir_function) src dst
                      (lat : sccp_lattice) =
-    if dst NOTIN lat.sl_targets then sccp_bottom
+    if FLOOKUP lat.sl_targets dst = NONE then sccp_bottom
     else
       let dst_instrs =
         case lookup_block dst fn.fn_blocks of
           NONE => []
         | SOME bb => bb.bb_instructions in
       sccp_eval_phis_for_edge src lat.sl_vals dst_instrs
-        (lat with sl_targets := {})
+        (lat with sl_targets := FEMPTY)
 End
 
-(* ===== Top-level analysis via df_analyze ===== *)
+(* ===== Forward SCCP analysis ===== *)
 
-(* Run SCCP analysis via df_analyze. Returns the full df_state;
-   callers use df_at to query per-instruction lattice values. *)
+(* Compare the finite maps extensionally at the worklist boundary. *)
 Definition sccp_df_analyze_def:
   sccp_df_analyze fn =
-    let entry_val = OPTION_MAP (\lbl. (lbl, sccp_bottom))
-          (fn_entry_label fn) in
-    df_analyze Forward sccp_bottom sccp_join
-      sccp_transfer_inst sccp_edge_transfer fn entry_val fn
+    let entry = fn_entry_label fn in
+    let entry_val = OPTION_MAP
+          (\lbl. (lbl, sccp_bottom with sl_executable := T)) entry in
+    let cfg = cfg_analyze fn in
+    let bbs = fn.fn_blocks in
+    let lbls = MAP (\bb. bb.bb_label) bbs in
+    let boundary = df_boundary sccp_bottom in
+    let process = \lbl st.
+      let incoming = df_joined_val Forward sccp_bottom sccp_join
+                       sccp_edge_transfer fn entry_val cfg st lbl in
+      let instrs = case lookup_block lbl bbs of
+                     NONE => []
+                   | SOME bb => bb.bb_instructions in
+      let (outgoing, _) = df_fold_forward (sccp_transfer_inst fn)
+                            lbl instrs 0 incoming FEMPTY in
+      st with ds_boundary :=
+        st.ds_boundary |+ (lbl, sccp_join (boundary st lbl) outgoing) in
+    let changed = \lbl old new.
+      let a = boundary old lbl in
+      let b = boundary new lbl in
+      a.sl_executable <> b.sl_executable \/ a.sl_vals <> b.sl_vals \/
+      a.sl_targets <> b.sl_targets in
+    let initial = init_df_state sccp_bottom lbls in
+    let queue = case entry of NONE => [] | SOME lbl => [lbl] in
+    let result = SND (wl_iterate changed process (cfg_succs_of cfg)
+                       queue initial) in
+    df_populate_inst Forward sccp_bottom sccp_join sccp_transfer_inst
+      sccp_edge_transfer fn entry_val cfg bbs lbls result
 End
 
 (* ===== Per-instruction transform ===== *)
@@ -350,20 +347,16 @@ End
    Uses df_at to get per-instruction lattice values. *)
 Definition sccp_has_static_assertion_failure_def:
   sccp_has_static_assertion_failure (result : sccp_lattice df_state) fn <=>
-    ?bb idx inst.
-      MEM bb fn.fn_blocks /\
-      idx < LENGTH bb.bb_instructions /\
-      EL idx bb.bb_instructions = inst /\
-      (inst.inst_opcode = ASSERT \/
-       inst.inst_opcode = ASSERT_UNREACHABLE) /\
-      let vals = (df_at sccp_bottom result bb.bb_label idx).sl_vals in
-      (case inst.inst_operands of
-         [Var v] =>
-           (case const_lookup vals v of
-              CL_Const c => c = 0w
-            | _ => F)
-       | [Lit w] => w = 0w
-       | _ => F)
+    EXISTS (\bb.
+      EXISTS (\idx.
+        let inst = EL idx bb.bb_instructions in
+        let lat = df_at sccp_bottom result bb.bb_label idx in
+        lat.sl_executable /\
+        (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
+        (case inst.inst_operands of
+           [op] => const_eval_operand lat.sl_vals op = CL_Const 0w
+         | _ => F))
+        (GENLIST I (LENGTH bb.bb_instructions))) fn.fn_blocks
 End
 
 (* ===== Function-level transform ===== *)
@@ -384,9 +377,10 @@ Definition sccp_function_def:
   sccp_function fn =
     let result = sccp_df_analyze fn in
     if sccp_has_static_assertion_failure result fn then NONE
-    else SOME (clear_nops_function
+    else SOME
       (analysis_function_transform sccp_bottom result
-        (\lat inst. [sccp_inst lat.sl_vals inst]) fn))
+        (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst])
+        fn)
 End
 
 Definition sccp_context_def:

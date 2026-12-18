@@ -56,7 +56,6 @@ in
   List.app rejects ["[] {}", "[] garbage", "[]\011", "[]\012"]
 end;
 
-val prepared = List.concat (List.map vyperJsonReplayLib.prepare_file fixtures);
 val replays = List.concat (List.map vyperJsonReplayLib.replay_file fixtures);
 val expected_status =
   [("test_basic_code",true), ("test_output_mismatch",false),
@@ -121,10 +120,7 @@ val expected_errors =
    ("test_checkpoint_raw_underfunded_unexpected_success",
     "raw deployment success mismatch")];
 val () =
-  if List.map #1 prepared = expected_names then ()
-  else raise Fail "prepared fixture names differ from expected names or order";
-val () =
-  if List.map #1 replays = expected_names then ()
+  if List.map (fn (name,_,_) => name) replays = expected_names then ()
   else raise Fail "replayed fixture names differ from expected names or order";
 
 fun write_cv stream tm =
@@ -140,7 +136,7 @@ fun write_cv stream tm =
   else raise Fail ("non-concrete CV value: " ^ term_to_string tm);
 fun concrete tm = rhs (concl (cv_compute (cv_eqs_for tm) tm));
 val expected = TextIO.openOut ".emit/json-smoke.expected";
-fun emit_case (name,theorem) = let
+fun emit_case (name,input,theorem) = let
   val result = rhs (concl theorem)
   val success = sumSyntax.is_inl result
   val wanted = case List.find (fn (key,_) => key=name) expected_status of
@@ -153,9 +149,6 @@ fun emit_case (name,theorem) = let
         if String.isSubstring error (term_to_string result) then ()
         else raise Fail (name ^ ": expected error " ^ error ^ ", got " ^
                          term_to_string result)
-  val traces = case List.find (fn (key,_) => key=name) prepared of
-      SOME (_,value) => value | NONE => raise Fail ("missing prepared case: " ^ name)
-  val input = vyperJsonReplayLib.encode_traces traces
   val result_cv = concrete (cv_rep_cv_tm (concl (cv_rep_for [] result)))
   val _ = save_thm (name,theorem)
   val () = TextIO.output (expected,name ^ "\t" ^ Bool.toString success ^ "\t")

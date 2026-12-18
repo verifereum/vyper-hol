@@ -455,8 +455,14 @@ QED
 
 Resume current_exec_block_reverse[term_ok]:
   `p /\ inst'.inst_opcode <> INVOKE` by
-    (Cases_on `p` >> gvs[] >>
-     Cases_on `inst'.inst_opcode` >> fs[is_terminator_def]) >> gvs[] >>
+    (conj_tac
+     >- (spose_not_then (fn np =>
+           qpat_assum `~p ==> _` (strip_assume_tac o C MP np)) >>
+         qpat_assum `is_terminator inst'.inst_opcode` mp_tac >>
+         qpat_assum `inst'.inst_opcode = _` (PURE_REWRITE_TAC o single) >>
+         EVAL_TAC) >>
+     irule venomExecProofsTheory.is_terminator_not_invoke >>
+     first_assum ACCEPT_TAC) >> gvs[] >>
   drule_all lockstep_step >> strip_tac >>
   `is_terminator inst.inst_opcode` by (fs[inst_pair_def] >> metis_tac[]) >>
   pure_once_rewrite_tac[exec_block_def] >> simp[] >>

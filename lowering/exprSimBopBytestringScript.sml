@@ -681,7 +681,7 @@ Proof
           `fn_has_code sh1 sm' func /\ fn_has_code sm' sh2 func` by
             (imp_res_tac (cj 2 compile_expr_grows) >>
              imp_res_tac (SIMP_RULE std_ss [ci_mono_def] compile_bytestring_hash_shape) >>
-             metis_tac[fn_has_code_mid, cs_extends_refl]) >>
+             irule fn_has_code_split >> simp[]) >>
           `!H1. valid_horizon cx st0 H1 ee.storage_trace ==>
              stmt_state_rel H1 ctx func cenv cx ee t' /\
              storage_well_formed_on cx ee (FST H1)` by
@@ -718,16 +718,23 @@ Proof
           disch_then (qx_choose_then `d2` (qx_choose_then `u`
             (map_every assume_tac o CONJUNCTS))) >>
           `!x. h1 = Var x ==> not_fresh_at sh1 x` by
-            metis_tac[(SIMP_RULE std_ss [ci_mono_def] compile_bytestring_hash_shape)] >>
+            qpat_assum `compile_bytestring_hash p sm = (h1,sh1)`
+              (ACCEPT_TAC o cj 7 o MATCH_MP compile_bytestring_hash_shape) >>
           `!x. h1 = Var x ==> not_fresh_at sm' x` by
             (imp_res_tac (cj 2 compile_expr_grows) >>
-             metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+             rpt strip_tac >>
+             irule loweringShapeDefsTheory.not_fresh_at_mono >>
+             qexists_tac `sh1` >> conj_tac >- first_assum ACCEPT_TAC >>
+             qpat_assum `!x. h1 = Var x ==> not_fresh_at sh1 x` irule >>
+             first_assum ACCEPT_TAC) >>
           `eval_operand h1 u = SOME d1` by
             (`?x. h1 = Var x` by
                (qpat_x_assum `compile_bytestring_hash p sm = _` mp_tac >>
                 simp[compile_bytestring_hash_def, emit_op_def, comp_bind_def,
                      comp_ignore_bind_def, comp_return_def, fresh_id_def,
-                     fresh_var_def, emit_def] >> metis_tac[]) >>
+                     fresh_var_def, emit_def] >> strip_tac >>
+                     rename1 `Var hvar = h1` >>
+                     qexists_tac `hvar` >> asm_rewrite_tac []) >>
              gnvs[eval_operand_def] >>
              qpat_x_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ e2 _ _ _ _ _ _ _ _`
                (qspec_then `H2` mp_tac) >>
@@ -741,14 +748,15 @@ Proof
                (strip_assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_frame) >>
              simp[] >> imp_res_tac (cj 2 compile_expr_grows) >>
              imp_res_tac (SIMP_RULE std_ss [ci_mono_def] compile_bytestring_hash_shape) >>
-             metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+             decide_tac) >>
           `wb_frame cenv es ee2 sa s0 u` by
             (irule exprSimWordArgsTheory.wb_frame_readonly_tail >>
              qexistsl_tac [`sm'`, `t2`] >>
              imp_res_tac (cj 2 compile_expr_grows) >>
              simp[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
           `sa.cs_next_var <= sh2.cs_next_var` by
-            metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+            (match_mp_tac (Q.SPECL [`sa.cs_next_var`,`sh1.cs_next_var`,`sh2.cs_next_var`]
+               arithmeticTheory.LESS_EQ_TRANS) >> conj_tac >> first_assum ACCEPT_TAC) >>
           `~expr_has_effect e1 /\ ~expr_has_effect e2 ==>
            pure_frame cenv func es sa s0 u` by
             (strip_tac >>
@@ -896,7 +904,9 @@ Proof
         (irule exprSimWordArgsTheory.wb_frame_readonly_tail >>
          qexistsl_tac [`sm`, `t2`] >>
          imp_res_tac (cj 2 compile_expr_grows) >> simp[] >>
-         metis_tac[exprSimWordArgsTheory.expr_post_frame]) >>
+         qpat_assum `expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _`
+           (strip_assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_frame) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
       `~expr_has_effect e1 /\ ~expr_has_effect e2 ==>
        pure_frame cenv func es sa s0 u` by
         (strip_tac >>

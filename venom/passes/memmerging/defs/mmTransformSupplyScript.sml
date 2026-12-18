@@ -53,12 +53,9 @@ End
 
 Definition transform_block_mode_supply_def:
   transform_block_mode_supply dfg mode s bb =
-    let groups = (scan_block dfg mode bb).ss_flushed in
-    let nop_set = nop_ids_of_groups dfg mode bb.bb_instructions groups in
-    let rep_map = rep_map_of_groups bb.bb_instructions groups in
-    case mm_flat_map_supply (apply_groups_inst_supply mode nop_set rep_map)
-           s bb.bb_instructions of
-      (insts, s') => (bb with bb_instructions := insts, s')
+    let (bb', _, s') = mm_transform_mode
+      (\m reps. apply_groups_inst_supply m [] reps) mode (bb, dfg, s) in
+    (bb', s')
 End
 
 Definition apply_memzero_inst_supply_def:
@@ -85,9 +82,8 @@ End
 
 Definition transform_block_memzero_supply_def:
   transform_block_memzero_supply dfg s bb =
-    let groups = (scan_block_memzero dfg bb).mz_flushed in
-    let nop_set = nop_ids_of_groups dfg Mem2Mem bb.bb_instructions groups in
-    let rep_map = rep_map_of_groups bb.bb_instructions groups in
+    let (nop_set, rep_map) =
+      memzero_group_edits (scan_block_memzero dfg bb).mz_flushed in
     case mm_flat_map_supply (apply_memzero_inst_supply nop_set rep_map)
            s bb.bb_instructions of
       (insts, s') => (bb with bb_instructions := insts, s')
@@ -95,15 +91,16 @@ End
 
 Definition transform_block_supply_def:
   transform_block_supply dfg s bb =
-    case transform_block_memzero_supply dfg s bb of
-      (bb2, s1) =>
-        case transform_block_mode_supply dfg CalldataMerge s1 bb2 of
-          (bb3, s2) =>
-            case transform_block_mode_supply dfg DloadMerge s2 bb3 of
-              (bb4, s3) => transform_block_mode_supply dfg Mem2Mem s3 bb4
+    mm_transform_block transform_block_memzero_supply
+      (\mode reps. apply_groups_inst_supply mode [] reps) dfg s bb
 End
 
 Definition transform_function_supply_def:
   transform_function_supply s fn =
-    transform_function_with transform_block_supply s fn
+    transform_function_with
+      (\_ st.
+        let (id, st') = fresh_inst_id st in
+        let (var, st'') = fresh_ir_var st' in
+        (id, var, st''))
+      transform_block_supply s fn
 End

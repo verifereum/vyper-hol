@@ -48,7 +48,7 @@ Theorem le_collected_phi_join_dominates_origin:
   ?bb idx inst key vs.
     MEM bb fn.fn_blocks /\ idx < LENGTH bb.bb_instructions /\
     EL idx bb.bb_instructions = inst /\
-    key = load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    key = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst /\
     FLOOKUP (unwrap_load_lattice
       (df_at NONE (load_analyze ctx fn) bb.bb_label idx)) key = SOME vs /\
@@ -68,6 +68,6 @@ Proof
      `1 < LENGTH vs` by fs[arithmeticTheory.GREATER_DEF] >>
      drule_all le_static_multivalue_join_dominates >> simp[]) >>
   qexistsl [`bb`, `idx`, `inst`,
-    `load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    `load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst`, `vs`] >> simp[]
 QED

@@ -205,7 +205,7 @@ Theorem fmp_populate_joined:
   fmp_joined entry cfg (fmp_populate transfer entry cfg bbs states) lbl =
     fmp_joined entry cfg states lbl
 Proof
-  simp[fmp_joined_def, df_joined_val_def, df_boundary_def,
+  simp[fmp_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, df_boundary_def,
        fmp_populate_boundary]
 QED
 
@@ -486,6 +486,13 @@ Proof
   simp[fmp_reclaim_option_join_def]
 QED
 
+Theorem fmp_case_foldl:
+  (case xs of [] => NONE | v2::v3 => FOLDL fmp_reclaim_option_join NONE xs) =
+  FOLDL fmp_reclaim_option_join NONE xs
+Proof
+  Cases_on `xs` >> simp[]
+QED
+
 Theorem fmp_joined_pred_prefix:
   fmp_process_block transfer entry cfg bbs pred states = states /\
   MEM pred (cfg_preds_of cfg succ) /\
@@ -506,16 +513,16 @@ Proof
     (Cases_on `FOLDL fmp_reclaim_option_join NONE vals` >> simp[] >>
      drule fmp_join_fold_none >>
      simp[EXISTS_MEM] >> qexists `SOME b` >> simp[]) >>
+  `FOLDL fmp_reclaim_option_join NONE
+    (MAP (\nbr. df_boundary NONE states nbr) (cfg_preds_of cfg succ)) = SOME z` by
+    fs[Abbr `vals`] >>
   qexists `z` >> simp[] >>
   qpat_x_assum `fmp_joined _ _ _ _ = _` mp_tac >>
-  Cases_on `vals` >> gvs[] >>
-  simp[fmp_joined_def, df_joined_val_def] >>
-  qpat_x_assum `_ = h::t` (SUBST1_TAC o SYM) >> simp[] >>
-  Cases_on `entry` >> simp[] >>
-  TRY (strip_tac >> qexists `[]` >> simp[] >> NO_TAC) >>
-  PairCases_on `x` >> simp[] >> IF_CASES_TAC >> simp[] >>
-  TRY (strip_tac >> qexists `[]` >> simp[] >> NO_TAC) >>
-  strip_tac >> drule fmp_option_join_prefix >> simp[] >> metis_tac[]
+  Cases_on `entry` >>
+  simp[fmp_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating,
+       fmp_case_foldl] >>
+  PairCases_on `x` >> simp[] >> IF_CASES_TAC >> gvs[] >>
+  metis_tac[fmp_option_join_prefix]
 QED
 
 Theorem fmp_option_join_empty:
@@ -533,7 +540,7 @@ Theorem fmp_joined_entry_empty:
     SOME st ==>
   st.frs_stack = []
 Proof
-  simp[fmp_joined_def, df_joined_val_def] >>
+  simp[fmp_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   metis_tac[fmp_option_join_empty]
 QED
 
@@ -563,21 +570,13 @@ Proof
 QED
 
 
-Theorem fmp_case_foldl:
-  (case xs of [] => NONE | v2::v3 => FOLDL fmp_reclaim_option_join NONE xs) =
-  FOLDL fmp_reclaim_option_join NONE xs
-Proof
-  Cases_on `xs` >> simp[]
-QED
-
-
 Theorem fmp_joined_some:
   FOLDL fmp_reclaim_option_join NONE
     (MAP (\nbr. df_boundary NONE states nbr) (cfg_preds_of cfg lbl)) <> NONE ==>
   ?st. fmp_joined entry cfg states lbl = SOME st
 Proof
   strip_tac >> Cases_on `entry` >>
-  simp[fmp_joined_def, df_joined_val_def, fmp_case_foldl]
+  simp[fmp_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, fmp_case_foldl]
   >- metis_tac[optionTheory.option_CASES] >>
   PairCases_on `x` >> rw[] >>
   metis_tac[fmp_option_join_some, optionTheory.option_CASES]
@@ -589,7 +588,7 @@ Theorem fmp_joined_entry_some:
   ?st. fmp_joined (SOME (lbl,SOME fmp_empty_reclaim_state)) cfg states lbl =
        SOME st
 Proof
-  simp[fmp_joined_def, df_joined_val_def, fmp_case_foldl] >>
+  simp[fmp_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating, fmp_case_foldl] >>
   qmatch_goalsub_abbrev_tac `fmp_reclaim_option_join _ b` >>
   Cases_on `b` >> simp[fmp_reclaim_option_join_def]
 QED

@@ -98,11 +98,11 @@ QED
    Consumers must still align bp/alias locations with the actual endpoints. *)
 Theorem ricf_event_no_src_clobber:
   ricf_event_ok e bb ==>
-  ~icf_has_src_clobber e.rfe_ctx.icf_aliases e.rfe_ctx.icf_bp
+  ~icf_has_src_clobber e.rfe_ctx.icf_dfg e.rfe_ctx.icf_aliases e.rfe_ctx.icf_bp
     bb.bb_instructions e.rfe_index
     (MAP THE (MAP (\(inst,pos).
       findi (\el. el.inst_id = inst.inst_id) bb.bb_instructions) e.rfe_sites))
-    (bp_get_read_location e.rfe_ctx.icf_bp (ricf_event_copy e bb) AddrSp_Memory)
+    (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp (ricf_event_copy e bb) AddrSp_Memory)
 Proof
   simp[ricf_event_ok_def, ricf_event_copy_def, ricf_try_forward_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
@@ -111,13 +111,13 @@ QED
 
 Theorem ricf_event_intervening_alias_exclusion:
   ricf_event_ok e bb /\
-  loc = bp_get_read_location e.rfe_ctx.icf_bp
+  loc = bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
           (ricf_event_copy e bb) AddrSp_Memory /\
   loc.ml_size <> SOME 0 /\
   ricf_selected_position e bb j /\ e.rfe_index < k /\ k < j /\
   Eff_MEMORY IN write_effects (EL k bb.bb_instructions).inst_opcode ==>
   ~ma_may_alias e.rfe_ctx.icf_aliases loc
-    (bp_get_write_location e.rfe_ctx.icf_bp
+    (bp_get_write_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
       (EL k bb.bb_instructions) AddrSp_Memory)
 Proof
   strip_tac >> drule ricf_event_no_src_clobber >>
@@ -167,13 +167,13 @@ QED
    The implication is not bundled into relevance or event validity. *)
 Theorem ricf_event_intervening_endpoint_exclusion:
   ricf_event_ok e bb /\
-  loc = bp_get_read_location e.rfe_ctx.icf_bp
+  loc = bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
           (ricf_event_copy e bb) AddrSp_Memory /\
   loc.ml_size <> SOME 0 /\
   ricf_selected_position e bb j /\ e.rfe_index < k /\ k < j /\
   Eff_MEMORY IN write_effects (EL k bb.bb_instructions).inst_opcode /\
   (relevant ==> ma_may_alias e.rfe_ctx.icf_aliases loc
-    (bp_get_write_location e.rfe_ctx.icf_bp
+    (bp_get_write_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
       (EL k bb.bb_instructions) AddrSp_Memory)) ==>
   ~relevant
 Proof

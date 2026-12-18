@@ -17,7 +17,7 @@ Proof
       qexistsl [`aid`, `b`, `sz`] >> simp[] >>
       metis_tac[]) >>
   disj2_tac >> disj2_tac >> disj2_tac >>
-  qexistsl [`n`, `b`, `sz`] >> gvs[]
+  qexistsl [`n`, `b`, `sz`] >> gvs[] >> qexists_tac `src` >> simp[]
 QED
 
 Theorem tuple_place_endpoint_local_regions:

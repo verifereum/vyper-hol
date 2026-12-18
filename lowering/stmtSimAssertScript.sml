@@ -162,12 +162,16 @@ Resume compile_assert_frag[false]:
            (if ak = AssertBare then "" else "UNREACHABLE")) : unit + exception)
            (Abort a u) /\
          gas_path ctx func (jump_to s5.cs_current_bb t) 0 (Abort a u)` by
-    (qspecl_then [`if ak = AssertBare then REVERT else INVALID`,
-                  `if ak = AssertBare then [Lit 0w; Lit 0w] else []`,
-                  `if ak = AssertBare then "" else "UNREACHABLE"`, `s5`, `s6`,
+    (Cases_on `ak = AssertBare`
+     >- (gvs[Abbr `ak`] >> qpat_assum `compile_empty_revert s5 = _`
+           (mp_then Any mp_tac compile_empty_revert_zero_path) >>
+         disch_then (qspecl_then [`jump_to s5.cs_current_bb t`, `func`, `ctx`] mp_tac) >>
+         simp[jump_to_def, expr_exit_def] >> metis_tac[]) >>
+     gvs[Abbr `ak`] >>
+     qspecl_then [`INVALID`, `[]`, `"UNREACHABLE"`, `s5`, `s6`,
                   `jump_to s5.cs_current_bb t`, `func`, `ctx`]
        mp_tac abort_zero_exit >>
-     impl_tac >- (gvs[jump_to_def, Abbr `ak`] >> rw[]) >> simp[]) >>
+     simp[jump_to_def]) >>
   qexists_tac `marks` >> disj2_tac >> disj1_tac >>
   qexistsl_tac [`INR (AssertException
       (if ak = AssertBare then "" else "UNREACHABLE"))`, `es_end`, `Abort a u`] >>

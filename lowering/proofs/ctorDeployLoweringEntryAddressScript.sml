@@ -445,6 +445,37 @@ Proof
  metis_tac[abi_decode_sim_trans]
 QED
 
+Theorem deploy_ctor_arg_address_gas_path:
+ emit_op ADD [Lit 0w; Lit (n2w off)] st = (head,first) /\
+ (if dyn then
+    ?offset second.
+      emit_op DLOAD [head] first = (offset,second) /\
+      emit_op ADD [Lit 0w; offset] second = (src,middle)
+  else src = head /\ middle = first) /\
+ fn_has_code st middle func /\ fresh_vars_wrt st initial /\
+ ~initial.vs_halted /\ initial.vs_current_bb = st.cs_current_bb /\
+ initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
+ ?prepared.
+   gas_path ctx func initial 0 (OK prepared) /\
+   eval_operand src prepared =
+     SOME (if dyn then abi_decode_load DLOAD (n2w off : bytes32) initial else n2w off) /\
+   fresh_vars_wrt middle prepared /\
+   prepared with <|vs_vars := initial.vs_vars; vs_inst_idx := initial.vs_inst_idx|> = initial /\
+   abi_encoder_registered_effect {} [] initial prepared /\
+   (!x v. not_fresh_at st x /\ lookup_var x initial = SOME v ==>
+     lookup_var x prepared = SOME v) /\
+   ~prepared.vs_halted /\ prepared.vs_current_bb = middle.cs_current_bb /\
+   prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
+   abi_decode_sim ctx func initial prepared
+Proof
+ Cases_on `dyn` >> simp[] >> strip_tac
+ >- (drule_all deploy_ctor_dynamic_address_prefix_gas_path >> simp[]) >>
+ gvs[] >>
+ drule deploy_ctor_add_prefix_actual_gas_path >>
+ disch_then (qspecl_then [`initial`, `func`, `ctx`] mp_tac) >>
+ simp[eval_operand_def, WORD_ADD_0]
+QED
+
 Theorem deploy_ctor_singleton_address_prefix_gas_path:
  !ptr. FLOOKUP ce.ce_vars name = SOME (PtrVar (Var ptr) (type_memory_bytes ce ty)) /\
  compile_decode_args ce [build_positional_arg ce (name,ty)] off

@@ -7,15 +7,17 @@ Ancestors
 
 Theorem joint_origin_history_singleton_write_cached_site:
   joint_origin_history vs0 ctx stk PG G tn fn inst s oms om hs h /\
+  vs0.vs_allocas = FEMPTY /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\
   EVERY wf_function ctx.ctx_functions /\ EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY ssa_form ctx.ctx_functions /\ EVERY fn_defs_reach_uses ctx.ctx_functions /\
-  ctx_inst_ids_distinct ctx /\ all_reachable fn /\
+  ctx_inst_ids_distinct ctx /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\
   inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands /\
   allocation_exclusive P fn v /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
   find_base_allocas_opt
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+    (ml_static_ptrs (dfg_build_function fn)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
     (inst_write_op inst) = [Allocation killed] ==>
   ?site. FLOOKUP om v = SOME (OriginLocal killed,site) /\
          FLOOKUP G v = SOME site /\

@@ -19,11 +19,12 @@ Theorem dse_precise_input_bytes:
 Proof
   strip_tac >>
   `bp_access_ops AddrSp_Memory inst ops` by simp[bp_access_ops_def] >>
-  `dse_region_matches (bp_segment_from_ops bp ops) s (w2n off) (w2n sz)` by
+  `dse_region_matches (bp_segment_from_ops (dfg_build_function fn) bp ops)
+     s (w2n off) (w2n sz)` by
     (irule bp_segment_region_matches >>
      rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]) >>
   drule dse_precise_memory_read_location >>
-  disch_then (qspec_then `bp` assume_tac) >>
+  disch_then (qspecl_then [`bp`, `dfg_build_function fn`] assume_tac) >>
   irule dse_pending_at_read_memory >>
   rpt (goal_assum (drule_at Any)) >>
   gvs[dse_local_agrees_def]

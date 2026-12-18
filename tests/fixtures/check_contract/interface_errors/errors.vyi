@@ -1,0 +1,6 @@
+error Unavailable:
+    pass
+
+error Invalid:
+    mode: uint256
+    account: address

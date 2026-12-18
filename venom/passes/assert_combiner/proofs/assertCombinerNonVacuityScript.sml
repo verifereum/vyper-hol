@@ -4,8 +4,8 @@
  *   a = ISZERO 0; ASSERT a; g = GAS; b = ISZERO 1; ASSERT b; STOP
  *
  * satisfies the correctness theorem's premises, and the transform merges
- * the two asserts: the first becomes a NOP, the GAS read stays where it
- * was, and the second checks ISZERO (OR 0 1) through fresh supply names.
+ * the two asserts: the first is removed, the GAS read stays where it was,
+ * and the second checks ISZERO (OR 1 0) through fresh supply names.
  *)
 Theory assertCombinerNonVacuity
 Ancestors
@@ -59,8 +59,8 @@ Theorem ac_witness_merges_around_gas:
   MAP (\i. (i.inst_opcode, i.inst_operands))
     (HD (FST (ac_transform_function ac_witness_supply ac_witness_fn)).fn_blocks)
       .bb_instructions =
-  [(ISZERO, [Lit 0w]); (NOP, []); (GAS, []); (ISZERO, [Lit 1w]);
-   (OR, [Lit 0w; Lit 1w]); (ISZERO, [Var "formal_var_0"]);
+  [(ISZERO, [Lit 0w]); (GAS, []); (ISZERO, [Lit 1w]);
+   (OR, [Lit 1w; Lit 0w]); (ISZERO, [Var "formal_var_0"]);
    (ASSERT, [Var "formal_var_1"]); (STOP, [])]
 Proof
   EVAL_TAC

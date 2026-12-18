@@ -19,6 +19,16 @@ Theory allocLimitsProps
 Ancestors
   allocLimits compileVyper compileEnv supportedExprTraverse
   supportedStmtTraverse vyperAST list vyperTypeSystem[qualified]
+  vyperSubscriptOverlap[qualified]
+
+Theorem widened_ifexp_base_accesses_mem:
+  MEM a (widened_ifexp_base_accesses vyperSubscriptOverlap$accesses_expr e) ==>
+  MEM a (vyperSubscriptOverlap$accesses_expr e)
+Proof
+  Cases_on `e` >>
+  simp[widened_ifexp_base_accesses_def, vyperSubscriptOverlapTheory.accesses_expr_def] >>
+  strip_tac >> simp[]
+QED
 
 Theorem alloc_limits_expr_not_extcode:
   alloc_limits_expr cenv e ==> ~is_extcode e
@@ -125,6 +135,20 @@ Proof
   imp_res_tac punnable_memory_bytes_frame >> simp[]
 QED
 
+Theorem base_from_widened_ifexp_frame:
+  lowered_value_type c' = lowered_value_type c /\
+  same_memory_layout c' = same_memory_layout c ==>
+  base_from_widened_ifexp c' = base_from_widened_ifexp c
+Proof
+  `!ce e d. lowered_value_type d = lowered_value_type ce /\
+    same_memory_layout d = same_memory_layout ce ==>
+    base_from_widened_ifexp d e = base_from_widened_ifexp ce e` by
+    (ho_match_mp_tac base_from_widened_ifexp_ind >>
+     simp[base_from_widened_ifexp_def]) >>
+  strip_tac >> simp[FUN_EQ_THM] >> qx_gen_tac `e` >>
+  first_x_assum (qspecl_then [`c`, `e`, `c'`] mp_tac) >> simp[]
+QED
+
 Theorem alloc_limits_struct_fields:
   (!c e c'. c'.ce_struct_fields = c.ce_struct_fields /\
               c'.ce_func_return_type = c.ce_func_return_type /\
@@ -172,7 +196,9 @@ Proof
     (simp[FUN_EQ_THM] >> metis_tac[lowered_value_type_struct_fields]) >>
   `type_alloc_ok c' = type_alloc_ok c` by simp[FUN_EQ_THM, type_alloc_ok_def] >>
   drule_then assume_tac array_slot_base_frame >>
-  drule_then assume_tac same_memory_layout_frame >> simp[]
+  drule_then assume_tac same_memory_layout_frame >>
+  drule_all_then assume_tac base_from_widened_ifexp_frame >>
+  simp[widened_ifexp_subscript_overlap_def, exprLoweringTheory.copies_subscript_base_def]
 QED
 
 (* A slice's .code source, which the check skips for its address, is

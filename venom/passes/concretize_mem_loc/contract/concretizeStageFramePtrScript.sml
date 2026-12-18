@@ -5,7 +5,7 @@
  * and its taint use is allowed.
  *
  * TOP-LEVEL:
- *   concretize_stage_frame_ptr_ok
+ *   concretize_stage_frame_ptr_ok_static
  *)
 Theory concretizeStageFramePtr
 Ancestors
@@ -37,6 +37,7 @@ Theorem concretize_stage_frame_ptr_ok_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY ssa_form C.ctx_functions /\
@@ -212,6 +213,7 @@ Theorem concretize_stage_frame_block_access:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
                      code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   (?names. callee_first names C.ctx_functions) /\ EVERY all_reachable C.ctx_functions /\
@@ -262,27 +264,4 @@ Proof
   `in_revert_forward fn s` by
     (simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
   gvs[access_ok_def]
-QED
-
-Theorem concretize_stage_frame_ptr_ok:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
-  max_live_eom C' = SOME eom /\ eom < 2 ** 254 ==>
-  !stk PG G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs C' stk PG G tn fn inst s ==>
-    ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_stage_frame_ptr_ok_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED

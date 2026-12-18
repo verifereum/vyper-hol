@@ -39,11 +39,11 @@ Theorem collect_phi_actions_member:
     inst.inst_opcode = ctx.lctx_config.lc_load /\
     inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
     FLOOKUP (unwrap_load_lattice (df_at NONE result bb.bb_label idx))
-      (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+      (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
         (normalize_operand ctx.lctx_dfg []) inst) = SOME vs /\
     LENGTH vs > 1 /\
     compute_phi_action max_id cfg result
-      (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+      (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
         (normalize_operand ctx.lctx_dfg []) inst) bb.bb_label inst = SOME pa
 Proof
   simp[collect_phi_actions_def, MEM_FLAT, MEM_MAP, MEM_MAPi] >>
@@ -73,14 +73,14 @@ Theorem load_elim_inst_changed:
       inst.inst_opcode = ctx.lctx_config.lc_load /\
       inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
       FLOOKUP (unwrap_load_lattice ll)
-        (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+        (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
           (normalize_operand ctx.lctx_dfg []) inst) = SOME [v] /\
       transformed = mk_assign_inst inst v) \/
    (?addr out vs phi_out.
       inst.inst_opcode = ctx.lctx_config.lc_load /\
       inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
       FLOOKUP (unwrap_load_lattice ll)
-        (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+        (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
           (normalize_operand ctx.lctx_dfg []) inst) = SOME vs /\
       LENGTH vs > 1 /\ phi_action_lookup actions inst.inst_id = SOME phi_out /\
       transformed = mk_assign_inst inst (Var phi_out)) \/
@@ -89,7 +89,7 @@ Theorem load_elim_inst_changed:
       inst.inst_opcode <> ctx.lctx_config.lc_load /\ inst.inst_opcode = st /\
       inst.inst_operands = [addr; value] /\
       FLOOKUP (unwrap_load_lattice ll)
-        (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+        (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
           (normalize_operand ctx.lctx_dfg []) inst) = SOME vs /\
       vs <> [] /\
       EVERY (\v. case (v,value) of

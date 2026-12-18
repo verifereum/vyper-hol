@@ -31,6 +31,7 @@ Theorem ptr_paired_prefix_mload_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\
@@ -128,17 +129,19 @@ Resume ptr_paired_prefix_mload_static[assembly]:
        range_bytes_def] >>
   qpat_x_assum `step_inst 0 C _ _ = OK post` mp_tac >>
   qpat_x_assum `step_inst fuel C' _ _ = OK s'` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, AllCaseEqs()] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[NoAsms, exec_read1_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[update_var_def]
 QED
 
 Resume ptr_paired_prefix_mload_static[sample]:
   qpat_x_assum `step_inst 0 C _ _ = OK post` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[NoAsms, exec_read1_def, AllCaseEqs()] >> strip_tac >>
   qpat_x_assum `step_inst fuel C' _ _ = OK s'` mp_tac >>
-  simp[step_inst_non_invoke] >>
-  PURE_REWRITE_TAC[step_inst_base_def] >> ASM_REWRITE_TAC[] >>
-  simp[exec_read1_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[NoAsms, exec_read1_def, AllCaseEqs()] >> strip_tac >>
+  gvs[] >>
   simp[ptr_paired_sample_def, Abbr `z`, ptr_ledger_next_def, ptr_observe_def] >>
   reverse conj_tac
   >- (fs[ptr_paired_sample_def] >>
@@ -157,7 +160,8 @@ QED
 Resume ptr_paired_prefix_mload_static[params]:
   qpat_x_assum `step_inst 0 C _ _ = OK post` mp_tac >>
   qpat_x_assum `step_inst fuel C' _ _ = OK s'` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, AllCaseEqs()] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[NoAsms, exec_read1_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
   fs[ptr_paired_params_def, Abbr `z`, ptr_ledger_next_def, ptr_observe_def,
      update_var_def]

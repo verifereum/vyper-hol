@@ -8,7 +8,7 @@ Ancestors
   loweringShapeDefs supportedProgram loweringShapeSource
   ctorDeployLoweringCodeShape loweringShapeRules list ctorUnitShape
   allocaFrontierBound venomInst venomWf venomExecProps fragExec rich_list
-  ctorDeployEntryLabels internalBlockPackagingProps bodyFullShadowInternalCode
+  ctorDeployEntryLabels internalBlockPackagingProps bodyFullShadowInternalCode loweringPackageInsts sorting
 
 Theorem deploy_internal_package_shape:
   !tops use_trans nkey_map target is_ctor immutables_len src.
@@ -107,7 +107,7 @@ Theorem deploy_ctor_packaged_entry_by_labels:
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ifns) /\
     ALL_DISTINCT (MAP FST (internal_fn_descriptors ifns)) /\
     extract_context_with_internals "__deploy" ifns post = SOME (ctx,data) ==>
-    MEM (mk_raw_function "__deploy" (all_blocks st_final)) ctx.ctx_functions
+    MEM (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))) ctx.ctx_functions
 Proof
   rpt gen_tac >> strip_tac >>
   drule bodyFullShadowInternalCodeTheory.compile_internal_labels >>
@@ -139,12 +139,12 @@ QED
 
 Theorem deploy_ctor_member_certificates:
   !ctx cap st_final.
-    MEM (mk_raw_function "__deploy" (all_blocks st_final)) ctx.ctx_functions /\
+    MEM (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))) ctx.ctx_functions /\
     lowering_context_ok (install_immutable_reservation cap ctx) ==>
-    MEM (mk_raw_function "__deploy" (all_blocks st_final))
+    MEM (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final)))
       (install_immutable_reservation cap ctx).ctx_functions /\
-    (mk_raw_function "__deploy" (all_blocks st_final)).fn_name = "__deploy" /\
-    fn_inst_ids_distinct (mk_raw_function "__deploy" (all_blocks st_final)) /\
+    (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))).fn_name = "__deploy" /\
+    fn_inst_ids_distinct (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))) /\
     ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st_final))
 Proof
   rpt gen_tac >> simp[install_immutable_reservation_def] >> strip_tac >>
@@ -152,9 +152,13 @@ Proof
   drule_all ctx_inst_ids_distinct_fn >>
   simp[fn_insts_def, fn_inst_ids_distinct_def, MAP_FLAT, MAP_MAP_o] >>
   strip_tac >>
-  `ALL_DISTINCT (fn_labels (mk_raw_function "__deploy" (all_blocks st_final)))` by
+  `ALL_DISTINCT (fn_labels (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))))` by
     (fs[lowering_context_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  gvs[fn_labels_def, mk_raw_function_def, ctor_code_block_inst_ids]
+  `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (all_blocks st_final)))
+        (MAP (\bb. bb.bb_label) (all_blocks st_final))` by
+    (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+  gvs[fn_labels_def, mk_raw_function_def, ctor_code_block_inst_ids] >>
+  metis_tac[ALL_DISTINCT_PERM]
 QED
 
 Theorem ctor_code_raw_function_contains:
@@ -172,19 +176,37 @@ Proof
   simp[] >> irule MEM_lookup_block >> simp[all_blocks_def]
 QED
 
+Theorem ctor_code_ordered_function_contains[local]:
+  cs_extends first last /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks last)) ==>
+  fn_has_code first last (mk_raw_function name (order_abi_encode_blocks (all_blocks last)))
+Proof
+  strip_tac >> irule fn_has_code_ordered_blocks >>
+  `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (all_blocks last)))
+        (MAP (\bb. bb.bb_label) (all_blocks last))` by
+    (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (all_blocks last)))` by
+    metis_tac[ALL_DISTINCT_PERM] >>
+  conj_tac >- simp[mk_raw_function_def] >>
+  qexists_tac `all_blocks last` >>
+  drule_all ctor_code_raw_function_contains >>
+  disch_then (qspec_then `name` mp_tac) >>
+  simp[mk_raw_function_def]
+QED
+
 Theorem ctor_code_intervals_contained:
   !first sa sb sj st_exit st_final name.
     cs_extends first sa /\ cs_extends sa sb /\ cs_extends sb sj /\
     cs_extends sj st_exit /\ cs_extends st_exit st_final /\
     ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks st_final)) ==>
-    fn_has_code first sa (mk_raw_function name (all_blocks st_final)) /\
-    fn_has_code sa sb (mk_raw_function name (all_blocks st_final)) /\
-    fn_has_code sb sj (mk_raw_function name (all_blocks st_final)) /\
-    fn_has_code st_exit st_final (mk_raw_function name (all_blocks st_final))
+    fn_has_code first sa (mk_raw_function name (order_abi_encode_blocks (all_blocks st_final))) /\
+    fn_has_code sa sb (mk_raw_function name (order_abi_encode_blocks (all_blocks st_final))) /\
+    fn_has_code sb sj (mk_raw_function name (order_abi_encode_blocks (all_blocks st_final))) /\
+    fn_has_code st_exit st_final (mk_raw_function name (order_abi_encode_blocks (all_blocks st_final)))
 Proof
   rpt gen_tac >> strip_tac >>
   `cs_extends first st_final` by metis_tac[cs_extends_trans] >>
-  drule_all ctor_code_raw_function_contains >>
+  drule_all ctor_code_ordered_function_contains >>
   disch_then (qspec_then `name` assume_tac) >>
   metis_tac[fn_has_code_split, cs_extends_trans]
 QED
@@ -315,15 +337,15 @@ Proof
   drule_all deploy_ctor_packaged_entry_by_labels >> strip_tac >>
   drule_all deploy_ctor_member_certificates >> strip_tac >>
   `fn_has_code (initial_compile_state "__deploy") sa
-      (mk_raw_function "__deploy" (all_blocks st_final)) /\
-   fn_has_code sa sb (mk_raw_function "__deploy" (all_blocks st_final)) /\
-   fn_has_code sb sj (mk_raw_function "__deploy" (all_blocks st_final)) /\
-   fn_has_code st_exit st_final (mk_raw_function "__deploy" (all_blocks st_final))` by
+      (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))) /\
+   fn_has_code sa sb (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))) /\
+   fn_has_code sb sj (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))) /\
+   fn_has_code st_exit st_final (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final)))` by
     (irule ctor_code_intervals_contained >> simp[] >>
      goal_assum (drule_at Any) >> simp[]) >>
   qexistsl_tac [`ss`, `cenv1 with ce_ctor_exit_label := SOME exit_lbl`,
     `nr`, `nkey`, `ut`, `imm`, `exit_lbl`, `sa`, `sb`, `sj`, `st_exit`,
-    `st_epilogue`, `st_final`, `mk_raw_function "__deploy" (all_blocks st_final)`] >>
+    `st_epilogue`, `st_final`, `mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks st_final))`] >>
   simp[deploy_ctor_code_def] >>
   rpt (goal_assum (drule_at Any)) >> simp[]
 QED

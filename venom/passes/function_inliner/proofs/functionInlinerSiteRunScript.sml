@@ -22,7 +22,7 @@ Ancestors
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
   ptrPhiUpdate simplifyCfgFragments functionInlinerOrigin functionInlinerDefs
   functionInlinerWf arithmetic string indexedLists stackPlanTypes unitShapeDefs codegenRel
-  decodeAbortDefs
+  decodeAbortDefs functionInlinerDecodeHeadroom
 
 Theorem inl_site_context_lookup:
   !fns fns' ist'.
@@ -2746,6 +2746,21 @@ Definition inl_site_frame_position_def:
     inl_clone_pc site.site_prefix f.if_state a.ia_state)
 End
 
+Definition inl_frame_projection_def:
+  inl_frame_projection discarded (f:inl_frame) s G H tv <=>
+    f.if_state = s /\
+    f.if_prov = DRESTRICT G (COMPL discarded) /\
+    f.if_occ = DRESTRICT H (COMPL discarded) /\
+    f.if_tvar = inl_decode_mask_tvar discarded s tv
+End
+
+Definition inl_saved_frame_projected_def:
+  inl_saved_frame_projected discarded f cf ofr <=>
+    f.if_fn = cf.cf_fn /\ f.if_owner = ofr.of_owner /\
+    inl_frame_projection (discarded ofr.of_owner)
+      f cf.cf_state cf.cf_prov ofr.of_prov cf.cf_tvar
+End
+
 Definition inl_saved_frame_def:
   inl_saved_frame f cf ofr <=>
     f.if_fn = cf.cf_fn /\ f.if_state = cf.cf_state /\ f.if_owner = ofr.of_owner /\
@@ -2759,6 +2774,24 @@ Definition inl_target_call_def:
       lookup_function name C.ctx_functions = SOME b.ia_fn /\
       eval_operands ops a.ia_state = SOME args /\
       setup_callee b.ia_fn args a.ia_state = SOME b.ia_entry
+End
+
+Definition inl_saved_activations_projected_def:
+  (inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U [] <=> stk = [] /\ U = []) /\
+  (inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U ((f,fs,a)::rest) <=>
+    ?cf stk' ofr U' tn sites0 dyn0.
+      stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame_projected discarded f cf ofr /\
+      inl_at_activation vs C a /\ inl_target_call C a child /\
+      inl_site_frame_position site f fs a /\
+      inl_R lo D tn sites0 dyn0 (inl_site_clone_ids site) (f::fs) a.ia_state /\
+      sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
+      EVERY (\p. inl_available p.if_var p.if_state a.ia_state) (f::fs) /\
+      case fs of
+        [] => inl_saved_activations_projected discarded vs C lo D site sites dyn a stk' U' rest
+      | [g] => ?cf' stk'' ofr' U''.
+          stk' = cf'::stk'' /\ U' = ofr'::U'' /\ inl_saved_frame_projected discarded g cf' ofr' /\
+          inl_saved_activations_projected discarded vs C lo D site sites dyn a stk'' U'' rest
+      | _ => F)
 End
 
 Definition inl_saved_activations_def:
@@ -2951,6 +2984,33 @@ Proof
   metis_tac[]
 QED
 
+Definition inl_site_boundary_projected_def:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
+    (f:inl_frame) fs active suspended sites dyn <=>
+    occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+    f.if_fn = fn /\ f.if_owner = owner /\
+    inl_frame_projection (discarded owner) f s G H tn.t_var /\
+    inl_at_activation vs C' active /\
+    inl_site_frame_position site f fs active /\
+    inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) active.ia_state /\
+    EVERY (\p. inl_available p.if_var p.if_state active.ia_state) (f::fs) /\
+    (fs = [] ==> inl_param_values sites dyn (w2n active.ia_state.vs_fmp) HP PG s.vs_params active.ia_state.vs_params) /\
+    ld_joint_erasure sites B /\
+    ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
+    (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
+    inl_dynamic_geometry (dyn_floor C vs) dyn s active.ia_state /\
+    (case fs of
+       [] => inl_saved_activations_projected discarded vs C' lo D site sites dyn active stk U suspended
+     | [g] => ?cf stk' ofr U'.
+          stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame_projected discarded g cf ofr /\
+          inl_param_values sites dyn (w2n active.ia_state.vs_fmp) ofr.of_params cf.cf_params
+            g.if_state.vs_params
+            active.ia_state.vs_params /\
+          inl_saved_activations_projected discarded vs C' lo D site sites dyn active stk' U' suspended
+     | _ => F)
+End
+
 Definition inl_site_boundary_def:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
@@ -3001,7 +3061,7 @@ Proof
 QED
 
 
-Theorem inl_site_boundary_initial:
+Theorem inl_site_boundary_initial_state:
   joint_initial vs C q /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
   C'.ctx_entry = C.ctx_entry /\
   lookup_function caller.fn_name C.ctx_functions = SOME caller /\
@@ -3017,7 +3077,9 @@ Theorem inl_site_boundary_initial:
            site_block := bb; site_index := idx; site_prefix := p; site_return := r;
            site_alloca := aid|> ==>
   ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
-         f [] a [] FEMPTY FEMPTY
+         f [] a [] FEMPTY FEMPTY /\
+        (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+           a.ia_state = s)
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >>
   disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
@@ -3064,6 +3126,27 @@ Proof
     inl_caller_pc_def, LET_THM, Abbr`f`, Abbr`dst`] >>
   Cases_on `src = caller` >>
   simp[entry_taint_def, inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def]
+QED
+
+Theorem inl_site_boundary_initial:
+  joint_initial vs C q /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
+  C'.ctx_entry = C.ctx_entry /\
+  lookup_function caller.fn_name C.ctx_functions = SOME caller /\
+  (!nm. lookup_function nm C'.ctx_functions =
+    if nm = caller.fn_name then SOME caller' else lookup_function nm C.ctx_functions) /\
+  inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+  wf_function caller' /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (fn_labels caller) /\
+  (ctx_has_dalloca C ==> lo <= dyn_floor C vs) /\
+  site = <|site_caller := caller; site_callee := callee; site_target := caller';
+           site_block := bb; site_index := idx; site_prefix := p; site_return := r;
+           site_alloca := aid|> ==>
+  ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
+         f [] a [] FEMPTY FEMPTY
+Proof
+  strip_tac >> drule_all inl_site_boundary_initial_state >> metis_tac[]
 QED
 
 Definition inl_site_layout_def:

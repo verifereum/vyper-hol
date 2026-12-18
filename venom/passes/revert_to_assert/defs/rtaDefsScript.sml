@@ -49,7 +49,7 @@
 
 Theory rtaDefs
 Ancestors
-  passTransform venomExecSemantics venomInst venomState irSupply
+  passTransform venomExecSemantics venomInst venomState irSupply cfgDefs cfgTransform
   finite_map pred_set
 Libs
   finite_mapTheory venomStateTheory
@@ -235,18 +235,18 @@ End
  * keeps its id as it becomes the JMP (Python rewrites it in place).
  *)
 Definition rta_transform_inst_supply_def:
-  rta_transform_inst_supply fn s inst =
+  rta_transform_inst_supply revert_label s inst =
     if inst.inst_opcode <> JNZ then ([inst],s)
     else case inst.inst_operands of
       [cond_op; Label if_nonzero; Label if_zero] =>
-        if is_revert_label fn if_nonzero then
+        if if_nonzero = revert_label then
           (case fresh_ir_var s of (tmp,s1) =>
            case fresh_inst_id s1 of (iz_id,s2) =>
            case fresh_inst_id s2 of (as_id,s3) =>
              ([mk_iszero_inst iz_id cond_op tmp;
                mk_assert_inst as_id (Var tmp);
                mk_jmp_inst inst.inst_id if_zero],s3))
-        else if is_revert_label fn if_zero then
+        else if if_zero = revert_label then
           (case fresh_inst_id s of (as_id,s1) =>
              ([mk_assert_inst as_id cond_op;
                mk_jmp_inst inst.inst_id if_nonzero],s1))
@@ -255,19 +255,33 @@ Definition rta_transform_inst_supply_def:
 End
 
 Definition rta_transform_insts_supply_def:
-  rta_transform_insts_supply fn s [] = ([],s) /\
-  rta_transform_insts_supply fn s (inst::insts) =
-    case rta_transform_inst_supply fn s inst of (out,s1) =>
-    case rta_transform_insts_supply fn s1 insts of (outs,s2) =>
-      (out ++ outs,s2)
+  rta_transform_insts_supply revert_label s insts =
+    case REVERSE insts of
+      [] => ([],s)
+    | term::prefix =>
+        case rta_transform_inst_supply revert_label s term of (out,s1) =>
+          (REVERSE prefix ++ out,s1)
 End
 
+(* The predecessor lists come from the input. Each lookup sees earlier rewrites. *)
 Definition rta_transform_blocks_supply_def:
-  rta_transform_blocks_supply fn s [] = ([],s) /\
-  rta_transform_blocks_supply fn s (bb::bbs) =
-    case rta_transform_insts_supply fn s bb.bb_instructions of (insts,s1) =>
-    case rta_transform_blocks_supply fn s1 bbs of (bbs',s2) =>
-      ((bb with bb_instructions := insts)::bbs',s2)
+  rta_transform_blocks_supply fn s bbs =
+    case FILTER is_simple_revert_block fn.fn_blocks of
+      [] => (bbs,s)
+    | reverts =>
+        let preds = build_preds fn.fn_blocks (build_succs fn.fn_blocks) in
+        FOLDL (\(blocks,supply) rev_bb.
+          let revert_label = rev_bb.bb_label in
+          FOLDL (\(current,sp) pred.
+            case lookup_block pred current of
+              NONE => (current,sp)
+            | SOME bb =>
+                let (insts,sp') =
+                  rta_transform_insts_supply revert_label sp bb.bb_instructions in
+                if insts = bb.bb_instructions then (current,sp')
+                else (replace_block pred (bb with bb_instructions := insts) current,sp'))
+            (blocks,supply) (fmap_lookup_list preds revert_label))
+          (bbs,s) reverts
 End
 
 Definition rta_transform_function_supply_def:

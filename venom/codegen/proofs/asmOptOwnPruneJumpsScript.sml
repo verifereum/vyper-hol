@@ -1,8 +1,8 @@
 (* Deleting a jump to the next label preserves runs over fixed own bytes. *)
 Theory asmOptOwnPruneJumps
 Ancestors
-  asmFinalizerPrefixJumpDelete asmOptPruneJumps asmSpliceOwn asmSymPcOwn finalizerContractOwn
-  asmSplice asmSymPc asmSymOwnCode asmSymSem asmOptimizer asmWf
+  asmFinalizerPrefixJumpDelete asmOptPruneJumpsWindow staticAbortOptPruneJumpsWalk asmSpliceOwn asmSymPcOwn finalizerContractOwn
+  asmSplice asmSymPc asmSpliceSimulation asmSymOwnCode asmSymSem asmOptimizer asmWf
 
 Theorem jump_delete_window_results:
   asm_static_wf (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest) /\
@@ -32,30 +32,21 @@ Theorem prune_inefficient_jumps_refines_own_under:
   ∀sfx pfx.
     asm_refines_own (pfx ++ sfx) (pfx ++ FST (prune_inefficient_jumps sfx))
 Proof
-  ho_match_mp_tac prune_inefficient_jumps_ind >>
-  reverse (rpt conj_tac)
-  >- simp[prune_inefficient_jumps_def, asm_refines_own_refl]
-  >- simp[prune_inefficient_jumps_def, asm_refines_own_refl]
-  >- simp[prune_inefficient_jumps_def, asm_refines_own_refl] >>
-  rpt gen_tac >> strip_tac >> simp[prune_inefficient_jumps_fst] >>
-  reverse IF_CASES_TAC
-  >- (gvs[] >> gen_tac >>
-      first_x_assum (qspec_then `pfx ++ [a]` mp_tac) >>
-      REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-      simp[]) >>
-  Cases_on `a` >> gvs[asm_jump_to_next_def] >>
-  Cases_on `c` >> gvs[] >> gen_tac >>
-  qmatch_goalsub_rename_tac `AsmPushLabel lbl` >>
-  irule asm_refines_own_trans >>
-  qexists_tac `pfx ++ AsmLabel lbl :: rest` >> simp[] >>
-  mp_tac (Q.INST [`pat` |-> `[AsmPushLabel lbl; AsmOp "JUMP"]`,
-                  `repl` |-> `[]`,
-                  `sfx` |-> `AsmLabel lbl :: rest`] asm_splice_window_refines_own) >>
+  mp_tac (Q.INST [`R` |-> `asm_refines_own`] prune_jumps_walk_refines_under) >>
   impl_tac
-  >- simp[asm_splice_ok_def, jump_to_next_window_refines_own, is_data_inst_def,
-          asm_label_refs_def, symbolResolveTheory.asm_inst_size_def] >>
-  REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-  disch_then ACCEPT_TAC
+  >- (simp[asm_refines_own_refl] >> conj_tac
+      >- metis_tac[asm_refines_own_trans] >>
+      rpt gen_tac >> Cases_on `a` >> Cases_on `c` >>
+      gvs[asm_jump_to_next_def] >>
+      qmatch_goalsub_rename_tac `AsmPushLabel x` >>
+      mp_tac (Q.INST
+        [`pat` |-> `[AsmPushLabel x; AsmOp "JUMP"]`, `repl` |-> `[]`,
+         `pfx` |-> `pre`, `sfx` |-> `AsmLabel x :: tail`]
+        asm_splice_window_refines_own) >>
+      pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
+      simp[asm_splice_ok_def, jump_to_next_window_refines_own, is_data_inst_def,
+           asm_label_refs_def, symbolResolveTheory.asm_inst_size_def]) >>
+  simp[]
 QED
 
 Theorem prune_inefficient_jumps_refines_own:

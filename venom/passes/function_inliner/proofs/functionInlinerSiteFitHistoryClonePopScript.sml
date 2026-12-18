@@ -73,7 +73,7 @@ Proof
   fs[inl_value_agree_bounded_def] >> metis_tac[inl_replay_value_saved_maps]
 QED
 
-Triviality inl_fit_clone_relation_pop:
+Theorem inl_fit_clone_relation_pop:
   small SUBMAP sites /\ old SUBMAP dyn /\
   inl_R lo D before small old ids [g] t0 /\
   inl_R lo D tn sites dyn ids
@@ -118,7 +118,7 @@ Proof
   metis_tac[venomInstPropsTheory.step_preserves_data_section]
 QED
 
-Triviality inl_fit_clone_raw_environment:
+Theorem inl_fit_clone_raw_environment:
   !vs C fn i s. raw_reachable vs C fn i s ==>
   s.vs_call_ctx = vs.vs_call_ctx /\ s.vs_tx_ctx = vs.vs_tx_ctx /\
   s.vs_block_ctx = vs.vs_block_ctx /\ s.vs_code = vs.vs_code /\
@@ -132,6 +132,105 @@ Proof
 QED
 
 (* Work at the same target state that executed the rewritten return. *)
+Theorem inl_fit_clone_resume_edges:
+  inl_site_layout C C' id ist ist' site /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f [g] a /\
+  active_inst f.if_fn i f.if_state /\ i.inst_opcode = RET /\
+  i.inst_operands = ops ++ [pc] /\ EVERY (\op. ~is_label_op op) ops /\
+  (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\
+    FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = NONE /\
+    op_taint (entry_taint with t_var := f.if_tvar) (Var v) = {}) /\
+  step_inst_base i f.if_state = IntRet ret f.if_state /\ ret.iret_adopt_fmp = NONE /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) [f;g] a.ia_state /\
+  inl_available g.if_var g.if_state a.ia_state /\
+  ~g.if_state.vs_halted /\ ~a.ia_state.vs_halted /\
+  w2n g.if_state.vs_fmp <= w2n a.ia_state.vs_fmp /\
+  g.if_state.vs_initial_fmp = f.if_state.vs_initial_fmp /\
+  g.if_state.vs_call_ctx = f.if_state.vs_call_ctx /\
+  g.if_state.vs_tx_ctx = f.if_state.vs_tx_ctx /\
+  g.if_state.vs_block_ctx = f.if_state.vs_block_ctx /\
+  g.if_state.vs_data_section = f.if_state.vs_data_section /\
+  g.if_state.vs_labels = f.if_state.vs_labels /\
+  g.if_state.vs_code = f.if_state.vs_code /\
+  g.if_state.vs_prev_hashes = f.if_state.vs_prev_hashes /\
+  f.if_state.vs_alloca_next = g.if_state.vs_alloca_next + inl_alloca_bytes f.if_state.vs_allocas /\
+  INJ f.if_alloca_id (FDOM f.if_state.vs_allocas) UNIV /\
+  DISJOINT (IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas)) (inl_paid_allocas [g]) /\
+  IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas) SUBSET inl_site_clone_ids site /\
+  get_instruction site.site_block site.site_index = SOME call /\
+  ALL_DISTINCT call.inst_outputs /\
+  (!v. MEM v call.inst_outputs ==>
+    ~MEM (Var v) (MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops)) /\
+  bind_outputs call.inst_outputs ret.iret_values (merge_callee_state g.if_state f.if_state) = SOME post /\
+  get_instruction site.site_block (SUC site.site_index) = SOME next ==>
+  ?a' bb q. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME bb /\
+    MAP inline_inst_fields (DROP a.ia_state.vs_inst_idx bb.bb_instructions) =
+      MAP inline_inst_fields (FST (rewrite_inline_inst [] call.inst_outputs site.site_return
+        (clone_instruction site.site_prefix (fn_labels f.if_fn) i) 0)) /\
+    bind_outputs call.inst_outputs ret.iret_values a.ia_state = SOME q /\
+    exec_block 0 C' bb a.ia_state = OK (jump_to site.site_return q) /\
+    enters_block a.ia_fn (jump_to site.site_return q) a'.ia_state /\
+    inl_at_activation vs C' a' /\ inl_site_frame_position site (g with <|if_state := (post with
+    vs_inst_idx := SUC g.if_state.vs_inst_idx); if_occ := DRESTRICT g.if_occ (COMPL (set
+    call.inst_outputs)); if_prov := DRESTRICT g.if_prov (COMPL (set call.inst_outputs)); if_tvar :=
+    DRESTRICT g.if_tvar (COMPL (set call.inst_outputs))|>) [] a' /\
+       inl_R lo D tn sites dyn (inl_site_clone_ids site) [(g with <|if_state := (post with
+         vs_inst_idx := SUC g.if_state.vs_inst_idx); if_occ := DRESTRICT g.if_occ (COMPL (set
+         call.inst_outputs)); if_prov := DRESTRICT g.if_prov (COMPL (set call.inst_outputs));
+         if_tvar := DRESTRICT g.if_tvar (COMPL (set call.inst_outputs))|>)] a'.ia_state /\
+       inl_available (g with <|if_state := (post with vs_inst_idx := SUC g.if_state.vs_inst_idx);
+         if_occ := DRESTRICT g.if_occ (COMPL (set call.inst_outputs)); if_prov := DRESTRICT
+         g.if_prov (COMPL (set call.inst_outputs)); if_tvar := DRESTRICT g.if_tvar (COMPL (set
+         call.inst_outputs))|>).if_var (post with vs_inst_idx := SUC g.if_state.vs_inst_idx)
+         a'.ia_state /\
+       a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+       a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\ a'.ia_state.vs_params = a.ia_state.vs_params /\
+       (post with vs_inst_idx := SUC g.if_state.vs_inst_idx).vs_fmp = g.if_state.vs_fmp /\ (post
+         with vs_inst_idx := SUC g.if_state.vs_inst_idx).vs_params = g.if_state.vs_params
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  simp_tac (srw_ss()) [LET_THM] >>
+  drule_all inl_fit_clone_suffix >> strip_tac >>
+  `a.ia_fn = site.site_target /\ f.if_fn = site.site_callee /\
+   f.if_var = STRCAT site.site_prefix /\ g.if_var = I` by fs[inl_site_frame_position_def] >>
+  `bind_outputs call.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state g.if_state f.if_state)) = SOME post` by
+    simp[adopt_return_fmp_def] >>
+  mp_tac (Q.INST [`fuel` |-> `0`, `C` |-> `C'`, `args` |-> `[]:operand list`, `idx` |-> `0`,
+    `callee` |-> `f`, `caller` |-> `g`, `prefix` |-> `site.site_prefix`,
+    `dest` |-> `site.site_return`, `labels` |-> `fn_labels f.if_fn`,
+    `t` |-> `a.ia_state`, `inst` |-> `i`, `result` |-> `ret`, `s` |-> `f.if_state`,
+    `outs` |-> `call.inst_outputs`, `s'` |-> `post`, `clone_ids` |-> `inl_site_clone_ids site`]
+    (SPEC_ALL inl_return_step)) >>
+  impl_tac >- fs[] >> disch_then (qx_choose_then `q` strip_assume_tac) >>
+  mp_tac (Q.INST [`fuel` |-> `0`, `u` |-> `q`, `tb` |-> `bb`]
+    (SPEC_ALL inl_replay_clone_continuation_edges)) >>
+  impl_tac >-
+    (qpat_assum `lookup_block _ a.ia_fn.fn_blocks = SOME bb`
+       (assume_tac o PURE_REWRITE_RULE [ASSUME ``a.ia_fn = site.site_target``]) >>
+     asm_rewrite_tac[]) >>
+  strip_tac >>
+  mp_tac (Q.INST [`callee` |-> `f`, `caller` |-> `g`, `t` |-> `a.ia_state`,
+    `dest` |-> `site.site_return`, `t'` |-> `q`, `s'` |-> `post`,
+    `clone_ids` |-> `inl_site_clone_ids site`, `outs` |-> `call.inst_outputs`,
+    `vals` |-> `ret.iret_values`] (SPEC_ALL inl_return_restore)) >>
+  impl_tac >- fs[] >> disch_tac >>
+  `q = a.ia_state with vs_vars := q.vs_vars` by metis_tac[ld_bind_outputs_vars_only] >>
+  drule inl_replay_bind_fields >> strip_tac >>
+  `inl_available g.if_var post q` by
+    (irule inl_replay_bind_available >> simp[INJ_DEF] >>
+     qexistsl_tac [`call.inst_outputs`,`g.if_state`,`a.ia_state`,`f.if_state`,`ret.iret_values`] >> fs[]) >>
+  qexistsl_tac [`a with <|ia_inst := next; ia_state := jump_to site.site_return q|>`,`bb`,`q`] >>
+  simp_tac (srw_ss()) [] >>
+  ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+  >- fs[inl_site_frame_position_def,inl_caller_pc_def,jump_to_def,LET_THM] >>
+  conj_tac
+  >- (drule inl_replay_return_bump_rel >>
+      simp[jump_to_def] >> disch_then irule) >>
+  conj_tac >- (gvs[inl_available_def,lookup_var_def,jump_to_def] >> metis_tac[]) >>
+  qpat_assum `q = _` (fn th => PURE_ONCE_REWRITE_TAC[th]) >> simp[jump_to_def]
+QED
+
 Triviality inl_fit_clone_resume:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f [g] a /\
@@ -181,42 +280,7 @@ Triviality inl_fit_clone_resume:
        (post with vs_inst_idx := SUC g.if_state.vs_inst_idx).vs_fmp = g.if_state.vs_fmp /\ (post
          with vs_inst_idx := SUC g.if_state.vs_inst_idx).vs_params = g.if_state.vs_params
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  simp_tac (srw_ss()) [LET_THM] >>
-  drule_all inl_fit_clone_suffix >> strip_tac >>
-  `a.ia_fn = site.site_target /\ f.if_fn = site.site_callee /\
-   f.if_var = STRCAT site.site_prefix /\ g.if_var = I` by fs[inl_site_frame_position_def] >>
-  `bind_outputs call.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.if_state f.if_state)) = SOME post` by
-    simp[adopt_return_fmp_def] >>
-  mp_tac (Q.INST [`fuel` |-> `0`, `C` |-> `C'`, `args` |-> `[]:operand list`, `idx` |-> `0`,
-    `callee` |-> `f`, `caller` |-> `g`, `prefix` |-> `site.site_prefix`,
-    `dest` |-> `site.site_return`, `labels` |-> `fn_labels f.if_fn`,
-    `t` |-> `a.ia_state`, `inst` |-> `i`, `result` |-> `ret`, `s` |-> `f.if_state`,
-    `outs` |-> `call.inst_outputs`, `s'` |-> `post`, `clone_ids` |-> `inl_site_clone_ids site`]
-    (SPEC_ALL inl_return_step)) >>
-  impl_tac >- fs[] >> disch_then (qx_choose_then `q` strip_assume_tac) >>
-  `inl_at_activation vs C' (a with <|ia_inst := next; ia_state := jump_to site.site_return q|>)` by
-    (irule (Q.INST [`fuel` |-> `0`] inl_replay_clone_continuation) >>
-     simp[] >> metis_tac[]) >>
-  mp_tac (Q.INST [`callee` |-> `f`, `caller` |-> `g`, `t` |-> `a.ia_state`,
-    `dest` |-> `site.site_return`, `t'` |-> `q`, `s'` |-> `post`,
-    `clone_ids` |-> `inl_site_clone_ids site`, `outs` |-> `call.inst_outputs`,
-    `vals` |-> `ret.iret_values`] (SPEC_ALL inl_return_restore)) >>
-  impl_tac >- fs[] >> disch_tac >>
-  `q = a.ia_state with vs_vars := q.vs_vars` by metis_tac[ld_bind_outputs_vars_only] >>
-  drule inl_replay_bind_fields >> strip_tac >>
-  `inl_available g.if_var post q` by
-    (irule inl_replay_bind_available >> simp[INJ_DEF] >>
-     qexistsl_tac [`call.inst_outputs`,`g.if_state`,`a.ia_state`,`f.if_state`,`ret.iret_values`] >> fs[]) >>
-  qexists_tac `a with <|ia_inst := next; ia_state := jump_to site.site_return q|>` >>
-  simp[] >> conj_tac
-  >- fs[inl_site_frame_position_def,inl_caller_pc_def,jump_to_def,LET_THM] >>
-  conj_tac
-  >- (drule inl_replay_return_bump_rel >>
-      simp[jump_to_def] >> disch_then irule) >>
-  conj_tac >- (gvs[inl_available_def,lookup_var_def,jump_to_def] >> metis_tac[]) >>
-  qpat_assum `q = _` (fn th => PURE_ONCE_REWRITE_TAC[th]) >> simp[jump_to_def]
+  strip_tac >> drule_all inl_fit_clone_resume_edges >> strip_tac >> metis_tac[]
 QED
 
 (* The older caller packets remain valid at the same function and entry.

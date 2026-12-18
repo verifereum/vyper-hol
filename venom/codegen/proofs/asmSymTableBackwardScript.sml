@@ -1,6 +1,7 @@
 Theory asmSymTableBackward
 Ancestors
-  asmSymTable asmTableOffsets asmTableLayout asmTableJump asmSymBridge
+  asmTableDest asmSymTable asmTableOffsets asmTableLayout asmTableJump asmSymBridge
+  asmOwnSpliceStepO2
   asmSymSem asmSymOwnCode asmSymOwnStep asmSymForwardOwn asmSymExceptionalOwn asmOwnCodeInvariant
   asmRelocDataEnv asmOptimizer asmIR asmSem asmWf symbolResolve stackOpAsmSim
   vfmTypes finite_map list rich_list arithmetic words
@@ -36,28 +37,6 @@ Proof
       first_assum ACCEPT_TAC) >>
   Cases_on `sym_step_own p env own inst ss` >>
   simp[asm_sym_step_rel_def] >> metis_tac[]
-QED
-
-Triviality table_dest_member:
-  sym_table_dest p env w = SOME pc ==>
-  ?h k l.
-    MEM (h,k,l) (data_label_slots "" 0 (FILTER is_data_inst p)) /\
-    h IN FDOM env /\ INDEX_OF (AsmLabel l) p = SOME pc /\
-    w2n w < 2 ** (8 * symbol_size) /\
-    TAKE symbol_size (DROP k (env ' h)) =
-      DROP (32 - symbol_size) (word_to_bytes w T)
-Proof
-  simp[sym_table_dest_def] >> strip_tac >>
-  qabbrev_tac `matches = FILTER (\(h,k,l). h IN FDOM env /\
-    TAKE symbol_size (DROP k (env ' h)) =
-      DROP (32 - symbol_size) (word_to_bytes w T))
-    (data_label_slots "" 0 (FILTER is_data_inst p))` >>
-  namedCases_on `matches` ["", "entry entries"] >> fs[] >>
-  PairCases_on `entry` >> fs[] >>
-  rename1 `FILTER _ _ = (header, offset, label)::entries` >>
-  qpat_assum `FILTER _ _ = _`
-    (mp_tac o AP_TERM ``MEM (header:string, offset:num, label:string)``) >>
-  simp[MEM_FILTER] >> metis_tac[]
 QED
 
 Triviality table_word_jump_lookup:
@@ -114,11 +93,7 @@ Proof
       fs[asm_sym_rel_def] >> metis_tac[]) >>
   `sym_step_own_tbl p env own (EL cs.as_pc p) ss =
     sym_step_own p env own (EL cs.as_pc p) ss` by
-    (Cases_on `EL cs.as_pc p = AsmOp "JUMP"` >>
-     gvs[sym_step_own_tbl_def, sym_step_own_def, sym_step_op_own_def, sym_step_op_def] >>
-     Cases_on `ss.sym_stack` >> gvs[sym_jump_tbl_def] >>
-     rename1 `ss.sym_stack = v :: tail` >> Cases_on `v` >>
-     gvs[sym_jump_tbl_def]) >>
+    (irule sym_step_own_tbl_agrees >> first_assum ACCEPT_TAC) >>
   simp[] >> irule table_own_step >> simp[EL_MEM]
 QED
 

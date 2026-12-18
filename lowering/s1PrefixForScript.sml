@@ -86,8 +86,8 @@ QED
 
 Resume compile_for_frag_prefix[array]:
   rename1 `For id typ (Array e) n body` >>
-  Cases_on `?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-                     supported_storage_value tops nid (ArrayT typ bd)`
+  Cases_on `?sty bd nid. e = TopLevelName (ArrayT sty bd) nid /\
+                     supported_storage_value tops nid (ArrayT sty bd)`
   >- (pop_assum strip_assume_tac >> suspend "storage_name") >>
   `~supported_expr_exists (const_name_root cx) e` by
     (drule_all bodySimTheory.body_inv_stmt_const_name_free >>
@@ -122,7 +122,7 @@ QED
 Resume compile_for_frag_prefix[storage_name]:
   irule compile_for_storage_array_frag_prefix_from_continue >>
   rpt conj_tac >> accept_input >>
-  qexistsl [`bd`,`bindings`,`env`,`env'`,`nid`,`tops`] >>
+  qexistsl [`bd`,`bindings`,`env`,`env'`,`nid`,`sty`,`tops`] >>
   rpt conj_tac >> accept_input
   >- (rpt gen_tac >> strip_tac >> suspend "literal_live_cut")
   >> prepared_array_cut_tac
@@ -144,9 +144,9 @@ Resume compile_for_frag_prefix[storage_subplace]:
   qexistsl [`bindings`,`env`,`env'`,`tops`] >>
   rpt conj_tac >> accept_input
   >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-      suspend "nested_live_cut")
-  >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
       suspend "nested_snapshot_cut")
+  >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+      suspend "nested_live_cut")
   >- (qexistsl [`tgt`,`nid`] >> simp[])
   >> prepared_array_cut_tac
 QED
@@ -165,8 +165,12 @@ QED
 
 Resume compile_for_frag_prefix[nested_snapshot_cut]:
   irule for_array_snapshot_continue_prefix >>
-  rpt conj_tac >> accept_input >>
-  rpt (goal_assum (drule_at Any)) >> first_assum ACCEPT_TAC
+  rpt conj_tac >> accept_input
+  >- (qexistsl [`bd`,`stv`,`sty`] >> rpt conj_tac >> first_assum ACCEPT_TAC)
+  >> qexistsl [`G0`,`RetQ`,`bindings`,`cenv`,`d`,`env`,`env'`,`es`,`lctx`,`obs`,
+               `ret_ty`,`s0`,`sa`,`sb`,`se`,`sha`,`shadow_func`,`shb`,`she`,
+               `tn0`,`tops`,`typ`,`vv`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise compile_for_frag_prefix

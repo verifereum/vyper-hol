@@ -96,7 +96,8 @@ Proof
       qexistsl [`aid`, `b`, `sz`] >> simp[] >>
       fs[loweringPostsTheory.target_post_def] >> metis_tac[]) >>
   disj2_tac >> disj2_tac >> disj2_tac >>
-  qexistsl [`n`, `b`, `sz`] >> simp[]
+  qexistsl [`n`, `b`, `sz`] >> simp[] >>
+  qexists_tac `src` >> simp[]
 QED
 
 Theorem tuple_place_index_fit:
@@ -162,7 +163,8 @@ Theorem tuple_place_snapshot_element_bounds:
       b <= w2n w + SUM (MAP type_memory_size (TAKE i ltvs)) /\
       w2n w + SUM (MAP type_memory_size (TAKE i ltvs)) +
         type_memory_size (EL i ltvs) <= b+sz /\
-      local_path_at cenv cx n (w2n w-b) (TupleTV ltvs)))
+      (?src. local_path_at cenv cx n (w2n w-b) src /\
+          evaluated_memory_layout src = evaluated_memory_layout (TupleTV ltvs))))
 Proof
   strip_tac >>
   `SUM (MAP type_memory_size (TAKE i ltvs)) + type_memory_size (EL i ltvs)
@@ -184,7 +186,8 @@ Proof
     (irule bodyMemoryDefsTheory.body_local_region_frontier >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
   conj_tac >- decide_tac >> disj2_tac >>
-  qexistsl [`n`, `b`, `sz`] >> simp[] >> decide_tac
+  qexistsl [`n`, `b`, `sz`] >> simp[] >>
+  qexists_tac `src` >> simp[]
 QED
 
 (* Reassemble the value relation after pointer evaluation, at its actual endpoint. *)

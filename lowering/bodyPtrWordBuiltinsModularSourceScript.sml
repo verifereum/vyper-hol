@@ -7,7 +7,8 @@ Theorem word_pow_source_words:
   builtin_result cx ac ann PowMod256 ts [IntV (&w2n (a:bytes32)); IntV (&w2n (b:bytes32))] =
     INL (IntV (&w2n (word_exp a b)))
 Proof
-  simp[builtin_result_def, evaluate_builtin_def, word_exp_modexp, dimword_def, modexp_lt]
+  simp[builtin_result_def, evaluate_builtin_def, word_exp_modexp, dimword_def,
+       expModTheory.exp_mod_binary_def, modexp_lt]
 QED
 
 Theorem word_modular_source_words:

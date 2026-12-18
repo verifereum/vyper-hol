@@ -89,8 +89,7 @@ Theorem local_val_at_array_element:
   mem_step_offset (ArrayTV et bd) (ValueSubscript (IntV i)) = SOME (j,et) ==>
   local_val_at cenv cx n (k + j) et v
 Proof
-  simp[local_val_at_def] >> strip_tac >> disj1_tac >>
-  drule_all local_path_at_step >> simp[]
+  metis_tac[local_val_at_step]
 QED
 
 (* Select a typed element within the immutable's represented array. *)

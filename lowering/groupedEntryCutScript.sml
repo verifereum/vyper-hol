@@ -284,12 +284,12 @@ Proof
   qexists_tac `u` >> asm_rewrite_tac[] >> metis_tac[]
 QED
 
-Theorem entry_observer_instruction_in_state[local]:
-  fn_has_code sa cut fn /\ cs_extends sa cut /\
+Theorem entry_observer_instruction_in_fragment[local]:
+  fn_has_code sa cut fn /\ cs_extends sa cut /\ sa.cs_current_insts = [] /\
   ^before_cut sa cut fn id s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i ==>
-  MEM i (state_insts cut)
+  MEM i (frag_code sa cut)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all entry_observer_matches_before_cut >> strip_tac >>
@@ -298,11 +298,16 @@ Proof
   >- (`s.vs_inst_idx < LENGTH cut.cs_current_insts` by fs[] >>
       `MEM i cut.cs_current_insts` by
         (fs[get_instruction_def, EL_APPEND_EQN] >> metis_tac[EL_MEM]) >>
-      simp[state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND]) >>
+      Cases_on `emitted_blocks sa cut` >>
+      simp[frag_code_def, exprLoweringPropsTheory.emitted_insts_def]) >>
   `MEM i b.bb_instructions` by (fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
-  `MEM b cut.cs_blocks` by
-    (fs[cs_extends_def] >> drule emitted_blocks_append >> strip_tac >> fs[]) >>
-  simp[state_insts_def, all_blocks_def, MEM_FLAT, MEM_MAP] >> metis_tac[MEM_REVERSE]
+  Cases_on `emitted_blocks sa cut = []` >> fs[] >>
+  `MEM b (FRONT (emitted_blocks sa cut)) \/ b = LAST (emitted_blocks sa cut)` by
+    (qpat_assum `emitted_blocks sa cut <> []` (fn nonempty =>
+       qpat_assum `MEM b (emitted_blocks sa cut)`
+         (mp_tac o ONCE_REWRITE_RULE [SYM (MATCH_MP APPEND_FRONT_LAST nonempty)])) >>
+     simp[]) >>
+  fs[frag_code_def, NULL_EQ, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 
 Theorem grouped_entry_initializer_bounds:
@@ -315,7 +320,7 @@ Theorem grouped_entry_initializer_bounds:
     ~gas_path ctx fn u m (OK t)) /\
   gas_path ctx fn s n (OK t) /\ fresh_vars_wrt limit s /\
   (!id pair. FLOOKUP s.vs_allocas id = SOME pair ==> id < limit.cs_next_id) /\
-  (!i. MEM i (state_insts cut) ==>
+  (!i. MEM i (frag_code sa cut) ==>
     i.inst_opcode <> INVOKE /\ (i.inst_opcode = ALLOCA ==> i.inst_id < limit.cs_next_id) /\
     EVERY (not_fresh_at limit) i.inst_outputs) ==>
   fresh_vars_wrt limit t /\
@@ -329,7 +334,7 @@ Proof
     (fs[no_phi_fn_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
   mp_tac (BETA_RULE (Q.SPECL [`ctx`,`fn`,`limit`,
     `^before_cut sa cut fn id`,`s`,`t`] grouped_registration_bounds_rtc)) >>
-  impl_tac >- (simp[] >> metis_tac[entry_observer_instruction_in_state]) >>
+  impl_tac >- (simp[] >> metis_tac[entry_observer_instruction_in_fragment]) >>
   simp[]
 QED
 
@@ -405,7 +410,7 @@ Theorem grouped_initializer_before_common_bounds:
   no_phi_fn fn /\ callees_stable G ctx fn /\
   fresh_vars_wrt limit s /\
   (!id pair. FLOOKUP s.vs_allocas id = SOME pair ==> id < limit.cs_next_id) /\
-  (!i. MEM i (state_insts cut) ==>
+  (!i. MEM i (frag_code checks cut) ==>
     i.inst_opcode <> INVOKE /\ (i.inst_opcode = ALLOCA ==> i.inst_id < limit.cs_next_id) /\
     EVERY (not_fresh_at limit) i.inst_outputs) ==>
   fresh_vars_wrt limit t /\

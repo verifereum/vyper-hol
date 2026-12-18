@@ -331,6 +331,79 @@ Proof
   irule inl_site_replay_exit >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
+Theorem inl_site_replay_scoped_terminal_cut:
+  joint_initial vs C q0 /\ joint_segment C q0 path qe /\
+  decoration_finish C r qe /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  (!stk PG G tn fn i s oms om hs h suffix n owner U B HP H f fs a suspended sites dyn.
+      joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) suffix qe /\
+      cut_safe_decode_stop G tn fn s /\
+      inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+        n owner U B HP H f fs a suspended sites dyn ==>
+      in_decode_abort_prefix a.ia_fn a.ia_state) ==>
+  ?pre suffix qc. path = pre ++ suffix /\
+    joint_segment C q0 pre qc /\ joint_segment C qc suffix qe /\
+    (!k. k < LENGTH pre ==> ~terminal_cut_head (EL k (q0::MAP SND path))) /\
+    (terminal_cut_head qc \/ (suffix = [] /\ qc = qe /\ cut_ordinary qc)) /\
+    ((?n owner U B HP H f fs a suspended sites dyn.
+       inl_site_boundary vs C C' lo D site qc n owner U B HP H f fs a suspended sites dyn) ==>
+     inl_target_result D C' vs r)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  Cases_on `?k. k <= LENGTH path /\ terminal_cut_head (EL k (q0::MAP SND path))`
+  >- (drule_all inl_cut_split_first >> strip_tac >>
+      qexistsl_tac [`pre`, `suffix`, `qc`] >> asm_rewrite_tac[] >>
+      namedCases_on `qc` ["stk PG G tn fn i s oms om hs h"] >>
+      RULE_ASSUM_TAC (SIMP_RULE pure_ss [joint_config_case_def]) >>
+      disch_then strip_assume_tac >>
+      Cases_on `cut_safe_decode_stop G tn fn s`
+      >- (`in_decode_abort_prefix a.ia_fn a.ia_state` by metis_tac[] >>
+          qhdtm_assum `inl_site_boundary`
+            (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [inl_site_boundary_def]) >>
+          `wf_function fn` by
+            (drule inliner_site_inv_wf >> drule occ_frame_reachable_annotation >>
+             simp[EVERY_MEM] >> metis_tac[]) >>
+          `inliner_shape_ok C /\ ~vs.vs_halted` by
+            fs[inliner_site_inv_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+          `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+          `EVERY wf_function C.ctx_functions` by
+            metis_tac[inliner_shape_context_functions] >>
+          drule occ_frame_reachable_projection >> disch_tac >>
+          `active_inst fn i s /\ ~s.vs_halted` by
+            metis_tac[frameRawProjectionTheory.frame_reachable_raw, raw_reachable_active,
+                      frame_reachable_not_halted] >>
+          irule inl_site_replay_decode_exit >>
+          goal_assum (drule_at Any) >> conj_tac
+          >- (qexists_tac `a` >> fs[wf_function_def]) >>
+          qexistsl_tac [`C`, `G`, `PG`, `fn`, `h`, `hs`, `i`, `om`, `oms`,
+                        `qe`, `s`, `stk`, `tn`, `suffix`] >> fs[wf_function_def]) >>
+      qpat_x_assum `cut_safe_decode_stop _ _ _ _ \/ _` mp_tac >>
+      asm_rewrite_tac [] >> strip_tac >>
+      irule inl_site_replay_forward_exit >> goal_assum (drule_at Any) >>
+      simp[] >> metis_tac[ADD_COMM]) >>
+  `!q. cut_head q ==> terminal_cut_head q` by
+    (Cases >> simp[joint_config_case_def] >> metis_tac[]) >>
+  `!k. k <= LENGTH path ==> ~cut_head (EL k (q0::MAP SND path))` by metis_tac[] >>
+  `case q0 of JointConfig stk PG G tn fn inst s oms om hs h =>
+     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn inst s` by
+    (qpat_assum `joint_initial _ _ _` mp_tac >>
+     PURE_ONCE_REWRITE_TAC[joint_initial_cases] >> strip_tac >> gvs[] >>
+     irule frame_reachable_while_entry >> metis_tac[]) >>
+  `!k. k <= LENGTH path ==> ~terminal_cut_head (EL k (q0::MAP SND path))` by
+    metis_tac[] >>
+  drule_all_then assume_tac inl_cut_replay_reachable >>
+  drule_then assume_tac inliner_site_inv_wf >>
+  `cut_ordinary qe` by (irule inl_cut_no_head_ordinary >> metis_tac[]) >>
+  qexistsl_tac [`path`, `[]`, `qe`] >>
+  conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[joint_segment_def] >>
+  conj_tac >- (rpt strip_tac >> `k <= LENGTH path` by decide_tac >> metis_tac[]) >>
+  conj_tac >- simp[] >> Cases_on `qe` >> gvs[] >> strip_tac >>
+  irule inl_site_replay_exit >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+
 Triviality inl_fit_cut_head:
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
   i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s ==>

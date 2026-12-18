@@ -86,7 +86,7 @@ Proof
       >- (`pre.txParams = es.txParams` by simp[Abbr`pre`] >>
           simp[frame_outcome_def, vfm_abort_def] >>
           simp[Abbr`charged`]) >>
-      simp[Abbr`pre`, vfmProgTheory.lookup_account_update_account_same]) >>
+      simp[Abbr`pre`, vfmExecutionPropTheory.lookup_account_update_account_same]) >>
   `~vfm_abort (SOME OutOfGas)` by simp[vfm_abort_def] >>
   drule_all run_frame_call >> strip_tac >>
   mp_tac (Q.INST [`e` |-> `SOME OutOfGas`, `pre` |-> `mid`]

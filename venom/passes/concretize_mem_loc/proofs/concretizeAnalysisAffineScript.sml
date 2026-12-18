@@ -57,7 +57,7 @@ Theorem bp_add_right_base_transfer:
   bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r y
 Proof
   rpt strip_tac >>
-  simp[bp_bases_def, bp_handle_inst_def, bp_get_ptrs_update,
+  simp[bp_bases_def, bp_handle_inst_def, bp_inst_output_def, bp_get_ptrs_update,
        MAP_MAP_o, o_DEF] >>
   AP_TERM_TAC >> irule MAP_CONG >> simp[] >> Cases >>
   rename1 `Ptr a off` >> Cases_on `off` >>

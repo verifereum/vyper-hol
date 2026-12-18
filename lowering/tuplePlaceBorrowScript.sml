@@ -45,9 +45,10 @@ QED
 
 Theorem tuple_place_borrowed_tuple_path:
   local_val_at cenv cx n k (TupleTV tvs) (ArrayV (TupleV vs)) ==>
-  local_path_at cenv cx n k (TupleTV tvs)
+  ?src. local_path_at cenv cx n k src /\
+        evaluated_memory_layout src = evaluated_memory_layout (TupleTV tvs)
 Proof
-  simp[local_val_at_def]
+  simp[local_val_at_def] >> metis_tac[]
 QED
 
 (* A tuple borrowed inside an array has a whole-tuple sibling window.

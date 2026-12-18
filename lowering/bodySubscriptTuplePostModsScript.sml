@@ -82,7 +82,8 @@ Theorem tuple_subscript_selected_post_mods:
   (!v. raw = Value v ==>
         (vv_own cenv cx (TupleT tys) sa sm ee raw bvv s \/
          (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-          vv_detached_local cenv cx (TupleT tys) ee v bvv s)) /\
+          vv_detached_local cenv cx (TupleT tys) ee v bvv s) \/
+         vv_widened_local cenv cx obj (TupleT tys) ee v bvv s) /\
         (vv_loc bvv = LocMemory \/ (cenv.ce_is_ctor /\ vv_loc bvv = LocCode))) /\
   (vv_loc bvv = LocCode ==>
    immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w ee t \/
@@ -137,7 +138,10 @@ Theorem tuple_subscript_selected_post_mods:
               sa sb ee raw' (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t \/
             (~vyperTypeSystem$expr_writes_ok (\_. F) (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) /\
              vv_detached_local cenv cx (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
-              ee v (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t)) /\
+              ee v (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t) \/
+            vv_widened_local cenv cx (Subscript (EL k tys) obj (Literal ity (IntL (&k))))
+              (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
+              ee v (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t) /\
            (!t' p. LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv) = LocatedValue t' p ==>
                   p.ptr_location = LocMemory \/
                   (cenv.ce_is_ctor /\ p.ptr_location = LocCode))) /\
@@ -207,16 +211,22 @@ Resume tuple_subscript_selected_post_mods[memory]:
   `!v. raw = Value v ==>
         vv_own cenv cx (TupleT tys) sa sb ee raw bvv t \/
         (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-         vv_detached_local cenv cx (TupleT tys) ee v bvv t)` by
+         vv_detached_local cenv cx (TupleT tys) ee v bvv t) \/
+        vv_widened_local cenv cx obj (TupleT tys) ee v bvv t` by
     (qx_gen_tac `base_v` >> strip_tac >>
      qpat_assum `!v. raw = Value v ==> (_ \/ _) /\ _`
-       (qspec_then `base_v` (drule_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac o CONJUNCT1)))
+       (qspec_then `base_v` (drule_then ((REPEAT_TCL DISJ_CASES_THEN strip_assume_tac) o CONJUNCT1)))
      >- (disj1_tac >> irule vv_own_vars_frame >>
-         qpat_assum `vv_own _ _ _ _ _ _ _ _ s` (irule_at Any) >> simp[]) >>
-     disj2_tac >> simp[] >>
-     Cases_on `bvv` >- fs[vv_detached_local_def] >>
-     irule vv_detached_local_frame >>
-     qpat_assum `vv_detached_local _ _ _ _ _ _ s` (irule_at Any) >>
+         qpat_assum `vv_own _ _ _ _ _ _ _ _ s` (irule_at Any) >> simp[])
+     >- (disj2_tac >> disj1_tac >> simp[] >>
+         Cases_on `bvv` >- fs[vv_detached_local_def] >>
+         irule vv_detached_local_frame >>
+         qpat_assum `vv_detached_local _ _ _ _ _ _ s` (irule_at Any) >>
+         fs[locals_kept_mem,vv_loc_def,vv_location_def,vv_operand_def]) >>
+     disj2_tac >> disj2_tac >>
+     Cases_on `bvv` >- fs[vv_widened_local_def] >>
+     irule vv_widened_local_frame >>
+     qpat_assum `vv_widened_local _ _ _ _ _ _ _ s` (irule_at Any) >>
      fs[locals_kept_mem,vv_loc_def,vv_location_def,vv_operand_def]) >>
   `!x b sz. vv_operand bvv = Var x /\ FLOOKUP G x = SOME (b,sz) ==>
      ?y. dst = Var y /\ FLOOKUP G' y = SOME (b,sz)` by simp[op_prov_def] >>
@@ -232,7 +242,9 @@ Resume tuple_subscript_selected_post_mods[memory]:
    (!v. raw' = Value v /\ ~is_word_type (EL k tys) /\ ~is_bytestring_type (EL k tys) ==>
      vv_own cenv cx (EL k tys) sa sb ee raw' vv t \/
      (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-      vv_detached_local cenv cx (EL k tys) ee v vv t))` by
+      vv_detached_local cenv cx (EL k tys) ee v vv t) \/
+     vv_widened_local cenv cx (Subscript (EL k tys) obj (Literal ity (IntL (&k))))
+       (EL k tys) ee v vv t)` by
     (unabbrev_all_tac >> irule (PURE_REWRITE_RULE [LET_THM] tuple_subscript_memory_post_mods |> BETA_RULE) >>
      simp[] >> conj_tac >- (goal_assum (drule_at Any) >> simp[]) >>
      goal_assum (drule_at (Pat `ptr_vv_ok _ _ _ _ _ _ _ _`)) >>
@@ -253,7 +265,7 @@ Resume tuple_subscript_selected_post_mods[memory]:
   impl_tac >- simp[] >>
   qpat_assum `raw' = Value v` SUBST1_TAC >>
   simp[NoAsms, vyperTypeSystemTheory.expr_writes_ok_def,
-       vv_detached_local_def, vv_own_def, mk_ptr_def]
+       vv_detached_local_def, vv_widened_local_def, vv_own_def, mk_ptr_def]
 QED
 
 Theorem selected_nonmemory_at[local]:

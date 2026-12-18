@@ -18,8 +18,8 @@ val _ = Parse.hide "body";
 Theorem compile_for_nonslot_array_frag_prefix:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-    ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-               supported_storage_value tops nid (ArrayT typ bd)) /\
+    ~(?sty bd nid. e = TopLevelName (ArrayT sty bd) nid /\
+               supported_storage_value tops nid (ArrayT sty bd)) /\
     (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -92,7 +92,7 @@ Proof
   drule_then assume_tac contract_inv_alloca_locals >>
   drule_then strip_assume_tac type_stmt_for_projection >>
   drule_then strip_assume_tac supported_stmt_for_projection >>
-  `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
+  `?sty bd. expr_type e = ArrayT sty bd /\ bound_length bd = n` by
     (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >>
      simp[bound_length_def]) >>
   `!nid. e = TopLevelName (expr_type e) nid ==> FST nid = NONE` by
@@ -108,7 +108,7 @@ QED
 Resume compile_for_nonslot_array_frag_prefix[iterator_pre_mods]:
   mp_tac (Q.INST [`c` |-> `cenv`, `loop_body` |-> `loop_body`, `mods` |-> `[(NONE,tops)]`,
                    `exps` |-> `[]`, `ctx` |-> `ctx`, `id` |-> `id`, `n` |-> `n`,
-                   `typ` |-> `typ`, `bd` |-> `bd`, `support_tops` |-> `tops`]
+                   `typ` |-> `typ`, `support_tops` |-> `tops`]
       nonslot_iterator_expr_pre_with_support) >>
   simp[alistTheory.ALOOKUP_def]
 QED
@@ -121,7 +121,7 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_pre]:
 QED
 
 Resume compile_for_nonslot_array_frag_prefix[iterator_layout]:
-  mp_tac (Q.INST [`c` |-> `cenv`,`sty` |-> `typ`,`fty` |-> `typ`,
+  mp_tac (Q.INST [`c` |-> `cenv`,`sty` |-> `sty`,`fty` |-> `typ`,
       `loop_body` |-> `loop_body`,`sa0` |-> `sa`,`shadow_sa0` |-> `shadow_sa`]
       for_nonslot_array_layout_full) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -163,7 +163,7 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_outcome]:
           (qspec_then `(src,name)` mp_tac) >> simp[]) >>
      gvs[alistTheory.ALOOKUP_def]) >>
   mp_tac (Q.INST [`PG` |-> `PG`,`st0` |-> `st0`,`c` |-> `cenv`,
-      `elem` |-> `typ`,`s` |-> `s0`,`G` |-> `G0`,`tn` |-> `tn0`,
+      `elem` |-> `sty`,`fty` |-> `typ`,`s` |-> `s0`,`G` |-> `G0`,`tn` |-> `tn0`,
       `sb` |-> `sbExpr`,`shadow_sb` |-> `shadow_sbExpr`,`sc` |-> `saL`,
       `mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`]
       for_nonslot_array_prefix_full) >>
@@ -208,7 +208,7 @@ Resume compile_for_nonslot_array_frag_prefix[toplevel_immutable]:
     (qpat_assum `!nid. e = TopLevelName (expr_type e) nid ==> FST nid = NONE`
        (qspec_then `nid` mp_tac) >> simp[]) >>
   PairCases_on `nid` >> gvs[] >>
-  `supported_constant_type (cx_tops cx) (NONE,nid1) <> SOME (ArrayT typ bd)` by
+  `supported_constant_type (cx_tops cx) (NONE,nid1) <> SOME (ArrayT sty bd)` by
     (simp[supportedDeclsTheory.supported_constant_type_def, AllCaseEqs()] >>
      rpt strip_tac >> gvs[] >>
      drule_then strip_assume_tac bodyStorageMetadataTheory.supported_variable_decl_mem >>
@@ -239,7 +239,7 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_prefix]:
        (irule gas_prefix_full_state_cong >> gen_tac >> simp[Once evaluate_def] >>
         Cases_on `eval_expr cx e qe` >> rename1 `_ = (res,ee)` >>
         Cases_on `res` >> simp[bind_def] >>
-        Cases_on `array_iterator_results cx (ArrayT typ bd) x ee` >>
+        Cases_on `array_iterator_results cx (ArrayT sty bd) x ee` >>
         drule array_iterator_results_state >> Cases_on `q` >> simp[return_def]) >> simp[]) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es` by
@@ -348,7 +348,8 @@ Resume compile_for_nonslot_array_frag_prefix[round_resources]:
         disch_then (qspecl_then [`e`,`expr_type e`,`sa`,`es with gas_obs := obs ++ []`,
           `v`,`em with gas_obs := []`] mp_tac) >> asm_rewrite_tac[pairTheory.FST]) >>
      qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt gen_tac >> strip_tac >>
      qpat_assum `!ty p. vv = LocatedValue ty p ==> _` (drule_then mp_tac) >>

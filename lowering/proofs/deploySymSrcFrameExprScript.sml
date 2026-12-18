@@ -2,7 +2,7 @@ Theory deploySymSrcFrameExpr
 Ancestors
   deploySymSrcBlockFrame deploySymSrcFrameExprHelpers exprLowering exprCallBounds
   emitHelper compileEnv builtinAbi builtinBytes context symbolicSourceCompilerFrame
-  symbolicSourceBoolChainFrame
+  symbolicSourceBoolChainFrame symbolicSourceCompilerBuiltinFrame[qualified]
 
 val _ = augment_srw_ss [rewrites [deploy_blocks_frame_bind,
                                 deploy_blocks_frame_ignore_bind]];
@@ -137,7 +137,23 @@ Proof
          irule (specialize_frame symbolic_frame_compile_bool_chain_ops) >> simp[]) >>
       simp[deploy_blocks_frame_def, compile_builtin_dispatch_body_def] >>
       rpt strip_tac >> simp[deploy_blocks_frame_equation] >>
-      gvs[pairTheory.ELIM_UNCURRY, deploy_blocks_frame_equation]) >>
+      gvs[pairTheory.ELIM_UNCURRY, deploy_blocks_frame_equation])
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _`]
+  >- (`!x y sx sy. deploy_blocks_frame (compile_shift x y sx sy)` by
+        (rpt gen_tac >>
+         irule (specialize_frame symbolicSourceCompilerBuiltinFrameTheory.symbolic_frame_shift) >>
+         simp[]) >>
+      `compile_builtin_dispatch_body cfn cenv ret_ty ty Shift args =
+         comp_bind (lower_value cfn cenv (expr_type (HD args)) (HD args))
+           (\v. comp_bind (lower_value cfn cenv (expr_type (EL 1 args)) (EL 1 args))
+             (\n st. as_stack_val ret_ty
+               (compile_shift v n (is_signed_type (expr_type (HD args)))
+                 (is_signed_type (expr_type (EL 1 args))) st)))` by
+        simp[FUN_EQ_THM, compile_builtin_dispatch_body_def, comp_bind_def, LET_THM] >>
+      pop_assum SUBST1_TAC >>
+      irule deploy_blocks_frame_bind >> simp[] >> gen_tac >>
+      irule deploy_blocks_frame_bind >> simp[] >> gen_tac >>
+      irule deploy_blocks_frame_as_stack_val >> simp[]) >>
   simp[deploy_blocks_frame_def, compile_builtin_dispatch_body_def] >>
   rpt strip_tac >> rpt IF_CASES_TAC >>
   simp[deploy_blocks_frame_equation,
@@ -145,15 +161,16 @@ Proof
   qpat_x_assum `_ = (x,t)` mp_tac >>
   simp[pairTheory.pair_CASE_def, pairTheory.ELIM_UNCURRY,
        oneline as_stack_val_def, oneline as_ptr_val_def] >>
-  strip_tac >> rpt IF_CASES_TAC >> gvs[deploy_blocks_frame_equation] >>
+  strip_tac >> rpt IF_CASES_TAC >>
+  fs[deploy_blocks_frame_equation] >> gvs[] >>
   all_tac
   >~ [`compile_keccak256_word`]
   >- (Cases_on `expr_type (HD args)` >> gvs[deploy_blocks_frame_equation] >>
-      rename1 `BaseT bt` >> Cases_on `bt` >> gvs[deploy_blocks_frame_equation] >>
+      rename1 `BaseT bt` >> Cases_on `bt` >> fs[deploy_blocks_frame_equation] >> gvs[] >>
       rename1 `BytesT bd` >> Cases_on `bd` >> gvs[deploy_blocks_frame_equation])
   >~ [`compile_sha256_word`]
   >- (Cases_on `expr_type (HD args)` >> gvs[deploy_blocks_frame_equation] >>
-      rename1 `BaseT bt` >> Cases_on `bt` >> gvs[deploy_blocks_frame_equation] >>
+      rename1 `BaseT bt` >> Cases_on `bt` >> fs[deploy_blocks_frame_equation] >> gvs[] >>
       rename1 `BytesT bd` >> Cases_on `bd` >> gvs[deploy_blocks_frame_equation])
   >~ [`compile_make_tuple`]
   >- (Cases_on `o'` >> gvs[deploy_blocks_frame_equation])
@@ -161,10 +178,12 @@ Proof
         Cases_on `bytestring_literal_hash (HD args)` >>
         Cases_on `bytestring_literal_hash (HD (TL args))` >>
         gvs[deploy_blocks_frame_equation]) >>
-  TRY (Cases_on `HD (TL args)` >> gvs[deploy_blocks_frame_equation] >>
-       rename1 `Builtin et bb es` >> Cases_on `bb` >> simp[NoAsms] >>
-       gvs[deploy_blocks_frame_equation] >> rpt IF_CASES_TAC >>
-       gvs[deploy_blocks_frame_equation] >> NO_TAC) >>
+  TRY (Cases_on `HD (TL args)` >>
+       fs[deploy_blocks_frame_equation] >> gvs[] >>
+       rename1 `Builtin et bb es` >> Cases_on `bb` >>
+       fs[deploy_blocks_frame_equation] >> gvs[] >>
+       rpt IF_CASES_TAC >>
+       fs[deploy_blocks_frame_equation] >> gvs[] >> NO_TAC) >>
   Cases_on `method_id_literal (HD args)` >> gvs[deploy_blocks_frame_equation]
 QED
 
