@@ -327,12 +327,6 @@ Proof
   simp[simplify_cfg_iter_with_labels_def]
 QED
 
-Theorem param_insts_are_params[local]:
-  !xs k. param_insts_from k xs ==> EVERY (\i. is_param_opcode i.inst_opcode) xs
-Proof
-  Induct >> simp[param_insts_from_def, param_inst_at_def] >> metis_tac[]
-QED
-
 Theorem block_prefix_tail[local]:
   ~MEM entry (MAP (\bb. bb.bb_label) bbs) /\
   EVERY (^block_prefix entry params) bbs ==>
@@ -355,7 +349,8 @@ Proof
     (CONJUNCTS_THEN ASSUME_TAC)) >>
   qabbrev_tac `params = users ++ fmp ++ retpc` >>
   `EVERY (\i. is_param_opcode i.inst_opcode) params` by
-    metis_tac[param_insts_are_params] >>
+    (gs[Abbr `params`, EVERY_APPEND, EVERY_MEM, is_param_opcode_iff] >>
+     metis_tac[]) >>
   `^function_prefix bb.bb_label params f` by
     (fs[wf_function_def, fn_labels_def, first_block_no_phi_def, no_phis_def] >>
      simp[EVERY_MEM, MEM_MAP] >> rpt strip_tac >> gvs[] >>
