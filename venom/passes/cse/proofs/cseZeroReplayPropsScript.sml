@@ -376,56 +376,6 @@ Proof
        venomEffectsTheory.empty_effects_def] >> metis_tac[]
 QED
 
-Theorem cse_zero_history_replay:
- wf_function fn /\ fn_inst_wf fn /\
- EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
- cse_prefix ctx fn fuel0 s0 pre (CseExec m sb u) /\
- cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v] ++ post)
-   (CseExec n ib s) /\
- get_instruction sb u.vs_inst_idx = SOME src /\
- get_instruction ib s.vs_inst_idx = SOME inst /\
- inst_wf src /\ inst_wf inst /\ src.inst_opcode = inst.inst_opcode /\
- ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
- ~is_terminator inst.inst_opcode /\ ~avail_nonidempotent inst.inst_opcode /\
- ~has_conflicting_effects inst.inst_opcode /\
- src.inst_outputs = [] /\ inst.inst_outputs = [] /\
- step_inst m ctx src u = OK v /\ step_inst n ctx inst s = OK t /\
- MAP (\op. eval_operand op u) src.inst_operands =
- MAP (\op. eval_operand op s) inst.inst_operands /\
- EVERY (cse_event_survives (mk_expr (dfg_build_function fn) inst)) post ==>
- t = s
-Proof
- strip_tac >>
- `~is_alloca_op src.inst_opcode` by
-   (irule cseObservationPropsTheory.cse_prefix_step_allocation_free >>
-    goal_assum (drule_at Any) >> simp[] >>
-    qexistsl [`sb`, `m`, `u`, `v`] >> simp[]) >>
- `cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v])
-    (CseExec m sb (v with vs_inst_idx := SUC u.vs_inst_idx))` by
-   (irule cseExecutionPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
- qpat_assum `step_inst m ctx src u = OK v`
-   (mp_then Any mp_tac cseObservationPropsTheory.cse_step_read_observations) >>
- simp[] >> strip_tac >>
- `root_effects (mk_expr (dfg_build_function fn) inst) =
-    read_effects inst.inst_opcode UNION write_effects inst.inst_opcode` by
-   (simp[availExprDefsTheory.mk_expr_def, Once availExprDefsTheory.mk_operand_expr_def,
-         availExprDefsTheory.canon_expr_def, availExprDefsTheory.root_effects_def] >>
-    IF_CASES_TAC >> simp[availExprDefsTheory.root_effects_def]) >>
- qpat_assum `cse_prefix _ _ _ _ (pre ++ [CseStep m sb src u v]) _`
-   (mp_then Any mp_tac cseObservationPropsTheory.cse_prefix_interval_observations) >>
- simp[cseHistoryPropsTheory.cse_phase_state_def, listTheory.APPEND_ASSOC] >>
- disch_then (qspecl_then [`post`, `CseExec n ib s`,
-   `mk_expr (dfg_build_function fn) inst`] mp_tac) >>
- simp[cseHistoryPropsTheory.cse_phase_state_def,
-      contract_storage_def] >> strip_tac >>
- irule cse_zero_two_state_replay >>
- qexistsl [`ctx`, `inst`, `m`, `n`, `src`, `u`, `v`] >>
- gvs[cseObservationPropsTheory.cse_fixed_observation_def,
-     cseObservationPropsTheory.cse_effect_observation_def] >>
- rpt conj_tac >> rpt strip_tac >> gvs[] >>
- metis_tac[contract_storage_def, contract_transient_def]
-QED
-
 Theorem cse_zero_not_commutative:
  inst_wf inst /\ inst.inst_outputs = [] ==> ~is_commutative inst.inst_opcode
 Proof
