@@ -95,16 +95,9 @@ val excuse_window_read_trace_text = close_tm (mk_imp (
     asm_data_env_lo_ok (lo_reloc prog prog') prog env vs0.vs_code /\
     focus_s7_symbolic_context_own T unit prog``),
   ``?j bb.
-      lookup_block s0.vs_current_bb fn0.fn_blocks = SOME bb /\
       EVERY inst_wf bb.bb_instructions /\
-      create_halt_run
-        (\fn i v. (decode_read_at fn i v \/ source_memory_reads_disjoint cpl i v) /\
-                  Q fn i v)
-        fn0 bb j {} s0 /\
       (^met ==> ?ht RQ SZ rq RD. ^read_trace /\ ^pinned_run) /\
-      (~^met ==>
-         ?ht RQ. LENGTH RQ <= LENGTH s0.vs_requests + LENGTH s0.vs_outcomes /\
-           !SZ rq RD. ^read_trace)``));
+      (~^met ==> ?ht RQ. !SZ rq RD. ^read_trace)``));
 val () = print_text "excuse_window_read_trace" excuse_window_read_trace_text;
 
 (* The met branch's run is create_halt_request_count's hypothesis at

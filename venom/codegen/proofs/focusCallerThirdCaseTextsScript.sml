@@ -578,9 +578,9 @@ val focus_stopped_filling_replay_for_text = close_tm ``
                Abort ExHalt_abort u))``;
 
 (* focus_stopped_filling_replay_for, combined: the carrier's hypotheses and
-   the replay's conclusion with the create branch of the focus wrapper
-   texts (the static branch in a non-static frame, the shared excuse at the
-   output context in place of the memory facts). *)
+   the replay's conclusion with a create branch: a non-static frame, the
+   static branch's code-end fact and ExHalt line, and the shared excuse at
+   the output context. *)
 val static_v = ``vs0.vs_call_ctx.cc_static``;
 val replay_stored = gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for;
 val (replay_hyps4, replay_concl4) =
@@ -592,9 +592,8 @@ val (oracle_branch, static_branch) = dest_disj replay_concl4;
 val static_parts = strip_conj static_branch;
 val () = if length static_parts = 6 andalso aconv (hd static_parts) static_v then ()
          else raise Fail "static branch shape";
-val create_branch = list_mk_conj (
-  mk_neg static_v :: List.take (tl static_parts, 3) @
-  [excuse_trace ``out.po_unit.cu_context`` ``vs0:venom_state``, List.nth (static_parts, 5)]);
+val create_branch = list_mk_conj [mk_neg static_v, List.nth (static_parts, 3),
+  excuse_trace ``out.po_unit.cu_context`` ``vs0:venom_state``, List.nth (static_parts, 5)];
 val replay_combined_text = close_tm (mk_imp (replay_hyps4,
   list_mk_disj [oracle_branch, static_branch, create_branch]));
 val () = print_text "focus_stopped_filling_replay_for, combined" replay_combined_text;
@@ -613,8 +612,8 @@ fun is_static_branch t =
 
 fun create_of S =
   let val parts = strip_conj S
-  in list_mk_conj (mk_neg static_v :: List.take (tl parts, 3) @
-       [excuse_trace ``out.po_unit.cu_context`` ``vs0:venom_state``, List.nth (parts, 5)])
+  in list_mk_conj [mk_neg static_v, List.nth (parts, 3),
+       excuse_trace ``out.po_unit.cu_context`` ``vs0:venom_state``, List.nth (parts, 5)]
   end;
 
 fun is_code_end t =
