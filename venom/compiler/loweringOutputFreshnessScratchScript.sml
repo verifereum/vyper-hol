@@ -1746,3 +1746,31 @@ Proof
   PURE_REWRITE_TAC [compile_create_call_def] >>
   body_outputs_tac (CONJUNCTS output_state_create_emits)
 QED
+
+val call_steps = body_outputs_tac
+  (output_state_external_call_finish :: CONJUNCTS output_state_raw_call_finish @
+   CONJUNCTS output_state_system_builtins @ context_outputs);
+val unfold_call = PURE_REWRITE_TAC [compile_call_def, listTheory.list_case_def] >> BETA_TAC;
+val call_arg_cases = namedCases_on `args` ["", "arg rest"];
+val call_two_arg_cases = call_arg_cases >> TRY (namedCases_on `rest` ["", "arg2 more"]);
+
+Triviality output_state_call:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce rt ty target args dflt. ^preserves_vv_outputs reserved (compile_call cfn ce rt ty target args dflt)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  derive_outputs output_state_lower_value >> derive_outputs output_state_external_args >>
+  derive_outputs output_state_external_kwargs >> derive_outputs output_state_multi_exprs >>
+  derive_outputs output_state_create_call >>
+  ntac 3 gen_tac >> Cases >> REPEAT strip_compiler_args_tac
+  >- (match_mp_tac (BETA_RULE output_state_internal_call) >> first_assum MATCH_ACCEPT_TAC)
+  >- (qmatch_goalsub_rename_tac `ExtCall _ _ signature _` >> PairCases_on `signature` >>
+      call_arg_cases >> unfold_call >> call_steps)
+  >- (call_two_arg_cases >> TRY (Cases_on `more` >> TRY (Cases_on `t`)) >> unfold_call >> call_steps)
+  >- (call_two_arg_cases >> unfold_call >> call_steps)
+  >- (call_arg_cases >> unfold_call >> call_steps)
+  >- (call_two_arg_cases >> TRY (Cases_on `more`) >> unfold_call >> call_steps)
+  >- (call_two_arg_cases >> unfold_call >> call_steps)
+  >- (call_two_arg_cases >> unfold_call >> call_steps) >>
+  unfold_call >> call_steps
+QED
