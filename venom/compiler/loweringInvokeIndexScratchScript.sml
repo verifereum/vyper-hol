@@ -278,17 +278,60 @@ Proof
           opcode_every_store_memory])
 QED
 
-Triviality stage_intcall_invoke_every:
-  !Q cfn ce es flags tys.
+Triviality added_insts_contained_bind:
+  (!s. ci_mono s (SND (m s)) /\
+       (fn_has_code s (SND (m s)) func ==>
+        EVERY P (added_insts s (SND (m s))))) /\
+  (!x s. ci_mono s (SND (k x s)) /\
+         (fn_has_code s (SND (k x s)) func ==>
+          EVERY P (added_insts s (SND (k x s))))) ==>
+  !s. ci_mono s (SND (comp_bind m k s)) /\
+      (fn_has_code s (SND (comp_bind m k s)) func ==>
+       EVERY P (added_insts s (SND (comp_bind m k s))))
+Proof
+  strip_tac >> gen_tac >>
+  Cases_on `m s` >> rename1 `m s = (x,mid)` >>
+  Cases_on `k x mid` >> rename1 `k x mid = (_,stop_state)` >>
+  `ci_mono s mid /\ ci_mono mid stop_state` by metis_tac[pairTheory.SND] >>
+  simp[comp_bind_def] >> conj_tac
+  >- (fs[ci_mono_def] >> metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
+  strip_tac >>
+  `cs_extends s mid /\ cs_extends mid stop_state` by fs[ci_mono_def] >>
+  `fn_has_code s mid func /\ fn_has_code mid stop_state func` by
+    metis_tac[fn_has_code_split] >>
+  `EVERY P (added_insts s mid) /\ EVERY P (added_insts mid stop_state)` by
+    metis_tac[pairTheory.SND] >>
+  drule_all added_insts_append >> simp[]
+QED
+
+Triviality added_insts_contained_ignore:
+  (!s. ci_mono s (SND (m s)) /\
+       (fn_has_code s (SND (m s)) func ==>
+        EVERY P (added_insts s (SND (m s))))) /\
+  (!s. ci_mono s (SND (k s)) /\
+       (fn_has_code s (SND (k s)) func ==>
+        EVERY P (added_insts s (SND (k s))))) ==>
+  !s. ci_mono s (SND (comp_ignore_bind m k s)) /\
+      (fn_has_code s (SND (comp_ignore_bind m k s)) func ==>
+       EVERY P (added_insts s (SND (comp_ignore_bind m k s))))
+Proof
+  simp[comp_ignore_bind_def] >> strip_tac >>
+  irule added_insts_contained_bind >> simp[]
+QED
+
+Triviality stage_intcall_contained_invokes:
+  !Q func cfn ce es flags tys.
     (!e st. MEM e es ==>
       ci_mono st (SND (cfn ce (expr_type e) e st)) /\
-      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
-        (added_insts st (SND (cfn ce (expr_type e) e st)))) ==>
+      (fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
     !st. ci_mono st (SND (compile_stage_intcall_args cfn ce es flags tys st)) /\
-      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
-        (added_insts st (SND (compile_stage_intcall_args cfn ce es flags tys st)))
+      (fn_has_code st (SND (compile_stage_intcall_args cfn ce es flags tys st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (compile_stage_intcall_args cfn ce es flags tys st))))
 Proof
-  gen_tac >> ho_match_mp_tac compile_stage_intcall_args_ind >>
+  ntac 2 gen_tac >> ho_match_mp_tac compile_stage_intcall_args_ind >>
   `!ce vv st. ci_mono st (SND (unwrap_value ce vv st)) /\
       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
        (added_insts st (SND (unwrap_value ce vv st)))` by
@@ -322,9 +365,9 @@ Proof
   simp[compile_stage_intcall_args_def] >>
   rpt (FIRST [disch_then (CONJUNCTS_THEN assume_tac),
     ho_match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
-      added_insts_bind_every)) >> conj_tac,
+      added_insts_contained_bind)) >> conj_tac,
     ho_match_mp_tac (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
-      added_insts_ignore_every)) >> conj_tac,
+      added_insts_contained_ignore)) >> conj_tac,
     gen_tac, CHANGED_TAC (simp[compile_stage_intcall_args_def, added_insts_return_every]),
     CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac])
 QED
