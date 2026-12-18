@@ -7,7 +7,7 @@ Ancestors
   guardPushProjections immutableSectionRel vfmExecution vfmExecutionProp
   e2eCorrectness e2eComposition e2eProducers frameOutcome callGuardGasLinkProof
   e2eOptEntry immutableCodeLayout ownSymSrcUnit o1PipelineCompose
-  asmFrameRel unitTransformDefs
+  asmFrameRel unitTransformDefs guardCompilerReadingsDirect
   guardTerminalBackend guardSourceAlignment asmOptimizer asmOptNonemptyFinalizer
   vfmAccountDeletion e2eEntry
   vyperCallFiniteStorageSupport guardRequestCutAlignment loweringCalldataCorrect
@@ -629,8 +629,11 @@ Proof
   impl_tac
   >- (asm_simp_tac bool_ss [Abbr `vs0`, Abbr `txp`] >> metis_tac[]) >>
   strip_tac >> Cases_on `computed_precompile rq` >- gvs[] >>
-  qpat_x_assum `~computed_precompile rq ==> _` (strip_assume_tac o
-    REWRITE_RULE [ASSUME ``~computed_precompile rq``]) >>
+  qpat_x_assum `~computed_precompile rq ==> _`
+    (map_every assume_tac o CONJUNCTS o UNDISCH) >>
+  qpat_x_assum `?fn inst s fuel s'. raw_reachable vs _ fn inst s /\ _`
+    (qx_choosel_then [`fn`, `inst`, `s`, `fuel`, `s'`]
+      (map_every assume_tac o CONJUNCTS)) >>
   qabbrev_tac `k = recorded_outcomes_count pre` >>
   qabbrev_tac `D = cx_dead H
     (initial_evaluation_context am.sources am.layouts txp NONE)` >>
@@ -638,18 +641,22 @@ Proof
    request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es)) /\
    s.vs_outcomes <> [] /\
    MEM (EL k (call_requests es), HD s.vs_outcomes) (call_trace es)` by
-    (qspecl_then [`fin`, `tops`, `am`, `tx`, `rpolicy`, `unit`,
-      `out`, `prog`, `cplan`, `prog'`, `es`, `r`, `es'`, `vs0`, `D`,
-      `k`, `vs`, `fn`, `inst`, `s`, `fuel`, `s'`, `fn'`,
-      `inst'`, `t`, `fuel'`, `t'`] mp_tac codegen_request_cut_outcome >>
-     asm_simp_tac bool_ss [Abbr `k`, Abbr `D`, Abbr `vs0`, Abbr `txp`] >>
-     metis_tac[]) >>
-  disj2_tac >> qexists_tac `EL k (call_requests es)` >>
-  conj_tac >- fs[] >>
+    (qpat_x_assum `(?fn' inst' t fuel' t'. raw_reachable _ _ fn' inst' t /\ _) \/ _`
+       (DISJ_CASES_THEN2
+         (qx_choosel_then [`fn'`, `inst'`, `t`, `fuel'`, `t'`] strip_assume_tac)
+         assume_tac)
+     >- (qspecl_then [`fin`, `tops`, `am`, `tx`, `rpolicy`, `unit`,
+           `out`, `prog`, `cplan`, `prog'`, `es`, `r`, `es'`, `vs0`, `D`,
+           `k`, `vs`, `fn`, `inst`, `s`, `fuel`, `s'`, `fn'`,
+           `inst'`, `t`, `fuel'`, `t'`] mp_tac codegen_request_cut_outcome >>
+         asm_simp_tac bool_ss [Abbr `k`, Abbr `D`, Abbr `vs0`, Abbr `txp`] >>
+         metis_tac[])
+     >- fs[Abbr `k`, Abbr `D`]) >>
+  disj2_tac >>
   `D = external_call_dead H tx (res,am',rqs)` by
     simp[Abbr `D`, cx_dead_def, external_call_dead_def, initial_evaluation_context_def] >>
   `request_agree H tx.target rq (EL k s'.vs_requests)` by fs[Abbr `k`] >>
-  metis_tac[request_agree_dead_trans]
+  drule_all_then ACCEPT_TAC guard_compiler_readings_direct_case
 QED
 
 (* Supply the single-frame proof whenever a child dispatches. The trace
@@ -799,7 +806,7 @@ Proof
     (Q.GENL [`rp`, `unit`, `out`, `nm`] focus_packet_pipeline_stages)) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`pre`, `supply`, `supply'`, `stage`] strip_assume_tac) >>
-  Q.SPECL_THEN
+  Q.ISPECL_THEN
     [`rpolicy`, `unit`, `out`, `vs0`, `cplan`, `prog`, `fin`, `prog'`, `es`,
      `"__entry"`, `func`, `"__entry"`, `fmp`, `markf`, `0`,
      `\key. key IN gas_explicit_sites unit.cu_context shadow_ctx`,
@@ -884,7 +891,7 @@ Proof
               qpat_assum `mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\ _) _ vs`
                 (ACCEPT_TAC o REWRITE_RULE [code, data])))) >>
       disch_then (mp_tac o CONJUNCT2) >> asm_rewrite_tac[]) >>
-  match_mp_tac guard_selected_request_replay >>
+  match_mp_tac (Q.INST [`es0` |-> `es`] guard_selected_request_replay) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!D k vs fn inst s fuel s'. _` (mp_tac o Q.SPECL
