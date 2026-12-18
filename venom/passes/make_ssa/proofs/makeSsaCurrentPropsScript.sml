@@ -3,7 +3,7 @@ Theory makeSsaCurrentProps
 Ancestors
   makeSsaDefs makeSsaCurrentInduct
   cfgTransformProps fcgDefs irSupply list alist cfgTransform venomInst
-  venomExecProofs
+  venomExecProofs sorting makeSsaOrderBasic
 
 val _ = Parse.hide "preds";
 
@@ -1052,7 +1052,7 @@ Proof
   >> pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >>
      drule add_phi_nodes_supply_labels >> strip_tac >>
      drule (CONJUNCT1 rename_current_blocks_labels) >> strip_tac >>
-     gvs[]
+     gvs[MAP_MAP_o, combinTheory.o_DEF, make_ssa_order_block_def]
 QED
 
 Theorem make_ssa_current_fn_structural:
@@ -1157,6 +1157,21 @@ Proof
   Cases_on `h.inst_opcode = INVOKE` >> gvs[] >>
   Cases_on `h.inst_operands` >> gvs[] >>
   Cases_on `HD h.inst_operands` >> gvs[]
+QED
+
+Theorem make_ssa_order_block_invoke_labels[local,simp]:
+  block_invoke_labels (make_ssa_order_block bb) = block_invoke_labels bb
+Proof
+  `!insts. get_invoke_targets (FILTER (\i. i.inst_opcode = INVOKE) insts) =
+           get_invoke_targets insts` by
+    (Induct >> simp[get_invoke_targets_def] >> rpt gen_tac >>
+     Cases_on `h.inst_opcode = INVOKE` >> simp[get_invoke_targets_def] >>
+     Cases_on `h.inst_operands` >> simp[] >> Cases_on `HD h.inst_operands` >>
+     gvs[]) >>
+  simp[make_ssa_order_block_def, block_invoke_labels_def] >>
+  pop_assum (fn th => CONV_TAC (ONCE_DEPTH_CONV (REWR_CONV (GSYM th)))) >>
+  simp[FILTER_APPEND_DISTRIB, rich_listTheory.FILTER_FILTER, SF CONJ_ss,
+       is_pseudo_def, is_terminator_def]
 QED
 
 Theorem get_invoke_targets_reassign_current_inst_ids:
@@ -1849,6 +1864,34 @@ Proof
   simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >> metis_tac[]
 QED
 
+Theorem make_ssa_order_blocks_collect_perm[local]:
+  (!bb. PERM (collect (make_ssa_order_block bb)) (collect bb)) ==>
+  PERM (FLAT (MAP collect (MAP make_ssa_order_block bbs)))
+       (FLAT (MAP collect bbs))
+Proof
+  strip_tac >> Induct_on `bbs` >> simp[] >>
+  rpt strip_tac >> irule PERM_CONG >> simp[]
+QED
+
+Theorem make_ssa_order_blocks_supply[local]:
+  (ALL_DISTINCT (FLAT (MAP block_ir_inst_ids (MAP make_ssa_order_block bbs))) <=>
+   ALL_DISTINCT (FLAT (MAP block_ir_inst_ids bbs))) /\
+  (MEM id (FLAT (MAP block_ir_inst_ids (MAP make_ssa_order_block bbs))) <=>
+   MEM id (FLAT (MAP block_ir_inst_ids bbs))) /\
+  (MEM v (FLAT (MAP block_ir_vars (MAP make_ssa_order_block bbs))) <=>
+   MEM v (FLAT (MAP block_ir_vars bbs)))
+Proof
+  `PERM (FLAT (MAP block_ir_inst_ids (MAP make_ssa_order_block bbs)))
+        (FLAT (MAP block_ir_inst_ids bbs))` by
+    (irule make_ssa_order_blocks_collect_perm >> simp[block_ir_inst_ids_def] >>
+     metis_tac[PERM_MAP, PERM_SYM, make_ssa_order_block_insts_perm]) >>
+  `PERM (FLAT (MAP block_ir_vars (MAP make_ssa_order_block bbs)))
+        (FLAT (MAP block_ir_vars bbs))` by
+    (irule make_ssa_order_blocks_collect_perm >> simp[block_ir_vars_def] >>
+     metis_tac[PERM_FLAT, PERM_MAP, PERM_SYM, make_ssa_order_block_insts_perm]) >>
+  metis_tac[ALL_DISTINCT_PERM, PERM_MEM_EQ]
+QED
+
 Theorem make_ssa_current_fn_supply_ok:
   ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
   ir_supply_inst_ok s /\
@@ -1918,8 +1961,10 @@ Proof
   >- (gvs[fn_ir_inst_ids_def, ssa_ids_supply_ok_def] >>
       (conj_tac
        >- (irule ssa_supply_extends_trans >> qexists `s1` >> simp[])) >>
-      gvs[ssa_supply_extends_def, listTheory.EVERY_MEM]) >>
-  gvs[fn_ir_vars_def, ssa_vars_covered_def, listTheory.EVERY_MEM] >>
+      gvs[ssa_supply_extends_def, listTheory.EVERY_MEM,
+          make_ssa_order_blocks_supply]) >>
+  gvs[fn_ir_vars_def, ssa_vars_covered_def, listTheory.EVERY_MEM,
+      make_ssa_order_blocks_supply] >>
   metis_tac[simplify_current_phis_if_vars_subset]
 QED
 
@@ -2198,6 +2243,7 @@ Proof
   `invoke_blocks_subset fn.fn_blocks bbs2` by
     metis_tac[invoke_blocks_subset_trans] >>
   gvs[invoke_blocks_subset_def,fcg_scan_function_invoke_labels,
+      MAP_MAP_o, combinTheory.o_DEF, ETA_AX,
       listTheory.EVERY_MEM]
 QED
 
@@ -2214,7 +2260,7 @@ Proof
         gvs[bb_label_eta]) >>
      drule_all_then assume_tac
        (CONJUNCT1 rename_current_blocks_invoke_labels) >>
-     gvs[fcg_scan_function_invoke_labels]
+     gvs[fcg_scan_function_invoke_labels, MAP_MAP_o, combinTheory.o_DEF, ETA_AX]
 QED
 
 Theorem make_ssa_functions_supply_invoke_targets:
@@ -2653,6 +2699,13 @@ Proof
   `ssa_blocks_no_raw
      (simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) bbs2)` by
     (irule ssa_blocks_no_raw_simplify_current_phis_if >> simp[]) >>
+  `!bbs. ssa_blocks_no_raw bbs ==> ssa_blocks_no_raw
+          (MAP make_ssa_order_block bbs)` by
+    (simp[ssa_blocks_no_raw_def, EVERY_MAP, EVERY_MEM] >>
+     metis_tac[make_ssa_order_block_insts_perm, PERM_MEM_EQ]) >>
+  qpat_x_assum `!bbs. ssa_blocks_no_raw bbs ==> _`
+    (qspec_then `simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) bbs2`
+               mp_tac) >>
   gvs[ssa_blocks_no_raw_fn_insts,
       venomInstTheory.no_raw_fmp_ops_def,
       venomInstTheory.fn_insts_def]
