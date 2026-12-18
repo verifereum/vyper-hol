@@ -1,6 +1,6 @@
 Theory functionInlinerSitePtr
 Ancestors
-  fcgReachableContext
+  fcgReachableContext o2FunctionInlinerContract
   functionInlinerSiteFitFreshVars
   lowerDloadPtrStatic
   functionInlinerSiteShape functionInlinerSiteInv functionInlinerContract
@@ -2164,7 +2164,7 @@ QED
 
 Theorem inline_splice_checks_of_operands[local]:
   !(ws:string -> num set).
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site_id ist = SOME (out,ist') /\
   p = inline_prefix ist.is_inline_count /\
   inline_ptr_ok P ws (C with ctx_functions := [caller]) /\
@@ -2221,7 +2221,7 @@ Proof
   `j.inst_operands = Label nm::args` by
     (qpat_x_assum `decode_invoke j = _` mp_tac >>
      simp[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()]) >>
-  drule_all inliner_reachable_clone_call_signature >> strip_tac >>
+  drule_all inliner_reachable_clone_call_signature_at >> strip_tac >>
   qexistsl_tac [`nm`, `MAP (clone_operand (inline_prefix ist.is_inline_count) (fn_labels callee)) args`] >>
   conj_tac
   >- (fs[clone_instruction_def] >> simp[venomExecSemanticsTheory.decode_invoke_def]) >>
@@ -2238,9 +2238,9 @@ QED
 (* The closure boundary supplies membership for retained operands and the
    singleton-root relation R. Only sensitive uses need the singleton facts. *)
 
-Theorem inline_splice_ptr_checks_from_closure:
+Theorem inline_splice_ptr_checks_from_closure_at:
   !(ws:string -> num set).
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site_id ist = SOME (out,ist') /\
   p = inline_prefix ist.is_inline_count /\
   inline_ptr_ok P ws (C with ctx_functions := [caller]) /\
@@ -2284,7 +2284,7 @@ Proof
      qpat_assum `call.inst_opcode = INVOKE` mp_tac >>
      qpat_assum `decode_invoke call = _` mp_tac >>
      rpt (pop_assum kall_tac) >> metis_tac[inline_splice_invoke_selected]) >>
-  irule inline_splice_checks_of_operands >> conj_tac >- simp[] >>
+  irule inline_splice_checks_of_operands >> conj_tac >- (qexists_tac `shape` >> simp[]) >>
   qexistsl_tac [`callee`,`caller`,`ist`,`ist'`,`p`,`site_id`] >> simp[] >>
   reverse conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -2297,6 +2297,41 @@ Proof
     (drule_all_then strip_assume_tac) >> simp[] >>
   strip_tac >> irule inline_splice_clone_sensitive >>
   qexistsl_tac [`R`,`args`,`callee`,`caller`,`v`] >> simp[] >> metis_tac[]
+QED
+
+Theorem inline_splice_ptr_checks_from_closure:
+  !(ws:string -> num set).
+  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site_id ist = SOME (out,ist') /\
+  p = inline_prefix ist.is_inline_count /\
+  inline_ptr_ok P ws (C with ctx_functions := [caller]) /\
+  inline_ptr_ok P ws (C with ctx_functions := [callee]) /\
+  MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE /\
+  decode_invoke call = SOME (callee.fn_name,args) /\
+  FILTER (\i. i.inst_opcode = PARAM) (fn_insts out) =
+  FILTER (\i. i.inst_opcode = PARAM) (fn_insts caller) /\
+  (!i v. MEM i (fn_insts caller) /\ MEM (Var v) i.inst_operands ==>
+         (v IN fn_pv P caller <=> v IN fn_pv P out) /\
+         (!r. r IN ptr_roots P out /\ v IN pointer_derived_vars out {r} ==>
+              r IN ptr_roots P caller /\ v IN pointer_derived_vars caller {r})) /\
+  (!i v. MEM i (fn_insts callee) /\ MEM (Var v) i.inst_operands ==>
+         (v IN fn_pv P callee <=> STRCAT p v IN fn_pv P out) /\
+         (!r. r IN ptr_roots P out /\ STRCAT p v IN pointer_derived_vars out {r} ==>
+              ?s. s IN ptr_roots P callee /\ v IN pointer_derived_vars callee {s} /\ R s r)) /\
+  (!s. s IN ptr_roots P callee ==>
+       ((!a b. R s a /\ R s b ==> a = b) /\
+        (!a i. R s a /\ MEM i (fn_insts out) /\ i.inst_opcode = PARAM ==>
+               inst_output i <> SOME a)) \/
+       (?i idx u. MEM i (fn_insts callee) /\ i.inst_opcode = PARAM /\
+                  i.inst_operands = [Lit idx] /\ w2n idx IN P callee.fn_name /\
+                  inst_output i = SOME s /\ w2n idx < LENGTH args /\
+                  EL (w2n idx) args = Var u /\
+                  !r. R s r ==> r IN ptr_roots P caller /\
+                                u IN pointer_derived_vars caller {r})) ==>
+  inline_ptr_ok P ws (C with ctx_functions := [out])
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_splice_ptr_checks_from_closure_at))
 QED
 
 (* An arbitrary finite source set can arise from one output root: several
@@ -2419,7 +2454,7 @@ Proof
 QED
 
 Theorem inline_ptr_selected_site[local]:
-  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') ==>
   ?b i call args. find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
@@ -2438,7 +2473,8 @@ Proof
   simp[decode_invoke_def] >>
   `MEM (EL x1 (EL x0 caller.fn_blocks).bb_instructions) (fn_insts caller)` by
     metis_tac[inline_ptr_call_insts] >>
-  fs[inliner_shape_ok_def, EVERY_MEM, rotate_invoke_ops_def] >> metis_tac[]
+  Cases_on `shape` >>
+  fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM, rotate_invoke_ops_def] >> metis_tac[]
 QED
 
 Theorem inline_ptr_join_closures[local]:
@@ -2611,7 +2647,7 @@ Proof
 QED
 
 Theorem inline_ptr_clone_step_map[local]:
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   MEM src (fn_insts callee) /\ inline_inst_fields raw =
     inline_inst_fields (clone_instruction p (fn_labels callee) src) ==>
   inline_ptr_instruction_map (STRCAT p) src raw
@@ -2622,7 +2658,7 @@ Proof
   fs[inline_inst_fields_def, clone_instruction_def, clone_operand_def, SF ETA_ss] >>
   conj_tac >- (gen_tac >> Cases_on `MEM l (fn_labels callee)` >> simp[]) >>
   rpt strip_tac >> fs[decode_invoke_def, AllCaseEqs()] >>
-  `~MEM nm (fn_labels callee)` by metis_tac[inliner_reachable_call_target_external] >>
+  `~MEM nm (fn_labels callee)` by metis_tac[inliner_reachable_call_target_external_at] >>
   simp[]
 QED
 
@@ -2716,7 +2752,7 @@ Proof
 QED
 
 Theorem inline_ptr_site_origins_observed[local]:
-  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
@@ -2768,7 +2804,7 @@ Proof
      >- (rename1 `MEM src (fn_insts callee)` >>
          Cases_on `src.inst_opcode = RET \/ src.inst_opcode = RETFMP`
          >- (`raw_return_user_arity src = SOME (LENGTH call.inst_outputs)` by
-              (drule_all inline_da_selected_return_layout >> metis_tac[]) >>
+              (drule_all inline_da_selected_return_layout_at >> metis_tac[]) >>
              drule_all inline_ptr_return_step_origin >> strip_tac >>
              simp[inline_ptr_site_origin_def] >> conj_tac
              >- metis_tac[] >>
@@ -2811,7 +2847,7 @@ Proof
 QED
 
 Theorem inline_ptr_site_instruction_origins[local]:
-  inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
@@ -2896,7 +2932,7 @@ Proof
 QED
 
 Theorem inline_ptr_param_writer[local]:
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   MEM i (fn_insts callee) /\ i.inst_opcode = PARAM /\ inst_output i = SOME s /\
   MEM j (fn_insts callee) /\ inst_output j = SOME s ==>
   i = j
@@ -2905,7 +2941,8 @@ Proof
   `MEM s i.inst_outputs /\ MEM s j.inst_outputs` by
     gvs[inst_output_def, AllCaseEqs()] >>
   `LENGTH (FILTER (\i. MEM s i.inst_outputs) (fn_insts callee)) = 1` by
-    (fs[inliner_shape_ok_def, EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM, MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
      metis_tac[]) >>
   Cases_on `FILTER (\i. MEM s i.inst_outputs) (fn_insts callee)` >> gvs[] >>
   `MEM i (FILTER (\i. MEM s i.inst_outputs) (fn_insts callee)) /\
@@ -2914,7 +2951,7 @@ Proof
 QED
 
 Theorem inline_ptr_param_not_alloc[local]:
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_ptr_param_origin P callee s k ==>
   s NOTIN alloca_roots callee /\ s NOTIN inline_dalloca_roots callee /\
   !l. inline_ptr_param_origin P callee s l ==> k = l
@@ -2935,7 +2972,7 @@ Definition inline_ptr_spliced_root_def:
 End
 
 Theorem inline_ptr_effective_param[local]:
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok_at shape C /\ MEM callee (reachable_ctx C).ctx_functions /\
   MEM call (fn_insts caller) /\ call.inst_operands = Label callee.fn_name::args /\
   (!i v. MEM i (fn_insts caller) /\ (MEM v i.inst_outputs \/ MEM (Var v) i.inst_operands) ==>
     !s. v <> STRCAT p s) /\
@@ -3215,7 +3252,7 @@ Proof
 QED
 
 Theorem inline_ptr_splice_join[local]:
-  !W. inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  !W. inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
   fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
@@ -3237,7 +3274,7 @@ Proof
        inline_param_reach_ok P writes caller (EL k args))` by
     (mp_tac (Q.INST [`nm` |-> `callee.fn_name`] (Q.SPEC `writes` inline_splice_invoke_selected)) >>
      asm_rewrite_tac[]) >>
-  drule_all inline_one_site_signatures >> strip_tac >>
+  drule_all inline_one_site_signatures_at >> strip_tac >>
   `out.fn_name = caller.fn_name /\ out.fn_forced_alloc_positions = caller.fn_forced_alloc_positions` by
     metis_tac[inline_one_site_name, inline_ptr_forced_positions] >>
   `!s k. inline_ptr_param_origin P callee s k ==> k < LENGTH args` by
@@ -3280,8 +3317,8 @@ Proof
                (qspec_then `v` mp_tac) >> metis_tac[]))) >>
       simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  irule (Q.SPEC `writes` inline_splice_ptr_checks_from_closure) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  irule (Q.SPEC `writes` inline_splice_ptr_checks_from_closure_at) >>
+  conj_tac >- (qexists_tac `shape` >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`\s a. ((s IN alloca_roots callee \/ s IN inline_dalloca_roots callee) /\
                        a = STRCAT p s) \/
         ?k u. inline_ptr_param_origin P callee s k /\ k < LENGTH args /\
@@ -3301,15 +3338,15 @@ QED
 
 Theorem inline_ptr_project_splice[local]:
   inline_one_site caller callee site ist = SOME (out,ist') /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\ fn_ptr_ok P out ==>
   fn_ptr_ok P (reachable_fn out)
 Proof
   strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  drule_all inline_one_site_cfg_transport >> simp_tac bool_ss [LET_THM] >> strip_tac >>
-  drule_all inline_one_site_defs_reach_uses >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
+  drule_all inline_one_site_cfg_transport_at >> simp_tac bool_ss [LET_THM] >> strip_tac >>
+  drule_all inline_one_site_defs_reach_uses_at >> strip_tac >>
   irule inline_ptr_reachable_from_defs >> asm_rewrite_tac[]
 QED
 
@@ -3320,12 +3357,12 @@ Proof
   simp[inline_ptr_ok_def, EVERY_MEM]
 QED
 
-Theorem inline_at_site_ptr_ok:
+Theorem inline_at_site_ptr_ok_at:
   !P W.
   inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   fmp_free_ctx C /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
@@ -3378,10 +3415,31 @@ Proof
     (qpat_x_assum `MEM fn fns` mp_tac >> simp[MEM_APPEND] >> metis_tac[]) >>
   `fcg_is_reachable (fcg_analyze C) fn.fn_name` by
     (mp_tac (Q.INST [`site` |-> `site_id`, `nm` |-> `fn.fn_name`]
-       inline_at_site_reachable_name) >> asm_rewrite_tac[]) >>
+       inline_at_site_reachable_name_at) >> asm_rewrite_tac[]) >>
   qpat_assum `inline_ptr_ok P writes (reachable_ctx C)` mp_tac >>
   pure_rewrite_tac[Q.SPECL [`P`, `writes`, `reachable_ctx C`, `C`]
     inline_ptr_ok_all_singletons] >>
   disch_then irule >> simp_tac (srw_ss()) [reachable_ctx_def, MEM_FILTER] >>
   conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem inline_at_site_ptr_ok:
+  !P W.
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  fmp_free_ctx C /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  (!nm. W nm SUBSET P nm) /\
+  EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+    C.ctx_functions /\
+  inline_ptr_ok P W (reachable_ctx C) ==>
+  fmp_free_ctx (C with ctx_functions := fns) /\
+  EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) fns /\
+  inline_ptr_ok P W (reachable_ctx (C with ctx_functions := fns))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_ptr_ok_at))
 QED
