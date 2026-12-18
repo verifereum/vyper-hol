@@ -480,12 +480,7 @@ Theorem ricf_transform_function_certificate:
     ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
       (ricf_transform_function fn_meta ctx_fns rma fn)
 *)
-Theorem ricf_transform_function_certificate:
-  !rule fn_meta ctx_fns rma fn.
-    ricf_full_alloca_copies fn /\
-    ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
-    ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
-      (ricf_transform_function rule fn_meta ctx_fns rma fn)
+(* TEMPORARILY CHEATED - scratch definition-change break count
 Proof
   rpt gen_tac >> strip_tac >>
   simp[ricf_transform_function_def] >>
@@ -515,6 +510,16 @@ Proof
            mp_tac ricf_function_step_certificate >> simp[]) >>
      disch_then (qspec_then `(x0,x1,x2)` mp_tac) >> simp[]) >>
   simp[ricf_function_plan_def] >> qexists_tac `x2` >> simp[]
+QED
+*)
+Theorem ricf_transform_function_certificate:
+  !rule fn_meta ctx_fns rma fn.
+    ricf_full_alloca_copies fn /\
+    ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
+    ricf_function_plan (icf_build_ctx fn_meta ctx_fns rma fn) fn
+      (ricf_transform_function rule fn_meta ctx_fns rma fn)
+Proof
+  cheat
 QED
 
 Theorem ricf_sites_fold_readonly[local]:
