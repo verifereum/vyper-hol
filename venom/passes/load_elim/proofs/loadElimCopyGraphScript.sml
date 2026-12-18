@@ -227,6 +227,23 @@ Proof
   fs[INJ_DEF] >> metis_tac[]
 QED
 
+Theorem le_copy_graph_phi_sink_store_test:
+  le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
+  (!v. value = Var v ==> v IN names) /\
+  (!v. MEM (Var v) vs ==> v IN names) /\
+  EVERY (\a. case (a,value) of
+    (Var _,Var _) => normalize_operand live [] a = normalize_operand live [] value
+    | _ => a = value) vs ==>
+  EVERY (\a. normalize_operand graph [] a = normalize_operand graph [] value) vs
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!a. MEM a vs ==> _` (qspec_then `a` mp_tac) >> simp[] >>
+  Cases_on `a` >> Cases_on `value` >> gvs[] >>
+  rename1 `normalize_operand live [] (Var u) = normalize_operand live [] (Var v) ==> _` >>
+  mp_tac (Q.INST [`a` |-> `Var u`, `b` |-> `Var v`] le_copy_graph_phi_sink_equiv) >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem le_phi_sink_graph_singleton:
   le_phi_sink_graph graph live names rename /\
   v IN names /\ rename v = v /\ (!w. op = Var w ==> w IN names) ==>
