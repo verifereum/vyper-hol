@@ -165,25 +165,10 @@ Proof
   qexistsl_tac [`tb`, `ti`] >> simp[inl_reach_forward_restore]
 QED
 
-Triviality inl_reach_forward_map_pair:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
-  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb i j /\ i <= f.if_state.vs_inst_idx /\ f.if_state.vs_inst_idx <= j /\
-  revert_forward_pair (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j-i) ==>
-  ?tb ti. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
-    a.ia_state.vs_inst_idx = ti + (f.if_state.vs_inst_idx - i) /\
-    revert_forward_pair tb ti (ti + (j-i)) /\
-    revert_forward_pair (tb with bb_instructions := DROP ti tb.bb_instructions) 0 (j-i)
-Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_forward_map_pair_at))
-QED
-
 (* Transport the two-point access exemption. The quantified cut check in
    the destination is discharged using uniqueness of the covering pair. *)
-Theorem inl_reach_forward_access_guard:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_reach_forward_access_guard_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   in_revert_forward f.if_fn f.if_state /\ rfp_cut_safe_at f.if_fn f.if_state ==>
   in_revert_forward a.ia_fn a.ia_state /\ rfp_cut_safe_at a.ia_fn a.ia_state
@@ -200,7 +185,7 @@ Proof
   `i <= f.if_state.vs_inst_idx /\ f.if_state.vs_inst_idx <= j` by decide_tac >>
   `revert_forward_pair (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j-i)` by
     metis_tac[rfp_cut_safe_at_def] >>
-  drule_all inl_reach_forward_map_pair >> strip_tac >>
+  drule_all inl_reach_forward_map_pair_at >> strip_tac >>
   `a.ia_state.vs_inst_idx = ti \/ a.ia_state.vs_inst_idx = ti + (j-i)` by decide_tac >>
   (conj_tac >- (PURE_REWRITE_TAC[in_revert_forward_def, revert_forward_at_def] >>
     metis_tac[])) >>
@@ -214,6 +199,16 @@ Proof
      qexists_tac `tb` >> simp[]) >>
   `j'-i' = j-i` by decide_tac >>
   metis_tac[]
+QED
+
+Theorem inl_reach_forward_access_guard:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  in_revert_forward f.if_fn f.if_state /\ rfp_cut_safe_at f.if_fn f.if_state ==>
+  in_revert_forward a.ia_fn a.ia_state /\ rfp_cut_safe_at a.ia_fn a.ia_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_forward_access_guard_at))
 QED
 
 (* The head is aligned but is not itself inside the window. Only a
