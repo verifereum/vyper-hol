@@ -3735,10 +3735,20 @@ val setup_lifted_deploy_text = ``
     asm_frame_rel prog' vs0.vs_data_section (shadow_head es)
       (entry_asm_state vs0 (shadow_head es)) (shadow_head es)``;
 
+(* R57: the call correctness arm of the halting-create case.  The general
+   exit lemma's recording disjunct is excluded by the size (oversized kind)
+   or by the count (no outcome left); the frame then fails, the form
+   call_at_horizon_static_abort_composition takes. *)
+val call_correct_excuse_close_text = close_tm (mk_imp (list_mk_conj [
+  g_concl, ``~frame_resource_starved es0 r0 final``,
+  ``2 * max_code_size < w2n ^g_SZ \/ LENGTH ^g_RQ = LENGTH (call_requests es0)``],
+  ``?exc out lgs. frame_outcome es0 r0 final (SOME exc) out lgs``));
+
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
   else raise Fail ("not a closed proposition: " ^ l))
   [("R53 least failing configuration on a joint trace", least_failing_text),
    ("R54 request_cut_codegen_setup lifted", setup_lifted_text),
    ("R55 request_cut_window_outcomes, frame outcome count", window_outcomes_generic_text),
-   ("R56 R54 hypotheses at the deploy gas site", setup_lifted_deploy_text)];
+   ("R56 R54 hypotheses at the deploy gas site", setup_lifted_deploy_text),
+   ("R57 call correctness excuse arm from the general exit", call_correct_excuse_close_text)];
