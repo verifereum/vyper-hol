@@ -283,7 +283,7 @@ Proof
 QED
 
 fun preserve_outputs_tac lemmas =
-  REPEAT (FIRST [FIRST_ASSUM ACCEPT_TAC,
+  REPEAT (FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC,
     ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac,
     (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
       [ALL_TAC, gen_tac],
@@ -338,4 +338,104 @@ Triviality output_state_word_copy_loop:
 Proof
   BETA_TAC >> simp[compile_word_copy_loop_base_def, LET_THM] >>
   preserve_outputs_tac (CONJUNCTS output_state_context_ptr)
+QED
+
+Triviality output_state_fixed_region:
+  ^(inst [alpha |-> ``:num # buffer``] preserves_outputs) reserved (compile_fixed_region_with_id sz)
+Proof
+  BETA_TAC >> gen_tac >> disch_then ASSUME_TAC >>
+  simp[NoAsms, compile_fixed_region_with_id_def, fresh_id_def, fresh_var_def,
+       emit_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `inst` |->
+    `mk_inst st.cs_next_id ASSIGN [Lit 0w] [STRING #"%" (toString st.cs_next_var)]`]
+    output_state_append_instruction)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[NoAsms, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC,
+       mk_inst_def, generated_name_below_supply] >>
+  mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`] fresh_name_free)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_word_copy:
+  (!src dst n loc. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved
+    (compile_slot_to_memory src dst n loc)) /\
+  (!src dst n. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved
+    (compile_storage_to_memory src dst n)) /\
+  (!src dst n. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved
+    (compile_memory_to_storage src dst n)) /\
+  (!src dst n. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved
+    (compile_transient_to_memory src dst n)) /\
+  (!src dst n. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved
+    (compile_memory_to_transient src dst n))
+Proof
+  BETA_TAC >> rpt conj_tac >>
+  PURE_REWRITE_TAC [compile_slot_to_memory_def, compile_storage_to_memory_def,
+    compile_memory_to_storage_def, compile_transient_to_memory_def,
+    compile_memory_to_transient_def, compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+  preserve_outputs_tac [output_state_word_copy_loop]
+QED
+
+Triviality output_state_context_offsets:
+  (!p n. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_lit_byte_offset p n)) /\
+  (!p n. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_with_byte_offset p n)) /\
+  (!p loc. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_bytes_data_ptr p loc)) /\
+  (!p. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved (compile_bytestring_copy_len p)) /\
+  (!p q n. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved (compile_copy_memory_dynamic p q n))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (ntac 2 gen_tac >> Cases_on `p` >> simp[compile_lit_byte_offset_def] >>
+      preserve_outputs_tac []) >>
+  PURE_REWRITE_TAC [compile_with_byte_offset_def, compile_bytes_data_ptr_def,
+    compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_immutable_copies:
+  (!n b imm src dst off. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_imm_copy_to_memory b imm src dst n off)) /\
+  (!n imm src dst off. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_imm_store_words imm src dst n off)) /\
+  (!n off dst. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_iload_to_memory off dst n)) /\
+  (!n src off dst. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_gep_to_memory src off dst n))
+Proof
+  BETA_TAC >> rpt conj_tac >> Induct
+  >- (simp[compile_imm_copy_to_memory_def] >> preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [compile_imm_copy_to_memory_def] >>
+      preserve_outputs_tac (CONJUNCTS output_state_context_words @
+                            CONJUNCTS output_state_context_offsets))
+  >- (simp[compile_imm_store_words_def] >> preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [compile_imm_store_words_def] >>
+      preserve_outputs_tac (CONJUNCTS output_state_context_words @
+                            CONJUNCTS output_state_context_offsets))
+  >- (simp[compile_iload_to_memory_def] >> preserve_outputs_tac [])
+  >- (PURE_REWRITE_TAC [compile_iload_to_memory_def] >> preserve_outputs_tac [])
+  >- (simp[compile_gep_to_memory_def] >> preserve_outputs_tac []) >>
+  PURE_REWRITE_TAC [compile_gep_to_memory_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_memory_moves:
+  (!is_ctor imm src loc sz words_in. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
+    (compile_ensure_in_memory src loc sz words_in is_ctor imm)) /\
+  (!off word n size imm. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
+    (compile_load_immutable_ctor off word n size imm)) /\
+  (!src dst. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_store_bytestring src dst)) /\
+  (!src dst n. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved (compile_code_to_memory src dst n)) /\
+  (!src loc b imm. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
+    (compile_bytestring_length b imm src loc))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (ntac 6 gen_tac >> Cases_on `loc` >> simp[compile_ensure_in_memory_def] >>
+      preserve_outputs_tac (CONJUNCTS output_state_word_copy @
+        CONJUNCTS output_state_context_words @ CONJUNCTS output_state_immutable_copies))
+  >- (ntac 5 gen_tac >> Cases_on `imm` >> simp[compile_load_immutable_ctor_def] >>
+      preserve_outputs_tac (CONJUNCTS output_state_context_words @
+        CONJUNCTS output_state_immutable_copies)) >>
+  PURE_REWRITE_TAC [compile_store_bytestring_def, compile_code_to_memory_def,
+    compile_word_copy_loop_def, compile_word_copy_loop_op_def, compile_bytestring_length_def] >>
+  preserve_outputs_tac (output_state_word_copy_loop ::
+    CONJUNCTS output_state_context_offsets @ CONJUNCTS output_state_context_ptr)
 QED
