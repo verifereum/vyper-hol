@@ -2338,19 +2338,17 @@ Proof
   simp[mk_inst_def] >> metis_tac[added_insts_function_member]
 QED
 
-Triviality internal_function_stack_param_spill:
+Triviality internal_function_param_intervals:
   compile_internal_function ce params has_buf nr key trans view ctor ilen
     stmts ret_ty start = ((),end_fn) /\
-  fn_has_code start end_fn func /\
-  ALL_DISTINCT (MAP FST params) /\
-  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
-  j < LENGTH params /\ SND (EL j params) ==>
-  ?param spill v dst.
-    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
-    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
-    param.inst_outputs = [v] /\
-    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
-    spill.inst_operands = [dst; Var v]
+  fn_has_code start end_fn func ==>
+  ?captured_ce caps rpc after_prefix before_spills materialized_ce after_spills.
+    compile_internal_entry_prefix ce params has_buf start =
+      ((captured_ce,caps,rpc),after_prefix) /\
+    materialize_internal_params captured_ce caps before_spills =
+      (materialized_ce,after_spills) /\
+    fn_has_code start after_prefix func /\
+    fn_has_code before_spills after_spills func
 Proof
   rewrite_tac[compile_internal_function_entry_factorization] >>
   simp[compile_internal_function_entry_def, comp_bind_def, comp_ignore_bind_def,
@@ -2358,7 +2356,7 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   rename1 `compile_internal_entry_prefix ce params has_buf start = (prefix,after_prefix)` >>
   PairCases_on `prefix` >> fs[] >>
-  rename1 `materialize_internal_params captured_ce caps before_spills = (_,after_spills)` >>
+  rename1 `materialize_internal_params captured_ce caps before_spills = (materialized_ce,after_spills)` >>
   `cs_extends start after_prefix /\ cs_extends after_prefix before_spills /\ cs_extends before_spills after_spills` by
     (rpt conj_tac
      >- (drule internal_entry_prefix_captures >> simp[ci_mono_def])
@@ -2391,8 +2389,39 @@ Proof
                cs_extends_trans, cs_extends_refl, SND]) >>
   `fn_has_code start after_prefix func /\ fn_has_code before_spills after_spills func` by
     metis_tac[fn_has_code_mid, cs_extends_trans, cs_extends_refl] >>
-  mp_tac (Q.INST [`rpc` |-> `prefix2`, `materialized_ce` |-> `cenv2`]
-    captured_stack_param_spill) >> simp[]
+  metis_tac[]
+QED
+
+Triviality internal_function_stack_param_spill:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
+  j < LENGTH params /\ SND (EL j params) ==>
+  ?param spill v dst.
+    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
+    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
+    param.inst_outputs = [v] /\
+    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
+    spill.inst_operands = [dst; Var v]
+Proof
+  strip_tac >> drule_all internal_function_param_intervals >> strip_tac >>
+  drule_all captured_stack_param_spill >> simp[]
+QED
+
+Triviality internal_function_ordered_user_params:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\ start.cs_current_insts = [] /\
+  entry_block func = SOME bb /\ bb.bb_label = start.cs_current_bb /\
+  canonical_param_prefix func ==>
+  LENGTH (fn_user_param_insts func) = (if has_buf then 1 else 0) + LENGTH params /\
+  !k. k < LENGTH (fn_user_param_insts func) ==>
+    param_inst_at k (EL k (fn_user_param_insts func))
+Proof
+  strip_tac >> drule_all internal_function_param_intervals >> strip_tac >>
+  drule_all captured_user_parameters_in_order >> simp[]
 QED
 
 Triviality ctx_ptr_param_index_bound:
@@ -2717,11 +2746,12 @@ Triviality extract_internal_instruction_cut:
     (internal_fn_descriptors packages) /\
   MEM func ctx.ctx_functions /\ func.fn_name <> entry_name /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
-  ?ce params has_buf nr key trans view ctor ilen ss ret entry after.
+  ?ce params has_buf nr key trans view ctor ilen ss ret entry after bb.
     MEM (func.fn_name,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret) packages /\
     compile_internal_function ce params has_buf nr key trans view ctor ilen
       ss ret entry = ((),after) /\
-    fn_has_code entry after func /\
+    fn_has_code entry after func /\ entry.cs_current_insts = [] /\
+    entry_block func = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
     (!inst. MEM inst (fn_insts func) <=> MEM inst (added_insts entry after))
 Proof
   strip_tac >>
@@ -2761,9 +2791,12 @@ Proof
     `label` |-> `(HD (EL idx segments)).bb_label`, `seg` |-> `EL idx segments`]
       packaged_segment_instruction_cut) >>
   simp[MEM_EL] >> strip_tac >>
+  `entry.cs_current_insts = [] /\ entry.cs_current_bb = (HD (EL idx segments)).bb_label` by
+    gvs[new_block_def, LET_THM] >>
   qexistsl_tac [`ce`,`params`,`has_buf`,`nr`,`key`,`trans`,`view`,`ctor`,`ilen`,
-                `ss`,`ret`,`entry`,`after`] >>
-  simp[mk_internal_function_metadata, MEM_EL] >>
+                `ss`,`ret`,`entry`,`after`,`HD (EL idx segments)`] >>
+  simp[mk_internal_function_metadata, MEM_EL, entry_block_def, NULL_EQ,
+       order_abi_encode_blocks_entry] >>
   qexists_tac `idx` >> simp[]
 QED
 
