@@ -2,7 +2,7 @@ Theory loadElimPaddedCalls
 Ancestors
   loadElimPaddedNoncall loadElimPaddedSimHelpers loadElimMemoryRel
   loadElimPhiTransport venomExecSemantics venomState stateFrame stateEquiv
-  list finite_map
+  instIdxIndep analysisSimProofsBase venomExecProofs list finite_map
 
 Theorem le_padded_setup_total:
   padded_exec_equiv V s t /\ setup_callee fn args s = SOME c ==>
@@ -266,4 +266,101 @@ Proof
   drule venomInstTheory.lookup_function_MEM >> strip_tac >>
   qpat_x_assum `EVERY _ C.ctx_functions` mp_tac >>
   simp[EVERY_MEM] >> disch_then drule >> simp[]
+QED
+
+(* Full instruction boundary at equal control indices, including INVOKE. *)
+Theorem le_padded_source_step:
+  le_padded_control V s t /\
+  (!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t) /\
+  i.inst_opcode <> MEMTOP /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
+  (?e. step_inst fuel C i s = Error e) \/
+  lift_result (le_padded_control V) (padded_exec_equiv V) (padded_exec_equiv V)
+    (step_inst fuel C i s) (step_inst fuel C i t)
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = INVOKE`
+  >- (`!name ops. decode_invoke i = SOME (name,ops) ==>
+        eval_operands ops s = eval_operands ops t` by
+        (rpt strip_tac >> irule le_padded_operands_agreement >>
+         (reverse conj_tac >-
+           (qexists_tac `V` >> fs[le_padded_control_def])) >>
+         rpt strip_tac >> first_x_assum irule >>
+         gvs[decode_invoke_def, AllCaseEqs()] >> simp[]) >>
+      irule le_padded_invoke_step >> simp[]) >>
+  disj2_tac >> simp[step_inst_def] >>
+  irule le_padded_noncall_step >> simp[]
+QED
+
+Theorem le_step_result_normalize_idx:
+  exec_result_map (\u. u with vs_inst_idx := 0)
+    (step_inst fuel C i (s with vs_inst_idx := n)) =
+  exec_result_map (\u. u with vs_inst_idx := 0) (step_inst fuel C i s)
+Proof
+  Cases_on `i.inst_opcode = INVOKE`
+  >- (simp[invoke_step_inst_idx_OK_only] >>
+      Cases_on `step_inst fuel C i s` >> simp[exec_result_map_def]) >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (simp[step_inst_def, terminator_step_inst_base_idx_norm0]) >>
+  simp[step_inst_idx_indep] >>
+  Cases_on `step_inst fuel C i s` >> simp[exec_result_map_def]
+QED
+
+Theorem le_padded_lift_normalize_idx:
+  lift_result
+    (\s t. le_padded_control V (s with vs_inst_idx := 0) (t with vs_inst_idx := 0))
+    (padded_exec_equiv V) (padded_exec_equiv V)
+    (exec_result_map (\s. s with vs_inst_idx := 0) r)
+    (exec_result_map (\s. s with vs_inst_idx := 0) q) =
+  lift_result
+    (\s t. le_padded_control V (s with vs_inst_idx := 0) (t with vs_inst_idx := 0))
+    (padded_exec_equiv V) (padded_exec_equiv V) r q
+Proof
+  Cases_on `r` >> Cases_on `q` >>
+  simp[lift_result_def, exec_result_map_def, padded_exec_equiv_def,
+       lookup_var_def, read_memory_def, execution_frame_def]
+QED
+
+Theorem le_step_error_normalize_idx:
+  (step_inst fuel C i (s with vs_inst_idx := n) = Error e) =
+  (step_inst fuel C i s = Error e)
+Proof
+  mp_tac le_step_result_normalize_idx >>
+  Cases_on `step_inst fuel C i (s with vs_inst_idx := n)` >>
+  Cases_on `step_inst fuel C i s` >> simp[exec_result_map_def]
+QED
+
+Theorem le_padded_source_step_normalized:
+  le_padded_control V (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t) /\
+  i.inst_opcode <> MEMTOP /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
+  (?e. step_inst fuel C i s = Error e) \/
+  lift_result
+    (\u v. le_padded_control V (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv V) (padded_exec_equiv V)
+    (step_inst fuel C i s) (step_inst fuel C i t)
+Proof
+  strip_tac >>
+  `!v. MEM (Var v) i.inst_operands ==>
+    lookup_var v (s with vs_inst_idx := 0) =
+    lookup_var v (t with vs_inst_idx := 0)` by fs[lookup_var_def] >>
+  `lift_result
+    (\u v. le_padded_control V (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv V) (padded_exec_equiv V)
+    (step_inst fuel C i (s with vs_inst_idx := 0))
+    (step_inst fuel C i (t with vs_inst_idx := 0)) =
+   lift_result
+    (\u v. le_padded_control V (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv V) (padded_exec_equiv V)
+    (step_inst fuel C i s) (step_inst fuel C i t)` by
+    (once_rewrite_tac[GSYM le_padded_lift_normalize_idx] >>
+     pure_rewrite_tac[le_step_result_normalize_idx] >>
+     simp[le_padded_lift_normalize_idx]) >>
+  drule_all le_padded_source_step >>
+  disch_then (qspec_then `fuel` mp_tac) >>
+  simp[le_step_error_normalize_idx] >> strip_tac >- simp[] >>
+  disj2_tac >> first_x_assum (SUBST1_TAC o GSYM) >>
+  Cases_on `step_inst fuel C i (s with vs_inst_idx := 0)` >>
+  Cases_on `step_inst fuel C i (t with vs_inst_idx := 0)` >>
+  fs[lift_result_def] >> metis_tac[le_padded_control_idx]
 QED
