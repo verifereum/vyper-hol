@@ -621,6 +621,71 @@ Proof
   simp[Abbr `alloc`, mk_inst_def, inst_output_def]
 QED
 
+Triviality write_root_invariant_emit_nonwrite:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  emit_op opc operands before_emit = (result,after_emit) /\
+  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
+  ^unique_nonassign_definitions func /\ opc <> ASSIGN /\ opc <> INVOKE /\
+  (!v. mem_write_ops (mk_inst before_emit.cs_next_id opc operands [v]) = NONE) ==>
+  ?v. result = Var v /\ v NOTIN issued /\
+      MEM (mk_inst before_emit.cs_next_id opc operands [v])
+        (added_insts first after_emit) /\
+      MEM (mk_inst before_emit.cs_next_id opc operands [v]) (fn_insts func) /\
+      FILTER (\i. MEM v i.inst_outputs) (fn_insts func) =
+        [mk_inst before_emit.cs_next_id opc operands [v]] /\
+      ~MEM (mk_inst before_emit.cs_next_id opc operands [v]) (added_insts after_emit last) /\
+      ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  drule added_insts_emit_op >> strip_tac >>
+  rename1 `result = Var v` >>
+  qabbrev_tac `inst = mk_inst before_emit.cs_next_id opc operands [v]` >>
+  `^write_root_invariant P first last func ce issued reserved after_emit` by
+    (BETA_TAC >> match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+       write_root_invariant_append_nonwrites)) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[Abbr `inst`] >>
+     qpat_assum `!v. mem_write_ops _ = NONE`
+       (ASSUME_TAC o REWRITE_RULE [mk_inst_def] o Q.SPEC `v`) >>
+     fs[mk_inst_def]) >>
+  rule_assum_tac BETA_RULE >>
+  `ci_mono first before_emit /\ ci_mono first after_emit` by
+    (qpat_assum `ci_mono first before_emit /\ _` (strip_assume_tac o BETA_RULE) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[ci_mono_trans]) >>
+  `MEM inst (added_insts first after_emit) /\ MEM inst (added_insts before_emit last)` by
+    (mp_tac (Q.INST [`a` |-> `first`, `b` |-> `before_emit`, `c` |-> `after_emit`]
+       added_insts_append) >>
+     mp_tac (Q.INST [`a` |-> `before_emit`, `b` |-> `after_emit`, `c` |-> `last`]
+       added_insts_append) >> fs[ci_mono_def] >> simp[]) >>
+  `MEM inst (fn_insts func)` by
+    (qpat_assum `ci_mono first after_emit /\ _` (strip_assume_tac o BETA_RULE) >>
+     first_assum irule >> first_assum ACCEPT_TAC) >>
+  `FILTER (\i. MEM v i.inst_outputs) (fn_insts func) = [inst]` by
+    (qpat_assum `!i v. MEM i (fn_insts func) /\ _ ==> _`
+       (qspecl_then [`inst`, `v`] mp_tac) >> simp[Abbr `inst`, mk_inst_def]) >>
+  `~MEM inst (added_insts after_emit last)` by
+    (match_mp_tac (Q.INST [`first` |-> `first`] added_insts_before_not_after) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `v NOTIN issued` by
+    (spose_not_then assume_tac >>
+     qpat_assum `ci_mono first before_emit /\ _` (strip_assume_tac o BETA_RULE) >>
+     qpat_assum `!w. w IN issued ==> _`
+       (strip_assume_tac o cj 2 o
+        (fn th => MP th (ASSUME ``(v:string) IN issued``)) o Q.SPEC `v`) >>
+     rename1 `inst_output prev = SOME v` >>
+     `prev = inst` by
+       (match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+        fs[inst_output_def, AllCaseEqs()]) >>
+     `~MEM prev (added_insts before_emit last)` by
+       (match_mp_tac (Q.INST [`first` |-> `first`] added_insts_before_not_after) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     gvs[]) >>
+  qexists_tac `v` >> qunabbrev_tac `inst` >> simp[]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
