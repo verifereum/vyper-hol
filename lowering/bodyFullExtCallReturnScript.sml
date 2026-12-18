@@ -19,7 +19,8 @@ Ancestors
   exprSimMemDefs exprSimDefs compileEnv context exprLowering
   ptrDiscipline venomState venomMemDefs vyperInterpreter vyperState vyperABI
   vyperABIValid vyperAST words finite_map pred_set list createSizeExit
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] unitShapeDefs frameViewFacts[qualified]
+  materializeSeparation[qualified]
 
 Theorem extcall_return_full_lo_frame:
   (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
@@ -52,36 +53,6 @@ Theorem extcall_return_full_lo_frame:
               (abi_malformed_scratch_sites st en func) s u a 1 ==>
            (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
       alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next) ==>
-  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi output
-    B L xs p d dstid live ceiling s G tn lo PG bytes.
-    abi_decoder_coherent ce env sf ty tv /\
-    abi_decode_bytes_widths env ty /\
-    compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
-      (type_to_abi_dec_info sf ce ty) st = ((),en) /\
-    fn_has_code st en func /\ fn_inst_ids_distinct func /\
-    (?av. has_type (vyper_to_abi_type env ty) av) /\
-    assignable_type env ty /\ type_memory_size tv < dimword (:256) /\
-    abi_size_bound sf ty < dimword (:256) /\
-    abi_malformed_entry H0 ctx func cenv cx es st
-      (abi_malformed_scratch_sites st en func) dstid live
-      (Lit 0w) hi (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
-    (case type_to_abi_dec_info sf ce ty of DecPrimWord clamp => p+32 <= L | _ => T) /\
-    fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
-    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
-    s.vs_inst_idx = LENGTH st.cs_current_insts /\
-    bytes = (if is_dynamic (vyper_to_abi_type env ty) then DROP p xs
-      else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
-    ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
-      abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
-    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
-    ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    abi_decode_end_operand G tn (Var source) hi /\
-    allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
-    ?u G' tn'.
-      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
-      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-        (s,G,tn) [] (Abort Revert_abort u,G',tn'))) ==>
   !DF lo d explicit ctx PG func cenv cx env es ann is_static skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sr result_op vv
    addr_op buf_op cap target has_default default_op default_ty default_opt
@@ -121,7 +92,7 @@ Theorem extcall_return_full_lo_frame:
     vv = (if ret_type = NoneT then StackValue ann result_op
           else LocatedValue ann (mk_ptr result_op LocMemory)) /\
     fn_has_code sr sb func /\ fn_inst_ids_distinct func /\
-    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func /\
     local_ptrs_reserved cenv sa /\
     MEM func ctx.ctx_functions /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -151,7 +122,7 @@ Theorem extcall_return_full_lo_frame:
     (cap <> 0 ==>
      ?v b sz ro. buf_op = Var v /\ FLOOKUP G v = SOME (b,sz) /\
        eval_operand buf_op t = SOME ro /\ b <= w2n ro /\
-       w2n ro + cap <= b + sz /\
+       w2n ro + cap <= b + sz /\ b + sz <= t.vs_alloca_next /\
        (!i. w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH returnData) ==>
             i NOTIN tn.t_mem)) ==>
     ?res r G' tn'.
@@ -223,9 +194,19 @@ Theorem extcall_return_full_lo_frame:
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
 Proof
-  disch_then (mk_asm "valid") >> disch_then (mk_asm "reject") >>
+  disch_then (mk_asm "valid") >>
   rpt gen_tac >> strip_tac >>
   rename1 `expr_body_pre_mods mods cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt) es` >>
+  `cap <> 0 ==>
+    ?v b sz ro. buf_op = Var v /\ FLOOKUP G v = SOME (b,sz) /\
+      eval_operand buf_op t = SOME ro /\ b <= w2n ro /\ w2n ro + cap <= b + sz /\
+      (!i. w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH returnData) ==> i NOTIN tn.t_mem)` by
+    (qpat_assum `cap <> 0 ==> ?v b sz ro. _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     strip_tac >> strip_tac >> first_x_assum drule >>
+     disch_then (qx_choosel_then [`v`,`b`,`sz`,`ro`]
+       (map_every assume_tac o CONJUNCTS)) >>
+     qexistsl_tac [`v`,`b`,`sz`,`ro`] >> asm_rewrite_tac[]) >>
   Cases_on `ret_type = NoneT`
   >- (drule extcall_linked_return_annotation >> strip_tac >>
       `result_op = Lit 0w` by gvs[comp_return_def] >>
@@ -241,12 +222,16 @@ Proof
         (fn th => pure_rewrite_tac [th, boolTheory.AND_CLAUSES]) >>
       match_mp_tac extcall_return_step_void >>
       goal_assum (drule_at (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      qexistsl_tac [`env`, `result_op`] >> gvs[] >> rpt strip_tac >>
-      qpat_x_assum `!dv. default_opt = SOME dv /\ _ ==> _`
-        (drule_all_then strip_assume_tac) >>
-      qpat_x_assum `type_memory_bytes cenv default_ty <> 0 ==> _`
-        (drule_then strip_assume_tac) >>
-      goal_assum (drule_at Any) >> simp[]) >>
+      qexistsl_tac [`env`, `result_op`] >>
+      `!v. default_opt = SOME v /\ ~is_word_type default_ty /\
+           type_memory_bytes cenv default_ty <> 0 ==>
+        ?x b sz w. default_op = Var x /\ FLOOKUP G x = SOME (b,sz) /\
+          eval_operand default_op t = SOME w /\ b <= w2n w /\
+          w2n w + type_memory_bytes cenv default_ty <= b + sz` by
+        (qpat_assum `!v. default_opt = SOME v /\ ~is_word_type default_ty ==>
+           ptr_mem_ok cx default_ty v default_op G tn t /\ _` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+      gvs[]) >>
   Cases_on `has_default /\ returnData = []`
   >- (match_mp_tac extcall_return_full_default_value >>
       goal_assum (drule_at (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
@@ -501,7 +486,10 @@ Resume extcall_return_full_lo_frame[has_horizon]:
       qpat_assum `~(LENGTH returnData < abi_static_size _ rt)`
         (fn th => simp_tac bool_ss [th]) >>
       `abi_static_size cenv.ce_struct_fields rt <= LENGTH returnData` by decide_tac >>
-      qpat_assum `cap <> 0 ==> _` (drule_then
+      qpat_assum `cap <> 0 ==>
+        ?v b sz ro. buf_op = Var v /\ FLOOKUP G v = SOME (b,sz) /\
+          eval_operand buf_op t = SOME ro /\ b <= w2n ro /\ w2n ro + cap <= b + sz /\
+          b + sz <= t.vs_alloca_next /\ _` (drule_then
         (qx_choose_then `source` (qx_choose_then `prov_base` (qx_choose_then `span`
           (qx_choose_then `rw` (map_every assume_tac o CONJUNCTS)))))) >>
       `rw = ro` by
@@ -729,12 +717,34 @@ QED
 
 Resume extcall_return_full_lo_frame[after_size]:
       `0 < span` by decide_tac >>
-      asm "valid" (fn valid => asm "reject" (fn reject =>
+      `prov_base + span <= u.vs_alloca_next` by decide_tac >>
+      `~retpc_var func source /\ (?ep. hi = Var ep /\ ~retpc_var func ep)` by
+        (qpat_assum `emit_op ADD [Var source;bound] size_st = (hi,hs)`
+           (map_every assume_tac o CONJUNCTS o MATCH_MP emitted_insts_emit_op) >>
+         qabbrev_tac `ep = STRING #"%" (toString size_st.cs_next_var)` >>
+         qabbrev_tac `add_inst = mk_inst size_st.cs_next_id ADD [Var source;bound] [ep]` >>
+         `MEM add_inst (fn_insts func)` by
+           (irule materializeSeparationTheory.fn_has_code_current_instruction >>
+            qexistsl_tac [`size_st`,`hs`] >>
+            qpat_assum `emitted_insts size_st hs = _` (PURE_ONCE_REWRITE_TAC o single) >>
+            simp[NoAsms,Abbr `add_inst`,Abbr `ep`] >>
+            conj_tac >> first_assum ACCEPT_TAC) >>
+         conj_tac
+         >- (irule frameViewFactsTheory.ordinary_operand_not_retpc >>
+             conj_tac >- first_assum ACCEPT_TAC >>
+             qexists_tac `add_inst` >> simp[Abbr `add_inst`,venomInstTheory.mk_inst_def]) >>
+         qexists_tac `ep` >>
+         conj_tac >- simp[Abbr `ep`] >>
+         strip_tac >>
+         qpat_assum `retpc_shape_ok func`
+           (mp_tac o Q.SPECL [`add_inst`,`ep`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+         simp[Abbr `add_inst`,venomInstTheory.mk_inst_def]) >>
+      asm "valid" (fn valid =>
         qpat_assum `rt = (if needs_external_call_wrap ret_type then _ else _)` (fn wrap =>
           qpat_assum `type_memory_bytes cenv rt = type_memory_bytes cenv ret_type` (fn bytes =>
             drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ hs = _`)
               (SIMP_RULE bool_ss [LET_THM,GSYM wrap,bytes]
-                (MATCH_MP (MATCH_MP extcall_return_sized_decode valid) reject)))))) >>
+                (MATCH_MP extcall_return_sized_decode valid))))) >>
       `eval_operand (Var source) t = SOME ro /\ op_taint tn (Var source) = {}` by
         (qpat_assum `buf_op = Var source` (SUBST1_TAC o SYM) >>
          conj_tac >- first_assum ACCEPT_TAC >>
@@ -752,7 +762,10 @@ Resume extcall_return_full_lo_frame[after_size]:
          `FLOOKUP t.vs_allocas live = SOME (w2n ro,buf_size)`,
          `FLOOKUP G source = SOME (prov_base,span)`] >>
       disch_then (qspec_then `PG` mp_tac) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      (impl_tac >-
+        (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+         conj_tac >- (qexists_tac `ep` >> asm_rewrite_tac[]) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       reverse (Cases_on `evaluate_abi_decode_return (get_tenv cx) ret_type returnData`) >>
       simp_tac bool_ss [sumTheory.sum_case_def]
       >- suspend "decode_reject" >>
@@ -912,224 +925,3 @@ Resume extcall_return_full_lo_frame[success_post]:
 QED
 
 Finalise extcall_return_full_lo_frame
-
-
-Theorem extcall_return_full:
-  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
-    B L xs p d dstid live ceiling s G tn lo PG.
-    abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-      st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
-    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
-    ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
-    abi_decode_end_operand G tn (Var source) hi /\
-    allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
-    ?u G' tn'.
-      abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
-        d (type_memory_bytes ce ty) s u /\
-      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
-      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-        (s,G,tn) [] (OK u,G',tn')) /\
-      ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-      abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
-      (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
-         val_in_memory tv v d mem) /\
-      (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
-         FLOOKUP G' x = FLOOKUP G x /\
-         op_taint tn' (Var x) = op_taint tn (Var x)) /\
-      tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
-      tn'.t_imm = tn.t_imm /\
-      (!a. ~(d <= a /\ a < d+type_memory_bytes ce ty) /\
-           ~abi_malformed_site_range
-              (abi_malformed_scratch_sites st en func) s u a 1 ==>
-           (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
-      alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next) ==>
-  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi output
-    B L xs p d dstid live ceiling s G tn lo PG bytes.
-    abi_decoder_coherent ce env sf ty tv /\
-    abi_decode_bytes_widths env ty /\
-    compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
-      (type_to_abi_dec_info sf ce ty) st = ((),en) /\
-    fn_has_code st en func /\ fn_inst_ids_distinct func /\
-    (?av. has_type (vyper_to_abi_type env ty) av) /\
-    assignable_type env ty /\ type_memory_size tv < dimword (:256) /\
-    abi_size_bound sf ty < dimword (:256) /\
-    abi_malformed_entry H0 ctx func cenv cx es st
-      (abi_malformed_scratch_sites st en func) dstid live
-      (Lit 0w) hi (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
-    (case type_to_abi_dec_info sf ce ty of DecPrimWord clamp => p+32 <= L | _ => T) /\
-    fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
-    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
-    s.vs_inst_idx = LENGTH st.cs_current_insts /\
-    bytes = (if is_dynamic (vyper_to_abi_type env ty) then DROP p xs
-      else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
-    ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
-      abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
-    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
-    ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    abi_decode_end_operand G tn (Var source) hi /\
-    allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
-    ?u G' tn'.
-      u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
-      u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-      (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-        (s,G,tn) [] (Abort Revert_abort u,G',tn'))) ==>
-  !DF lo d explicit ctx PG func cenv cx env es ann is_static skip fname
-   arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sr result_op vv
-   addr_op buf_op cap target has_default default_op default_ty default_opt
-   returnData ee t G tn.
-    expr_body_pre_mods mods cenv cx env
-      (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-         args dflt) es /\
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    cap = abi_size_bound cenv.ce_struct_fields
-            (if needs_external_call_wrap ret_type
-             then TupleT [ret_type] else ret_type) /\
-    (if ret_type = NoneT then comp_return (Lit 0w)
-     else if has_default then
-       comp_bind (compile_alloc_buffer (type_memory_bytes cenv ret_type))
-         (\r. compile_default_return_path cenv ret_type default_ty
-                buf_op r.buf_operand default_op addr_op skip
-                (abi_static_size cenv.ce_struct_fields
-                   (if needs_external_call_wrap ret_type
-                    then TupleT [ret_type] else ret_type))
-                cap
-                (type_to_abi_dec_info cenv.ce_struct_fields cenv
-                   (if needs_external_call_wrap ret_type
-                    then TupleT [ret_type] else ret_type)))
-     else
-       comp_bind (compile_alloc_buffer (type_memory_bytes cenv ret_type))
-         (\r. comp_bind (compile_return_value_decode
-                     (abi_static_size cenv.ce_struct_fields
-                        (if needs_external_call_wrap ret_type
-                         then TupleT [ret_type] else ret_type)) cap)
-         (\bound. comp_bind (emit_op ADD [buf_op;bound]) (\hi_op. comp_ignore_bind
-            (compile_abi_decode_to_buf r.buf_operand buf_op MLOAD
-               (Lit 0w) hi_op
-               (type_to_abi_dec_info cenv.ce_struct_fields cenv
-                  (if needs_external_call_wrap ret_type
-                   then TupleT [ret_type] else ret_type)))
-            (comp_return r.buf_operand))))) sr = (result_op, sb) /\
-    vv = (if ret_type = NoneT then StackValue ann result_op
-          else LocatedValue ann (mk_ptr result_op LocMemory)) /\
-    fn_has_code sr sb func /\ fn_inst_ids_distinct func /\
-    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
-    local_ptrs_reserved cenv sa /\
-    MEM func ctx.ctx_functions /\
-    (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-    (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
-            not_fresh_at sa x) /\
-    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
-            not_fresh_at sa x) /\
-    extcall_returned st0 ctx func cenv cx ret_type es sa s0 sr addr_op buf_op
-      cap target has_default default_op default_ty default_opt returnData ee t /\
-    (IS_SOME default_opt /\ ~is_word_type default_ty ==>
-      ?w aid tv. eval_operand default_op t = SOME w /\
-        evaluate_type (get_tenv cx) default_ty = SOME tv /\
-        FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
-        aid < sr.cs_next_id) /\
-    alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-    EVERY (\op. op_taint tn op = {}) [addr_op; buf_op; default_op] /\
-    (!dv. default_opt = SOME dv /\ ~is_word_type default_ty ==>
-       ptr_mem_ok cx default_ty dv default_op G tn t /\
-       (type_memory_bytes cenv default_ty <> 0 ==>
-        ?x b sz w. default_op = Var x /\ FLOOKUP G x = SOME (b,sz) /\
-          eval_operand default_op t = SOME w /\ b <= w2n w /\
-          w2n w + type_memory_bytes cenv default_ty <= b + sz /\
-          w2n w + type_memory_bytes cenv default_ty <= t.vs_alloca_next)) /\
-    (cap <> 0 ==>
-     ?v b sz ro. buf_op = Var v /\ FLOOKUP G v = SOME (b,sz) /\
-       eval_operand buf_op t = SOME ro /\ b <= w2n ro /\
-       w2n ro + cap <= b + sz /\
-       (!i. w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH returnData) ==>
-            i NOTIN tn.t_mem)) ==>
-    ?res r G' tn'.
-      (!tail.
-        (case (if returnData = [] then default_opt else NONE) of
-         SOME default_v =>
-           do accounts' <- get_accounts;
-              check (skip \/ ext_call_has_code target accounts')
-                    "ExtCall target has no code";
-              return (Value default_v)
-           od
-       | NONE =>
-           do ret_val <- lift_sum_runtime
-                (evaluate_abi_decode_return (get_tenv cx) ret_type returnData);
-              return (Value ret_val)
-           od) (ee with gas_obs := tail) =
-          (res, ee with gas_obs := tail)) /\
-      (!H. valid_horizon cx st0 H ee.storage_trace ==>
-        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
-          (t, G, tn) [] (r, G', tn') /\
-        ((?t'. r = OK t' /\ ?tv. res = INL tv /\
-         vv_post H ctx func cenv cx
-           (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-              args dflt) es sa sb s0 (ee with gas_obs := []) tv vv t' /\
-         vv_store_bound cx
-           (expr_type
-              (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-                 args dflt))
-           (lowered_value_type cenv
-              (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-                 args dflt)) (ee with gas_obs := []) tv vv t' /\
-         t'.vs_current_bb = sb.cs_current_bb /\
-         t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
-         alloca_history func t' /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
-         ghost_inv_at (DF H) lo d cenv cx (ee with gas_obs := []) G' tn' t' /\
-         ptr_vv_ok cx
-           (post_value_type cenv
-              (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-                 args dflt)) tv vv (ee with gas_obs := []) G' tn' t' /\
-         (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-          ?val. read_result cx tv (ee with gas_obs := []) = (INL val, (ee with gas_obs := [])) /\
-                !rt w. evaluate_type (get_tenv cx)
-                         (post_value_type cenv
-                            (Call ann (ExtCall is_static skip
-                               (fname,arg_types,ret_type) opts) args dflt)) =
-                         SOME rt /\
-                       eval_operand (vv_operand vv) t' = SOME w ==>
-                       w2n w + type_memory_size rt <= lo /\
-                       (!mem. mem_agree_outside tn'.t_mem t'.vs_memory mem ==>
-                              val_in_memory rt val (w2n w) mem)) /\
-         (!t'' op. vv = StackValue t'' op /\
-            ~is_word_type (post_value_type cenv
-               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type)
-                  opts) args dflt)) ==>
-            ptr_buf_ok cenv
-              (Call ann (ExtCall is_static skip (fname,arg_types,ret_type)
-                 opts) args dflt) op G' t') /\
-         (!t'' p. vv = LocatedValue t'' p /\ p.ptr_location = LocMemory ==>
-            ptr_buf_ok cenv
-              (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-                 args dflt) p.ptr_operand G' t') /\
-         vv_own cenv cx
-           (post_value_type cenv
-              (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
-                 args dflt)) sa sb (ee with gas_obs := []) tv vv t' /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
-         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
-Proof
-  strip_tac >> strip_tac >>
-  mp_tac extcall_return_full_lo_frame >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (fn th => rpt gen_tac >>
-    disch_then (mp_tac o MATCH_MP (SPEC_ALL th))) >>
-  disch_then (qx_choosel_then [`res`,`r`,`G'`,`tn'`] strip_assume_tac) >>
-  qexistsl_tac [`res`,`r`,`G'`,`tn'`] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  gen_tac >> disch_tac >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
-    (drule_then strip_assume_tac)
-  >- (conj_tac >- first_assum ACCEPT_TAC >>
-      disj1_tac >>
-      goal_assum (drule_at (Pat `r = OK _`)) >>
-      goal_assum (drule_at (Pat `res = INL _`)) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED

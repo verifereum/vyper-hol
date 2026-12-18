@@ -179,7 +179,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type)
                  opts) args dflt)) sa sb (ee with gas_obs := []) tv vv t' /\
          ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-         (keep ==> !i. i < lo ==>
+         (!i. i < lo ==>
            mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
            (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
@@ -382,8 +382,6 @@ Proof
       rpt (conj_tac >- first_assum ACCEPT_TAC) >>
       strip_tac >>
       qpat_assum `keep ==> ctor_immutable_kept _ _ _ _ _ _ _ _`
-        (drule_then assume_tac) >>
-      qpat_assum `keep ==> !i. i < lo ==> mem_bytes_at i 1 t'.vs_memory = _ /\ _`
         (drule_then assume_tac) >>
       `!p n. p+n <= lo ==>
         mem_bytes_at p n t'.vs_memory = mem_bytes_at p n z.vs_memory` by
