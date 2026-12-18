@@ -178,3 +178,36 @@ Proof
       (Q.SPEC `\H lo fun j u. T` frame_reachable_while_taint_lift)) >>
   simp[frame_reachable_unguarded]
 QED
+
+Theorem ghost_taint_le[local]:
+  (!retaint fuel ctx PG G large inst s small.
+      taint_le $SUBSET small large ==>
+      FST (ghost_step F fuel ctx PG G small inst s) =
+      FST (ghost_step retaint fuel ctx PG G large inst s) /\
+      taint_le $SUBSET (SND (ghost_step F fuel ctx PG G small inst s))
+                       (SND (ghost_step retaint fuel ctx PG G large inst s))) /\
+  (!retaint fuel ctx func PG G large bb s small.
+      taint_le $SUBSET small large ==>
+      FST (ghost_block F fuel ctx func PG G small bb s) =
+      FST (ghost_block retaint fuel ctx func PG G large bb s) /\
+      taint_le $SUBSET (SND (ghost_block F fuel ctx func PG G small bb s))
+                       (SND (ghost_block retaint fuel ctx func PG G large bb s))) /\
+  (!retaint fuel ctx func PG G large s small.
+      taint_le $SUBSET small large ==>
+      FST (ghost_blocks F fuel ctx func PG G small s) =
+      FST (ghost_blocks retaint fuel ctx func PG G large s) /\
+      taint_le $SUBSET (SND (ghost_blocks F fuel ctx func PG G small s))
+                       (SND (ghost_blocks retaint fuel ctx func PG G large s)))
+Proof
+  ho_match_mp_tac ghost_defs_ind >> rpt conj_tac >> rpt gen_tac >>
+  strip_tac >> gen_tac >> strip_tac
+  >- (`vars_below small.t_var large.t_var` by fs[taint_le_def, op_taint_def] >>
+      ONCE_REWRITE_TAC [ghost_step_def] >> rpt CASE_TAC >> gvs[step_taint_mono] >>
+      qpat_assum `!small. taint_le _ small _ ==> _`
+        (qspec_then `small with t_var := FEMPTY` mp_tac) >>
+      (impl_tac >- simp[callee_entry_taint_le]) >>
+      strip_tac >> simp[saved_taint_le])
+  >- (ONCE_REWRITE_TAC [ghost_block_def] >> rpt CASE_TAC >>
+      gvs[] >> metis_tac[entry_taint_vars_mono])
+  >> ONCE_REWRITE_TAC [ghost_blocks_def] >> rpt CASE_TAC >> gvs[]
+QED
