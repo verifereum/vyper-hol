@@ -3,6 +3,7 @@ Ancestors
   functionInlinerRestoreContract functionInlinerDecodeHeadroom
   extendRestoreGeometry loweringCallBudgetHistory venomInst venomWf
   arithmetic list pred_set
+  simplifyCfgDefs
 
 Triviality restore_window_endpoints_outside_mids:
   extend_restore_ok fn.fn_blocks opening a mids closing r ==>
@@ -329,4 +330,63 @@ Proof
   qexists_tac `d` >> `d < LENGTH src` by decide_tac >>
   asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
   rpt strip_tac >> `p < LENGTH src` by decide_tac >> metis_tac[]
+QED
+
+Overload extend_window_cursor =
+  ``\fn opening a mids closing r (lbl,k).
+    ?bb. lookup_block lbl fn.fn_blocks = SOME bb /\
+         k < LENGTH bb.bb_instructions /\
+         (inl_restore_inside opening a mids closing r bb k \/
+          bb = closing /\ k = r)``
+
+Theorem extend_window_cursor_entry:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  ALL_DISTINCT (fn_labels fn) ==>
+  ~extend_window_cursor fn opening a mids closing r (closing.bb_label,SUC r) /\
+  (!v p q. ~extend_window_cursor fn opening a mids closing r p /\
+           extend_window_cursor fn opening a mids closing r q /\
+           inl_restore_unwritten_edge fn v p q ==>
+           q = (opening.bb_label,SUC a))
+Proof
+  strip_tac >>
+  drule restore_window_endpoints_outside_mids >> strip_tac >>
+  `!bb1 bb2. MEM bb1 fn.fn_blocks /\ MEM bb2 fn.fn_blocks /\
+             bb1.bb_label = bb2.bb_label ==> bb1 = bb2` by
+    (fs[MEM_EL, fn_labels_def] >> rpt strip_tac >> gvs[] >>
+     metis_tac[ALL_DISTINCT_EL_IMP, EL_MAP, LENGTH_MAP]) >>
+  conj_tac
+  >- (simp[] >> rpt strip_tac >>
+      `bb = closing` by
+        (fs[extend_restore_ok_def] >> metis_tac[lookup_block_member_label]) >>
+      Cases_on `opening = closing` >> gvs[inl_restore_inside_def]) >>
+  rpt gen_tac >> PairCases_on `p` >> PairCases_on `q` >>
+  simp[inl_restore_unwritten_edge_def, get_instruction_def, AllCaseEqs()] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (CONJUNCTS_THEN2 (Q.X_CHOOSE_THEN `qb` strip_assume_tac)
+      (Q.X_CHOOSE_THEN `pb` strip_assume_tac))) >>
+  `MEM pb fn.fn_blocks /\ pb.bb_label = p0 /\
+   MEM qb fn.fn_blocks /\ qb.bb_label = q0` by
+    metis_tac[lookup_block_member_label] >>
+  `~inl_restore_inside opening a mids closing r pb p1 /\
+    ~(pb = closing /\ p1 = r)` by metis_tac[] >>
+  (Cases_on `is_terminator (EL p1 pb.bb_instructions).inst_opcode`
+  >- (gvs[] >>
+      Cases_on `opening = closing` >>
+      fs[extend_restore_ok_def, LET_THM, EVERY_MEM, MEM_MAP, inl_restore_inside_def] >>
+      rpt (qpat_x_assum `_ / _` strip_assume_tac) >>
+      gvs[] >>
+      (Cases_on `pb = opening` >> gvs[]
+       >- (`p1 < a` by
+             (Cases_on `p1 = a` >> gvs[is_terminator_def] >> decide_tac) >>
+           `MEM (EL p1 opening.bb_instructions) (TAKE a opening.bb_instructions)` by
+             (simp[MEM_EL, LENGTH_TAKE] >> qexists_tac `p1` >> simp[EL_TAKE]) >>
+           metis_tac[])
+       >- metis_tac[EL_MEM])) >>
+  `p0 = q0 /\ q1 = SUC p1` by fs[] >>
+  `pb = qb` by metis_tac[] >>
+  gvs[] >>
+  Cases_on `opening = closing` >>
+  fs[extend_restore_ok_def, LET_THM, EVERY_MEM, MEM_MAP, inl_restore_inside_def] >>
+  rpt (qpat_x_assum `_ / _` strip_assume_tac) >>
+  gvs[] >> decide_tac)
 QED

@@ -1,9 +1,9 @@
 Theory extendRestoreWindowFrame
 Ancestors
   extendRestoreDecodeCopy extendRestoreEmitOutputs compilerInstructionSuffix
-  loweringShapeDefs loweringShapeRules loweringStateRelDefs pointerConfinedDefs
-  functionInlinerRestoreContract loweringCallBudgetHistory
-  compileEnv exprLoweringProps venomInst venomWf venomWfProps list rich_list
+  loweringShapeDefs loweringShapeRules loweringStateRelDefs pointerConfinedDefs pointerClosure
+  functionInlinerRestoreContract extendRestoreGeometry loweringCallBudgetHistory
+  compileEnv exprLoweringProps venomInst venomWf venomWfProps list rich_list pred_set relation
 
 Definition extend_copy_window_slices_def:
   extend_copy_window_slices opening a mids closing r =
@@ -110,4 +110,49 @@ Proof
   fs[extend_copy_window_slices_def, fn_insts_def, fn_insts_blocks_flat,
      MEM_FLAT, MEM_MAP, EVERY_MEM] >>
   metis_tac[MEM_TAKE, MEM_DROP_IMP]
+QED
+
+(* Once the emitted local names are scoped to the copy, following pointer
+   uses cannot reach a name owned by the surrounding function. *)
+Theorem extend_copy_confined:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  root IN owned /\
+  (!i w. MEM i (fn_insts fn) /\ w IN owned /\ MEM (Var w) i.inst_operands ==>
+     i = EL r closing.bb_instructions \/
+     MEM i (inl_restore_interior opening a mids closing r)) /\
+  (!i w. MEM i (inl_restore_interior opening a mids closing r) /\
+     is_pointer_preserving_op i.inst_opcode /\ MEM w i.inst_outputs ==> w IN owned) ==>
+  inl_restore_confined fn opening a mids closing r /\
+  pointer_derived_vars fn {root} SUBSET owned
+Proof
+  strip_tac >>
+  `~is_pointer_preserving_op (EL r closing.bb_instructions).inst_opcode` by
+    fs[extend_restore_ok_def, is_pointer_preserving_op_def] >>
+  `pointer_derived_vars fn {root} SUBSET owned` by
+    (irule ptr_derived_least >> simp[] >> metis_tac[]) >>
+  simp[inl_restore_confined_def] >>
+  metis_tac[SUBSET_DEF]
+QED
+
+(* An unwritten path from the restore successor can reach a private use
+   only by entering the window again. The local definite-assignment fact
+   then applies at that entry, even in a dead part of the function. *)
+Theorem extend_copy_redefined_from_entry:
+  ~inside (closing.bb_label,SUC r) /\
+  (!v p q. v IN owned /\ ~inside p /\ inside q /\
+     inl_restore_unwritten_edge fn v p q ==> q = entry) /\
+  (!v lbl k bb i. v IN owned /\
+     lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
+     MEM (Var v) i.inst_operands ==>
+     inside (lbl,k) /\ ~RTC (inl_restore_unwritten_edge fn v) entry (lbl,k)) ==>
+  inl_restore_redefined_before_use fn closing r owned
+Proof
+  simp[inl_restore_redefined_before_use_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  `!p. RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) p ==>
+       inside p ==> RTC (inl_restore_unwritten_edge fn v) entry p` by
+    (ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> simp[] >>
+     metis_tac[RTC_RULES_RIGHT1]) >>
+  metis_tac[]
 QED
