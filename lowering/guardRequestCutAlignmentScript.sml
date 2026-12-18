@@ -27,7 +27,10 @@ Theorem codegen_request_cut_outcome:
     (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
       mem_inv (\ctx fn inst u.
         (request_cut k u /\ ~in_static_abort_prefix fn u) ==>
-        lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u)
+        lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u \/
+        ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                (u with <|vs_gas_readings := u.vs_gas_readings ++ pad;
+                          vs_outcomes := TAKE (k - LENGTH u.vs_requests) u.vs_outcomes|>))
         out.po_unit.cu_context vs0) /\
     code_end_offset_ok (\ctx fn inst u.
         raw_reachable vs0 ctx fn inst u /\
