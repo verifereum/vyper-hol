@@ -11,6 +11,7 @@ Ancestors
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
   asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace requestCutGasCount
+  linkedDeployEntry vyperTypeContract immSectionDead
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3698,9 +3699,46 @@ val window_outcomes_generic_text = ``
     LENGTH u0.vs_requests <= k /\ k < LENGTH vs0.vs_outcomes ==>
     k - LENGTH u0.vs_requests < LENGTH u0.vs_outcomes``;
 
+(* R56: R54's hypotheses at the deploy gas site of
+   e2e_deploy_gas_sufficient_mods, from that site's own facts. *)
+val setup_lifted_deploy_text = ``
+  !fin rpolicy mods exps runtime_bc deploy_unit deploy_out prog cplan prog'
+     am tx art es vs0.
+    fin IN accepted_finalizers /\
+    check_contract T am.layouts tx.target mods = SOME art /\
+    lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME deploy_unit /\
+    o1PipelineCorrect$o1_pipeline rpolicy deploy_unit = SOME deploy_out /\
+    codegen_assembly rpolicy deploy_out.po_unit = SOME prog /\
+    generate_context_plan deploy_out.po_unit.cu_context = SOME cplan /\
+    fin rpolicy prog = SOME prog' /\
+    deploy_state_rel_mods mods exps (assemble prog') am tx es /\
+    vs0 = (opt_entry_state_own prog prog' cplan es with
+             vs_alloca_next := imm_len_mods mods) ==>
+    o1PipelineCorrect$o1_pipeline rpolicy deploy_unit = SOME deploy_out /\
+    o1_source_unit_ok deploy_unit /\ unit_entry_no_params deploy_unit /\
+    unit_defs_reach_uses deploy_unit /\ unit_fmp_unsealed deploy_unit /\
+    label_flow_own_ok deploy_unit.cu_context /\
+    (!fn inst. MEM fn deploy_unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+               ~MEM (Label "code_end") inst.inst_operands) /\
+    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                      ds.ds_items) deploy_unit.cu_data_segment /\
+    ((?fn inst. MEM fn deploy_unit.cu_context.ctx_functions /\
+                MEM inst (fn_insts fn) /\
+                MEM (Label "runtime_begin") inst.inst_operands) ==>
+     EXISTS (\ds. ds.ds_label = "runtime_begin") deploy_unit.cu_data_segment) /\
+    codegen_assembly rpolicy deploy_out.po_unit = SOME prog /\
+    generate_context_plan deploy_out.po_unit.cu_context = SOME cplan /\
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
+      (entry_asm_state vs0 (shadow_head es)) /\
+    asm_frame_rel prog' vs0.vs_data_section (shadow_head es)
+      (entry_asm_state vs0 (shadow_head es)) (shadow_head es)``;
+
 val () = List.app (fn (l, t) =>
   if type_of t = bool andalso null (free_vars t) then print_text l t
   else raise Fail ("not a closed proposition: " ^ l))
   [("R53 least failing configuration on a joint trace", least_failing_text),
    ("R54 request_cut_codegen_setup lifted", setup_lifted_text),
-   ("R55 request_cut_window_outcomes, frame outcome count", window_outcomes_generic_text)];
+   ("R55 request_cut_window_outcomes, frame outcome count", window_outcomes_generic_text),
+   ("R56 R54 hypotheses at the deploy gas site", setup_lifted_deploy_text)];
