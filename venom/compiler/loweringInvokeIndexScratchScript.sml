@@ -1287,7 +1287,9 @@ Triviality contained_invoke_at_call:
       MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) ==>
      ^contained_value_invokes func Q
        (compile_expr (cenv_without_defaults ce (nsid_to_string id)) (expr_type e) e)) /\
-  (!ann id start stop inst. target = IntCall ann id /\
+  (!ann id start result stop inst. target = IntCall ann id /\
+      compile_call compile_expr ce ty ret_ty target es dflt start = (result,stop) /\
+      fn_has_code start stop func /\
       ^direct_invoke_cut ce id es start stop func inst ==> Q inst) ==>
   ^contained_value_invokes func Q (compile_expr ce ret_ty (Call ty target es dflt))
 Proof
@@ -1300,11 +1302,11 @@ Proof
       disch_then (qspecl_then [`func`, `Q`, `i`] mp_tac) >>
       simp[EVERY_MEM] >> impl_tac
       >- (rpt strip_tac >>
-          qpat_x_assum `!start stop inst. _ ==> Q inst` kall_tac >>
+          qpat_x_assum `!start result stop inst. _ ==> Q inst` kall_tac >>
           fs[EVERY_MEM, call_callback_children_def] >> metis_tac[]) >>
       disch_then (DISJ_CASES_THEN2 ACCEPT_TAC assume_tac) >>
-      qpat_x_assum `!start stop inst. _ ==> Q inst`
-        (qspecl_then [`st`, `r`, `i`] mp_tac) >> simp[]) >>
+      qpat_x_assum `!start result stop inst. _ ==> Q inst`
+        (qspecl_then [`st`, `q`, `r`, `i`] mp_tac) >> simp[]) >>
   simp[compile_expr_call] >> irule (BETA_RULE contained_noninternal_call_invokes) >>
   fs[call_callback_children_def, MEM_APPEND] >> metis_tac[]
 QED
@@ -1327,7 +1329,9 @@ Triviality contained_call_from_smaller_exprs:
   E ce /\ (!key. E (cenv_without_defaults ce key)) /\
   ~supported_expr_exists R (Call ty target es dflt) /\
   EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults /\
-  (!ann id start stop inst. target = IntCall ann id /\
+  (!ann id start result stop inst. target = IntCall ann id /\
+      compile_call compile_expr ce ty ret_ty target es dflt start = (result,stop) /\
+      fn_has_code start stop func /\
       ^direct_invoke_cut ce id es start stop func inst ==> Q inst) ==>
   ^contained_value_invokes func Q (compile_expr ce ret_ty (Call ty target es dflt))
 Proof
