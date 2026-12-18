@@ -128,9 +128,9 @@ Proof
       imm_taint_def, istore_def, mstore_eq_write_mem, write_memory_with_expansion_def,
       DRESTRICT_UNIV, Abbr `M`, Abbr `un`, taint_component_equality,
       fixed_source_write_range_def, FLOOKUP_DEF] >> SET_TAC[]) >>
-  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def] >>

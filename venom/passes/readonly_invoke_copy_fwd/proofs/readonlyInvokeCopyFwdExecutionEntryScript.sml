@@ -190,13 +190,13 @@ Proof
       occurrence_origin_certificate_current] >>
   `DRESTRICT B {id | FST id <> n} = B /\ {id | id IN E /\ FST id <> n} = E` by
     (irule ricf_execution_call_outer >> metis_tac[]) >>
-  `ricf_opaque_frame_agree (ctx_has_dalloca C) caller D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F caller D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
-  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C)
     (tn with t_var := FEMPTY) (sites::maps) (f::stk) (t::targets) cs ct` by
     (irule ricf_opaque_call_stack >> fs[ricf_execution_invariant_def] >> metis_tac[]) >>
-  `ricf_opaque_frame_agree (ctx_has_dalloca C) callee D (ircf_dead (ricf_original_copy_ids C) cs (f::stk))
+  `ricf_opaque_frame_agree F callee D (ircf_dead (ricf_original_copy_ids C) cs (f::stk))
     callsites (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) cs ct` by
     (`ircf_dead (ricf_original_copy_ids C) cs (f::stk) =
       ircf_dead (ricf_original_copy_ids C) s stk` by

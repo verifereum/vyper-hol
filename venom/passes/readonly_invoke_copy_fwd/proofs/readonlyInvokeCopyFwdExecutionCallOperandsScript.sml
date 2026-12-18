@@ -141,7 +141,8 @@ Proof
   `accounts_agree_except D s.vs_accounts t.vs_accounts /\
    transient_agree_except D s.vs_transient t.vs_transient` by
     metis_tac[ld_shared_accounts_observe, ld_shared_transient_observe] >>
-  mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+  mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+    `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
     `PG` |-> `ricf_complete_params PG s.vs_params`]
     ricf_opaque_call_request_compatible) >> (impl_tac >- simp[]) >> simp[]
 QED

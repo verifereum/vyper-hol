@@ -242,7 +242,8 @@ Proof
     (ricf_complete_params PG s.vs_params) G
     (ricf_call_taint tn rq1 s r (ro) (rs)) r target_state` by
     (Cases_on `rs = 0` >| [
-       mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+       mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
          `PG` |-> `ricf_complete_params PG s.vs_params`,
         `rq1` |-> `rq1`, `rq2` |-> `rq2`,
         `ro1` |-> `ro`, `ro2` |-> `ro'`, `u` |-> `target_state`, `z` |-> `target_result`]
@@ -252,7 +253,8 @@ Proof
        gvs[Excl "consume_call_outcome_eq"] >>
        qpat_x_assum `!gam. _` (qspec_then `ricf_site_triples sites` mp_tac) >>
        simp[Excl "consume_call_outcome_eq"] >> strip_tac >>
-       mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+       mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
          `PG` |-> `ricf_complete_params PG s.vs_params`, `ro` |-> `ro`,
          `rs` |-> `rs`, `u` |-> `target_state`, `z` |-> `target_result`,
          `rq1` |-> `rq1`,
@@ -267,12 +269,14 @@ Proof
   `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (ricf_call_taint tn rq1 s r (ro) (rs)) maps stk targets r target_state` by
     (Cases_on `rs = 0`
-     >- (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`,
+     >- (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`,
            `ro1` |-> `ro`, `ro2` |-> `ro'`,
            `u` |-> `target_state`, `z` |-> `target_result`] ricf_opaque_live_stack_consume_call_zero) >>
          impl_tac >- (gvs[venom_call_request_def, Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
          simp[Excl "consume_call_outcome_eq"]) >>
-     mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`, `ro` |-> `ro`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`, `ro` |-> `ro`,
        `rs` |-> `rs`, `u` |-> `target_state`, `z` |-> `target_result`]
        ricf_opaque_live_stack_consume_call) >>
      impl_tac >- (gvs[venom_call_request_def, Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
@@ -313,7 +317,8 @@ Proof
     (ricf_call_taint tn rq1 s r (ro) (rs)
       with t_var := set_var_taint tn.t_var [out] {})
     (update_var out w r) (update_var out w target_state)` by
-    (mp_tac (Q.INST [`tn` |-> `ricf_call_taint tn rq1 s r ro rs`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `tn` |-> `ricf_call_taint tn rq1 s r ro rs`,
        `s` |-> `r`, `t` |-> `target_state`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`,
@@ -330,7 +335,8 @@ Proof
   (impl_tac >- (fs[MEM, Excl "consume_call_outcome_eq"] >> simp[is_terminator_def, Excl "consume_call_outcome_eq"] >>
   (rpt conj_tac
   >- gvs[ircf_dead_def, update_var_def, Excl "consume_call_outcome_eq"]
-  >- (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`,
+  >- (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`,
         `tn` |-> `ricf_call_taint tn rq1 s r ro rs`,
         `s` |-> `r`, `t` |-> `target_state`,
         `tv` |-> `set_var_taint tn.t_var [out] {}`,

@@ -131,6 +131,8 @@ Proof
   conj_tac >- metis_tac[ricf_alloca_support_fresh] >>
   `(s.vs_alloca_next,w2n amount) NOTIN FDOM sites` by
     metis_tac[ricf_alloca_map_fresh] >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   irule ricf_cert_alloca_fresh >> reverse conj_tac
   >- (simp[] >> qexistsl_tac [`G`,`tn`,`tn0`] >> simp[] >> metis_tac[]) >>
   match_mp_tac ricf_allocation_certificate_bounds >> metis_tac[]
@@ -244,6 +246,8 @@ Proof
       vs_alloca_next := t.vs_alloca_next+w2n amount|>` >>
   qabbrev_tac `un = tn0 with t_mem := tn0.t_mem UNION
     {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next+w2n amount}` >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   ` (a,inst.inst_id) NOTIN E /\
     step_inst_base inst s = OK (update_var out (n2w s.vs_alloca_next) us) /\
     step_inst_base inst t = OK (update_var out (n2w s.vs_alloca_next) ut) /\

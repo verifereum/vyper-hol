@@ -62,7 +62,8 @@ Proof
       sites (ricf_complete_params PG s.vs_params)
       (DRESTRICT G (COMPL {pout;nout}))
       (tn with t_var := DRESTRICT tn.t_var (COMPL {pout;nout})) u v` by
-    (mp_tac (Q.INST [`outs` |-> `[pout;nout]`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `outs` |-> `[pout;nout]`,
        `vals` |-> `[bump_base:256 word;bump_base+size_word]`, `s'` |-> `u`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`]
@@ -85,12 +86,14 @@ Proof
     (tn with t_var := DRESTRICT tn.t_var (COMPL {pout;nout}))
     maps stk targets u v` by
     (`tn with t_var := tn.t_var = tn` by simp[taint_component_equality] >>
-     mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`,
        `out` |-> `pout`, `x` |-> `bump_base:256 word`,
        `y` |-> `bump_base:256 word`, `tv` |-> `tn.t_var`]
        ricf_opaque_live_stack_update_var) >>
      (impl_tac >- simp[]) >> strip_tac >> fs[] >>
-     mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`, `out` |-> `nout`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`, `out` |-> `nout`,
        `s` |-> `update_var pout (bump_base:256 word) s`,
        `t` |-> `update_var pout (bump_base:256 word) t`,
        `x` |-> `(bump_base:256 word)+size_word`, `y` |-> `(bump_base:256 word)+size_word`,

@@ -155,25 +155,29 @@ Proof
   (simp[is_terminator_def, occurrence_sites_step_def, step_prov_def,
     set_prov_def, DRESTRICT_UNIV] >>
   fs[ricf_execution_invariant_def] >> gvs[] >> rpt conj_tac
-  >- (mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+  >- (mp_tac (Q.INST [`dyn` |-> `F`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
         `PG` |-> `ricf_complete_params PG s.vs_params`, `m` |-> `op_taint tn vop`]
         ricf_opaque_frame_sstore) >>
-      mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+      mp_tac (Q.INST [`dyn` |-> `F`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
         `PG` |-> `ricf_complete_params PG s.vs_params`, `m` |-> `op_taint tn vop`]
         ricf_opaque_frame_tstore) >>
       simp[] >> simp[sstore_def, tstore_def, ircf_dead_def])
   >- (fs[ricf_opaque_live_stack_agree_def] >> rpt strip_tac >>
-      qpat_x_assum `!j. _ ==> ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _`
+      qpat_x_assum `!j. _ ==> ricf_opaque_frame_agree F _ _ _ _ _ _ _ _ _`
         (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
       first_x_assum (qspec_then `j` mp_tac) >> simp[] >> strip_tac >>
-      mp_tac (Q.INST [`fn` |-> `(EL j stk).cf_fn`,
+      mp_tac (Q.INST [`dyn` |-> `F`,
+       `fn` |-> `(EL j stk).cf_fn`,
         `X` |-> `ircf_dead (ricf_original_copy_ids C) (EL j stk).cf_state (DROP (SUC j) stk)`,
         `sites` |-> `EL j maps`, `PG` |-> `ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params`,
         `G` |-> `(EL j stk).cf_prov`, `tn` |-> `tn with t_var := (EL j stk).cf_tvar`,
         `s` |-> `merge_callee_state (EL j stk).cf_state s`,
         `t` |-> `merge_callee_state (EL j targets) t`,
         `m` |-> `op_taint tn vop`] ricf_opaque_frame_sstore) >>
-      mp_tac (Q.INST [`fn` |-> `(EL j stk).cf_fn`,
+      mp_tac (Q.INST [`dyn` |-> `F`,
+       `fn` |-> `(EL j stk).cf_fn`,
         `X` |-> `ircf_dead (ricf_original_copy_ids C) (EL j stk).cf_state (DROP (SUC j) stk)`,
         `sites` |-> `EL j maps`, `PG` |-> `ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params`,
         `G` |-> `(EL j stk).cf_prov`, `tn` |-> `tn with t_var := (EL j stk).cf_tvar`,

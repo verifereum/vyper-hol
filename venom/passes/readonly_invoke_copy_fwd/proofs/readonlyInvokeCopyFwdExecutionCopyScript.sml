@@ -41,6 +41,7 @@ Proof
     simp[ricf_opaque_view_def, mcopy_def,
       write_memory_with_expansion_def] >>
   `(ricf_opaque_view fn PG G s).vs_alloca_next = s.vs_alloca_next /\
+   (ricf_opaque_view fn PG G s).vs_initial_fmp = s.vs_initial_fmp /\
    (ricf_opaque_view fn PG G s).vs_memory = s.vs_memory /\
    (ricf_opaque_view fn PG G t).vs_memory = t.vs_memory` by
     simp[ricf_opaque_view_def] >>
@@ -117,11 +118,13 @@ Proof
   `ricf_heterogeneous_saved_map_origins vs C stk PG G tn fn next
     (u with vs_inst_idx := SUC s.vs_inst_idx) U B maps` by
     (drule_all ricf_heterogeneous_saved_map_origins_next >> simp[]) >>
-  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G rt u t` by
     (simp[] >> irule ricf_opaque_frame_source_mcopy_frontier >>
      simp[SUBSET_DEF, EXTENSION] >> metis_tac[LESS_EQ_CASES]) >>
-  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) rt maps stk targets u t` by
+  `ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) rt maps stk targets u t` by
     (simp[] >> irule ricf_opaque_live_stack_source_mcopy_frontier >>
      simp[EXTENSION] >> metis_tac[LESS_EQ_CASES]) >>
   `ircf_cross rt (ricf_phase_ranges 0 ledger) u t` by
@@ -137,7 +140,7 @@ Proof
   simp[step_inst_def, step_inst_base_opcode_eqs] >>
   gvs[ircf_dead_def, mcopy_def, write_memory_with_expansion_def] >>
   conj_tac
-  >- (qpat_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) fn _ _ _ _ _ _ (_ with vs_memory := _) _`
+  >- (qpat_assum `ricf_opaque_frame_agree F fn _ _ _ _ _ _ (_ with vs_memory := _) _`
         (mp_then Any (qspec_then `SUC s.vs_inst_idx` mp_tac) ricf_opaque_frame_inst_idx) >>
       simp[ircf_dead_def]) >>
   conj_tac
@@ -352,6 +355,8 @@ Proof
     (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn) fn next
     (u with vs_inst_idx := SUC s.vs_inst_idx) U B maps` by
     (irule ricf_heterogeneous_saved_map_origins_next >> metis_tac[]) >>
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th]) >> assume_tac th) >>
   qexists_tac `p` >>
   simp[step_inst_def, step_inst_base_opcode_eqs] >>
   simp[ircf_dead_def, mcopy_def, write_memory_with_expansion_def,
@@ -363,14 +368,14 @@ Proof
          step_prov_def, set_prov_def, DRESTRICT_UNIV,
          occurrence_sites_step_def, occurrence_step_def]) >>
   conj_tac >-
-    (qpat_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) fn _ _ _ _ _ _ u t`
+    (qpat_assum `ricf_opaque_frame_agree F fn _ _ _ _ _ _ u t`
        (mp_then Any (qspec_then `SUC s.vs_inst_idx` mp_tac) ricf_opaque_frame_inst_idx) >>
      qpat_assum `u = mcopy db sb (w2n z) s` mp_tac >>
      qpat_assum `s.vs_inst_idx = e.rfe_index` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[ircf_dead_def, mcopy_def, write_memory_with_expansion_def]) >>
   conj_tac >-
-    (qpat_x_assum `ricf_opaque_live_stack_agree (ctx_has_dalloca C) _ _ _ _ _ _ u t` mp_tac >>
+    (qpat_x_assum `ricf_opaque_live_stack_agree F _ _ _ _ _ _ u t` mp_tac >>
      qpat_assum `u = mcopy db sb (w2n z) s` mp_tac >>
      qpat_assum `s.vs_inst_idx = e.rfe_index` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
