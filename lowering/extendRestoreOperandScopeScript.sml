@@ -3,6 +3,7 @@ Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
   compilerInstructionSuffix loweringShapeDefs loweringStateRelDefs context stmtLowering
   list rich_list venomInst finite_map vyperAST
+  builtinSimple[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -511,4 +512,87 @@ Theorem emit_avoids_operand_neg[simp]:
   emit_avoids_operand v (\op. op <> Var v) (compile_neg arg ty)
 Proof
   Cases_on `type_bounds ty` >> simp[compile_neg_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_cmp[simp]:
+  x <> Var v /\ y <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_compare bop x y ty)
+Proof
+  Cases_on `bop` >> simp[compile_compare_def] >>
+  Cases_on `is_uint256 ty` >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_clamp[simp]:
+  x <> Var v ==>
+  emit_avoids_operand v (K T) (compile_clamp x ty)
+Proof
+  Cases_on `type_bounds ty` >> Cases_on `is_signed_type ty` >>
+  simp[compile_clamp_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_clamp_result[simp]:
+  x <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (clamp_and_return x ty)
+Proof
+  simp[clamp_and_return_def] >> avoid_emit_tac [avoid_bind emit_avoids_operand_clamp] >> fs[]
+QED
+
+Triviality emit_avoids_operand_mul_overflow_check:
+  x <> Var v /\ y <> Var v /\ z <> Var v ==>
+  emit_avoids_operand v (K T) (compile_mul_overflow_check x y z signed bits)
+Proof
+  simp[compile_mul_overflow_check_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Triviality emit_avoids_operand_safe_arithmetic:
+  x <> Var v /\ y <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_add x y ty) /\
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_sub x y ty) /\
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_mul x y ty) /\
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_div x y ty) /\
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_decimal_div x y divisor ty) /\
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_mod x y ty)
+Proof
+  simp[compile_safe_add_def, compile_safe_sub_def, compile_safe_mul_def,
+       compile_safe_div_def, compile_safe_decimal_div_def, compile_safe_mod_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_clamp, emit_avoids_operand_mul_overflow_check]) >> fs[]
+QED
+
+Triviality emit_avoids_operand_safe_pow:
+  x <> Var v /\ y <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_safe_pow x y ty base_lit exponent_lit)
+Proof
+  Cases_on `base_lit` >> Cases_on `exponent_lit` >> simp[compile_safe_pow_def] >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_clamp, emit_avoids_operand_clamp_result]) >>
+  fs[]
+QED
+
+Triviality emit_avoids_operand_truncate:
+  x <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (wrap_truncate x ty)
+Proof
+  simp[wrap_truncate_def] >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_binop[simp]:
+  x <> Var v /\ y <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_binop op x y ty base_lit exponent_lit)
+Proof
+  Cases_on `op` >> simp[compile_binop_def, builtinSimpleTheory.compile_select_def] >>
+  avoid_emit_tac (map avoid_bind (CONJUNCTS (UNDISCH emit_avoids_operand_safe_arithmetic)) @
+    [emit_avoids_operand_safe_arithmetic, emit_avoids_operand_safe_pow, emit_avoids_operand_truncate]) >>
+  fs[]
+QED
+
+Theorem emit_avoids_operand_wrap_result[simp]:
+  (emit_avoids_operand v (vv_avoids_operand v) (\s. as_stack_val ty (m s)) <=>
+   emit_avoids_operand v (\op. op <> Var v) m) /\
+  (emit_avoids_operand v (vv_avoids_operand v) (\s. as_ptr_val ty loc (m s)) <=>
+   emit_avoids_operand v (\op. op <> Var v) m)
+Proof
+  simp[emit_avoids_operand_def] >>
+  conj_tac >> eq_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `not_fresh_at s v` >> first_x_assum (qspec_then `s` mp_tac) >>
+  Cases_on `m s` >> gvs[as_stack_val_def, as_ptr_val_def]
 QED
