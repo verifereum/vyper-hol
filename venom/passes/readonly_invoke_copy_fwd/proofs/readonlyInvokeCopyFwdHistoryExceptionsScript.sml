@@ -14,8 +14,9 @@ Theorem ricf_source_copy_not_mcopy_destination:
   k < LENGTH bb.bb_instructions /\
   (EL k bb.bb_instructions).inst_opcode = MCOPY /\
   (EL k bb.bb_instructions).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = MCOPY /\ mem_write_ops inst = SOME ops ==>
   ops.iao_ofst <> Var sv
@@ -32,8 +33,9 @@ Theorem ricf_source_occurrence_not_mcopy_destination:
   k < LENGTH bb.bb_instructions /\
   (EL k bb.bb_instructions).inst_opcode = MCOPY /\
   (EL k bb.bb_instructions).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ occurrence_syntax_origin fn a H /\
   fn_inst_ids_distinct fn /\ MEM ai (fn_insts fn) /\
   ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\

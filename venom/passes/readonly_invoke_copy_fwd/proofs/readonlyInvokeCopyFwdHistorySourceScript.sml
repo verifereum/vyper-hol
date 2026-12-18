@@ -12,8 +12,9 @@ Theorem ricf_located_event_source_write_exclusion:
   ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   fn_inst_ids_distinct fn /\ occurrence_syntax_origin fn a H /\
@@ -46,9 +47,9 @@ Proof
   `ops.iao_ofst = Var sv` by
     (irule ricf_isolated_occurrence_operand >> metis_tac[]) >>
   fs[ricf_src_alloca_def] >>
-  qpat_x_assum `!bb k dst src size di. _`
+  qpat_x_assum `!bb k dst src size dr di. _`
     (qspecl_then [`EL b fn.fn_blocks`, `e.rfe_index`] mp_tac) >>
-  disch_then (qspecl_then [`dst`, `Var sv`, `sz`, `di`] mp_tac) >>
+  disch_then (qspecl_then [`dst`, `Var sv`, `sz`, `root`, `di`] mp_tac) >>
   gvs[ricf_event_copy_def] >>
   `e.rfe_index < LENGTH (EL b fn.fn_blocks).bb_instructions` by
     (gvs[] >> decide_tac) >>

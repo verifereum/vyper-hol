@@ -19,12 +19,14 @@ Theorem ricf_located_event_surviving_destination_use:
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
   old.inst_opcode = MCOPY /\ 0 < LENGTH old.inst_operands /\
   EL 0 old.inst_operands = Var v /\
-  ircf_alias original (icf_assign_root (dfg_build_function original) {} dst) v /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ircf_alias original root v /\
   (EL i (EL cb round.fn_blocks).bb_instructions).inst_opcode = MCOPY ==>
   old.inst_id = (ricf_event_copy e (EL b original.fn_blocks)).inst_id
 Proof
   strip_tac >>
   drule ricf_located_event_validation >> strip_tac >>
+  drule_all ricf_located_event_destination_transport >> strip_tac >>
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
   drule_all ricf_function_trace_edit >> strip_tac >>
   `cb < LENGTH round.fn_blocks /\
@@ -35,8 +37,7 @@ Proof
   `MEM old (fn_insts round)` by
     (simp[fn_insts_def] >> irule fmp_fn_insts_blocks_intro >>
      qexists_tac `EL cb round.fn_blocks` >> metis_tac[EL_MEM]) >>
-  `ircf_alias round (icf_assign_root (dfg_build_function round) {} dst) v` by
-    (fs[icf_collect_aliases_ircf_alias, EXTENSION] >> metis_tac[]) >>
+  `ircf_alias round root v` by metis_tac[] >>
   `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
   `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
   drule_all ricf_event_alias_use_accepted >>
@@ -73,8 +74,9 @@ Theorem ricf_located_event_destination_alloca_of:
   ssa_form original /\ fn_inst_wf original /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) /\
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] ==>
-  ?amount. ircf_alloca_of original
-    (icf_assign_root (dfg_build_function original) {} dst) amount
+  ?root amount.
+    icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+    ircf_alloca_of original root amount
 Proof
   strip_tac >> drule_all ricf_located_event_original_destination_alloca >> strip_tac >>
   `MEM di (fn_insts original)` by metis_tac[dfg_build_function_correct] >>
@@ -85,12 +87,12 @@ Proof
     (gvs[icf_is_alloca_def, inst_wf_def] >>
      Cases_on `di.inst_operands` >> gvs[LENGTH_EQ_NUM_compute] >>
      Cases_on `h` >> gvs[]) >>
-  qexists_tac `amount` >> irule ircf_alloca_of_dfg >>
+  qexistsl_tac [`root`, `amount`] >> simp[] >> irule ircf_alloca_of_dfg >>
   simp[icf_matches_alloca_size_def]
 QED
 
 Theorem ricf_located_event_destination_unique:
-  !ctx0 original log round b es prefix e current dst src sz cb i old v.
+  !ctx0 original log round b es prefix e current dst src sz cb i old v root.
   ricf_located_event ctx0 original log round b es prefix e current /\
   ssa_form original /\ fn_inst_wf original /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) /\
@@ -100,7 +102,8 @@ Theorem ricf_located_event_destination_unique:
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
   old.inst_opcode = MCOPY /\ 0 < LENGTH old.inst_operands /\
   EL 0 old.inst_operands = Var v /\
-  ircf_alias original (icf_assign_root (dfg_build_function original) {} dst) v ==>
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ircf_alias original root v ==>
   old.inst_id = (ricf_event_copy e (EL b original.fn_blocks)).inst_id
 Proof
   measureInduct_on `LENGTH log` >> rpt strip_tac >>
@@ -121,14 +124,13 @@ Proof
   `ricf_event_copy f (EL cb original.fn_blocks) = old` by
     gvs[ricf_event_copy_def] >>
   `d = v` by gvs[] >>
-  `?amount. ircf_alloca_of original
-    (icf_assign_root (dfg_build_function original) {} dst) amount` by
+  `?amount. ircf_alloca_of original root amount` by
+    metis_tac[ricf_located_event_destination_alloca_of, optionTheory.SOME_11] >>
+  `?other_root amount'.
+    icf_assign_root {} (dfg_build_function original) {} d = SOME other_root /\
+    ircf_alloca_of original other_root amount'` by
     (irule ricf_located_event_destination_alloca_of >> metis_tac[]) >>
-  `?amount'. ircf_alloca_of original
-    (icf_assign_root (dfg_build_function original) {} d) amount'` by
-    (irule ricf_located_event_destination_alloca_of >> metis_tac[]) >>
-  `icf_assign_root (dfg_build_function original) {} d =
-   icf_assign_root (dfg_build_function original) {} dst` by
+  `other_root = root` by
     (irule ircf_alloca_aliases_separate >>
      metis_tac[ircf_assign_root_alias]) >>
   first_x_assum (qspec_then `pre` mp_tac) >> simp[] >>
@@ -147,7 +149,8 @@ Theorem ricf_located_event_original_write_unique:
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
   occurrence_syntax_origin original a H /\ MEM ai (fn_insts original) /\
   ai.inst_opcode = ALLOCA /\
-  ai.inst_outputs = [icf_assign_root (dfg_build_function original) {} dst] /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ai.inst_outputs = [root] /\
   cb < LENGTH original.fn_blocks /\
   i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
@@ -163,7 +166,7 @@ Proof
   `0 < LENGTH old.inst_operands /\ EL 0 old.inst_operands = ops.iao_ofst` by
     gvs[mem_write_ops_def, AllCaseEqs()] >>
   `?v. ops.iao_ofst = Var v /\
-    ircf_alias original (icf_assign_root (dfg_build_function original) {} dst) v` by
+    ircf_alias original root v` by
     (irule ricf_located_event_destination_occurrence_operand >> metis_tac[]) >>
   conj_tac >- metis_tac[] >>
   irule ricf_located_event_destination_unique >> metis_tac[]

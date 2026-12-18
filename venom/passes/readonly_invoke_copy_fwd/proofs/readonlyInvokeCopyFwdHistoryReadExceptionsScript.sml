@@ -1,6 +1,7 @@
 (* Prior erased copies retain a located validation and their original source. *)
 Theory readonlyInvokeCopyFwdHistoryReadExceptions
 Ancestors
+  invokeCopyFwdTransport
   readonlyInvokeCopyFwdHistoryExceptions readonlyInvokeCopyFwdHistoryUses
   readonlyInvokeCopyFwdHistory readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdDefs
   readonlyInvokeCopyFwdTraceOrigin readonlyInvokeCopyFwdHistoryClosure
@@ -36,22 +37,16 @@ Theorem ricf_located_event_original_destination_alloca:
   ssa_form original /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) /\
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] ==>
-  ?di. dfg_get_def (dfg_build_function original)
-    (icf_assign_root (dfg_build_function original) {} dst) = SOME di /\
+  ?root di.
+    icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+    dfg_get_def (dfg_build_function original) root = SOME di /\
     icf_is_alloca di
 Proof
   strip_tac >> drule ricf_located_event_validation >> strip_tac >>
-  drule_all ricf_located_event_source_descriptor >> strip_tac >> gvs[] >>
-  `?di. dfg_get_def (dfg_build_function round)
-    (icf_assign_root (dfg_build_function round) {} dst) = SOME di /\
-    icf_is_alloca di` by
-    (qpat_x_assum `ricf_event_ok _ _` mp_tac >>
-     simp[ricf_event_ok_def, ricf_try_forward_def] >>
-     gvs[AllCaseEqs(), ricf_event_copy_def, icf_is_alloca_def] >> metis_tac[]) >>
-  drule_all ricf_function_trace_assign_root >> strip_tac >>
-  drule ricf_function_trace_alloca_defs >> simp[] >>
-  disch_then (qspec_then `di` mp_tac) >>
-  simp[GSYM icf_is_alloca_def] >> metis_tac[]
+  drule_all ricf_located_event_source_descriptor >> strip_tac >>
+  `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
+  drule_all ricf_event_root_checks >> strip_tac >> gvs[] >>
+  metis_tac[ricf_function_trace_alloca_defs, icf_is_alloca_def]
 QED
 
 Theorem ricf_located_event_original_read_exclusion:
@@ -62,7 +57,8 @@ Theorem ricf_located_event_original_read_exclusion:
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
   occurrence_syntax_origin original a H /\ MEM ai (fn_insts original) /\
   ai.inst_opcode = ALLOCA /\
-  ai.inst_outputs = [icf_assign_root (dfg_build_function original) {} dst] /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ai.inst_outputs = [root] /\
   cb < LENGTH original.fn_blocks /\
   i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
@@ -77,9 +73,10 @@ Proof
   rename1 `ricf_located_event ctx0 original pre earlier cb es' prefix' e' current'` >>
   `?d ss zz. (ricf_event_copy e' (EL cb original.fn_blocks)).inst_operands =
        [Var d;ss;zz]` by metis_tac[ricf_located_event_source_descriptor] >>
-  `?di. dfg_get_def (dfg_build_function original)
-      (icf_assign_root (dfg_build_function original) {} d) = SOME di /\
-      icf_is_alloca di` by
+  `?other_root di.
+    icf_assign_root {} (dfg_build_function original) {} d = SOME other_root /\
+    dfg_get_def (dfg_build_function original) other_root = SOME di /\
+    icf_is_alloca di` by
     (irule ricf_located_event_original_destination_alloca >> metis_tac[]) >>
   `i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
    ricf_event_copy e' (EL cb original.fn_blocks) = old` by
@@ -90,16 +87,21 @@ Proof
     (!ii. MEM ii (fn_insts original) /\ MEM (Var sv) ii.inst_operands ==>
       ~is_pointer_preserving_op ii.inst_opcode /\
       (ii.inst_opcode = MCOPY ==> EL 0 ii.inst_operands <> Var sv))` by
-    (fs[ricf_src_alloca_def] >> metis_tac[]) >>
+    (`icf_multi_defined_vars original = {}` by simp[icf_multi_defined_vars_ssa] >>
+     qpat_x_assum `ricf_src_alloca original` mp_tac >>
+     simp[ricf_src_alloca_def] >>
+     disch_then (qspecl_then [`EL cb original.fn_blocks`, `i`, `d`,
+                              `ss`, `zz`, `other_root`, `di`] mp_tac) >>
+     gvs[] >> metis_tac[]) >>
   gvs[mem_read_ops_def] >>
   `sv IN pointer_derived_vars original
-      {icf_assign_root (dfg_build_function original) {} dst}` by
+      {root}` by
     (gvs[op_prov_def] >>
      drule_all occurrence_syntax_origin_planned_root >> simp[]) >>
   `MEM sv si.inst_outputs /\ MEM si (fn_insts original)` by
     metis_tac[dfg_build_function_correct] >>
-  `sv = icf_assign_root (dfg_build_function original) {} dst` by
-    (`FINITE {icf_assign_root (dfg_build_function original) {} dst}` by simp[] >>
+  `sv = root` by
+    (`FINITE {root}` by simp[] >>
      drule_all mssa_derived_definition >>
      gvs[icf_is_alloca_def, is_pointer_preserving_op_def]) >>
   `dst = sv` by metis_tac[ircf_assign_root_alias, ircf_isolated_assign_alias] >>
