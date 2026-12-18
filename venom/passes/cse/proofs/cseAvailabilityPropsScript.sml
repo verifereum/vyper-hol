@@ -2285,3 +2285,158 @@ Theorem avail_refs_below_mono[local]:
 Proof
  simp[avail_refs_below_def] >> metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]
 QED
+
+Theorem avail_record_cse_inv[local]:
+ wf_function fn ∧ avail_cse_inv fn cr st ∧ MEM bb fn.fn_blocks ∧
+ get_instruction bb idx = SOME inst ∧ avail_table_ok fn cr ae (bb.bb_label,idx) ∧
+ (∀key. key ∈ FDOM ae ⇒ avail_refs_below st.aw_next key) ∧
+ st.aw_next ≤ next ∧ rep ∈ FDOM keys ∧ st.aw_keys ⊑ keys ∧
+ (∀t. t ∈ FDOM keys ⇒ t < next ∧ ∀d. MEM d (fn_insts fn) ⇒ d.inst_id < t) ∧
+ (∀t key. FLOOKUP keys t = SOME key ⇒
+    FLOOKUP st.aw_keys t = SOME key ∨
+    MEM (cr t) (fn_insts fn) ∧ avail_refs_below t key ∧
+    avail_key_before fn cr key (cr t).inst_id) ∧
+ cse_token_binding fn cr (st with <|
+    aw_snapshots := st.aw_snapshots |+ (inst.inst_id, <|as_exprs := ae; as_reps := st.aw_reps|>);
+    aw_reps := st.aw_reps |+ (inst.inst_id, rep);
+    aw_keys := keys; aw_next := next |>) ⇒
+ avail_cse_inv fn cr (st with <|
+    aw_snapshots := st.aw_snapshots |+ (inst.inst_id, <|as_exprs := ae; as_reps := st.aw_reps|>);
+    aw_reps := st.aw_reps |+ (inst.inst_id, rep);
+    aw_keys := keys; aw_next := next |>)
+Proof
+ strip_tac >>
+ `FDOM st.aw_keys ⊆ FDOM keys` by (fs[SUBMAP_DEF, pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
+ fs[avail_cse_inv_def, avail_keys_bounded_def] >>
+ simp[avail_cse_inv_def, avail_keys_bounded_def, FLOOKUP_UPDATE] >>
+ rpt conj_tac
+ >- (rpt strip_tac >> res_tac >> decide_tac)
+ >- metis_tac[]
+ >- (rpt strip_tac >> Cases_on `inst.inst_id = id` >> gvs[] >>
+     metis_tac[pred_setTheory.SUBSET_DEF])
+ >- (rpt strip_tac >> Cases_on `inst.inst_id = i` >> gvs[] >>
+     metis_tac[pred_setTheory.SUBSET_DEF])
+ >- metis_tac[avail_refs_below_mono] >>
+ rpt gen_tac >> strip_tac >>
+ Cases_on `inst.inst_id = i.inst_id`
+ >- (`MEM i (fn_insts fn) ∧ MEM inst (fn_insts fn)` by
+      (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[MEM_fn_insts, listTheory.EL_MEM]) >>
+     `i = inst` by
+       (irule fn_inst_ids_distinct_inj >> fs[wf_function_def] >> metis_tac[]) >>
+     `lookup_block bb.bb_label fn.fn_blocks = SOME bb ∧
+       lookup_block bb'.bb_label fn.fn_blocks = SOME bb'` by
+       (conj_tac >> irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+     `cse_point_has_id fn (bb.bb_label,idx) inst.inst_id ∧
+       cse_point_has_id fn (bb'.bb_label,idx') inst.inst_id` by
+       fs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()] >>
+     `(bb.bb_label,idx) = (bb'.bb_label,idx')` by metis_tac[cse_point_has_id_injective] >>
+     qpat_x_assum `(if _ then _ else _) = SOME sn` mp_tac >>
+     qpat_assum `inst.inst_id = i.inst_id` (fn th => PURE_REWRITE_TAC [EQT_INTRO th,
+       COND_CLAUSES, optionTheory.SOME_11]) >>
+     disch_then (SUBST1_TAC o SYM) >>
+     `bb'.bb_label = bb.bb_label ∧ idx' = idx` by metis_tac[pairTheory.PAIR_EQ] >>
+     qpat_assum `bb'.bb_label = bb.bb_label` (fn th => PURE_REWRITE_TAC [th, avail_state_accessors]) >>
+     qpat_assum `idx' = idx` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp_tac (srw_ss()) [] >> conj_tac >- metis_tac[avail_refs_below_mono] >> first_assum ACCEPT_TAC) >>
+ `FLOOKUP st.aw_snapshots i.inst_id = SOME sn` by
+   (qpat_x_assum `(if _ then _ else _) = SOME sn` mp_tac >>
+    qpat_assum `inst.inst_id ≠ i.inst_id` (fn th => PURE_REWRITE_TAC [EQF_INTRO th, COND_CLAUSES]) >>
+    disch_then ACCEPT_TAC) >>
+ metis_tac[avail_refs_below_mono]
+QED
+
+
+Theorem avail_mint_cse_inv[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧ avail_cse_inv fn cr st ∧
+ avail_table_ok fn cr ae (bb.bb_label,idx) ∧
+ (∀key. key ∈ FDOM ae ⇒ avail_refs_below st.aw_next key) ∧
+ MEM bb fn.fn_blocks ∧ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ∧
+ get_instruction bb idx = SOME inst ∧ inst.inst_opcode ≠ PHI ∧
+ key = avail_key (dfg_build_function fn) st.aw_reps inst ⇒
+ ∃cr'. (∀t. t < st.aw_next ⇒ cr' t = cr t) ∧
+   avail_cse_inv fn cr' (st with <|
+     aw_snapshots := st.aw_snapshots |+ (inst.inst_id, <|as_exprs := ae; as_reps := st.aw_reps|>);
+     aw_reps := st.aw_reps |+ (inst.inst_id, st.aw_next);
+     aw_keys := st.aw_keys |+ (st.aw_next, key); aw_next := SUC st.aw_next |>) ∧
+   avail_key_before fn cr' key inst.inst_id ∧
+   ∀ctx fuel0 s0 events n db s.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ⇒ avail_aligned cr' s key inst
+Proof
+ strip_tac >>
+ qabbrev_tac `cr' = λt. if t = st.aw_next then inst else cr t` >>
+ `∀t. t < st.aw_next ⇒ cr' t = cr t` by (simp[Abbr `cr'`] >> decide_tac) >>
+ `cr' st.aw_next = inst` by simp[Abbr `cr'`] >>
+ `avail_cse_inv fn cr' st` by metis_tac[avail_cse_inv_cr_agree] >>
+ `avail_refs_below st.aw_next key` by metis_tac[avail_transfer_key_bounded] >>
+ `avail_key_before fn cr' key inst.inst_id` by metis_tac[avail_transfer_key_before] >>
+ `avail_table_ok fn cr' ae (bb.bb_label,idx)` by metis_tac[avail_table_ok_cr_agree] >>
+ `∀ctx fuel0 s0 events n db s.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ⇒ avail_aligned cr' s key inst` by
+   (rpt gen_tac >> strip_tac >>
+    qpat_x_assum `key = avail_key _ _ _` (fn th => PURE_REWRITE_TAC [th]) >>
+    irule avail_transfer_key_aligned >> metis_tac[]) >>
+ `MEM inst (fn_insts fn)` by
+   (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[MEM_fn_insts, listTheory.EL_MEM]) >>
+ `st.aw_next ∉ FDOM st.aw_keys` by
+   (fs[avail_cse_inv_def, avail_keys_bounded_def] >> strip_tac >> res_tac >> decide_tac) >>
+ `∀d. ¬avail_holds st st.aw_next d` by
+   (fs[avail_cse_inv_def, avail_holds_def] >> metis_tac[]) >>
+ qexists_tac `cr'` >> simp[] >> conj_tac >| [ALL_TAC, metis_tac[]] >>
+ irule avail_record_cse_inv >>
+ simp[FDOM_FUPDATE, SUBMAP_FUPDATE] >> rpt conj_tac
+ >- (simp[FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[])
+ >- (fs[avail_cse_inv_def, avail_keys_bounded_def] >>
+     rpt strip_tac >> res_tac >> decide_tac)
+ >- (irule (Q.INST [`rep_key` |-> `key`] avail_record_token_binding) >>
+     simp[FLOOKUP_UPDATE, AllCaseEqs()] >>
+     rpt conj_tac
+     >- (qexists_tac `key` >> simp[] >> conj_tac >- metis_tac[] >>
+         metis_tac[avail_key_operands])
+     >- metis_tac[cse_path_preorder_reflexive, relationTheory.reflexive_def]
+     >> fs[avail_cse_inv_def]) >>
+ qexistsl_tac [`bb`, `idx`] >> simp[]
+QED
+
+Theorem avail_reuse_cse_inv[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧ avail_cse_inv fn cr st ∧
+ avail_table_ok fn cr ae (bb.bb_label,idx) ∧
+ (∀key. key ∈ FDOM ae ⇒ avail_refs_below st.aw_next key) ∧
+ MEM bb fn.fn_blocks ∧ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ∧
+ get_instruction bb idx = SOME inst ∧ inst.inst_opcode ≠ PHI ∧
+ FLOOKUP ae (avail_key (dfg_build_function fn) st.aw_reps inst) = SOME xs ∧
+ MEM src xs ∧ FLOOKUP st.aw_reps src.inst_id = SOME rep ∧
+ FLOOKUP st.aw_keys rep = SOME key ⇒
+ avail_cse_inv fn cr (st with <|
+   aw_snapshots := st.aw_snapshots |+ (inst.inst_id, <|as_exprs := ae; as_reps := st.aw_reps|>);
+   aw_reps := st.aw_reps |+ (inst.inst_id, rep)|>) ∧
+ avail_key_before fn cr key inst.inst_id ∧
+ ∀ctx fuel0 s0 events n db s.
+   cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+   get_instruction db s.vs_inst_idx = SOME inst ⇒ avail_aligned cr s key inst
+Proof
+ strip_tac >> drule_all avail_hit_binding >> strip_tac >>
+ `∃args. key = ExprOp inst.inst_opcode args` by
+   (`MEM src (fn_insts fn) ∧ avail_holds st rep src` by
+      (fs[avail_table_ok_def, avail_holds_def] >> metis_tac[]) >>
+    `src.inst_opcode = inst.inst_opcode` by
+      (fs[avail_table_ok_def] >> metis_tac[avail_key_operands, avail_expr_11]) >>
+    fs[avail_cse_inv_def, cse_token_binding_def] >> metis_tac[]) >>
+ `rep ∈ FDOM st.aw_keys` by fs[FLOOKUP_DEF] >>
+ simp[] >> conj_tac >| [ALL_TAC, metis_tac[]] >>
+ mp_tac (Q.INST [`next` |-> `st.aw_next`, `keys` |-> `st.aw_keys`,
+     `bb` |-> `bb`, `idx` |-> `idx`, `inst` |-> `inst`, `rep` |-> `rep`,
+     `ae` |-> `ae`, `cr` |-> `cr`, `fn` |-> `fn`] avail_record_cse_inv) >>
+ simp[] >> disch_then irule >> conj_tac
+ >- fs[avail_cse_inv_def, avail_keys_bounded_def] >>
+ mp_tac (Q.INST [`next` |-> `st.aw_next`, `keys` |-> `st.aw_keys`,
+     `rep_key` |-> `key`, `inst` |-> `inst`, `rep` |-> `rep`,
+     `ae` |-> `ae`, `cr` |-> `cr`, `fn` |-> `fn`] avail_record_token_binding) >>
+ simp[] >> disch_then irule >> conj_tac
+ >- (fs[avail_cse_inv_def] >> metis_tac[]) >>
+ conj_tac >- metis_tac[] >>
+ conj_tac
+ >- (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[MEM_fn_insts, listTheory.EL_MEM]) >>
+ fs[avail_cse_inv_def]
+QED
