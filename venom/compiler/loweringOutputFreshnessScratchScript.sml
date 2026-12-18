@@ -4,7 +4,7 @@ Ancestors
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
   allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings builtinSimple builtinMath builtinMisc
-  builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate
+  builtinHashing builtinSystem builtinBytes builtinAbi builtinCreate exprCallBounds
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -1281,4 +1281,64 @@ Proof
   >- (PURE_REWRITE_TAC [compile_struct_lit_def] >> preserve_outputs_tac []) >>
   gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_struct_lit_def] >>
   preserve_outputs_tac (output_state_unwrap :: context_outputs)
+QED
+
+Triviality output_state_invalid_expr:
+  ^preserves_vv_outputs reserved (invalid_expr_call ty)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [invalid_expr_call_def, LET_THM, GSYM comp_bind_pair] >>
+  preserve_outputs_tac [] >> PURE_REWRITE_TAC [SND] >> REWRITE_TAC []
+QED
+
+val builtin_callback_outputs = ``\bfn.
+  !(ce:compile_env) (rt:type) (ty:type) bi args reserved. ^preserves_vv_outputs reserved (bfn ce rt ty (bi:builtin) (args:expr list))``;
+val type_builtin_callback_outputs = ``\tfn.
+  !(ce:compile_env) (rt:type) (ty:type) tb (out:type) args reserved. ^preserves_vv_outputs reserved
+    (tfn ce rt ty (tb:type_builtin) out (args:expr list))``;
+
+fun action_output_rule th =
+  let
+    val instantiated = SPEC_ALL th
+    val (premise, _) = dest_imp (concl instantiated)
+    val checked = SPEC_ALL (UNDISCH instantiated)
+    val (state_ok, _) = dest_imp (concl checked)
+  in
+    DISCH (mk_conj (premise, state_ok))
+      (PROVE_HYP (CONJUNCT1 (ASSUME (mk_conj (premise, state_ok))))
+        (MP checked (CONJUNCT2 (ASSUME (mk_conj (premise, state_ok))))))
+  end;
+
+Triviality output_state_expr_from_bodies:
+  (!cfn bfn tfn ce ty e reserved.
+     (!r. ^compiler_callback_outputs r cfn) /\
+     ^builtin_callback_outputs bfn /\ ^type_builtin_callback_outputs tfn ==>
+     ^preserves_vv_outputs reserved (compile_expr_body cfn bfn tfn ce ty e)) /\
+  (!cfn ce rt ty bi args reserved.
+     ^compiler_callback_outputs reserved cfn ==>
+     ^preserves_vv_outputs reserved (compile_builtin_dispatch_body cfn ce rt ty bi args)) /\
+  (!cfn ce rt ty tb out args reserved.
+     ^compiler_callback_outputs reserved cfn ==>
+     ^preserves_vv_outputs reserved (compile_type_builtin_dispatch_body cfn ce rt ty tb out args)) ==>
+  (!ce ty e st reserved. ^output_state_ok reserved st ==>
+    ^output_state_ok reserved (SND (compile_expr ce ty e st))) /\
+  (!ce rt ty bi args st reserved. ^output_state_ok reserved st ==>
+    ^output_state_ok reserved (SND (compile_builtin_dispatch ce rt ty bi args st))) /\
+  (!ce rt ty tb out args st reserved. ^output_state_ok reserved st ==>
+    ^output_state_ok reserved (SND (compile_type_builtin_dispatch ce rt ty tb out args st)))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_expr_raw_def] >> BETA_TAC >> PURE_REWRITE_TAC [COND_CLAUSES] >>
+  gen_tac >> disch_tac >>
+  FIRST_ASSUM (fn th => match_mp_tac (action_output_rule th)) >>
+  ASM_REWRITE_TAC [] >>
+  rpt conj_tac >> rpt gen_tac >>
+  PURE_REWRITE_TAC [expr_child_callback_def, builtin_child_callback_def,
+    type_child_callback_def] >> BETA_TAC >>
+  REPEAT (FIRST [IF_CASES_TAC, CHANGED_TAC (PURE_REWRITE_TAC [COND_CLAUSES])]) >>
+  disch_tac >>
+  FIRST [match_mp_tac (SPEC_ALL (BETA_RULE output_state_invalid_expr)) >>
+         first_assum ACCEPT_TAC,
+    FIRST_ASSUM (fn th =>
+      match_mp_tac (action_output_rule th) >> ASM_REWRITE_TAC [NOT_CLAUSES, AND_CLAUSES])]
 QED
