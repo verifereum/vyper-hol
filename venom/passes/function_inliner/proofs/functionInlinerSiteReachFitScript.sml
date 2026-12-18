@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReachFit
 Ancestors
   functionInlinerSiteGuard functionInlinerSiteStep functionInlinerSiteRel
-  o1LowerDloadStackFrontier allocaBudgetProps venomMemProps
+  o1LowerDloadStackFrontier allocaBudgetProps venomMemProps loweringCallBudgetHistory
   unitTransformDefs venomExecSemantics venomInst venomState
   finite_map list words arithmetic
 
@@ -54,6 +54,37 @@ Theorem inl_reach_guarded_frontier:
   (ctx_has_dalloca C ==> s.vs_alloca_next <= w2n vs.vs_initial_fmp)
 Proof
   metis_tac[inl_guarded_stack_frontier]
+QED
+
+Theorem inl_budget_path_frontiers:
+  !checked cfg root history marks point.
+    lower_budget_path checked cfg root history marks point ==>
+    !D lo explicit C vs.
+      cfg = (D,lo,explicit,C) /\
+      root.bp_state.vs_alloca_next < dimword (:256) /\
+      (ctx_has_dalloca C ==> root.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+      EVERY (\f. f.cf_state.vs_alloca_next < dimword (:256) /\
+                 (ctx_has_dalloca C ==>
+                  f.cf_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) root.bp_stack /\
+      EVERY (lower_event_obeys (\G tn fn i s. inliner_allocation_fits vs C i s)) history ==>
+      point.bp_state.vs_alloca_next < dimword (:256) /\
+      (ctx_has_dalloca C ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+      EVERY (\f. f.cf_state.vs_alloca_next < dimword (:256) /\
+                 (ctx_has_dalloca C ==>
+                  f.cf_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) point.bp_stack
+Proof
+  ho_match_mp_tac lower_budget_path_ind >> rpt conj_tac >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  gvs[EVERY_APPEND,lower_event_obeys_def] >>
+  first_x_assum (qspec_then `vs` mp_tac) >> simp[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (drule_all_then strip_assume_tac inl_guarded_step_bound >> simp[])
+  >- (`i.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
+      drule_all_then strip_assume_tac inl_guarded_step_bound >>
+      drule ld_enters_block_frontier >> simp[])
+  >- (drule ld_enters_block_frontier >> drule ld_setup_callee_frontier >> simp[])
+  >> drule ld_return_frontier >> simp[]
 QED
 
 (* A cached target allocation covers a fresh source allocation only if

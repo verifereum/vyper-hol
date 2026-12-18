@@ -6132,7 +6132,9 @@ Triviality inl_boundary_replay_nonrestore:
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   taint_within D C vs /\
   (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-  inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
+  inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
@@ -6200,16 +6202,14 @@ Proof
   `i.inst_opcode <> DRET` by fs[pre_fmp_opcode_def] >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def, ptr_discipline_def] >>
-  drule_all_then strip_assume_tac inl_projected_target_static_bounds >>
+  qpat_assum `inliner_allocation_fits vs C' _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_allocation_fits_def]) >>
   Cases_on `i.inst_opcode = DALLOCA`
   >- (`ctx_has_dalloca C` by
         (qpat_assum `raw_reachable vs C fn i s`
           (strip_assume_tac o MATCH_MP raw_reachable_members) >>
          simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
       `allocas_below_fmp s` by simp[] >>
-      `dalloca_no_wrap a.ia_inst a.ia_state` by
-        (drule_then assume_tac inl_projected_target_raw >>
-         metis_tac[inlined_dallocas_fit_def]) >>
       mp_tac (SPEC_ALL inl_first_cut_replay_dalloca) >> impl_tac
       >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then (qx_choosel_then [`g`,`na`,`tp`,`dyn'`,`sz`]
@@ -6464,7 +6464,9 @@ Triviality inl_boundary_ordinary_saved:
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   taint_within D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-  inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
+  inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
@@ -7563,7 +7565,9 @@ Triviality inl_boundary_ordinary_packet:
       vs C ks KP K kt kfn ki st ==>
     ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
   taint_within D C vs /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
-  inlined_dallocas_fit vs C' /\ inlined_frames_fit vs C' /\
+  inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
   access_ok lo G fn i s /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
@@ -7802,6 +7806,12 @@ Proof
       ``(discarded:num -> string set) owner``]
     (SPEC_ALL inl_first_cut_ordinary_access)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >> strip_tac >>
+  drule_all_then strip_assume_tac inl_projected_target_static_bounds >>
+  `inliner_allocation_fits vs C' a.ia_inst a.ia_state` by
+    (drule_then assume_tac inl_projected_target_raw >>
+     simp_tac bool_ss [inliner_allocation_fits_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     metis_tac[inlined_dallocas_fit_def]) >>
   mp_tac (BETA_RULE (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
       (SPEC_ALL inl_boundary_ordinary_packet))) >>
   impl_tac >- (asm_rewrite_tac[] >>
