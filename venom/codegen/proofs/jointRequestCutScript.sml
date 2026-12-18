@@ -788,7 +788,7 @@ Proof
   >> drule step_inst_intret_requests >> drule bind_outputs_oracle >> simp[]
 QED
 
-Theorem joint_chain_recorded_oracle_drop[local]:
+Theorem joint_chain_recorded_oracle_drop:
   !es qs q r.
     (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
     joint_chain C q es qs r ==>
