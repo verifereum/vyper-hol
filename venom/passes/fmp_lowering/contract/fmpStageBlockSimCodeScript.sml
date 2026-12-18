@@ -15,7 +15,7 @@ Theory fmpStageBlockSimCode
 Ancestors
   o1LowerDloadOpaque ptrStaticDiscipline pointerConfinedDefs memLocDefs pred_set
   fmpStageOpBaseActual fmpStepStructural fmpStepLayout fmpLowerDefs
-  fmpStageOpBase fmpStageControl fmpStageRel passSharedProps runInstsProps
+  fmpStageOpBase fmpStageControl fmpStageRel fmpStageFocus passSharedProps runInstsProps
   venomWf o1PassContract ptrDiscipline contextCodegenRel analysisSimDefs
   venomExecSemantics venomState venomInst finite_map list rich_list
   fmpLowerProps fmpLowerIndexedProps fmpStageControlWalk dftGasToListReachBoundary
@@ -428,7 +428,7 @@ Proof
 QED
 
 Triviality fmp_decode_code_live:
-  wf_function fn /\ make_ssa_input_ok fn /\
+  wf_function fn /\ all_reachable fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
   (EL i bb.bb_instructions).inst_opcode <> SETFMP /\
   live = (\j v. MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
@@ -437,11 +437,11 @@ Triviality fmp_decode_code_live:
   (!v. live (SUC i) v /\ ~MEM v (EL i bb.bb_instructions).inst_outputs ==> live i v)
 Proof
   strip_tac >> simp[] >>
-  conj_tac >- metis_tac[stage_operand_erased_live] >>
+  conj_tac >- metis_tac[fmp_operand_erased_live] >>
   rpt strip_tac >>
   `fn_reachable fn lbl` by
     (drule venomExecProofsTheory.lookup_block_MEM >> drule venomExecProofsTheory.lookup_block_label >>
-     fs[make_ssa_input_ok_def, cfgWfTheory.all_reachable_def] >> metis_tac[]) >>
+     fs[cfgWfTheory.all_reachable_def] >> metis_tac[]) >>
   `wf_function (strip_dalloca_restores fn)` by simp[fmp_strip_wf_function] >>
   `MEM lbl (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre` by
     (irule venomWfPropsTheory.fn_reachable_in_cfg_dfs_pre >> simp[] >>
@@ -456,7 +456,7 @@ Proof
 QED
 
 Triviality fmp_decode_pure_code:
-  wf_function fn /\ make_ssa_input_ok fn /\ fn_inst_wf fn /\
+  wf_function fn /\ all_reachable fn /\ fn_inst_wf fn /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ lookup_block lbl fn'.fn_blocks = SOME bb' /\
   pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
@@ -904,7 +904,7 @@ Proof
 QED
 
 Triviality fmp_decode_replay_read:
-  wf_function fn /\ make_ssa_input_ok fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  wf_function fn /\ all_reachable fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ lookup_block lbl fn'.fn_blocks = SOME bb' /\
   pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
@@ -970,11 +970,12 @@ Proof
   rpt strip_tac >> fs[lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
 QED
 
-Theorem fmp_stage_decode_prefix_structural:
-  wf_function fn /\ make_ssa_input_ok fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+Theorem fmp_frame_decode_prefix:
+  wf_function fn /\ all_reachable fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ s.vs_returndata = t.vs_returndata /\
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\ decode_stop G tn fn s ==>
   decode_abort_prefix_at bb' t /\ get_instruction bb' t.vs_inst_idx = SOME inst
 Proof
@@ -988,15 +989,11 @@ Proof
   Q.SUBGOAL_THEN `pure_decode_opcode inst.inst_opcode \/
                   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
   >- (drule decodeStopReachTheory.decode_frame_window >> simp[MEM] >> metis_tac[]) >>
-  qpat_x_assum `fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
   qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` (fn th =>
-    qpat_x_assum `fmp_frame_rel sm fmp0 raw0 _ _ lo restored fn _ PG G tn.t_var s t`
-      (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_def, LET_THM, th,
+    qpat_x_assum `fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+      fn fn' PG G tn.t_var s t`
+      (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_at_def, LET_THM, th,
                                             optionTheory.option_case_def])) >>
-  rename1 `fmp_stage_lowered infos ctx runner fn lowered` >>
-  `lowered = fn'` by metis_tac[optionTheory.SOME_11] >>
-  qpat_x_assum `lowered = fn'` SUBST_ALL_TAC >>
   qabbrev_tac `k = s.vs_inst_idx` >>
   qabbrev_tac `lbl = s.vs_current_bb` >>
   qabbrev_tac `pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
@@ -1077,6 +1074,21 @@ Proof
     (simp[LENGTH_DROP, Abbr `target_count`, NoAsms] >> decide_tac) >>
   qpat_assum `LENGTH (DROP (pos k) bb'.bb_instructions) <= target_count` (fn th =>
     SIMP_TAC bool_ss [th, TAKE_LENGTH_TOO_LONG])
+QED
+
+Theorem fmp_stage_decode_prefix_structural:
+  wf_function fn /\ make_ssa_input_ok fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
+  active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\ decode_stop G tn fn s ==>
+  decode_abort_prefix_at bb' t /\ get_instruction bb' t.vs_inst_idx = SOME inst
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff]) >>
+  gvs[fmp_focus_rel_at_def, make_ssa_input_ok_def] >>
+  drule_all_then ACCEPT_TAC fmp_frame_decode_prefix
 QED
 
 Theorem fmp_stage_decode_prefix:
