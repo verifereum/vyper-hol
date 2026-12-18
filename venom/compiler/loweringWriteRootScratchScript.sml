@@ -4,7 +4,7 @@ Ancestors
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
   list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix pointerClosure
   lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure stmtLoweringMono loweringShapeRules
-  loweringOutputFreshnessScratch compileUnit compileVyper
+  loweringOutputFreshnessScratch compileUnit compileVyper loweringPackageInsts sorting venomWf vyperCompiler
 
 val one_origin = ``\P func v.
   inline_ptr_single_root P func (Var v)``;
@@ -44,6 +44,66 @@ Proof
   BETA_TAC >> strip_tac
   >- (drule (BETA_RULE lowering_deploy_unique_nonassign_outputs) >> simp[]) >>
   drule (BETA_RULE lowering_runtime_unique_nonassign_outputs) >> simp[]
+QED
+
+Triviality packaged_blocks_partition:
+  !descs blocks entry funcs.
+    package_internal_blocks descs blocks = SOME (entry,funcs) ==>
+    blocks = entry ++ FLAT (MAP (\fnc. fnc.fn_blocks) funcs)
+Proof
+  Induct >- simp[package_internal_blocks_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[package_internal_blocks_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule split_blocks_at_partition >> strip_tac >>
+  first_x_assum drule >> simp[mk_internal_function_metadata, APPEND_ASSOC]
+QED
+
+Triviality ordered_package_blocks_perm:
+  !funcs.
+    PERM (FLAT (MAP (\fnc. order_abi_encode_blocks fnc.fn_blocks) funcs))
+         (FLAT (MAP (\fnc. fnc.fn_blocks) funcs))
+Proof
+  Induct >> simp[] >> gen_tac >>
+  irule PERM_CONG >> simp[order_abi_encode_blocks_perm]
+QED
+
+Triviality extracted_state_instructions_distinct:
+  extract_context_with_internals entry internal_fns st = SOME (ctx,data) /\
+  ctx_inst_ids_distinct ctx ==>
+  ALL_DISTINCT (state_insts st)
+Proof
+  simp[extract_context_with_internals_def, GSYM all_blocks_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  drule packaged_blocks_partition >> disch_tac >>
+  rename1 `all_blocks st = entry_blocks ++ FLAT (MAP _ funcs)` >>
+  `PERM
+     (order_abi_encode_blocks entry_blocks ++
+      FLAT (MAP (\fnc. order_abi_encode_blocks fnc.fn_blocks) funcs))
+     (all_blocks st)` by
+    (PURE_ONCE_ASM_REWRITE_TAC [] >> irule PERM_CONG >>
+     simp[order_abi_encode_blocks_perm, ordered_package_blocks_perm]) >>
+  `PERM
+     (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
+       (order_abi_encode_blocks entry_blocks ++
+        FLAT (MAP (\fnc. order_abi_encode_blocks fnc.fn_blocks) funcs))))
+     (MAP (\i. i.inst_id) (state_insts st))` by
+    (PURE_REWRITE_TAC [state_insts_def, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >> BETA_TAC >>
+     irule PERM_FLAT >> irule PERM_MAP >> first_assum ACCEPT_TAC) >>
+  irule (Q.ISPEC `\i. i.inst_id` ALL_DISTINCT_MAP) >>
+  qpat_assum `PERM _ (MAP _ (state_insts st))` (SUBST1_TAC o SYM o MATCH_MP ALL_DISTINCT_PERM) >>
+  fs[ctx_inst_ids_distinct_def, mk_venom_context_def, mk_raw_function_def,
+     MAP_FLAT, rich_listTheory.FLAT_FLAT, MAP_MAP_o, combinTheory.o_DEF, FLAT_APPEND]
+QED
+
+Triviality added_insts_before_not_after:
+  ci_mono first st /\ ci_mono st last /\ ALL_DISTINCT (state_insts last) /\
+  MEM i (added_insts first st) ==>
+  ~MEM i (added_insts st last)
+Proof
+  fs[ci_mono_def] >> strip_tac >>
+  `state_insts last = state_insts first ++ added_insts first st ++ added_insts st last` by
+    metis_tac[state_insts_cs_extends, APPEND_ASSOC] >>
+  gvs[ALL_DISTINCT_APPEND] >> metis_tac[]
 QED
 
 val address_copy_or_offset = ``\P func fixed bases inst.
