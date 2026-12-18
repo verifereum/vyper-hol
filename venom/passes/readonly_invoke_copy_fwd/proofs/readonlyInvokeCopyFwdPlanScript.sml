@@ -8,9 +8,22 @@ Ancestors
   invokeCopyFwdTransport invokeCopyFwdCommonDefs
   list rich_list pair option passSharedDefs allocaRemapSSA
 
+(* Scratch certificate keeps the two new forwarding arguments at the event.
 Datatype:
   ricf_forward_event = <|
     rfe_ctx : icf_ctx;
+    rfe_index : num;
+    rfe_source : string option;
+    rfe_sites : (instruction # num) list
+  |>
+End
+*)
+Datatype:
+  ricf_forward_event = <|
+    rfe_ctx : icf_ctx;
+    rfe_rule : icf_ctx -> ir_function -> basic_block -> instruction ->
+      (instruction # num) list -> instruction -> bool;
+    rfe_live_fn : ir_function;
     rfe_index : num;
     rfe_source : string option;
     rfe_sites : (instruction # num) list
@@ -26,9 +39,16 @@ Definition ricf_event_source_def:
     | NONE => EL 1 (EL e.rfe_index bb.bb_instructions).inst_operands
 End
 
+(* Original proof-support definition.
 Definition ricf_event_ok_def:
   ricf_event_ok e bb <=>
     ricf_try_forward e.rfe_ctx bb e.rfe_index =
+      SOME (e.rfe_source, e.rfe_sites)
+End
+*)
+Definition ricf_event_ok_def:
+  ricf_event_ok e bb <=>
+    ricf_try_forward e.rfe_rule e.rfe_ctx e.rfe_live_fn bb e.rfe_index =
       SOME (e.rfe_source, e.rfe_sites)
 End
 
@@ -66,6 +86,7 @@ Inductive ricf_block_trace:
     ricf_block_trace bb (e::es) bb')
 End
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_one_forward_certificate:
   ricf_try_forward ctx bb k = SOME (sv, sites) ==>
   ricf_block_trace bb
@@ -73,6 +94,16 @@ Theorem ricf_one_forward_certificate:
         rfe_source := sv; rfe_sites := sites |>]
     (ricf_event_apply
       <| rfe_ctx := ctx; rfe_index := k;
+         rfe_source := sv; rfe_sites := sites |> bb)
+*)
+Theorem ricf_one_forward_certificate:
+  !rule fn ctx bb k sv sites.
+  ricf_try_forward rule ctx fn bb k = SOME (sv, sites) ==>
+  ricf_block_trace bb
+    [<| rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := fn; rfe_index := k;
+        rfe_source := sv; rfe_sites := sites |>]
+    (ricf_event_apply
+      <| rfe_ctx := ctx; rfe_rule := rule; rfe_live_fn := fn; rfe_index := k;
          rfe_source := sv; rfe_sites := sites |> bb)
 Proof
   strip_tac >> irule ricf_block_trace_cons >>
