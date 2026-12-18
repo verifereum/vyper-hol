@@ -355,11 +355,10 @@ Theorem intcall_callee_selected_args[local]:
        op_prov G (EL ((if has_rb then 1 else 0) + i) arg_ops) = SOME (b,bsz) /\
        b <= w2n (EL ((if has_rb then 1 else 0) + i) argv) /\
        w2n (EL ((if has_rb then 1 else 0) + i) argv) + sz <= b + bsz) /\
-  (has_rb ==> ?b bsz.
-    op_prov G (HD arg_ops) = SOME (b,bsz) /\
-    b <= w2n (HD argv) /\ w2n (HD argv) + type_memory_size rtv <= b + bsz /\
-    b + bsz <= t.vs_alloca_next /\ lo <= b) /\
-  (has_rb ==> w2n (HD argv) + type_memory_size rtv <= t.vs_alloca_next) /\
+  (has_rb ==>
+    op_prov G (HD arg_ops) = SOME (w2n (HD argv),type_memory_size rtv) /\
+    w2n (HD argv) + type_memory_size rtv <= t.vs_alloca_next /\
+    lo <= w2n (HD argv)) /\
   (has_rb ==> !i off sz.
      i < LENGTH params /\ ~SND (EL i params) /\
      FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
@@ -4523,7 +4522,7 @@ Proof
         qpat_assum `lookup_var p captured = _` mp_tac >>
         simp[NoAsms, lookup_var_def] >>
         qpat_assum `entered.vs_params = argv` (rewrite_tac o single) >> simp[NoAsms]) >>
-     qpat_assum `T ==> ?b bsz. op_prov G (HD arg_ops) = _ /\ _`
+     qpat_assum `T ==> op_prov G (HD arg_ops) = _ /\ _`
        (strip_assume_tac o SRULE []) >>
      simp[Abbr `ret_dest`, bodyPtrDefsTheory.return_buf_ptr_def] >>
      simp[bodyPtrDefsTheory.ptr_covers_def, Abbr `p`]) >>
@@ -4660,7 +4659,8 @@ Proof
        (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
         Cases_on `has_rb` >> simp[NoAsms, Abbr `ret_dest`] >>
         conj_tac
-        >- (qpat_assum `T ==> w2n (HD argv) + type_memory_size rtv <= _` mp_tac >>
+        >- (qpat_assum `T ==> op_prov G (HD arg_ops) = _ /\ _`
+              (mp_tac o cj 2 o SRULE []) >>
             qpat_assum `at_reserve.vs_alloca_next = t.vs_alloca_next`
               (rewrite_tac o single) >> simp[NoAsms, arithmeticTheory.ADD_COMM]) >>
         map_every qx_gen_tac [`borrowed_name`, `borrowed_base`, `borrowed_size`] >>
@@ -4905,8 +4905,8 @@ Proof
               (qpat_assum `ret_dest = SOME (rb_word,rb_capacity)` mp_tac >>
                Cases_on `has_rb` >> simp[NoAsms, Abbr `ret_dest`] >>
                strip_tac >>
-               qpat_assum `T ==> w2n (HD argv) + type_memory_size rtv <= _`
-                 (mp_tac o SIMP_RULE bool_ss []) >>
+               qpat_assum `T ==> op_prov G (HD arg_ops) = _ /\ _`
+                 (mp_tac o cj 2 o SRULE []) >>
                qpat_assum `mat_state.vs_alloca_next = _` mp_tac >>
                qpat_assum `at_reserve.vs_alloca_next = t.vs_alloca_next` mp_tac >>
                simp[Abbr `at_mat`, arithmeticTheory.ADD_COMM]) >>
@@ -5095,10 +5095,8 @@ Proof
   `return_buf_frame ret_dest ce1 reserved at_reserve` by
     (reverse (Cases_on `has_rb`) >- simp[Abbr `ret_dest`, loweringPostsTheory.return_buf_frame_def] >>
      `w2n (HD argv) + type_memory_size rtv <= t.vs_alloca_next` by
-       (qpat_assum `T ==> ?b bsz. op_prov G (HD arg_ops) = _ /\ _`
-          (qx_choose_then `buf_base` (qx_choose_then `buf_size` strip_assume_tac) o SRULE []) >>
-        irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `buf_base + buf_size` >>
-        conj_tac >> first_assum ACCEPT_TAC) >>
+       (qpat_assum `T ==> op_prov G (HD arg_ops) = _ /\ _`
+          (strip_assume_tac o SRULE []) >> first_assum ACCEPT_TAC) >>
      qpat_assum `return_buf_ptr ret_dest ce1 Gres tnres at_reserve` mp_tac >>
      simp[NoAsms, Abbr `ret_dest`, bodyPtrDefsTheory.return_buf_ptr_def, loweringPostsTheory.return_buf_frame_def] >>
      disch_then (qx_choose_then `rbv` (qx_choose_then `rbsize` strip_assume_tac)) >>
@@ -6319,8 +6317,8 @@ Proof
   `has_rb ==> lo <= w2n (HD argv) /\ 0 < type_memory_size rtv /\
      type_memory_size rtv + 64 < dimword (:256)` by
     (disch_tac >> rpt conj_tac
-     >- (qpat_assum `has_rb ==> ?b bsz. op_prov _ (HD _) = _ /\ _`
-           (drule_then strip_assume_tac) >> decide_tac)
+     >- (qpat_assum `has_rb ==> op_prov G (HD arg_ops) = _ /\ _`
+           (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC)
      >- (qpat_assum `has_rb <=> body_ce.ce_returns_count = 0 /\ ret <> NoneT` mp_tac >>
          simp[]) >>
      irule memoryLocalRhsPropsTheory.allocation_limit_word_room >>
