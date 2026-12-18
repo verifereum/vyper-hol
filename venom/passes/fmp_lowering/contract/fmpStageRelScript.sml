@@ -676,6 +676,27 @@ Definition fmp_stage_ctx_def:
     max_live_eom C = SOME eom
 End
 
+Definition fmp_stage_context_def:
+  fmp_stage_context shape walk rows D C C' vs vs' fmp eom <=>
+    walk C C' /\ dead_wf D /\ shape C /\
+    o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+    code_layout_valid vs' /\
+    vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
+    rows D C C' vs /\ fmp_variant_room (SOME fmp) C' vs' /\
+    max_live_eom C = SOME eom
+End
+
+Theorem fmp_stage_ctx_instance:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom <=>
+  fmp_stage_context o1_ctx_shape
+    (ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+      (o1_walk_view rpolicy 3))
+    (\dt src dst st. o1_pre 3 src dst /\ o1_inv dt 3 src st)
+    D C C' vs vs' fmp eom
+Proof
+  simp[fmp_stage_ctx_def, fmp_stage_context_def] >> metis_tac[]
+QED
+
 (* Why: one source step is matched by the next n instructions of the
    target's block (restores, an expansion, the root), run straight-line;
    t' is past them. *)

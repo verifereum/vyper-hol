@@ -18,6 +18,7 @@ Ancestors
   fmpStageOpSteps
   fmpStageFmpSteps
   fmpStageBlockSim
+  o2FmpLoweringContext o2FmpInvokeSplice
   (* FmpPrune (O2/O3/Os) *)
   fmpPruneSim
   (* lower dload/dloadbytes *)
