@@ -16,10 +16,13 @@ Ancestors
   bodyPtrBytestringBuiltinsBuffer loweringPosts loweringStateRelDefs
   reasonCodeResourcesPtr bodyPtrAttributeFields stateRelProj
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyGhostSiteFragment ctorCallFreeMemory[qualified] ctorCallFreeRules[qualified]
 
 Theorem slice_memory_tail_full_mods:
   compile_slice_data limit (Var src) start cnt N sa = (out,sb) /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+  ghost_sites_placed ctx G s /\
   local_ptrs_reserved cenv sa /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
@@ -70,7 +73,8 @@ Theorem slice_memory_tail_full_mods:
       vv_store_bound cx a a ee (Value result)
         (LocatedValue a (mk_ptr out LocMemory)) t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+      alloca_history func t /\ ghost_sites_placed ctx HG t /\
+      s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
       ptr_vv_ok cx a (Value result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
       ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
@@ -1105,6 +1109,29 @@ Resume slice_memory_tail_full_mods[normal_post]:
      qpat_assum `v.vs_current_bb = sd.cs_current_bb` mp_tac >>
      qpat_assum `sb.cs_current_bb = sd.cs_current_bb` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[]) >>
+  `ghost_sites_placed ctx G3 target` by
+    (`cs_extends sa sb` by
+       (map_every (fn q => qpat_assum q mp_tac)
+          [`cs_extends sa sc`,`cs_extends sc sd`,`cs_extends sd se`,
+           `cs_extends se sf`,`cs_extends sf sb`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[compileEnvTheory.cs_extends_trans]) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+          `src_len` |-> `limit`, `src_data` |-> `Var src`, `start` |-> `start`,
+          `len` |-> `cnt`, `out_size` |-> `N`]
+          ctorCallFreeMemoryTheory.opcode_every_slice_data) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK target,G3,tm)`
+       (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
+         qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+           mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             (Q.INST [`sa` |-> `sa`, `sb` |-> `sb`]
+               ghost_sites_placed_compiled_fragment)) path) inv)))) >>
+     asm_rewrite_tac[]) >>
+  qpat_assum `ghost_sites_placed ctx G3 target` mp_tac >>
   qpat_assum `~s.vs_halted` mp_tac >>
   qpat_assum `!tail. source _ = _` mp_tac >>
   qpat_assum `i+k <= LENGTH bs` mp_tac >>

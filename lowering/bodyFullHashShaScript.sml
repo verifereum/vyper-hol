@@ -19,11 +19,11 @@ Ancestors
   stmtSimProps gasExemptCert vyperStorageTrace vyperStorageFootprint
   bodyLiteralWordOperandPre bodyCreateOperandReplay exprBodyPreProps
   exprSimAbiDecodeCompose bodySimStmtFacts vyperTypeExprSoundness
-  gasOutcomeFullBindMods gasExemptCertMods gasOutcomeFullMods
+  gasOutcomeFullBindMods gasExemptCertMods gasOutcomeFullMods gasOriginGhostSitePlacement
 
 (* Both SHA buffer suffixes allocate only with static ALLOCA. *)
 fun sha_suffix_no_wrap_tac g = (
-  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sm sn)` by
+  `EVERY (\i. i.inst_opcode <> DALLOCA /\ i.inst_opcode <> PARAM) (emitted_insts sm sn)` by
     (FIRST [qpat_assum `compile_sha256_bytes _ sm = (_,sn)` mp_tac,
             qpat_assum `compile_sha256_bytesm _ _ sm = (_,sn)` mp_tac] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -40,7 +40,7 @@ fun sha_suffix_no_wrap_tac g = (
      !pre i post u. emitted_insts sm sn = pre ++ i::post /\
        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM])
+     fs[EVERY_MEM, EVERY_CONJ] >> metis_tac[MEM_APPEND, MEM])
 ) g;
 
 fun sha_memory_prepare_tac1 g = (
@@ -341,6 +341,15 @@ fun sha_success_post_tac build_post g = (
   `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
    ghost_inv_at (DF H) lo d cenv cx (SND (take_call_outcome NONE 2w bs NONE mid)) Gf tf t` by
     metis_tac[] >>
+  `ghost_sites_placed ctx Gf t` by
+    (irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf`
+       (irule_at Any) >>
+     simp[] >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) _` mp_tac >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA /\ i.inst_opcode <> PARAM) _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
   conj_tac
   >- (qpat_assum `MAP (\i. (func.fn_name,i.inst_id) IN gas_explicit_sites ctx shadow_ctx) _ = [F]`
         (fn th => once_rewrite_tac[GSYM th]) >>
