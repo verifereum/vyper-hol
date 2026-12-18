@@ -19,7 +19,7 @@ QED
 Definition ricf_analysis_origins_def:
   ricf_analysis_origins C fn =
     {v | ?k. rma_is_readonly (readonly_mem_analyze C) fn.fn_name k /\
-      rma_origin (dfg_build_function fn)
+      rma_origin (fn_var_defs fn)
         (collect_param_info (icf_fn_meta_of C) fn).fpi_invoke_param_index v k}
 End
 
