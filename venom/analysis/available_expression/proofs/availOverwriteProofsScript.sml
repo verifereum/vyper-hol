@@ -9,24 +9,32 @@ Theorem avail_analyze_invariant:
              aw_snapshots := FEMPTY; aw_reps := FEMPTY;
              aw_keys := FEMPTY;
              aw_next := SUC (FOLDL (λn inst. MAX n inst.inst_id) 0 (fn_insts fn))|> ∧
-  (∀lbl st. invariant st ⇒ invariant (avail_process_block
+  (∀lbl st. invariant st ∧ MEM lbl (cfg_analyze fn).cfg_dfs_pre ⇒
+    invariant (avail_process_block
     <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>
     (cfg_analyze fn) (fn_entry_label fn) fn.fn_blocks lbl st)) ∧
   avail_analyze fn = SOME result ⇒ invariant result
 Proof
   strip_tac >>
+  `EVERY (λlbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre)
+     (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl])` by
+    (Cases_on `entry_block fn` >> simp[fn_entry_label_def] >>
+     drule cfg_analyze_preorder_entry_first >>
+     Cases_on `(cfg_analyze fn).cfg_dfs_pre` >> simp[]) >>
   fs[avail_analyze_def, wl_iterate_opt_def, fn_insts_def, fn_insts_blocks_flat] >>
   rename1 `OWHILE _ _ _ = SOME final` >>
   PairCases_on `final` >> gvs[] >>
   qmatch_asmsub_abbrev_tac `OWHILE guard advance init = SOME _` >>
   mp_tac (WhileTheory.OWHILE_INV_IND
     |> INST_TYPE [alpha |-> ``:string list # avail_work_state``]
-    |> Q.INST [`P` |-> `λp. (invariant:avail_work_state -> bool) (SND p)`]) >>
+    |> Q.INST [`P` |-> `λp. (invariant:avail_work_state -> bool) (SND p) ∧
+        EVERY (λlbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre) (FST p)`]) >>
   disch_then (qspecl_then [`guard`, `advance`, `init`] mp_tac) >>
   impl_tac
   >- (conj_tac >- simp[Abbr `init`] >>
       Cases >> Cases_on `q` >>
-      simp[Abbr `advance`, wl_step_def, boolTheory.COND_RAND]) >>
+      simp[Abbr `advance`, wl_step_def, boolTheory.COND_RAND, listTheory.EVERY_APPEND] >>
+      metis_tac[cfg_dfs_pre_succs_closed]) >>
   disch_then (qspec_then `(final0,final1)` mp_tac) >> simp[]
 QED
 
