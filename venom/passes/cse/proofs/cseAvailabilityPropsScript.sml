@@ -1978,3 +1978,198 @@ Proof
    metis_tac[sortingTheory.PERM_MEM_EQ, listTheory.MEM] >>
  gvs[]
 QED
+
+Theorem avail_key_before_forward[local]:
+ wf_function fn ∧ cse_static_trace fn ps ∧
+ cse_point_has_id fn (LAST ps) id ∧ cse_path_preorder fn src id ∧
+ avail_key_before fn cr key src ⇒ avail_key_before fn cr key id
+Proof
+ strip_tac >> Cases_on `src = id` >> gvs[] >>
+ fs[avail_key_before_def] >> metis_tac[cse_path_preorder_reachable_strict_chain]
+QED
+
+Theorem avail_aligned_transfer[local]:
+ avail_aligned cr u key src ∧ avail_aligned cr u rep_key src ∧
+ avail_aligned cr s key inst ∧
+ (∀opc args. key = ExprOp opc args ∨ rep_key = ExprOp opc args ⇒
+     MAP (avail_ref_opt cr s) args = MAP (avail_ref_opt cr u) args) ⇒
+ avail_aligned cr s rep_key inst
+Proof
+ simp[avail_aligned_def] >> rpt strip_tac >>
+ gvs[] >> metis_tac[listTheory.REVERSE_REVERSE, listTheory.LENGTH_MAP,
+                    listTheory.LENGTH_REVERSE]
+QED
+
+Theorem avail_hit_source_order[local]:
+ wf_function fn ∧ avail_table_ok fn cr ae p ∧
+ FLOOKUP ae key = SOME xs ∧ MEM src xs ∧ cse_point_has_id fn p id ∧
+ cse_static_trace fn ps ∧ LAST ps = p ⇒
+ cse_path_preorder fn src.inst_id id ∧ src.inst_id ≠ id
+Proof
+ strip_tac >> drule_all avail_table_source_preorder >> strip_tac >> simp[] >>
+ spose_not_then assume_tac >>
+ `cse_point_has_id fn (LAST ps) id` by simp[] >>
+ drule_all cse_static_trace_first_id >> strip_tac >>
+ `p' = p` by metis_tac[cse_point_has_id_injective] >>
+ fs[avail_table_ok_def] >>
+ qpat_assum `∀key xs src ps. _`
+   (qspecl_then [`key`, `xs`, `src`, `pre ++ [p]`] mp_tac) >>
+ fs[GSYM rich_listTheory.SNOC_APPEND, listTheory.FRONT_SNOC,
+    listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem avail_hit_trace[local]:
+ wf_function fn ∧ avail_table_ok fn cr ae (bb.bb_label,idx) ∧
+ FLOOKUP ae key = SOME xs ∧ MEM src xs ∧
+ MEM bb fn.fn_blocks ∧ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ∧
+ get_instruction bb idx = SOME inst ⇒
+ cse_path_preorder fn src.inst_id inst.inst_id ∧ src.inst_id ≠ inst.inst_id ∧
+ ∃ps. cse_static_trace fn ps ∧ cse_point_has_id fn (LAST ps) inst.inst_id
+Proof
+ strip_tac >>
+ `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+   (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+ `idx ≤ LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+ `fn_reachable fn bb.bb_label` by metis_tac[cfg_dfs_pre_imp_fn_reachable] >>
+ drule_all cse_static_trace_at >> strip_tac >>
+ `cse_point_has_id fn (LAST ps) inst.inst_id` by
+   fs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()] >>
+ `cse_path_preorder fn src.inst_id inst.inst_id ∧ src.inst_id ≠ inst.inst_id` by
+   metis_tac[avail_hit_source_order] >>
+ simp[] >> qexists_tac `ps` >> simp[]
+QED
+
+Theorem avail_table_ok_exec[local]:
+ avail_table_ok fn cr ae (bb.bb_label,s.vs_inst_idx) ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ⇒
+ avail_table_holds ctx fn cr ae fuel0 s0 events s
+Proof
+ simp[avail_table_ok_def] >> strip_tac >>
+ qpat_x_assum `∀ctx fuel0 s0 events ph. _ ⇒ avail_table_holds _ _ _ _ _ _ _ _`
+   (qspecl_then [`ctx`,`fuel0`,`s0`,`events`,`CseExec n bb s`] mp_tac) >>
+ simp[cse_table_point_def, cse_phase_state_def]
+QED
+
+Theorem avail_hit_key_runtime[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ avail_cse_inv fn cr st ∧
+ avail_table_ok fn cr ae (bb.bb_label,s.vs_inst_idx) ∧
+ FLOOKUP ae (avail_key (dfg_build_function fn) st.aw_reps inst) = SOME xs ∧
+ MEM src xs ∧ FLOOKUP st.aw_reps src.inst_id = SOME rep ∧
+ FLOOKUP st.aw_keys rep = SOME rep_key ∧
+ avail_key_before fn cr rep_key src.inst_id ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧ inst.inst_opcode ≠ PHI ⇒
+ avail_aligned cr s rep_key inst
+Proof
+ strip_tac >>
+ qabbrev_tac `key = avail_key (dfg_build_function fn) st.aw_reps inst` >>
+ `MEM src (fn_insts fn) ∧ avail_key_before fn cr key src.inst_id` by
+   (fs[avail_table_ok_def] >> metis_tac[]) >>
+ drule_all avail_table_ok_exec >> strip_tac >>
+ `∃u. cse_live_run ctx fn fuel0 s0 events src u` by
+   (fs[avail_table_holds_def] >> metis_tac[]) >>
+ fs[cse_live_run_def] >>
+ `cse_prefix ctx fn fuel0 s0 pre (CseExec m db u) ∧
+   get_instruction db u.vs_inst_idx = SOME src` by fs[cse_last_run_def] >>
+ `avail_aligned cr u key src` by
+   (fs[avail_table_ok_def, avail_member_aligned_def] >> metis_tac[]) >>
+ `avail_aligned cr u rep_key src` by
+   (`avail_holds st rep src` by simp[avail_holds_def] >>
+    fs[avail_cse_inv_def, cse_token_binding_def] >> metis_tac[]) >>
+ `avail_aligned cr s key inst` by
+   (simp[Abbr `key`] >> irule avail_transfer_key_aligned >> metis_tac[]) >>
+ irule avail_aligned_transfer >> qexistsl_tac [`key`, `src`, `u`] >>
+ simp[] >> rpt strip_tac >>
+ `cse_table_point events (CseExec n bb s) (bb.bb_label,s.vs_inst_idx)` by
+   simp[cse_table_point_def] >>
+ `∀ps. cse_static_trace fn ps ∧ LAST ps = (bb.bb_label,s.vs_inst_idx) ⇒
+     ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id` by
+   (fs[avail_table_ok_def] >> metis_tac[]) >>
+ gvs[] >>
+ drule_all (SIMP_RULE (srw_ss()) [cse_phase_state_def]
+     (Q.INST [`ph` |-> `CseExec n bb s`] avail_key_last_run_values)) >> simp[]
+QED
+
+
+Theorem avail_hit_binding_step[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ avail_cse_inv fn cr st ∧
+ avail_table_ok fn cr ae (bb.bb_label,s.vs_inst_idx) ∧
+ FLOOKUP ae (avail_key (dfg_build_function fn) st.aw_reps inst) = SOME xs ∧
+ MEM src xs ∧ FLOOKUP st.aw_reps src.inst_id = SOME rep ∧
+ FLOOKUP st.aw_keys rep = SOME rep_key ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧ inst.inst_opcode ≠ PHI ∧
+ step_inst n ctx inst s = OK t ∧ inst.inst_outputs = [y] ⇒
+ ∃z. (cr rep).inst_outputs = [z] ∧ lookup_var z t = lookup_var y t
+Proof
+ strip_tac >>
+ qabbrev_tac `key = avail_key (dfg_build_function fn) st.aw_reps inst` >>
+ drule_all avail_table_ok_exec >> strip_tac >>
+ `MEM src (fn_insts fn) ∧ MEM (cr rep) (fn_insts fn)` by
+   (fs[avail_table_ok_def, avail_cse_inv_def] >> metis_tac[]) >>
+ qpat_assum `cse_prefix _ _ _ _ _ (CseExec _ _ _)`
+   (mp_then Any mp_tac cse_prefix_exec_control) >> simp[] >> strip_tac >>
+ `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+ `MEM inst (fn_insts fn) ∧
+   cse_point_has_id fn (bb.bb_label,s.vs_inst_idx) inst.inst_id` by
+   (fs[get_instruction_def, AllCaseEqs(), cse_point_has_id_def] >>
+    metis_tac[MEM_fn_insts, listTheory.EL_MEM]) >>
+ `inst_wf inst ∧ inst_wf src` by metis_tac[fn_inst_wf_def, fn_insts_mem_block] >>
+ `avail_aligned cr s key inst` by
+   (simp[Abbr `key`] >> irule avail_transfer_key_aligned >> metis_tac[]) >>
+ `src.inst_opcode = inst.inst_opcode ∧ ¬avail_nonidempotent src.inst_opcode` by
+   (fs[avail_table_ok_def, avail_aligned_def] >> metis_tac[avail_expr_11]) >>
+ `inst.inst_opcode ≠ INVOKE` by
+   (strip_tac >> gvs[avail_nonidempotent_def, is_nonidempotent_def]) >>
+ `LENGTH src.inst_outputs = LENGTH inst.inst_outputs` by
+   metis_tac[inst_wf_same_opcode_output_length] >>
+ `∃x. src.inst_outputs = [x]` by
+   (Cases_on `src.inst_outputs` >> gvs[] >>
+    rename1 `src.inst_outputs = out::rest` >> Cases_on `rest` >> gvs[]) >>
+ `∃w u. cse_live_run ctx fn fuel0 s0 events src u ∧
+        lookup_var x s = SOME w ∧ lookup_var y t = SOME w` by
+   (qpat_x_assum `avail_table_holds _ _ _ _ _ _ _ _` mp_tac >>
+    simp[avail_table_holds_def] >>
+    disch_then (qspecl_then [`key`, `xs`] mp_tac) >> simp[] >>
+    strip_tac
+    >- (qpat_x_assum `∀fuel i y t. _` (qspecl_then [`n`, `inst`, `y`, `t`] mp_tac) >>
+        simp[] >> disch_tac >>
+        qpat_x_assum `∀src. MEM src xs ⇒ _` (qspec_then `src` mp_tac) >>
+        simp[]) >>
+    qpat_x_assum `∀src. MEM src xs ⇒ _` (qspec_then `src` mp_tac) >>
+    simp[]) >>
+ `avail_holds st rep src` by simp[avail_holds_def] >>
+ `cse_table_point events (CseExec n bb s) (bb.bb_label,s.vs_inst_idx)` by
+   simp[cse_table_point_def] >>
+ `∀ps. cse_static_trace fn ps ∧ LAST ps = (bb.bb_label,s.vs_inst_idx) ⇒
+     ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id` by
+   (fs[avail_table_ok_def] >> metis_tac[]) >>
+ `lookup_var x s = avail_ref_opt cr s (ExprRef rep)` by
+   (fs[cse_live_run_def] >>
+    drule_all (SIMP_RULE (srw_ss()) [cse_phase_state_def]
+      (Q.INST [`ph` |-> `CseExec n bb s`] avail_live_rep_value)) >> simp[]) >>
+ `∃z. (cr rep).inst_outputs = [z] ∧ lookup_var z s = SOME w` by
+   (qpat_x_assum `lookup_var x s = avail_ref_opt _ _ _` mp_tac >>
+    simp[avail_ref_opt_def, AllCaseEqs()] >> metis_tac[]) >>
+ `cse_static_trace fn (cse_project_trace events (CseExec n bb s)) ∧
+   LAST (cse_project_trace events (CseExec n bb s)) = (bb.bb_label,s.vs_inst_idx)` by
+   (drule cse_prefix_project_trace >> simp[cse_project_trace_last, cse_phase_point_def]) >>
+ `cse_path_preorder fn src.inst_id inst.inst_id ∧ src.inst_id ≠ inst.inst_id` by
+   metis_tac[avail_hit_source_order] >>
+ `cse_path_preorder fn (cr rep).inst_id src.inst_id` by
+   (fs[avail_cse_inv_def, cse_token_binding_def] >> metis_tac[]) >>
+ `(cr rep).inst_id ≠ inst.inst_id` by
+   metis_tac[cse_path_preorder_reachable_strict_chain] >>
+ `cr rep ≠ inst` by metis_tac[] >>
+ `ssa_form fn` by fs[cse_reachable_wf_ssa_def] >>
+ `¬MEM z inst.inst_outputs` by
+   (strip_tac >> `cr rep = inst` by
+      (irule ssa_outputs_same_inst >> fs[fn_insts_def] >>
+       conj_tac >- (qexists_tac `fn` >> simp[]) >> gvs[]) >> gvs[]) >>
+ qexists_tac `z` >> simp[] >>
+ Cases_on `is_terminator inst.inst_opcode`
+ >- metis_tac[step_terminator_preserves_vars] >>
+ metis_tac[step_preserves_non_output_vars]
+QED
