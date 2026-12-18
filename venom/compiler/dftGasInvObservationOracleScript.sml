@@ -1,7 +1,8 @@
 Theory dftGasInvObservationOracle
 Ancestors
   dftGasInvExtraction dftGasInvTraceOrder
-  dftGasInvCreateCrossing dftGasInvCallerExtract dftGasInvObservationReached
+  dftGasInvCallerExtract[qualified,ignore_grammar]
+  dftGasInvCreateCrossing[qualified,ignore_grammar]
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace
   dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
@@ -175,6 +176,11 @@ Theorem inv_lookup_normalized_observation_oracle:
       Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac inv_lookup_normalized_observation_core >>
+  (impl_tac >- asm_simp_tac bool_ss []) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS))
+    (fn th => disj2_tac >> ACCEPT_TAC th)) >>
   `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
   `ALL_DISTINCT consumed /\ ~MEM obs consumed` by
     (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
@@ -183,88 +189,58 @@ Proof
      drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
   drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all dftGasInvExtractionTheory.inv_lookup_missing_predecessors >> strip_tac >>
+  drule_all inv_lookup_missing_predecessors >> strip_tac >>
   `~sT.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
   `dft_remaining_inv fn bb
       (FILTER (\i. ~MEM i consumed) srcpre ++
        obs::FILTER (\i. ~MEM i consumed) srcpost) sT` by
     (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
-  drule_at (Pat `dft_remaining_inv _ _ _ _`) inv_remaining_trace_extension >>
-  disch_then (qspecl_then [`p`, `orc`, `0`, `d`, `ctx`] mp_tac) >>
-  asm_simp_tac bool_ss [] >>
-  disch_then (DISJ_CASES_THEN2 (qx_choose_then `u` (map_every assume_tac o CONJUNCTS))
-     (qx_choosel_then [`done`, `create`, `undone`, `stopped`]
-       (map_every assume_tac o CONJUNCTS)))
-  >- suspend "reached" >>
-  disj2_tac >>
-  drule_all inv_lookup_missing_create_stop >>
-  disch_then (qx_choosel_then [`pre`, `rest`, `sH`] strip_assume_tac) >>
-  qexistsl_tac [`pre`, `create`, `rest`, `sH`] >> simp[]
-QED
-
-Resume inv_lookup_normalized_observation_oracle[reached]:
+  drule_all (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `sT`]
+    (Q.INST [`fuel` |-> `0`] inv_remaining_trace_extension)) >>
+  (disch_then (qspecl_then [`p`, `orc`, `d`, `ctx`]
+    (DISJ_CASES_THEN2
+      (qx_choose_then `u` (map_every assume_tac o CONJUNCTS))
+      (qx_choosel_then [`done`, `create`, `rest`, `stopped`]
+        (map_every assume_tac o CONJUNCTS)))) >|
+   [ALL_TAC, disj2_tac >> drule_all inv_lookup_missing_create_stop >>
+    disch_then (qx_choosel_then [`pre`, `after`, `sH`]
+      (map_every assume_tac o CONJUNCTS)) >>
+    qexistsl_tac [`pre`, `create`, `after`, `sH`] >> asm_rewrite_tac[]]) >>
   `inv_ev_ftrace orc p d ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u` by
     metis_tac[inv_ev_trace_ftrace] >>
   `inv_ev_ftrace orc p d ctx
-    (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
-    metis_tac[inv_ev_ftrace_append] >>
+     (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
+    (simp[inv_ev_ftrace_append] >> qexists_tac `sT` >> asm_rewrite_tac[]) >>
   drule_all inv_lookup_completed_sort >>
   simp[inv_ev_ftrace_append] >>
-  disch_then (qx_choose_then `sS` (map_every assume_tac o CONJUNCTS)) >>
-  drule_all inv_lookup_call_crossings >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (qx_choose_then `sr` (map_every assume_tac o CONJUNCTS)) >>
+  `inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sr` by
+    (qspecl_then [`srcpre`, `pseudos`, `s0`, `sr`] mp_tac
+       (Q.INST [`b` |-> `obs::srcpost`] inv_ev_ftrace_slice) >>
+     simp[APPEND_ASSOC]) >>
+  `sr = sS` by metis_tac[dftGasInvPrefixRunTheory.inv_ev_prefix_unique] >>
+  pop_assum SUBST_ALL_TAC >>
+  disj1_tac >> qexists_tac `sS` >> asm_simp_tac bool_ss [] >>
+  drule_all dftGasInvCallerExtractTheory.inv_lookup_call_crossings >> strip_tac >>
   `EVERY (\x. dft_gas_swap_pair x obs) (FILTER (\i. ~MEM i consumed) srcpre) /\
    EVERY (\x. dft_gas_swap_pair x obs) (FILTER (\i. MEM i consumed) srcpost)` by
     (fs[EVERY_MEM] >> metis_tac[dft_gas_swap_pair_sym]) >>
-  `inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-   sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-   (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-   sS.vs_initial_fmp = sT.vs_initial_fmp` by
-    (drule_all inv_lookup_normalized_observation_reached >>
-     disch_then (qx_choose_then `v` (map_every assume_tac o CONJUNCTS)) >>
-     `inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS` by
-       (irule (iffLR inv_ev_ftrace_slice) >>
-        conj_tac
-        >- (qexistsl_tac [`pseudos`, `obs::srcpost`] >> simp[APPEND_ASSOC]) >>
-        first_assum ACCEPT_TAC) >>
-     `v = sS` by metis_tac[dftGasInvPrefixRunTheory.inv_ev_prefix_unique] >>
-     fs[]) >>
-  disj1_tac >> qexists_tac `sS` >> asm_rewrite_tac[] >>
-  drule_all dft_fn_rel_lookup_order >> strip_tac >>
-  drule_all inv_create_crossings_one_side >>
-  disch_then (DISJ_CASES_THEN assume_tac)
-  >- suspend "source_extra" >>
-  suspend "target_extra"
-QED
-
-Resume inv_lookup_normalized_observation_oracle[source_extra]:
-  `u.vs_requests = sS.vs_requests /\ u.vs_outcomes = sS.vs_outcomes` by
-    (irule inv_ev_crossed_trace_same_oracle >>
-     qexistsl_tac [`ctx`, `d`, `obs`, `orc`, `p`, `FILTER (\i. MEM i consumed) srcpost`] >>
-     fs[FILTER_FILTER, CONJ_COMM]) >>
-  disj2_tac >>
   mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `sT`, `u`]
-    inv_ev_crossed_request_trace) >>
-  fs[FILTER_FILTER, CONJ_COMM] >>
-  disch_then (qx_choose_then `extra` strip_assume_tac) >>
-  qexists_tac `extra` >> simp[]
-QED
-
-Resume inv_lookup_normalized_observation_oracle[target_extra]:
-  `u.vs_requests = sT.vs_requests /\ u.vs_outcomes = sT.vs_outcomes` by
-    (irule inv_ev_crossed_trace_same_oracle >>
-     qexistsl_tac [`ctx`, `d`, `obs`, `orc`, `p`, `FILTER (\i. ~MEM i consumed) srcpre`] >>
-     fs[FILTER_FILTER, CONJ_COMM]) >>
-  disj1_tac >>
+    dftGasInvCreateCrossingTheory.inv_ev_crossed_request_trace) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `missing_requests` (map_every assume_tac o CONJUNCTS)) >>
   mp_tac (Q.SPECL [`FILTER (\i. MEM i consumed) srcpost`, `sS`, `u`]
-    inv_ev_crossed_request_trace) >>
-  fs[FILTER_FILTER, CONJ_COMM] >>
-  disch_then (qx_choose_then `extra` strip_assume_tac) >>
-  qexists_tac `extra` >> simp[]
+    dftGasInvCreateCrossingTheory.inv_ev_crossed_request_trace) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `early_requests` (map_every assume_tac o CONJUNCTS)) >>
+  drule_all dft_fn_rel_lookup_order >> strip_tac >>
+  drule_all dftGasInvCreateCrossingTheory.inv_create_crossings_one_side >>
+  disch_then (DISJ_CASES_THEN assume_tac)
+  >- (disj2_tac >> qexists_tac `missing_requests` >>
+      gvs[FILTER_FILTER, CONJ_COMM, LENGTH_NIL]) >>
+  disj1_tac >> qexists_tac `early_requests` >>
+  gvs[FILTER_FILTER, CONJ_COMM, LENGTH_NIL]
 QED
-
-Finalise inv_lookup_normalized_observation_oracle
-
 
 Theorem inv_lookup_scheduled_observation_oracle:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\

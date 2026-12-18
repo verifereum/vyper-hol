@@ -29,10 +29,9 @@ Theorem codegen_request_cut_outcome:
         (request_cut k u /\ ~in_static_abort_prefix fn u) ==>
         lowered_mem_ok eom (w2n u.vs_initial_fmp) ctx fn inst u)
         out.po_unit.cu_context vs0) /\
-    (fin = asm_opt_finalizer ==>
-      code_end_offset_ok (\ctx fn inst u.
+    code_end_offset_ok (\ctx fn inst u.
         raw_reachable vs0 ctx fn inst u /\
-        request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context) /\
+        request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context /\
     raw_reachable vs unit.cu_context fn inst s /\
     inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests = k /\
     step_inst fuel unit.cu_context inst s = OK s' /\

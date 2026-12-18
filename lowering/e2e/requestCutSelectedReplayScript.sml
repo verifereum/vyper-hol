@@ -122,8 +122,9 @@ fun finish_recording source_fn =
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `supply` |-> `t`, `entry` |-> `nm`,
     `filling` |-> `raw ++ [0w]`, `vi` |-> `vs`, `i` |-> `inst`, `u` |-> `post`,
     `f7` |-> source_fn, `i7` |-> `i8`, `fuel7` |-> `0`, `u7` |-> `u`,
-    `s9` |-> `t9`, `fuel9` |-> `record_fuel`, `guarded` |-> `fin = asm_opt_finalizer`]
-    request_cut_recording_through_o1) >>
+    `s9` |-> `t9`, `fuel9` |-> `record_fuel`]
+    (PURE_REWRITE_RULE [IMP_CLAUSES]
+      (Q.INST [`guarded` |-> `T`] request_cut_recording_through_o1))) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
   disch_then ACCEPT_TAC
@@ -236,6 +237,13 @@ val request_cut_frame_projection_own =
     >- (rpt gen_tac >> strip_tac >> drule_all_then ACCEPT_TAC focus_own_frame_projection)
   end;
 
+val discharge_replay_hypotheses =
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  qx_gen_tac `gs` >>
+  qpat_assum `!gs. ?D f extra. _` (qspec_then `gs` mp_tac) >>
+  disch_then (qx_choosel_then [`Ds`, `source_fuel`, `extra`] strip_assume_tac) >>
+  qexistsl_tac [`Ds`, `source_fuel`, `extra`] >> asm_rewrite_tac[];
+
 val replay_select =
   disch_then (qx_choosel_then
     [`raw_slots`, `sites`, `unused`, `N`, `root_sf`, `root_tf`, `root_entry`, `lbl7`,
@@ -295,17 +303,12 @@ val replay_clipped =
   `short = TAKE (k - LENGTH vs0.vs_requests) vs0.vs_outcomes /\
    clip = (vs with vs_outcomes := short) /\ clip7 = (v7 with vs_outcomes := short)` by
     simp[Abbr `short`, Abbr `clip`, Abbr `clip7`] >>
-  `fin = asm_opt_finalizer ==>
-    LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
-    !fn i. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
-      ~MEM (Label "code_end") i.inst_operands` by
-    (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `supply` |-> `t`, `entry` |-> `nm`,
     `rds` |-> `raw ++ [0w]`, `w7` |-> `v7`, `w` |-> `vs`,
     `i` |-> `inst`, `vi` |-> `clip`, `v7` |-> `clip7`, `reserve` |-> `lo`,
-    `n` |-> `MIN (LENGTH ((markf:256 word list -> 'a list) (raw ++ [0w]))) (LENGTH (raw ++ [0w]))`,
-    `guarded` |-> `fin = asm_opt_finalizer`] request_cut_pre_dft) >>
+    `n` |-> `MIN (LENGTH ((markf:256 word list -> 'a list) (raw ++ [0w]))) (LENGTH (raw ++ [0w]))`]
+    (PURE_REWRITE_RULE [IMP_CLAUSES]
+      (Q.INST [`guarded` |-> `T`] request_cut_pre_dft))) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 (qx_choose_then `eom` (map_every assume_tac o CONJUNCTS)) assume_tac))) >>
@@ -700,8 +703,8 @@ val replay_endpoint_observation =
      POP_ASSUM_LIST (K all_tac) >>
      simp_tac (srw_ss()) [wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
   qpat_assum `mem_inv _ (stage 7) v7` (assume_tac o REWRITE_RULE [request_cut_def]) >>
-  qpat_assum `fin = asm_opt_finalizer ==> code_end_offset_ok _ (stage 7)`
-    (assume_tac o REWRITE_RULE [request_cut_def]) >>
+  qpat_assum `code_end_offset_ok _ (stage 7)`
+    (assume_tac o DISCH ``fin = asm_opt_finalizer`` o REWRITE_RULE [request_cut_def]) >>
   `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==>
     ((?fn7 u ws. raw_reachable v7 (stage 7) fn7 inst8 (u with vs_gas_readings := ws) /\
       ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
@@ -972,17 +975,17 @@ Theorem focus_finalizer_selected_request_replay_own:
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+             ~MEM (Label "code_end") inst.inst_operands) /\
+  LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
   (fin = asm_opt_finalizer ==>
      label_flow_own_ok unit.cu_context /\
-     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                ~MEM (Label "code_end") inst.inst_operands) /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                        ds.ds_items) unit.cu_data_segment /\
      ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
                  MEM inst (fn_insts fn) /\
                  MEM (Label "runtime_begin") inst.inst_operands) ==>
-      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-     LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)) /\
   (vs0.vs_call_ctx.cc_static ==>
      !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                ~MEM (Label "runtime_begin") inst.inst_operands) /\
@@ -1000,13 +1003,12 @@ Theorem focus_finalizer_selected_request_replay_own:
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
     dead_wf D /\
-    (fin = asm_opt_finalizer ==>
-       !fn inst s.
-         raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
-           unit.cu_context fn inst s /\
-         gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
-           (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
-         inst_dload_in_section inst s) /\
+    (!fn inst s.
+       raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
+         unit.cu_context fn inst s /\
+       gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
+         (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
+       inst_dload_in_section inst s) /\
     o1_safe_upto D lo (MIN (LENGTH (markf gs)) (LENGTH gs))
       unit.cu_context (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
     MAP project
@@ -1125,17 +1127,31 @@ Theorem focus_finalizer_selected_request_replay_own:
           mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
             lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t)
             out.po_unit.cu_context vs0) /\
-        (fin = asm_opt_finalizer ==>
-          code_end_offset_ok (\ctx fn inst t.
+        code_end_offset_ok (\ctx fn inst t.
             raw_reachable vs0 ctx fn inst t /\ request_cut k t /\
-            ~in_static_abort_prefix fn t) out.po_unit.cu_context))
+            ~in_static_abort_prefix fn t) out.po_unit.cu_context)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   drule_then assume_tac generate_context_plan_layout_wf >>
+  `fin = asm_opt_finalizer ==>
+     label_flow_own_ok unit.cu_context /\
+     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+                ~MEM (Label "code_end") inst.inst_operands) /\
+     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                       ds.ds_items) unit.cu_data_segment /\
+     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                 MEM inst (fn_insts fn) /\
+                 MEM (Label "runtime_begin") inst.inst_operands) ==>
+      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+     LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+    (disch_tac >>
+     qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   request_cut_setup_own >>
   mp_tac focus_walk_stopped_selection_own >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- discharge_replay_hypotheses) >>
   PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   replay_select >>
   drule_all_then strip_assume_tac request_cut_stage_facts >>
@@ -1207,7 +1223,7 @@ Resume focus_finalizer_selected_request_replay_own[exit]:
   qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   request_cut_frame_projection_own >>
   mp_tac (BETA_RULE (PURE_REWRITE_RULE [LET_THM] request_cut_replay_own)) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- discharge_replay_hypotheses) >>
   disch_then (DISJ_CASES_THEN2
     (qx_choose_then `orc` (map_every assume_tac o CONJUNCTS))
     (map_every assume_tac o CONJUNCTS))

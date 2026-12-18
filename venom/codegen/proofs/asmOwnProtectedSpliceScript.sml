@@ -36,8 +36,15 @@ Theorem asm_own_protected_splice_head:
           (sym_steps_own (pre ++ pat ++ post) env own d u)
           (sym_steps_own (pre ++ repl ++ post) env own e v))
 Proof
-  rw[] >> drule_all asm_own_protected_splice_head_marked >>
-  simp[asm_own_protected_mark_def] >> metis_tac[]
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all asm_own_protected_splice_head_marked >>
+  disch_then (qspecl_then [`env`, `own`]
+    (qx_choose_then `d` (map_every assume_tac o CONJUNCTS))) >>
+  qexists_tac `d` >> asm_rewrite_tac[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `!n a. _ ==> ~asm_own_protected_mark _`
+    (drule_all_then mp_tac) >>
+  simp[asm_own_protected_mark_def]
 QED
 
 Theorem protected_splice_outside_one:

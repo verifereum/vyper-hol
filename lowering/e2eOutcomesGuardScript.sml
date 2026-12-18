@@ -777,21 +777,23 @@ Proof
         CONJUNCT1 o Q.SPEC `[]`) >>
      disch_then (qx_choosel_then [`cf`, `shadow_cf`] strip_assume_tac) >>
      `cf = func` by fs[] >> fs[]) >>
+  mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+    (irule data_section_length_bound >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `assemble prog'` >>
+     asm_rewrite_tac[]) >>
   `fin = asm_opt_finalizer ==>
     label_flow_own_ok unit.cu_context /\
-    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-               ~MEM (Label "code_end") inst.inst_operands) /\
     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                       ds.ds_items) unit.cu_data_segment /\
     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
                 MEM inst (fn_insts fn) /\
                 MEM (Label "runtime_begin") inst.inst_operands) ==>
-     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-    LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
-     impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-     asm_rewrite_tac[] >> metis_tac[data_section_length_bound]) >>
+     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
+    (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* Replay the selected requests with this artifact chain and mark family. *)
   mp_tac (Q.SPECL [`rpolicy`, `unit`, `out`, `"__entry"`]
     (Q.GENL [`rp`, `unit`, `out`, `nm`] focus_packet_pipeline_stages)) >>
