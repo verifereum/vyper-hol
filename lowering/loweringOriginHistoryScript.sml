@@ -65,7 +65,8 @@ Resume lower_budget_checked_edge[next]:
         `p.bp_fn`, `bb`, `p.bp_state`, `fuel`, `current`, `mid`, `following`]
         mp_tac lower_budget_checked_invoke >> simp[]) >>
   qspecl_then [`fuel`, `ctx`, `p.bp_params`, `p.bp_prov`, `p.bp_taint`,
-    `current`, `p.bp_state`, `mid`] assume_tac ghost_step_non_invoke >>
+    `current`, `p.bp_state`, `mid`] assume_tac
+    (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   gvs[] >>
   qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ endpoint` >>
   qexists_tac `h ++ [BudgetStep (LENGTH h) p current fuel (OK mid) endpoint]` >>

@@ -105,7 +105,8 @@ Resume lower_budget_checked_callee_entry[call]:
     (MAP (op_prov p.bp_prov) ops) FEMPTY (p.bp_taint with t_var := FEMPTY) cs` by
     (qspecl_then [`D`, `lo`, `SUC child_fuel`, `ctx`, `p.bp_fn`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `call_inst`, `p.bp_state`, `name`, `ops`,
-       `callee`, `args`, `cs`] mp_tac ptr_safe_step_invoke >> simp[]) >>
+       `callee`, `args`, `cs`] mp_tac
+       (Q.INST [`retaint` |-> `F`] ptr_safe_step_invoke) >> simp[]) >>
   `ptr_safe_run F D lo child_fuel ctx callee callee_point.bp_params
     callee_point.bp_prov callee_point.bp_taint entered` by
     (qpat_x_assum `ptr_safe_blocks F _ _ _ _ callee _ _ _ cs` mp_tac >>
@@ -405,7 +406,7 @@ Resume lower_budget_checked_terminal[block_continue]:
     (entry_prov func mid p.bp_prov) (entry_taint_vars func mid p.bp_taint) mid` by
     (qspecl_then [`D`, `lo`, `SUC rest_fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `current`, `mid`]
-       mp_tac ptr_safe_block_terminator >> simp[]) >>
+       mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_terminator) >> simp[]) >>
   `ptr_safe_run F D lo rest_fuel ctx func next_point.bp_params
     next_point.bp_prov next_point.bp_taint entered` by
     (qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ mid` mp_tac >>
@@ -478,7 +479,8 @@ QED
 
 Resume lower_budget_checked_terminal[within_step]:
   qspecl_then [`fuel`, `ctx`, `p.bp_params`, `p.bp_prov`, `p.bp_taint`,
-    `current`, `s`, `mid`] assume_tac ghost_step_non_invoke >>
+    `current`, `s`, `mid`] assume_tac
+    (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   gvs[Abbr`step_marks`] >>
   qexists_tac `h ++ [BudgetStep (LENGTH h) p current fuel (OK mid) next_point]` >>
   irule lower_budget_path_next >> simp[Abbr`next_point`, Abbr`next_state`] >>
@@ -490,7 +492,7 @@ Resume lower_budget_checked_terminal[within_continue]:
     next_point.bp_prov next_point.bp_taint next_state` by
     (qspecl_then [`D`, `lo`, `fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `current`, `mid`]
-       mp_tac ptr_safe_block_step >>
+       mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_step) >>
      simp[ptr_safe_run_def, Abbr`next_point`, Abbr`next_state`]) >>
   `mem_safe_run fuel ctx func next_state` by
     (qspecl_then [`fuel`, `ctx`, `func`, `s`, `bb`, `current`, `mid`]

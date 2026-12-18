@@ -748,7 +748,8 @@ Proof
   qspecl_then [`cx_dead (H : (bool # bytes32 # type_value) list # num list)
        (initial_evaluation_context am.sources am.layouts tx NONE)`,
     `0`,`fuel`,`unit.cu_context`,`func`,`[]`,`FEMPTY`,`entry_taint`,
-    `entry`,`bb`,`entry`] mp_tac ptrSafeRunTheory.ptr_safe_blocks_block >>
+    `entry`,`bb`,`entry`] mp_tac
+    (Q.INST [`retaint` |-> `F`] ptrSafeRunTheory.ptr_safe_blocks_block) >>
   asm_rewrite_tac[] >> disch_then SUBST1_TAC >>
   qpat_assum `lookup_block entry.vs_current_bb func.fn_blocks = SOME bb`
     (fn th => qpat_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _`
