@@ -3,15 +3,14 @@
  *
  * compile_internal_function starts every internal function with a
  * prologue: the return-buffer PARAM of a memory return, one PARAM per
- * argument (compile_internal_param_decls), RETPC_PARAM, the arguments'
- * pointers (materialize_internal_params: an ALLOCA and an MSTORE for a
- * stack-passed argument, the PARAM itself for a memory-passed one), and
+ * argument followed by its materialization (an ALLOCA and MSTORE for a
+ * stack-passed argument, the PARAM itself for a memory-passed one),
+ * RETPC_PARAM, and
  * the temporary return-value ALLOCA Python allocates.  Run from the state
  * setup_callee gives the INVOKE's callee, it establishes the statement
  * relation for the scope push_function builds from the arguments, before
  * the nonreentrant lock and the body.  The runtime prologue excludes a
- * nonempty constructor reservation: that reservation belongs between the
- * physical entry pseudos and materialization, not after the prologue.
+ * nonempty constructor reservation, which precedes the prologue.
  * compile_internal_function_entry factors this general constructor case.
  *
  * TOP-LEVEL:
@@ -77,19 +76,17 @@ Definition compile_internal_prologue_def:
             od
           else return NONE);
        param_idx_start <- return (if has_return_buf then 1 else 0);
-       params_result <- compile_internal_param_decls params param_idx_start;
-       captured_params <- return (FST params_result);
+       params_result <- compile_internal_prologue_args cenv params param_idx_start;
        next_idx <- return (SND params_result);
        return_pc <- emit_op RETPC_PARAM [Lit (n2w next_idx)];
-       cenv1 <- return
-         (cenv with
+       cenv2 <- return
+         ((FST params_result) with
             <| ce_return_buf :=
                  (case (return_buf_var, cenv.ce_return_buf) of
                     (SOME param_op, SOME (MemLoc _ sz)) =>
                       SOME (PtrVar param_op sz)
                   | _ => cenv.ce_return_buf);
                ce_return_pc := SOME (PtrVar return_pc 0) |>);
-       cenv2 <- materialize_internal_params cenv1 captured_params;
        (case ret_type of
           SOME ret_ty =>
             if cenv.ce_returns_count > 0 then
@@ -102,9 +99,7 @@ Definition compile_internal_prologue_def:
     od
 End
 
-(* The physical entry pseudos must precede a constructor's fixed region.
-   This prefix is shared by the general factorization below and the runtime
-   prologue; it deliberately does not materialize any user parameter. *)
+(* The batched parameter prefix used by the older prologue lemmas. *)
 Definition compile_internal_entry_prefix_def:
   compile_internal_entry_prefix cenv params has_return_buf =
     do rb <- (if has_return_buf then
@@ -121,27 +116,18 @@ Definition compile_internal_entry_prefix_def:
     od
 End
 
-(* General entry, including constructor reservation BEFORE materialization.
-   The existing compile_internal_prologue is its no-reservation specialization;
-   its runtime proofs below need not reason about fixed-region execution. *)
+(* General entry, with constructor reservation before the prologue. *)
 Definition compile_internal_function_entry_def:
   compile_internal_function_entry cenv params has_return_buf
                                   is_ctor_context immutables_len ret_type =
-    do prefix <- compile_internal_entry_prefix cenv params has_return_buf;
-       imm_opt <-
+    do imm_opt <-
          (if is_ctor_context /\ immutables_len > 0 then
             do ar <- compile_fixed_region_with_id immutables_len;
                return (SOME (SND ar).buf_operand)
             od
           else return NONE);
-       cenv2 <- materialize_internal_params (FST prefix) (FST (SND prefix));
-       (case ret_type of
-          SOME ty => if cenv.ce_returns_count > 0 then
-                       do compile_alloc_buffer (type_memory_bytes cenv ty);
-                          return () od
-                     else return ()
-        | NONE => return ());
-       return (cenv2, SND (SND prefix), imm_opt)
+       pr <- compile_internal_prologue cenv params has_return_buf ret_type;
+       return (FST pr, SND pr, imm_opt)
     od
 End
 
@@ -171,7 +157,7 @@ Theorem compile_internal_function_entry_factorization:
   od
 Proof
   simp[FUN_EQ_THM, compile_internal_function_def,
-       compile_internal_function_entry_def, compile_internal_entry_prefix_def,
+       compile_internal_function_entry_def, compile_internal_prologue_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED
@@ -185,10 +171,8 @@ Theorem compile_internal_function_entry_no_reservation:
   od
 Proof
   strip_tac >>
-  simp[FUN_EQ_THM, compile_internal_function_entry_def,
-       compile_internal_entry_prefix_def, compile_internal_prologue_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+  simp[compile_internal_function_entry_def, FUN_EQ_THM,
+       comp_bind_def, comp_return_def]
 QED
 
 (* Runtime/no-reservation factorization only. A constructor with a nonempty
@@ -1602,109 +1586,6 @@ Proof
 QED
 
 (* ===== The callee's entry ===== *)
-Theorem internal_capture_materialization_entry[local]:
-  !has_rb st0 rb stb params caps next stp rpc stc cenv cenv1
-   env args caller func s0.
-    (if has_rb then
-       do p <- emit_op PARAM [Lit 0w]; return (SOME p) od
-     else return NONE) st0 = (rb, stb) /\
-    compile_internal_param_decls params (if has_rb then 1 else 0) stb =
-      ((caps,next),stp) /\
-    emit_op RETPC_PARAM [Lit (n2w next)] stp = (rpc,stc) /\
-    setup_callee func args caller = SOME s0 /\
-    internal_args_rel cenv params env (if has_rb then 1 else 0) args
-      caller.vs_alloca_next caller.vs_memory /\
-    cenv1.ce_vars = cenv.ce_vars ==>
-    ?t mr x.
-      (!n b sz. mr n = SOME (b,sz) <=>
-        ?i off. i < LENGTH params /\ ~SND (EL i params) /\
-          FST (EL i params) = n /\
-          FLOOKUP cenv.ce_vars n = SOME (MemLoc off sz) /\
-          b = w2n (EL ((if has_rb then 1 else 0) + i) args)) /\
-      run_inst_seq (emitted_insts st0 stc) s0 = OK t /\
-      t = s0 with vs_vars := t.vs_vars /\
-      mat_frame st0 s0 t /\
-      fresh_vars_wrt stc t /\
-      rpc = Var x /\ not_fresh_at stc x /\
-      lookup_var x t = SOME s0.vs_return_pc_token /\
-      (has_rb ==> ?p. rb = SOME (Var p) /\ not_fresh_at stc p /\
-                     lookup_var p t = SOME (HD args)) /\
-      mat_pending cenv1 env stc t caller.vs_alloca_next mr caps /\
-      mat_inv func cenv1 env stc t caller.vs_alloca_next mr /\
-      (!n1 n2 b1 sz1 b2 sz2.
-        n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
-        regions_disjoint b1 sz1 b2 sz2)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `fresh_vars_wrt st0 s0 /\ s0.vs_params = args /\
-   s0.vs_memory = caller.vs_memory /\
-   s0.vs_alloca_next = caller.vs_alloca_next /\ s0.vs_allocas = FEMPTY` by
-    (fs[setup_callee_def, AllCaseEqs()] >>
-     gvs[fresh_vars_wrt_def]) >>
-  `LENGTH args < dimword (:256) /\
-   (if has_rb then 1 else 0) + LENGTH params <= LENGTH args` by
-    fs[internal_args_rel_def] >>
-  `has_rb ==> s0.vs_params <> []` by
-    (strip_tac >> Cases_on `args` >> gvs[]) >>
-  drule_all capture_internal_return_buffer_run >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st0 stb) s0 = OK sb` >>
-  `sb.vs_params = args` by (qpat_x_assum `sb = _` SUBST1_TAC >> simp[]) >>
-  `(if has_rb then 1 else 0) + LENGTH params <= LENGTH sb.vs_params /\
-   LENGTH sb.vs_params < dimword (:256)` by fs[] >>
-  drule_all capture_internal_params_run >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts stb stc) sb = OK sc` >>
-  `sc = s0 with vs_vars := sc.vs_vars` by
-    (qpat_x_assum `sc = _` SUBST1_TAC >>
-     qpat_x_assum `sb = _` SUBST1_TAC >> simp[]) >>
-  `LENGTH caps = LENGTH params /\
-   (!i. i < LENGTH params ==> FST (EL i caps) = FST (EL i params) /\
-                             FST (SND (EL i caps)) = SND (EL i params))` by
-    (drule compile_internal_param_decls_shape >> simp[] >> metis_tac[]) >>
-  `internal_args_rel cenv1 params env (if has_rb then 1 else 0) args
-       caller.vs_alloca_next caller.vs_memory` by
-    fs[internal_args_rel_def] >>
-  `sc.vs_memory = caller.vs_memory /\
-   sc.vs_alloca_next = caller.vs_alloca_next /\ sc.vs_allocas = FEMPTY` by
-    (qpat_x_assum `sc = s0 with vs_vars := _` SUBST1_TAC >> simp[]) >>
-  `?mr.
-        (!n b sz. mr n = SOME (b,sz) <=>
-          ?i off. i < LENGTH params /\ ~SND (EL i params) /\
-            FST (EL i params) = n /\
-            FLOOKUP cenv1.ce_vars n = SOME (MemLoc off sz) /\
-            b = w2n (EL ((if has_rb then 1 else 0) + i) args)) /\
-        mat_pending cenv1 env stc sc caller.vs_alloca_next mr caps /\
-        mat_inv func cenv1 env stc sc caller.vs_alloca_next mr /\
-        (!n1 n2 b1 sz1 b2 sz2.
-          n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
-          regions_disjoint b1 sz1 b2 sz2)` by
-    (irule internal_args_materialization_pre >> simp[] >>
-     metis_tac[arithmeticTheory.ADD_COMM]) >>
-  `st0.cs_next_var <= stb.cs_next_var` by
-    (qpat_x_assum `(if has_rb then _ else _) st0 = _` mp_tac >>
-     Cases_on `has_rb` >>
-     simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          fresh_id_def, fresh_var_def, emit_def] >> rpt strip_tac >> gvs[]) >>
-  `mat_frame st0 s0 sc` by
-    (simp[mat_frame_def] >> conj_tac
-     >- (rpt strip_tac >>
-         `not_fresh_at stb x'` by fs[not_fresh_at_def] >> metis_tac[]) >>
-     qpat_x_assum `sc = s0 with vs_vars := _` SUBST1_TAC >>
-     simp[venom_state_component_equality]) >>
-  qexistsl_tac [`sc`, `mr`, `x`] >>
-  conj_tac >- fs[] >>
-  qpat_x_assum `!n b sz. mr n = SOME (b,sz) <=> _` kall_tac >>
-  conj_tac
-  >- (drule_all run_inst_seq_chain >> simp[]) >>
-  `sb.vs_return_pc_token = s0.vs_return_pc_token` by
-    (qpat_x_assum `sb = _` SUBST1_TAC >> simp[]) >>
-  fs[] >> reverse conj_tac >- (first_assum ACCEPT_TAC) >> strip_tac >>
-  qpat_x_assum `has_rb ==> ?p. _` drule >> strip_tac >>
-  qexists_tac `p` >> simp[] >>
-  fs[not_fresh_at_def] >> rpt strip_tac >>
-  qpat_x_assum `!n. stb.cs_next_var <= n ==> _` irule >> decide_tac
-QED
-
-
 Theorem scratch_alloca_run[local]:
   !func cenv scopes st s n.
     local_ptrs_rel func cenv scopes s /\ alloca_inv s /\
@@ -1926,24 +1807,6 @@ Proof
   simp[FLOOKUP_UPDATE] >> Cases_on `name = h0` >> gvs[] >> metis_tac[]
 QED
 
-Theorem materialize_global_binding[local]:
-  !caps cenv st cenv' st'.
-    materialize_internal_params cenv caps st = (cenv', st') /\
-    EVERY (\c. ?off sz. FLOOKUP cenv.ce_vars (FST c) = SOME (MemLoc off sz)) caps ==>
-    !name loc. (!p sz. loc <> PtrVar p sz) /\
-               (!off sz. loc <> MemLoc off sz) ==>
-      (FLOOKUP cenv'.ce_vars name = SOME loc <=>
-       FLOOKUP cenv.ce_vars name = SOME loc)
-Proof
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> eq_tac
-  >- (strip_tac >> drule_all materialize_nonptr_binding >> simp[]) >>
-  strip_tac >>
-  `~MEM name (MAP FST caps)` by
-    (fs[MEM_MAP, EVERY_MEM] >> rpt strip_tac >>
-     first_x_assum drule >> strip_tac >> gvs[] >> metis_tac[]) >>
-  drule materialize_internal_params_shape >> strip_tac >> simp[]
-QED
-
 (* Only initialized constructor immutables need a memory frame. Runtime
    immutables live in the unchanged data section. Each observed typed region
    must lie below the inherited allocation frontier; vs_immutables alone is
@@ -1993,21 +1856,21 @@ Proof
 QED
 
 Theorem internal_body_state_rel[local]:
-  !f func cenv cx vs caller cenv1 cenv2 rb rpc caps st st' env s0 s args st0.
+  !f func cenv cx vs caller cenv2 vars rb rpc env s0 s args st0.
     state_rel H f cenv cx (vs with scopes := []) caller /\
     (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
        internal_immutable_regions (cenv with ce_module := src)
          cx vs caller.vs_alloca_next) /\
-    cenv1 = cenv with <| ce_return_buf := rb; ce_return_pc := rpc |> /\
-    materialize_internal_params cenv1 caps st = (cenv2, st') /\
-    EVERY (\c. ?off sz. FLOOKUP cenv1.ce_vars (FST c) = SOME (MemLoc off sz)) caps /\
+    cenv2 = cenv with <|ce_vars := vars; ce_return_buf := rb; ce_return_pc := rpc|> /\
+    (!name loc. (!p sz. loc <> PtrVar p sz) /\
+               (!off sz. loc <> MemLoc off sz) ==>
+      (FLOOKUP cenv2.ce_vars name = SOME loc <=>
+       FLOOKUP cenv.ce_vars name = SOME loc)) /\
     setup_callee func args caller = SOME s0 /\ mat_frame st0 s0 s /\
     local_ptrs_rel func cenv2 [env] s ==>
     state_rel H func (cenv2 with ce_alloca_locals := T) cx (vs with scopes := [env]) s
 Proof
   rpt gen_tac >> strip_tac >>
-  drule materialize_global_binding >> simp[] >> disch_then assume_tac >>
-  drule materialize_internal_params_shape >> strip_tac >>
   `s.vs_accounts = caller.vs_accounts /\ s.vs_transient = caller.vs_transient /\
    s.vs_call_ctx = caller.vs_call_ctx /\ s.vs_tx_ctx = caller.vs_tx_ctx /\
    s.vs_block_ctx = caller.vs_block_ctx /\ s.vs_logs = caller.vs_logs /\
@@ -2018,7 +1881,8 @@ Proof
     (fs[mat_frame_def, setup_callee_def, AllCaseEqs()] >>
      qpat_x_assum `s = _` SUBST1_TAC >> gvs[]) >>
   `local_ptrs_rel func (cenv2 with ce_alloca_locals := T) [env] s` by
-    (fs[local_ptrs_rel_def, local_region_def, local_backed_def] >>
+    (qpat_x_assum `cenv2 = _` SUBST_ALL_TAC >>
+     fs[local_ptrs_rel_def, local_region_def, local_backed_def] >>
      conj_tac >> first_assum ACCEPT_TAC) >>
   `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor vs s` by
@@ -2052,6 +1916,54 @@ Proof
   simp[]
 QED
 
+Theorem compile_internal_prologue_args_shape[local]:
+  !params cenv idx st pr st'.
+    compile_internal_prologue_args cenv params idx st = (pr,st') ==>
+    st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+    st.cs_next_var <= st'.cs_next_var /\ st.cs_next_id <= st'.cs_next_id /\
+    SND pr = idx + LENGTH params /\
+    (?vars. FST pr = cenv with ce_vars := vars) /\
+    ?new. st'.cs_current_insts = st.cs_current_insts ++ new /\
+          EVERY (\i. i.inst_opcode = PARAM \/ i.inst_opcode = ALLOCA \/
+                     i.inst_opcode = MSTORE) new
+Proof
+  Induct
+  >- (simp[compile_internal_prologue_args_def, comp_return_def] >>
+      rpt strip_tac >> gvs[] >> qexists_tac `cenv.ce_vars` >> simp[]) >>
+  Cases >> rpt gen_tac >>
+  simp[compile_internal_prologue_args_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
+       emit_def] >>
+  pairarg_tac >> gvs[] >> strip_tac >>
+  drule materialize_internal_params_shape >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  gvs[APPEND_ASSOC, EVERY_APPEND, mk_inst_def] >>
+  conj_tac
+  >- (rename1 `FST pr = cenv with ce_vars := final_vars` >>
+      qexists_tac `final_vars` >> simp[]) >>
+  fs[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!i. _ ==> i.inst_opcode = ALLOCA \/ _` drule >> simp[]
+QED
+
+Triviality internal_prologue_args_bindings:
+  !params cenv idx st pr st'.
+    compile_internal_prologue_args cenv params idx st = (pr,st') ==>
+    (!name. ~MEM name (MAP FST params) ==>
+       FLOOKUP (FST pr).ce_vars name = FLOOKUP cenv.ce_vars name) /\
+    (!name loc. FLOOKUP (FST pr).ce_vars name = SOME loc /\
+       (!p sz. loc <> PtrVar p sz) ==>
+       FLOOKUP cenv.ce_vars name = SOME loc)
+Proof
+  Induct >- simp[compile_internal_prologue_args_def, comp_return_def] >>
+  Cases >> rpt gen_tac >> simp[compile_internal_prologue_args_def, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  conj_tac
+  >- (drule materialize_internal_params_shape >> strip_tac >> gvs[] >>
+      rpt strip_tac >> res_tac >> simp[]) >>
+  drule materialize_nonptr_binding >> metis_tac[]
+QED
+
 Theorem compile_internal_prologue_shape[local]:
   !cenv params has_rb ret_type st cenv' rpc st'.
     compile_internal_prologue cenv params has_rb ret_type st = ((cenv',rpc),st') ==>
@@ -2064,12 +1976,11 @@ Proof
   simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
        comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  dxrule compile_internal_param_decls_shape >> strip_tac >>
-  dxrule materialize_internal_params_shape >> strip_tac >>
+  dxrule compile_internal_prologue_args_shape >> strip_tac >>
   Cases_on `has_rb` >> Cases_on `ret_type` >> Cases_on `cenv.ce_returns_count > 0` >>
   gvs[emit_op_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
       fresh_id_def, fresh_var_def, emit_def, compile_alloc_buffer_def] >>
-  simp[is_terminator_def, EVERY_GENLIST, mk_inst_def] >>
+  simp[is_terminator_def, mk_inst_def] >>
   gvs[EVERY_MEM] >> rpt strip_tac >>
   qpat_x_assum `!i. MEM i new ==> _` (qspec_then `i` mp_tac) >>
   simp[is_terminator_def] >> rpt strip_tac >> gvs[is_terminator_def]
@@ -2143,76 +2054,30 @@ Theorem internal_prologue_stages[local]:
   !cenv params has_rb ret_type st0 cenv2 rpc st1.
     compile_internal_prologue cenv params has_rb ret_type st0 =
       ((cenv2,rpc),st1) ==>
-    ?rb stb caps next stp sc ce sm.
+    ?rb stb pr stp sc.
       (if has_rb then
          do p <- emit_op PARAM [Lit 0w]; return (SOME p) od
        else return NONE) st0 = (rb,stb) /\
-      compile_internal_param_decls params (if has_rb then 1 else 0) stb =
-        ((caps,next),stp) /\
-      emit_op RETPC_PARAM [Lit (n2w next)] stp = (rpc,sc) /\
-      ce = cenv with
+      compile_internal_prologue_args cenv params (if has_rb then 1 else 0) stb =
+        (pr,stp) /\
+      emit_op RETPC_PARAM [Lit (n2w (SND pr))] stp = (rpc,sc) /\
+      cenv2 = (FST pr) with
         <|ce_return_buf :=
             (case (rb,cenv.ce_return_buf) of
                (SOME p,SOME (MemLoc off sz)) => SOME (PtrVar p sz)
              | _ => cenv.ce_return_buf);
           ce_return_pc := SOME (PtrVar rpc 0)|> /\
-      materialize_internal_params ce caps sc = (cenv2,sm) /\
       (case ret_type of
          SOME ty => if cenv.ce_returns_count > 0 then
                       do compile_alloc_buffer (type_memory_bytes cenv ty);
                          return () od
                     else return ()
-       | NONE => return ()) sm = ((),st1)
+       | NONE => return ()) sc = ((),st1)
 Proof
   rpt gen_tac >>
   simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
        comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  metis_tac[pairTheory.PAIR]
-QED
-
-Theorem internal_prologue_stage_shapes[local]:
-  !has_rb st0 rb stb params caps next stp rpc sc ce cenv2 sm cenv ret_type st1.
-    (if has_rb then
-       do p <- emit_op PARAM [Lit 0w]; return (SOME p) od
-     else return NONE) st0 = (rb,stb) /\
-    compile_internal_param_decls params (if has_rb then 1 else 0) stb =
-      ((caps,next),stp) /\
-    emit_op RETPC_PARAM [Lit (n2w next)] stp = (rpc,sc) /\
-    materialize_internal_params ce caps sc = (cenv2,sm) /\
-    (case ret_type of
-       SOME ty => if cenv.ce_returns_count > 0 then
-                    do compile_alloc_buffer (type_memory_bytes cenv ty);
-                       return () od
-                  else return ()
-     | NONE => return ()) sm = ((),st1) ==>
-    MAP (\c. (FST c,FST (SND c))) caps = params /\
-    MAP FST caps = MAP FST params /\
-    st0.cs_next_var <= sc.cs_next_var /\
-    sc.cs_next_var <= sm.cs_next_var /\
-    sm.cs_next_var <= st1.cs_next_var /\
-    sc.cs_next_id <= sm.cs_next_id /\
-    sm.cs_next_id <= st1.cs_next_id /\
-    sc.cs_blocks = st0.cs_blocks /\
-    sm.cs_blocks = st0.cs_blocks /\
-    st1.cs_blocks = st0.cs_blocks /\
-    sc.cs_current_bb = st0.cs_current_bb /\
-    sm.cs_current_bb = st0.cs_current_bb /\
-    st1.cs_current_bb = st0.cs_current_bb /\
-    isPREFIX st0.cs_current_insts sc.cs_current_insts /\
-    isPREFIX sc.cs_current_insts sm.cs_current_insts /\
-    isPREFIX sm.cs_current_insts st1.cs_current_insts
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule internal_param_decls_projection >> strip_tac >>
-  drule materialize_internal_params_shape >> strip_tac >>
-  drule internal_scratch_shape >> strip_tac >>
-  qpat_x_assum `emit_op RETPC_PARAM _ _ = _` mp_tac >>
-  Cases_on `has_rb` >>
-  gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_id_def, fresh_var_def, emit_def] >>
-  strip_tac >> gvs[] >>
-  fs[IS_PREFIX_APPEND] >> gvs[] >> simp[APPEND_ASSOC]
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]
 QED
 
 Theorem internal_prologue_segment_members[local]:
@@ -2329,6 +2194,212 @@ Proof
   irule run_inst_seq_static_charge >> metis_tac[]
 QED
 
+Triviality internal_param_capture_run:
+  !is_retpc idx st arg st' s func cenv env floor mr.
+    emit_op (if is_retpc then RETPC_PARAM else PARAM) [Lit (n2w idx)] st = (arg,st') /\
+    (~is_retpc ==> idx < LENGTH s.vs_params /\ idx < dimword (:256)) /\
+    mat_inv func cenv env st s floor mr ==>
+    ?t x.
+      arg = Var x /\ not_fresh_at st' x /\
+      lookup_var x t = SOME (if is_retpc then s.vs_return_pc_token
+                             else EL idx s.vs_params) /\
+      run_inst_seq (emitted_insts st st') s = OK t /\
+      mat_inv func cenv env st' t floor mr /\ mat_frame st s t /\
+      t = s with vs_vars := t.vs_vars /\
+      st'.cs_current_insts = st.cs_current_insts ++ emitted_insts st st' /\
+      st.cs_next_var <= st'.cs_next_var
+Proof
+  rpt gen_tac >>
+  simp[emit_op_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
+       fresh_id_def, fresh_var_def, emit_def] >> strip_tac >> gvs[] >>
+  qabbrev_tac `x = STRING #"%" (toString st.cs_next_var)` >>
+  qabbrev_tac `v = if is_retpc then s.vs_return_pc_token else EL idx s.vs_params` >>
+  qabbrev_tac `t = update_var x v s` >>
+  `run_inst_seq [mk_inst st.cs_next_id (if is_retpc then RETPC_PARAM else PARAM)
+       [Lit (n2w idx)] [x]] s = OK t` by
+    (Cases_on `is_retpc` >> simp[run_inst_seq_def] >>
+     PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
+     gvs[Abbr `t`, Abbr `v`, mk_inst_def, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
+  `not_scope_ptr cenv [env] x` by
+    (simp[Abbr `x`] >> irule local_ptrs_rel_fresh_not_scope_ptr >>
+     qexistsl_tac [`func`, `s`, `st`] >> fs[mat_inv_def]) >>
+  `!n b sz. local_region cenv [env] t n b sz ==>
+    local_region cenv [env] s n b sz` by
+    (`!n b sz. local_region cenv [env] t n b sz <=>
+        local_region cenv [env] s n b sz` suffices_by simp[] >>
+     rpt gen_tac >> irule local_region_lookup_cong >> rpt strip_tac >>
+     `p <> x` by (fs[not_scope_ptr_def] >> metis_tac[]) >>
+     simp[Abbr `t`, update_var_def, lookup_var_def, FLOOKUP_UPDATE]) >>
+  `local_ptrs_rel func cenv [env] t` by
+    (simp[Abbr `t`] >> irule local_ptrs_rel_update_var >> fs[mat_inv_def]) >>
+  qexists_tac `t` >>
+  simp[emitted_insts_def, DROP_LENGTH_APPEND, Abbr `t`, Abbr `v`, Abbr `x`,
+       not_fresh_at_def, fresh_vars_wrt_def, lookup_var_def, update_var_def,
+       FLOOKUP_UPDATE, ASCIInumbersTheory.toString_inj, mat_frame_def,
+       venom_state_component_equality] >>
+  fs[mat_inv_def, update_var_def, alloca_inv_def, allocas_non_overlapping_def,
+     alloca_next_valid_def] >>
+  rpt conj_tac >> rpt strip_tac >>
+  fs[fresh_vars_wrt_def, FLOOKUP_UPDATE, ASCIInumbersTheory.toString_inj] >>
+  res_tac >> fs[] >> decide_tac
+QED
+
+Triviality internal_stack_size_lookup:
+  !params ce ce'.
+    (!name. MEM name (MAP FST params) ==>
+      FLOOKUP ce.ce_vars name = FLOOKUP ce'.ce_vars name) ==>
+    internal_stack_size ce params = internal_stack_size ce' params
+Proof
+  Induct >- simp[internal_stack_size_def] >>
+  Cases >> simp[internal_stack_size_def] >> metis_tac[]
+QED
+
+Triviality internal_prologue_args_run:
+  !params cenv idx st pr st' s func env floor mr.
+    compile_internal_prologue_args cenv params idx st = (pr,st') /\
+    (!i. MEM i (emitted_insts st st') ==> MEM i (fn_insts func)) /\
+    fn_inst_ids_distinct func /\ ALL_DISTINCT (MAP FST params) /\
+    idx + LENGTH params <= LENGTH s.vs_params /\
+    LENGTH s.vs_params < dimword (:256) /\
+    (!i. i < LENGTH params ==> ?off sz entry.
+      FLOOKUP cenv.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) /\
+      FLOOKUP env (FST (EL i params)) = SOME entry /\
+      type_memory_size entry.type <= sz /\ val_wf entry.type entry.value /\
+      if SND (EL i params) then
+        32 <= sz /\ !b m. mem_word_at b m = EL (idx + i) s.vs_params ==>
+          memory_value_rel entry.type entry.value b m
+      else
+        mr (FST (EL i params)) = SOME (w2n (EL (idx + i) s.vs_params),sz) /\
+        w2n (EL (idx + i) s.vs_params) + sz <= floor /\
+        memory_value_rel entry.type entry.value (w2n (EL (idx + i) s.vs_params))
+          s.vs_memory) /\
+    (!n1 n2 b1 sz1 b2 sz2.
+      n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
+      regions_disjoint b1 sz1 b2 sz2) /\
+    mat_inv func cenv env st s floor mr /\
+    s.vs_alloca_next + internal_stack_size cenv params < dimword (:256) ==>
+    ?t. run_inst_seq (emitted_insts st st') s = OK t /\
+        mat_inv func (FST pr) env st' t floor mr /\ mat_frame st s t /\
+        t.vs_alloca_next = s.vs_alloca_next + internal_stack_size cenv params
+Proof
+  Induct
+  >- (simp[compile_internal_prologue_args_def, comp_return_def,
+           internal_stack_size_def] >> rpt strip_tac >> gvs[] >>
+      qexists_tac `s` >>
+      simp[emitted_insts_def, DROP_LENGTH_NIL, run_inst_seq_def, mat_frame_refl]) >>
+  Cases >> rpt gen_tac >>
+  simp[compile_internal_prologue_args_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  rename1 `materialize_internal_params cenv [(name,stack,arg)] cap_st = (ce,mid)` >>
+  `idx < LENGTH s.vs_params /\ idx < dimword (:256)` by decide_tac >>
+  drule_all (SRULE [] (Q.SPEC `F` internal_param_capture_run)) >>
+  strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st cap_st) s = OK captured` >>
+  qpat_assum `materialize_internal_params _ _ _ = _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL materialize_internal_params_shape)) >>
+  qpat_assum `compile_internal_prologue_args ce params _ mid = _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL compile_internal_prologue_args_shape)) >>
+  `emitted_insts st st' =
+    emitted_insts st cap_st ++ emitted_insts cap_st mid ++ emitted_insts mid st'` by
+    (`mid.cs_current_insts = cap_st.cs_current_insts ++ emitted_insts cap_st mid` by
+       qpat_assum `mid.cs_current_insts = cap_st.cs_current_insts ++ _`
+         (fn th => REWRITE_TAC[emitted_insts_def, th, DROP_LENGTH_APPEND]) >>
+     `st'.cs_current_insts = mid.cs_current_insts ++ emitted_insts mid st'` by
+       qpat_assum `st'.cs_current_insts = mid.cs_current_insts ++ _`
+         (fn th => REWRITE_TAC[emitted_insts_def, th, DROP_LENGTH_APPEND]) >>
+     mp_tac (Q.SPECL [`cap_st`, `mid`, `st'`] emitted_insts_append) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     strip_tac >>
+     `st'.cs_current_insts = cap_st.cs_current_insts ++ emitted_insts cap_st st'` by
+       metis_tac[APPEND_ASSOC] >>
+     mp_tac (Q.SPECL [`st`, `cap_st`, `st'`] emitted_insts_append) >>
+     impl_tac >- asm_rewrite_tac[] >> simp[]) >>
+  `captured.vs_memory = s.vs_memory` by
+    (qpat_x_assum `captured = _` SUBST1_TAC >> simp[]) >>
+  `mat_pending cenv env cap_st captured floor mr [(name,stack,arg)]` by
+    (qpat_assum `!i. i < SUC (LENGTH params) ==> _`
+       (strip_assume_tac o SRULE [] o Q.SPEC `0`) >>
+     simp[mat_pending_def] >>
+     Cases_on `stack` >> gvs[] >> first_assum ACCEPT_TAC) >>
+  `!i. MEM i (emitted_insts cap_st mid) ==> MEM i (fn_insts func)` by
+    (rpt strip_tac >>
+     qpat_assum `!i. MEM i (emitted_insts st st') ==> _` irule >> simp[]) >>
+  `!i. MEM i (emitted_insts mid st') ==> MEM i (fn_insts func)` by
+    (rpt strip_tac >>
+     qpat_assum `!i. MEM i (emitted_insts st st') ==> _` irule >> simp[]) >>
+  `captured.vs_alloca_next = s.vs_alloca_next /\
+   captured.vs_params = s.vs_params` by
+    (qpat_x_assum `captured = _` SUBST1_TAC >> simp[]) >>
+  `internal_stack_size cenv ((name,stack)::params) =
+     internal_stack_size cenv [(name,stack)] + internal_stack_size cenv params` by
+    simp[internal_stack_size_def] >>
+  `captured.vs_alloca_next + internal_stack_size cenv [(name,stack)]
+      < dimword (:256)` by
+    (qpat_assum `s.vs_alloca_next + internal_stack_size _ (_::_) < _` mp_tac >>
+     simp[] >> decide_tac) >>
+  mp_tac (Q.SPECL [`[(name,stack,arg)]`, `cenv`, `cap_st`, `ce`, `mid`,
+    `func`, `env`, `captured`, `floor`, `mr`]
+    (REWRITE_RULE [GSYM emitted_insts_def] materialize_run_compact)) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[] >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts cap_st mid) captured = OK materialized` >>
+  `internal_stack_size ce params = internal_stack_size cenv params` by
+    (irule internal_stack_size_lookup >> rpt strip_tac >>
+     qpat_assum `!n. ~MEM n (MAP FST [(name,stack,arg)]) ==> _`
+       (irule o SRULE []) >> CCONTR_TAC >> gvs[]) >>
+  `materialized.vs_params = s.vs_params` by
+    (fs[mat_frame_def] >>
+     qpat_x_assum `materialized = _` SUBST1_TAC >> simp[]) >>
+  qpat_x_assum `!cenv idx st pr st' s func env floor mr. _`
+    (qspecl_then [`ce`, `idx + 1`, `mid`, `pr`, `st'`, `materialized`,
+                  `func`, `env`, `floor`, `mr`] mp_tac) >>
+  simp[] >> impl_tac >- suspend "tail" >> strip_tac >>
+  qexists_tac `t` >> simp[] >> conj_tac
+  >- (PURE_ONCE_REWRITE_TAC [GSYM APPEND_ASSOC] >>
+      qpat_assum `run_inst_seq (emitted_insts st cap_st) s = OK captured`
+        (mp_then Any (qspec_then `emitted_insts cap_st mid ++ emitted_insts mid st'` SUBST1_TAC)
+          run_inst_seq_append) >>
+      qpat_assum `run_inst_seq (emitted_insts cap_st mid) captured = OK materialized`
+        (mp_then Any (qspec_then `emitted_insts mid st'` SUBST1_TAC) run_inst_seq_append) >>
+      simp[]) >>
+  irule mat_frame_trans >> qexistsl_tac [`cap_st`, `captured`] >>
+  simp[not_fresh_at_def] >> irule mat_frame_trans >>
+  qexistsl_tac [`mid`, `materialized`] >> simp[not_fresh_at_def]
+QED
+
+Resume internal_prologue_args_run[tail]:
+  conj_tac >- suspend "tail_slot" >>
+  first_assum ACCEPT_TAC
+QED
+
+Resume internal_prologue_args_run[tail_slot]:
+  rpt strip_tac >>
+  qabbrev_tac `slot = i + (idx + 1)` >>
+  `SUC i + idx = slot /\ idx + SUC i = slot` by
+    (simp[Abbr `slot`] >> decide_tac) >>
+  `SUC i < SUC (LENGTH params)` by simp[] >>
+  qpat_assum `!i. i < SUC (LENGTH params) ==> _`
+    (qspec_then `SUC i` (fn th =>
+      qpat_assum `SUC i < SUC (LENGTH params)`
+        (strip_assume_tac o SRULE [] o MP th))) >>
+  `FST (EL i params) <> name` by (fs[MEM_MAP, MEM_EL] >> metis_tac[]) >>
+  `FLOOKUP vars (FST (EL i params)) = FLOOKUP cenv.ce_vars (FST (EL i params))` by
+    (qpat_assum `ce = cenv with ce_vars := vars` (fn eq =>
+       qpat_assum `!n. ~MEM n (MAP FST [(name,stack,arg)]) ==> _`
+         (irule o SRULE [eq])) >> simp[]) >>
+  qpat_assum `Abbrev (slot = _)`
+    (fn th => PURE_ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  Cases_on `SND (EL i params)` >> gvs[] >>
+  irule memoryValueFrameTheory.memory_value_rel_mem_agree_region >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`sz`, `s.vs_memory`] >> simp[] >>
+  fs[mat_frame_def, mat_inv_def] >>
+  qpat_x_assum `captured = _` SUBST_ALL_TAC >> simp[] >>
+  qpat_x_assum `!b n. _ ==> mem_bytes_at b n materialized.vs_memory = _`
+    (irule o GSYM) >> decide_tac
+QED
+Finalise internal_prologue_args_run[local]
+
 Theorem internal_prologue_run:
   !cenv params has_rb ret_type st0 cenv2 return_pc st1 func args caller
    s0 f cx vs env.
@@ -2387,148 +2458,190 @@ Theorem internal_prologue_run:
 Proof
   rpt gen_tac >> strip_tac >>
   drule internal_prologue_stages >> strip_tac >>
-  drule_all internal_prologue_stage_shapes >> strip_tac >>
-  `ce.ce_vars = cenv.ce_vars` by simp[] >>
-  `internal_stack_size ce params = internal_stack_size cenv params` by
-    (irule internal_stack_size_vars >> simp[]) >>
-  qpat_x_assum `ce = _` (mk_asm "cenv_stage") >>
-  drule_all internal_capture_materialization_entry >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st0 sc) s0 = OK t` >>
-  drule_all internal_prologue_segment_members >>
-  disch_then (qspec_then `sc` strip_assume_tac) >>
-  `ALL_DISTINCT (MAP FST caps)` by fs[internal_args_rel_def] >>
-  `t.vs_alloca_next = caller.vs_alloca_next` by
-    (qpat_x_assum `t = s0 with vs_vars := _` SUBST1_TAC >>
-     drule setup_callee_frontier >> simp[]) >>
-  `t.vs_alloca_next +
-    internal_stack_size ce (MAP (\c. (FST c,FST (SND c))) caps) < dimword (:256)` by
-    simp[] >>
-  `!i. MEM i (DROP (LENGTH sc.cs_current_insts) sm.cs_current_insts) ==>
-       MEM i (fn_insts func)` by fs[emitted_insts_def] >>
-  drule_all materialize_run_compact >> strip_tac >>
-  rename1 `mat_inv func cenv2 env sm u _ _` >>
-  qpat_x_assum `mat_inv func cenv2 env sm u _ _`
-    (strip_assume_tac o REWRITE_RULE [mat_inv_def]) >>
+  drule compile_internal_prologue_args_shape >> strip_tac >>
+  drule internal_prologue_args_bindings >> strip_tac >>
+  drule internal_scratch_shape >> strip_tac >>
+  `fresh_vars_wrt st0 s0 /\ s0.vs_params = args /\
+   s0.vs_memory = caller.vs_memory /\
+   s0.vs_alloca_next = caller.vs_alloca_next /\ s0.vs_allocas = FEMPTY` by
+    (fs[setup_callee_def, AllCaseEqs()] >> gvs[fresh_vars_wrt_def]) >>
+  `has_rb ==> s0.vs_params <> []` by
+    (fs[internal_args_rel_def] >> strip_tac >> Cases_on `args` >> gvs[]) >>
+  drule_all capture_internal_return_buffer_run >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st0 stb) s0 = OK sb` >>
+  `mat_frame st0 s0 sb` by
+    (simp[mat_frame_def] >>
+     qpat_assum `sb = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+     simp[venom_state_component_equality]) >>
+  `sb.vs_params = args /\ sb.vs_memory = caller.vs_memory /\
+   sb.vs_alloca_next = caller.vs_alloca_next /\ sb.vs_allocas = FEMPTY` by
+    (qpat_assum `sb = _` SUBST1_TAC >> simp[]) >>
+  drule internal_args_regions >> strip_tac >>
+  drule internal_args_initial_locals >>
+  disch_then (qspecl_then [`func`, `sb`] strip_assume_tac) >>
+  `mat_inv func cenv env stb sb caller.vs_alloca_next mr` by
+    simp[mat_inv_def, alloca_inv_def, alloca_next_valid_def,
+         allocas_non_overlapping_def] >>
+  `st0.cs_next_var <= stb.cs_next_var` by
+    (qpat_assum `(if has_rb then _ else _) st0 = _` mp_tac >>
+     rpt (pop_assum kall_tac) >> Cases_on `has_rb` >>
+     simp[emit_op_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
+          fresh_id_def, fresh_var_def, emit_def] >>
+     rpt strip_tac >> gvs[]) >>
+  `isPREFIX stp.cs_current_insts sc.cs_current_insts` by
+    (qpat_assum `emit_op RETPC_PARAM _ _ = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     simp[emit_op_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
+          fresh_id_def, fresh_var_def, emit_def] >>
+     strip_tac >> gvs[IS_PREFIX_APPEND]) >>
+  `isPREFIX stp.cs_current_insts st1.cs_current_insts` by
+    metis_tac[IS_PREFIX_TRANS, IS_PREFIX_APPEND] >>
+  qspecl_then [`st0`, `st1`, `func`, `stb`, `stp`] mp_tac
+    internal_prologue_segment_members >>
+  impl_tac >- simp[] >> strip_tac >>
+  `?u. run_inst_seq (emitted_insts stb stp) sb = OK u /\
+       mat_inv func (FST pr) env stp u caller.vs_alloca_next mr /\
+       mat_frame stb sb u` by
+    (mp_tac (Q.SPECL [`params`, `cenv`, `if has_rb then 1 else 0`,
+       `stb`, `pr`, `stp`, `sb`, `func`, `env`,
+       `caller.vs_alloca_next`, `mr`] internal_prologue_args_run) >>
+     impl_tac >- suspend "args" >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all (SRULE [] (Q.SPEC `T` internal_param_capture_run)) >>
+  strip_tac >>
+  rename1 `run_inst_seq (emitted_insts stp sc) u = OK r` >>
+  `mat_inv func cenv2 env sc r caller.vs_alloca_next mr` by
+    (qpat_assum `mat_inv func (FST pr) env sc r _ _` mp_tac >>
+     qpat_x_assum `cenv2 = _` SUBST_ALL_TAC >>
+     rpt (pop_assum kall_tac) >>
+     simp[mat_inv_def, local_ptrs_rel_def, local_region_def, local_backed_def] >>
+     strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [mat_inv_def]) >>
+  qspecl_then [`st0`, `st1`, `func`, `stp`, `sc`] mp_tac
+    internal_prologue_segment_members >>
+  impl_tac >- simp[IS_PREFIX_APPEND] >> strip_tac >>
   drule_all internal_scratch_run >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts sc st1) r = OK t'` >>
+  `mat_frame stp u t'` by
+    (irule mat_frame_trans >> qexistsl_tac [`sc`, `r`] >>
+     simp[not_fresh_at_def]) >>
+  `mat_frame stb sb t'` by
+    (irule mat_frame_trans >> qexistsl_tac [`stp`, `u`] >>
+     simp[not_fresh_at_def]) >>
   `mat_frame st0 s0 t'` by
-    (qpat_x_assum `mat_frame st0 s0 t` mp_tac >>
-     qpat_x_assum `mat_frame sc t u` mp_tac >>
-     qpat_x_assum `mat_frame sm u t'` mp_tac >>
-     qpat_x_assum `st0.cs_next_var <= sc.cs_next_var` mp_tac >>
-     qpat_x_assum `sc.cs_next_var <= sm.cs_next_var` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >>
-     `mat_frame sc t t'` by
-       (irule mat_frame_trans >> qexistsl_tac [`sm`, `u`] >>
-        simp[] >> fs[not_fresh_at_def]) >>
-     irule mat_frame_trans >> qexistsl_tac [`sc`, `t`] >>
-     simp[] >> fs[not_fresh_at_def]) >>
+    (irule mat_frame_trans >> qexistsl_tac [`stb`, `sb`] >>
+     simp[not_fresh_at_def]) >>
   qexists_tac `t'` >>
   conj_tac >- suspend "sequence" >>
   conj_tac >- suspend "separation" >>
   conj_tac >- suspend "relation" >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  simp[] >> suspend "returns"
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  suspend "returns"
+QED
+
+Resume internal_prologue_run[args]:
+  qpat_x_assum `!n b sz. mr n = SOME (b,sz) <=> _` kall_tac >>
+  qpat_assum `internal_args_rel _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [internal_args_rel_def]) >>
+  fs[] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!i. i < LENGTH params ==> ?off sz entry. _` drule >>
+      strip_tac >> qexistsl_tac [`off`, `sz`, `entry`] >>
+      Cases_on `SND (EL i params)` >> fs[] >>
+      qpat_assum `!i off sz. _` drule_all >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume internal_prologue_run[sequence]:
-  qpat_x_assum `run_inst_seq (emitted_insts st0 sc) s0 = _` mp_tac >>
-  qpat_x_assum `run_inst_seq (DROP _ _) t = _` mp_tac >>
-  qpat_x_assum `run_inst_seq (emitted_insts sm st1) u = _` mp_tac >>
-  qpat_x_assum `isPREFIX st0.cs_current_insts sc.cs_current_insts` mp_tac >>
-  qpat_x_assum `isPREFIX sc.cs_current_insts sm.cs_current_insts` mp_tac >>
-  qpat_x_assum `isPREFIX sm.cs_current_insts st1.cs_current_insts` mp_tac >>
-  rpt (pop_assum kall_tac) >> rpt strip_tac >>
-  `sc.cs_current_insts = st0.cs_current_insts ++ emitted_insts st0 sc` by
-    (qpat_x_assum `isPREFIX st0.cs_current_insts _` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[IS_PREFIX_APPEND] >>
-     strip_tac >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
-  `sm.cs_current_insts = sc.cs_current_insts ++ emitted_insts sc sm` by
-    (qpat_x_assum `isPREFIX sc.cs_current_insts _` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[IS_PREFIX_APPEND] >>
-     strip_tac >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
-  `st1.cs_current_insts = sm.cs_current_insts ++ emitted_insts sm st1` by
-    (qpat_x_assum `isPREFIX sm.cs_current_insts _` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[IS_PREFIX_APPEND] >>
-     strip_tac >> simp[emitted_insts_def, DROP_LENGTH_APPEND]) >>
-  `run_inst_seq (emitted_insts sc sm) t = OK u` by fs[emitted_insts_def] >>
-  drule_all run_inst_seq_chain >> strip_tac >>
-  `run_inst_seq (emitted_insts sc st1) t = OK t'` by metis_tac[] >>
-  qpat_x_assum `sm.cs_current_insts = _` kall_tac >>
-  drule_all run_inst_seq_chain >> strip_tac >>
-  metis_tac[]
+  `stp.cs_current_insts = stb.cs_current_insts ++ emitted_insts stb stp` by
+    qpat_assum `stp.cs_current_insts = stb.cs_current_insts ++ _`
+      (fn th => REWRITE_TAC [emitted_insts_def, th, DROP_LENGTH_APPEND]) >>
+  `st1.cs_current_insts = sc.cs_current_insts ++ emitted_insts sc st1` by
+    (qpat_assum `isPREFIX sc.cs_current_insts st1.cs_current_insts`
+       (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+     qpat_assum `st1.cs_current_insts = sc.cs_current_insts ++ _`
+       (fn th => REWRITE_TAC [emitted_insts_def, th, DROP_LENGTH_APPEND])) >>
+  qspecl_then [`st0`, `stb`, `stp`, `s0`, `sb`]
+    mp_tac run_inst_seq_chain >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `run_inst_seq (emitted_insts st0 stp) s0 = OK u` by simp[] >>
+  qspecl_then [`st0`, `stp`, `sc`, `s0`, `u`]
+    mp_tac run_inst_seq_chain >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `run_inst_seq (emitted_insts st0 sc) s0 = OK r` by simp[] >>
+  qspecl_then [`st0`, `sc`, `st1`, `s0`, `r`]
+    mp_tac run_inst_seq_chain >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
 QED
+
 Resume internal_prologue_run[relation]:
-  `EVERY (\c. ?off sz. FLOOKUP ce.ce_vars (FST c) = SOME (MemLoc off sz)) caps` by
-    (qpat_x_assum `internal_args_rel _ _ _ _ _ _ _` mp_tac >>
-     qpat_x_assum `ce.ce_vars = _` mp_tac >>
-     qpat_x_assum `MAP (\c. (FST c,FST (SND c))) caps = params` mp_tac >>
-     rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[] >>
-     fs[internal_args_rel_def, EVERY_MEM, MEM_MAP, MEM_EL, EL_MAP] >>
-     rpt strip_tac >> gvs[] >>
-     first_x_assum drule >> strip_tac >> metis_tac[]) >>
-  qpat_x_assum `state_rel _ _ _ _ _ _` mp_tac >>
-  qpat_x_assum `!src. _ ==> internal_immutable_regions _ _ _ _` mp_tac >>
-  qpat_x_assum `setup_callee _ _ _ = _` mp_tac >>
-  qpat_x_assum `materialize_internal_params ce caps sc = _` mp_tac >>
-  qpat_x_assum `EVERY _ caps` mp_tac >>
-  qpat_x_assum `mat_frame st0 s0 t'` mp_tac >>
-  qpat_x_assum `local_ptrs_rel func cenv2 [env] t'` mp_tac >>
-  qpat_x_assum `alloca_inv t'` mp_tac >>
-  qpat_x_assum `!inst w base sz. _ ==> sz = w2n w` mp_tac >>
-  asm_x "cenv_stage" mp_tac >>
-  rpt (pop_assum kall_tac) >> rpt strip_tac >>
+  `cenv2.ce_vars = (FST pr).ce_vars` by
+    (qpat_assum `cenv2 = _` SUBST1_TAC >> simp[]) >>
+  `?vars rb rpc. cenv2 = cenv with
+      <|ce_vars := vars; ce_return_buf := rb; ce_return_pc := rpc|>` by
+    (qexistsl_tac [`cenv2.ce_vars`, `cenv2.ce_return_buf`, `cenv2.ce_return_pc`] >>
+     qpat_assum `cenv2 = _` SUBST1_TAC >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `!name loc. (!p sz. loc <> PtrVar p sz) /\
+              (!off sz. loc <> MemLoc off sz) ==>
+       (FLOOKUP cenv2.ce_vars name = SOME loc <=>
+        FLOOKUP cenv.ce_vars name = SOME loc)` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `cenv2.ce_vars = (FST pr).ce_vars` (fn th => REWRITE_TAC [th]) >>
+     eq_tac
+     >- (strip_tac >>
+         qpat_assum `!name loc. FLOOKUP (FST pr).ce_vars name = _ /\ _ ==> _`
+           irule >> simp[]) >>
+     strip_tac >>
+     `~MEM name (MAP FST params)` by
+       (fs[internal_args_rel_def, MEM_EL, EL_MAP] >>
+        rpt strip_tac >>
+        qpat_assum `!i. i < LENGTH params ==> ?off sz entry. _` drule >>
+        strip_tac >> gvs[EL_MAP]) >>
+     simp[]) >>
   drule_all internal_body_state_rel >> simp[]
 QED
+
 Resume internal_prologue_run[returns]:
-  qpat_x_assum `mat_frame sc t u` mp_tac >>
-  qpat_x_assum `mat_frame sm u t'` mp_tac >>
-  qpat_x_assum `sc.cs_next_var <= sm.cs_next_var` mp_tac >>
-  qpat_x_assum `sm.cs_next_var <= st1.cs_next_var` mp_tac >>
-  qpat_x_assum `lookup_var x t = _` mp_tac >>
-  qpat_x_assum `not_fresh_at sc x` mp_tac >>
-  qpat_x_assum `has_rb ==> ?p. _` mp_tac >>
-  qpat_x_assum `materialize_internal_params ce caps sc = _` mp_tac >>
-  asm_x "cenv_stage" mp_tac >>
-  rpt (pop_assum kall_tac) >> ntac 9 strip_tac >>
-  `mat_frame sc t t'` by
-    (irule mat_frame_trans >> qexistsl_tac [`sm`, `u`] >>
-     simp[] >> fs[not_fresh_at_def]) >>
+  `u.vs_return_pc_token = s0.vs_return_pc_token` by
+    (qpat_assum `mat_frame stb sb u` (strip_assume_tac o REWRITE_RULE [mat_frame_def]) >>
+     qpat_assum `u = _` SUBST1_TAC >> qpat_assum `sb = _` SUBST1_TAC >> simp[]) >>
   conj_tac
-  >- (conj_tac >- fs[not_fresh_at_def] >>
-      fs[mat_frame_def]) >>
-  strip_tac >> first_x_assum drule >> strip_tac >>
+  >- (qexists_tac `x` >> simp[] >>
+      fs[mat_frame_def, not_fresh_at_def]) >>
+  strip_tac >> qpat_assum `has_rb ==> ?p. _` drule >> strip_tac >>
   qexists_tac `p` >> conj_tac >- fs[not_fresh_at_def] >>
   conj_tac >- fs[mat_frame_def] >>
-  drule materialize_internal_params_shape >> strip_tac >> simp[]
+  qpat_assum `cenv2 = _` SUBST1_TAC >> simp[]
 QED
 Resume internal_prologue_run[separation]:
   gen_tac >> disch_tac >>
-  drule materialize_internal_params_shape >> strip_tac >>
-  drule materialize_nonptr_binding >> disch_then assume_tac >>
   `cenv2.ce_module = cenv.ce_module /\
    cenv2.ce_modules = cenv.ce_modules /\
    cenv2.ce_is_ctor = cenv.ce_is_ctor /\
    cenv2.ce_module_var_type = cenv.ce_module_var_type /\
    (!name off. FLOOKUP cenv2.ce_module_vars name = SOME (ImmutableLoc off) ==>
       FLOOKUP cenv.ce_module_vars name = SOME (ImmutableLoc off))` by
-    (asm "cenv_stage" mp_tac >> simp[]) >>
+    (qpat_assum `cenv2 = _` SUBST1_TAC >> simp[]) >>
   `caller.vs_alloca_next <= t'.vs_alloca_next` by
-    (qpat_x_assum `caller.vs_alloca_next <= u.vs_alloca_next` mp_tac >>
-     qpat_x_assum `u.vs_alloca_next <= t'.vs_alloca_next` mp_tac >>
+    (qpat_x_assum `caller.vs_alloca_next <= r.vs_alloca_next` mp_tac >>
+     qpat_x_assum `r.vs_alloca_next <= t'.vs_alloca_next` mp_tac >>
      decide_tac) >>
   `!aid b sz. FLOOKUP t'.vs_allocas aid = SOME (b,sz) ==>
       caller.vs_alloca_next <= b` by
     (rpt strip_tac >>
      qpat_x_assum `!aid b sz. FLOOKUP t'.vs_allocas aid = _ ==> _` drule >>
-     strip_tac >- (qpat_x_assum `!aid b sz. FLOOKUP u.vs_allocas aid = _ ==> _` drule >> simp[]) >>
+     strip_tac >- (qpat_x_assum `!aid b sz. FLOOKUP r.vs_allocas aid = _ ==> _` drule >> simp[]) >>
      simp[]) >>
   `!n b sz. local_region cenv2 [env] t' n b sz ==>
       caller.vs_alloca_next <= b \/ mr n = SOME (b,sz)` by
     (rpt strip_tac >>
      qpat_x_assum `!name b sz. local_region cenv2 [env] t' _ _ _ ==> _` drule >>
      strip_tac >>
-     qpat_x_assum `!n b sz. local_region cenv2 [env] u _ _ _ ==> _` drule >> simp[]) >>
+     qpat_x_assum `!n b sz. local_region cenv2 [env] r _ _ _ ==> _` drule >> simp[]) >>
   qpat_assum `!src. _ ==> internal_immutable_regions _ _ _ _`
     (qspec_then `src` mp_tac) >>
   impl_tac >- fs[] >>
@@ -2548,7 +2661,6 @@ Resume internal_prologue_run[separation]:
   qpat_x_assum `cenv2.ce_module = cenv.ce_module` mp_tac >>
   qpat_x_assum `cenv2.ce_modules = cenv.ce_modules` mp_tac >>
   qpat_x_assum `cenv2.ce_module_var_type = cenv.ce_module_var_type` mp_tac >>
-  qpat_x_assum `ce.ce_vars = cenv.ce_vars` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >>
   simp[immutable_alloca_sep_def, immutable_decl_sep_alt] >>
   conj_tac >> strip_tac >> (
@@ -2604,15 +2716,8 @@ Theorem compile_internal_prologue_imm_alloca[local]:
       ((cenv2, return_pc), st1) ==>
     cenv2.ce_imm_alloca = cenv.ce_imm_alloca
 Proof
-  rpt gen_tac >>
-  simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
-       comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> disch_then strip_assume_tac >>
-  drule materialize_internal_params_shape >> strip_tac >>
-  Cases_on `ret_type` >> Cases_on `cenv.ce_returns_count > 0` >>
-  gvs[compile_alloc_buffer_def, emit_op_def, comp_bind_def,
-      comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def,
-      emit_def]
+  rpt strip_tac >> drule internal_prologue_stages >> strip_tac >>
+  drule compile_internal_prologue_args_shape >> strip_tac >> simp[]
 QED
 
 Theorem compile_internal_prologue_entry:
@@ -2698,15 +2803,8 @@ Proof
   `cenv2.ce_imm_alloca = NONE` by
     metis_tac[compile_internal_prologue_imm_alloca] >>
   `cenv2.ce_is_ctor = cenv.ce_is_ctor` by
-    (qpat_x_assum `compile_internal_prologue _ _ _ _ _ = _` mp_tac >>
-     simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
-          comp_ignore_bind_def] >>
-     rpt (pairarg_tac >> gvs[]) >> disch_then strip_assume_tac >>
-     drule materialize_internal_params_shape >> strip_tac >>
-     Cases_on `ret_type` >> Cases_on `cenv.ce_returns_count > 0` >>
-     gvs[compile_alloc_buffer_def, emit_op_def, comp_bind_def,
-         comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def,
-         emit_def]) >>
+    (drule internal_prologue_stages >> strip_tac >>
+     drule compile_internal_prologue_args_shape >> strip_tac >> simp[]) >>
   `t.vs_labels = caller.vs_labels` by
     (qpat_x_assum `mat_frame _ _ _` mp_tac >>
      qpat_x_assum `setup_callee _ _ _ = _` mp_tac >>
@@ -2734,6 +2832,66 @@ Proof
 QED
 
 
+Triviality internal_prologue_args_reserved:
+  !params cenv idx st pr st'.
+    compile_internal_prologue_args cenv params idx st = (pr,st') /\
+    ALL_DISTINCT (MAP FST params) /\
+    (!name. MEM name (MAP FST params) ==>
+       ?off sz. FLOOKUP cenv.ce_vars name = SOME (MemLoc off sz)) /\
+    (!name off sz. FLOOKUP cenv.ce_vars name = SOME (MemLoc off sz) ==>
+       MEM name (MAP FST params)) /\
+    (!n p sz. FLOOKUP cenv.ce_vars n = SOME (PtrVar (Var p) sz) ==>
+       not_fresh_at st p /\
+       (!m sz'. FLOOKUP cenv.ce_vars m = SOME (PtrVar (Var p) sz') ==> n = m)) /\
+    cenv.ce_imm_alloca = NONE ==>
+    local_ptrs_reserved (FST pr) st'
+Proof
+  Induct
+  >- (simp[compile_internal_prologue_args_def, comp_return_def,
+           local_ptrs_reserved_def] >> metis_tac[]) >>
+  PairCases >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!name. MEM name (MAP FST (_::_)) ==> _`
+    (qspec_then `h0` (strip_assume_tac o SRULE [])) >>
+  `?ce mid k.
+    compile_internal_prologue_args ce params (idx + 1) mid = (pr,st') /\
+    ce.ce_vars = cenv.ce_vars |+ (h0,PtrVar (Var (STRING #"%" (toString k))) sz) /\
+    ce.ce_imm_alloca = cenv.ce_imm_alloca /\
+    st.cs_next_var <= k /\ k < mid.cs_next_var` by
+    (qpat_x_assum `compile_internal_prologue_args cenv _ idx st = _` mp_tac >>
+     Cases_on `h1` >>
+     simp[compile_internal_prologue_args_def, materialize_internal_params_def,
+          emit_op_def, emit_void_def, comp_bind_def, comp_return_def,
+          comp_ignore_bind_def, fresh_id_def, fresh_var_def, emit_def] >>
+     strip_tac >>
+     qmatch_asmsub_abbrev_tac `compile_internal_prologue_args ce params _ mid`
+     >- (qexistsl_tac [`ce`, `mid`, `st.cs_next_var + 1`] >>
+         simp[Abbr `ce`, Abbr `mid`])
+     >> qexistsl_tac [`ce`, `mid`, `st.cs_next_var`] >>
+     simp[Abbr `ce`, Abbr `mid`]) >>
+  pop_assum strip_assume_tac >>
+  qpat_x_assum `!cenv idx st pr st'. _`
+    (qspecl_then [`ce`, `idx + 1`, `mid`, `pr`, `st'`] mp_tac) >>
+  impl_tac >- suspend "tail" >> simp[]
+QED
+
+Resume internal_prologue_args_reserved[tail]:
+  fs[FLOOKUP_UPDATE] >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      `name <> h0` by (strip_tac >> gvs[]) >>
+      qpat_assum `!name. name = h0 \/ _ ==> _`
+        (qspec_then `name` mp_tac) >> simp[])
+  >- (rpt strip_tac >> gvs[AllCaseEqs()] >>
+      qpat_assum `!name off sz. FLOOKUP cenv.ce_vars name = _ ==> _` drule >>
+      strip_tac >> gvs[]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `n = h0` >> gvs[] >>
+  qpat_assum `!n p sz. FLOOKUP cenv.ce_vars n = _ ==> _` (fn th => imp_res_tac th) >>
+  fs[not_fresh_at_def, ASCIInumbersTheory.toString_inj, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >> res_tac >> gvs[] >> decide_tac
+QED
+Finalise internal_prologue_args_reserved[local]
+
 Theorem compile_internal_prologue_reserved[local]:
   !cenv params has_rb ret_type st0 cenv2 return_pc st1.
     compile_internal_prologue cenv params has_rb ret_type st0 =
@@ -2748,34 +2906,27 @@ Theorem compile_internal_prologue_reserved[local]:
     cenv.ce_imm_alloca = NONE ==>
     local_ptrs_reserved cenv2 st1
 Proof
-  rpt gen_tac >>
-  simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
-       comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> disch_then strip_assume_tac >>
-  dxrule compile_internal_param_decls_shape >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `materialize_internal_params ce caps sm = (cenv2',sn)` >>
-  `MAP FST caps = MAP FST params` by
-    (irule LIST_EQ >> simp[Abbr `caps`, EL_MAP] >>
-     rpt strip_tac >> simp[]) >>
-  `ALL_DISTINCT (MAP (SND o SND) caps)` by
-    (simp[EL_ALL_DISTINCT_EL_EQ, EL_MAP] >> rpt strip_tac >>
-     gvs[ASCIInumbersTheory.toString_inj]) >>
-  `local_ptrs_reserved cenv2' sn` by
-    (irule materialize_internal_params_reserved >>
-     qexistsl_tac [`caps`,`ce`,`sm`] >> simp[] >>
-     conj_tac
-     >- (rpt gen_tac >> simp[MEM_EL] >> strip_tac >>
-         gvs[Abbr `ce`] >>
-         qpat_x_assum `emit_op RETPC_PARAM _ _ = _` mp_tac >>
-         simp[emit_op_def, comp_bind_def, comp_ignore_bind_def,
-              comp_return_def, fresh_var_def, fresh_id_def, emit_def] >> strip_tac >>
-         gvs[not_fresh_at_def, ASCIInumbersTheory.toString_inj]) >>
-     simp[Abbr `ce`] >> metis_tac[]) >>
-  Cases_on `ret_type` >> Cases_on `cenv.ce_returns_count > 0` >>
-  gvs[compile_alloc_buffer_def, emit_op_def, comp_bind_def,
-      comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def,
-      emit_def, local_ptrs_reserved_def, not_fresh_at_def] >>
-  rpt strip_tac >> first_x_assum drule >> simp[]
+  rpt gen_tac >> strip_tac >>
+  drule internal_prologue_stages >> strip_tac >>
+  `local_ptrs_reserved (FST pr) stp` by
+    (irule internal_prologue_args_reserved >>
+     qexistsl_tac [`cenv`, `if has_rb then 1 else 0`, `params`, `stb`] >>
+     simp[] >> rpt strip_tac >>
+     fs[MEM_EL, EL_MAP] >> gvs[EL_MAP]) >>
+  drule internal_scratch_shape >> strip_tac >>
+  `stp.cs_next_var <= sc.cs_next_var` by
+    (qpat_assum `emit_op RETPC_PARAM _ _ = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     simp[emit_op_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
+          fresh_id_def, fresh_var_def, emit_def] >>
+     strip_tac >> gvs[]) >>
+  qpat_assum `cenv2 = _` SUBST1_TAC >>
+  qpat_assum `local_ptrs_reserved (FST pr) stp` mp_tac >>
+  qpat_assum `stp.cs_next_var <= sc.cs_next_var` mp_tac >>
+  qpat_assum `sc.cs_next_var <= st1.cs_next_var` mp_tac >>
+  rpt (pop_assum kall_tac) >>
+  simp[local_ptrs_reserved_def, not_fresh_at_def] >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* The prologue's code is one open block of straight-line code, and its
@@ -2893,6 +3044,34 @@ Proof
   gvs[FLOOKUP_UPDATE] >> rw[] >> gvs[]
 QED
 
+Triviality internal_prologue_args_ptrs:
+  !params cenv idx st pr st' n.
+    compile_internal_prologue_args cenv params idx st = (pr,st') /\
+    ((MEM n (MAP FST params) /\
+      ?off sz. FLOOKUP cenv.ce_vars n = SOME (MemLoc off sz)) \/
+     ?p sz. FLOOKUP cenv.ce_vars n = SOME (PtrVar (Var p) sz)) ==>
+    ?p sz. FLOOKUP (FST pr).ce_vars n = SOME (PtrVar (Var p) sz)
+Proof
+  Induct >- simp[compile_internal_prologue_args_def, comp_return_def] >>
+  Cases >> rpt gen_tac >>
+  simp[compile_internal_prologue_args_def, comp_bind_def, emit_op_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
+       emit_def] >>
+  pairarg_tac >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  first_x_assum (drule_then (qspec_then `n` irule)) >>
+  rename1 `materialize_internal_params cenv [(name,stack,Var x)] mid = (ce,cs)` >>
+  `(?p sz. FLOOKUP ce.ce_vars n = SOME (PtrVar (Var p) sz)) \/
+   (MEM n (MAP FST params) /\ ?off sz. FLOOKUP ce.ce_vars n = SOME (MemLoc off sz))` suffices_by
+     (strip_tac >> simp[]) >>
+  Cases_on `n = name`
+  >- (disj1_tac >> irule materialize_internal_params_ptrs >>
+      qexistsl_tac [`[(name,stack,Var x)]`, `cenv`, `mid`, `cs`] >> fs[]) >>
+  qpat_assum `materialize_internal_params _ _ _ = _`
+    (strip_assume_tac o MATCH_MP (SPEC_ALL materialize_internal_params_shape)) >>
+  fs[] >> metis_tac[]
+QED
+
 (* At the end of an internal function's prologue every parameter is held
    through a pointer variable, as the locals clause of the simulations
    asks (package_internal_fn_prologue_code gives local_ptrs_reserved). *)
@@ -2918,21 +3097,10 @@ Proof
   qspecl_then [`tops`, `Internal`, `mut`, `fname`,
                `fargs`, `ret`, `body'`, `use_tr`]
     strip_assume_tac compileVyperTheory.build_compile_env_vars >>
-  qpat_x_assum `compile_internal_prologue _ _ _ _ _ = _` mp_tac >>
-  simp[compile_internal_prologue_def, comp_bind_def, comp_return_def,
-       comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  dxrule compile_internal_param_decls_shape >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `materialize_internal_params ce1 caps sm = (cenv2',sn)` >>
-  `MAP FST caps = MAP FST params` by
-    (irule LIST_EQ >> simp[Abbr `caps`, EL_MAP] >> rpt strip_tac >> simp[]) >>
-  `EVERY (\c. ?p. SND (SND c) = Var p) caps` by
-    (simp[EVERY_EL, Abbr `caps`] >> rpt strip_tac >> simp[]) >>
-  `EVERY (\a. ?p sz. FLOOKUP cenv2'.ce_vars (FST a) = SOME (PtrVar (Var p) sz))
-     fargs` by
-    (simp[EVERY_MEM] >> rpt strip_tac >>
-     irule materialize_internal_params_ptrs >>
-     qexistsl_tac [`caps`, `ce1`, `sm`, `sn`] >> simp[] >> disj1_tac >>
-     gvs[Abbr `ce1`, Abbr `ce`, MEM_MAP] >> metis_tac[]) >>
-  gvs[]
+  drule internal_prologue_stages >> strip_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_assum `cenv2 = _` SUBST1_TAC >> simp[] >>
+  drule internal_prologue_args_ptrs >> disch_then (qspec_then `FST a` irule) >>
+   `MEM (FST a) (MAP FST fargs)` by (simp[MEM_MAP] >> qexists_tac `a` >> simp[]) >>
+  disj1_tac >> simp[Abbr `ce`]
 QED
