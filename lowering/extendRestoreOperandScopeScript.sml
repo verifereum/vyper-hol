@@ -857,3 +857,64 @@ Proof
     simp[Abbr `refs`, ifexp_refs_avoid_operand] >>
   drule_all merged_refs_avoid_operand >> fs[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF]
 QED
+
+Overload target_ancestors_avoid =
+  ``\v. EVERY (\(base,index,loc). base <> Var v /\ index <> Var v)``
+
+Overload target_reference_avoids =
+  ``\v (result,ancestors). FST result <> Var v /\ target_ancestors_avoid v ancestors``
+
+Theorem emit_avoids_operand_target_reference:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  !bt. emit_avoids_operand v (target_reference_avoids v)
+    (compile_target_reference cfn ce bt)
+Proof
+  strip_tac >> ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+  simp[compile_target_reference_def, LET_THM] >> rpt conj_tac
+  >- (gen_tac >> rename1 `FLOOKUP ce.ce_vars id` >> Cases_on `FLOOKUP ce.ce_vars id` >>
+      simp[] >> rename1 `FLOOKUP ce.ce_vars id = SOME loc` >>
+      Cases_on `loc` >> fs[cenv_avoids_operand_def] >>
+      irule emit_avoids_operand_return >> simp[] >> metis_tac[])
+  >- (gen_tac >> rename1 `FLOOKUP ce.ce_module_vars id` >>
+      Cases_on `FLOOKUP ce.ce_module_vars id` >>
+      simp[] >> rename1 `FLOOKUP ce.ce_module_vars id = SOME loc` >>
+      Cases_on `loc` >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  irule emit_avoids_operand_bind >> qexists_tac `target_reference_avoids v` >>
+  simp[] >> gen_tac >> PairCases_on `x` >>
+  simp[LET_THM] >> strip_tac >>
+  Cases_on `x2` >> simp[] >>
+  rpt (CHANGED_TAC (BasicProvers.CASE_TAC >> simp[])) >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_lower_value, emit_avoids_operand_mapping_key,
+     cj 1 emit_avoids_operand_subscript_addr, cj 3 emit_avoids_operand_subscript_addr]) >>
+  fs[] >>
+  irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+  simp[emit_avoids_operand_lower_value] >>
+  rpt strip_tac >> BETA_TAC >>
+  irule emit_avoids_operand_bind >> qexists_tac `\op. op <> Var v` >>
+  simp[EVERY_APPEND] >>
+  irule emit_avoids_operand_array_subscript >> fs[cenv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_get_target:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (\res. FST res <> Var v) (compile_get_target_ptr cfn ce bt)
+Proof
+  strip_tac >> simp[compile_get_target_ptr_def] >>
+  irule emit_avoids_operand_bind >> qexists_tac `target_reference_avoids v` >>
+  simp[emit_avoids_operand_target_reference, pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem emit_avoids_operand_recheck_target:
+  cenv_avoids_operand v ce ==>
+  !as. target_ancestors_avoid v as ==>
+    emit_avoids_operand v (K T) (compile_recheck_target ce as)
+Proof
+  strip_tac >> Induct >> simp[compile_recheck_target_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
+  strip_tac >> avoid_emit_tac [avoid_bind emit_avoids_operand_ptr_load] >>
+  fs[cenv_avoids_operand_def]
+QED
