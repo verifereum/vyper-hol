@@ -359,7 +359,7 @@ Proof
   Cases_on `s.vs_outcomes` >> gvs[next_inst_def, IS_PREFIX_APPEND]
 QED
 
-Triviality window_pin_observations:
+Theorem window_pin_observations:
   EVERY inst_wf bb.bb_instructions /\
   create_halt_run (window_pin M j RQ SZ rq RD) (fn:ir_function) bb j tv s ==>
   s.vs_requests <<= RQ /\
