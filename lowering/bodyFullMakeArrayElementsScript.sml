@@ -41,6 +41,7 @@ Theorem make_array_elements_full:
     ((\cs ee s G tn.
       (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
       FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
+      ghost_sites_placed ctx G s /\
       lookup_var q s = SOME (n2w base) /\
       ptr_covers G tn q s cap /\ not_fresh_at cs q /\
       aid < cs.cs_next_id /\ base+cap < dimword (:256) /\
@@ -82,6 +83,7 @@ Theorem make_array_elements_full:
           ((\cs ee s G tn.
             (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
             FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
+            ghost_sites_placed ctx G s /\
             lookup_var q s = SOME (n2w base) /\
             ptr_covers G tn q s cap /\ not_fresh_at cs q /\
             aid < cs.cs_next_id /\ base+cap < dimword (:256) /\

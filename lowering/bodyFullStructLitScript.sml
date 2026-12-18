@@ -6,6 +6,7 @@
    The old pointer judgment alone does not imply this joint result. *)
 Theory bodyFullStructLit
 Ancestors
+  bodyGhostSiteFragment[qualified] bodyFullMakeArrayStore[qualified]
   exprOperandRefs[qualified]
   bodyFullShadowBodyInv
   bodyFullIfExpReach[qualified,ignore_grammar]
@@ -135,6 +136,7 @@ Theorem structlit_alloc_init_full_kept[local]:
     ba.buf_operand = Var q /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s0,G0,tn0) [] (OK t,G,tn)) /\
+    (ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx G t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es t /\
       storage_well_formed_on cx es (FST H) /\
@@ -173,7 +175,7 @@ Proof
     (qpat_assum `stmt_state_rel _ ctx func cenv cx es s0`
        (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
      simp[]) >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path) >>
+  drule_all (INST_TYPE [``:'b`` |-> ``:256``] alloc_buffer_origin_ptr_path_exact) >>
   disch_then (qspecl_then [`tn0`, `explicit`, `PG`, `G0`] strip_assume_tac) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es t /\
@@ -471,6 +473,7 @@ Theorem structlit_fields_cons_continuation[local]:
     (eval_exprs cx (MAP SND fs)) (mid,u,G2,tn2)
     (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
       LIST_REL value_has_type tvs vs /\
+      ghost_sites_placed ctx G z /\
       inv' H ee sb G tn z
         ((cells++[(ftv,v,addr+off,type_memory_size ftv)])++added)
         ((off+type_memory_size ftv)+type_memory_size_list tvs) /\
@@ -487,6 +490,7 @@ Theorem structlit_fields_cons_continuation[local]:
       (\vs. return (v::vs)))) (mid,t,G1,tn1)
     (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
       LIST_REL value_has_type (ftv::tvs) vs /\
+      ghost_sites_placed ctx G z /\
       inv' H ee sb G tn z (cells++added) (off+type_memory_size_list (ftv::tvs)) /\
       (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
         fields_in_memory (ZIP(fname::MAP FST fs,vs))
@@ -610,12 +614,14 @@ Theorem structlit_fields_bundled_full:
     off + type_memory_size_list tvs <= capacity /\
     gas_admissible (eval_exprs cx (MAP SND fs))
       (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       inv' H es si G0 tn0 s0 cells off) ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       ce.ce_modules cx st0 (eval_exprs cx (MAP SND fs)) (es,s0,G0,tn0)
       (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
         LIST_REL value_has_type tvs vs /\
+        ghost_sites_placed ctx G z /\
         inv' H ee sb G tn z (cells++added) (off+type_memory_size_list tvs) /\
         (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
           fields_in_memory (ZIP(MAP FST fs,vs)) (ZIP(MAP FST fs,tvs)) (addr+off) m) /\
@@ -773,7 +779,11 @@ Proof
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `si`, `sm`, `shadow_si`, `shadow_sm`,
                           `vv`, `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> gvs[Abbr `inv'`] >> metis_tac[])) >> strip_tac >>
+  (impl_tac >-
+    (simp[] >> gvs[Abbr `inv'`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     rpt strip_tac >> first_assum (drule_then strip_assume_tac) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action, bind_assoc] >>
   irule gas_outcome_full_mods_bind_all_path >>
@@ -1400,6 +1410,20 @@ Proof
      qexistsl_tac [`G''`, `z`, `tn''`] >> simp[]) >>
   `gas_origin_ptr_path (DF (storage_trace_horizon mid.storage_trace),lo,
       gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2)` by simp[] >>
+  `ghost_sites_placed ctx G2 u` by
+    (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
+       qpat_assum `contract_inv mods exps ctx ce cx` (fn inv =>
+         mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+           (Q.INST [`sa` |-> `sm`, `sb` |-> `ss`]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment)) path) inv))) >>
+     disch_then (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO]) >>
+     rpt conj_tac
+     >~ [`EVERY _ (added_insts sm ss)`] >-
+       (irule bodyFullMakeArrayStoreTheory.added_insts_add_unwrap_store_no_param >>
+        qpat_assum `emit_op ADD _ sm = _` (irule_at Any) >>
+        qpat_assum `unwrap_value ce vv sn = _` (irule_at Any) >>
+        qpat_assum `compile_store_memory ce op _ fty _ su = ((),ss)` (irule_at Any)) >>
+     FIRST [first_assum ACCEPT_TAC, metis_tac[compileEnvTheory.cs_extends_trans, fn_has_code_split]]) >>
   `!fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s` by
     (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
@@ -1555,6 +1579,7 @@ Theorem structlit_allocated_fields_bundled_full[local]:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func ce cx es t /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at (DF H) lo d ce cx es G tn t) /\
+  ghost_sites_placed ctx G t /\
   wb_frame ce es es sa s0 t /\ pure_frame ce func es sa s0 t /\
   ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
   ~t.vs_halted /\ expr_sim_full_endpoint func sm s0 t /\
@@ -1575,6 +1600,7 @@ Theorem structlit_allocated_fields_bundled_full[local]:
     ce.ce_modules cx st0 (eval_exprs cx (MAP SND fs)) (es,t,G,tn)
     (\H res ee G tnf z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
       LIST_REL value_has_type tvs vs /\
+      ghost_sites_placed ctx G z /\
       inv' H ee sb G tnf z ([]++added) (0+type_memory_size_list tvs) /\
       (!m. mem_agree_outside tnf.t_mem z.vs_memory m ==>
         fields_in_memory (ZIP(MAP FST fs,vs)) (ZIP(MAP FST fs,tvs)) (w2n w+0) m) /\
@@ -1728,6 +1754,8 @@ Proof
   `n < dimword(:256)` by simp[] >>
   drule_all structlit_alloc_init_full_kept >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G t` by
+    (qpat_assum `ghost_sites_placed ctx G0 s0 ==> _` (drule_then ACCEPT_TAC)) >>
   rename1 `ba.buf_operand = Var root` >>
   `local_ptrs_reserved cenv sm` by
     (irule local_ptrs_reserved_next_var >> qexists `sa` >> simp[]) >>
@@ -1780,7 +1808,8 @@ Proof
   `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx (MAP SND kes)) (es,t,G,tn)
     (\H res ee Gh th z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods cenv cx env ee /\
-      LIST_REL value_has_type tvs vs /\ inv' H ee sb Gh th z added (type_memory_size_list tvs) /\
+      LIST_REL value_has_type tvs vs /\ ghost_sites_placed ctx Gh z /\
+      inv' H ee sb Gh th z added (type_memory_size_list tvs) /\
       (!m. mem_agree_outside th.t_mem z.vs_memory m ==>
          fields_in_memory (ZIP (MAP FST kes,vs)) (ZIP (MAP FST kes,tvs)) (w2n w) m) /\
       ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (MAP SND kes)))

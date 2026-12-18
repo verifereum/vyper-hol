@@ -24,6 +24,8 @@ Ancestors
   bodyFullAssignImmutableFrontier[qualified] bodyCopyReadPhysicalTypeMods[qualified]
   bodySimStmtFacts[qualified] exprSimMemorySource[qualified]
   internalReturnMemoryMem[qualified] exprSimAbiDecodeCompose[qualified]
+  bodyGhostSiteFragment[qualified] ctorCallFreeRules[qualified]
+  ctorCallFreeValues[qualified]
 
 val _ = Parse.hide "base";
 
@@ -58,6 +60,30 @@ Proof
   simp[]
 QED
 
+val store_no_param_rule = SIMP_RULE (srw_ss()) [] o
+  Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`];
+
+Theorem added_insts_add_unwrap_store_no_param:
+  emit_op ADD ops sa = (dst,sn) /\
+  unwrap_value cenv vv sn = (src,sc) /\
+  compile_store_memory cenv src dst dty sty sc = ((),sb) ==>
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)
+Proof
+  strip_tac >>
+  rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+  qpat_assum `compile_store_memory _ _ _ _ _ sc = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (store_no_param_rule ctorCallFreeValuesTheory.opcode_every_store_memory) >>
+  qpat_assum `unwrap_value _ _ sn = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (store_no_param_rule ctorCallFreeValuesTheory.opcode_every_unwrap_value) >>
+  qpat_assum `emit_op ADD _ sa = _`
+    (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o Q.AP_TERM `SND`) >>
+  match_mp_tac (store_no_param_rule ctorCallFreeRulesTheory.opcode_every_emit_op_suffix) >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def, listTheory.DROP_LENGTH_NIL]
+QED
+
 Theorem make_array_slot_full_bundled:
     (
         (contract_inv mods exps ctx cenv cx /\
@@ -81,6 +107,7 @@ Theorem make_array_slot_full_bundled:
     off + type_memory_size dtv <= cap /\
     (\cs ee s G tn.
         (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+        ghost_sites_placed ctx G s /\
         FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
         lookup_var q s = SOME (n2w base) /\
         ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -126,6 +153,7 @@ Theorem make_array_slot_full_bundled:
         ?v. res = INL v /\ value_has_type dtv v /\ val_wf dtv v /\
             (\cs ee s G tn.
         (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+        ghost_sites_placed ctx G s /\
         FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
         lookup_var q s = SOME (n2w base) /\
         ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -1006,6 +1034,7 @@ Resume make_array_slot_full_bundled[finish]:
        (qspec_then `DF H` mp_tac) >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
+  `ghost_sites_placed ctx Gf u` by suspend "finish_placement" >>
   `ctor_immutable_kept lo [] cenv cx z tn' u tnf` by
     (simp[NoAsms,ctor_immutable_kept_def] >>
      qx_genl_tac [`source`,`id`,`slot_off`,`ity`,`itv`] >> strip_tac >>
@@ -1026,6 +1055,31 @@ Resume make_array_slot_full_bundled[finish]:
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >> simp[] >>
   suspend "finish_frame"
+QED
+
+Resume make_array_slot_full_bundled[finish_placement]:
+  `alloca_inv t` by
+    (qpat_assum `stmt_state_rel _ _ _ _ _ ee t`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+  `fn_has_code sm sb func` by
+    (qpat_assum `fn_has_code sa sb func` mp_tac >>
+     qpat_assum `cs_extends sa sm` mp_tac >>
+     qpat_assum `cs_extends sm sb` mp_tac >>
+     rpt (pop_assum kall_tac) >> metis_tac[fn_has_code_split]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (irule added_insts_add_unwrap_store_no_param >>
+     qpat_assum `emit_op ADD _ sm = _` (irule_at Any) >>
+     qpat_assum `unwrap_value cenv vv sn = _` (irule_at Any) >>
+     qpat_assum `compile_store_memory cenv src dst dty _ sc = ((),sb)` (irule_at Any)) >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gf,tnf)`
+    (qspec_then `storage_trace_horizon ee.storage_trace` (drule_then (fn path =>
+       qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+         mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+           (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment)) path) inv))))) >>
+  disch_then (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO]) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 Resume make_array_slot_full_bundled[finish_frame]:
@@ -1501,6 +1555,7 @@ Theorem make_array_slot_full:
     off + type_memory_size dtv <= cap /\
     (\cs ee s G tn.
         (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+        ghost_sites_placed ctx G s /\
         FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
         lookup_var q s = SOME (n2w base) /\
         ptr_covers G tn q s cap /\ not_fresh_at cs q /\
@@ -1548,6 +1603,7 @@ Theorem make_array_slot_full:
         ?v. res = INL v /\ value_has_type dtv v /\ val_wf dtv v /\
             (\cs ee s G tn.
         (?events. ee.storage_trace = ebase.storage_trace ++ events) /\
+        ghost_sites_placed ctx G s /\
         FLOOKUP s.vs_allocas aid = SOME (base,cap) /\
         lookup_var q s = SOME (n2w base) /\
         ptr_covers G tn q s cap /\ not_fresh_at cs q /\
