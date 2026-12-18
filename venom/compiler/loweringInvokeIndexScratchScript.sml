@@ -17,6 +17,7 @@ Ancestors
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
   ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
+  exprCallbackSupport
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1305,6 +1306,43 @@ Proof
         (qspecl_then [`st`, `r`, `i`] mp_tac) >> simp[]) >>
   simp[compile_expr_call] >> irule (BETA_RULE contained_noninternal_call_invokes) >>
   fs[call_callback_children_def, MEM_APPEND] >> metis_tac[]
+QED
+
+Triviality omitted_default_source_row:
+  MEM e (omitted_defaults ce name nargs) ==>
+  ?ds. MEM (name,ds) ce.ce_func_defaults /\ MEM e ds
+Proof
+  simp[omitted_defaults_def] >>
+  Cases_on `ALOOKUP ce.ce_func_defaults name` >> simp[] >>
+  strip_tac >> metis_tac[ALOOKUP_MEM, MEM_DROP_IMP]
+QED
+
+Triviality contained_call_from_smaller_exprs:
+  (!child env aty.
+     expr_size child + cenv_defaults_size env <
+       expr_size (Call ty target es dflt) + cenv_defaults_size ce /\
+     E env /\ ~supported_expr_exists R child ==>
+     ^contained_value_invokes func Q (compile_expr env aty child)) /\
+  E ce /\ (!key. E (cenv_without_defaults ce key)) /\
+  ~supported_expr_exists R (Call ty target es dflt) /\
+  EVERY (\row. ~supported_exprs_exists R (SND row)) ce.ce_func_defaults /\
+  (!ann id start stop inst. target = IntCall ann id /\
+      ^direct_invoke_cut ce id es start stop func inst ==> Q inst) ==>
+  ^contained_value_invokes func Q (compile_expr ce ret_ty (Call ty target es dflt))
+Proof
+  strip_tac >> match_mp_tac contained_invoke_at_call >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[] >>
+      conj_tac >- (drule_all call_callback_child_supported >> simp[]) >>
+      drule call_callback_child_bound >> simp[])
+  >- (rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[] >>
+      conj_tac
+      >- (drule omitted_default_source_row >> strip_tac >>
+          qpat_x_assum `EVERY _ ce.ce_func_defaults` mp_tac >>
+          simp[EVERY_MEM, supported_exprs_exists_every, EXISTS_MEM] >>
+          disch_then (qspec_then `(nsid_to_string id,ds)` mp_tac) >>
+          simp[] >> disch_then (qspec_then `e` mp_tac) >> simp[]) >>
+      drule omitted_default_bound >> simp[expr_size_def] >> decide_tac) >>
+  first_assum ACCEPT_TAC
 QED
 
 Triviality checked_invoke_argument:
