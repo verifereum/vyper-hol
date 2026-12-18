@@ -11,7 +11,7 @@ Theorem for_array_expr_finish_mods:
     mods cx st0 (eval_expr cx e) (es,s0,G0,tn0)
     (\H res em G tn u. ?rv. res = INL rv /\
        for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-         (vv,se) H rv em G tn u)
+         (vv,se) H rv em G tn u /\ ghost_sites_placed ctx G u)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t)) /\
   gas_admissible (eval_stmt cx (For id typ (Array e) n loop_body)) (stmt_res_ok lctx) es /\
@@ -21,7 +21,7 @@ Theorem for_array_expr_finish_mods:
     storage_trace_domain cx st0 em.storage_trace /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
        for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-         (vv,se) H rv em G tn u) /\
+         (vv,se) H rv em G tn u /\ ghost_sites_placed ctx G u) /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) marks (OK u,G,tn)) /\
@@ -76,7 +76,7 @@ Proof
   conj_tac >- simp[cj 5 evaluate_storage_trace_frame] >>
   qexists_tac `\H res em G tn u. ?rv. res = INL rv /\
       for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-        (vv,se) H rv em G tn u` >> BETA_TAC >>
+        (vv,se) H rv em G tn u /\ ghost_sites_placed ctx G u` >> BETA_TAC >>
   reverse conj_tac >-
     (irule gas_outcome_full_mods_post_mono >>
      qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr _ _) _ _ _` (irule_at Any) >>
@@ -94,11 +94,14 @@ Proof
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
   disj1_tac >> qexists_tac `rv` >> simp[] >>
   qpat_assum `!marks rv em G tn u. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
-  conj_tac >- (qexists_tac `marks` >> simp[]) >>
   conj_tac >-
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> ?rv'. _` mp_tac >>
      simp[NoAsms] >> disch_then (qspec_then `H` mp_tac) >>
      simp[] >> first_assum ACCEPT_TAC) >>
-  drule_all gas_admissible_bind_tail >> simp[gasContextTheory.gas_admissible_gas_obs]
+  conj_tac >- (qexists_tac `marks` >> simp[]) >>
+  qpat_assum `gas_admissible (bind (eval_expr cx e) _) _ es`
+    (mp_then (Pat `gas_admissible _ _ _`) mp_tac gas_admissible_bind_tail) >>
+  disch_then (qspecl_then [`gas_explicit marks s0.vs_gas_readings`,`rv`,`em`] mp_tac) >>
+  simp[]
 QED

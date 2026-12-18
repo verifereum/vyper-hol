@@ -62,6 +62,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
      (!H. dead_lo_ok H (DF H) lo cenv cx) /\
      (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
+     ghost_sites_placed ctx G u /\
      return_buf_frame d cenv se u /\ return_buf_sep d cenv em u /\
      alloca_frame cenv es sa s0 cenv em u /\
      gas_admissible
@@ -90,7 +91,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
        (em,u,G,tn)
        (\H res ee G' tn' t.
          for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
-           H res ee G' tn' t /\
+           H res ee G' tn' t /\ ghost_sites_placed ctx G' t /\
          ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
            [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t tn')
        (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
@@ -137,7 +138,7 @@ Proof
      cenv.ce_modules cx st0 (eval_stmt cx (For id typ (Array e) n loop_body)) (es,s0,G0,tn0)
      (\H res ee G' tn' t.
         for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
-          H res ee G' tn' t /\
+          H res ee G' tn' t /\ ghost_sites_placed ctx G' t /\
         ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
           [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t tn')
      (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
@@ -165,7 +166,8 @@ Resume for_array_prepared_expr_cut_frag_full[normal]:
   map_every qx_gen_tac [`marks`,`rv`,`em`,`G`,`tn`,`u`] >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==>
+    for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _ /\ ghost_sites_placed ctx G u`
     (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
   qpat_assum `!tail. eval_expr cx e _ = _`
@@ -229,7 +231,13 @@ Resume for_array_prepared_expr_cut_frag_full[loop_ih]:
   conj_tac >- (qexists_tac `bd` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
-    (qexistsl [`se`,`shadow_sa`,`shadow_sb`,`she`,`vv`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (qexistsl [`se`,`shadow_sa`,`shadow_sb`,`she`,`vv`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (gen_tac >> strip_tac >>
+        qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _ /\ _`
+          (drule_then (ACCEPT_TAC o cj 1))) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
