@@ -85,7 +85,7 @@ Proof
     metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
   qexistsl_tac [`fuel`,`t'`] >> simp[] >>
   qspecl_then [`fuel`,`ctx`,`PG`,`G`,`tn`,`i`,`s`,`t'`]
-    mp_tac ptrSafeRunTheory.ghost_step_non_invoke >>
+    mp_tac (Q.INST [`retaint` |-> `F`] ptrSafeRunTheory.ghost_step_non_invoke) >>
   simp[] >> strip_tac >> gvs[]
 QED
 

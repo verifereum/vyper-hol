@@ -47,7 +47,8 @@ Proof
         simp[op_taint_def] >> simp[Abbr `u`, update_var_def]) >>
      `ghost_step F 0 ctx PG G tn i s = (G1,tn1)` by
        (mp_tac (Q.SPECL [`0`,`ctx`,`PG`,`G`,`tn`,`i`,`s`,`u`]
-          ghost_step_non_invoke) >> simp[Abbr `i`, Abbr `G1`, Abbr `tn1`]) >>
+          (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke)) >>
+        simp[Abbr `i`, Abbr `G1`, Abbr `tn1`]) >>
      gvs[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
          inst_dload_in_section_def, source_memory_write_ranges_def, source_memory_read_ranges_def]) >>
   `op_taint tn1 (Var out) = {}` by

@@ -28,7 +28,9 @@ Proof
   pop_assum mp_tac >>
   map_every qid_spec_tac
     [`s`, `inst`, `fn`, `tn`, `G`, `PG`, `stk`, `ctx`, `vs`, `Q`] >>
-  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_ind)) >>
+  rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       rename1 `ctx.ctx_entry = SOME name` >>
       `R name` by metis_tac[] >>
@@ -51,7 +53,9 @@ Proof
       `R nm` by metis_tac[inst_calls_within_def] >>
       rename1 `lookup_function nm ctx.ctx_functions = SOME callee` >>
       `callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
-      gvs[] >> irule frame_reachable_while_call >> metis_tac[ctx_agree_def]) >>
+      gvs[] >>
+      irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
+      metis_tac[ctx_agree_def]) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
   rename1 `step_inst fuel ctx ri s = IntRet _ _` >>

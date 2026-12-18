@@ -20,7 +20,7 @@ Theorem relocation_clean_write_taint:
   relocation_taint_le next (tn with t_var := tn.t_var |+ (v,{}))
     (un with t_var := un.t_var |+ (v,{}))
 Proof
-  simp[relocation_taint_le_def, op_taint_def, FLOOKUP_UPDATE] >>
+  simp[relocation_taint_le_def, taint_le_def, op_taint_def, FLOOKUP_UPDATE] >>
   strip_tac >> conj_tac
   >- (fs[demand_taint_def] >> metis_tac[]) >>
   rpt strip_tac >> IF_CASES_TAC >> simp[]
@@ -81,7 +81,7 @@ Theorem relocation_masked_write_taint:
   relocation_taint_le next (tn with t_var := tn.t_var |+ (v,n))
     (un with t_var := un.t_var |+ (v,m))
 Proof
-  simp[relocation_taint_le_def, op_taint_def, FLOOKUP_UPDATE] >>
+  simp[relocation_taint_le_def, taint_le_def, op_taint_def, FLOOKUP_UPDATE] >>
   strip_tac >> conj_tac
   >- (fs[frameRelocationCopyTaintTheory.demand_taint_def] >> metis_tac[]) >>
   rpt strip_tac >> IF_CASES_TAC >> simp[]
@@ -130,7 +130,7 @@ Proof
   simp[step_inst_base_def, exec_pure2_def, out_taint_def] >> conj_tac
   >- (irule word_agree_except_selector_mul >> simp[] >> metis_tac[]) >>
   `!op. op_taint un op SUBSET op_taint tn op` by
-    (gen_tac >> Cases_on `op` >> fs[relocation_taint_le_def, op_taint_def]) >>
+    (gen_tac >> Cases_on `op` >> fs[relocation_taint_le_def, taint_le_def, op_taint_def]) >>
   `op_taint un a SUBSET op_taint tn a /\
    op_taint un b SUBSET op_taint tn b` by metis_tac[] >>
   Cases_on `op_taint tn a = {}`
@@ -250,7 +250,7 @@ Proof
   `EVERY (\op. op_taint un op = {}) inst.inst_operands` by
     (fs[EVERY_MEM] >> rpt strip_tac >>
      `op_taint un op SUBSET op_taint tn op` by
-       (Cases_on `op` >> fs[op_taint_def, relocation_taint_le_def]) >>
+       (Cases_on `op` >> fs[op_taint_def, relocation_taint_le_def, taint_le_def]) >>
      metis_tac[SUBSET_EMPTY]) >>
   qexists_tac `z` >> simp[] >>
   `step_taint inst s post tn = tn with t_var := tn.t_var |+ (v,{})` by

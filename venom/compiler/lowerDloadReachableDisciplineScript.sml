@@ -192,7 +192,9 @@ Resume ld_annotated_ghosts[call]:
   qexistsl_tac [`<| cf_fn := fn; cf_inst := inst; cf_state := s;
                    cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>
                  :: stk`, `MAP (op_prov G) ops`, `FEMPTY`] >>
-  conj_tac >- (irule frame_reachable_call >> metis_tac[]) >>
+  conj_tac
+  >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+      metis_tac[]) >>
   rpt conj_tac
   >- simp[ld_erase_def]
   >- simp[ld_erase_def]

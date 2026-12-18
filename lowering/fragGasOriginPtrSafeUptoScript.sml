@@ -187,7 +187,8 @@ Proof
       simp[run_safe_def, ptr_safe_run_def] >> rpt strip_tac >>
       first_x_assum (qspec_then `fuel` strip_assume_tac) >>
       qspecl_then [`D`, `lo`, `fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`,
-                   `s`, `inst`, `s'`] mp_tac ptr_safe_block_step >>
+                   `s`, `inst`, `s'`] mp_tac
+        (Q.INST [`retaint` |-> `F`] ptr_safe_block_step) >>
       (impl_tac >- simp[]) >> disch_then (fn th => fs[th]) >>
       qspecl_then [`fuel`, `ctx`, `fn`, `s`, `bb`, `inst`, `s'`] mp_tac
         mem_safe_run_step >>
@@ -199,7 +200,7 @@ Proof
   qspecl_then [`fuel`, `ctx`, `fn`, `bb`, `s`, `inst`, `s'`] mp_tac
     block_run_step >>
   qspecl_then [`fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`, `s`, `inst`, `s'`]
-    mp_tac ghost_block_step >>
+    mp_tac (Q.INST [`retaint` |-> `F`] ghost_block_step) >>
   gvs[frame_run_def, ghost_run_def]
 QED
 
@@ -232,7 +233,8 @@ Proof
       disch_then (qspec_then `fuel` strip_assume_tac) >>
       conj_tac
       >- (qspecl_then [`D`, `lo`, `fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`,
-                       `s`, `inst`, `s'`] mp_tac ptr_safe_block_terminator >>
+                       `s`, `inst`, `s'`] mp_tac
+              (Q.INST [`retaint` |-> `F`] ptr_safe_block_terminator) >>
           simp[]) >>
       metis_tac[mem_safe_run_terminator]) >>
   drule_then irule frames_cont_transfer >>
@@ -240,7 +242,7 @@ Proof
   qspecl_then [`SUC fuel`, `ctx`, `fn`, `bb`, `s`, `inst`, `s'`] mp_tac
     block_run_terminator >>
   qspecl_then [`SUC fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`, `s`, `inst`,
-               `s'`] mp_tac ghost_block_terminator >>
+               `s'`] mp_tac (Q.INST [`retaint` |-> `F`] ghost_block_terminator) >>
   gvs[frame_run_def, ghost_run_def]
 QED
 
@@ -305,7 +307,7 @@ Proof
         (qspec_then `MAX f (SUC fuel)` strip_assume_tac) >>
       qspecl_then [`D`, `lo`, `MAX f (SUC fuel)`, `ctx`, `caller`, `PG`,
                    `G`, `tn`, `bb`, `s`, `ivk`, `s'`] mp_tac
-        ptr_safe_block_step >>
+        (Q.INST [`retaint` |-> `F`] ptr_safe_block_step) >>
       (impl_tac >- simp[]) >> disch_then (fn th => fs[th]) >>
       qspecl_then [`MAX f (SUC fuel)`, `ctx`, `caller`, `s`, `bb`, `ivk`,
                    `s'`] mp_tac mem_safe_run_step >>
@@ -330,7 +332,8 @@ Proof
   qspecl_then [`MAX f (SUC fuel)`, `ctx`, `caller`, `bb`, `s`, `ivk`,
                `s'`] mp_tac block_run_step >>
   qspecl_then [`MAX f (SUC fuel)`, `ctx`, `caller`, `PG`, `G`, `tn`, `bb`,
-               `s`, `ivk`, `s'`] mp_tac ghost_block_step >>
+               `s`, `ivk`, `s'`] mp_tac
+    (Q.INST [`retaint` |-> `F`] ghost_block_step) >>
   gvs[frame_run_def, ghost_run_def, Abbr `s2`]
 QED
 
@@ -802,7 +805,7 @@ Proof
   >- (strip_tac >>
       `ptr_safe_step F D lo 0 ctx fn PG G tn inst s` by
         (qspecl_then [`D`, `lo`, `0`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`, `s`, `inst`]
-           mp_tac ptr_safe_block_head >> simp[]) >>
+           mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_head) >> simp[]) >>
       metis_tac[ptr_safe_step_inst_ok]) >>
   conj_tac
   >- (strip_tac >> qpat_x_assum `ptr_safe_block F _ _ _ _ _ _ _ _ _ _` mp_tac >>

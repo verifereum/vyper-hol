@@ -78,7 +78,8 @@ Theorem ptr_chrono_step_reachable:
 Proof
   ho_match_mp_tac ptr_chrono_step_ind >>
   simp[ptr_observation_reachable_def, ptr_observe_def] >>
-  rpt strip_tac >> metis_tac[frame_reachable_rules]
+  rpt strip_tac >>
+  metis_tac[SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_rules)]
 QED
 
 Inductive ptr_chrono_history:

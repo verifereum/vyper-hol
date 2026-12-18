@@ -247,6 +247,8 @@ Proof
   drule_all dload_enters_block_control_match >> strip_tac >>
   `active_inst callee i u` by metis_tac[dload_control_match_boundary] >>
   qexistsl_tac [`xs`, `u`, `i`, `emitted`] >> simp[] >>
-  conj_tac >- (irule frame_reachable_call >> metis_tac[]) >>
+  conj_tac
+  >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+      metis_tac[]) >>
   imp_res_tac dload_setup_local_frame >> simp[lookup_var_def]
 QED

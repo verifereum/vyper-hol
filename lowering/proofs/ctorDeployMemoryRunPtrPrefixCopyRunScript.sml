@@ -372,7 +372,7 @@ Proof
   `step_prov PG G (mk_inst iid DLOADBYTES [Var dst;src;lenop] []) t = G` by
     (qspecl_then [`0`, `ctx`, `PG`, `G`, `tn`,
                   `mk_inst iid DLOADBYTES [Var dst;src;lenop] []`, `s`, `t`]
-       mp_tac ghost_step_non_invoke >>
+       mp_tac (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
      impl_tac >- (simp[] >> simp[mk_inst_def]) >>
      simp[]) >>
   simp[inst_seq_ptr_def] >> metis_tac[ptr_safe_step_inst_ok]
