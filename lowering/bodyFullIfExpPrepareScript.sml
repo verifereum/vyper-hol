@@ -762,7 +762,15 @@ Resume ifexp_selected_arm_step_full_kept[bytes]:
              MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_ghost_frame_at),
              MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_kept_frame_at),
-             MATCH_ACCEPT_TAC (GEN_ALL compile_store_bytestring_origin_ptr_path),
+             (qx_genl_tac [`copy_lo`,`explicit`,`copy_ctx`,`fn`,`PG`,`sc`,`sd`,`src`,`dst`,
+                           `Gc`,`tc`,`state`,`wc`,`wd`,`len`,`n`,`bb`] >>
+              strip_tac >>
+              mp_tac (Q.SPECL [`copy_lo`,`explicit`,`copy_ctx`,`fn`,`PG`,`sc`,`sd`,`src`,`dst`,
+                              `Gc`,`tc`,`state`,`wc`,`wd`,`len`,`n`,`bb`]
+                compile_store_bytestring_origin_ptr_path) >>
+              (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+              disch_then (qx_choosel_then [`Gf`,`tnf`,`sf`] (map_every assume_tac o CONJUNCTS)) >>
+              qexistsl [`Gf`,`tnf`,`sf`] >> rpt conj_tac >> first_assum ACCEPT_TAC),
              (asm_simp_tac bool_ss [] >> NO_TAC),
              first_assum MATCH_ACCEPT_TAC,
              (qexists_tac `rty` >> simp[] >> rpt strip_tac >>
@@ -1284,6 +1292,7 @@ Theorem ifexp_vv_full_root_uniform:
     compile_expr cenv ty e sa = (av,sm) /\
     compile_ifexp_arm cenv t (lowered_value_type cenv e) av sm = (op,sb) /\
     fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+    MEM func ctx.ctx_functions /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     local_ptrs_reserved cenv sa /\
     sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\

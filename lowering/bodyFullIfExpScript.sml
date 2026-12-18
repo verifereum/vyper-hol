@@ -33,6 +33,8 @@ Ancestors
   typedMemoryCopy[qualified] typedCopyCompatibility[qualified]
   assignRelayoutLinkedTyping[qualified] memoryLocalRhsProps[qualified]
   vyperTypeArgFits[qualified] exprSimLayoutTransport[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeValues ctorCallFreeRules
+  stateRelProj ptrDiscipline vyperStorageFootprint fragGasOriginPtr gasExplicitSites
 
 val _ = Parse.hide "body";
 
@@ -138,7 +140,7 @@ Finalise ifexp_result_arm_kind[local]
 
 Theorem ifexp_expr_full_ok_from_root[local]:
   (!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env.
-    expr_type c = BaseT BoolT /\
+    contract_inv mods exps ctx cenv cx /\ expr_type c = BaseT BoolT /\
     (!e. (e = a \/ e = b) ==>
       (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
       (post_value_type cenv e = t /\
@@ -294,5 +296,32 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!e. e = a \/ e = b ==> _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  drule_all ifexp_selected_arm_step_full_kept >> simp[]
+  drule_all ifexp_selected_arm_step_full_kept >>
+  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`c`,`PG`]
+    (qx_choosel_then [`v`,`z'`,`Gz`,`tf`] (map_every assume_tac o CONJUNCTS))) >>
+  `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `alloca_inv z` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ z /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+         CONJUNCT1 o REWRITE_RULE [vv_post_def] o CONJUNCT1))) >>
+  `cs_extends sm sb` by
+    (mp_tac (Q.SPECL [`cenv`,`t`,`lowered_value_type cenv e`,`av`,`sm`]
+       ci_mono_compile_ifexp_arm) >> simp[ci_mono_def]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+    (mp_tac (Q.INST [`allow_params` |-> `F`,`P` |-> `\opc. opc <> PARAM`,
+       `prefix_len` |-> `LENGTH (state_insts sm)`,`st` |-> `sm`,
+       `ce` |-> `cenv`,`rty` |-> `t`,`aty` |-> `lowered_value_type cenv e`,
+       `vv` |-> `av`] opcode_every_ifexp_arm) >>
+     simp[loweringShapeDefsTheory.added_insts_def,state_inst_suffix_def,listTheory.DROP_LENGTH_NIL]) >>
+  `ghost_sites_placed ctx Gz z'` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+       (drule_then (fn facts =>
+          qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+            qpat_assum `cs_extends sm sb`
+              (mp_then (Pat `cs_extends _ _`) mp_tac (MATCH_MP (MATCH_MP
+                (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment)
+                (CONJUNCT1 facts)) inv))))) >>
+     asm_rewrite_tac[]) >>
+  qexistsl [`v`,`z'`,`Gz`,`tf`] >> simp[]
 QED
