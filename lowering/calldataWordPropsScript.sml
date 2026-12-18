@@ -2,7 +2,7 @@ Theory calldataWordProps
 Ancestors
   vyperCalldata vyperTyping exprLowering valueEncodingDefs valueEncodingProps
   vyperValue vyperArith compileEnv valueEncoding valueEncodingProofs
-  venomMemProps abiValidStatic byte integer_word words list rich_list arithmetic
+  venomMemProps byte integer_word words list rich_list arithmetic
   contractABIProps[qualified,ignore_grammar]
 
 Theorem cd_word_value_encoding:

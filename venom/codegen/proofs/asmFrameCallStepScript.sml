@@ -884,20 +884,6 @@ Proof
   gvs[wf_context_def, LENGTH_DROP] >> decide_tac
 QED
 
-Theorem asm_call_prepare_stipend_paid:
-  s.contexts = (c,rb)::rest /\ s.msdomain = Collect d /\
-  (op = Call \/ op = StaticCall) /\
-  EVERY (wf_context o FST) s.contexts /\
-  asm_call_prepare op s =
-    (INL (sender,address,value,ao,az,code,stipend,ro,rs,accounts),u) ==>
-  stipend <= (FST (HD u.contexts)).gasUsed
-Proof
-  pure_rewrite_tac[GSYM AND_IMP_INTRO] >> rpt disch_tac >>
-  drule_all asm_call_prepare_success_view >>
-  disch_then asm_call_legacy_view >>
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >> gvs[]
-QED
-
 Theorem asm_pop_and_incorporate_context_state:
   s.contexts = (child,child_rb)::(parent,parent_rb)::rest /\
   child.msgParams.gasLimit - child.gasUsed <= parent.gasUsed ==>
