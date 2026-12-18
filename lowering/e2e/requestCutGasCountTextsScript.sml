@@ -308,7 +308,8 @@ fun window_conclusion clip s0 j st =
        ?ht RQ SZ rq ^RD_v. ^(trace_from env own st RQ_v SZ_v rq_v RD_v ``ht:num``) /\
          create_halt_run ^pin fn0 ^bb_v ^j {} ^clip) /\
     (~^(gas_count bb_v s0 j) ==>
-       ?ht. !RQ SZ rq ^RD_v. ^(trace_from env own st RQ_v SZ_v rq_v RD_v ``ht:num``))``
+       ?ht RQ. LENGTH RQ <= LENGTH ^s0.vs_requests + n /\
+         !SZ rq ^RD_v. ^(trace_from env own st RQ_v SZ_v rq_v RD_v ``ht:num``))``
   end;
 
 val induction_text =
@@ -398,7 +399,22 @@ val window_request_A_text =
 
 val () = if null (free_vars induction_text) then ()
          else raise Fail "induction text has free variables";
+(* The induction's outcome hypothesis at the cut: the recording step has an
+   outcome, and both outcome lists are drops of the entry state's, so the
+   window state keeps more outcomes than its clip takes. record_request is
+   append by record_request_def, so it is no hypothesis here. *)
+val outcome_left_text = ``
+  !vs0 C q0 evs qs stk PG G tn fn' inst' t oms om hs h fuel' t' k
+   j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
+    inst'.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
+    step_inst fuel' C inst' t = OK t' /\ k < LENGTH t'.vs_requests /\
+    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn' inst' t oms om hs h) /\
+    j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 ==>
+    k - LENGTH s0.vs_requests < LENGTH s0.vs_outcomes``;
+
 val () = List.app (uncurry print_text)
   [("R29 item 3 window induction", induction_text),
+   ("R29 item 3 outcome left at the window's create, at the cut", outcome_left_text),
    ("R29 item 3 corollary: window trace, common part (ruling A)", window_trace_A_text),
    ("R29 item 3 corollary: window trace, matching request (ruling A)", window_request_A_text)];

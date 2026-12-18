@@ -2352,3 +2352,38 @@ val () = if aconv source_outcome_new codegen_outcome_padded_text then ()
 val () = List.app (uncurry print_text)
   [("SOURCE H1-H2 focus_finalizer_selected_request_replay_own", source_replay_new),
    ("SOURCE H3 codegen_request_cut_outcome", source_outcome_new)];
+
+(* Round 28: lemmas from the proved pieces to the window texts. L1, the
+   producer: from the symbolic plan at the excused configuration, the
+   pinned walk on the padded, clipped state gives the read trace with the
+   recording exit; the trace branches at each uncovered read (asm MLOAD or
+   SHA3, every word), the walk at the same read takes that word. *)
+val producer_text =
+  let
+    val M = codegen_pred (mk_var ("cpl", hd (fst (strip_fun (type_of ``source_memory_reads_disjoint``)))))
+    val pin = pinned_ext M ``RQ:call_request list`` ``SZ:bytes32`` ``rq:call_request``
+                ``^RD_v ++ pad``
+  in ``
+    !rpolicy unit cpl prog lo env vs0 es0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0
+     ast0 ss0 bb j n pad RQ SZ rq ^RD_v.
+      generate_context_plan unit.cu_context = SOME cpl /\
+      codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+      codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
+      codegen_asm_entry_rel_reloc lo cpl prog vs0 (entry_asm_state vs0 es0) /\
+      code_labels_agree prog lo /\
+      (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
+      asm_data_env_lo_ok lo prog env vs0.vs_code /\
+      focus_s7_symbolic_context_own T unit prog /\
+      joint_config_reachable vs0 unit.cu_context
+        (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0) /\
+      normal_frame_symbolic_plan_own T lo env vs0.vs_code rpolicy unit cpl prog vs0 es0
+        (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0) ast0 ss0 /\
+      lookup_block s0.vs_current_bb fn0.fn_blocks = SOME bb /\
+      create_halt_run ^pin fn0 bb j {}
+        (s0 with <|vs_gas_readings := s0.vs_gas_readings ++ pad;
+                   vs_outcomes := TAKE n s0.vs_outcomes|>) ==>
+      ?h. asm_own_read_trace ^(exit_at ``vs0.vs_code``) (\a. T) prog env vs0.vs_code h ss0``
+  end;
+val () = if null (free_vars producer_text) then () else raise Fail "L1 has free variables";
+val () = print_text "R28 L1 window read-trace producer" producer_text;
+
