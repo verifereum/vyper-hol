@@ -1149,7 +1149,7 @@ Proof
 QED
 
 Theorem oversized_create_walk:
-  !rp unit pre supply entry stage D v7 fmp vi clip k fn i t.
+  !rp unit pre supply entry stage D v7 fmp vi clip k fn i t lo.
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   unit_wf unit /\ o1_source_unit_ok unit /\ unit_entry_no_params unit /\
   unit_defs_reach_uses unit /\
@@ -1164,7 +1164,9 @@ Theorem oversized_create_walk:
   code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
   vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   clip = (vi with vs_outcomes := TAKE (k - LENGTH vi.vs_requests) vi.vs_outcomes) /\
-  o1_inv D 0 (stage 0) clip /\ raw_safe_rq_upto D 0 k unit.cu_context vi /\
+  o1_inv D 0 (stage 0) clip /\
+  (fixed_region_reserved lo unit.cu_context /\
+   raw_safe_rq_upto D lo k unit.cu_context vi) /\
   raw_reachable v7 (stage 7) fn i t /\ MEM i.inst_opcode [CREATE; CREATE2] /\
   LENGTH t.vs_requests <= k /\ ~inst_create_size_ok i t ==>
   ?f j s. raw_reachable vi unit.cu_context f j s /\
@@ -1184,7 +1186,12 @@ Proof
   `vi.vs_vars = FEMPTY /\ ~vi.vs_halted /\
    vi.vs_requests = v7.vs_requests /\ vi.vs_outcomes = v7.vs_outcomes` by
     fs[o1_initial_state_ok_def] >>
-  drule_all (Q.INST [`lo` |-> `0`, `C0` |-> `stage 0`, `vs` |-> `vi`]
+  `fixed_region_reserved lo (stage 0)` by
+    (drule_all o1_pre_walk_stage >> strip_tac >>
+     qpat_assum `ctx_pass_stage _ _ _ unit.cu_context pre.cu_context`
+       (assume_tac o CONJUNCT2 o REWRITE_RULE [ctx_pass_stage_def]) >>
+     fs[fixed_region_reserved_def, prune_unit_fcg_unreachable_fields]) >>
+  drule_all (Q.INST [`lo` |-> `lo`, `C0` |-> `stage 0`, `vs` |-> `vi`]
     request_cut_pre_walk) >> strip_tac >>
   `o1_ctx_shape (stage 0)` by
     (qpat_assum `!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)`
@@ -1205,7 +1212,7 @@ Proof
   `vi.vs_outcomes = short ++ DROP n vi.vs_outcomes` by
     simp[Abbr `short`, TAKE_DROP] >>
   mp_tac (Q.INST [`vs` |-> `vi`, `C` |-> `stage 0`, `D` |-> `D`,
-    `lo` |-> `0`, `k` |-> `k`, `short` |-> `short`,
+    `lo` |-> `lo`, `k` |-> `k`, `short` |-> `short`,
     `entry` |-> `name`, `f` |-> `fn0`, `lbl` |-> `lbl`,
     `tail` |-> `DROP n vi.vs_outcomes`] raw_safe_rq_upto_clipped_oracle) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -1224,8 +1231,7 @@ Proof
        (strip_assume_tac o SIMP_RULE bool_ss [o1_inv_def, o1_walk_src_inv_def, o1_src_inv_def]) >>
      simp[NoAsms, o1_inv_def, o1_walk_src_inv_def, o1_src_inv_def] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qexists_tac `0` >> simp[NoAsms, fixed_region_reserved_def] >>
-         first_assum ACCEPT_TAC)
+     >- (qexists_tac `lo` >> simp[])
      >- (qpat_assum `clip with vs_outcomes := short = vi with vs_outcomes := short`
            (fn th => PURE_REWRITE_TAC[GSYM th]) >> first_assum ACCEPT_TAC)
      >> goal_assum (drule_at Any)) >>
