@@ -37,6 +37,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   compileVyper gasShadow gasShadowState gasShadowModuleOps
   gasShadowCompileContext gasShadowStmtEnv bodyFullIntCallEntryShadow entryInternalAppend entryCompileIntervals
   intCallLookup bodyFullShadowInternalCode fmpAnalysisProps ctorDeployLoweringPrefix venomExecProps
+  bodyIntCallLinkedPackage[qualified,ignore_grammar]
   externalEntryShape abiDecoderAppend intCallEntryFull exprLoweringProps
   storageCopyGasPath fragGasOriginPtrLoop contextProps
   intCallMaterializeFull memoryValueEncoding moduleLowering venomInst o1PassContract o1PipelineCompose unitShapeDefs entryStateRel stmtSimReturn stateRelProj
@@ -327,6 +328,16 @@ QED
 
 (* Only the target field changes when re-targeting the selected package.
    Argument layout does not require equality of the two policy witnesses. *)
+Theorem intcall_callee_retarget_package[local]:
+  set_internal_package_target target pkg =
+    (lbl,ce,params,has_rb,nr,key,trans,view,ctor,ilen,ss,rt) ==>
+  set_internal_package_target new_target pkg =
+    (lbl,ce with ce_target := new_target,params,has_rb,nr,key,trans,view,ctor,ilen,ss,rt)
+Proof
+  PairCases_on `pkg` >> simp[set_internal_package_target_def] >>
+  strip_tac >> gvs[]
+QED
+
 Theorem intcall_callee_selected_args[local]:
   intcall_entry_full_mods (DF, lo, d) H mods src tops ctx func cenv cx tenv name es sa sb
     vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
@@ -378,11 +389,7 @@ Proof
          (src,(mut,nr,rr,name,args,dflts,ret,ss))) =
       (lbl',ce with ce_target := cenv.ce_target,params,has_rb,is_nr,key,
        trans,view,ctor,imm_len',ss',rt)` by
-    (qpat_x_assum `set_internal_package_target target _ = _` mp_tac >>
-     qabbrev_tac `pack = package_internal_fn_unit mods use_trans nkeys cenv.ce_is_ctor
-       alloc_len (src,(mut,nr,rr,name,args,dflts,ret,ss))` >>
-     PairCases_on `pack` >> simp[set_internal_package_target_def] >>
-     strip_tac >> gvs[]) >>
+    (drule intcall_callee_retarget_package >> simp[]) >>
   `internal_stack_size (ce with ce_target := cenv.ce_target) params =
      internal_stack_size ce params` by (irule internal_stack_size_vars >> simp[]) >>
   qpat_x_assum `intcall_entry_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -4465,13 +4472,49 @@ Proof
   `tnres.t_mem = tn.t_mem /\ tnres.t_stor = tn.t_stor /\
    tnres.t_trans = tn.t_trans /\ tnres.t_imm = tn.t_imm` by
     (asm_rewrite_tac[] >> simp[NoAsms]) >>
+  `callee.fn_call_abi.ica_has_memory_return_buffer = SOME has_rb` by
+    (`vis <> External` by
+       (qpat_assum `vis = Internal \/ _` mp_tac >> Cases_on `vis` >> simp[NoAsms]) >>
+     `lbl = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+        (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy` by
+       (qpat_assum `cenv.ce_is_ctor <=> cx.in_deploy` (fn th => rewrite_tac[SYM th]) >>
+        first_assum ACCEPT_TAC) >>
+     `set_internal_package_target cenv.ce_target
+       (package_internal_fn_unit mods T (K global_nonreentrant_slot) cenv.ce_is_ctor
+         (if cenv.ce_is_ctor then imm_len_mods mods else 0)
+         (src,(mut,nr,rr,name,args,dflts,ret,ss))) =
+       (label,ce with ce_target := cenv.ce_target,params,has_rb,nr',key,trans,view,
+        ctor,ilen,ss,rt)` by
+       (qpat_assum `cenv.ce_is_ctor <=> cx.in_deploy` (fn ctor_eq =>
+          qpat_assum `set_internal_package_target rpolicy.rpol_target
+            (package_internal_fn_unit _ _ _ _ _ (src,(mut,nr,rr,name,args,dflts,ret,ss))) = _`
+            (fn pack =>
+              rewrite_tac[SYM ctor_eq] >>
+              MATCH_ACCEPT_TAC (REWRITE_RULE [SYM ctor_eq]
+                (MATCH_MP (SPEC_ALL intcall_callee_retarget_package) pack))))) >>
+     drule_all_then ACCEPT_TAC
+       bodyIntCallLinkedPackageTheory.linked_selected_internal_return_buffer_flag) >>
+  `!retaint mem.
+     mem_agree_outside (ptrDiscipline$callee_entry_taint retaint G tn callee inst).t_mem
+       t.vs_memory mem ==>
+     internal_args_rel ce params penv (if has_rb then 1 else 0) argv t.vs_alloca_next mem` by
+    (rpt gen_tac >> disch_tac >>
+     irule (Q.INST [`b` |-> `w2n (HD argv)`, `cap` |-> `type_memory_size rtv`,
+                    `mem` |-> `t.vs_memory`, `ops` |-> `arg_ops`]
+              intcall_args_rel_entry_taint) >>
+     qexistsl_tac [`G`,`arg_ops`,`callee`,`inst`,`lbl`,`retaint`,`rtv`,`t`,`tn`] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     disch_tac >>
+     qpat_assum `has_rb ==> op_prov G (HD arg_ops) = _ /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   `!mem. mem_agree_outside tnres.t_mem at_reserve.vs_memory mem ==>
      internal_args_rel ce1 params penv (if has_rb then 1 else 0) argv t.vs_alloca_next mem` by
     (gen_tac >>
      qpat_assum `tnres.t_mem = tn.t_mem` (rewrite_tac o single) >>
      qpat_assum `at_reserve.vs_memory = t.vs_memory` (rewrite_tac o single) >>
-     qpat_assum `!mem. mem_agree_outside tn.t_mem _ mem ==> internal_args_rel ce params _ _ _ _ mem`
-       (qspec_then `mem` mp_tac) >>
+     qpat_assum `!retaint mem. _ ==> internal_args_rel ce params _ _ _ _ mem`
+       (qspecl_then [`F`,`mem`]
+         (mp_tac o SRULE [ptrDisciplineTheory.callee_entry_taint_false])) >>
      rewrite_tac[internal_args_rel_def] >> asm_rewrite_tac[]) >>
   `!i off sz. i < LENGTH params /\ ~SND (EL i params) /\
        FLOOKUP ce1.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
