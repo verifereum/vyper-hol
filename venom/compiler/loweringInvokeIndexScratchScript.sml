@@ -472,6 +472,96 @@ Proof
   strip_tac >> simp[mk_inst_def]
 QED
 
+Triviality materialization_no_invoke:
+  (!ce ty vv st. ci_mono st (SND (compile_materialize_vv ce ty vv st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_materialize_vv ce ty vv st)))) /\
+  (!ce copy vv st. ci_mono st (SND (compile_snapshot_vv ce copy vv st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_snapshot_vv ce copy vv st))))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  `!n. symbolic_frame ^code_prefix_frame (compile_alloc_buffer n)` by
+    simp[symbolic_frame_alloc_buffer, symbolic_frame_emit_inst, symbolic_frame_emit_op] >>
+  `!ce ty vv. symbolic_frame ^code_prefix_frame (compile_materialize_vv ce ty vv)` by
+    simp[symbolic_frame_materialize_vv] >>
+  `!ce copy vv. symbolic_frame ^code_prefix_frame (compile_snapshot_vv ce copy vv)` by
+    simp[symbolic_frame_snapshot_vv] >>
+  simp[ci_mono_compile_materialize_vv, ci_mono_compile_snapshot_vv] >>
+  rpt conj_tac >> rpt gen_tac >>
+  `!l. EVERY (\i. i.inst_opcode <> INVOKE) l ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i) l` by
+    (simp[EVERY_MEM] >> metis_tac[]) >>
+  first_x_assum irule >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+  simp (map (SIMP_RULE (srw_ss()) [] o Q.INST [`P` |-> `\opc. opc <> INVOKE`])
+    [opcode_every_materialize_vv, opcode_every_snapshot_vv])
+QED
+
+val invoke_bind_tac = ho_match_mp_tac
+  (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
+    added_insts_contained_bind)) >> conj_tac;
+
+Triviality contained_ext_call_args_invokes:
+  !es tys cfn ce kws func Q.
+    (!e st. MEM e es ==>
+      ci_mono st (SND (cfn ce (expr_type e) e st)) /\
+      (fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
+    !st. ci_mono st (SND (compile_ext_call_args cfn ce kws tys es st)) /\
+      (fn_has_code st (SND (compile_ext_call_args cfn ce kws tys es st)) func ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (compile_ext_call_args cfn ce kws tys es st))))
+Proof
+  Induct >- (Cases_on `tys` >> simp[compile_ext_call_args_def, added_insts_return_every]) >>
+  rpt gen_tac >> Cases_on `tys` >>
+  simp[compile_ext_call_args_def, DISJ_IMP_THM, added_insts_return_every] >>
+  strip_tac >> invoke_bind_tac >- simp[] >>
+  gen_tac >> invoke_bind_tac >- simp[materialization_no_invoke] >>
+  gen_tac >> invoke_bind_tac >- (first_x_assum irule >> simp[]) >>
+  simp[added_insts_return_every]
+QED
+
+Triviality contained_ext_call_kwarg_invokes:
+  (!ty st. ci_mono st (SND (cfn ce ty e st)) /\
+     (fn_has_code st (SND (cfn ce ty e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (cfn ce ty e st))))) ==>
+  !st. ci_mono st (SND (compile_ext_call_kwarg cfn ce rt k e st)) /\
+    (fn_has_code st (SND (compile_ext_call_kwarg cfn ce rt k e st)) func ==>
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (compile_ext_call_kwarg cfn ce rt k e st))))
+Proof
+  strip_tac >> simp[compile_ext_call_kwarg_def] >> IF_CASES_TAC
+  >- (invoke_bind_tac >- simp[] >>
+      gen_tac >> invoke_bind_tac >>
+      simp[materialization_no_invoke, added_insts_return_every]) >>
+  invoke_bind_tac >- (irule contained_lower_value_invokes >> simp[]) >>
+  simp[added_insts_return_every]
+QED
+
+Triviality contained_ext_call_kwargs_invokes:
+  !es ks cfn ce rt func Q.
+    (!e ty st. MEM e es ==>
+      ci_mono st (SND (cfn ce ty e st)) /\
+      (fn_has_code st (SND (cfn ce ty e st)) func ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (cfn ce ty e st))))) ==>
+    !st. ci_mono st (SND (compile_ext_call_kwargs cfn ce rt ks es st)) /\
+      (fn_has_code st (SND (compile_ext_call_kwargs cfn ce rt ks es st)) func ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+          (added_insts st (SND (compile_ext_call_kwargs cfn ce rt ks es st))))
+Proof
+  Induct >- (Cases_on `ks` >> simp[compile_ext_call_kwargs_def, added_insts_return_every]) >>
+  rpt gen_tac >> Cases_on `ks` >>
+  simp[compile_ext_call_kwargs_def, DISJ_IMP_THM, added_insts_return_every] >>
+  strip_tac >> invoke_bind_tac >- (irule contained_ext_call_kwarg_invokes >> simp[]) >>
+  Cases >> simp[] >> invoke_bind_tac >- (first_x_assum irule >> simp[]) >>
+  simp[FORALL_PROD, added_insts_return_every]
+QED
+
 Triviality contained_send_invokes:
   (!e ty st. MEM e es ==>
     ci_mono st (SND (cfn ce ty e st)) /\
