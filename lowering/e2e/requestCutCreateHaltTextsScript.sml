@@ -3957,8 +3957,8 @@ val size_link_text =
    and _own restated in place: the packet mask raw_slots/unused stays for the
    packet lemmas; the chosen mask is the reserved one, slots/runused, with
    slots = MAP (ALOOKUP (obs ++ resv)) Kroot; a filling of it is a filling
-   of the packet mask; and under such a filling the concrete oracle meets the
-   stage-8 link in the form dft_ctx_replay_gas_wave_witness takes. *)
+   of the packet mask; and under such a filling the concrete oracle agrees
+   with the stop's padded tape (the frontier clause). *)
 (* The hypothesis fin = asm_opt_finalizer ==> label_flow_own_ok ... made
    unconditional (ruling: #15 unconditional on the selection _own, the
    selected replay and the statements between). *)
@@ -3989,8 +3989,6 @@ fun selection_reserved own th =
     val (raw_slots, sites, unused, obs, acts, ks_tab) =
       (ev "raw_slots", ev "sites", ev "unused", ev "obs", ev "acts", ev "ks_tab")
     val (p, d, fn8, inst8, s8) = (ev "p", ev "d", ev "fn8", ev "inst8", ev "s8")
-    val vs0 = valOf (List.find (fn v => fst (dest_var v) = "vs0") (free_vars base))
-    val stage = valOf (List.find (fn v => fst (dest_var v) = "stage") (free_vars base))
     val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") (free_vars base))
     val slots = mk_var ("slots", type_of raw_slots)
     val runused = mk_var ("runused", type_of unused)
@@ -3999,10 +3997,6 @@ fun selection_reserved own th =
     val kroot = kroot_of acts ks_tab
     val orc = focus_oracle obs kroot raw
     val fill = ``\slot (w:bytes32). slot = NONE \/ slot = SOME w``
-    val link = ``!fn inst t. raw_reachable ^vs0 (^stage 8) fn inst t ==>
-                   ?p' d'. ev_reachable ^orc ^vs0 (^stage 8) p' d' fn inst
-                             (t with vs_gas_readings := ^vs0.vs_gas_readings) /\
-                           gas_ahead_agree ^orc p' d' fn t``
     val frontier = ``!gas_bb os.
         inv_memory_observation ^inst8.inst_opcode /\ ~in_revert_forward ^fn8 ^s8 /\
         lookup_block ^s8.vs_current_bb ^fn8.fn_blocks = SOME gas_bb ==>
@@ -4014,7 +4008,7 @@ fun selection_reserved own th =
       ``LENGTH ^slots = LENGTH ^sites``,
       ``PERM (MAP THE (FILTER IS_SOME ^slots) ++ ^runused) (gas_readings ^es0)``,
       ``!^raw. LIST_REL ^fill ^slots ^raw ==>
-           LIST_REL ^fill ^raw_slots ^raw /\ ^link /\ ^frontier``]
+           LIST_REL ^fill ^raw_slots ^raw /\ ^frontier``]
   in close_tm (mk_imp (hs, list_mk_exists ([slots, runused, resv] @ evs,
        mk_conj (body, added)))) end;
 val selection_reserved_text =
@@ -4112,8 +4106,8 @@ val () = List.app (fn (l, t) =>
    ("R59 create_window_general restated", window_general_new_text),
    ("R59 E after the change", E_new_text),
    ("R60 pinned size is the matched stage-7 create's size", size_link_text),
-   ("R61 focus_walk_stopped_selection, reserved mask and gas link", selection_reserved_text),
-   ("R61 focus_walk_stopped_selection_own, reserved mask and gas link", selection_reserved_own_text),
+   ("R61 focus_walk_stopped_selection, reserved mask and frontier gas clause", selection_reserved_text),
+   ("R61 focus_walk_stopped_selection_own, reserved mask and frontier gas clause", selection_reserved_own_text),
    ("R61 a filling of the reserved mask fills the packet mask", reserved_fill_packet_fill_text),
    ("R62 focus_stopped_filling_replay_for, oracle named", producer_named_text),
    ("R62 focus_finalizer_select_replay_own, wave-form link, #15 unconditional", select_replay_own_named_text),
@@ -4728,10 +4722,10 @@ QED
 
 (* The selection's link to the stage-8 run in the covered form (ruling of
    12:30): the agreement holds only at GAS reads the tape still covers,
-   spelled as gas_pad_agree's hypothesis.  Three texts move: the link in
-   both R61 selection forms, the wave conjuncts of R62's
-   focus_finalizer_select_replay_own, and the last hypothesis of R63's wave
-   witness.  X3, the frontier agreement at the padded state, stays. *)
+   spelled as gas_pad_agree's hypothesis.  Two texts move: the wave
+   conjuncts of R62's focus_finalizer_select_replay_own and the last
+   hypothesis of R63's wave witness.  R61 no longer carries the link;
+   X3, the frontier agreement at the padded state, stays. *)
 fun covered_agree orc p d fnv t = ``
   !bb' m.
     lookup_block ^t.vs_current_bb ^fnv.fn_blocks = SOME bb' /\
@@ -4783,8 +4777,6 @@ fun covered_text label expected t =
     else raise Fail (label ^ ": " ^ Int.toString n ^ " links, expected " ^ Int.toString expected)
   end;
 
-val selection_covered_text = covered_text "selection" 1 selection_reserved_text;
-val selection_covered_own_text = covered_text "selection_own" 1 selection_reserved_own_text;
 val select_replay_own_covered_text = covered_text "select_replay_own" 1 select_replay_own_named_text;
 val wave_witness_covered_text = covered_text "wave witness" 1 wave_witness_size_text;
 
@@ -4818,24 +4810,10 @@ fun mono a b =
 fun mono_tac (g as (_, w)) = let val (a, b) = dest_imp w in MATCH_ACCEPT_TAC (mono a b) g end;
 
 val () = List.app (uncurry print_text)
-  [("covered R61 focus_walk_stopped_selection, link in the covered form", selection_covered_text),
-   ("covered R61 focus_walk_stopped_selection_own, link in the covered form", selection_covered_own_text),
-   ("covered R62 focus_finalizer_select_replay_own, wave conjuncts in the covered form",
+  [("covered R62 focus_finalizer_select_replay_own, wave conjuncts in the covered form",
     select_replay_own_covered_text),
    ("covered R63 dft_ctx_replay_gas_wave_witness, last hypothesis in the covered form",
     wave_witness_covered_text)];
-
-Theorem selection_old_gives_covered:
-  ^(mk_imp (selection_reserved_text, selection_covered_text))
-Proof
-  mono_tac
-QED
-
-Theorem selection_own_old_gives_covered:
-  ^(mk_imp (selection_reserved_own_text, selection_covered_own_text))
-Proof
-  mono_tac
-QED
 
 Theorem select_replay_own_old_gives_covered:
   ^(mk_imp (select_replay_own_named_text, select_replay_own_covered_text))
