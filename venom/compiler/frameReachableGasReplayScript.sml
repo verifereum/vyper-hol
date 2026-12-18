@@ -117,10 +117,11 @@ Proof
       qx_gen_tac `ys` >> strip_tac >> drule remove_unused_gas_prefix_split >> strip_tac >>
       qpat_assum `gas_prefix n ys = _` (fn eq =>
         qpat_assum `!ys. gas_prefix n ys = _ ==> _`
-          (strip_assume_tac o C MATCH_MP eq o Q.SPEC `ys`)) >>
-      qexists_tac `stk'` >> simp[] >>
+          (qx_choose_then `replay_stack` strip_assume_tac o
+           C MATCH_MP eq o Q.SPEC `ys`)) >>
+      qexists_tac `replay_stack` >> simp[] >>
       mp_tac (Q.SPECL
-        [`Q`, `vs with vs_gas_readings := ys`, `ctx`, `stk'`, `PG`, `G`,
+        [`Q`, `vs with vs_gas_readings := ys`, `ctx`, `replay_stack`, `PG`, `G`,
          `tn`, `fn`, `inst`, `next`, `s with vs_gas_readings := DROP n ys`,
          `t with vs_gas_readings := DROP m (DROP n ys)`, `fuel`]
         frame_reachable_while_next) >>
@@ -137,12 +138,13 @@ Proof
       qx_gen_tac `ys` >> strip_tac >> drule remove_unused_gas_prefix_split >> strip_tac >>
       qpat_assum `gas_prefix n ys = _` (fn eq =>
         qpat_assum `!ys. gas_prefix n ys = _ ==> _`
-          (strip_assume_tac o C MATCH_MP eq o Q.SPEC `ys`)) >>
+          (qx_choose_then `replay_stack` strip_assume_tac o
+           C MATCH_MP eq o Q.SPEC `ys`)) >>
       drule enters_block_gas_update >>
       disch_then (qspec_then `DROP m (DROP n ys)` assume_tac) >>
-      qexists_tac `stk'` >> simp[] >>
+      qexists_tac `replay_stack` >> simp[] >>
       mp_tac (Q.SPECL
-        [`Q`, `vs with vs_gas_readings := ys`, `ctx`, `stk'`, `PG`, `G`,
+        [`Q`, `vs with vs_gas_readings := ys`, `ctx`, `replay_stack`, `PG`, `G`,
          `tn`, `fn`, `inst`, `next`, `s with vs_gas_readings := DROP n ys`,
          `t with vs_gas_readings := DROP m (DROP n ys)`,
          `u with vs_gas_readings := DROP m (DROP n ys)`, `fuel`]
@@ -156,12 +158,13 @@ Proof
       qx_gen_tac `ys` >> strip_tac >>
       qpat_assum `gas_prefix n ys = _` (fn eq =>
         qpat_assum `!ys. gas_prefix n ys = _ ==> _`
-          (strip_assume_tac o C MATCH_MP eq o Q.SPEC `ys`)) >>
+          (qx_choose_then `replay_stack` strip_assume_tac o
+           C MATCH_MP eq o Q.SPEC `ys`)) >>
       drule enters_block_gas_update >> disch_then (qspec_then `DROP n ys` assume_tac) >>
       rename1 `active_inst caller call_inst s` >>
       qexists_tac `<|cf_fn := caller; cf_inst := call_inst;
         cf_state := s with vs_gas_readings := DROP n ys;
-        cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk'` >>
+        cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: replay_stack` >>
       simp[] >> irule frame_reachable_while_call >>
       simp[gas_setup_callee] >> metis_tac[])
   >> rename1 `step_inst fuel ctx ri s = IntRet ret t` >>
@@ -174,10 +177,11 @@ Proof
   qx_gen_tac `ys` >> strip_tac >> drule remove_unused_gas_prefix_split >> strip_tac >>
   qpat_assum `gas_prefix n ys = _` (fn eq =>
     qpat_assum `!ys. gas_prefix n ys = _ ==> _`
-      (strip_assume_tac o C MATCH_MP eq o Q.SPEC `ys`)) >>
+      (qx_choose_then `replay_stack` strip_assume_tac o
+       C MATCH_MP eq o Q.SPEC `ys`)) >>
   fs[LIST_REL_CONS1] >>
-  rename1 `stk' = replay_frame::rest` >>
-  qpat_x_assum `stk' = replay_frame::rest` SUBST_ALL_TAC >>
+  rename1 `replay_stack = replay_frame::rest` >>
+  qpat_x_assum `replay_stack = replay_frame::rest` SUBST_ALL_TAC >>
   qpat_x_assum `replay_frame = _` (fn eq =>
     map_every (fn field => assume_tac (SIMP_RULE (srw_ss()) []
       (Q.AP_TERM field eq)))

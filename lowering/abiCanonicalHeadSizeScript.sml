@@ -1,6 +1,7 @@
 Theory abiCanonicalHeadSize
 Ancestors
   venomMemProps abiCanonicalWindows abiDecodeRanges contractABI list rich_list arithmetic byte
+  contractABIProps[qualified,ignore_grammar]
   abiDecoderContract valueEncodingProps valueEncodingProofs valueEncoding valueEncodingDefs words venomState
 
 (* Canonical array data and member windows, for fixed and dynamic arrays. *)
@@ -281,9 +282,11 @@ QED
 Theorem canonical_dynamic_head_sum:
   !ts. any_dynamic ts ==> 32 <= SUM (MAP abi_member_head_size ts)
 Proof
-  Induct >> simp[is_dynamic_def] >> qx_gen_tac `head` >>
-  Cases_on `is_dynamic head` >> simp[abi_member_head_size_def] >>
-  strip_tac >> first_x_assum drule >> decide_tac
+  `abiDecodeRanges$abi_member_head_size = contractABIProps$abi_member_head_size` by
+    simp_tac bool_ss [FUN_EQ_THM, abiDecodeRangesTheory.abi_member_head_size_def,
+      contractABIPropsTheory.abi_member_head_size_def] >>
+  pop_assum SUBST1_TAC >>
+  ACCEPT_TAC contractABIPropsTheory.canonical_dynamic_head_sum
 QED
 
 Theorem canonical_dynamic_tuple_head_min:
@@ -293,26 +296,6 @@ Proof
   Cases_on `av` >> simp_tac bool_ss [has_type_def] >> strip_tac >>
   drule canonical_tuple_length >> strip_tac >>
   drule canonical_dynamic_head_sum >> strip_tac >> decide_tac
-QED
-
-Theorem canonical_dynamic_array_list_head_min[local]:
-  has_type (Array bound ty) (ListV vs) /\
-  is_dynamic (Array bound ty) /\ bound <> SOME 0 ==>
-  32 <= LENGTH (enc (Array bound ty) (ListV vs))
-Proof
-  strip_tac >> drule canonical_array_length >> strip_tac >>
-  Cases_on `bound` >>
-  gvs[is_dynamic_def, abi_member_head_size_def, Excl "enc_def"] >>
-  `0 < LENGTH vs` by (Cases_on `vs` >> gvs[]) >> decide_tac
-QED
-
-Theorem canonical_dynamic_array_head_min:
-  has_type (Array bound ty) av /\
-  is_dynamic (Array bound ty) /\ bound <> SOME 0 ==>
-  32 <= LENGTH (enc (Array bound ty) av)
-Proof
-  Cases_on `av` >> simp_tac bool_ss [has_type_def] >> rpt strip_tac >>
-  irule canonical_dynamic_array_list_head_min >> simp[has_type_def]
 QED
 
 Theorem canonical_dynamic_encoding_head_min:
@@ -329,6 +312,6 @@ Proof
    rename1 `has_type (Array bound elem) av` >> rpt strip_tac >>
    `bound <> SOME 0` by
      (strip_tac >> qpat_x_assum `!child. _` (qspec_then `elem` mp_tac) >> simp[]) >>
-   irule canonical_dynamic_array_head_min >> asm_simp_tac bool_ss [is_dynamic_def],
+   irule contractABIPropsTheory.canonical_dynamic_array_head_min >> asm_simp_tac bool_ss [is_dynamic_def],
    rpt strip_tac >> irule canonical_dynamic_tuple_head_min >> asm_simp_tac bool_ss []]
 QED
