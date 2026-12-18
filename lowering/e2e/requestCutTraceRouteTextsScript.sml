@@ -278,8 +278,7 @@ val arm_text = close_tm ``
   deploy_phases policy ^tops_v (assemble prog, runtime_bc) (rpolicy, dunit, dout, prog, cplan) /\
   supported_program ^tops_v /\ supported_program_deploy ^tops_v /\
   deploy_typing_ok ^tops_v am tx /\
-  deploy_state_rel ^tops_v (assemble prog') am tx es /\
-  ~(?t. runtime_bc = 0xEFw :: t) ==>
+  deploy_state_rel ^tops_v (assemble prog') am tx es ==>
   ?g. !g' vs_in.
     g <= g' /\
     LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
@@ -357,14 +356,56 @@ val () = if List.all (fn v => tmem v bx_xs orelse tmem v bridge_bb_j orelse
                               mem (fst (dest_var v)) ["unit", "cpl", "vs0", "prog", "prog'"])
                      (free_vars walk_trace) then ()
          else raise Fail "the block has a variable the bridge does not bind";
+(* Byte copy of request_cut_guard_before_j0's code-end hypothesis as restated
+   on bot/sol/create-rule-integration (requestCutGasCountScript.sml:58-62 at
+   d100d5c193); this branch's copy of that lemma predates the restatement. *)
+fun guard_code_end ctx k = ``
+    (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+       i < j0 /\
+       EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+       request_cut ^k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn1 /\ inst' = inst1 /\ u = s1) ^ctx)``;
+
 val bridge_text = close_tm ``
   generate_context_plan ^bC = SOME cpl /\
   codegen_context_obligations (\_0 _1 _2 _3. F) ^bC cpl /\
   (^bvs).vs_initial_fmp = n2w cpl.cp_initial_fmp /\
   (!l. FLOOKUP (^bvs).vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l)) /\
-  code_end_offset_ok (\ctx fn inst s. raw_reachable ^bvs ctx fn inst s /\
-                                      ~in_static_abort_prefix fn s) ^bC /\
+  ^(guard_code_end bC ``LENGTH s0.vs_requests``) /\
   ^bx_hyps ==>
   ^(list_mk_exists (bridge_bb_j, walk_trace))``;
 val () = print_text "bridge: third case, size collapsed, to excuse_surplus's walk and trace premises"
   bridge_text;
+
+(* request_cut_window_codegen_walk (requestCutGasCountScript.sml:289), restated
+   in place with a free conjunct Q carried from the lowered walk to the
+   code-generation walk. *)
+val codegen_walk_text = close_tm ``
+  generate_context_plan ctx = SOME cplan /\
+  max_live_eom ctx = SOME eom /\
+  s.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  EVERY inst_wf bb.bb_instructions /\
+  create_halt_run (\fn i u. lowered_mem_fact eom ctx fn i u /\ Q fn i u) fn bb j {} s ==>
+  create_halt_run (\fn i u. (decode_read_at fn i u \/ source_memory_reads_disjoint cplan i u) /\
+                            Q fn i u) fn bb j {} s``;
+val () = print_text "codegen walk: request_cut_window_codegen_walk with a free conjunct Q"
+  codegen_walk_text;
+
+(* Row (b): at Q := the create size, the walk's conclusion is
+   create_halt_run_pin_size's hypothesis at M := decode or disjoint. *)
+fun beta_norm t = rhs (concl (QCONV (DEPTH_CONV BETA_CONV) t));
+val cw_body = snd (strip_forall codegen_walk_text);
+val cw_vs = free_vars cw_body;
+val cw_size = beta_norm (subst [var_named cw_vs "Q" |-> ``\fn:ir_function i u. inst_create_size_ok i u``]
+                               (snd (dest_imp cw_body)));
+val pin_in0 = last (strip_conj (fst (dest_imp pin_concl)));
+val pin_in_vs = free_vars pin_in0;
+val pin_in = beta_norm (subst
+  [var_named pin_in_vs "M" |-> ``\fn:ir_function i u. decode_read_at fn i u \/
+                                    source_memory_reads_disjoint ^(var_named cw_vs "cplan") i u``,
+   var_named pin_in_vs "fn0" |-> var_named cw_vs "fn",
+   var_named pin_in_vs "tv" |-> ``{}:string set``,
+   var_named pin_in_vs "s" |-> var_named cw_vs "s"] pin_in0);
+val () = if aconv cw_size pin_in then ()
+         else raise Fail "row (b): the size-keeping walk is not create_halt_run_pin_size's hypothesis";
