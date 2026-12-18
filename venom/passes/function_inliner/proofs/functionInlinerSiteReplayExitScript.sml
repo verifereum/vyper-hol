@@ -513,8 +513,8 @@ Proof
   metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix]
 QED
 
-Theorem inl_site_decode_renamed_cut:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_decode_renamed_cut_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   b <= f.if_state.vs_inst_idx /\ d <= a.ia_state.vs_inst_idx /\
@@ -540,7 +540,7 @@ Proof
      `EL i sb.bb_instructions = EL k bb.bb_instructions` by
        (fs[Abbr `sb`, EL_DROP]) >>
      metis_tac[]) >>
-  mp_tac (Q.INST [`m` |-> `b + m`] (SPEC_ALL inl_site_decode_window_layout)) >>
+  mp_tac (Q.INST [`m` |-> `b + m`] (SPEC_ALL inl_site_decode_window_layout_at)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`tb`, `cut`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `d + cut = b` by decide_tac >>
@@ -567,6 +567,23 @@ Proof
   qpat_assum `!k. cut <= k /\ k <= b + m ==> _`
     (qspec_then `i + b` mp_tac) >>
   asm_rewrite_tac[] >> metis_tac[]
+QED
+
+Theorem inl_site_decode_renamed_cut:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  b <= f.if_state.vs_inst_idx /\ d <= a.ia_state.vs_inst_idx /\
+  u.vs_inst_idx = f.if_state.vs_inst_idx - b /\
+  t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\ u.vs_inst_idx = t.vs_inst_idx /\
+  u.vs_labels = t.vs_labels /\
+  (!v x. lookup_var v u = SOME x ==> lookup_var (f.if_var v) t = SOME x) /\
+  decode_abort_prefix_at (bb with bb_instructions := DROP b bb.bb_instructions) u ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+       decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_decode_renamed_cut_at))
 QED
 
 Theorem inl_decode_reloc_apply:
@@ -641,8 +658,8 @@ Proof
   fs[Abbr `src`, lookup_var_def] >> metis_tac[]
 QED
 
-Triviality inl_site_decode_cut_source:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Triviality inl_site_decode_cut_source_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   in_decode_abort_prefix f.if_fn f.if_state /\
   lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
@@ -659,7 +676,7 @@ Proof
     (strip_assume_tac o REWRITE_RULE [in_decode_abort_prefix_def]) >>
   drule inl_decode_prefix_witness >>
   disch_then (qx_choose_then `m` (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_all inl_site_decode_window_layout >>
+  drule_all inl_site_decode_window_layout_at >>
   disch_then (qx_choosel_then [`tb'`, `cut`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `tb' = tb` by metis_tac[optionTheory.SOME_11] >>
   pop_assum SUBST_ALL_TAC >>
@@ -671,6 +688,46 @@ Proof
   `cut <= PRE (cut + d) /\ PRE (cut + d) <= m /\ PRE (cut + d) - cut = PRE d` by
     decide_tac >>
   metis_tac[]
+QED
+
+Theorem inl_site_decode_stop_replay_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
+  lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+  d <= a.ia_state.vs_inst_idx /\
+  (d = 0 \/ (EL (PRE d) tb.bb_instructions).inst_opcode = INVOKE) /\
+  t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\
+  u.vs_labels = t.vs_labels /\
+  (!v x. lookup_var v u = SOME x ==> lookup_var (f.if_var v) t = SOME x) /\
+  (!v b sz. FLOOKUP f.if_prov v = SOME (b, sz) ==>
+     (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+     (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP f.if_prov u = SOME (b, sz) /\
+              FLOOKUP f.if_prov v = SOME (b, sz) /\ 0 < sz ==> reloc u = reloc v) /\
+  (!v. ~retpc_var f.if_fn v /\ op_taint tn (Var v) = {} ==>
+       lookup_var v u = OPTION_MAP (reloc_var_val f.if_prov reloc v)
+                                   (lookup_var v f.if_state)) /\
+  (!v. ~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state) ==>
+       IS_SOME (lookup_var v u)) /\
+  u.vs_labels = f.if_state.vs_labels /\ u.vs_call_ctx = f.if_state.vs_call_ctx /\
+  u.vs_returndata = f.if_state.vs_returndata /\ u.vs_code = f.if_state.vs_code /\
+  u.vs_data_section = f.if_state.vs_data_section ==>
+  decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `in_decode_abort_prefix f.if_fn f.if_state` by
+    fs[cut_safe_decode_stop_def, decode_stop_def] >>
+  drule_all inl_site_decode_cut_source_at >>
+  disch_then (qx_choosel_then [`bb`, `b`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`c` |-> `b`, `G` |-> `f.if_prov`, `fn` |-> `f.if_fn`,
+                  `s` |-> `f.if_state`] inl_decode_reloc_cut) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  mp_tac (Q.INST [`u` |-> `u with vs_inst_idx := f.if_state.vs_inst_idx - b`]
+    (SPEC_ALL inl_site_decode_renamed_cut_at)) >>
+  impl_tac >- (fs[lookup_var_def] >> metis_tac[]) >>
+  metis_tac[optionTheory.SOME_11]
 QED
 
 Theorem inl_site_decode_stop_replay:
@@ -698,23 +755,12 @@ Theorem inl_site_decode_stop_replay:
   u.vs_data_section = f.if_state.vs_data_section ==>
   decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `in_decode_abort_prefix f.if_fn f.if_state` by
-    fs[cut_safe_decode_stop_def, decode_stop_def] >>
-  drule_all inl_site_decode_cut_source >>
-  disch_then (qx_choosel_then [`bb`, `b`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  mp_tac (Q.INST [`c` |-> `b`, `G` |-> `f.if_prov`, `fn` |-> `f.if_fn`,
-                  `s` |-> `f.if_state`] inl_decode_reloc_cut) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
-  mp_tac (Q.INST [`u` |-> `u with vs_inst_idx := f.if_state.vs_inst_idx - b`]
-    (SPEC_ALL inl_site_decode_renamed_cut)) >>
-  impl_tac >- (fs[lookup_var_def] >> metis_tac[]) >>
-  metis_tac[optionTheory.SOME_11]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_decode_stop_replay_at))
 QED
 
-Theorem inl_site_decode_stop_from_values:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_decode_stop_from_values_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
   lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
@@ -759,7 +805,7 @@ Proof
    u.vs_call_ctx = f.if_state.vs_call_ctx /\
    u.vs_returndata = f.if_state.vs_returndata /\ u.vs_code = f.if_state.vs_code /\
    u.vs_data_section = f.if_state.vs_data_section` by simp[Abbr `u`] >>
-  mp_tac (Q.INST [`u` |-> `u`] (SPEC_ALL inl_site_decode_stop_replay)) >>
+  mp_tac (Q.INST [`u` |-> `u`] (SPEC_ALL inl_site_decode_stop_replay_at)) >>
   impl_tac >- (asm_rewrite_tac[] >> rpt conj_tac
     >- (rpt gen_tac >> Cases_on `v IN dom` >> simp[])
     >- (gen_tac >> strip_tac >>
@@ -768,6 +814,30 @@ Proof
     `v IN dom` by simp[] >>
     Cases_on `lookup_var v f.if_state` >> fs[] >> metis_tac[]) >>
   simp[]
+QED
+
+Theorem inl_site_decode_stop_from_values:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
+  lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+  d <= a.ia_state.vs_inst_idx /\
+  (d = 0 \/ (EL (PRE d) tb.bb_instructions).inst_opcode = INVOKE) /\
+  t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\
+  t.vs_labels = f.if_state.vs_labels /\
+  (!v b sz. FLOOKUP f.if_prov v = SOME (b, sz) ==>
+     (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+     (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+  (!u v b sz. FLOOKUP f.if_prov u = SOME (b, sz) /\
+              FLOOKUP f.if_prov v = SOME (b, sz) /\ 0 < sz ==> reloc u = reloc v) /\
+  (!v x. ~retpc_var f.if_fn v /\ lookup_var v f.if_state = SOME x ==>
+     IS_SOME (lookup_var (f.if_var v) t) /\
+     (op_taint tn (Var v) = {} ==>
+      lookup_var (f.if_var v) t = SOME (reloc_var_val f.if_prov reloc v x))) ==>
+  decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_decode_stop_from_values_at))
 QED
 
 Overload decode_site_base[local] =

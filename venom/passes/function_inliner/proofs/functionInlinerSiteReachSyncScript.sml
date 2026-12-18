@@ -668,8 +668,8 @@ Proof
   CONV_TAC wordsLib.WORD_ARITH_CONV
 QED
 
-Triviality inl_reach_decode_reloc_window:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Triviality inl_reach_decode_reloc_window_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
   lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
@@ -729,7 +729,7 @@ Proof
       fs[]) >>
   disch_then (qx_choose_then `src` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   mp_tac (Q.INST [`t` |-> `u with vs_inst_idx := a.ia_state.vs_inst_idx - d`,
-                  `reloc` |-> `src`] (SPEC_ALL inl_site_decode_stop_from_values)) >>
+                  `reloc` |-> `src`] (SPEC_ALL inl_site_decode_stop_from_values_at)) >>
   impl_tac >- (simp[] >> rpt gen_tac >> strip_tac >>
     `?y. lookup_var (f.if_var v) a.ia_state = SOME y /\
        (op_taint tn (Var v) = {} ==>
@@ -884,9 +884,9 @@ Proof
   drule_all inl_reach_headroom_from_relation >> simp[]
 QED
 
-Triviality inl_reach_decode_retpc_map:
+Triviality inl_reach_decode_retpc_map_at:
   inl_site_layout C C' id ist ist' site /\ inl_site_frame_position site f fs a /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions ==>
   !v. ~retpc_var f.if_fn v ==> ~retpc_var a.ia_fn (f.if_var v)
@@ -898,14 +898,14 @@ Proof
     (fs[inl_site_layout_def, EVERY_MEM] >>
      mp_tac (Q.INST [`caller` |-> `sd.site_caller`,
        `callee` |-> `sd.site_callee`, `out` |-> `sd.site_target`,
-       `site` |-> `id`] inline_one_site_retpc_origins) >>
+       `site` |-> `id`] inline_one_site_retpc_origins_at) >>
      simp[]) >>
   Cases_on `fs` >> fs[inl_site_frame_position_def, combinTheory.I_THM] >>
   BasicProvers.EVERY_CASE_TAC >> fs[combinTheory.I_THM]
 QED
 
-Theorem inl_reach_decode_cut_room:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_reach_decode_cut_room_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   a.ia_fn = t.rc_fn /\ a.ia_state = t.rc_state /\
   wf_function t.rc_fn /\ inl_reach_active t /\
@@ -953,7 +953,7 @@ Proof
   suspend "cut"
 QED
 
-Resume inl_reach_decode_cut_room[aliases]:
+Resume inl_reach_decode_cut_room_at[aliases]:
   rpt gen_tac >> strip_tac >>
   `!v. IS_SOME (lookup_var v f.if_state) ==> v IN FDOM f.if_state.vs_vars` by
     simp[lookup_var_def, FLOOKUP_DEF] >>
@@ -985,13 +985,13 @@ Resume inl_reach_decode_cut_room[aliases]:
   impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >> simp[]
 QED
 
-Resume inl_reach_decode_cut_room[window]:
+Resume inl_reach_decode_cut_room_at[window]:
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `decode_prefix_reloc_ok t.rc_prov t.rc_taint tf
         (t.rc_state with vs_inst_idx := t.rc_state.vs_inst_idx - d)` by
     (mp_tac (Q.INST [`tG` |-> `t.rc_prov`, `tt` |-> `t.rc_taint`,
          `tn` |-> `tn`, `B` |-> `B`,
-         `fl` |-> `dyn_floor C vs`] inl_reach_decode_reloc_window) >>
+         `fl` |-> `dyn_floor C vs`] inl_reach_decode_reloc_window_at) >>
      impl_tac >- simp[] >>
      simp[]) >>
   conj_tac >- (irule decodeStopReachTheory.decode_prefix_reloc_ok_abort_prefix >>
@@ -999,7 +999,7 @@ Resume inl_reach_decode_cut_room[window]:
   simp[]
 QED
 
-Resume inl_reach_decode_cut_room[uncut]:
+Resume inl_reach_decode_cut_room_at[uncut]:
   qpat_assum `!d tf. _` (qspecl_then [`0`, `t.rc_fn`] mp_tac) >>
   impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
@@ -1012,7 +1012,7 @@ Resume inl_reach_decode_cut_room[uncut]:
   metis_tac[optionTheory.SOME_11]
 QED
 
-Resume inl_reach_decode_cut_room[cut]:
+Resume inl_reach_decode_cut_room_at[cut]:
   gen_tac >> strip_tac >>
   qabbrev_tac `cb = tb with bb_instructions := DROP (c + 1) tb.bb_instructions` >>
   qabbrev_tac `tf = t.rc_fn with fn_blocks := cb :: t.rc_fn.fn_blocks` >>
@@ -1026,10 +1026,31 @@ Resume inl_reach_decode_cut_room[cut]:
   >- (simp[Abbr `cb`, GSYM ADD1] >> metis_tac[]) >>
   disch_then strip_assume_tac >> gvs[Abbr `tf`, Abbr `cb`]
 QED
-Finalise inl_reach_decode_cut_room
+Finalise inl_reach_decode_cut_room_at
 
-Theorem inl_reach_projected_live_decode_cut_annotated:
+Theorem inl_reach_decode_cut_room:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  a.ia_fn = t.rc_fn /\ a.ia_state = t.rc_state /\
+  wf_function t.rc_fn /\ inl_reach_active t /\
+  (!v. ~retpc_var f.if_fn v ==> ~retpc_var t.rc_fn (f.if_var v)) /\
+  inl_vars_agree sites dyn f t.rc_state /\ f.if_state.vs_labels = t.rc_state.vs_labels /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  ld_joint_geometry sites (FEMPTY : (num # num) |-> num # num) lo owners /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> num # num)) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t.rc_state /\
+  inl_reach_decode_ghost sites dyn f t.rc_prov t.rc_taint.t_var /\
+  inl_reach_zero_offsets f t.rc_prov t.rc_state /\
+  f.if_tvar = tn.t_var /\ cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
+  inl_decode_paired_room f t.rc_prov ==>
+  cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_decode_cut_room_at))
+QED
+
+Theorem inl_reach_projected_live_decode_cut_annotated_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
@@ -1074,13 +1095,41 @@ Proof
     (Cases_on `fs` >> fs[inl_site_frame_position_def] >>
      BasicProvers.EVERY_CASE_TAC >> fs[inl_site_layout_def] >> metis_tac[]) >>
   `!v. ~retpc_var f.if_fn v ==> ~retpc_var t.rc_fn (f.if_var v)` by
-    metis_tac[inl_reach_decode_retpc_map] >>
+    metis_tac[inl_reach_decode_retpc_map_at] >>
   `inl_reach_decode_ghost sites dyn f t.rc_prov t.rc_taint.t_var` by
     (irule inl_reach_projected_decode_ghost >>
      qexistsl_tac [`G`, `H`, `discarded owner`, `s`, `tn.t_var`] >>
      asm_rewrite_tac[] >> fs[op_taint_def] >> metis_tac[]) >>
-  mp_tac (Q.INST [`tn` |-> `projected_taint`] inl_reach_decode_cut_room) >>
+  mp_tac (Q.INST [`tn` |-> `projected_taint`] inl_reach_decode_cut_room_at) >>
   impl_tac >- (rpt conj_tac >> fs[Abbr `owners`]) >> simp[]
+QED
+
+Theorem inl_reach_projected_live_decode_cut_annotated:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\
+  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  a.ia_fn = t.rc_fn /\ a.ia_state = t.rc_state /\ inl_reach_active t /\
+  (!v. v IN FDOM s.vs_vars /\ v NOTIN discarded owner ==>
+    inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+      (FLOOKUP t.rc_prov (f.if_var v)) /\
+    op_taint t.rc_taint (Var (f.if_var v)) SUBSET
+    op_taint (entry_taint with t_var := f.if_tvar) (Var v)) /\
+  inl_reach_zero_offsets f t.rc_prov t.rc_state /\
+  inl_decode_paired_room f t.rc_prov /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\
+  wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
+  (!v. v IN discarded owner ==> ~retpc_var fn v) /\
+  (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+    inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)) ==>
+  cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_projected_live_decode_cut_annotated_at))
 QED
 
 Theorem inl_reach_projected_live_decode_cut:
@@ -1227,7 +1276,8 @@ QED
 
 Resume inl_reach_aligned_decode_cut[retpc]:
   mp_tac (Q.INST [`a` |-> `w.rw_activation`, `f` |-> `w.rw_frame`,
-                  `fs` |-> `w.rw_coframes`] inl_reach_decode_retpc_map) >>
+                  `fs` |-> `w.rw_coframes`] (REWRITE_RULE [inliner_shape_ok_at_o1]
+      (Q.INST [`shape` |-> `ShapeO1`] inl_reach_decode_retpc_map_at))) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   fs[Abbr `a`, Abbr `f`]
 QED
