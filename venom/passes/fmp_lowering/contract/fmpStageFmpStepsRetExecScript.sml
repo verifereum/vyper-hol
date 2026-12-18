@@ -71,6 +71,15 @@ Proof
   simp[] >> qexists_tac `jr` >> simp[]
 QED
 
+Theorem ret_step_intret:
+  inst.inst_opcode = RET /\ step_inst k C inst s = q /\ terminates q ==>
+  ?ir. q = IntRet ir s
+Proof
+  strip_tac >> gvs[step_inst_non_invoke, Once step_inst_base_def] >>
+  gvs[AllCaseEqs(), terminates_def] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[terminates_def]
+QED
+
 Theorem fmp_focus_ret_result_at:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ pre_fmp_syntax_ok fn /\
   taint_ok fn tn inst s /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
@@ -91,11 +100,7 @@ Theorem fmp_focus_ret_result_at:
 Proof
   strip_tac >> fs[fmp_focus_rel_at_def] >>
   `?ret. step_inst k C inst s = IntRet ret s` by
-    (qpat_x_assum `terminates _` mp_tac >>
-     simp[step_inst_non_invoke, step_inst_base_def] >>
-     Cases_on `eval_operands inst.inst_operands s` >>
-     simp[terminates_def] >>
-     Cases_on `x` >> simp[terminates_def]) >>
+    metis_tac[ret_step_intret] >>
   drule_all fmp_frame_ret_exec_at >>
   disch_then (qspec_then `C'` strip_assume_tac) >>
   simp[] >> qexistsl_tac [`ret`, `ret'`] >> simp[]

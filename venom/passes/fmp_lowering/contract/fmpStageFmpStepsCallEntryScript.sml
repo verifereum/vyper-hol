@@ -4,7 +4,7 @@ Ancestors
   fmpStageFmpStepsCallAnalysis fmpStageRunnerFacts fmpStageRel fmpStageReclaimFresh fmpStepLayout fmpStepStructural
   fmpStageControl fmpLowerDefs fmpReclaimDefs fmpLowerReclaimPlan
   finite_map list words venomExecProofs venomExecSemantics contextCodegenRel
-  o1PassContract venomInst fmpRestoreEraseShape fmpStageControlLayout
+  o1PassContract venomInst venomWf fmpRestoreEraseShape fmpStageControlLayout
 
 Theorem fmp_call_entry_sites:
   fmp_sites_ok sm fmp0 raw0 lo raw ==>
@@ -29,6 +29,19 @@ Proof
   simp[enters_block_def, lookup_block_def, FIND_thm,
        eval_phis_no_phis, no_phis_phi_prefix_length_zero,
        fn_entry_label_def, entry_block_def]
+QED
+
+Theorem fmp_setup_callee_active:
+  wf_function g /\ setup_callee g args s = SOME cs ==>
+  ?ei. active_inst g ei cs
+Proof
+  Cases_on `g.fn_blocks` >> simp[setup_callee_def] >> strip_tac >>
+  rename1 `g.fn_blocks = bb::bbs` >>
+  `bb.bb_instructions <> []` by
+    (fs[wf_function_def, bb_well_formed_def] >> metis_tac[]) >>
+  Cases_on `bb.bb_instructions` >> gvs[active_inst_def] >>
+  rename1 `bb.bb_instructions = ei::rest` >>
+  qexists_tac `bb` >> simp[]
 QED
 
 Theorem fmp_call_frame_entry:
