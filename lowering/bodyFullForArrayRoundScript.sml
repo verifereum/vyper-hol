@@ -4962,7 +4962,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
     (!H. dead_lo_ok H (DF H) lo bc cx) /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved bc sbCopy /\
     (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sbCopy x) /\
-    ~block_is_terminated sbCopy /\
+    ~block_is_terminated sbCopy /\ ghost_sites_placed ctx Gf t /\
     gas_admissible (eval_stmts cx loop_body) (stmt_res_ok (InLoop exit incr)) eb /\
     (?Q R. gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx loop_body) (eb,t,Gf,tnf) Q R) ==>
@@ -5794,7 +5794,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
     (!H. dead_lo_ok H (DF H) lo bc cx) /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved bc sbCopy /\
     (!x sz. bc.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sbCopy x) /\
-    ~block_is_terminated sbCopy /\
+    ~block_is_terminated sbCopy /\ ghost_sites_placed ctx Gf t /\
     gas_admissible (eval_stmts cx loop_body) (stmt_res_ok (InLoop exit incr)) eb /\
     (?Q R. gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       bc.ce_modules cx st0 (eval_stmts cx loop_body) (eb,t,Gf,tnf) Q R) ==>

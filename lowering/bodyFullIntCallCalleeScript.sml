@@ -3118,6 +3118,7 @@ val intcall_callee_full_with_prefix_statement = ``
             (stmt_res_ok NoLoop) locked /\
           return_buf_frame dret body_ce body_start at_body /\ return_buf_sep dret body_ce locked at_body /\
           alloca_history callee at_body /\ (ctx_has_dalloca ctx ==> allocas_below_fmp at_body) /\
+          ghost_sites_placed ctx Gbody at_body /\
           (!fn inst s. frag_reachable ctx callee at_body fn inst s ==> dalloca_fmp_headroom inst s) /\
           (!K. valid_horizon (cx with stk updated_by CONS (src,name)) st0 K locked.storage_trace ==>
             stmt_state_rel K ctx callee body_ce (cx with stk updated_by CONS (src,name)) locked at_body /\
@@ -7195,6 +7196,7 @@ Theorem intcall_callee_full_with_prefix_singleton:
             (stmt_res_ok NoLoop) locked /\
           return_buf_frame dret body_ce body_start at_body /\ return_buf_sep dret body_ce locked at_body /\
           alloca_history callee at_body /\ (ctx_has_dalloca ctx ==> allocas_below_fmp at_body) /\
+          ghost_sites_placed ctx Gbody at_body /\
           (!fn inst s. frag_reachable ctx callee at_body fn inst s ==> dalloca_fmp_headroom inst s) /\
           (!K. valid_horizon (cx with stk updated_by CONS (NONE,name)) st0 K locked.storage_trace ==>
             stmt_state_rel K ctx callee body_ce (cx with stk updated_by CONS (NONE,name)) locked at_body /\
