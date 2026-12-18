@@ -189,83 +189,55 @@ QED
 
 (* ===== The transformed context, structurally ===== *)
 
-(* Original header before the scratch arity and return projection adaptation.
-Theorem ircf_transform_block_label[simp]:
-  !ctx bb. (SND (ircf_transform_block ctx bb)).bb_label = bb.bb_label
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  rw[ircf_transform_block_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL g (F,bb) l` >>
-  `!l acc. (SND (FOLDL g acc l)).bb_label = (SND acc).bb_label`
-    suffices_by simp[] >>
-  Induct >> simp[] >> rpt gen_tac >>
-  `(SND (g acc h)).bb_label = (SND acc).bb_label` suffices_by simp[] >>
-  PairCases_on `acc` >> simp[Abbr `g`] >> rw[] >> rpt (CASE_TAC >> simp[])
-QED
-*)
 Theorem ircf_transform_block_label[simp]:
   !ctx fn pre post bb.
     (SND (SND (ircf_transform_block ctx fn pre post bb))).bb_label = bb.bb_label
 Proof
-  cheat
+  rpt gen_tac >> simp[ircf_transform_block_def] >>
+  qmatch_goalsub_abbrev_tac
+    `FOLDL fold_block (F,ctx,bb) (COUNT_LIST (LENGTH bb.bb_instructions))` >>
+  `!ks acc. (SND (SND (FOLDL fold_block acc ks))).bb_label =
+            (SND (SND acc)).bb_label` suffices_by simp[] >>
+  Induct >> simp[] >> rpt gen_tac >>
+  first_x_assum (qspec_then `fold_block acc h` (fn th => rewrite_tac[th])) >>
+  PairCases_on `acc` >> simp[Abbr `fold_block`] >>
+  rpt (CASE_TAC >> simp[])
 QED
 
-(* The transformed function: the transformed blocks, NOPs cleared if any
-   copy was forwarded *)
-(* Original header before the scratch arity and return projection adaptation.
 Theorem ircf_transform_function_blocks:
   !fn_meta fns rma fn.
     (ircf_transform_function fn_meta fns rma fn).fn_name = fn.fn_name /\
-    ?ch. (ircf_transform_function fn_meta fns rma fn).fn_blocks =
-         (if ch then MAP clear_nops_block else I)
-           (MAP (\bb. SND (ircf_transform_block
-                             (icf_build_ctx fn_meta fns rma fn) bb))
-                fn.fn_blocks)
-*)
-(* TEMPORARILY CHEATED - scratch definition-change break count
+    MAP (\bb. bb.bb_label)
+      (ircf_transform_function fn_meta fns rma fn).fn_blocks =
+    MAP (\bb. bb.bb_label) fn.fn_blocks
 Proof
-  rpt gen_tac >> simp[ircf_transform_function_def] >>
-  qmatch_goalsub_abbrev_tac `FOLDL g (F,[]) fn.fn_blocks` >>
-  Cases_on `FOLDL g (F,[]) fn.fn_blocks` >> simp[] >>
-  `r = MAP (\bb. SND (ircf_transform_block
-                        (icf_build_ctx fn_meta fns rma fn) bb)) fn.fn_blocks`
-    by (qspecl_then [`ircf_transform_block (icf_build_ctx fn_meta fns rma fn)`,
-                     `fn.fn_blocks`, `F`, `[]`] mp_tac FOLDL_block_pass_SND >>
-        fs[Abbr `g`, pairTheory.UNCURRY]) >>
-  Cases_on `q` >> simp[clear_nops_function_def]
-  >- (qexists_tac `T` >> simp[])
-  >> qexists_tac `F` >> simp[]
-QED
-*)
-Theorem ircf_transform_function_blocks:
-  !fn_meta fns rma fn.
-    (ircf_transform_function fn_meta fns rma fn).fn_name = fn.fn_name /\
-    ?ch. (ircf_transform_function fn_meta fns rma fn).fn_blocks =
-         (if ch then MAP clear_nops_block else I)
-           (MAP (\k. SND (SND (ircf_transform_block
-              (icf_build_ctx fn_meta fns rma fn) fn (TAKE k fn.fn_blocks)
-              (DROP (SUC k) fn.fn_blocks) (EL k fn.fn_blocks))))
-            (COUNT_LIST (LENGTH fn.fn_blocks)))
-Proof
-  cheat
+  rpt gen_tac >> simp[ircf_transform_function_def, pairTheory.UNCURRY, LET_THM] >>
+  qmatch_goalsub_abbrev_tac
+    `FOLDL fold_function (F,icf_build_ctx fn_meta fns rma fn,[])
+       (COUNT_LIST (LENGTH fn.fn_blocks))` >>
+  `!ks acc. MAP (\bb. bb.bb_label) (SND (SND (FOLDL fold_function acc ks))) =
+            MAP (\bb. bb.bb_label) (SND (SND acc)) ++
+            MAP (\k. (EL k fn.fn_blocks).bb_label) ks` by
+    (Induct >> simp[] >> rpt gen_tac >>
+     first_x_assum (qspec_then `fold_function acc h` (fn th => rewrite_tac[th])) >>
+     PairCases_on `acc` >>
+     simp[Abbr `fold_function`, pairTheory.UNCURRY, LET_THM, MAP_APPEND]) >>
+  simp[] >>
+  irule LIST_EQ >>
+  simp[EL_MAP, rich_listTheory.LENGTH_COUNT_LIST, rich_listTheory.EL_COUNT_LIST]
 QED
 
-(* TEMPORARILY CHEATED - scratch definition-change break count
-Proof
-  rpt gen_tac >>
-  qspecl_then [`fn_meta`, `fns`, `rma`, `fn`] strip_assume_tac
-    ircf_transform_function_blocks >>
-  gvs[fn_entry_label_def, entry_block_def] >>
-  Cases_on `fn.fn_blocks` >> rw[] >> gvs[clear_nops_block_def]
-QED
-*)
 Theorem ircf_transform_function_entry_label:
   !fn_meta fns rma fn.
     fn_entry_label (ircf_transform_function fn_meta fns rma fn) =
     fn_entry_label fn
 Proof
-  cheat
+  rpt gen_tac >>
+  qspecl_then [`fn_meta`, `fns`, `rma`, `fn`] strip_assume_tac
+    ircf_transform_function_blocks >>
+  Cases_on `fn.fn_blocks` >>
+  Cases_on `(ircf_transform_function fn_meta fns rma fn).fn_blocks` >>
+  gvs[fn_entry_label_def, entry_block_def]
 QED
 
 Theorem ircf_transform_ctx_lookup:
