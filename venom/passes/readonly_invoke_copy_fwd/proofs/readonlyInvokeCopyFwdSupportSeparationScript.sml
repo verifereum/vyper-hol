@@ -31,8 +31,9 @@ Theorem ricf_source_copy_not_destination:
   ricf_src_alloca fn /\ MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
   (EL k bb.bb_instructions).inst_opcode = MCOPY /\
   (EL k bb.bb_instructions).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ MEM old (fn_insts fn) /\ old.inst_opcode = MCOPY /\
   old.inst_operands = [Var d;src;szop] /\ ircf_alias fn sv d ==> F
 Proof
@@ -55,8 +56,9 @@ Theorem ricf_located_source_history_destination_distinct:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\ icf_is_alloca di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\ icf_is_alloca di /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] ==>
   (a,ai.inst_id) <> p.rpe_dst
 Proof
@@ -72,7 +74,7 @@ Proof
     (gvs[] >>
      irule (Q.ISPEC `\i:instruction. i.inst_id` ALL_DISTINCT_MAP_IMP) >>
      simp[] >> qexists_tac `fn_insts p.rpe_fn` >> simp[]) >>
-  `icf_assign_root (dfg_build_function fn) {} dst' = sv` by gvs[] >>
+  `icf_assign_root {} (dfg_build_function fn) {} dst' = SOME sv` by gvs[] >>
   `ircf_alias fn sv dst'` by metis_tac[ircf_assign_root_alias] >>
   qpat_assum `ricf_located_event ctx0 fn log round b es prefix e current` mp_tac >>
   strip_tac >> drule_all ricf_located_event_source_block >> strip_tac >>
@@ -108,8 +110,9 @@ Theorem ricf_located_source_support_separation:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\ icf_is_alloca di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\ icf_is_alloca di /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   FLOOKUP B (a,ai.inst_id) = SOME (sb,len) /\
   occurrence_natural_geometry lo a U B stk s ==>

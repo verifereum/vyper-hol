@@ -349,8 +349,7 @@ Proof
        (readonly_mem_analyze C) p.rpe_fn) (log_of p.rpe_fn) p ostk OPG OG OT` by
     (fs[ricf_history_cursor_def] >> metis_tac[]) >>
   drule_all ricf_history_origin_original_allocas >> strip_tac >>
-  `dfg_get_def (dfg_build_function p.rpe_fn)
-     (icf_assign_root (dfg_build_function p.rpe_fn) {} dst) = SOME da /\
+  `dfg_get_def (dfg_build_function p.rpe_fn) root = SOME da /\
    dfg_get_def (dfg_build_function p.rpe_fn) sv = SOME sa` by
     (conj_tac >> irule dfg_build_function_ssa_def >> simp[]) >>
   drule_all (Q.SPEC `ARB:dfg_analysis` ricf_history_origin_read_size) >>

@@ -191,8 +191,9 @@ Theorem ricf_global_source_support_separation:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\ icf_is_alloca di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\ icf_is_alloca di /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   FLOOKUP B (a,ai.inst_id) = SOME (sb,len) /\
   occurrence_natural_geometry lo a U B stk s ==>
@@ -212,7 +213,7 @@ Proof
        (gvs[] >>
         irule (Q.ISPEC `\i:instruction. i.inst_id` ALL_DISTINCT_MAP_IMP) >>
         simp[] >> qexists_tac `fn_insts p.rpe_fn` >> simp[]) >>
-     `icf_assign_root (dfg_build_function fn) {} dst' = sv` by gvs[] >>
+     `icf_assign_root {} (dfg_build_function fn) {} dst' = SOME sv` by gvs[] >>
      `ircf_alias fn sv dst'` by metis_tac[ircf_assign_root_alias] >>
      `MEM (EL b fn.fn_blocks) fn.fn_blocks /\
       e.rfe_index < LENGTH (EL b fn.fn_blocks).bb_instructions /\
@@ -252,8 +253,9 @@ Theorem ricf_global_source_support_agree:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\ icf_is_alloca di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\ icf_is_alloca di /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   FLOOKUP B (a,ai.inst_id) = SOME (sb,len) /\
   occurrence_natural_geometry lo a U B stk s /\ ricf_support_agree B E tn0 s t ==>

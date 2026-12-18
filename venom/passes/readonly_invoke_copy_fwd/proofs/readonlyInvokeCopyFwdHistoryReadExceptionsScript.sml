@@ -39,14 +39,17 @@ Theorem ricf_located_event_original_destination_alloca:
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] ==>
   ?root di.
     icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+    icf_assign_root (icf_multi_defined_vars original)
+      (dfg_build_function original) {} dst = SOME root /\
     dfg_get_def (dfg_build_function original) root = SOME di /\
     icf_is_alloca di
 Proof
   strip_tac >> drule ricf_located_event_validation >> strip_tac >>
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
   `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
-  drule_all ricf_event_root_checks >> strip_tac >> gvs[] >>
-  metis_tac[ricf_function_trace_alloca_defs, icf_is_alloca_def]
+  drule_all ricf_event_root_checks >> strip_tac >>
+  `icf_multi_defined_vars original = {}` by simp[icf_multi_defined_vars_ssa] >>
+  gvs[] >> metis_tac[ricf_function_trace_alloca_defs, icf_is_alloca_def]
 QED
 
 Theorem ricf_located_event_original_read_exclusion:
@@ -75,6 +78,8 @@ Proof
        [Var d;ss;zz]` by metis_tac[ricf_located_event_source_descriptor] >>
   `?other_root di.
     icf_assign_root {} (dfg_build_function original) {} d = SOME other_root /\
+    icf_assign_root (icf_multi_defined_vars original)
+      (dfg_build_function original) {} d = SOME other_root /\
     dfg_get_def (dfg_build_function original) other_root = SOME di /\
     icf_is_alloca di` by
     (irule ricf_located_event_original_destination_alloca >> metis_tac[]) >>
