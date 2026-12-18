@@ -193,6 +193,48 @@ Proof
   gvs[LIST_REL_EL_EQN]
 QED
 
+Triviality le_round_point_outputs:
+  fn_inst_wf fn /\ le_configured_context ctx /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  n < LENGTH bb.bb_instructions ==>
+  (EL (LENGTH tb.bb_instructions - LENGTH bb.bb_instructions + n)
+    tb.bb_instructions).inst_outputs = (EL n bb.bb_instructions).inst_outputs
+Proof
+  strip_tac >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`,
+      `g` |-> `g`, `result` |-> `result`, `original` |-> `original`]
+      le_round_block_coordinates)) >>
+  gvs[LIST_REL_EL_EQN, EL_APPEND_EQN] >>
+  irule le_round_coordinate_outputs >> simp[] >> conj_tac
+  >- (fs[fn_inst_wf_def] >> metis_tac[lookup_block_MEM, EL_MEM]) >>
+  qexists `ctx` >> simp[]
+QED
+
+Theorem le_round_original_point_outputs:
+  fn_inst_wf fn /\ le_configured_context ctx /\
+  lookup_block lbl original.fn_blocks = SOME orig /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb /\
+  LENGTH orig.bb_instructions <= LENGTH bb.bb_instructions /\
+  n < LENGTH orig.bb_instructions ==>
+  (EL (LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n)
+    tb.bb_instructions).inst_outputs =
+  (EL (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n)
+    bb.bb_instructions).inst_outputs
+Proof
+  strip_tac >> drule_all le_round_block_length >> strip_tac >>
+  `LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n <
+    LENGTH bb.bb_instructions` by decide_tac >>
+  `LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n =
+    LENGTH tb.bb_instructions - LENGTH bb.bb_instructions +
+      (LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n)` by decide_tac >>
+  qpat_x_assum `LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n = _`
+    SUBST1_TAC >>
+  irule le_round_point_outputs >> metis_tac[]
+QED
+
 Theorem le_round_original_point_available:
   wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
   lookup_block lbl original.fn_blocks = SOME orig /\

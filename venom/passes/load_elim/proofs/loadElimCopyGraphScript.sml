@@ -2,7 +2,8 @@ Theory loadElimCopyGraph
 Ancestors
   loadElimDefs loadElimOccurrence loadElimReachableSSA loadElimReachableNormalize
   loadElimNormalizeAvailability loadElimKeyShapeInvariant
-  passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomInst finite_map list
+  passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
+  venomInst finite_map list
 
 Definition le_load_copy_graph_def:
   le_load_copy_graph ctx fn graph <=>
@@ -73,4 +74,34 @@ Proof
       first_x_assum irule >> simp[] >> rpt strip_tac >> gvs[] >>
       irule le_copy_graph_source_available >> metis_tac[]) >>
   simp[normalize_operand_def]
+QED
+
+Theorem le_copy_graph_normalize_output_available:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_load_copy_graph ctx fn graph /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
+  MEM v i.inst_outputs /\ normalize_operand graph [] (Var v) = Var w ==>
+  MEM w i.inst_outputs \/ def_available_at fn bb (SOME i) w
+Proof
+  strip_tac >> Cases_on `FLOOKUP graph.dfg_defs v` >- gvs[Once normalize_operand_def] >>
+  rename1 `FLOOKUP graph.dfg_defs v = SOME copied` >>
+  reverse (Cases_on `copied.inst_opcode = ASSIGN`) >- gvs[Once normalize_operand_def] >>
+  Cases_on `copied.inst_operands` >- gvs[Once normalize_operand_def] >>
+  Cases_on `t` >> gvs[Once normalize_operand_def] >>
+  rename1 `copied.inst_operands = [src]` >>
+  disj2_tac >> irule le_copy_graph_normalize_available >> simp[] >>
+  qexistsl [`ctx`, `graph`, `src`, `[v]`] >> simp[] >>
+  rpt strip_tac >> gvs[] >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  fs[le_load_copy_graph_def] >> first_x_assum drule >> strip_tac
+  >- (`dfg_get_def (dfg_build_function fn) v = SOME copied` by simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      `?db. MEM db fn.fn_blocks /\ MEM copied db.bb_instructions` by
+        (fs[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
+      `copied = i` by metis_tac[ssa_form_output_unique] >>
+      irule le_reachable_ssa_ordinary_available >> gvs[]) >>
+  `MEM (EL n bb'.bb_instructions) bb'.bb_instructions` by simp[EL_MEM] >>
+  `EL n bb'.bb_instructions = i` by metis_tac[ssa_form_output_unique, MEM] >>
+  `bb' = bb` by metis_tac[wf_function_instruction_block] >>
+  gvs[mk_assign_inst_def]
 QED
