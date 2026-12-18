@@ -7,17 +7,17 @@
  * MakeSSA inserts PHIs only at non-entry frontier blocks, the rename keeps
  * every block's opcode sequence, and the cleanup turns PHIs only into ASSIGN
  * or NOP and leaves PHI-free blocks alone.  So a non-entry block gets no
- * PARAM and keeps its PHIs in front, and the entry block keeps its opcode
- * sequence, hence its PARAM prefix.
+ * PARAM. The stable block sort groups pseudos at the front and preserves
+ * the entry block's PARAMs in their original order.
  *)
 Theory o1MakeSsaRows
 Ancestors
   o1MakeSsaFormats o1MakeSsaFrontier o1MakeSsaCfg o1PassContract
-  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInputOk
+  makeSsaDefs makeSsaCurrentProps makeSsaCurrentInputOk makeSsaOrder
   makeSsaCurrentNonDegenerate makeSsaCurrentWfSsa
   venomPassDispatcher venomPassSchedule venomFnScheduleRunnerProps
   fmpStepBridge unitShapeDefs simplifyCfgStruct simplifyCfgDefs venomWf
-  venomInst callLayoutDefs list o1ContractMakeSsaSrcOpcodes o1ContractMakeSsaPtrOk
+  venomInst callLayoutDefs list rich_list o1ContractMakeSsaSrcOpcodes o1ContractMakeSsaPtrOk
 
 (* ===== Pseudo prefixes from opcodes ===== *)
 
@@ -61,7 +61,7 @@ Proof
   metis_tac[]
 QED
 
-(* ===== The entry block keeps its opcode sequence ===== *)
+(* ===== The entry block keeps its PARAMs ===== *)
 
 Theorem add_phi_nodes_supply_entry_op_seq:
   add_phi_nodes_supply s df pm li bbs defs = (bbs',s') /\
@@ -152,7 +152,7 @@ Proof
   drule simplify_current_phi_block_no_phi >> simp[]
 QED
 
-Theorem make_ssa_current_fn_entry_op_seq:
+Theorem make_ssa_entry_param_filter[local]:
   fn_entry_label fn = SOME entry /\
   make_ssa_current_fn s fn = (fn',s') /\
   (!d fs. ALOOKUP (current_frontier_map fn) d = SOME fs ==> ~MEM entry fs) /\
@@ -160,14 +160,32 @@ Theorem make_ssa_current_fn_entry_op_seq:
     MAP (\i. i.inst_opcode) bb.bb_instructions = ops) fn.fn_blocks /\
   ~MEM PHI ops ==>
   EVERY (\bb. bb.bb_label = entry ==>
-    MAP (\i. i.inst_opcode) bb.bb_instructions = ops) fn'.fn_blocks
+    MAP (\i. i.inst_opcode) (FILTER (\i. i.inst_opcode = PARAM) bb.bb_instructions) =
+    FILTER (\op. op = PARAM) ops) fn'.fn_blocks
 Proof
   strip_tac >> gvs[make_ssa_current_fn_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  irule simplify_current_phis_if_entry_op_seq >> simp[] >>
+  `EVERY (\bb. bb.bb_label = entry ==>
+    MAP (\i. i.inst_opcode) bb.bb_instructions = ops)
+    (simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) bbs2)` by
+    (irule simplify_current_phis_if_entry_op_seq >> simp[] >>
   drule (CONJUNCT1 rename_current_blocks_entry_op_seq) >> disch_then irule >>
   drule add_phi_nodes_supply_entry_op_seq >> disch_then irule >> simp[] >>
-  gvs[current_frontier_map_def] >> metis_tac[]
+     gvs[current_frontier_map_def] >> metis_tac[]) >>
+  `!bb. FILTER (\i. i.inst_opcode = PARAM) (make_ssa_order_block bb).bb_instructions =
+        FILTER (\i. i.inst_opcode = PARAM) bb.bb_instructions` by
+    (`!i. (i.inst_opcode = PARAM /\ is_pseudo i.inst_opcode <=> i.inst_opcode = PARAM) /\
+          ~(i.inst_opcode = PARAM /\ ~is_pseudo i.inst_opcode /\
+            ~is_terminator i.inst_opcode) /\
+          ~(i.inst_opcode = PARAM /\ is_terminator i.inst_opcode)` by
+       (gen_tac >> Cases_on `i.inst_opcode = PARAM` >>
+        gvs[is_pseudo_def, is_terminator_def]) >>
+     simp[make_ssa_order_block_def, FILTER_APPEND_DISTRIB, FILTER_FILTER]) >>
+  gvs[EVERY_MAP, make_ssa_order_block_label, EVERY_MEM] >>
+  rpt strip_tac >> first_x_assum drule >>
+  impl_tac >- simp[] >>
+  disch_then (SUBST1_TAC o SYM) >>
+  once_rewrite_tac[FILTER_MAP] >> simp[combinTheory.o_DEF]
 QED
 
 (* ===== The rows ===== *)
@@ -201,11 +219,23 @@ Proof
      MAP (\i. i.inst_opcode) bb.bb_instructions =
      MAP (\i. i.inst_opcode) b0.bb_instructions) fn.fn_blocks` by
     (gvs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
-  `EVERY (\bb. bb.bb_label = b0.bb_label ==>
-     MAP (\i. i.inst_opcode) bb.bb_instructions =
-     MAP (\i. i.inst_opcode) b0.bb_instructions) fn'.fn_blocks` by
-    (irule make_ssa_current_fn_entry_op_seq >> metis_tac[]) >>
-  irule fn_user_param_count_entry_ops >> gvs[]
+  drule_all make_ssa_entry_param_filter >> strip_tac >>
+  `MAP (\i. i.inst_opcode) (FILTER (\i. i.inst_opcode = PARAM) b0'.bb_instructions) =
+   FILTER (\op. op = PARAM) (MAP (\i. i.inst_opcode) b0.bb_instructions)` by
+    (qpat_x_assum `EVERY _ fn'.fn_blocks` mp_tac >>
+     simp[EVERY_MEM] >> disch_then (qspec_then `b0'` mp_tac) >> simp[]) >>
+  pop_assum (mp_tac o AP_TERM ``LENGTH:opcode list -> num``) >>
+  once_rewrite_tac[FILTER_MAP] >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def, combinTheory.o_DEF]
+QED
+
+Theorem make_ssa_sorted_pseudos_prefix[local]:
+  fn_entry_label fn = SOME lbl /\ make_ssa_current_fn s fn = (fn',s') ==>
+  fn_pseudos_prefix fn'
+Proof
+  strip_tac >> gvs[make_ssa_current_fn_def] >>
+  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
+  simp[fn_pseudos_prefix_def, MEM_MAP, PULL_EXISTS, make_ssa_order_block_pseudos_prefix]
 QED
 
 Theorem make_ssa_step_rows:
@@ -277,33 +307,7 @@ Proof
        (qpat_x_assum `out.fpo_function.fn_blocks = _`
           (fn th => simp[th])) >>
      fs[EVERY_MEM] >> metis_tac[]) >>
-  (* the entry block keeps its opcode sequence *)
-  `~MEM PHI (MAP (\i. i.inst_opcode) b0.bb_instructions)` by
-    (gvs[first_block_no_phi_def, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
-  `!d fs. ALOOKUP (current_frontier_map fn) d = SOME fs ==>
-          ~MEM b0.bb_label fs` by
-    (rpt strip_tac >>
-     `MEM d (fn_labels fn)` by metis_tac[current_frontier_key] >>
-     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-     drule_all current_frontier_not_entry >> gvs[]) >>
-  `EVERY (\bb. bb.bb_label = b0.bb_label ==>
-     MAP (\i. i.inst_opcode) bb.bb_instructions =
-     MAP (\i. i.inst_opcode) b0.bb_instructions) fn.fn_blocks` by
-    (gvs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
-  `EVERY (\bb. bb.bb_label = b0.bb_label ==>
-     MAP (\i. i.inst_opcode) bb.bb_instructions =
-     MAP (\i. i.inst_opcode) b0.bb_instructions)
-     out.fpo_function.fn_blocks` by
-    (irule make_ssa_current_fn_entry_op_seq >> metis_tac[]) >>
-  `EVERY bb_well_formed out.fpo_function.fn_blocks` by
-    (drule make_ssa_current_fn_blocks_well_formed >> impl_tac
-     >- (gvs[wf_function_def, EVERY_MEM] >> metis_tac[]) >> simp[]) >>
-  `pseudos_prefix b0` by gvs[fn_pseudos_prefix_def] >>
   `fn_pseudos_prefix out.fpo_function` by
-    (simp[fn_pseudos_prefix_def] >> rpt strip_tac >>
-     Cases_on `bb.bb_label = b0.bb_label`
-     >- (irule pseudos_prefix_same_opcodes >> qexists_tac `b0` >>
-         fs[EVERY_MEM] >> metis_tac[]) >>
-     irule pseudos_prefix_no_params >> gvs[EVERY_MEM, no_param_insts_def] >> metis_tac[]) >>
+    metis_tac[make_ssa_sorted_pseudos_prefix] >>
   gvs[o1_fn_row_def]
 QED
