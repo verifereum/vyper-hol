@@ -105,9 +105,8 @@ val native_observation_or_static_write_text =
     mk_imp (hyps, mk_disj (c, halted base (var_named base "t")))
   end;
 
-fun retained_text th =
+fun retained_text base =
   let
-    val base = concl th
     val (u, t, inst) = (var_named base "u", var_named base "t", var_named base "inst")
     (* A memory writer crosses no create. *)
     val writer = ``Eff_MEMORY IN write_effects ^inst.inst_opcode ==> ^extra = []``
@@ -117,9 +116,38 @@ fun retained_text th =
   end;
 
 val retained_observation_decode_text =
-  retained_text request_cut_retained_observation_decode;
+  retained_text ``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C7 p d src inst u /\
+  ev_reachable orc initial C8 p d dst inst t /\
+  dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
+  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
+  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests /\
+  (decodeAbortDefs$decode_read_at src inst u ==> decodeAbortDefs$decode_read_at dst inst t)``;
+
+val () = if aconv (concl request_cut_retained_observation_decode) retained_observation_decode_text
+  then () else raise Fail "request_cut_retained_observation_decode differs from its frozen text";
 val retained_abort_observation_text =
-  retained_text request_cut_retained_abort_observation;
+  retained_text ``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C7 p d src inst u /\
+  ev_reachable orc initial C8 p d dst inst t /\
+  dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
+  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
+  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests``;
+
+val () = if aconv (concl request_cut_retained_abort_observation) retained_abort_observation_text
+  then () else raise Fail "request_cut_retained_abort_observation differs from its frozen text";
 
 val frontier_observation_text =
   let
