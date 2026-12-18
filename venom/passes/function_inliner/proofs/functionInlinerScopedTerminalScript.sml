@@ -129,6 +129,33 @@ Proof
   metis_tac[active_inst_block_lookup]
 QED
 
+Theorem inl_scoped_splice_result_at:
+  run_context fuel C vs = r /\ terminates r /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  ctx_wf C' /\ fmp_free_ctx C' /\ dead_wf D /\ o1_run_state_ok vs /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+    C' vs ==>
+  inl_target_result D C' vs r
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (assume_tac o CONJUNCT1 o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions_at >>
+  drule_all_then assume_tac inl_context_result_cases_at >>
+  drule_all_then (qx_choosel_then [`start`,`path`,`qe`] (MAP_EVERY assume_tac o CONJUNCTS))
+    inl_terminating_context_path_at >>
+  drule_all_then (qx_choosel_then [`pre`,`suffix`,`qc`] (MAP_EVERY assume_tac o CONJUNCTS))
+    inl_first_terminal_path >>
+  namedCases_on `qc` ["stk PG G tn fn i s oms om hs h"] >>
+  RULE_ASSUM_TAC (SIMP_RULE pure_ss [joint_config_case_def]) >>
+  mp_tac (SPEC_ALL inl_scoped_terminal_prefix_at) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `cut_safe_decode_stop G tn fn s \/ _` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem inl_scoped_splice_result:
   run_context fuel C vs = r /\ terminates r /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
