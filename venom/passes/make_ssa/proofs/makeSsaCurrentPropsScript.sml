@@ -2079,35 +2079,6 @@ Proof
   gvs[make_ssa_configured_def]
 QED
 
-Theorem make_ssa_current_fn_second_call_current_analysis:
-  make_ssa_current_fn s fn = (fn1,s1) ==>
-  make_ssa_current_fn s1 fn1 =
-    case fn_entry_label fn1 of
-      NONE => (fn1,s1)
-    | SOME entry =>
-        let cfg = cfg_analyze fn1 in
-        let dom = dom_analyze cfg fn1 in
-        let live = liveness_analyze fn1 in
-        let had_phis = blocks_have_leading_phi fn1.fn_blocks in
-        let pred_map = current_query_map (fn_labels fn1) (cfg_preds_of cfg) in
-        let succ_map = current_query_map (fn_labels fn1) (cfg_succs_of cfg) in
-        let frontiers = current_query_map (fn_labels fn1) (frontier_of dom) in
-        let live_in = select_current_live_in had_phis live fn1 in
-        let dtree = current_dom_tree_aux dom (LENGTH (fn_labels fn1)) entry in
-        let postorder = dom_tree_postorder dtree in
-        let ordered_bbs = MAP THE (FILTER IS_SOME
-          (MAP (\lbl. lookup_block lbl fn1.fn_blocks) postorder)) in
-        let defs = compute_defs ordered_bbs in
-        let (bbs1,s2) = add_phi_nodes_supply s1 frontiers pred_map live_in
-                                             fn1.fn_blocks defs in
-        let rs0 = init_current_rename_state defs in
-        let (_,s3,bbs2) = rename_current_blocks s2 rs0 bbs1 succ_map dtree in
-        let bbs3 = simplify_current_phis_if had_phis bbs2 in
-          (fn1 with fn_blocks := bbs3,s3)
-Proof
-  strip_tac >> simp[make_ssa_current_fn_def]
-QED
-
 Theorem rename_current_blocks_invoke_labels_subset:
   (!s rs bbs sm t ctrs s' bbs'.
      rename_current_blocks s rs bbs sm t = (ctrs,s',bbs') ==>
