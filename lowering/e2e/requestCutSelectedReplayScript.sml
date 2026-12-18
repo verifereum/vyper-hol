@@ -1239,8 +1239,8 @@ Resume focus_finalizer_selected_request_replay_own[exit]:
 QED
 
 Resume focus_finalizer_selected_request_replay_own[decode_read_crossing]:
-  `decode_read_at fn8 inst8 s8` suffices_by
-    (strip_tac >> drule_all_then strip_assume_tac cfg_norm_joint_cursor_decode_read >>
+  `decode_read_at fn9 inst9 s9` suffices_by
+    (strip_tac >>
      `active_inst fn9 inst9 s9 /\ ~is_param_opcode inst9.inst_opcode` by
        (qpat_assum `decode_read_at fn9 inst9 s9` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
@@ -1267,12 +1267,16 @@ Resume focus_finalizer_selected_request_replay_own[decode_read_crossing]:
          request_cut_entry_has_pending) >>
         (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >> simp[]) >>
      drule rich_listTheory.IS_PREFIX_LENGTH >> decide_tac) >>
-  qpat_x_assum `?fn7 u ws.
+  qpat_x_assum `(?fn7 u ws.
       raw_reachable v7 (stage 7) fn7 inst8 (u with vs_gas_readings := ws) /\
       ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
       u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc vs0 (stage 7) p d fn7 inst8 u /\
-      decode_read_at fn7 inst8 u`
-    (choose_named ["fn7","u","ws"] (map_every assume_tac o CONJUNCTS)) >>
+      decode_read_at fn7 inst8 u) \/ decode_read_at fn9 inst9 s9`
+    (DISJ_CASES_THEN2
+       (choose_named ["fn7","u","ws"] (map_every assume_tac o CONJUNCTS))
+       ACCEPT_TAC) >>
+  `decode_read_at fn8 inst8 s8` suffices_by
+    (strip_tac >> drule_all_then (ACCEPT_TAC o CONJUNCT2) cfg_norm_joint_cursor_decode_read) >>
   `inv_memory_observation inst8.inst_opcode /\ inst8.inst_opcode <> DRET` by
     (qpat_assum `decode_read_at fn7 inst8 u`
        (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [decode_read_at_def]) >>

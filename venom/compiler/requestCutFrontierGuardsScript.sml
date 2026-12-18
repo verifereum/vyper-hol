@@ -49,10 +49,10 @@ Theorem request_cut_frontier_guards_reloc:
      ?ws. raw_reachable v7 C7 fn i (t with vs_gas_readings := ws)) \/
   (context_source_memory_writes_disjoint cpl inst9 s9 /\
    ((~source_memory_reads_disjoint cpl inst9 s9 /\
-     ?fn7 u ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
-      ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
-      u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc initial C7 p d fn7 inst8 u /\
-      decode_read_at fn7 inst8 u) \/
+     ((?fn7 u ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+       ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
+       u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc initial C7 p d fn7 inst8 u /\
+       decode_read_at fn7 inst8 u) \/ decode_read_at fn9 inst9 s9)) \/
     (source_memory_reads_disjoint cpl inst9 s9 /\ inst9.inst_opcode <> INVOKE /\
      ?post. step_inst 0 C9 inst9 s9 = Halt post \/
             ?a. step_inst 0 C9 inst9 s9 = Abort a post)))
@@ -90,7 +90,8 @@ Resume request_cut_frontier_guards_reloc[paired]:
          metis_tac[]) >>
      `decode_read_at fn7 inst8 u` by metis_tac[] >>
      disj1_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`fn7`, `u`, `ws`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disj1_tac >> qexistsl_tac [`fn7`, `u`, `ws`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule request_cut_retained_memory_guard >> simp[] >> metis_tac[]
 QED
 
