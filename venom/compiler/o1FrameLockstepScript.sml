@@ -745,6 +745,22 @@ Proof
   strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()]
 QED
 
+Theorem state_rel_copy:
+  state_rel sg st st' /\ copy_rename_ok fn st sg inst' sg1 /\
+  (inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = NOP) /\
+  step_inst fuel C' inst' st' = OK t' /\
+  (!x y. phi_alias fn st x y ==> lookup_var x st = lookup_var y st) ==>
+  state_rel sg1 st t'
+Proof
+  strip_tac >>
+  drule_at (Pos last) step_inst_copy >> (impl_tac >- fs[]) >> strip_tac >>
+  gvs[state_rel_def, vars_rel_def, copy_rename_ok_def,
+      update_var_def, lookup_var_def, execution_frame_def] >>
+  rpt strip_tac >>
+  qpat_x_assum `!x' x. FLOOKUP sg1 x' = SOME x ==> _` drule >> strip_tac >> gvs[] >>
+  gvs[eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
 Theorem step_inst_copy_not_intret:
   (inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = NOP) ==>
   (!v e. step_inst fuel C inst' s' <> IntRet v e) /\
