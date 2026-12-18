@@ -2173,3 +2173,115 @@ Proof
  >- metis_tac[step_terminator_preserves_vars] >>
  metis_tac[step_preserves_non_output_vars]
 QED
+
+Theorem avail_hit_binding[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ avail_cse_inv fn cr st ∧ avail_table_ok fn cr ae (bb.bb_label,idx) ∧
+ MEM bb fn.fn_blocks ∧ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ∧
+ get_instruction bb idx = SOME inst ∧ inst.inst_opcode ≠ PHI ∧
+ FLOOKUP ae (avail_key (dfg_build_function fn) st.aw_reps inst) = SOME xs ∧
+ MEM src xs ∧ FLOOKUP st.aw_reps src.inst_id = SOME rep ∧
+ FLOOKUP st.aw_keys rep = SOME key ⇒
+ cse_path_preorder fn (cr rep).inst_id inst.inst_id ∧
+ avail_key_before fn cr key inst.inst_id ∧
+ (∀ctx fuel0 s0 events n db s.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ⇒ avail_aligned cr s key inst) ∧
+ (∀ctx fuel0 s0 events n db s t y.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ∧
+    step_inst n ctx inst s = OK t ∧ inst.inst_outputs = [y] ⇒
+    ∃z. (cr rep).inst_outputs = [z] ∧ lookup_var z t = lookup_var y t)
+Proof
+ strip_tac >>
+ `avail_holds st rep src ∧ MEM src (fn_insts fn)` by
+   (simp[avail_holds_def] >> fs[avail_table_ok_def] >> metis_tac[]) >>
+ `cse_path_preorder fn (cr rep).inst_id src.inst_id ∧
+   avail_key_before fn cr key (cr rep).inst_id` by
+   (fs[avail_cse_inv_def, cse_token_binding_def] >> metis_tac[]) >>
+ drule_all avail_hit_trace >> strip_tac >>
+ `cse_path_preorder fn (cr rep).inst_id inst.inst_id` by
+   metis_tac[cse_path_preorder_reachable_strict_chain] >>
+ `∃qs. cse_static_trace fn qs ∧ cse_point_has_id fn (LAST qs) src.inst_id` by
+   (`cse_path_preorder fn src.inst_id inst.inst_id` by simp[] >>
+    fs[cse_path_preorder_def] >>
+    `∃q. MEM q ps ∧ cse_point_has_id fn q src.inst_id` by metis_tac[] >>
+    drule_all cse_static_trace_member_prefix >> metis_tac[]) >>
+ `avail_key_before fn cr key src.inst_id ∧ avail_key_before fn cr key inst.inst_id` by
+   metis_tac[avail_key_before_forward] >>
+ simp[] >>
+ `∀ctx fuel0 s0 events n db s.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ⇒
+    db = bb ∧ s.vs_inst_idx = idx` by
+   (rpt strip_tac >> drule_all cse_prefix_exec_control >> strip_tac >>
+    `MEM db fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+    `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+      (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+    `lookup_block db.bb_label fn.fn_blocks = SOME db` by metis_tac[] >>
+    `cse_point_has_id fn (bb.bb_label,idx) inst.inst_id ∧
+      cse_point_has_id fn (db.bb_label,s.vs_inst_idx) inst.inst_id` by
+      fs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()] >>
+    `(bb.bb_label,idx) = (db.bb_label,s.vs_inst_idx)` by
+      metis_tac[cse_point_has_id_injective] >>
+    qpat_x_assum `(bb.bb_label,idx) = _` mp_tac >>
+    simp[] >> metis_tac[optionTheory.SOME_11]) >>
+ conj_tac >> rpt gen_tac >> strip_tac >>
+ qpat_x_assum `∀ctx fuel0 s0 events n db s. _ ⇒ db = bb ∧ _`
+   (qspecl_then [`ctx`,`fuel0`,`s0`,`events`,`n`,`db`,`s`] mp_tac) >>
+ simp[] >> strip_tac >> gvs[]
+ >- (irule avail_hit_key_runtime >> metis_tac[]) >>
+ irule avail_hit_binding_step >> metis_tac[]
+QED
+
+
+Theorem avail_record_token_binding[local]:
+ wf_function fn ∧ MEM inst (fn_insts fn) ∧ cse_token_binding fn cr st ∧
+ (∀t key. FLOOKUP keys t = SOME key ⇒
+    FLOOKUP st.aw_keys t = SOME key ∨ t = rep ∧ key = rep_key) ∧
+ (rep ∈ FDOM st.aw_keys ⇒ FLOOKUP st.aw_keys rep = SOME rep_key) ∧
+ (rep ∉ FDOM st.aw_keys ⇒ ¬∃d. avail_holds st rep d) ∧
+ cse_path_preorder fn (cr rep).inst_id inst.inst_id ∧
+ (∃args. rep_key = ExprOp inst.inst_opcode args) ∧
+ (∀ctx fuel0 s0 events n db s.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ⇒ avail_aligned cr s rep_key inst) ∧
+ (∀ctx fuel0 s0 events n db s t y.
+    cse_prefix ctx fn fuel0 s0 events (CseExec n db s) ∧
+    get_instruction db s.vs_inst_idx = SOME inst ∧
+    step_inst n ctx inst s = OK t ∧ inst.inst_outputs = [y] ⇒
+    ∃z. (cr rep).inst_outputs = [z] ∧ lookup_var z t = lookup_var y t) ⇒
+ cse_token_binding fn cr (st with <|
+    aw_snapshots := st.aw_snapshots |+ (inst.inst_id, <|as_exprs := ae; as_reps := st.aw_reps|>);
+    aw_reps := st.aw_reps |+ (inst.inst_id, rep);
+    aw_keys := keys; aw_next := next |>)
+Proof
+ strip_tac >> simp[cse_token_binding_def] >>
+ rpt gen_tac >> strip_tac >>
+ `avail_holds st t d ∨ d.inst_id = inst.inst_id ∧ t = rep` by
+   (qpat_x_assum `avail_holds _ t d` mp_tac >>
+    simp[avail_holds_def, FLOOKUP_UPDATE, AllCaseEqs()] >>
+    rw[] >> gvs[] >> metis_tac[])
+ >- (`FLOOKUP st.aw_keys t = SOME key` by
+      (qpat_x_assum `∀t key. FLOOKUP keys t = SOME key ⇒ _`
+         (qspecl_then [`t`, `key`] mp_tac) >>
+       simp[] >> strip_tac >> gvs[] >>
+       `rep ∈ FDOM st.aw_keys` by metis_tac[] >> simp[]) >>
+     qpat_x_assum `cse_token_binding fn cr st` mp_tac >>
+     simp[cse_token_binding_def] >>
+     disch_then (qspecl_then [`t`,`key`,`d`] mp_tac) >> simp[] >> strip_tac >> gvs[] >> metis_tac[]) >>
+ `d = inst` by (irule fn_inst_ids_distinct_inj >> fs[wf_function_def] >> metis_tac[]) >>
+ `key = rep_key` by
+   (qpat_x_assum `∀t key. FLOOKUP keys t = SOME key ⇒ _`
+       (qspecl_then [`t`, `key`] mp_tac) >>
+    simp[] >> strip_tac >> gvs[] >>
+    `rep ∈ FDOM st.aw_keys` by fs[FLOOKUP_DEF] >>
+    metis_tac[optionTheory.SOME_11]) >>
+ gvs[] >> metis_tac[]
+QED
+
+Theorem avail_refs_below_mono[local]:
+ avail_refs_below n key ∧ n ≤ m ⇒ avail_refs_below m key
+Proof
+ simp[avail_refs_below_def] >> metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]
+QED
