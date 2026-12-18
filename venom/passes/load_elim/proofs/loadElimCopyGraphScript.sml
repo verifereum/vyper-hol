@@ -4,6 +4,7 @@ Ancestors
   loadElimNormalizeAvailability loadElimKeyShapeInvariant
   loadElimActionFreshness
   passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
+  loadElimBPEmpty loadElimKeyReadOperational basePtrDefs
   venomInst finite_map list pred_set
 
 Definition le_load_copy_graph_def:
@@ -419,3 +420,86 @@ Resume le_visit_copy_graph[phi]:
   Cases_on `x = v` >> fs[SUBSET_DEF] >> metis_tac[]
 QED
 Finalise le_visit_copy_graph
+
+Triviality le_empty_segment_graph_independent:
+  (!v. bp_get_ptrs bp v = []) ==>
+  bp_segment_from_ops live bp
+    <|iao_ofst := addr;
+      iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+      iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|> =
+  bp_segment_from_ops graph bp
+    <|iao_ofst := addr;
+      iao_size := SOME (Lit (n2w (addr_space_word_scale space)));
+      iao_max_size := SOME (Lit (n2w (addr_space_word_scale space)))|>
+Proof
+  strip_tac >>
+  `bp_ptr_from_op bp addr = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
+  Cases_on `addr` >> gvs[bp_segment_from_ops_def]
+QED
+
+Triviality le_phi_sink_normalize_present:
+  le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. normalize_operand live [] addr = Var v ==> v IN names) ==>
+  normalize_operand live [] addr = normalize_operand graph [] addr
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`graph`, `[]`, `addr`] le_copy_graph_normalize_phi_sinks) >>
+  simp[] >> strip_tac >>
+  Cases_on `normalize_operand graph [] addr` >> gvs[] >>
+  rename1 `normalize_operand graph [] addr = Var v` >>
+  CCONTR_TAC >> fs[le_phi_sink_graph_def] >>
+  metis_tac[]
+QED
+
+Theorem le_empty_read_key_phi_sinks:
+  (!v. bp_get_ptrs bp v = []) /\
+  MEM (i.inst_opcode,space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
+     (CALLDATALOAD,AddrSp_Calldata); (DLOAD,AddrSp_Data)] /\
+  i.inst_operands = [addr] /\ le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. load_get_read_key live bp space (normalize_operand live []) i =
+    LK_Op (Var v) ==> v IN names) ==>
+  load_get_read_key live bp space (normalize_operand live []) i =
+  load_get_read_key graph bp space (normalize_operand graph []) i
+Proof
+  strip_tac >>
+  `space = AddrSp_Data ==> ~use_memloc_for_read space` by
+    simp[use_memloc_for_read_def] >>
+  reverse (Cases_on `use_memloc_for_read space`)
+  >- (qpat_x_assum `!v. load_get_read_key _ _ _ _ _ = _ ==> _` mp_tac >>
+      simp[load_get_read_key_def] >> strip_tac >>
+      irule le_phi_sink_normalize_present >> metis_tac[]) >>
+  `space <> AddrSp_Data` by metis_tac[] >>
+  `MEM (i.inst_opcode,space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage); (TLOAD,AddrSp_Transient);
+     (CALLDATALOAD,AddrSp_Calldata)]` by gvs[] >>
+  drule_all le_configured_read_location >> strip_tac >>
+  `bp_get_read_location live bp i space = bp_get_read_location graph bp i space` by
+    (simp[] >> irule le_empty_segment_graph_independent >> simp[]) >>
+  qpat_x_assum `!v. load_get_read_key _ _ _ _ _ = _ ==> _` mp_tac >>
+  simp[load_get_read_key_def] >> IF_CASES_TAC >> simp[] >> strip_tac >>
+  irule le_phi_sink_normalize_present >> metis_tac[]
+QED
+
+Theorem le_empty_write_key_phi_sinks:
+  (!v. bp_get_ptrs bp v = []) /\
+  MEM (i.inst_opcode,space)
+    [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+  i.inst_operands = [addr;value] /\ le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. load_get_write_key live bp space (normalize_operand live []) i =
+    LK_Op (Var v) ==> v IN names) ==>
+  load_get_write_key live bp space (normalize_operand live []) i =
+  load_get_write_key graph bp space (normalize_operand graph []) i
+Proof
+  strip_tac >>
+  `use_memloc_for_write space` by gvs[use_memloc_for_write_def] >>
+  drule_all le_configured_write_location >> strip_tac >>
+  `bp_get_write_location live bp i space = bp_get_write_location graph bp i space` by
+    (simp[] >> irule le_empty_segment_graph_independent >> simp[]) >>
+  qpat_x_assum `!v. load_get_write_key _ _ _ _ _ = _ ==> _` mp_tac >>
+  simp[load_get_write_key_def] >> IF_CASES_TAC >> simp[] >>
+  strip_tac >> irule le_phi_sink_normalize_present >> metis_tac[]
+QED
