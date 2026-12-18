@@ -1645,9 +1645,10 @@ Proof
   `!g. MEM g C4.ctx_functions ==> lookup_function g.fn_name C4.ctx_functions = SOME g` by
     (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[venomInstPropsTheory.lookup_function_self]) >>
-  mp_tac (Q.SPEC `\v C stk' PG G tn fn' ti t.
-    v = root4 /\ C = C4 /\ gas_cut n root4 t ==> ^cut_matched \/ ^cut_tail \/ ^cut_decode_tail`
-    frame_reachable_strongind) >>
+  mp_tac (PURE_REWRITE_RULE [callee_entry_taint_false]
+    (Q.SPECL [`F`, `\v C stk' PG G tn fn' ti t.
+      v = root4 /\ C = C4 /\ gas_cut n root4 t ==>
+        ^cut_matched \/ ^cut_tail \/ ^cut_decode_tail`] frame_reachable_strongind)) >>
   BETA_TAC >>
   impl_tac
   >- (rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>

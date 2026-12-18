@@ -527,7 +527,8 @@ Proof
      qspecl_then [`deploy_dead HS tops runtime_bc am tx`, `imm_len tops`,
        `unit.cu_context`, `func`, `[]`, `FEMPTY`, `entry_taint`,
        `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`,
-       `0`, `H`, `qt`, `actual`] mp_tac gas_path_ptr_safe_run >>
+       `0`, `H`, `qt`, `actual`] mp_tac
+       (Q.INST [`retaint` |-> `F`] gas_path_ptr_safe_run) >>
      impl_tac
      >- (conj_tac
          >- (qpat_x_assum `!D explicit. gas_origin_ptr_path F _ _ _ _`

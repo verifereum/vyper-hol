@@ -158,7 +158,7 @@ Proof
       drule_all step_inst_ok_outcome_clip >> disch_tac >>
       drule_all step_taint_outcome_clip >> disch_tac >>
       mp_tac (Q.SPECL
-        [`vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`, `C`,
+        [`F`, `vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`, `C`,
          `MAP (\f. f with cf_state := (f.cf_state with
            vs_outcomes := TAKE (k - LENGTH f.cf_state.vs_requests) f.cf_state.vs_outcomes)) stk`,
          `PG`, `G`, `tn`, `fn`, `i`, `inst'`,
@@ -177,7 +177,7 @@ Proof
       drule_all step_inst_ok_outcome_clip >> disch_tac >>
       drule enters_block_outcome_clip >> disch_then (qspec_then `k` assume_tac) >>
       mp_tac (Q.SPECL
-        [`vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`, `C`,
+        [`F`, `vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`, `C`,
          `MAP (\f. f with cf_state := (f.cf_state with
            vs_outcomes := TAKE (k - LENGTH f.cf_state.vs_requests) f.cf_state.vs_outcomes)) stk`,
          `PG`, `G`, `tn`, `fn`, `i`, `inst'`,
@@ -188,7 +188,8 @@ Proof
   >- (imp_res_tac calleeTransportTheory.setup_callee_oracle >>
       imp_res_tac enters_block_oracle >> fs[] >>
       imp_res_tac setup_callee_outcome_clip >> imp_res_tac enters_block_outcome_clip >>
-      irule frame_reachable_call >> simp[] >> metis_tac[]) >>
+      irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >>
+      simp[] >> metis_tac[]) >>
   rename1 `step_inst fuel C i s = IntRet ret t` >>
   rename1 `active_inst f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` >>
   drule step_inst_intret_requests >> strip_tac >>
@@ -198,7 +199,7 @@ Proof
   `LENGTH s.vs_requests <= k` by metis_tac[] >>
   drule intret_outcome_clip >> disch_then (qspec_then `k` assume_tac) >>
   mp_tac (Q.SPECL
-    [`vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`, `C`,
+    [`F`, `vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`, `C`,
      `f with cf_state := (f.cf_state with
        vs_outcomes := TAKE (k - LENGTH f.cf_state.vs_requests) f.cf_state.vs_outcomes)`,
      `MAP (\f. f with cf_state := (f.cf_state with
