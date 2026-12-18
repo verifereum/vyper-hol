@@ -1664,3 +1664,85 @@ Proof
   PURE_REWRITE_TAC [compile_raw_call_outbuf_def, compile_raw_call_finish_def] >>
   preserve_outputs_tac (arithmetic_checks @ context_outputs)
 QED
+
+Triviality output_state_check_create:
+  ^preserves_operand_outputs reserved (compile_check_create_result opnd rof)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_check_create_result_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_create_emits:
+  (!ptr len value salt rof. ^preserves_operand_outputs reserved
+     (compile_create_dispatch ptr len value salt rof)) /\
+  (!target. ^preserves_operand_outputs reserved (compile_create_proxy_buf target)) /\
+  (!target value salt rof. ^preserves_operand_outputs reserved
+     (compile_create_copy target value salt rof)) /\
+  (!lit target off. ^preserves_operand_outputs reserved
+     (compile_create_blueprint_check lit target off)) /\
+  (!target value salt off len ptr argslen rof. ^preserves_operand_outputs reserved
+     (compile_create_blueprint_append target value salt off len ptr argslen rof)) /\
+  (!ce vv ty. ^preserves_operand_outputs reserved (compile_create_snapshot ce vv ty))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_create_dispatch_def, compile_create_proxy_buf_def,
+    compile_create_copy_def, compile_create_blueprint_check_def,
+    compile_create_blueprint_append_def, compile_create_snapshot_def] >>
+  preserve_outputs_tac (output_state_check_create :: CONJUNCTS output_state_word_copy @
+    CONJUNCTS output_state_immutable_copies @ context_outputs)
+QED
+
+Triviality output_state_create_salt:
+  ^compiler_callback_outputs reserved cfn ==>
+  !opt ce. ^(inst [alpha |-> ``:operand option``] preserves_outputs) reserved
+    (compile_create_salt cfn ce opt)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  Cases >> PURE_REWRITE_TAC [compile_create_salt_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_create_ctor_args:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce. ^(inst [alpha |-> ``:vyper_value list``] preserves_outputs) reserved
+    (compile_create_ctor_args cfn ce es)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> Induct >>
+  PURE_ONCE_REWRITE_TAC [compile_create_ctor_args_def] >>
+  preserve_outputs_tac [output_state_snapshot]
+QED
+
+Triviality output_state_create_blueprint_args:
+  ^compiler_callback_outputs reserved cfn ==>
+  !args ce raw later. ^preserves_pair_outputs reserved
+    (compile_create_blueprint_args cfn ce raw later args)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  derive_outputs output_state_create_ctor_args >>
+  PURE_REWRITE_TAC [compile_create_blueprint_args_def] >>
+  body_outputs_tac (output_state_snapshot :: output_state_unwrap ::
+    output_state_external_arg_encoding :: context_outputs)
+QED
+
+Triviality output_state_raw_create:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce bc value args salt rof. ^preserves_operand_outputs reserved
+    (compile_raw_create cfn ce bc value args salt rof)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  derive_outputs output_state_create_ctor_args >> derive_outputs output_state_create_salt >>
+  PURE_REWRITE_TAC [compile_raw_create_def] >>
+  body_outputs_tac (output_state_external_arg_encoding ::
+    CONJUNCTS output_state_create_emits @ context_outputs)
+QED
+
+Triviality output_state_create_call:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce kind has_salt rof args. ^preserves_operand_outputs reserved
+    (compile_create_call cfn ce kind has_salt rof args)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  derive_outputs output_state_raw_create >> derive_outputs output_state_create_salt >>
+  derive_outputs output_state_create_blueprint_args >>
+  PURE_REWRITE_TAC [compile_create_call_def] >>
+  body_outputs_tac (CONJUNCTS output_state_create_emits)
+QED
