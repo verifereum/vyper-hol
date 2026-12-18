@@ -4232,7 +4232,8 @@ val pre_walk_clip_text = ``
   mem_inv (\ctx fn i s. inst_dload_in_section i s /\
     s.vs_code = v.vs_code /\ s.vs_data_section = v.vs_data_section) C v /\
   v.vs_outcomes = short ++ tail ==>
-  raw_safe_rq_upto D lo (LENGTH short + LENGTH v.vs_requests) C v /\
+  (?lo. fixed_region_reserved lo C /\
+        raw_safe_rq_upto D lo (LENGTH short + LENGTH v.vs_requests) C v) /\
   o1_pre_walk_inv D C (v with vs_outcomes := short)``;
 local
   val vs_out = valOf (List.find (fn v => fst (dest_var v) = "vs_out") (free_vars X_pipeline))
@@ -4292,7 +4293,7 @@ val () = List.app (fn (l, t) =>
   [("R67 fact 1 create_halt_exempt_has_create (createHaltRun, beside the definition's lemmas)",
     close_tm exempt_has_create_text),
    ("R67 its consumer: the no-create branch drops any excuse predicate", no_create_drop_text),
-   ("R67 create_size_pre_walk_clip restated in place (exports raw_safe_rq_upto, no longer local)",
+   ("R67 create_size_pre_walk_clip restated in place (exports its lo with raw_safe_rq_upto, no longer local)",
     close_tm pre_walk_clip_text),
    ("R67 step A, call top: third case with X gives the site hypothesis", call_step_a_text),
    ("R67 step A, deploy top: third case with X gives the site hypothesis", deploy_step_a_text)];
@@ -4688,3 +4689,40 @@ Proof
     strip_assume_tac (MP new hyps))) >>
   qexists_tac `bb9` >> conj_tac >> first_assum ACCEPT_TAC
 QED
+
+(* The pre-walk clip exports the lo its invariant holds at, and the
+   oversized-create walk takes that lo (the deploy top's is imm_len).  The
+   walk's own proof changes in three places: both instantiations keep lo,
+   and the rebuilt row-0 invariant takes lo with fixed_region_reserved lo
+   (stage 0) from the pre-walk stages keeping ctx_global_reserved. *)
+val walk_0_tm = concl o1CreateSizeTransportTheory.oversized_create_walk;
+val oversized_create_walk_lo_text =
+  let
+    val (vs, body) = strip_forall walk_0_tm
+    val D = valOf (List.find (fn v => fst (dest_var v) = "D") vs)
+    val vi = valOf (List.find (fn v => fst (dest_var v) = "vi") vs)
+    val k = valOf (List.find (fn v => fst (dest_var v) = "k") vs)
+    val unit_v = valOf (List.find (fn v => fst (dest_var v) = "unit") vs)
+    val lo = mk_var ("lo", ``:num``)
+    val old = ``raw_safe_rq_upto ^D 0 ^k ^unit_v.cu_context ^vi``
+    val new = ``fixed_region_reserved ^lo ^unit_v.cu_context /\
+                raw_safe_rq_upto ^D ^lo ^k ^unit_v.cu_context ^vi``
+    val body' = subst [old |-> new] body
+  in
+    if aconv body' body then raise Fail "walk: raw_safe_rq_upto at 0 not found"
+    else list_mk_forall (vs @ [lo], body')
+  end;
+
+val () = print_text "oversized_create_walk restated at the clip's lo" oversized_create_walk_lo_text;
+
+Theorem oversized_create_walk_lo_gives_0:
+  ^(mk_imp (oversized_create_walk_lo_text, walk_0_tm))
+Proof
+  disch_then (fn th => rpt gen_tac >> strip_tac >>
+    mp_tac (Q.INST [`lo` |-> `0`] (SPEC_ALL th))) >>
+  impl_tac
+  >- (REWRITE_TAC [ptrDisciplineTheory.fixed_region_reserved_def, prim_recTheory.NOT_LESS_0] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
+
