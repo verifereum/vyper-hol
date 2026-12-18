@@ -2223,13 +2223,29 @@ Proof
   metis_tac[rich_listTheory.IS_PREFIX_APPEND, APPEND_ASSOC]
 QED
 
+Triviality canonical_retpc_filters_users:
+  !users rpc body k.
+    EVERY (\i. i.inst_opcode = PARAM) users /\
+    rpc.inst_opcode = RETPC_PARAM /\
+    canonical_entry_params_from k (users ++ rpc::body) ==>
+    FILTER (\i. i.inst_opcode = PARAM) (users ++ rpc::body) = users
+Proof
+  Induct
+  >- (rpt gen_tac >> simp[] >> strip_tac >>
+      gvs[canonical_entry_params_from_def, FILTER_EQ_NIL, no_param_insts_def,
+          EVERY_MEM] >> metis_tac[is_param_opcode_def]) >>
+  rpt gen_tac >> simp[] >> strip_tac >>
+  gvs[canonical_entry_params_from_def] >> metis_tac[APPEND]
+QED
+
 Triviality captured_user_parameters_in_order:
   compile_internal_entry_prefix ce params has_buf start =
     ((captured_ce,caps,rpc),after_prefix) /\
   fn_has_code start after_prefix func /\
   start.cs_current_insts = [] /\
-  entry_block func = SOME bb /\ bb.bb_label = start.cs_current_bb ==>
-  (if has_buf then 1 else 0) + LENGTH params <= LENGTH (fn_user_param_insts func) /\
+  entry_block func = SOME bb /\ bb.bb_label = start.cs_current_bb /\
+  canonical_param_prefix func ==>
+  LENGTH (fn_user_param_insts func) = (if has_buf then 1 else 0) + LENGTH params /\
   !k. k < (if has_buf then 1 else 0) + LENGTH params ==>
     param_inst_at k (EL k (fn_user_param_insts func))
 Proof
@@ -2245,12 +2261,22 @@ Proof
        simp_tac (srw_ss()) [NoAsms, emitted_insts_def, eq, GSYM IS_PREFIX_APPEND]) >>
      first_assum ACCEPT_TAC) >>
   qabbrev_tac `n = (if has_buf then 1 else 0) + LENGTH params` >>
-  qmatch_asmsub_abbrev_tac `emitted_insts start after_prefix = GENLIST gen n ++ _` >>
-  `FILTER (\i. i.inst_opcode = PARAM) (GENLIST gen n) = GENLIST gen n` by
-    simp[FILTER_EQ_ID, EVERY_GENLIST, Abbr `gen`, mk_inst_def] >>
-  `fn_user_param_insts func = GENLIST gen n ++ FILTER (\i. i.inst_opcode = PARAM) body_code` by
-    simp[fn_user_param_insts_def, callLayoutDefsTheory.fn_entry_insts_def, FILTER_APPEND, mk_inst_def] >>
-  simp[LENGTH_APPEND, EL_APPEND_EQN, EL_GENLIST, Abbr `gen`,
+  qmatch_asmsub_abbrev_tac `emitted_insts start after_prefix = GENLIST gen n ++ [rpc_inst]` >>
+  `canonical_entry_params_from 0 bb.bb_instructions` by
+    (Cases_on `func.fn_blocks` >> gvs[entry_block_def, canonical_param_prefix_def]) >>
+  `bb.bb_instructions = GENLIST gen n ++ rpc_inst::body_code` by simp[] >>
+  `EVERY (\i. i.inst_opcode = PARAM) (GENLIST gen n)` by
+    simp[EVERY_GENLIST, Abbr `gen`, mk_inst_def] >>
+  `rpc_inst.inst_opcode = RETPC_PARAM` by simp[Abbr `rpc_inst`, mk_inst_def] >>
+  `fn_user_param_insts func = GENLIST gen n` by
+    (qpat_assum `entry_block func = SOME bb` (fn th =>
+       REWRITE_TAC [fn_user_param_insts_def, callLayoutDefsTheory.fn_entry_insts_def,
+                    th, optionTheory.option_case_def]) >> BETA_TAC >>
+     qpat_assum `bb.bb_instructions = GENLIST gen n ++ rpc_inst::body_code` SUBST1_TAC >>
+     irule canonical_retpc_filters_users >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexists_tac `0` >> metis_tac[]) >>
+  simp[EL_GENLIST, Abbr `gen`,
        param_inst_at_def, is_param_opcode_def, mk_inst_def]
 QED
 
