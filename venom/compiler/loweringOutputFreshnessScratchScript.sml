@@ -3,7 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -285,8 +285,8 @@ fun preserving_action concl =
   let
     val (st, body) = dest_forall concl
     val final = snd (dest_imp body)
-    val result = find_term (fn t =>
-      can (match_term ``SND ((m:'a compiler) s)``) t andalso aconv (rand (rand t)) st) final
+    val result = find_term (fn t => is_comb t andalso same_const (rator t) ``SND`` andalso
+      is_comb (rand t) andalso aconv (rand (rand t)) st) final
   in
     rator (rand result)
   end;
@@ -316,13 +316,13 @@ fun preserve_outputs_tac lemmas =
     ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac,
     (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
       [ALL_TAC, gen_tac],
-    split_action_tac,
     FIRST (map (MATCH_ACCEPT_TAC o BETA_RULE) (lemmas @
       output_state_emit_multi :: output_state_emit_op ::
       CONJUNCTS output_state_primitives)),
     ho_match_mp_tac (BETA_RULE output_state_emit_inst) >> simp[EVERY_MEM],
+    split_action_tac,
     FIRST_ASSUM (fn th => guarded_induction_hypothesis th >>
-      RULE_ASSUM_TAC (REWRITE_RULE [DE_MORGAN_THM, NOT_CLAUSES]) >>
+      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [DE_MORGAN_THM, NOT_CLAUSES]) >>
       ASM_SIMP_TAC (srw_ss()) [] >> REPEAT DISCH_TAC >>
       FULL_SIMP_TAC (srw_ss()) [] >> NO_TAC),
     strip_compiler_args_tac,
@@ -549,4 +549,99 @@ Proof
   REPEAT (CHANGED_TAC (PURE_REWRITE_TAC ([compile_bytestring_word_count_def,
     compile_word_copy_loop_op_def] @ slot_loop_expansions) >> BETA_TAC)) >>
   preserve_outputs_tac (output_state_word_copy_loop :: CONJUNCTS output_state_word_copy @ memory_outputs)
+QED
+
+val preserves_operand_outputs = inst [alpha |-> ``:operand``] preserves_outputs;
+
+Triviality output_state_abi_encode_helpers:
+  (!dst src. ^preserves_operand_outputs reserved (compile_abi_encode_static dst src)) /\
+  (!dst src info. ^preserves_operand_outputs reserved (compile_abi_encode_static_info dst src info)) /\
+  (!dst src info asz msz len. ^preserves_operand_outputs reserved
+    (compile_abi_encode_dyn_static_loop dst src info asz msz len))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (PURE_REWRITE_TAC [compile_abi_encode_static_def] >> preserve_outputs_tac [])
+  >- (ntac 3 gen_tac >> Cases_on `info` >>
+      simp[compile_abi_encode_static_info_def, compile_abi_encode_static_def] >>
+      preserve_outputs_tac []) >>
+  PURE_REWRITE_TAC [compile_abi_encode_dyn_static_loop_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_context_words) >>
+  Cases_on `info` >> simp[compile_abi_encode_static_info_def, compile_abi_encode_static_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_abi_encode:
+  (!dst cp ci dyn off dp reserved. ^preserves_operand_outputs reserved
+    (compile_abi_encode_child dst cp ci dyn off dp)) /\
+  (!dst src info reserved. ^preserves_operand_outputs reserved
+    (compile_abi_encode_to_buf dst src info)) /\
+  (!dst src elems so ho dp reserved. ^preserves_operand_outputs reserved
+    (compile_abi_encode_complex_elems dst src elems so ho dp)) /\
+  (!dst src ei asz msz len reserved. ^preserves_operand_outputs reserved
+    (compile_abi_encode_dyn_loop dst src ei asz msz len))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_abi_encode_child_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_abi_encode_child_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_abi_encode_helpers @ memory_outputs) >>
+  FIRST_ASSUM guarded_induction_hypothesis >> simp[] >>
+  qexists_tac `dyn_ptr_alloc` >> simp[]
+QED
+
+Triviality output_state_abi_clamp:
+  !v c. ^preserves_unit_outputs reserved (compile_abi_clamp_basetype v c)
+Proof
+  BETA_TAC >> ntac 2 gen_tac >> Cases_on `c` >>
+  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def, compile_abi_bytes_clamp_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_abi_decode_helpers:
+  (!src dst opc clamp. ^preserves_unit_outputs reserved
+    (compile_abi_decode_static src dst opc (\v. compile_abi_clamp_basetype v clamp))) /\
+  (!bop pos. ^preserves_operand_outputs reserved (compile_abi_dec_addr bop pos)) /\
+  (!start finish hi. ^preserves_unit_outputs reserved (compile_abi_decode_range_check start finish hi)) /\
+  (!src dyn off opc bop hi. ^preserves_operand_outputs reserved
+    (compile_getelemptr_abi src dyn off opc bop hi)) /\
+  (!opc bop elem src hi sz. ^preserves_operand_outputs reserved
+    (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz))
+Proof
+  BETA_TAC >> rpt conj_tac >>
+  PURE_REWRITE_TAC [compile_abi_decode_static_def, compile_abi_dec_addr_def,
+    compile_abi_decode_range_check_def, compile_getelemptr_abi_def,
+    compile_abi_decode_dyn_elem_ptr_def] >>
+  preserve_outputs_tac [output_state_abi_clamp]
+QED
+
+Triviality output_state_abi_copy_case:
+  ^preserves_unit_outputs reserved
+    (case opc of CALLDATALOAD => emit_void CALLDATACOPY args
+       | DLOAD => emit_void DLOADBYTES args | _ => emit_void MCOPY args)
+Proof
+  BETA_TAC >> Cases_on `opc` >> simp[] >>
+  MATCH_ACCEPT_TAC (BETA_RULE (el 2 (CONJUNCTS output_state_primitives)))
+QED
+
+val abi_decode_outputs = output_state_abi_copy_case ::
+  CONJUNCTS output_state_abi_decode_helpers @ CONJUNCTS output_state_context_words;
+
+Triviality output_state_abi_decode:
+  (!dst src opc bop hi info reserved. ^preserves_unit_outputs reserved
+    (compile_abi_decode_to_buf dst src opc bop hi info)) /\
+  (!dst src opc bop hi elems ao vo reserved. ^preserves_unit_outputs reserved
+    (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo)) /\
+  (!dst src opc bop hi ei asz msz ip cnt reserved. ^preserves_unit_outputs reserved
+    (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_abi_decode_to_buf_def]
+  >- preserve_outputs_tac abi_decode_outputs
+  >- preserve_outputs_tac abi_decode_outputs
+  >- (preserve_outputs_tac abi_decode_outputs >>
+      FIRST_ASSUM guarded_induction_hypothesis >> simp[] >>
+      qexists_tac `i_ptr_alloc` >>
+      RULE_ASSUM_TAC (REWRITE_RULE [DE_MORGAN_THM, NOT_CLAUSES]) >> simp[])
+  >- preserve_outputs_tac abi_decode_outputs >>
+  preserve_outputs_tac (abi_decode_outputs @ memory_outputs)
 QED
