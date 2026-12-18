@@ -6,7 +6,7 @@ Ancestors
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
   venomExecSemantics venomInst venomState list rich_list pred_set sorting
   dftSsaPreserve dftPermSim venomWf dftWf
-  staticAbortDefs
+  staticAbortDefs dftGasInvCreateStop dftGasInvStaticResidualHalt dftGasSimLocalBoundary
 
 Theorem inv_completed_order_source:
   id_before (srcpre ++ FILTER pred srcpost) x z ==>
@@ -140,62 +140,55 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_missing_predecessors_at))
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
+Triviality inv_lookup_missing_create_stop:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
+  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
+  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
+  inv_ev_ftrace orc p d ctx consumed s0 sT /\
+  FILTER (\i. ~MEM i consumed) srcpre = done ++ create::undone /\
+  inv_ev_trace orc p d 0 ctx done sT stopped /\
+  MEM create.inst_opcode [CREATE; CREATE2] /\
+  ev_step orc p d 0 ctx create stopped =
+    Abort ExHalt_abort (halt_state (set_returndata [] stopped)) ==>
+  ?pre rest sH. srcpre = pre ++ create::rest /\
+    inv_ev_ftrace orc p d ctx pre s0 sH /\
+    ev_step orc p d 0 ctx create sH =
+      Abort ExHalt_abort (halt_state (set_returndata [] sH))
 Proof
   strip_tac >>
-  `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
-  `ALL_DISTINCT consumed /\ ~MEM obs consumed` by
-    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  `EVERY (\i. MEM i (srcpre ++ obs::srcpost)) consumed` by
-    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
-     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
-  `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
-  drule_all inv_lookup_block_contract >> strip_tac >>
-  drule_all inv_lookup_missing_predecessors >> strip_tac >>
-  `sT.vs_call_ctx = s0.vs_call_ctx` by metis_tac[inv_ftrace_call_ctx] >>
-  `~sT.vs_call_ctx.cc_static \/
-   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode)
-     (FILTER (\i. ~MEM i consumed) srcpre)` by
-    (asm_rewrite_tac[] >> fs[EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
-  `dft_remaining_inv fn bb
-      (FILTER (\i. ~MEM i consumed) srcpre ++
-       obs::FILTER (\i. ~MEM i consumed) srcpost) sT` by
-    (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
-  `?u. inv_ev_trace orc p d 0 ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u /\
-       (!op. MEM op obs.inst_operands ==> eval_operand op u = eval_operand op sT)` by
-    (Cases_on `sT.vs_call_ctx.cc_static`
-     >- (drule_at (Pat `dft_remaining_inv _ _ _ _`)
-           inv_remaining_trace_extension_no_static_writes >> simp[] >> metis_tac[]) >>
-     drule_at (Pat `dft_remaining_inv _ _ _ _`)
-       inv_remaining_trace_extension >> simp[] >> metis_tac[]) >>
-  `inv_ev_ftrace orc p d ctx
-     (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
-    metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
-  drule_all inv_lookup_completed_sort >>
-  simp[inv_ev_ftrace_append] >> strip_tac >>
-  rename1 `inv_ev_ftrace orc p d ctx srcpre s0 sS` >>
-  `EVERY (\z. MEM z bb.bb_instructions /\ ~is_pseudo z.inst_opcode /\
-     id_before (MAP (\i. i.inst_id) bb.bb_instructions) obs.inst_id z.inst_id /\
-     id_before (MAP (\i. i.inst_id) bb'.bb_instructions) z.inst_id obs.inst_id)
-     (FILTER (\i. MEM i consumed) srcpost)` by
-    (simp[EVERY_MEM, MEM_FILTER] >> gen_tac >> strip_tac >>
-     `MEM z bb.bb_instructions /\ ~is_pseudo z.inst_opcode` by
-       (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
-     asm_rewrite_tac[MAP_APPEND] >>
-     simp[dftSsaPreserveTheory.id_before_append,
-          dftSsaPreserveTheory.id_before_cons, MEM_MAP] >> metis_tac[]) >>
-  `MEM obs bb.bb_instructions /\ ~is_pseudo obs.inst_opcode` by
-    (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
-  drule_all inv_lookup_trailing_trace_frame >> strip_tac >>
-  qexists_tac `sS` >>
-  `inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS` by
-    (qspecl_then [`srcpre`, `pseudos`, `s0`, `sS`] mp_tac (Q.INST [`b` |-> `obs::srcpost`] inv_ev_ftrace_slice) >>
-     simp[APPEND_ASSOC]) >>
-  qpat_assum `inv_ev_ftrace _ _ _ _ srcpre s0 sS`
-    (mp_tac o MATCH_MP inv_ev_ftrace_idx) >> simp[] >>
-  metis_tac[inv_ev_ftrace_initial_fmp, inv_ev_trace_ftrace]
+  `?pre rest. srcpre = pre ++ create::rest /\
+    FILTER (\i. ~MEM i consumed) pre = done /\ ~MEM create consumed` by
+    (qpat_x_assum `FILTER _ srcpre = done ++ create::undone` mp_tac >>
+     simp[Once FILTER_EQ_APPEND] >>
+     disch_then (qx_choosel_then [`prefix`, `tail`] strip_assume_tac) >>
+     qpat_x_assum `FILTER _ tail = create::undone` mp_tac >>
+     simp[Once FILTER_EQ_CONS] >>
+     disch_then (qx_choosel_then [`skipped`, `after`] strip_assume_tac) >>
+     qexistsl_tac [`prefix ++ skipped`, `after`] >>
+     simp[FILTER_APPEND_DISTRIB, APPEND_ASSOC]) >>
+  `inv_ev_ftrace orc p d ctx (consumed ++ FILTER (\i. ~MEM i consumed) pre)
+     s0 stopped` by metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
+  (* Carry the abort tag through the swaps. Recover the state at the source cut. *)
+  `?w. step_inst_base create stopped = Abort ExHalt_abort w` by
+    gvs[ev_step_ordinary, step_inst_non_invoke] >>
+  `?sH. inv_ev_ftrace orc p d ctx pre s0 sH /\
+     ?w. step_inst_base create sH = Abort ExHalt_abort w` by
+    (irule halt_source_prefix_stop >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`bb`, `bb'`, `consumed`, `fn`, `fn'`, `obs::later`, `name`, `pseudos`,
+        `rest ++ obs::srcpost`, `stopped`] >>
+     `srcpre ++ obs::srcpost = pre ++ create::(rest ++ obs::srcpost)` by
+       (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
+     pop_assum (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> simp[]) >>
+  qexistsl_tac [`pre`, `rest`, `sH`] >> simp[] >>
+  drule_all inv_create_exhalt_from_base >> simp[]
 QED
-*)
+
 Theorem inv_lookup_normalized_observation_core:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
@@ -225,7 +218,76 @@ Theorem inv_lookup_normalized_observation_core:
     ev_step orc p d 0 ctx create sH =
       Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
+  `ALL_DISTINCT consumed /\ ~MEM obs consumed` by
+    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `EVERY (\i. MEM i (srcpre ++ obs::srcpost)) consumed` by
+    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+  `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
+  drule_all inv_lookup_block_contract >> strip_tac >>
+  drule_all inv_lookup_missing_predecessors >> strip_tac >>
+  `sT.vs_call_ctx = s0.vs_call_ctx` by metis_tac[inv_ftrace_call_ctx] >>
+  qabbrev_tac `missing = FILTER (\i. ~MEM i consumed) srcpre` >>
+  SUBGOAL_THEN
+    ``~sT.vs_call_ctx.cc_static \/
+       EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) missing`` assume_tac
+  >- (fs[Abbr `missing`, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `dft_remaining_inv fn bb
+     (missing ++ obs::FILTER (\i. ~MEM i consumed) srcpost) sT` by
+    (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB, Abbr `missing`]) >>
+  SUBGOAL_THEN
+   ``(?done create rest stopped. missing = done ++ create::rest /\
+     inv_ev_trace orc p d 0 ctx done sT stopped /\
+     MEM create.inst_opcode [CREATE; CREATE2] /\
+     ev_step orc p d 0 ctx create stopped =
+       Abort ExHalt_abort (halt_state (set_returndata [] stopped))) \/
+   (?u. inv_ev_trace orc p d 0 ctx missing sT u /\
+     !op. MEM op obs.inst_operands ==> eval_operand op u = eval_operand op sT)`` assume_tac
+  >- (Cases_on `sT.vs_call_ctx.cc_static`
+     >- (drule_at (Pat `dft_remaining_inv _ _ _ _`)
+           inv_remaining_trace_extension_static_or_create_halt >>
+         fs[Abbr `missing`] >> metis_tac[]) >>
+     drule_at (Pat `dft_remaining_inv _ _ _ _`) inv_remaining_trace_extension >>
+     fs[Abbr `missing`] >> metis_tac[]) >>
+  pop_assum
+    (DISJ_CASES_THEN2
+      (qx_choosel_then [`done`, `create`, `rest`, `stopped`]
+        (map_every assume_tac o CONJUNCTS))
+      (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)))
+  >- (disj2_tac >>
+      qpat_x_assum `Abbrev (missing = _)`
+        (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      drule_all inv_lookup_missing_create_stop >> metis_tac[]) >>
+  disj1_tac >>
+  `inv_ev_ftrace orc p d ctx (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
+    (simp[inv_ev_ftrace_append] >> qexists_tac `sT` >> simp[] >>
+     irule inv_ev_trace_ftrace >> qexists_tac `0` >> fs[Abbr `missing`]) >>
+  drule_all inv_lookup_completed_sort >>
+  simp[inv_ev_ftrace_append] >> strip_tac >>
+  rename1 `inv_ev_ftrace orc p d ctx srcpre s0 sS` >>
+  `EVERY (\z. MEM z bb.bb_instructions /\ ~is_pseudo z.inst_opcode /\
+     id_before (MAP (\i. i.inst_id) bb.bb_instructions) obs.inst_id z.inst_id /\
+     id_before (MAP (\i. i.inst_id) bb'.bb_instructions) z.inst_id obs.inst_id)
+     (FILTER (\i. MEM i consumed) srcpost)` by
+    (simp[EVERY_MEM, MEM_FILTER] >> gen_tac >> strip_tac >>
+     `MEM z bb.bb_instructions /\ ~is_pseudo z.inst_opcode` by
+       (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+     asm_rewrite_tac[MAP_APPEND] >>
+     simp[dftSsaPreserveTheory.id_before_append,
+          dftSsaPreserveTheory.id_before_cons, MEM_MAP] >> metis_tac[]) >>
+  `MEM obs bb.bb_instructions /\ ~is_pseudo obs.inst_opcode` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+  drule_all inv_lookup_trailing_trace_frame >> strip_tac >>
+  qexists_tac `sS` >>
+  `inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS` by
+    (qspecl_then [`srcpre`, `pseudos`, `s0`, `sS`] mp_tac
+       (Q.INST [`b` |-> `obs::srcpost`] inv_ev_ftrace_slice) >>
+     simp[APPEND_ASSOC]) >>
+  qpat_assum `inv_ev_ftrace _ _ _ _ srcpre s0 sS`
+    (mp_tac o MATCH_MP inv_ev_ftrace_idx) >> simp[] >>
+  metis_tac[inv_ev_ftrace_initial_fmp, inv_ev_trace_ftrace]
 QED
 
 Theorem inv_lookup_normalized_observation:
