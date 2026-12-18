@@ -27,55 +27,12 @@ Proof
   rw[listTheory.EVERY_MEM] >> metis_tac[var_below_le]
 QED
 
-Theorem next_stable_caps[local]:
-  !cenv caps.
-    next_stable (\st. cenv_ptrs_below st.cs_next_var cenv /\
-      EVERY (\p. !x. SND (SND p) = Var x ==> var_below st.cs_next_var x) caps)
-Proof
-  rpt gen_tac >> simp_tac std_ss [next_stable_def] >> rpt gen_tac >>
-  strip_tac >> conj_tac
-  >- (irule cenv_ptrs_below_le >> qexists_tac `st.cs_next_var` >> fs[]) >>
-  irule caps_below_le >> qexists_tac `st.cs_next_var` >> fs[]
-QED
-
 Theorem emit_void_next[local]:
   !opc ops st x st'.
     emit_void opc ops st = (x, st') ==> st'.cs_next_var = st.cs_next_var
 Proof
   simp[emit_void_def, comp_bind_def, fresh_id_def, emit_def] >>
   rpt strip_tac >> gvs[]
-QED
-
-Theorem fuel_ok_compile_internal_param_decls[local]:
-  !ps i Wv E. fuel_ok Wv {} E (compile_internal_param_decls ps i)
-Proof
-  Induct >- simp[compile_internal_param_decls_def, fuel_ok_return] >>
-  Cases >> rpt gen_tac >>
-  PURE_ONCE_REWRITE_TAC [compile_internal_param_decls_def] >>
-  fuel_auto [fuel_ok_emit_op] >> simp[is_terminator_def]
-QED
-
-(* The declared parameters are variables allocated by the end. *)
-Theorem compile_internal_param_decls_below[local]:
-  !ps i st res st'.
-    compile_internal_param_decls ps i st = (res, st') ==>
-    st.cs_next_var <= st'.cs_next_var /\
-    EVERY (\p. !x. SND (SND p) = Var x ==> var_below st'.cs_next_var x)
-      (FST res)
-Proof
-  Induct
-  >- (rw[compile_internal_param_decls_def, comp_return_def] >> simp[]) >>
-  Cases >> rpt gen_tac >>
-  simp[compile_internal_param_decls_def, comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
-  rename1 `emit_op PARAM _ st = (pop, s1)` >>
-  rename1 `compile_internal_param_decls ps _ s1 = (rr, s2)` >>
-  imp_res_tac emit_op_next >> imp_res_tac emit_op_var >>
-  last_x_assum drule >> strip_tac >> rpt conj_tac
-  >- decide_tac
-  >- (rpt strip_tac >> irule var_below_le >> qexists_tac `s1.cs_next_var` >>
-      fs[]) >>
-  first_assum ACCEPT_TAC
 QED
 
 Theorem fuel_ok_materialize_internal_params[local]:
@@ -130,6 +87,33 @@ Proof
   simp[]
 QED
 
+Triviality fuel_ok_internal_prologue_args:
+  !params cenv idx Wv E. fuel_ok Wv {} E (compile_internal_prologue_args cenv params idx)
+Proof
+  Induct >- simp[compile_internal_prologue_args_def, fuel_ok_return] >>
+  Cases >> rpt gen_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_internal_prologue_args_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_materialize_internal_params] >>
+  simp[is_terminator_def]
+QED
+
+Triviality internal_prologue_args_ptrs:
+  !params cenv idx st pr st'.
+    compile_internal_prologue_args cenv params idx st = (pr, st') /\
+    cenv_ptrs_below st.cs_next_var cenv ==>
+    cenv_ptrs_below st'.cs_next_var (FST pr) /\
+    (FST pr).ce_ctor_exit_label = cenv.ce_ctor_exit_label
+Proof
+  Induct >- (rw[compile_internal_prologue_args_def, comp_return_def] >> fs[]) >>
+  Cases >> rpt gen_tac >> simp[compile_internal_prologue_args_def, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  rename1 `emit_op PARAM _ st = (arg, s1)` >>
+  imp_res_tac emit_op_next >> imp_res_tac emit_op_var >>
+  drule materialize_internal_params_ptrs >>
+  impl_tac >- (simp[] >> irule cenv_ptrs_below_le >> qexists_tac `st.cs_next_var` >> simp[]) >>
+  strip_tac >> first_x_assum drule >> simp[]
+QED
+
 val ok_tac = match_mp_tac fuel_okS_of_ok
 
 val keep_tac =
@@ -152,55 +136,37 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_internal_function_def] >>
   PURE_REWRITE_TAC [optionTheory.option_case_def, comp_bind_return] >>
   BETA_TAC >> strip_tac >>
-  (* the return-buffer parameter *)
+  match_mp_tac fuel_okS_bind_keep >> rpt conj_tac
+  >- MATCH_ACCEPT_TAC next_stable_cenv_ptrs_below
+  >- (ok_tac >> fuel_auto [fuel_ok_compile_fixed_region_with_id]) >>
+  qx_gen_tac `imm_opt` >> BETA_TAC >>
   match_mp_tac fuel_okS_bind_keep >> rpt conj_tac
   >- MATCH_ACCEPT_TAC next_stable_cenv_ptrs_below
   >- (ok_tac >> fuel_auto [fuel_ok_emit_op] >> simp[is_terminator_def]) >>
   qx_gen_tac `rbv` >> BETA_TAC >>
-  (* the user parameters' declarations *)
   match_mp_tac fuel_okS_bind_dep >>
-  qexists_tac `\pr st. cenv_ptrs_below st.cs_next_var cenv /\
-     EVERY (\p. !x. SND (SND p) = Var x ==> var_below st.cs_next_var x)
-       (FST pr)` >>
+  qexists_tac `\pr st. cenv_ptrs_below st.cs_next_var (FST pr) /\
+                        (FST pr).ce_ctor_exit_label = NONE` >>
   rpt conj_tac
-  >- (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_internal_param_decls)
+  >- (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_internal_prologue_args)
   >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
-      drule compile_internal_param_decls_below >> strip_tac >> fs[] >>
-      irule cenv_ptrs_below_le >> qexists_tac `st.cs_next_var` >> fs[]) >>
-  qx_gen_tac `pr` >> BETA_TAC >>
-  (* the return PC and the immutables base *)
+      drule internal_prologue_args_ptrs >> simp[]) >>
+  simp[pairTheory.FORALL_PROD] >> qx_genl_tac [`c`, `idx`] >>
+  ho_match_mp_tac fuel_okS_pre_conj >> strip_tac >>
   match_mp_tac fuel_okS_bind_keep >> rpt conj_tac
-  >- MATCH_ACCEPT_TAC next_stable_caps
+  >- MATCH_ACCEPT_TAC next_stable_cenv_ptrs_below
   >- (ok_tac >> irule fuel_ok_emit_op >> simp[is_terminator_def]) >>
   qx_gen_tac `rpc` >> BETA_TAC >>
-  match_mp_tac fuel_okS_bind_keep >> rpt conj_tac
-  >- MATCH_ACCEPT_TAC next_stable_caps
-  >- (ok_tac >> fuel_auto [fuel_ok_compile_fixed_region_with_id]) >>
-  qx_gen_tac `imm_opt` >> BETA_TAC >>
-  (* materializing the parameters *)
-  match_mp_tac fuel_okS_bind_dep >>
-  qexists_tac `\c st. cenv_ptrs_below st.cs_next_var c /\
-                      c.ce_ctor_exit_label = NONE` >>
-  rpt conj_tac
-  >- (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_materialize_internal_params)
-  >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
-      drule materialize_internal_params_ptrs >>
-      impl_tac >- (fs[cenv_ptrs_below_def] >> metis_tac[]) >>
-      strip_tac >> fs[]) >>
-  qx_gen_tac `c` >> BETA_TAC >>
-  ho_match_mp_tac fuel_okS_pre_conj >> strip_tac >>
   (* the return-value region, the lock, the body *)
   keep_tac >- (ok_tac >> fuel_auto [fuel_ok_compile_alloc_buffer]) >>
   keep_tac >- (ok_tac >> fuel_auto [fuel_ok_context_storage]) >>
   keep_tac
-  >- (match_mp_tac fuel_okS_mono >>
-      qexistsl_tac [`\st. cenv_ptrs_below st.cs_next_var
-                      (c with <|ce_imm_alloca := imm_opt;
-                                ce_alloca_locals := T|>)`,
-                    `UNIV`, `{}`, `{}`] >>
+  >- (qmatch_goalsub_abbrev_tac `compile_stmts body_env NoLoop _ _` >>
+      match_mp_tac fuel_okS_mono >>
+      qexistsl_tac [`\st. cenv_ptrs_below st.cs_next_var body_env`, `UNIV`, `{}`, `{}`] >>
       rpt conj_tac
-      >- (first_x_assum irule >> fs[cenv_ptrs_in_def, stmt_exits_in_def]) >>
-      simp[cenv_ptrs_below_def]) >>
+      >- (first_x_assum irule >> fs[Abbr `body_env`, cenv_ptrs_in_def, stmt_exits_in_def]) >>
+      simp[Abbr `body_env`, cenv_ptrs_below_def]) >>
   (* the epilogue *)
   ok_tac >> fuel_auto [fuel_ok_context_storage, fuel_ok_emit_inst_any] >>
   simp[])
