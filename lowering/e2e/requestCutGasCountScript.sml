@@ -8,7 +8,7 @@ Ancestors
   asmOptimizer asmOptNonemptyFinalizer asmFinalizerPrefixStatic
   asmDataEnv asmSymOwnStep asmRelocDataEnv fnPlanPlaceRevertPostamble
   asmWf asmSem asmIR asmFrameRel asmSymSem asmSpliceOwn asmOwnReadTrace
-  codegenAsmStaticWf codegenEntryRel codegenLabelDisciplined codegenRequestPrefix
+  codegenAsmStaticWf codegenAsmProgOk codegenEntryRel codegenLabelDisciplined codegenRequestPrefix
   stackOpSim stackPlanGen frameRawProjection frameOutcome callTrace rich_list
   e2eProducers e2eDefs e2eEntry e2eOptEntry loweringMemCorrect
   vyperLoweringCorrect ownSymSrcUnit gasFocusOptLabelFlow o1PipelineCorrect
@@ -121,13 +121,13 @@ Proof
   simp[] >> metis_tac[entry_fn_first_names]
 QED
 
-Theorem request_cut_codegen_setup_opt[local]:
+Theorem request_cut_codegen_setup[local]:
   supported_program tops /\ source_typing_ok tops am tx /\
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   generate_context_plan out.po_unit.cu_context = SOME cplan /\
-  asm_opt_finalizer rpolicy prog = SOME prog' /\
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
   call_state_rel tops (assemble prog') am tx es /\
   vs0 = opt_entry_state_own prog prog' cplan es ==>
   unit_shape_ok out.po_unit /\
@@ -159,13 +159,17 @@ Proof
   drule_all o1_pipeline_sym_unit_static_ok >> strip_tac >>
   `asm_static_wf prog` by
     metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
-  `assemble prog' <> []` by metis_tac[codegen_assembly_finalizer_nonempty] >>
+  `assemble prog' <> []` by
+    (Cases_on `fin = asm_opt_finalizer` >- metis_tac[codegen_assembly_finalizer_nonempty] >>
+     `fin = K SOME` by fs[accepted_finalizers_def] >>
+     gvs[combinTheory.K_THM] >>
+     metis_tac[codegen_assembly_nonempty]) >>
   qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own >>
   (impl_tac >- simp[]) >> strip_tac >>
-  qspecl_then [`asm_opt_finalizer`, `rpolicy`, `prog`, `prog'`, `vs0.vs_data_section`]
+  qspecl_then [`fin`, `rpolicy`, `prog`, `prog'`, `vs0.vs_data_section`]
     mp_tac finalizer_prefix_static >>
-  (impl_tac >- simp[accepted_finalizers_def]) >> strip_tac >>
+  (impl_tac >- simp[]) >> strip_tac >>
   mp_tac (Q.INST [`p` |-> `prog`, `q` |-> `prog'`, `code` |-> `vs0.vs_code`] lo_reloc_data_env) >>
   (impl_tac >- simp[]) >> strip_tac >>
   gvs[focus_s7_symbolic_context_own_def, lo_reloc_code_labels_agree] >>
@@ -346,8 +350,7 @@ Proof
   fs[]
 QED
 
-val count_at_request_cut_opt = close_term ``
-  fin = asm_opt_finalizer /\
+val count_at_request_cut = close_term ``
   (fin IN accepted_finalizers /\
    supported_program tops /\ source_typing_ok tops am tx /\
    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -368,10 +371,9 @@ val count_at_request_cut_opt = close_term ``
          (u with <|vs_gas_readings := u.vs_gas_readings ++ pad;
                    vs_outcomes := TAKE (k - LENGTH u.vs_requests) u.vs_outcomes|>))
        out.po_unit.cu_context vs0) /\
-   (fin = asm_opt_finalizer ==>
-     code_end_offset_ok (\ctx fn inst u.
-       raw_reachable vs0 ctx fn inst u /\
-       request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context) /\
+   code_end_offset_ok (\ctx fn inst u.
+     raw_reachable vs0 ctx fn inst u /\
+     request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context /\
    raw_reachable vs unit.cu_context fn inst s /\
    inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests = k /\
    step_inst fuel unit.cu_context inst s = OK s' /\
@@ -398,14 +400,13 @@ val count_at_request_cut_opt = close_term ``
     (TAKE (j - u0.vs_inst_idx) (DROP u0.vs_inst_idx bb.bb_instructions)))
   <= LENGTH u0.vs_gas_readings``;
 
-Theorem request_cut_gas_count_opt:
+Theorem request_cut_gas_count:
   (^(close_term window_induction) /\ ^(close_term window_outcomes) /\
-   ^(close_term window_lineup)) ==> ^count_at_request_cut_opt
+   ^(close_term window_lineup)) ==> ^count_at_request_cut
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-  drule_all request_cut_codegen_setup_opt >> strip_tac >>
+  drule_all request_cut_codegen_setup >> strip_tac >>
   `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
     fs[codegen_context_obligations_def, codegen_ready_def, codegen_ready_fn_def, EVERY_MEM] >>
   `active_inst fn' inst' t` by metis_tac[raw_reachable_active] >>
@@ -414,9 +415,6 @@ Proof
     assume_tac >- metis_tac[step_inst_request_outcomes] >>
   Q.SUBGOAL_THEN `~(t.vs_call_ctx.cc_static /\ MEM inst'.inst_opcode [CREATE; CREATE2])`
     assume_tac >- metis_tac[step_inst_create_ok_nonstatic] >>
-  `code_end_offset_ok (\ctx fn inst u.
-     raw_reachable vs0 ctx fn inst u /\ request_cut k u /\ ~in_static_abort_prefix fn u)
-     out.po_unit.cu_context` by fs[] >>
   qabbrev_tac `lo = lo_reloc prog prog'` >>
   qabbrev_tac `env = asm_data_env prog' vs0.vs_code` >>
   qabbrev_tac `qwindow = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0` >>
@@ -494,7 +492,7 @@ Proof
      c.as_requests = RQ ++ [rq]` by
     (gen_tac >>
      match_mp_tac (Q.INST [`SZ` |-> `ARB:bytes32`, `RD` |-> `[]:bytes32 list`, `h` |-> `ht`,
-        `k` |-> `k`, `fin` |-> `asm_opt_finalizer`, `rp` |-> `rpolicy`, `r` |-> `r`, `es'` |-> `es'`]
+        `k` |-> `k`, `rp` |-> `rpolicy`, `r` |-> `r`, `es'` |-> `es'`]
         request_cut_window_lineup) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qpat_x_assum `vs0 = opt_entry_state_own _ _ _ _` kall_tac >>
