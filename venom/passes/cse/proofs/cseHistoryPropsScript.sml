@@ -919,6 +919,61 @@ Definition cse_table_point_def:
       p = (bb.bb_label, LENGTH bb.bb_instructions))
 End
 
+Theorem cse_prefix_past_phis:
+ ∀ctx fn fuel0 s0 events phase.
+ cse_prefix ctx fn fuel0 s0 events phase ⇒
+ case phase of
+   CseExec n bb s => phi_prefix_length bb.bb_instructions ≤ s.vs_inst_idx
+ | CseRun _ _ => T
+Proof
+ ho_match_mp_tac cse_prefix_ind >> simp[]
+QED
+
+Theorem cse_prefix_at_phi_exit:
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ s.vs_inst_idx ≤ phi_prefix_length bb.bb_instructions ⇒
+ ∃pre u t. events = pre ++ [CsePhi n bb u t] ∧
+   cse_prefix ctx fn fuel0 s0 pre (CseRun (SUC n) u) ∧
+   lookup_block u.vs_current_bb fn.fn_blocks = SOME bb ∧
+   eval_phis u bb.bb_instructions = OK t ∧
+   s = t with vs_inst_idx := phi_prefix_length bb.bb_instructions
+Proof
+ strip_tac >> qpat_x_assum `cse_prefix _ _ _ _ _ _`
+   (strip_assume_tac o PURE_ONCE_REWRITE_RULE [cse_prefix_cases]) >> gvs[] >>
+ drule cse_prefix_past_phis >> simp[]
+QED
+
+Theorem cse_prefix_run_table_point:
+ wf_function fn ∧ fn_inst_wf fn ∧
+ cse_prefix ctx fn fuel0 s0 events (CseRun n s) ∧
+ fn_entry_label fn ≠ SOME s.vs_current_bb ⇒
+ ∃pred bb. lookup_block pred fn.fn_blocks = SOME bb ∧
+   MEM pred (cfg_preds_of (cfg_analyze fn) s.vs_current_bb) ∧
+   cse_table_point events (CseRun n s) (pred,LENGTH bb.bb_instructions)
+Proof
+ strip_tac >> qpat_x_assum `cse_prefix _ _ _ _ _ _`
+   (strip_assume_tac o PURE_ONCE_REWRITE_RULE [cse_prefix_cases]) >> gvs[] >>
+ drule_all cse_prefix_exec_control >> strip_tac >>
+ drule_all cse_terminator_boundary >> strip_tac >>
+ simp[cse_table_point_def] >> metis_tac[]
+QED
+
+Theorem cse_prefix_exit_after_phis:
+ wf_function fn ∧ fn_inst_wf fn ∧
+ cse_prefix ctx fn fuel0 s0 events (CseRun n s) ∧
+ cse_table_point events (CseRun n s) (lbl,k) ∧
+ lookup_block lbl fn.fn_blocks = SOME bb ⇒
+ phi_prefix_length bb.bb_instructions < k
+Proof
+ strip_tac >> fs[cse_table_point_def] >>
+ qpat_x_assum `cse_prefix _ _ _ _ _ _`
+   (strip_assume_tac o PURE_ONCE_REWRITE_RULE [cse_prefix_cases]) >>
+ gvs[rich_listTheory.SNOC_APPEND] >>
+ drule_all cse_prefix_exec_control >> strip_tac >>
+ drule_all cse_terminator_boundary >> strip_tac >>
+ gvs[] >> drule cse_prefix_past_phis >> simp[]
+QED
+
 Theorem cse_prefix_project_table_point:
  wf_function fn /\ fn_inst_wf fn /\
  cse_prefix ctx fn fuel0 s0 events phase /\ cse_table_point events phase p ==>
