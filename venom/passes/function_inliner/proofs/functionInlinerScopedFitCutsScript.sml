@@ -1,11 +1,12 @@
 Theory functionInlinerScopedFitCuts
 Ancestors
   functionInlinerScopedRoom functionInlinerSiteGuard functionInlinerRestoreContract
+  functionInlinerSiteFitRevert frameRawProjection contextRawReachable frameJointTrace
   frameFiniteJointDecoration frameJointTransition frameJointRevert jointRequestCut
   extendRestoreGeometry
   loweringCallBudgetHistory decodeStopReach decodeAbortDefs opcodeClass
   functionInlinerContract unitTransformDefs contextCodegenRel venomExecSemantics venomState venomInst
-  venomMemProps venomInstProofs1 list words arithmetic
+  venomMemProps venomInstProofs1 venomWf list words arithmetic
 
 Triviality restore_interior_next:
   inl_restore_interior_at fn s /\
@@ -188,4 +189,108 @@ Proof
        drule step_inst_base_intret_opcodes >> simp[]
      ]) >>
   simp[]
+QED
+
+Triviality inl_joint_segment_first_cut:
+  !path q qend. joint_segment C q path qend ==>
+    ?pre cut suffix. path = pre ++ suffix /\
+      joint_segment C q pre cut /\ joint_segment C cut suffix qend /\
+      (!k. k < LENGTH pre ==> ok (EL k (q::MAP SND pre))) /\
+      (pre = path \/ ~ok cut)
+Proof
+  Induct
+  >- (simp[joint_segment_def] >>
+      rpt strip_tac >> qexistsl_tac [`[]`,`qend`,`[]`] >> simp[joint_segment_def]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  rpt gen_tac >> simp[joint_segment_def] >> strip_tac >>
+  Cases_on `ok q`
+  >- (first_x_assum drule >>
+      disch_then (qx_choosel_then [`pre`,`cut`,`suffix`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+      qexistsl_tac [`(edge0,edge1)::pre`,`cut`,`suffix`] >>
+      simp_tac (srw_ss()) [joint_segment_def] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      gen_tac >> Cases_on `k` >> simp_tac (srw_ss()) [EL]
+      >- first_assum ACCEPT_TAC >>
+      first_assum (qspec_then `n` ACCEPT_TAC)) >>
+  qexistsl_tac [`[]`,`q`,`(edge0,edge1)::path`] >> simp[joint_segment_def]
+QED
+
+Theorem inl_fit_chain_segment:
+  !es q qs qe. joint_chain C q es qs qe ==>
+    joint_segment C q (ZIP (es,qs)) qe
+Proof
+  Induct >> Cases_on `qs` >> simp[joint_chain_def, joint_segment_def]
+QED
+
+Theorem inl_boundary_segment_reachable:
+  !pre q qe. joint_segment C q pre qe /\ joint_config_reachable vs C q ==>
+    joint_config_reachable vs C qe
+Proof
+  Induct >> simp[joint_segment_def] >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >> simp[joint_segment_def] >>
+  metis_tac[joint_transition_reachable]
+QED
+
+Theorem inl_scoped_fit_from_cut_prefix:
+  EVERY wf_function C.ctx_functions /\
+  (!start pre stk PG G tn fn i s oms om hs h.
+    joint_initial vs C start /\
+    joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
+    (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
+       JointConfig ks KP prov kt kfn ki st kos ko khs kh =>
+         ~cut_safe_decode_stop prov kt kfn st /\
+         ~(ki.inst_opcode = RETURNDATACOPY /\ in_revert_forward kfn st /\
+           rfp_cut_safe_at kfn st)) ==>
+    inliner_allocation_fits vs C i s /\
+    inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s) /\
+  raw_reachable vs C ef ei es ==>
+  inliner_allocation_fits vs C ei es /\
+  inl_scoped_headroom_at (inl_restore_interior_at ef es) C ef ei es
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (qx_choosel_then [`start`,`events`,`states`,`estk`,`ePG`,`eG`,
+     `etn`,`eoms`,`eom`,`ehs`,`eh`]
+       (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [joint_trace_def])
+    raw_reachable_joint_trace >>
+  drule_then assume_tac inl_fit_chain_segment >>
+  drule_then (mp_tac o BETA_RULE o Q.SPEC
+    `\q. case q of JointConfig stk PG G tn fn i s oms om hs h =>
+         ~cut_safe_decode_stop G tn fn s /\
+         ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s)`)
+    inl_joint_segment_first_cut >>
+  disch_then (qx_choosel_then [`pre`,`cut`,`suffix`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  Cases_on `pre = ZIP (events,states)`
+  >- (`suffix = []` by metis_tac[APPEND_NIL, APPEND_11] >>
+      qpat_x_assum `joint_segment _ cut suffix _` mp_tac >>
+      simp_tac bool_ss [ASSUME ``suffix:(origin_event option # joint_config) list = []``,
+                        joint_segment_def] >>
+      disch_then (SUBST_ALL_TAC o SYM) >>
+      first_x_assum (qspecl_then [`start`,`pre`,`estk`,`ePG`,`eG`,`etn`,`ef`,`ei`,`es`,
+        `eoms`,`eom`,`ehs`,`eh`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  namedCases_on `cut` ["stk PG G tn fn i s oms om hs h"] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [joint_config_case_def]) >>
+  `inliner_allocation_fits vs C i s /\
+   inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s` by
+    (first_x_assum (qspecl_then [`start`,`pre`,`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,
+      `oms`,`om`,`hs`,`h`] mp_tac) >> simp[]) >>
+  `joint_config_reachable vs C (JointConfig stk PG G tn fn i s oms om hs h)` by
+    (drule_then assume_tac joint_initial_reachable >>
+     drule_all_then ACCEPT_TAC inl_boundary_segment_reachable) >>
+  drule_all_then assume_tac joint_config_raw >>
+  `active_inst fn i s /\ active_inst ef ei es` by metis_tac[raw_reachable_active] >>
+  Cases_on `cut_safe_decode_stop G tn fn s`
+  >- (mp_tac (Q.INST [`path` |-> `suffix`] (SPEC_ALL inl_scoped_fit_decode_tail)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    (drule raw_reachable_members >> fs[EVERY_MEM, wf_function_def] >> metis_tac[]) >>
+  `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s` by fs[] >>
+  drule_all inl_fit_safe_head_suffix >>
+  disch_then (qspecl_then [`tn`,`stk`,`oms`,`om`,`hs`,`h`,`PG`,`G`]
+    (qx_choosel_then [`bb`,`r`] (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  mp_tac (Q.SPECL [`suffix`,`JointConfig stk PG G tn fn i s oms om hs h`]
+    (Q.INST [`i` |-> `s.vs_inst_idx`] inl_scoped_fit_revert_tail)) >>
+  fs[inl_scoped_headroom_at_def]
 QED

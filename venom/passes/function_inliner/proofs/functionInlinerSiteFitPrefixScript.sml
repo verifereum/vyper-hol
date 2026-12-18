@@ -3,7 +3,7 @@ Ancestors
   functionInlinerSiteFitHistoryEntry functionInlinerSiteFitHistoryAlloc
   functionInlinerSiteFitHistoryBlock functionInlinerSiteFitHistoryCall
   functionInlinerSiteFitHistoryRet functionInlinerSiteFitOrdinaryNext
-  functionInlinerSiteFitStatic functionInlinerSiteFitDynamic
+  functionInlinerSiteFitStatic functionInlinerSiteFitDynamic functionInlinerScopedFitCuts
   functionInlinerSiteFitRevert functionInlinerSiteFitHistory functionInlinerSiteFitBoundary
   functionInlinerSiteRun o1LowerDloadOccurrence ptrDiscipline contextCodegenRel
   jointRequestCut frameFiniteJointDecoration frameJointTrace frameJointTransition
@@ -11,13 +11,6 @@ Ancestors
   venomExecProofs venomInst venomWf o1PassContract unitTransformDefs
   functionInlinerSiteGuard functionInlinerContract decodeAbortDefs decodeStopReach
   o1ContractSimplifyCfgSrcFrame finite_map list words
-
-Triviality inl_fit_chain_segment:
-  !es q qs qe. joint_chain C q es qs qe ==>
-    joint_segment C q (ZIP (es,qs)) qe
-Proof
-  Induct >> Cases_on `qs` >> simp[joint_chain_def, joint_segment_def]
-QED
 
 Theorem inl_fit_live_pending:
   inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\

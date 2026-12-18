@@ -1,6 +1,6 @@
 Theory functionInlinerScopedBoundary
 Ancestors
-  functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
+  functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom functionInlinerScopedFitCuts
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachScalar
   functionInlinerSiteReachScalarInputs functionInlinerSiteReachOperands functionInlinerSiteReachRanges
@@ -9487,15 +9487,6 @@ Proof
   simp[joint_transition_ordinary] >> metis_tac[]
 QED
 
-Triviality inl_boundary_segment_reachable:
-  !pre q qe. joint_segment C q pre qe /\ joint_config_reachable vs C q ==>
-    joint_config_reachable vs C qe
-Proof
-  Induct >> simp[joint_segment_def] >>
-  qx_gen_tac `edge` >> PairCases_on `edge` >> simp[joint_segment_def] >>
-  metis_tac[joint_transition_reachable]
-QED
-
 Triviality inl_boundary_control_progress:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
   joint_config_reachable vs C (JointConfig stk PG G tn fn i s oms om hs h) /\
@@ -11566,4 +11557,83 @@ Proof
     `suspended`,`sites`,`dyn`,`root`,`troot`,`source`,`target`,`marks`,`tmarks`,
     `q`,`tq`,`links`] >>
   simp[]
+QED
+
+Triviality inl_projected_alloca_pending:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\ inlined_frames_fit vs C' /\
+  i.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas i.inst_id = NONE ==>
+  alloca_size i + s.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> alloca_size i + s.vs_alloca_next <= w2n vs.vs_initial_fmp)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  `vs.vs_allocas = FEMPTY /\ vs.vs_vars = FEMPTY` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_then assume_tac active_inst_mem_fn_insts >>
+  `wf_function a.ia_fn` by
+    (qhdtm_assum `inl_site_boundary_projected`
+      (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+     metis_tac[inl_site_position_wf]) >>
+  mp_tac (SPEC_ALL inl_first_cut_mapped_value_inst) >>
+  impl_tac >- simp[is_param_opcode_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inst_wf i`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inst_wf_def, ASSUME ``i.inst_opcode = ALLOCA``]) >>
+  `alloca_size a.ia_inst = alloca_size i` by
+    fs[inl_operands_mapped_def, inl_map_operand_def, alloca_size_def] >>
+  mp_tac (SPEC_ALL inl_first_cut_static_credit) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+  simp[arithmeticTheory.ADD_COMM]
+QED
+
+Theorem inl_full_source_scoped_fit:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  ctx_wf C' /\ fmp_free_ctx C' /\ o1_run_state_ok vs /\ dead_wf D /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C' vs /\
+  raw_reachable vs C ef ei es ==>
+  inliner_allocation_fits vs C ei es /\
+  inl_scoped_headroom_at (inl_restore_interior_at ef es) C ef ei es
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_site_inv _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_site_inv_def]) >>
+  drule_then (assume_tac o CONJUNCT1) inliner_shape_context_functions >>
+  mp_tac (SPEC_ALL inl_boundary_checked_sources) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then assume_tac >>
+  irule inl_scoped_fit_from_cut_prefix >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (SPEC_ALL inl_projected_prefix_boundary) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`P`,`W'`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,
+      `a`,`suspended`,`sites`,`dyn`,`root`,`troot`,`source`,`target`,`marks`,
+      `tmarks`,`q`,`tq`,`links`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (qhdtm_assum `inl_site_boundary_projected`
+      (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+     fs[inl_at_activation_def] >> metis_tac[inl_pending_context_reachable]) >>
+  `inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state) C'
+     a.ia_fn a.ia_inst a.ia_state` by fs[unitMemInvTheory.mem_inv_raw_reachable] >>
+  conj_tac
+  >- (simp[inliner_allocation_fits_def] >> conj_tac
+      >- (strip_tac >> drule_all inl_projected_alloca_pending >> simp[]) >>
+      `raw_reachable vs C fn i s` by
+        (drule_then assume_tac joint_initial_reachable >>
+         drule_all_then assume_tac inl_boundary_segment_reachable >>
+         drule_all_then ACCEPT_TAC joint_config_raw) >>
+      qpat_assum `mem_inv raw_mem_ok C vs`
+        (qspecl_then [`fn`,`i`,`s`] mp_tac o CONJUNCT2 o SIMP_RULE bool_ss
+          [unitMemInvTheory.mem_inv_raw_reachable, unitMemInvTheory.raw_mem_ok_def]) >>
+      simp[]) >>
+  mp_tac (SPEC_ALL inl_projected_boundary_scoped_headroom) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
