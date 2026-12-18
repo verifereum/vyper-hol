@@ -3,6 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
+  allocaFrontierBound vyperCompiler venomWf
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -36,6 +37,31 @@ Triviality output_state_initial:
   ^output_state_ok {} (initial_compile_state name)
 Proof
   simp[initial_compile_state_insts]
+QED
+
+Triviality filter_unique_member:
+  ALL_DISTINCT xs /\ MEM x xs /\ P x /\
+  (!y. MEM y xs /\ P y ==> y = x) ==> FILTER P xs = [x]
+Proof
+  Induct_on `xs` >> simp[] >> rpt gen_tac >>
+  Cases_on `P h` >> simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality package_nonassign_outputs:
+  extract_context_with_internals entry internals st = SOME (ctx,data) /\
+  ctx_inst_ids_distinct ctx /\ ^nonassign_output_identity (state_insts st) /\
+  unit.cu_context.ctx_functions = ctx.ctx_functions ==>
+  ^unique_nonassign_outputs unit
+Proof
+  BETA_TAC >> strip_tac >>
+  `EVERY (\func. EVERY (\i. MEM i (state_insts st)) (fn_insts func))
+      ctx.ctx_functions` by
+    (irule extract_context_with_internals_every >> simp[EVERY_MEM] >> metis_tac[]) >>
+  rpt gen_tac >> simp[] >> strip_tac >>
+  irule filter_unique_member >> simp[] >>
+  conj_tac
+  >- (fs[EVERY_MEM] >> metis_tac[]) >>
+  drule_all ctx_inst_ids_distinct_fn >> disch_then (irule o MATCH_MP ALL_DISTINCT_MAP)
 QED
 
 Triviality output_state_remove_reservations:
@@ -125,4 +151,73 @@ Proof
   qpat_x_assum `!s. _ ==> _` (qspec_then `st` mp_tac) >>
   qpat_assum `m st = _` (fn th => simp_tac (srw_ss()) [NoAsms, th]) >>
   disch_then match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_primitives:
+  (!x. ^preserves_outputs reserved (comp_return x)) /\
+  (!opc operands. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+      (emit_void opc operands)) /\
+  (!lab. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved (fresh_label lab)) /\
+  (!lab. ^(inst [alpha |-> ``:string``] preserves_outputs) reserved (new_block lab)) /\
+  (^(inst [alpha |-> ``:string``] preserves_outputs) reserved fresh_var) /\
+  (^(inst [alpha |-> ``:compile_state``] preserves_outputs) reserved comp_get)
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac
+  >- (disch_then ASSUME_TAC >> REWRITE_TAC [comp_return_def, SND] >>
+      first_assum ACCEPT_TAC)
+  >- (disch_then ASSUME_TAC >> simp[NoAsms, emit_void_eq] >>
+      match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`,
+        `inst` |-> `mk_inst st.cs_next_id opc operands []`]
+        output_state_append_instruction)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      simp[state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC, mk_inst_def])
+  >- (disch_then ASSUME_TAC >> simp[NoAsms, fresh_label_def] >>
+      match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`]
+        output_state_preserved_without_instructions)) >>
+      conj_tac >- first_assum ACCEPT_TAC >> simp[state_insts_def, all_blocks_def])
+  >- (disch_then ASSUME_TAC >> simp[NoAsms, new_block_def, LET_THM] >>
+      match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`]
+        output_state_preserved_without_instructions)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      simp[state_insts_def, all_blocks_def, REVERSE_APPEND, APPEND_ASSOC])
+  >- (disch_then ASSUME_TAC >> simp[NoAsms, fresh_var_def] >>
+      match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`]
+        output_state_preserved_without_instructions)) >>
+      conj_tac >- first_assum ACCEPT_TAC >> simp[state_insts_def, all_blocks_def]) >>
+  disch_then ASSUME_TAC >> REWRITE_TAC [comp_get_def, SND] >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality fresh_vars_interval:
+  fresh_vars n st =
+    (GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n,
+     st with cs_next_var := st.cs_next_var + n)
+Proof
+  qid_spec_tac `st` >> Induct_on `n`
+  >- simp[fresh_vars_def, comp_return_def, compile_state_component_equality] >>
+  simp[Once fresh_vars_def, comp_bind_def, comp_return_def, fresh_var_def,
+       Once GENLIST_CONS, compile_state_component_equality, GENLIST_FUN_EQ] >>
+  simp[ADD1, AC ADD_ASSOC ADD_COMM]
+QED
+
+Triviality output_state_emit_multi:
+  ^(inst [alpha |-> ``:operand list``] preserves_outputs) reserved
+    (emit_multi_op opc operands n)
+Proof
+  BETA_TAC >> gen_tac >> disch_then ASSUME_TAC >>
+  simp[NoAsms, emit_multi_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       fresh_vars_interval, emit_inst_eq] >>
+  qabbrev_tac `outs = GENLIST (\k. STRING #"%" (toString (st.cs_next_var + k))) n` >>
+  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`,
+    `inst` |-> `mk_inst st.cs_next_id opc operands outs`] output_state_append_instruction)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[NoAsms, mk_inst_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
+  simp[Abbr `outs`, MEM_GENLIST, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >>
+  conj_tac
+  >- (irule generated_name_below_supply >> simp[]) >>
+  disj2_tac >>
+  mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var + k`] fresh_name_free)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
 QED
