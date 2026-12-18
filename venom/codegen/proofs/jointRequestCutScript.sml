@@ -263,7 +263,7 @@ Proof
   drule step_inst_base_no_intret >> simp[]
 QED
 
-Theorem joint_trace_decode_read_suffix[local]:
+Theorem joint_trace_decode_read_suffix:
   !j k. joint_trace vs0 C q0 es qs q /\ k <= j /\ j <= LENGTH es /\
   ALL_DISTINCT (fn_labels fn) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
