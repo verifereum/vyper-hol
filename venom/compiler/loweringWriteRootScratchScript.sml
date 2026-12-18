@@ -1089,6 +1089,45 @@ Proof
   drule_all added_insts_append >> simp[mk_inst_def, mem_write_ops_def]
 QED
 
+Triviality write_step_ptr_store:
+  fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                 ^usable_write_operand P func issued dst)
+    (compile_ptr_store is_ctor imm loc dst value)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                   ^usable_write_operand P func issued dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  Cases_on `loc` >> PURE_REWRITE_TAC [compile_ptr_store_def]
+  >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[])
+  >~ [`emit_void SSTORE _ _`]
+  >- (match_mp_tac (full_beta (Q.INST [`frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        write_step_emit_void)) >> simp[mk_inst_def, mem_write_ops_def])
+  >~ [`emit_void TSTORE _ _`]
+  >- (match_mp_tac (full_beta (Q.INST [`frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        write_step_emit_void)) >> simp[mk_inst_def, mem_write_ops_def])
+  >~ [`emit_void INVALID _ _`]
+  >- (match_mp_tac (full_beta (Q.INST [`frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+        write_step_emit_void)) >> simp[mk_inst_def, mem_write_ops_def]) >>
+  Cases_on `is_ctor` >> PURE_REWRITE_TAC [COND_CLAUSES]
+  >- (conj_tac
+      >- (gen_tac >> Cases_on `imm` >>
+          simp[compile_imm_store_word_def, ci_mono_emit_void] >>
+          ho_match_mp_tac ci_mono_bind >> simp[ci_mono_emit_op, ci_mono_emit_void]) >>
+      rpt gen_tac >> disch_then (CONJUNCTS_THEN2
+        (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
+      qexists_tac `issued` >> conj_tac >- simp[] >>
+      conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+      match_mp_tac (full_beta (Q.INST
+        [`before_emit` |-> `st`, `off` |-> `dst`, `imm` |-> `imm`, `value` |-> `value`]
+        write_root_invariant_immutable_word_store)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      Cases_on `v` >> simp[]) >>
+  match_mp_tac (full_beta (Q.INST [`frame` |-> `\issued. ^usable_write_operand P func issued dst`]
+    write_step_emit_void)) >> simp[mk_inst_def, mem_write_ops_def]
+QED
+
 Triviality write_step_copy_memory:
   ^(inst [alpha |-> ``:unit``] write_step) last
     (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
