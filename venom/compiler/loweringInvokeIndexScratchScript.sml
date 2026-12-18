@@ -5,7 +5,7 @@ Ancestors
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
-  pred_set words
+  pred_set words finite_map
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues
 
@@ -392,6 +392,58 @@ Proof
   drule_all fn_ptr_ok_non_setfmp >>
   simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
   qexists_tac `v` >> Cases_on `Var v = dst` >> simp[]
+QED
+
+Triviality materialize_internal_params_spills:
+  !caps ce st ce' finish.
+    materialize_internal_params ce caps st = (ce',finish) /\
+    ALL_DISTINCT (MAP FST caps) /\
+    EVERY (\c. ?offset size. FLOOKUP ce.ce_vars (FST c) = SOME (MemLoc offset size)) caps ==>
+    ci_mono st finish /\
+    !name op. MEM (name,T,op) caps ==>
+      ?i dst. MEM i (added_insts st finish) /\
+        i.inst_opcode = MSTORE /\ i.inst_operands = [dst; op]
+Proof
+  Induct
+  >- simp[materialize_internal_params_def, comp_return_def, ci_mono_refl] >>
+  PairCases >> rpt gen_tac >> strip_tac >>
+  fs[EVERY_MEM] >>
+  qmatch_asmsub_rename_tac `materialize_internal_params ce ((arg,stack,value)::caps) st` >>
+  `!dst cap_size item. MEM item caps ==> ?off sz.
+     FLOOKUP (ce.ce_vars |+ (arg,PtrVar dst cap_size)) (FST item) =
+       SOME (MemLoc off sz)` by
+    (rpt strip_tac >>
+     `FST item <> arg` by (fs[MEM_MAP] >> metis_tac[]) >>
+     simp[FLOOKUP_UPDATE] >> metis_tac[]) >>
+  Cases_on `stack` >> gvs[materialize_internal_params_def]
+  >- (qpat_x_assum `comp_bind _ _ st = _` mp_tac >>
+      simp[comp_bind_def, comp_ignore_bind_def] >>
+      pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+      rename1 `emit_op ALLOCA _ st = (dst,allocated)` >>
+      rename1 `emit_void MSTORE _ allocated = (u,stored)` >>
+      drule added_insts_emit_op >> strip_tac >>
+      drule added_insts_emit_void >> strip_tac >>
+      first_x_assum drule >> impl_tac >- simp[EVERY_MEM] >>
+      strip_tac >>
+      rename1 `ci_mono stored stop_state` >>
+      `cs_extends st allocated /\ cs_extends allocated stored /\
+       cs_extends stored stop_state` by fs[ci_mono_def] >>
+      `cs_extends allocated stop_state` by metis_tac[cs_extends_trans] >>
+      `added_insts st stop_state = added_insts st allocated ++
+          added_insts allocated stored ++ added_insts stored stop_state` by
+        (mp_tac (Q.INST [`a` |-> `st`, `b` |-> `allocated`, `c` |-> `stop_state`]
+           added_insts_append) >>
+         mp_tac (Q.INST [`a` |-> `allocated`, `b` |-> `stored`, `c` |-> `stop_state`]
+           added_insts_append) >>
+         simp[]) >>
+      conj_tac >- (fs[ci_mono_def] >>
+        metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
+      rpt gen_tac >> strip_tac
+      >- (gvs[] >> qexistsl_tac [`mk_inst allocated.cs_next_id MSTORE [Var q; op] []`,
+            `Var q`] >> simp[MEM_APPEND, mk_inst_def]) >>
+      first_x_assum drule >> strip_tac >>
+      simp[MEM_APPEND] >> metis_tac[]) >>
+  first_x_assum drule >> simp[EVERY_MEM] >> metis_tac[]
 QED
 
 val lowering_invoke_index_statement = ``
