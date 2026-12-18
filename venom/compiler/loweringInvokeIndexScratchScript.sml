@@ -15,6 +15,7 @@ Ancestors
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
+  supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1297,6 +1298,63 @@ Proof
   rpt strip_tac >>
   gvs[well_typed_expr_def, supported_expr_exists_def, IS_SOME_EXISTS, AllCaseEqs()] >>
   metis_tac[]
+QED
+
+Triviality typed_assignment_call_occurrence:
+  (!tgt env t. well_typed_atarget env tgt t /\
+     supported_assignment_exists ($= (Call ty (IntCall ann callee) args dflt)) tgt ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt)) /\
+  (!tgts env tys. LIST_REL (well_typed_atarget env) tgts tys /\
+     supported_assignments_exists ($= (Call ty (IntCall ann callee) args dflt)) tgts ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt))
+Proof
+  ho_match_mp_tac
+    (supported_assignment_exists_ind |> Q.SPECL [`\_ x. P x`, `\_ x. Q x`] |>
+     SIMP_RULE bool_ss [] |> GEN_ALL) >>
+  simp[well_typed_atarget_def, well_typed_target_def,
+       supported_assignment_exists_def] >>
+  rpt strip_tac >> gvs[SF ETA_ss]
+  >~ [`type_place_target env target = SOME (Type t)`]
+  >- (irule (cj 3 typed_internal_call_occurrence) >> qexists_tac `target` >> simp[]) >>
+  metis_tac[]
+QED
+
+Triviality typed_iterator_call_occurrence:
+  well_typed_iterator env t iter /\
+  supported_iterator_exists ($= (Call ty (IntCall ann callee) args dflt)) iter ==>
+  well_typed_expr env (Call ty (IntCall ann callee) args dflt)
+Proof
+  Cases_on `iter` >>
+  simp[well_typed_iterator_def, supported_iterator_exists_def] >>
+  metis_tac[cj 1 typed_internal_call_occurrence]
+QED
+
+Triviality typed_statement_call_occurrence:
+  (!env ret stmt env'. type_stmt env ret stmt = SOME env' /\
+     supported_stmt_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) stmt ==>
+     ?call_env. call_env.fn_sigs = env.fn_sigs /\
+                call_env.type_defs = env.type_defs /\
+                well_typed_expr call_env (Call ty (IntCall ann callee) args dflt)) /\
+  (!env ret stmts env'. type_stmts env ret stmts = SOME env' /\
+     supported_stmts_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) stmts ==>
+     ?call_env. call_env.fn_sigs = env.fn_sigs /\
+                call_env.type_defs = env.type_defs /\
+                well_typed_expr call_env (Call ty (IntCall ann callee) args dflt))
+Proof
+  ho_match_mp_tac type_stmt_ind >> rpt conj_tac >> rpt strip_tac >>
+  gvs[type_stmt_def, AllCaseEqs(), supported_stmt_expr_exists_def,
+      supported_assert_exists_def, supported_raise_exists_def,
+      GSYM supported_exprs_exists_every, supported_expr_exists_def,
+      IS_SOME_EXISTS, well_typed_custom_error_def,
+      well_typed_target_def, extend_local_def] >>
+  imp_res_tac (cj 1 typed_internal_call_occurrence) >>
+  imp_res_tac (cj 4 typed_internal_call_occurrence) >>
+  imp_res_tac typed_iterator_call_occurrence >>
+  imp_res_tac type_stmt_preserve_nonlocal_fields >>
+  gvs[] >>
+  metis_tac[cj 3 typed_internal_call_occurrence,
+            cj 1 typed_assignment_call_occurrence, atarget_accepts_iff,
+            optionTheory.IS_SOME_DEF]
 QED
 
 Triviality checked_internal_package_call_layout:
