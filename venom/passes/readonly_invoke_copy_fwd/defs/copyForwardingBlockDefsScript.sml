@@ -13,8 +13,12 @@
  *                        the allocator has run
  *   icf_block_rule     — should_block_forwarding over given callee frames
  *
- * Departure from the pinned code: where it asserts a literal ALLOCA
- * size, this blocks.
+ * Departure from the pinned code: where it raises, this blocks.  That is
+ * reading an ALLOCA size (Allocation.alloca_size, memory_location.py:35-37;
+ * copy_forwarding.py:359-361): the destination's only where
+ * should_block_forwarding reads it (copy_forwarding.py:98 for a
+ * non-literal copy size, :305 when the destination expansion is counted),
+ * a source's at :125, a callee's in the frame walk.
  *)
 Theory copyForwardingBlockDefs
 Ancestors
@@ -37,10 +41,22 @@ Definition icf_min_forwarding_savings_def:
     3 + 3 * ((size + 31) DIV 32) + 200
 End
 
+(* Allocation.alloca_size (memory_location.py:33-38) and the frame walk's
+   read (copy_forwarding.py:359-362): the first operand of an ALLOCA, NONE
+   where the pin raises. *)
+Definition icf_static_alloca_size_def:
+  icf_static_alloca_size (inst : instruction) =
+    if inst.inst_opcode = ALLOCA then
+      case inst.inst_operands of
+        Lit sz :: _ => SOME (w2n sz)
+      | _ => NONE
+    else NONE
+End
+
 Definition icf_alloca_size_def:
   icf_alloca_size dfg (Allocation aid) =
     case dfg_get_inst_by_id dfg aid of
-      SOME inst => exact_static_alloca_size inst
+      SOME inst => icf_static_alloca_size inst
     | NONE => NONE
 End
 
@@ -54,7 +70,7 @@ End
 (* _collect_transitive_alloca_sizes (copy_forwarding.py:337-364) *)
 Definition icf_fn_alloca_sizes_def:
   icf_fn_alloca_sizes (fn : ir_function) =
-    FLAT (MAP (\bb. MAP exact_static_alloca_size
+    FLAT (MAP (\bb. MAP icf_static_alloca_size
                       (FILTER (\i. i.inst_opcode = ALLOCA) bb.bb_instructions))
               fn.fn_blocks)
 End
@@ -209,14 +225,14 @@ Definition icf_block_rule_def:
                  (dst_inst : instruction) <=>
     let src_a = OPTION_MAP ptr_base
                   (bp_ptr_from_op bp (EL 1 copy_inst.inst_operands)) in
-    if (case src_a of SOME a => allocation_is_dynamic dfg a | NONE => F)
+    if MEM dst_inst.inst_opcode [DALLOCA; BUMP] \/
+       (case src_a of SOME a => allocation_is_dynamic dfg a | NONE => F)
     then T else
-    case exact_static_alloca_size dst_inst of
+    case (case EL 2 copy_inst.inst_operands of
+            Lit w => SOME (w2n w)
+          | _ => icf_static_alloca_size dst_inst) of
       NONE => T
-    | SOME dst_size =>
-    let copy_size = (case EL 2 copy_inst.inst_operands of
-                       Lit w => w2n w
-                     | _ => dst_size) in
+    | SOME copy_size =>
     case src_a of
       NONE =>
         EXISTS (\(inv, pos).
@@ -235,8 +251,13 @@ Definition icf_block_rule_def:
               (case icf_penalty reserved (icf_invoke_callee inv) src_size of
                  NONE => T
                | SOME p =>
-                   icf_retained_cost reserved inv dst_size copy_size (~has_w)
-                     < p)) sites
+                   if has_w then icf_retained_cost reserved inv 0 copy_size F < p
+                   else
+                     (case icf_static_alloca_size dst_inst of
+                        NONE => T
+                      | SOME dst_size =>
+                          icf_retained_cost reserved inv dst_size copy_size T
+                            < p))) sites
 End
 
 Definition icf_pin_block_pre_def:
