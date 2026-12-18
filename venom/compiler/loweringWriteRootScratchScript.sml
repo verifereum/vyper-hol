@@ -2,7 +2,7 @@ Theory loweringWriteRootScratch
 Ancestors
   compileEnv context exprLoweringProps fragExec loweringShapeDefs
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
-  list pred_set finite_map words functionInlinerPtrCheck
+  list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix
 
 val one_origin = ``\P func v.
   ?root. root IN ptr_roots P func /\ v IN pointer_derived_vars func {root} /\
@@ -96,4 +96,43 @@ Proof
   >- (qpat_x_assum `!v. v IN issued ==> _` (qspec_then `v` mp_tac) >>
       simp[] >> metis_tac[]) >>
   metis_tac[]
+QED
+
+Triviality observed_load_scalar:
+  fn_ptr_ok P func /\ MEM load (fn_insts func) /\
+  load.inst_opcode = MLOAD /\ MEM v load.inst_outputs /\ fn_obs func v ==>
+  v NOTIN fn_pv P func
+Proof
+  strip_tac >> qpat_x_assum `fn_ptr_ok P func` mp_tac >>
+  simp[fn_ptr_ok_def] >> strip_tac >>
+  qpat_x_assum `!i w. MEM i (fn_insts func) /\ MEM w i.inst_outputs /\ _ ==> _`
+    (qspecl_then [`load`, `v`] mp_tac) >>
+  simp[IN_DEF, is_pointer_preserving_op_def]
+QED
+
+Triviality emitted_mload_offset_scalar:
+  fn_ptr_ok P func /\ fn_has_code start after_add func /\
+  emit_op MLOAD [cursor_addr] start = (offset,after_load) /\
+  emit_op ADD [base_op; offset] after_load = (dst,after_add) ==>
+  ?v w. offset = Var v /\ dst = Var w /\ v NOTIN fn_pv P func /\
+    MEM (mk_inst start.cs_next_id MLOAD [cursor_addr] [v]) (fn_insts func) /\
+    MEM (mk_inst after_load.cs_next_id ADD [base_op; Var v] [w]) (fn_insts func)
+Proof
+  strip_tac >>
+  qpat_x_assum `emit_op MLOAD _ _ = _` (strip_assume_tac o MATCH_MP added_insts_emit_op) >>
+  qpat_x_assum `emit_op ADD _ _ = _` (strip_assume_tac o MATCH_MP added_insts_emit_op) >>
+  rename1 `offset = Var cursor_var` >> rename1 `dst = Var dst_var` >>
+  gvs[ci_mono_def] >>
+  `MEM (mk_inst start.cs_next_id MLOAD [cursor_addr] [cursor_var]) (fn_insts func) /\
+   MEM (mk_inst after_load.cs_next_id ADD [base_op; Var cursor_var] [dst_var]) (fn_insts func)` by
+    (drule_all added_insts_append >> strip_tac >>
+     conj_tac >> irule added_insts_function_member >>
+     qexistsl_tac [`start`, `after_add`] >> simp[] >>
+     metis_tac[cs_extends_trans]) >>
+  gvs[] >> irule observed_load_scalar >> simp[] >> conj_tac
+  >- (qexists_tac `mk_inst start.cs_next_id MLOAD [cursor_addr] [cursor_var]` >>
+      simp[mk_inst_def]) >>
+  irule (cj 1 fn_obs_rules) >>
+  qexists_tac `mk_inst (start.cs_next_id + 1) ADD [base_op; Var cursor_var] [dst_var]` >>
+  simp[mk_inst_def]
 QED
