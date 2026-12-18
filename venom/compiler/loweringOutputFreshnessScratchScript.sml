@@ -2479,3 +2479,98 @@ Proof
   preserve_outputs_tac (lowered_value_outputs @ CONJUNCTS output_state_entry_primitives @
     CONJUNCTS output_state_abi_decode @ CONJUNCTS output_state_typed_memory @ context_outputs)
 QED
+
+Triviality output_state_registered_env_bind:
+  ^(inst [alpha |-> ``:compile_env``] preserves_outputs) reserved m /\
+  (!st. (FST (m st)).ce_alloca_locals) /\
+  (!ce. ce.ce_alloca_locals ==> ^preserves_outputs reserved (k ce)) ==>
+  ^preserves_outputs reserved (comp_bind m k)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  gen_tac >> disch_tac >>
+  PURE_REWRITE_TAC [comp_bind_def, LET_THM, pairTheory.UNCURRY] >> BETA_TAC >>
+  qpat_assum `!ce. ce.ce_alloca_locals ==> _` (qspec_then `FST (m st)` mp_tac) >>
+  impl_tac >- first_assum MATCH_ACCEPT_TAC >>
+  disch_then (qspec_then `SND (m st)` match_mp_tac) >>
+  first_assum match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
+val stmt_body_step =
+  match_mp_tac (cj 2 (BETA_RULE output_state_statements)) >>
+  (first_assum ACCEPT_TAC ORELSE (simp[NoAsms, compile_env_accfupds] >> NO_TAC));
+
+val function_body_outputs = output_state_fixed_region ::
+  CONJUNCTS output_state_materialize_params @
+  CONJUNCTS output_state_entry_primitives @ CONJUNCTS output_state_statement_primitives @ context_outputs;
+
+Triviality output_state_function_bodies:
+  (!ce nr nk tr view stmts rt. ce.ce_alloca_locals ==>
+    ^preserves_unit_outputs reserved (compile_guarded_body ce nr nk tr view stmts rt)) /\
+  (!ce params rb nr nk tr view ctor n stmts rt.
+    ^preserves_unit_outputs reserved (compile_internal_function ce params rb nr nk tr view ctor n stmts rt))
+Proof
+  BETA_TAC >> conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_guarded_body_def, compile_internal_function_def] >>
+  body_outputs_with_tac [stmt_body_step] function_body_outputs
+QED
+
+Triviality output_state_entry_bodies:
+  (!ce args nr nk tr view stmts rt. ce.ce_alloca_locals ==>
+    ^preserves_unit_outputs reserved (compile_external_function_body ce args nr nk tr view stmts rt)) /\
+  (!ce pay nr nk tr view stmts rt. ce.ce_alloca_locals ==>
+    ^preserves_unit_outputs reserved (compile_fallback_body ce pay nr nk tr view stmts rt)) /\
+  (!ce args vars nr nk tr view stmts rt. ce.ce_alloca_locals ==>
+    ^preserves_unit_outputs reserved (compile_common_function_body ce args vars nr nk tr view stmts rt))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_external_function_body_def, compile_fallback_body_def,
+    compile_common_function_body_def, LET_THM]
+  >- (ho_match_mp_tac (BETA_RULE output_state_registered_env_bind) >>
+      conj_tac >- MATCH_ACCEPT_TAC (cj 1 (BETA_RULE output_state_register_args)) >>
+      conj_tac >- simp[register_args_keep_alloca_locals] >>
+      BETA_TAC >> REPEAT strip_compiler_args_tac >>
+      match_mp_tac (cj 1 (BETA_RULE output_state_function_bodies)) >>
+      first_assum ACCEPT_TAC)
+  >- (body_outputs_tac function_body_outputs >>
+      match_mp_tac (cj 1 (BETA_RULE output_state_function_bodies)) >> first_assum ACCEPT_TAC) >>
+  BETA_TAC >> ho_match_mp_tac (BETA_RULE output_state_registered_env_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (cj 1 (BETA_RULE output_state_register_args)) >>
+  conj_tac >- simp[register_args_keep_alloca_locals, kwarg_vars_keep_alloca_locals] >>
+  BETA_TAC >> REPEAT strip_compiler_args_tac >>
+  match_mp_tac (cj 1 (BETA_RULE output_state_function_bodies)) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_external_fn_body:
+  (FST package).ce_alloca_locals ==>
+  ^preserves_unit_outputs reserved (compile_external_fn_body package)
+Proof
+  BETA_TAC >> PairCases_on `package` >> PURE_REWRITE_TAC [compile_external_fn_body_def, FST] >>
+  REPEAT strip_compiler_args_tac >> preserve_outputs_tac function_body_outputs >>
+  match_mp_tac (cj 1 (BETA_RULE output_state_entry_bodies)) >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_external_bodies:
+  !ps. EVERY (\p. (FST (SND p)).ce_alloca_locals) ps ==>
+    ^preserves_unit_outputs reserved (compile_external_fn_bodies ps)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [EVERY_DEF, IMP_CLAUSES, compile_external_fn_bodies_def] >>
+      preserve_outputs_tac []) >>
+  gen_tac >> Cases_on `h` >>
+  PURE_REWRITE_TAC [EVERY_DEF, pairTheory.SND, compile_external_fn_bodies_def] >> BETA_TAC >>
+  preserve_outputs_tac function_body_outputs
+  >- (match_mp_tac (BETA_RULE output_state_external_fn_body) >>
+      FIRST_ASSUM (ACCEPT_TAC o REWRITE_RULE [SND])) >>
+  first_x_assum match_mp_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_internal_bodies:
+  !ps. ^preserves_unit_outputs reserved (compile_internal_fn_bodies ps)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_internal_fn_bodies_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_internal_fn_bodies_def] >>
+  preserve_outputs_tac [cj 2 output_state_function_bodies]
+QED
