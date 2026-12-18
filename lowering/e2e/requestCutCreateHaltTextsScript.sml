@@ -10,6 +10,7 @@ Ancestors
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
+  asmFrameCreateStep
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3345,3 +3346,23 @@ val () = List.app (fn (l, t) =>
   else raise Fail ("not a closed proposition: " ^ l))
   [("R45 raw-form request-count invariant", raw_reachable_oracle_length_text),
    ("R45 pre-walk walk keeps outcomes", pre_walk_outcomes_text)];
+
+(* R46: the create with no outcome left, beside
+   asm_frame_create_failure_starved: with no outcome the EVM create step
+   cannot succeed (a successful one steps the assembly to AsmOK, while the
+   assembly create faults on an empty outcome list), so the starved lemma
+   applies. *)
+val no_outcome_create_fails_text = ``
+  !prog data es0 a s salt_opt value off sz stk c rb rest.
+    asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
+    a.as_pc < LENGTH prog /\
+    EL a.as_pc prog = AsmOp (case salt_opt of NONE => "CREATE" | SOME salt => "CREATE2") /\
+    a.as_stack = value::off::sz::
+      (case salt_opt of NONE => stk | SOME salt => salt::stk) /\
+    s.contexts = (c,rb)::rest /\ ~c.msgParams.static /\
+    a.as_outcomes = [] ==>
+    ?e u. step_create (IS_SOME salt_opt) s = (INR e,u)``;
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R46 no-outcome create fails", no_outcome_create_fails_text)];
