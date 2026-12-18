@@ -1156,6 +1156,29 @@ Proof
   simp[] >> metis_tac[MEM_FRONT_NOT_NIL, MEM_LAST_NOT_NIL, NOT_NIL_CONS, MEM]
 QED
 
+Triviality contained_noninternal_call_invokes:
+  (!ann id. target <> IntCall ann id) /\
+  (!e ety. MEM e es \/ (target = RawLog /\ MEM e (FLAT (MAP raw_log_topic_exprs es))) ==>
+     ^contained_value_invokes func Q (cfn ce ety e)) ==>
+  ^contained_value_invokes func Q (compile_call cfn ce rt (ty:type) target es (dflt:expr option))
+Proof
+  Cases_on `target` >> simp[] >> strip_tac >>
+  FIRST [irule contained_send_invokes,
+    irule contained_raw_log_invokes,
+    irule (BETA_RULE contained_create_call_invokes),
+    match_mp_tac (SIMP_RULE bool_ss []
+      (Q.INST [`self_destruct` |-> `F`] contained_single_value_call_invokes)),
+    match_mp_tac (SIMP_RULE bool_ss []
+      (Q.INST [`self_destruct` |-> `T`] contained_single_value_call_invokes)),
+    match_mp_tac (SIMP_RULE bool_ss []
+      (Q.INST [`from_calldata` |-> `F`] contained_raw_call_invokes)),
+    match_mp_tac (SIMP_RULE bool_ss []
+      (Q.INST [`from_calldata` |-> `T`] contained_raw_call_invokes)),
+    (qmatch_goalsub_rename_tac `ExtCall _ _ signature _` >>
+     PairCases_on `signature` >> irule contained_extcall_invokes)] >>
+  fs[MEM_APPEND] >> metis_tac[]
+QED
+
 Triviality contained_intcall_invoke_origin:
   compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
     (call_vv,end_call) /\
