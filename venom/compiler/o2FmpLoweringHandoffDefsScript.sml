@@ -2,7 +2,8 @@ Theory o2FmpLoweringHandoffDefs
 Ancestors
   o2MiddleStretchDefs o2PassContract o1PassContract fmpStageRel
   fmpLowerSequenceExec o1LowerDloadRelocationKernel o1LowerDloadShared
-  ptrDiscipline contextCodegenRel o1PassLift venomExecSemantics venomInst
+  ptrDiscipline contextCodegenRel codegenRel dftGasFromListTraceDefs
+  o1PassLift venomExecSemantics venomInst
   venomState passSimulationDefs finite_map list option
 
 (* Read a flag from a function's optional FMP signature. *)
@@ -171,4 +172,197 @@ Definition fmp_lowering_view_def:
                 fmp_seal_layout_matches_fn h' sig /\
                 fmp_expected_user_return_arity sig h =
                   fmp_expected_user_return_arity sig h'
+End
+
+Definition fmp_handoff_def:
+  fmp_handoff rpolicy C form fmp eom <=>
+    !g. MEM g (ctx_fn_names C) ==>
+      let X = all_at C form 37 in
+      let X' = stretch_ctx C form 38 g in
+      !vs' observed sp out.
+        lookup_function (form 37 g).fn_name X.ctx_functions = SOME (form 37 g) /\
+        lookup_function (form 37 g).fn_name X'.ctx_functions = SOME (form 38 g) /\
+        fn_pass_step rpolicy (CFP_Simple VP_FmpLowering)
+          observed sp (form 37 g) out /\
+        out.fpo_function = form 38 g /\
+        fmp_lowering_view X' (form 37 g) observed /\
+        fmp_stretch_callees X X' vs' fmp eom (form 37 g) ==>
+        fmp_stretch_fn_rel X X' vs' fmp eom (form 37 g) (form 38 g)
+End
+
+Datatype:
+  root_env = <|
+    re_vars : (string, num # num) fmap;
+    re_counts : (num, num) fmap;
+    re_sites : (num # num, num # num) fmap
+  |>
+End
+
+Definition empty_roots_def:
+  empty_roots = <| re_vars := FEMPTY; re_counts := FEMPTY; re_sites := FEMPTY |>
+End
+
+Definition op_root_def:
+  op_root roots op = case op of Var u => FLOOKUP roots u | _ => NONE
+End
+
+Definition phi_root_def:
+  phi_root prev roots inst =
+    OPTION_BIND prev (\lbl. OPTION_BIND (resolve_phi lbl inst.inst_operands)
+                                       (op_root roots))
+End
+
+Definition phis_roots_def:
+  phis_roots prev roots [] = roots /\
+  phis_roots prev roots (inst::rest) =
+    if inst.inst_opcode <> PHI then roots
+    else set_prov (phis_roots prev roots rest) inst.inst_outputs (phi_root prev roots inst)
+End
+
+Definition entry_roots_def:
+  entry_roots fn post R =
+    case lookup_block post.vs_current_bb fn.fn_blocks of
+      NONE => R
+    | SOME bb =>
+        R with re_vars := phis_roots post.vs_prev_bb R.re_vars bb.bb_instructions
+End
+
+Definition dyn_alloc_site_def:
+  dyn_alloc_site inst s =
+    if inst.inst_opcode = BUMP then
+      (case inst.inst_operands of
+         [base_op; size_op] =>
+           OPTION_MAP2 (\b z. (w2n b, w2n z))
+             (eval_operand base_op s) (eval_operand size_op s)
+       | _ => NONE)
+    else if inst.inst_opcode = DALLOCA then
+      (case inst.inst_operands of
+         [size_op] =>
+           OPTION_MAP (\z. (w2n s.vs_fmp, ceil32 (w2n z))) (eval_operand size_op s)
+       | _ => NONE)
+    else NONE
+End
+
+Definition gen_derived_root_def:
+  gen_derived_root roots inst =
+    if inst.inst_opcode = ASSIGN then
+      (case inst.inst_operands of [x] => op_root roots x | _ => NONE)
+    else if inst.inst_opcode = ADD then
+      (case inst.inst_operands of
+         [x; y] =>
+           (case (op_root roots x, op_root roots y) of
+              (SOME r, NONE) => SOME r
+            | (NONE, SOME r) => SOME r
+            | _ => NONE)
+       | _ => NONE)
+    else if inst.inst_opcode = SUB then
+      (case inst.inst_operands of
+         [x; y] => if op_root roots y = NONE then op_root roots x else NONE
+       | _ => NONE)
+    else NONE
+End
+
+Definition gen_step_def:
+  gen_step inst s R =
+    case dyn_alloc_site inst s of
+      SOME site =>
+        let aid = inst.inst_id;
+            g = (aid, SUC (option_CASE (FLOOKUP R.re_counts aid) 0 I));
+            vars = DRESTRICT R.re_vars (COMPL (set inst.inst_outputs))
+        in R with <|
+             re_vars := (case inst.inst_outputs of
+                           ptr :: rest => if MEM ptr rest then vars else vars |+ (ptr, g)
+                         | [] => vars);
+             re_counts := R.re_counts |+ (aid, SND g);
+             re_sites := R.re_sites |+ (g, site) |>
+    | NONE =>
+        R with re_vars :=
+          set_prov R.re_vars inst.inst_outputs (gen_derived_root R.re_vars inst)
+End
+
+Definition block_entry_visit_def:
+  block_entry_visit fn s <=>
+    case lookup_block s.vs_current_bb fn.fn_blocks of
+      SOME bb => s.vs_inst_idx = phi_prefix_length bb.bb_instructions
+    | NONE => F
+End
+
+Definition visit_roots_def:
+  visit_roots R ((e,fn,inst,s) : list_visit) =
+    if block_entry_visit fn s then entry_roots fn s R else R
+End
+
+Definition visit_step_def:
+  visit_step R ((e,fn,inst,s) : list_visit) =
+    gen_step inst s (visit_roots R (e,fn,inst,s))
+End
+
+Definition roots_at_def:
+  roots_at (vs : list_visit list) k =
+    visit_roots (FOLDL visit_step empty_roots (TAKE k vs)) (EL k vs)
+End
+
+Definition gen_access_def:
+  gen_access R ((e,fn,inst,s) : list_visit) g (off,len) <=>
+    len <> 0 /\
+    ((?ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+              FLOOKUP R.re_vars v = SOME g /\
+              MEM (off,len) (source_memory_write_ranges inst s)) \/
+     (?ops v. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+              FLOOKUP R.re_vars v = SOME g /\
+              MEM (off,len) (source_memory_read_ranges inst s)))
+End
+
+Definition visit_exempt_def:
+  visit_exempt ((e,fn,inst,s) : list_visit) <=> mem_check_exempt fn inst s
+End
+
+Definition gen_demanded_def:
+  gen_demanded vs k g <=>
+    ?j r. k <= j /\ j < LENGTH vs /\ gen_access (roots_at vs j) (EL j vs) g r
+End
+
+Definition dyn_sep_def:
+  dyn_sep (vs : list_visit list) <=>
+    !k. k < LENGTH vs ==>
+      (!g off len.
+         gen_access (roots_at vs k) (EL k vs) g (off,len) /\
+         ~visit_exempt (EL k vs) ==>
+         ?b z. FLOOKUP (roots_at vs k).re_sites g = SOME (b,z) /\
+               b <= off /\ off + len <= b + z /\ b + z <= dimword (:256)) /\
+      (!g1 g2 b1 z1 b2 z2.
+         g1 <> g2 /\ gen_demanded vs k g1 /\ gen_demanded vs k g2 /\
+         FLOOKUP (roots_at vs k).re_sites g1 = SOME (b1,z1) /\
+         FLOOKUP (roots_at vs k).re_sites g2 = SOME (b2,z2) /\
+         0 < z1 /\ 0 < z2 ==>
+         b1 + z1 <= b2 \/ b2 + z2 <= b1)
+End
+
+Definition frame_visits_def:
+  frame_visits p (vs : list_visit list) =
+    FILTER (\((q,d,id),f,i,s). q = p) vs
+End
+
+Definition dyn_sep_guard_def:
+  dyn_sep_guard X fn s <=>
+    !fuel. dyn_sep (frame_visits [] (trace_function fuel X fn s))
+End
+
+Definition fmp_handoff_dyn_sep_def:
+  fmp_handoff_dyn_sep rpolicy C form fmp eom <=>
+    !g. MEM g (ctx_fn_names C) ==>
+      let X = all_at C form 37 in
+      let X' = stretch_ctx C form 38 g in
+      !vs' observed sp out D gs0 sm lo stk PG G tn p fl ei s t.
+        lookup_function (form 37 g).fn_name X.ctx_functions = SOME (form 37 g) /\
+        lookup_function (form 37 g).fn_name X'.ctx_functions = SOME (form 38 g) /\
+        fn_pass_step rpolicy (CFP_Simple VP_FmpLowering)
+          observed sp (form 37 g) out /\
+        out.fpo_function = form 38 g /\
+        fmp_lowering_view X' (form 37 g) observed /\
+        fmp_stretch_callees X X' vs' fmp eom (form 37 g) /\
+        fmp_stretch_root D X X' vs' fmp eom /\
+        fmp_stretch_entry D X (fmp_src_root vs' fmp gs0) vs' fmp eom
+          sm lo stk PG G tn p fl (form 37 g) (form 38 g) ei s t ==>
+        !gs. dyn_sep_guard X' (form 38 g) (t with vs_gas_readings := gs)
 End

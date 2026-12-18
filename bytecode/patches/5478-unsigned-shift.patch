@@ -1,0 +1,98 @@
+Upstream PR: https://github.com/vyperlang/vyper/pull/5478
+Status: open, not merged, head 81af25d9
+
+Lower shifts with an unsigned amount directly to SHL.
+
+Changed export byte oracle: f81303d443037c32.
+
+diff --git a/tests/functional/builtins/codegen/test_bitwise.py b/tests/functional/builtins/codegen/test_bitwise.py
+index 8bb4b0f891..2471007a90 100644
+--- a/tests/functional/builtins/codegen/test_bitwise.py
++++ b/tests/functional/builtins/codegen/test_bitwise.py
+@@ -251,6 +251,49 @@ def foo() -> int256:
+     assert c.foo() == expected
+ 
+ 
++def test_shift_builtin_large_unsigned_amount(get_contract):
++    # an unsigned shift amount with the top bit set is a left shift by
++    # >= 256, not a right shift
++    code = """
++@external
++def foo(x: uint256, y: uint256) -> uint256:
++    return shift(x, y)
++
++@external
++def bar(x: int256, y: uint256) -> int256:
++    return shift(x, y)
++
++@external
++def baz(x: uint256, y: uint8) -> uint256:
++    return shift(x, y)
++    """
++    c = get_contract(code)
++    for y in (256, 2**255, 2**256 - 1):
++        assert c.foo(256, y) == 0
++        assert c.bar(-1, y) == 0
++    assert c.foo(1, 255) == 2**255
++    assert c.bar(-1, 255) == SizeLimits.MIN_INT256
++    assert c.baz(1, 255) == 2**255
++    assert c.baz(3, 128) == 3 << 128
++
++
++def test_shift_builtin_negative_signed_amount(get_contract):
++    code = """
++@external
++def foo(x: uint256, y: int256) -> uint256:
++    return shift(x, y)
++
++@external
++def bar(x: int256, y: int256) -> int256:
++    return shift(x, y)
++    """
++    c = get_contract(code)
++    assert c.foo(256, -1) == 128
++    assert c.foo(256, 1) == 512
++    assert c.bar(-4, -1) == -2
++    assert c.bar(-1, -256) == -1
++
++
+ def test_precedence(get_contract):
+     code = """
+ @external
+diff --git a/vyper/builtins/functions.py b/vyper/builtins/functions.py
+index 44fac90754..3287ff6a6e 100644
+--- a/vyper/builtins/functions.py
++++ b/vyper/builtins/functions.py
+@@ -1400,8 +1400,13 @@ def build_IR(self, expr, args, kwargs, context):
+             args[0].cache_when_complex("to_shift") as (b1, arg),
+             args[1].cache_when_complex("bits") as (b2, bits),
+         ):
+-            neg_bits = ["sub", 0, bits]
+-            ret = ["if", ["slt", bits, 0], GSHR(neg_bits, arg), shl(bits, arg)]
++            if args[1].typ.is_signed:
++                neg_bits = ["sub", 0, bits]
++                ret = ["if", ["slt", bits, 0], GSHR(neg_bits, arg), shl(bits, arg)]
++            else:
++                # an unsigned shift amount is never negative, even when its
++                # top bit is set; shl by >= 256 gives 0.
++                ret = shl(bits, arg)
+             return b1.resolve(b2.resolve(IRnode.from_list(ret, typ=argty)))
+ 
+ 
+diff --git a/vyper/codegen_venom/builtins/math.py b/vyper/codegen_venom/builtins/math.py
+index 3c8620590d..234f051802 100644
+--- a/vyper/codegen_venom/builtins/math.py
++++ b/vyper/codegen_venom/builtins/math.py
+@@ -147,6 +147,12 @@ def lower_shift(node: vy_ast.Call, ctx: VenomCodegenContext) -> IROperand:
+     val = Expr(node.args[0], ctx).lower_value()
+     bits = Expr(node.args[1], ctx).lower_value()
+     val_typ = node.args[0]._metadata["type"]
++    bits_typ = node.args[1]._metadata["type"]
++
++    # An unsigned shift amount is never negative, even when its top bit is
++    # set; shl by >= 256 gives 0.
++    if not bits_typ.is_signed:
++        return b.shl(bits, val)
+ 
+     # Generalized right shift: sar for signed, shr for unsigned
+     is_signed = val_typ.is_signed

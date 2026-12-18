@@ -3321,13 +3321,24 @@ Proof
        cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
 QED
 
+Theorem compile_shift_labels[local]:
+  !v n signed signed_amount s P.
+    cs_extends s (SND (compile_shift v n signed signed_amount s)) /\
+    EVERY P (added_labels s (SND (compile_shift v n signed signed_amount s)))
+Proof
+  rpt gen_tac >> Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, emit_op_labels] >>
+  rpt (irule comp_bind_labels >> simp[emit_op_labels] >> rpt gen_tac) >>
+  simp[compile_select_labels]
+QED
+
 Theorem builtin_scalar_labels:
   (!ce t e s. cs_extends s (SND (f ce t e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (f ce t e s)))) ==>
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
          bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
          (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-         bi = PowMod256) ==>
+         bi = PowMod256 \/ bi = Shift) ==>
   cs_extends st (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)) /\
   EVERY (isPREFIX "@") (added_labels st
     (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)))
@@ -3341,7 +3352,7 @@ Proof
        compile_builtin_abs_labels, compile_blockhash_labels, compile_blobhash_labels,
        compile_ceil_labels, compile_floor_labels, compile_uint2str_labels,
        compile_slice_calldata_labels, compile_addmod_labels, compile_mulmod_labels,
-       compile_pow_mod256_labels, emit_op_labels]
+       compile_pow_mod256_labels, compile_shift_labels, emit_op_labels]
 QED
 
 Theorem builtin_environment_labels:
@@ -3592,23 +3603,25 @@ Theorem builtin_membership_labels:
   cs_extends st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))) /\
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))) /\
   EVERY (isPREFIX "@") (added_labels st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))))
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))))
 Proof
   disch_tac >> Cases_on `e` >> simp[LET_THM] >>
   TRY (rename1 `Builtin ann tag elems` >> Cases_on `tag` >> simp[LET_THM]) >>
@@ -3647,7 +3660,7 @@ Proof
   IF_CASES_TAC
   >- (ho_match_mp_tac pair_case_labels >> conj_tac
       >- (irule lower_value_labels >> simp[]) >>
-      rpt gen_tac >> irule (SRULE [LET_THM] builtin_membership_labels) >> simp[]) >>
+      rpt gen_tac >> irule builtin_membership_labels >> simp[]) >>
   IF_CASES_TAC >>
   rpt (ho_match_mp_tac pair_case_labels >> conj_tac >>
        TRY (irule bytestring_operand_hash_labels >> simp[] >> NO_TAC) >>

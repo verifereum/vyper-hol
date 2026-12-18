@@ -3,7 +3,7 @@ Theory venomPassesHol
 Ancestors
   venomPassDispatcherProps
   (* phi elimination *)
-  phiElim o2ContractPhiElimination
+  phiElim o2ContractPhiElimination phiElimReachability
   (* revert-to-assert *)
   rta
   (* simple rewrite passes *)
@@ -19,6 +19,7 @@ Ancestors
   fmpStageFmpSteps
   fmpStageBlockSim
   o2FmpLoweringContext o2FmpInvokeSplice o2FmpBlockEntry o2FmpBlockExit o2FmpBackward
+  o2FmpHandoffDynProof
   (* FmpPrune (O2/O3/Os) *)
   fmpPruneSim
   (* lower dload/dloadbytes *)
@@ -30,9 +31,9 @@ Ancestors
   (* assert combiner *)
   assertCombiner
   (* affine folding *)
-  affineFolding o2ContractAffineFolding
+  affineFolding o2ContractAffineFolding affineFoldingWfSsa
   (* algebraic optimization *)
-  algebraicOpt
+  algebraicOpt algebraicOptWfSsa
   (* mem2var promotion *)
   mem2var
   (* CFG structural passes *)
