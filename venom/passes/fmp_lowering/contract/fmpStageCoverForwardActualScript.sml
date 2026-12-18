@@ -35,17 +35,17 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_stage_target_block_ids_distinct:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+Theorem fmp_lowered_target_block_ids_distinct:
+  wf_function fn /\ ir_supply_covers_fn sp fn /\
+  fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+    (strip_dalloca_restores fn) = SOME (fn',sp') /\
   lookup_block lbl fn'.fn_blocks = SOME bb' ==>
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)
 Proof
-  strip_tac >> drule_all fmp_stage_covered_lowering >> strip_tac >>
+  strip_tac >>
   drule fmp_strip_supply_covers >> strip_tac >>
   `fn_inst_ids_distinct (strip_dalloca_restores fn)` by
-    metis_tac[o1_fn_shape_def, wf_function_def, fmp_strip_fn_ids_distinct] >>
+    metis_tac[wf_function_def, fmp_strip_fn_ids_distinct] >>
   `ALL_DISTINCT (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
      fn'.fn_blocks))` by
     (irule fmp_lower_function_ids_distinct >>
@@ -58,4 +58,15 @@ Proof
   simp[MAP_MAP_o, combinTheory.o_DEF] >>
   gvs[lookup_block_def] >> drule FIND_MEM >> strip_tac >>
   simp[MEM_MAP] >> metis_tac[]
+QED
+
+Theorem fmp_stage_target_block_ids_distinct:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' ==>
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)
+Proof
+  strip_tac >> drule_all fmp_stage_covered_lowering >> gvs[o1_fn_shape_def] >>
+  metis_tac[fmp_lowered_target_block_ids_distinct]
 QED

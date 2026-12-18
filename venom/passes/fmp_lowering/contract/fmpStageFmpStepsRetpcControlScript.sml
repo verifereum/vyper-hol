@@ -56,6 +56,34 @@ Proof
   qexists_tac `inst` >> simp[]
 QED
 
+Theorem fmp_retpc_frame_layout:
+  active_inst fn inst s /\ inst.inst_opcode = RETPC_PARAM /\
+  fn.fn_fmp_signature = NONE /\ fmp_stage_lowered infos ctx runner fn fn' /\
+  (fmp_stage_root infos ctx fn <> NONE ==> ~fn_is_context_entry ctx fn) ==>
+  ?users suffix pc.
+    split_fmp_entry fn = SOME (FmpEntryLayout users (SOME inst) suffix) /\
+    users = fn_user_param_insts fn /\ s.vs_inst_idx = LENGTH users /\
+    s.vs_current_bb = (HD fn.fn_blocks).bb_label /\
+    inst.inst_operands = [Lit (n2w (LENGTH users))] /\
+    inst.inst_outputs = [pc] /\ LENGTH users < dimword (:256) /\
+    ~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)) /\
+    (fmp_stage_root infos ctx fn = NONE \/
+     fmp_stage_root infos ctx fn = SOME (s.vs_current_bb,SUC s.vs_inst_idx) /\
+     ~fn_is_context_entry ctx fn)
+Proof
+  strip_tac >>
+  drule_all fmp_retpc_lowered_info >> strip_tac >>
+  drule_all fmp_retpc_user_arity >> strip_tac >>
+  drule_all fmp_retpc_split_location >> strip_tac >> gvs[] >>
+  Cases_on `fn.fn_blocks` >- gvs[split_fmp_entry_def] >>
+  conj_tac >- (irule fmp_retpc_prefix_plan_absent >> simp[] >> metis_tac[]) >>
+  Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
+  rename1 `fmp_stage_root infos ctx fn = SOME x` >> PairCases_on `x` >>
+  `~fn_is_context_entry ctx fn` by metis_tac[optionTheory.NOT_SOME_NONE] >>
+  drule_all fmp_retpc_lowered_info >> strip_tac >>
+  drule_all fmp_retpc_root_location >> gvs[]
+QED
+
 Theorem fmp_retpc_layout:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -74,18 +102,12 @@ Theorem fmp_retpc_layout:
      ~fn_is_context_entry ctx fn)
 Proof
   strip_tac >> drule_all fmp_retpc_source_facts >> strip_tac >>
-  drule_all fmp_retpc_lowered_info >> strip_tac >>
-  drule_all fmp_retpc_user_arity >> strip_tac >>
-  drule_all fmp_retpc_split_location >> strip_tac >> gvs[] >>
-  Cases_on `fn.fn_blocks` >- gvs[split_fmp_entry_def] >>
-  conj_tac >- (irule fmp_retpc_prefix_plan_absent >> simp[] >> metis_tac[]) >>
-  Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
-  rename1 `fmp_stage_root infos ctx fn = SOME x` >> PairCases_on `x` >>
-  `MEM fn C.ctx_functions` by metis_tac[fmp_stage_frame_facts] >>
-  drule_all fmp_stage_witness_pin >> strip_tac >>
-  `~fn_is_context_entry ctx fn` by metis_tac[] >>
-  drule_all fmp_retpc_lowered_info >> strip_tac >>
-  drule_all fmp_retpc_root_location >> gvs[]
+  `fmp_stage_root infos ctx fn <> NONE ==> ~fn_is_context_entry ctx fn` by
+    (Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
+     rename1 `fmp_stage_root infos ctx fn = SOME p` >> PairCases_on `p` >>
+     `MEM fn C.ctx_functions` by metis_tac[fmp_stage_frame_facts] >>
+     drule_all fmp_stage_witness_pin >> simp[]) >>
+  drule_all fmp_retpc_frame_layout >> simp[]
 QED
 
 Theorem fmp_retpc_prefix_tidx:

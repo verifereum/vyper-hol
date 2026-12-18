@@ -11,7 +11,7 @@ Ancestors bodyFullPostsMods[qualified,ignore_grammar]
  codegenRel contextCodegenRel fragExec list pair finite_map
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullWordNotSource exprBodyPreProps exprSimBuiltins
-  gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods staticWriteExit
   bodyFullBuiltinEnvHashPost bodyFullUnwrapRun[qualified,ignore_grammar]
 
 Theorem hash_builtin_value_from_suffixes:
@@ -53,7 +53,8 @@ Theorem hash_builtin_value_from_suffixes:
           FLOOKUP G' p = FLOOKUP G p /\
           op_taint tn' (Var p) = op_taint tn (Var p))
    | INR ex => expr_exit (INR ex) r /\ halt_exit H cx mid (INR ex) r /\
-               create_size_exit_ok ctx (INR ex) r)) /\
+               create_size_exit_ok ctx (INR ex) r /\
+               (?u. r = Abort Revert_abort u))) /\
  (!arg sa op sb func st0 cenv cx mid s ctx DF lo d G tn explicit PG i.
  emit_op BLOBHASH [arg] sa = (op,sb) /\
  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
@@ -262,21 +263,12 @@ QED
 
 Resume hash_builtin_value_from_suffixes[block_exit]:
   disch_then (strip_assume_tac o BETA_RULE o REWRITE_RULE [sumTheory.sum_case_def]) >>
-  `y <> HaltException` by
-    (qpat_assum `unop_result _ _ BlockHash _ _ _ = INR y` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[unop_result_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+  qpat_x_assum `r = Abort Revert_abort _` SUBST_ALL_TAC >>
   disj2_tac >>
-  `exit_result r /\ (!u. r <> Halt u)` by
-    (qpat_assum `expr_exit _ r` mp_tac >>
-     qpat_assum `y <> HaltException` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `y` >> Cases_on `r` >>
-     simp[exprSimDefsTheory.expr_exit_def, exit_result_def] >>
-     gen_tac >> Cases_on `e'` >> simp[exprSimDefsTheory.expr_exit_def, exit_result_def]) >>
-  simp[Abbr `childR`, exprSimDefsTheory.halt_exit_def] >>
-  qpat_assum `expr_exit _ r` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
-  metis_tac[stmtSimPropsTheory.expr_exit_INR_type]
+  simp[Abbr `childR`,exit_result_def,static_write_exit_non_exhalt,exprSimDefsTheory.halt_exit_def] >>
+  Cases_on `y` >> gvs[exprSimDefsTheory.expr_exit_def] >>
+  rename1 `expr_exit (INR (Error err)) _` >>
+  Cases_on `err` >> gvs[exprSimDefsTheory.expr_exit_def]
 QED
 
 Resume hash_builtin_value_from_suffixes[blob]:

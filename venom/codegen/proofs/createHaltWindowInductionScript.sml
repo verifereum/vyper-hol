@@ -2717,6 +2717,19 @@ Proof
   disch_then (qspec_then `SUC (j - s.vs_inst_idx)` mp_tac) >> simp[]
 QED
 
+Triviality window_pin_size_walk:
+  EVERY inst_wf bb.bb_instructions /\ w2n SZ <= 2 * max_code_size /\
+  create_halt_run (window_pin (window_pred cpl) j RQ SZ rq RD) fn bb j {} s ==>
+  create_halt_run (\fn i u. inst_create_size_ok i u) fn bb j {} s
+Proof
+  strip_tac >> irule create_halt_run_mono_at_step >>
+  simp[] >> first_assum (irule_at Any) >> simp[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rw[inst_create_size_ok_def] >> gvs[] >>
+  drule_all halt_step_ok >> strip_tac >>
+  gvs[step_inst_base_opcode_eqs, exec_create_def, AllCaseEqs()]
+QED
+
 Theorem create_window_general_proof:
   !rpolicy unit cpl prog lo env vs0 es0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 ast0 ss0 bb j n pad.
   generate_context_plan unit.cu_context = SOME cpl /\
@@ -2744,7 +2757,9 @@ Theorem create_window_general_proof:
       !SZ rq RD. asm_own_read_trace (window_exit env vs0.vs_code RQ SZ rq RD)
         (\a. T) prog env vs0.vs_code ht ss0)) /\
   (n = LENGTH s0.vs_outcomes /\ pad = [] /\
-    create_halt_run (\fn i v. inst_create_size_ok i v) fn0 bb j {} s0 ==>
+    (?RQ SZ rq RD.
+      create_halt_run (window_pin (window_pred cpl) j RQ SZ rq (RD ++ pad))
+        fn0 bb j {} (window_state n pad s0) /\ w2n SZ <= 2 * max_code_size) ==>
     sym_protected_within (sym_gas_ok (2 * dimword (:256))) prog env vs0.vs_code
       (SUC (j - s0.vs_inst_idx))
       (SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) *
@@ -2766,7 +2781,14 @@ Proof
   impl_tac >- simp[venom_state_fupdcanon] >>
   simp[] >> strip_tac >>
   conj_tac >- suspend "traces" >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`pinned_rqs`, `pinned_size`, `pinned_request`, `pinned_readings`]
+       strip_assume_tac))) >>
+  `create_halt_run (\fn i v. inst_create_size_ok i v) fn0 bb j {} s0` by
+    (gvs[venom_state_fupdcanon] >>
+     match_mp_tac (Q.INST [`RQ` |-> `pinned_rqs`, `SZ` |-> `pinned_size`,
+       `rq` |-> `pinned_request`, `RD` |-> `pinned_readings`] window_pin_size_walk) >>
+     simp[]) >>
   drule_all (SIMP_RULE (srw_ss()) [] window_normal_general) >>
   disch_then (qspecl_then [`rq0`,`SZ0`,`RD0`] (mp_tac o CONJUNCT2)) >>
   fs[]
@@ -2865,6 +2887,8 @@ Proof
     (irule create_halt_run_mono >> simp[] >>
      first_assum (irule_at Any) >> simp[]) >>
   disch_then (irule o CONJUNCT2) >> simp[] >>
-  irule create_halt_run_mono >> simp[] >>
-  first_assum (irule_at Any) >> simp[]
+  qspecl_then [`s0`, `{}:string set`, `j`, `fn0`,
+    `\fn i v. decode_read_at fn i v \/ source_memory_reads_disjoint cpl i v`, `bb`] mp_tac
+    create_halt_run_pin_size >>
+  BETA_TAC >> simp[]
 QED

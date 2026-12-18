@@ -1,5 +1,6 @@
 Theory linkedExternalReturnNone
 Ancestors
+  gasOutcomeFullCompose
   bodyFullPostsMods compileEnv e2eModsDefs sourceUnitExecutionMods
   vyperInterpreter vyperState vyperValueOperation vyperValue
   stmtLowering stmtSimDefs exprSimDefs bodyPtrDefs bodyFullShadowBodyInv

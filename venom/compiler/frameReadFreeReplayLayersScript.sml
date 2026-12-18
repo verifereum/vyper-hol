@@ -2,7 +2,7 @@
 Theory frameReadFreeReplayLayers
 Ancestors
   gasCount gasOracleReplay instIdxIndep venomExecSemantics venomState venomInst
-  arithmetic
+  arithmetic removeUnusedGasProofs[qualified,ignore_grammar]
 Libs
   BasicProvers
 
@@ -18,12 +18,11 @@ Theorem gas_eval_phis_exact[local]:
     eval_phis (s with vs_gas_readings := zs) insts =
     exec_result_map (\u. u with vs_gas_readings := zs) (eval_phis s insts)
 Proof
-  Induct >> simp[eval_phis_def, exec_result_map_def] >>
-  rpt gen_tac >> Cases_on `h.inst_opcode <> PHI`
-  >- simp[exec_result_map_def] >>
-  Cases_on `eval_one_phi s h` >- simp[exec_result_map_def] >>
-  PairCases_on `x` >> simp[] >>
-  Cases_on `eval_phis s insts` >> simp[exec_result_map_def]
+  rpt gen_tac >>
+  qspecl_then [`s`, `insts`] strip_assume_tac eval_phis_ok_or_error_defs >>
+  simp[exec_result_map_def] >>
+  metis_tac[removeUnusedGasProofsTheory.remove_unused_phi_replay_ok,
+            removeUnusedGasProofsTheory.remove_unused_phi_replay_error]
 QED
 
 Theorem gas_read_free_invoke_layer:

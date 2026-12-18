@@ -98,6 +98,27 @@ Proof
   qexists_tac `n` >> simp[]
 QED
 
+Theorem fmp_frame_back_param:
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  LENGTH (fn_user_param_insts fn) <= LENGTH s.vs_params ==>
+  terminates (step_inst k C inst s)
+Proof
+  strip_tac >>
+  drule_then assume_tac stage_source_canonical >>
+  `MEM inst (fn_insts (strip_dalloca_restores fn))` by
+    simp[strip_dalloca_restores_insts, MEM_FILTER] >>
+  drule_all canonical_user_param_index >>
+  simp[fmp_strip_user_params] >> strip_tac >>
+  `w2n (n2w j : bytes32) < LENGTH s.vs_params` by
+    (mp_tac (Q.SPEC `j` (INST_TYPE [alpha |-> ``:256``] word_n2w_le2)) >> decide_tac) >>
+  `fnFrameBoundaryEntryParams$entry_param_shape s inst` by
+    (simp[fnFrameBoundaryEntryParamsTheory.entry_param_shape_def] >>
+     Cases_on `inst.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  drule fnFrameBoundaryEntryParamsTheory.entry_param_step >>
+  simp[terminates_def]
+QED
+
 (* PARAM progress uses the source arity bound, independent of target execution. *)
 Theorem fmp_stage_back_param_point:
   frame_reachable vs C stk PG G tn fn inst s /\ o1_ctx_shape C /\
@@ -114,18 +135,7 @@ Proof
   strip_tac >>
   `LENGTH (fn_user_param_insts fn) <= LENGTH s.vs_params` by
     metis_tac[frame_param_bounds] >>
-  drule_then assume_tac stage_source_canonical >>
-  `MEM inst (fn_insts (strip_dalloca_restores fn))` by
-    simp[strip_dalloca_restores_insts, MEM_FILTER] >>
-  drule_all canonical_user_param_index >>
-  simp[fmp_strip_user_params] >> strip_tac >>
-  `w2n (n2w j : bytes32) < LENGTH s.vs_params` by
-    (mp_tac (Q.SPEC `j` (INST_TYPE [alpha |-> ``:256``] word_n2w_le2)) >> decide_tac) >>
-  `fnFrameBoundaryEntryParams$entry_param_shape s inst` by
-    (simp[fnFrameBoundaryEntryParamsTheory.entry_param_shape_def] >>
-     Cases_on `inst.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
-  drule fnFrameBoundaryEntryParamsTheory.entry_param_step >>
-  simp[terminates_def]
+  irule fmp_frame_back_param >> metis_tac[]
 QED
 
 Theorem fmp_stage_back_param_conditional:

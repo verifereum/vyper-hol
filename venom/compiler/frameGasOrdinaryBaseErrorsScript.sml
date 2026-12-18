@@ -1,6 +1,8 @@
 Theory frameGasOrdinaryBaseErrors
 Ancestors
   gasOracleReplay venomExecSemantics venomState list
+Libs
+  stepInstBaseLib
 
 (* Once we ask whether a result is Error e, success payloads are irrelevant. *)
 Theorem gas_primitive_error_replay[local]:
@@ -24,16 +26,6 @@ Proof
        AllCaseEqs(), pairTheory.ELIM_UNCURRY]
 QED
 
-(* Select only the dispatch equation for the opcode in the assumption. *)
-val ordinary_opcode_eqs = let
-  fun key th = rhs (fst (dest_imp (snd (strip_forall (concl th)))))
-in map (fn th => (key th, th)) (CONJUNCTS step_inst_base_opcode_eqs) end;
-
-fun rewrite_ordinary_opcode eq = let
-  val (_, th) = valOf (List.find
-    (fn (key, _) => aconv key (rhs (concl eq))) ordinary_opcode_eqs)
-in PURE_ONCE_REWRITE_TAC [MATCH_MP th eq] end;
-
 Theorem gas_base_ordinary_error_replay:
   i.inst_opcode <> GAS /\
   ~MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
@@ -41,8 +33,7 @@ Theorem gas_base_ordinary_error_replay:
   step_inst_base i (s with vs_gas_readings := zs) = Error e
 Proof
   Cases_on `i.inst_opcode` >> simp[] >>
-  qpat_assum `i.inst_opcode = _` rewrite_ordinary_opcode >>
-  simp[gas_primitive_error_replay] >>
+  with_opcode_clause (fn clauses => simp(clauses @ [gas_primitive_error_replay])) >>
   simp[AllCaseEqs(), pairTheory.ELIM_UNCURRY] >>
   simp[gas_primitive_error_replay]
 QED
