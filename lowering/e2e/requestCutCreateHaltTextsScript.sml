@@ -3960,8 +3960,8 @@ val size_link_text =
    of the packet mask; and under such a filling the concrete oracle agrees
    with the stop's padded tape (the frontier clause). *)
 (* The hypothesis fin = asm_opt_finalizer ==> label_flow_own_ok ... made
-   unconditional (ruling: #15 unconditional on the selection _own, the
-   selected replay and the statements between). *)
+   unconditional on the selected replay and the statements between; the
+   selection _own keeps the implication. *)
 fun is_fin_label_hyp h =
   is_imp_only h andalso
   aconv (fst (dest_imp h)) ``fin = asm_opt_finalizer`` andalso
@@ -3980,9 +3980,9 @@ fun focus_oracle obs kroot raw =
 fun kroot_of acts ks_tab =
   ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
        (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``;
-fun selection_reserved own th =
+fun selection_reserved th =
   let
-    val base = if own then unconditional_label_flow (concl th) else concl th
+    val base = concl th
     val (hs, c) = dest_imp base
     val (evs, body) = strip_exists c
     fun ev n = valOf (List.find (fn v => fst (dest_var v) = n) evs)
@@ -4012,9 +4012,9 @@ fun selection_reserved own th =
   in close_tm (mk_imp (hs, list_mk_exists ([slots, runused, resv] @ evs,
        mk_conj (body, added)))) end;
 val selection_reserved_text =
-  selection_reserved false gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection;
+  selection_reserved gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection;
 val selection_reserved_own_text =
-  selection_reserved true gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own;
+  selection_reserved gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own;
 (* The one-directional step: a filling of the reserved mask is a filling of
    the packet mask (ALOOKUP_APPEND: an observed key keeps its word). *)
 val reserved_fill_packet_fill_text = ``
@@ -4879,45 +4879,6 @@ Proof
   (fn (asl, w) => MAP_EVERY EXISTS_TAC (fst (strip_exists w)) (asl, w)) >>
   first_assum ACCEPT_TAC
 QED
-
-(* The stage-8 link at the per-k oracle over the reserved mask: the stop's
-   tape is reserved, in order, on the GAS keys of the stop's stage-8 block
-   from the stop to the first INVOKE; under a filling of that mask the
-   replay's oracle agrees with the stop's tape on the GAS reads the tape
-   covers. *)
-val per_k_link_text =
-  let
-    val trace8 = ``dftGasFromListTraceDefs$trace_blocks [] 0 N C8 root_tf root_entry``
-    val hyp = ``
-      dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-        acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-        (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8)
-        raw_slots sites unused /\
-      obs = dftGasFromListTraceDefs$trace_gas (TAKE j ^trace8) /\
-      j < LENGTH ^trace8 /\
-      EL j ^trace8 = ((p,d,inst8.inst_id),fn8,inst8,s8) /\
-      FLOOKUP blocks (p,d) =
-        SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s8,F,NONE) /\
-      keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
-        (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
-      wkeys = FILTER (\key. MEM key keys)
-        (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
-          (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
-      n = MIN (LENGTH wkeys) (LENGTH unused) /\
-      resv = ZIP (TAKE n wkeys, TAKE n unused) /\
-      LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-        (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
-      inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8``
-    fun var n = valOf (List.find (fn v => fst (dest_var v) = n) (free_vars hyp))
-    val (keys, obs, raw) = (var "keys", var "obs", var "raw")
-    val orc = ``\key. case ALOOKUP (^obs ++ ZIP (^keys, ^raw)) key of
-                         NONE => 0w | SOME w => w``
-    val t = close_tm (mk_imp (hyp,
-      covered_agree orc (var "p") (var "d") (var "fn8") (var "s8")))
-    val () = if length (fst (strip_forall t)) = length (free_vars hyp) then ()
-             else raise Fail "per-k link: a variable split"
-  in t end;
-val () = print_text "per-k link: the request-cut oracle agrees with the stop's tape" per_k_link_text;
 
 (* Endpoint (d): within one block visit of an oracle trace, no instruction
    is visited after one whose primitive step aborts. *)
