@@ -14,6 +14,7 @@ Ancestors
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
+  vyperTypeContractContext constSubstMods
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1245,6 +1246,31 @@ Proof
   drule_all build_contract_type_artifact_fn_sigs_declared_sound >>
   simp[] >> strip_tac >> gvs[] >>
   metis_tac[]
+QED
+
+Triviality checked_compiled_function_typing:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops /\
+  (vis <> Deploy \/ deploy) /\
+  env = function_entry_env art [(NONE,tops)] NONE vis formals ==>
+  env.fn_sigs = art.cta_fn_sigs /\ (defaults_env env).fn_sigs = art.cta_fn_sigs /\
+  IS_SOME (type_stmts env ret (subst_consts_stmts (module_consts_env tops []) stmts)) /\
+  well_typed_exprs (defaults_env env) (subst_consts_exprs (module_consts_env tops []) defaults)
+Proof
+  strip_tac >>
+  `check_function_body layouts addr [(NONE,tops)] art NONE vis mut nr formals defaults ret stmts` by
+    (Cases_on `deploy` >> fs[]
+     >- (match_mp_tac (Q.INST [`fn` |-> `name`, `raw` |-> `raw`, `ts` |-> `tops`]
+           check_contract_deploy_function_body_MEM) >> simp[]) >>
+     match_mp_tac (Q.INST [`fn` |-> `name`, `raw` |-> `raw`, `ts` |-> `tops`,
+                          `src` |-> `NONE:num option`]
+       check_contract_runtime_function_body_MEM) >> simp[] >>
+     mp_tac (Q.INST [`in_deploy` |-> `F`, `art` |-> `art`,
+                     `mods` |-> `[(NONE,tops)]`, `ts` |-> `tops`]
+       check_contract_main_module_allocated) >> simp[]) >>
+  fs[check_function_body_def, consts_env_mods_singleton, subst_consts_mods_singleton,
+     whitelistCheckerDeclsTheory.function_entry_env_fn_sigs, vyperTypeSystemTheory.defaults_env_def] >>
+  gvs[]
 QED
 
 Triviality checked_internal_package_call_layout:
