@@ -185,28 +185,122 @@ Proof
          qexists_tac `[]`] >> simp[SUBSET_DEF]
 QED
 
-Triviality le_visit_body_list:
-  !items actions su dfg insts a s d body.
+Triviality le_visit_body_list_invariant:
+  (!item rest actions su live insts a s d body.
+    MEM item allowed /\ P (MAP SND (item::rest) ++ pending) su live /\
+    load_elim_visit_inst ctx cfg result m lbl (actions,su,live,insts) item =
+      (a,s,d,body) ==>
+    P (MAP SND rest ++ pending) s d /\ Q item live) ==>
+  !items actions su live insts a s d body.
+    EVERY (\item. MEM item allowed) items /\
+    P (MAP SND items ++ pending) su live /\
     FOLDL (load_elim_visit_inst ctx cfg result m lbl)
-      (actions,su,dfg,insts) items = (a,s,d,body) ==>
-    set actions SUBSET set a /\
+      (actions,su,live,insts) items = (a,s,d,body) ==>
+    P pending s d /\ set actions SUBSET set a /\
     ?tail. REVERSE body = REVERSE insts ++ tail /\
       LIST_REL (\(n,i) j. ?graph selected.
-        set selected SUBSET set a /\
+        Q (n,i) graph /\ set selected SUBSET set a /\
         j = load_elim_inst (ctx with lctx_dfg := graph) selected
               (df_at NONE result lbl n) i) items tail
 Proof
-  Induct >> simp[] >> gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  strip_tac >> Induct >> simp[] >> gen_tac >> PairCases_on `h` >> rpt gen_tac >>
   qabbrev_tac `next = load_elim_visit_inst ctx cfg result m lbl
-    (actions,su,dfg,insts) (h0,h1)` >>
+    (actions,su,live,insts) (h0,h1)` >>
   PairCases_on `next` >> fs[markerTheory.Abbrev_def] >>
   qpat_x_assum `_ = load_elim_visit_inst _ _ _ _ _ _ _`
     (fn th => assume_tac (MATCH_MP le_visit_inst_body (SYM th)) >>
-              ONCE_REWRITE_TAC [SYM th]) >>
-  strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
+              assume_tac (SYM th) >> ONCE_REWRITE_TAC [SYM th]) >>
+  strip_tac >>
+  `P (MAP SND items ++ pending) next1 next2 /\ Q (h0,h1) live` by
+    (first_x_assum (qspecl_then [`(h0,h1)`, `items`] mp_tac) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `!actions su live insts a s d body. _ ==> _`
+    (drule_at (Pat `FOLDL _ _ _ = _`)) >>
+  simp[] >> strip_tac >> gvs[] >>
   conj_tac >- metis_tac[SUBSET_TRANS] >>
-  qexistsl [`dfg`, `selected`] >> simp[] >> metis_tac[SUBSET_TRANS]
+  qexistsl [`live`, `selected`] >> simp[] >> metis_tac[SUBSET_TRANS]
 QED
+
+Overload "le_visit_prefix_length"[local] = ``
+  \original bb.
+    case lookup_block bb.bb_label original.fn_blocks of
+      NONE => 0
+    | SOME orig => LENGTH bb.bb_instructions - LENGTH orig.bb_instructions
+``
+
+Overload "le_body_visits"[local] = ``
+  \original bb. MAPi (\n i. (n,i))
+    (DROP (le_visit_prefix_length original bb) bb.bb_instructions)``
+
+Theorem le_collected_block_bodies_invariant:
+  (!bb item rest actions s live insts a s' d body.
+    MEM bb fn.fn_blocks /\ MEM item (le_body_visits original bb) /\
+    P (SND item::rest) s live /\
+    load_elim_visit_inst ctx cfg result m bb.bb_label (actions,s,live,insts) item =
+      (a,s',d,body) ==> P rest s' d /\ Q bb item live) /\
+  P (FLAT (MAP (\bb. MAP SND (le_body_visits original bb)) fn.fn_blocks)) su ctx.lctx_dfg /\
+  collect_phi_actions su m ctx cfg result original fn = (actions,su',blocks) ==>
+  LIST_REL (\bb b.
+    ?tail.
+      b.bb_label = bb.bb_label /\
+      b.bb_instructions = TAKE (le_visit_prefix_length original bb) bb.bb_instructions ++ tail /\
+      LIST_REL (\(n,i) j. ?graph selected.
+        Q bb (n,i) graph /\ set selected SUBSET set actions /\
+        j = load_elim_inst (ctx with lctx_dfg := graph) selected
+              (df_at NONE result bb.bb_label n) i)
+        (le_body_visits original bb) tail) fn.fn_blocks blocks
+Proof
+  strip_tac >>
+  qpat_x_assum `collect_phi_actions _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[collect_phi_actions_def, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance ([],su,ctx.lctx_dfg,[]) _` >>
+  qmatch_goalsub_abbrev_tac `LIST_REL related _ blocks` >>
+  qabbrev_tac `pending = \bs. FLAT (MAP (\bb. MAP SND (le_body_visits original bb)) bs)` >>
+  `!bs previous s graph past a s' graph' result'.
+    EVERY (\bb. MEM bb fn.fn_blocks) bs /\
+    P (pending bs) s graph /\
+    FOLDL advance (previous,s,graph,past) bs = (a,s',graph',result') /\
+    set a SUBSET set actions ==>
+    set previous SUBSET set a /\
+    ?out. REVERSE result' = REVERSE past ++ out /\ LIST_REL related bs out` suffices_by
+    (disch_then (qspecl_then [`fn.fn_blocks`, `[]`, `su`, `ctx.lctx_dfg`, `[]`] mp_tac) >>
+     qabbrev_tac `final = FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks` >>
+     PairCases_on `final` >> simp[Abbr `pending`, EVERY_MEM] >> rpt strip_tac >> gvs[]) >>
+  Induct >> simp[] >> rpt gen_tac >>
+  simp[Abbr `advance`, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `REVERSE (SND (SND (SND visited)))` >>
+  PairCases_on `visited` >> fs[markerTheory.Abbrev_def] >>
+  strip_tac >> suspend "block"
+QED
+
+Resume le_collected_block_bodies_invariant[block]:
+  rename1 `MEM bb fn.fn_blocks` >>
+  qabbrev_tac `items = le_body_visits original bb` >>
+  `P (MAP SND items ++ pending bs) s graph` by
+    (qpat_assum `pending = _` (fn th => simp[th, Abbr `items`])) >>
+  qpat_x_assum `_ = FOLDL (load_elim_visit_inst _ _ _ _ _) _ _`
+    (assume_tac o SYM) >>
+  mp_tac (le_visit_body_list_invariant |>
+    Q.GENL [`Q`, `allowed`, `pending`, `lbl`] |>
+    Q.SPECL [`Q (bb:basic_block)`, `items`, `pending (bs:basic_block list)`, `bb.bb_label`]) >>
+  impl_tac
+  >- (qx_genl_tac [`item`, `rest`, `acts`, `cur`, `live`, `insts`,
+        `a'`, `s''`, `d`, `out_insts`] >> strip_tac >>
+      qpat_assum `!bb item rest actions s live insts a s' d body. _ ==> _`
+        (qspecl_then [`bb`, `item`, `MAP SND rest ++ pending bs`,
+          `acts`, `cur`, `live`, `insts`, `a'`, `s''`, `d`, `out_insts`] mp_tac) >>
+      fs[Abbr `items`]) >>
+  disch_then (qspecl_then [`items`, `previous`, `s`, `graph`,
+    `REVERSE (TAKE (le_visit_prefix_length original bb) bb.bb_instructions)`,
+    `visited0`, `visited1`, `visited2`, `visited3`] mp_tac) >>
+  impl_tac >- fs[EVERY_MEM, Abbr `items`] >> strip_tac >>
+  qpat_x_assum `!previous s graph past a s' graph' result'. _ ==> _`
+    (drule_at (Pat `FOLDL _ _ _ = _`)) >>
+  simp[] >> strip_tac >> gvs[] >>
+  conj_tac >- metis_tac[SUBSET_TRANS] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  rpt gen_tac >> PairCases_on `x` >> simp[] >> metis_tac[SUBSET_TRANS]
+QED
+Finalise le_collected_block_bodies_invariant
 
 Theorem le_collected_block_bodies:
   collect_phi_actions su m ctx cfg result original fn = (actions,su',blocks) ==>
@@ -228,31 +322,11 @@ Theorem le_collected_block_bodies:
                  | SOME orig => LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
                 bb.bb_instructions)) tail) fn.fn_blocks blocks
 Proof
-  simp[collect_phi_actions_def, pairTheory.UNCURRY] >>
-  qmatch_goalsub_abbrev_tac `FOLDL advance ([],su,ctx.lctx_dfg,[]) _` >>
-  qmatch_goalsub_abbrev_tac `LIST_REL related _ blocks` >>
-  `!bs previous s graph past a s' graph' result'.
-    FOLDL advance (previous,s,graph,past) bs = (a,s',graph',result') /\
-    set a SUBSET set actions ==>
-    set previous SUBSET set a /\
-    ?out. REVERSE result' = REVERSE past ++ out /\ LIST_REL related bs out` suffices_by
-    (disch_then (qspecl_then [`fn.fn_blocks`, `[]`, `su`, `ctx.lctx_dfg`, `[]`] mp_tac) >>
-     qabbrev_tac `final = FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks` >>
-     PairCases_on `final` >> simp[] >> rpt strip_tac >> gvs[]) >>
-  Induct >> simp[] >> rpt gen_tac >>
-  simp[Abbr `advance`, pairTheory.UNCURRY] >>
-  qmatch_goalsub_abbrev_tac `REVERSE (SND (SND (SND visited)))` >>
-  PairCases_on `visited` >> fs[markerTheory.Abbrev_def] >>
-  strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
-  qpat_x_assum `_ = FOLDL (load_elim_visit_inst _ _ _ _ _) _ _`
-    (mp_tac o MATCH_MP le_visit_body_list o SYM) >>
-  strip_tac >> gvs[] >>
-  conj_tac >- metis_tac[SUBSET_TRANS] >>
-  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-  rpt gen_tac >> PairCases_on `x` >> simp[] >>
-  metis_tac[SUBSET_TRANS]
+  mp_tac (Q.INST [`P` |-> `\is:instruction list su:ir_supply g:dfg_analysis. T`,
+    `Q` |-> `\bb:basic_block item:num # instruction g:dfg_analysis. T`]
+    le_collected_block_bodies_invariant) >>
+  simp[]
 QED
-
 
 Theorem le_collected_blocks_related:
   collect_phi_actions su m ctx cfg result original fn = (actions,su',blocks) ==>
