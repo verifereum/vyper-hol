@@ -37,14 +37,19 @@ Theorem request_cut_native_observation_or_static_write:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`t` |-> `t with vs_gas_readings := initial.vs_gas_readings`]
-    request_cut_observation_or_static_write) >>
+    (SPEC_ALL request_cut_observation_or_static_write)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[eval_operand_def, in_static_abort_prefix_def, static_abort_at_def] >>
   disch_then (DISJ_CASES_THEN2
     (qx_choosel_then [`fn7`, `u`] strip_assume_tac)
     (DISJ_CASES_THEN2
       (fn th => disj1_tac >> disj2_tac >> ACCEPT_TAC th)
-      (fn th => disj2_tac >> ACCEPT_TAC th))) >>
+      (fn th => disj2_tac >>
+         CONJUNCTS_THEN2 assume_tac
+           (qx_choosel_then [`fn7`, `bb`, `create`, `s`, `n`]
+             (map_every assume_tac o CONJUNCTS)) th >>
+         asm_simp_tac bool_ss [] >>
+         qexistsl_tac [`fn7`, `bb`, `create`, `s`, `n`] >> asm_simp_tac bool_ss []))) >>
   `MEM fn7 C7.ctx_functions` by metis_tac[ev_reachable_function_member] >>
   `dft_fn_rel fn7 (dft_fn fn7)` by
     (fs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
