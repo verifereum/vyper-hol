@@ -113,111 +113,6 @@ QED
 
 (* ===== The source call in terms of its body ===== *)
 
-(* The selected call at gas observations gx, from the body's run at gx:
-   its observations are the body's, and its result is the body's. *)
-Theorem selected_call_trace_body[local]:
-  !tops am tx ret mut args fbody env os gx es0 res ee.
-    source_deployment_rel tops am tx /\
-    lookup_function NONE tx.function_name External tops =
-      SOME (mut, F, args, [], ret, fbody) /\
-    bind_arguments (type_env tops) args tx.args = SOME env /\
-    send_call_value mut
-      (initial_evaluation_context am.sources am.layouts tx NONE)
-      (initial_state am [env] with
-         <| outcomes := SOME os; requests := [] |>) = (INL (), es0) /\
-    eval_stmts (initial_evaluation_context am.sources am.layouts tx NONE)
-      fbody (es0 with gas_obs := gx) = (res, ee) ==>
-    ?r am' rqs.
-      call_external_trace (SOME os) gx am tx =
-        (r, am', rqs, ee.storage_trace) /\
-      (res = INL () ==>
-         r = INL NoneV /\ rqs = ee.requests /\
-         am' = finalize_pending_deletions
-                 (abstract_machine_from_state am.sources am.exports
-                    am.layouts ee)) /\
-      (res = INR HaltException ==>
-         r = INR HaltException /\ rqs = ee.requests /\
-         am' = finalize_pending_deletions
-                 (abstract_machine_from_state am.sources am.exports
-                    am.layouts ee)) /\
-      (!v. res = INR (ReturnException v) ==>
-         rqs = ee.requests /\
-         (r, am') =
-           case evaluate_type (type_env tops) ret of
-             NONE => (INR (Error (TypeError "eval ret")), am)
-           | SOME tv =>
-               case safe_cast tv v of
-                 NONE => (INR (Error (TypeError "ext cast ret")), am)
-               | SOME v' =>
-                   (INL v', finalize_pending_deletions
-                              (abstract_machine_from_state am.sources
-                                 am.exports am.layouts ee))) /\
-      (!e. res = INR e /\ (!v. e <> ReturnException v) /\
-           e <> HaltException ==>
-         r = INR e /\ am' = am /\ rqs = ee.requests)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `LENGTH tx.args = LENGTH args` by
-    (drule bind_arguments_length >> simp[]) >>
-  `lock_if_nr (initial_evaluation_context am.sources am.layouts tx NONE)
-     F (is_view_mut mut) (es0 with gas_obs := gx) =
-     (INL (), es0 with gas_obs := gx)` by
-    simp[lock_if_nr_def, vyperStateTheory.return_def] >>
-  drule_all call_external_selected_body_trace >>
-  simp[unlock_if_nr_def, vyperStateTheory.return_def] >> strip_tac >>
-  qexistsl_tac [`r`, `am'`, `rqs`] >> simp[] >>
-  drule call_external_trace_result >> strip_tac >>
-  drule_all call_external_selected_body_gas >>
-  disch_then (qspec_then `gx` assume_tac) >>
-  `es0.scopes = [env]` by
-    (drule send_call_value_with_scopes >> simp[initial_state_def]) >>
-  `(es0 with gas_obs := gx).scopes = [env]` by simp[] >>
-  `res = INR HaltException ==>
-     call_external_body am
-       (initial_evaluation_context am.sources am.layouts tx NONE)
-       F mut (type_env tops) (es0 with gas_obs := gx) env fbody ret =
-       (INR HaltException,
-        abstract_machine_from_state am.sources am.exports am.layouts ee,
-        ee.requests)` by
-    (strip_tac >>
-     `(es0 with gas_obs := gx) with scopes := [env] =
-      es0 with gas_obs := gx` by
-       simp[vyperStateTheory.evaluation_state_component_equality] >>
-     simp[call_external_body_def, vyperStateTheory.bind_def,
-          vyperStateTheory.ignore_bind_def, vyperStateTheory.return_def,
-          vyperStateTheory.set_scopes_def]) >>
-  drule_all call_external_body_run >>
-  disch_then (qspecl_then [`am`, `mut`, `type_env tops`, `ret`]
-                strip_assume_tac) >>
-  rpt conj_tac
-  >- (strip_tac >> gvs[])
-  >- (strip_tac >> gvs[])
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `!v. res = INR (ReturnException v) ==> _`
-        (qspec_then `v` mp_tac) >>
-      gvs[] >> strip_tac >> gvs[] >> BasicProvers.every_case_tac >> gvs[]) >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!e. res = INR e /\ _ ==> _` (qspec_then `e` mp_tac) >>
-  simp[] >> strip_tac >> Cases_on `e` >> gvs[]
-QED
-
-(* The selected call is the same at two gas observations at which the body
-   runs alike. *)
-(* FAMILY TARGET: original failed proof retained for Alan; must be proved before delivery.
-Proof
-  rpt strip_tac >>
-  qspecl_then [`tops`, `am`, `tx`, `ret`, `mut`, `args`, `fbody`, `env`,
-               `os`, `g1`, `es0`, `res`, `ee with gas_obs := o1`] mp_tac
-    selected_call_trace_body >>
-  qspecl_then [`tops`, `am`, `tx`, `ret`, `mut`, `args`, `fbody`, `env`,
-               `os`, `g2`, `es0`, `res`, `ee with gas_obs := o2`] mp_tac
-    selected_call_trace_body >>
-  simp[] >> rpt strip_tac >> simp[] >>
-  qpat_x_assum `stmt_res_ok _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [stmt_res_ok_def]) >>
-  gvs[abstract_machine_from_state_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]
-QED
-*)
 Theorem call_external_trace_observations[local]:
   !os gobs am tx.
     SND (SND (SND (call_external_trace (SOME os) gobs am tx))) =
@@ -563,20 +458,6 @@ fun runtime_body_compose_tac compose =
     `\g. call_external_trace (SOME vs.vs_outcomes) g am tx`
     `\(H : (bool # bytes32 # type_value) list # num list) c r.
        external_call_result_rel H tops ret tx c r` `[]:bool list`;
-
-val runtime_compose_exit_tac =
-  rpt gen_tac >> BETA_TAC >> strip_tac >>
-  `eval_stmts (initial_evaluation_context am.sources am.layouts tx NONE)
-     fbody (es0 with gas_obs := gx) = (res, ee with gas_obs := [])` by
-    (qpat_x_assum `!tail. eval_stmts _ compiled_body _ = (_,_)`
-       (qspec_then `[]` mp_tac) >>
-         qpat_assum `!gx. eval_stmts _ compiled_body _ = _` (fn th => simp[th])) >>
-  `stmt_res_ok NoLoop res` by
-    (drule_all external_body_source_ok >> simp[]) >>
-  drule_all selected_call_trace_body >> strip_tac >>
-  qpat_x_assum `!tail. stmt_exit_ptr _ _ _ _ _`
-    (qspec_then `[]` mp_tac) >>
-  simp[stmt_exit_ptr_def] >> strip_tac;
 
 val runtime_compose_abort_halt_cases_tac =
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>

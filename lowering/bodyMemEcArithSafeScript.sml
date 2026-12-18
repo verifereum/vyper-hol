@@ -1,6 +1,6 @@
 (* Safe point operands. Each theorem below restates the private theorem of
    the same name in exprSimECArith; proofs from
-   alan-ref/base/exprSimECArithScript.sml.txt:61-316. *)
+   the earlier combined exprSimECArithScript, lines 61-316. *)
 Theory bodyMemEcArithSafe
 Ancestors
   exprSimSource exprSimProps exprSimHypsDefs exprSimDefs loweringPosts

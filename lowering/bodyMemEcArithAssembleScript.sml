@@ -7,7 +7,7 @@ Ancestors
   bodyMemEcArithCode bodyMemEcArithPrefix instMemFrontier
 
 (* Restatement of private exprSimECArith.ec_point_scratch_disjoint;
-   original: alan-ref/base/exprSimECArithScript.sml.txt, lines 705-722. *)
+   original: the earlier combined exprSimECArithScript, lines 705-722. *)
 Theorem ec_point_scratch_disjoint:
   expr_val_at cenv cx (ArrayT (BaseT (UintT 256)) (Fixed 2)) sa sb es v pop s /\
   eval_operand pop s = SOME w /\
