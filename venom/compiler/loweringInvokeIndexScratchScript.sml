@@ -16,7 +16,7 @@ Ancestors
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
-  ctorCallFreeABIEncode ctorCallFreeStmtStorage
+  ctorCallFreeABIEncode ctorCallFreeStmtStorage exprSimSend exprCallBounds exprCallbackContracts
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1179,22 +1179,7 @@ Proof
   fs[MEM_APPEND] >> metis_tac[]
 QED
 
-Triviality contained_intcall_invoke_origin:
-  compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
-    (call_vv,end_call) /\
-  fn_has_code start end_call func /\
-  (!e st. MEM e es /\
-          fn_has_code st (SND (compile_expr ce (expr_type e) e st)) func ==>
-    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
-      (added_insts st (SND (compile_expr ce (expr_type e) e st)))) /\
-  (!e st. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) /\
-          fn_has_code st (SND (compile_expr (cenv_without_defaults ce (nsid_to_string id))
-                                           (expr_type e) e st)) func ==>
-    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
-      (added_insts st (SND (compile_expr (cenv_without_defaults ce (nsid_to_string id))
-                                         (expr_type e) e st)))) ==>
-  !inst. MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
-    Q inst \/
+val direct_invoke_cut = ``\ce id es start end_call func inst.
     ?after_return after_supplied before_invoke after_invoke
      prefix supplied_ops default_ops returns_count return_buf_size flags arg_types.
       ce.ce_func_info (nsid_to_string id) = (returns_count,return_buf_size,flags) /\
@@ -1225,8 +1210,27 @@ Triviality contained_intcall_invoke_origin:
       decode_invoke inst = SOME
         (internal_fn_label (ce.ce_func_ids (nsid_to_string id))
           (nsid_to_string id) (ce.ce_func_param_types (nsid_to_string id))
-          ce.ce_is_ctor, prefix ++ supplied_ops ++ default_ops)
+          ce.ce_is_ctor, prefix ++ supplied_ops ++ default_ops)``;
+
+Triviality contained_intcall_invoke_origin:
+  compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
+    (call_vv,end_call) /\
+  fn_has_code start end_call func /\
+  (!e st. MEM e es /\
+          fn_has_code st (SND (compile_expr ce (expr_type e) e st)) func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_expr ce (expr_type e) e st)))) /\
+  (!e st. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) /\
+          fn_has_code st (SND (compile_expr (cenv_without_defaults ce (nsid_to_string id))
+                                           (expr_type e) e st)) func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_expr (cenv_without_defaults ce (nsid_to_string id))
+                                         (expr_type e) e st)))) ==>
+  !inst. MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
+    Q inst \/
+    ^direct_invoke_cut ce id es start end_call func inst
 Proof
+  BETA_TAC >>
   strip_tac >> drule intcall_invoke_origins_and_operands >> strip_tac >>
   `cs_extends start after_supplied /\ cs_extends start before_invoke /\
    cs_extends before_invoke end_call /\ cs_extends after_supplied end_call /\
@@ -1272,6 +1276,35 @@ Proof
     [`after_return`,`after_supplied`,`before_invoke`,`after_invoke`,
      `prefix`,`supplied_ops`,`default_ops`,`returns_count`,`return_buf_size`,`flags`] >>
   gvs[]
+QED
+
+Triviality contained_invoke_at_call:
+  (!e ety. MEM e (call_callback_children es dflt) ==>
+     ^contained_value_invokes func Q (compile_expr ce ety e)) /\
+  (!ann id e. target = IntCall ann id /\
+      MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) ==>
+     ^contained_value_invokes func Q
+       (compile_expr (cenv_without_defaults ce (nsid_to_string id)) (expr_type e) e)) /\
+  (!ann id start stop inst. target = IntCall ann id /\
+      ^direct_invoke_cut ce id es start stop func inst ==> Q inst) ==>
+  ^contained_value_invokes func Q (compile_expr ce ret_ty (Call ty target es dflt))
+Proof
+  rpt strip_tac >> Cases_on `?ann id. target = IntCall ann id`
+  >- (gvs[] >> simp[cj 1 compile_expr_ci_mono, EVERY_MEM] >>
+      rpt strip_tac >>
+      Cases_on `compile_call compile_expr ce ty ret_ty (IntCall ann id) es dflt st` >>
+      fs[compile_expr_call] >>
+      drule (BETA_RULE contained_intcall_invoke_origin) >>
+      disch_then (qspecl_then [`func`, `Q`, `i`] mp_tac) >>
+      simp[EVERY_MEM] >> impl_tac
+      >- (rpt strip_tac >>
+          qpat_x_assum `!start stop inst. _ ==> Q inst` kall_tac >>
+          fs[EVERY_MEM, call_callback_children_def] >> metis_tac[]) >>
+      disch_then (DISJ_CASES_THEN2 ACCEPT_TAC assume_tac) >>
+      qpat_x_assum `!start stop inst. _ ==> Q inst`
+        (qspecl_then [`st`, `r`, `i`] mp_tac) >> simp[]) >>
+  simp[compile_expr_call] >> irule (BETA_RULE contained_noninternal_call_invokes) >>
+  fs[call_callback_children_def, MEM_APPEND] >> metis_tac[]
 QED
 
 Triviality checked_invoke_argument:
