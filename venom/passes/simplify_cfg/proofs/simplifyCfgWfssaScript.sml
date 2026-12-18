@@ -60,18 +60,6 @@ Proof
   irule inst_wf_fix_phi_inst >> metis_tac[]
 QED
 
-Theorem label_positions_ok_jnz_inst_ok:
-  label_positions_ok inst ==> scfg_jnz_inst_ok inst
-Proof
-  simp[scfg_jnz_inst_ok_def] >> rpt strip_tac >>
-  qpat_x_assum `label_positions_ok inst` mp_tac >>
-  simp[label_positions_ok_def, AllCaseEqs()] >>
-  gvs[stackPlanTypesTheory.is_label_operand_def] >>
-  Cases_on `ops` >> simp[] >> Cases_on `h` >> simp[] >>
-  Cases_on `t` >> simp[] >> Cases_on `h` >> simp[] >>
-  Cases_on `t'` >> simp[]
-QED
-
 Theorem o2_label_positions_ok_jnz_inst_ok:
   o2_label_positions_ok inst ==> scfg_jnz_inst_ok inst
 Proof
@@ -968,17 +956,6 @@ Proof
     simplifyCfgGraphShapeTheory.subst_label_inst_successors_mem]
 QED
 
-Theorem bypass_source_successors_exact:
-  label_positions_ok inst ==>
-  (MEM lbl (get_successors
-    (if ~is_terminator inst.inst_opcode then inst
-     else canon_jnz_inst (subst_label_inst old new inst))) <=>
-   ?src. MEM src (get_successors inst) /\
-         lbl = (if src = old then new else src))
-Proof
-  metis_tac[bypass_source_successors_exact_jnz, label_positions_ok_jnz_inst_ok]
-QED
-
 Theorem bb_bypass_source_successors_exact_jnz:
   bb_well_formed bb /\ EVERY scfg_jnz_inst_ok bb.bb_instructions ==>
   (MEM lbl (bb_succs (bb with bb_instructions :=
@@ -993,18 +970,6 @@ Proof
   Cases_on `bb.bb_instructions` >> gvs[bb_succs_def] >>
   Cases_on `t` >> simp[LAST_MAP, LAST_DEF, bypass_source_successors_exact_jnz] >>
   irule bypass_source_successors_exact_jnz >> fs[LAST_DEF]
-QED
-
-Theorem bb_bypass_source_successors_exact:
-  bb_well_formed bb /\ EVERY label_positions_ok bb.bb_instructions ==>
-  (MEM lbl (bb_succs (bb with bb_instructions :=
-    MAP (\inst. if ~is_terminator inst.inst_opcode then inst
-                else canon_jnz_inst (subst_label_inst old new inst))
-        bb.bb_instructions)) <=>
-   ?src. MEM src (bb_succs bb) /\ lbl = (if src = old then new else src))
-Proof
-  strip_tac >> irule bb_bypass_source_successors_exact_jnz >>
-  fs[EVERY_MEM] >> metis_tac[label_positions_ok_jnz_inst_ok]
 QED
 
 Theorem do_merge_jump_surviving_block:
@@ -1055,23 +1020,6 @@ Proof
       simp[bb_bypass_source_successors_exact_jnz]) >>
   Cases_on `bb.bb_label = target` >>
   simp[SF ETA_ss, bb_succs_update_phi_bypass]
-QED
-
-Theorem do_merge_jump_successors_exact:
-  wf_function fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  lookup_block a.bb_label fn.fn_blocks = SOME a /\
-  do_merge_jump fn a b lm = SOME (fn',lm') /\
-  MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
-  bb'.bb_label = bb.bb_label /\ bb_succs b = [target] ==>
-  (MEM lbl (bb_succs bb') <=>
-   if bb.bb_label = a.bb_label then
-     ?src. MEM src (bb_succs bb) /\
-           lbl = (if src = b.bb_label then target else src)
-   else MEM lbl (bb_succs bb))
-Proof
-  strip_tac >> `scfg_jnz_condition_ok fn` by
-    simp[label_positions_ok_jnz_condition_ok] >>
-  irule do_merge_jump_successors_exact_jnz >> metis_tac[]
 QED
 
 Theorem do_merge_jump_phi_source_exact:
