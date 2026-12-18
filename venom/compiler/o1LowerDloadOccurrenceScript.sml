@@ -162,7 +162,7 @@ Theorem occ_frame_reachable_projection:
     frame_reachable F vs C stk PG G tn fn inst s
 Proof
   ho_match_mp_tac occ_frame_reachable_ind >> rpt strip_tac >>
-  metis_tac[frame_reachable_rules]
+  metis_tac[SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_rules)]
 QED
 
 (* Erasure: a tracked identity names G's site, and a dangling identity is
@@ -304,7 +304,9 @@ Theorem frame_reachable_occurrence_lift:
     ?n a U B HP H.
       occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt strip_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_ind)) >>
+  rpt strip_tac
   >- (irule_at Any occ_frame_reachable_entry >> metis_tac[])
   >- (irule_at Any occ_frame_reachable_next >> metis_tac[])
   >- (irule_at Any occ_frame_reachable_block >> metis_tac[])
