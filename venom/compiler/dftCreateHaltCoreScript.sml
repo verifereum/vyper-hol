@@ -12,7 +12,9 @@ Ancestors
   dretDesugarDefs contextCodegenRel passSimulationDefs
   venomExecSemantics venomExecProofs venomInstProofs1 venomEffects venomInst venomState venomWf
   list rich_list sorting
-  dftCreateHaltPrefix dftCreateHaltSchedule pred_set dftStructural dftShape createHaltDefs dftCreateHaltWindow dftCreateHaltWindowSteps dftCreateHaltReference dftCorrectness passSharedDefs
+  dftCreateHaltPrefix dftCreatePrefixFields dftCreateHaltSchedule dftCreateHaltedPositions
+  pred_set dftStructural dftShape createHaltDefs dftCreateHaltWindow dftCreateHaltWindowSteps
+  dftCreateHaltReference dftCorrectness passSharedDefs
 
 Triviality halt_ftrace_reaches_next:
   inv_ev_ftrace orc p d C a s0 s /\
@@ -61,7 +63,8 @@ Triviality halt_available_source_cut:
   (?pre x post sX. a = pre ++ x::post /\
     ~MEM x consumed /\ MEM x.inst_opcode [CREATE; CREATE2] /\
     inv_ev_ftrace orc p d C pre s0 sX /\
-    ?w. step_inst_base x sX = Abort ExHalt_abort w)
+    (?w. step_inst_base x sX = Abort ExHalt_abort w) /\
+    ?q. inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) pre) t q)
 Proof
   strip_tac >>
   `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
@@ -124,10 +127,187 @@ Resume halt_available_source_cut[aborts]:
      `a ++ obs::rest = pre ++ x::(post ++ obs::rest)` by
        (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
      pop_assum (fn eq => PURE_REWRITE_TAC [GSYM eq]) >> simp[] >> metis_tac[]) >>
-  disj2_tac >> qexistsl_tac [`pre`, `x`, `post`, `sX`] >> simp[]
+  disj2_tac >> qexistsl_tac [`pre`, `x`, `post`, `sX`] >> simp[] >>
+  qexists_tac `u` >> metis_tac[inv_ev_trace_ftrace]
 QED
 
 Finalise halt_available_source_cut[local]
+
+Triviality halt_ftrace_not_decode:
+  !xs s t. inv_ev_ftrace orc p d C xs s t ==> ~pure_decode_run xs s
+Proof
+  Induct >> simp[inv_ev_ftrace_def, decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt strip_tac
+  >- (fs[decodeAbortDefsTheory.decode_fault_at_def] >>
+      fs[ev_step_ordinary, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT` >> fs[] >>
+  `h.inst_opcode <> GAS /\ h.inst_opcode <> INVOKE` by
+    metis_tac[decodeAbortDefsTheory.decode_window_opcode_facts, MEM] >>
+  fs[ev_step_ordinary, step_inst_non_invoke] >> metis_tac[]
+QED
+
+Triviality halt_source_before_create_ranges:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = front ++ i::(middle ++ c::back) /\
+  s.vs_inst_idx = LENGTH front /\
+  inv_ev_ftrace orc p d C (i::middle) s t /\
+  MEM c.inst_opcode [CREATE; CREATE2] /\
+  Eff_MEMORY NOTIN write_effects i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+  lowered_mem_fact eom C fn i s ==>
+  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ w2n s.vs_initial_fmp <= off)
+    (inst_mem_ranges i s)
+Proof
+  strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by simp[get_instruction_def, EL_APPEND_EQN] >>
+  `~in_revert_forward fn s` by
+    (strip_tac >>
+     `revert_forward_at bb s.vs_inst_idx` by
+       metis_tac[in_revert_forward_def, optionTheory.SOME_11] >>
+     `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT` by
+       metis_tac[memSafeRunTheory.revert_forward_at_opcode] >>
+     fs[write_effects_def, is_terminator_def]) >>
+  qpat_x_assum `lowered_mem_fact eom C fn i s` mp_tac >>
+  simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac ACCEPT_TAC) >>
+  drule_all_then (fn th => rule_assum_tac (PURE_REWRITE_RULE [th]))
+    decodeAbortDefsTheory.decode_read_at_window >>
+  qpat_x_assum `MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ _` strip_assume_tac >>
+  rename1 `read_window_anchored bb.bb_instructions s.vs_inst_idx endpos` >>
+  rename1 `step_inst_base i s = OK read_state` >>
+  qabbrev_tac `cpos = SUC s.vs_inst_idx + LENGTH middle` >>
+  `cpos = LENGTH front + SUC (LENGTH middle)` by
+    (fs[Abbr `cpos`] >> decide_tac) >>
+  `EL cpos bb.bb_instructions = c` by
+    simp[EL_APPEND_EQN, EL] >>
+  `endpos < cpos` by
+    (spose_not_then assume_tac >>
+     qpat_assum `read_window_anchored _ _ _`
+       (mp_tac o REWRITE_RULE [decodeAbortDefsTheory.read_window_anchored_def]) >>
+     strip_tac >>
+     qpat_assum `!p. s.vs_inst_idx < p /\ p <= endpos ==> _` (mp_tac o Q.SPEC `cpos`) >>
+     `s.vs_inst_idx < cpos /\ cpos <= endpos` by (fs[Abbr `cpos`] >> decide_tac) >>
+     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  qpat_assum `inv_ev_ftrace orc p d C (i::middle) s t` (mp_tac o PURE_ONCE_REWRITE_RULE [inv_ev_ftrace_def]) >>
+  disch_then (qx_choosel_then [`fuel`, `u`] strip_assume_tac) >>
+  `i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE` by fs[MEM] >>
+  `u = read_state` by
+    (qpat_x_assum `ev_step orc p d fuel C i s = OK u` mp_tac >>
+     simp[ev_step_ordinary, step_inst_non_invoke]) >>
+  `?w. u = update_var out w read_state` by
+    (`?w. read_state = update_var out w s` by
+       metis_tac[decodeAbortDefsTheory.decode_read_step_result] >>
+     qexists_tac `w` >>
+     `update_var out w (update_var out w s) = update_var out w s` by
+       simp[update_var_def, finite_mapTheory.FUPDATE_EQ] >>
+     metis_tac[]) >>
+  `DROP (SUC s.vs_inst_idx) bb.bb_instructions = middle ++ c::back` by
+    (`bb.bb_instructions = (front ++ [i]) ++ (middle ++ c::back)` by simp[] >>
+     `SUC s.vs_inst_idx = LENGTH (front ++ [i])` by simp[] >>
+     qpat_assum `bb.bb_instructions = (front ++ [i]) ++ _`
+       (fn th => PURE_REWRITE_TAC [th]) >>
+     ASM_REWRITE_TAC[DROP_LENGTH_APPEND]) >>
+  `endpos - s.vs_inst_idx <= LENGTH middle` by (fs[Abbr `cpos`] >> decide_tac) >>
+  qpat_assum `!v. pure_decode_run _ _` (mp_tac o Q.SPEC `w`) >>
+  fs[TAKE_APPEND1] >> metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix, halt_ftrace_not_decode]
+QED
+
+
+Triviality halt_window_kept_read_ranges:
+  ev_reachable orc initial C p d fn first s0 /\ wf_function fn /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = ps ++ (pre ++ c::after) /\ s0.vs_inst_idx = LENGTH ps /\
+  (!i s. ev_reachable orc initial C p d fn i s /\ LENGTH s.vs_requests <= k ==>
+         lowered_mem_fact eom C fn i s) /\
+  LENGTH sr.vs_requests <= k /\
+  ALL_DISTINCT (pre ++ c::after) /\ PERM (consumed ++ (ws ++ c::wpost)) (pre ++ c::after) /\
+  (!x z. id_before (pre ++ c::after) x z /\ id_before (consumed ++ (ws ++ c::wpost)) z x ==>
+         dft_gas_swap_pair x z /\ inst_wf x /\ inst_wf z) /\
+  included = (\i. MEM i consumed \/ MEM i pre) /\
+  nk = (\i. (included i \/ i.inst_opcode = NOP) /\ ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]) /\
+  EVERY (\i. ~is_terminator i.inst_opcode /\ Eff_MEMORY NOTIN write_effects i.inst_opcode) ws /\
+  MEM c.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C (FILTER included (pre ++ c::after)) s0 union_state /\
+  inv_ev_ftrace orc p d C consumed s0 r /\
+  inv_ev_ftrace orc p d C pre s0 sr /\
+  LIST_REL (\i a. (a = i \/ (a = flip_operands i /\ is_flippable i.inst_opcode)) /\
+                  (nk i <=> kept a)) ws actual ==>
+  !a i b ra. actual = a ++ i::b /\ kept i /\
+    Eff_MEMORY IN read_effects i.inst_opcode /\
+    inv_ev_ftrace orc p d C (FILTER kept a) r ra ==>
+    EVERY (\(off,len). len = 0 \/ off + len <= eom \/ w2n ra.vs_initial_fmp <= off)
+      (inst_mem_ranges i ra)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `?a' b'. ws = a' ++ i::b' /\
+             LIST_REL (\i a. (a = i \/ (a = flip_operands i /\ is_flippable i.inst_opcode)) /\
+                             (nk i <=> kept a)) a' a /\
+             nk i` by
+    (qpat_x_assum `LIST_REL _ ws actual` mp_tac >>
+     PURE_ASM_REWRITE_TAC [LIST_REL_SPLIT2, LIST_REL_CONS2] >>
+     metis_tac[create_halt_flip_fields, empty_effects_def, pred_setTheory.NOT_IN_EMPTY]) >>
+  `MEM i ws` by metis_tac[MEM, MEM_APPEND] >>
+  `~MEM i consumed` by
+    (`ALL_DISTINCT (consumed ++ (ws ++ c::wpost))` by metis_tac[ALL_DISTINCT_PERM] >>
+     fs[MEM_APPEND, ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `MEM i pre` by
+    (qpat_x_assum `nk i` mp_tac >>
+     `i.inst_opcode <> NOP` by (strip_tac >> fs[read_effects_def, empty_effects_def]) >>
+     simp[] >> metis_tac[]) >>
+  `?sp middle. pre = sp ++ i::middle` by metis_tac[MEM_SPLIT] >>
+  `pre ++ c::after = sp ++ i::(middle ++ c::after)` by simp[] >>
+  `consumed ++ (ws ++ c::wpost) = consumed ++ (a' ++ i::(b' ++ c::wpost))` by simp[] >>
+  Cases_on `i.inst_opcode = MEMTOP`
+  >- fs[inst_mem_ranges_def, source_memory_read_ranges_def,
+        codegenRelTheory.source_memory_write_ranges_def] >>
+  `inv_memory_observation i.inst_opcode` by
+    (MAP_EVERY (fn pat => qpat_x_assum pat mp_tac)
+       [`i.inst_opcode <> MEMTOP`, `Eff_MEMORY IN read_effects i.inst_opcode`] >>
+     REPEAT (pop_assum kall_tac) >>
+     Cases_on `i.inst_opcode` >>
+     simp[read_effects_def, all_effects_def, empty_effects_def, inv_memory_observation_def]) >>
+  `?si ri. inv_ev_ftrace orc p d C sp s0 si /\
+     inv_ev_ftrace orc p d C (FILTER nk a') r ri /\
+     (!op. MEM op i.inst_operands ==> eval_operand op si = eval_operand op ri) /\
+     si.vs_initial_fmp = ri.vs_initial_fmp /\ si.vs_call_entry_fmp = ri.vs_call_entry_fmp` by
+    (mp_tac (Q.INST [`sp` |-> `sp`, `i` |-> `i`, `ss` |-> `middle ++ c::after`,
+                    `a` |-> `a'`, `b` |-> `b' ++ c::wpost`, `r` |-> `r`, `u` |-> `union_state`,
+                    `included` |-> `included`, `consumed` |-> `consumed`, `s0` |-> `s0`]
+      create_halt_reference_prefix_fields) >>
+     impl_tac
+     >- (`EVERY included sp /\ EVERY included consumed` by simp[EVERY_MEM, MEM_APPEND] >>
+         `EVERY (\x. ~is_terminator x.inst_opcode) a'` by fs[EVERY_MEM, MEM_APPEND] >>
+         qpat_assum `pre ++ c::after = sp ++ i::_` (fn source =>
+           qpat_assum `consumed ++ (ws ++ c::wpost) = _` (fn target =>
+             PURE_REWRITE_TAC [GSYM source, GSYM target])) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choosel_then [`si`, `ri`] strip_assume_tac) >>
+     qexistsl_tac [`si`, `ri`] >>
+     qpat_assum `nk = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     ASM_REWRITE_TAC []) >>
+  `inv_ev_ftrace orc p d C (FILTER kept a) r ri` by
+    (irule create_halt_reference_replay >> qexistsl_tac [`nk`, `a'`] >> fs[]) >>
+  `ra = ri` by metis_tac[create_halt_ftrace_unique] >>
+  `ev_reachable orc initial C p d fn i si` by
+    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`sp`, `bb`, `first`, `ps`, `middle ++ c::after`, `s0`] >> simp[]) >>
+  `inv_ev_ftrace orc p d C (i::middle) si sr` by
+    (qpat_x_assum `inv_ev_ftrace orc p d C pre s0 sr` mp_tac >>
+     PURE_ASM_REWRITE_TAC [inv_ev_ftrace_append] >> strip_tac >>
+     metis_tac[create_halt_ftrace_unique]) >>
+  `LENGTH si.vs_requests <= LENGTH sr.vs_requests` by
+    metis_tac[halted_ftrace_requests_prefix, IS_PREFIX_LENGTH] >>
+  `LENGTH si.vs_requests <= k` by decide_tac >>
+  `lowered_mem_fact eom C fn i si` by metis_tac[] >>
+  `inst_mem_ranges i ra = inst_mem_ranges i si` by
+    (irule supply_inst_mem_ranges_cong >> metis_tac[]) >>
+  `lookup_block si.vs_current_bb fn.fn_blocks = SOME bb /\ si.vs_inst_idx = LENGTH (ps ++ sp)` by
+    metis_tac[inv_ev_ftrace_current_bb, inv_ev_ftrace_idx, LENGTH_APPEND] >>
+  `~is_terminator i.inst_opcode /\ Eff_MEMORY NOTIN write_effects i.inst_opcode` by
+    fs[EVERY_MEM] >>
+  `bb.bb_instructions = (ps ++ sp) ++ i::(middle ++ c::after)` by simp[] >>
+  drule_all halt_source_before_create_ranges >> simp[]
+QED
 
 Triviality halt_crossing_trace_fields:
   !xs s t.
@@ -148,11 +328,12 @@ Proof
      metis_tac[step_inst_base_preserves_all]) >>
   `inst_mem_ranges obs (u with vs_inst_idx := SUC s.vs_inst_idx) =
    inst_mem_ranges obs s` by
-    (irule supply_inst_mem_ranges_cong >> simp[] >> metis_tac[inv_ev_swap_operand_frame]) >>
+    (irule supply_inst_mem_ranges_cong >> simp[] >>
+     metis_tac[inv_ev_swap_operand_frame, eval_op_inst_idx]) >>
   first_x_assum drule_all >> simp[] >> metis_tac[]
 QED
 
-Triviality halt_observation_paired_fact:
+Theorem halt_observation_paired_fact:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
   dft_fn_rel fn (dft_fn fn) /\
   active_inst fn inst sS /\ active_inst (dft_fn fn) inst t /\
@@ -167,7 +348,7 @@ Proof
   metis_tac[inv_forward_active]
 QED
 
-Triviality halt_bad_fact_is_observation:
+Theorem halt_bad_fact_is_observation:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
@@ -259,13 +440,6 @@ QED
 
 Finalise dft_create_halt_source_exhalt
 
-fun halt_open_goal_tac name (asms, goal) =
-  (print ("CORE " ^ name ^ "\n");
-   List.app (fn asm => print ("ASSUMPTION " ^ term_to_string asm ^ "\n"))
-            (List.rev asms);
-   print ("GOAL " ^ term_to_string goal ^ "\nEND CORE\n");
-   ALL_TAC (asms, goal))
-
 Theorem dft_create_halt_core:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -276,12 +450,37 @@ Theorem dft_create_halt_core:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
-  create_halt_exempt (lowered_mem_fact eom C') fn'
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)
+  ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+    create_halt_exempt (lowered_mem_fact eom C') fn'
+      (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
 Proof
   strip_tac >>
+  `?bb j. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+          create_halt_run (lowered_mem_fact eom C') fn' bb j {}
+            (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                      vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)` suffices_by
+    (disch_then (qx_choosel_then [`bb`, `j`] strip_assume_tac) >>
+     `~(t with vs_gas_readings := s.vs_gas_readings).vs_call_ctx.cc_static` by
+       metis_tac[inv_ev_reachable_nonstatic] >>
+     qexists_tac `bb` >> fs[create_halt_exempt_def, venom_state_fupdcanon] >>
+     qexists_tac `j` >> simp[]) >>
   qabbrev_tac `tOracle = t with vs_gas_readings := s.vs_gas_readings` >>
   `inst_mem_ranges inst tOracle = inst_mem_ranges inst t` by
     (irule supply_inst_mem_ranges_cong >> simp[Abbr `tOracle`] >>
@@ -289,8 +488,6 @@ Proof
   `in_revert_forward fn' tOracle <=> in_revert_forward fn' t` by
     simp[Abbr `tOracle`, in_revert_forward_def] >>
   `tOracle.vs_initial_fmp = t.vs_initial_fmp` by simp[Abbr `tOracle`] >>
-  (* The draft's fs[lowered_mem_fact_def, lowered_mem_ok_def] left the
-     decode_read_at arm open after the gas-readings update. *)
   `~lowered_mem_fact eom C' fn' inst tOracle` by
     fs[lowered_mem_fact_def, lowered_mem_ok_def, Abbr `tOracle`,
        decodeAbortPropsTheory.decode_read_at_gas_readings] >>
@@ -299,101 +496,26 @@ Proof
   drule_all inv_observation_normalized_setup >> strip_tac >>
   `~s0.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
   drule_all inv_lookup_call_crossings >> strip_tac >>
-  drule_all halt_available_source_cut >> strip_tac
-  >- suspend "source_reached" >>
-  suspend "source_halted"
-QED
-
-Resume dft_create_halt_core[source_reached]:
   `wf_function fn` by metis_tac[dft_fn_rel_def] >>
-  `ev_reachable orc s C p d fn inst sS` by
-    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`srcpre`, `bb`, `startinst`, `pseudos`, `srcpost`, `s0`] >>
-     simp[]) >>
-  `inst_mem_ranges inst sS = inst_mem_ranges inst tOracle` by
-    metis_tac[halt_crossing_trace_fields] >>
-  `sS.vs_current_bb = tOracle.vs_current_bb /\
-    sS.vs_initial_fmp = tOracle.vs_initial_fmp` by
-    metis_tac[halt_crossing_trace_fields] >>
-  `active_inst fn inst sS /\ active_inst fn' inst tOracle` by
-    (conj_tac
-     >- (qpat_assum `ev_reachable orc s C p d fn inst sS` mp_tac >>
-         rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
-     qpat_assum `ev_reachable orc s C' p d fn' inst tOracle` mp_tac >>
-     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
-  `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by
-    (irule (iffLR inv_ev_ftrace_slice) >>
-     conj_tac >- (qexistsl_tac [`pseudos`, `inst::srcpost`] >> simp[APPEND_ASSOC]) >>
-     first_assum ACCEPT_TAC) >>
-  `decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst tOracle` by
-    (strip_tac >> irule inv_static_observation_decode_read >>
-     conj_tac >- metis_tac[] >>
-     qexistsl_tac [`C`, `bb`, `bb'`, `consumed`, `d`, `later`, `orc`, `p`,
-       `pseudos`, `s0`, `sS`, `srcpost`, `srcpre`] >> gvs[]) >>
-  `k < LENGTH sS.vs_requests` by
-    (CCONTR_TAC >> `LENGTH sS.vs_requests <= k` by decide_tac >>
-     `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>
-     metis_tac[halt_observation_paired_fact]) >>
-  `EVERY (\x. dft_gas_swap_pair x inst) (FILTER (\i. ~MEM i consumed) srcpre) /\
-   EVERY (\x. dft_gas_swap_pair x inst) (FILTER (\i. MEM i consumed) srcpost)` by
-    (fs[EVERY_MEM] >> metis_tac[dft_gas_swap_pair_sym]) >>
-  mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `tOracle`, `u`]
-    (Q.INST [`ctx` |-> `C`, `obs` |-> `inst`]
-      inv_ev_crossed_request_trace)) >> simp[] >> strip_tac >>
-  mp_tac (Q.SPECL [`FILTER (\i. MEM i consumed) srcpost`, `sS`, `u`]
-    (Q.INST [`ctx` |-> `C`, `obs` |-> `inst`] inv_ev_crossed_request_trace)) >>
-  simp[] >> strip_tac >>
-  `LENGTH tOracle.vs_requests = LENGTH t.vs_requests` by simp[Abbr `tOracle`] >>
-  `k - LENGTH t.vs_requests <
-   LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2])
-     (FILTER (\i. ~MEM i consumed) srcpre))` by
-    (qpat_assum `tOracle.vs_requests ++ extra = sS.vs_requests ++ extra'`
-       (mp_tac o AP_TERM ``LENGTH : call_request list -> num``) >>
-     simp[] >> decide_tac) >>
   qabbrev_tac `n = k - LENGTH t.vs_requests` >>
-  drule_all (Q.INST [`n` |-> `n`, `obs` |-> `inst`] create_halt_select_crossed_create) >>
-  strip_tac >>
-  `?cpre cpost. srcpre = cpre ++ c::cpost` by metis_tac[MEM_SPLIT] >>
-  qabbrev_tac `selected = \i. MEM i cpre /\ ~MEM i consumed` >>
-  `FILTER selected (srcpre ++ inst::srcpost) =
-   FILTER (\i. ~MEM i consumed) cpre` by
-    (`FILTER selected cpre = FILTER (\i. ~MEM i consumed) cpre` by
-        (simp[FILTER_EQ, Abbr `selected`]) >>
-     `FILTER selected (c::(cpost ++ inst::srcpost)) = []` by
-        (simp[FILTER_EQ_NIL, EVERY_MEM, Abbr `selected`, MEM_APPEND] >>
-         fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-     `srcpre ++ inst::srcpost = cpre ++ c::(cpost ++ inst::srcpost)` by
-        (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
-     qpat_assum `srcpre ++ inst::srcpost = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-     PURE_ONCE_REWRITE_TAC [FILTER_APPEND_DISTRIB] >>
-     qpat_assum `FILTER selected (c::_) = []` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-     simp[]) >>
-  `?cut. inv_ev_ftrace orc p d C (FILTER selected (srcpre ++ inst::srcpost)) tOracle cut` by
-    (qpat_assum `inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) srcpre) tOracle u` mp_tac >>
-     qpat_assum `FILTER selected (srcpre ++ inst::srcpost) = _`
-       (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-     qpat_assum `srcpre = cpre ++ c::cpost` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-     pure_rewrite_tac[FILTER_APPEND_DISTRIB, inv_ev_ftrace_append] >> metis_tac[]) >>
-  `?q. inv_ev_ftrace orc p d C
-      (FILTER (\i. selected i /\ ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]) (inst::wpre))
-      tOracle q` by
-    (irule create_halt_reference_trace >>
-     qexistsl_tac [`c::wpost`, `bb`, `bb'`, `fn`, `fn'`, `consumed`,
-                   `s0.vs_current_bb`, `pseudos`, `srcpre ++ inst::srcpost`,
-                   `cut`, `FILTER selected (srcpre ++ inst::srcpost)`] >>
-     simp[] >>
-     simp[Abbr `selected`, EVERY_MEM, MEM_FILTER] >>
-     conj_tac
-     >- (gen_tac >> strip_tac >>
-         qpat_x_assum `EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x)
-                             (FILTER (\i. ~MEM i consumed) srcpre)`
-           (mp_tac o REWRITE_RULE [EVERY_MEM, MEM_FILTER]) >>
-         metis_tac[MEM_APPEND, inv_crossed_request_opcode, dft_gas_swap_pair_sym]) >>
-     qpat_assum `later = wpre ++ c::wpost` (fn later_eq =>
-       qpat_assum `srcpre = cpre ++ c::cpost` (fn src_eq =>
-         qpat_assum `PERM (consumed ++ inst::later) _`
-           (mp_tac o PURE_REWRITE_RULE [later_eq, src_eq, GSYM APPEND_ASSOC, APPEND]))) >>
-     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
+  qabbrev_tac `creates = \i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]` >>
+  (* Select the source CREATE that aborts or reaches the request cut. *)
+  `?picked cpre c after wpre wpost m cut.
+     srcpre ++ inst::srcpost = cpre ++ c::after /\ MEM inst after /\
+     later = wpre ++ c::wpost /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+     m <= n /\ (!i. MEM i cpre ==> MEM i picked) /\ ~MEM inst picked /\
+     LENGTH (FILTER (\i. MEM i picked /\ MEM i.inst_opcode [CREATE; CREATE2]) wpre) = m /\
+     inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) cpre) tOracle cut /\
+     (!sr. inv_ev_ftrace orc p d C cpre s0 sr /\ LENGTH (FILTER creates cpre) = m ==>
+           (?u. step_inst_base c sr = Abort ExHalt_abort u) \/
+           (m = n /\ ?u. step_inst_base c sr = OK u))` by
+    (drule_all halt_available_source_cut >> strip_tac
+     >- suspend "select_reached" >>
+     suspend "select_halted") >>
+  `active_inst fn' inst tOracle` by
+    (qpat_assum `ev_reachable orc s C' p d fn' inst tOracle`
+       (mp_tac o PURE_ONCE_REWRITE_RULE [ev_reachable_cases]) >>
+     metis_tac[]) >>
   `?front aobs middle ac back.
      bb'.bb_instructions = front ++ aobs::(middle ++ ac::back) /\
      LENGTH front = LENGTH (pseudos ++ consumed) /\ aobs.inst_id = inst.inst_id /\
@@ -456,12 +578,9 @@ Resume dft_create_halt_core[source_reached]:
      simp[LIST_REL_APPEND_EQ]) >>
   qabbrev_tac `ws = inst::wpre` >>
   qabbrev_tac `actual = inst::middle` >>
-  qabbrev_tac `after = cpost ++ inst::srcpost` >>
-  `srcpre ++ inst::srcpost = cpre ++ c::after` by
-    (simp[Abbr `after`] >> PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
   `inst::later = ws ++ c::wpost` by simp[Abbr `ws`] >>
   `bb.bb_instructions = pseudos ++ (cpre ++ c::after) /\ MEM inst after` by
-    simp[Abbr `after`] >>
+    metis_tac[] >>
   `MAP (\i. i.inst_id) bb'.bb_instructions =
     MAP (\i. i.inst_id) (pseudos ++ (consumed ++ (ws ++ c::wpost)))` by
     (qpat_assum `MAP _ bb'.bb_instructions = _` (mp_tac o REWRITE_RULE [GSYM MAP_APPEND]) >>
@@ -527,11 +646,11 @@ Resume dft_create_halt_core[source_reached]:
                     (nk i <=> kept a)) ws actual` by
     (qpat_x_assum `LIST_REL _ ws actual` mp_tac >>
      simp[LIST_REL_EL_EQN] >> strip_tac >> simp[] >>
-     qx_gen_tac `m` >> strip_tac >>
-     `nk (EL m ws) <=> kept (EL m ws)` by
+     qx_gen_tac `pos` >> strip_tac >>
+     `nk (EL pos ws) <=> kept (EL pos ws)` by
        (qpat_assum `!i. MEM i ws ==> (kept i <=> nk i)`
-          (mp_tac o Q.SPEC `EL m ws`) >> simp[EL_MEM] >> tautLib.TAUT_TAC) >>
-     first_x_assum (qspec_then `m` mp_tac) >> simp[] >> strip_tac >> simp[] >>
+          (mp_tac o Q.SPEC `EL pos ws`) >> simp[EL_MEM] >> tautLib.TAUT_TAC) >>
+     first_x_assum (qspec_then `pos` mp_tac) >> simp[] >> strip_tac >> simp[] >>
      drule create_halt_flip_fields >>
      qunabbrev_tac `kept` >> BETA_TAC >> PURE_REWRITE_TAC[flip_operands_inst_outputs, MEM, OR_CLAUSES] >> tautLib.TAUT_TAC) >>
   `PERM (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2]) ws)
@@ -542,20 +661,15 @@ Resume dft_create_halt_core[source_reached]:
     (PURE_REWRITE_TAC[EVERY_MEM] >> qx_gen_tac `i` >> BETA_TAC >> strip_tac >> DISCH_TAC >>
      qpat_x_assum `PERM (FILTER _ ws) (FILTER _ cpre)`
        (mp_tac o Q.SPEC `i` o MATCH_MP PERM_MEM_EQ) >> simp[MEM_FILTER, MEM] >> fs[MEM]) >>
-  `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws) = n` by
+  `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws) = m` by
     (`FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws =
-      FILTER (\i. MEM i srcpre /\ MEM i.inst_opcode [CREATE; CREATE2]) ws` by
-       (simp[FILTER_EQ] >> qpat_x_assum `EVERY (\i. MEM i.inst_opcode [CREATE; CREATE2] ==> MEM i cpre) ws` mp_tac >>
-        simp[EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+      FILTER (\i. MEM i picked /\ MEM i.inst_opcode [CREATE; CREATE2]) ws` by
+       (PURE_REWRITE_TAC[FILTER_EQ] >>
+        qpat_assum `EVERY (\i. MEM i.inst_opcode [CREATE; CREATE2] ==> MEM i cpre) ws`
+          (assume_tac o REWRITE_RULE [EVERY_MEM]) >> metis_tac[]) >>
      qpat_x_assum `FILTER _ ws = FILTER _ ws` (fn th => PURE_REWRITE_TAC [th]) >>
      qunabbrev_tac `ws` >> PURE_REWRITE_TAC[FILTER] >> BETA_TAC >>
-     `~MEM inst srcpre` by
-       (qpat_x_assum `ALL_DISTINCT (srcpre ++ inst::srcpost)` mp_tac >>
-        PURE_REWRITE_TAC[ALL_DISTINCT_APPEND, MEM] >> metis_tac[]) >>
-     qpat_assum `~MEM inst srcpre` (fn th => PURE_REWRITE_TAC [th, AND_CLAUSES, COND_CLAUSES]) >>
-     first_assum ACCEPT_TAC) >>
-  `inv_ev_ftrace orc p d C (FILTER (\x. ~MEM x consumed) cpre) tOracle cut` by
-    metis_tac[] >>
+     ASM_REWRITE_TAC [AND_CLAUSES, COND_CLAUSES]) >>
   `inv_ev_ftrace orc p d C (consumed ++ FILTER (\x. ~MEM x consumed) cpre) s0 cut` by
     metis_tac[inv_ev_ftrace_append] >>
   `inv_ev_ftrace orc p d C (FILTER included (cpre ++ c::after)) s0 cut` by
@@ -578,14 +692,14 @@ Resume dft_create_halt_core[source_reached]:
     (!op. MEM op c.inst_operands ==> eval_operand op sr = eval_operand op rcreate) /\
     sr.vs_initial_fmp = rcreate.vs_initial_fmp /\ sr.vs_current_bb = rcreate.vs_current_bb /\
     sr.vs_call_entry_fmp = rcreate.vs_call_entry_fmp /\ sr.vs_call_ctx = rcreate.vs_call_ctx /\
-    sr.vs_outcomes = rcreate.vs_outcomes /\
+    sr.vs_outcomes = rcreate.vs_outcomes /\ sr.vs_requests = rcreate.vs_requests /\
     LENGTH sr.vs_requests <= LENGTH rcreate.vs_requests +
        LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2])
           (FILTER (\x. ~MEM x (consumed ++ ws)) cpre))` by
     (mp_tac (Q.INST [`sp` |-> `cpre`, `i` |-> `c`, `ss` |-> `after`,
        `a` |-> `ws`, `b` |-> `wpost`, `r` |-> `tOracle`, `u` |-> `cut`,
        `included` |-> `included`, `consumed` |-> `consumed`, `s0` |-> `s0`]
-       create_halt_reference_prefix_fields) >>
+       prefix_create_fields) >>
      impl_tac
      >- (simp[EVERY_MEM, Abbr `included`, inv_memory_observation_def] >>
          rpt conj_tac
@@ -595,7 +709,7 @@ Resume dft_create_halt_core[source_reached]:
          >- (qpat_assum `!x z. id_before (cpre ++ c::after) x z /\ _ ==> _` mp_tac >>
              simp[])
          >- fs[MEM]) >>
-     strip_tac >> qexistsl_tac [`sr`, `ra`] >> qunabbrev_tac `nk` >> BETA_TAC >> simp[]) >>
+     strip_tac >> qexistsl_tac [`sr`, `ra`] >> qunabbrev_tac `nk` >> BETA_TAC >> fs[]) >>
   `inv_ev_ftrace orc p d C (FILTER kept actual) tOracle rcreate` by
     (irule create_halt_reference_replay >> qexistsl_tac [`nk`, `ws`] >> simp[]) >>
   `EVERY (\x. ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL]) (FILTER nk ws)` by
@@ -610,36 +724,33 @@ Resume dft_create_halt_core[source_reached]:
      qpat_x_assum `EVERY (\i. MEM i.inst_opcode [CREATE; CREATE2] ==> MEM i cpre) ws`
        (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >>
      simp[MEM] >> Cases_on `i.inst_opcode` >> simp[]) >>
-  `LENGTH rcreate.vs_requests = k` by
+  `LENGTH rcreate.vs_requests = LENGTH t.vs_requests + m` by
     (drule_all create_halt_trace_request_length >>
-     qpat_assum `LENGTH (FILTER _ ws) = n` (mp_tac o REWRITE_RULE [MEM]) >>
-     simp[Abbr `n`] >> decide_tac) >>
-  `FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2])
-          (FILTER (\x. ~MEM x (consumed ++ ws)) cpre) = []` by
-    (simp[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER, MEM_APPEND] >> qx_gen_tac `i` >> strip_tac >>
-     qpat_assum `PERM (FILTER _ ws) (FILTER _ cpre)`
-       (mp_tac o Q.SPEC `i` o MATCH_MP PERM_MEM_EQ) >> simp[MEM_FILTER] >> metis_tac[]) >>
-  `LENGTH sr.vs_requests <= k` by
-    (qpat_x_assum `LENGTH sr.vs_requests <= _` mp_tac >> simp[]) >>
+     qpat_assum `LENGTH (FILTER _ ws) = m` (mp_tac o REWRITE_RULE [MEM]) >>
+     simp[Abbr `tOracle`] >> decide_tac) >>
+  `LENGTH sr.vs_requests <= k` by fs[Abbr `n`] >>
   `ev_reachable orc s C p d fn c sr` by
     (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`cpre`, `bb`, `startinst`, `pseudos`, `after`, `s0`] >> simp[]) >>
   `lowered_mem_fact eom C fn c sr` by metis_tac[] >>
-  `?u. step_inst_base c sr = OK u` by
-    (`?mid. inv_ev_ftrace orc p d C cpre s0 mid /\
-            inv_ev_ftrace orc p d C (c::cpost) mid sS` by
-       (qpat_x_assum `inv_ev_ftrace orc p d C srcpre s0 sS` mp_tac >>
-        PURE_ASM_REWRITE_TAC[inv_ev_ftrace_append] >> simp[]) >>
-     `mid = sr` by metis_tac[create_halt_ftrace_unique] >>
-     qpat_x_assum `inv_ev_ftrace orc p d C (c::cpost) mid sS` mp_tac >>
-     simp[Once inv_ev_ftrace_def] >>
-     `c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE` by fs[MEM] >>
-     simp[ev_step_ordinary, step_inst_non_invoke] >> metis_tac[]) >>
-  `?u. step_inst_base c (rcreate with vs_outcomes := []) = Abort ExHalt_abort u` by
-    (irule create_halt_clip_exhalt >> simp[] >> qexists_tac `sr` >> simp[] >>
-     qx_gen_tac `opnd` >> strip_tac >>
-     qpat_assum `!op. MEM op c.inst_operands ==> _` (mp_tac o Q.SPEC `opnd`) >>
-     Cases_on `opnd` >> simp[eval_operand_def, lookup_var_def]) >>
+  `LENGTH (FILTER creates cpre) = m` by
+    (qpat_assum `PERM (FILTER _ ws) (FILTER _ cpre)` (mp_tac o MATCH_MP PERM_LENGTH) >>
+     simp[Abbr `creates`]) >>
+  `?u. step_inst_base c
+        (rcreate with vs_outcomes := TAKE (n - m) rcreate.vs_outcomes) =
+       Abort ExHalt_abort u` by
+    (`(?u. step_inst_base c sr = Abort ExHalt_abort u) \/
+        (m = n /\ ?u. step_inst_base c sr = OK u)` by
+       (first_x_assum (qspec_then `sr` mp_tac) >> simp[]) >>
+     MATCH_MP_TAC (Q.INST [`s` |-> `sr`] create_halt_clip_exhalt) >>
+     `!op. MEM op c.inst_operands ==>
+       eval_operand op sr =
+       eval_operand op (rcreate with vs_outcomes := TAKE (n - m) rcreate.vs_outcomes)` by
+       (qx_gen_tac `opnd` >>
+        qpat_assum `!op. MEM op c.inst_operands ==> _` (mp_tac o Q.SPEC `opnd`) >>
+        Cases_on `opnd` >> simp[eval_operand_def, lookup_var_def]) >>
+     simp[TAKE_0] >>
+     metis_tac[]) >>
   qabbrev_tac `j = LENGTH front + LENGTH actual` >>
   `active_inst fn' c (rcreate with vs_inst_idx := j)` by
     (`rcreate.vs_current_bb = tOracle.vs_current_bb` by
@@ -664,16 +775,20 @@ Resume dft_create_halt_core[source_reached]:
      mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `c`, `sS` |-> `sr`,
        `t` |-> `rcreate with vs_inst_idx := j`, `C` |-> `C`, `C'` |-> `C'`,
        `eom` |-> `eom`] halt_observation_paired_fact) >> simp[] >> metis_tac[]) >>
-  qabbrev_tac `tCut = t with vs_outcomes := TAKE n t.vs_outcomes` >>
+  qabbrev_tac `tCut = t with
+    <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+      vs_outcomes := TAKE n t.vs_outcomes|>` >>
   `~t.vs_call_ctx.cc_static` by
     (`~tOracle.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
      fs[Abbr `tOracle`]) >>
+  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by fs[Abbr `tOracle`] >>
   `lookup_block tCut.vs_current_bb fn'.fn_blocks = SOME bb'` by
-    (`tCut.vs_current_bb = tOracle.vs_current_bb` by simp[Abbr `tCut`, Abbr `tOracle`] >>
-     metis_tac[]) >>
+    (simp[Abbr `tCut`] >> metis_tac[]) >>
   `gas_ahead_agree_upto orc p d fn' tCut n` by
-    (qpat_x_assum `gas_ahead_agree_upto orc p d fn' t _` mp_tac >>
-     qunabbrev_tac `tCut` >> simp_tac (srw_ss()) [gas_ahead_agree_upto_def, Abbr `n`]) >>
+    (irule gas_ahead_agree_upto_bridge >>
+     qunabbrev_tac `tCut` >>
+     MATCH_MP_TAC (Q.INST [`bb` |-> `bb'`, `os` |-> `TAKE n t.vs_outcomes`] gas_pad_agree) >>
+     asm_rewrite_tac[]) >>
   `tCut.vs_inst_idx = LENGTH front` by fs[Abbr `tCut`, Abbr `tOracle`] >>
   `bb'.bb_instructions = front ++ actual ++ c::back` by
     (PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >>
@@ -681,7 +796,7 @@ Resume dft_create_halt_core[source_reached]:
        PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th, APPEND]) >>
      metis_tac[]) >>
   drule_all create_halt_window_actual >> strip_tac >>
-  `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) actual) = n` by
+  `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) actual) = m` by
     metis_tac[] >>
   `!i l. MEM i (actual ++ [c]) /\ MEM (Label l) i.inst_operands ==>
          l IN FDOM tCut.vs_labels` by
@@ -738,29 +853,29 @@ Resume dft_create_halt_core[source_reached]:
      qpat_assum `FILTER _ (consumed ++ (ws ++ c::wpost)) = _`
        (fn th => PURE_REWRITE_TAC [th]) >>
      qunabbrev_tac `todo` >> simp_tac (srw_ss()) []) >>
-  `!x y. MEM x todo /\ MEM y todo /\
-         id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id y.inst_id /\
-         id_before (ws ++ c::wpost) y x ==> dft_gas_swap_pair x y` by
-    (rpt strip_tac >>
+  `!prod user. MEM prod todo /\ MEM user todo /\
+         id_before (MAP (\i. i.inst_id) bb.bb_instructions) prod.inst_id user.inst_id /\
+         id_before (ws ++ c::wpost) user prod ==> dft_gas_swap_pair prod user` by
+    (qx_genl_tac [`prod`, `user`] >> strip_tac >>
      `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
        metis_tac[bb_inst_ids_distinct, wf_function_def] >>
-     `MEM x bb.bb_instructions /\ MEM y bb.bb_instructions` by
+     `MEM prod bb.bb_instructions /\ MEM user bb.bb_instructions` by
        (qpat_assum `bb.bb_instructions = pseudos ++ (cpre ++ c::after)`
           (fn th => PURE_REWRITE_TAC [th, MEM_APPEND]) >>
-        qpat_assum `MEM x todo` mp_tac >> qpat_assum `MEM y todo` mp_tac >>
+        qpat_assum `MEM prod todo` mp_tac >> qpat_assum `MEM user todo` mp_tac >>
         qunabbrev_tac `todo` >> PURE_REWRITE_TAC[MEM_FILTER, MEM_APPEND] >> tautLib.TAUT_TAC) >>
-     `id_before bb.bb_instructions x y` by metis_tac[id_before_ids_invert] >>
-     `id_before (cpre ++ c::after) x y` by
-       (qpat_x_assum `id_before bb.bb_instructions x y` mp_tac >>
+     `id_before bb.bb_instructions prod user` by metis_tac[id_before_ids_invert] >>
+     `id_before (cpre ++ c::after) prod user` by
+       (qpat_x_assum `id_before bb.bb_instructions prod user` mp_tac >>
         qpat_assum `bb.bb_instructions = pseudos ++ (cpre ++ c::after)`
           (fn th => PURE_REWRITE_TAC [th, id_before_append]) >>
-        `~MEM x pseudos` by
-          (qpat_assum `MEM x todo` mp_tac >> qunabbrev_tac `todo` >>
+        `~MEM prod pseudos` by
+          (qpat_assum `MEM prod todo` mp_tac >> qunabbrev_tac `todo` >>
            PURE_REWRITE_TAC[MEM_FILTER] >>
            qpat_assum `EVERY (\i. ~is_pseudo i.inst_opcode) (cpre ++ c::after)`
-             (mp_tac o Q.SPEC `x` o REWRITE_RULE [EVERY_MEM]) >>
+             (mp_tac o Q.SPEC `prod` o REWRITE_RULE [EVERY_MEM]) >>
            qpat_assum `EVERY (\i. is_pseudo i.inst_opcode) pseudos`
-             (mp_tac o Q.SPEC `x` o REWRITE_RULE [EVERY_MEM]) >> BETA_TAC >> tautLib.TAUT_TAC) >>
+             (mp_tac o Q.SPEC `prod` o REWRITE_RULE [EVERY_MEM]) >> BETA_TAC >> tautLib.TAUT_TAC) >>
         simp[] >> metis_tac[id_before_mem]) >>
      metis_tac[id_before_append_right]) >>
   `!a i b v. ws ++ [c] = a ++ i::b /\ MEM v (inst_uses i) ==>
@@ -773,72 +888,266 @@ Resume dft_create_halt_core[source_reached]:
         `fn` |-> `fn`, `bb` |-> `bb`, `s` |-> `tOracle`, `todo` |-> `todo`]
        create_halt_window_operands) >>
      `PERM (a ++ i::(b ++ wpost)) todo` by metis_tac[] >> simp[]) >>
-  (* Draft replay stopped in the operand-domain transfer below.
   `!a i b v. actual ++ [c] = a ++ i::b /\ MEM v (inst_uses i) ==>
       v IN FDOM tCut.vs_vars \/ EXISTS (\x. MEM v x.inst_outputs) a` by
     (rpt strip_tac >>
      `LIST_REL (\x y. y = x \/ (y = flip_operands x /\ is_flippable x.inst_opcode))
         (ws ++ [c]) (actual ++ [c])` by
        (irule LIST_REL_APPEND_suff >> simp[]) >>
-     `?pre h post. ws ++ [c] = pre ++ h::post /\
-         LIST_REL (\x y. y = x \/ (y = flip_operands x /\ is_flippable x.inst_opcode)) pre a /\
-         (i = h \/ (i = flip_operands h /\ is_flippable h.inst_opcode))` by
+     `?prefix h suffix. ws ++ [c] = prefix ++ h::suffix /\
+         LIST_REL (\x y. y = x \/ (y = flip_operands x /\ is_flippable x.inst_opcode)) prefix a /\
+         set (inst_uses i) = set (inst_uses h)` by
        (qpat_x_assum `LIST_REL _ (ws ++ [c]) (actual ++ [c])` mp_tac >>
         qpat_assum `actual ++ [c] = a ++ i::b` (fn th => PURE_REWRITE_TAC [th]) >>
         PURE_ONCE_REWRITE_TAC[LIST_REL_SPLIT2] >>
-        simp[LIST_REL_CONS2, GSYM APPEND_ASSOC, APPEND] >> metis_tac[]) >>
+        PURE_REWRITE_TAC[LIST_REL_CONS2] >>
+        REPEAT (pop_assum kall_tac) >> metis_tac[create_halt_flip_fields]) >>
      `MEM v (inst_uses h)` by
-       (Cases_on `i = h` >> fs[] >>
-        drule create_halt_flip_fields >> simp[EXTENSION] >> metis_tac[]) >>
-     qpat_assum `!a i b v. ws ++ [c] = _ ==> _`
-       (mp_tac o Q.SPECL [`pre`, `h`, `post`, `v`]) >>
-     simp[] >>
+       (qpat_assum `set (inst_uses i) = set (inst_uses h)`
+          (mp_tac o Q.SPEC `v` o SIMP_RULE (srw_ss()) [EXTENSION]) >> simp[]) >>
      `FDOM tCut.vs_vars = FDOM tOracle.vs_vars` by
        (qunabbrev_tac `tCut` >> qunabbrev_tac `tOracle` >> simp_tac (srw_ss()) []) >>
-     strip_tac >> simp[] >>
-     `?pos. pos < LENGTH pre /\ MEM v (EL pos pre).inst_outputs` by
-       (qpat_x_assum `EXISTS _ pre` mp_tac >> simp[EXISTS_MEM, MEM_EL] >> metis_tac[]) >>
-     qpat_x_assum `LIST_REL _ pre a` mp_tac >> simp[LIST_REL_EL_EQN] >> strip_tac >>
-     simp[EXISTS_MEM] >> qexists_tac `EL pos a` >> conj_tac >- metis_tac[EL_MEM] >>
-     qpat_assum `!n. n < LENGTH pre ==> _` (mp_tac o Q.SPEC `pos`) >>
+     `v IN FDOM tOracle.vs_vars \/ EXISTS (\x. MEM v x.inst_outputs) prefix` by
+       (qpat_assum `!a i b v. ws ++ [c] = _ /\ _ ==> _`
+          (MATCH_MP_TAC o Q.SPECL [`prefix`, `h`, `suffix`, `v`]) >>
+        ASM_REWRITE_TAC []) >>
+     simp[] >>
+     `?pos. pos < LENGTH prefix /\ MEM v (EL pos prefix).inst_outputs` by
+       (qpat_x_assum `EXISTS _ prefix` mp_tac >> simp[EXISTS_MEM, MEM_EL] >> metis_tac[]) >>
+     qpat_x_assum `LIST_REL _ prefix a` mp_tac >> simp[LIST_REL_EL_EQN] >> strip_tac >>
+     DISJ2_TAC >> simp[EXISTS_MEM] >>
+     qexists_tac `EL pos a` >> conj_tac >- metis_tac[EL_MEM] >>
+     qpat_assum `!n. n < LENGTH prefix ==> _` (mp_tac o Q.SPEC `pos`) >>
      simp[flip_operands_inst_outputs] >> metis_tac[flip_operands_inst_outputs]) >>
-  *)
-  `!a i b v. actual ++ [c] = a ++ i::b /\ MEM v (inst_uses i) ==>
-      v IN FDOM tCut.vs_vars \/ EXISTS (\x. MEM v x.inst_outputs) a` by (halt_open_goal_tac "REACHED SOURCE OPERAND DOMAIN" >> cheat) >>
-  `create_halt_exempt (lowered_mem_fact eom C') fn' tCut` suffices_by
-    (qpat_assum `Abbrev (tCut = _)` (fn th =>
-       PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >> simp[Abbr `n`]) >>
-  PURE_REWRITE_TAC[create_halt_exempt_def] >>
-  conj_tac >- simp[Abbr `tCut`] >>
-  qexistsl_tac [`bb'`, `j`] >> conj_tac >- first_assum ACCEPT_TAC >>
-  mp_tac (Q.SPECL [`actual`, `front`, `tCut`, `tOracle`, `{}`, `n`]
+  `!a i b ra read_cut. actual = a ++ i::b /\ kept i /\
+         Eff_MEMORY IN read_effects i.inst_opcode /\
+         inv_ev_ftrace orc p d C (FILTER kept a) tOracle ra /\
+         read_cut = (ra with vs_inst_idx := LENGTH front + LENGTH a) ==>
+         EVERY (\(off,len). len = 0 \/ off + len <= eom \/ w2n read_cut.vs_initial_fmp <= off)
+           (inst_mem_ranges i read_cut)` by
+    (rpt gen_tac >> strip_tac >>
+     `inst_mem_ranges i read_cut = inst_mem_ranges i ra` by
+       (irule supply_inst_mem_ranges_cong >> simp[eval_op_inst_idx]) >>
+     simp[] >>
+     mp_tac (Q.INST [`initial` |-> `s`, `pre` |-> `cpre`, `ps` |-> `pseudos`,
+       `first` |-> `startinst`, `union_state` |-> `cut`, `r` |-> `tOracle`]
+       halt_window_kept_read_ranges) >>
+     impl_tac
+     >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         TRY (simp[Abbr `included`, Abbr `nk`] >> NO_TAC)
+         >- (rpt gen_tac >> strip_tac >> metis_tac[]) >>
+         PURE_REWRITE_TAC [EVERY_MEM] >> qx_gen_tac `wi` >> strip_tac >>
+         qpat_assum `EVERY (\i. inst_wf i /\ ~is_terminator _ /\ _) ws`
+           (mp_tac o Q.SPEC `wi` o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+     disch_then (qspecl_then [`a`, `i`, `b`, `ra`] mp_tac) >> simp[]) >>
+  qexistsl_tac [`bb'`, `j`] >>
+  `tCut.vs_current_bb = t.vs_current_bb` by simp[Abbr `tCut`] >>
+  conj_tac >- metis_tac[] >>
+  `create_halt_run (lowered_mem_fact eom C') fn' bb' j {} tCut` suffices_by
+    (qunabbrev_tac `tCut` >> qunabbrev_tac `n` >> simp[venom_state_fupdcanon]) >>
+  `!i. kept i <=> ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+                  DISJOINT (set i.inst_outputs) dirty` by
+    (qunabbrev_tac `kept` >> simp_tac (srw_ss()) []) >>
+  `j = LENGTH front + LENGTH actual` by simp_tac (srw_ss()) [Abbr `j`] >>
+  `{} SUBSET dirty` by simp_tac (srw_ss()) [] >>
+  `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) actual) <= n` by
+    ASM_REWRITE_TAC [] >>
+  MATCH_MP_TAC (Q.SPECL [`actual`, `front`, `tCut`, `tOracle`, `{}`, `n`]
     (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `fn` |-> `fn'`, `bb` |-> `bb'`,
       `kept` |-> `kept`, `dirty` |-> `dirty`, `c` |-> `c`, `j` |-> `j`,
       `back` |-> `back`, `eom` |-> `eom`] create_halt_run_window)) >>
-  impl_tac
-  >- (rpt conj_tac >>
-      TRY (first_assum ACCEPT_TAC) >>
-      TRY (qunabbrev_tac `kept` >> qunabbrev_tac `j` >> simp_tac (srw_ss()) [] >> NO_TAC) >>
-      TRY (qpat_assum `LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) actual) = n`
-             (fn th => PURE_REWRITE_TAC [th, arithmeticTheory.SUB_EQUAL_0, TAKE_0,
-                                          arithmeticTheory.LESS_EQ_REFL]) >>
-           (first_assum ACCEPT_TAC ORELSE
-            (qexists_tac `rcreate` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-             qpat_assum `step_inst_base c (rcreate with vs_outcomes := []) = _`
-               (fn th => REPEAT (POP_ASSUM (K ALL_TAC)) >> assume_tac th) >> metis_tac[])) >> NO_TAC) >>
-      halt_open_goal_tac "REACHED SOURCE" >> (* Kept draft: suspend "reached_window_open" *) cheat) >>
-  simp[]
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (qpat_assum `!a i b ra cut. _ ==> EVERY _ (inst_mem_ranges i cut)`
+        (fn th => REPEAT (pop_assum kall_tac) >> assume_tac th) >>
+      metis_tac[]) >>
+  qexists_tac `rcreate` >> ASM_REWRITE_TAC [] >> simp_tac (srw_ss()) []
 QED
 
-Resume dft_create_halt_core[source_halted]:
-  `wf_function fn` by metis_tac[dft_fn_rel_def] >>
+
+Resume dft_create_halt_core[select_reached]:
+  `ev_reachable orc s C p d fn inst sS` by
+    (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`srcpre`, `bb`, `startinst`, `pseudos`, `srcpost`, `s0`] >>
+     simp[]) >>
+  `inst_mem_ranges inst sS = inst_mem_ranges inst tOracle` by
+    metis_tac[halt_crossing_trace_fields] >>
+  `sS.vs_current_bb = tOracle.vs_current_bb /\
+    sS.vs_initial_fmp = tOracle.vs_initial_fmp` by
+    metis_tac[halt_crossing_trace_fields] >>
+  `active_inst fn inst sS /\ active_inst fn' inst tOracle` by
+    (conj_tac
+     >- (qpat_assum `ev_reachable orc s C p d fn inst sS` mp_tac >>
+         rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
+     qpat_assum `ev_reachable orc s C' p d fn' inst tOracle` mp_tac >>
+     rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
+  `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by
+    (irule (iffLR inv_ev_ftrace_slice) >>
+     conj_tac >- (qexistsl_tac [`pseudos`, `inst::srcpost`] >> simp[APPEND_ASSOC]) >>
+     first_assum ACCEPT_TAC) >>
+  `decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst tOracle` by
+    (strip_tac >> irule inv_static_observation_decode_read >>
+     conj_tac >- metis_tac[] >>
+     qexistsl_tac [`C`, `bb`, `bb'`, `consumed`, `d`, `later`, `orc`, `p`,
+       `pseudos`, `s0`, `sS`, `srcpost`, `srcpre`] >> gvs[]) >>
+  `k < LENGTH sS.vs_requests` by
+    (CCONTR_TAC >> `LENGTH sS.vs_requests <= k` by decide_tac >>
+     `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>
+     metis_tac[halt_observation_paired_fact]) >>
+  `EVERY (\x. dft_gas_swap_pair x inst) (FILTER (\i. ~MEM i consumed) srcpre) /\
+   EVERY (\x. dft_gas_swap_pair x inst) (FILTER (\i. MEM i consumed) srcpost)` by
+    (fs[EVERY_MEM] >> metis_tac[dft_gas_swap_pair_sym]) >>
+  mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `tOracle`, `u`]
+    (Q.INST [`ctx` |-> `C`, `obs` |-> `inst`]
+      inv_ev_crossed_request_trace)) >> simp[] >> strip_tac >>
+  mp_tac (Q.SPECL [`FILTER (\i. MEM i consumed) srcpost`, `sS`, `u`]
+    (Q.INST [`ctx` |-> `C`, `obs` |-> `inst`] inv_ev_crossed_request_trace)) >>
+  simp[] >> strip_tac >>
+  `LENGTH tOracle.vs_requests = LENGTH t.vs_requests` by simp[Abbr `tOracle`] >>
+  `k - LENGTH t.vs_requests <
+   LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2])
+     (FILTER (\i. ~MEM i consumed) srcpre))` by
+    (qpat_assum `tOracle.vs_requests ++ extra = sS.vs_requests ++ extra'`
+       (mp_tac o AP_TERM ``LENGTH : call_request list -> num``) >>
+     simp[] >> decide_tac) >>
+  drule_all (Q.INST [`n` |-> `n`, `obs` |-> `inst`] create_halt_select_crossed_create) >>
+  strip_tac >>
+  `?cpre cpost. srcpre = cpre ++ c::cpost` by metis_tac[MEM_SPLIT] >>
+  `?cut. inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) cpre) tOracle cut` by
+    (qpat_assum `srcpre = cpre ++ c::cpost` (fn eq =>
+       qpat_assum `inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) srcpre) tOracle u`
+         (mp_tac o PURE_ONCE_REWRITE_RULE [eq])) >>
+     PURE_REWRITE_TAC[FILTER_APPEND_DISTRIB, inv_ev_ftrace_append] >> metis_tac[]) >>
+  qexistsl_tac [`srcpre`, `cpre`, `c`, `cpost ++ inst::srcpost`,
+                `wpre`, `wpost`, `cut`] >>
+  `LENGTH (FILTER (\i. MEM i srcpre /\ (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2)) wpre) = n` by
+    (qpat_assum `LENGTH (FILTER _ wpre) = _` (assume_tac o REWRITE_RULE [MEM]) >>
+     qpat_assum `Abbrev (n = _)` (fn th =>
+       PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `LENGTH (FILTER _ wpre) = n` (fn th => PURE_REWRITE_TAC [th]) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  TRY (simp[MEM_APPEND] >> NO_TAC) >>
+  TRY (qpat_assum `MEM c.inst_opcode [CREATE; CREATE2]`
+         (ACCEPT_TAC o REWRITE_RULE [MEM]))
+  >- (qpat_assum `ALL_DISTINCT (srcpre ++ inst::srcpost)` mp_tac >>
+      PURE_REWRITE_TAC[ALL_DISTINCT_APPEND, MEM] >> metis_tac[]) >>
+  rpt strip_tac >> DISJ2_TAC >> simp[] >>
+  `inv_ev_ftrace orc p d C (c::cpost) sr sS` by
+    (qpat_assum `srcpre = cpre ++ c::cpost` (fn eq =>
+       qpat_assum `inv_ev_ftrace orc p d C srcpre s0 sS`
+         (mp_tac o PURE_ONCE_REWRITE_RULE [eq])) >>
+     PURE_REWRITE_TAC [inv_ev_ftrace_append] >> metis_tac[create_halt_ftrace_unique]) >>
+  `c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE` by fs[MEM] >>
+  qpat_assum `inv_ev_ftrace orc p d C (c::cpost) sr sS`
+    (strip_assume_tac o PURE_ONCE_REWRITE_RULE [inv_ev_ftrace_def]) >>
+  qpat_assum `c.inst_opcode <> GAS` (fn gas =>
+    qpat_assum `c.inst_opcode <> INVOKE` (fn invoke =>
+      qpat_assum `ev_step orc p d _ C c sr = OK _`
+        (assume_tac o SIMP_RULE bool_ss [gas, invoke, ev_step_ordinary, step_inst_non_invoke]))) >>
+  metis_tac[]
+QED
+
+Resume dft_create_halt_core[select_halted]:
   `bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost))` by
     (asm_rewrite_tac[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
   `ev_reachable orc s C p d fn x sX` by
     (irule halt_ftrace_reaches_next >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`pre`, `bb`, `startinst`, `pseudos`, `post ++ inst::srcpost`, `s0`] >>
      simp[]) >>
-  halt_open_goal_tac "HALTED SOURCE" >> (* Kept draft: suspend "halted_window_open" *) cheat
+  qabbrev_tac `m = MIN n (LENGTH (FILTER creates pre))` >>
+  `LENGTH (FILTER creates (pre ++ [x])) = SUC (LENGTH (FILTER creates pre))` by
+    simp[FILTER_APPEND_DISTRIB, Abbr `creates`] >>
+  `m < LENGTH (FILTER creates (pre ++ [x]))` by simp[Abbr `m`, arithmeticTheory.MIN_DEF] >>
+  `PERM (consumed ++ inst::later) ((pre ++ [x]) ++ inst::(post ++ srcpost))` by
+    (irule PERM_ALL_DISTINCT >>
+     qpat_assum `PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost)`
+       (fn th => PURE_REWRITE_TAC [MATCH_MP PERM_MEM_EQ th]) >>
+     `ALL_DISTINCT (consumed ++ inst::later)` by metis_tac[ALL_DISTINCT_PERM] >>
+     fs[ALL_DISTINCT_APPEND, MEM_APPEND] >> metis_tac[]) >>
+  `ALL_DISTINCT ((pre ++ [x]) ++ inst::(post ++ srcpost))` by
+    metis_tac[ALL_DISTINCT_PERM] >>
+  mp_tac (Q.INST [`n` |-> `m`, `srcpre` |-> `pre ++ [x]`,
+      `srcpost` |-> `post ++ srcpost`, `obs` |-> `inst`]
+    create_halt_select_crossed_create) >>
+  impl_tac >-
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     `FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2])
+        (FILTER (\i. ~MEM i consumed) (pre ++ [x])) = FILTER creates (pre ++ [x])` by
+       simp[FILTER_FILTER, Abbr `creates`, CONJ_COMM] >>
+     pop_assum (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`wpre`, `c`, `wpost`] strip_assume_tac) >>
+  `?cpre rest. pre ++ [x] = cpre ++ c::rest` by metis_tac[MEM_SPLIT] >>
+  `LENGTH cpre <= LENGTH pre` by
+    (qpat_assum `pre ++ [x] = _` (mp_tac o AP_TERM ``LENGTH : instruction list -> num``) >>
+     simp[] >> decide_tac) >>
+  `cpre = TAKE (LENGTH cpre) pre` by
+    (qpat_assum `pre ++ [x] = _`
+       (mp_tac o AP_TERM ``TAKE (LENGTH (cpre:instruction list)) : instruction list -> instruction list``) >>
+     qpat_assum `LENGTH cpre <= LENGTH pre`
+       (fn bound => simp_tac bool_ss
+         [TAKE_APPEND1, TAKE_LENGTH_ID, arithmeticTheory.LESS_EQ_REFL, bound]) >>
+     metis_tac[]) >>
+  `pre = cpre ++ DROP (LENGTH cpre) pre` by
+    metis_tac[TAKE_DROP] >>
+  `?cut. inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) cpre) tOracle cut` by
+    (qpat_assum `pre = cpre ++ _` (fn eq =>
+       qpat_assum `inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i consumed) pre) tOracle _`
+         (mp_tac o PURE_ONCE_REWRITE_RULE [eq])) >>
+     PURE_REWRITE_TAC[FILTER_APPEND_DISTRIB, inv_ev_ftrace_append] >> metis_tac[]) >>
+  `DROP (LENGTH cpre) pre ++ [x] = c::rest` by
+    (qpat_assum `pre ++ [x] = cpre ++ c::rest` mp_tac >>
+     qpat_assum `pre = cpre ++ DROP (LENGTH cpre) pre`
+       (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+     simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND_11]) >>
+  `creates c` by
+    (`MEM c later` by simp[MEM_APPEND] >>
+     `ALL_DISTINCT (consumed ++ inst::later)` by metis_tac[ALL_DISTINCT_PERM] >>
+     qpat_x_assum `ALL_DISTINCT (consumed ++ inst::later)` mp_tac >>
+     simp[Abbr `creates`, ALL_DISTINCT_APPEND, MEM] >> metis_tac[]) >>
+  qexistsl_tac [`pre ++ [x]`, `cpre`, `c`, `rest ++ (post ++ inst::srcpost)`,
+                `wpre`, `wpost`, `m`, `cut`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  TRY (simp[MEM_APPEND, Abbr `m`, arithmeticTheory.MIN_DEF] >> NO_TAC) >>
+  TRY (qpat_assum `MEM c.inst_opcode [CREATE; CREATE2]`
+         (ACCEPT_TAC o REWRITE_RULE [MEM]))
+  >- (qpat_assum `pre ++ [x] = cpre ++ c::rest` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+      simp[MEM_APPEND])
+  >- (qpat_assum `ALL_DISTINCT (srcpre ++ inst::srcpost)` mp_tac >>
+      qpat_assum `srcpre = pre ++ x::post` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp[ALL_DISTINCT_APPEND, MEM, MEM_APPEND] >> metis_tac[]) >>
+  rpt strip_tac >>
+  Cases_on `DROP (LENGTH cpre) pre`
+  >- (`c = x /\ cpre = pre` by fs[] >>
+      `sr = sX` by metis_tac[create_halt_ftrace_unique] >>
+      metis_tac[]) >>
+  rename1 `DROP (LENGTH cpre) pre = h::tail` >>
+  `h = c` by fs[] >>
+  `LENGTH (FILTER creates pre) = SUC (m + LENGTH (FILTER creates tail))` by
+    (`pre = cpre ++ c::tail` by metis_tac[] >>
+     pop_assum (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     simp[FILTER_APPEND_DISTRIB]) >>
+  `m = n` by
+    (qpat_assum `Abbrev (m = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `LENGTH (FILTER creates pre) = SUC _` mp_tac >>
+     simp_tac bool_ss [arithmeticTheory.MIN_DEF] >>
+     rpt strip_tac >> full_simp_tac bool_ss [] >> decide_tac) >>
+  DISJ2_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  `inv_ev_ftrace orc p d C (c::tail) sr sX` by
+    (`pre = cpre ++ c::tail` by metis_tac[] >>
+     pop_assum (fn eq => qpat_assum `inv_ev_ftrace orc p d C pre s0 sX`
+       (mp_tac o PURE_ONCE_REWRITE_RULE [eq])) >>
+     PURE_REWRITE_TAC [inv_ev_ftrace_append] >> metis_tac[create_halt_ftrace_unique]) >>
+  `c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE` by fs[MEM] >>
+  qpat_assum `inv_ev_ftrace orc p d C (c::tail) sr sX`
+    (strip_assume_tac o PURE_ONCE_REWRITE_RULE [inv_ev_ftrace_def]) >>
+  qexists_tac `u` >>
+  qpat_assum `c.inst_opcode <> GAS` (fn gas =>
+    qpat_assum `c.inst_opcode <> INVOKE` (fn invoke =>
+      qpat_assum `ev_step orc p d _ C c sr = OK u`
+        (ACCEPT_TAC o SIMP_RULE bool_ss
+          [gas, invoke, ev_step_ordinary, step_inst_non_invoke])))
 QED
 
 Finalise dft_create_halt_core
