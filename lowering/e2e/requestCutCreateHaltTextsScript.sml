@@ -10,7 +10,7 @@ Ancestors
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
-  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus
+  asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3622,3 +3622,15 @@ val window_halt_kind_text = ``
 val () = if null (free_vars window_halt_kind_text)
          then print_text "R51 window halt kind: oversized or the full count" window_halt_kind_text
          else raise Fail "free variable in R51 text";
+
+(* R52: the entry count R51's right side starts from, stated once for the
+   entry constructor both tops use (the deploy top adds only vs_alloca_next).
+   request_cut_gas_count proves it inline today. *)
+Theorem opt_entry_state_own_count:
+  !prog prog' cplan es.
+    (opt_entry_state_own prog prog' cplan es).vs_requests = [] /\
+    LENGTH (opt_entry_state_own prog prog' cplan es).vs_outcomes =
+      LENGTH (call_requests es)
+Proof
+  simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]
+QED
