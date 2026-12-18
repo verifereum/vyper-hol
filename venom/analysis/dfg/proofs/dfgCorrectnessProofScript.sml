@@ -114,11 +114,9 @@ Theorem dfg_add_defs_lookup:
     dfg_get_def dfg v = SOME inst' \/ (inst' = inst /\ MEM v vs)
 Proof
   Induct_on `vs` >> rw[dfg_add_defs_def] >>
-  first_x_assum (qspecl_then [`dfg with dfg_defs := dfg.dfg_defs |+ (h,inst)`,
-                              `inst`, `v`, `inst'`] mp_tac) >>
+  first_x_assum drule >>
   simp[dfg_get_def_def, FLOOKUP_UPDATE] >>
-  Cases_on `h = v` >> fs[] >>
-  metis_tac[]
+  Cases_on `h = v` >> simp[] >> metis_tac[]
 QED
 
 Theorem dfg_add_inst_get_def:
@@ -366,7 +364,10 @@ Proof
   Induct >> rw[dfg_add_defs_def]
   >- (irule dfg_add_defs_preserve >>
       rw[dfg_get_def_def, FLOOKUP_UPDATE])
-  >- (first_x_assum drule >> metis_tac[])
+  >- (first_x_assum drule >> simp[])
+  >- (irule dfg_add_defs_preserve >>
+      simp[dfg_get_def_def, FLOOKUP_DEF]) >>
+  first_x_assum drule >> simp[]
 QED
 
 (* --------------------------------------------------------------------------
