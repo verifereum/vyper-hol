@@ -3,6 +3,8 @@ Ancestors
   functionInlinerSiteReachBranch functionInlinerSiteFitVarSupport
   functionInlinerSiteFitDynamic functionInlinerSiteGuard functionInlinerSiteRun
   frameRawProjection frameCfgBoundary frameOriginHistoryCompletedWrites reachableNonhalted
+  frameJointTransition o1LowerDloadEntryFetch makeSsaCurrentPhiBatchRuntime
+  functionInlinerSiteReachCalls functionInlinerSiteShape
   simplifyCfgAvailability simplifyCfgMergeEntry o1ContractSimplifyCfgSrcFrame
   blockPrefixEquiv functionInlinerWf cfgNormBase venomWfProps dfAnalyzeProofs cfgTransform
   o1PassContract contextRawReachable contextCodegenRelProps venomExecProofs ctxLookupAgreeHelpers
@@ -85,6 +87,77 @@ Proof
   fs[o1_fn_shape_def] >> rpt strip_tac >>
   `MEM j (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
   fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality inl_reach_source_jump:
+  inst_wf i /\ label_positions_ok i /\
+  (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)) /\
+  MEM i.inst_opcode [JMP;JNZ] ==>
+  ?l. step_inst_base i s = OK (jump_to l s)
+Proof
+  simp[MEM] >> strip_tac >> gvs[inst_wf_def, label_positions_ok_def,
+    step_inst_base_opcode_eqs, LET_THM]
+  >- metis_tac[] >>
+  rename1 `~is_label_operand selector` >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) [selector]` by
+    (irule inl_reach_plain_operands >> simp[]) >>
+  Cases_on `eval_operand selector s` >> gvs[] >> IF_CASES_TAC >> metis_tac[]
+QED
+
+Theorem inl_reach_branch_progress:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  MEM i.inst_opcode [JMP;JNZ] ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_source_shape >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor >>
+  drule_then assume_tac scfg_frame_reachable_active >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `~s.vs_halted` by metis_tac[frame_reachable_not_halted] >>
+  `is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by fs[MEM,is_terminator_def] >>
+  drule_all_then (qx_choose_then `l` assume_tac) inl_reach_source_jump >>
+  drule_all_then strip_assume_tac source_branch_successor >>
+  drule_all source_phi_path >>
+  disch_then (qx_choosel_then [`from_bb`,`path`] strip_assume_tac) >>
+  `from_bb = pb` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `from_bb = pb` SUBST_ALL_TAC >>
+  `s.vs_inst_idx < LENGTH pb.bb_instructions` by
+    (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+     simp[get_instruction_def, AllCaseEqs()]) >>
+  `MEM sb fn.fn_blocks /\ sb.bb_label = l` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `fn_cfg_edge fn s.vs_current_bb l` by
+    metis_tac[fn_cfg_edge_def, lookup_block_MEM, lookup_block_label] >>
+  `?sp. eval_phis (jump_to l s) sb.bb_instructions = OK sp` by
+    (irule current_phi_batch_success_all >> rpt strip_tac >>
+     rename1 `MEM j sb.bb_instructions` >>
+     `inst_wf j` by (fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+     `phi_well_formed j.inst_operands /\ LENGTH j.inst_outputs = 1` by
+       (qpat_x_assum `inst_wf j` mp_tac >> simp[inst_wf_def]) >>
+     `?v. MEM (s.vs_current_bb,v) (phi_pairs j.inst_operands)` by
+       metis_tac[fn_phis_cover_preds_def] >>
+     `?selected. resolve_phi s.vs_current_bb j.inst_operands = SOME (Var selected)` by
+       metis_tac[phi_pairs_resolve_phi_some, resolve_phi_well_formed] >>
+     `IS_SOME (lookup_var selected s)` by
+       (mp_tac (Q.INST [`bi` |-> `i`, `i` |-> `j`, `u` |-> `selected`]
+           (SPEC_ALL source_branch_phi_ready)) >>
+        impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        disch_then ACCEPT_TAC) >>
+     Cases_on `j.inst_outputs` >> gvs[eval_one_phi_def, eval_operand_def, jump_to_def,
+       lookup_var_def, optionTheory.IS_SOME_EXISTS]) >>
+  `enters_block fn (jump_to l s) (sp with vs_inst_idx := phi_prefix_length sb.bb_instructions)` by
+    (simp[enters_block_def] >> qexists_tac `sb` >> simp[jump_to_def]) >>
+  drule_all_then strip_assume_tac ld_wf_enters_block_fetch >>
+  `~(jump_to l s).vs_halted` by simp[jump_to_def] >>
+  `step_inst 0 C i s = OK (jump_to l s)` by simp[step_inst_non_invoke] >>
+  qexists_tac `SOME (OriginBlock 0 (jump_to l s))` >>
+  asm_simp_tac bool_ss [joint_transition_block_iff] >>
+  qexistsl_tac [`sp with vs_inst_idx := phi_prefix_length sb.bb_instructions`,`inst`] >>
+  asm_rewrite_tac[]
 QED
 
 (* Unlike the forward clone simulation, this equation also reflects NONE. *)
