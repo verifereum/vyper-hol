@@ -148,6 +148,25 @@ Proof
   metis_tac[icf_assign_root_op_some_subset, EMPTY_SUBSET]
 QED
 
+Triviality icf_assign_root_empty_exists:
+  !md dfg visited v. md = {} ==> IS_SOME (icf_assign_root md dfg visited v)
+Proof
+  recInduct icf_assign_root_ind >> rpt strip_tac >> gvs[] >>
+  once_rewrite_tac[icf_assign_root_observation] >>
+  Cases_on `v IN visited` >> simp[] >>
+  Cases_on `icf_assign_predecessor dfg v` >> simp[] >>
+  rename1 `icf_assign_predecessor dfg v = SOME src` >>
+  gvs[icf_assign_predecessor_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem icf_assign_root_op_empty_exists:
+  IS_SOME (icf_assign_root_op {} dfg op)
+Proof
+  Cases_on `op` >> simp[icf_assign_root_op_def] >>
+  mp_tac icf_assign_root_empty_exists >> simp[IS_SOME_EXISTS] >>
+  metis_tac[]
+QED
+
 Theorem icf_collect_aliases_some_empty:
   icf_collect_aliases md dfg v = SOME aliases ==>
   icf_collect_aliases {} dfg v = SOME aliases

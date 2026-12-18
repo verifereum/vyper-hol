@@ -56,17 +56,17 @@ Theorem ricf_located_event_original_destination_readonly:
   decode_invoke (EL i (EL cb original.fn_blocks).bb_instructions) = SOME (nm,args) /\
   MEM (EL i (EL cb round.fn_blocks).bb_instructions,p) e.rfe_sites /\
   k < LENGTH args /\ EL k args = Var v /\
-  ircf_alias original (icf_assign_root (dfg_build_function original) {} dst) v ==>
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ircf_alias original root v ==>
   rma_is_readonly ctx0.icf_rma nm k
 Proof
   strip_tac >> drule ricf_located_event_validation >> strip_tac >>
   drule_all ricf_function_trace_readonly_positions >> strip_tac >>
   Cases_on `rma_is_readonly ctx0.icf_rma nm k` >> simp[] >>
   `EL k args' = Var v` by metis_tac[] >>
+  drule_all ricf_located_event_destination_transport >> strip_tac >>
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
-  drule_all ricf_function_trace_assign_root >> strip_tac >>
-  `ircf_alias round (icf_assign_root (dfg_build_function round) {} dst) v` by
-    (fs[icf_collect_aliases_ircf_alias, EXTENSION] >> metis_tac[]) >>
+  `ircf_alias round root v` by metis_tac[] >>
   `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
   `MEM (EL i (EL cb round.fn_blocks).bb_instructions) (fn_insts round)` by
     (simp[venomInstTheory.fn_insts_def] >>

@@ -4,7 +4,7 @@ Theory readonlyInvokeCopyFwdHistorySize
 Ancestors
   readonlyInvokeCopyFwdHistoryAnalysis readonlyInvokeCopyFwdProtectionOrigin
   readonlyMemoryArgsProps venomState readonlyInvokeCopyFwdHistory
-  readonlyInvokeCopyFwdPlan list
+  readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs invokeCopyFwdTransport list option
 
 Theorem ricf_located_event_read_size:
   !dfg.
@@ -13,8 +13,9 @@ Theorem ricf_located_event_read_size:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;src;szop] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ eval_operand szop s = SOME z ==>
   szop = Lit z /\
   (bp_get_read_location dfg e.rfe_ctx.icf_bp
@@ -31,6 +32,9 @@ Proof
   `(EL e.rfe_index (EL b fn.fn_blocks).bb_instructions).inst_opcode = MCOPY` by
     metis_tac[ricf_event_copy_def] >>
   gvs[ricf_event_copy_def] >>
+  `IS_SOME (icf_assign_root_op (icf_multi_defined_vars fn)
+     (dfg_build_function fn) src)` by
+    (simp[icf_multi_defined_vars_ssa] >> metis_tac[IS_SOME_DEF]) >>
   drule_all ricf_source_alloca_witnesses >> strip_tac >>
   gvs[eval_operand_def] >>
   Cases_on `EL e.rfe_index (EL b fn.fn_blocks).bb_instructions` >>
@@ -52,8 +56,9 @@ Theorem ricf_located_event_positive_no_intervening_source_invoke:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;src;szop] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ eval_operand szop s = SOME z /\ 0 < w2n z /\
   ricf_selected_position e current j /\ e.rfe_index < k /\ k < j /\
   k < LENGTH (EL b fn.fn_blocks).bb_instructions ==>
