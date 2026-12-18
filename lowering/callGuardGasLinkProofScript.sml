@@ -146,9 +146,8 @@ Theorem guard_request_cut_pair[local]:
      (?eom. max_live_eom C' = SOME eom /\
         mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
           lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
-     (fin = asm_opt_finalizer ==>
-        code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
-          request_cut k t /\ ~in_static_abort_prefix fn t) C')) ==>
+     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+       request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
   (?fn inst s fuel s' fn' inst' t fuel' t'.
      raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
      LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
@@ -163,9 +162,8 @@ Theorem guard_request_cut_pair[local]:
   (?eom. max_live_eom C' = SOME eom /\
      mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
        lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
-  (fin = asm_opt_finalizer ==>
-     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
-       request_cut k t /\ ~in_static_abort_prefix fn t) C')
+  code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+    request_cut k t /\ ~in_static_abort_prefix fn t) C'
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2
@@ -224,9 +222,8 @@ Theorem guard_selected_request_replay:
      (?eom. max_live_eom C' = SOME eom /\
         mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
           lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
-     (fin = asm_opt_finalizer ==>
-        code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
-          request_cut k t /\ ~in_static_abort_prefix fn t) C')) ==>
+     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+       request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
   !tail res am' rqs obs obs_pre rq outcome sfx H.
   call_external_trace (SOME vs.vs_outcomes)
     (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
@@ -275,9 +272,8 @@ Theorem guard_selected_request_replay:
      (?eom. max_live_eom C' = SOME eom /\
        mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
          lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s) C' vs0) /\
-     (fin = asm_opt_finalizer ==>
-       code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
-         request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) C'))
+     code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+       request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) C')
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!tail res am' rqs obs obs_pre rq outcome sfx H. _`
