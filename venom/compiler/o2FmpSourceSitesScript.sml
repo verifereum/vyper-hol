@@ -8,6 +8,7 @@ Ancestors
   decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
   unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
   fmpStageOpFrame fmpStageOpCode fmpStageOpSimPureScalar fmpStageOpSimPureAffine
+  fmpStageOpSimPureCompare fmpStageOpSimPureShift
   fmpStageOpSimMemReads fmpStageOpSimMemWrites fmpStageOpSimMemCopies
   fmpStageOpSimMemCalls fmpStageOpSimMemCreates fmpStageOpSimMemEffects
   fmpStagePointRanges[qualified]
@@ -328,7 +329,7 @@ Theorem fmp_stretch_ordinary_frame_facts[local]:
   MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
   (!b z. MEM (SOME (b,z)) PG /\ 0 < z ==> b + z <= fmp_frame_base (w2n fmp) stk) /\
   opaque_use_ok fn /\ (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-  taint_ok fn tn inst s /\ active_inst fn' inst t /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\ active_inst fn' inst t /\
   (elo < dimword (:256) ==> lo < dimword (:256)) /\
   ?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
       ptr_use_static_ok P (fn_pv P fn) inst
@@ -347,7 +348,9 @@ Proof
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
   rename1 `EVERY (fn_static_ptr_ok ptrs) X.ctx_functions` >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_state_ok_def] >>
+  `max_live_eom X = SOME eom` by fs[fmp_stretch_root_def] >>
+  `access_ok eom G fn inst s /\ taint_ok fn tn inst s` by
+    metis_tac[ptr_state_ok_def, optionTheory.SOME_11] >>
   `FDOM G SUBSET fn_pv ptrs fn` by
     (drule fmp_stage_prov_support >> disch_then (qspec_then `ptrs` mp_tac) >> simp[]) >>
   `ptr_use_static_ok ptrs (fn_pv ptrs fn) inst` by
@@ -383,9 +386,10 @@ Theorem fmp_stretch_scalar_step[local]:
   active_inst fn inst s /\ ~s.vs_halted /\
   s.vs_gas_readings = t.vs_gas_readings /\
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ADD; SUB; MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET; SHL; SHR; SAR; LT; GT; EQ] /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  (MEM inst.inst_opcode [LT; GT; EQ] ==> elo < dimword (:256)) /\
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] ==>
     elo < dimword (:256) /\ ~in_revert_forward fn s /\
     (stk = [] ==> !z. fl = SOME z ==>
@@ -436,6 +440,19 @@ Proof
       qexistsl [`out`, `x`, `y`, `{}`] >> simp[] >>
       Cases_on `out_prov PG G inst (update_var out x s)` >>
       gvs[step_prov_def, set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
+    Cases_on `MEM inst.inst_opcode [LT; GT; EQ]`
+    >- (
+      `lo < dimword (:256)` by simp[] >>
+      drule_all fmp_focus_compare_update >>
+      disch_then (qspec_then `X'` strip_assume_tac) >>
+      qexistsl [`out`, `x`, `x`, `{}`] >>
+      simp[fmp_value_rel_def, ld_value_agree_scalar, word_agree_except_def]) >>
+    Cases_on `MEM inst.inst_opcode [SHL; SHR; SAR]`
+    >- (
+      drule_all fmp_focus_shift_update >>
+      disch_then (qspec_then `X'` strip_assume_tac) >>
+      qexistsl [`out`, `x`, `y`, `out_taint tn inst s`] >>
+      simp[fmp_value_rel_def, ld_value_agree_scalar]) >>
     `MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
       SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by fs[MEM] >>
     drule_all fmp_focus_clean_scalar_update >>
@@ -496,8 +513,9 @@ Theorem fmp_stretch_clean_scalar_step:
 Proof
   strip_tac >>
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ADD; SUB; MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by fs[MEM] >>
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET; SHL; SHR; SAR; LT; GT; EQ]` by fs[MEM] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by (fs[MEM] >> gvs[]) >>
+  `~MEM inst.inst_opcode [LT; GT; EQ]` by (fs[MEM] >> gvs[]) >>
   mp_tac (Q.INST [`X` |-> `X`, `gs` |-> `gs`, `p` |-> `p`] fmp_stretch_scalar_step) >>
   simp[]
 QED
@@ -527,8 +545,9 @@ Theorem fmp_stretch_affine_step:
 Proof
   strip_tac >>
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ADD; SUB; MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by fs[MEM] >>
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET; SHL; SHR; SAR; LT; GT; EQ]` by fs[MEM] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by (fs[MEM] >> gvs[]) >>
+  `~MEM inst.inst_opcode [LT; GT; EQ]` by (fs[MEM] >> gvs[]) >>
   mp_tac (Q.INST [`X` |-> `X`, `gs` |-> `gs`, `p` |-> `p`] fmp_stretch_scalar_step) >>
   simp[]
 QED
@@ -562,7 +581,8 @@ Theorem fmp_stretch_memory_read_step:
 Proof
   strip_tac >>
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ADD; SUB; MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET]` by fs[MEM] >>
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET; SHL; SHR; SAR; LT; GT; EQ]` by fs[MEM] >>
+  `~MEM inst.inst_opcode [LT; GT; EQ]` by (fs[MEM] >> gvs[]) >>
   mp_tac (Q.INST [`X` |-> `X`, `gs` |-> `gs`, `p` |-> `p`] fmp_stretch_scalar_step) >>
   simp[]
 QED
@@ -1067,4 +1087,60 @@ Proof
   `step_inst k X inst s = OK s1` by simp[] >>
   drule_all fmp_stretch_source_next_sites >> strip_tac >>
   qexistsl [`s1`, `n`, `t1`] >> simp[]
+QED
+Theorem fmp_stretch_compare_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [LT; GT; EQ] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  elo < dimword (:256) /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?s1 t1. r = OK s1 /\ active_inst fn' inst t /\ step_inst k X' inst t = OK t1 /\
+    s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+    fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`X` |-> `X`, `gs` |-> `gs`, `p` |-> `p`] fmp_stretch_scalar_step) >>
+  simp[] >> fs[MEM] >> gvs[]
+QED
+
+Theorem fmp_stretch_shift_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [SHL; SHR; SAR] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?s1 t1. r = OK s1 /\ active_inst fn' inst t /\ step_inst k X' inst t = OK t1 /\
+    s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+    fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`X` |-> `X`, `gs` |-> `gs`, `p` |-> `p`] fmp_stretch_scalar_step) >>
+  simp[] >> fs[MEM] >> gvs[]
 QED
