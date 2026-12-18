@@ -350,22 +350,6 @@ Proof
   metis_tac[make_ssa_order_reach_tail_disjoint]
 QED
 
-Theorem make_ssa_order_invoke_bind_fields[local]:
-  bind_outputs outs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state a e)) = SOME b ==>
-  b.vs_current_bb = a.vs_current_bb /\ b.vs_params = a.vs_params /\
-  b.vs_return_pc_token = a.vs_return_pc_token /\ b.vs_inst_idx = a.vs_inst_idx
-Proof
-  disch_tac >>
-  mp_tac (Q.ISPEC `\u. (u.vs_current_bb,u.vs_params,u.vs_return_pc_token,u.vs_inst_idx)`
-    venomInstProofs1Theory.bind_outputs_preserves) >>
-  simp[update_var_def] >>
-  disch_then (qspecl_then [`outs`, `ret.iret_values`,
-    `adopt_return_fmp ret (merge_callee_state a e)`, `b`] mp_tac) >>
-  Cases_on `ret.iret_adopt_fmp` >>
-  simp[adopt_return_fmp_def, merge_callee_state_def]
-QED
-
 (* Both callers set up the same callee state, so replay uses the exact
    same callee execution and its return record. *)
 Theorem make_ssa_order_cut_invoke_ok:
