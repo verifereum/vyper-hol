@@ -1125,3 +1125,97 @@ Proof
   preserve_outputs_tac (CONJUNCTS output_state_dynarray_operations) >>
   PURE_REWRITE_TAC [optionTheory.option_case_def, SND] >> REWRITE_TAC []
 QED
+
+Triviality output_state_byte_chunks:
+  !p bs off. ^preserves_unit_outputs reserved (compile_store_byte_chunks p bs off)
+Proof
+  BETA_TAC >> recInduct compile_store_byte_chunks_ind >> conj_tac >>
+  REPEAT strip_compiler_args_tac >> PURE_ONCE_REWRITE_TAC [compile_store_byte_chunks_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_bytelike_literal:
+  ^preserves_buffer_outputs reserved (compile_bytelike_literal bs n)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_bytelike_literal_def] >>
+  preserve_outputs_tac (output_state_byte_chunks :: context_outputs)
+QED
+
+Triviality output_state_literal:
+  ^preserves_vv_outputs reserved (compile_literal_vv ty lit)
+Proof
+  BETA_TAC >> Cases_on `lit` >>
+  PURE_REWRITE_TAC [compile_literal_vv_def] >>
+  TRY (rename1 `compile_literal_vv _ (BoolL b) _` >> Cases_on `b`) >>
+  PURE_REWRITE_TAC [compile_literal_vv_def] >>
+  preserve_outputs_tac [output_state_bytelike_literal]
+QED
+
+Triviality output_state_name:
+  ^preserves_vv_outputs reserved (compile_name_vv ce ty id)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_name_vv_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_value_conversions:
+  (!ce ty vv. ^preserves_operand_outputs reserved (compile_materialize_vv ce ty vv)) /\
+  (!v dst src. ^preserves_operand_outputs reserved (compile_bytestring_widen_copy dst v src))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_materialize_vv_def, compile_bytestring_widen_copy_def] >>
+  preserve_outputs_tac (output_state_unwrap :: context_outputs)
+QED
+
+Triviality output_state_snapshot:
+  ^preserves_vv_outputs reserved (compile_snapshot_vv ce copy vv)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_snapshot_vv_def] >>
+  preserve_outputs_tac (output_state_unwrap :: CONJUNCTS output_state_value_conversions)
+QED
+
+Triviality output_state_aggregate_addresses:
+  (!p. ^preserves_operand_outputs reserved (compile_bytestring_hash p)) /\
+  (!p q. ^preserves_operand_outputs reserved (compile_mapping_subscript p q)) /\
+  (!v fixed. ^preserves_operand_outputs reserved (compile_keccak256_key v fixed)) /\
+  (!p i dyn n ws sz sg ctor imm loc. ^preserves_operand_outputs reserved
+    (compile_array_subscript p i dyn n ws sz sg (compile_ptr_load ctor imm loc)))
+Proof
+  BETA_TAC >> rpt conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_bytestring_hash_def, compile_mapping_subscript_def,
+    compile_keccak256_key_def, compile_array_subscript_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+fun derive_outputs rule (goal as (asm, _)) =
+  EVERY (map assume_tac (mapfilter (MATCH_MP (BETA_RULE rule) o ASSUME) asm)) goal;
+
+Triviality output_state_mapping_key:
+  ^preserves_vv_outputs reserved (cfn ce (expr_type e) e) ==>
+  !kt. ^preserves_operand_outputs reserved (lower_mapping_key cfn ce kt e)
+Proof
+  BETA_TAC >> strip_tac >>
+  derive_outputs output_state_lower_value_single >>
+  gen_tac >> PURE_REWRITE_TAC [lower_mapping_key_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_aggregate_addresses)
+QED
+
+Triviality output_state_attribute:
+  ^preserves_vv_outputs reserved (cfn ce ty e) ==>
+  ^preserves_vv_outputs reserved (compile_attribute cfn ce rt ty e fld)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_attribute_def] >> preserve_outputs_tac []
+QED
+
+Triviality output_state_subscript:
+  ^preserves_vv_outputs reserved (cfn ce ty e) /\
+  ^preserves_vv_outputs reserved (cfn ce ty idx) /\
+  ^preserves_vv_outputs reserved (cfn ce (expr_type idx) idx) ==>
+  ^preserves_vv_outputs reserved (compile_subscript cfn ce rt ty e idx)
+Proof
+  BETA_TAC >> strip_tac >>
+  derive_outputs output_state_lower_value_single >>
+  derive_outputs output_state_mapping_key >>
+  PURE_REWRITE_TAC [compile_subscript_def] >>
+  preserve_outputs_tac (output_state_snapshot :: CONJUNCTS output_state_aggregate_addresses @
+    CONJUNCTS output_state_dynarray_operations)
+QED
