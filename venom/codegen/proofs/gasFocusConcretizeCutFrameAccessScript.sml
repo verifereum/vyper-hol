@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  ptrForwardRevertTaintProps[qualified,ignore_grammar]
   ptrSafeRun[qualified]
   decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage gasFocusChronologicalCut
@@ -60,7 +61,7 @@ Proof
           source_memory_write_ranges_def] >>
   `!op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
     metis_tac[ptr_chrono_forward_revert_operands_clean] >>
-  drule_all ptr_chrono_forward_revert_range_clean >> strip_tac >>
+  drule_all ptrForwardRevertTaintPropsTheory.ptr_chrono_forward_revert_range_clean >> strip_tac >>
   simp[access_ok_def, taint_ok_def] >> conj_tac
   >- metis_tac[] >>
   qpat_x_assum `DISJOINT _ _` mp_tac >>
@@ -191,7 +192,8 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
          simp[revert_forward_pair_def] >> metis_tac[]) >>
      metis_tac[]) >>
   `DISJOINT (range_bytes (source_memory_read_ranges at.po_inst at.po_state)) at.po_taint.t_mem` by
-    (irule ptr_chrono_forward_revert_range_clean >> conj_tac
+    (irule ptrForwardRevertTaintPropsTheory.ptr_chrono_forward_revert_range_clean >>
+     conj_tac
      >- (qexistsl [`bb`, `i`, `at.po_state.vs_inst_idx`] >> simp[]) >>
      qexistsl [`C'`, `ht`, `vs`] >> simp[]) >>
   rpt gen_tac >> rename1 `MEM (off,len) _ /\ _ /\ _ /\ byte IN _ ==> _` >> strip_tac >>
