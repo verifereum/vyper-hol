@@ -6064,7 +6064,7 @@ Proof
       qexists `sa` >> simp[])
   >> rpt gen_tac >>
   qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
-    (qspec_then `D` (qspec_then `explicit` mp_tac o CONJUNCT2)) >> simp[]
+    (qspec_then `D` (qspecl_then [`explicit`, `F`] mp_tac o CONJUNCT2)) >> simp[]
 QED
 
 (* At the selected INVOKE, the captured values give the initial

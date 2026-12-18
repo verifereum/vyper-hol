@@ -186,7 +186,7 @@ Proof
       mp_tac (Q.INST [`lo` |-> `0`, `PG` |-> `[]`]
         (Q.SPECL [`transient_lock_code nkey iv sa`, `s`, `u`,
         `G`, `tn`, `G'`, `tn'`, `ctx`, `func`, `bb`]
-        run_inst_seq_gas_origin_ptr_path)) >>
+        (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path))) >>
       (impl_tac >- (qpat_assum `ctx_has_dalloca ctx ==> !pre i post u. _` mp_tac >>
                     simp[])) >>
       `FILTER (\i. i.inst_opcode = GAS) (transient_lock_code nkey iv sa) = []` by
