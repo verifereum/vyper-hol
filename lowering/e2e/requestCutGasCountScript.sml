@@ -19,6 +19,7 @@ Ancestors
   o1PipelineCompose o1ComposeSupport o1FnScheduleDecompHelpers
   o1LabelFlowStaticContracts venomPipelineRunner fcgDefs fcgPostorder irSupply
   createHaltRunPin venomRunBounded
+  o1CreateSizeTransport[qualified,ignore_grammar]
 
 Theorem request_cut_trace_take:
   joint_trace vs0 ctx q0 evs qs qlast /\ j0 <= LENGTH evs ==>
@@ -326,4 +327,35 @@ Proof
         first_assum ACCEPT_TAC) >>
      simp[]) >>
   rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >> simp[]
+QED
+
+Theorem create_halt_request_count:
+  !rq RD SZ RQ j M bb es0 h0 hs0 om0 oms0 s0 inst0 fn0 tn0 G0 PG0 stk0 j0 qlast qs evs q0 vs0 C.
+    EVERY wf_function C.ctx_functions /\ joint_trace vs0 C q0 evs qs qlast /\
+    j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 /\
+    vs0.vs_requests = [] /\
+    LENGTH vs0.vs_outcomes = LENGTH (call_requests es0) /\
+    ~s0.vs_call_ctx.cc_static /\ EVERY inst_wf bb.bb_instructions /\
+    create_halt_run
+      (\fn i st. M fn i st /\
+         (st.vs_inst_idx = j ==>
+            st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+            st.vs_gas_readings = RD /\
+            ?value off.
+              eval_operand (EL 0 i.inst_operands) st = SOME value /\
+              eval_operand (EL 1 i.inst_operands) st = SOME off /\
+              venom_create_request st value off SZ
+                (if i.inst_opcode = CREATE then NONE
+                 else eval_operand (EL 3 i.inst_operands) st) = rq)) fn0 bb j {} s0 ==>
+    2 * max_code_size < w2n SZ \/ LENGTH RQ = LENGTH (call_requests es0)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!rq rqs. record_request rq rqs = rqs ++ [rq]` by simp[record_request_def] >>
+  `raw_reachable vs0 C fn0 inst0 s0` by
+    (drule_all joint_trace_reachable_at >> simp[] >> metis_tac[joint_config_raw]) >>
+  drule_all o1CreateSizeTransportTheory.raw_reachable_oracle_length >> strip_tac >>
+  qspecl_then [`M`, `fn0`, `bb`, `j`, `{}`, `s0`, `RQ`, `SZ`, `rq`, `RD`]
+    mp_tac window_halt_kind >>
+  simp[record_request_def]
 QED
