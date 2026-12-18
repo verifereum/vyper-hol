@@ -3,7 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -218,6 +218,58 @@ Proof
   >- (irule generated_name_below_supply >> simp[]) >>
   disj2_tac >>
   mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var + k`] fresh_name_free)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_reserve_fresh:
+  ^output_state_ok reserved st /\ fresh_var st = (v, st') ==>
+  ^output_state_ok (v INSERT reserved) st'
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC) >> simp[fresh_var_def] >>
+  disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
+  first_assum (mp_tac o MATCH_MP (el 5 (CONJUNCTS (BETA_RULE output_state_primitives)))) >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `n` |-> `st.cs_next_var`] fresh_name_free)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  simp[NoAsms, fresh_var_def, state_insts_def, all_blocks_def, generated_name_below_supply] >>
+  rpt strip_tac >> gvs[generated_name_below_supply] >> metis_tac[]
+QED
+
+Triviality output_state_reserving_bind:
+  (!v. ^preserves_outputs (v INSERT reserved) (k v)) ==>
+  ^preserves_outputs reserved (comp_bind fresh_var k)
+Proof
+  BETA_TAC >> strip_tac >> gen_tac >> disch_then ASSUME_TAC >>
+  Cases_on `fresh_var st` >> rename1 `fresh_var st = (v, st')` >>
+  simp[NoAsms, comp_bind_def, pairTheory.UNCURRY_DEF, LET_THM,
+       ASSUME ``fresh_var st = (v, st')``] >>
+  match_mp_tac (BETA_RULE (Q.INST [`keep` |-> `reserved`,
+    `reserved` |-> `v INSERT reserved`] output_state_remove_reservations)) >>
+  conj_tac
+  >- (qpat_x_assum `!v s. _ ==> _` (qspecl_then [`v`, `st'`] match_mp_tac) >>
+      match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`] output_state_reserve_fresh)) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[SUBSET_DEF]
+QED
+
+Triviality output_state_declared_alloca:
+  ce.ce_alloca_locals /\ ^output_state_ok reserved st /\
+  declare_local ce id ty st = (ce', st') ==>
+  ^output_state_ok reserved (SND (emit_local_alloca ce' id st'))
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC
+    (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC)) >>
+  simp[declare_local_def, fresh_var_def, comp_bind_def, comp_return_def, LET_THM] >>
+  disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
+  simp[NoAsms, emit_local_alloca_def, FLOOKUP_UPDATE] >>
+  simp[NoAsms, emit_inst_eq] >>
+  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `inst` |-> `
+     mk_inst st.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes ce ty))]
+       [STRING #"%" (toString st.cs_next_var)]`] output_state_append_instruction)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[NoAsms, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC,
+       mk_inst_def, generated_name_below_supply] >>
+  mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`] fresh_name_free)) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
   simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
 QED
