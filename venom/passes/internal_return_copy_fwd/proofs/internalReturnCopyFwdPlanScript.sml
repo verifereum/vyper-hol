@@ -90,27 +90,29 @@ Proof
 QED
 
 Theorem icf_collect_aliases_ircf_alias:
-  !fn x. icf_collect_aliases (dfg_build_function fn) x =
-         {v | ircf_alias fn x v}
+  !md fn x aliases.
+    icf_collect_aliases md (dfg_build_function fn) x = SOME aliases ==>
+    aliases = {v | ircf_alias fn x v}
 Proof
   rpt gen_tac >> qspecl_then [`fn`, `x`] strip_assume_tac
     ircf_collect_aliases_fixpoint >>
   simp[icf_collect_aliases_def] >>
+  strip_tac >> gvs[AllCaseEqs()] >>
   simp[EXTENSION] >> gen_tac >> eq_tac
   >- (gvs[SUBSET_DEF] >> metis_tac[]) >>
   strip_tac >> drule ircf_alias_least_closed >>
-  disch_then (qspec_then `res` mp_tac) >> simp[]
+  disch_then (qspec_then `aliases` mp_tac) >> simp[]
 QED
 
 Theorem ircf_alias_use_positions_mem:
   !fn x v inst pos.
     MEM (v,inst,pos)
       (icf_alias_use_positions (dfg_build_function fn)
-        (icf_collect_aliases (dfg_build_function fn) x)) <=>
+        {v | ircf_alias fn x v}) <=>
     ircf_alias fn x v /\ MEM inst (fn_insts fn) /\
     pos < LENGTH inst.inst_operands /\ EL pos inst.inst_operands = Var v
 Proof
-  simp[icf_collect_aliases_ircf_alias, icf_alias_use_positions_mem,
+  simp[icf_alias_use_positions_mem,
        ircf_alias_finite, icf_use_positions_mem] >>
   rpt gen_tac >> eq_tac
   >- (rpt strip_tac >> drule dfg_build_function_uses_sound >> simp[]) >>
@@ -128,12 +130,15 @@ Proof
 QED
 
 Theorem ircf_assign_root_alias:
-  !dfg visited v fn.
-    dfg = dfg_build_function fn /\ fn_inst_wf fn ==>
-    ircf_alias fn (icf_assign_root dfg visited v) v
+  !md dfg visited v fn root.
+    dfg = dfg_build_function fn /\ fn_inst_wf fn /\
+    icf_assign_root md dfg visited v = SOME root ==>
+    ircf_alias fn root v
 Proof
   recInduct icf_assign_root_ind >> rpt strip_tac >> gvs[] >>
+  qpat_x_assum `icf_assign_root _ _ _ _ = SOME _` mp_tac >>
   once_rewrite_tac[icf_assign_root_def] >>
+  Cases_on `v IN md` >> simp[] >>
   Cases_on `v IN visited` >> simp[ircf_alias_refl] >>
   Cases_on `dfg_get_def (dfg_build_function fn) v` >> simp[ircf_alias_refl] >>
   rename1 `dfg_get_def (dfg_build_function fn) v = SOME inst` >>
@@ -147,7 +152,7 @@ Proof
   Cases_on `inst.inst_operands` >> simp[ircf_alias_refl] >>
   Cases_on `h` >> simp[ircf_alias_refl] >>
   Cases_on `t` >> simp[ircf_alias_refl] >>
-  irule ircf_alias_assign >> qexistsl_tac [`inst`, `s`] >>
+  strip_tac >> irule ircf_alias_assign >> qexistsl_tac [`inst`, `s`] >>
   simp[] >> first_x_assum irule >> simp[]
 QED
 
@@ -250,10 +255,14 @@ QED
    ircf_try_forward computes them. *)
 Definition ircf_copy_roots_def:
   ircf_copy_roots fn (inst:instruction) =
+    let md = icf_multi_defined_vars fn in
+    let dfg = dfg_build_function fn in
     case inst.inst_operands of
       [Var dv; Var sv; Lit sz] =>
-        SOME (icf_assign_root (dfg_build_function fn) {} dv,
-              icf_assign_root (dfg_build_function fn) {} sv, sz)
+        (case (icf_assign_root md dfg {} dv, icf_assign_root md dfg {} sv) of
+           (SOME d, SOME s) =>
+             OPTION_MAP (K (d,s,sz)) (icf_collect_aliases md dfg d)
+         | _ => NONE)
     | _ => NONE
 End
 
@@ -371,8 +380,8 @@ Proof
   drule ircf_is_ret_buf_source_uses >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `MEM (Var v) _` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
-  `MEM (v,inst,n) (icf_alias_use_positions ctx.icf_dfg
-      (icf_collect_aliases ctx.icf_dfg s))` by
+  `aliases = {v | ircf_alias fn s v}` by metis_tac[icf_collect_aliases_ircf_alias] >>
+  `MEM (v,inst,n) (icf_alias_use_positions ctx.icf_dfg aliases)` by
     simp[ircf_alias_use_positions_mem] >>
   first_x_assum (qspecl_then [`v`, `inst`, `n`] mp_tac) >>
   simp[] >> strip_tac >> gvs[icf_is_assign_output_use_def] >>
@@ -381,7 +390,7 @@ Proof
 QED
 
 Theorem ircf_forward_original_dst_position:
-  !fn bb cur ctx k new_insts dst src sz inst v pos.
+  !fn bb cur ctx k new_insts dst src sz inst v pos root.
     wf_function fn /\ MEM bb fn.fn_blocks /\
     ctx.icf_dfg = dfg_build_function fn /\
     MAP (\i. i.inst_id) cur.bb_instructions =
@@ -389,7 +398,8 @@ Theorem ircf_forward_original_dst_position:
     ircf_try_forward ctx cur k = SOME new_insts /\
     (EL k cur.bb_instructions).inst_operands = [Var dst; Var src; Lit sz] /\
     MEM inst (fn_insts fn) /\
-    ircf_alias fn (icf_assign_root ctx.icf_dfg {} dst) v /\
+    icf_assign_root ctx.icf_multi_defined ctx.icf_dfg {} dst = SOME root /\
+    ircf_alias fn root v /\
     pos < LENGTH inst.inst_operands /\ EL pos inst.inst_operands = Var v /\
     inst.inst_opcode <> ASSIGN /\
     inst.inst_id <> (EL k cur.bb_instructions).inst_id ==>
@@ -398,8 +408,9 @@ Theorem ircf_forward_original_dst_position:
 Proof
   rpt gen_tac >> strip_tac >>
   drule ircf_try_forward_checks >> strip_tac >> gvs[] >>
-  `MEM (v,inst,pos) (icf_alias_use_positions ctx.icf_dfg
-     (icf_collect_aliases ctx.icf_dfg (icf_assign_root ctx.icf_dfg {} dst)))` by
+  `dst_aliases = {v | ircf_alias fn dst_root v}` by
+    metis_tac[icf_collect_aliases_ircf_alias] >>
+  `MEM (v,inst,pos) (icf_alias_use_positions ctx.icf_dfg dst_aliases)` by
     simp[ircf_alias_use_positions_mem] >>
   first_x_assum (qspecl_then [`v`, `inst`, `pos`] mp_tac) >>
   simp[icf_is_assign_output_use_def] >> strip_tac >> gvs[] >>
@@ -410,6 +421,7 @@ Theorem ircf_try_forward_original_ok:
   !fn bb cur ctx k new_insts.
     wf_function fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
     ctx.icf_dfg = dfg_build_function fn /\
+    ctx.icf_multi_defined = icf_multi_defined_vars fn /\
     MAP (\i. i.inst_id) cur.bb_instructions =
       MAP (\i. i.inst_id) bb.bb_instructions /\
     k < LENGTH bb.bb_instructions /\
@@ -421,8 +433,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule ircf_try_forward_checks >> strip_tac >>
   drule ircf_try_forward_prefix_and_copy >> strip_tac >>
-  qexistsl_tac [`icf_assign_root ctx.icf_dfg {} dst`,
-               `icf_assign_root ctx.icf_dfg {} src`, `sz`] >>
+  qexistsl_tac [`dst_root`, `src_root`, `sz`] >>
   gvs[] >> simp[ircf_copy_roots_def, ircf_fwd_ok_def] >>
   conj_tac >- metis_tac[ircf_assign_root_alias] >>
   conj_tac >- metis_tac[ircf_alloca_of_dfg] >>
@@ -470,8 +481,14 @@ Proof
   rpt gen_tac >>
   simp[ircf_copy_roots_def, ircf_no_dst_write_alias_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
+  qpat_assum `icf_collect_aliases _ _ _ = SOME _`
+    (SUBST_ALL_TAC o MATCH_MP icf_collect_aliases_ircf_alias) >>
   first_x_assum (qspec_then `bb` mp_tac) >>
-  simp[icf_collect_aliases_ircf_alias] >> metis_tac[]
+  simp[] >>
+  disch_then (qspecl_then [`copy`, `dv`, `sv`, `sz`, `d`,
+                           `{v | ircf_alias fn d v}`] mp_tac) >>
+  simp[] >> disch_then (qspecl_then [`bb2`, `inst`, `v`] mp_tac) >>
+  simp[]
 QED
 
 Theorem ircf_copy_roots_mcopy_no_alias:
@@ -726,6 +743,7 @@ Theorem ircf_block_plan_step:
     wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
     ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks /\
     ctx.icf_dfg = dfg_build_function fn /\
+    ctx.icf_multi_defined = icf_multi_defined_vars fn /\
     ircf_block_plan fn bb cur /\
     ircf_try_forward ctx cur k = SOME insts ==>
     ircf_block_plan fn bb (cur with bb_instructions := insts)
@@ -753,9 +771,9 @@ QED
 
 Resume ircf_block_plan_step[pointwise]:
   drule ircf_try_forward_update >> strip_tac >>
-  `d = icf_assign_root ctx.icf_dfg {} dst /\
-   s = icf_assign_root ctx.icf_dfg {} src` by
-    gvs[ircf_copy_roots_def] >>
+  `dst_root = d /\ src_root = s` by gvs[ircf_copy_roots_def] >>
+  `dst_aliases = {v | ircf_alias fn d v}` by
+    metis_tac[icf_collect_aliases_ircf_alias] >>
   `i < LENGTH cur.bb_instructions` by simp[] >>
   `EL i cur.bb_instructions =
     if i IN ircf_fwds bb cur then mk_nop_inst (EL i bb.bb_instructions)
@@ -809,7 +827,7 @@ Resume ircf_block_plan_step[ordinary]:
       simp[instruction_component_equality] >>
       irule MAP_CONG >> simp[] >> gen_tac >> strip_tac >>
       Cases_on `x` >>
-      simp[ircf_redirect_op_def, icf_collect_aliases_ircf_alias, COND_RAND]) >>
+      simp[ircf_redirect_op_def, COND_RAND]) >>
   suspend "unselected"
 QED
 

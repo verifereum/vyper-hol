@@ -6,7 +6,7 @@ Ancestors
   invokeCopyFwdCommonDefs readonlyInvokeCopyFwdDefs finite_map words
   venomWfProps venomExecSemantics readonlyInvokeCopyFwdPlan
   o1LowerDloadOccurrence internalReturnCopyFwdAlias venomInstProps venomExecProofs
-  ptrDiscipline venomState arithmetic
+  ptrDiscipline venomState arithmetic invokeCopyFwdTransport pred_set option
 
 Theorem ircf_alias_boundary_available_root:
   !fn root v. ircf_alias fn root v ==>
@@ -33,18 +33,21 @@ Theorem ricf_source_alloca_witnesses:
   k < LENGTH bb.bb_instructions /\
   (EL k bb.bb_instructions).inst_opcode = MCOPY /\
   (EL k bb.bb_instructions).inst_operands = [Var dst;src;szop] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME dr /\
+  IS_SOME (icf_assign_root_op (icf_multi_defined_vars fn)
+    (dfg_build_function fn) src) /\
+  dfg_get_def (dfg_build_function fn) dr = SOME di /\
   icf_is_alloca di ==>
   ?sv sz da sa.
     src = Var sv /\ szop = Lit sz /\
     MEM da (fn_insts fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+    da.inst_outputs = [dr] /\
     da.inst_operands = [Lit sz] /\
     MEM sa (fn_insts fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit sz] /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dst /\
-    icf_assign_root (dfg_build_function fn) {} sv = sv
+    ircf_alias fn dr dst /\
+    icf_assign_root (icf_multi_defined_vars fn) (dfg_build_function fn) {} sv = SOME sv
 Proof
   strip_tac >>
   `MEM (EL k bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
@@ -53,22 +56,25 @@ Proof
     (fs[ricf_src_alloca_def] >> metis_tac[]) >>
   `?z. szop = Lit z /\ icf_matches_alloca_size di z` by
     (fs[ricf_full_alloca_copies_def] >> metis_tac[]) >> gvs[] >>
-  `icf_assign_root (dfg_build_function fn) {} sv = sv` by
-    (simp[Once icf_assign_root_def, icf_is_alloca_def] >>
-     fs[icf_is_alloca_def]) >>
+  `icf_assign_root (icf_multi_defined_vars fn) (dfg_build_function fn) {} sv = SOME sv` by
+    (qpat_x_assum `IS_SOME (icf_assign_root_op _ _ _)` mp_tac >>
+     fs[icf_is_alloca_def, icf_assign_root_op_def] >>
+     once_rewrite_tac[icf_assign_root_observation] >>
+     Cases_on `sv IN icf_multi_defined_vars fn` >>
+     simp[icf_assign_predecessor_def]) >>
   `icf_matches_alloca_size si z` by
     (fs[ricf_full_alloca_copies_def] >>
      qpat_x_assum `!bb copy_inst dst src_op size_op. _`
        (qspecl_then [`bb`,`EL k bb.bb_instructions`,`dst`,`Var sv`,`Lit z`] mp_tac) >>
      simp[icf_assign_root_op_def] >> metis_tac[]) >>
-  `ircf_alloca_of fn (icf_assign_root (dfg_build_function fn) {} dst) z /\
-   ircf_alloca_of fn sv z` by metis_tac[ircf_alloca_of_dfg] >>
+  `ircf_alloca_of fn dr z /\ ircf_alloca_of fn sv z` by metis_tac[ircf_alloca_of_dfg] >>
   fs[ircf_alloca_of_def] >> metis_tac[ircf_assign_root_alias]
 QED
 
 (* Static witnesses are extracted only against the DFG of this exact function. *)
 Theorem ricf_event_alloca_witnesses:
   ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
+  icf_multi_defined_vars fn SUBSET e.rfe_ctx.icf_multi_defined /\
   MEM bb fn.fn_blocks /\ fn_inst_wf fn /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn ==>
   ?dst sv dr sr sz da sa.
@@ -81,28 +87,25 @@ Theorem ricf_event_alloca_witnesses:
     ircf_alias fn dr dst /\ ircf_alias fn sr sv
 Proof
   strip_tac >> drule ricf_event_copy_shape >> strip_tac >>
-  `MEM (ricf_event_copy e bb) bb.bb_instructions` by
-    metis_tac[ricf_event_copy_def, EL_MEM] >>
-  `?di. dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
-    icf_is_alloca di` by
-    (qpat_x_assum `ricf_event_ok _ _` mp_tac >>
-     simp[ricf_event_ok_def, ricf_try_forward_def] >>
-     gvs[AllCaseEqs(), ricf_event_copy_def, icf_is_alloca_def] >> metis_tac[]) >>
+  drule_all ricf_event_root_checks >> strip_tac >>
+  `icf_assign_root (icf_multi_defined_vars fn)
+     (dfg_build_function fn) {} dst = SOME d /\
+   icf_assign_root_op (icf_multi_defined_vars fn)
+     (dfg_build_function fn) src = SOME s` by
+    metis_tac[icf_assign_root_some_subset, icf_assign_root_op_some_subset] >>
   `?sv z da sa.
     src = Var sv /\ sz = Lit z /\
     MEM da (fn_insts fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
-    da.inst_operands = [Lit z] /\
+    da.inst_outputs = [d] /\ da.inst_operands = [Lit z] /\
     MEM sa (fn_insts fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit z] /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dst /\
-    icf_assign_root (dfg_build_function fn) {} sv = sv` by
-    (irule ricf_source_alloca_witnesses >> simp[] >>
-     qexistsl_tac [`bb`,`e.rfe_index`] >>
-     gvs[ricf_event_copy_def]) >>
-  gvs[] >> simp[ricf_event_roots_def, icf_assign_root_op_def] >>
-  metis_tac[ircf_alias_refl]
+    ircf_alias fn d dst /\
+    icf_assign_root (icf_multi_defined_vars fn) (dfg_build_function fn) {} sv =
+      SOME sv` by
+    (irule ricf_source_alloca_witnesses >> simp[] >> conj_tac
+     >- (qexists_tac `di` >> metis_tac[]) >>
+     qexistsl_tac [`bb`,`e.rfe_index`] >> gvs[ricf_event_copy_def]) >>
+  gvs[icf_assign_root_op_def, ircf_alias_refl] >> metis_tac[]
 QED
 
 (* Execution payload deliberately has no validation or analysis-context field. *)
@@ -225,6 +228,9 @@ Proof
   strip_tac >>
   `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
   drule occurrence_alias_reachable >> simp[] >> strip_tac >>
+  `icf_multi_defined_vars fn SUBSET e.rfe_ctx.icf_multi_defined` by
+    (`ssa_form fn` by metis_tac[EVERY_MEM, venomWfTheory.wf_ssa_def] >>
+     simp[icf_multi_defined_vars_ssa]) >>
   drule_all ricf_event_alloca_witnesses >> strip_tac >>
   `e.rfe_index < LENGTH bb.bb_instructions /\
    (ricf_event_copy e bb).inst_opcode = MCOPY` by

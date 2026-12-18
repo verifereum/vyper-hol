@@ -10,6 +10,7 @@
 
 Theory readonlyInvokeCopyFwdProofs
 Ancestors
+  invokeCopyFwdTransport
   basePtrDefs cfgAnalysis
   readonlyInvokeCopyFwdProtectionProducers
   readonlyInvokeCopyFwdHistoryCopyAbort readonlyInvokeCopyFwdHistoryInheritedAccess
@@ -96,15 +97,26 @@ Proof
   simp[ricf_witness_main_def, mk_raw_function_def]
 QED
 
+Triviality ricf_witness_multi_defined[simp]:
+  icf_multi_defined_vars ricf_witness_main = {} /\
+  icf_multi_defined_vars ricf_witness_callee = {}
+Proof
+  conj_tac >> irule icf_multi_defined_vars_ssa >> EVAL_TAC
+QED
+
 Theorem ricf_witness_main_aliases[simp]:
-  icf_assign_root (dfg_build_function ricf_witness_main) {} "%dst" = "%dst" /\
-  icf_assign_root (dfg_build_function ricf_witness_main) {} "%src" = "%src" /\
+  icf_assign_root {}
+    (dfg_build_function ricf_witness_main) {} "%dst" = SOME "%dst" /\
+  icf_assign_root {}
+    (dfg_build_function ricf_witness_main) {} "%src" = SOME "%src" /\
   dfg_get_def (dfg_build_function ricf_witness_main) "%dst" =
     SOME (mk_inst 2 ALLOCA [Lit 32w] ["%dst"]) /\
   dfg_get_def (dfg_build_function ricf_witness_main) "%src" =
     SOME (mk_inst 1 ALLOCA [Lit 32w] ["%src"]) /\
-  icf_collect_aliases (dfg_build_function ricf_witness_main) "%dst" = {"%dst"} /\
-  icf_collect_aliases (dfg_build_function ricf_witness_main) "%src" = {"%src"} /\
+  icf_collect_aliases {}
+    (dfg_build_function ricf_witness_main) "%dst" = SOME {"%dst"} /\
+  icf_collect_aliases {}
+    (dfg_build_function ricf_witness_main) "%src" = SOME {"%src"} /\
   icf_use_positions (dfg_build_function ricf_witness_main) "%src" =
     [(mk_inst 3 MSTORE [Var "%src"; Lit 99w] [], 0);
      (mk_inst 4 MCOPY [Var "%dst"; Var "%src"; Lit 32w] [], 1)] /\
@@ -138,11 +150,11 @@ Proof
        mk_inst_def, entry_block_def,
        collect_param_info_def, has_ret_instruction_def, build_param_index_def,
        rma_init_state_def, FLOOKUP_UPDATE] >>
-  qmatch_goalsub_abbrev_tac `dfg_build_function callee_fn` >>
-  qabbrev_tac `callee_dfg = dfg_build_function callee_fn` >>
+  qmatch_goalsub_abbrev_tac `fn_var_defs callee_fn` >>
+  qabbrev_tac `callee_defs = fn_var_defs callee_fn` >>
   qunabbrev_tac `callee_fn` >>
-  qmatch_goalsub_abbrev_tac `dfg_build_function main_fn` >>
-  qabbrev_tac `main_dfg = dfg_build_function main_fn` >>
+  qmatch_goalsub_abbrev_tac `fn_var_defs main_fn` >>
+  qabbrev_tac `main_defs = fn_var_defs main_fn` >>
   qunabbrev_tac `main_fn` >>
   ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >>
   simp[rma_fixpoint_step_def, FLOOKUP_UPDATE] >>

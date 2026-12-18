@@ -9,6 +9,7 @@
 
 Theory internalReturnCopyFwdProofs
 Ancestors
+  invokeCopyFwdTransport
   internalReturnCopyFwdSim internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
   readonlyMemoryArgsProps
   readonlyMemoryArgsDefs callLayoutDefs memLocDefs o1PassContract
@@ -60,6 +61,8 @@ Theorem ircf_is_ret_buf_source_auth:
     icf_auth_ok ctx.icf_fn_meta ctx.icf_functions ctx.icf_rma
 Proof
   simp[ircf_is_ret_buf_source_def] >> rpt gen_tac >>
+  Cases_on `icf_collect_aliases ctx.icf_multi_defined ctx.icf_dfg src_root` >>
+  simp[] >>
   qmatch_goalsub_abbrev_tac `LENGTH inv_sites = 1` >>
   Cases_on `inv_sites` >> simp[] >>
   Cases_on `t` >> simp[] >>
@@ -260,15 +263,26 @@ Proof
   simp[ircf_witness_main_def, mk_raw_function_def]
 QED
 
+Triviality ircf_witness_multi_defined[simp]:
+  icf_multi_defined_vars ircf_witness_main = {} /\
+  icf_multi_defined_vars ircf_witness_callee = {}
+Proof
+  conj_tac >> irule icf_multi_defined_vars_ssa >> EVAL_TAC
+QED
+
 Theorem ircf_witness_main_aliases[simp]:
-  icf_assign_root (dfg_build_function ircf_witness_main) {} "%dst" = "%dst" /\
-  icf_assign_root (dfg_build_function ircf_witness_main) {} "%src" = "%src" /\
+  icf_assign_root {}
+    (dfg_build_function ircf_witness_main) {} "%dst" = SOME "%dst" /\
+  icf_assign_root {}
+    (dfg_build_function ircf_witness_main) {} "%src" = SOME "%src" /\
   dfg_get_def (dfg_build_function ircf_witness_main) "%dst" =
     SOME (mk_inst 2 ALLOCA [Lit 32w] ["%dst"]) /\
   dfg_get_def (dfg_build_function ircf_witness_main) "%src" =
     SOME (mk_inst 1 ALLOCA [Lit 32w] ["%src"]) /\
-  icf_collect_aliases (dfg_build_function ircf_witness_main) "%dst" = {"%dst"} /\
-  icf_collect_aliases (dfg_build_function ircf_witness_main) "%src" = {"%src"} /\
+  icf_collect_aliases {}
+    (dfg_build_function ircf_witness_main) "%dst" = SOME {"%dst"} /\
+  icf_collect_aliases {}
+    (dfg_build_function ircf_witness_main) "%src" = SOME {"%src"} /\
   icf_use_positions (dfg_build_function ircf_witness_main) "%src" =
     [(mk_inst 3 INVOKE [Label "callee"; Var "%src"] [], 1);
      (mk_inst 4 MCOPY [Var "%dst"; Var "%src"; Lit 32w] [], 1)] /\

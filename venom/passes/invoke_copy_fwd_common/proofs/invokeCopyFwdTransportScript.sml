@@ -2,7 +2,8 @@
    Non-ASSIGN instructions and their use lists may change freely. *)
 Theory invokeCopyFwdTransport
 Ancestors
-  invokeCopyFwdCommonDefs list pair option pred_set
+  invokeCopyFwdCommonDefs readonlyMemoryArgsOrigin venomWf finite_map
+  list pair option pred_set
 
 Definition icf_assign_predecessor_def:
   icf_assign_predecessor dfg v =
@@ -15,14 +16,16 @@ Definition icf_assign_predecessor_def:
 End
 
 Theorem icf_assign_root_observation:
-  icf_assign_root dfg visited v =
-    if v IN visited then v
+  icf_assign_root md dfg visited v =
+    if v IN md then NONE
+    else if v IN visited then SOME v
     else case icf_assign_predecessor dfg v of
-      NONE => v
-    | SOME src => icf_assign_root dfg (v INSERT visited) src
+      NONE => SOME v
+    | SOME src => icf_assign_root md dfg (v INSERT visited) src
 Proof
   CONV_TAC (LHS_CONV (REWR_CONV icf_assign_root_def)) >>
   simp[icf_assign_predecessor_def] >>
+  Cases_on `v IN md` >> simp[] >>
   Cases_on `v IN visited` >> simp[] >>
   Cases_on `dfg_get_def dfg v` >> simp[] >>
   IF_CASES_TAC >> simp[] >>
@@ -31,13 +34,14 @@ Proof
 QED
 
 Theorem icf_assign_root_cong:
-  !dfg visited v.
+  !md dfg visited v.
     !other. (!x. icf_assign_predecessor dfg x =
                  icf_assign_predecessor other x) ==>
-      icf_assign_root dfg visited v = icf_assign_root other visited v
+      icf_assign_root md dfg visited v = icf_assign_root md other visited v
 Proof
   recInduct icf_assign_root_ind >> rpt strip_tac >>
   once_rewrite_tac[icf_assign_root_observation] >>
+  Cases_on `v IN md` >> simp[] >>
   Cases_on `v IN visited` >> simp[] >>
   Cases_on `icf_assign_predecessor dfg v` >> gvs[] >>
   qpat_x_assum `!inst src. _` irule >>
@@ -69,7 +73,7 @@ Theorem icf_collect_aliases_cong:
             inst.inst_opcode = ASSIGN /\ inst.inst_outputs = [out]) <=>
     (?inst. MEM inst (dfg_get_uses other v) /\
             inst.inst_opcode = ASSIGN /\ inst.inst_outputs = [out])) ==>
-  !root. icf_collect_aliases dfg root = icf_collect_aliases other root
+  !md root. icf_collect_aliases md dfg root = icf_collect_aliases md other root
 Proof
   strip_tac >>
   `icf_aliases_step dfg = icf_aliases_step other` by
@@ -79,8 +83,102 @@ QED
 
 Theorem icf_assign_root_op_cong:
   (!x. icf_assign_predecessor dfg x = icf_assign_predecessor other x) ==>
-  !op. icf_assign_root_op dfg op = icf_assign_root_op other op
+  !md op. icf_assign_root_op md dfg op = icf_assign_root_op md other op
 Proof
-  strip_tac >> Cases >> simp[icf_assign_root_op_def] >>
-  irule icf_assign_root_cong >> simp[]
+  strip_tac >> gen_tac >> Cases >> simp[icf_assign_root_op_def] >>
+  drule icf_assign_root_cong >> simp[]
+QED
+
+Theorem icf_collect_aliases_no_assign:
+  !md dfg root.
+    EVERY (\inst. inst.inst_opcode <> ASSIGN) (dfg_get_uses dfg root) ==>
+    icf_collect_aliases md dfg root = SOME {root}
+Proof
+  rw[icf_collect_aliases_def] >>
+  `icf_aliases_step dfg {root} = (F, {root})` by
+    (simp[icf_aliases_step_def] >>
+     `BIGUNION (IMAGE (\inst. if inst.inst_opcode = ASSIGN then
+                      case inst.inst_outputs of [out] => {out} | _ => {}
+                    else {}) (set (dfg_get_uses dfg root))) DIFF {root} = {}` by
+       (fs[EXTENSION, EVERY_MEM, PULL_EXISTS] >> rw[] >>
+        metis_tac[]) >>
+     `!U r:string. U DIFF {r} = {} ==> {r} UNION U = {r}` by
+       (pure_rewrite_tac[EXTENSION, IN_DIFF, NOT_IN_EMPTY, IN_UNION, IN_SING] >>
+        metis_tac[]) >>
+     simp[] >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
+  ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >> simp[] >>
+  ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >> simp[]
+QED
+
+Theorem icf_assign_root_some_subset:
+  !md dfg visited v smaller r.
+    smaller SUBSET md /\ icf_assign_root md dfg visited v = SOME r ==>
+    icf_assign_root smaller dfg visited v = SOME r
+Proof
+  recInduct icf_assign_root_ind >> rpt strip_tac >>
+  qpat_x_assum `icf_assign_root _ _ _ _ = SOME _` mp_tac >>
+  once_rewrite_tac[icf_assign_root_observation] >>
+  Cases_on `v IN md` >> simp[] >>
+  `v NOTIN smaller` by metis_tac[SUBSET_DEF] >> simp[] >>
+  Cases_on `v IN visited` >> simp[] >>
+  Cases_on `icf_assign_predecessor dfg v` >> simp[] >>
+  rename1 `icf_assign_predecessor dfg v = SOME src` >>
+  gvs[icf_assign_predecessor_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem icf_assign_root_some_empty:
+  icf_assign_root md dfg visited v = SOME r ==>
+  icf_assign_root {} dfg visited v = SOME r
+Proof
+  metis_tac[icf_assign_root_some_subset, EMPTY_SUBSET]
+QED
+
+Theorem icf_assign_root_op_some_subset:
+  smaller SUBSET md /\ icf_assign_root_op md dfg op = SOME root ==>
+  icf_assign_root_op smaller dfg op = SOME root
+Proof
+  Cases_on `op` >> simp[icf_assign_root_op_def, AllCaseEqs()] >>
+  metis_tac[icf_assign_root_some_subset]
+QED
+
+Theorem icf_assign_root_op_some_empty:
+  icf_assign_root_op md dfg op = SOME root ==>
+  icf_assign_root_op {} dfg op = SOME root
+Proof
+  metis_tac[icf_assign_root_op_some_subset, EMPTY_SUBSET]
+QED
+
+Theorem icf_collect_aliases_some_empty:
+  icf_collect_aliases md dfg v = SOME aliases ==>
+  icf_collect_aliases {} dfg v = SOME aliases
+Proof
+  simp[icf_collect_aliases_def, AllCaseEqs()]
+QED
+
+Triviality producer_count:
+  !insts.
+    LENGTH (FLAT (MAP (\inst. MAP (K inst) (FILTER ($= v) inst.inst_outputs))
+                      insts)) =
+    LENGTH (FILTER ($= v) (FLAT (MAP (\inst. inst.inst_outputs) insts)))
+Proof
+  Induct >> simp[FILTER_APPEND_DISTRIB, LENGTH_APPEND]
+QED
+
+Theorem icf_multi_defined_vars_ssa:
+  ssa_form fn ==> icf_multi_defined_vars fn = {}
+Proof
+  simp[ssa_form_def, icf_multi_defined_vars_def, EXTENSION] >>
+  strip_tac >> gen_tac >> CCONTR_TAC >> gvs[] >>
+  rename1 `FLOOKUP (fn_var_defs fn) v = SOME insts` >>
+  `1 < LENGTH (FILTER ($= v)
+       (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))))` by
+    (mp_tac (Q.INST [`v` |-> `v`, `fn` |-> `fn`]
+       fn_var_defs_producers) >>
+     simp[] >> disch_then (mp_tac o AP_TERM ``LENGTH : instruction list -> num``) >>
+     simp[producer_count]) >>
+  qmatch_asmsub_abbrev_tac `FILTER ($= v) outs` >>
+  Cases_on `MEM v outs`
+  >- (fs[ALL_DISTINCT_FILTER] >> res_tac >> gvs[]) >>
+  `FILTER ($= v) outs = []` by simp[FILTER_EQ_NIL, EVERY_MEM] >>
+  gvs[]
 QED

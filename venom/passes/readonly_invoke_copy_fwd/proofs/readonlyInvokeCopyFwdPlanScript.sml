@@ -5,7 +5,7 @@
 Theory readonlyInvokeCopyFwdPlan
 Ancestors
   readonlyInvokeCopyFwdDefs readonlyMemoryArgsProps indexedLists dfgAnalysisProps
-  invokeCopyFwdTransport
+  invokeCopyFwdTransport invokeCopyFwdCommonDefs
   list rich_list pair option passSharedDefs allocaRemapSSA
 
 Datatype:
@@ -49,8 +49,10 @@ Definition ricf_event_roots_def:
   ricf_event_roots e bb =
     case (ricf_event_copy e bb).inst_operands of
       [Var dst; src; sz] =>
-        SOME (icf_assign_root e.rfe_ctx.icf_dfg {} dst,
-              icf_assign_root_op e.rfe_ctx.icf_dfg src, sz)
+        (case (icf_assign_root e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg {} dst,
+               icf_assign_root_op e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg src) of
+           (SOME d, SOME s) => SOME (d,s,sz)
+         | _ => NONE)
     | _ => NONE
 End
 
@@ -97,11 +99,26 @@ Proof
   strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
+Theorem ricf_event_root_checks:
+  ricf_event_ok e bb /\
+  (ricf_event_copy e bb).inst_operands = [Var dst; src; sz] ==>
+  ?d s di aliases.
+    icf_assign_root e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg {} dst = SOME d /\
+    icf_assign_root_op e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg src = SOME s /\
+    dfg_get_def e.rfe_ctx.icf_dfg d = SOME di /\ icf_is_alloca di /\
+    icf_collect_aliases e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg d = SOME aliases /\
+    ricf_event_roots e bb = SOME (d,s,sz)
+Proof
+  simp[ricf_event_ok_def, ricf_event_roots_def, ricf_event_copy_def,
+       ricf_try_forward_def] >>
+  strip_tac >> gvs[AllCaseEqs(), icf_is_alloca_def] >> metis_tac[]
+QED
+
 Theorem ricf_event_roots_exist:
   ricf_event_ok e bb ==> ?d s sz. ricf_event_roots e bb = SOME (d,s,sz)
 Proof
   strip_tac >> drule ricf_event_copy_shape >> strip_tac >>
-  simp[ricf_event_roots_def]
+  metis_tac[ricf_event_root_checks]
 QED
 
 Theorem ricf_event_prefix_and_copy:
@@ -414,9 +431,8 @@ Proof
   goal_assum (drule_at Any) >>
   qexists_tac `SOME []` >> simp[] >>
   qexists_tac `(EL e.rfe_index bb.bb_instructions).inst_id` >>
-  qexists_tac `icf_alias_use_positions e.rfe_ctx.icf_dfg
-    (icf_collect_aliases e.rfe_ctx.icf_dfg
-       (icf_assign_root e.rfe_ctx.icf_dfg {} dst))` >> simp[]
+  rename1 `icf_collect_aliases _ _ _ = SOME aliases` >>
+  qexists_tac `icf_alias_use_positions e.rfe_ctx.icf_dfg aliases` >> simp[]
 QED
 
 Theorem ricf_event_opcode:
@@ -523,10 +539,8 @@ Theorem ricf_event_sites_origin:
 Proof
   simp[ricf_event_ok_def, ricf_try_forward_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
-  `?v. MEM (v,ri,p)
-    (icf_alias_use_positions e.rfe_ctx.icf_dfg
-      (icf_collect_aliases e.rfe_ctx.icf_dfg
-        (icf_assign_root e.rfe_ctx.icf_dfg {} dst)))` by
+  rename1 `icf_collect_aliases _ _ _ = SOME aliases` >>
+  `?v. MEM (v,ri,p) (icf_alias_use_positions e.rfe_ctx.icf_dfg aliases)` by
     (drule (INST_TYPE [alpha |-> ``:string``] ricf_sites_fold_origin) >>
      disch_then drule >> simp[]) >>
   gvs[invokeCopyFwdCommonDefsTheory.icf_alias_use_positions_def,
@@ -1036,8 +1050,8 @@ QED
 Theorem ricf_function_trace_assign_root:
   ricf_function_trace ctx0 fn cur /\ ssa_form fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
-  !visited v. icf_assign_root (dfg_build_function fn) visited v =
-              icf_assign_root (dfg_build_function cur) visited v
+  !md visited v. icf_assign_root md (dfg_build_function fn) visited v =
+              icf_assign_root md (dfg_build_function cur) visited v
 Proof
   strip_tac >> rpt gen_tac >> irule icf_assign_root_cong >>
   simp[icf_assign_predecessor_def] >>
@@ -1047,8 +1061,8 @@ QED
 Theorem ricf_function_trace_assign_root_op:
   ricf_function_trace ctx0 fn cur /\ ssa_form fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
-  !op. icf_assign_root_op (dfg_build_function fn) op =
-       icf_assign_root_op (dfg_build_function cur) op
+  !md op. icf_assign_root_op md (dfg_build_function fn) op =
+       icf_assign_root_op md (dfg_build_function cur) op
 Proof
   strip_tac >> irule icf_assign_root_op_cong >>
   simp[icf_assign_predecessor_def] >>
@@ -1058,8 +1072,8 @@ QED
 Theorem ricf_function_trace_collect_aliases:
   ricf_function_trace ctx0 fn cur /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
-  !root. icf_collect_aliases (dfg_build_function fn) root =
-         icf_collect_aliases (dfg_build_function cur) root
+  !md root. icf_collect_aliases md (dfg_build_function fn) root =
+         icf_collect_aliases md (dfg_build_function cur) root
 Proof
   strip_tac >> irule icf_collect_aliases_cong >>
   metis_tac[ricf_function_trace_assign_uses]
@@ -1152,12 +1166,12 @@ Theorem ricf_transform_function_edit_interface:
     ricf_function_trace (icf_build_ctx fn_meta ctx_fns rma fn) fn mid /\
     ricf_function_edit fn mid /\
     LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts mid) /\
-    (!visited v. icf_assign_root (dfg_build_function fn) visited v =
-                 icf_assign_root (dfg_build_function mid) visited v) /\
-    (!op. icf_assign_root_op (dfg_build_function fn) op =
-          icf_assign_root_op (dfg_build_function mid) op) /\
-    (!root. icf_collect_aliases (dfg_build_function fn) root =
-            icf_collect_aliases (dfg_build_function mid) root) /\
+    (!md visited v. icf_assign_root md (dfg_build_function fn) visited v =
+                 icf_assign_root md (dfg_build_function mid) visited v) /\
+    (!md op. icf_assign_root_op md (dfg_build_function fn) op =
+          icf_assign_root_op md (dfg_build_function mid) op) /\
+    (!md root. icf_collect_aliases md (dfg_build_function fn) root =
+            icf_collect_aliases md (dfg_build_function mid) root) /\
     ricf_transform_function fn_meta ctx_fns rma fn =
       if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
 Proof
