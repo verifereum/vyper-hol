@@ -232,7 +232,7 @@ Proof
       rename1 `step_inst fuel ctx inst p.bp_state = IntRet returned final_state` >>
       qspecl_then [`fuel`, `ctx`, `p.bp_fn`, `p.bp_params`, `p.bp_prov`,
         `p.bp_taint`, `bb`, `p.bp_state`, `inst`, `returned`, `final_state`]
-        assume_tac ghost_block_intret >>
+        assume_tac (Q.INST [`retaint` |-> `F`] ghost_block_intret) >>
       simp[Once gas_events_block_def, ghost_run_def] >>
       qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ restored` >>
       qexists_tac `h ++ [BudgetReturn (LENGTH h) p inst fuel returned
@@ -301,7 +301,7 @@ Resume lower_budget_checked_return[block_return]:
      (entry_taint_vars func mid p.bp_taint) mid` by
     (qspecl_then [`D`, `lo`, `SUC rest_fuel`, `ctx`, `func`,
        `p.bp_params`, `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
-       mp_tac ptr_safe_block_terminator >> simp[]) >>
+       mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_terminator) >> simp[]) >>
   `ptr_safe_run F D lo rest_fuel ctx func next_point.bp_params
      next_point.bp_prov next_point.bp_taint entered` by
     (qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ mid` mp_tac >>
@@ -334,10 +334,11 @@ Resume lower_budget_checked_return[block_return_finish]:
      (entry_taint_vars func mid p.bp_taint) entered` by
     (qspecl_then [`SUC rest_fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
-       assume_tac ghost_block_terminator >>
+       assume_tac (Q.INST [`retaint` |-> `F`] ghost_block_terminator) >>
      qspecl_then [`rest_fuel`, `ctx`, `func`, `p.bp_params`,
        `entry_prov func mid p.bp_prov`, `entry_taint_vars func mid p.bp_taint`,
-       `mid`, `target`, `phi`] assume_tac ghost_blocks_block >>
+       `mid`, `target`, `phi`]
+       assume_tac (Q.INST [`retaint` |-> `F`] ghost_blocks_block) >>
      simp[ghost_run_def, Abbr`entered`]) >>
   `gas_events_block (SUC rest_fuel) ctx func.fn_name bb s =
    gas_events_step (SUC rest_fuel) ctx func.fn_name inst s` by
@@ -375,7 +376,8 @@ QED
 
 Resume lower_budget_checked_return[within_step]:
   qspecl_then [`fuel`, `ctx`, `p.bp_params`, `p.bp_prov`, `p.bp_taint`,
-    `inst`, `s`, `mid`] assume_tac ghost_step_non_invoke >>
+    `inst`, `s`, `mid`]
+    assume_tac (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   gvs[Abbr`step_marks`] >>
   qexists_tac `h ++ [BudgetStep (LENGTH h) p inst fuel (OK mid) next_point]` >>
   irule lower_budget_path_next >>
@@ -388,7 +390,7 @@ Resume lower_budget_checked_return[within_continue]:
     next_point.bp_prov next_point.bp_taint next_state` by
     (qspecl_then [`D`, `lo`, `fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
-       mp_tac ptr_safe_block_step >>
+       mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_step) >>
      simp[ptr_safe_run_def, Abbr`next_point`, Abbr`next_state`]) >>
   `mem_safe_run fuel ctx func next_state` by
     (qspecl_then [`fuel`, `ctx`, `func`, `s`, `bb`, `inst`, `mid`]
@@ -415,7 +417,8 @@ Resume lower_budget_checked_return[within_finish]:
      (SND (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s))
      (mid with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qspecl_then [`fuel`, `ctx`, `func`, `p.bp_params`, `p.bp_prov`,
-       `p.bp_taint`, `bb`, `s`, `inst`, `mid`] assume_tac ghost_block_step >>
+       `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
+       assume_tac (Q.INST [`retaint` |-> `F`] ghost_block_step) >>
      simp[ghost_run_def]) >>
   `gas_events_block fuel ctx func.fn_name bb s =
    gas_events_step fuel ctx func.fn_name inst s ++

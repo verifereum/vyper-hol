@@ -145,13 +145,14 @@ Resume for_captured_storage_cons_from_stages_mods_kept[entry_inputs]:
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     Entry H (es with gas_obs := []) v k t G1 tn1` by
     (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> Qhead H _ _ _ _ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> Qhead H res mid G1 tn1 t`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> BETA_TAC >>
      strip_tac >> rename1 `Entry H _ v' k t G1 tn1` >>
-     qpat_assum `read_result cx a es = (INL v',es)` mp_tac >>
-     qpat_assum `read_result cx a es = (INL v,es)` (fn th => simp[NoAsms,th]) >>
-     first_assum ACCEPT_TAC) >>
+     `v' = v` by
+       (qpat_assum `read_result cx a es = (INL v',es)` mp_tac >>
+        qpat_assum `read_result cx a es = (INL v,es)` (fn th => simp[NoAsms,th])) >>
+     gvs[]) >>
   `!f inst u. frag_reachable ctx func t f inst u ==> dalloca_fmp_headroom inst u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `Hm` (drule_then assume_tac)) >>
@@ -183,7 +184,7 @@ Resume for_captured_storage_cons_from_stages_mods_kept[increment]:
   Cases_on `b`
   >- (qexistsl [`t`,`G1`,`tn1`] >> qx_gen_tac `H` >> disch_tac >>
       simp[] >> conj_tac
-      >- (irule (CONJUNCT1 gas_origin_ptr_path_rules) >> first_assum ACCEPT_TAC) >>
+      >- (irule (cj 1 gas_origin_ptr_path_rules) >> first_assum ACCEPT_TAC) >>
       qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ (?b. _)`
         (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >>
       qpat_assum `res = INL T` (fn th => simp[NoAsms,th])) >>
