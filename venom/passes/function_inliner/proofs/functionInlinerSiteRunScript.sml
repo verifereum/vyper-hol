@@ -3332,9 +3332,10 @@ Proof
   disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]
 QED
 
-Theorem inl_site_layout:
+Theorem inl_site_layout_from_context_functions:
   inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  EVERY wf_function C.ctx_functions /\
+  ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions) /\ inliner_site_fresh C ist /\
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach ==>
   fns = C.ctx_functions /\ ist' = ist \/
@@ -3342,9 +3343,6 @@ Theorem inl_site_layout:
     inl_site_layout C (C with ctx_functions := fns) id ist ist' site
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `EVERY wf_function C.ctx_functions /\
-    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    metis_tac[inliner_shape_context_functions] >>
   drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
   disj2_tac >>
   `MEM caller C.ctx_functions /\ MEM callee C.ctx_functions /\
@@ -3408,6 +3406,20 @@ Proof
   simp[inl_site_layout_def, LET_THM, inl_site_clone_ids_def] >>
   qexistsl_tac [`EL x1 bb.bb_instructions`, `args`] >>
   simp[get_instruction_def]
+QED
+
+Theorem inl_site_layout:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach ==>
+  fns = C.ctx_functions /\ ist' = ist \/
+  ?site. site.site_callee = callee /\
+    inl_site_layout C (C with ctx_functions := fns) id ist ist' site
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions >>
+  drule_all_then ACCEPT_TAC inl_site_layout_from_context_functions
 QED
 
 Triviality inl_site_layout_clone_fields:

@@ -49,6 +49,26 @@ Proof
   drule_all inl_branch_step >> fs[step_inst_non_invoke] >> metis_tac[]
 QED
 
+(* DJMP stays in the entry function, so its target labels are unchanged. *)
+Theorem inl_reach_djmp_edge:
+  inl_R lo D tn sites dyn ids (f::fs) t /\
+  i.inst_opcode = DJMP /\ j.inst_opcode = DJMP /\
+  i.inst_operands = sc :: label_ops /\ j.inst_operands = tc :: label_ops /\
+  eval_operand sc f.if_state = eval_operand tc t /\
+  ((?sp. step_inst_base i f.if_state = OK sp) \/
+   (?tp. step_inst_base j t = OK tp)) ==>
+  ?l. step_inst_base i f.if_state = OK (jump_to l f.if_state) /\
+      step_inst_base j t = OK (jump_to l t) /\
+      inl_R lo D tn sites dyn ids ((f with if_state := jump_to l f.if_state)::fs)
+        (jump_to l t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (assume_tac o CONJUNCT2) inl_R_vars_labels >>
+  qpat_x_assum `(?sp. _) \/ (?tp. _)` mp_tac >>
+  simp[step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  strip_tac >> qexists_tac `lbl` >> simp[inl_R_jump_to]
+QED
+
 (* A PHI reads a pre-entry value; the frame/ghost update below does not
    read from the partially updated state of the other PHIs. *)
 Definition inl_reach_phi_input_def:
