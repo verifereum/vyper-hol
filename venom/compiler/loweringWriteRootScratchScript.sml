@@ -2,7 +2,7 @@ Theory loweringWriteRootScratch
 Ancestors
   compileEnv context exprLoweringProps fragExec loweringShapeDefs
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
-  list pred_set finite_map words
+  list pred_set finite_map words functionInlinerPtrCheck
 
 val one_origin = ``\P func v.
   ?root. root IN ptr_roots P func /\ v IN pointer_derived_vars func {root} /\
@@ -69,3 +69,31 @@ val write_root_invariant = ``\P first last func ce issued reserved st.
          k < LENGTH args /\ k IN P nm ==>
        ?v. EL k args = Var v /\ v IN issued /\ v NOTIN fixed /\
            ^one_origin P func v))``;
+
+Triviality write_root_invariant_start:
+  ci_mono first last /\ fn_has_code first last func /\
+  (!name loc. FLOOKUP ce.ce_vars name = SOME loc ==>
+              var_location_loc loc <> LocMemory) /\
+  ce.ce_return_buf = NONE /\ ce.ce_imm_alloca = NONE ==>
+  ^write_root_invariant P first last func ce {} (\v inst. F) first
+Proof
+  simp[ci_mono_refl, added_insts_def] >> strip_tac >>
+  qexists_tac `{}` >> simp[] >> metis_tac[]
+QED
+
+Triviality write_root_invariant_write:
+  ^write_root_invariant P first last func ce issued reserved st /\
+  MEM inst (added_insts first st) /\ mem_write_ops inst = SOME ops ==>
+  inline_ptr_single_root P func ops.iao_ofst
+Proof
+  simp[] >> rpt strip_tac >> Cases_on `ops.iao_ofst` >>
+  simp[inline_ptr_single_root_def] >>
+  rename1 `ops.iao_ofst = Var v` >>
+  qpat_x_assum `!i a v. MEM i (added_insts first st) /\
+                  mem_write_ops i = SOME a /\ _ ==> _`
+    (qspecl_then [`inst`, `ops`, `v`] mp_tac) >>
+  simp[] >> Cases_on `inst.inst_opcode = ISTORE` >> simp[] >> strip_tac
+  >- (qpat_x_assum `!v. v IN issued ==> _` (qspec_then `v` mp_tac) >>
+      simp[] >> metis_tac[]) >>
+  metis_tac[]
+QED
