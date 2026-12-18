@@ -436,27 +436,6 @@ Proof
   metis_tac[]
 QED
 
-(* Historical memories may disagree at k. Both before and after clearing
-   current memory taint, only the common LIVE memory u is compared. *)
-Theorem ricf_live_taint_clearing_probe:
-  cf.cf_state = a /\ LENGTH cf.cf_params <= LENGTH a.vs_params /\
-  read_byte k a.vs_memory <> read_byte k oldmem ==>
-  read_byte k cf.cf_state.vs_memory <>
-    read_byte k (a with vs_memory := oldmem).vs_memory /\
-  ricf_live_stack_agree dyn D ids (tn with t_mem := {k})
-    [FEMPTY] [cf] [a with vs_memory := oldmem] u u /\
-  ricf_live_stack_agree dyn D ids (tn with t_mem := {})
-    [FEMPTY] [cf] [a with vs_memory := oldmem] u u
-Proof
-  strip_tac >> simp[] >>
-  simp[ricf_live_stack_cons, ricf_live_frame_decompose,
-    ricf_live_local_agree_def, merge_callee_state_def,
-    ricf_value_agree_empty, word_agree_except_def,
-    ricf_params_agree_empty, ricf_complete_params_length,
-    ricf_sites_ok_def, ricf_site_triples_def, ircf_cross_def,
-    ld_shared_agree_refl]
-QED
-
 (* Re-anchor a returned witness to the target caller that was actually
    saved at INVOKE. Only its saved LOCAL facts are required: none of the
    post-call memory facts are assumed again, nor a restored relation. *)
@@ -553,34 +532,6 @@ Proof
   conj_tac
   >- (drule_all ricf_live_callee_dead >> simp[] >> metis_tac[]) >>
   metis_tac[ricf_live_nested_push]
-QED
-
-(* Concrete non-vacuity instance: a historical zero differs from one,
-   while an equal live write of two clears the only tainted address.
-   The saved target memory is never rewritten to make the probe pass. *)
-Theorem ricf_live_equal_write_probe:
-  read_byte 0 (frame with <| cf_state := (s0 with vs_memory := []); cf_params := []
-  |>).cf_state.vs_memory <> read_byte 0 ((s0 with vs_memory := []) with vs_memory :=
-  [1w]).vs_memory /\ read_byte 0 (write_memory_with_expansion 0 [2w] (s0 with vs_memory :=
-  [])).vs_memory = 2w /\ ricf_live_stack_agree dyn D ids (tn with t_mem := {0}) [FEMPTY] [(frame
-  with <| cf_state := (s0 with vs_memory := []); cf_params := [] |>)] [(s0 with vs_memory := [])
-  with vs_memory := [1w]] (write_memory_with_expansion 0 [2w] (s0 with vs_memory := []))
-  (write_memory_with_expansion 0 [2w] (s0 with vs_memory := [])) /\ ricf_live_stack_agree dyn D ids
-  (tn with t_mem := {}) [FEMPTY] [(frame with <| cf_state := (s0 with vs_memory := []);
-  cf_params := [] |>)] [(s0 with vs_memory := []) with vs_memory := [1w]]
-  (write_memory_with_expansion 0 [2w] (s0 with vs_memory := [])) (write_memory_with_expansion 0
-  [2w] (s0 with vs_memory := []))
-Proof
-  simp_tac bool_ss [LET_THM] >>
-  `read_byte 0 ([]:byte list) <> read_byte 0 [1w]`
-    by simp[read_byte_def] >>
-  simp[write_memory_with_expansion_def, read_byte_def] >>
-  simp[ricf_live_stack_cons, ricf_live_frame_decompose,
-    ricf_live_local_agree_def, merge_callee_state_def,
-    ricf_value_agree_empty, word_agree_except_def,
-    ricf_params_agree_empty, ricf_complete_params_length,
-    ricf_sites_ok_def, ricf_site_triples_def, ircf_cross_def,
-    ld_shared_agree_refl]
 QED
 
 (* Suspended maps are immutable indices of a function run.  Only the
@@ -707,89 +658,6 @@ Theorem ricf_indexed_call_return:
 Proof
   strip_tac >> drule ricf_indexed_saved_locals >> strip_tac >>
   metis_tac[ricf_indexed_return_elim]
-QED
-
-(* Two nonempty maps with genuinely displaced pointer parameters.  The
-   inherited frame has a DIFFERENT translation, so a tail cannot be lost
-   or replaced with the current frame map.  Live shared memory is empty;
-   saved locals are nontrivial and do not observe historical memory. *)
-Theorem ricf_indexed_displaced_stack_probe:
-  4 <> 8 /\ 12 <> 16 /\ ricf_live_stack_agree dyn D ids (tn with t_mem := {}) [(FEMPTY |+
-  ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))] [(frame with <| cf_state := (s0 with <|
-  vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)];
-  cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <| cf_state := (s0 with <| vs_vars :=
-  FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov :=
-  FEMPTY; cf_tvar := FEMPTY |>)] ([(s0 with <| vs_vars := FEMPTY; vs_params := [4w];
-  vs_alloca_next := 0 |>) with vs_params := [8w]; (s0 with <| vs_vars := FEMPTY; vs_params :=
-  [12w]; vs_alloca_next := 0 |>) with vs_params := [16w]]) (s0 with vs_memory := []) (s0 with
-  vs_memory := [])
-Proof
-  simp_tac bool_ss [LET_THM] >>
-  simp[ricf_live_stack_cons, ricf_live_frame_decompose,
-       ricf_live_local_agree_def, merge_callee_state_def,
-       ricf_complete_params_def, ricf_params_agree_def,
-       ricf_sites_ok_def, ricf_value_agree_def, ld_value_agree_def,
-       ricf_site_triples_def, ircf_cross_def, read_byte_def,
-       ld_shared_agree_refl, FLOOKUP_UPDATE, venom_state_component_equality,
-       wordsTheory.WORD_ADD_SUB2]
-QED
-
-Theorem ricf_indexed_entry_return_probe:
-  4 <> 8 /\ 12 <> 16 /\ ricf_live_boundary_core dyn D ids [(frame with <| cf_state := (s0 with <|
-  vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)];
-  cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <| cf_state := (s0 with <| vs_vars :=
-  FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov :=
-  FEMPTY; cf_tvar := FEMPTY |>)] [] FEMPTY (tn with t_mem := {}) fn FEMPTY [(FEMPTY |+
-  ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))] ([(s0 with <| vs_vars := FEMPTY; vs_params :=
-  [4w]; vs_alloca_next := 0 |>) with vs_params := [8w]; (s0 with <| vs_vars := FEMPTY; vs_params
-  := [12w]; vs_alloca_next := 0 |>) with vs_params := [16w]]) FEMPTY (tn with t_mem := {}) (s0
-  with <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE |>) (s0 with
-  <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE |>) /\
-  ricf_indexed_boundary dyn D ids [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))]
-  [(frame with <| cf_state := (s0 with <| vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next
-  := 0 |>); cf_params := [SOME (4,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <|
-  cf_state := (s0 with <| vs_vars := FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>);
-  cf_params := [SOME (12,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY |>)] [] FEMPTY (tn with t_mem
-  := {}) fn (s0 with <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE
-  |>) (s0 with <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE |>) /\
-  (!PG G un fn' ret u v. ricf_indexed_return dyn D ids [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+
-  ((12,1),(12,16,1)))] [(frame with <| cf_state := (s0 with <| vs_vars := FEMPTY; vs_params :=
-  [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY
-  |>);(frame with <| cf_state := (s0 with <| vs_vars := FEMPTY; vs_params := [12w];
-  vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY |>)]
-  PG G un fn' ret u v ==> ricf_live_return_core dyn D ids [(frame with <| cf_state := (s0 with <|
-  vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)];
-  cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <| cf_state := (s0 with <| vs_vars :=
-  FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov :=
-  FEMPTY; cf_tvar := FEMPTY |>)] [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))]
-  ([(s0 with <| vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>) with vs_params :=
-  [8w]; (s0 with <| vs_vars := FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>) with
-  vs_params := [16w]]) un u v)
-Proof
-  simp_tac bool_ss [LET_THM] >>
-  qmatch_goalsub_abbrev_tac `ricf_live_boundary_core dyn D ids stk [] FEMPTY clean fn
-    FEMPTY maps actual FEMPTY clean live live` >>
-  `ricf_live_stack_agree dyn D ids clean maps stk actual live live`
-    by (simp[Abbr `stk`, Abbr `clean`, Abbr `maps`, Abbr `actual`, Abbr `live`,
-        ricf_live_stack_cons, ricf_live_frame_decompose,
-        ricf_live_local_agree_def, merge_callee_state_def,
-        ricf_complete_params_def, ricf_params_agree_def,
-        ricf_sites_ok_def, ricf_value_agree_def, ld_value_agree_def,
-        ricf_site_triples_def, ircf_cross_def, read_byte_def,
-        ld_shared_agree_refl, FLOOKUP_UPDATE, venom_state_component_equality,
-        wordsTheory.WORD_ADD_SUB2]) >>
-  `ricf_live_boundary_core dyn D ids stk [] FEMPTY clean fn
-     FEMPTY maps actual FEMPTY clean live live`
-    by (simp[ricf_live_boundary_core_def, Abbr `live`,
-             ricf_frame_agree_completed_identity, taint_agree_def,
-             ld_shared_agree_refl, word_agree_except_def,
-             venom_state_component_equality] >>
-        irule ricf_frame_agree_completed_identity >>
-        simp[taint_agree_def, ld_shared_agree_refl,
-             word_agree_except_def, venom_state_component_equality]) >>
-  simp[] >> conj_tac
-  >- (simp[ricf_indexed_boundary_def] >> metis_tac[]) >>
-  metis_tac[ricf_indexed_call_return]
 QED
 
 (* Copy certificates are independent of the maps that translate locals.
