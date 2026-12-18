@@ -1,7 +1,7 @@
 (* Relocate a selected range using only facts at the active instruction. *)
 Theory fmpStagePointRanges
 Ancestors
-  fmpStageOpBase fmpStageRel fmpLowerSequenceExec fmpLowerDefs o1PassContract
+  fmpStageOpBase fmpStageRel fmpStageFocus fmpLowerSequenceExec fmpLowerDefs o1PassContract
   fmpEntryRootPhase o1ComposeSupport venomPassDispatcher venomPassSchedule
   o1LowerDloadAddressArithmetic o1LowerDloadRelocationKernel
   o1LowerDloadJointRelation ptrDiscipline contextCodegenRel venomWf venomInst
@@ -94,6 +94,32 @@ Proof
   simp[arithmeticTheory.ADD_COMM]
 QED
 
+Theorem fmp_frame_write_operand_range:
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
+  mem_write_ops inst = SOME ops /\ ops.iao_ofst = op /\
+  MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
+  op_taint tn op = {} /\ eval_operand op s = SOME x /\
+  MEM (w2n x,len) (source_memory_write_ranges inst s) ==>
+  ?y. eval_operand op t = SOME y /\
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_write_ops_def]) >>
+  `len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
+     ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\ b <= w2n x /\ w2n x+len <= b+z` by
+    (strip_tac >> fs[access_ok_def] >> metis_tac[]) >>
+  drule_all fmp_frame_operand_at >> simp[] >> strip_tac >>
+  qexists_tac `y` >> simp[] >>
+  drule_all fmp_mem_value_range >> simp[]
+QED
+
 Theorem fmp_mem_write_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
@@ -163,6 +189,21 @@ Proof
   rpt strip_tac >> drule_all fmp_mem_sites_disjoint >> simp[]
 QED
 
+Theorem fmp_mem_geometry_numeric_floor:
+  (case floor of NONE => sm = FEMPTY |
+     SOME seed => seed <= raw0 /\ fmp_sites_ok sm seed raw0 lo raw_fmp) /\
+  lo < dimword (:256) ==>
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  strip_tac >> Cases_on `floor`
+  >- gvs[fmp_ld_sites_def, FMAP_MAP2_FEMPTY, ld_joint_geometry_def] >>
+  fs[] >> irule fmp_mem_geometry_at_floor >>
+  rename1 `fmp_sites_ok sm seed raw0 lo raw_fmp` >>
+  qexistsl [`seed`, `lo`, `raw_fmp`, `raw0`] >>
+  fs[fmp_memory_ceiling_def, arithmeticTheory.MIN_DEF] >> decide_tac
+QED
+
 Theorem fmp_mem_geometry_locked:
   fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
   (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
@@ -170,17 +211,12 @@ Theorem fmp_mem_geometry_locked:
   ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
 Proof
-  strip_tac >>
-  Cases_on `floor`
-  >- gvs[fmp_ld_sites_def, FMAP_MAP2_FEMPTY, ld_joint_geometry_def] >>
-  rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
-  `seed <= raw0` by
-    (fs[fmp_locked_floor_def, fmp_frontier_rel_def] >>
-     Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
-     fs[]) >>
-  irule fmp_mem_geometry_at_floor >>
-  qexistsl_tac [`seed`, `lo`, `s.vs_fmp`, `raw0`] >>
-  fs[fmp_memory_ceiling_def, arithmeticTheory.MIN_DEF] >> decide_tac
+  strip_tac >> irule fmp_mem_geometry_numeric_floor >>
+  qexistsl [`lo`, `raw0`, `s.vs_fmp`] >> simp[] >>
+  Cases_on `floor` >> gvs[] >>
+  fs[fmp_locked_floor_def, fmp_frontier_rel_def] >>
+  Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
+  fs[]
 QED
 
 Theorem fmp_mem_geometry_phase:
