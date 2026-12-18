@@ -470,7 +470,7 @@ Theorem ptr_byte_frame_completed_path:
   ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
   (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
   MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
     (s,G,tn) marks (IntRet ir t,G',tn') ==>
   read_byte x t.vs_memory = read_byte x s.vs_memory
 Proof
@@ -516,8 +516,8 @@ Theorem intcall_entry_full_completed_byte_mods[local]:
   lo <= x /\ x < t.vs_alloca_next /\
   (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
     sa.cs_next_id <= aid /\ aid < sb.cs_next_id ==> x < off \/ off + asz <= x) /\
-  gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
-    (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir s',G',tn') ==>
+  gas_origin_ptr_path retaint (DF H,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
+    (entered,FEMPTY,callee_entry_taint retaint G tn callee inst) marks (IntRet ir s',G',tn') ==>
   read_byte x s'.vs_memory = read_byte x t.vs_memory
 Proof
   intcall_entry_completed_byte_tac
@@ -525,25 +525,6 @@ Proof
        vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn`
     intcall_entry_full_mods_def intcall_entry_full_fmp_room_mods
 QED
-
-(* This uses only the stage's entry, dead-byte bound and actual INVOKE
-   hypotheses. The path is the completed-run witness of gas_outcome_full. *)
-fun intcall_callee_caller_memory_bytes_tac entry_tac completed_byte byte_bound_tac =
-  strip_tac >>
-  entry_tac >>
-  rpt gen_tac >> strip_tac >> irule LIST_EQ >>
-  simp[LENGTH_mem_bytes_at_proof] >> rpt strip_tac >> simp[EL_mem_bytes_at] >>
-  `lo <= b + x /\ b + x < t.vs_alloca_next` by byte_bound_tac >>
-  `!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
-     sa.cs_next_id <= aid /\ aid < sb.cs_next_id ==>
-     b + x < off \/ off + asz <= b + x` by
-    (rpt strip_tac >> res_tac >>
-     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  `read_byte (b + x) s'.vs_memory = read_byte (b + x) t.vs_memory` by
-    metis_tac[completed_byte] >>
-  fs[read_byte_def];
-
-
 
 Theorem intcall_callee_caller_memory_bytes_mods:
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -555,9 +536,9 @@ Theorem intcall_callee_caller_memory_bytes_mods:
   decode_invoke inst = SOME (lbl,arg_ops) /\
   eval_operands arg_ops t = SOME argv /\
   valid_horizon cx st0 H es1.storage_trace /\
-  gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
+  gas_origin_ptr_path retaint (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
     MAP (op_prov G) arg_ops)
-    (entered,FEMPTY,tn with t_var := FEMPTY) marks (IntRet ir s',G',tn') ==>
+    (entered,FEMPTY,callee_entry_taint retaint G tn callee inst) marks (IntRet ir s',G',tn') ==>
   !b sz. lo <= b /\
     b + sz <= t.vs_alloca_next /\
     (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
@@ -565,10 +546,20 @@ Theorem intcall_callee_caller_memory_bytes_mods:
       regions_disjoint b sz off asz) ==>
     mem_bytes_at b sz s'.vs_memory = mem_bytes_at b sz t.vs_memory
 Proof
-  intcall_callee_caller_memory_bytes_tac
-    (`intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sb
+  strip_tac >>
+  `intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sb
     vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn` by
-      (qpat_assum `!K. valid_horizon cx st0 K es1.storage_trace ==> _`
-         (mp_tac o Q.SPEC `H`) >> simp[]))
-    intcall_entry_full_completed_byte_mods decide_tac
+    (qpat_assum `!K. valid_horizon cx st0 K es1.storage_trace ==> _`
+       (mp_tac o Q.SPEC `H`) >> simp[]) >>
+  rpt gen_tac >> strip_tac >> irule LIST_EQ >>
+  simp[LENGTH_mem_bytes_at_proof] >> rpt strip_tac >> simp[EL_mem_bytes_at] >>
+  `lo <= b + x /\ b + x < t.vs_alloca_next` by decide_tac >>
+  `!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
+     sa.cs_next_id <= aid /\ aid < sb.cs_next_id ==>
+     b + x < off \/ off + asz <= b + x` by
+    (rpt strip_tac >> res_tac >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  `read_byte (b + x) s'.vs_memory = read_byte (b + x) t.vs_memory` by
+    (drule_all_then ACCEPT_TAC intcall_entry_full_completed_byte_mods) >>
+  fs[read_byte_def]
 QED
