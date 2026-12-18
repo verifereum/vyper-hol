@@ -830,6 +830,71 @@ Proof
   strip_tac >> qexists_tac `issued'` >> simp[] >> first_assum irule >> simp[]
 QED
 
+Triviality write_step_keep_issued:
+  ^write_step last pre m post /\
+  (!a b. a SUBSET b /\ frame a ==> frame b) ==>
+  ^write_step last (\issued st. pre issued st /\ frame issued) m
+    (\v issued st. post v issued st /\ frame issued)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!xs st v next. pre xs st /\ _ ==> _`
+    (qspecl_then [`issued`, `st`, `v`, `next`] mp_tac) >>
+  simp[] >> strip_tac >> qexists_tac `issued'` >> simp[] >> metis_tac[]
+QED
+
+Triviality write_step_emit_op_nonwrite:
+  opc <> INVOKE /\ (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (emit_op opc operands)
+    (\v issued st. ^write_root_invariant P first last func ce issued reserved st)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  rename1 `emit_op opc operands st = (v,next)` >>
+  drule added_insts_emit_op >> strip_tac >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  match_mp_tac (CONV_RULE (TOP_DEPTH_CONV BETA_CONV) (Q.INST [`before_emit` |-> `st`]
+    write_root_invariant_append_nonwrites)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[] >>
+  qpat_assum `!id v. mem_write_ops _ = NONE`
+    (qspecl_then [`st.cs_next_id`, `q`] ASSUME_TAC) >>
+  fs[mk_inst_def]
+QED
+
+val usable_write_address = ``\P func issued v.
+  (v IN fn_pv P func ==> v IN issued) /\ ^one_origin P func v``;
+
+Triviality write_step_emit_void:
+  opc <> INVOKE /\
+  (!id ops v issued. mem_write_ops (mk_inst id opc operands []) = SOME ops /\
+                     ops.iao_ofst = Var v /\ frame issued ==>
+    ^usable_write_address P func issued v) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    (emit_void opc operands)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_void] >>
+  rpt gen_tac >> disch_then
+    (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+  match_mp_tac (CONV_RULE (TOP_DEPTH_CONV BETA_CONV)
+    (Q.INST [`before_emit` |-> `st`, `result` |-> `v`]
+    write_root_invariant_emit_memory_write)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!id ops v issued. mem_write_ops _ = SOME ops /\ _ ==> _`
+    (qspecl_then [`st.cs_next_id`, `ops`, `v'`, `issued`] mp_tac) >>
+  simp[]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
