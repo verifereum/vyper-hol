@@ -2,7 +2,7 @@ Theory fmpStageFmpStepsEntryInitialization
 Ancestors
   fmpStageFmpStepsEntryAnalysis fmpStageFmpStepsEntryState
   fmpStageFmpStepsRestoreControl
-  fmpStageRel fmpLedgerProps venomState finite_map words list
+  fmpStageFocus fmpStageRel fmpLedgerProps venomState finite_map words list
   fmpStageFmpStepsEntryLayout fmpStageBlockSimEntryShape
   fmpLowerSequenceExec o1PassContract o1LowerDloadShared
   o1LowerDloadRelocationKernel unitTransformDefs ptrDiscipline
@@ -22,7 +22,7 @@ Triviality fmp_context_entry_frame:
     ~fmp_stage_before_root infos ctx fn lbl 0 /\ idx = 1 /\
     fmp_entry_floor_witness infos ctx runner fn fn' (w2n v.vs_initial_fmp) lbl seed /\
     FLOOKUP vars runner = SOME (n2w seed))) ==>
-  fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+  fmp_frame_rel_at infos ctx runner seed FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
     (w2n fmp) (w2n v.vs_initial_fmp) seed F fn fn' [] FEMPTY entry_taint.t_var
     (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
               vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
@@ -39,8 +39,7 @@ Proof
      qpat_x_assum `fmp_stage_root _ _ _ = NONE \/ _` strip_assume_tac >>
      gvs[fmp_stage_roots_def] >>
      drule_all fmp_stage_entry_analysis >> simp[]) >>
-  simp[fmp_frame_rel_def] >>
-  qexistsl_tac [`infos`, `ctx`, `runner`] >>
+  simp[fmp_frame_rel_at_def] >>
   qpat_x_assum `fmp_stage_root_at _ _ _ _ = NONE /\ _ \/ _` strip_assume_tac
   >- (gvs[o1_initial_state_ok_def, fmp_stage_tidx_def, fmp_erased_index_def,
             fmp_env_rel_def, fmp_params_rel_def, fmp_value_rel_def,
@@ -53,39 +52,32 @@ Proof
       fmp_env_rel_def, fmp_params_rel_def, fmp_value_rel_def,
       ld_value_agree_def, word_agree_except_def, lookup_var_def,
       fmp_frontier_rel_def, fmp_frame_covers_def, fmp_ledger_link_def] >>
-  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
-  qexists_tac `seed` >> simp[fmp_stage_frontier_def, fmp_frontier_rel_def]
+  Cases_on `fmp_stage_roots infos ctx fn` >>
+  gvs[fmp_stage_frontier_def, fmp_frontier_rel_def]
 QED
 
-Triviality fmp_context_entry_rel:
+Triviality fmp_context_entry_focus:
   o1_initial_state_ok v /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
   s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
                vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
   t = (v with <|vs_vars := vars; vs_prev_bb := NONE;
                vs_current_bb := lbl; vs_inst_idx := idx|>) /\
-  w2n v.vs_initial_fmp <= seed /\ seed <= w2n fmp /\
-  fmp_locked_floor C4 (w2n v.vs_initial_fmp) (w2n fmp) fn s seed [] [] floor /\
-  fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+  fmp_frame_rel_at infos ctx runner seed FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
     (w2n fmp) (w2n v.vs_initial_fmp) seed F fn fn' [] FEMPTY entry_taint.t_var s t ==>
-  fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-    [] [] FEMPTY entry_taint fn s seed t []
+  fmp_focus_rel_at infos ctx runner seed D FEMPTY (w2n v.vs_initial_fmp)
+    (w2n fmp) eom (w2n fmp) (w2n v.vs_initial_fmp) seed
+    F fn fn' [] FEMPTY entry_taint s t floor
 Proof
   strip_tac >>
-  gvs[fmp_stage_rel_def, fmp_sites_ok_def, fmp_saved_rel_def,
-       fmp_frame_base_def, fmp_frame_lo_def, fmp_ld_sites_def,
-       FMAP_MAP2_FEMPTY, ld_memory_agree_empty, o1_initial_state_ok_def] >>
-  conj_tac
-  >- (qexists_tac `floor` >> Cases_on `floor` >>
-      gvs[fmp_locked_floor_def, fmp_entry_snapshot_def, AllCaseEqs(),
-          fmp_sites_ok_def, fmp_frontier_rel_def, FLOOKUP_EMPTY] >>
-      qexistsl_tac [`infos`, `ctx`, `runner`] >> simp[]) >>
+  gvs[fmp_focus_rel_at_def, fmp_sites_ok_def, fmp_ld_sites_def,
+      FMAP_MAP2_FEMPTY, ld_memory_agree_empty, o1_initial_state_ok_def] >>
+  Cases_on `floor` >> simp[fmp_sites_ok_def, FLOOKUP_EMPTY] >>
   mp_tac (Q.INST [`s` |-> `v`, `A` |-> `v.vs_call_ctx.cc_address`,
-                   `tn` |-> `entry_taint`] ld_shared_agree_refl) >>
+                  `tn` |-> `entry_taint`] ld_shared_agree_refl) >>
   simp[ld_shared_agree_def]
 QED
 
-Theorem fmp_run_context_entry:
+Theorem fmp_run_context_entry_at:
   lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
   fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
   first_block_no_preds fn /\
@@ -96,14 +88,19 @@ Theorem fmp_run_context_entry:
   (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
   s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
                vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) ==>
-  ?bb p t seed.
+  ?bb p t seed floor.
     lookup_block lbl fn'.fn_blocks = SOME bb /\
     (!k. fmp_target_run k C4 fn.fn_name
       (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) p t) /\
-    fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-      [] [] FEMPTY entry_taint fn s seed t [] /\
+    fmp_focus_rel_at infos ctx runner seed D FEMPTY (w2n v.vs_initial_fmp)
+      (w2n fmp) eom (w2n fmp) (w2n v.vs_initial_fmp) seed
+      F fn fn' [] FEMPTY entry_taint s t floor /\
+    fmp_locked_floor C4 (w2n v.vs_initial_fmp) (w2n fmp) fn s seed [] [] floor /\
+    floor = (if fmp_stage_entry_phase infos ctx fn lbl 0 = FmpAfterUse
+             then SOME seed else NONE) /\
     ((p = 0 /\ t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) \/
-     (p = 1 /\ ?id bound runner tail.
+     (p = 1 /\ ?id bound tail.
+        seed = initial_fmp_value (w2n v.vs_initial_fmp) (w2n bound) /\
         bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner]::tail /\
         t = (update_var runner (n2w (initial_fmp_value (w2n v.vs_initial_fmp) (w2n bound))) v)
             with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1|>))
@@ -131,25 +128,25 @@ Proof
       `t0 = v with <|vs_vars := v.vs_vars; vs_prev_bb := NONE;
                      vs_current_bb := lbl; vs_inst_idx := 0|>` by
         simp[Abbr `t0`, venom_state_component_equality] >>
-      `fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+      `fmp_frame_rel_at infos ctx runner (w2n v.vs_initial_fmp) FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
         (w2n fmp) (w2n v.vs_initial_fmp) (w2n v.vs_initial_fmp)
         F fn fn' [] FEMPTY entry_taint.t_var s t0` by
         (qpat_assum `s = _` SUBST1_TAC >>
          qpat_assum `t0 = _` SUBST1_TAC >>
          irule (SRULE [] fmp_context_entry_frame) >> simp[] >>
-         qexistsl_tac [`ctx`, `infos`, `runner`] >> gvs[]) >>
-      `fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-        [] [] FEMPTY entry_taint fn s (w2n v.vs_initial_fmp) t0 []` by
-        (mp_tac (Q.INST [`idx` |-> `0`, `floor` |-> `NONE:num option`, `t` |-> `t0`,
-                         `vars` |-> `v.vs_vars`, `seed` |-> `w2n v.vs_initial_fmp`]
-                  fmp_context_entry_rel |> SRULE[]) >>
-         impl_tac >- (rpt conj_tac >> gvs[venom_state_component_equality]) >>
-         qpat_assum `s = _` (fn th => once_rewrite_tac[th]) >>
-         qpat_assum `t0 = _` (fn th => once_rewrite_tac[th]) >>
-         simp[]) >>
+         gvs[]) >>
+      `fmp_focus_rel_at infos ctx runner (w2n v.vs_initial_fmp) D FEMPTY
+        (w2n v.vs_initial_fmp) (w2n fmp) eom (w2n fmp) (w2n v.vs_initial_fmp)
+        (w2n v.vs_initial_fmp) F fn fn' [] FEMPTY entry_taint s t0 NONE` by
+        (irule fmp_context_entry_focus >> rpt conj_tac >>
+         TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+         qexistsl_tac [`0`, `lbl`, `v.vs_vars`] >>
+         conj_tac
+         >- qpat_assum `s = _` (fn th => simp[NoAsms, th, venom_state_component_equality]) >>
+         first_assum ACCEPT_TAC) >>
       drule_all fmp_entry_target_block >> strip_tac >>
-      qexistsl_tac [`bb`, `0`, `t0`, `w2n v.vs_initial_fmp`] >>
-      simp[Abbr `t0`] >>
+      qexistsl_tac [`bb`, `0`, `t0`, `w2n v.vs_initial_fmp`, `NONE`] >>
+      fs[Abbr `t0`, fmp_stage_before_root_def] >>
       irule fmp_restore_target_run_zero >> simp[] >> metis_tac[]) >>
   `fmp_stage_root infos ctx fn = SOME (lbl,0) /\
     fmp_stage_root_at infos ctx fn lbl = SOME (lbl,0)` by
@@ -165,7 +162,7 @@ Proof
     simp[get_instruction_def] >>
   mp_tac (Q.INST [`t` |-> `t0`, `C'` |-> `C4`, `bb'` |-> `bb`,
                   `fmp0` |-> `w2n v.vs_initial_fmp`, `raw` |-> `fmp`]
-           fmp_run_installed_entry_root) >>
+           fmp_run_installed_entry_root_floor) >>
   impl_tac >- gvs[] >>
   disch_then (qx_choosel_then [`seed`, `t1`, `floor`] strip_assume_tac) >>
   `~fmp_stage_before_root infos ctx fn lbl 0` by
@@ -174,28 +171,64 @@ Proof
   `t1 = v with <|vs_vars := v.vs_vars |+ (runner,n2w seed); vs_prev_bb := NONE;
                  vs_current_bb := lbl; vs_inst_idx := 1|>` by
     simp[Abbr `t0`, update_var_def, venom_state_component_equality] >>
-  `fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+  `fmp_frame_rel_at infos ctx runner seed FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
     (w2n fmp) (w2n v.vs_initial_fmp) seed F fn fn' [] FEMPTY entry_taint.t_var s t1` by
     (qpat_assum `s = _` SUBST1_TAC >>
      qpat_assum `t1 = v with <|vs_vars := _; vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1|>` SUBST1_TAC >>
      irule (SRULE [] fmp_context_entry_frame) >> simp[] >>
-     qexistsl_tac [`ctx`, `infos`, `runner`] >> gvs[FLOOKUP_UPDATE]) >>
-  `fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-    [] [] FEMPTY entry_taint fn s seed t1 []` by
-    (mp_tac (Q.INST [`idx` |-> `1`, `t` |-> `t1`,
-                     `vars` |-> `v.vs_vars |+ (runner,n2w seed)`] fmp_context_entry_rel |> SRULE[]) >>
-     impl_tac >- (rpt conj_tac >> gvs[venom_state_component_equality]) >>
-     qpat_assum `s = _` (fn th => once_rewrite_tac[th]) >>
-     qpat_assum `t1 = v with <|vs_vars := _; vs_prev_bb := NONE;
-                              vs_current_bb := lbl; vs_inst_idx := 1|>`
-       (fn th => once_rewrite_tac[th]) >>
-     simp[]) >>
-  qexistsl_tac [`bb`, `1`, `t1`, `seed`] >>
+     gvs[FLOOKUP_UPDATE]) >>
+  `fmp_focus_rel_at infos ctx runner seed D FEMPTY
+    (w2n v.vs_initial_fmp) (w2n fmp) eom (w2n fmp) (w2n v.vs_initial_fmp)
+    seed F fn fn' [] FEMPTY entry_taint s t1 floor` by
+    (irule fmp_context_entry_focus >> rpt conj_tac >>
+         TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     qexistsl_tac [`1`, `lbl`, `v.vs_vars |+ (runner,n2w seed)`] >>
+     conj_tac
+     >- qpat_assum `s = _` (fn th => simp[NoAsms, th, venom_state_component_equality]) >>
+     first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`bb`, `1`, `t1`, `seed`, `floor`] >>
   simp[] >>
-  qexistsl_tac [`id`, `n2w bound`, `runner`] >>
+  qexistsl_tac [`id`, `n2w bound`] >>
   `seed = initial_fmp_value (w2n v.vs_initial_fmp) (w2n (n2w bound : bytes32))` by
     (qpat_x_assum `fmp_entry_floor_witness _ _ _ _ _ _ _ _` mp_tac >>
      simp[fmp_entry_floor_witness_def] >> strip_tac >> gvs[get_instruction_def] >>
      gvs[mk_inst_def]) >>
   gvs[update_var_def, venom_state_component_equality]
+QED
+
+Theorem fmp_run_context_entry:
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
+  first_block_no_preds fn /\
+  entry_fn_no_params fn' /\ fmp_stage_lowered infos ctx runner fn fn' /\
+  fn_is_context_entry ctx fn /\
+  o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
+  max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 v /\
+  (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
+  s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
+               vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) ==>
+  ?bb p t seed.
+    lookup_block lbl fn'.fn_blocks = SOME bb /\
+    (!k. fmp_target_run k C4 fn.fn_name
+      (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) p t) /\
+    fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+      [] [] FEMPTY entry_taint fn s seed t [] /\
+    ((p = 0 /\ t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) \/
+     (p = 1 /\ ?id bound runner tail.
+        bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner]::tail /\
+        t = (update_var runner (n2w (initial_fmp_value (w2n v.vs_initial_fmp) (w2n bound))) v)
+            with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1|>))
+Proof
+  strip_tac >>
+  drule_all (INST_TYPE [Type.alpha |-> ``:venom_state``] fmp_run_context_entry_at) >>
+  disch_then (qspec_then `D` (qx_choosel_then [`bb`, `p`, `t`, `seed`, `floor`]
+    (map_every assume_tac o CONJUNCTS))) >>
+  qexistsl_tac [`bb`, `p`, `t`, `seed`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+  >- (simp[NoAsms, fmp_stage_rel_focus_iff, fmp_frame_base_def,
+           fmp_frame_lo_def, fmp_saved_rel_def] >>
+      qexistsl_tac [`fn'`, `floor`, `infos`, `ctx`, `runner`, `seed`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `p = 0 /\ _ \/ _` strip_assume_tac >> gvs[] >>
+  metis_tac[]
 QED
