@@ -364,3 +364,29 @@ Proof
   Cases_on `step_inst fuel C i (t with vs_inst_idx := 0)` >>
   fs[lift_result_def] >> metis_tac[le_padded_control_idx]
 QED
+
+Theorem le_padded_same_step_normalized:
+  le_padded_control V (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) /\
+  (!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t) /\
+  i.inst_opcode <> MEMTOP /\
+  EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions ==>
+  lift_result
+    (\u v. le_padded_control V (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (padded_exec_equiv V) (padded_exec_equiv V)
+    (step_inst fuel C i s) (step_inst fuel C i t)
+Proof
+  strip_tac >>
+  drule_all le_padded_source_step_normalized >>
+  disch_then (qspec_then `fuel` strip_assume_tac)
+  >- (`le_padded_control V (t with vs_inst_idx := 0) (s with vs_inst_idx := 0)` by
+        fs[le_padded_control_def, padded_exec_equiv_sym] >>
+      `!v. MEM (Var v) i.inst_operands ==> lookup_var v t = lookup_var v s` by
+        metis_tac[] >>
+      mp_tac (Q.INST [`s` |-> `t`, `t` |-> `s`] le_padded_source_step_normalized) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `step_inst fuel C i s = Error e`
+        (fn th => pure_rewrite_tac [th]) >>
+      Cases_on `step_inst fuel C i t` >> REWRITE_TAC [lift_result_def] >>
+      simp[]) >>
+  first_assum ACCEPT_TAC
+QED
