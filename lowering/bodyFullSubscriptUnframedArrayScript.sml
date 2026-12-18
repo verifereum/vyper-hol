@@ -19,6 +19,8 @@ Ancestors vyperState[qualified,ignore_grammar] exprSimIfExpWidenedOwnedProvenanc
   bodyFullSubscriptUnframedTyping vyperTypeInvariants[qualified,ignore_grammar]
   bodyFullSubscriptCapturedPlace[qualified] gasOutcomeFullBindMods[qualified]
   immutableRegionWriteProps[qualified] bodyPtrMakeArrayMemoryFrame[qualified]
+  bodyFullIfExpReach[qualified] bodyGhostSiteFragment[qualified] loweringShapeDefs[qualified]
+  ctorCallFreeValues[qualified] ctorCallFreeRules[qualified]
 
 Triviality subscript_immutable_kept_readonly:
   ctor_immutable_kept lo accs cenv cx s0 tn0 u tn /\
@@ -232,6 +234,7 @@ Resume subscript_unframed_array_vv_full[slot]:
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
     (BETA_RULE (PURE_REWRITE_RULE [LET_THM] subscript_live_slot_select_full)) >>
+  qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >>
   qpat_assum `bind (eval_expr cx e2) _ _ = _` (irule_at Any) >>
@@ -842,6 +845,9 @@ Resume subscript_unframed_array_vv_full[value_code_post]:
        (qpat_assum `stmt_state_rel H ctx func cenv cx fin it`
           (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
      drule_all_then ACCEPT_TAC bodyFullPathHistoryTheory.body_full_path_alloca_history) >>
+  `ghost_sites_placed ctx Gf q` by
+    (qpat_assum `idx_in_range _ _ _ /\ ghost_sites_placed ctx Gi it ==> ghost_sites_placed ctx Gf q`
+       irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ghost_inv_at (DF H) lo d cenv cx fin Gf tnf q` by
     (irule bodyFullGhostFrameTheory.ghost_inv_at_exterior_frame >>
      qexistsl_tac [`Gi`,`fin`,`it`,`sa`,`tni`] >> simp[]) >>
@@ -959,6 +965,27 @@ Resume subscript_unframed_array_vv_full[value_view]:
   suspend "value_frames"
 QED
 
+val array_select_code_facts_tac =
+  `exprLoweringProps$ci_mono st2 sb` by
+    (qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = (dst,sb)`
+       (SUBST1_TAC o SYM o SIMP_RULE (srw_ss()) [] o
+        Q.AP_TERM `SND : operand # compile_state -> compile_state`) >>
+     irule exprLoweringPropsTheory.ci_mono_compile_array_subscript >>
+     simp[exprLoweringPropsTheory.ci_mono_compile_ptr_load]) >>
+  `cs_extends st2 sb` by fs[exprLoweringPropsTheory.ci_mono_def] >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (loweringShapeDefs$added_insts st2 sb)` by
+    drule_then ACCEPT_TAC array_subscript_ptr_load_no_param;
+
+fun array_select_placement_tac from =
+  `ghost_sites_placed ctx Gf sf` by
+    (qpat_assum `gas_origin_ptr_path _ (_,Gi,tni) _ (OK sf,Gf,tf)` (fn path =>
+       qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+         mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+           (Q.INST [`sa` |-> from,`sb` |-> `sb`]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment)) path) inv))) >>
+     disch_then (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC);
+
 Resume subscript_unframed_array_vv_full[value_frames]:
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (qpat_assum `eval_expr cx e1 _ = _`
@@ -998,6 +1025,10 @@ Resume subscript_unframed_array_vv_full[value_frames]:
       cenv cx s0 tn0 it tni` by
     (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
      qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+  `alloca_inv it` by
+    (qpat_assum `stmt_state_rel _ ctx func cenv cx fin it`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+  array_select_code_facts_tac >>
   Cases_on `bd`
   >- suspend "value_fixed" >>
   suspend "value_dynamic"
@@ -1035,7 +1066,7 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
-  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
   irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                            post_value_type_def]
@@ -1080,8 +1111,10 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
         (drule_then (map_every assume_tac o CONJUNCTS)) >>
       qpat_assum `expr_post H ctx func cenv cx e2 mid sm st2 s fin _ iop it`
         (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >> simp[]) >>
-  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qx_genl_tac [`marks`,`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `child` (map_every assume_tac o CONJUNCTS))) >>
+  array_select_placement_tac `st2` >>
   qexists_tac `child` >> simp[] >>
   drule_all subscript_immutable_kept_readonly >> simp[]
 QED
@@ -1113,24 +1146,24 @@ Resume subscript_unframed_array_vv_full[value_dynamic_select]:
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
-  irule (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
-                               post_value_type_def]
-       (Q.INST [`allow_detached` |-> `T`] subscript_dynamic_value_select_full)) >>
-  simp[] >> conj_tac
-  >- (gen_tac >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
-        (drule_then (map_every assume_tac o CONJUNCTS)) >>
-      qpat_assum `expr_post H _ _ _ _ e2 mid _ _ _ fin _ _ _`
-        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >> simp[]) >>
-  conj_tac
-  >- (qpat_assum `LENGTH vs <= n` mp_tac >>
-      `n < dimword (:256)` by
-        metis_tac[typedArrayLoopValuesTheory.evaluate_type_dynarray_count_bound] >>
-      decide_tac) >>
-  qexistsl [`addr`,`b`,`vv_operand bvv`,`ArrayT et (Dynamic n)`,`0`,
-            `iop`,`st2`,`st2`,`sz`] >>
+  irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def]
+      (Q.INST [`allow_detached` |-> `T`, `ce` |-> `cenv`, `obj` |-> `e1`,
+        `es` |-> `es`, `s0` |-> `s0`, `sa` |-> `sa`, `sb` |-> `sb`,
+        `G0` |-> `G0`, `tn0` |-> `tn0`, `d` |-> `d`, `dst` |-> `dst`,
+        `a` |-> `addr`, `b` |-> `b`, `sz` |-> `sz`, `bop` |-> `vv_operand bvv`,
+        `bt` |-> `ArrayT et (Dynamic n)`, `cnt` |-> `0`, `iop` |-> `iop`,
+        `sn` |-> `st2`, `sm` |-> `st2`] subscript_dynamic_value_select_full)) >>
   simp[GSYM mk_ptr_def, ptrDisciplineTheory.op_prov_def] >>
+  qexistsl [`tn0`,`sz`,`st2`,`sb`,`sa`,`s0`,`n`,`iop`,`es`,`e1`,
+    `dst`,`d`,`cenv`,`bvv`,`b`,`addr`,`G0`] >>
+  simp[GSYM mk_ptr_def] >>
   rpt conj_tac
+  >- (`n < dimword (:256)` by
+        metis_tac[typedArrayLoopValuesTheory.evaluate_type_dynarray_count_bound] >>
+      decide_tac)
+  >- (qpat_assum `op_prov Gi iop = NONE` (ACCEPT_TAC o REWRITE_RULE [ptrDisciplineTheory.op_prov_def]))
   >- (qpat_assum `w2n addr + type_memory_size (ArrayTV _ (Dynamic _)) < _` mp_tac >>
       rewrite_tac[valueEncodingTheory.type_memory_size_def] >> decide_tac)
   >- (`w2n addr + type_memory_size (ArrayTV etv (Dynamic n)) <= it.vs_alloca_next`
@@ -1138,9 +1171,17 @@ Resume subscript_unframed_array_vv_full[value_dynamic_select]:
       irule (INST_TYPE [alpha |-> ``:256``] subscript_array_value_frontier) >>
       qpat_assum `vv_at _ _ _ _ st2 fin _ _ it` (irule_at Any) >>
       qexistsl [`func`,`ctx`,`storage_trace_horizon fin.storage_trace`] >>
-      simp[valueEncodingTheory.type_memory_size_def]) >>
-  qpat_assum `vv_operand bvv = Var x` (SUBST1_TAC o SYM) >>
-  first_assum ACCEPT_TAC
+      simp[valueEncodingTheory.type_memory_size_def])
+  >- (gen_tac >> strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+        (drule_then (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `expr_post H _ _ _ _ e2 mid _ _ _ fin _ _ _`
+        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [expr_post_def]) >> simp[]) >>
+  qx_genl_tac [`marks`,`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `child` (map_every assume_tac o CONJUNCTS))) >>
+  array_select_placement_tac `st2` >>
+  qexists_tac `child` >> simp[]
 QED
 
 Resume subscript_unframed_array_vv_full[copied]:
@@ -1168,6 +1209,33 @@ Resume subscript_unframed_array_vv_full[snapshot]:
     exprSimSubscriptArraySourceTheory.copies_subscript_base_not_array_slot_base >>
   drule_all subscript_array_copy_snapshot_caller_frame >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx Gc u` by
+    (`alloca_inv s` by
+       (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+          (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+        (impl_tac >- fs[storage_trace_domain_def]) >>
+        disch_then (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+                    cj 1 o REWRITE_RULE [vv_post_def] o cj 1)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (loweringShapeDefs$added_insts sm sc)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `allow_params` |-> `F`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `ce` |-> `cenv`,
+          `copy` |-> `T`, `vv` |-> `bvv`, `st` |-> `sm`]
+          ctorCallFreeValuesTheory.opcode_every_snapshot_vv) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     `cs_extends sm sc` by
+       (mp_tac (Q.SPECL [`cenv`, `T`, `bvv`, `sm`]
+          exprLoweringPropsTheory.ci_mono_compile_snapshot_vv) >>
+        simp[exprLoweringPropsTheory.ci_mono_def]) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,Gc,tnc) /\ _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+     (impl_tac >- fs[storage_trace_domain_def]) >>
+     disch_then (assume_tac o cj 1) >>
+     irule bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment >>
+     qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,Gc,tnc)` (irule_at Any) >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `cs_extends sm sc` (irule_at Any) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]
 QED
 
@@ -1292,6 +1360,11 @@ Resume subscript_unframed_array_vv_full[copied_capacity]:
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  `alloca_inv z` by
+    (qpat_assum `stmt_state_rel _ ctx func cenv cx fin z`
+       (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (loweringShapeDefs$added_insts si sb)` by
+    drule_then ACCEPT_TAC array_subscript_ptr_load_no_param >>
   Cases_on `bd`
   >- suspend "copied_fixed" >>
   suspend "copied_dynamic"
@@ -1314,7 +1387,7 @@ Resume subscript_unframed_array_vv_full[copied_fixed]:
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
-  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
   irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                            post_value_type_def]
@@ -1326,8 +1399,10 @@ Resume subscript_unframed_array_vv_full[copied_fixed]:
   fs[GSYM mk_ptr_def, elem_size_in_location_def, is_slot_addressed_def,
      vyperStateTheory.read_result_def, vyperStateTheory.return_def,
      valueEncodingTheory.type_memory_size_def] >>
-  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qx_genl_tac [`marks`,`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `child` (map_every assume_tac o CONJUNCTS))) >>
+  array_select_placement_tac `si` >>
   qexists_tac `child` >> simp[] >>
   drule_all subscript_immutable_kept_readonly >> simp[]
 QED
@@ -1351,13 +1426,20 @@ Resume subscript_unframed_array_vv_full[copied_dynamic]:
   qexists `[(NONE,cx_tops cx)]` >>
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
-  irule (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
+  irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`) (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
                                post_value_type_def]
        (Q.INST [`allow_detached` |-> `F`] subscript_dynamic_value_select_refs_full)) >>
   simp[] >>
-  qexistsl [`w`,`b`,`Var q`,`ArrayT et (Dynamic n)`,`0`,`iop`,`si`,`si`,`psz`] >>
+  qexistsl [`tn0`,`psz`,`si`,`si`,`sb`,`sa`,`s0`,`[Var q;iop;Lit 1w]`,`e1`,
+    `iop`,`es`,`dst`,`d`,`0`,`cenv`,`ArrayT et (Dynamic n)`,`Var q`,`b`,`w`,`G0`] >>
   fs[GSYM mk_ptr_def, elem_size_in_location_def, is_slot_addressed_def, word_scale_def,
-     valueEncodingTheory.type_memory_size_def, venomStateTheory.eval_operand_def]
+     valueEncodingTheory.type_memory_size_def, venomStateTheory.eval_operand_def] >>
+  qx_genl_tac [`marks`,`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `child` (map_every assume_tac o CONJUNCTS))) >>
+  array_select_placement_tac `si` >>
+  qexists_tac `child` >> simp[]
 QED
 
 Finalise subscript_unframed_array_vv_full
