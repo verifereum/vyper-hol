@@ -6,6 +6,7 @@ numRuntime.sml
 ../.emit/RunTestML.sml
 ../.emit/JsonConstructors.sml
 ../../frontend/jsonImportTerm.sml
+../../frontend/JsonWildcardBoundsFn.sml
 ../../frontend/JsonASTDecodeFn.sml
 ../JsonTraceDecodeFn.sml
 JsonImportCV.sml

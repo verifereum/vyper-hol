@@ -85,6 +85,21 @@ Proof
 QED
 
 
+val external_argument_type_pre_def = cv_auto_trans_pre
+  "external_argument_type_pre specialize_tuple_argument_pre"
+  external_argument_type_def;
+
+Theorem external_argument_type_pre[cv_pre]:
+  (∀(ctx : int # num option # 'a) ty actual.
+     external_argument_type_pre ctx ty actual) ∧
+  (∀(ctx : int # num option # 'a) tys actuals.
+     specialize_tuple_argument_pre ctx tys actuals)
+Proof
+  ho_match_mp_tac external_argument_type_ind >>
+  rpt strip_tac >> ONCE_REWRITE_TAC [external_argument_type_pre_def] >>
+  rw[] >> gvs[]
+QED
+
 val translate_expr_with_policy_equations =
   PURE_REWRITE_RULE [OPTION_MAP_as_case, optionTheory.OPTION_BIND_eq_case]
     translate_expr_with_policy_def;
