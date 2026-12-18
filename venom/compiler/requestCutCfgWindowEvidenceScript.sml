@@ -267,8 +267,10 @@ Triviality supply_state_clip_outcomes:
   supply_state_agree fn a v ==>
   a.vs_call_ctx = v.vs_call_ctx /\
   supply_state_agree fn
-    (a with vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes)
-    (v with vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes)
+    (a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>)
+    (v with <|vs_gas_readings := v.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes|>)
 Proof
   simp[supply_state_agree_def, lookup_var_def] >>
   strip_tac >>
@@ -279,13 +281,15 @@ QED
 Theorem cfg_cursors_create_halt_exempt:
   !C rounds cells. cfg_norm_cursors C rounds cells ==>
   create_halt_exempt (lowered_mem_fact eom C8) (FST (SND (HD rounds)))
-    (SND (FST (HD cells)) with vs_outcomes :=
-       TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
-         (SND (FST (HD cells))).vs_outcomes) ==>
+    (SND (FST (HD cells)) with <|
+       vs_gas_readings := (SND (FST (HD cells))).vs_gas_readings ++ pad;
+       vs_outcomes := TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
+         (SND (FST (HD cells))).vs_outcomes|>) ==>
   create_halt_exempt (lowered_mem_fact eom C8) (FST (SND (LAST rounds)))
-    (SND (FST (LAST cells)) with vs_outcomes :=
-       TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
-         (SND (FST (LAST cells))).vs_outcomes)
+    (SND (FST (LAST cells)) with <|
+       vs_gas_readings := (SND (FST (LAST cells))).vs_gas_readings ++ pad;
+       vs_outcomes := TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
+         (SND (FST (LAST cells))).vs_outcomes|>)
 Proof
   ho_match_mp_tac cfg_norm_cursors_ind >>
   pure_rewrite_tac [HD, LAST_CONS, FST, SND, NOT_CONS_NIL] >> rpt strip_tac
@@ -313,15 +317,18 @@ Resume cfg_cursors_create_halt_exempt[body]:
      irule insert_split_supply_image_lookup >> metis_tac[]) >>
   `EVERY label_positions_ok bb.bb_instructions` by
     (fs[fn_insts_def, EVERY_MEM] >> metis_tac[MEM_fn_insts_blocks]) >>
-  drule_then (qspec_then `k` strip_assume_tac) supply_state_clip_outcomes >>
-  first_x_assum irule >>
+  drule_then (qspecl_then [`pad`, `k`] strip_assume_tac) supply_state_clip_outcomes >>
+  PURE_REWRITE_TAC [venom_state_fupdcanon] >>
+  qpat_assum `create_halt_exempt _ next_fn _ ==> _`
+    (match_mp_tac o REWRITE_RULE [venom_state_fupdcanon]) >>
   simp[create_halt_exempt_def] >>
   conj_tac >- metis_tac[] >>
   qexists_tac `j` >>
   irule supply_window_create_halt_run >> simp[] >>
   qexistsl [`C8`, `fn`,
-    `a with vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes`] >>
-  simp[] >> metis_tac[]
+    `a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
+               vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>`] >>
+  fs[venom_state_fupdcanon] >> metis_tac[]
 QED
 
 Resume cfg_cursors_create_halt_exempt[split]:
@@ -346,11 +353,13 @@ Theorem request_cut_window_evidence_cfg_norm:
   (~in_static_abort_prefix fn8 s8 ==>
    lowered_mem_fact eom C8 fn8 inst8 s8 \/
    create_halt_exempt (lowered_mem_fact eom C8) fn8
-     (s8 with vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes)) ==>
+     (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)) ==>
   ~in_static_abort_prefix fn9 s9 ==>
   lowered_mem_ok eom (w2n s9.vs_initial_fmp) C9 fn9 inst9 s9 \/
   create_halt_exempt (lowered_mem_fact eom C9) fn9
-    (s9 with vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes)
+    (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)
 Proof
   PairCases_on `current` >>
   disch_then (map_every assume_tac o CONJUNCTS) >> strip_tac >>
@@ -380,7 +389,10 @@ Resume request_cut_window_evidence_cfg_norm[exempt]:
   simp[cfg_norm_joint_cursors_def] >> strip_tac >>
   qpat_x_assum `EVERY _ schedules` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then drule >> simp[] >> strip_tac >>
-  drule cfg_cursors_create_halt_exempt >> simp[]
+  drule cfg_cursors_create_halt_exempt >>
+  simp[] >>
+  disch_then (qspecl_then [`pad`, `k`, `eom`, `C8`] mp_tac) >>
+  fs[venom_state_fupdcanon]
 QED
 
 Finalise request_cut_window_evidence_cfg_norm
