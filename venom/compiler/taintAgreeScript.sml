@@ -3655,9 +3655,8 @@ QED
 
 (* An existential memory mask cannot be replaced by an execution mask
    without an additional agreement premise.  Only byte zero differs. *)
-(* The existing witness is outside this positive-theorem replay.
 Theorem taint_agree_memory_mask_counterexample:
-  !D tn. taint_agree dyn D {} (tn with <| t_var := FEMPTY; t_mem := UNIV |>) ((init_venom_state
+  !dyn D tn. taint_agree dyn D {} (tn with <| t_var := FEMPTY; t_mem := UNIV |>) ((init_venom_state
   "entry") with <| vs_memory := [0w]; vs_alloca_next := 1 |>) (((init_venom_state "entry") with
   <| vs_memory := [0w]; vs_alloca_next := 1 |>) with vs_memory := [1w]) /\ ~taint_agree dyn D {} (tn
   with <| t_var := FEMPTY; t_mem := {} |>) ((init_venom_state "entry") with <| vs_memory :=
@@ -3665,9 +3664,9 @@ Theorem taint_agree_memory_mask_counterexample:
   vs_alloca_next := 1 |>) with vs_memory := [1w])
 Proof
   simp[taint_agree_def, ld_shared_agree_def, init_venom_state_def,
-       word_agree_except_def, read_byte_def]
+       word_agree_except_def, read_byte_def] >>
+  gen_tac >> qexists_tac `0` >> simp[]
 QED
-*)
 
 Theorem taint_agree_merge_callee:
   taint_agree dyn D X0 saved s t /\ taint_agree dyn D X1 tn se te /\
