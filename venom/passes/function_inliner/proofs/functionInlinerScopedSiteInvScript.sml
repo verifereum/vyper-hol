@@ -1,6 +1,6 @@
 Theory functionInlinerScopedSiteInv
 Ancestors
-  functionInlinerScopedBoundary functionInlinerSiteGuardedMemory
+  functionInlinerScopedBoundary functionInlinerScopedTerminal functionInlinerSiteGuardedMemory
   functionInlinerSiteInvStatic functionInlinerSiteGuard functionInlinerSiteReachFrameFmp
   functionInlinerSiteAccessAllocation functionInlinerSiteReachSync functionInlinerSiteShape
   functionInlinerSiteRun functionInlinerSiteInv functionInlinerContract functionInlinerRestoreContract
@@ -8,7 +8,7 @@ Ancestors
   lowerDloadRequestObservation o1ContractLowerDloadTaint o1LowerDloadShared o1PassContract ptrDiscipline
   unitMemInv unitTransformDefs contextCodegenRel lowerDloadDefs
   ptrDisciplineEmptyTaint concretizePtrCoverageStaticMemReachability
-  opcodeClass venomExecSemantics venomMemProps list words pred_set
+  opcodeClass passSimulationDefs stateEquiv venomExecSemantics venomMemProps list words pred_set
 
 (* Widen the shared-state agreement masks to the source dead sets. *)
 Theorem guarded_shared_storage_taint:
@@ -194,4 +194,49 @@ Proof
   simp[inliner_site_inv_def, mem_inv_raw_reachable] >> conj_tac
   >- (qexists_tac `lo` >> simp[] >> metis_tac[]) >>
   qexistsl_tac [`P`,`W'`] >> simp[]
+QED
+
+Theorem inl_scoped_site_correct:
+  !D C vs reach callee site_id ist fns ist'.
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+    inlined_frames_fit vs (C with ctx_functions := fns) /\
+    inlined_dallocas_fit vs (C with ctx_functions := fns) /\
+    mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+      (C with ctx_functions := fns) vs ==>
+    ctx_sim D C (C with ctx_functions := fns) vs vs /\
+    inliner_site_inv D (C with ctx_functions := fns) vs ist' /\
+    !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+      ?fuel' t.
+        run_context fuel' (C with ctx_functions := fns) vs =
+          Abort Revert_abort t /\
+        t.vs_returndata = s.vs_returndata
+Proof
+  rpt gen_tac >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all_then assume_tac inl_scoped_site_inv >>
+  `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_site_inv_def] >>
+  `inliner_shape_ok (C with ctx_functions := fns) /\
+   fmp_free_ctx (C with ctx_functions := fns)` by fs[inliner_site_inv_def] >>
+  drule_then assume_tac inliner_shape_ctx_wf >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     inl_target_result D (C with ctx_functions := fns) vs (run_context fuel C vs)` by
+    (gen_tac >> disch_tac >> drule_all inl_site_layout >> strip_tac
+     >- (gvs[inl_target_result_def] >> qexists_tac `fuel` >> conj_tac
+         >- (`(?post. run_context fuel C vs = Halt post) \/
+               (?tag post. run_context fuel C vs = Abort tag post)` by
+               (irule inl_context_result_cases >> simp[] >>
+                qexistsl_tac [`C`,`fuel`,`vs`] >> simp[]) >>
+             irule unit_result_rel_dead_result_rel >>
+             simp[unit_result_rel_def, observable_equiv_def]) >>
+         metis_tac[]) >>
+     irule inl_scoped_splice_result >> simp[] >>
+     qexistsl_tac [`C`,`fuel`,`site_id`,`ist`,`ist'`,`site`] >> simp[]) >>
+  simp[ctx_sim_def] >> conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> simp[inl_target_result_def] >> metis_tac[]) >>
+  rpt gen_tac >> disch_tac >>
+  first_x_assum (qspec_then `fuel` mp_tac) >>
+  simp[terminates_def, inl_target_result_def] >> metis_tac[]
 QED
