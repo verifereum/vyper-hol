@@ -21,6 +21,31 @@ Ancestors vyperTypeExprSoundness[qualified,ignore_grammar]
   exprSimAbiDecodeCompose[qualified] bodyFullWordNotSource[qualified]
   typedMemoryCopy[qualified] vyperTypeEvalStoragePreservation[qualified]
 
+Theorem array_subscript_ptr_load_no_param:
+  compile_array_subscript b i dyn cnt ws sz sg (compile_ptr_load ctor imm loc) sa = (dst,sb) ==>
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)
+Proof
+  disch_then assume_tac >>
+  rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+              GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+  mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `s` |-> `sa`,
+    `prefix_len` |-> `LENGTH (state_insts sa)`,
+    `loader` |-> `compile_ptr_load ctor imm loc`,
+    `b` |-> `b`, `i` |-> `i`, `d` |-> `dyn`, `n` |-> `cnt`,
+    `ws` |-> `ws`, `sz` |-> `sz`, `sg` |-> `sg`]
+    ctorCallFreeCallbacksTheory.outcomes_free_array_subscript_suffix) >>
+  qpat_assum `compile_array_subscript b i dyn cnt _ _ _ _ sa = _`
+    (fn code => simp[NoAsms,code,ctorCallFreeRulesTheory.state_inst_suffix_def,
+                     rich_listTheory.DROP_LENGTH_NIL]) >>
+  disch_then irule >> rpt gen_tac >> rename1 `compile_ptr_load _ _ _ off cur` >>
+  mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`,
+    `prefix_len` |-> `LENGTH (state_insts sa)`,
+    `ctor` |-> `ctor`, `imm` |-> `imm`, `loc` |-> `loc`,
+    `off` |-> `off`, `s` |-> `cur`]
+    ctorCallFreeValuesTheory.outcomes_free_ptr_load_suffix) >>
+  simp[ctorCallFreeRulesTheory.state_inst_suffix_def]
+QED
+
 Theorem subscript_slot_root_after_index[local]:
   well_typed_expr env obj /\ runtime_consistent env cx st /\
   functions_well_typed cx /\ call_evaluation_safe cx (int_calls_expr obj) /\
@@ -387,24 +412,7 @@ Proof
         irule exprLoweringPropsTheory.ci_mono_compile_array_subscript >>
         simp[exprLoweringPropsTheory.ci_mono_compile_ptr_load]) >>
      `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sn sb)` by
-       (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
-                    GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
-        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`, `s` |-> `sn`,
-          `prefix_len` |-> `LENGTH (state_insts sn)`,
-          `loader` |-> `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca (slot_loc tr)`,
-          `b` |-> `p.ptr_operand`, `i` |-> `iop`, `d` |-> `dyn`, `n` |-> `cnt`,
-          `ws` |-> `1`, `sz` |-> `type_slot_size etv`, `sg` |-> `is_signed_type (expr_type idx)`]
-          ctorCallFreeCallbacksTheory.outcomes_free_array_subscript_suffix) >>
-        qpat_assum `compile_array_subscript p.ptr_operand iop dyn cnt 1 _ _ _ sn = _`
-          (fn code => simp[NoAsms,code,ctorCallFreeRulesTheory.state_inst_suffix_def,
-                           rich_listTheory.DROP_LENGTH_NIL]) >>
-        disch_then irule >> rpt gen_tac >> rename1 `compile_ptr_load _ _ _ off cur` >>
-        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`,
-          `prefix_len` |-> `LENGTH (state_insts sn)`, `ctor` |-> `cenv.ce_is_ctor`,
-          `imm` |-> `cenv.ce_imm_alloca`, `loc` |-> `slot_loc tr`,
-          `off` |-> `off`, `s` |-> `cur`]
-          ctorCallFreeValuesTheory.outcomes_free_ptr_load_suffix) >>
-        simp[ctorCallFreeRulesTheory.state_inst_suffix_def]) >>
+       drule_then ACCEPT_TAC array_subscript_ptr_load_no_param >>
      `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (u,Gi,tni) [] (OK q,Gq,tnq)` by
        (qpat_assum `idx_in_range _ iw nw` (fn in_range =>

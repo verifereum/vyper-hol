@@ -1171,7 +1171,7 @@ Theorem subscript_live_immutable_select_full:
   ptr_val_ok cx (post_value_type cenv idx) key iop Gi tni s /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 Gb tnb /\
   ghost_kept_at lo cenv mid sm Gb tnb u Gi tni /\
-  s0.vs_alloca_next <= s.vs_alloca_next /\
+  ghost_sites_placed ctx Gi s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   compile_array_subscript p.ptr_operand iop
     (case bd of Fixed _ => F | Dynamic _ => T) (case bd of Fixed n => n | Dynamic _ => 0)
     32 (type_memory_bytes cenv et) (is_signed_type (expr_type idx))
@@ -1220,6 +1220,7 @@ Theorem subscript_live_immutable_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocCode) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok cenv (Subscript et obj idx) p'.ptr_operand Gz z) /\
+       ghost_sites_placed ctx Gz z /\
        ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tnz /\
        z.vs_memory = s.vs_memory /\ tnz.t_mem = tni.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -1394,6 +1395,9 @@ Resume subscript_live_immutable_select_full[valid_index]:
   drule_then (qx_choose_then `v` assume_tac)
     (REWRITE_RULE [optionTheory.IS_SOME_EXISTS] vyperArrayTheory.array_index_valid) >>
   qpat_assum `idx_in_range _ _ _ ==> _` (drule_then strip_assume_tac) >>
+  `ghost_sites_placed ctx Gf q` by
+    (qpat_assum `idx_in_range _ _ _ /\ ghost_sites_placed ctx Gi s ==> ghost_sites_placed ctx Gf q`
+       irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `eval_operand dst q = SOME (n2w (off+k) + n2w
     ((case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv))` by
     (Cases_on `bd` >> fs[Abbr `dyn`, IgnAsm `i = _`]) >>

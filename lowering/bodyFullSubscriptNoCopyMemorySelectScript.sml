@@ -18,7 +18,8 @@ Ancestors bodyFullSubscriptLocalCutOrigin[qualified,ignore_grammar] abiEncodeArg
   exprSimSubscriptMap[qualified] exprBodyPreProps[qualified]
   exprSimAbiDecodeCompose[qualified] bodySimStmtFacts[qualified]
   bodyFullIntCallReturnLayout[qualified] tuplePlaceLinkedSource[qualified]
-  bodyFullTargetDefs[qualified]
+  bodyFullTargetDefs[qualified] bodyFullIfExpReach[qualified]
+  bodyFullSubscriptLiveSlotSelect[qualified] bodyGhostSiteFragment[qualified] loweringShapeDefs[qualified]
 
 Theorem subscript_nocopy_memory_place_select_full:
   (contract_inv mods exps ctx cenv cx /\
@@ -37,7 +38,8 @@ Theorem subscript_nocopy_memory_place_select_full:
     (is_signed_type (expr_type e2))
     (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) st2 = (dst,sb) /\
   fn_has_code sa sb func /\ fn_has_code st2 sb func /\
-  fn_inst_ids_distinct func /\
+  fn_inst_ids_distinct func /\ MEM func ctx.ctx_functions /\
+  ghost_sites_placed ctx Gi it /\
   local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
   local_ptrs_reserved cenv st2 /\
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
@@ -115,6 +117,7 @@ Theorem subscript_nocopy_memory_place_select_full:
                ptr_buf_ok cenv (Subscript ann e1 e2) op G t) /\
       (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
               ptr_buf_ok cenv (Subscript ann e1 e2) p.ptr_operand G t) /\
+      ghost_sites_placed ctx G t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2)) cenv cx s0 tn0 t tn)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -219,6 +222,13 @@ Proof
        (mp_tac o Q.AP_TERM `SND : (operand # compile_state) -> compile_state`) >>
      simp[NoAsms] >> disch_then (SUBST1_TAC o SYM) >>
      irule ci_mono_compile_array_subscript >> simp[ci_mono_compile_ptr_load]) >>
+  `cs_extends st2 sb` by fs[ci_mono_def] >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (loweringShapeDefs$added_insts st2 sb)` by
+    drule_then ACCEPT_TAC bodyFullSubscriptLiveSlotSelectTheory.array_subscript_ptr_load_no_param >>
+  `alloca_inv it` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ fin it /\ _`
+       (qspec_then `H0` (drule_then (ACCEPT_TAC o cj 2 o
+          MATCH_MP stmt_state_rel_local_ptrs_alloca o cj 1)))) >>
   `sa.cs_next_var <= st2.cs_next_var /\ st2.cs_next_id <= sb.cs_next_id` by
     fs[ci_mono_def] >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x) /\
@@ -234,6 +244,14 @@ Proof
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   Cases_on `bd` >- suspend "fixed" >> suspend "dynamic"
 QED
+
+val subscript_memory_select_placement_tac =
+  `ghost_sites_placed ctx Gf sf` by
+    (irule bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment >>
+     qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) _ (OK sf,Gf,tf)` (irule_at Any) >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `cs_extends st2 sb` (irule_at Any) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC);
 
 Resume subscript_nocopy_memory_place_select_full[fixed]:
   drule_all_then (map_every strip_assume_tac o CONJUNCTS) subscript_live_local_index_view >>
@@ -312,7 +330,7 @@ Resume subscript_nocopy_memory_place_select_full[fixed]:
     qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
       (assume_tac o SRULE [vv_operand_def, word_scale_def, elem_size_in_location_def,
                            is_slot_addressed_def, sz_th])) >>
-  BETA_TAC >> irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  BETA_TAC >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
   irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
     (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
              `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
@@ -323,8 +341,10 @@ Resume subscript_nocopy_memory_place_select_full[fixed]:
     `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,`iw`,`iop`,
     `e2`,`es`,`e1`,`dst`,`d`,`cenv`,`p.ptr_operand`,`G0`] >>
   simp[word_scale_def, IgnAsm `op_prov Gi _ = op_prov G1 _`] >>
-  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qx_genl_tac [`marks`,`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `child` (map_every assume_tac o CONJUNCTS))) >>
+  subscript_memory_select_placement_tac >>
   qexists_tac `child` >> simp[] >>
   qpat_assum `sf.vs_memory = _` (fn mem =>
     qpat_assum `tf.t_mem = _` (fn taint =>
@@ -402,7 +422,7 @@ Resume subscript_nocopy_memory_place_select_full[dynamic]:
       qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
         (assume_tac o SRULE [vv_operand_def, word_scale_def, load_th,
                              elem_size_in_location_def, is_slot_addressed_def, sz_th]))) >>
-  BETA_TAC >> irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  BETA_TAC >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
   irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
     (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
              `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
@@ -438,8 +458,10 @@ Resume subscript_nocopy_memory_place_select_full[dynamic]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ fin it /\ _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
     simp[IgnAsm `i = _`]) >>
-  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
-  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qx_genl_tac [`marks`,`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `child` (map_every assume_tac o CONJUNCTS))) >>
+  subscript_memory_select_placement_tac >>
   qexists_tac `child` >> simp[] >>
   qpat_assum `sf.vs_memory = _` (fn mem =>
     qpat_assum `tf.t_mem = _` (fn taint =>
