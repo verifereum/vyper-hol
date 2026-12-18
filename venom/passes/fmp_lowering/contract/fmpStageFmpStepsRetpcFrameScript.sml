@@ -11,16 +11,6 @@ Ancestors
   fmpStageFmpStepsRetpcErasedLive fmpSourceErasedPoint fmpRestoreEraseShape
   fmpRestoreErasePlan fmpStageOpBaseRoot finite_map list pred_set
 
-Theorem fmp_retpc_covers[local]:
-  inst.inst_opcode = RETPC_PARAM /\ inst.inst_outputs = [pc] /\
-  fmp_frame_covers sm env eb lo G ==>
-  fmp_frame_covers sm env eb lo (step_prov PG G inst s1)
-Proof
-  strip_tac >> drule_all fmp_retpc_prov >>
-  disch_then (qspecl_then [`s1`, `PG`, `G`] assume_tac) >>
-  gvs[fmp_frame_covers_def, FLOOKUP_DRESTRICT] >> metis_tac[]
-QED
-
 (* Freeze 1 statement
 Theorem fmp_retpc_frame_preserves:
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
