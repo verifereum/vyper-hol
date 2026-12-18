@@ -172,11 +172,12 @@ Theorem joint_trace_call_not_static_prefix:
   EL k (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn inst s oms0 om0 hs0 h0 /\
   ALL_DISTINCT (fn_labels fn) /\
   active_inst lastfn lastinst laststate /\
-  MEM lastinst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
+  MEM lastinst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~(laststate.vs_call_ctx.cc_static /\ MEM lastinst.inst_opcode [CREATE; CREATE2]) ==>
   ~in_static_abort_prefix fn s
 Proof
-  rewrite_tac[in_static_abort_prefix_def, static_abort_at_def] >>
-  strip_tac >> spose_not_then strip_assume_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `in_static_abort_prefix fn s` >> simp[] >>
+  fs[in_static_abort_prefix_def, static_abort_at_def] >>
   `EL (LENGTH es) (q0::qs) =
     JointConfig stk PG G tn lastfn lastinst laststate oms om hs h` by
     metis_tac[joint_trace_endpoint] >>
@@ -185,11 +186,14 @@ Proof
     joint_trace_static_prefix >> strip_tac >> gvs[] >>
   drule_all forwarding_active_lookup >> strip_tac >>
   qpat_x_assum `static_abort_pair _ _ _` mp_tac >>
-  rewrite_tac[static_abort_pair_def] >> strip_tac >>
-  Cases_on `laststate.vs_inst_idx = j` >> gvs[get_instruction_def] >>
-  `laststate.vs_inst_idx < j` by decide_tac >>
-  first_x_assum (qspec_then `laststate.vs_inst_idx` mp_tac) >>
-  gvs[get_instruction_def]
+  pure_rewrite_tac[static_abort_pair_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `laststate.vs_inst_idx = j` by
+    (CCONTR_TAC >>
+     `laststate.vs_inst_idx < j` by decide_tac >>
+     qpat_x_assum `!k inst. _` (qspec_then `laststate.vs_inst_idx` mp_tac) >>
+     simp[] >> metis_tac[MEM]) >>
+  gvs[get_instruction_def, MEM]
 QED
 
 Theorem decode_request_prefix_opcode[local]:
@@ -394,6 +398,15 @@ Proof
 QED
 
 (* ===== One recording step ===== *)
+
+Theorem step_inst_create_ok_nonstatic:
+  step_inst fuel ctx inst t = OK t' /\ MEM inst.inst_opcode [CREATE; CREATE2] ==>
+  ~t.vs_call_ctx.cc_static
+Proof
+  simp[MEM] >> rpt strip_tac >>
+  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  gvs[eval_operands_def]
+QED
 
 Theorem step_inst_request_outcomes:
   inst.inst_opcode <> INVOKE /\ step_inst fuel C inst s = OK t /\

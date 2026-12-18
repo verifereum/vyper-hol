@@ -88,7 +88,10 @@ End
 Definition dfg_add_defs_def:
   dfg_add_defs dfg [] inst = dfg /\
   dfg_add_defs dfg (v::vs) inst =
-    dfg_add_defs (dfg with dfg_defs := dfg.dfg_defs |+ (v, inst)) vs inst
+    dfg_add_defs
+      (if v NOTIN FDOM dfg.dfg_defs then
+         dfg with dfg_defs := dfg.dfg_defs |+ (v, inst)
+       else dfg) vs inst
 End
 
 Definition dfg_set_def_def:
