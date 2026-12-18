@@ -10,7 +10,8 @@ Ancestors
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
   whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem externalEntryShape
-  ctxLookupAgreeHelpers
+  ctxLookupAgreeHelpers bodyFullShadowInternalCode internalBlockPackagingProps
+  bodyInternalFunctionIntervalProps loweringPackageInsts sorting
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1109,6 +1110,34 @@ Proof
   gvs[package_internal_fn_def, update_cenv_nonreentrant_def, compute_func_info_def,
       build_compile_env_def, LENGTH_compute_pass_via_stack] >>
   rpt (pairarg_tac >> gvs[])
+QED
+
+Triviality packaged_segment_instruction_cut:
+  new_block label before = (old,entry) /\ cs_extends entry after /\
+  all_blocks after = all_blocks before ++ seg /\
+  func.fn_blocks = order_abi_encode_blocks seg /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
+  fn_has_code entry after func /\
+  (!inst. MEM inst (fn_insts func) <=> MEM inst (added_insts entry after))
+Proof
+  strip_tac >>
+  `state_insts entry = state_insts before` by
+    gvs[new_block_def, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND] >>
+  `state_insts after = state_insts before ++ FLAT (MAP (\bb. bb.bb_instructions) seg)` by
+    simp[state_insts_def, MAP_APPEND, FLAT_APPEND] >>
+  `added_insts entry after = FLAT (MAP (\bb. bb.bb_instructions) seg)` by
+    simp[added_insts_def, DROP_LENGTH_APPEND] >>
+  conj_tac
+  >- (irule fn_has_code_ordered_blocks >> conj_tac >- simp[] >>
+      qexists_tac `seg` >> simp[] >>
+      `PERM (MAP (\bb. bb.bb_label) func.fn_blocks)
+            (MAP (\bb. bb.bb_label) seg)` by
+        (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+      irule fn_has_code_new_block_segment >> gvs[] >>
+      metis_tac[ALL_DISTINCT_PERM]) >>
+  simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM,
+       MEM_FLAT, MEM_MAP, order_abi_encode_blocks_mem] >>
+  metis_tac[]
 QED
 
 val lowering_invoke_index_statement = ``
