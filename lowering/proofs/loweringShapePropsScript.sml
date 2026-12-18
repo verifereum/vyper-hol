@@ -15260,7 +15260,7 @@ Resume materialize_internal_params_shape_mode[store_rule]:
 QED
 Finalise materialize_internal_params_shape_mode[local]
 
-Theorem compile_alloc_buffer_shape_triv_mode[local]:
+Theorem compile_alloc_buffer_shape_triv_mode:
   !size. shape_mode_step static T compiler_label (\st. T)
     (compile_alloc_buffer size) (\x st. T)
 Proof
@@ -15332,7 +15332,7 @@ Proof
   rw[loc_shape_ok_def] >> res_tac >> gvs[loc_shape_ok_def]
 QED
 
-Theorem internal_fallthrough_shape_mode[local]:
+Theorem internal_fallthrough_shape_mode:
   !pc ret_type is_nr nkey use_trans is_view.
     shape_mode_step static T compiler_label (\st. retpc_operand st pc)
       (do (if is_nr then compile_nonreentrant_unlock nkey use_trans is_view
@@ -15514,21 +15514,45 @@ Proof
   drule emit_op_keep_bb >> first_x_assum drule >> simp[]
 QED
 
-(* The PARAM/RETPC_PARAM prologue, then the body via compile_stmt_shape with
-   ce_return_pc = SOME (PtrVar return_pc 0), so internal = T. *)
-Theorem compile_internal_function_shape_mode:
-  !cenv params has_ret_buf is_nr nkey use_trans is_view is_ctor imm_len body
-   ret_type.
-    (cenv_static_mode_ok static) cenv /\
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~EXISTS stmt_has_extend body) ==>
+Theorem materialize_internal_params_ctor_exit:
+  !params ce st.
+    (FST (materialize_internal_params ce params st)).ce_ctor_exit_label =
+    ce.ce_ctor_exit_label
+Proof
+  Induct >> simp[materialize_internal_params_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[materialize_internal_params_def] >>
+  rpt (CASE_TAC >> gvs[]) >>
+  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> simp[]
+QED
+
+(* The physical parameters and materialization establish the body environment. *)
+Theorem compile_internal_prefix_shape_mode:
+  !cenv params has_ret_buf is_ctor imm_len.
+    cenv_static_mode_ok static cenv ==>
     shape_mode_step static T compiler_label (\st. internal_label_ok st.cs_current_bb)
-      (compile_internal_function cenv params has_ret_buf is_nr nkey
-         use_trans is_view is_ctor imm_len body ret_type) (\x st. T)
+      (do rb <- (if has_ret_buf then
+                   do op <- emit_op PARAM [Lit 0w]; return (SOME op) od
+                 else return NONE);
+          r <- compile_internal_param_decls params (if has_ret_buf then 1 else 0);
+          pc <- emit_op RETPC_PARAM [Lit (n2w (SND r))];
+          imm <- (if is_ctor /\ imm_len > 0 then
+                    do alloc <- compile_fixed_region_with_id imm_len;
+                       return (SOME (SND alloc).buf_operand) od
+                  else return NONE);
+          ce <- materialize_internal_params
+                  (cenv with <| ce_return_buf :=
+                    (case (rb,cenv.ce_return_buf) of
+                       (SOME op,SOME (MemLoc _ sz)) => SOME (PtrVar op sz)
+                     | _ => cenv.ce_return_buf);
+                    ce_return_pc := SOME (PtrVar pc 0) |>) (FST r);
+          return (ce with <|ce_imm_alloca := imm; ce_alloca_locals := T|>,pc) od)
+      (\(ce,pc) st. retpc_operand st pc /\ cenv_shape_mode_ok static st ce /\
+                    ce.ce_return_pc = SOME (PtrVar pc 0) /\
+                    ce.ce_ctor_exit_label = cenv.ce_ctor_exit_label)
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
-  simp[Once compile_internal_function_def, internal_comp_bind_return] >>
   irule shape_step_bind_mode >>
   qexists_tac `\rb st. (case rb of NONE => T | SOME op => plain_operand st op) /\
     internal_label_ok st.cs_current_bb` >>
@@ -15584,22 +15608,27 @@ Proof
   irule shape_step_bind_mode >> qexists_tac
     `\cenv2 st. retpc_operand st pc /\ cenv_shape_mode_ok static st cenv2 /\
        (!b. imm = SOME b ==> plain_operand st b) /\
-       cenv2.ce_return_pc = SOME (PtrVar pc 0)` >> reverse conj_tac
+       cenv2.ce_return_pc = SOME (PtrVar pc 0) /\
+       cenv2.ce_ctor_exit_label = cenv.ce_ctor_exit_label` >> reverse conj_tac
   >- suspend "materialize"
   >> qx_gen_tac `cenv2` >> BETA_TAC >> suspend "suffix"
 QED
-Resume compile_internal_function_shape_mode[materialize]:
+Resume compile_internal_prefix_shape_mode[materialize]:
   qspecl_then [`FST r`, `cenv1`] assume_tac materialize_internal_params_shape_mode >>
   drule shape_step_frame_mode >>
   disch_then (qspec_then `\st. retpc_operand st pc /\ (!b. imm = SOME b ==> plain_operand st b)` mp_tac) >>
   impl_tac
   >- (simp[shape_mode_stable_def] >> metis_tac[retpc_operand_mono_mode, plain_operand_mono_mode]) >>
-  strip_tac >> irule shape_step_conseq_mode >>
-  goal_assum (drule_at Any) >> simp[] >> conj_tac
-  >- simp[Abbr `cenv1`] >>
-  rpt strip_tac >> simp[] >>
-  mp_tac (Q.SPECL [`cenv`, `rb`, `pc`, `st`] internal_cenv_install_shape_mode) >>
-  simp[Abbr `cenv1`]
+  strip_tac >>
+  simp_tac bool_ss [shape_mode_step_def] >> rpt strip_tac >>
+  `cenv_shape_mode_ok static st cenv1` by
+    (mp_tac (Q.SPECL [`cenv`,`rb`,`pc`,`st`] internal_cenv_install_shape_mode) >>
+     simp[Abbr `cenv1`]) >>
+  qpat_x_assum `shape_mode_step _ _ _ _ (materialize_internal_params cenv1 _)
+    (\x st. _ /\ _)` (mp_tac o BETA_RULE o REWRITE_RULE [shape_mode_step_def]) >>
+  disch_then drule_all >> strip_tac >>
+  qspecl_then [`FST r`,`cenv1`,`st`] mp_tac materialize_internal_params_ctor_exit >>
+  fs[] >> simp[Abbr `cenv1`]
 QED
 Theorem cenv_shape_ok_alloca_locals_mode[local]:
   cenv_shape_mode_ok static st (cenv with ce_alloca_locals := enabled) =
@@ -15608,18 +15637,74 @@ Proof
   simp[cenv_shape_mode_ok_def]
 QED
 
-Resume compile_internal_function_shape_mode[suffix]:
-  Cases_on `cenv2.ce_return_pc = SOME (PtrVar pc 0)`
-  >- (simp[comp_ignore_bind_def] >> irule shape_step_conseq_mode >>
-      irule_at Any (SRULE [comp_ignore_bind_def, comp_bind_assoc,
-        internal_comp_bind_return, cenv_shape_ok_alloca_locals_mode]
-        (Q.SPECL [`cenv`, `cenv2 with <|ce_imm_alloca := imm; ce_alloca_locals := T|>`]
-          internal_installed_body_suffix_shape_mode)) >>
-      simp[cenv_shape_ok_alloca_locals_mode] >> rpt strip_tac >> fs[] >>
-      irule cenv_shape_ok_install_imm_alloca_mode >> simp[cenv_shape_ok_alloca_locals_mode]) >>
-  simp[shape_mode_step_def]
+Resume compile_internal_prefix_shape_mode[suffix]:
+  irule shape_step_return_mode >> simp[cenv_shape_ok_alloca_locals_mode] >>
+  rpt strip_tac >> irule cenv_shape_ok_install_imm_alloca_mode >>
+  simp[cenv_shape_ok_alloca_locals_mode]
 QED
-Finalise compile_internal_function_shape_mode
+Finalise compile_internal_prefix_shape_mode
+
+Theorem compile_internal_function_parts:
+  compile_internal_function cenv params has_ret_buf is_nr nkey use_trans is_view is_ctor
+    imm_len ss ret_type =
+  comp_bind
+    (do rb <- (if has_ret_buf then
+                 do op <- emit_op PARAM [Lit 0w]; return (SOME op) od
+               else return NONE);
+        r <- compile_internal_param_decls params (if has_ret_buf then 1 else 0);
+        pc <- emit_op RETPC_PARAM [Lit (n2w (SND r))];
+        imm <- (if is_ctor /\ imm_len > 0 then
+                  do alloc <- compile_fixed_region_with_id imm_len;
+                     return (SOME (SND alloc).buf_operand) od
+                else return NONE);
+        ce <- materialize_internal_params
+                (cenv with <| ce_return_buf :=
+                  (case (rb,cenv.ce_return_buf) of
+                     (SOME op,SOME (MemLoc _ sz)) => SOME (PtrVar op sz)
+                   | _ => cenv.ce_return_buf);
+                  ce_return_pc := SOME (PtrVar pc 0) |>) (FST r);
+        return (ce with <|ce_imm_alloca := imm; ce_alloca_locals := T|>,pc) od)
+    (\(ce,pc).
+      do (case ret_type of
+            SOME ty => if cenv.ce_returns_count > 0 then
+                         do compile_alloc_buffer (type_memory_bytes cenv ty); return () od
+                       else return ()
+          | NONE => return ());
+         (if is_nr then compile_nonreentrant_lock nkey use_trans is_view else return ());
+         (do compile_stmts ce NoLoop (case ret_type of SOME t => t | NONE => BaseT BoolT) ss;
+             cs <- comp_get;
+             if block_is_terminated cs then return ()
+             else do (if is_nr then compile_nonreentrant_unlock nkey use_trans is_view else return ());
+                     (case ret_type of NONE => emit_inst RET [pc] []
+                      | SOME _ => emit_inst INVALID [] []) od od);
+         return () od)
+Proof
+  pure_rewrite_tac [compile_internal_function_def, comp_ignore_bind_def, comp_bind_assoc,
+    internal_comp_bind_return, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+  rpt (CHANGED_TAC (CONV_TAC (DEPTH_CONV BETA_CONV) >>
+    pure_rewrite_tac [internal_comp_bind_return, pairTheory.UNCURRY, pairTheory.FST,
+      pairTheory.SND, comp_bind_assoc])) >>
+  REFL_TAC
+QED
+
+Theorem compile_internal_function_shape_mode:
+  !cenv params has_ret_buf is_nr nkey use_trans is_view is_ctor imm_len body
+   ret_type.
+    (cenv_static_mode_ok static) cenv /\
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+    (static ==> ~EXISTS stmt_has_extend body) ==>
+    shape_mode_step static T compiler_label (\st. internal_label_ok st.cs_current_bb)
+      (compile_internal_function cenv params has_ret_buf is_nr nkey
+         use_trans is_view is_ctor imm_len body ret_type) (\x st. T)
+Proof
+  rpt strip_tac >> PURE_REWRITE_TAC [compile_internal_function_parts] >>
+  irule shape_step_bind_mode >> irule_at Any compile_internal_prefix_shape_mode >>
+  asm_rewrite_tac[] >> qx_gen_tac `arg` >> PairCases_on `arg` >> simp[] >>
+  Cases_on `arg0.ce_return_pc` >- simp[shape_mode_step_def] >>
+  irule shape_step_conseq_mode >>
+  irule_at Any internal_installed_body_suffix_shape_mode >>
+  asm_rewrite_tac[] >> simp[]
+QED
 
 Theorem shape_state_new_block:
   !name st old s.

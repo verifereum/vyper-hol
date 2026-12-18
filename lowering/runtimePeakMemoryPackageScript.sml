@@ -702,19 +702,6 @@ Proof
   Cases >> simp[compile_internal_param_decls_def] >> runtime_region_tac []
 QED
 
-Theorem runtime_materialize_exit[local]:
-  !params ce st.
-    (FST (materialize_internal_params ce params st)).ce_ctor_exit_label =
-    ce.ce_ctor_exit_label
-Proof
-  Induct >> simp[materialize_internal_params_def, comp_return_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[materialize_internal_params_def] >>
-  rpt (CASE_TAC >> gvs[]) >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> simp[]
-QED
-
 Theorem runtime_region_locking:
   compile_state_ok s ==>
   peak_target_region_step w a {} s (SND (compile_nonreentrant_lock key tr view s)) /\
@@ -816,10 +803,10 @@ Proof
   irule runtime_step_bind_result >> simp[runtime_region_materialize_params] >>
   strip_tac >>
   runtime_region_tac [runtime_region_locking, runtime_region_alloc_buffer,
-    loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit] >>
+    loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, materialize_internal_params_ctor_exit] >>
   fs[runtime_step_return, runtime_region_alloc_buffer, runtime_step_emit,
      runtime_step_get, peak_extend_window_targets_mk_inst,
-     loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit]
+     loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, materialize_internal_params_ctor_exit]
 QED
 
 Theorem runtime_region_internal_body[local]:
@@ -2724,7 +2711,7 @@ Theorem runtime_decode_materialize_bind[local]:
 Proof
   strip_tac >> irule peak_stmt_decode_bind_result >> simp[] >>
   qexists_tac `\env. env.ce_ctor_exit_label = NONE` >>
-  simp[runtime_materialize_exit]
+  simp[materialize_internal_params_ctor_exit]
 QED
 
 Theorem runtime_decode_internal_body:
