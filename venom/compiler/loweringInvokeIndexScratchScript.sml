@@ -1952,6 +1952,40 @@ Proof
   metis_tac[]
 QED
 
+Triviality staged_argument_properties:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  compile_stage_intcall_args compile_expr env es flags tys begin_stage = (ops,end_stage) /\
+  fn_has_code begin_stage end_stage func /\
+  j < LENGTH es /\ j < LENGTH flags /\ j < LENGTH tys /\ EL k args = EL j ops /\
+  (EL j flags ==> k NOTIN set (ctx_ptr_param_list ctx nm)) /\
+  (!i v. MEM i (fn_insts func) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
+    FILTER (\w. MEM v w.inst_outputs) (fn_insts func) = [i]) ==>
+  (k IN set (ctx_ptr_param_list ctx nm) <=> ~EL j flags) /\
+  (k IN set (ctx_ptr_param_list ctx nm) <=>
+   ?v. EL k args = Var v /\ v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func) /\
+  (k IN set (ctx_ptr_param_list ctx nm) ==>
+   inline_ptr_single_root (\name. set (ctx_ptr_param_list ctx name)) func (EL k args)) /\
+  ?at_arg vv after_expr.
+    compile_stage_intcall_args compile_expr env (TAKE j es) flags tys
+      begin_stage = (TAKE j ops,at_arg) /\
+    compile_expr env (expr_type (EL j es)) (EL j es) at_arg = (vv,after_expr) /\
+    (if EL j flags then
+       ?after_value. unwrap_value env vv after_expr = (EL k args,after_value)
+     else
+       ?buf after_alloc.
+         compile_alloc_buffer (MAX 32 (type_memory_bytes env (EL j tys)))
+           after_expr = (buf,after_alloc) /\ EL k args = buf.buf_operand)
+Proof
+  strip_tac >> Cases_on `EL j flags`
+  >- (`k NOTIN set (ctx_ptr_param_list ctx nm)` by simp[] >>
+      drule_all stack_staged_argument_properties >> simp[] >>
+      metis_tac[]) >>
+  drule_all memory_staged_argument_properties >> simp[] >>
+  metis_tac[]
+QED
+
 Triviality spilled_param_not_pointer_position:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
