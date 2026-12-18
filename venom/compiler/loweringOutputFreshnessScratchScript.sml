@@ -708,3 +708,62 @@ Proof
   PURE_REWRITE_TAC [compile_extcall_store_values_def] >>
   preserve_outputs_tac (output_state_unwrap :: context_outputs)
 QED
+
+val merge_names = ``\vs:string option list. {v | MEM (SOME v) vs}``;
+
+Triviality merge_names_clauses:
+  ^merge_names [] = {} /\
+  ^merge_names (NONE::vs) = ^merge_names vs /\
+  ^merge_names (SOME v::vs) = v INSERT (^merge_names vs)
+Proof
+  simp[EXTENSION] >> metis_tac[]
+QED
+
+Triviality output_state_merge_else_edge:
+  !xs ys reserved (k:string option list -> 'a compiler).
+    (!vs. ^preserves_outputs (reserved UNION (^merge_names vs)) (k vs)) ==>
+    ^preserves_outputs reserved (comp_bind (merge_else_edge xs ys) k)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [merge_else_edge_def, comp_bind_return_value] >>
+      REPEAT strip_compiler_args_tac >> first_x_assum (qspec_then `[]` mp_tac) >>
+      PURE_REWRITE_TAC [BETA_RULE (cj 1 merge_names_clauses), UNION_EMPTY] >>
+      disch_then ACCEPT_TAC) >>
+  ntac 2 gen_tac >> Cases_on `ys` >>
+  PURE_ONCE_REWRITE_TAC [merge_else_edge_def]
+  >- (PURE_REWRITE_TAC [comp_bind_return_value] >>
+      REPEAT strip_compiler_args_tac >> first_x_assum (qspec_then `[]` mp_tac) >>
+      PURE_REWRITE_TAC [BETA_RULE (cj 1 merge_names_clauses), UNION_EMPTY] >>
+      disch_then ACCEPT_TAC) >>
+  REPEAT strip_compiler_args_tac >>
+  rename1 `if a = b then _ else _` >> Cases_on `a = b` >>
+  pop_assum (fn th => PURE_REWRITE_TAC [th, REFL_CLAUSE, COND_CLAUSES]) >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_bind_assoc, comp_bind_return_value,
+    comp_ignore_bind_def] >> BETA_TAC))
+  >- (FIRST_ASSUM guarded_induction_hypothesis >> Q.X_GEN_TAC `vs` >> BETA_TAC >>
+      qpat_x_assum `!vs st. _ ==> _` (qspec_then `NONE::vs` mp_tac) >>
+      PURE_REWRITE_TAC [BETA_RULE (cj 2 merge_names_clauses)] >> disch_then ACCEPT_TAC) >>
+  ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> Q.X_GEN_TAC `v` >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc, comp_bind_return_value] >> BETA_TAC >>
+  (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac)
+  >- (ho_match_mp_tac (BETA_RULE output_state_emit_inst) >> simp[]) >>
+  gen_tac >> FIRST_ASSUM guarded_induction_hypothesis >> Q.X_GEN_TAC `vs` >> BETA_TAC >>
+  qpat_x_assum `!vs st. _ ==> _` (qspec_then `SOME v::vs` mp_tac) >>
+  `reserved UNION (v INSERT {w | MEM (SOME w) vs}) =
+     (v INSERT reserved) UNION {w | MEM (SOME w) vs}`
+    by (simp[EXTENSION] >> metis_tac[]) >>
+  ASM_REWRITE_TAC [BETA_RULE (cj 3 merge_names_clauses)]
+QED
+
+Triviality output_state_merge_then_edge:
+  !vs xs reserved.
+    (^merge_names vs) SUBSET reserved ==>
+    ^preserves_unit_outputs reserved (merge_then_edge vs xs)
+Proof
+  BETA_TAC >> Induct
+  >- (gen_tac >> Cases_on `xs` >> PURE_REWRITE_TAC [merge_then_edge_def] >> preserve_outputs_tac []) >>
+  ntac 2 gen_tac >> Cases_on `xs` >> Cases_on `h` >>
+  PURE_ONCE_REWRITE_TAC [merge_then_edge_def] >>
+  PURE_REWRITE_TAC [BETA_RULE merge_names_clauses, INSERT_SUBSET] >>
+  preserve_outputs_tac []
+QED
