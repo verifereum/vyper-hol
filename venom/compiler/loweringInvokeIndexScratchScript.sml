@@ -10,6 +10,7 @@ Ancestors
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
   whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem externalEntryShape
+  ctxLookupAgreeHelpers
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -878,6 +879,47 @@ Proof
     metis_tac[fn_has_code_mid, cs_extends_trans, cs_extends_refl] >>
   mp_tac (Q.INST [`rpc` |-> `prefix2`, `materialized_ce` |-> `cenv2`]
     captured_stack_param_spill) >> simp[]
+QED
+
+Triviality ctx_ptr_param_index_bound:
+  k IN set (ctx_ptr_param_list ctx nm) ==> k < dimword (:256)
+Proof
+  simp[ctx_ptr_param_list_def] >>
+  Cases_on `lookup_function nm ctx.ctx_functions` >>
+  simp[fn_ptr_params_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `MEM k (if _ then _ else _)` mp_tac >>
+  rpt (BasicProvers.FULL_CASE_TAC >> gvs[]) >>
+  simp[w2n_lt]
+QED
+
+Triviality checked_internal_scalar_position:
+  lowering_context_ok ctx /\ lookup_function nm ctx.ctx_functions = SOME func /\
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
+  j < LENGTH params /\ SND (EL j params) ==>
+  (if has_buf then 1 else 0) + j NOTIN set (ctx_ptr_param_list ctx nm)
+Proof
+  strip_tac >>
+  qabbrev_tac `k = (if has_buf then 1 else 0) + j` >>
+  Cases_on `k < dimword (:256)`
+  >- (mp_tac internal_function_stack_param_spill >>
+      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+      qpat_x_assum `param.inst_operands = _` mp_tac >>
+      qpat_assum `Abbrev (k = _)`
+        (PURE_ONCE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      strip_tac >>
+      `func.fn_name = nm` by
+        metis_tac[lookup_function_selected_name] >>
+      `MEM func ctx.ctx_functions` by
+        metis_tac[lookup_function_MEM] >>
+      `w2n ((n2w k):bytes32) = k` by simp[] >>
+      mp_tac (Q.INST [`idx` |-> `n2w k`] spilled_param_not_pointer_position) >>
+      impl_tac >- asm_rewrite_tac[] >> simp[]) >>
+  metis_tac[ctx_ptr_param_index_bound]
 QED
 
 Triviality checked_internal_default_row:
