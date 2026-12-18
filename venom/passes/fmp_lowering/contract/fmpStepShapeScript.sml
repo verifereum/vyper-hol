@@ -6,12 +6,12 @@ Ancestors
   fmpLowerProps fmpWfDefs venomWf venomInst unitShapeDefs o1PassContract
   venomFnScheduleRunner irSupply list rich_list
 
-Theorem fmp_lower_function_wf_function:
+Theorem fmp_lower_function_preserves_wf:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
-  o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn ==> wf_function fn'
+  wf_function fn /\ first_block_no_phi fn /\ ir_supply_covers_fn s fn ==>
+  wf_function fn'
 Proof
   strip_tac >>
-  `wf_function fn /\ first_block_no_phi fn` by gvs[o1_fn_shape_def] >>
   drule_all fmp_lower_function_blocks_well_formed >> strip_tac >>
   drule_all fmp_lower_function_succs_closed >> strip_tac >>
   drule fmp_lower_function_preserves_labels >> strip_tac >>
@@ -24,6 +24,15 @@ Proof
   simp[wf_function_def, fn_inst_ids_distinct_def] >>
   gvs[wf_function_def, EVERY_MEM, fn_has_entry_def] >>
   Cases_on `fn'.fn_blocks` >> gvs[fn_labels_def]
+QED
+
+Theorem fmp_lower_function_wf_function:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  o1_fn_shape ctx fn /\ ir_supply_covers_fn s fn ==> wf_function fn'
+Proof
+  strip_tac >>
+  `wf_function fn /\ first_block_no_phi fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_lower_function_preserves_wf >> simp[]
 QED
 
 Theorem fmp_lower_function_fn_shape_ok:
