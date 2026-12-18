@@ -1666,7 +1666,7 @@ Theorem bound_labels_builtin_scalar[local]:
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
         bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
         (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-        bi = PowMod256) ==>
+        bi = PowMod256 \/ bi = Shift) ==>
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_builtin_dispatch_body f ce rt ty bi args s))))
 Proof
@@ -1678,7 +1678,7 @@ Proof
        bound_labels_neg, bound_labels_builtin_abs, bound_labels_blockhash,
        bound_labels_blobhash, bound_labels_ceil, bound_labels_floor,
        bound_labels_uint2str, bound_labels_slice_calldata,
-       bound_labels_addmod, bound_labels_mulmod, bound_labels_pow_mod256]
+       bound_labels_addmod, bound_labels_mulmod, bound_labels_pow_mod256, bound_labels_shift]
 QED
 
 Theorem bound_labels_builtin_environment[local]:

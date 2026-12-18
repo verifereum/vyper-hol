@@ -2,6 +2,7 @@ Theory runtimeSymSrcDataExprBodies
 Ancestors
   runtimeSymSrcDataFrame exprLowering emitHelper compileEnv builtinAbi builtinBytes context exprCallBounds
   exprLoweringEquations symbolicSourceBoolChainFrame
+  runtimeSymSrcDataBuiltins[qualified,ignore_grammar]
 
 Theorem runtime_data_frame_compile_bool_chain_ops[local]:
   (!e. MEM e es ==> runtime_data_frame (lower_value f ce (BaseT BoolT) e)) ==>
@@ -31,7 +32,7 @@ Theorem runtime_data_frame_type_builtin_dispatch_body:
   (!a b c d e. runtime_data_frame (lower_abi_decode a b c d e)) ==>
   runtime_data_frame (compile_type_builtin_dispatch_body cfn cenv vv_ty ty tb ret_ty args)
 Proof
-  simp[runtime_data_frame_def] >> strip_tac >>
+  pure_rewrite_tac[runtime_data_frame_def] >> strip_tac >>
   Cases_on `tb` >>
   simp[compile_type_builtin_dispatch_body_def, pairTheory.pair_CASE_def, pairTheory.ELIM_UNCURRY,
        oneline as_stack_val_def, oneline as_ptr_val_def] >>
@@ -166,7 +167,7 @@ Theorem runtime_data_frame_builtin_dispatch_body:
   (!a b c d e. runtime_data_frame (compile_make_array cfn cenv a b c d e)) ==>
   runtime_data_frame (compile_builtin_dispatch_body cfn cenv ret_ty ty bi args)
 Proof
-  simp[runtime_data_frame_def] >> strip_tac >> Cases_on `bi` >>
+  pure_rewrite_tac[runtime_data_frame_def] >> strip_tac >> Cases_on `bi` >>
   simp[compile_builtin_dispatch_body_def, pairTheory.pair_CASE_def,
        pairTheory.ELIM_UNCURRY, oneline as_stack_val_def, oneline as_ptr_val_def] >>
   rpt gen_tac >> rpt IF_CASES_TAC >>
@@ -175,7 +176,9 @@ Proof
        REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_inst,
        REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_op,
        REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_void,
-       REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_new_block] >>
+       REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_new_block,
+       REWRITE_RULE [runtime_data_frame_def]
+         runtimeSymSrcDataBuiltinsTheory.runtime_data_frame_shift] >>
   all_tac
   >~ [`compile_keccak256_word`]
   >- (Cases_on `expr_type (HD args)` >> simp[] >>

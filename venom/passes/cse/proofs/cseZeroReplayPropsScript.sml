@@ -1,6 +1,22 @@
 Theory cseZeroReplayProps
-Ancestors cseStageBindingProps venomMemProps venomState
+Ancestors cseObservationProps cseExecutionProps cseHistoryProps
+  availExprDefs venomWf venomEffects venomExecSemantics venomMemProps venomState
+  codegenRel
 Libs cseReplayLib
+
+Theorem cse_memory_slice_write_replay:
+ dst + LENGTH bytes <= LENGTH s.vs_memory /\
+ venomState$read_memory dst (LENGTH bytes) s =
+   venomState$read_memory dst (LENGTH bytes) (write_memory_with_expansion dst bytes u) ==>
+ write_memory_with_expansion dst bytes s = s
+Proof
+ strip_tac >> irule write_memory_with_expansion_identity >> simp[] >>
+ `LENGTH bytes <= LENGTH (DROP dst s.vs_memory)` by simp[listTheory.LENGTH_DROP] >>
+ `LENGTH bytes <= LENGTH (DROP dst (write_memory_with_expansion dst bytes u).vs_memory)` by
+   simp[listTheory.LENGTH_DROP, LENGTH_write_memory_with_expansion, arithmeticTheory.MAX_DEF] >>
+ fs[venomStateTheory.read_memory_def, listTheory.TAKE_APPEND1,
+    write_memory_with_expansion_read_self]
+QED
 
 (* Repeating a byte write after its resulting memory has survived is an
    identity on the entire current state, not merely on its memory field. *)
@@ -38,33 +54,35 @@ Proof
  qpat_x_assum `s.vs_immutables = _` (fn th => rewrite_tac[GSYM th]) >> simp[]
 QED
 
+Theorem cse_sstore_slot_replay:
+ sload key s = sload key (sstore key value u) ==> sstore key value s = s
+Proof
+ simp[sload_def, contract_storage_def, sstore_def, vfmStateTheory.lookup_account_def,
+      vfmStateTheory.lookup_storage_def, vfmStateTheory.update_storage_def,
+      combinTheory.APPLY_UPDATE_THM] >> disch_then (SUBST1_TAC o SYM) >>
+ simp[combinTheory.APPLY_UPDATE_ID]
+QED
+
+Theorem cse_tstore_slot_replay:
+ tload key s = tload key (tstore key value u) ==> tstore key value s = s
+Proof
+ simp[tload_def, contract_transient_def, tstore_def, vfmStateTheory.lookup_storage_def,
+      vfmStateTheory.update_storage_def, combinTheory.APPLY_UPDATE_THM] >>
+ disch_then (SUBST1_TAC o SYM) >> simp[combinTheory.APPLY_UPDATE_ID]
+QED
+
 Theorem cse_sstore_replay:
  contract_storage s = contract_storage (sstore key value u) ==>
  sstore key value s = s
 Proof
- rewrite_tac[contract_storage_def, sstore_def,
-      vfmStateTheory.lookup_account_def, combinTheory.APPLY_UPDATE_THM] >>
- strip_tac >>
- `update_storage key value
-    (lookup_account s.vs_call_ctx.cc_address s.vs_accounts).storage =
-    (lookup_account s.vs_call_ctx.cc_address s.vs_accounts).storage` by
-   (gvs[vfmStateTheory.lookup_account_def, vfmStateTheory.update_storage_def,
-        combinTheory.UPDATE_EQ]) >>
- qpat_x_assum `update_storage _ _ _ = _`
-   (mp_tac o REWRITE_RULE [vfmStateTheory.lookup_account_def]) >>
- qpat_x_assum `(s.vs_accounts _).storage = _` kall_tac >>
- strip_tac >> simp[] >>
- simp[combinTheory.APPLY_UPDATE_ID]
+ strip_tac >> irule cse_sstore_slot_replay >> qexists_tac `u` >> simp[sload_def]
 QED
 
 Theorem cse_tstore_replay:
  contract_transient s = contract_transient (tstore key value u) ==>
  tstore key value s = s
 Proof
- simp[contract_transient_def, tstore_def, combinTheory.APPLY_UPDATE_THM,
-      vfmStateTheory.update_storage_def] >> strip_tac >>
- qpat_x_assum `s.vs_transient _ = _`
-   (fn th => rewrite_tac[GSYM th]) >> simp[combinTheory.APPLY_UPDATE_ID]
+ strip_tac >> irule cse_tstore_slot_replay >> qexists_tac `u` >> simp[tload_def]
 QED
 
 Theorem cse_exec_write2_replay:
@@ -151,6 +169,32 @@ Proof
  disch_then irule >> simp[] >> metis_tac[cse_tstore_replay]
 QED
 
+Theorem cse_selected_SSTORE_slot_replay:
+ src.inst_opcode = SSTORE /\ inst.inst_opcode = SSTORE /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!key value. MAP (\op. eval_operand op u) src.inst_operands =
+    [SOME key; SOME value] ==> sload key s = sload key v) ==> t = s
+Proof
+ strip_tac >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ irule cse_sstore_slot_replay >> metis_tac[]
+QED
+
+Theorem cse_selected_TSTORE_slot_replay:
+ src.inst_opcode = TSTORE /\ inst.inst_opcode = TSTORE /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!key value. MAP (\op. eval_operand op u) src.inst_operands =
+    [SOME key; SOME value] ==> tload key s = tload key v) ==> t = s
+Proof
+ strip_tac >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ irule cse_tstore_slot_replay >> metis_tac[]
+QED
+
 Theorem cse_selected_copy_replay:
  (src.inst_opcode = CALLDATACOPY \/ src.inst_opcode = RETURNDATACOPY \/
   src.inst_opcode = DLOADBYTES \/ src.inst_opcode = CODECOPY \/
@@ -174,11 +218,99 @@ Proof
  irule cse_memory_write_replay >> goal_assum (drule_at Any)
 QED
 
+Theorem cse_selected_memory_write_replay:
+ MEM src.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY] /\
+ inst.inst_opcode = src.inst_opcode /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!off len. MEM (off,len) (source_memory_write_ranges src u) ==>
+    read_memory off len s = read_memory off len v /\ off + len <= LENGTH s.vs_memory) /\
+ u.vs_call_ctx = s.vs_call_ctx /\ u.vs_data_section = s.vs_data_section /\
+ u.vs_code = s.vs_code /\
+ (inst.inst_opcode = ISTORE ==> s.vs_immutables = v.vs_immutables) /\
+ (inst.inst_opcode = RETURNDATACOPY ==> u.vs_returndata = s.vs_returndata) /\
+ (inst.inst_opcode = EXTCODECOPY ==>
+    !addr. (lookup_account addr u.vs_accounts).code =
+           (lookup_account addr s.vs_accounts).code) ==> t = s
+Proof
+ strip_tac >> gvs[] >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ gvs[source_memory_write_ranges_def, fixed_source_write_range_def,
+     sized_source_write_range_def, istore_def, mstore_eq_write_mem, mstore8_eq_write_mem] >~
+ [`inst.inst_opcode = ISTORE`] >-
+  (`write_memory_with_expansion (w2n off) (word_to_bytes v' T) s = s` by
+     (irule cse_memory_slice_write_replay >>
+      simp[venomMemProofsTheory.len_word_to_bytes_256] >>
+      qexists_tac `u` >> fs[venomStateTheory.read_memory_def]) >>
+   simp[finite_mapTheory.FUPDATE_EQ] >>
+   qpat_x_assum `s.vs_immutables = _` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
+ irule cse_memory_slice_write_replay >>
+ simp[listTheory.LENGTH_TAKE_EQ, listTheory.LENGTH_DROP,
+      venomMemProofsTheory.len_word_to_bytes_256] >>
+ qexists_tac `u` >> simp[]
+QED
+
 Theorem cse_selected_assert_identity:
  (inst.inst_opcode = ASSERT \/ inst.inst_opcode = ASSERT_UNREACHABLE) /\
  step_inst_base inst s = OK t ==> t = s
 Proof
  strip_tac >> cseReplayLib.selected_base_tac >> gvs[AllCaseEqs()]
+QED
+
+Theorem cse_mcopy_footprint_replay:
+ venomState$read_memory src sz u = venomState$read_memory src sz s /\
+ venomState$read_memory dst sz (mcopy dst src sz u) =
+   venomState$read_memory dst sz s /\
+ dst + sz <= LENGTH s.vs_memory ==>
+ mcopy dst src sz s = s
+Proof
+ strip_tac >>
+ simp[mcopy_def, GSYM venomStateTheory.read_memory_def] >>
+ `LENGTH (venomState$read_memory src sz s) = sz` by
+   simp[venomStateTheory.read_memory_def, listTheory.LENGTH_TAKE_EQ, listTheory.LENGTH_DROP] >>
+ irule cse_memory_slice_write_replay >> simp[] >>
+ qexists_tac `u` >> fs[mcopy_def, GSYM venomStateTheory.read_memory_def] >>
+ metis_tac[]
+QED
+
+Theorem cse_selected_MCOPY_replay:
+ src.inst_opcode = MCOPY /\ inst.inst_opcode = MCOPY /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!dst ofs sz.
+   MAP (\op. eval_operand op u) src.inst_operands =
+     [SOME dst; SOME ofs; SOME sz] ==>
+   venomState$read_memory (w2n ofs) (w2n sz) u =
+     venomState$read_memory (w2n ofs) (w2n sz) s /\
+   venomState$read_memory (w2n dst) (w2n sz) v =
+     venomState$read_memory (w2n dst) (w2n sz) s /\
+   w2n dst + w2n sz <= LENGTH s.vs_memory) ==>
+ t = s
+Proof
+ strip_tac >> cseReplayLib.selected_base_tac >> gvs[AllCaseEqs()] >>
+ irule cse_mcopy_footprint_replay >> metis_tac[]
+QED
+
+Theorem cse_selected_write_extent:
+ MEM inst.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY] ∧
+ step_inst_base inst s = OK t ∧ MEM (off,len) (source_memory_write_ranges inst s) ⇒
+ off + len ≤ LENGTH t.vs_memory
+Proof
+ strip_tac >> gvs[] >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ gvs[source_memory_write_ranges_def, fixed_source_write_range_def,
+     sized_source_write_range_def, istore_def, mcopy_def,
+     mstore_eq_write_mem, mstore8_eq_write_mem] >>
+ simp[venomMemPropsTheory.LENGTH_write_memory_with_expansion,
+      venomMemProofsTheory.len_word_to_bytes_256, listTheory.LENGTH_TAKE_EQ,
+      listTheory.LENGTH_DROP, arithmeticTheory.MAX_DEF] >>
+ decide_tac
 QED
 
 Theorem cse_zero_two_state_replay:
@@ -244,56 +376,6 @@ Proof
        venomEffectsTheory.empty_effects_def] >> metis_tac[]
 QED
 
-Theorem cse_zero_history_replay:
- wf_function fn /\ fn_inst_wf fn /\
- EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
- cse_prefix ctx fn fuel0 s0 pre (CseExec m sb u) /\
- cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v] ++ post)
-   (CseExec n ib s) /\
- get_instruction sb u.vs_inst_idx = SOME src /\
- get_instruction ib s.vs_inst_idx = SOME inst /\
- inst_wf src /\ inst_wf inst /\ src.inst_opcode = inst.inst_opcode /\
- ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
- ~is_terminator inst.inst_opcode /\ ~avail_nonidempotent inst.inst_opcode /\
- ~has_conflicting_effects inst.inst_opcode /\
- src.inst_outputs = [] /\ inst.inst_outputs = [] /\
- step_inst m ctx src u = OK v /\ step_inst n ctx inst s = OK t /\
- MAP (\op. eval_operand op u) src.inst_operands =
- MAP (\op. eval_operand op s) inst.inst_operands /\
- EVERY (cse_event_survives (mk_expr (dfg_build_function fn) inst)) post ==>
- t = s
-Proof
- strip_tac >>
- `~is_alloca_op src.inst_opcode` by
-   (irule cseObservationPropsTheory.cse_prefix_step_allocation_free >>
-    goal_assum (drule_at Any) >> simp[] >>
-    qexistsl [`sb`, `m`, `u`, `v`] >> simp[]) >>
- `cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v])
-    (CseExec m sb (v with vs_inst_idx := SUC u.vs_inst_idx))` by
-   (irule cseHistoryPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
- qpat_assum `step_inst m ctx src u = OK v`
-   (mp_then Any mp_tac cseObservationPropsTheory.cse_step_read_observations) >>
- simp[] >> strip_tac >>
- `root_effects (mk_expr (dfg_build_function fn) inst) =
-    read_effects inst.inst_opcode UNION write_effects inst.inst_opcode` by
-   (simp[availExprDefsTheory.mk_expr_def, Once availExprDefsTheory.mk_operand_expr_def,
-         availExprDefsTheory.canon_expr_def, availExprDefsTheory.root_effects_def] >>
-    IF_CASES_TAC >> simp[availExprDefsTheory.root_effects_def]) >>
- qpat_assum `cse_prefix _ _ _ _ (pre ++ [CseStep m sb src u v]) _`
-   (mp_then Any mp_tac cseObservationPropsTheory.cse_prefix_interval_observations) >>
- simp[cseHistoryPropsTheory.cse_phase_state_def, listTheory.APPEND_ASSOC] >>
- disch_then (qspecl_then [`post`, `CseExec n ib s`,
-   `mk_expr (dfg_build_function fn) inst`] mp_tac) >>
- simp[cseHistoryPropsTheory.cse_phase_state_def,
-      contract_storage_def] >> strip_tac >>
- irule cse_zero_two_state_replay >>
- qexistsl [`ctx`, `inst`, `m`, `n`, `src`, `u`, `v`] >>
- gvs[cseObservationPropsTheory.cse_fixed_observation_def,
-     cseObservationPropsTheory.cse_effect_observation_def] >>
- rpt conj_tac >> rpt strip_tac >> gvs[] >>
- metis_tac[contract_storage_def, contract_transient_def]
-QED
-
 Theorem cse_zero_not_commutative:
  inst_wf inst /\ inst.inst_outputs = [] ==> ~is_commutative inst.inst_opcode
 Proof
@@ -355,95 +437,4 @@ Proof
      gvs[] >> cseReplayLib.selected_base_tac >>
      gvs[venomExecSemanticsTheory.exec_write2_def, AllCaseEqs()] >>
      gvs[venomStateTheory.eval_operands_def])
-QED
-
-Theorem cse_available_zero_replay:
- wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\
- EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
- cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
- get_instruction bb s.vs_inst_idx = SOME inst /\
- inst_wf inst /\ inst_wf src /\ inst.inst_outputs = [] /\ src.inst_outputs = [] /\
- FLOOKUP (ae_lookup_inst fn bb.bb_label s.vs_inst_idx)
-   (mk_expr (dfg_build_function fn) inst) = SOME xs /\ MEM src xs /\
- operand_ids_match
-   (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
-   (dfg_build_function fn) inst src ==>
- (?e. step_inst n ctx inst s = Error e) \/ step_inst n ctx inst s = OK s
-Proof
- strip_tac >>
- drule_all cseHistoryPropsTheory.cse_prefix_exec_avail_interval >> strip_tac >>
- `MEM (CseStep m sb src u v) events` by gvs[listTheory.MEM_APPEND] >>
- drule_all cseHistoryPropsTheory.cse_prefix_event_provenance >> simp[] >> strip_tac >>
- `MEM src (fn_insts fn)` by
-   (irule (cj 1 cseSourcePropsTheory.cse_avail_source_provenance) >>
-    metis_tac[availExprDefsTheory.ae_lookup_inst_def]) >>
- `~is_pseudo src.inst_opcode /\ src.inst_opcode <> ASSIGN /\
-  ~is_terminator src.inst_opcode /\ ~avail_nonidempotent src.inst_opcode /\
-  ~has_conflicting_effects src.inst_opcode /\
-  mk_expr (dfg_build_function fn) inst = mk_expr (dfg_build_function fn) src` by
-   gvs[availExprProofsTheory.avail_source_birth_def] >>
- `inst.inst_opcode = src.inst_opcode` by
-   metis_tac[cseReplayPropsTheory.mk_expr_root_inversion] >>
- `src.inst_opcode <> PHI /\ inst.inst_opcode <> PHI /\ LENGTH src.inst_outputs <= 1` by
-   (simp[] >> strip_tac >> gvs[venomInstTheory.is_pseudo_def]) >>
- `~is_commutative inst.inst_opcode` by metis_tac[cse_zero_not_commutative] >>
- `MAP (\op. eval_operand op u) src.inst_operands =
-    MAP (\op. eval_operand op s) inst.inst_operands` by
-   (drule_all cse_final_source_interval_operand_alignment >> simp[]) >>
- `root_effects (mk_expr (dfg_build_function fn) inst) =
-    read_effects inst.inst_opcode UNION write_effects inst.inst_opcode` by
-   (simp[availExprDefsTheory.mk_expr_def, Once availExprDefsTheory.mk_operand_expr_def,
-         availExprDefsTheory.canon_expr_def, availExprDefsTheory.root_effects_def] >>
-    IF_CASES_TAC >> simp[availExprDefsTheory.root_effects_def]) >>
- `~is_alloca_op src.inst_opcode` by
-   (irule cseObservationPropsTheory.cse_prefix_step_allocation_free >>
-    goal_assum (drule_at Any) >> simp[] >>
-    metis_tac[]) >>
- `cse_prefix ctx fn fuel0 s0 (pre ++ [CseStep m sb src u v])
-    (CseExec m sb (v with vs_inst_idx := SUC u.vs_inst_idx))` by
-   (irule cseHistoryPropsTheory.cse_prefix_ordinary_extend >> simp[]) >>
- qpat_assum `step_inst m ctx src u = OK v`
-   (mp_then Any mp_tac cseObservationPropsTheory.cse_step_read_observations) >>
- simp[] >> strip_tac >>
- qpat_assum `cse_prefix _ _ _ _ (pre ++ [CseStep m sb src u v]) _`
-   (mp_then Any mp_tac cseObservationPropsTheory.cse_prefix_interval_observations) >>
- simp[cseHistoryPropsTheory.cse_phase_state_def, listTheory.APPEND_ASSOC] >>
- disch_then (qspecl_then [`post`, `CseExec n bb s`,
-   `mk_expr (dfg_build_function fn) inst`] mp_tac) >>
- simp[cseHistoryPropsTheory.cse_phase_state_def] >> strip_tac >>
- `u.vs_call_ctx = s.vs_call_ctx` by
-   gvs[cseObservationPropsTheory.cse_fixed_observation_def] >>
- `(inst.inst_opcode = RETURNDATACOPY ==> u.vs_returndata = s.vs_returndata)` by
-   (strip_tac >>
-    gvs[venomEffectsTheory.read_effects_def, venomEffectsTheory.write_effects_def,
-        venomEffectsTheory.empty_effects_def,
-        cseObservationPropsTheory.cse_effect_observation_def]) >>
- `(?e. step_inst n ctx inst s = Error e) \/
-  (?t. step_inst n ctx inst s = OK t)` by
-   (metis_tac[cse_zero_result_normal]) >>
- gvs[] >>
- `t = s` by (irule cse_zero_history_replay >> simp[] >> metis_tac[]) >> simp[]
-QED
-
-
-Theorem cse_available_nop_replacement:
- wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\
- EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
- cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
- get_instruction bb s.vs_inst_idx = SOME inst /\
- inst_wf inst /\ inst_wf src /\ inst.inst_outputs = [] /\ src.inst_outputs = [] /\
- FLOOKUP (ae_lookup_inst fn bb.bb_label s.vs_inst_idx)
-   (mk_expr (dfg_build_function fn) inst) = SOME xs /\ MEM src xs /\
- operand_ids_match
-   (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
-   (dfg_build_function fn) inst src ==>
- (?e. step_inst n ctx inst s = Error e) \/
- lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
-   (step_inst n ctx inst s) (step_inst n ctx (mk_nop_inst inst) s)
-Proof
- strip_tac >> drule_all cse_available_zero_replay >> strip_tac >> simp[] >>
- `step_inst n ctx (mk_nop_inst inst) s = OK s` by
-   (irule venomInstPropsTheory.step_nop_identity >>
-    simp[passSharedDefsTheory.mk_nop_inst_def]) >>
- simp[stateEquivTheory.lift_result_def, stateEquivPropsTheory.state_equiv_refl]
 QED

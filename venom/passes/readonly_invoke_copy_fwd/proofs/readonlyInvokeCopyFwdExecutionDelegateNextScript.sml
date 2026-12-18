@@ -326,6 +326,7 @@ Proof
            simp[Excl "consume_call_outcome_eq"]) >>
         pop_assum mp_tac >>
         simp[NoAsms, ircf_cross_def, update_var_def]) >>
-    fs[ricf_support_agree_def, update_var_def, Excl "consume_call_outcome_eq"] >> metis_tac[])) >>
+    qpat_assum `ricf_support_agree B E mask r target_state` mp_tac >>
+    simp[NoAsms, ricf_support_agree_def, update_var_def])) >>
   gvs[Excl "consume_call_outcome_eq"]
 QED
