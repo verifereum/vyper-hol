@@ -5131,6 +5131,42 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+(* A bounded request for a prefix also works for runs with no terminal
+   result. A shorter segment identifies the first cut or a blocked cursor. *)
+Theorem inl_joint_prefix_cover:
+  !bound. ?pre stop.
+    joint_segment C start pre stop /\ LENGTH pre <= bound /\
+    (!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))) /\
+    (LENGTH pre = bound \/ ~guard stop \/ !ev dst. ~joint_transition C stop ev dst)
+Proof
+  Induct_on `bound`
+  >- (qexistsl_tac [`[]`,`start`] >> simp[joint_segment_def]) >>
+  first_x_assum
+    (qx_choosel_then [`pre`,`stop`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  Cases_on `guard stop /\ (?ev dst. joint_transition C stop ev dst) /\ LENGTH pre = bound`
+  >- (pop_assum strip_assume_tac >>
+      qexistsl_tac [`pre ++ [(ev,dst)]`,`dst`] >>
+      simp[LENGTH_APPEND] >> conj_tac
+      >- (irule joint_segment_append >> qexists_tac `stop` >> simp[joint_segment_def]) >>
+      rpt strip_tac >> Cases_on `k = LENGTH pre`
+      >- (qspecl_then [`pre`,`start`,`stop`,`[(ev,dst)]`] mp_tac
+            joint_segment_endpoint_index >> simp[MAP_APPEND]) >>
+      `k < LENGTH pre` by decide_tac >>
+      qpat_assum `!j. j < _ ==> guard _` (qspec_then `k` mp_tac) >>
+      impl_tac >- decide_tac >>
+      Cases_on `k` >> simp_tac (srw_ss()) [EL] >>
+      rename1 `guard (EL j (MAP SND pre ++ [dst]))` >>
+      `j < LENGTH (MAP SND pre)` by (simp_tac (srw_ss()) [] >> decide_tac) >>
+      qpat_assum `j < LENGTH (MAP SND pre)`
+        (PURE_ONCE_REWRITE_TAC o single o MATCH_MP
+          (Q.SPECL [`j`,`MAP SND pre`,`[dst]`] EL_APPEND1)) >>
+      simp_tac bool_ss []) >>
+  qexistsl_tac [`pre`,`stop`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- decide_tac >>
+  metis_tac[]
+QED
+
 Triviality inl_boundary_window_inside:
   inl_boundary_window_cursor fn ob k mids cb r s /\
   ~(lookup_block s.vs_current_bb fn.fn_blocks = SOME cb /\ s.vs_inst_idx = r) ==>
@@ -8507,6 +8543,7 @@ Theorem inl_projected_prefix_boundary:
     lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
     inl_splice_recorded_path C C' site root troot source target q tq links /\
     LENGTH source = LENGTH pre /\
+    lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C' troot /\
     root.bp_stack = [] /\ troot.bp_stack = [] /\
     root.bp_state.vs_initial_fmp = vs.vs_initial_fmp /\
     troot.bp_state.vs_initial_fmp = vs.vs_initial_fmp /\
@@ -8516,7 +8553,16 @@ Theorem inl_projected_prefix_boundary:
     root.bp_state.vs_outcomes = vs.vs_outcomes /\
     troot.bp_state.vs_outcomes = vs.vs_outcomes /\
     q.bp_fn = fn /\ q.bp_state = s /\ q.bp_stack = stk /\
-    tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state
+    q.bp_params = PG /\ q.bp_prov = G /\ q.bp_taint = tn /\
+    tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state /\
+    inl_reach_live_ghost (discarded f.if_owner) sites dyn f tq.bp_prov tq.bp_taint.t_var /\
+    inl_reach_zero_offsets f tq.bp_prov tq.bp_state /\
+    EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g tq.bp_prov tq.bp_taint.t_var /\
+      inl_reach_zero_offsets g tq.bp_prov tq.bp_state) fs /\
+    (fs = [] ==> LENGTH PG <= LENGTH s.vs_params /\
+      inl_reach_param_ghost sites dyn HP PG tq.bp_params /\
+      inl_reach_zero_param_offsets HP PG tq.bp_params s.vs_params tq.bp_state.vs_params) /\
+    inl_reach_shared_taint tn tq.bp_taint /\ inl_reach_mem_taint lo sites dyn tn tq.bp_taint
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac (SPEC_ALL inl_boundary_prefix_before_cut) >>
@@ -8525,6 +8571,8 @@ Proof
   disch_then (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,
     `suspended`,`sites`,`dyn`,`root`,`troot`,`source`,`target`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
     (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))) >>
+  qpat_assum `inl_boundary_active_params fs sites dyn HP PG _ _ _`
+    (assume_tac o BETA_RULE) >>
   qexistsl_tac [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
     `sites`,`dyn`,`root`,`troot`,`source`,`target`,`marks`,`tmarks`,
     `inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)`,`tq`,`links`] >>

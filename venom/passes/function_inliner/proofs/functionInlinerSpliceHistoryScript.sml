@@ -81,6 +81,15 @@ Inductive inl_splice_recorded_path:
       q tq (links ++ [(LENGTH h,LENGTH th)]))
 End
 
+Theorem inl_splice_recorded_length:
+  !C C' site root troot h th q tq links.
+    inl_splice_recorded_path C C' site root troot h th q tq links ==>
+    LENGTH h <= LENGTH th
+Proof
+  ho_match_mp_tac inl_splice_recorded_path_ind >> simp[LENGTH_APPEND] >>
+  rpt strip_tac >> decide_tac
+QED
+
 Theorem inl_splice_recorded_cut:
   !C C' site root troot h th q tq links.
     inl_splice_recorded_path C C' site root troot h th q tq links ==>
