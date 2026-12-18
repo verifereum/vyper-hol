@@ -14,7 +14,7 @@
 Theory fmpStageOpBase
 Ancestors
   concretizePtrOperationalOpcodes
-  fmpStageRel ptrStaticDiscipline ptrDiscipline o1PassContract
+  fmpStageFocus fmpStageRel ptrStaticDiscipline ptrDiscipline o1PassContract
   fmpStepBridge fmpLowerDefs fmpWfDefs livenessProofs cfgHelpers pred_set
   contextCodegenRel venomExecSemantics venomInst list
   fmpStageOpBaseRoot fmpStageOpBaseActual o1LowerDloadGhost finite_map
@@ -197,8 +197,8 @@ Proof
   simp[operand_var_in_inst_uses]
 QED
 
-Theorem stage_operand_erased_live:
-  wf_function fn /\ make_ssa_input_ok fn /\
+Theorem fmp_operand_erased_live:
+  wf_function fn /\ all_reachable fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   inst = EL idx bb.bb_instructions /\ inst.inst_opcode <> SETFMP /\
   MEM (Var v) inst.inst_operands ==>
@@ -209,7 +209,7 @@ Proof
   `fn_reachable fn lbl` by
     (drule venomExecProofsTheory.lookup_block_MEM >>
      drule venomExecProofsTheory.lookup_block_label >>
-     fs[make_ssa_input_ok_def, cfgWfTheory.all_reachable_def] >> metis_tac[]) >>
+     fs[cfgWfTheory.all_reachable_def] >> metis_tac[]) >>
   `wf_function (strip_dalloca_restores fn)` by simp[fmp_strip_wf_function] >>
   `MEM lbl (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre` by
     (irule fn_reachable_in_cfg_dfs_pre >> simp[] >>
@@ -223,9 +223,21 @@ Proof
   simp[LET_THM, fmp_strip_lookup_block, fmp_erased_index_insts, operand_var_in_inst_uses]
 QED
 
-Theorem fmp_stage_operand_point:
-  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+Theorem stage_operand_erased_live:
+  wf_function fn /\ make_ssa_input_ok fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
+  inst = EL idx bb.bb_instructions /\ inst.inst_opcode <> SETFMP /\
+  MEM (Var v) inst.inst_operands ==>
+  MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    lbl (fmp_erased_index bb.bb_instructions idx))
+Proof
+  simp[make_ssa_input_ok_def] >> metis_tac[fmp_operand_erased_live]
+QED
+
+Theorem fmp_frame_operand_at:
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
   MEM op inst.inst_operands /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
@@ -242,7 +254,7 @@ Proof
      (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
        (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
      G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
-    (fs[fmp_stage_rel_def] >> fs[fmp_frame_rel_def]) >>
+    fs[fmp_frame_rel_at_def] >>
   qpat_x_assum `EL _ _ = inst` (SUBST_ALL_TAC o SYM) >>
   Cases_on `op` >>
   gvs[venomStateTheory.eval_operand_def, op_prov_def, op_taint_def,
@@ -252,13 +264,29 @@ Proof
   rename1 `FLOOKUP s.vs_vars v = SOME x` >>
   `MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
     s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))` by
-    (irule stage_operand_erased_live >> simp[]) >>
+    (irule fmp_operand_erased_live >> simp[]) >>
   qpat_assum `fmp_env_rel _ _ _ _ _ _ _`
     (mp_tac o Q.SPECL [`v`, `x`] o REWRITE_RULE [fmp_env_rel_def]) >>
   simp[op_taint_def] >>
   strip_tac >> qexists_tac `y` >>
   gvs[fmp_value_rel_def,
       o1LowerDloadRelocationKernelTheory.ld_value_agree_def, word_agree_except_def]
+QED
+
+Theorem fmp_stage_operand_point:
+  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
+  MEM op inst.inst_operands /\
+  (!v. op = Var v ==> ~retpc_var fn v) /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
+Proof
+  strip_tac >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
+  fs[make_ssa_input_ok_def] >> drule_all fmp_frame_operand_at >> simp[]
 QED
 
 Theorem fmp_stage_operand:

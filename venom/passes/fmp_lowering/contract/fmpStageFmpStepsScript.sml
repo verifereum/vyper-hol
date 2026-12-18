@@ -28,7 +28,7 @@ Ancestors
   fmpStageFmpStepsLedgerSaved fmpRestoreProps
   fmpStageFmpStepsRestoreBounds fmpStageFmpStepsRestorePosition
   fmpStageFmpStepsEntryLayout fmpStageFmpStepsEntryInitialization
-  fmpStageFmpStepsRetCaller fmpStageFmpStepsRetExec
+  fmpStageFmpStepsRetCaller fmpStageFmpStepsRetExec fmpStageFocus
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsRetSource
   fmpStageFmpStepsLive fmpStageOpFrame fmpStageFmpStepsRetpcErasedLive
   fmpStageFmpStepsInvokePosition
@@ -687,12 +687,13 @@ Proof
   disch_then drule_all >>
   disch_then (qspec_then `t` strip_assume_tac) >>
   qexistsl_tac [`j`,`t1`] >> simp[] >>
-  simp[fmp_stage_rel_def] >>
   qspec_then `\u. u with vs_vars := FEMPTY` mp_tac bind_outputs_preserves >>
   simp[update_var_def] >> disch_then imp_res_tac >>
   gvs[venom_state_component_equality, adopt_return_fmp_def,
      merge_callee_state_def] >>
-  fs[fmp_stage_rel_def] >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  fs[] >>
   `!b z c id.
     FLOOKUP sm (b,z) = SOME (c,id) /\ b < w2n f.cf_state.vs_fmp ==>
     c + z <= lc /\ b + z <= w2n f.cf_state.vs_fmp` by
@@ -704,28 +705,32 @@ Proof
      qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _`
        drule >>
      simp[]) >>
-  conj_tac >- metis_tac[fmp_sites_ok_return_restrict] >>
+  qpat_assum `fmp_frame_rel (DRESTRICT sm _) _ _ _ _ _ F _ _ _ _ _ _ _`
+    (qx_choosel_then [`ci`, `cc`, `cr`, `cs`] assume_tac o
+     REWRITE_RULE [fmp_frame_rel_at_iff]) >>
+  rename1 `active_inst fc' j tc` >>
+  PURE_REWRITE_TAC [fmp_stage_rel_focus_iff] >>
+  qexistsl_tac [`fc'`, `floor`, `ci`, `cc`, `cr`, `cs`] >>
+  simp[fmp_focus_rel_at_def] >>
   conj_tac
-  >- (qexists_tac `floor` >>
-      conj_tac
-      >- (irule fmp_locked_floor_ordinary_suc >> simp[] >>
-          conj_tac
-          >- (rpt strip_tac >>
-              irule fmp_entry_phase_ordinary_suc >>
-              `MEM f.cf_fn C.ctx_functions /\ o1_fn_shape C f.cf_fn` by
-                (drule_all_then strip_assume_tac
-                   (Q.INST [`fn` |-> `f.cf_fn`, `s` |-> `f.cf_state`,
-                            `inst` |-> `f.cf_inst`] fmp_stage_frame_facts) >>
-                 simp[]) >>
-              `~MEM f.cf_inst.inst_opcode [PHI; RETPC_PARAM]` by simp[] >>
-              metis_tac[fmp_ordinary_root_boundary]) >>
-          PURE_REWRITE_TAC [fmp_locked_floor_def] >>
-          qpat_assum `fmp_locked_floor _ _ _ fn s lo (f::stk) _ floor`
-            (MATCH_ACCEPT_TAC o
-             PURE_REWRITE_RULE [fmp_locked_floor_def, fmp_entry_snapshot_def])) >>
+  >- (conj_tac >- metis_tac[fmp_sites_ok_return_restrict] >>
       conj_tac
       >- (Cases_on `floor` >> fs[] >>
           metis_tac[fmp_sites_ok_return_restrict]) >>
-      metis_tac[fmp_memory_agree_drestrict]) >>
-  fs[o1LowerDloadSharedTheory.ld_shared_agree_def]
+      conj_tac >- metis_tac[fmp_memory_agree_drestrict] >>
+      gvs[o1LowerDloadSharedTheory.ld_shared_agree_def]) >>
+  irule fmp_locked_floor_ordinary_suc >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      irule fmp_entry_phase_ordinary_suc >>
+      `MEM f.cf_fn C.ctx_functions /\ o1_fn_shape C f.cf_fn` by
+        (drule_all_then strip_assume_tac
+           (Q.INST [`fn` |-> `f.cf_fn`, `s` |-> `f.cf_state`,
+                    `inst` |-> `f.cf_inst`] fmp_stage_frame_facts) >>
+         simp[]) >>
+      `~MEM f.cf_inst.inst_opcode [PHI; RETPC_PARAM]` by simp[] >>
+      metis_tac[fmp_ordinary_root_boundary]) >>
+  PURE_REWRITE_TAC [fmp_locked_floor_def] >>
+  qpat_assum `fmp_locked_floor _ _ _ fn s lo (f::stk) _ floor`
+    (MATCH_ACCEPT_TAC o PURE_REWRITE_RULE [fmp_locked_floor_def, fmp_entry_snapshot_def])
 QED
