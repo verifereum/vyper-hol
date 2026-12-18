@@ -292,7 +292,7 @@ Proof
       qpat_x_assum `MEM lbl (fn_labels fr.hfr_fn)` (assume_tac o REWRITE_RULE [fn_labels_def]) >>
       drule_all fmp_stretch_back_block_entry >>
       disch_then (qx_choosel_then [`s0`, `j`] strip_assume_tac) >>
-      `s0 = s1` by fs[enters_block_def] >> gvs[] >>
+      `s0 = s1` by (fs[enters_block_def] >> gvs[]) >>
       qpat_x_assum `s0 = s1` SUBST_ALL_TAC >>
       drule_all fmp_handoff_jump_landed_layout >>
       disch_then (qx_choosel_then [`b1`, `b1'`, `tphi`, `m`, `t1`, `lo1`, `fl1`]
