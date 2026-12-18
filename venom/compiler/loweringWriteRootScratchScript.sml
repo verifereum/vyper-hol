@@ -3,6 +3,7 @@ Ancestors
   compileEnv context exprLoweringProps fragExec loweringShapeDefs
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
   list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix
+  lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure
 
 val one_origin = ``\P func v.
   ?root. root IN ptr_roots P func /\ v IN pointer_derived_vars func {root} /\
@@ -135,4 +136,59 @@ Proof
   irule (cj 1 fn_obs_rules) >>
   qexists_tac `mk_inst (start.cs_next_id + 1) ADD [base_op; Var cursor_var] [dst_var]` >>
   simp[mk_inst_def]
+QED
+
+Triviality one_origin_preserving_output:
+  MEM inst (fn_insts func) /\ is_pointer_preserving_op inst.inst_opcode /\
+  MEM (Var base_var) inst.inst_operands /\ MEM dst_var inst.inst_outputs /\
+  (!i. MEM i (fn_insts func) /\ MEM dst_var i.inst_outputs ==> i = inst) /\
+  dst_var NOTIN ptr_roots P func /\
+  (!u. MEM (Var u) inst.inst_operands /\ u IN fn_pv P func ==> u = base_var) /\
+  ^one_origin P func base_var ==>
+  ^one_origin P func dst_var
+Proof
+  BETA_TAC >> strip_tac >>
+  qexists_tac `root` >> simp[] >> conj_tac
+  >- (irule pointer_derived_vars_edge >> simp[] >> qexistsl_tac [`inst`, `base_var`] >> simp[]) >>
+  rpt strip_tac >>
+  `base_var IN pointer_derived_vars func {other}` suffices_by metis_tac[] >>
+  qpat_x_assum `dst_var IN pointer_derived_vars func {other}` mp_tac >>
+  simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
+  disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
+  simp[] >> strip_tac
+  >- gvs[] >>
+  rename1 `MEM edge blk.bb_instructions` >>
+  `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
+  `edge = inst` by metis_tac[] >>
+  `u IN pointer_derived_vars func {other}` by
+    simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
+  `pointer_derived_vars func {other} SUBSET fn_pv P func` by
+    (simp[fn_pv_def] >> irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+  `u IN fn_pv P func` by metis_tac[SUBSET_DEF] >>
+  metis_tac[]
+QED
+
+Triviality cursor_add_one_origin:
+  fn_ptr_ok P func /\ fn_has_code start after_add func /\
+  emit_op MLOAD [cursor_addr] start = (offset,after_load) /\
+  emit_op ADD [Var base_var; offset] after_load = (Var dst_var,after_add) /\
+  (!i. MEM i (fn_insts func) /\ MEM dst_var i.inst_outputs ==>
+       i = mk_inst after_load.cs_next_id ADD [Var base_var; offset] [dst_var]) /\
+  ^one_origin P func base_var ==>
+  ^one_origin P func dst_var
+Proof
+  strip_tac >> drule_all emitted_mload_offset_scalar >> strip_tac >>
+  rename1 `offset = Var cursor_var` >> gvs[] >>
+  qabbrev_tac `addr_inst = mk_inst after_load.cs_next_id ADD [Var base_var; Var cursor_var] [dst_var]` >>
+  `dst_var NOTIN ptr_roots P func` by
+    (spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss())
+        [ptr_roots_def, alloca_roots_def]) >>
+     `MEM dst_var inst.inst_outputs` by fs[inst_output_def, AllCaseEqs()] >>
+     `inst = addr_inst` by metis_tac[] >>
+     gvs[Abbr `addr_inst`, mk_inst_def]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `addr_inst`,
+    `base_var` |-> `base_var`] one_origin_preserving_output)) >>
+  simp[Abbr `addr_inst`, mk_inst_def, is_pointer_preserving_op_def] >>
+  conj_tac >- (rpt strip_tac >> gvs[]) >>
+  qexists_tac `root` >> simp[]
 QED
