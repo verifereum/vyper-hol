@@ -5,7 +5,8 @@ Ancestors
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin
-  functionInlinerContract o2UnitShapeDefs o2UnitShapeProps fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
+  functionInlinerContract o2FunctionInlinerContract o2PassContract
+  o2UnitShapeDefs o2UnitShapeProps fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
   relation
   functionInlinerWf functionInlinerDefs ptrDiscipline unitShapeDefs venomInst
   callLayoutDefs pointerConfinedDefs o1LowerDloadClosure o1PassContract venomWf
@@ -2112,6 +2113,69 @@ Proof
   drule_all inline_cfg_find_site >> simp[]
 QED
 
+Theorem inliner_reachable_fn_shape_at:
+  inliner_shape_ok_at shape C /\ MEM fn (reachable_ctx C).ctx_functions ==>
+  o1_fn_shape_at shape (reachable_ctx C) fn /\ fn_phis_cover_preds fn /\
+  fn_defs_reach_uses fn /\ inliner_phi_labels_closed fn
+Proof
+  Cases_on `shape` >>
+  simp[inliner_shape_ok_at_def, inliner_shape_ok_def, o1_ctx_shape_at_def,
+       o1_ctx_shape_def, inliner_phi_labels_closed_def, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem inline_cfg_transport_indexed_at:
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  first_block_no_preds out /\ first_block_no_phi out /\ fn_phis_cover_preds out /\
+  fn_entry_label out = fn_entry_label caller /\
+  inline_cfg_namespace caller callee (EL b caller.fn_blocks).bb_label
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (inline_prefix ist.is_inline_count)
+    (HD callee.fn_blocks).bb_label /\
+  inline_cfg_edges caller callee out (EL b caller.fn_blocks).bb_label
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (inline_prefix ist.is_inline_count)
+    (HD callee.fn_blocks).bb_label
+    (\l. ?cb. lookup_block l callee.fn_blocks = SOME cb /\ inline_cfg_returns cb) /\
+  inline_cfg_phi_origins caller callee out (EL b caller.fn_blocks).bb_label
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (inline_prefix ist.is_inline_count)
+Proof
+  strip_tac >>
+  `!f. MEM f (reachable_ctx C).ctx_functions ==>
+    wf_function f /\ fn_inst_wf f /\ first_block_no_preds f /\ first_block_no_phi f /\
+    fn_phis_cover_preds f /\ inliner_phi_labels_closed f` by
+    (rpt strip_tac >> mp_tac (Q.INST [`fn` |-> `f`] inliner_reachable_fn_shape_at) >>
+     simp[] >> Cases_on `shape` >> simp[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+  qpat_x_assum `!f. MEM f _ ==> _` (fn th =>
+    qspec_then `caller` mp_tac th >> qspec_then `callee` mp_tac th) >>
+  simp[] >> ntac 2 (disch_then strip_assume_tac) >>
+  drule_all inline_cfg_find_site_fresh >> simp[LET_THM] >> strip_tac >>
+  qabbrev_tac `bb = EL b caller.fn_blocks` >>
+  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
+  qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
+  qabbrev_tac `ce = (HD callee.fn_blocks).bb_label` >>
+  qabbrev_tac `raw = SND (inline_call_site p r ist.is_next_inst_id caller callee b i)` >>
+  `ALL_DISTINCT (fn_labels raw)` by metis_tac[fix_inline_phis_structure] >>
+  `caller.fn_blocks <> [] /\ callee.fn_blocks <> [] /\
+   fn_succs_closed caller /\ fn_succs_closed callee` by
+    metis_tac[wf_function_def, fn_has_entry_def] >>
+  `out.fn_blocks <> []` by (drule_all inline_one_site_first_label >> simp[]) >>
+  `MEM bb caller.fn_blocks` by (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
+  `inline_cfg_namespace caller callee bb.bb_label r p ce` by
+    (simp[inline_cfg_namespace_def, Abbr `ce`, inline_cfg_head_label] >>
+     simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  `inline_cfg_phi_origins caller callee out bb.bb_label r p` by
+    (irule inline_cfg_phi_origins_splice >> metis_tac[markerTheory.Abbrev_def]) >>
+  simp[] >>
+  metis_tac[inline_cfg_first_preds, inline_cfg_first_phi, inline_cfg_phi_coverage,
+            markerTheory.Abbrev_def]
+QED
+
 Theorem inline_cfg_transport_indexed:
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -2134,31 +2198,35 @@ Theorem inline_cfg_transport_indexed:
     (inline_prefix ist.is_inline_count)
 Proof
   strip_tac >>
-  `o1_fn_shape (reachable_ctx C) caller /\ o1_fn_shape (reachable_ctx C) callee /\
-   fn_phis_cover_preds caller /\ fn_phis_cover_preds callee` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `inliner_phi_labels_closed callee` by metis_tac[inliner_input_phi_labels_closed] >>
-  fs[o1_fn_shape_def, Excl "isPREFIX", Excl "isPREFIX_def"] >>
-  drule_all inline_cfg_find_site_fresh >> simp[LET_THM] >> strip_tac >>
-  qabbrev_tac `bb = EL b caller.fn_blocks` >>
-  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
-  qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
-  qabbrev_tac `ce = (HD callee.fn_blocks).bb_label` >>
-  qabbrev_tac `raw = SND (inline_call_site p r ist.is_next_inst_id caller callee b i)` >>
-  `ALL_DISTINCT (fn_labels raw)` by metis_tac[fix_inline_phis_structure] >>
-  `caller.fn_blocks <> [] /\ callee.fn_blocks <> [] /\
-   fn_succs_closed caller /\ fn_succs_closed callee` by
-    metis_tac[wf_function_def, fn_has_entry_def] >>
-  `out.fn_blocks <> []` by (drule_all inline_one_site_first_label >> simp[]) >>
-  `MEM bb caller.fn_blocks` by (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
-  `inline_cfg_namespace caller callee bb.bb_label r p ce` by
-    (simp[inline_cfg_namespace_def, Abbr `ce`, inline_cfg_head_label] >>
-     simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
-  `inline_cfg_phi_origins caller callee out bb.bb_label r p` by
-    (irule inline_cfg_phi_origins_splice >> metis_tac[markerTheory.Abbrev_def]) >>
-  simp[] >>
-  metis_tac[inline_cfg_first_preds, inline_cfg_first_phi, inline_cfg_phi_coverage,
-            markerTheory.Abbrev_def]
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_cfg_transport_indexed_at) >>
+  simp[]
+QED
+
+Theorem inline_one_site_cfg_transport_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  ?b i. find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+    first_block_no_preds out /\ first_block_no_phi out /\ fn_phis_cover_preds out /\
+    fn_entry_label out = fn_entry_label caller /\
+    inline_cfg_namespace caller callee (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count)
+      (HD callee.fn_blocks).bb_label /\
+    inline_cfg_edges caller callee out (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count)
+      (HD callee.fn_blocks).bb_label
+      (\l. ?cb. lookup_block l callee.fn_blocks = SOME cb /\ inline_cfg_returns cb) /\
+    inline_cfg_phi_origins caller callee out (EL b caller.fn_blocks).bb_label
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      (inline_prefix ist.is_inline_count)
+Proof
+  strip_tac >> Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0`
+  >- gvs[inline_one_site_def] >>
+  PairCases_on `x` >> simp[] >>
+  drule_all inline_cfg_transport_indexed_at >> simp[]
 QED
 
 Theorem inline_one_site_cfg_transport:
@@ -2182,10 +2250,9 @@ Theorem inline_one_site_cfg_transport:
       (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
       (inline_prefix ist.is_inline_count)
 Proof
-  strip_tac >> Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0`
-  >- gvs[inline_one_site_def] >>
-  PairCases_on `x` >> simp[] >>
-  drule_all inline_cfg_transport_indexed >> simp[]
+  strip_tac >>
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inline_one_site_cfg_transport_at) >>
+  simp[]
 QED
 
 Definition inline_da_entry_path_def:
