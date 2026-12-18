@@ -439,13 +439,15 @@ Theorem cfg_cursors_pinned_create_halt_run:
          vs_gas_readings := (SND (FST (HD cells))).vs_gas_readings ++ pad;
          vs_outcomes := TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
            (SND (FST (HD cells))).vs_outcomes|>) ==>
-  ?bt. lookup_block (SND (FST (LAST cells))).vs_current_bb
+  ?bt. (lookup_block (SND (FST (LAST cells))).vs_current_bb
       (FST (SND (LAST rounds))).fn_blocks = SOME bt /\
     create_halt_run (supply_pinned_fact eom C8 j RQ SZ) (FST (SND (LAST rounds))) bt j {}
       (SND (FST (LAST cells)) with <|
          vs_gas_readings := (SND (FST (LAST cells))).vs_gas_readings ++ pad;
          vs_outcomes := TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
-           (SND (FST (LAST cells))).vs_outcomes|>)
+           (SND (FST (LAST cells))).vs_outcomes|>)) /\
+    (!c. get_instruction bb j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+      get_instruction bt j = SOME c)
 Proof
   ho_match_mp_tac cfg_norm_cursors_ind >>
   pure_rewrite_tac [HD, LAST_CONS, FST, SND, NOT_CONS_NIL] >> rpt strip_tac
@@ -483,15 +485,37 @@ Resume cfg_cursors_pinned_create_halt_run[body]:
           [execution_frame_def, venom_state_component_equality]) >>
      fs[supply_state_agree_def, execution_frame_def, lookup_var_def,
         venom_state_component_equality]) >>
-  first_x_assum irule >>
-  qexists_tac `supply_block_image pred target split repls bb` >> simp[] >>
-  mp_tac (Q.INST
-    [`s` |-> `a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
-                       vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>`,
-     `t` |-> `v with <|vs_gas_readings := v.vs_gas_readings ++ pad;
-                       vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes|>`,
-     `fn'` |-> `next_fn`, `C` |-> `C8`, `C'` |-> `C8`, `tv` |-> `{}`]
-    supply_window_pinned_halt_run) >> simp[]
+  `!c. get_instruction bb j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+    get_instruction (supply_block_image pred target split repls bb) j = SOME c` by
+    (rpt strip_tac >> irule supply_block_image_get_instruction >> rpt conj_tac
+     >~ [`label_positions_ok c`]
+     >- (`j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = c` by
+           (Cases_on `j < LENGTH bb.bb_instructions` >> fs[get_instruction_def]) >>
+         qpat_assum `EVERY label_positions_ok bb.bb_instructions`
+           (qspec_then `j` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+         simp[])
+     >~ [`~MEM c.inst_opcode [PHI; JMP; JNZ]`]
+     >- (qpat_assum `MEM c.inst_opcode [CREATE; CREATE2]`
+          (strip_assume_tac o REWRITE_RULE [MEM]) >> fs[MEM])
+     >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!bb. lookup_block _ _ = SOME bb /\ create_halt_run _ _ bb _ _ _ ==> _`
+    (qspec_then `supply_block_image pred target split repls bb` mp_tac) >>
+  impl_tac >- (conj_tac >- simp[] >>
+     mp_tac (Q.INST
+       [`s` |-> `a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
+                          vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>`,
+        `t` |-> `v with <|vs_gas_readings := v.vs_gas_readings ++ pad;
+                          vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes|>`,
+        `fn'` |-> `next_fn`, `C` |-> `C8`, `C'` |-> `C8`, `tv` |-> `{}`]
+       supply_window_pinned_halt_run) >> simp[]) >>
+  disch_then (qx_choose_then `bt` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `bt` >>
+  conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `!c. get_instruction (supply_block_image _ _ _ _ _) j = SOME c /\ _ ==> _`
+    match_mp_tac >>
+  conj_tac >- (first_assum match_mp_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume cfg_cursors_pinned_create_halt_run[split]:
@@ -518,13 +542,15 @@ Theorem request_cut_pinned_window_cfg_norm:
     (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
                vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)
   ==>
-  ?bb9. lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
+  ?bb9. (lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
     create_halt_run
       (\fn i st. lowered_mem_fact eom C9 fn i st /\
          (st.vs_inst_idx = j ==> st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
       fn9 bb9 j {}
       (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
-                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)) /\
+    (!c. get_instruction bb8 j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+      get_instruction bb9 j = SOME c)
 Proof
   PairCases_on `current` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `lowered_mem_fact eom C9 = lowered_mem_fact eom C8` by
