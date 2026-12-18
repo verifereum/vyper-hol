@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachForward
 Ancestors
+  o2FunctionInlinerContract
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteInv
   lowerDloadPtrForward frameJointRevert opcodeClass stepWriteFootprintForward
   o1ContractSimplifyCfgSrcFrame contextCodegenRel venomInstProps
@@ -123,8 +124,8 @@ Proof
   simp[TAKE_DROP, LENGTH_TAKE_EQ, LESS_IMP_LESS_OR_EQ]
 QED
 
-Theorem inl_reach_forward_map_pair[local]:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Triviality inl_reach_forward_map_pair_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   revert_forward_pair bb i j /\ i <= f.if_state.vs_inst_idx /\ f.if_state.vs_inst_idx <= j /\
@@ -157,11 +158,26 @@ Proof
       get_instruction bb (i+k) = SOME x /\ get_instruction tb (ti+k) = SOME y /\
       y.inst_opcode = x.inst_opcode /\ inl_operands_mapped f.if_var x y /\
       y.inst_outputs = MAP f.if_var x.inst_outputs` by
-    (drule_all inl_site_forward_window >> simp[ADD_COMM]) >>
+    (drule_all inl_site_forward_window_at >> simp[ADD_COMM]) >>
   pop_assum strip_assume_tac >>
   `revert_forward_pair (tb with bb_instructions := DROP ti tb.bb_instructions) 0 (j-i)` by
     (drule_all inl_revert_forward_pair_window >> strip_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`tb`, `ti`] >> simp[inl_reach_forward_restore]
+QED
+
+Triviality inl_reach_forward_map_pair:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i j /\ i <= f.if_state.vs_inst_idx /\ f.if_state.vs_inst_idx <= j /\
+  revert_forward_pair (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j-i) ==>
+  ?tb ti. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    a.ia_state.vs_inst_idx = ti + (f.if_state.vs_inst_idx - i) /\
+    revert_forward_pair tb ti (ti + (j-i)) /\
+    revert_forward_pair (tb with bb_instructions := DROP ti tb.bb_instructions) 0 (j-i)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_forward_map_pair_at))
 QED
 
 (* Transport the two-point access exemption. The quantified cut check in
@@ -202,8 +218,8 @@ QED
 
 (* The head is aligned but is not itself inside the window. Only a
    successful advance into its suffix changes the phase. *)
-Theorem inl_reach_forward_enter:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_reach_forward_enter_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   revert_forward_pair bb f.if_state.vs_inst_idx j /\
@@ -228,7 +244,7 @@ Proof
        revert_forward_pair tb ti (ti + (j-i)) /\
        revert_forward_pair (tb with bb_instructions := DROP ti tb.bb_instructions) 0 (j-i)`
      >- simp[Abbr`i`] >>
-     irule inl_reach_forward_map_pair >> simp[Abbr`i`] >> metis_tac[]) >>
+     mp_tac (SPEC_ALL inl_reach_forward_map_pair_at) >> simp[Abbr`i`] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   `ALL_DISTINCT (fn_labels t.rc_fn)` by
     (drule_all inl_site_position_wf >> fs[wf_function_def]) >>
@@ -246,4 +262,19 @@ Proof
     tb.bb_instructions) 0 (t.rc_state.vs_inst_idx + (j-i) - t.rc_state.vs_inst_idx)` by
     metis_tac[] >>
   drule_all inl_reach_forward_next >> simp[]
+QED
+
+Theorem inl_reach_forward_enter:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb f.if_state.vs_inst_idx j /\
+  rfp_cut_safe_at f.if_fn f.if_state /\
+  t.rc_fn = a.ia_fn /\ t.rc_state = a.ia_state /\ inl_reach_active t /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK post /\
+  u.rc_fn = t.rc_fn /\ u.rc_state = post with vs_inst_idx := SUC t.rc_state.vs_inst_idx ==>
+  inliner_cut_safe_window u.rc_fn u.rc_state
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_forward_enter_at))
 QED

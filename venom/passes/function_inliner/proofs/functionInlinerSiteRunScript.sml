@@ -3837,8 +3837,8 @@ Proof
   simp[inl_site_frame_position_def, inl_clone_pc_def]
 QED
 
-Theorem inl_site_value_window:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+Theorem inl_site_value_window_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   (!k. k < SUC sz ==> ?inst.
@@ -3879,7 +3879,7 @@ Proof
      `active_inst f'.if_fn inst f'.if_state` by
        (simp[Abbr`f'`] >> irule contextCodegenRelPropsTheory.lookup_instruction_active >>
         qexists_tac `bb` >> simp[] >> metis_tac[ADD_COMM]) >>
-     mp_tac (Q.INST [`f` |-> `f'`, `a` |-> `a'`] (SPEC_ALL inl_site_layout_value_inst)) >>
+     mp_tac (Q.INST [`f` |-> `f'`, `a` |-> `a'`] (SPEC_ALL inl_site_layout_value_inst_at)) >>
      impl_tac >- simp[Abbr`f'`] >>
      strip_tac >>
      `ALL_DISTINCT (fn_labels a'.ia_fn)` by simp[Abbr`a'`] >>
@@ -3890,6 +3890,46 @@ Proof
   qpat_assum `!k. k < SUC sz ==> ?tb i j. _`
     (qspec_then `0` (strip_assume_tac o (fn th => MATCH_MP th (DECIDE ``0 < SUC sz``)))) >>
   qexists_tac `tb` >> simp[] >> metis_tac[optionTheory.SOME_11, ADD_COMM]
+QED
+
+Theorem inl_site_value_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  (!k. k < SUC sz ==> ?inst.
+     get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
+     ~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+     ~is_param_opcode inst.inst_opcode) ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    !k. k < SUC sz ==> ?i j.
+      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+      j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+      j.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_value_window_at))
+QED
+
+Theorem inl_site_forward_window_at:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb f.if_state.vs_inst_idx (f.if_state.vs_inst_idx + sz) ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    !k. k < SUC sz ==> ?i j.
+      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+      j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+      j.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  strip_tac >> irule inl_site_value_window_at >> simp[] >>
+  reverse conj_tac >- (qexistsl_tac [`C`, `C'`, `fs`, `id`, `ist`, `ist'`, `shape`, `site`] >> simp[]) >>
+  drule inl_revert_forward_ops >> strip_tac >>
+  rpt strip_tac >>
+  `f.if_state.vs_inst_idx <= f.if_state.vs_inst_idx + k /\
+   f.if_state.vs_inst_idx + k <= f.if_state.vs_inst_idx + sz` by decide_tac >>
+  first_x_assum drule_all >> strip_tac >> qexists_tac `inst` >> fs[is_param_opcode_def]
 QED
 
 Theorem inl_site_forward_window:
@@ -3904,13 +3944,8 @@ Theorem inl_site_forward_window:
       j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
       j.inst_outputs = MAP f.if_var i.inst_outputs
 Proof
-  strip_tac >> irule inl_site_value_window >> simp[] >>
-  reverse conj_tac >- (qexistsl_tac [`C`, `C'`, `fs`, `id`, `ist`, `ist'`, `site`] >> simp[]) >>
-  drule inl_revert_forward_ops >> strip_tac >>
-  rpt strip_tac >>
-  `f.if_state.vs_inst_idx <= f.if_state.vs_inst_idx + k /\
-   f.if_state.vs_inst_idx + k <= f.if_state.vs_inst_idx + sz` by decide_tac >>
-  first_x_assum drule_all >> strip_tac >> qexists_tac `inst` >> fs[is_param_opcode_def]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_site_forward_window_at))
 QED
 
 Theorem inl_scalar_operand_value:
