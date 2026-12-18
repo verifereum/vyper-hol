@@ -294,6 +294,43 @@ Proof
   simp[le_prepend_no_memtop]
 QED
 
+Theorem le_round_invoke_origin:
+  MEM i (fn_insts (FST (load_elim_one su ctx g result original fn))) /\
+  i.inst_opcode = INVOKE ==>
+  MEM i (fn_insts fn)
+Proof
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP le_round_blocks o SYM) >>
+  simp[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >> drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[]
+  >- (drule phis_for_block_member >> strip_tac >> gvs[]) >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[]
+  >- metis_tac[] >>
+  rename1 `MEM (load_elim_inst (ctx with lctx_dfg := graph) selected ll src) tail` >>
+  Cases_on `load_elim_inst (ctx with lctx_dfg := graph) selected ll src = src`
+  >- metis_tac[] >>
+  drule_at (Pat `transformed <> inst`) load_elim_inst_changed >>
+  disch_then (qspecl_then [`ll`, `ctx with lctx_dfg := graph`, `selected`] mp_tac) >>
+  simp[] >> strip_tac >> gvs[mk_assign_inst_def, mk_nop_inst_def]
+QED
+
+Theorem le_supplied_invoke_origin:
+  MEM i (fn_insts (FST (load_elim_function_supplied su fn))) /\
+  i.inst_opcode = INVOKE ==>
+  MEM i (fn_insts fn)
+Proof
+  PURE_REWRITE_TAC [load_elim_function_supplied_def, LET_THM, pairTheory.UNCURRY] >>
+  BETA_TAC >> strip_tac >>
+  ntac 5 (qpat_x_assum `MEM i (fn_insts (FST (load_elim_one _ _ _ _ _ _)))`
+    (fn th => assume_tac (MATCH_MP le_round_invoke_origin
+      (CONJ th (ASSUME ``i.inst_opcode = INVOKE``))))) >>
+  first_assum ACCEPT_TAC
+QED
+
 Theorem le_round_no_memtop:
   le_configured_context ctx /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) ==>
