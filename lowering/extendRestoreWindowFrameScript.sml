@@ -1,6 +1,6 @@
 Theory extendRestoreWindowFrame
 Ancestors
-  extendRestoreDecodeCopy extendRestoreEmitOutputs compilerInstructionSuffix
+  extendRestoreDecodeCopy extendRestoreCopyStore extendRestoreEmitOutputs compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs pointerConfinedDefs
   functionInlinerRestoreContract loweringCallBudgetHistory
   compileEnv exprLoweringProps venomInst venomWf venomWfProps list rich_list
@@ -18,7 +18,8 @@ End
    can derive a pointer into that output. *)
 Definition extend_copy_window_frame_def:
   extend_copy_window_frame a b root slices <=>
-    (!P. extend_copy_reads P (FLAT slices) ==> EVERY (extend_copy_asserts P) slices) /\
+    (!P. extend_copy_reads P (FLAT slices) ==>
+       EVERY (extend_copy_asserts P) slices /\ extend_copy_store_values P (FLAT slices)) /\
     (!i v. MEM i (FLAT slices) /\ i.inst_opcode <> ASSIGN /\ MEM v i.inst_outputs ==>
        v <> root /\ ~not_fresh_at a v /\ not_fresh_at b v /\
        !j. MEM j (added_insts a b) /\ is_pointer_preserving_op j.inst_opcode /\
@@ -33,13 +34,14 @@ Proof
 QED
 
 Theorem extend_copy_window_frame_from_emit:
-  extend_copy_emits m /\ m a = (x,b) /\
+  extend_copy_emits m /\ (!P. extend_copy_stores P (K T) m) /\ m a = (x,b) /\
   extend_copy_output_frame [] a b /\ not_fresh_at a root ==>
   extend_copy_window_frame a b root (extend_copy_slices a b)
 Proof
   simp[extend_copy_window_frame_def, extend_copy_emits_def, extend_copy_output_frame_def] >>
   strip_tac >> `cs_extends a b` by fs[ci_mono_def] >>
-  drule extend_copy_slices_flat >> simp[] >> metis_tac[pairTheory.SND]
+  drule extend_copy_slices_flat >> simp[] >>
+  fs[extend_copy_stores_def] >> metis_tac[pairTheory.SND]
 QED
 
 Theorem extend_copy_window_frame_prepend:
@@ -70,6 +72,22 @@ Proof
   simp[MEM_APPEND] >> gen_tac >> strip_tac >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem extend_copy_window_frame_checks:
+  extend_copy_window_frame a b root slices /\
+  (!i. MEM i (FLAT slices) ==> MEM i (fn_insts func)) /\
+  (!i v. MEM i (fn_insts func) /\ is_pointer_preserving_op i.inst_opcode /\
+     MEM v i.inst_outputs /\ ~not_fresh_at a v /\ not_fresh_at b v ==>
+     MEM i (added_insts a b)) ==>
+  EVERY (extend_copy_asserts (pointer_derived_vars func {root})) slices /\
+  extend_copy_store_values (pointer_derived_vars func {root}) (FLAT slices)
+Proof
+  simp[extend_copy_window_frame_def] >> strip_tac >>
+  qsuff_tac `extend_copy_reads (pointer_derived_vars func {root}) (FLAT slices)`
+  >- metis_tac[] >>
+  irule extend_copy_reads_from_unique_outputs >>
+  metis_tac[]
+QED
+
 Theorem extend_copy_window_frame_asserts:
   extend_copy_window_frame a b root slices /\
   (!i. MEM i (FLAT slices) ==> MEM i (fn_insts func)) /\
@@ -78,9 +96,7 @@ Theorem extend_copy_window_frame_asserts:
      MEM i (added_insts a b)) ==>
   EVERY (extend_copy_asserts (pointer_derived_vars func {root})) slices
 Proof
-  simp[extend_copy_window_frame_def] >> strip_tac >>
-  first_x_assum irule >> irule extend_copy_reads_from_unique_outputs >>
-  metis_tac[]
+  metis_tac[extend_copy_window_frame_checks]
 QED
 
 Theorem extend_copy_window_slices_append:
