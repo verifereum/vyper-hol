@@ -6,6 +6,7 @@ Ancestors
   venomExecSemantics relation
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
   pred_set words finite_map
+  vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues
 
@@ -444,6 +445,48 @@ Proof
       first_x_assum drule >> strip_tac >>
       simp[MEM_APPEND] >> metis_tac[]) >>
   first_x_assum drule >> simp[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality checked_package_param_bindings:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
+  package_internal_fn tops use_trans key_map deploy imm_extent
+    (mut,nr,raw,name,fargs,defaults,ret,stmts) =
+    (label,ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,compiled_stmts,ret_ty) ==>
+  LENGTH params = LENGTH fargs /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off n. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off n)) params
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP FST fargs)` by
+    (mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `src` |-> `NONE`, `ts` |-> `tops`,
+        `tl` |-> `FunctionDecl Internal mut nr raw name fargs defaults ret stmts`,
+        `mode` |-> `deploy`] check_contract_toplevel_decl_MEM_checked) >>
+     simp[check_toplevel_decl_def, params_ok_def]) >>
+  gvs[package_internal_fn_def, update_cenv_nonreentrant_def,
+      LENGTH_ZIP_MIN, MAP_ZIP, LENGTH_compute_pass_via_stack, EVERY_MEM] >>
+  rpt strip_tac >>
+  irule (cj 1 build_compile_env_vars) >>
+  qmatch_asmsub_abbrev_tac `MEM p parameter_rows` >>
+  `MAP FST parameter_rows = MAP FST fargs` by
+    simp[Abbr `parameter_rows`, MAP_ZIP, LENGTH_compute_pass_via_stack] >>
+  metis_tac[MEM_MAP_f]
+QED
+
+Triviality omitted_defaults_complete_arity:
+  ALOOKUP ce.ce_func_defaults name = SOME defaults /\
+  supplied <= LENGTH (ce.ce_func_param_types name) /\
+  LENGTH (ce.ce_func_param_types name) - supplied <= LENGTH defaults ==>
+  supplied + LENGTH (omitted_defaults ce name supplied) =
+    LENGTH (ce.ce_func_param_types name) /\
+  TAKE (supplied + LENGTH (omitted_defaults ce name supplied))
+    (ce.ce_func_param_types name) = ce.ce_func_param_types name
+Proof
+  strip_tac >>
+  `supplied + LENGTH (omitted_defaults ce name supplied) =
+     LENGTH (ce.ce_func_param_types name)` by
+    (simp[omitted_defaults_def, LENGTH_DROP] >> decide_tac) >>
+  simp[]
 QED
 
 val lowering_invoke_index_statement = ``
