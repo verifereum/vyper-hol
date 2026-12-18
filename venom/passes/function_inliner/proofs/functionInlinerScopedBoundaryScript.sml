@@ -8523,40 +8523,31 @@ Overload inl_before_first_cut[local] =
     ~cut_safe_decode_stop G tn fn s /\
     ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s)``
 
-Triviality inl_boundary_prefix_step:
+Overload inl_boundary_source_checks[local] =
+  ``\lo D C q. case q of JointConfig stk PG G tn fn i s oms om hs h =>
+    access_ok lo G fn i s /\ taint_ok fn tn i s /\
+    (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
+    inl_boundary_saved_taint stk /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
+    (!fuel post. active_inst fn i s /\ i.inst_opcode <> INVOKE /\
+      step_inst fuel C i s = OK post ==> inl_effect_request_scope D tn s (OK post))``
+
+Triviality inl_boundary_full_source_checks:
   joint_initial vs C start /\ joint_segment C start pre q /\
   (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
-  inl_before_first_cut q /\ joint_transition C q ev q' /\
-  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\
-  inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  o1_run_state_ok vs /\ fmp_free_ctx C /\
-  lo <= vs.vs_alloca_next /\ inliner_uncut_rfp_checked lo C vs /\
+  inl_before_first_cut q /\
+  inliner_uncut_rfp_checked lo C vs /\
   (!ks KP K kt kfn ki st.
     frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
       vs C ks KP K kt kfn ki st ==>
     (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
     allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
-  taint_within D C vs /\
-  (!troot tmarks point j.
-    lower_budget_entry_point vs C' troot /\
-    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
-    raw_reachable vs C' point.bp_fn j point.bp_state ==>
-    opening_ok j point.bp_state /\
-    inliner_allocation_fits vs C' j point.bp_state /\
-    point.bp_state.vs_alloca_next < dimword (:256) /\
-    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
-  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
-    inl_boundary_prefix opening_ok vs C C' lo D explicit site (pre ++ [(ev,q')]) q' (dst ++ tail)
+  taint_within D C vs ==>
+  inl_boundary_source_checks lo D C q
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  Cases_on `q` >>
-  rename1 `joint_segment C start pre (JointConfig stk PG G tn code inst s oms om hs h)` >>
-  rename1 `joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h)` >>
-  qpat_x_assum `inl_before_first_cut (JointConfig stk PG G tn fn i s oms om hs h)`
+  namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  qpat_assum `inl_before_first_cut (JointConfig stk PG G tn fn i s oms om hs h)`
     (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
   `!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
      JointConfig ks KP K kt kfn ki st kos ko khs kh =>
@@ -8573,6 +8564,55 @@ Proof
        drule >> simp[]) >>
   mp_tac (SPEC_ALL inl_first_cut_source_access) >>
   impl_tac >- asm_rewrite_tac[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
+  drule_all_then (assume_tac o SIMP_RULE bool_ss [joint_config_case_def])
+    inl_boundary_stopped_segment >>
+  asm_rewrite_tac[] >> rpt conj_tac
+  >- (mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+       (SPEC_ALL inl_first_cut_saved_call_taint)) >>
+     BETA_TAC >> impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
+       qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok lo K kt kfn ki st \/ _`
+         (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
+       fs[ptr_state_ok_def]) >>
+     disch_then ACCEPT_TAC)
+  >- (qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ _`
+        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  rpt gen_tac >> disch_tac >>
+  qpat_assum `taint_within D C vs`
+    (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
+  disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`post`] mp_tac) >>
+  simp[inl_effect_request_scope_def]
+QED
+
+Triviality inl_boundary_prefix_step:
+  inl_before_first_cut q /\ joint_transition C q ev q' /\
+  inl_boundary_source_checks lo D C q /\
+  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre q dst /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_run_state_ok vs /\ fmp_free_ctx C /\
+  lo <= vs.vs_alloca_next /\
+  (!troot tmarks point j.
+    lower_budget_entry_point vs C' troot /\
+    lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
+    raw_reachable vs C' point.bp_fn j point.bp_state ==>
+    opening_ok j point.bp_state /\
+    inliner_allocation_fits vs C' j point.bp_state /\
+    point.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) ==>
+  ?tail. tail <> [] /\ EVERY inl_return_copy_event (TL tail) /\
+    inl_boundary_prefix opening_ok vs C C' lo D explicit site (pre ++ [(ev,q')]) q' (dst ++ tail)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  namedCases_on `q` ["stk PG G tn fn i s oms om hs h"] >>
+  qpat_x_assum `inl_before_first_cut (JointConfig stk PG G tn fn i s oms om hs h)`
+    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  qpat_x_assum `inl_boundary_source_checks lo D C (JointConfig stk PG G tn fn i s oms om hs h)`
+    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `ev = NONE \/ (?fuel post. ev = SOME (OriginOrdinary fuel post)) \/
     (?fuel post. ev = SOME (OriginBlock fuel post)) \/
@@ -8586,28 +8626,11 @@ Proof
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginOrdinary fuel post)` >>
       qpat_x_assum `ev = SOME (OriginOrdinary fuel post)` SUBST_ALL_TAC >>
-      drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
-      drule_all_then (assume_tac o SIMP_RULE bool_ss [joint_config_case_def])
-        inl_boundary_stopped_segment >>
-      `ctx_has_dalloca C ==> allocas_below_fmp s` by
-        (qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ _`
-           (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
-      `inl_boundary_saved_taint stk` by
-        (mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
-           (SPEC_ALL inl_first_cut_saved_call_taint)) >>
-         BETA_TAC >> impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
-           qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok lo K kt kfn ki st \/ _`
-             (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
-           fs[ptr_state_ok_def]) >>
-         disch_then ACCEPT_TAC) >>
       `inl_effect_request_scope D tn s (OK post)` by
-        (drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
-         qpat_assum `joint_transition C _ (SOME (OriginOrdinary fuel post)) q'`
+        (qpat_assum `joint_transition C _ (SOME (OriginOrdinary fuel post)) q'`
            (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-         qpat_assum `taint_within D C vs`
-           (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
-         disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`post`] mp_tac) >>
-         simp[inl_effect_request_scope_def]) >>
+         qpat_assum `!fuel post. _ ==> inl_effect_request_scope D tn s (OK post)`
+           (qspecl_then [`fuel`,`post`] mp_tac) >> simp[]) >>
       mp_tac (SPEC_ALL inl_boundary_prefix_ordinary) >>
       impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginBlock fuel post)` >>
@@ -8687,6 +8710,7 @@ Proof
      >- (mp_tac (BETA_RULE (SPEC_ALL inl_boundary_prefix_entry)) >> simp[]) >>
      qx_genl_tac [`prefix`,`q`,`ev`,`q'`,`dst`] >>
      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     drule_all_then assume_tac inl_boundary_full_source_checks >>
      mp_tac (BETA_RULE (Q.INST [`pre` |-> `prefix`, `P` |-> `pol`] (SPEC_ALL inl_boundary_prefix_step))) >>
      impl_tac >-
        (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
