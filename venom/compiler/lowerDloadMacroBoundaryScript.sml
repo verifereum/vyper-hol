@@ -10,7 +10,7 @@ Theorem ld_configured_bytes_code:
   fresh_inst_id q2 = (ci,q3) ==>
   lower_dload_inst_supply q inst =
     ([<|inst_id := ai; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [av]|>;
+        inst_operands := [Label "code_end"; off]; inst_outputs := [av]|>;
       <|inst_id := ci; inst_opcode := CODECOPY;
         inst_operands := [dst; Var av; sz]; inst_outputs := []|>],q3)
 Proof
@@ -42,7 +42,7 @@ Proof
 QED
 
 Theorem ld_bytes_first_prefix:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] ==>
   (ld_target_prefix C [a;c] t0 u0 (SUC 0) t u <=>
    ?x y. eval_operand off t0 = SOME x /\
@@ -91,7 +91,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_prefix:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -119,7 +119,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_defined:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -157,7 +157,7 @@ Proof
 QED
 
 Theorem ld_bytes_first_projections:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   ld_target_prefix C [a;c] t0 u0 (SUC 0) t u ==>
   t.vs_memory = t0.vs_memory /\ t.vs_allocas = t0.vs_allocas /\
@@ -170,7 +170,7 @@ Proof
 QED
 
 Theorem ld_bytes_prefix_exists:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -219,7 +219,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_projections:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -237,7 +237,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_source_success:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -297,7 +297,7 @@ Theorem ld_configured_load_code:
     ([<|inst_id := ai; inst_opcode := ALLOCA;
         inst_operands := [Lit 32w]; inst_outputs := [av]|>;
       <|inst_id := bi; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]|>;
+        inst_operands := [Label "code_end"; off]; inst_outputs := [bv]|>;
       <|inst_id := ci; inst_opcode := CODECOPY;
         inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|>;
       <|inst_id := di; inst_opcode := MLOAD;
@@ -328,7 +328,7 @@ QED
 Theorem ld_load_second_prefix:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ (!v. off = Var v ==> v <> av) ==>
   (ld_target_prefix C [a;b;c;d] t0 u0 (SUC (SUC 0)) t u <=>
    ?r w x y. ld_target_prefix C [a;b;c;d] t0 u0 (SUC 0) r w /\
@@ -380,7 +380,7 @@ QED
 Theorem ld_load_second_values:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   ld_target_prefix C [a;b;c;d] t0 u0 (SUC (SUC 0)) t u ==>
@@ -463,7 +463,7 @@ QED
 Theorem ld_load_copy_exists:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] ==>
@@ -493,7 +493,7 @@ QED
 Theorem ld_load_prefix_exists:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -529,7 +529,7 @@ QED
 Theorem ld_load_completed_source_success:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -556,7 +556,7 @@ QED
 Theorem ld_load_add_error:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ (!v. off = Var v ==> v <> av) /\
   ld_target_prefix C [a;b;c;d] t0 u0 (SUC 0) t u ==>
   ((?e. step_inst fuel C b t = Error e) <=>
@@ -576,7 +576,7 @@ QED
 Theorem ld_load_copy_no_error:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\

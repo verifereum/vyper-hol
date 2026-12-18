@@ -22,7 +22,7 @@ Theorem lower_dload_generated_code_end:
   MEM (Label "code_end") j.inst_operands /\
   ~MEM (Label "code_end") inst.inst_operands ==>
   j.inst_opcode = ADD /\
-  ?op. j.inst_operands = [op; Label "code_end"] /\
+  ?op. j.inst_operands = [Label "code_end"; op] /\
     ((inst.inst_opcode = DLOAD /\ inst.inst_operands = [op]) \/
      (inst.inst_opcode = DLOADBYTES /\
       ?dst n. inst.inst_operands = [dst;op;n]))

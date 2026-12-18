@@ -7,7 +7,7 @@
  * the return-PC slots (Lab ret 0, ret the return label the caller pushed)
  * and the code_end-derived pointers (Lab "code_end" d).  Which operands are
  * which is fixed by the function: retpc_var for the first kind, and
- * code_end_var, the ADD [op; Label "code_end"] outputs and their ASSIGN
+ * code_end_var, the ADD [Label "code_end"; op] outputs and their ASSIGN
  * copies, for the second.
  *
  * TOP-LEVEL:
@@ -43,13 +43,13 @@ QED
 (* ===== Label-flow facts of the Venom unit ===== *)
 
 (* The variables holding a code_end-derived pointer: an ADD's output whose
-   second operand is Label "code_end", and the ASSIGN copies of one.  Unlike
+   first operand is Label "code_end", and the ASSIGN copies of one.  Unlike
    retpc_var, there is no PHI case: label_flow_ok lets no PHI read one. *)
 Inductive code_end_var:
 [~seed:]
   (!fn inst op x.
     MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
-    inst.inst_operands = [op; Label "code_end"] /\
+    inst.inst_operands = [Label "code_end"; op] /\
     MEM x inst.inst_outputs ==> code_end_var fn x)
 [~assign:]
   (!fn inst x y.
@@ -112,7 +112,7 @@ Theorem code_end_var_def_inst:
   !fn x inst.
     ssa_form fn /\ code_end_var fn x /\ MEM inst (fn_insts fn) /\
     MEM x inst.inst_outputs ==>
-    (inst.inst_opcode = ADD /\ ?op. inst.inst_operands = [op; Label "code_end"]) \/
+    (inst.inst_opcode = ADD /\ ?op. inst.inst_operands = [Label "code_end"; op]) \/
     (inst.inst_opcode = ASSIGN /\
      ?y. inst.inst_operands = [Var y] /\ code_end_var fn y)
 Proof

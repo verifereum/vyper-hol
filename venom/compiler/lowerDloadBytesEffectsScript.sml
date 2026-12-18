@@ -5,7 +5,7 @@ Ancestors
 
 (* Allocation projections are already exported by ld_bytes_completed_projections. *)
 Theorem ld_bytes_completed_params:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -20,7 +20,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_lookup:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -33,7 +33,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_mem_taint:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -61,7 +61,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_memory:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\
@@ -79,7 +79,7 @@ Proof
 QED
 
 Theorem ld_bytes_completed_taint_effects:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   c.inst_outputs = [] /\

@@ -107,7 +107,7 @@ Theorem focus_opt_ssa_read_reflect[local]:
   current_wf_phi_context supply f renamed supply' A H events /\
   make_ssa_input_ok f /\ fn_entry_label f = SOME entry /\
   (!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
@@ -142,7 +142,7 @@ Theorem focus_opt_ssa_certified_context[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   EVERY (\f. !x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
@@ -195,7 +195,7 @@ Theorem focus_opt_ssa_cut_bound[local]:
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   EVERY (\f. !x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
@@ -2684,7 +2684,7 @@ QED
 Theorem focus_c4_code_end_seed_origin[local]:
   fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
   MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
-  j.inst_operands = [op; Label "code_end"] ==>
+  j.inst_operands = [Label "code_end"; op] ==>
   MEM j (fn_insts f)
 Proof
   strip_tac >> drule_all o1CodeEndFmpTransportTheory.fmp_stage_lowered_inst_origin >>

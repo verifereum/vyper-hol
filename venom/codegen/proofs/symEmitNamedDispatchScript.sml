@@ -21,7 +21,7 @@ QED
 
 Theorem named_code_end_add_selection_shape:
   inst_wf inst /\ inst.inst_opcode = ADD /\
-  inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_operands = [Label "code_end"; op] /\
   (selected = compute_operands inst \/
    (is_commutative inst.inst_opcode /\ 2 <= LENGTH (compute_operands inst) /\
     selected = TAKE (LENGTH (compute_operands inst) - 2) (compute_operands inst) ++
@@ -73,7 +73,7 @@ Theorem sym_named_source_emit_dispatch:
     asm_step slo (build_offset_to_pc p) (AsmOp "CODECOPY") cs = AsmOK cs' ==>
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
       ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') /\
-  (!op x. inst.inst_opcode = ADD /\ inst.inst_operands = [op;Label "code_end"] /\
+  (!op x. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end";op] /\
     inst.inst_outputs = [x] /\
     (selected = [op;Label "code_end"] \/ selected = [Label "code_end";op]) /\
     name = "ADD" /\ asm_block_at p ss.sym_base.as_pc [AsmOp "ADD"] /\
@@ -88,7 +88,7 @@ Theorem sym_named_source_emit_dispatch:
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
       ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') /\
   (inst.inst_opcode <> CODECOPY /\ inst.inst_opcode <> CODESIZE /\
-    ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op;Label "code_end"]) ==>
+    ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end";op]) ==>
     ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\
       ss'.sym_mem_labels = ss.sym_mem_labels /\ sym_kinds_ok cplan fn ret srest qs ss') ==>
   ?ss'. sym_steps_mode allow_own p env own 1 ss = SymOK ss' /\ R cs' ss' /\

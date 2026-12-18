@@ -59,7 +59,7 @@ Theorem visit_event_code_end_pair:
   ALL_DISTINCT (dom_tree_postorder tree) /\ MEM e events /\
   lookup_block e.sve_label bbs = SOME bb /\
   bb.bb_instructions = pre ++ d::j::post /\
-  d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+  d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
   d.inst_outputs = [x] /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] ==>
   ?out pre' d' j' post' n a b c.
@@ -67,7 +67,7 @@ Theorem visit_event_code_end_pair:
     out.bb_instructions = pre' ++ d'::j'::post' /\
     LENGTH pre' = LENGTH pre /\
     d'.inst_opcode = ADD /\ d'.inst_outputs = [n] /\
-    d'.inst_operands = [a; Label "code_end"] /\
+    d'.inst_operands = [Label "code_end"; a] /\
     j'.inst_opcode = CODECOPY /\ j'.inst_operands = [b; Var n; c]
 Proof
   strip_tac >>
@@ -97,7 +97,7 @@ Theorem visit_blocks_code_end_pair:
   (!q. MEM q (dom_tree_postorder tree) ==> IS_SOME (lookup_block q bbs)) /\
   lookup_block q bbs = SOME bb /\
   bb.bb_instructions = pre ++ d::j::post /\
-  d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+  d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
   d.inst_outputs = [x] /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] ==>
   ?out pre' d' j' post' n a b c.
@@ -105,7 +105,7 @@ Theorem visit_blocks_code_end_pair:
     out.bb_instructions = pre' ++ d'::j'::post' /\
     LENGTH pre' = LENGTH pre /\
     d'.inst_opcode = ADD /\ d'.inst_outputs = [n] /\
-    d'.inst_operands = [a; Label "code_end"] /\
+    d'.inst_operands = [Label "code_end"; a] /\
     j'.inst_opcode = CODECOPY /\ j'.inst_operands = [b; Var n; c]
 Proof
   strip_tac >> Cases_on `MEM q (dom_tree_postorder tree)`
@@ -415,9 +415,9 @@ QED
 
 Theorem owned_code_end_seed_origin:
   LIST_REL (\a b. case a of Var v => ?m. b = Var m /\ (m,v) IN H
-                   | _ => b = a) ops [op; Label "code_end"] /\
+                   | _ => b = a) ops [Label "code_end"; op] /\
   LIST_REL (\v m. (m,v) IN H) vs ns /\ MEM n ns ==>
-  ?a x. ops = [a; Label "code_end"] /\ MEM x vs /\ (n,x) IN H
+  ?a x. ops = [Label "code_end"; a] /\ MEM x vs /\ (n,x) IN H
 Proof
   Cases_on `ops` >> simp[] >> Cases_on `t` >> simp[] >>
   Cases_on `t'` >> simp[] >> rpt strip_tac >>
@@ -497,7 +497,7 @@ Theorem visit_blocks_codecopy_seed_at:
   ALL_DISTINCT (MAP (\j. j.inst_id) bb.bb_instructions) /\
   k < LENGTH bb.bb_instructions /\
   bb.bb_instructions = pre ++ [d; EL k bb.bb_instructions] ++ post /\
-  d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+  d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
   d.inst_outputs = [x] /\
   (EL k bb.bb_instructions).inst_opcode = CODECOPY /\
   (EL k bb.bb_instructions).inst_operands = [dst; Var x; sz] ==>
@@ -543,7 +543,7 @@ Theorem visit_blocks_codecopy_sources:
     (MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==> v IN V)) /\
   wf_function f /\ label_flow_ok (ctx with ctx_functions := [f]) /\
   (!x. code_end_var f x ==> ?d op.
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     !bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
       MEM (Var x) j.inst_operands ==>
@@ -637,7 +637,7 @@ Theorem visit_blocks_label_flow:
     (MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==> v IN V)) /\
   wf_function f /\ label_flow_ok (ctx with ctx_functions := [f]) /\
   (!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\

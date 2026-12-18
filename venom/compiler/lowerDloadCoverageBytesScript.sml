@@ -16,7 +16,7 @@ Theorem ld_configured_bytes_next_backward:
   i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\
   i.inst_outputs = [] /\ ~in_revert_forward fn s /\
   (!v. MEM (Var v) [dst;off;sz] ==> v IN U) /\
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   c.inst_outputs = [] /\

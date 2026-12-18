@@ -18,7 +18,7 @@ Theorem code_end_middle_stage_contracts:
   dead_wf D /\ o1_run_state_ok s /\ o1_inv D 2 C2 s /\
   code_end_offset_ok (raw_reachable s) C2 /\
   EVERY (\f. !x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\

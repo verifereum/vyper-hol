@@ -17,7 +17,7 @@ Proof
 QED
 
 Theorem dload_add_safety:
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   op_taint un off = {} ==>
   access_ok lo H g b t /\ taint_ok g un b t
 Proof
@@ -39,7 +39,7 @@ QED
 
 Theorem dload_alloca_add_prefix_safety:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   off <> Var av /\ op_taint un0 off = {} /\
   dload_prefix_match fuel Ct PH (a::b::rest) 1 t0 H0 un0 t H un ==>
   access_ok lo H g b t /\ taint_ok g un b t
@@ -71,7 +71,7 @@ QED
 
 Theorem dload_two_prefix_metadata[local]:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [cv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [cv] /\
   av <> cv /\ off <> Var av /\ (FLOOKUP t0.vs_allocas a.inst_id = NONE ==>
     t0.vs_alloca_next + 32 < dimword (:256)) /\
   (!bb n. FLOOKUP t0.vs_allocas a.inst_id = SOME (bb,n) ==>
@@ -113,7 +113,7 @@ QED
 
 Theorem dload_four_prefix_safety:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [cv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var cv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> cv /\ off <> Var av /\ eval_operand off t0 = SOME x /\
@@ -204,7 +204,7 @@ Proof
 QED
 
 Theorem dloadbytes_two_prefix_safety:
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\ a.inst_outputs = [cv] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\ a.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var dst;Var cv;sz] /\ c.inst_outputs = [] /\
   dst <> cv /\ sz <> Var cv /\ FLOOKUP H0 dst = SOME (bb,n) /\
   eval_operand (Var dst) t0 = SOME p /\ eval_operand sz t0 = SOME z /\

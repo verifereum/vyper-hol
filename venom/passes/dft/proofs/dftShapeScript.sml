@@ -67,7 +67,7 @@ Theorem flippable_shape_label_cases:
   is_flippable inst.inst_opcode /\ inst_shape_ok inst ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands \/
   (inst.inst_opcode = ADD /\
-   ?op. inst.inst_operands = [op; Label "code_end"])
+   ?op. inst.inst_operands = [Label "code_end"; op])
 Proof
   Cases_on `inst.inst_opcode` >>
   simp[is_flippable_def, is_commutative_def, is_comparator_def] >>

@@ -15,7 +15,7 @@ Theorem ordinary_output_not_code_end:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
   inst.inst_opcode <> ASSIGN /\
   (~?op. inst.inst_opcode = ADD /\
-         inst.inst_operands = [op; Label "code_end"]) ==>
+         inst.inst_operands = [Label "code_end"; op]) ==>
   ~code_end_var fn x
 Proof
   metis_tac[code_end_var_def_inst]
@@ -26,7 +26,7 @@ Theorem ordinary_output_kind:
   MEM x inst.inst_outputs /\ inst.inst_opcode <> RETPC_PARAM /\
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\
   (~?op. inst.inst_opcode = ADD /\
-         inst.inst_operands = [op; Label "code_end"]) ==>
+         inst.inst_operands = [Label "code_end"; op]) ==>
   op_kind_ok fn ret (Var x) (Val w)
 Proof
   metis_tac[op_kind_ok_word, noncopy_output_not_retpc,
@@ -184,7 +184,7 @@ QED
 
 Theorem code_end_add_output_kind:
   retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   MEM x inst.inst_outputs ==>
   (op_kind_ok fn ret (Var x) sv <=>
    ?d. d < dimword (:256) /\ sv = Lab "code_end" d)
@@ -199,7 +199,7 @@ QED
 
 Theorem code_end_add_offset_frame_view:
   opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] ==>
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] ==>
   eval_operand op (frame_view fn ra vs with vs_memory := m) =
   eval_operand op vs
 Proof

@@ -7,7 +7,7 @@ Theorem make_ssa_current_fn_label_flow:
   ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
   label_flow_ok (ctx with ctx_functions := [f]) /\
   (!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\

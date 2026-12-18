@@ -5,7 +5,7 @@ Ancestors
 (* Forward orientation: shape of the OUTPUT, rather than of the source,
    rejects a flipped code_end seed. *)
 Theorem flipped_code_end_seed_invalid:
-  i.inst_opcode = ADD /\ i.inst_operands = [op; Label "code_end"] /\
+  i.inst_opcode = ADD /\ i.inst_operands = [Label "code_end"; op] /\
   label_positions_ok (flip_operands i) ==> F
 Proof
   strip_tac >>
@@ -19,7 +19,7 @@ Theorem dft_block_rel_seed_retained:
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   EVERY label_positions_ok bb'.bb_instructions /\
   MEM i bb.bb_instructions /\ i.inst_opcode = ADD /\
-  i.inst_operands = [op; Label "code_end"] ==>
+  i.inst_operands = [Label "code_end"; op] ==>
   MEM i bb'.bb_instructions
 Proof
   strip_tac >> drule_all dft_block_rel_member >> strip_tac >> gvs[] >>

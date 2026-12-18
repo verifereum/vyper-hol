@@ -31,7 +31,7 @@ QED
 Theorem fmp_label_flow_inst_origin[local]:
   fmp_lower_inst infos ctx runner s i = SOME (ys,t) /\ MEM j ys /\
   (MEM j.inst_opcode [CODECOPY; CODESIZE] \/
-   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
+   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
   j = i
 Proof
   Cases_on `i.inst_opcode = DALLOCA` >>
@@ -263,7 +263,7 @@ Theorem fmp_label_flow_indexed_opcode_origin[local]:
   fmp_lower_indexed infos ctx runner label k s restores insts =
     SOME (out,leftover,t) /\ ir_supply_inst_ok s /\ MEM j out /\
   (MEM j.inst_opcode [CODESIZE; CODECOPY] \/
-   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
+   (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
   MEM j insts
 Proof
   strip_tac >>
@@ -335,7 +335,7 @@ Theorem fmp_label_flow_rewrite_blocks[local]:
   LIST_REL (\bb bb'.
     (!j. MEM j bb'.bb_instructions /\
       (MEM j.inst_opcode [CODESIZE; CODECOPY] \/
-       (j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"])) ==>
+       (j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op])) ==>
       MEM j bb.bb_instructions) /\
     (!d. MEM d bb.bb_instructions /\ d.inst_opcode = ADD ==> MEM d bb'.bb_instructions) /\
     (!x d. MEM x s1.irs_used_vars /\ x <> runner /\ d.inst_opcode = ADD /\
@@ -392,7 +392,7 @@ QED
 Theorem fmp_label_flow_reflect[local]:
   !g x. code_end_var g x ==> !f.
     (!j. MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
-         (?op. j.inst_operands = [op; Label "code_end"]) ==> MEM j (fn_insts f)) /\
+         (?op. j.inst_operands = [Label "code_end"; op]) ==> MEM j (fn_insts f)) /\
     (!j y. MEM j (fn_insts g) /\ MEM (Var y) j.inst_operands /\ code_end_var f y ==>
            j.inst_opcode = CODECOPY) ==>
     code_end_var f x

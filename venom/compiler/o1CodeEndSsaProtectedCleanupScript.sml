@@ -86,7 +86,7 @@ Theorem code_end_ssa_protected_facts:
   fn_entry_label f = SOME entry /\ ir_supply_covers_fn s f /\
   ir_supply_inst_ok s /\
   (!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
@@ -164,7 +164,7 @@ Theorem code_end_ssa_context_protected_uses:
   current_wf_phi_context supply f renamed supply' A H events /\
   make_ssa_input_ok f /\ fn_entry_label f = SOME entry /\
   (!x. code_end_var f x ==> ?d op. MEM d (fn_insts f) /\
-    d.inst_opcode = ADD /\ d.inst_operands = [op; Label "code_end"] /\
+    d.inst_opcode = ADD /\ d.inst_operands = [Label "code_end"; op] /\
     d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\

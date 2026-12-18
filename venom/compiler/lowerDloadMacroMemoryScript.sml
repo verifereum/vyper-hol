@@ -44,7 +44,7 @@ Theorem ld_load_second_outside:
   a.inst_outputs = [av] /\ p + 32 < dimword (:256) /\
   ((FLOOKUP t0.vs_allocas a.inst_id = NONE /\ p = t0.vs_alloca_next) \/
    FLOOKUP t0.vs_allocas a.inst_id = SOME (p,32)) /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   ld_target_prefix C [a;b;c;d] t0 un (SUC (SUC 0)) t u ==>
@@ -84,7 +84,7 @@ Theorem ld_load_third_outside:
   a.inst_outputs = [av] /\ p + 32 < dimword (:256) /\
   ((FLOOKUP t0.vs_allocas a.inst_id = NONE /\ p = t0.vs_alloca_next) \/
    FLOOKUP t0.vs_allocas a.inst_id = SOME (p,32)) /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -117,7 +117,7 @@ Theorem ld_load_fourth_outside:
   a.inst_outputs = [av] /\ p + 32 < dimword (:256) /\
   ((FLOOKUP t0.vs_allocas a.inst_id = NONE /\ p = t0.vs_alloca_next) \/
    FLOOKUP t0.vs_allocas a.inst_id = SOME (p,32)) /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -144,7 +144,7 @@ Theorem ld_load_prefix_outside:
   a.inst_outputs = [av] /\ p + 32 < dimword (:256) /\
   ((FLOOKUP t0.vs_allocas a.inst_id = NONE /\ p = t0.vs_alloca_next) \/
    FLOOKUP t0.vs_allocas a.inst_id = SOME (p,32)) /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -168,7 +168,7 @@ Theorem ld_load_prefix_byte_rel:
   a.inst_outputs = [av] /\ p + 32 < dimword (:256) /\
   ((FLOOKUP t0.vs_allocas a.inst_id = NONE /\ p = t0.vs_alloca_next) \/
    FLOOKUP t0.vs_allocas a.inst_id = SOME (p,32)) /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -201,7 +201,7 @@ Theorem ld_load_completed_byte_rel:
   a.inst_outputs = [av] /\ p + 32 < dimword (:256) /\
   ((FLOOKUP t0.vs_allocas a.inst_id = NONE /\ p = t0.vs_alloca_next) \/
    FLOOKUP t0.vs_allocas a.inst_id = SOME (p,32)) /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\

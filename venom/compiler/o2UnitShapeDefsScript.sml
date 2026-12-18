@@ -23,7 +23,7 @@ Definition o2_label_positions_ok_def:
     | (CODECOPY, [dst; Label l; sz]) =>
         (l = "runtime_begin" \/ ~reserved_label l) /\
         ~is_label_operand dst /\ ~is_label_operand sz
-    | (ADD, [Label l; op]) => l = "code_end" /\ ~is_label_operand op
+    | (ADD, [op; Label l]) => l = "code_end" /\ ~is_label_operand op
     | _ => label_positions_ok inst
 End
 

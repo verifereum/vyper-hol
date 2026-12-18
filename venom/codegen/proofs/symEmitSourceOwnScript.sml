@@ -80,7 +80,7 @@ Theorem sym_named_numeric_source_emit_own_conditional:
   ~is_pre_codegen_opcode inst.inst_opcode /\ inst.inst_opcode <> GAS /\
   inst.inst_opcode <> CODECOPY /\ inst.inst_opcode <> CODESIZE /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) /\
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\
@@ -162,7 +162,7 @@ Theorem sym_code_end_add_source_emit_own_conditional:
     sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
     ?cs'. asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' /\
       asm_sym_rel_own slo p env own cs' ss') /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\

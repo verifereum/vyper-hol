@@ -6,7 +6,7 @@ Ancestors
 
 (* The modular delta is observed immediately after the generated ADD. *)
 Theorem code_end_add_read_delta[local]:
-  a.inst_opcode = ADD /\ a.inst_operands = [op; Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end"; op] /\
   a.inst_outputs = [x] /\ step_inst 0 C a s = OK u /\
   t = (u with vs_inst_idx := k) /\
   eval_operand (Var x) t = SOME w /\
@@ -32,7 +32,7 @@ Theorem lower_dload_copy_predecessor[local]:
   (EL h xs).inst_operands = [dst; Var x; sz] ==>
   ?j op. h = SUC j /\
     (EL j xs).inst_opcode = ADD /\
-    (EL j xs).inst_operands = [op; Label "code_end"] /\
+    (EL j xs).inst_operands = [Label "code_end"; op] /\
     (EL j xs).inst_outputs = [x] /\ op <> Label "code_end"
 Proof
   rw[lower_dload_inst_supply_def, AllCaseEqs()] >> gvs[] >>

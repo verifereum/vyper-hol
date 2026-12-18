@@ -7,7 +7,7 @@ Theorem concretize_stage_protected_lifetime:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
   EVERY (\f. !x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -17,7 +17,7 @@ Theorem concretize_stage_protected_lifetime:
         ?pre post. bb.bb_instructions = pre ++ d::j::post)) C.ctx_functions ==>
   EVERY (\f. !x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>

@@ -580,7 +580,7 @@ QED
 Theorem fmp_code_end_inst_origin[local]:
   fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
   MEM j (fn_insts g) /\
-  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"]) \/
+  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op]) \/
    (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
   MEM j (fn_insts f)
 Proof
@@ -651,7 +651,7 @@ Theorem fmp_lowered_protected_lifetime[local]:
   wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -661,7 +661,7 @@ Theorem fmp_lowered_protected_lifetime[local]:
         ?pre post. bb.bb_instructions = pre ++ d::j::post)) ==>
   !x. code_end_var g x ==>
     ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts g) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb g.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -718,7 +718,7 @@ Theorem fmp_stage_protected_lifetime_static:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ o1_ctx_shape C' /\
   EVERY (\f. !x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -728,7 +728,7 @@ Theorem fmp_stage_protected_lifetime_static:
         ?pre post. bb.bb_instructions = pre ++ d::j::post)) C.ctx_functions ==>
   EVERY (\f. !x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>

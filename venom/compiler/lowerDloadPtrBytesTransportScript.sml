@@ -286,7 +286,7 @@ QED
 Theorem dloadbytes_two_step_boundary:
   dload_boundary_core fl lo fs V Ws PG PH G H tn un s t cs ds /\
   i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\ i.inst_outputs = [] /\
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\ a.inst_outputs = [cv] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\ a.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var cv;sz] /\ c.inst_outputs = [] /\
   cv NOTIN V /\ dst <> Var cv /\ sz <> Var cv /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\

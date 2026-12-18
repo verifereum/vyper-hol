@@ -261,8 +261,8 @@ Definition retpc_shape_ok_def:
 End
 
 (* Label operands sit only where the codegen expects them: jump targets,
-   PHI sources, the INVOKE target, the second operand of LowerDload's
-   ADD [ptr; Label "code_end"] (Python's lower_dload.py emits the same), and
+   PHI sources, the INVOKE target, the first operand of LowerDload's
+   ADD [Label "code_end"; ptr], and
    the source operand of the constructor's CODECOPY [dst; Label "runtime_begin"; sz].
    Fixed labels are equations rather than literal patterns, so the case
    doesn't split on the label's characters. *)
@@ -273,7 +273,7 @@ Definition label_positions_ok_def:
     | (JNZ, [c; Label t; Label f]) => ~is_label_operand c /\ t <> f
     | (PHI, ops) => T
     | (INVOKE, Label l :: args) => EVERY (\op. ~is_label_operand op) args
-    | (ADD, [op; Label l]) => l = "code_end" /\ ~is_label_operand op
+    | (ADD, [Label l; op]) => l = "code_end" /\ ~is_label_operand op
     | (CODECOPY, [dst; Label l; sz]) =>
         l = "runtime_begin" /\ ~is_label_operand dst /\ ~is_label_operand sz
     | (_, ops) => EVERY (\op. ~is_label_operand op) ops

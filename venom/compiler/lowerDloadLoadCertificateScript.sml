@@ -13,7 +13,7 @@ Ancestors
 Theorem ld_load_macro_provenance:
   inst.inst_opcode = DLOAD /\ inst.inst_outputs = [out] /\
   a.inst_opcode = ALLOCA /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_outputs = [out] /\
   FLOOKUP H a.inst_id = NONE /\ av NOTIN FDOM BH /\
@@ -38,7 +38,7 @@ QED
 
 Theorem ld_load_completed_restoration:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -64,7 +64,7 @@ QED
 
 Theorem ld_load_completed_taint_effects:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [bv] /\ av <> bv /\
   (!v. off = Var v ==> v <> av) /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\
@@ -212,7 +212,7 @@ Theorem ld_load_certificate_backward:
   ld_owned_vars U E AG BH tn u0 s t0 /\
   (!v. off = Var v ==> v IN U) /\
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [bv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [bv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var bv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> bv /\ av NOTIN U /\ bv NOTIN U /\ av NOTIN V /\ bv NOTIN V /\

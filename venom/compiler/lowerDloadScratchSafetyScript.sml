@@ -106,7 +106,7 @@ Theorem lower_dload_prefix_alloca_next[local]:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
          inst_operands := [Lit 32w]; inst_outputs := [a]|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
        <|inst_id := mi; inst_opcode := MLOAD;
@@ -147,7 +147,7 @@ Theorem lower_dload_prefix_scratch:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
          inst_operands := [Lit 32w]; inst_outputs := [a]|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
        <|inst_id := mi; inst_opcode := MLOAD;
@@ -209,7 +209,7 @@ Theorem lower_dload_expansion_prefix_raw:
   X = [<|inst_id := ai; inst_opcode := ALLOCA;
          inst_operands := [Lit 32w]; inst_outputs := [a]|>;
        <|inst_id := zi; inst_opcode := ADD;
-         inst_operands := [off; Label "code_end"]; inst_outputs := [z]|>;
+         inst_operands := [Label "code_end"; off]; inst_outputs := [z]|>;
        <|inst_id := ci; inst_opcode := CODECOPY;
          inst_operands := [Var a; Var z; Lit 32w]; inst_outputs := []|>;
        <|inst_id := mi; inst_opcode := MLOAD;

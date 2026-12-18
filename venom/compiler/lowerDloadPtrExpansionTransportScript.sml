@@ -70,7 +70,7 @@ Theorem dload_supply_expansion:
     xs = [<|inst_id := ai; inst_opcode := ALLOCA;
             inst_operands := [Lit 32w]; inst_outputs := [av]|>;
           <|inst_id := ci; inst_opcode := ADD;
-            inst_operands := [off;Label "code_end"]; inst_outputs := [cv]|>;
+            inst_operands := [Label "code_end";off]; inst_outputs := [cv]|>;
           <|inst_id := bi; inst_opcode := CODECOPY;
             inst_operands := [Var av;Var cv;Lit 32w]; inst_outputs := []|>;
           <|inst_id := mi; inst_opcode := MLOAD;
@@ -105,7 +105,7 @@ QED
 Theorem dload_expansion_replay_value:
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\
   a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   b.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var cv;Lit 32w] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
@@ -498,7 +498,7 @@ Theorem dload_four_step_boundary_fresh:
      t.vs_alloca_next + 32 < dimword (:256) /\ t.vs_alloca_next + 32 <= fl) /\
   i.inst_opcode = DLOAD /\ i.inst_operands = [off] /\ i.inst_outputs = [out] /\
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [cv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var cv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> cv /\ av NOTIN V /\ cv NOTIN V /\ off <> Var av /\
@@ -664,7 +664,7 @@ Theorem dload_four_step_boundary:
   t.vs_alloca_next + 32 < dimword (:256) /\ t.vs_alloca_next + 32 <= fl /\
   i.inst_opcode = DLOAD /\ i.inst_operands = [off] /\ i.inst_outputs = [out] /\
   a.inst_opcode = ALLOCA /\ a.inst_operands = [Lit 32w] /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\ b.inst_outputs = [cv] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\ b.inst_outputs = [cv] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [Var av;Var cv;Lit 32w] /\ c.inst_outputs = [] /\
   d.inst_opcode = MLOAD /\ d.inst_operands = [Var av] /\ d.inst_outputs = [out] /\
   av <> cv /\ av NOTIN V /\ cv NOTIN V /\ off <> Var av /\

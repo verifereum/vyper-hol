@@ -382,7 +382,7 @@ Proof
 QED
 
 Theorem add_label_data_deps_short:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label lbl] ==>
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label lbl; op] ==>
   LENGTH (inst_data_deps bi order inst) <= 1
 Proof
   strip_tac >>
@@ -394,7 +394,7 @@ QED
 
 Theorem add_label_children_sorted:
   ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\ MEM inst bi /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label lbl] ==>
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label lbl; op] ==>
   sort_children bi order (build_eda bi) om inst
     (inst_all_deps bi order (build_eda bi) inst) =
     inst_all_deps bi order (build_eda bi) inst
@@ -434,7 +434,7 @@ QED
 
 Theorem add_label_children_sorted_dft_eda:
   ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\ MEM inst bi /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label lbl] ==>
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label lbl; op] ==>
   sort_children bi order (dft_eda bi) om inst
     (inst_all_deps bi order (dft_eda bi) inst) =
     inst_all_deps bi order (dft_eda bi) inst

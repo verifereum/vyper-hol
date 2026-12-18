@@ -7,7 +7,7 @@ Ancestors
 Theorem lower_dload_inst_code_end_seed:
   lower_dload_inst_supply s i = (xs,t) /\ MEM j xs /\
   ~MEM (Label "code_end") i.inst_operands /\
-  j.inst_opcode = ADD /\ j.inst_operands = [op; Label "code_end"] /\
+  j.inst_opcode = ADD /\ j.inst_operands = [Label "code_end"; op] /\
   MEM x j.inst_outputs ==>
   j.inst_outputs = [x] /\ ~MEM x s.irs_used_vars
 Proof
@@ -50,7 +50,7 @@ Theorem lower_dload_function_code_end_seed:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) /\
   MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
-  j.inst_operands = [op; Label "code_end"] /\ MEM x j.inst_outputs ==>
+  j.inst_operands = [Label "code_end"; op] /\ MEM x j.inst_outputs ==>
   j.inst_outputs = [x] /\ ~MEM x (fn_ir_vars f)
 Proof
   rpt strip_tac >>
@@ -64,7 +64,7 @@ Theorem lower_dload_function_seed_read:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) /\
   MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ MEM x d.inst_outputs /\
+  d.inst_operands = [Label "code_end"; op] /\ MEM x d.inst_outputs /\
   MEM j (fn_insts g) /\ MEM (Var x) j.inst_operands ==>
   j.inst_opcode = CODECOPY /\
   ?dst sz. j.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x
@@ -90,7 +90,7 @@ Theorem lower_dload_function_code_end_origin:
   !s f t. lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) ==>
   ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-         d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x]
+         d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x]
 Proof
   Induct_on `code_end_var` >> rpt strip_tac
   >- (drule_all lower_dload_function_code_end_seed >> metis_tac[]) >>
@@ -114,7 +114,7 @@ Theorem lower_dload_inst_codecopy_origin:
   j.inst_opcode = CODECOPY ==>
   j = i \/
   ?d op x dst sz. MEM d xs /\ d.inst_opcode = ADD /\
-    d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+    d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
     j.inst_operands = [dst; Var x; sz]
 Proof
   Cases_on `i.inst_opcode = DLOAD`
@@ -232,7 +232,7 @@ Theorem lower_dload_function_seed_read_adjacent:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) /\
   MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-  d.inst_operands = [op; Label "code_end"] /\ MEM x d.inst_outputs /\
+  d.inst_operands = [Label "code_end"; op] /\ MEM x d.inst_outputs /\
   MEM bg g.fn_blocks /\ MEM j bg.bb_instructions /\
   MEM (Var x) j.inst_operands ==>
   ?pre post. bg.bb_instructions = pre ++ d::j::post
@@ -266,7 +266,7 @@ Theorem lower_dload_function_code_end_lifetime:
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) /\
   code_end_var g x ==>
   ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-    d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+    d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
     (!k. MEM k (fn_insts g) /\ MEM x k.inst_outputs ==> k = d) /\
     (!bb j. MEM bb g.fn_blocks /\ MEM j bb.bb_instructions /\
        MEM (Var x) j.inst_operands ==>

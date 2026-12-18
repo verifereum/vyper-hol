@@ -203,7 +203,7 @@ Theorem local_adjacent_insertion_lifetime:
   wf_function f /\
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -216,7 +216,7 @@ Theorem local_adjacent_insertion_lifetime:
     f.fn_blocks (compute_defs ordered) = (bbs,s') ==>
   !x. code_end_var (f with fn_blocks := bbs) x ==>
     ?d op. MEM d (fn_insts (f with fn_blocks := bbs)) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts (f with fn_blocks := bbs)) /\ MEM x k.inst_outputs ==>
         k = d) /\
       (!bb j. MEM bb bbs /\ MEM j bb.bb_instructions /\

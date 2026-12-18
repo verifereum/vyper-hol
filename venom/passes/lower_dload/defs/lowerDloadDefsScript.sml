@@ -5,10 +5,10 @@
  * Ports vyper/venom/passes/lower_dload.py to HOL4.
  *
  * Lowers dload and dloadbytes instructions to their EVM equivalents:
- *   dload ptr        -> alloca 32; add ptr code_end; codecopy dst add_out 32; mload dst
- *   dloadbytes dst src size -> add src code_end; codecopy dst code_ptr size
+ *   dload ptr        -> alloca 32; add code_end ptr; codecopy dst add_out 32; mload dst
+ *   dloadbytes dst src size -> add code_end src; codecopy dst code_ptr size
  *
- * Matches Python: emits ADD [ptr; Label "code_end"]. Labels resolve via
+ * The first ADD operand is Label "code_end". Labels resolve via
  * vs_labels (eval_operand handles Label operands). Correctness requires
  * code_layout_valid: vs_labels "code_end" = code/data boundary.
  *
@@ -48,7 +48,7 @@ Definition lower_dload_inst_supply_def:
              ([<| inst_id := alloca_id; inst_opcode := ALLOCA;
                   inst_operands := [Lit 32w]; inst_outputs := [alloca_v] |>;
                <| inst_id := add_id; inst_opcode := ADD;
-                  inst_operands := [ptr_op; Label "code_end"];
+                  inst_operands := [Label "code_end"; ptr_op];
                   inst_outputs := [add_v] |>;
                <| inst_id := copy_id; inst_opcode := CODECOPY;
                   inst_operands := [Var alloca_v; Var add_v; Lit 32w];
@@ -63,7 +63,7 @@ Definition lower_dload_inst_supply_def:
            case fresh_inst_id s1 of (add_id,s2) =>
            case fresh_inst_id s2 of (copy_id,s3) =>
              ([<| inst_id := add_id; inst_opcode := ADD;
-                  inst_operands := [src_op; Label "code_end"];
+                  inst_operands := [Label "code_end"; src_op];
                   inst_outputs := [add_v] |>;
                <| inst_id := copy_id; inst_opcode := CODECOPY;
                   inst_operands := [dst_op; Var add_v; size_op];
@@ -156,7 +156,7 @@ Definition code_layout_valid_def:
 End
 
 (* The expansion computes the code offset of a DLOAD/DLOADBYTES source
-   offset as ADD [off; Label "code_end"], in word arithmetic, so it reads
+   offset as ADD [Label "code_end"; off], in word arithmetic, so it reads
    the bytes DLOAD reads only when the sum does not wrap: when the offset
    plus the code prefix length (code_layout_valid's "code_end") fits in a
    word.  Stated per reachable state (mem_inv), since constructor-argument

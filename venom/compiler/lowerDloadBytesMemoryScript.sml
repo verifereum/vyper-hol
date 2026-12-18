@@ -28,7 +28,7 @@ Theorem ld_reachable_bytes_memory:
     (bs+size <= cs \/ cs+cz <= bs) /\ (bt+size <= ct \/ ct+cz <= bt)) /\
   ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
     tn.t_mem u0.t_mem (\a. read_memory a 1 s) (\b. read_memory b 1 t0) /\
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
   a.inst_outputs = [av] /\
   c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
   (!v. dst = Var v ==> v <> av) /\ (!v. sz = Var v ==> v <> av) /\
