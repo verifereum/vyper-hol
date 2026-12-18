@@ -1140,6 +1140,65 @@ Proof
   metis_tac[]
 QED
 
+Triviality extract_internal_instruction_cut:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages) /\
+  MEM func ctx.ctx_functions /\ func.fn_name <> entry_name /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
+  ?ce params has_buf nr key trans view ctor ilen ss ret entry after.
+    MEM (func.fn_name,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret) packages /\
+    compile_internal_function ce params has_buf nr key trans view ctor ilen
+      ss ret entry = ((),after) /\
+    fn_has_code entry after func /\
+    (!inst. MEM inst (fn_insts func) <=> MEM inst (added_insts entry after))
+Proof
+  strip_tac >>
+  drule compile_internal_fn_bodies_label_segments >> strip_tac >>
+  `LENGTH (internal_fn_descriptors packages) = LENGTH packages` by
+    simp[internal_fn_descriptors_map] >>
+  `LENGTH packages = LENGTH segments` by metis_tac[LIST_REL_LENGTH] >>
+  `LIST_REL
+    (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
+       EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
+    (internal_fn_descriptors packages) segments` by
+    (simp[internal_fn_descriptors_map, LIST_REL_MAP1] >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+     simp[combinTheory.o_DEF, pairTheory.FORALL_PROD]) >>
+  drule_all (Q.SPECL [`internal_fn_descriptors packages`,`segments`,
+    `all_blocks start`,`isPREFIX "@"`] package_internal_blocks_separated_segments) >>
+  strip_tac >>
+  qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
+  simp[extract_context_with_internals_def, GSYM all_blocks_def] >>
+  strip_tac >> gvs[mk_venom_context_def, mk_raw_function_def, MEM_MAP] >>
+  qpat_x_assum `MEM _ (MAP2 _ _ _)` mp_tac >>
+  simp[MEM_EL] >> strip_tac >>
+  rename1 `idx < LENGTH _` >>
+  `idx < LENGTH packages` by fs[LENGTH_MAP2] >>
+  `?label ce params has_buf nr key trans view ctor ilen ss ret.
+    EL idx packages = (label,ce,params,has_buf,nr,key,trans,view,ctor,ilen,ss,ret)` by
+    metis_tac[pairTheory.PAIR] >>
+  `EL idx (internal_fn_descriptors packages) = (label,has_buf,ce.ce_returns_count)` by
+    simp[internal_fn_descriptors_map, EL_MAP] >>
+  qpat_x_assum `LIST_REL _ packages segments` mp_tac >>
+  simp[LIST_REL_EL_EQN] >>
+  disch_then (qspec_then `idx` mp_tac) >> simp[] >> strip_tac >>
+  gvs[EL_MAP2, mk_internal_function_metadata] >>
+  mp_tac (Q.INST [`func` |-> `
+    mk_internal_function (HD (EL idx segments)).bb_label (EL idx segments)
+      has_buf ce.ce_returns_count with fn_blocks := order_abi_encode_blocks (EL idx segments)`,
+    `label` |-> `(HD (EL idx segments)).bb_label`, `seg` |-> `EL idx segments`]
+      packaged_segment_instruction_cut) >>
+  simp[MEM_EL] >> strip_tac >>
+  qexistsl_tac [`ce`,`params`,`has_buf`,`nr`,`key`,`trans`,`view`,`ctor`,`ilen`,
+                `ss`,`ret`,`entry`,`after`] >>
+  simp[mk_internal_function_metadata, MEM_EL] >>
+  qexists_tac `idx` >> simp[]
+QED
+
 val lowering_invoke_index_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
    else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
