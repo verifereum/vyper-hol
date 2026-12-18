@@ -111,6 +111,7 @@ val excluded_test_names = [
   (* Out-of-gas test - we don't model gas *)
   "test_ecrecover_oog_handling",
   (* New tests using actual unbounded types, outside test_inf_* files. *)
+  "test_interface_wildcard_event_empty_nested",
   "test_extend_inf_src",
   "test_extend_unbounded_elements",
   "test_immutable_bytes_from_tuple_member",
