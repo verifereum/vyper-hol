@@ -9,7 +9,7 @@ Ancestors
   venomInst venomState extCallOracle list words
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
-  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport createWindowExitRequest relation
+  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport createWindowExitRequest relation dftCreateHaltCore dftWaveStaticMemoryInv
   asmFrameCreateStep asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace requestCutGasCount
   linkedDeployEntry vyperTypeContract immSectionDead
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
@@ -4070,3 +4070,32 @@ val own_exit_unconditional_text =
   close_tm (unconditional_label_flow (concl focus_producer_finalizer_own_exit));
 val () = print_text "R64 focus_producer_finalizer_own_exit, #15 unconditional"
   own_exit_unconditional_text;
+
+(* R65 (F4+S3): the core restated in place.  The window predicate carries
+   the size clause; its other disjunct is the scheduled-above stage-7
+   create, in the frontier form #192 negates, with its size over the limit.
+   The frozen text follows by create_halt_exempt_mono. *)
+fun scheduled_above_oversized core_tm = let
+    val [orc, s, C, p, d, fnt, inst, t] =
+      map (var_named core_tm) ["orc", "s", "C", "p", "d", "fn'", "inst", "t"]
+  in ``?fn7 bb create stop n.
+         ^fnt = dft_fn fn7 /\ stop.vs_current_bb = ^t.vs_current_bb /\
+         lookup_block stop.vs_current_bb fn7.fn_blocks = SOME bb /\
+         get_instruction bb (SUC stop.vs_inst_idx + n) = SOME ^inst /\
+         ev_reachable ^orc ^s ^C ^p ^d fn7 create stop /\
+         MEM create.inst_opcode [CREATE; CREATE2] /\
+         ~inst_create_size_ok create stop`` end;
+val core_tm = concl dftCreateHaltCoreTheory.dft_create_halt_core;
+val core_size_text = close_tm (strengthen_excuse (scheduled_above_oversized core_tm) core_tm);
+val under_requests_tm = concl dftWaveStaticMemoryInvTheory.lowered_inv_under_requests;
+val under_requests_size_text =
+  close_tm (strengthen_excuse (scheduled_above_oversized under_requests_tm) under_requests_tm);
+val exempt_mono_text = ``
+  !M1 M2 fn s.
+    (!bb. MEM bb fn.fn_blocks ==> EVERY inst_wf bb.bb_instructions) /\
+    (!f i u. M1 f i u ==> M2 f i u) /\ create_halt_exempt M1 fn s ==>
+    create_halt_exempt M2 fn s``;
+val () = List.app (uncurry print_text)
+  [("R65 dft_create_halt_core restated: size clause, scheduled-above create exported", core_size_text),
+   ("R65 lowered_inv_under_requests restated the same way", under_requests_size_text),
+   ("R65 create_halt_exempt_mono (missing; the frozen core follows by it)", exempt_mono_text)];
