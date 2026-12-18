@@ -9,7 +9,7 @@ Ancestors
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
-  whitelistCheckerProgram loweringShapeSource supportedNames
+  whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -320,6 +320,20 @@ Proof
   irule added_insts_contained_bind >> simp[]
 QED
 
+Triviality added_insts_contained_join:
+  ci_mono a b /\ ci_mono b c /\
+  (fn_has_code a b func ==> EVERY P (added_insts a b)) /\
+  (fn_has_code b c func ==> EVERY P (added_insts b c)) ==>
+  ci_mono a c /\ (fn_has_code a c func ==> EVERY P (added_insts a c))
+Proof
+  strip_tac >>
+  `cs_extends a b /\ cs_extends b c` by fs[ci_mono_def] >>
+  conj_tac >- (fs[ci_mono_def] >>
+    metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
+  strip_tac >> drule_all added_insts_append >> simp[] >>
+  metis_tac[fn_has_code_split]
+QED
+
 Triviality stage_intcall_contained_invokes:
   !Q func cfn ce es flags tys.
     (!e st. MEM e es ==>
@@ -371,6 +385,145 @@ Proof
       added_insts_contained_ignore)) >> conj_tac,
     gen_tac, CHANGED_TAC (simp[compile_stage_intcall_args_def, added_insts_return_every]),
     CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac])
+QED
+
+Triviality contained_lower_value_invokes:
+  (!st. ci_mono st (SND (cfn ce ty e st)) /\
+    (fn_has_code st (SND (cfn ce ty e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (cfn ce ty e st))))) ==>
+  !st. ci_mono st (SND (lower_value cfn ce ty e st)) /\
+    (fn_has_code st (SND (lower_value cfn ce ty e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (lower_value cfn ce ty e st))))
+Proof
+  strip_tac >> simp[lower_value_def] >>
+  irule added_insts_contained_bind >> simp[ci_mono_unwrap_value] >>
+  rpt gen_tac >>
+  mp_tac (Q.SPECL [`ce`, `x`, `s`] (cj 1 staging_steps_no_invoke)) >>
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality contained_multi_vvs_invokes:
+  !es cfn ce func Q.
+    (!e st. MEM e es ==>
+      ci_mono st (SND (cfn ce (expr_type e) e st)) /\
+      (fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
+    !st. ci_mono st (SND (compile_multi_vvs cfn ce es st)) /\
+      (fn_has_code st (SND (compile_multi_vvs cfn ce es st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (compile_multi_vvs cfn ce es st))))
+Proof
+  Induct >- simp[compile_multi_vvs_def, added_insts_return_every] >>
+  simp[compile_multi_vvs_def, DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >>
+  irule added_insts_contained_bind >> simp[] >>
+  rpt gen_tac >> irule added_insts_contained_bind >>
+  simp[added_insts_return_every] >> first_x_assum irule >> simp[]
+QED
+
+Triviality contained_multi_exprs_invokes:
+  !es cfn ce func Q.
+    (!e st. MEM e es ==>
+      ci_mono st (SND (cfn ce (expr_type e) e st)) /\
+      (fn_has_code st (SND (cfn ce (expr_type e) e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (cfn ce (expr_type e) e st))))) ==>
+    !st. ci_mono st (SND (compile_multi_exprs cfn ce es st)) /\
+      (fn_has_code st (SND (compile_multi_exprs cfn ce es st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (compile_multi_exprs cfn ce es st))))
+Proof
+  Induct >- simp[compile_multi_exprs_def, added_insts_return_every] >>
+  simp[compile_multi_exprs_def, DISJ_IMP_THM] >> rpt gen_tac >> strip_tac >>
+  irule added_insts_contained_bind >> conj_tac
+  >- (simp[] >> gen_tac >> irule added_insts_contained_bind >>
+      simp[added_insts_return_every] >> first_x_assum irule >> simp[]) >>
+  irule contained_lower_value_invokes >> metis_tac[]
+QED
+
+Triviality fixed_emit_no_invoke:
+  (!opc ops st. opc <> INVOKE ==>
+    ci_mono st (SND (emit_op opc ops st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (emit_op opc ops st)))) /\
+  (!opc ops st. opc <> INVOKE ==>
+    ci_mono st (SND (emit_void opc ops st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (emit_void opc ops st)))) /\
+  (!opc ops outs st. opc <> INVOKE ==>
+    ci_mono st (SND (emit_inst opc ops outs st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (emit_inst opc ops outs st)))) /\
+  (!n st. ci_mono st (SND (compile_alloc_buffer n st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_alloc_buffer n st))))
+Proof
+  rpt conj_tac >> rpt gen_tac
+  >- (Cases_on `emit_op opc ops st` >> drule added_insts_emit_op >>
+      strip_tac >> simp[mk_inst_def])
+  >- (Cases_on `emit_void opc ops st` >> drule added_insts_emit_void >>
+      strip_tac >> simp[mk_inst_def])
+  >- (Cases_on `emit_inst opc ops outs st` >> drule added_insts_emit_inst >>
+      strip_tac >> simp[mk_inst_def]) >>
+  Cases_on `compile_alloc_buffer n st` >> drule added_insts_allocate >>
+  strip_tac >> simp[mk_inst_def]
+QED
+
+Triviality contained_send_invokes:
+  (!e ty st. MEM e es ==>
+    ci_mono st (SND (cfn ce ty e st)) /\
+    (fn_has_code st (SND (cfn ce ty e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (cfn ce ty e st))))) ==>
+  !st. ci_mono st (SND (compile_call cfn ce rt ty (Send use_gas) es d st)) /\
+    (fn_has_code st (SND (compile_call cfn ce rt ty (Send use_gas) es d st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_call cfn ce rt ty (Send use_gas) es d st))))
+Proof
+  strip_tac >>
+  `!e ty. MEM e es ==> !st. ci_mono st (SND (lower_value cfn ce ty e st)) /\
+      (fn_has_code st (SND (lower_value cfn ce ty e st)) func ==>
+       EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+         (added_insts st (SND (lower_value cfn ce ty e st))))` by
+    (rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >>
+     metis_tac[]) >>
+  `!a v g st. ci_mono st (SND (compile_send a v g st)) /\
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_send a v g st)))` by
+    (simp[compile_send_def] >> ntac 3 gen_tac >>
+     rpt (FIRST [irule added_insts_bind_every >> simp[fixed_emit_no_invoke],
+                 gen_tac])) >>
+  Cases_on `es` >> simp[compile_call_def]
+  >- (gen_tac >> pairarg_tac >> gvs[] >>
+      drule added_insts_emit_inst >> simp[mk_inst_def]) >>
+  Cases_on `t` >> simp[compile_call_def]
+  >- (gen_tac >> pairarg_tac >> gvs[] >>
+      drule added_insts_emit_inst >> simp[mk_inst_def]) >>
+  gen_tac >> IF_CASES_TAC >> simp[]
+  >- (Cases_on `use_gas` >>
+      fs[LENGTH_EQ_NUM_compute] >> gvs[] >>
+      rpt (pairarg_tac >> gvs[]) >> fs[DISJ_IMP_THM] >>
+      `ci_mono st st1 /\ (fn_has_code st st1 func ==>
+         EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st st1))` by
+        (qpat_assum `!e ty. (_ ==> !s. ci_mono s (SND (lower_value _ _ _ _ s)) /\ _) /\ _` (qspecl_then [`h`, `BaseT AddressT`] mp_tac) >>
+         simp[] >> metis_tac[SND]) >>
+      `ci_mono st1 st2 /\ (fn_has_code st1 st2 func ==>
+         EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st1 st2))` by
+        (qpat_assum `!e ty. (_ ==> !s. ci_mono s (SND (lower_value _ _ _ _ s)) /\ _) /\ _` (qspecl_then [`h'`, `BaseT (UintT 256)`] mp_tac) >>
+         simp[] >> metis_tac[SND]) >>
+      match_mp_tac (Q.INST [`b` |-> `st1`] added_insts_contained_join) >> simp[] >>
+      match_mp_tac (Q.INST [`b` |-> `st2`] added_insts_contained_join) >> simp[]
+      >-
+        (`ci_mono st2 st2' /\ (fn_has_code st2 st2' func ==>
+           EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st2 st2'))` by
+          (qpat_assum `!e ty. (_ ==> !s. ci_mono s (SND (lower_value _ _ _ _ s)) /\ _) /\ _` (qspecl_then [`h''`, `BaseT (UintT 256)`] mp_tac) >>
+           simp[] >> metis_tac[SND]) >>
+         match_mp_tac (Q.INST [`b` |-> `st2'`] added_insts_contained_join) >>
+         simp[] >> metis_tac[SND]) >>
+      metis_tac[SND]) >>
+  pairarg_tac >> gvs[] >> drule added_insts_emit_inst >> simp[mk_inst_def]
 QED
 
 Triviality contained_intcall_invoke_origin:
