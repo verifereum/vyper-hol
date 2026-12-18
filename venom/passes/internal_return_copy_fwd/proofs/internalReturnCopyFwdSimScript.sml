@@ -2964,7 +2964,7 @@ Theorem ircf_invoke_arguments:
   eval_operands ops s = eval_operands ops t
 Proof
   strip_tac >> irule taint_agree_operands_clean >>
-  qexistsl_tac [`D`, `X`, `tn`] >> simp[] >>
+  qpat_assum `taint_agree _ _ _ _ _ _` (irule_at Any) >> simp[] >>
   gvs[decode_invoke_def, AllCaseEqs()] >>
   simp[EVERY_MEM] >> rpt strip_tac >>
   irule taint_ok_invoke_operand >> metis_tac[MEM]
@@ -3491,6 +3491,9 @@ Resume ircf_exec_block_sim_from_terminal[base_packet]:
   `(pure_decode_opcode inst.inst_opcode \/
     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s` by simp[] >>
+  `taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t` by
+    (qpat_assum `~ctx_has_dalloca C` (PURE_REWRITE_TAC o single o EQF_INTRO) >>
+     first_assum ACCEPT_TAC) >>
   drule_all ircf_noninvoke_next >> strip_tac >>
   `ti.inst_opcode <> INVOKE` by
     (fs[ircf_block_plan_def, Abbr `ti`] >>
@@ -3520,6 +3523,9 @@ Resume ircf_exec_block_sim_from_terminal[call_packet]:
     (simp[Abbr `ti`] >> metis_tac[ircf_block_plan_invoke]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst /\
    terminates (step_inst k C inst s)` by simp[] >>
+  `taint_agree (ctx_has_dalloca C) D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t` by
+    (qpat_assum `~ctx_has_dalloca C` (PURE_REWRITE_TAC o single o EQF_INTRO) >>
+     first_assum ACCEPT_TAC) >>
   drule_all ircf_invoke_step_transport >> simp[] >>
   disch_then (qx_choose_then `h` (qx_choose_then `t1` strip_assume_tac)) >>
   qpat_x_assum `!j. active_inst fn j _ ==> _`
@@ -3536,6 +3542,8 @@ Resume ircf_exec_block_sim_from_terminal[call_packet]:
   metis_tac[]
 QED
 Resume ircf_exec_block_sim_from_terminal[join]:
+  qpat_assum `~ctx_has_dalloca C`
+    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [EQF_INTRO th])) >>
   `s1.vs_current_bb = t1.vs_current_bb` by
     metis_tac[venomInstProofsTheory.step_preserves_control_flow] >>
   qpat_x_assum `!y. _` (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
@@ -3642,7 +3650,9 @@ Resume ircf_exec_block_sim_from_terminal[decode_stop]:
          qpat_assum `Abbrev (tb = _)` (fn th =>
            PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
          rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-           qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst` (ACCEPT_TAC o SYM)]) >>
+           qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst` (ACCEPT_TAC o SYM),
+           qpat_assum `~ctx_has_dalloca C` (PURE_REWRITE_TAC o single o EQF_INTRO) >>
+           first_assum ACCEPT_TAC]) >>
       qabbrev_tac `ti = inst with inst_operands := MAP redirect inst.inst_operands` >>
       `get_instruction tb t.vs_inst_idx = SOME ti` by
         (`inst.inst_opcode <> MCOPY` by fs[] >>
@@ -3867,7 +3877,7 @@ Resume ircf_runner_noninvoke_nonok[intret]:
   qexistsl_tac [`G`, `tn`] >>
   simp[ircf_R_ret_reachable_def, ircf_R_ret_def] >>
   conj_tac
-  >- (qpat_x_assum `taint_agree _ _ _ v te` mp_tac >>
+  >- (qpat_x_assum `taint_agree _ _ _ _ v te` mp_tac >>
       disch_then (mp_tac o Q.INST [`n` |-> `v.vs_inst_idx`] o
                   MATCH_MP taint_agree_inst_idx) >> simp[]) >>
   qexistsl_tac [`EL t.vs_inst_idx bb.bb_instructions`, `s`, `k`] >>
@@ -4091,6 +4101,9 @@ Proof
         gvs[step_inst_non_invoke] >>
       gvs[] >> once_rewrite_tac[exec_block_def] >>
       simp[block_step_rel_def] >> metis_tac[]) >>
+  qpat_assum `~ctx_has_dalloca C` (fn th =>
+    qpat_assum `taint_agree (ctx_has_dalloca C) D _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE [EQF_INTRO th])) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (irule ircf_runner_invoke_nonok >> simp[] >> metis_tac[]) >>
   irule ircf_runner_noninvoke_nonok >> simp[] >> qexistsl_tac [`G`,`lo`,`tn`] >> fs[listTheory.MEM] >> metis_tac[]

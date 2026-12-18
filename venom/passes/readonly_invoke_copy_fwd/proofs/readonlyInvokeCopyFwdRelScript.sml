@@ -33,11 +33,11 @@ Definition ricf_params_agree_def:
       ricf_value_agree sites (EL j PG) {} (EL j xs) (EL j ys))
 End
 
-(* Normalizing only the two relocated fields lets taint_agree retain
+(* Normalizing only the two relocated fields lets taint_agree dyn retain
    ownership of all the shared-state and frame-field obligations. *)
 Definition ricf_frame_agree_def:
-  ricf_frame_agree D X sites PG G tn s t <=>
-    taint_agree D X tn s
+  ricf_frame_agree dyn D X sites PG G tn s t <=>
+    taint_agree dyn D X tn s
       (t with <| vs_vars := s.vs_vars; vs_params := s.vs_params |>) /\
     FDOM t.vs_vars = FDOM s.vs_vars /\
     (!v. v IN FDOM s.vs_vars ==>
@@ -52,10 +52,10 @@ End
    imposed on the sites maps, and inherited sites can be retained at
    arbitrary call depth. *)
 Definition ricf_stack_agree_def:
-  ricf_stack_agree D ids tn maps stk targets <=>
+  ricf_stack_agree dyn D ids tn maps stk targets <=>
     LENGTH maps = LENGTH stk /\ LENGTH targets = LENGTH stk /\
     (!j. j < LENGTH stk ==>
-      ricf_frame_agree D
+      ricf_frame_agree dyn D
         (ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk))
         (EL j maps) (EL j stk).cf_params (EL j stk).cf_prov
         (tn with t_var := (EL j stk).cf_tvar)
@@ -84,8 +84,8 @@ Proof
 QED
 
 Theorem ricf_frame_agree_identity:
-  taint_agree D X tn s s /\ LENGTH PG = LENGTH s.vs_params ==>
-  ricf_frame_agree D X FEMPTY PG G tn s s
+  taint_agree dyn D X tn s s /\ LENGTH PG = LENGTH s.vs_params ==>
+  ricf_frame_agree dyn D X FEMPTY PG G tn s s
 Proof
   simp[ricf_frame_agree_def, ricf_value_agree_empty,
        ricf_params_agree_empty, ricf_sites_ok_def,
@@ -131,14 +131,14 @@ Proof
 QED
 
 Theorem ricf_setup_callee_frame:
-  ricf_frame_agree D X oldsites oldPG G tn s t /\
+  ricf_frame_agree dyn D X oldsites oldPG G tn s t /\
   ricf_params_agree sites PG args args' /\ ricf_sites_ok sites /\
   ircf_cross tn (ricf_site_triples sites) s t /\
   (if NULL args then 0w else LAST args) =
     (if NULL args' then 0w else LAST args') /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_frame_agree D X sites PG FEMPTY (tn with t_var := FEMPTY) cs ct
+  ricf_frame_agree dyn D X sites PG FEMPTY (tn with t_var := FEMPTY) cs ct
 Proof
   Cases_on `NULL fn.fn_blocks` >> simp[setup_callee_def] >>
   rpt strip_tac >> gvs[] >>
@@ -156,13 +156,13 @@ QED
    witnesses.  A translation already inherited can simply be retained at
    the next INVOKE; no target reachability/discipline premise is used. *)
 Definition ricf_boundary_agree_def:
-  ricf_boundary_agree D ids stk PG G tn fn s t <=>
+  ricf_boundary_agree dyn D ids stk PG G tn fn s t <=>
     ?cur inherited sites maps targets G0 tn0.
       sites = FUNION cur inherited /\
       G = (if s.vs_prev_bb = NONE then G0 else entry_prov fn s G0) /\
       tn = (if s.vs_prev_bb = NONE then tn0 else entry_taint_vars fn s tn0) /\
-      ricf_frame_agree D (ircf_dead ids s stk) sites PG G0 tn0 s t /\
-      ricf_stack_agree D ids tn0 maps stk targets /\
+      ricf_frame_agree dyn D (ircf_dead ids s stk) sites PG G0 tn0 s t /\
+      ricf_stack_agree dyn D ids tn0 maps stk targets /\
       ircf_cross tn (ricf_site_triples cur UNION ricf_site_triples inherited) s t
 End
 
@@ -212,8 +212,8 @@ Definition ricf_complete_params_def:
 End
 
 Definition ricf_entry_boundary_agree_def:
-  ricf_entry_boundary_agree D ids stk PG G tn fn s t <=>
-    ricf_boundary_agree D ids stk (ricf_complete_params PG s.vs_params)
+  ricf_entry_boundary_agree dyn D ids stk PG G tn fn s t <=>
+    ricf_boundary_agree dyn D ids stk (ricf_complete_params PG s.vs_params)
       G tn fn s t
 End
 
@@ -234,16 +234,16 @@ Proof
 QED
 
 Theorem ricf_frame_agree_completed_identity:
-  taint_agree D X tn s s /\ LENGTH PG <= LENGTH s.vs_params ==>
-  ricf_frame_agree D X FEMPTY (ricf_complete_params PG s.vs_params) G tn s s
+  taint_agree dyn D X tn s s /\ LENGTH PG <= LENGTH s.vs_params ==>
+  ricf_frame_agree dyn D X FEMPTY (ricf_complete_params PG s.vs_params) G tn s s
 Proof
   strip_tac >> irule ricf_frame_agree_identity >>
   simp[ricf_complete_params_length]
 QED
 
 Theorem ricf_entry_boundary_identity:
-  s.vs_prev_bb = NONE /\ taint_agree D (ircf_dead ids s []) tn s s ==>
-  ricf_entry_boundary_agree D ids [] [] FEMPTY tn fn s s
+  s.vs_prev_bb = NONE /\ taint_agree dyn D (ircf_dead ids s []) tn s s ==>
+  ricf_entry_boundary_agree dyn D ids [] [] FEMPTY tn fn s s
 Proof
   strip_tac >>
   simp[ricf_entry_boundary_agree_def, ricf_boundary_agree_def] >>
@@ -267,10 +267,10 @@ Definition ricf_live_local_agree_def:
 End
 
 Definition ricf_live_stack_agree_def:
-  ricf_live_stack_agree D ids tn maps stk targets s t <=>
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t <=>
     LENGTH maps = LENGTH stk /\ LENGTH targets = LENGTH stk /\
     (!j. j < LENGTH stk ==>
-      ricf_frame_agree D
+      ricf_frame_agree dyn D
         (ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk))
         (EL j maps)
         (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
@@ -280,12 +280,13 @@ Definition ricf_live_stack_agree_def:
 End
 
 Theorem ricf_live_frame_decompose:
-  ricf_frame_agree D X sites PG G (tn with t_var := tv)
+  ricf_frame_agree dyn D X sites PG G (tn with t_var := tv)
     (merge_callee_state a s) (merge_callee_state b t) <=>
   ricf_live_local_agree sites PG G tv a b /\
   ld_shared_agree D a.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata /\
-  (!i. i NOTIN X /\ i NOTIN tn.t_mem /\ i < a.vs_alloca_next ==>
+  (!i. i NOTIN X /\ i NOTIN tn.t_mem /\
+       (i < a.vs_alloca_next \/ (dyn /\ w2n a.vs_initial_fmp <= i)) ==>
        read_byte i s.vs_memory = read_byte i t.vs_memory) /\
   ircf_cross tn (ricf_site_triples sites) s t
 Proof
@@ -297,7 +298,7 @@ Proof
 QED
 
 Theorem ricf_live_stack_empty[simp]:
-  ricf_live_stack_agree D ids tn [] [] [] s t
+  ricf_live_stack_agree dyn D ids tn [] [] [] s t
 Proof
   simp[ricf_live_stack_agree_def]
 QED
@@ -306,7 +307,7 @@ QED
    caller: choose j, then rewrite its EL equality. No fresh target state is
    introduced by this rule. *)
 Theorem ricf_live_stack_frame:
-  ricf_live_stack_agree D ids tn maps stk targets s t /\ j < LENGTH stk ==>
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\ j < LENGTH stk ==>
   ricf_live_local_agree (EL j maps)
     (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
     (EL j stk).cf_prov (EL j stk).cf_tvar
@@ -314,7 +315,9 @@ Theorem ricf_live_stack_frame:
   ld_shared_agree D (EL j stk).cf_state.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata /\
   (!i. i NOTIN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk) /\
-       i NOTIN tn.t_mem /\ i < (EL j stk).cf_state.vs_alloca_next ==>
+       i NOTIN tn.t_mem /\
+       (i < (EL j stk).cf_state.vs_alloca_next \/
+        (dyn /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
        read_byte i s.vs_memory = read_byte i t.vs_memory) /\
   ircf_cross tn (ricf_site_triples (EL j maps)) s t
 Proof
@@ -322,12 +325,12 @@ Proof
 QED
 
 Theorem ricf_live_stack_cons:
-  ricf_live_stack_agree D ids tn (sites::maps) (cf::stk) (target::targets) s t <=>
-  ricf_frame_agree D (ircf_dead ids cf.cf_state stk) sites
+  ricf_live_stack_agree dyn D ids tn (sites::maps) (cf::stk) (target::targets) s t <=>
+  ricf_frame_agree dyn D (ircf_dead ids cf.cf_state stk) sites
     (ricf_complete_params cf.cf_params cf.cf_state.vs_params)
     cf.cf_prov (tn with t_var := cf.cf_tvar)
     (merge_callee_state cf.cf_state s) (merge_callee_state target t) /\
-  ricf_live_stack_agree D ids tn maps stk targets s t
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t
 Proof
   simp[ricf_live_stack_agree_def] >> eq_tac
   >- (strip_tac >> conj_tac
@@ -340,33 +343,35 @@ QED
 (* Updates may change memory taint completely. Only local variable taint is
    saved; all memory and cross obligations below refer to the NEW states. *)
 Theorem ricf_live_stack_refresh:
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   (!j. j < LENGTH stk ==>
     ld_shared_agree D (EL j stk).cf_state.vs_call_ctx.cc_address un u v /\
     u.vs_returndata = v.vs_returndata /\
     (!i. i NOTIN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk) /\
-         i NOTIN un.t_mem /\ i < (EL j stk).cf_state.vs_alloca_next ==>
+         i NOTIN un.t_mem /\
+         (i < (EL j stk).cf_state.vs_alloca_next \/
+          (dyn /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
          read_byte i u.vs_memory = read_byte i v.vs_memory) /\
     ircf_cross un (ricf_site_triples (EL j maps)) u v) ==>
-  ricf_live_stack_agree D ids un maps stk targets u v
+  ricf_live_stack_agree dyn D ids un maps stk targets u v
 Proof
   simp[ricf_live_stack_agree_def, ricf_live_frame_decompose] >>
   metis_tac[]
 QED
 
 Definition ricf_live_boundary_core_def:
-  ricf_live_boundary_core D ids stk PG G tn fn sites maps targets G0 tn0 s t <=>
+  ricf_live_boundary_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 s t <=>
     G = (if s.vs_prev_bb = NONE then G0 else entry_prov fn s G0) /\
     tn = (if s.vs_prev_bb = NONE then tn0 else entry_taint_vars fn s tn0) /\
-    ricf_frame_agree D (ircf_dead ids s stk) sites
+    ricf_frame_agree dyn D (ircf_dead ids s stk) sites
       (ricf_complete_params PG s.vs_params) G0 tn0 s t /\
-    ricf_live_stack_agree D ids tn0 maps stk targets s t
+    ricf_live_stack_agree dyn D ids tn0 maps stk targets s t
 End
 
 Definition ricf_live_boundary_agree_def:
-  ricf_live_boundary_agree D ids stk PG G tn fn s t <=>
+  ricf_live_boundary_agree dyn D ids stk PG G tn fn s t <=>
     ?sites maps targets G0 tn0.
-      ricf_live_boundary_core D ids stk PG G tn fn
+      ricf_live_boundary_core dyn D ids stk PG G tn fn
         sites maps targets G0 tn0 s t
 End
 
@@ -374,21 +379,21 @@ End
    Saved target locals remain explicitly indexed by the SAME targets list.
    merge/adopt/bind restoration is a separate semantic obligation. *)
 Definition ricf_live_return_core_def:
-  ricf_live_return_core D ids stk maps targets tn s t <=>
-    ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_return_core dyn D ids stk maps targets tn s t <=>
+    ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
     s.vs_returndata = t.vs_returndata
 End
 
 Definition ricf_live_return_agree_def:
-  ricf_live_return_agree D ids stk (PG:(num # num) option list)
+  ricf_live_return_agree dyn D ids stk (PG:(num # num) option list)
       (G:(string,num # num) fmap) tn (fn:ir_function) (ret:internal_return) s t <=>
-    ?maps targets. ricf_live_return_core D ids stk maps targets tn s t
+    ?maps targets. ricf_live_return_core dyn D ids stk maps targets tn s t
 End
 
 Theorem ricf_live_boundary_identity:
-  s.vs_prev_bb = NONE /\ taint_agree D (ircf_dead ids s []) tn s s ==>
-  ricf_live_boundary_agree D ids [] [] FEMPTY tn fn s s
+  s.vs_prev_bb = NONE /\ taint_agree dyn D (ircf_dead ids s []) tn s s ==>
+  ricf_live_boundary_agree dyn D ids [] [] FEMPTY tn fn s s
 Proof
   strip_tac >>
   simp[ricf_live_boundary_agree_def, ricf_live_boundary_core_def] >>
@@ -397,10 +402,10 @@ Proof
 QED
 
 Theorem ricf_live_stack_setup:
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_live_stack_agree D ids (tn with t_var := FEMPTY)
+  ricf_live_stack_agree dyn D ids (tn with t_var := FEMPTY)
     maps stk targets cs ct
 Proof
   simp[setup_callee_def] >> IF_CASES_TAC >> simp[] >>
@@ -410,9 +415,9 @@ Proof
 QED
 
 Theorem ricf_live_return_actual_caller:
-  ricf_live_return_core D ids (cf::stk) (sites::maps)
+  ricf_live_return_core dyn D ids (cf::stk) (sites::maps)
     (caller::targets) tn s t ==>
-  ricf_frame_agree D (ircf_dead ids cf.cf_state stk) sites
+  ricf_frame_agree dyn D (ircf_dead ids cf.cf_state stk) sites
     (ricf_complete_params cf.cf_params cf.cf_state.vs_params)
     cf.cf_prov (tn with t_var := cf.cf_tvar)
     (merge_callee_state cf.cf_state s) (merge_callee_state caller t)
@@ -423,8 +428,8 @@ QED
 (* The fn_run_rel adapter is type-checked against the real internal_return
    result, rather than a stand-in value vector. *)
 Theorem ricf_live_fn_run_return:
-  ricf_live_return_core D ids stk maps targets tn s t ==>
-  fn_run_rel D (ricf_live_return_agree D ids) stk PG fn
+  ricf_live_return_core dyn D ids stk maps targets tn s t ==>
+  fn_run_rel D (ricf_live_return_agree dyn D ids) stk PG fn
     (IntRet ret s) (IntRet ret t)
 Proof
   simp[fn_run_rel_def, ricf_live_return_agree_def] >>
@@ -438,9 +443,9 @@ Theorem ricf_live_taint_clearing_probe:
   read_byte k a.vs_memory <> read_byte k oldmem ==>
   read_byte k cf.cf_state.vs_memory <>
     read_byte k (a with vs_memory := oldmem).vs_memory /\
-  ricf_live_stack_agree D ids (tn with t_mem := {k})
+  ricf_live_stack_agree dyn D ids (tn with t_mem := {k})
     [FEMPTY] [cf] [a with vs_memory := oldmem] u u /\
-  ricf_live_stack_agree D ids (tn with t_mem := {})
+  ricf_live_stack_agree dyn D ids (tn with t_mem := {})
     [FEMPTY] [cf] [a with vs_memory := oldmem] u u
 Proof
   strip_tac >> simp[] >>
@@ -456,36 +461,36 @@ QED
    saved at INVOKE. Only its saved LOCAL facts are required: none of the
    post-call memory facts are assumed again, nor a restored relation. *)
 Theorem ricf_live_stack_reanchor:
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   LENGTH actual = LENGTH stk /\
   (!j. j < LENGTH stk ==>
     ricf_live_local_agree (EL j maps)
       (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
       (EL j stk).cf_prov (EL j stk).cf_tvar
       (EL j stk).cf_state (EL j actual)) ==>
-  ricf_live_stack_agree D ids tn maps stk actual s t
+  ricf_live_stack_agree dyn D ids tn maps stk actual s t
 Proof
   simp[ricf_live_stack_agree_def, ricf_live_frame_decompose] >> metis_tac[]
 QED
 
 Theorem ricf_live_return_reanchor:
-  ricf_live_return_core D ids stk maps targets tn s t /\
+  ricf_live_return_core dyn D ids stk maps targets tn s t /\
   LENGTH actual = LENGTH stk /\
   (!j. j < LENGTH stk ==>
     ricf_live_local_agree (EL j maps)
       (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
       (EL j stk).cf_prov (EL j stk).cf_tvar
       (EL j stk).cf_state (EL j actual)) ==>
-  ricf_live_return_core D ids stk maps actual tn s t
+  ricf_live_return_core dyn D ids stk maps actual tn s t
 Proof
   simp[ricf_live_return_core_def] >> metis_tac[ricf_live_stack_reanchor]
 QED
 
 Theorem ricf_live_save_caller:
-  ricf_frame_agree D X sites PG G tn s t /\
+  ricf_frame_agree dyn D X sites PG G tn s t /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_frame_agree D X sites PG G tn
+  ricf_frame_agree dyn D X sites PG G tn
     (merge_callee_state s cs) (merge_callee_state t ct)
 Proof
   simp[setup_callee_def] >> IF_CASES_TAC >> simp[] >>
@@ -493,14 +498,14 @@ Proof
 QED
 
 Theorem ricf_live_nested_push:
-  ricf_frame_agree D (ircf_dead ids s stk) sites
+  ricf_frame_agree dyn D (ircf_dead ids s stk) sites
     (ricf_complete_params PG s.vs_params) G tn s t /\
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   cf.cf_state = s /\ cf.cf_params = PG /\ cf.cf_prov = G /\
   cf.cf_tvar = tn.t_var /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_live_stack_agree D ids (tn with t_var := FEMPTY)
+  ricf_live_stack_agree dyn D ids (tn with t_var := FEMPTY)
     (sites::maps) (cf::stk) (t::targets) cs ct
 Proof
   strip_tac >> simp[ricf_live_stack_cons] >> conj_tac
@@ -518,9 +523,9 @@ Proof
 QED
 
 Theorem ricf_live_nested_entry:
-  ricf_frame_agree D (ircf_dead ids s stk) oldsites
+  ricf_frame_agree dyn D (ircf_dead ids s stk) oldsites
     (ricf_complete_params PG s.vs_params) G tn s t /\
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   cf.cf_state = s /\ cf.cf_params = PG /\ cf.cf_prov = G /\
   cf.cf_tvar = tn.t_var /\
   ricf_params_agree sites newPG args args' /\ ricf_sites_ok sites /\
@@ -529,12 +534,12 @@ Theorem ricf_live_nested_entry:
     (if NULL args' then 0w else LAST args') /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_live_boundary_core D ids (cf::stk) newPG FEMPTY
+  ricf_live_boundary_core dyn D ids (cf::stk) newPG FEMPTY
     (tn with t_var := FEMPTY) fn sites (oldsites::maps) (t::targets)
     FEMPTY (tn with t_var := FEMPTY) cs ct
 Proof
   strip_tac >>
-  `ricf_frame_agree D (ircf_dead ids s stk) sites newPG FEMPTY
+  `ricf_frame_agree dyn D (ircf_dead ids s stk) sites newPG FEMPTY
      (tn with t_var := FEMPTY) cs ct`
     by (irule ricf_setup_callee_frame >> metis_tac[]) >>
   `LENGTH newPG = LENGTH cs.vs_params`
@@ -557,10 +562,10 @@ Theorem ricf_live_equal_write_probe:
   read_byte 0 (frame with <| cf_state := (s0 with vs_memory := []); cf_params := []
   |>).cf_state.vs_memory <> read_byte 0 ((s0 with vs_memory := []) with vs_memory :=
   [1w]).vs_memory /\ read_byte 0 (write_memory_with_expansion 0 [2w] (s0 with vs_memory :=
-  [])).vs_memory = 2w /\ ricf_live_stack_agree D ids (tn with t_mem := {0}) [FEMPTY] [(frame
+  [])).vs_memory = 2w /\ ricf_live_stack_agree dyn D ids (tn with t_mem := {0}) [FEMPTY] [(frame
   with <| cf_state := (s0 with vs_memory := []); cf_params := [] |>)] [(s0 with vs_memory := [])
   with vs_memory := [1w]] (write_memory_with_expansion 0 [2w] (s0 with vs_memory := []))
-  (write_memory_with_expansion 0 [2w] (s0 with vs_memory := [])) /\ ricf_live_stack_agree D ids
+  (write_memory_with_expansion 0 [2w] (s0 with vs_memory := [])) /\ ricf_live_stack_agree dyn D ids
   (tn with t_mem := {}) [FEMPTY] [(frame with <| cf_state := (s0 with vs_memory := []);
   cf_params := [] |>)] [(s0 with vs_memory := []) with vs_memory := [1w]]
   (write_memory_with_expansion 0 [2w] (s0 with vs_memory := [])) (write_memory_with_expansion 0
@@ -581,21 +586,21 @@ QED
 (* Suspended maps are immutable indices of a function run.  Only the
    current frame's map and the saved target witnesses are existential. *)
 Definition ricf_indexed_boundary_def:
-  ricf_indexed_boundary D ids maps stk PG G tn fn s t <=>
+  ricf_indexed_boundary dyn D ids maps stk PG G tn fn s t <=>
     ?sites targets G0 tn0.
-      ricf_live_boundary_core D ids stk PG G tn fn
+      ricf_live_boundary_core dyn D ids stk PG G tn fn
         sites maps targets G0 tn0 s t
 End
 
 Definition ricf_indexed_return_def:
-  ricf_indexed_return D ids maps stk (PG:(num # num) option list)
+  ricf_indexed_return dyn D ids maps stk (PG:(num # num) option list)
       (G:(string,num # num) fmap) tn (fn:ir_function) (ret:internal_return) s t <=>
-    ?targets. ricf_live_return_core D ids stk maps targets tn s t
+    ?targets. ricf_live_return_core dyn D ids stk maps targets tn s t
 End
 
 Theorem ricf_indexed_initial:
-  s.vs_prev_bb = NONE /\ taint_agree D (ircf_dead ids s []) tn s s ==>
-  ricf_indexed_boundary D ids [] [] [] FEMPTY tn fn s s
+  s.vs_prev_bb = NONE /\ taint_agree dyn D (ircf_dead ids s []) tn s s ==>
+  ricf_indexed_boundary dyn D ids [] [] [] FEMPTY tn fn s s
 Proof
   strip_tac >>
   simp[ricf_indexed_boundary_def, ricf_live_boundary_core_def] >>
@@ -604,7 +609,7 @@ Proof
 QED
 
 Theorem ricf_indexed_saved_locals:
-  ricf_live_boundary_core D ids stk PG G tn fn sites maps targets G0 tn0 s t ==>
+  ricf_live_boundary_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 s t ==>
   LENGTH targets = LENGTH stk /\
   (!j. j < LENGTH stk ==>
     ricf_live_local_agree (EL j maps)
@@ -617,20 +622,20 @@ Proof
 QED
 
 Theorem ricf_indexed_return_elim:
-  ricf_indexed_return D ids maps stk PG G tn fn ret s t /\
+  ricf_indexed_return dyn D ids maps stk PG G tn fn ret s t /\
   LENGTH actual = LENGTH stk /\
   (!j. j < LENGTH stk ==>
     ricf_live_local_agree (EL j maps)
       (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
       (EL j stk).cf_prov (EL j stk).cf_tvar
       (EL j stk).cf_state (EL j actual)) ==>
-  ricf_live_return_core D ids stk maps actual tn s t
+  ricf_live_return_core dyn D ids stk maps actual tn s t
 Proof
   simp[ricf_indexed_return_def] >> metis_tac[ricf_live_return_reanchor]
 QED
 
 Theorem ricf_indexed_return_caller:
-  ricf_indexed_return D ids (sites::maps) (cf::stk) PG G tn fn ret s t /\
+  ricf_indexed_return dyn D ids (sites::maps) (cf::stk) PG G tn fn ret s t /\
   LENGTH (caller::actual) = LENGTH (cf::stk) /\
   (!j. j < LENGTH (cf::stk) ==>
     ricf_live_local_agree (EL j (sites::maps))
@@ -638,7 +643,7 @@ Theorem ricf_indexed_return_caller:
         (EL j (cf::stk)).cf_state.vs_params)
       (EL j (cf::stk)).cf_prov (EL j (cf::stk)).cf_tvar
       (EL j (cf::stk)).cf_state (EL j (caller::actual))) ==>
-  ricf_frame_agree D (ircf_dead ids cf.cf_state stk) sites
+  ricf_frame_agree dyn D (ircf_dead ids cf.cf_state stk) sites
     (ricf_complete_params cf.cf_params cf.cf_state.vs_params)
     cf.cf_prov (tn with t_var := cf.cf_tvar)
     (merge_callee_state cf.cf_state s) (merge_callee_state caller t)
@@ -648,9 +653,9 @@ Proof
 QED
 
 Theorem ricf_indexed_nested_entry:
-  ricf_frame_agree D (ircf_dead ids s stk) oldsites
+  ricf_frame_agree dyn D (ircf_dead ids s stk) oldsites
     (ricf_complete_params PG s.vs_params) G tn s t /\
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   cf.cf_state = s /\ cf.cf_params = PG /\ cf.cf_prov = G /\
   cf.cf_tvar = tn.t_var /\
   ricf_params_agree sites newPG args args' /\ ricf_sites_ok sites /\
@@ -659,7 +664,7 @@ Theorem ricf_indexed_nested_entry:
     (if NULL args' then 0w else LAST args') /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_indexed_boundary D ids (oldsites::maps) (cf::stk) newPG FEMPTY
+  ricf_indexed_boundary dyn D ids (oldsites::maps) (cf::stk) newPG FEMPTY
     (tn with t_var := FEMPTY) fn cs ct
 Proof
   strip_tac >> simp[ricf_indexed_boundary_def] >>
@@ -671,17 +676,17 @@ QED
 Definition ricf_indexed_sim_below_def:
   ricf_indexed_sim_below D ids vs C C' n <=>
     !maps. fn_sim_below D vs C C'
-      (ricf_indexed_boundary D ids maps) (ricf_indexed_return D ids maps) n
+      (ricf_indexed_boundary (ctx_has_dalloca C) D ids maps) (ricf_indexed_return (ctx_has_dalloca C) D ids maps) n
 End
 
 Theorem ricf_indexed_sim_below_elim:
   ricf_indexed_sim_below D ids vs C C' n /\ k < n /\
   MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  ricf_indexed_boundary D ids maps stk PG G tn fn s t /\
+  ricf_indexed_boundary (ctx_has_dalloca C) D ids maps stk PG G tn fn s t /\
   block_reach vs C stk PG G tn fn s /\
   terminates (run_blocks k C fn s) ==>
-  ?m. fn_run_rel D (ricf_indexed_return D ids maps) stk PG fn
+  ?m. fn_run_rel D (ricf_indexed_return (ctx_has_dalloca C) D ids maps) stk PG fn
     (run_blocks k C fn s) (run_blocks m C' fn' t)
 Proof
   simp[ricf_indexed_sim_below_def, fn_sim_below_def] >> metis_tac[]
@@ -689,16 +694,16 @@ QED
 
 Definition ricf_indexed_block_step_rel_def:
   ricf_indexed_block_step_rel D ids maps vs C stk PG fn r r' <=>
-    block_step_rel D vs C (ricf_indexed_boundary D ids maps)
-      (ricf_indexed_return D ids maps) stk PG fn r r'
+    block_step_rel D vs C (ricf_indexed_boundary (ctx_has_dalloca C) D ids maps)
+      (ricf_indexed_return (ctx_has_dalloca C) D ids maps) stk PG fn r r'
 End
 
 (* Save the actual target list before recursion.  Returned targets are
    deliberately unconstrained: only the suspended-map INDEX is shared. *)
 Theorem ricf_indexed_call_return:
-  ricf_live_boundary_core D ids stk PG G tn fn sites maps actual G0 tn0 s t /\
-  ricf_indexed_return D ids maps stk PG' G' un fn' ret u v ==>
-  ricf_live_return_core D ids stk maps actual un u v
+  ricf_live_boundary_core dyn D ids stk PG G tn fn sites maps actual G0 tn0 s t /\
+  ricf_indexed_return dyn D ids maps stk PG' G' un fn' ret u v ==>
+  ricf_live_return_core dyn D ids stk maps actual un u v
 Proof
   strip_tac >> drule ricf_indexed_saved_locals >> strip_tac >>
   metis_tac[ricf_indexed_return_elim]
@@ -709,7 +714,7 @@ QED
    or replaced with the current frame map.  Live shared memory is empty;
    saved locals are nontrivial and do not observe historical memory. *)
 Theorem ricf_indexed_displaced_stack_probe:
-  4 <> 8 /\ 12 <> 16 /\ ricf_live_stack_agree D ids (tn with t_mem := {}) [(FEMPTY |+
+  4 <> 8 /\ 12 <> 16 /\ ricf_live_stack_agree dyn D ids (tn with t_mem := {}) [(FEMPTY |+
   ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))] [(frame with <| cf_state := (s0 with <|
   vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)];
   cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <| cf_state := (s0 with <| vs_vars :=
@@ -730,7 +735,7 @@ Proof
 QED
 
 Theorem ricf_indexed_entry_return_probe:
-  4 <> 8 /\ 12 <> 16 /\ ricf_live_boundary_core D ids [(frame with <| cf_state := (s0 with <|
+  4 <> 8 /\ 12 <> 16 /\ ricf_live_boundary_core dyn D ids [(frame with <| cf_state := (s0 with <|
   vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)];
   cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <| cf_state := (s0 with <| vs_vars :=
   FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov :=
@@ -740,19 +745,19 @@ Theorem ricf_indexed_entry_return_probe:
   := [12w]; vs_alloca_next := 0 |>) with vs_params := [16w]]) FEMPTY (tn with t_mem := {}) (s0
   with <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE |>) (s0 with
   <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE |>) /\
-  ricf_indexed_boundary D ids [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))]
+  ricf_indexed_boundary dyn D ids [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+ ((12,1),(12,16,1)))]
   [(frame with <| cf_state := (s0 with <| vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next
   := 0 |>); cf_params := [SOME (4,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <|
   cf_state := (s0 with <| vs_vars := FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>);
   cf_params := [SOME (12,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY |>)] [] FEMPTY (tn with t_mem
   := {}) fn (s0 with <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE
   |>) (s0 with <| vs_memory := []; vs_vars := FEMPTY; vs_params := []; vs_prev_bb := NONE |>) /\
-  (!PG G un fn' ret u v. ricf_indexed_return D ids [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+
+  (!PG G un fn' ret u v. ricf_indexed_return dyn D ids [(FEMPTY |+ ((4,1),(4,8,1)));(FEMPTY |+
   ((12,1),(12,16,1)))] [(frame with <| cf_state := (s0 with <| vs_vars := FEMPTY; vs_params :=
   [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY
   |>);(frame with <| cf_state := (s0 with <| vs_vars := FEMPTY; vs_params := [12w];
   vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov := FEMPTY; cf_tvar := FEMPTY |>)]
-  PG G un fn' ret u v ==> ricf_live_return_core D ids [(frame with <| cf_state := (s0 with <|
+  PG G un fn' ret u v ==> ricf_live_return_core dyn D ids [(frame with <| cf_state := (s0 with <|
   vs_vars := FEMPTY; vs_params := [4w]; vs_alloca_next := 0 |>); cf_params := [SOME (4,1)];
   cf_prov := FEMPTY; cf_tvar := FEMPTY |>);(frame with <| cf_state := (s0 with <| vs_vars :=
   FEMPTY; vs_params := [12w]; vs_alloca_next := 0 |>); cf_params := [SOME (12,1)]; cf_prov :=
@@ -762,9 +767,9 @@ Theorem ricf_indexed_entry_return_probe:
   vs_params := [16w]]) un u v)
 Proof
   simp_tac bool_ss [LET_THM] >>
-  qmatch_goalsub_abbrev_tac `ricf_live_boundary_core D ids stk [] FEMPTY clean fn
+  qmatch_goalsub_abbrev_tac `ricf_live_boundary_core dyn D ids stk [] FEMPTY clean fn
     FEMPTY maps actual FEMPTY clean live live` >>
-  `ricf_live_stack_agree D ids clean maps stk actual live live`
+  `ricf_live_stack_agree dyn D ids clean maps stk actual live live`
     by (simp[Abbr `stk`, Abbr `clean`, Abbr `maps`, Abbr `actual`, Abbr `live`,
         ricf_live_stack_cons, ricf_live_frame_decompose,
         ricf_live_local_agree_def, merge_callee_state_def,
@@ -773,7 +778,7 @@ Proof
         ricf_site_triples_def, ircf_cross_def, read_byte_def,
         ld_shared_agree_refl, FLOOKUP_UPDATE, venom_state_component_equality,
         wordsTheory.WORD_ADD_SUB2]) >>
-  `ricf_live_boundary_core D ids stk [] FEMPTY clean fn
+  `ricf_live_boundary_core dyn D ids stk [] FEMPTY clean fn
      FEMPTY maps actual FEMPTY clean live live`
     by (simp[ricf_live_boundary_core_def, Abbr `live`,
              ricf_frame_agree_completed_identity, taint_agree_def,
@@ -795,35 +800,35 @@ Definition ricf_cert_crosses_def:
 End
 
 Definition ricf_cert_core_def:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t <=>
-    ricf_live_boundary_core D ids stk PG G tn fn
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t <=>
+    ricf_live_boundary_core dyn D ids stk PG G tn fn
       sites maps targets G0 tn0 s t /\
     ircf_cross tn0 cur s t /\ ricf_cert_crosses tn0 curs stk s t
 End
 
 Definition ricf_cert_boundary_def:
-  ricf_cert_boundary D ids maps curs stk PG G tn fn s t <=>
+  ricf_cert_boundary dyn D ids maps curs stk PG G tn fn s t <=>
     ?sites targets G0 tn0 cur.
-      ricf_cert_core D ids stk PG G tn fn
+      ricf_cert_core dyn D ids stk PG G tn fn
         sites maps targets G0 tn0 cur curs s t
 End
 
 Definition ricf_cert_return_core_def:
-  ricf_cert_return_core D ids stk maps targets curs tn s t <=>
-    ricf_live_return_core D ids stk maps targets tn s t /\
+  ricf_cert_return_core dyn D ids stk maps targets curs tn s t <=>
+    ricf_live_return_core dyn D ids stk maps targets tn s t /\
     ricf_cert_crosses tn curs stk s t
 End
 
 Definition ricf_cert_return_def:
-  ricf_cert_return D ids maps curs stk (PG:(num # num) option list)
+  ricf_cert_return dyn D ids maps curs stk (PG:(num # num) option list)
       (G:(string,num # num) fmap) tn (fn:ir_function) (ret:internal_return) s t <=>
-    ?targets. ricf_cert_return_core D ids stk maps targets curs tn s t
+    ?targets. ricf_cert_return_core dyn D ids stk maps targets curs tn s t
 End
 
 Definition ricf_cert_sim_below_def:
   ricf_cert_sim_below D ids vs C C' n <=>
     !maps curs. fn_sim_below D vs C C'
-      (ricf_cert_boundary D ids maps curs) (ricf_cert_return D ids maps curs) n
+      (ricf_cert_boundary (ctx_has_dalloca C) D ids maps curs) (ricf_cert_return (ctx_has_dalloca C) D ids maps curs) n
 End
 
 Theorem ricf_cert_crosses_cons:
@@ -834,46 +839,46 @@ Proof
 QED
 
 Theorem ricf_cert_core_live:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
-  ricf_live_boundary_core D ids stk PG G tn fn
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_live_boundary_core dyn D ids stk PG G tn fn
     sites maps targets G0 tn0 s t
 Proof
   simp[ricf_cert_core_def]
 QED
 
 Theorem ricf_cert_core_current_cross:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
   ircf_cross tn0 cur s t
 Proof
   simp[ricf_cert_core_def]
 QED
 
 Theorem ricf_cert_core_suspended_cross:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
   ricf_cert_crosses tn0 curs stk s t
 Proof
   simp[ricf_cert_core_def]
 QED
 
 Theorem ricf_cert_boundary_live:
-  ricf_cert_boundary D ids maps curs stk PG G tn fn s t ==>
-  ricf_indexed_boundary D ids maps stk PG G tn fn s t
+  ricf_cert_boundary dyn D ids maps curs stk PG G tn fn s t ==>
+  ricf_indexed_boundary dyn D ids maps stk PG G tn fn s t
 Proof
   simp[ricf_cert_boundary_def, ricf_cert_core_def, ricf_indexed_boundary_def] >>
   metis_tac[]
 QED
 
 Theorem ricf_cert_core_intro:
-  ricf_live_boundary_core D ids stk PG G tn fn sites maps targets G0 tn0 s t /\
+  ricf_live_boundary_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 s t /\
   ircf_cross tn0 cur s t /\ ricf_cert_crosses tn0 curs stk s t ==>
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t
 Proof
   simp[ricf_cert_core_def]
 QED
 
 Theorem ricf_cert_initial:
-  s.vs_prev_bb = NONE /\ taint_agree D (ircf_dead ids s []) tn s s ==>
-  ricf_cert_boundary D ids [] [] [] [] FEMPTY tn fn s s
+  s.vs_prev_bb = NONE /\ taint_agree dyn D (ircf_dead ids s []) tn s s ==>
+  ricf_cert_boundary dyn D ids [] [] [] [] FEMPTY tn fn s s
 Proof
   strip_tac >>
   simp[ricf_cert_boundary_def, ricf_cert_core_def, ricf_cert_crosses_def,
@@ -884,7 +889,7 @@ Proof
 QED
 
 Theorem ricf_cert_saved_locals:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
   LENGTH targets = LENGTH stk /\
   (!j. j < LENGTH stk ==>
     ricf_live_local_agree (EL j maps)
@@ -896,22 +901,22 @@ Proof
 QED
 
 Theorem ricf_cert_return_reanchor:
-  ricf_cert_return_core D ids stk maps targets curs tn s t /\
+  ricf_cert_return_core dyn D ids stk maps targets curs tn s t /\
   LENGTH actual = LENGTH stk /\
   (!j. j < LENGTH stk ==>
     ricf_live_local_agree (EL j maps)
       (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
       (EL j stk).cf_prov (EL j stk).cf_tvar
       (EL j stk).cf_state (EL j actual)) ==>
-  ricf_cert_return_core D ids stk maps actual curs tn s t
+  ricf_cert_return_core dyn D ids stk maps actual curs tn s t
 Proof
   simp[ricf_cert_return_core_def] >> metis_tac[ricf_live_return_reanchor]
 QED
 
 Theorem ricf_cert_call_return:
-  ricf_cert_core D ids stk PG G tn fn sites maps actual G0 tn0 cur curs s t /\
-  ricf_cert_return D ids maps curs stk PG' G' un fn' ret u v ==>
-  ricf_cert_return_core D ids stk maps actual curs un u v
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps actual G0 tn0 cur curs s t /\
+  ricf_cert_return dyn D ids maps curs stk PG' G' un fn' ret u v ==>
+  ricf_cert_return_core dyn D ids stk maps actual curs un u v
 Proof
   simp[ricf_cert_return_def] >> rpt strip_tac >>
   drule ricf_cert_saved_locals >> strip_tac >>
@@ -936,10 +941,10 @@ Theorem ricf_cert_sim_below_elim:
   ricf_cert_sim_below D ids vs C C' n /\ k < n /\
   MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  ricf_cert_boundary D ids maps curs stk PG G tn fn s t /\
+  ricf_cert_boundary (ctx_has_dalloca C) D ids maps curs stk PG G tn fn s t /\
   block_reach vs C stk PG G tn fn s /\
   terminates (run_blocks k C fn s) ==>
-  ?m. fn_run_rel D (ricf_cert_return D ids maps curs) stk PG fn
+  ?m. fn_run_rel D (ricf_cert_return (ctx_has_dalloca C) D ids maps curs) stk PG fn
     (run_blocks k C fn s) (run_blocks m C' fn' t)
 Proof
   simp[ricf_cert_sim_below_def, fn_sim_below_def] >> metis_tac[]

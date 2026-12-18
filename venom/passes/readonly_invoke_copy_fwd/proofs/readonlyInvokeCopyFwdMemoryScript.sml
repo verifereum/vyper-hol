@@ -135,8 +135,9 @@ Proof
 QED
 
 Theorem ricf_frame_source_mcopy:
-  ricf_frame_agree D X sites PG G tn s t /\
-  {i | db <= i /\ i < db+len /\ i < s.vs_alloca_next} SUBSET X /\
+  ricf_frame_agree dyn D X sites PG G tn s t /\
+  {i | db <= i /\ i < db+len /\
+       (i < s.vs_alloca_next \/ (dyn /\ w2n s.vs_initial_fmp <= i))} SUBSET X /\
   (db+len <= sb \/ sb+len <= db) /\
   (!q. q < len /\ sb+q NOTIN tn.t_mem ==>
     read_byte (sb+q) s.vs_memory = read_byte (sb+q) t.vs_memory) /\
@@ -146,19 +147,19 @@ Theorem ricf_frame_source_mcopy:
   (!b c z k. (b,c,z) IN ricf_site_triples sites /\ k < z ==>
     ~(db <= b+k /\ b+k < db+len) /\
     ~(db <= c+k /\ c+k < db+len)) ==>
-  ricf_frame_agree D X sites PG G tn' (mcopy db sb len s) t
+  ricf_frame_agree dyn D X sites PG G tn' (mcopy db sb len s) t
 Proof
   strip_tac >>
   `ircf_cross tn' (ricf_site_triples sites) (mcopy db sb len s) t` by
     (irule ricf_cross_source_mcopy_frame >>
      fs[ricf_frame_agree_def] >> metis_tac[]) >>
-  `taint_agree D X tn' (mcopy db sb len s)
+  `taint_agree dyn D X tn' (mcopy db sb len s)
      (t with <| vs_vars := s.vs_vars; vs_params := s.vs_params |>)` by
     (qpat_x_assum `tn' = _` SUBST1_TAC >>
      `mcopy db sb len s = s with vs_memory := (mcopy db sb len s).vs_memory` by
        simp[mcopy_def, write_memory_with_expansion_def] >>
      pop_assum SUBST1_TAC >>
-     `taint_agree D X
+     `taint_agree dyn D X
        (tn with t_mem := (tn.t_mem DIFF {i | db <= i /\ i < db+len}) UNION
                          {db+q | q < len /\ sb+q IN tn.t_mem})
        (s with vs_memory := (mcopy db sb len s).vs_memory)
@@ -188,9 +189,10 @@ Proof
 QED
 
 Theorem ricf_live_stack_source_mcopy:
-  ricf_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn maps stk targets s t /\
   (!j i. j < LENGTH stk /\ db <= i /\ i < db+len /\
-    i < (EL j stk).cf_state.vs_alloca_next ==>
+    (i < (EL j stk).cf_state.vs_alloca_next \/
+     (dyn /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
     i IN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk)) /\
   (db+len <= sb \/ sb+len <= db) /\
   (!q. q < len /\ sb+q NOTIN tn.t_mem ==>
@@ -202,7 +204,7 @@ Theorem ricf_live_stack_source_mcopy:
     (b,c,z) IN ricf_site_triples (EL j maps) /\ k < z ==>
     ~(db <= b+k /\ b+k < db+len) /\
     ~(db <= c+k /\ c+k < db+len)) ==>
-  ricf_live_stack_agree D ids tn' maps stk targets (mcopy db sb len s) t
+  ricf_live_stack_agree dyn D ids tn' maps stk targets (mcopy db sb len s) t
 Proof
   pure_rewrite_tac [ricf_live_stack_agree_def, ricf_mcopy_merge] >>
   strip_tac >> asm_rewrite_tac[] >> gen_tac >> strip_tac >>
@@ -217,10 +219,11 @@ QED
    The boundary variable taint is explicitly re-entered from the updated
    memory taint; no operational instruction-step claim is made here. *)
 Theorem ricf_cert_activate_copy:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   {i | db <= i /\ i < db+len} SUBSET ircf_dead ids s stk /\
   (!j i. j < LENGTH stk /\ db <= i /\ i < db+len /\
-    i < (EL j stk).cf_state.vs_alloca_next ==>
+    (i < (EL j stk).cf_state.vs_alloca_next \/
+     (dyn /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
     i IN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk)) /\
   (db+len <= sb \/ sb+len <= db) /\
   (!q. q < len /\ sb+q NOTIN tn0.t_mem ==>
@@ -233,7 +236,7 @@ Theorem ricf_cert_activate_copy:
     !b c z k. (b,c,z) IN gam /\ k < z ==>
       ~(db <= b+k /\ b+k < db+len) /\
       ~(db <= c+k /\ c+k < db+len)) ==>
-  ricf_cert_core D ids stk PG G
+  ricf_cert_core dyn D ids stk PG G
     (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
     fn sites maps targets G0 un (cur UNION {(db,sb,len)}) curs
     (mcopy db sb len s) t
@@ -247,11 +250,11 @@ Proof
      rpt strip_tac >>
      match_mp_tac (ricf_cross_source_mcopy_frame |> Q.INST [`tn` |-> `tn0`]) >>
      asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
-  `ricf_frame_agree D (ircf_dead ids s stk) sites
+  `ricf_frame_agree dyn D (ircf_dead ids s stk) sites
      (ricf_complete_params PG s.vs_params) G0 un (mcopy db sb len s) t` by
     (match_mp_tac (ricf_frame_source_mcopy |> Q.INST [`tn` |-> `tn0`]) >>
      fs[ricf_cert_core_def, ricf_live_boundary_core_def, SUBSET_DEF] >> metis_tac[]) >>
-  `ricf_live_stack_agree D ids un maps stk targets (mcopy db sb len s) t` by
+  `ricf_live_stack_agree dyn D ids un maps stk targets (mcopy db sb len s) t` by
     (match_mp_tac (ricf_live_stack_source_mcopy |> Q.INST [`tn` |-> `tn0`]) >>
      fs[ricf_cert_core_def, ricf_live_boundary_core_def, SUBSET_DEF] >> metis_tac[]) >>
   qpat_x_assum `un = _` SUBST_ALL_TAC >>
@@ -273,7 +276,7 @@ End
 
 Theorem ricf_cert_nonidentity_copy_probe:
   !s D fn.
-  ricf_cert_core D {7} [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint fn
+  ricf_cert_core dyn D {7} [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint fn
     FEMPTY [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint {(0,1,1)} []
     (mcopy 0 1 1 (ricf_copy_probe_state s)) (ricf_copy_probe_state s) /\
   FLOOKUP (FEMPTY |+ ("dst",(0,1))) "dst" = SOME (0,1) /\
@@ -284,17 +287,17 @@ Theorem ricf_cert_nonidentity_copy_probe:
 Proof
   rpt gen_tac >>
   qmatch_goalsub_abbrev_tac `mcopy 0 1 1 a` >>
-  `taint_agree D (ircf_dead {7} a []) entry_taint a a` by
+  `taint_agree dyn D (ircf_dead {7} a []) entry_taint a a` by
     simp[taint_agree_def, o1LowerDloadSharedTheory.ld_shared_agree_refl,
          word_agree_except_def] >>
-  `ricf_cert_core D {7} [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint fn
+  `ricf_cert_core dyn D {7} [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint fn
      FEMPTY [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint {} [] a a` by
     (simp[ricf_cert_core_def, ricf_live_boundary_core_def,
           ricf_cert_crosses_def, ricf_frame_agree_completed_identity,
           ircf_cross_def, Abbr `a`, ricf_copy_probe_state_def] >>
      irule ricf_frame_agree_completed_identity >>
      fs[Abbr `a`, ricf_copy_probe_state_def]) >>
-  `ricf_cert_core D {7} [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint fn
+  `ricf_cert_core dyn D {7} [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint fn
      FEMPTY [] [] (FEMPTY |+ ("dst",(0,1))) entry_taint {(0,1,1)} []
      (mcopy 0 1 1 a) a` by
     (drule ricf_cert_activate_copy >>
