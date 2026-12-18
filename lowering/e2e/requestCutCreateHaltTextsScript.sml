@@ -2140,17 +2140,17 @@ val source_replay_new = ``
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+             ~MEM (Label "code_end") inst.inst_operands) /\
+  LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
   (fin = asm_opt_finalizer ==>
      label_flow_own_ok unit.cu_context /\
-     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                ~MEM (Label "code_end") inst.inst_operands) /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                        ds.ds_items) unit.cu_data_segment /\
      ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
                  MEM inst (fn_insts fn) /\
                  MEM (Label "runtime_begin") inst.inst_operands) ==>
-      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-     LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)) /\
   (vs0.vs_call_ctx.cc_static ==>
      !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                ~MEM (Label "runtime_begin") inst.inst_operands) /\
@@ -2168,8 +2168,7 @@ val source_replay_new = ``
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
     dead_wf D /\
-    (fin = asm_opt_finalizer ==>
-       !fn inst s.
+    (!fn inst s.
          raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
            unit.cu_context fn inst s /\
          gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
@@ -2300,10 +2299,9 @@ val source_replay_new = ``
                     (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
                               vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
             out.po_unit.cu_context vs0) /\
-        (fin = asm_opt_finalizer ==>
-          code_end_offset_ok (\ctx fn inst t.
-            raw_reachable vs0 ctx fn inst t /\ request_cut k t /\
-            ~in_static_abort_prefix fn t) out.po_unit.cu_context))``;
+        code_end_offset_ok (\ctx fn inst t.
+          raw_reachable vs0 ctx fn inst t /\ request_cut k t /\
+          ~in_static_abort_prefix fn t) out.po_unit.cu_context)``;
 val source_outcome_new = ``
   !fin tops am tx rpolicy unit out prog cplan prog' es r es'
    vs0 D k vs fn inst s fuel s' fn' inst' t fuel' t'.
@@ -2327,10 +2325,9 @@ val source_outcome_new = ``
                 (u with <|vs_gas_readings := u.vs_gas_readings ++ pad;
                           vs_outcomes := TAKE (k - LENGTH u.vs_requests) u.vs_outcomes|>))
         out.po_unit.cu_context vs0) /\
-    (fin = asm_opt_finalizer ==>
-      code_end_offset_ok (\ctx fn inst u.
-        raw_reachable vs0 ctx fn inst u /\
-        request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context) /\
+    code_end_offset_ok (\ctx fn inst u.
+      raw_reachable vs0 ctx fn inst u /\
+      request_cut k u /\ ~in_static_abort_prefix fn u) out.po_unit.cu_context /\
     raw_reachable vs unit.cu_context fn inst s /\
     inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests = k /\
     step_inst fuel unit.cu_context inst s = OK s' /\
@@ -2345,10 +2342,30 @@ val source_outcome_new = ``
     request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es)) /\
     s.vs_outcomes <> [] /\
     MEM (EL k (call_requests es), HD s.vs_outcomes) (call_trace es)``;
+fun text_diff a b =
+  let fun parts t = let val (_, body) = strip_forall t
+                    in if is_imp body then (strip_conj (fst (dest_imp body)), snd (dest_imp body))
+                       else ([], body) end
+      val (ha, ca) = parts a and (hb, cb) = parts b
+      fun missing xs ys = filter (fn x => not (List.exists (aconv x) ys)) xs
+  in print "\n==== DIFF hand-only hyps ====\n"; List.app (fn t => (print_term t; print "\n--\n")) (missing ha hb);
+     print "\n==== DIFF built-only hyps ====\n"; List.app (fn t => (print_term t; print "\n--\n")) (missing hb ha);
+     print ("\n==== DIFF concl equal: " ^ Bool.toString (aconv ca cb) ^ "\n");
+     if aconv ca cb then () else
+       let fun cs t = strip_conj (snd (strip_exists (snd (strip_forall t))))
+       in print "\n==== DIFF concl hand-only ====\n";
+          List.app (fn t => (print_term t; print "\n--\n")) (missing (cs ca) (cs cb));
+          print "\n==== DIFF concl built-only ====\n";
+          List.app (fn t => (print_term t; print "\n--\n")) (missing (cs cb) (cs ca)) end;
+     print ("\n==== DIFF bound vars: " ^ String.concatWith " " (map (fst o dest_var) (fst (strip_forall a))) ^
+            " / " ^ String.concatWith " " (map (fst o dest_var) (fst (strip_forall b))) ^ "\n")
+  end;
 val () = if aconv source_replay_new selected_request_replay_padded_text then ()
-         else raise Fail "replay source text differs from the built text";
+         else (text_diff source_replay_new selected_request_replay_padded_text;
+               raise Fail "replay source text differs from the built text");
 val () = if aconv source_outcome_new codegen_outcome_padded_text then ()
-         else raise Fail "outcome source text differs from the built text";
+         else (text_diff source_outcome_new codegen_outcome_padded_text;
+               raise Fail "outcome source text differs from the built text");
 val () = List.app (uncurry print_text)
   [("SOURCE H1-H2 focus_finalizer_selected_request_replay_own", source_replay_new),
    ("SOURCE H3 codegen_request_cut_outcome", source_outcome_new)];
@@ -2387,3 +2404,69 @@ val producer_text =
 val () = if null (free_vars producer_text) then () else raise Fail "L1 has free variables";
 val () = print_text "R28 L1 window read-trace producer" producer_text;
 
+
+(* ===== R33/R34: the excuse case without the halt cause, with termination
+   (rulings fa622552, 9972ccf0).  The source line keeps only the halt; the
+   cause stays at DFT.  The compiled run terminates at the pipeline's fuel
+   map wherever the source run does. *)
+fun halt_line_free C vs = ``
+  !n. terminates (run_context n ^C ^vs) ==>
+    ?u. run_context n ^C ^vs = Abort ExHalt_abort u``;
+val excuse_mem_text = ``
+  ?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+    mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                             lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out``;
+val excuse_halt_free_text = halt_line_free ``unit.cu_context`` ``vs_in:venom_state``;
+val excuse_terminates_text = ``
+  !fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
+    terminates (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
+                  out.po_unit.cu_context vs_out)``;
+val excuse_free_text =
+  list_mk_conj [excuse_mem_text, excuse_halt_free_text, excuse_terminates_text];
+val excuse_free_kept_text = mk_conj (excuse_mem_text, excuse_halt_free_text);
+fun three_cases_free payload =
+  mk_disj (list_mk_conj (sim_fuel_text :: payload @ [inv_or_static_text]), excuse_free_text);
+val pipeline_root_free_text = ``
+  !lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^hyps_no_dead_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==> (^source_facts_text ==> ^(three_cases_free [payload_text]))``;
+val pipeline_plain_free_text = ``
+  !D lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^pipeline_hyps_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      (^source_facts_text ==>
+       ^(mk_disj (mk_conj (plain_sim_text, inv_or_static_text), excuse_free_kept_text)))``;
+val stage_facts_root_free_text = ``
+  run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
+  o1_ctx_shape out.po_unit.cu_context /\
+  entry_fn_first out.po_unit.cu_context /\
+  !fmp vs_out. ^state_facts_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==>
+        (o1_pre_walk_inv D unit.cu_context vs_in /\
+         fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+         ^(three_cases_free [payload_text]))``;
+val merged_run_bounded_free_text = ``
+  !lo rpolicy unit out cp fuel.
+    o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp ==>
+    ?fuel' M. !D vs_out fmp.
+      ^pipeline_hyps_text /\
+      vs_out.vs_initial_fmp = n2w cp.cp_initial_fmp /\
+      (!vs_in. raw_variant fmp vs_in vs_out ==>
+         ^source_facts_text /\
+         terminates (run_context fuel unit.cu_context vs_in)) ==>
+      venom_run_bounded fuel' M out.po_unit.cu_context vs_out \/
+      ?vs_in. raw_variant fmp vs_in vs_out /\ ^excuse_free_text``;
+val () = List.app (fn (l, t) =>
+  if can (find_term (same_const ``oversized_create_abort``)) t
+  then raise Fail ("cause left in " ^ l)
+  else if null (free_vars t) orelse aconv t stage_facts_root_free_text then print_text l t
+  else raise Fail ("free variable in " ^ l))
+  [("ROOT pipeline theorem, cause-free, terminating", pipeline_root_free_text),
+   ("COROLLARY plain-named pipeline theorem, cause-free", pipeline_plain_free_text),
+   ("ROOT stage facts over the walk, cause-free, terminating", stage_facts_root_free_text),
+   ("merged bounded theorem, cause-free, terminating", merged_run_bounded_free_text)];
