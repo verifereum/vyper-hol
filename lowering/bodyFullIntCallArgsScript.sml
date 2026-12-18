@@ -5936,7 +5936,7 @@ Theorem intcall_args_capture_path[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts entry cap_end)
            entered G' tn' /\
-      !explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (entered,G,tn) []
+      !explicit retaint. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,PG) (entered,G,tn) []
         (OK (t with vs_inst_idx := LENGTH cap_end.cs_current_insts),G',tn'))
 Proof
   strip_tac >> drule intcall_args_capture_cut >> strip_tac >>
@@ -6006,7 +6006,7 @@ Theorem intcall_args_fixed_region_path[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!p. not_fresh_at sa p ==>
        FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-    (!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    (!D explicit retaint. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK t,G',tn'))
 Proof
   strip_tac
@@ -6064,7 +6064,7 @@ Proof
       qexists `sa` >> simp[])
   >> rpt gen_tac >>
   qpat_x_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
-    (qspec_then `D` (qspecl_then [`explicit`, `F`] mp_tac o CONJUNCT2)) >> simp[]
+    (qspec_then `D` (qspecl_then [`explicit`, `retaint`] mp_tac o CONJUNCT2)) >> simp[]
 QED
 
 (* At the selected INVOKE, the captured values give the initial
@@ -6101,7 +6101,8 @@ Theorem intcall_args_linked_capture_materialization_pre[local]:
     (?x. rpc = Var x /\ not_fresh_at fix_end x /\ op_taint tn' rpc = {}) /\
     mat_pending ce1 penv fix_end t u.vs_alloca_next mr caps /\
     mat_inv callee ce1 penv fix_end t u.vs_alloca_next mr /\
-    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_mem = (ptrDiscipline$callee_entry_taint retaint G tn callee inst).t_mem /\
+    tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!i. i < LENGTH caps ==>
       ?p. SND (SND (EL i caps)) = Var p /\ not_fresh_at fix_end p /\
@@ -6111,12 +6112,12 @@ Theorem intcall_args_linked_capture_materialization_pre[local]:
     (!n1 n2 b1 sz1 b2 sz2.
        n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
        regions_disjoint b1 sz1 b2 sz2) /\
-    (!D explicit. gas_origin_ptr_path F
+    (!D explicit. gas_origin_ptr_path retaint
         (D,lo,explicit,ctx,callee,MAP (op_prov G) ops)
-        (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK t,G',tn'))
+        (entered,FEMPTY,ptrDiscipline$callee_entry_taint retaint G tn callee inst) [] (OK t,G',tn'))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `tn_start = tn with t_var := FEMPTY` >>
+  qabbrev_tac `tn_start = ptrDiscipline$callee_entry_taint retaint G tn callee inst` >>
   drule_all intcall_args_entered_capture >> strip_tac >>
   qpat_assum `cx.in_deploy = cenv.ce_is_ctor` (fn th =>
     qpat_assum `set_internal_package_target _ _ = _`
@@ -6237,15 +6238,17 @@ Proof
   drule_all intCallCalleeTheory.internal_args_materialization_pre >>
   disch_then (qspec_then `callee` strip_assume_tac) >>
   qpat_x_assum `!n b sz. mr n = SOME (b,sz) <=> _` kall_tac >>
-  `tn_start.t_mem = tn.t_mem /\ tn_start.t_stor = tn.t_stor /\
+  `tn_start.t_stor = tn.t_stor /\
    tn_start.t_trans = tn.t_trans /\ tn_start.t_imm = tn.t_imm` by
-    simp[NoAsms, Abbr `tn_start`] >>
-  `tnf.t_mem = tn.t_mem /\ tnf.t_stor = tn.t_stor /\
+    (simp[NoAsms, Abbr `tn_start`, ptrDisciplineTheory.callee_entry_taint_def] >>
+     rpt CASE_TAC >> simp[]) >>
+  `tnf.t_mem = tn_start.t_mem /\ tnf.t_stor = tn.t_stor /\
    tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm` by simp[] >>
+  qunabbrev_tac `tn_start` >>
   qexistsl [`fixed`, `Gf`, `tnf`, `mr`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> rpt gen_tac >>
   qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
-    (qspec_then `D` (qspec_then `explicit` assume_tac o CONJUNCT2)) >>
+    (qspec_then `D` (qspecl_then [`explicit`, `retaint`] assume_tac o CONJUNCT2)) >>
   drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >>
   disch_then (qspecl_then [`captured`, `G'`, `tn'`, `[]`]
     (irule o SIMP_RULE (srw_ss()) [])) >> simp[]
@@ -6773,7 +6776,9 @@ Proof
      simp_tac (srw_ss()) [pairTheory.PAIR_EQ]) >>
   `cx.in_deploy = cenv.ce_is_ctor` by
     (drule_then (ACCEPT_TAC o SYM) bodyInvMetadataPropsTheory.contract_inv_constructor) >>
-  drule_all intcall_args_linked_capture_materialization_pre >>
+  drule_all
+    (SRULE [ptrDisciplineTheory.callee_entry_taint_false]
+      (Q.INST [`retaint` |-> `F`] intcall_args_linked_capture_materialization_pre)) >>
   disch_then (qx_choose_then `fixed` (qx_choose_then `Gf`
     (qx_choose_then `tnf` (qx_choose_then `mr` strip_assume_tac)))) >>
   drule_then strip_assume_tac args_materialize_current_bb >>
