@@ -3,7 +3,7 @@ Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
   compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
   list rich_list venomInst finite_map vyperAST
-  builtinSimple[qualified]
+  builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -917,4 +917,79 @@ Proof
   gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
   strip_tac >> avoid_emit_tac [avoid_bind emit_avoids_operand_ptr_load] >>
   fs[cenv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_simple_builtins[simp]:
+  (x <> Var v ==> emit_avoids_operand v (\op. op <> Var v)
+    (compile_invert x ty ce)) /\
+  (x <> Var v ==> emit_avoids_operand v (\op. op <> Var v)
+    (builtinSimple$compile_builtin_abs x)) /\
+  emit_avoids_operand v (\op. op <> Var v) builtinSimple$compile_builtin_calldatasize /\
+  (x <> Var v /\ imm <> SOME (Var v) ==> emit_avoids_operand v (\op. op <> Var v)
+    (builtinSimple$compile_builtin_len ctor imm x loc))
+Proof
+  Cases_on `ty` >>
+  simp[compile_invert_def, builtinSimpleTheory.compile_builtin_abs_def,
+       builtinSimpleTheory.compile_builtin_calldatasize_def,
+       builtinSimpleTheory.compile_builtin_len_def, builtinSimpleTheory.compile_select_def] >>
+  avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_modular[simp]:
+  (x <> Var v /\ y <> Var v /\ z <> Var v ==>
+    emit_avoids_operand v (\op. op <> Var v) (builtinMath$compile_addmod x y z) /\
+    emit_avoids_operand v (\op. op <> Var v) (builtinMath$compile_mulmod x y z)) /\
+  (x <> Var v /\ y <> Var v ==>
+    emit_avoids_operand v (\op. op <> Var v) (builtinMath$compile_pow_mod256 x y))
+Proof
+  simp[builtinMathTheory.compile_addmod_def, builtinMathTheory.compile_mulmod_def,
+       builtinMathTheory.compile_pow_mod256_def] >>
+  avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_hashing[simp]:
+  x <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_keccak256_word x) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_keccak256_bytes x) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_keccak256_bytesm x n) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_sha256_word x) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_sha256_bytes x) /\
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_sha256_bytesm x n)
+Proof
+  simp[builtinHashingTheory.compile_keccak256_word_def,
+       builtinHashingTheory.compile_keccak256_bytes_def,
+       builtinHashingTheory.compile_keccak256_bytesm_def,
+       builtinHashingTheory.compile_sha256_word_def,
+       builtinHashingTheory.compile_sha256_bytes_def,
+       builtinHashingTheory.compile_sha256_bytesm_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Theorem emit_avoids_operand_method_id[simp]:
+  x <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_method_id_runtime ty x flag)
+Proof
+  strip_tac >>
+  `emit_avoids_operand v (\op. op <> Var v) (builtinHashing$compile_method_id_hash ty x)` by
+    (simp[oneline builtinHashingTheory.compile_method_id_hash_def] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  simp[builtinHashingTheory.compile_method_id_runtime_def] >>
+  first_x_assum (fn th => assume_tac th >>
+    avoid_emit_tac [avoid_bind th, avoid_bind emit_avoids_operand_alloc_buffer])
+QED
+
+Theorem emit_avoids_operand_acc:
+  cenv_avoids_operand v ce /\
+  emit_avoids_operand v (vv_avoids_operand v) (cfn ce (BaseT AddressT) e) ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_acc cfn ce e item)
+Proof
+  strip_tac >>
+  `emit_avoids_operand v (\op. op <> Var v) (lower_value cfn ce (BaseT AddressT) e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  Cases_on `item` >> Cases_on `is_self_addr e` >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  simp[compile_acc_def, state_pair_let_bind] >>
+  simp[SF ETA_ss] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w)) >>
+  simp[emit_avoids_operand_def, ci_mono_refl, added_insts_def]
 QED
