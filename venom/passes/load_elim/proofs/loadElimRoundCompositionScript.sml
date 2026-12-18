@@ -380,6 +380,15 @@ Proof
   BETA_TAC >> simp[le_context_same_dfg]
 QED
 
+Theorem le_function_alias_maps_wf:
+  wf_alias_sets (memory_alias_analyze bp fn) /\
+  wf_alias_sets (storage_alias_analyze bp fn) /\
+  wf_alias_sets (transient_alias_analyze bp fn)
+Proof
+  simp[memory_alias_analyze_def, storage_alias_analyze_def,
+       transient_alias_analyze_def, memAliasProofsTheory.ma_analyze_wf]
+QED
+
 Theorem le_load_elim_supplied_run:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) /\
@@ -406,8 +415,7 @@ Proof
          le_configured_context (mk_load_context bp a (dfg_build_function fn) cfg)` by
         simp[le_mk_load_context_configured] >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      simp[memory_alias_analyze_def, storage_alias_analyze_def, transient_alias_analyze_def,
-        ma_analyze_wf]) >>
+      simp[le_function_alias_maps_wf]) >>
   PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
   match_mp_tac le_round_stage_initial >>
   rpt conj_tac >> first_assum ACCEPT_TAC
