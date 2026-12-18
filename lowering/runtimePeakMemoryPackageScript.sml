@@ -1528,6 +1528,53 @@ Proof
   simp[compiler_labels_future_def] >> strip_tac >> gvs[fresh_label_output_def]
 QED
 
+Theorem runtime_scope_region_slice:
+  compile_state_ok a /\ a.cs_current_insts = [] /\
+  peak_scope_step allowed a b /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
+    (extend_window_targets i)) (state_insts a) /\
+  (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) /\
+  all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
+  (HD seg).bb_label = a.cs_current_bb /\ fn.fn_blocks = seg /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ?opening j mids root ready.
+    extend_restore_ok fn.fn_blocks opening j mids closing r /\
+    extend_decode_window_ok fn opening j mids closing r /\
+    inl_restore_confined fn opening j mids closing r /\
+    (EL j opening.bb_instructions).inst_outputs = [root] /\
+    cs_extends a ready /\ opening.bb_label = ready.cs_current_bb /\
+    TAKE j opening.bb_instructions = ready.cs_current_insts /\
+    shape_base_state ready /\
+    (!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v)
+Proof
+  strip_tac >>
+  `compile_state_ok b` by fs[peak_scope_step_def, peak_target_emit_step_def] >>
+  `peak_new_position a b closing r` by metis_tac[runtime_region_slice_position] >>
+  qpat_x_assum `peak_scope_step _ _ _` mp_tac >>
+  simp[peak_scope_step_def] >> strip_tac >>
+  qpat_x_assum `!c k. peak_new_position _ _ c k /\ _ ==> _`
+    (qspecl_then [`closing`,`r`] mp_tac) >> simp[] >>
+  simp[peak_scoped_restore_def] >> strip_tac >>
+  rename1 `peak_restore_region a b opening j mids closing r` >>
+  `j < LENGTH opening.bb_instructions` by fs[peak_new_position_def] >>
+  `MEM opening seg` by metis_tac[runtime_region_slice_position] >>
+  `extend_restore_ok fn.fn_blocks opening j mids closing r` by
+    metis_tac[runtime_region_slice_restore] >>
+  `!i. MEM i (fn_insts fn) ==> MEM i (state_insts b)` by
+    simp[fn_insts_def, fn_insts_blocks_flat, state_insts_def, MAP_APPEND, FLAT_APPEND] >>
+  `inl_restore_confined fn opening j mids closing r /\
+    pointer_derived_vars fn {root} SUBSET
+      {w | ~not_fresh_at ready w /\ not_fresh_at restored w}` by
+    (irule extend_window_confined_from_emitted_slice >> simp[] >>
+     metis_tac[]) >>
+  `extend_decode_window_ok fn opening j mids closing r` by
+    (irule extend_window_decode_from_emitted_slice >> simp[] >>
+     qexistsl_tac [`ready`,`restored`] >> simp[]) >>
+  qexistsl_tac [`opening`,`j`,`mids`,`root`,`ready`] >>
+  fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]
+QED
+
 (* Opening a delimiter seals the entire previous stream.  Certify the
    new segment at its own cut, before opening the next delimiter. *)
 Theorem runtime_internal_certified_segment[local]:
