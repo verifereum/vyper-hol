@@ -3,7 +3,7 @@ Ancestors
   functionInlinerScopedRoom functionInlinerSiteRun loweringCallBudgetHistory
   contextCodegenRel o1PassLift ptrDiscipline venomInst venomState list pair arithmetic
   venomWf venomExecProofs rich_list extendRestoreGeometry functionInlinerRestoreDiscipline
-  functionInlinerContract functionInlinerDefs functionInlinerSiteLayout
+  functionInlinerContract o2FunctionInlinerContract o2UnitShapeDefs functionInlinerDefs functionInlinerSiteLayout
   loweringBudgetDallocaWindows loweringBudgetPathDeterminism
   functionInlinerSiteShape functionInlinerSiteGuard unitShapeDefs loadElimOccurrence
   fmpRestoreCheck functionInlinerOrigin functionInlinerRestoreContract unitLabelMapIdentity
@@ -996,13 +996,13 @@ QED
 
 Triviality inl_splice_cursor_wf:
   inl_splice_recorded_path C C' site root troot h th q tq links /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ EVERY wf_function C.ctx_functions /\
   lower_budget_path F (D,lo,explicit,C) root h marks q /\ root.bp_stack = [] ==>
   wf_function q.bp_fn /\ wf_function tq.bp_fn
 Proof
   strip_tac >> drule inl_splice_root_member >> strip_tac >>
   drule_all lower_budget_path_current_fn_mem >> strip_tac >>
-  `wf_function q.bp_fn` by fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+  `wf_function q.bp_fn` by fs[EVERY_MEM] >>
   `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
   drule inl_splice_path_position >> simp[inl_splice_block_index_def] >>
   rpt IF_CASES_TAC >> simp[]
@@ -1272,9 +1272,9 @@ Proof
   ho_match_mp_tac inl_splice_recorded_path_ind >> simp[]
 QED
 
-Theorem inl_splice_target_interior_has_certified_source:
+Theorem inl_splice_target_interior_has_certified_source_at:
   inl_site_layout C C' id ist ist' site /\ site.site_callee <> site.site_caller /\
-  inliner_shape_ok C /\
+  inliner_shape_ok_at shape C /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   MEM q.bp_fn (reachable_ctx C).ctx_functions /\ pre_fmp_syntax_ok tq.bp_fn /\
   lower_budget_path F (D,lo,explicit,C) root h marks q /\ root.bp_stack = [] /\
@@ -1290,6 +1290,7 @@ Theorem inl_splice_target_interior_has_certified_source:
     inl_restore_inside ob a mids cb r bb q.bp_state.vs_inst_idx
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all inl_splice_cursor_wf >> strip_tac >>
   drule_then strip_assume_tac inl_splice_path_position >>
   drule_then strip_assume_tac inl_splice_target_entry >>
@@ -1326,7 +1327,7 @@ Proof
   impl_tac >- simp[] >> strip_tac >>
   drule_then assume_tac inl_splice_root_member >>
   `MEM p.bp_fn C.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-  `wf_function p.bp_fn` by fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+  `wf_function p.bp_fn` by fs[EVERY_MEM] >>
   `ALL_DISTINCT (fn_labels p.bp_fn)` by fs[wf_function_def] >>
   mp_tac (Q.INST [`fn` |-> `p.bp_fn`, `s` |-> `p.bp_state`, `i` |-> `opn`]
     (SPEC_ALL le_active_inst_lookup)) >> impl_tac >- simp[] >> strip_tac >>
@@ -1339,7 +1340,7 @@ Proof
       lookup_function site.site_caller.fn_name C.ctx_functions = SOME site.site_caller` by
        (fs[inl_site_layout_def, LET_THM] >> metis_tac[inline_one_site_name]) >>
      `lookup_function p.bp_fn.fn_name C.ctx_functions = SOME p.bp_fn` by
-       metis_tac[inliner_shape_ctx_wf, ctx_wf_lookup_function_self] >>
+       metis_tac[inliner_shape_ctx_wf_at, ctx_wf_lookup_function_self] >>
      Cases_on `p.bp_fn = site.site_caller` >> Cases_on `p.bp_fn = site.site_callee` >>
      gvs[] >> metis_tac[optionTheory.SOME_11]) >>
   drule_all inl_splice_certified_source_opening >>
@@ -1367,6 +1368,27 @@ Proof
   Cases_on `ob = cb` >> gvs[inl_restore_inside_def] >> decide_tac
 QED
 
+Theorem inl_splice_target_interior_has_certified_source:
+  inl_site_layout C C' id ist ist' site /\ site.site_callee <> site.site_caller /\
+  inliner_shape_ok C /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  MEM q.bp_fn (reachable_ctx C).ctx_functions /\ pre_fmp_syntax_ok tq.bp_fn /\
+  lower_budget_path F (D,lo,explicit,C) root h marks q /\ root.bp_stack = [] /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
+  inl_splice_recorded_path C C' site root troot h th q tq links /\
+  active_inst q.bp_fn i q.bp_state /\ i.inst_opcode <> SETFMP /\
+  inl_restore_interior_at tq.bp_fn tq.bp_state ==>
+  ?ob a mids cb r bb.
+    extend_restore_ok q.bp_fn.fn_blocks ob a mids cb r /\
+    extend_decode_window_ok q.bp_fn ob a mids cb r /\
+    lookup_block q.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME bb /\
+    q.bp_state.vs_inst_idx < LENGTH bb.bb_instructions /\
+    inl_restore_inside ob a mids cb r bb q.bp_state.vs_inst_idx
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_splice_target_interior_has_certified_source_at))
+QED
+
 Theorem inl_rooted_splice_restore_history:
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -1385,6 +1407,7 @@ Theorem inl_rooted_splice_restore_history:
       (closing.bb_label,r) (tclosing.bb_label,tr)
 Proof
   strip_tac >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all inl_splice_cursor_wf >> strip_tac >>
   drule inl_splice_path_position >> strip_tac >>
   qpat_x_assum `inl_room_history_restore h pair q n opening a mids closing r`
