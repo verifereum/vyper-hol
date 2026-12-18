@@ -24,7 +24,7 @@ Theorem gas_outcome_full_def:
        ?H leaf leaf_pg leaf_g leaf_tn finish.
          (storage_trace_domain cx st0 es.storage_trace ==>
           valid_horizon cx st0 H es.storage_trace) /\
-         gas_origin_ptr_focus (DF H, lo, explicit, ctx, func, PG)
+         gas_origin_ptr_focus F (DF H, lo, explicit, ctx, func, PG)
            (s, G, tn) marks (leaf, leaf_pg, leaf_g, leaf_tn, finish)) \/
       (?res ee r G' tn'.
         (!tail.
@@ -33,7 +33,7 @@ Theorem gas_outcome_full_def:
             (res, ee with gas_obs := tail)) /\
         storage_trace_domain cx st0 ee.storage_trace /\
         !H. valid_horizon cx st0 H ee.storage_trace ==>
-          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
+          gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
             (s, G, tn) marks (r, G', tn') /\
           ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
            (exit_result r /\ create_size_exit_ok ctx res r /\
@@ -44,7 +44,7 @@ Theorem gas_outcome_full_def:
           (es, s) marks (err, ee) (leaf, finish) /\
         ?H. (storage_trace_domain cx st0 es.storage_trace ==>
              valid_horizon cx st0 H es.storage_trace) /\
-            gas_origin_ptr_focus (DF H, lo, explicit, ctx, func, PG)
+            gas_origin_ptr_focus F (DF H, lo, explicit, ctx, func, PG)
               (s, G, tn) marks (leaf, leaf_pg, leaf_g, leaf_tn, finish))
 Proof
   simp[gas_outcome_full_singleton_def, gas_outcome_full_mods_def,
@@ -106,7 +106,7 @@ QED
 (* With no step, the focus stops where it starts. *)
 Theorem gas_origin_ptr_focus_nil:
   ~s.vs_halted ==>
-  gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (func, PG, G, tn, s)
 Proof
   metis_tac[gas_origin_ptr_focus_rules, gas_origin_ptr_path_rules]

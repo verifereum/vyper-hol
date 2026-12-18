@@ -50,7 +50,7 @@ Definition source_unit_execution_correct_with_def:
                (gas_explicit marks vs.vs_gas_readings ++ tail))) /\
         ?(H : (bool # bytes32 # type_value) list # num list)
            leaf leaf_pg leaf_g leaf_tn finish.
-          gas_origin_ptr_focus
+          gas_origin_ptr_focus F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
              0, gas_explicit_sites unit.cu_context shadow_ctx,
              unit.cu_context, func, [])
@@ -64,7 +64,7 @@ Definition source_unit_execution_correct_with_def:
          ((source_exempt tops (res, am', rqs) /\
            ?(H : (bool # bytes32 # type_value) list # num list)
               leaf leaf_pg leaf_g leaf_tn finish.
-             gas_origin_ptr_focus
+             gas_origin_ptr_focus F
                (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE),
                 0, gas_explicit_sites unit.cu_context shadow_ctx,
                 unit.cu_context, func, [])
