@@ -54,8 +54,8 @@ Theorem calldata_member_setup_source_ptr:
     (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u r) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u r) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `eval_operand (Var root) s = SOME (n2w d)` by simp[eval_operand_def] >>
@@ -185,8 +185,8 @@ Theorem canonical_tuple_primitive_traversal_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all coherent_source_list_head_lengths >> strip_tac >>

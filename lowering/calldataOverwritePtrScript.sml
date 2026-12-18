@@ -25,8 +25,8 @@ Theorem clean_mstore_overwrite_prefix_uniform_origin_joint:
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK t,H,u)) /\
@@ -83,9 +83,9 @@ Resume clean_mstore_overwrite_prefix_uniform_origin_joint[endpoint]:
     simp[Abbr `t`, mstore_def] >>
   `mem_word_at (w2n dw) t.vs_memory = w` by
     simp[Abbr `t`, mstore_mem_word_at_same] >>
-  `(!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u
+  `(!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)` by
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by
     suspend "continuation" >>
   `w2n dw + 32 <= s.vs_alloca_next ==>
     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
@@ -119,7 +119,7 @@ Resume clean_mstore_overwrite_prefix_uniform_origin_joint[continuation]:
   qexistsl_tac [`bb`, `inst`, `t`] >>
   asm_simp_tac (srw_ss()) [Abbr `inst`, mk_inst_def, is_terminator_def] >>
   conj_tac
-  >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ H u _` mp_tac >>
+  >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ H u _` mp_tac >>
       simp[Abbr `H`, Abbr `u`, mk_inst_def, ADD1]) >>
   simp_tac (srw_ss()) [ptr_safe_defs] >>
   irule ptr_inst_ok_lower_bound_transport >>
@@ -183,8 +183,8 @@ Theorem clean_mstore_overwrite_prefix_uniform_origin:
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK t,H,u))
@@ -214,8 +214,8 @@ Theorem clean_mstore_overwrite_prefix_uniform_joint:
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
     (w2n dw + 32 <= s.vs_alloca_next ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
@@ -246,8 +246,8 @@ Theorem clean_mstore_overwrite_prefix_uniform_seq:
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u)
 Proof
   strip_tac >>
@@ -278,8 +278,8 @@ Theorem clean_mstore_overwrite_trace_uniform:
     (w2n dw + 32 <= s.vs_alloca_next ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -307,8 +307,8 @@ Theorem clean_mstore_overwrite_prefix_uniform:
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all clean_mstore_overwrite_prefix_uniform_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -338,8 +338,8 @@ Theorem calldata_load_overwrite_prefix_uniform_origin_joint:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,H,u))
 Proof
@@ -382,7 +382,7 @@ Proof
        step_prov_other_output, step_taint_other_output]) >>
   `!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u` by
     (gen_tac >> simp[inst_seq_ptr_def, Abbr `H`, Abbr `u`] >>
-     `ptr_safe_step D lo 0 ctx fn PG G tn inst s` by
+     `ptr_safe_step F D lo 0 ctx fn PG G tn inst s` by
        (simp[Abbr `inst`, mk_inst_def] >>
         irule (SRULE [mk_inst_def] ptr_safe_dispatch_scalar_step) >>
         simp[] >> qexists_tac `t` >>
@@ -397,9 +397,9 @@ Resume calldata_load_overwrite_prefix_uniform_origin_joint[load_endpoint]:
   `t.vs_inst_idx = s.vs_inst_idx` by simp[Abbr `t`, update_var_def] >>
   `t with vs_inst_idx := s.vs_inst_idx = t` by
     simp[venom_state_component_equality] >>
-  `(!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u
+  `(!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)` by
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by
     suspend "load_continuation" >>
   `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,u)` by
@@ -436,7 +436,7 @@ Resume calldata_load_overwrite_prefix_uniform_origin_joint[load_continuation]:
   qexistsl_tac [`bb`, `inst`, `t`] >>
   asm_simp_tac (srw_ss()) [Abbr `inst`, mk_inst_def, is_terminator_def] >>
   conj_tac
-  >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ H u _` mp_tac >>
+  >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ H u _` mp_tac >>
       simp[Abbr `H`, Abbr `u`, mk_inst_def, ADD1]) >>
   irule (SRULE [mk_inst_def] ptr_safe_dispatch_scalar_step) >>
   asm_simp_tac (srw_ss()) [] >> qexists_tac `t` >>
@@ -471,7 +471,7 @@ Resume calldata_load_overwrite_prefix_uniform_origin_joint[origin_path]:
        source_memory_write_ranges_def, inst_dload_in_section_def,
        eval_operands_def, fixed_source_write_range_def] >>
      conj_tac >- fs[mk_inst_def] >>
-     `ptr_safe_step D lo 0 ctx fn PG G tn
+     `ptr_safe_step F D lo 0 ctx fn PG G tn
         (mk_inst sa.cs_next_id CALLDATALOAD [src] [out]) s` by
        (irule ptr_safe_dispatch_scalar_step >>
         simp[] >> qexists_tac `t` >>
@@ -507,8 +507,8 @@ Theorem calldata_load_overwrite_prefix_uniform_origin:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK t,H,u))
 Proof
@@ -541,8 +541,8 @@ Theorem calldata_load_overwrite_prefix_uniform_joint:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u))
@@ -576,8 +576,8 @@ Theorem calldata_load_overwrite_prefix_uniform_seq:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s H u)
 Proof
   strip_tac >>
@@ -609,8 +609,8 @@ Theorem calldata_load_overwrite_prefix_uniform:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_load_overwrite_prefix_uniform_origin >>
   disch_then (qspecl_then [`PG`, `G`] strip_assume_tac) >>
@@ -636,8 +636,8 @@ Theorem clean_mstore_overwrite_prefix:
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all clean_mstore_overwrite_prefix_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -666,8 +666,8 @@ Theorem calldata_load_overwrite_prefix:
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
     (!x. not_fresh_at sa x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint u (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_load_overwrite_prefix_uniform >>
   disch_then (qspecl_then [`PG`, `G`] strip_assume_tac) >>

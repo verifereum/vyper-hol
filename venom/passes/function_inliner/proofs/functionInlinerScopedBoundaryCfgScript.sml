@@ -132,7 +132,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `frame_reachable F vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   `raw_reachable vs C fn i s` by
     (drule_all_then ACCEPT_TAC frameRawProjectionTheory.frame_reachable_raw) >>
   drule_all inl_fit_block_shape >> strip_tac >>
@@ -326,7 +326,7 @@ Proof
 QED
 
 Theorem inl_boundary_live_affine:
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   active_inst fn i s /\ opaque_use_ok fn /\ inst_wf i /\
   step_inst_base i s = OK post /\ taint_ok fn tn i s /\

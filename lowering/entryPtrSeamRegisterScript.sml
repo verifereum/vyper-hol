@@ -65,7 +65,7 @@ QED
 Theorem registration_absent_cursor_safe:
   ~(?bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
               get_instruction bb s.vs_inst_idx = SOME inst) ==>
-  !D lo fuel ctx PG G tn. ptr_safe_run D lo fuel ctx fn PG G tn s
+  !D lo fuel ctx PG G tn. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> rpt gen_tac >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >>
@@ -84,7 +84,7 @@ Theorem registration_cursor_active_or_safe_if_terminal:
     is_terminator (LAST bb.bb_instructions).inst_opcode) ==>
   (?bb inst. lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb (LENGTH sa.cs_current_insts) = SOME inst) \/
-  (!D lo fuel ctx PG G tn. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  (!D lo fuel ctx PG G tn. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule registration_noop_or_open >> strip_tac
   >- (gvs[] >>
@@ -169,7 +169,7 @@ Theorem registration_active_dalloca_obstruction:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   ctx_has_dalloca ctx /\ ~allocas_below_fmp s ==>
-  ~ptr_safe_run D lo fuel ctx fn PG G tn s
+  ~ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def, ptr_safe_step_def,
@@ -181,7 +181,7 @@ Theorem registration_dalloca_vacuous_continuation:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   w2n s.vs_fmp + 1 < dimword (:256) ==>
-  !D. ~(!fuel. ptr_safe_run D lo fuel ctx fn PG G tn
+  !D. ~(!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn
     (s with vs_initial_fmp := n2w (w2n s.vs_fmp + 1)))
 Proof
   strip_tac >> gen_tac >> strip_tac >>
@@ -730,9 +730,9 @@ Theorem registration_owner_alloca_ptr:
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\
       s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+      (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac
@@ -809,9 +809,9 @@ Theorem registration_alloc_buffer_ptr:
       fn_has_code st last func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = st.cs_current_bb /\
       s.vs_inst_idx = LENGTH st.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG H u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG H u
         (t with vs_inst_idx := LENGTH last.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >>
   drule_all actualAllocExecTheory.actual_alloc_buffer_site >> strip_tac >>
@@ -884,8 +884,8 @@ Theorem registration_source_add_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all abiDecoderBytesBoundTheory.abi_decode_add_sequence >> strip_tac >>
@@ -941,8 +941,8 @@ Theorem registration_dynamic_source_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `eval_operand (Lit 4w) s = SOME 4w /\
@@ -1114,8 +1114,8 @@ Theorem registration_argument_prepare_joint[local]:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_alloc_buffer_ptr >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1337,8 +1337,8 @@ Theorem registration_argument_prepare_forward_robust_resources:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -1406,8 +1406,8 @@ Theorem registration_argument_prepare_guarded_joint:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `cs_extends a mid` by
@@ -1530,12 +1530,12 @@ Resume registration_argument_prepare_guarded_joint[guard]:
      qpat_assum `!v k. ptr_covers H u v t k ==> _` irule >>
      qpat_assum `!p k. ptr_covers G tn p s k ==> _` irule >>
      first_assum ACCEPT_TAC) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >>
-     qpat_x_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==> _`
+     qpat_x_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==> _`
        (qspec_then `D` (fn i2 =>
-     qpat_x_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' _) ==> _`
+     qpat_x_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' _) ==> _`
        (qspec_then `D` (fn i1 =>
      disch_then (fn a => ACCEPT_TAC (MP i2 (MP i1 a)))))))) >>
   `alloca_inv t' /\ alloca_frontier_inv ctx fn site t'` by
@@ -1616,8 +1616,8 @@ Theorem registration_argument_prepare_guarded_robust_resources:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -1678,8 +1678,8 @@ Theorem registration_argument_prepare_forward_robust_ptr:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_argument_prepare_forward_robust_resources >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1730,8 +1730,8 @@ Theorem registration_argument_prepare_forward_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_argument_prepare_forward_robust_ptr >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1780,8 +1780,8 @@ Theorem registration_argument_prepare_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_argument_prepare_forward_ptr >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -1908,8 +1908,8 @@ Theorem registration_member_address_joint[local]:
     t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   `abi_decode_source_opcode CALLDATALOAD /\ eval_operand (Lit 4w) s = SOME (n2w 4) /\
@@ -1948,7 +1948,7 @@ Proof
     simp[venom_state_component_equality] >>
   qpat_x_assum `~s.vs_halted ==> !D explicit. gas_origin_ptr_path _ _ _ _`
     (mp_tac o REWRITE_RULE [ASSUME ``s with vs_inst_idx := LENGTH st.cs_current_insts = s``]) >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn _`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn _`
     (mp_tac o REWRITE_RULE [ASSUME ``s with vs_inst_idx := LENGTH st.cs_current_insts = s``]) >>
   qpat_x_assum `!q. not_fresh_at st q ==> lookup_var q raw = _ /\ _`
     (mp_tac o REWRITE_RULE [lookup_var_def]) >>
@@ -1992,8 +1992,8 @@ Theorem registration_guarded_member_address_joint[local]:
     t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   drule_all registration_member_address_joint >>
@@ -2054,12 +2054,12 @@ Proof
     (rpt strip_tac >>
      `not_fresh_at mid q` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
      res_tac >> simp[]) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H' u' ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H' u' ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (rpt strip_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s`
        (qspec_then `D` irule) >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG H u t`
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG H u t`
        (qspec_then `D` irule) >>
      fs[Abbr `ready`]) >>
   `fresh_vars_wrt prepared ready` by fs[Abbr `ready`, fresh_vars_wrt_def] >>
@@ -2170,8 +2170,8 @@ Theorem registration_actual_argument_prepare_joint:
         val_in_memory tv0 v0 p0 mem) ==>
       !mem. mem_agree_outside u.t_mem ready.vs_memory mem ==>
         val_in_memory tv0 v0 p0 mem) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
@@ -2360,12 +2360,12 @@ Proof
      disch_then (qspecl_then [`u0`,`tv0`,`v0`,`p0`] mp_tac) >>
      simp[Abbr `ready`]) >>
   `lo <= ready.vs_alloca_next` by decide_tac >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s`
        (qspec_then `D` irule) >>
-     qpat_assum `!D lower cx f. _ ==> !fuel. ptr_safe_run D lower fuel cx f PG H0 u0 prepared`
+     qpat_assum `!D lower cx f. _ ==> !fuel. ptr_safe_run F D lower fuel cx f PG H0 u0 prepared`
        (qspecl_then [`D`,`lo`,`ctx`,`fn`] irule) >>
      fs[Abbr `ready`]) >>
   `ready.vs_accounts = s.vs_accounts /\ ready.vs_transient = s.vs_transient /\
@@ -2478,8 +2478,8 @@ Theorem registration_aggregate_singleton_joint:
     t.vs_initial_fmp = s.vs_initial_fmp /\
     t.vs_alloca_next + pending_alloca_size fn t <=
       s.vs_alloca_next + pending_alloca_size fn s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   drule_all registration_aggregate_phases >>
@@ -2605,9 +2605,9 @@ Proof
   (conj_tac >-
     (rpt strip_tac >> PairCases_on `entry` >> metis_tac[])) >>
   gen_tac >> strip_tac >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s`
     (qspec_then `D` irule) >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG H u ready`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready`
     (qspec_then `D` irule) >> first_assum ACCEPT_TAC
 QED
 
@@ -2780,8 +2780,8 @@ Theorem registration_aggregate_singleton_ptr_resources:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -2853,8 +2853,8 @@ Theorem registration_aggregate_singleton_ptr_framed:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_aggregate_singleton_ptr_resources >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -2933,8 +2933,8 @@ Theorem registration_singleton_joint[local]:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `compile_register_positional_args ce
@@ -3015,8 +3015,8 @@ Theorem registration_singleton_ptr_resources:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -3089,8 +3089,8 @@ Theorem registration_singleton_ptr_framed:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all registration_singleton_ptr_resources >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
@@ -3326,8 +3326,8 @@ Theorem registration_owned_suffix_joint:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   ntac 13 gen_tac >> disch_tac >> gen_tac >> measureInduct_on `LENGTH args - i` >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -3485,8 +3485,8 @@ Proof
   qpat_x_assum `ce1 = ce0 with ce_vars := ce1.ce_vars` kall_tac >>
   qpat_x_assum `cf = ce0 with ce_vars := cf.ce_vars` kall_tac >>
   simp[] >>
-  qpat_x_assum `!D. (!fuel. ptr_safe_run D _ _ _ _ _ _ _ t) ==> _` mp_tac >>
-  qpat_x_assum `!D. (!fuel. ptr_safe_run D _ _ _ _ _ _ _ a) ==> _` mp_tac >>
+  qpat_x_assum `!D. (!fuel. ptr_safe_run F D _ _ _ _ _ _ _ t) ==> _` mp_tac >>
+  qpat_x_assum `!D. (!fuel. ptr_safe_run F D _ _ _ _ _ _ _ a) ==> _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
 
@@ -3581,8 +3581,8 @@ Theorem registration_owned_suffix_invariant_resources:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -3677,8 +3677,8 @@ Theorem registration_owned_suffix_invariant_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   ntac 13 gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
   drule_all registration_owned_suffix_invariant_resources >>
@@ -3763,8 +3763,8 @@ Theorem registration_owned_suffix_ptr:
     t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
     t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
     t.vs_gas_readings = s.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >> simp_tac (srw_ss()) [] >>
   match_mp_tac (registration_owned_suffix_invariant_ptr
@@ -3907,8 +3907,8 @@ Theorem registration_owned_locals_joint_nr:
     (!inst w b n. MEM inst (fn_insts efn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   strip_tac >> drule_all registration_owned_entry_inputs_nr >>
   disch_then (qspec_then `site` strip_assume_tac) >>
@@ -4111,8 +4111,8 @@ Theorem registration_owned_locals_joint[local]:
     (!inst w b n. MEM inst (fn_insts efn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   strip_tac >>
   drule_all valid_vyper_call_selected_calldata >> strip_tac >>
@@ -4168,8 +4168,8 @@ Theorem registration_owned_locals_endpoint_resources:
     (!inst w b n. MEM inst (fn_insts efn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   rpt strip_tac >> drule_all registration_owned_locals_joint >>
   disch_then (qspecl_then [`tn1`,`site`,`G1`] strip_assume_tac) >>
@@ -4219,8 +4219,8 @@ Theorem registration_owned_locals_endpoint:
     s0.vs_pending_deletions = s1.vs_pending_deletions /\ s0.vs_tx_ctx = s1.vs_tx_ctx /\
     s0.vs_block_ctx = s1.vs_block_ctx /\ s0.vs_fmp = s1.vs_fmp /\
     s0.vs_gas_readings = s1.vs_gas_readings /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1)
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1)
 Proof
   strip_tac >> drule_all registration_owned_locals_endpoint_resources >>
   disch_then (qspecl_then [`tn1`, `site`, `G1`] strip_assume_tac) >>
@@ -4586,8 +4586,8 @@ Theorem registration_positional_args_joint_nr:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all registration_owned_locals_joint_nr >>
@@ -4672,8 +4672,8 @@ Theorem registration_positional_args_joint[local]:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all valid_vyper_call_selected_calldata >> strip_tac >>
@@ -4748,8 +4748,8 @@ Theorem registration_positional_args_ptr_no_dalloca:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt strip_tac >> drule_all registration_positional_args_joint >>
   disch_then (qspec_then `G1` strip_assume_tac) >>
@@ -4814,8 +4814,8 @@ Theorem register_positional_args_ptr_nr:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all registration_positional_args_joint_nr >>
@@ -4883,8 +4883,8 @@ Theorem register_positional_args_ptr:
       ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
       s0.vs_gas_readings = s1.vs_gas_readings /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+          !fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all valid_vyper_call_selected_calldata >> strip_tac >>

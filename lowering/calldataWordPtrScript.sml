@@ -54,8 +54,8 @@ Theorem calldata_clamped_word_prefix_framed_uniform:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
@@ -121,8 +121,8 @@ Proof
   `!a z. eval_operand a s = SOME z ==> eval_operand a t = SOME z` by metis_tac[] >>
   `!x. not_fresh_at sa x ==> FLOOKUP H' x = FLOOKUP G x /\
      op_taint u' (Var x) = op_taint tn (Var x)` by metis_tac[] >>
-  `(!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H' u' t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)` by metis_tac[] >>
+  `(!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H' u' t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by metis_tac[] >>
   qexistsl_tac [`t`, `H'`, `u'`] >>
   simp[] >>
   suspend "word_sequence"
@@ -176,8 +176,8 @@ Theorem calldata_clamped_word_prefix_framed:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_clamped_word_prefix_framed_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -209,8 +209,8 @@ Theorem calldata_unclamped_word_prefix_framed:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> irule calldata_clamped_word_prefix_framed >>
   simp[] >> qexists_tac `NoClamp` >> simp[abi_decoder_clamp_valid_def]
@@ -242,8 +242,8 @@ Theorem calldata_word_overwrite_prefix_uniform_origin_joint:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK s',G',tn'))
@@ -340,8 +340,8 @@ Proof
   disch_then (qspec_then `PG` strip_assume_tac) >>
   `!x. not_fresh_at sa x ==> FLOOKUP H' x = FLOOKUP G x /\
      op_taint u' (Var x) = op_taint tn (Var x)` by metis_tac[] >>
-  `(!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H' u' t) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)` by metis_tac[] >>
+  `(!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H' u' t) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by metis_tac[] >>
   `run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := s.vs_inst_idx)` by
     suspend "word_sequence" >>
   pop_assum (mk_asm "ghost_run") >>
@@ -487,8 +487,8 @@ Theorem calldata_word_overwrite_prefix_uniform_origin:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + 32 <= s.vs_alloca_next /\ w2n dw + 32 < dimword (:256) ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK s',G',tn'))
@@ -525,8 +525,8 @@ Theorem calldata_word_overwrite_prefix_uniform_seq:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -560,8 +560,8 @@ Theorem calldata_word_overwrite_prefix_uniform:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -596,8 +596,8 @@ Theorem calldata_word_overwrite_prefix:
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
     mem_word_at (w2n dw) s'.vs_memory = abi_decode_load CALLDATALOAD sw s /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_word_overwrite_prefix_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>

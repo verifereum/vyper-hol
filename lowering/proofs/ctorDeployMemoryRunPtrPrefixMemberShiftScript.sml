@@ -42,8 +42,8 @@ Theorem prefix_member_setup_pair_shift:
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==>
        FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     alloca_inv (t with vs_inst_idx := LENGTH middle.cs_current_insts) /\ alloca_frontier_inv_from k ctx fn site (t with vs_inst_idx := LENGTH middle.cs_current_insts) /\
     ctor_actual_scratch fn ids scratch_base N (t with vs_inst_idx := LENGTH middle.cs_current_insts) /\
     scratch_base+N <= (t with vs_inst_idx := LENGTH middle.cs_current_insts).vs_alloca_next /\

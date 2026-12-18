@@ -33,8 +33,8 @@ Theorem decoder_index_backedge_ptr_core_uniform_origin_frame:
     (slot + 32 <= s.vs_alloca_next ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!x. x <> nv ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
   strip_tac >>
@@ -99,7 +99,7 @@ Proof
   `step_inst_base store a = OK ss` by
     simp[Abbr `store`, Abbr `ss`, step_inst_base_opcode_eqs,
          exec_write2_def, mk_inst_def, eval_operand_def, w2n_n2w] >>
-  `!D k n. ptr_safe_step D lo k ctx fn PG H v store (a with vs_inst_idx := n)` by
+  `!D k n. ptr_safe_step F D lo k ctx fn PG H v store (a with vs_inst_idx := n)` by
     (rpt gen_tac >> simp[ptr_safe_step_def] >>
      `allocas_from lo a /\ (ctx_has_dalloca ctx ==> allocas_below_fmp a)` by
        (simp[Abbr `a`, allocas_from_def, allocas_below_fmp_def, update_var_def] >>
@@ -124,7 +124,7 @@ Proof
         gvs[mk_inst_def, is_terminator_def, exec_result_map_def]) >>
      gvs[mk_inst_def] >>
      simp[Abbr `ss`, mstore_def] >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
-  `!D k. ptr_safe_step D lo k ctx fn PG G tn ainst s` by
+  `!D k. ptr_safe_step F D lo k ctx fn PG G tn ainst s` by
     (rpt gen_tac >> simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           Abbr `ainst`, mk_inst_def, source_memory_write_ranges_def,
           source_memory_read_ranges_def, op_taint_def] >>
@@ -135,7 +135,7 @@ Proof
   `slot + 32 <= s.vs_alloca_next ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (jump_to hdr ss),H,u)` by
     (strip_tac >> rpt gen_tac >>
-     qpat_assum `!D k. ptr_safe_step D lo k ctx fn PG G tn ainst s`
+     qpat_assum `!D k. ptr_safe_step F D lo k ctx fn PG G tn ainst s`
        (qspecl_then [`D`,`0`] assume_tac) >>
      `gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
        (OK (a with vs_inst_idx := SUC (LENGTH prefix)),H,v)` by
@@ -157,7 +157,7 @@ Proof
         >- simp[Abbr `aa`, Abbr `ss2`, step_prov_inst_idx, step_taint_inst_idx,
              Abbr `u`, ADD1] >>
         `ptr_inst_ok D lo 0 ctx fn H v store aa` by
-          (qpat_assum `!D k n. ptr_safe_step _ _ _ _ _ _ _ _ _ _`
+          (qpat_assum `!D k n. ptr_safe_step F _ _ _ _ _ _ _ _ _ _`
             (qspecl_then [`D`,`0`,`SUC (LENGTH prefix)`] mp_tac) >>
            simp_tac bool_ss [Abbr `aa`] >> metis_tac[ptr_safe_step_def]) >>
         `step_inst_base store aa = OK (ss with vs_inst_idx := SUC (LENGTH prefix))` by
@@ -206,7 +206,7 @@ Proof
        get_instruction_def, abi_decode_backedge_insts_def, EL_APPEND_EQN] >>
   simp[step_inst_non_invoke, Abbr `ainst`, mk_inst_def, is_terminator_def,
        ghost_step_def] >>
-  qsuff_tac `ptr_safe_block D lo fuel ctx fn PG H v bb
+  qsuff_tac `ptr_safe_block F D lo fuel ctx fn PG H v bb
     (a with vs_inst_idx := SUC (LENGTH prefix))`
   >- gvs[Abbr `H`, Abbr `v`, mk_inst_def] >>
   `step_inst_base store (a with vs_inst_idx := SUC (LENGTH prefix)) =
@@ -222,7 +222,7 @@ Proof
   simp[step_inst_non_invoke, GSYM ADD1] >>
   simp[ghost_step_def, step_inst_non_invoke, step_prov_inst_idx,
        step_taint_inst_idx] >>
-  qsuff_tac `ptr_safe_block D lo fuel ctx fn PG H u bb
+  qsuff_tac `ptr_safe_block F D lo fuel ctx fn PG H u bb
        (ss with vs_inst_idx := LENGTH prefix + 2)`
   >- gvs[Abbr `u`] >>
   simp[Once ptr_safe_block_def, get_instruction_def,
@@ -276,8 +276,8 @@ Theorem decoder_index_backedge_ptr_core_uniform_origin:
     (slot + 32 <= s.vs_alloca_next ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all decoder_index_backedge_ptr_core_uniform_origin_frame >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -307,8 +307,8 @@ Theorem decoder_index_backedge_ptr_core_uniform:
     (!x. x <> nv ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     op_taint u (Var nv) = {} /\ op_prov H (Var nv) = NONE /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all decoder_index_backedge_ptr_core_uniform_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -338,8 +338,8 @@ Theorem decoder_index_backedge_ptr_core:
     (!x. x <> nv ==> lookup_var x t = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     op_taint u (Var nv) = {} /\ op_prov H (Var nv) = NONE /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all decoder_index_backedge_ptr_core_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>

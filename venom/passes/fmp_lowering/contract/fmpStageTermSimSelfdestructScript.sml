@@ -85,7 +85,7 @@ Theorem fmp_frame_selfdestruct_result:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst (fn_insts fn) /\ taint_ok fn tn inst s /\
   fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\ taint_within D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ taint_within F D C vs /\
   fmp_focus_rel_at infos ctx runner seed D sm fmp0 raw0 eom eb elo lo T
     fn fn' PG G tn s t fl /\
   inst.inst_opcode = SELFDESTRUCT /\ step_inst fuel C inst s = r /\
@@ -107,7 +107,7 @@ Proof
   Cases_on `?s1. r = Halt s1`
   >- (gvs[] >>
       `inst.inst_opcode <> INVOKE` by simp[] >>
-      `final_taint vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
+      `final_taint F vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
         (simp[final_taint_def] >> metis_tac[]) >>
       `(step_taint inst s s1 tn).t_stor SUBSET
           D.d_stor s1.vs_call_ctx.cc_address
@@ -136,7 +136,7 @@ QED
 Theorem fmp_stage_selfdestruct_result:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = SELFDESTRUCT /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
@@ -150,7 +150,7 @@ Theorem fmp_stage_selfdestruct_result:
     | _ => F
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
      gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -158,7 +158,7 @@ Proof
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn /\ all_reachable fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, make_ssa_input_ok_def, fn_shape_ok_def] >>
-  `taint_within D C vs` by fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
+  `taint_within F D C vs` by fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
   `taint_ok fn tn inst s` by metis_tac[] >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>

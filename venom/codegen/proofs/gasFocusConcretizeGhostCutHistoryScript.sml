@@ -342,7 +342,7 @@ Proof
   drule_all focus_concretize_ghost_cut_points_ptr_safe >>
   disch_then (qspec_then `i` mp_tac o cj 2) >>
   (impl_tac >- decide_tac) >> strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs C (EL i h).po_stack (EL i h).po_params (EL i h).po_prov (EL i h).po_taint
      (EL i h).po_fn (EL i h).po_inst (EL i h).po_state` by
     (drule (Q.INST [`n` |-> `i`] (SPEC_ALL ptr_structural_trace_source_while)) >> simp[]) >>
@@ -431,7 +431,7 @@ Proof
      >- (irule ptr_dalloca_actual_fresh_bytes >>
          qhdtm_assum `ptr_paired_prefix` (irule_at Any) >> qexists `q` >> simp[]) >>
      conj_tac >- (
-       `ptr_discipline_upto lo n C vs` by
+       `ptr_discipline_upto F lo n C vs` by
          fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
        `~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state` by
          (qpat_assum `EVERY _ done` (qspec_then `q` mp_tac o REWRITE_RULE [EVERY_EL]) >> simp[]) >>

@@ -62,7 +62,7 @@ QED
 
 Theorem fmp_stretch_access_ceiling:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
   (stk = [] ==> !seed. floor = SOME seed ==>

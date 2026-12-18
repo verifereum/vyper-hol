@@ -95,7 +95,7 @@ Resume linked_runtime_certificate_raw_entry_boundary[exit]:
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
     (qspec_then `storage_trace_horizon obs` mp_tac) >>
   simp[] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D` >>
   qspecl_then [`mods`, `exps`, `rp`, `unit`, `vs`, `func`, `"__entry"`, `D`]
     mp_tac lower_vyper_runtime_unit_ptr_taint_mods >>
   impl_tac >- asm_rewrite_tac[] >>

@@ -249,7 +249,7 @@ Theorem lower_vyper_runtime_unit_reverts_legacy[local]:
       (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>) 0 G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
                   (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                               vs_inst_idx := 0 |>))
 Proof
@@ -406,7 +406,7 @@ Theorem lower_vyper_runtime_unit_reverts:
       (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+      (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
                   (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                               vs_inst_idx := 0 |>))
 Proof
@@ -448,13 +448,13 @@ Theorem lower_vyper_runtime_unit_memory_ok_dispatched:
     ==> raw_unit_memory_ok unit.cu_context vs /\
         EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
         fixed_region_reserved 0 unit.cu_context /\
-        ptr_discipline 0 unit.cu_context vs /\
+        ptr_discipline F 0 unit.cu_context vs /\
         !H. valid_horizon
               (initial_evaluation_context am.sources am.layouts tx NONE)
               (initial_state am []) H
               (source_storage_trace am tx vs.vs_outcomes
                  (gas_explicit marks vs.vs_gas_readings)) ==>
-            taint_within
+            taint_within F
               (cx_dead H
                  (initial_evaluation_context am.sources am.layouts tx NONE))
               unit.cu_context vs

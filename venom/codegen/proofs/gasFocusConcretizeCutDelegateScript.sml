@@ -302,7 +302,7 @@ QED
 Theorem ptr_focus_delegate_step:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   o1_ctx_shape C /\ EVERY ssa_form C.ctx_functions /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -341,7 +341,7 @@ Proof
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      once_rewrite_tac[frame_reachable_cases] >> rpt strip_tac >> simp[]) >>
   `dyn_floor C a.po_state = dyn_floor C vs` by
     (drule frame_reachable_initial_fmp >> simp[dyn_floor_def]) >>

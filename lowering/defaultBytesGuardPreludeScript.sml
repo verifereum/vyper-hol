@@ -122,9 +122,9 @@ Theorem scalar_inst_seq_ptr_pullback:
       get_instruction bb (s.vs_inst_idx+j) = SOME (EL j code)) /\
     run_inst_seq code s = OK raw /\
     inst_seq_ptr D lo ctx fn PG G tn code s H u /\
-    (!fuel. ptr_safe_run D lo fuel ctx fn PG H u
+    (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u
       (raw with vs_inst_idx := s.vs_inst_idx + LENGTH code)) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   Induct
   >- (simp[run_inst_seq_def, inst_seq_ptr_def] >> rpt strip_tac >>
@@ -138,7 +138,7 @@ Proof
   `run_inst_seq code (t with vs_inst_idx := SUC s.vs_inst_idx) =
     OK (raw with vs_inst_idx := SUC s.vs_inst_idx)` by
     simp[fragExecTheory.run_inst_seq_inst_idx, exec_result_map_def] >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG (step_prov PG G h t)
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG (step_prov PG G h t)
     (step_taint h s t tn) (t with vs_inst_idx := SUC s.vs_inst_idx)` by
     (first_x_assum irule >>
      `t.vs_current_bb = s.vs_current_bb` by metis_tac[] >> simp[] >>
@@ -184,8 +184,8 @@ Theorem default_bytes_guard_prelude:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all default_bytes_guard_exec >> strip_tac >>

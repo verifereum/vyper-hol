@@ -261,9 +261,9 @@ Theorem deploy_joint_terminal_with[local]:
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy";
                  vs_inst_idx := 0|>, FEMPTY, entry_taint)
       [] (OK s0, G0, tn0) /\
-    ((!fuel. ptr_safe_run (deploy_dead H tops runtime_bc am tx)
+    ((!fuel. ptr_safe_run F (deploy_dead H tops runtime_bc am tx)
          (imm_len tops) fuel dunit.cu_context func [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+      !fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
         (imm_len tops) fuel dunit.cu_context func [] FEMPTY entry_taint
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy";
                    vs_inst_idx := 0|>)) /\
@@ -294,7 +294,7 @@ Proof
   disj2_tac >> qexistsl_tac [`src`, `obs`] >> (conj_tac >- simp[]) >>
   disj2_tac >> qexists_tac `r` >> simp[] >>
   gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >> simp[] >>
-  `!fuel. ptr_safe_run (deploy_dead H tops runtime_bc am tx)
+  `!fuel. ptr_safe_run F (deploy_dead H tops runtime_bc am tx)
      (imm_len tops) fuel dunit.cu_context func [] G0 tn0 s0` by
     (qpat_x_assum `gas_origin_ptr_path _ (s0, G0, tn0) _ _`
        (strip_assume_tac o MATCH_MP gas_origin_ptr_path_exec) >>

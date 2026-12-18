@@ -25,7 +25,7 @@ QED
 Theorem ld_return_point_ordinary_next_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
   fn' = ld_image f /\
@@ -105,7 +105,7 @@ Proof
   `0 < LENGTH Y /\ ti = EL 0 Y` by
     (irule ld_envelope_active_head >> goal_assum (drule_at Any) >>
      simp[] >> qexists_tac `g.lf_tgt` >> fs[ADD1] >> metis_tac[pairTheory.FST]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn next g.lf_src` by
     (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC [th]) >>
@@ -120,7 +120,7 @@ QED
 Theorem ld_return_point_ordinary_next:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
   fn' = ld_image f /\

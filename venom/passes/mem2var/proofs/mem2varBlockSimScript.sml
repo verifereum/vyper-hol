@@ -164,7 +164,7 @@ Theorem m2v_forward_block_sim[local]:
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\ m2v_fresh_names_disjoint fn /\
     EVERY (\inst. inst.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable vs ctx [] [] G tn fn copy s1 /\
+    frame_reachable F vs ctx [] [] G tn fn copy s1 /\
     MEM bb fn.fn_blocks /\ bb.bb_label = s1.vs_current_bb /\
     bb_well_formed bb /\ revert_forward_pair bb s1.vs_inst_idx j /\
     get_instruction bb s1.vs_inst_idx = SOME copy /\
@@ -358,12 +358,12 @@ Theorem m2v_reachable_suffix_sim[local]:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline F vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_promo_sizes_bounded fn /\ m2v_return_size_bounded fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s1 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s1 /\
     MEM bb fn.fn_blocks /\ bb.bb_label = s1.vs_current_bb /\
     s1.vs_inst_idx <= LENGTH bb.bb_instructions /\
     (!i j. revert_forward_pair bb i j ==>
@@ -385,10 +385,10 @@ Proof
       simp[get_instruction_def]) >>
   `s1.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
   `bb_well_formed bb` by metis_tac[wf_function_def] >>
-  `frame_reachable vs ctx [] [] G tn fn inst s1` by
+  `frame_reachable F vs ctx [] [] G tn fn inst s1` by
     metis_tac[frame_reachable_while_unrestricted] >>
   `active_inst fn inst s1` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      once_rewrite_tac[frame_reachable_cases] >> metis_tac[]) >>
   `get_instruction bb s1.vs_inst_idx = SOME inst` by
     (fs[active_inst_def] >>
@@ -503,7 +503,7 @@ Resume m2v_reachable_suffix_sim[continuation]:
   `active_inst fn (EL (SUC s1.vs_inst_idx) bb.bb_instructions)
      (s1' with vs_inst_idx := SUC s1.vs_inst_idx)` by
     (simp[active_inst_def] >> qexists `bb` >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] (step_prov [] G inst s1')
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] (step_prov [] G inst s1')
      (step_taint inst s1 s1' tn) fn
      (EL (SUC s1.vs_inst_idx) bb.bb_instructions)
      (s1' with vs_inst_idx := SUC s1.vs_inst_idx)` by
@@ -647,12 +647,12 @@ Theorem m2v_per_block_sim:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline F vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_promo_sizes_bounded fn /\ m2v_return_size_bounded fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable vs ctx [] [] G tn fn inst s1 /\
+    frame_reachable F vs ctx [] [] G tn fn inst s1 /\
     MEM bb fn.fn_blocks /\ bb.bb_label = s1.vs_current_bb /\
     s1.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
     s2.vs_inst_idx = s1.vs_inst_idx /\
@@ -671,7 +671,7 @@ Proof
   `lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb` by
     (irule venomExecProofsTheory.MEM_lookup_block >>
      fs[wf_function_def, fn_labels_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s1` by
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s1` by
     (irule (Q.INST [`bb` |-> `bb`] frame_reachable_after_nonwindow_while_not_decode_stop) >>
      simp[] >> gen_tac >> disch_tac >>
      `(EL i bb.bb_instructions).inst_opcode = PHI` by

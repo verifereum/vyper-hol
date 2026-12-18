@@ -12,7 +12,7 @@ Ancestors
 Theorem ricf_execution_nonaddress_no_provenance:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\
@@ -22,7 +22,7 @@ Theorem ricf_execution_nonaddress_no_provenance:
   op_prov G op = NONE
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -44,7 +44,7 @@ QED
 Theorem ricf_execution_nonaddress_value:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\
@@ -72,7 +72,7 @@ QED
 Theorem ricf_execution_nonaddress_operand:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\ op_taint rt op = {} /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\

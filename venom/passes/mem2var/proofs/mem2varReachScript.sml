@@ -10,7 +10,7 @@ Ancestors
 
 Theorem m2v_call_free_reachable[local]:
   !vs ctx stk PG G tn current inst s.
-    frame_reachable vs ctx stk PG G tn current inst s ==>
+    frame_reachable F vs ctx stk PG G tn current inst s ==>
     !name fn.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME fn /\
@@ -26,7 +26,7 @@ QED
 
 Theorem m2v_call_free_invariant[local]:
   !vs ctx stk PG G tn current inst s.
-    frame_reachable vs ctx stk PG G tn current inst s ==>
+    frame_reachable F vs ctx stk PG G tn current inst s ==>
     !name fn Inv.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME fn /\
@@ -64,7 +64,7 @@ QED
 
 Theorem m2v_call_free_alloca_inv[local]:
   !vs ctx stk PG G tn current inst s.
-    frame_reachable vs ctx stk PG G tn current inst s ==>
+    frame_reachable F vs ctx stk PG G tn current inst s ==>
     !name fn.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME fn /\
@@ -90,7 +90,7 @@ Theorem m2v_reachable_raw_bound[local]:
   lookup_function name ctx.ctx_functions = SOME fn /\
   EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
   raw_unit_memory_ok ctx vs /\
-  frame_reachable vs ctx [] [] G tn fn inst s ==>
+  frame_reachable F vs ctx [] [] G tn fn inst s ==>
   s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s
 Proof
   strip_tac >> drule raw_unit_memory_ok_invariant >> strip_tac >>
@@ -136,7 +136,7 @@ QED
 
 Theorem m2v_call_free_bridge_fresh[local]:
   !vs ctx stk PG G tn current inst s.
-    frame_reachable vs ctx stk PG G tn current inst s ==>
+    frame_reachable F vs ctx stk PG G tn current inst s ==>
     !name fn.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME fn /\
@@ -471,13 +471,13 @@ QED
 
 Theorem m2v_call_free_origins[local]:
   !vs ctx stk PG G tn current inst s.
-    frame_reachable vs ctx stk PG G tn current inst s ==>
+    frame_reachable F vs ctx stk PG G tn current inst s ==>
     !name fn.
       ctx.ctx_entry = SOME name /\
       lookup_function name ctx.ctx_functions = SOME fn /\
       EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
       wf_function fn /\ fn_inst_wf fn /\
-      ptr_discipline vs.vs_alloca_next ctx vs ==>
+      ptr_discipline F vs.vs_alloca_next ctx vs ==>
       stk = [] /\ PG = [] /\ current = fn /\
       s.vs_initial_fmp = vs.vs_initial_fmp /\
       m2v_prov_origins (w2n vs.vs_initial_fmp) ctx fn G s
@@ -567,19 +567,19 @@ Theorem m2v_reachable_access_safe[local]:
   lookup_function name ctx.ctx_functions = SOME fn /\
   EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
   wf_function fn /\ fn_inst_wf fn /\ o1_initial_state_ok vs /\
-  ptr_discipline vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
+  ptr_discipline F vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
   (~in_revert_forward fn s /\ ~decode_stop G tn fn s ==> m2v_access_safe fn inst s)
 Proof
   strip_tac >>
-  `frame_reachable vs ctx [] [] G tn fn inst s` by
+  `frame_reachable F vs ctx [] [] G tn fn inst s` by
     metis_tac[frame_reachable_while_unrestricted] >>
   drule m2v_call_free_origins >> simp[] >> strip_tac >>
   drule m2v_call_free_alloca_inv >> simp[] >> strip_tac >>
   drule m2v_call_free_reachable >> simp[] >> strip_tac >>
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
-  qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+  qpat_x_assum `ptr_discipline F _ _ _` mp_tac >>
   simp[ptr_discipline_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >> strip_tac >>
   gvs[ptr_state_ok_def] >>
@@ -597,17 +597,17 @@ Theorem m2v_reachable_memory_safety:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline F vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_fresh_names_disjoint fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
     alloca_inv s /\ alloca_bridge fn s /\ m2v_fresh_undef fn s /\
     s.vs_alloca_next < dimword (:256) /\
     (~in_revert_forward fn s /\ ~decode_stop G tn fn s ==> m2v_access_safe fn inst s)
 Proof
   rpt strip_tac >>
-  `frame_reachable vs ctx [] [] G tn fn inst s` by
+  `frame_reachable F vs ctx [] [] G tn fn inst s` by
     metis_tac[frame_reachable_while_unrestricted] >>
   drule m2v_call_free_alloca_inv >> simp[] >> strip_tac >>
   drule m2v_call_free_bridge_fresh >> simp[] >> strip_tac >>

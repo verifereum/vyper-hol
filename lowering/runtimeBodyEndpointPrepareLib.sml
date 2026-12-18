@@ -204,9 +204,9 @@ fun prepare_tm () = ``
             ghost_inv_at (cx_dead H cx) 0 NONE cenv cx es_lock G_b tn_b s_b /\
             gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,func,[])
               (entry,FEMPTY,entry_taint) marks0 (OK s_b,G_b,tn_b) /\
-            ((!fuel. ptr_safe_run (cx_dead H cx) 0 fuel
+            ((!fuel. ptr_safe_run F (cx_dead H cx) 0 fuel
                       unit.cu_context func [] G_b tn_b s_b) ==>
-             !fuel. ptr_safe_blocks (cx_dead H cx) 0 fuel
+             !fuel. ptr_safe_blocks F (cx_dead H cx) 0 fuel
                       unit.cu_context func [] FEMPTY entry_taint entry)``;
 
 fun prepare_entry_tac () =
@@ -333,9 +333,9 @@ fun prepare_reach_tac () =
        ghost_inv_at (cx_dead H cx) 0 NONE cenv cx es_lock G_b tn_b s_b /\
        gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,func,[])
          (entry,FEMPTY,entry_taint) marks0 (OK s_b,G_b,tn_b) /\
-       ((!fuel. ptr_safe_run (cx_dead H cx) 0 fuel
+       ((!fuel. ptr_safe_run F (cx_dead H cx) 0 fuel
                  unit.cu_context func [] G_b tn_b s_b) ==>
-        !fuel. ptr_safe_blocks (cx_dead H cx) 0 fuel
+        !fuel. ptr_safe_blocks F (cx_dead H cx) 0 fuel
           unit.cu_context func [] FEMPTY entry_taint entry)` by
     (reverse (Cases_on `nr`) >-
        (qpat_x_assum `lock_if_nr cx F _ es0 = _` mp_tac >>

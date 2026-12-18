@@ -204,7 +204,7 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) =
     SOME (mk_inst sa.cs_next_id JMP [Label lbl] [])` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn
+  `ptr_safe_step F D lo 0 ctx func PG G tn
      (mk_inst sa.cs_next_id JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, source_memory_write_ranges_def,
@@ -233,7 +233,7 @@ Theorem halting_tail_gas_path_ptr:
                ~is_terminator i.inst_opcode) pre /\
     ret.inst_opcode = RETURN /\
     run_from fuel ctx fn s = Halt final /\
-    ptr_safe_run D lo fuel ctx fn PG G tn s ==>
+    ptr_safe_run F D lo fuel ctx fn PG G tn s ==>
     ?G' tn'. gas_path_ptr D lo ctx fn PG G tn s 0 G' tn' (Halt final)
 Proof
   Induct
@@ -255,8 +255,8 @@ Proof
            metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
          qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >>
          simp[run_from_def]) >>
-      `ptr_safe_step D lo fuel ctx fn PG G tn ret s` by
-        (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+      `ptr_safe_step F D lo fuel ctx fn PG G tn ret s` by
+        (qpat_x_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[ptr_safe_run_def, Once ptr_safe_block_def]) >>
       qexistsl_tac [`G`, `tn`] >>
       irule (cj 3 gas_path_ptr_rules) >> simp[exit_result_def] >>
@@ -272,8 +272,8 @@ Proof
        metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
      qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >>
          simp[run_from_def]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn h s` by
-    (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+  `ptr_safe_step F D lo fuel ctx fn PG G tn h s` by
+    (qpat_x_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ptr_safe_run_def, Once ptr_safe_block_def]) >>
   Cases_on `step_inst_base h s`
   >~ [`step_inst_base h s = OK t`]
@@ -283,24 +283,24 @@ Proof
          Halt final` by
         (qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
          simp[run_from_def, Once exec_block_def]) >>
-      `ptr_safe_run D lo fuel ctx fn PG
-         (FST (ghost_step fuel ctx PG G tn h s))
-         (SND (ghost_step fuel ctx PG G tn h s))
+      `ptr_safe_run F D lo fuel ctx fn PG
+         (FST (ghost_step F fuel ctx PG G tn h s))
+         (SND (ghost_step F fuel ctx PG G tn h s))
          (t with vs_inst_idx := SUC s.vs_inst_idx)` by
-        (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+        (qpat_x_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[ptr_safe_run_def] >>
          drule_all ptr_safe_block_step >> simp[]) >>
       first_x_assum (qspecl_then [`ret`, `t with vs_inst_idx := SUC s.vs_inst_idx`,
-          `fuel`, `ctx`, `fn`, `PG`, `FST (ghost_step fuel ctx PG G tn h s)`,
-          `SND (ghost_step fuel ctx PG G tn h s)`, `bb`, `final`, `D`, `lo`] mp_tac) >>
+          `fuel`, `ctx`, `fn`, `PG`, `FST (ghost_step F fuel ctx PG G tn h s)`,
+          `SND (ghost_step F fuel ctx PG G tn h s)`, `bb`, `final`, `D`, `lo`] mp_tac) >>
       simp[] >> strip_tac >>
       qexistsl_tac [`G'`, `tn'`] >>
       `gas_path_ptr D lo ctx fn PG G tn s (0 + 0) G' tn' (Halt final)`
         suffices_by simp[] >>
       irule (cj 2 gas_path_ptr_rules) >>
-      qexistsl_tac [`FST (ghost_step fuel ctx PG G tn h s)`,
+      qexistsl_tac [`FST (ghost_step F fuel ctx PG G tn h s)`,
                     `t with vs_inst_idx := SUC s.vs_inst_idx`,
-                    `SND (ghost_step fuel ctx PG G tn h s)`] >>
+                    `SND (ghost_step F fuel ctx PG G tn h s)`] >>
       simp[] >> rewrite_tac[gas_path_ptr_edge_def] >> simp[] >>
       qexists_tac `fuel` >> simp[gas_count_step_def])
   >~ [`step_inst_base h s = Halt t`]
@@ -589,9 +589,9 @@ Theorem run_inst_seq_ptr_continuation:
     EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
     inst_seq_ptr D lo ctx func PG G tn code s G' tn' /\
     run_inst_seq code s = OK t /\
-    ptr_safe_run D lo fuel ctx func PG G' tn'
+    ptr_safe_run F D lo fuel ctx func PG G' tn'
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH code) ==>
-    ptr_safe_run D lo fuel ctx func PG G tn s
+    ptr_safe_run F D lo fuel ctx func PG G tn s
 Proof
   Induct >- simp[run_inst_seq_def, inst_seq_ptr_def] >>
   rpt gen_tac >> strip_tac >>
@@ -603,7 +603,7 @@ Proof
   `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
     metis_tac[step_preserves_halted, step_preserves_control_flow] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
-  `ptr_safe_run D lo fuel ctx func PG (step_prov PG G h u)
+  `ptr_safe_run F D lo fuel ctx func PG (step_prov PG G h u)
      (step_taint h s u tn) (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (first_x_assum (qspecl_then
        [`u with vs_inst_idx := SUC s.vs_inst_idx`,
@@ -611,9 +611,9 @@ Proof
         `step_taint h s u tn`, `G'`, `tn'`, `ctx`, `func`, `bb`, `fuel`]
        mp_tac) >>
      fs[run_inst_seq_inst_idx, exec_result_map_def, ADD_CLAUSES]) >>
-  `ptr_safe_step D lo fuel ctx func PG G tn h s` by
+  `ptr_safe_step F D lo fuel ctx func PG G tn h s` by
     (simp[Once ptr_safe_step_def] >> metis_tac[ptr_inst_ok_fuel]) >>
-  `ghost_step fuel ctx PG G tn h s =
+  `ghost_step F fuel ctx PG G tn h s =
      (step_prov PG G h u, step_taint h s u tn)` by
     metis_tac[ghost_step_non_invoke] >>
   `lookup_block u.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>

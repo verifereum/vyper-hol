@@ -90,8 +90,8 @@ val InitialResultWithFmp = ``
     actual.vs_code = initial.vs_code /\ actual.vs_gas_readings = initial.vs_gas_readings /\
     actual.vs_outcomes = initial.vs_outcomes /\ actual.vs_tx_ctx = initial.vs_tx_ctx /\
     actual.vs_block_ctx = initial.vs_block_ctx /\ abi_decode_sim ctx func initial actual /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG Hout qout actual) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)``;
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG Hout qout actual) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)``;
 
 val CshiftModeWithFmp = ``\checked ty tv.
   ^(rand (rator (concl prefix_complete_array_setup_exit_pair_mode_exact_fmp)))``;

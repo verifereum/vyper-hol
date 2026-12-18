@@ -193,9 +193,9 @@ Theorem ghost_defs_fmp_update_under_execution:
       OPTION_MAP
         (\cs. cs with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := p|>)
         (setup_callee callee args s))) /\ raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA ==>
-    !p i e. ghost_step fuel ctx PG G tn inst
+    !p i e. ghost_step F fuel ctx PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ghost_step fuel ctx PG G tn inst s) /\
+      ghost_step F fuel ctx PG G tn inst s) /\
   (!fuel ctx fn PG G tn bb s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -228,9 +228,9 @@ Theorem ghost_defs_fmp_update_under_execution:
       (fn_insts fn) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       bb.bb_instructions ==>
-    !p i e. ghost_block fuel ctx fn PG G tn bb
+    !p i e. ghost_block F fuel ctx fn PG G tn bb
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ghost_block fuel ctx fn PG G tn bb s) /\
+      ghost_block F fuel ctx fn PG G tn bb s) /\
   (!fuel ctx fn PG G tn s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -261,9 +261,9 @@ Theorem ghost_defs_fmp_update_under_execution:
         (setup_callee callee args s))) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       (fn_insts fn) ==>
-    !p i e. ghost_blocks fuel ctx fn PG G tn
+    !p i e. ghost_blocks F fuel ctx fn PG G tn
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ghost_blocks fuel ctx fn PG G tn s)
+      ghost_blocks F fuel ctx fn PG G tn s)
 Proof
   pure_rewrite_tac [LET_THM] >> BETA_TAC >> ho_match_mp_tac ghost_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
@@ -554,9 +554,9 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
       OPTION_MAP
         (\cs. cs with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := p|>)
         (setup_callee callee args s))) /\ raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA ==>
-    !p i e. ptr_safe_step D lo fuel ctx fn PG G tn inst
+    !p i e. ptr_safe_step F D lo fuel ctx fn PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ptr_safe_step D lo fuel ctx fn PG G tn inst s) /\
+      ptr_safe_step F D lo fuel ctx fn PG G tn inst s) /\
   (!D lo fuel ctx fn PG G tn bb s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -589,9 +589,9 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
       (fn_insts fn) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       bb.bb_instructions ==>
-    !p i e. ptr_safe_block D lo fuel ctx fn PG G tn bb
+    !p i e. ptr_safe_block F D lo fuel ctx fn PG G tn bb
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
   (!D lo fuel ctx fn PG G tn s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
       inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
@@ -622,9 +622,9 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
         (setup_callee callee args s))) /\
     EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
       (fn_insts fn) ==>
-    !p i e. ptr_safe_blocks D lo fuel ctx fn PG G tn
+    !p i e. ptr_safe_blocks F D lo fuel ctx fn PG G tn
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-      ptr_safe_blocks D lo fuel ctx fn PG G tn s)
+      ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
   pure_rewrite_tac [LET_THM] >> BETA_TAC >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
@@ -667,9 +667,9 @@ Proof
         (fs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
       Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
                 decode_stop G tn fn s` >> fs[allocas_from_def] >>
-      `ghost_step fuel ctx PG G tn inst
+      `ghost_step F fuel ctx PG G tn inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-        ghost_step fuel ctx PG G tn inst s` by
+        ghost_step F fuel ctx PG G tn inst s` by
         (pure_rewrite_tac[venom_state_fupdcanon] >>
          irule (cj 1 (SRULE [LET_THM] ghost_defs_fmp_update_under_execution)) >> simp[]) >>
       `raw_fmp_result_rel p i e (step_inst fuel ctx inst s)

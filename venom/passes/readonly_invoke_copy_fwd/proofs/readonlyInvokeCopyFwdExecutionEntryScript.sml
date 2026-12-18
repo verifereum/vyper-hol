@@ -60,14 +60,14 @@ QED
 Theorem ricf_execution_unchanged_call_args[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
   eval_operands ops s = SOME args ==>
   ?args'. eval_operands ops t = SOME args' /\
     ricf_opaque_params_agree sites (MAP (op_prov G) ops) args args'
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
@@ -144,7 +144,7 @@ Theorem ricf_execution_call_entry:
   ricf_analyzed_origins vs C stk PG G tn caller callinst s a U B history sites maps /\
   ricf_history_certificates vs C log_of stk PG G tn caller callinst s a U B
     history certificates /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\ ptr_discipline F lo C vs /\
   ricf_full_alloca_copies caller /\ ricf_src_alloca caller /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   active_inst caller callinst s /\ callinst.inst_opcode = INVOKE /\
@@ -172,7 +172,7 @@ Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn caller callinst s n a U B HP H` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  `frame_reachable vs C stk PG G tn caller callinst s` by
+  `frame_reachable F vs C stk PG G tn caller callinst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     metis_tac[ptr_discipline_fn_ptr_ok] >>
@@ -284,7 +284,7 @@ Theorem ricf_execution_unchanged_call_entry:
     history certificates /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies caller /\ ricf_src_alloca caller /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   opaque_use_ok caller /\ active_inst caller callinst s /\
   callinst.inst_opcode = INVOKE /\ decode_invoke callinst = SOME (nm,ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\

@@ -268,9 +268,9 @@ QED
 (* All scalar/shape/success premises above now come from the actual source
    contract and phase-zero control, rather than a new terminal assumption. *)
 Theorem dload_actual_copy_terminal_fields:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [dst;off;sz] /\
   FDOM G SUBSET fn_pv P f /\
@@ -584,9 +584,9 @@ QED
 (* The supply witnesses here are the block/prefix fields of actual control;
    unlike the discarded candidate, no source non-forwarding is assumed. *)
 Theorem dload_actual_terminal_revert_safety:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\ active_inst f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\ active_inst f i s /\
   i.inst_opcode = REVERT /\ i.inst_operands = [dst;sz] /\
   MEM bb f.fn_blocks /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
@@ -704,9 +704,9 @@ Proof
 QED
 
 Theorem dload_actual_copy_terminal_next:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [dst;off;sz] /\
@@ -720,7 +720,7 @@ Theorem dload_actual_copy_terminal_next:
   active_inst g j (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?s' i' emitted'.
     step_inst fuel C i s = OK s' /\
-    frame_reachable vs C cs PG (step_prov PG G i s') (step_taint i s s' tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s') (step_taint i s s' tn)
       f i' (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g
       (s' with vs_inst_idx := SUC s.vs_inst_idx)
@@ -870,9 +870,9 @@ QED
 (* Entry witness: ss/tt are the actual bumped states. No memory agreement
    is asserted after the copy. The terminal alternatives are target-origin. *)
 Theorem dload_actual_copy_terminal_entry:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks) /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
@@ -889,7 +889,7 @@ Theorem dload_actual_copy_terminal_entry:
     step_inst fuel C i s = OK s' /\
     ss = s' with vs_inst_idx := SUC s.vs_inst_idx /\
     tt = t' with vs_inst_idx := SUC t.vs_inst_idx /\
-    frame_reachable vs C cs PG (step_prov PG G i s') (step_taint i s s' tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s') (step_taint i s s' tn)
       f (HD mid) ss /\
     active_inst f (HD mid) ss /\ active_inst g (HD mid) tt /\
     FDOM (step_prov PG G i s') SUBSET fn_pv P f /\
@@ -1099,7 +1099,7 @@ QED
 
 Theorem dload_terminal_assign_next:
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f (EL k mid) s /\
+  frame_reachable F vs C cs PG G tn f (EL k mid) s /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\
   s.vs_inst_idx = a+k /\ t.vs_inst_idx = b+k /\
@@ -1122,7 +1122,7 @@ Theorem dload_terminal_assign_next:
     step_inst fuel C (EL k mid) s = OK s' /\
     ss = s' with vs_inst_idx := SUC s.vs_inst_idx /\
     tt = t' with vs_inst_idx := SUC t.vs_inst_idx /\
-    frame_reachable vs C cs PG (step_prov PG G (EL k mid) s')
+    frame_reachable F vs C cs PG (step_prov PG G (EL k mid) s')
       (step_taint (EL k mid) s s' tn) f (EL (k+1) mid) ss /\
     active_inst f (EL (k+1) mid) ss /\ active_inst g (EL (k+1) mid) tt /\
     FDOM (step_prov PG G (EL k mid) s') SUBSET fn_pv P f /\
@@ -1161,7 +1161,7 @@ Proof
   `active_inst g (EL (k+1) mid) tt` by
     (irule dload_slice_active >> conj_tac >- simp[] >> qexistsl [`b`,`tb`] >>
      simp[Abbr `tt`]) >>
-  `frame_reachable vs C cs PG (step_prov PG G (EL k mid) s')
+  `frame_reachable F vs C cs PG (step_prov PG G (EL k mid) s')
     (step_taint (EL k mid) s s' tn) f (EL (k+1) mid) ss` by
     (qunabbrev_tac `ss` >> irule frame_reachable_next >>
      simp[is_terminator_def] >> metis_tac[]) >>
@@ -1189,9 +1189,9 @@ QED
 Finalise dload_terminal_assign_next
 
 Theorem dload_indexed_terminal_safety:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f (EL k mid) s /\
+  frame_reachable F vs C cs PG G tn f (EL k mid) s /\
   MEM bb f.fn_blocks /\
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\

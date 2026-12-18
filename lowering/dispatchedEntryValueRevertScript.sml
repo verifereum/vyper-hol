@@ -30,7 +30,7 @@ Theorem source_dispatched_value_reject_prefix[local]:
   (?preabort. vars_pc_only ss preabort /\
     !explicit. gas_origin_path T explicit unit.cu_context fn ss []
       (Abort Revert_abort (revert_state (set_returndata [] preabort)))) /\
-  !D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss
+  !D PG G tn fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn PG G tn ss
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule source_typing_ok_external_names_distinct >> strip_tac >>

@@ -51,7 +51,7 @@ Theorem ghost_step_scalar_set:
     inst.inst_opcode = ASSIGN) ==>
    (!x. MEM (Var x) inst.inst_operands ==> x IN scalars)) ==>
   (!x. x IN scalars UNION set inst.inst_outputs ==>
-       FLOOKUP (FST (ghost_step fuel ctx PG G tn inst s)) x = NONE)
+       FLOOKUP (FST (ghost_step F fuel ctx PG G tn inst s)) x = NONE)
 Proof
   strip_tac >> drule_all ghost_step_non_invoke >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] SUBST1_TAC) >>

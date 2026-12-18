@@ -27,7 +27,7 @@ Theorem linear_dispatch_fallback_revert_joint:
     gas_path_mem ctx fn ss 0 (Abort Revert_abort s) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (ss,G,tn) [] (Abort Revert_abort s,G',tn')) /\
-    (!D fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss)
+    (!D fuel. ptr_safe_run F D lo fuel ctx fn PG G tn ss)
 Proof
   strip_tac >>
   `?bb. lookup_block fallback fn.fn_blocks = SOME bb /\
@@ -65,7 +65,7 @@ Proof
       drule gas_origin_path_erase >>
       simp[gas_marked_path_def, revert_state_def, set_returndata_def]) >>
   rpt gen_tac >>
-  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ _ _ ss`
+  qpat_x_assum `!D. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ _ _ ss`
     (qspec_then `D` irule) >>
   irule ptr_safe_blocks_from_phi_free_run >> simp[] >>
   gen_tac >> simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
@@ -133,7 +133,7 @@ Theorem installed_empty_revert_entry:
     t.vs_returndata = [] /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,G',tn')) /\
-    !D fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s
+    !D fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> drule_all installed_empty_revert_code >> strip_tac >>
   qabbrev_tac `alloc = mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]` >>
@@ -202,7 +202,7 @@ Proof
   gen_tac >> simp[ptr_safe_run_def] >>
   `!fuel. step_inst fuel ctx alloc s = OK raw` by
     simp[Abbr `alloc`, step_inst_non_invoke, mk_inst_def] >>
-  `ghost_step fuel ctx PG G tn alloc s = (G1,tn1)` by
+  `ghost_step F fuel ctx PG G tn alloc s = (G1,tn1)` by
     simp[Once ghost_step_def, Abbr `G1`, Abbr `tn1`] >>
   `abort.inst_opcode = REVERT` by simp[Abbr `abort`, mk_inst_def] >>
   simp[Once ptr_safe_block_def, ptr_safe_step_def, is_terminator_def, allocas_from_def] >>
@@ -231,7 +231,7 @@ Theorem linear_runtime_fallback_revert_joint:
     gas_path_mem ctx fn ss 0 (Abort Revert_abort s) /\
     (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
       (ss,G,tn) [] (Abort Revert_abort s,G',tn')) /\
-    !D fuel. ptr_safe_run D 0 fuel ctx fn PG G tn ss
+    !D fuel. ptr_safe_run F D 0 fuel ctx fn PG G tn ss
 Proof
   strip_tac >>
   `allocas_from 0 ss` by simp[allocas_from_def] >>

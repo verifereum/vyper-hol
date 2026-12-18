@@ -15,7 +15,7 @@ Theorem request_cut_lower_dload_cursor:
   dead_wf D /\ o1_ctx_shape CS /\ o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\
   code_layout_valid clip0 /\
   o1_src_inv D CS clip0 /\ callee_first names CS.ctx_functions /\
-  frame_reachable clip0 CT stk PG G un gn i t /\
+  frame_reachable F clip0 CT stk PG G un gn i t /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   t.vs_outcomes = [] ==>
   ?A AG AP BH BP E H L U V astk d f fn gstk j keys live s (suspended:(num -> bool) list) tn.

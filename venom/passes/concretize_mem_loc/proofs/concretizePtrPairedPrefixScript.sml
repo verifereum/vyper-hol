@@ -299,7 +299,7 @@ Theorem ptr_paired_memory_source_while:
     h a ht at done tokens registry births PT TG saved entries H ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done ==>
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state
 Proof
   strip_tac >>

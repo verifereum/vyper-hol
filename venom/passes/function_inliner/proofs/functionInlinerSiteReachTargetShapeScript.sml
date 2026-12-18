@@ -13,7 +13,7 @@ Proof
   strip_tac >> fs[inl_reach_guarded_def, inl_reach_active_def] >>
   (* A return restores the function selected at the saved caller's entry. *)
   `!vs X stk PG G tn fn inst s.
-     frame_reachable vs X stk PG G tn fn inst s ==>
+     frame_reachable F vs X stk PG G tn fn inst s ==>
      lookup_function fn.fn_name X.ctx_functions = SOME fn /\
      EVERY (\f. lookup_function f.cf_fn.fn_name X.ctx_functions =
                 SOME f.cf_fn) stk /\

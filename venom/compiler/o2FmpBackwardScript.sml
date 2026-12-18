@@ -10,7 +10,7 @@ Ancestors
 
 Theorem fmp_stretch_source_context[local]:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s ==>
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s ==>
   o1_ctx_shape_at ShapeO2 X /\ (fmp_src_root vs' fmp gs).vs_vars = FEMPTY /\
   ~(fmp_src_root vs' fmp gs).vs_halted /\ fn_defs_reach_uses fn /\ fn_phis_cover_preds fn
 Proof
@@ -25,7 +25,7 @@ QED
 
 Theorem fmp_stretch_src_defined:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
   IS_SOME (lookup_var v s)
 Proof
@@ -36,7 +36,7 @@ QED
 
 Theorem fmp_stretch_back_kept_nonparam:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM; SETFMP] /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
@@ -93,7 +93,7 @@ QED
 
 Theorem fmp_stretch_back_fmp_ops:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] ==>
   terminates (step_inst k X inst s)
 Proof
@@ -112,7 +112,7 @@ QED
 
 Theorem fmp_stretch_back_block_entry:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn bi sb /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn bi sb /\
   active_inst fn bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   step_inst k X bi sb = OK (jump_to lbl sb) /\
   MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
@@ -126,7 +126,7 @@ QED
 
 Theorem fmp_stretch_back_setfmp:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = SETFMP ==>
   terminates (step_inst k X inst s)
 Proof
@@ -143,7 +143,7 @@ QED
 
 Theorem fmp_stretch_invoke_not_entry:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\
   lookup_function nm X.ctx_functions = SOME callee ==>
@@ -156,7 +156,7 @@ QED
 
 Theorem fmp_stretch_back_forward:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   revert_forward_pair bb s.vs_inst_idx j ==>
   ?reason u. exec_block k X bb s = Abort reason u

@@ -41,8 +41,8 @@ Theorem layout_stage_request_finite_abort_headroom_static[local]:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
@@ -350,8 +350,8 @@ Proof
      simp[raw_mem_ok_def, inst_mem_ok_in_fn_def,
           decodeAbortDefsTheory.decode_read_at_def]) >>
   qabbrev_tac `bf = \d. d with cf_fn := back d.cf_fn` >>
-  `!v ctx stk PG G tn g i t. frame_reachable v ctx stk PG G tn g i t ==>
-      ctx = B ==> frame_reachable v C (MAP bf stk) PG G tn (back g) i t` by
+  `!v ctx stk PG G tn g i t. frame_reachable F v ctx stk PG G tn g i t ==>
+      ctx = B ==> frame_reachable F v C (MAP bf stk) PG G tn (back g) i t` by
     (ho_match_mp_tac frame_reachable_ind >>
      rpt conj_tac >> rpt gen_tac >> strip_tac >> disch_then SUBST_ALL_TAC
      >- (simp[] >> irule (el 1 (CONJUNCTS frame_reachable_rules)) >>
@@ -371,32 +371,32 @@ Proof
            (once_rewrite_tac o single o GSYM) >> simp[])
      >- (simp[Abbr `bf`] >> irule (el 4 (CONJUNCTS frame_reachable_rules)) >>
          simp[])
-     >> qpat_x_assum `B = B ==> frame_reachable _ _ _ _ _ _ _ _ _`
+     >> qpat_x_assum `B = B ==> frame_reachable F _ _ _ _ _ _ _ _ _`
           (assume_tac o SIMP_RULE (srw_ss()) []) >>
      drule (el 5 (CONJUNCTS frame_reachable_rules)) >>
      simp[Abbr `bf`] >>
      disch_then (qspecl_then [`ret`, `s_end`, `s'`, `i'`, `fuel`] mp_tac) >>
      qpat_assum `!k j u. step_inst k B j u = step_inst k C j u`
        (once_rewrite_tac o single o GSYM) >> simp[]) >>
-  `!sh tn R. final_taint vs B sh tn R ==> final_taint vs C sh tn R` by
+  `!sh tn R. final_taint F vs B sh tn R ==> final_taint F vs C sh tn R` by
     (simp[final_taint_def] >> rpt gen_tac >> strip_tac >>
-     rename1 `frame_reachable vs B stk PG G T0 g i t` >>
+     rename1 `frame_reachable F vs B stk PG G T0 g i t` >>
      qexistsl [`MAP bf stk`, `PG`, `G`, `T0`, `back g`, `i`, `t`, `fuel`] >>
      simp[] >> metis_tac[]) >>
-  `taint_within D B vs` by
-    (qpat_assum `taint_within D C vs`
+  `taint_within F D B vs` by
+    (qpat_assum `taint_within F D C vs`
        (strip_assume_tac o REWRITE_RULE[taint_within_def]) >>
      simp[taint_within_def] >> conj_tac
      >- (rpt gen_tac >> strip_tac >>
-         qpat_assum `!v ctx stk PG G tn g i t. frame_reachable v ctx stk PG G tn g i t ==> _`
+         qpat_assum `!v ctx stk PG G tn g i t. frame_reachable F v ctx stk PG G tn g i t ==> _`
            (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
-         qpat_assum `!stk PG G tn g i t k u. frame_reachable vs C stk PG G tn g i t /\ _ ==> _`
+         qpat_assum `!stk PG G tn g i t k u. frame_reachable F vs C stk PG G tn g i t /\ _ ==> _`
            drule >>
          rename1 `step_inst k C i t = OK u` >>
          disch_then (qspecl_then [`k`, `u`] mp_tac) >> simp[]) >>
      rpt gen_tac >> strip_tac >>
-     qpat_assum `!sh tn R. final_taint vs B sh tn R ==> _` (drule_then assume_tac) >>
-     qpat_assum `!sh tn R. final_taint vs C sh tn R ==> _` drule >> simp[]) >>
+     qpat_assum `!sh tn R. final_taint F vs B sh tn R ==> _` (drule_then assume_tac) >>
+     qpat_assum `!sh tn R. final_taint F vs C sh tn R ==> _` drule >> simp[]) >>
   `fixed_region_reserved lo B` by fs[fixed_region_reserved_def] >>
   `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
   `ctx_has_dalloca B <=> ctx_has_dalloca C` by
@@ -445,8 +445,8 @@ Proof
      simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
           phi_ptr_ok_def,
           pointerConfinedDefsTheory.affine_pointer_ops_def]) >>
-  `ptr_discipline lo B vs` by
-    (qpat_assum `ptr_discipline lo C vs`
+  `ptr_discipline F lo B vs` by
+    (qpat_assum `ptr_discipline F lo C vs`
        (strip_assume_tac o REWRITE_RULE[ptr_discipline_def]) >>
      simp[ptr_discipline_def] >> qexists `P` >> conj_tac
      >- (`!g. (fn_ptr_ok P (lift g) <=> fn_ptr_ok P g) /\
@@ -529,7 +529,7 @@ Proof
        (fn th => rpt (pop_assum kall_tac) >> mp_tac th) >>
      simp[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM]) >>
   `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
-    (qpat_assum `ptr_discipline lo B vs`
+    (qpat_assum `ptr_discipline F lo B vs`
        (strip_assume_tac o REWRITE_RULE[ptr_discipline_def]) >>
      qexists `P` >> fs[EVERY_MEM]) >>
   qpat_assum `finite_run B f s _` (strip_assume_tac o MATCH_MP finite_run_entry_active) >>
@@ -587,8 +587,8 @@ Theorem concretize_stage_abort_rq_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
+  dead_wf D /\ taint_within F D C vs /\ EVERY ssa_form C.ctx_functions /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\

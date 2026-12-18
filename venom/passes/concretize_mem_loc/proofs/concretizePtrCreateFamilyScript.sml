@@ -266,7 +266,7 @@ QED
 Theorem ptr_create_family_endpoint_taint[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   MEM a.po_inst.inst_opcode [DELEGATECALL; CREATE; CREATE2] ==>
   taint_ok a.po_fn a.po_taint a.po_inst a.po_state
 Proof
@@ -274,12 +274,12 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
@@ -295,7 +295,7 @@ Theorem ptr_create_family_input_bytes_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -303,7 +303,7 @@ Theorem ptr_create_family_input_bytes_static[local]:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -468,14 +468,14 @@ Theorem ptr_create_family_delegate_endpoint_execution_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -542,7 +542,7 @@ Theorem ptr_create_family_endpoint_execution_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -550,7 +550,7 @@ Theorem ptr_create_family_endpoint_execution_static[local]:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -630,7 +630,7 @@ Theorem ptr_paired_prefix_create_successor_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -638,7 +638,7 @@ Theorem ptr_paired_prefix_create_successor_static[local]:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -660,13 +660,13 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst` by
     (`MEM a.po_inst (fn_insts a.po_fn)` by
@@ -774,7 +774,7 @@ Theorem ptr_create_family_delegate_structural_successor_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -782,7 +782,7 @@ Theorem ptr_create_family_delegate_structural_successor_static[local]:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -810,13 +810,13 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst` by
     (`MEM a.po_inst (fn_insts a.po_fn)` by
@@ -1007,7 +1007,7 @@ Theorem ptr_create_family_delegate_write_certificate_static[local]:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -1026,13 +1026,13 @@ Proof
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
-  `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  `frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by (drule_all ptr_frame_sizes_static >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `~in_revert_forward a.po_fn a.po_state` by
     (`ALL_DISTINCT (fn_labels a.po_fn)` by
@@ -1045,7 +1045,7 @@ Proof
        simp[get_instruction_def] >>
      simp[in_revert_forward_def] >> strip_tac >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> simp[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
     ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -1219,7 +1219,7 @@ Theorem ptr_create_family_delegate_write_certificate:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -1243,7 +1243,7 @@ Theorem ptr_paired_prefix_delegate_successor_static[local]:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -1251,7 +1251,7 @@ Theorem ptr_paired_prefix_delegate_successor_static[local]:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -1314,7 +1314,7 @@ Theorem ptr_paired_create_prefix_normalize_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -1333,7 +1333,7 @@ Theorem ptr_paired_create_prefix_normalize_static:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\

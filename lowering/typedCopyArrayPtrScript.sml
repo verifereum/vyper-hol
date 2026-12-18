@@ -59,8 +59,8 @@ Theorem ghost_run_jump_no_phi:
     step_inst_base inst s = OK (jump_to lbl s) /\ ~s.vs_halted /\
     lookup_block lbl fn.fn_blocks = SOME target /\
     phi_prefix_length target.bb_instructions = 0 ==>
-    ghost_run (SUC fuel) ctx fn PG G tn s =
-    ghost_run fuel ctx fn PG G tn (jump_to lbl s)
+    ghost_run F (SUC fuel) ctx fn PG G tn s =
+    ghost_run F fuel ctx fn PG G tn (jump_to lbl s)
 Proof
   rpt strip_tac >>
   `step_inst (SUC fuel) ctx inst s = OK (jump_to lbl s)` by
@@ -91,9 +91,9 @@ Theorem ptr_safe_run_jump_no_phi:
     step_inst_base inst s = OK (jump_to lbl s) /\ ~s.vs_halted /\
     lookup_block lbl fn.fn_blocks = SOME target /\
     phi_prefix_length target.bb_instructions = 0 ==>
-    (ptr_safe_run D lo (SUC fuel) ctx fn PG G tn s <=>
-     ptr_safe_step D lo (SUC fuel) ctx fn PG G tn inst s /\
-     ptr_safe_run D lo fuel ctx fn PG G tn (jump_to lbl s))
+    (ptr_safe_run F D lo (SUC fuel) ctx fn PG G tn s <=>
+     ptr_safe_step F D lo (SUC fuel) ctx fn PG G tn inst s /\
+     ptr_safe_run F D lo fuel ctx fn PG G tn (jump_to lbl s))
 Proof
   rpt strip_tac >>
   `step_inst (SUC fuel) ctx inst s = OK (jump_to lbl s)` by
@@ -126,24 +126,24 @@ Theorem finite_ptr_continuation_chain:
       ((?G' tn' s'. H (SUC i) G' tn' s' /\
         (!fuel r. run_from fuel ctx fn s' = r /\ (!e. r <> Error e) ==>
           ?fuel'. run_from fuel' ctx fn s = r /\
-            ghost_run fuel' ctx fn PG G tn s =
-              ghost_run fuel ctx fn PG G' tn' s' /\
-            (ptr_safe_run D lo fuel ctx fn PG G' tn' s' ==>
-             ptr_safe_run D lo fuel' ctx fn PG G tn s))) \/
+            ghost_run F fuel' ctx fn PG G tn s =
+              ghost_run F fuel ctx fn PG G' tn' s' /\
+            (ptr_safe_run F D lo fuel ctx fn PG G' tn' s' ==>
+             ptr_safe_run F D lo fuel' ctx fn PG G tn s))) \/
        (?fuel r. run_from fuel ctx fn s = r /\ exit_result r /\
-         (!e. r <> Error e) /\ R (ghost_run fuel ctx fn PG G tn s) r /\
-         ptr_safe_run D lo fuel ctx fn PG G tn s))) ==>
+         (!e. r <> Error e) /\ R (ghost_run F fuel ctx fn PG G tn s) r /\
+         ptr_safe_run F D lo fuel ctx fn PG G tn s))) ==>
     !i G tn s. i <= count /\ H i G tn s ==>
       ((?G' tn' s'. H count G' tn' s' /\
         (!fuel r. run_from fuel ctx fn s' = r /\ (!e. r <> Error e) ==>
           ?fuel'. run_from fuel' ctx fn s = r /\
-            ghost_run fuel' ctx fn PG G tn s =
-              ghost_run fuel ctx fn PG G' tn' s' /\
-            (ptr_safe_run D lo fuel ctx fn PG G' tn' s' ==>
-             ptr_safe_run D lo fuel' ctx fn PG G tn s))) \/
+            ghost_run F fuel' ctx fn PG G tn s =
+              ghost_run F fuel ctx fn PG G' tn' s' /\
+            (ptr_safe_run F D lo fuel ctx fn PG G' tn' s' ==>
+             ptr_safe_run F D lo fuel' ctx fn PG G tn s))) \/
        (?fuel r. run_from fuel ctx fn s = r /\ exit_result r /\
-         (!e. r <> Error e) /\ R (ghost_run fuel ctx fn PG G tn s) r /\
-         ptr_safe_run D lo fuel ctx fn PG G tn s))
+         (!e. r <> Error e) /\ R (ghost_run F fuel ctx fn PG G tn s) r /\
+         ptr_safe_run F D lo fuel ctx fn PG G tn s))
 Proof
   rpt gen_tac >> disch_tac >> gen_tac >>
   rename1 `i <= n` >>

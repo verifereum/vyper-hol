@@ -28,11 +28,11 @@ Definition gas_path_ptr_edge_def:
       get_instruction bb s.vs_inst_idx = SOME inst /\
       step_inst fuel ctx inst s = middle /\
       n = gas_count_step fuel ctx inst s /\
-      ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+      ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
       ((?t. middle = OK t /\ ~is_terminator inst.inst_opcode /\
             ~t.vs_halted /\
             r = OK (t with vs_inst_idx := SUC s.vs_inst_idx) /\
-            (G', tn') = ghost_step fuel ctx PG G tn inst s) \/
+            (G', tn') = ghost_step F fuel ctx PG G tn inst s) \/
        (?t. middle = OK t /\ is_terminator inst.inst_opcode /\
             t.vs_halted /\ r = Halt t /\ G' = G /\ tn' = tn) \/
        (?t target entered.

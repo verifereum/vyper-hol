@@ -10,8 +10,8 @@ Ancestors
 
 Theorem fmp_cov_call_point:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn ivk s /\
   ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
@@ -22,8 +22,8 @@ Theorem fmp_cov_call_point:
   eval_operands ops t = SOME args /\ setup_callee callee' args t = SOME cs /\
   enters_block callee' cs t1 /\ active_inst callee' ti1 t1 ==>
   ?stk1 PG1 G1 tn1 fn1 inst1 s1.
-    frame_reachable vs C stk1 PG1 G1 tn1 fn1 inst1 s1 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk1 PG1 G1 tn1 fn1 inst1 s1 /\
+    frame_reachable F vs C stk1 PG1 G1 tn1 fn1 inst1 s1 /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk1 PG1 G1 tn1 fn1 inst1 s1 /\
     active_inst fn1 inst1 s1 /\ ~s1.vs_halted /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk1 PG1 G1 tn1 fn1 s1 lo t1 ((t,lo)::ts) /\
@@ -46,7 +46,7 @@ Proof
   `t2 = t1` by
     (gvs[enters_block_def] >> metis_tac[]) >>
   gvs[] >>
-  `frame_reachable vs C
+  `frame_reachable F vs C
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) sops) FEMPTY (tn with t_var := FEMPTY) callee inst s1` by
@@ -55,7 +55,7 @@ Proof
     (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `ivk`, `s` |-> `s`, `G` |-> `G`,
       `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) sops) FEMPTY (tn with t_var := FEMPTY) callee inst s1` by

@@ -785,8 +785,8 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (tn1.t_stor = tn0.t_stor) ⇒
   (tn1.t_trans = tn0.t_trans) ⇒
   (tn1.t_imm = tn0.t_imm) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
-            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G0 tn0 p) ⇒
+  (∀D. (∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
+            ∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G0 tn0 p) ⇒
   (vars_pc_only vs u) ⇒
   (Abbrev (site = ARB)) ⇒
   (default_registration_resources unit.cu_context fn site 0 checked u tn1) ⇒
@@ -878,8 +878,8 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (∀D explicit.
           gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
             [] (OK s0,G2,tn2)) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
-            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
+  (∀D. (∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+            ∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
   (lookup_function src tx.function_name External tops =
         SOME (mut,nr,args,[],ret,fbody)) ⇒
   (ALL_DISTINCT (FLAT (MAP (external_name_keys_toplevel src) tops))) ⇒
@@ -1582,9 +1582,9 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
           gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK dispatch_u,Gu,tnu)) ⇒
   (∀D. (∀fuel.
-               ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
+               ptr_safe_run F D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
             ∀fuel.
-              ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+              ptr_safe_run F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
                 start) ⇒
   (∀common entries specs off.
           MEM (ExternalDefaults common entries specs off) groups ⇒
@@ -1673,9 +1673,9 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (∀D explicit.
           gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
             (dispatch_u,Gu,tnu) [] (OK hit,Gh,tnh)) ⇒
-  (∀D. (∀fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
+  (∀D. (∀fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
             ∀fuel.
-              ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
+              ptr_safe_run F D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
   (compile_group_dispatch_linear
       (MAP
          (λgroup.
@@ -1858,8 +1858,8 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (∀D explicit.
           gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
             [] (OK s0,G2,tn2)) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
-            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
+  (∀D. (∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+            ∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
   (∀D explicit.
           gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
             (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)) ⇒
@@ -1999,9 +1999,9 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (s0.vs_gas_readings = start.vs_gas_readings) ⇒
   (lookup_block "__entry" fn.fn_blocks = SOME entry_bb) ⇒
   (phi_prefix_length entry_bb.bb_instructions = 0) ⇒
-  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+  (∀D. (∀fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
             ∀fuel.
-              ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+              ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
                 start) ⇒
   (Abbrev
           (base_env =
@@ -3838,10 +3838,10 @@ val linked_registered_path_tac =
      conj_tac >- first_assum ACCEPT_TAC >>
      drule_all_then ACCEPT_TAC lowering_context_ok_block_phi) >>
   rename1 `phi_prefix_length entry_bb.bb_instructions = 0` >>
-  `!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+  `!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G2 tn2 s0) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
     (gen_tac >> strip_tac >>
-     `!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+     `!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
        (MATCH_MP_TAC (Q.INST [`explicit` |-> `explicit`, `t` |-> `s0`,
          `H` |-> `G2`, `u` |-> `tn2`]
          selectedAcceptedInterfacesTheory.selected_zero_path_ptr_pullback) >>
@@ -3904,8 +3904,8 @@ val linked_registered_lock_success_tac =
     gas_path_mem unit.cu_context fn start 0 (OK s_b) /\
     (!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK s_b,G_b,tn_b)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
     alloca_history fn s_b /\ return_buf_frame NONE registered_env locked s_b /\
     local_ptrs_reserved registered_env locked /\ fresh_vars_wrt locked s_b /\
     ~block_is_terminated locked /\ ~s_b.vs_halted /\
@@ -3953,7 +3953,7 @@ val linked_registered_lock_success_tac =
      qpat_assum `!H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 /\ _`
        (qspec_then `H` ACCEPT_TAC)) >>
   rename1 `alloca_history fn s_b` >>
-  rename1 `ptr_safe_run _ _ _ _ _ _ G_b tn_b s_b` >>
+  rename1 `ptr_safe_run F _ _ _ _ _ _ G_b tn_b s_b` >>
   drule_all_then (map_every assume_tac o CONJUNCTS) external_body_lock_frame >>
   `expr_sim_inv_mods mods registered_env cx entry_types es_lock` by
     (qpat_assum `expr_sim_inv_mods mods registered_env cx entry_types es0` mp_tac >>
@@ -4622,7 +4622,7 @@ fun linked_registered_compose_tac {horizon_tac, tails_tac, exempt_tac,
       >- (gen_tac >> strip_tac >> BETA_TAC >>
           qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) [] (OK s_b,G_b,tn_b)`
             (qspec_then `cx_dead H cx` (fn start_path =>
-              qpat_assum `!D. (!fuel. ptr_safe_run _ _ _ _ _ _ G_b tn_b s_b) ==> _`
+              qpat_assum `!D. (!fuel. ptr_safe_run F _ _ _ _ _ _ G_b tn_b s_b) ==> _`
                 (qspec_then `cx_dead H cx` (fn ptr => ACCEPT_TAC (CONJ start_path ptr)))))) >>
       conj_tac >- (BETA_TAC >>
         first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND] o BETA_RULE)) >>
@@ -5316,7 +5316,7 @@ fun linked_terminal_abort_path_tac marks result =
     (qpat_assum `!D. gas_origin_ptr_path _ (start,_,_) ^marks (^result,_,_)`
       (qspec_then `ARB` (ACCEPT_TAC o CONJUNCT1 o
         MATCH_MP (SPEC_ALL gas_origin_ptr_path_projections)))) >>
-  `!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+  `!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
     (rpt gen_tac >> irule entryDispatchPtrTheory.ptr_safe_blocks_from_phi_free_run >>
      (reverse conj_tac >-
        (simp[NoAsms, Abbr `start`] >> qexists_tac `entry_bb` >>
@@ -7540,11 +7540,11 @@ val linked_empty_entry_open_tac =
   rename1 `phi_prefix_length entry_bb.bb_instructions = 0`;
 
 val linked_empty_entry_ptr_tac =
-  `!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn []
+  `!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn []
             fallback_body_G fallback_body_taint fallback_body_vs) ==>
-       !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+       !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
     (gen_tac >> strip_tac >>
-     `!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+     `!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
        (MATCH_MP_TAC (Q.INST [`explicit` |-> `explicit`, `t` |-> `fallback_body_vs`,
          `H` |-> `fallback_body_G`, `u` |-> `fallback_body_taint`]
          selectedAcceptedInterfacesTheory.selected_zero_path_ptr_pullback) >>
@@ -8146,7 +8146,7 @@ val linked_grouped_fallback_reject_tac =
      drule_all (SIMP_RULE (srw_ss()) []
        (Q.INST [`args` |-> `[]`,`dflts` |-> `[]`] linked_external_value_reject_trace)) >>
      disch_then (qspec_then `SOME vs.vs_outcomes` ACCEPT_TAC)) >>
-  `!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+  `!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
     (qspecl_then [`unit.cu_context`,`fn`,`vs`,`abort_state`,`abort_prov`,`abort_taint`,`[]`]
        mp_tac entry_joint_revert_exit >>
      qpat_assum `Abbrev (start = _)`
@@ -9067,7 +9067,7 @@ val linked_grouped_reject_path_tac =
      qexistsl_tac [`Gh`,`hit`,`tnh`] >> asm_rewrite_tac[]);
 
 val linked_grouped_reject_exit_tac =
-  `!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+  `!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
     (qspecl_then [`unit.cu_context`,`fn`,`vs`,`abort_state`,`abort_prov`,`abort_taint`,`[]`]
        mp_tac entry_joint_revert_exit >>
      qpat_assum `Abbrev (start = vs with <|vs_prev_bb := NONE;
@@ -12317,7 +12317,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_exi
   `phi_prefix_length bb.bb_instructions = 0` by
     (qpat_assum `!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==> _`
        (drule_then ACCEPT_TAC)) >>
-  `!fuel. ptr_safe_run (cx_dead H cx) 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+  `!fuel. ptr_safe_run F (cx_dead H cx) 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
     suspend "linked_grouped_default_exit_safe" >>
   irule entryDispatchPtrTheory.ptr_safe_blocks_from_phi_free_run >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -12780,8 +12780,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_reg
     alloca_history fn s_b /\ ~s_b.vs_halted /\
     s_b.vs_gas_readings = DROP (LENGTH init_marks) vs.vs_gas_readings /\
     s_b.vs_code = vs.vs_code /\ s_b.vs_labels = vs.vs_labels /\
-    ((!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
-       !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
+    ((!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
+       !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
     !fuel r. run_from fuel unit.cu_context fn s_b = r /\ (!e. r <> Error e) ==>
               ?fuel'. run_context fuel' unit.cu_context vs = r` by
     (gen_tac >>
@@ -12794,8 +12794,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_reg
      disch_then ACCEPT_TAC) >>
   pop_assum (fn paths =>
     map_every assume_tac (CONJUNCTS (Q.SPEC `ARB` paths)) >>
-    `!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
-          !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
+    `!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
+          !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start` by
       (gen_tac >> map_every assume_tac (CONJUNCTS (Q.SPEC `D` paths)) >>
        first_assum ACCEPT_TAC)) >>
   suspend "linked_grouped_default_formals"
@@ -13140,8 +13140,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
     gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s_b) /\
     (!D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
       (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
+    (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint start) /\
     alloca_history fn s_b /\ return_buf_frame NONE registered_env locked s_b /\
     local_ptrs_reserved registered_env locked /\ fresh_vars_wrt locked s_b /\
     ~block_is_terminated locked /\ ~s_b.vs_halted /\
@@ -13186,7 +13186,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
             conj_tac >- qpat_assum `alloca_history fn s0` ACCEPT_TAC >>
             conj_tac >- qpat_assum `gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s0)` ACCEPT_TAC >>
             conj_tac >- qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC >>
-            conj_tac >- qpat_assum `!D. (!fuel. ptr_safe_run D _ fuel _ _ _ G2 tn2 s0) ==> _` ACCEPT_TAC >>
+            conj_tac >- qpat_assum `!D. (!fuel. ptr_safe_run F D _ fuel _ _ _ G2 tn2 s0) ==> _` ACCEPT_TAC >>
             asm "before_lock_stmtghost" ACCEPT_TAC) >>
          simp_tac bool_ss []) >>
      `es_lock = es0` by
@@ -13201,7 +13201,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      simp_tac bool_ss [] >>
      conj_tac >- qpat_assum `gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s0)` ACCEPT_TAC >>
      conj_tac >- qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)` ACCEPT_TAC >>
-     conj_tac >- qpat_assum `!D. (!fuel. ptr_safe_run D _ fuel _ _ _ G2 tn2 s0) ==> _` ACCEPT_TAC >>
+     conj_tac >- qpat_assum `!D. (!fuel. ptr_safe_run F D _ fuel _ _ _ G2 tn2 s0) ==> _` ACCEPT_TAC >>
      conj_tac >- qpat_assum `alloca_history fn s0` ACCEPT_TAC >>
      conj_tac >- qpat_assum `return_buf_frame NONE registered_env registered s0` ACCEPT_TAC >>
      conj_tac >- qpat_assum `local_ptrs_reserved registered_env registered` ACCEPT_TAC >>
@@ -13215,7 +13215,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      rpt gen_tac >> disch_tac >>
      asm "before_lock_stmtghost" (qspec_then `H` ACCEPT_TAC)) >>
   rename1 `alloca_history fn s_b` >>
-  rename1 `ptr_safe_run _ _ _ _ _ _ G_b tn_b s_b` >>
+  rename1 `ptr_safe_run F _ _ _ _ _ _ G_b tn_b s_b` >>
   `!H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ==>
      storage_well_formed_on cx es_lock (FST H)` by
     (gen_tac >>
@@ -13897,7 +13897,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
       >- (gen_tac >> strip_tac >> BETA_TAC >>
           qpat_assum `!D. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)`
             (qspec_then `cx_dead H cx` (fn start_path =>
-              qpat_assum `!D. (!fuel. ptr_safe_run _ _ _ _ _ _ G_b tn_b s_b) ==> _`
+              qpat_assum `!D. (!fuel. ptr_safe_run F _ _ _ _ _ _ G_b tn_b s_b) ==> _`
                 (qspec_then `cx_dead H cx` (fn ptr => ACCEPT_TAC (CONJ start_path ptr)))))) >>
       conj_tac
       >- (BETA_TAC >>

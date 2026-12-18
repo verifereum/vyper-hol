@@ -52,7 +52,7 @@ Proof
     fs[o1_initial_state_ok_def] >>
   drule_all (Q.INST [`lo` |-> `0`, `C0` |-> `stage 0`, `vs` |-> `vi`]
     request_cut_pre_walk) >> strip_tac >>
-  `taint_within_rq_upto D k (stage 0) vi` by fs[raw_safe_rq_upto_def] >>
+  `taint_within_rq_upto F D k (stage 0) vi` by fs[raw_safe_rq_upto_def] >>
   drule_all request_cut_walk_recording >>
   disch_then (qx_choosel_then [`f0`, `i0`, `s0`, `n0`, `u0`] strip_assume_tac) >>
   `LENGTH s0.vs_requests < LENGTH u0.vs_requests` by simp[] >>

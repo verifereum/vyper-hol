@@ -359,13 +359,13 @@ Theorem simplify_cfg_stage_src_frame_initial:
   o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
   EVERY (\fn. EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn))
     C.ctx_functions /\
-  o1_initial_state_ok vs /\ o1_src_inv D C vs /\ ptr_discipline lo C vs ==>
+  o1_initial_state_ok vs /\ o1_src_inv D C vs /\ ptr_discipline F lo C vs ==>
   (!stk PG G tn fn inst s.
-     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        vs C' stk PG G tn fn inst s ==>
      (access_ok lo G fn inst s /\ taint_ok fn tn inst s \/ decode_stop G tn fn s) /\
      allocas_from lo s /\ (ctx_has_dalloca C' ==> allocas_below_fmp s)) /\
-  taint_within D C' vs /\ mem_inv dload_offset_ok C' vs
+  taint_within F D C' vs /\ mem_inv dload_offset_ok C' vs
 Proof
   strip_tac >>
   `C' = C with ctx_functions := MAP simplify_cfg_fn C.ctx_functions` by
@@ -377,7 +377,7 @@ Proof
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
   `scfg_context_trace C C'` by metis_tac[scfg_context_trace_simplify_cfg] >>
-  `taint_within D C vs /\ mem_inv dload_offset_ok C vs` by
+  `taint_within F D C vs /\ mem_inv dload_offset_ok C vs` by
     fs[o1_src_inv_def] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
     metis_tac[scfg_simplify_cfg_no_dalloca] >>
@@ -443,14 +443,14 @@ Theorem simplify_cfg_stage_src_extras_initial:
     C.ctx_functions /\
   o1_initial_state_ok vs /\ o1_src_inv D C vs ==>
   EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
-  (?lo. fixed_region_reserved lo C' /\ ptr_discipline lo C' vs) /\
-  taint_within D C' vs /\ fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
+  (?lo. fixed_region_reserved lo C' /\ ptr_discipline F lo C' vs) /\
+  taint_within F D C' vs /\ fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
   strip_tac >>
   drule_all simplify_cfg_stage_src_static >> strip_tac >>
   drule_all simplify_cfg_stage_src_headroom_initial >> strip_tac >>
-  `?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs` by
+  `?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs` by
     (qpat_x_assum `o1_src_inv _ _ _` mp_tac >> simp[o1_src_inv_def] >>
      metis_tac[]) >>
   drule_all simplify_cfg_stage_src_frame_initial >> strip_tac >>
@@ -466,8 +466,8 @@ Theorem simplify_cfg_stage_src_extras:
     C.ctx_functions /\
   o1_run_state_ok vs /\ o1_src_inv D C vs ==>
   EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
-  (?lo. fixed_region_reserved lo C' /\ ptr_discipline lo C' vs) /\
-  taint_within D C' vs /\ fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
+  (?lo. fixed_region_reserved lo C' /\ ptr_discipline F lo C' vs) /\
+  taint_within F D C' vs /\ fmp_free_ctx C' /\ mem_inv dload_offset_ok C' vs /\
   mem_inv dload_headroom_ok C' vs
 Proof
   simp[o1_run_state_ok_def] >>

@@ -46,7 +46,7 @@ Proof
     fs[layout_ordinary_trace_def] >>
   qpat_x_assum `layout_ordinary_state _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[layout_ordinary_state_def] >> strip_tac >> gvs[] >> fs[ETA_AX] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (drule_all joint_trace_edge_at >> strip_tac >>
      gvs[] >> fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>

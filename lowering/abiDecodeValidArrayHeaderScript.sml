@@ -78,7 +78,7 @@ Proof
   disch_then (qspecl_then [`ARB`, `ARB`, `ctx`, `PG`, `ARB`]
     (qx_choose_then `G1` (qx_choose_then `tn1` strip_assume_tac))) >>
   qpat_x_assum `frag_exec_ptr _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `!D lower ctx' func. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `!D lower ctx' func. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` kall_tac >>
   `loaded = update_var (STRING #"%" (toString sa.cs_next_var)) (mload a s) s` by
     (qpat_x_assum `run_inst_seq (emitted_insts sa middle) s = OK loaded` mp_tac >>
      simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def,

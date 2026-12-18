@@ -168,8 +168,8 @@ Theorem external_entry_registration_joint:
                 (!e. r <> Error e) ==>
                 ?fuel'. run_context fuel' unit.cu_context vs = r) /\
       (!D.
-        (!fuel. ptr_safe_run D 0 fuel unit.cu_context func [] G0 tn0 s0) ==>
-        !fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+        (!fuel. ptr_safe_run F D 0 fuel unit.cu_context func [] G0 tn0 s0) ==>
+        !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
           (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                       vs_inst_idx := 0 |>)) /\
       (!H : (bool # bytes32 # type_value) list # num list.
@@ -292,8 +292,8 @@ Theorem selected_entry_after_lock:
   gas_path_mem ctx func ss (LENGTH marks0) (OK s0) /\
   (!D. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
     (ss,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0)) /\
-  (!D. (!fuel. ptr_safe_run D 0 fuel ctx func [] G0 tn0 s0) ==>
-    !fuel. ptr_safe_blocks D 0 fuel ctx func [] FEMPTY entry_taint ss) /\
+  (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func [] G0 tn0 s0) ==>
+    !fuel. ptr_safe_blocks F D 0 fuel ctx func [] FEMPTY entry_taint ss) /\
   (!H : (bool # bytes32 # type_value) list # num list.
     stmt_state_rel H ctx func cenv cx es0 s0 /\
     ghost_inv H NONE cenv cx es0 G0 tn0 s0) ==>
@@ -301,8 +301,8 @@ Theorem selected_entry_after_lock:
     gas_path_mem ctx func ss (LENGTH marks0) (OK s) /\
     (!D. gas_origin_ptr_path (D,0,explicit,ctx,func,[])
       (ss,FEMPTY,entry_taint) marks0 (OK s,G,tn)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel ctx func [] G tn s) ==>
-      !fuel. ptr_safe_blocks D 0 fuel ctx func [] FEMPTY entry_taint ss) /\
+    (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func [] G tn s) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel ctx func [] FEMPTY entry_taint ss) /\
     alloca_history func s /\ return_buf_frame NONE cenv sl s /\
     local_ptrs_reserved cenv sl /\ fresh_vars_wrt sl s /\
     ~block_is_terminated sl /\ ~s.vs_halted /\
@@ -419,10 +419,10 @@ Theorem external_entry_locked_joint:
       !st0 H. valid_horizon
         (initial_evaluation_context am.sources am.layouts tx NONE) st0 H
         es_lock.storage_trace ==>
-        ((!fuel. ptr_safe_run
+        ((!fuel. ptr_safe_run F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
             0 fuel unit.cu_context func [] G tn s) ==>
-          !fuel. ptr_safe_blocks
+          !fuel. ptr_safe_blocks F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
             0 fuel unit.cu_context func [] FEMPTY entry_taint
             (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
@@ -607,10 +607,10 @@ Theorem external_entry_subst_consts_joint:
         valid_horizon
           (initial_evaluation_context am.sources am.layouts tx NONE) st0 H
           es0.storage_trace ==>
-        ((!fuel. ptr_safe_run
+        ((!fuel. ptr_safe_run F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
             0 fuel unit.cu_context func [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_blocks
+          !fuel. ptr_safe_blocks F
             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
             0 fuel unit.cu_context func [] FEMPTY entry_taint
             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";

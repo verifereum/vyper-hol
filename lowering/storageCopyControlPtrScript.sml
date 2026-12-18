@@ -17,7 +17,7 @@ Theorem copy_loop_jump_path_ptr:
   gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
 Proof
   strip_tac >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn inst s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn inst s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def] >>
      gvs[source_memory_write_ranges_def, source_memory_read_ranges_def] >>

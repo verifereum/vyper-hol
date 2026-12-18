@@ -251,7 +251,7 @@ Inductive lower_budget_path:
       in_decode_abort_prefix p.bp_fn p.bp_state \/
       ((in_revert_forward p.bp_fn p.bp_state \/
         mem_safe_step fuel ctx i p.bp_state) /\
-       ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+       ptr_safe_step F D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
          p.bp_taint i p.bp_state)) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetStep (LENGTH h) p i fuel (OK t) q])
@@ -271,7 +271,7 @@ Inductive lower_budget_path:
     (checked ==>
       (in_revert_forward p.bp_fn p.bp_state \/
        mem_safe_step fuel ctx i p.bp_state) /\
-      ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+      ptr_safe_step F D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
         p.bp_taint i p.bp_state) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetStep (LENGTH h) p i fuel (OK t) q])
@@ -315,7 +315,7 @@ Inductive lower_budget_path:
     (checked ==>
       (in_revert_forward p.bp_fn p.bp_state \/
        mem_safe_step fuel ctx i p.bp_state) /\
-      ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+      ptr_safe_step F D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
         p.bp_taint i p.bp_state) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetReturn (LENGTH h) p i fuel ret s_end s' q])
@@ -619,7 +619,7 @@ val call_budget_headers = [
                    (initial_state am []) H obs ==>
                (?h_cert G' tn'. (H,h_cert,marks,INR (r,G',tn')) IN certificates) /\
                external_call_result_rel H tops ret tx (res, am', rqs) r /\
-               (!fuel. ptr_safe_blocks
+               (!fuel. ptr_safe_blocks F
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))
                  0 fuel unit.cu_context func [] FEMPTY entry_taint
@@ -749,7 +749,7 @@ QED
 
 Theorem lower_budget_frame_history:
   !vs ctx stk PG G tn fn inst s.
-    frame_reachable vs ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs ctx stk PG G tn fn inst s ==>
     !D lo explicit. ~vs.vs_halted ==>
     ?name entry lbl entered h marks.
       ctx.ctx_entry = SOME name /\

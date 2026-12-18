@@ -14,11 +14,11 @@ Theorem request_cut_lower_dload_paired:
   dead_wf D /\ o1_ctx_shape C /\ o1_ctx_shape CT /\
   o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\
   code_layout_valid clip0 /\ o1_src_inv D C clip0 /\ callee_first names C.ctx_functions /\
-  frame_reachable v CT stkT PT gT un fnT i t /\
-  taint_within_rq_upto D k C v /\ LENGTH t.vs_requests = k /\
+  frame_reachable F v CT stkT PT gT un fnT i t /\
+  taint_within_rq_upto F D k C v /\ LENGTH t.vs_requests = k /\
   i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
   k < LENGTH t'.vs_requests ==>
-  ?stk PG G tn fn s s'. frame_reachable v C stk PG G tn fn i s /\
+  ?stk PG G tn fn s s'. frame_reachable F v C stk PG G tn fn i s /\
     active_inst fn i s /\ ~in_revert_forward fn s /\
     LENGTH s.vs_requests = k /\ s.vs_outcomes = t.vs_outcomes /\
     step_inst fuel C i s = OK s' /\ k < LENGTH s'.vs_requests /\
@@ -33,7 +33,7 @@ Proof
   drule_all ld_request_growth_external >> strip_tac >>
   `EVERY wf_function CT.ctx_functions` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `?stkC. frame_reachable clip0 CT stkC PT gT un fnT i
+  `?stkC. frame_reachable F clip0 CT stkC PT gT un fnT i
       (t with vs_outcomes := [])` by
     (drule_all request_cut_clip_visit >> fs[]) >>
   mp_tac (Q.INST [`CS` |-> `C`, `CT` |-> `CT`, `rp` |-> `rp`, `view` |-> `view`,
@@ -55,10 +55,10 @@ Proof
   qpat_x_assum `(s with vs_outcomes := []) = sc` (SUBST_ALL_TAC o SYM) >>
   `active_inst fn i s /\ ~in_revert_forward fn s` by
     fs[in_revert_forward_def, revert_forward_at_def] >>
-  `ptr_discipline clip0.vs_alloca_next C clip0` by
+  `ptr_discipline F clip0.vs_alloca_next C clip0` by
     metis_tac[ld_o1_src_inv_frontier_discipline_static] >>
   `?P. !g. MEM g C.ctx_functions ==> fn_ptr_ok P g` by
-    (qpat_assum `ptr_discipline _ C clip0` mp_tac >>
+    (qpat_assum `ptr_discipline F _ C clip0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_discipline_def, EVERY_MEM] >>
      metis_tac[]) >>
   drule_all request_cut_lower_dload_visit >>
@@ -67,7 +67,7 @@ Proof
        (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
     tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
        (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (qpat_assum `taint_within_rq_upto D k C v`
+    (qpat_assum `taint_within_rq_upto F D k C v`
        (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_rq_upto_def]) >>
      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`fuel`,`s'`] mp_tac) >>
      simp[request_cut_def]) >>

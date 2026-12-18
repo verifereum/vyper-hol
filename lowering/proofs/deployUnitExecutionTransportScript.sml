@@ -118,8 +118,8 @@ Theorem ptr_safe_blocks_raw_fmp[local]:
   EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
     inst.inst_opcode <> DALLOCA) (fn_insts fn)) ctx.ctx_functions /\
   EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
-    (fn_insts fn) /\ ptr_safe_blocks D lo fuel ctx fn PG G tn s ==>
-  ptr_safe_blocks D lo fuel ctx fn PG G tn
+    (fn_insts fn) /\ ptr_safe_blocks F D lo fuel ctx fn PG G tn s ==>
+  ptr_safe_blocks F D lo fuel ctx fn PG G tn
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
 Proof
   strip_tac >> pure_rewrite_tac[venom_state_fupdcanon] >>
@@ -174,7 +174,7 @@ Proof
   (conj_tac >- metis_tac[deploy_venom_result_rel_raw_fmp_transport]) >>
   gen_tac >>
   qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _` drule >> strip_tac >>
-  qpat_x_assum `!fuel. ptr_safe_blocks _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `!fuel. ptr_safe_blocks F _ _ _ _ _ _ _ _ _`
     (qspec_then `fuel` assume_tac) >>
   drule_all ptr_safe_blocks_raw_fmp >>
   disch_then (assume_tac o SRULE []) >> metis_tac[]

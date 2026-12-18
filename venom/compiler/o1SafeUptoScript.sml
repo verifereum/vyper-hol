@@ -65,8 +65,6 @@ Definition taint_within_upto_def:
        ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata)
 End
 
-Overload ptr_discipline_upto[inferior] = ``ptr_discipline_upto F``
-Overload taint_within_upto[inferior] = ``taint_within_upto F``
 
 Theorem callee_entry_taint_drop_upto:
   (ptr_discipline_upto T lo n ctx vs ==> ptr_discipline_upto F lo n ctx vs) /\
@@ -85,7 +83,7 @@ Definition o1_ptr_safe_upto_def:
     reserved_intervals_wf C.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
     fmp_free_ctx C /\ fixed_region_reserved lo C /\
-    ptr_discipline_upto lo n C vs /\ taint_within_upto D n C vs
+    ptr_discipline_upto F lo n C vs /\ taint_within_upto F D n C vs
 End
 
 Definition o1_safe_upto_def:
@@ -103,13 +101,13 @@ Proof
 QED
 
 Theorem ptr_discipline_upto_mono:
-  m <= n /\ ptr_discipline_upto lo n ctx vs ==> ptr_discipline_upto lo m ctx vs
+  m <= n /\ ptr_discipline_upto F lo n ctx vs ==> ptr_discipline_upto F lo m ctx vs
 Proof
   rw[ptr_discipline_upto_def] >> metis_tac[gas_cut_mono]
 QED
 
 Theorem taint_within_upto_mono:
-  m <= n /\ taint_within_upto D n ctx vs ==> taint_within_upto D m ctx vs
+  m <= n /\ taint_within_upto F D n ctx vs ==> taint_within_upto F D m ctx vs
 Proof
   rw[taint_within_upto_def] >> metis_tac[gas_cut_mono]
 QED
@@ -129,13 +127,13 @@ Proof
 QED
 
 Theorem ptr_discipline_upto_whole:
-  ptr_discipline lo ctx vs ==> !n. ptr_discipline_upto lo n ctx vs
+  ptr_discipline F lo ctx vs ==> !n. ptr_discipline_upto F lo n ctx vs
 Proof
   rw[ptr_discipline_def, ptr_discipline_upto_def] >> metis_tac[]
 QED
 
 Theorem taint_within_upto_whole:
-  taint_within D ctx vs ==> !n. taint_within_upto D n ctx vs
+  taint_within F D ctx vs ==> !n. taint_within_upto F D n ctx vs
 Proof
   rw[taint_within_def, taint_within_upto_def] >>
   fs[final_taint_def] >> metis_tac[]
@@ -143,7 +141,7 @@ QED
 
 Theorem o1_src_inv_ptr_safe_upto:
   o1_src_inv D C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs ==>
+  ptr_discipline F lo C vs ==>
   !n. o1_safe_upto D lo n C vs
 Proof
   rw[o1_src_inv_def, o1_safe_upto_def, o1_ptr_safe_upto_def] >>
@@ -210,15 +208,15 @@ QED
 
 (* The whole-run facts are the guarded ones at that n. *)
 Theorem ptr_discipline_upto_all:
-  ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) ctx vs ==>
-  ptr_discipline lo ctx vs
+  ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) ctx vs ==>
+  ptr_discipline F lo ctx vs
 Proof
   rw[ptr_discipline_def, ptr_discipline_upto_def] >> metis_tac[]
 QED
 
 Theorem taint_within_upto_all:
-  taint_within_upto D (SUC (LENGTH vs.vs_gas_readings)) ctx vs ==>
-  taint_within D ctx vs
+  taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) ctx vs ==>
+  taint_within F D ctx vs
 Proof
   rw[taint_within_def, taint_within_upto_def, final_taint_def] >>
   metis_tac[]
@@ -230,7 +228,7 @@ QED
 Definition alloca_frontier_upto_def:
   alloca_frontier_upto n C vs <=>
     !stk PG G tn fn inst s.
-      frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
+      frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
       s.vs_alloca_next < dimword (:256)
 End
 

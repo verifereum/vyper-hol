@@ -43,7 +43,7 @@ QED
 Theorem ricf_abort_scalar[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2;CALL] /\
   MEM op inst.inst_operands /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
@@ -52,7 +52,7 @@ Theorem ricf_abort_scalar[local]:
   eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
@@ -76,7 +76,7 @@ QED
 Theorem ricf_abort_observer[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2] /\
   (MEM inst.inst_opcode [CREATE;CREATE2] ==> ~s.vs_call_ctx.cc_static) /\
   step_inst fuel C inst s = Abort reason u ==>
@@ -123,7 +123,7 @@ QED
 Theorem ricf_abort_call[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = CALL /\ step_inst fuel C inst s = Abort reason u ==>
   ?v. step_inst fuel Ct inst t = Abort reason v
 Proof
@@ -169,9 +169,9 @@ QED
 Theorem ricf_execution_noninvoke_abort:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
+  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline F lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = Abort reason u ==>
   ?v. step_inst fuel Ct inst t = Abort reason v

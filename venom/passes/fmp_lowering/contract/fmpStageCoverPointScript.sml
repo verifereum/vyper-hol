@@ -26,12 +26,12 @@ Theorem fmp_cov_point_restored_next[local]:
     !k. fmp_target_run k C' name
       (t2 with vs_inst_idx := SUC t.vs_inst_idx) (n-1) u) /\
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\ active_inst fn' ti t /\
+  frame_reachable F vs' C' stk' PG' G' tn' fn' ti t /\ active_inst fn' ti t /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\
   (MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
@@ -100,12 +100,12 @@ Theorem fmp_cov_point_next:
     !k. fmp_target_run k C' name
       (t2 with vs_inst_idx := SUC t.vs_inst_idx) (n-1) u) /\
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\ active_inst fn' ti t /\
+  frame_reachable F vs' C' stk' PG' G' tn' fn' ti t /\ active_inst fn' ti t /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\

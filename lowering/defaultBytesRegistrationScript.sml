@@ -75,8 +75,8 @@ Theorem default_bytes_registration_step_footprint:
     gas_path_mem ctx fn s 0 (OK out) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK out,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. v IN FDOM out.vs_vars ==>
       v IN FDOM s.vs_vars \/ not_fresh_at decoded v)
 Proof
@@ -258,8 +258,8 @@ Theorem default_bytes_registration_step:
     gas_path_mem ctx fn s 0 (OK out) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
        (s,G,tn) [] (OK out,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u out) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u out) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

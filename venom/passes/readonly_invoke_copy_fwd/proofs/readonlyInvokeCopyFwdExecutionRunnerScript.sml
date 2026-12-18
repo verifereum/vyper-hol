@@ -26,7 +26,7 @@ Theorem ricf_execution_recursive_return:
   block_reach vs C (f::stk) PG FEMPTY tn0 fn cs /\
   run_blocks k C fn cs = IntRet ret se /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\
   bind_outputs f.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME s' /\
   active_inst f.cf_fn next (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>

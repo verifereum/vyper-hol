@@ -23,11 +23,11 @@ val dload_joint_return_closed_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ((?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -69,8 +69,8 @@ val dload_joint_return_closed_header = ``
     (adopt_return_fmp rt (merge_callee_state d.cf_state tend)) = SOME t' /\
   active_inst d.cf_fn j (t' with vs_inst_idx := SUC d.cf_state.vs_inst_idx) ==>
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -178,7 +178,7 @@ Resume dload_joint_return_closed_static[origins]:
     (lookup_var a s = NONE <=> lookup_var a t = NONE)` by
     metis_tac[fn_ir_vars_operand] >>
   Cases_on `cs` >- gvs[] >>
-  rename1 `frame_reachable vs C (c::cs0) PG G tn f ri s` >>
+  rename1 `frame_reachable F vs C (c::cs0) PG G tn f ri s` >>
   Cases_on `fs` >- gvs[] >>
   rename1 `dload_boundary_core fl lo (e::fs0) _ _ _ _ _ _ _ _ _ _ _ _` >>
   Cases_on `fs0` >- gvs[] >>
@@ -202,7 +202,7 @@ QED
 Resume dload_joint_return_closed_static[pop]:
   drule_at (Pat `dload_boundary_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
     dload_normal_return >>
-  disch_then (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `frame_reachable F _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `active_inst _ _ _`)) >>
   disch_then (drule_at (Pat `ptr_use_ok _ _ _`)) >>
   disch_then (drule_at (Pat `step_inst _ _ _ _ = _`)) >>
@@ -211,11 +211,11 @@ Resume dload_joint_return_closed_static[pop]:
   simp[] >>
   strip_tac >>
   `~decode_stop G tn f s` by
-    (qpat_assum `frame_reachable vs C (c::cs0) PG G tn f ri s`
+    (qpat_assum `frame_reachable F vs C (c::cs0) PG G tn f ri s`
        (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C cs0 c.cf_params (DRESTRICT c.cf_prov (COMPL (set c.cf_inst.inst_outputs)))
     (tn with t_var := DRESTRICT c.cf_tvar (COMPL (set c.cf_inst.inst_outputs)))
     c.cf_fn i (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)` by

@@ -43,8 +43,8 @@ Theorem source_primitive_decoder_reentry_ptr_origin:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (d + C <= s.vs_alloca_next /\ d + C < dimword (:256) ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK t,H,u))
@@ -169,8 +169,8 @@ Theorem source_primitive_decoder_reentry_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>

@@ -71,9 +71,9 @@ Theorem prefix_loop_element_arith_block:
       H = set_prov G [x] (if opc = ADD then first_prov G [a;c] else NONE);
       qt = step_taint i s t tn
   in
-    (ptr_safe_block D lo fuel ctx fn PG H qt bb
+    (ptr_safe_block F D lo fuel ctx fn PG H qt bb
        (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >>
@@ -112,8 +112,8 @@ Theorem prefix_loop_element_mload_pair:
       qt = step_taint i s t tn
   in
     step_inst_base i s = OK t /\ step_inst fuel ctx i s = OK t /\
-    ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-    ghost_step fuel ctx PG G tn i s = (H,qt) /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+    ghost_step F fuel ctx PG G tn i s = (H,qt) /\
     op_taint qt (Var x) = {} /\
     qt.t_mem = tn.t_mem /\ qt.t_stor = tn.t_stor /\
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
@@ -144,9 +144,9 @@ Theorem prefix_loop_element_mload_block:
       H = DRESTRICT G (COMPL {x});
       qt = step_taint i s t tn
   in
-    (ptr_safe_block D lo fuel ctx fn PG H qt bb
+    (ptr_safe_block F D lo fuel ctx fn PG H qt bb
        (t with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   mp_tac prefix_loop_element_mload_pair >>
@@ -320,9 +320,9 @@ Theorem prefix_loop_element_mload_cursor_block:
       H = DRESTRICT G (COMPL {x});
       qt = step_taint i s t tn
   in
-    (ptr_safe_block D lo fuel ctx fn PG H qt bb
+    (ptr_safe_block F D lo fuel ctx fn PG H qt bb
        (t with vs_inst_idx := cursor+1) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (s with vs_inst_idx := cursor)` by
@@ -353,9 +353,9 @@ Theorem prefix_loop_element_arith_cursor_block:
       H = set_prov G [x] (if opc = ADD then first_prov G [a;c] else NONE);
       qt = step_taint i s t tn
   in
-    (ptr_safe_block D lo fuel ctx fn PG H qt bb
+    (ptr_safe_block F D lo fuel ctx fn PG H qt bb
        (t with vs_inst_idx := cursor+1) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (s with vs_inst_idx := cursor)` by
@@ -380,10 +380,10 @@ Theorem prefix_loop_element_dload_cursor_block:
   abi_decode_load DLOAD a s = w /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   get_instruction bb cursor = SOME (mk_inst iid DLOAD [off] [x]) ==>
-  (ptr_safe_block D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
+  (ptr_safe_block F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
      (tn with t_var := tn.t_var |+ (x,{})) bb
      ((update_var x w s) with vs_inst_idx := cursor+1) ==>
-   ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+   ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (s with vs_inst_idx := cursor)` by
@@ -416,9 +416,9 @@ Theorem prefix_loop_element_dynamic_uniform_pair:
     (!cursor fuel bb.
       get_instruction bb cursor = SOME (mk_inst iid DLOAD [head] [x]) /\
       get_instruction bb (cursor+1) = SOME (mk_inst (iid+1) ADD [base_op;Var x] [y]) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+2) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   qabbrev_tac `w = abi_decode_load DLOAD a s` >>
@@ -592,8 +592,8 @@ Theorem prefix_loop_element_indexed_uniform_pair:
       get_instruction bb cursor = SOME (mk_inst iid ADD [dst;Lit 32w] [x]) /\
       get_instruction bb (cursor+1) = SOME (mk_inst (iid+1) MUL [idx;Lit stride] [y]) /\
       get_instruction bb (cursor+2) = SOME (mk_inst (iid+2) ADD [Var x;Var y] [z]) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := cursor+3) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := cursor+3) ==>
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   qabbrev_tac `s1 = update_var x (d+32w) s` >>
@@ -742,9 +742,9 @@ Theorem prefix_loop_indexed_compiled_uniform_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st st') ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st st'))) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st st')) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >> drule prefix_loop_indexed_code >> simp[] >> strip_tac >> fs[] >>
   qabbrev_tac `v0 = "%" ++ toString st.cs_next_var` >>
@@ -800,9 +800,9 @@ Theorem prefix_loop_dynamic_compiled_uniform_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st st') ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st st'))) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st st')) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >> drule prefix_loop_dynamic_code >> strip_tac >> fs[] >>
   `base_op <> Var ("%" ++ toString st.cs_next_var)` by
@@ -851,9 +851,9 @@ Theorem prefix_loop_mload_compiled_uniform_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st st') ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st st'))) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st st')) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `loaded = Var ("%" ++ toString st.cs_next_var) /\
@@ -918,35 +918,35 @@ QED
 Theorem prefix_loop_element_uniform_append:
   (!cursor fuel bb.
     (!k. k < LENGTH xs ==> get_instruction bb (cursor+k) = SOME (EL k xs)) ==>
-    ptr_safe_block D lo fuel ctx fn PG H qt bb
+    ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (m with vs_inst_idx := cursor+LENGTH xs) ==>
-    ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor)) /\
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor)) /\
   (!cursor fuel bb.
     (!k. k < LENGTH ys ==> get_instruction bb (cursor+k) = SOME (EL k ys)) ==>
-    ptr_safe_block D lo fuel ctx fn PG J rt bb
+    ptr_safe_block F D lo fuel ctx fn PG J rt bb
       (t with vs_inst_idx := cursor+LENGTH ys) ==>
-    ptr_safe_block D lo fuel ctx fn PG H qt bb (m with vs_inst_idx := cursor)) ==>
+    ptr_safe_block F D lo fuel ctx fn PG H qt bb (m with vs_inst_idx := cursor)) ==>
   !cursor fuel bb.
     (!k. k < LENGTH (xs++ys) ==>
       get_instruction bb (cursor+k) = SOME (EL k (xs++ys))) ==>
-    ptr_safe_block D lo fuel ctx fn PG J rt bb
+    ptr_safe_block F D lo fuel ctx fn PG J rt bb
       (t with vs_inst_idx := cursor+LENGTH (xs++ys)) ==>
-    ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor)
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor)
 Proof
   rpt strip_tac >>
-  qpat_x_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block _ _ _ _ _ _ G tn _ _` irule >>
+  qpat_x_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block F _ _ _ _ _ _ G tn _ _` irule >>
   conj_tac
   >- (rpt strip_tac >>
       qpat_x_assum `!k. k < LENGTH (xs++ys) ==> _` (qspec_then `k` mp_tac) >>
       simp[EL_APPEND1]) >>
   qpat_x_assum `!cursor fuel bb. _ ==> _ ==> _` irule >>
   reverse conj_tac
-  >- (qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  >- (qpat_x_assum `ptr_safe_block F _ _ _ _ _ _ _ _ _ _` mp_tac >>
       simp_tac bool_ss [LENGTH_APPEND,ADD_ASSOC]) >>
   rpt strip_tac >>
   qpat_x_assum `!k. k < LENGTH (xs++ys) ==> _`
     (qspec_then `LENGTH xs+k` mp_tac) >>
-  qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `ptr_safe_block F _ _ _ _ _ _ _ _ _ _` kall_tac >>
   `LENGTH xs+k < LENGTH (xs++ys)` by simp[] >>
   `EL (LENGTH xs+k) (xs++ys) = EL k ys` by simp[EL_APPEND2] >>
   pure_asm_rewrite_tac [ADD_ASSOC] >> simp_tac bool_ss []
@@ -1015,9 +1015,9 @@ Theorem prefix_loop_optional_compiled_uniform_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st st') ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st st'))) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st st')) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   Cases_on `dyn` >> simp[] >> strip_tac
   >- (drule_all prefix_loop_dynamic_compiled_uniform_pair >>
@@ -1053,9 +1053,9 @@ Theorem prefix_loop_element_setup_uniform_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st c4) ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st c4))) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st c4)) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts st c4)` by
@@ -1182,17 +1182,17 @@ Proof
          qpat_x_assum `!n. st.cs_next_var <= n ==> _` (qspec_then `n` mp_tac) >>
          (impl_tac >- (Cases_on `dec_info_needs_offset di` >> fs[] >> decide_tac)) >> simp[]) >>
       simp[]) >>
-  qpat_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block _ _ _ _ _ _ G tn _ _`
+  qpat_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block F _ _ _ _ _ _ G tn _ _`
     (mp_then Any (qspecl_then [`emitted_insts c1 c2`,`s2`,`q2`,`H2`] mp_tac)
       prefix_loop_element_uniform_append) >>
   simp_tac bool_ss [GSYM AND_IMP_INTRO] >>
   (impl_tac >- first_assum ACCEPT_TAC) >> disch_tac >>
-  qpat_x_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block _ _ _ _ _ _ G tn _ _`
+  qpat_x_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block F _ _ _ _ _ _ G tn _ _`
     (mp_then Any (qspecl_then [`emitted_insts c2 c3`,`s3`,`q3`,`H3`] mp_tac)
       prefix_loop_element_uniform_append) >>
   simp_tac bool_ss [GSYM AND_IMP_INTRO] >>
   (impl_tac >- first_assum ACCEPT_TAC) >> disch_tac >>
-  qpat_x_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block _ _ _ _ _ _ G tn _ _`
+  qpat_x_assum `!cursor fuel bb. _ ==> _ ==> ptr_safe_block F _ _ _ _ _ _ G tn _ _`
     (mp_then Any (qspecl_then [`emitted_insts c3 c4`,`t`,`q4`,`H4`] mp_tac)
       prefix_loop_element_uniform_append) >>
   simp_tac bool_ss [GSYM AND_IMP_INTRO] >>
@@ -1248,9 +1248,9 @@ Theorem prefix_loop_element_setup_labels_pair:
     (!cursor fuel bb.
       (!k. k < LENGTH (emitted_insts st st') ==>
         get_instruction bb (cursor+k) = SOME (EL k (emitted_insts st st'))) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := cursor+LENGTH (emitted_insts st st')) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_inst_idx := cursor))
 Proof
   strip_tac >>
   `abi_decoder_operand_live st.cs_next_var (Lit 0w)` by

@@ -13,8 +13,8 @@ Ancestors
 
 Theorem scfg_request_cut_frame_rows:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  ptr_discipline_rq_upto lo k C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ptr_discipline_rq_upto F lo k C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk PG G tn g j t /\ request_cut k t ==>
   (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
   allocas_from lo t /\
@@ -32,21 +32,21 @@ QED
 
 Theorem scfg_request_cut_taint:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  taint_within_rq_upto D k C vs ==>
-  taint_within_rq_upto D k C' vs
+  taint_within_rq_upto F D k C vs ==>
+  taint_within_rq_upto F D k C' vs
 Proof
   strip_tac >> simp[taint_within_rq_upto_def] >> conj_tac
   >- (rpt strip_tac >>
       drule_all scfg_context_trace_live_frame_back >> strip_tac >>
       drule_all scfg_live_position_request_back >>
       disch_then (qspec_then `C` strip_assume_tac) >>
-      rename1 `frame_reachable vs C fs PG G tn f i src` >>
+      rename1 `frame_reachable F vs C fs PG G tn f i src` >>
       rename1 `step_inst fuel C i src = OK out` >>
       `active_inst f i src` by metis_tac[scfg_frame_reachable_active] >>
       `request_cut k src` by
         fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
            venom_state_component_equality] >>
-      qpat_x_assum `taint_within_rq_upto D k C vs` mp_tac >>
+      qpat_x_assum `taint_within_rq_upto F D k C vs` mp_tac >>
       simp[taint_within_rq_upto_def] >>
       disch_then (CONJUNCTS_THEN2 (mp_tac o Q.SPECL
         [`fs`, `PG`, `G`, `tn`, `f`, `i`, `src`, `fuel`, `out`]) (K all_tac)) >>
@@ -55,13 +55,13 @@ Proof
   drule_all scfg_context_trace_live_frame_back >> strip_tac >>
   drule_all scfg_live_position_halt_back >>
   disch_then (qspec_then `C` strip_assume_tac) >>
-  rename1 `frame_reachable vs C fs PG G tn f i src` >>
+  rename1 `frame_reachable F vs C fs PG G tn f i src` >>
   rename1 `step_inst fuel C i src = Halt out` >>
   `active_inst f i src` by metis_tac[scfg_frame_reachable_active] >>
   `request_cut k src` by
     fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
        venom_state_component_equality] >>
-  qpat_x_assum `taint_within_rq_upto D k C vs` mp_tac >>
+  qpat_x_assum `taint_within_rq_upto F D k C vs` mp_tac >>
   simp[taint_within_rq_upto_def] >>
   disch_then (CONJUNCTS_THEN2 (K all_tac) (mp_tac o Q.SPECL
     [`fs`, `PG`, `G`, `tn`, `f`, `i`, `src`, `fuel`, `out`])) >>
@@ -252,7 +252,7 @@ Proof
     metis_tac[scfg_context_trace_simplify_cfg, scfg_simplify_cfg_no_dalloca] >>
   conj_tac >| [
     fs[raw_safe_rq_upto_def] >> rpt conj_tac
-    >- (qpat_assum `ptr_discipline_rq_upto lo k C vs`
+    >- (qpat_assum `ptr_discipline_rq_upto F lo k C vs`
           (strip_assume_tac o REWRITE_RULE [ptr_discipline_rq_upto_def]) >>
         pure_rewrite_tac[ptr_discipline_rq_upto_def] >>
         conj_tac >- first_assum ACCEPT_TAC >>

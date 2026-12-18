@@ -30,7 +30,7 @@ Theorem prefix_bool_body_arith_ptr_step:
   (opc = ADD \/ opc = MUL) /\
   op_taint tn a = {} /\ op_taint tn b = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid opc [a;b] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid opc [a;b] [x]) s
 Proof
   rpt strip_tac >> gvs[] >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
@@ -46,7 +46,7 @@ Theorem prefix_bool_body_add_ghost:
   eval_operand a s = SOME u /\ eval_operand b s = SOME v ==>
   let inst = mk_inst iid ADD [a;b] [x];
       t = update_var x (u+v) s
-  in ghost_step fuel ctx PG G tn inst s =
+  in ghost_step F fuel ctx PG G tn inst s =
     (set_prov G [x] (first_prov G [a;b]), step_taint inst s t tn)
 Proof
   rpt strip_tac >> simp[] >>
@@ -59,7 +59,7 @@ Theorem prefix_bool_body_mul_ghost:
   eval_operand a s = SOME u /\ eval_operand b s = SOME v ==>
   let inst = mk_inst iid MUL [a;b] [x];
       t = update_var x (u*v) s
-  in ghost_step fuel ctx PG G tn inst s =
+  in ghost_step F fuel ctx PG G tn inst s =
     (DRESTRICT G (COMPL {x}), step_taint inst s t tn)
 Proof
   rpt strip_tac >> simp[] >>
@@ -231,8 +231,8 @@ Theorem prefix_bool_body_arith_certificate:
       q = step_taint inst s t tn
   in
     step_inst_base inst s = OK t /\ step_inst f ctx inst s = OK t /\
-    ptr_safe_step D lo f ctx fn PG G tn inst s /\
-    ghost_step f ctx PG G tn inst s = (H,q) /\
+    ptr_safe_step F D lo f ctx fn PG G tn inst s /\
+    ghost_step F f ctx PG G tn inst s = (H,q) /\
     FLOOKUP H x = (if opc = ADD then first_prov G [a;b] else NONE) /\
     op_taint q (Var x) = {} /\
     q.t_mem = tn.t_mem /\ q.t_stor = tn.t_stor /\
@@ -253,7 +253,7 @@ Resume prefix_bool_body_arith_certificate[add]:
   gvs[] >> rpt strip_tac >>
   `step_inst_base (mk_inst iid ADD [a;b] [x]) s = OK (update_var x (u+v) s)` by
     (irule slotCopyExecutionTheory.slot_copy_step_add >> simp[]) >>
-  `ghost_step f ctx PG G tn (mk_inst iid ADD [a;b] [x]) s =
+  `ghost_step F f ctx PG G tn (mk_inst iid ADD [a;b] [x]) s =
     (set_prov G [x] (first_prov G [a;b]),
      step_taint (mk_inst iid ADD [a;b] [x]) s (update_var x (u+v) s) tn)` by
     (irule (SRULE [LET_THM] prefix_bool_body_add_ghost) >> simp[]) >>
@@ -273,7 +273,7 @@ Resume prefix_bool_body_arith_certificate[mul]:
   gvs[] >> rpt strip_tac >>
   `step_inst_base (mk_inst iid MUL [a;b] [x]) s = OK (update_var x (u*v) s)` by
     (irule slotCopyExecutionTheory.slot_copy_step_mul >> simp[]) >>
-  `ghost_step f ctx PG G tn (mk_inst iid MUL [a;b] [x]) s =
+  `ghost_step F f ctx PG G tn (mk_inst iid MUL [a;b] [x]) s =
     (DRESTRICT G (COMPL {x}),
      step_taint (mk_inst iid MUL [a;b] [x]) s (update_var x (u*v) s) tn)` by
     (irule (SRULE [LET_THM] prefix_bool_body_mul_ghost) >> simp[]) >>
@@ -349,10 +349,10 @@ Theorem prefix_bool_body_increment_store:
   in
     step_inst_base j s = OK t /\ step_inst_base k t = OK u /\
     run_inst_seq [j;k] s = OK u /\
-    (!f. ptr_safe_step D lo f ctx fn PG G tn j s /\
-         ghost_step f ctx PG G tn j s = (H,q) /\
-         ptr_safe_step D lo f ctx fn PG H q k t /\
-         ghost_step f ctx PG H q k t = (H,r)) /\
+    (!f. ptr_safe_step F D lo f ctx fn PG G tn j s /\
+         ghost_step F f ctx PG G tn j s = (H,q) /\
+         ptr_safe_step F D lo f ctx fn PG H q k t /\
+         ghost_step F f ctx PG H q k t = (H,r)) /\
     r.t_mem = tn.t_mem DIFF {p | scratch <= p /\ p < scratch+32} /\
     r.t_stor = tn.t_stor /\ r.t_trans = tn.t_trans /\ r.t_imm = tn.t_imm /\
     (!v. v <> inc ==> op_taint r (Var v) = op_taint tn (Var v) /\
@@ -397,7 +397,7 @@ Resume prefix_bool_body_increment_store[paired]:
   >- (simp[Abbr `j`] >> irule prefix_bool_body_arith_ptr_step >>
       simp[op_taint_def]) >>
   conj_tac
-  >- (`ghost_step f ctx PG G tn j s =
+  >- (`ghost_step F f ctx PG G tn j s =
         (set_prov G [inc] (first_prov G [Var iv;Lit 1w]),q)` by
         (simp[Abbr `q`, Abbr `j`, Abbr `t`, ADD1, GSYM word_add_n2w] >>
          irule (SRULE [LET_THM] prefix_bool_body_add_ghost) >>
@@ -586,8 +586,8 @@ Theorem prefix_bool_body_scratch_read:
     step_inst_base inst s = OK t /\
     step_inst fuel ctx inst (s with vs_inst_idx := idx) =
       OK (t with vs_inst_idx := idx) /\
-    ptr_safe_step D lo fuel ctx fn PG G tn inst (s with vs_inst_idx := idx) /\
-    ghost_step fuel ctx PG G tn inst (s with vs_inst_idx := idx) = (H,q) /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn inst (s with vs_inst_idx := idx) /\
+    ghost_step F fuel ctx PG G tn inst (s with vs_inst_idx := idx) = (H,q) /\
     op_taint q (Var iv) = {} /\ FLOOKUP H iv = NONE /\
     q.t_mem = tn.t_mem /\ q.t_stor = tn.t_stor /\
     q.t_trans = tn.t_trans /\ q.t_imm = tn.t_imm /\
@@ -654,12 +654,12 @@ Finalise prefix_bool_body_scratch_read
 Theorem prefix_bool_success_idx[local]:
   MEM inst.inst_opcode [MLOAD;ADD;MUL;DLOAD;SHR;ISZERO;ASSERT;MSTORE] /\
   step_inst f ctx inst s = OK s' /\
-  (!check_fn. ptr_safe_step D lo f ctx check_fn PG G tn inst s) /\
-  ghost_step f ctx PG G tn inst s = (G',tn') ==>
+  (!check_fn. ptr_safe_step F D lo f ctx check_fn PG G tn inst s) /\
+  ghost_step F f ctx PG G tn inst s = (G',tn') ==>
   step_inst f ctx inst (s with vs_inst_idx := idx) =
     OK (s' with vs_inst_idx := idx) /\
-  ptr_safe_step D lo f ctx fn PG G tn inst (s with vs_inst_idx := idx) /\
-  ghost_step f ctx PG G tn inst (s with vs_inst_idx := idx) = (G',tn')
+  ptr_safe_step F D lo f ctx fn PG G tn inst (s with vs_inst_idx := idx) /\
+  ghost_step F f ctx PG G tn inst (s with vs_inst_idx := idx) = (G',tn')
 Proof
   strip_tac >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
@@ -761,13 +761,13 @@ Theorem prefix_bool_body_paired:
       (!j f. j<N ==>
         step_inst f ctx (EL j I) (V j) =
           OK ((EL (j+1) U) with vs_inst_idx := k+j) /\
-        ptr_safe_step D lo f ctx fn PG (EL j gs) (EL j ts) (EL j I) (V j) /\
-        ghost_step f ctx PG (EL j gs) (EL j ts) (EL j I) (V j) =
+        ptr_safe_step F D lo f ctx fn PG (EL j gs) (EL j ts) (EL j I) (V j) /\
+        ghost_step F f ctx PG (EL j gs) (EL j ts) (EL j I) (V j) =
           (EL (j+1) gs,EL (j+1) ts)) /\
       (let H = LAST gs; q = LAST ts in
         (if w2n w < 2 then
           (!f. step_inst f ctx (EL 14 I) (V 14) = OK J /\
-            ptr_safe_step D lo f ctx fn PG H q (EL 14 I) (V 14)) /\
+            ptr_safe_step F D lo f ctx fn PG H q (EL 14 I) (V 14)) /\
           mload d J = n2w ncount /\ mload scratch J = n2w (SUC i) /\
           (!j. j<SUC i ==> mload (d+32+32*j) J =
             if j=i then w else value j) /\
@@ -784,13 +784,13 @@ Theorem prefix_bool_body_paired:
             (p+len<=scratch \/ scratch+32<=p) ==>
             mem_bytes_at p len J.vs_memory = mem_bytes_at p len s.vs_memory)
         else !f.
-          ptr_safe_step D lo f ctx fn PG H q (EL 10 I) (V 10) /\
+          ptr_safe_step F D lo f ctx fn PG H q (EL 10 I) (V 10) /\
           step_inst f ctx (EL 10 I) (V 10) =
             Abort Revert_abort (revert_state (set_returndata [] (V 10)))) /\
         (!bb. isPREFIX I (DROP k bb.bb_instructions) ==>
-          ((w2n w<2 ==> !f. ptr_safe_blocks D lo f ctx fn PG
+          ((w2n w<2 ==> !f. ptr_safe_blocks F D lo f ctx fn PG
               (entry_prov fn J H) (entry_taint_vars fn J q) J) ==>
-            !f. ptr_safe_block D lo f ctx fn PG G tn bb s)))
+            !f. ptr_safe_block F D lo f ctx fn PG G tn bb s)))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >>
@@ -843,9 +843,9 @@ Resume prefix_bool_body_paired[assembly]:
   qabbrev_tac `t0 = step_taint (mk_inst iid MLOAD [Var ip] [iv]) s u0 tn` >>
   `(!f. step_inst f ctx (EL 0 insns) (s with vs_inst_idx := k) =
            OK (u0 with vs_inst_idx := k) /\
-         ptr_safe_step D lo f ctx fn PG G tn (EL 0 insns)
+         ptr_safe_step F D lo f ctx fn PG G tn (EL 0 insns)
            (s with vs_inst_idx := k) /\
-         ghost_step f ctx PG G tn (EL 0 insns) (s with vs_inst_idx := k) = (g0,t0)) /\
+         ghost_step F f ctx PG G tn (EL 0 insns) (s with vs_inst_idx := k) = (g0,t0)) /\
    op_taint t0 (Var iv) = {} /\ FLOOKUP g0 iv = NONE /\
    t0.t_mem = tn.t_mem /\ t0.t_stor = tn.t_stor /\
    t0.t_trans = tn.t_trans /\ t0.t_imm = tn.t_imm /\
@@ -877,8 +877,8 @@ Resume prefix_bool_body_paired[setup_rest]:
      simp[Abbr `u0`, allocas_from_def, update_var_def]) >>
   `!f check_fn. step_inst_base (EL 1 insns) u0 = OK u1 /\
     step_inst f ctx (EL 1 insns) u0 = OK u1 /\
-    ptr_safe_step D lo f ctx check_fn PG g0 t0 (EL 1 insns) u0 /\
-    ghost_step f ctx PG g0 t0 (EL 1 insns) u0 = (g1,t1) /\
+    ptr_safe_step F D lo f ctx check_fn PG g0 t0 (EL 1 insns) u0 /\
+    ghost_step F f ctx PG g0 t0 (EL 1 insns) u0 = (g1,t1) /\
     FLOOKUP g1 sp0 = first_prov g0 [Var src;Lit 32w] /\
     op_taint t1 (Var sp0) = {} /\
     t1.t_mem = t0.t_mem /\ t1.t_stor = t0.t_stor /\
@@ -922,8 +922,8 @@ Resume prefix_bool_body_paired[setup_arith_rest]:
   qabbrev_tac `t2 = step_taint (EL 2 insns) u1 u2 t1` >>
   `!f check_fn. step_inst_base (EL 2 insns) u1 = OK u2 /\
     step_inst f ctx (EL 2 insns) u1 = OK u2 /\
-    ptr_safe_step D lo f ctx check_fn PG g1 t1 (EL 2 insns) u1 /\
-    ghost_step f ctx PG g1 t1 (EL 2 insns) u1 = (g2,t2) /\
+    ptr_safe_step F D lo f ctx check_fn PG g1 t1 (EL 2 insns) u1 /\
+    ghost_step F f ctx PG g1 t1 (EL 2 insns) u1 = (g2,t2) /\
     FLOOKUP g2 isrc = NONE /\ op_taint t2 (Var isrc) = {} /\
     t2.t_mem = t1.t_mem /\ t2.t_stor = t1.t_stor /\
     t2.t_trans = t1.t_trans /\ t2.t_imm = t1.t_imm /\
@@ -968,8 +968,8 @@ Resume prefix_bool_body_paired[setup_after_mul]:
   qabbrev_tac `t3 = step_taint (EL 3 insns) u2 u3 t2` >>
   `!f check_fn. step_inst_base (EL 3 insns) u2 = OK u3 /\
     step_inst f ctx (EL 3 insns) u2 = OK u3 /\
-    ptr_safe_step D lo f ctx check_fn PG g2 t2 (EL 3 insns) u2 /\
-    ghost_step f ctx PG g2 t2 (EL 3 insns) u2 = (g3,t3) /\
+    ptr_safe_step F D lo f ctx check_fn PG g2 t2 (EL 3 insns) u2 /\
+    ghost_step F f ctx PG g2 t2 (EL 3 insns) u2 = (g3,t3) /\
     FLOOKUP g3 sp = first_prov g2 [Var sp0;Var isrc] /\
     op_taint t3 (Var sp) = {} /\
     t3.t_mem = t2.t_mem /\ t3.t_stor = t2.t_stor /\
@@ -1013,8 +1013,8 @@ Resume prefix_bool_body_paired[setup_after_source]:
   qabbrev_tac `t4 = step_taint (EL 4 insns) u3 u4 t3` >>
   `!f check_fn. step_inst_base (EL 4 insns) u3 = OK u4 /\
     step_inst f ctx (EL 4 insns) u3 = OK u4 /\
-    ptr_safe_step D lo f ctx check_fn PG g3 t3 (EL 4 insns) u3 /\
-    ghost_step f ctx PG g3 t3 (EL 4 insns) u3 = (g4,t4) /\
+    ptr_safe_step F D lo f ctx check_fn PG g3 t3 (EL 4 insns) u3 /\
+    ghost_step F f ctx PG g3 t3 (EL 4 insns) u3 = (g4,t4) /\
     FLOOKUP g4 dp0 = first_prov g3 [Var dst;Lit 32w] /\
     op_taint t4 (Var dp0) = {} /\
     t4.t_mem = t3.t_mem /\ t4.t_stor = t3.t_stor /\
@@ -1065,8 +1065,8 @@ Resume prefix_bool_body_paired[setup_after_dest_add]:
   qabbrev_tac `t5 = step_taint (EL 5 insns) u4 u5 t4` >>
   `!f check_fn. step_inst_base (EL 5 insns) u4 = OK u5 /\
     step_inst f ctx (EL 5 insns) u4 = OK u5 /\
-    ptr_safe_step D lo f ctx check_fn PG g4 t4 (EL 5 insns) u4 /\
-    ghost_step f ctx PG g4 t4 (EL 5 insns) u4 = (g5,t5) /\
+    ptr_safe_step F D lo f ctx check_fn PG g4 t4 (EL 5 insns) u4 /\
+    ghost_step F f ctx PG g4 t4 (EL 5 insns) u4 = (g5,t5) /\
     FLOOKUP g5 idst = NONE /\ op_taint t5 (Var idst) = {} /\
     t5.t_mem = t4.t_mem /\ t5.t_stor = t4.t_stor /\
     t5.t_trans = t4.t_trans /\ t5.t_imm = t4.t_imm /\
@@ -1112,8 +1112,8 @@ Resume prefix_bool_body_paired[setup_after_dest_mul]:
   qabbrev_tac `t6 = step_taint (EL 6 insns) u5 u6 t5` >>
   `!f check_fn. step_inst_base (EL 6 insns) u5 = OK u6 /\
     step_inst f ctx (EL 6 insns) u5 = OK u6 /\
-    ptr_safe_step D lo f ctx check_fn PG g5 t5 (EL 6 insns) u5 /\
-    ghost_step f ctx PG g5 t5 (EL 6 insns) u5 = (g6,t6) /\
+    ptr_safe_step F D lo f ctx check_fn PG g5 t5 (EL 6 insns) u5 /\
+    ghost_step F f ctx PG g5 t5 (EL 6 insns) u5 = (g6,t6) /\
     FLOOKUP g6 dp = first_prov g5 [Var dp0;Var idst] /\
     op_taint t6 (Var dp) = {} /\
     t6.t_mem = t5.t_mem /\ t6.t_stor = t5.t_stor /\
@@ -1192,8 +1192,8 @@ Resume prefix_bool_body_paired[word_certificates]:
   `u6.vs_data_section = s.vs_data_section` by simp[Abbr `u0`, update_var_def] >>
   `step_inst_base (EL 7 insns) u6 = OK v0` by suspend "word_load_raw" >>
   `!f check_fn. step_inst f ctx (EL 7 insns) u6 = OK v0 /\
-    ptr_safe_step D lo f ctx check_fn PG g6 t6 (EL 7 insns) u6 /\
-    ghost_step f ctx PG g6 t6 (EL 7 insns) u6 = (g7,t7)` by
+    ptr_safe_step F D lo f ctx check_fn PG g6 t6 (EL 7 insns) u6 /\
+    ghost_step F f ctx PG g6 t6 (EL 7 insns) u6 = (g7,t7)` by
     (rpt gen_tac >> conj_tac
      >- (qpat_x_assum `step_inst_base (EL 7 insns) u6 = _` mp_tac >>
          simp[step_inst_non_invoke, mk_inst_def]) >>
@@ -1230,12 +1230,12 @@ Resume prefix_bool_body_paired[word_after_load]:
     step_inst_base (EL 10 insns) v2 =
       (if w2n w < 2 then OK v2
        else Abort Revert_abort (revert_state (set_returndata [] v2))) /\
-    ghost_step f ctx PG g7 t7 (EL 8 insns) v0 = (g8,t8) /\
-    ghost_step f ctx PG g8 t8 (EL 9 insns) v1 = (g9,t9) /\
-    ghost_step f ctx PG g9 t9 (EL 10 insns) v2 = (g9,t9) /\
-    ptr_safe_step D lo f ctx check_fn PG g7 t7 (EL 8 insns) v0 /\
-    ptr_safe_step D lo f ctx check_fn PG g8 t8 (EL 9 insns) v1 /\
-    ptr_safe_step D lo f ctx check_fn PG g9 t9 (EL 10 insns) v2 /\
+    ghost_step F f ctx PG g7 t7 (EL 8 insns) v0 = (g8,t8) /\
+    ghost_step F f ctx PG g8 t8 (EL 9 insns) v1 = (g9,t9) /\
+    ghost_step F f ctx PG g9 t9 (EL 10 insns) v2 = (g9,t9) /\
+    ptr_safe_step F D lo f ctx check_fn PG g7 t7 (EL 8 insns) v0 /\
+    ptr_safe_step F D lo f ctx check_fn PG g8 t8 (EL 9 insns) v1 /\
+    ptr_safe_step F D lo f ctx check_fn PG g9 t9 (EL 10 insns) v2 /\
     op_taint t9 (Var z) = {} /\ allocas_from lo v2` by suspend "word_clamp" >>
   suspend "word_after_clamp"
 QED
@@ -1281,8 +1281,8 @@ Resume prefix_bool_body_paired[word_store]:
      disch_then (qspecl_then [`iid+11`,`Var x`,`w`] mp_tac) >>
      simp[Abbr `v3`]) >>
   `!f check_fn. step_inst f ctx (EL 11 insns) v2 = OK v3 /\
-    ptr_safe_step D lo f ctx check_fn PG g9 t9 (EL 11 insns) v2 /\
-    ghost_step f ctx PG g9 t9 (EL 11 insns) v2 = (g9,t10)` by
+    ptr_safe_step F D lo f ctx check_fn PG g9 t9 (EL 11 insns) v2 /\
+    ghost_step F f ctx PG g9 t9 (EL 11 insns) v2 = (g9,t10)` by
     (rpt gen_tac >> conj_tac
      >- (qpat_assum `EL 11 insns = _` (fn eq =>
            qpat_x_assum `step_inst_base (EL 11 insns) v2 = _`
@@ -1356,10 +1356,10 @@ Resume prefix_bool_body_paired[tail_certificate]:
   `!check_fn. step_inst_base (EL 12 insns) v3 = OK v4 /\
    step_inst_base (EL 13 insns) v4 = OK v5 /\
    run_inst_seq [EL 12 insns;EL 13 insns] v3 = OK v5 /\
-   (!f. ptr_safe_step D lo f ctx check_fn PG g9 t10 (EL 12 insns) v3 /\
-        ghost_step f ctx PG g9 t10 (EL 12 insns) v3 = (g10,t11) /\
-        ptr_safe_step D lo f ctx check_fn PG g10 t11 (EL 13 insns) v4 /\
-        ghost_step f ctx PG g10 t11 (EL 13 insns) v4 = (g10,t12)) /\
+   (!f. ptr_safe_step F D lo f ctx check_fn PG g9 t10 (EL 12 insns) v3 /\
+        ghost_step F f ctx PG g9 t10 (EL 12 insns) v3 = (g10,t11) /\
+        ptr_safe_step F D lo f ctx check_fn PG g10 t11 (EL 13 insns) v4 /\
+        ghost_step F f ctx PG g10 t11 (EL 13 insns) v4 = (g10,t12)) /\
    t12.t_mem = t10.t_mem DIFF {p | scratch <= p /\ p < scratch+32} /\
    t12.t_stor = t10.t_stor /\ t12.t_trans = t10.t_trans /\ t12.t_imm = t10.t_imm /\
    (!v. v <> inc ==> op_taint t12 (Var v) = op_taint t10 (Var v) /\
@@ -1541,7 +1541,7 @@ QED
 
 Resume prefix_bool_body_paired[trace_assembly]:
   `!f. step_inst f ctx (EL 14 insns) (v5 with vs_inst_idx := k+14) = OK J /\
-       ptr_safe_step D lo f ctx fn PG g10 t12 (EL 14 insns)
+       ptr_safe_step F D lo f ctx fn PG g10 t12 (EL 14 insns)
          (v5 with vs_inst_idx := k+14)` by suspend "jump_certificate" >>
   suspend "trace_lists"
 QED
@@ -1699,9 +1699,9 @@ Resume prefix_bool_body_paired[block_continuation]:
   qabbrev_tac `ts = TAKE (N+1) [tn;t0;t1;t2;t3;t4;t5;t6;t7;t8;t9;t9;t10;t11;t12]` >>
   rpt strip_tac >>
   `run_inst_seq (TAKE N insns) s = OK (EL N U) /\
-   (ptr_safe_block D lo f ctx fn PG (EL N gs) (EL N ts) bb
+   (ptr_safe_block F D lo f ctx fn PG (EL N gs) (EL N ts) bb
       ((EL N U) with vs_inst_idx := k+N) ==>
-    ptr_safe_block D lo f ctx fn PG G tn bb s)` by suspend "trace_apply" >>
+    ptr_safe_block F D lo f ctx fn PG G tn bb s)` by suspend "trace_apply" >>
   suspend "terminal_block"
 QED
 
@@ -1734,7 +1734,7 @@ Resume prefix_bool_body_paired[trace_apply]:
 QED
 
 Resume prefix_bool_body_paired[terminal_block]:
-  qpat_x_assum `ptr_safe_block D lo f ctx fn PG (EL N gs) _ _ _ ==> _` irule >>
+  qpat_x_assum `ptr_safe_block F D lo f ctx fn PG (EL N gs) _ _ _ ==> _` irule >>
   `get_instruction bb (k+N) = SOME (EL N insns)` by
     (qpat_assum `isPREFIX insns _` mp_tac >>
      `N < LENGTH insns` by simp[Abbr `N`, Abbr `insns`] >>
@@ -1749,7 +1749,7 @@ Resume prefix_bool_body_paired[terminal_block]:
        (fn th => pure_once_rewrite_tac [th]) >>
      simp[EL_APPEND_EQN]) >>
   qpat_assum `if w2n w < 2 then _ else _` mp_tac >>
-  qpat_assum `w2n w < 2 ==> !f. ptr_safe_blocks _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_assum `w2n w < 2 ==> !f. ptr_safe_blocks F _ _ _ _ _ _ _ _ _` mp_tac >>
   qpat_assum `get_instruction bb (k+N) = _` mp_tac >>
   simp_tac pure_ss [Abbr `gs`, Abbr `ts`, Abbr `N`, Abbr `U`] >>
   qpat_x_assum `Abbrev (insns = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>

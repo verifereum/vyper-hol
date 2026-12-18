@@ -85,7 +85,7 @@ Proof
      drule ptr_chrono_history_reachable >>
      simp[ptr_observation_reachable_def] >> strip_tac >>
      conj_tac >- (drule ptr_frame_context_membership >> simp[]) >>
-     qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `MEM at.po_fn C'.ctx_functions` by
     (drule ptr_structural_trace_target >> strip_tac >>

@@ -96,7 +96,7 @@ Proof
   `inst.inst_opcode <> INVOKE` by gvs[] >>
   `step_inst 0 ctx inst s = OK (jump_to lbl s)` by
     (simp[step_inst_non_invoke] >> gvs[]) >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn inst s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn inst s` by
     (simp[ptr_safe_step_def] >> gvs[]) >>
   `gas_path_ptr_edge D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))` by
     (pure_rewrite_tac[gas_path_ptr_edge_def] >> conj_tac >- simp[] >>

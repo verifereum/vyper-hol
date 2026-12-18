@@ -16,7 +16,7 @@ Theorem ld_focus_write_copy_successor_point:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   gn = ld_image (HD frames) /\
@@ -36,7 +36,7 @@ Theorem ld_focus_write_copy_successor_point:
      ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v))) ==>
   ?PG1 G1 tn1 i s1 b1 A1 frames1 N1 Y p1 h1 j.
     ld_sync lo P C vs stk PG1 G1 tn1 fn i s1 b1 A1 frames1 N1 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG1 G1 tn1 fn i s1 /\
     ^ld_probe_stable lo P Sigma names fs f0 A0 A1 frames1 /\
     gn = ld_image (HD frames1) /\
@@ -132,7 +132,7 @@ Resume ld_focus_write_copy_successor_point[ordinary]:
   rpt (disch_then drule) >>
   disch_then (qx_choose_then `ss` (qx_choose_then `g`
     (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac)))) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ptrDisciplineTheory.frame_reachable_while_next >>
@@ -244,12 +244,12 @@ Resume ld_focus_write_copy_successor_point[bytes]:
     (pure_rewrite_tac[ld_prefix_zero] >> metis_tac[]) >>
   `ss1.vs_gas_readings = s.vs_gas_readings /\ q.vs_gas_readings = s.vs_gas_readings` by
     (simp[Abbr `ss1`, Abbr `q`, NoAsms] >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i (ss with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ptrDisciplineTheory.frame_reachable_while_next >>
      metis_tac[ld_sync_source]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i ss1` by
     simp[Abbr `ss1`] >>
   qexistsl_tac [`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,`i`,

@@ -55,7 +55,7 @@ Theorem lower_budget_checked_call:
     active_inst func inst s /\ inst.inst_opcode = INVOKE /\
     step_inst fuel ctx inst s = OK mid /\
     mem_safe_step fuel ctx inst s /\
-    ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint inst s ==>
+    ptr_safe_step F D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint inst s ==>
     ?child_fuel callee entry_bb entered inner_ret inner_end
       saved callee_point call_history.
       fuel = SUC child_fuel /\
@@ -67,14 +67,14 @@ Theorem lower_budget_checked_call:
       lower_budget_path T (D,lo,explicit,ctx) root call_history marks callee_point /\
       callee_point.bp_fn = callee /\ callee_point.bp_state = entered /\
       callee_point.bp_stack = saved::p.bp_stack /\
-      ptr_safe_run D lo child_fuel ctx callee callee_point.bp_params
+      ptr_safe_run F D lo child_fuel ctx callee callee_point.bp_params
         callee_point.bp_prov callee_point.bp_taint entered /\
       mem_safe_run child_fuel ctx callee entered /\
       bind_outputs inst.inst_outputs inner_ret.iret_values
         (adopt_return_fmp inner_ret (merge_callee_state s inner_end)) = SOME mid /\
-      ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s =
+      ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s =
         (DRESTRICT p.bp_prov (COMPL (set inst.inst_outputs)),
-         SND (ghost_run child_fuel ctx callee callee_point.bp_params
+         SND (ghost_run F child_fuel ctx callee callee_point.bp_params
            callee_point.bp_prov callee_point.bp_taint entered) with t_var :=
            DRESTRICT p.bp_taint.t_var (COMPL (set inst.inst_outputs))) /\
       gas_events_step fuel ctx func.fn_name inst s =
@@ -134,14 +134,14 @@ Proof
     (gvs[Abbr`call_history`] >> irule lower_budget_path_call >>
      simp[Abbr`callee_point`, Abbr`saved`] >>
      metis_tac[ptr_safe_step_inst_ok, ptr_inst_ok_fuel]) >>
-  `ptr_safe_blocks D lo (SUC child_fuel) ctx callee
+  `ptr_safe_blocks F D lo (SUC child_fuel) ctx callee
     (MAP (op_prov p.bp_prov) ops) FEMPTY (p.bp_taint with t_var := FEMPTY) cs` by
     (qspecl_then [`D`, `lo`, `SUC child_fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `inst`, `s`, `name`, `ops`, `callee`,
        `args`, `cs`] mp_tac ptr_safe_step_invoke >> simp[]) >>
-  `ptr_safe_run D lo child_fuel ctx callee callee_point.bp_params
+  `ptr_safe_run F D lo child_fuel ctx callee callee_point.bp_params
     callee_point.bp_prov callee_point.bp_taint entered` by
-    (qpat_x_assum `ptr_safe_blocks _ _ _ _ callee _ _ _ cs` mp_tac >>
+    (qpat_x_assum `ptr_safe_blocks F _ _ _ _ callee _ _ _ cs` mp_tac >>
      simp[Once ptr_safe_blocks_def, ptr_safe_run_def,
           Abbr`callee_point`, Abbr`entered`]) >>
   `mem_safe_blocks (SUC child_fuel) ctx callee cs` by
@@ -171,7 +171,7 @@ Theorem lower_budget_checked_return:
       lower_budget_path T (D,lo,explicit,ctx) root h marks p /\
       p.bp_fn = func /\ p.bp_state = s /\
       p.bp_stack = frame::stack /\
-      ptr_safe_run D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint s /\
+      ptr_safe_run F D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint s /\
       mem_safe_run fuel ctx func s /\
       bind_outputs frame.cf_inst.inst_outputs ret.iret_values
         (adopt_return_fmp ret (merge_callee_state frame.cf_state finish)) =
@@ -188,7 +188,7 @@ Theorem lower_budget_checked_return:
           <| bp_stack := stack; bp_params := frame.cf_params;
              bp_prov := DRESTRICT frame.cf_prov
                (COMPL (set frame.cf_inst.inst_outputs));
-             bp_taint := (SND (ghost_run fuel ctx func p.bp_params
+             bp_taint := (SND (ghost_run F fuel ctx func p.bp_params
                p.bp_prov p.bp_taint s) with t_var :=
                  DRESTRICT frame.cf_tvar
                    (COMPL (set frame.cf_inst.inst_outputs)));
@@ -206,9 +206,9 @@ Proof
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
   `active_inst func inst s` by
     (irule lookup_instruction_active >> simp[]) >>
-  `ptr_safe_block D lo fuel ctx func p.bp_params p.bp_prov
+  `ptr_safe_block F D lo fuel ctx func p.bp_params p.bp_prov
      p.bp_taint bb s` by
-    (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ptr_safe_run_def]) >>
   `~decode_abort_prefix_at bb s` by
     (strip_tac >>
@@ -218,7 +218,7 @@ Proof
      simp[frame_run_def, block_run_def]) >>
   `~decode_stop p.bp_prov p.bp_taint func s` by
     metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
-  `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov
+  `ptr_safe_step F D lo fuel ctx func p.bp_params p.bp_prov
      p.bp_taint inst s` by metis_tac[ptr_safe_block_head] >>
   qspecl_then [`fuel`, `ctx`, `func`, `s`, `bb`, `inst`]
     mp_tac mem_safe_run_head >> simp[] >> disch_tac >>
@@ -295,15 +295,15 @@ Resume lower_budget_checked_return[block_return]:
     (gvs[Abbr`history1`, Abbr`step_marks`] >>
      irule lower_budget_path_block >> simp[Abbr`next_point`] >>
      metis_tac[in_revert_forward_def]) >>
-  `ptr_safe_blocks D lo (SUC rest_fuel) ctx func p.bp_params
+  `ptr_safe_blocks F D lo (SUC rest_fuel) ctx func p.bp_params
      (entry_prov func mid p.bp_prov)
      (entry_taint_vars func mid p.bp_taint) mid` by
     (qspecl_then [`D`, `lo`, `SUC rest_fuel`, `ctx`, `func`,
        `p.bp_params`, `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
        mp_tac ptr_safe_block_terminator >> simp[]) >>
-  `ptr_safe_run D lo rest_fuel ctx func next_point.bp_params
+  `ptr_safe_run F D lo rest_fuel ctx func next_point.bp_params
      next_point.bp_prov next_point.bp_taint entered` by
-    (qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ mid` mp_tac >>
+    (qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ mid` mp_tac >>
      simp[Once ptr_safe_blocks_def, ptr_safe_run_def,
           Abbr`next_point`, Abbr`entered`]) >>
   `mem_safe_blocks (SUC rest_fuel) ctx func mid` by
@@ -328,8 +328,8 @@ Resume lower_budget_checked_return[block_return_finish]:
   qspecl_then [`rest_fuel`, `ctx`, `func`, `mid`, `target`, `phi`,
     `returned`, `final_state`] mp_tac gas_events_blocks_frame_return >>
   simp[] >> disch_tac >>
-  `ghost_run (SUC rest_fuel) ctx func p.bp_params p.bp_prov p.bp_taint s =
-   ghost_run rest_fuel ctx func p.bp_params (entry_prov func mid p.bp_prov)
+  `ghost_run F (SUC rest_fuel) ctx func p.bp_params p.bp_prov p.bp_taint s =
+   ghost_run F rest_fuel ctx func p.bp_params (entry_prov func mid p.bp_prov)
      (entry_taint_vars func mid p.bp_taint) entered` by
     (qspecl_then [`SUC rest_fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
@@ -361,8 +361,8 @@ Resume lower_budget_checked_return[within]:
     (irule lookup_instruction_active >> simp[]) >>
   qabbrev_tac `next_point = p with <|
     bp_state := next_state;
-    bp_prov := FST (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s);
-    bp_taint := SND (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s) |>` >>
+    bp_prov := FST (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s);
+    bp_taint := SND (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s) |>` >>
   qabbrev_tac `step_marks = MAP (\key. key IN explicit)
     (gas_events_step fuel ctx func.fn_name inst s)` >>
   `?history1. lower_budget_path T (D,lo,explicit,ctx) root history1
@@ -383,7 +383,7 @@ Resume lower_budget_checked_return[within_step]:
 QED
 
 Resume lower_budget_checked_return[within_continue]:
-  `ptr_safe_run D lo fuel ctx func next_point.bp_params
+  `ptr_safe_run F D lo fuel ctx func next_point.bp_params
     next_point.bp_prov next_point.bp_taint next_state` by
     (qspecl_then [`D`, `lo`, `fuel`, `ctx`, `func`, `p.bp_params`,
        `p.bp_prov`, `p.bp_taint`, `bb`, `s`, `inst`, `mid`]
@@ -408,10 +408,10 @@ Resume lower_budget_checked_return[within_continue]:
 QED
 
 Resume lower_budget_checked_return[within_finish]:
-  `ghost_run fuel ctx func p.bp_params p.bp_prov p.bp_taint s =
-   ghost_run fuel ctx func p.bp_params
-     (FST (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s))
-     (SND (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s))
+  `ghost_run F fuel ctx func p.bp_params p.bp_prov p.bp_taint s =
+   ghost_run F fuel ctx func p.bp_params
+     (FST (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s))
+     (SND (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s))
      (mid with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qspecl_then [`fuel`, `ctx`, `func`, `p.bp_params`, `p.bp_prov`,
        `p.bp_taint`, `bb`, `s`, `inst`, `mid`] assume_tac ghost_block_step >>
@@ -460,15 +460,15 @@ Theorem lower_budget_checked_invoke:
     active_inst func inst s /\ inst.inst_opcode = INVOKE /\
     step_inst fuel ctx inst s = OK mid /\
     mem_safe_step fuel ctx inst s /\
-    ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint inst s /\
+    ptr_safe_step F D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint inst s /\
     active_inst func following (mid with vs_inst_idx := SUC s.vs_inst_idx) ==>
     ?history.
       lower_budget_path T (D,lo,explicit,ctx) root history
         (marks ++ MAP (\key. key IN explicit)
           (gas_events_step fuel ctx func.fn_name inst s))
         (p with <| bp_state := mid with vs_inst_idx := SUC s.vs_inst_idx;
-          bp_prov := FST (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s);
-          bp_taint := SND (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint inst s) |> )
+          bp_prov := FST (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s);
+          bp_taint := SND (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint inst s) |> )
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all lower_budget_checked_call >> strip_tac >>

@@ -412,8 +412,8 @@ QED
 (* Quotations for the bounded FMP frame coverage and its two cases. *)
 val focus_fmp_matched = ``
   ?stk PG G tn fn inst s sm lo u ts restored bb.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
-    frame_reachable root3 C3 stk PG G tn fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+    frame_reachable F root3 C3 stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
     inst.inst_opcode <> SETFMP /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
@@ -444,8 +444,8 @@ val focus_fmp_decode_tail = ``
 
 val focus_fmp_fields = ``
   !stk PG G tn fn inst s.
-    frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
-    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
+    frame_reachable F root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+    (frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 stk PG G tn fn inst s /\
      ~decode_stop G tn fn s ==> access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
     allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
     (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
@@ -582,7 +582,7 @@ Theorem focus_opt_fmp_bound_from_cover[local]:
   root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
   ^focus_fmp_fields /\
   (!stk' PG' G' tn' fn' ti t.
-     frame_reachable root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
+     frame_reachable F root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
      ^focus_fmp_matched \/ ^focus_fmp_tail \/ ^focus_fmp_decode_tail) /\
   code_end_offset_ok (\ctx fn i s. raw_reachable root3 ctx fn i s /\ gas_cut n root3 s) C3 ==>
   code_end_offset_ok (\ctx fn i s. raw_reachable root4 ctx fn i s /\ gas_cut n root4 s) C4
@@ -591,7 +591,7 @@ Proof
   map_every qx_gen_tac [`fn'`, `ti`, `t`, `dst`, `x`, `sz`, `w`, `bword`] >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   `active_inst fn' ti t` by metis_tac[scfg_frame_reachable_active] >>
-  qpat_x_assum `!stk' PG' G' tn' fn' ti t. frame_reachable root4 _ _ _ _ _ _ _ _ /\ _ ==> _`
+  qpat_x_assum `!stk' PG' G' tn' fn' ti t. frame_reachable F root4 _ _ _ _ _ _ _ _ /\ _ ==> _`
     drule_all >> strip_tac
   >- (`MEM fn' C4.ctx_functions` by
         metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
@@ -619,8 +619,8 @@ Proof
          fs[wf_function_def]) >>
       `ti = inst` by (irule focus_fmp_codecopy_inst >> metis_tac[]) >>
       `inst.inst_opcode = CODECOPY` by metis_tac[] >>
-      rename1 `frame_reachable root3 C3 source_stack source_params source_prov source_taint fn inst s` >>
-      `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      rename1 `frame_reachable F root3 C3 source_stack source_params source_prov source_taint fn inst s` >>
+      `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
          root3 C3 source_stack source_params source_prov source_taint fn inst s /\
        ~decode_stop source_prov source_taint fn s` by
         (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -1224,7 +1224,7 @@ Theorem focus_concretize_cut_read[local]:
     s.vs_labels = t.vs_labels
 Proof
   rpt gen_tac >> strip_tac >>
-  `ptr_discipline_upto lo n C V` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo n C V` by fs[o1_ptr_safe_upto_def] >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule ptr_reachable_has_chrono_history >> strip_tac >>
   qpat_x_assum `!ht at. ptr_chrono_history _ _ ht at ==> _` drule >>
@@ -1259,7 +1259,7 @@ Resume focus_concretize_cut_read[paired]:
                      mk_nop_inst_def, mk_assign_inst_def, ptr_observe_def]) >>
   `j = a.po_inst` by fs[ptr_observe_def, concretize_positions_unchanged] >>
   `a.po_inst.inst_opcode = CODECOPY` by metis_tac[] >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
       V C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
     ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
     (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
@@ -3034,7 +3034,7 @@ Proof
     focus_concretize_cut_frame_access_block) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
-  `taint_within_upto D n (stage 3) V` by
+  `taint_within_upto F D n (stage 3) V` by
     (irule focus_concretize_cut_taint_within >>
      qpat_assum `ctx_pass_stage _ (CFP_Simple VP_ConcretizeMemLoc) _ _ _` (irule_at Any) >>
      qpat_assum `o1_ptr_safe_upto _ _ _ _ _` (irule_at Any) >>
@@ -3077,8 +3077,8 @@ Proof
     (qpat_assum `mem_inv _ (stage 3) V` (mp_tac o PURE_REWRITE_RULE [mem_inv_raw_reachable]) >>
      simp[NoAsms,static_mem_ok_def] >> metis_tac[]) >>
   `!stk PG G tn fn inst s.
-    frame_reachable V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
-    (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) V (stage 3) stk PG G tn fn inst s /\
+    frame_reachable F V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
+    (frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) V (stage 3) stk PG G tn fn inst s /\
      ~decode_stop G tn fn s ==> access_ok cpl.cp_max_static_eom G fn inst s /\ taint_ok fn tn inst s) /\
     allocas_from cpl.cp_max_static_eom s /\ (ctx_has_dalloca (stage 3) ==> allocas_below_fmp s) /\
     (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
@@ -3087,7 +3087,7 @@ Proof
      drule_all_then strip_assume_tac focus_concretize_cut_frame_support_ptr_safe >>
      (rpt conj_tac >| [
        strip_tac >>
-       qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
+       qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
          (drule_all_then (fn th => ACCEPT_TAC (CONJ (cj 1 th) (cj 2 th)))),
        first_assum ACCEPT_TAC,
        first_assum ACCEPT_TAC,
@@ -3108,16 +3108,16 @@ Proof
        !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
     (rpt strip_tac >> drule_all concretizeStageBlockEndTheory.concretize_stage_block_end_le_max_live >> simp[]) >>
   `!stk PG G tn fn inst s.
-      frame_reachable V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
+      frame_reachable F V (stage 3) stk PG G tn fn inst s /\ gas_cut n V s ==>
       !entry src bound.
         (stage 3).ctx_entry = SOME entry /\ lookup_function entry (stage 3).ctx_functions = SOME src /\
         FLOOKUP src.fn_bb_eom
           (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
         bound <= cpl.cp_max_static_eom /\
-        (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s) V (stage 3) stk PG G tn fn inst s /\
+        (frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s) V (stage 3) stk PG G tn fn inst s /\
          ~decode_stop G tn fn s ==> access_ok bound G fn inst s)` by
     (rpt strip_tac >- metis_tac[] >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
        (drule_all_then (drule_all_then ACCEPT_TAC o cj 3))) >>
   `!l ending. FLOOKUP fn3.fn_bb_eom l = SOME ending ==> ending <= cpl.cp_max_static_eom` by
     metis_tac[] >>

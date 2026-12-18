@@ -518,7 +518,7 @@ Theorem assign_base_storage_jump_counted:
     gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (OK (jump_to lbl s))
 Proof
   rpt gen_tac >> strip_tac >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn (mk_inst id JMP [Label lbl] []) s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn (mk_inst id JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
           contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def] >>
@@ -628,7 +628,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule venomExecProofsTheory.step_jnz_behavior >>
   disch_then (qspecl_then [`yes`, `no`, `id`] assume_tac) >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn (mk_inst id JNZ [op;Label yes;Label no] []) s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn (mk_inst id JNZ [op;Label yes;Label no] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
           contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def] >>

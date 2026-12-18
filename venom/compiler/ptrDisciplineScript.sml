@@ -1319,9 +1319,3 @@ Proof
   rename1 `inst.inst_operands = h::h2::h3::rest` >>
   Cases_on `rest` >> simp[]
 QED
-
-Overload frame_reachable[inferior] = ``frame_reachable F``
-Overload frame_reachable_while[inferior] = ``frame_reachable_while F``
-Overload ptr_discipline[inferior] = ``ptr_discipline F``
-Overload final_taint[inferior] = ``final_taint F``
-Overload taint_within[inferior] = ``taint_within F``

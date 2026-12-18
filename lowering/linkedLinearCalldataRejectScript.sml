@@ -39,7 +39,7 @@ Theorem lower_vyper_runtime_unit_linear_hit_reverts_mods:
     (!D. gas_path_ptr D 0 unit.cu_context fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
       0 G tn (Abort Revert_abort s)) /\
-    (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+    (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

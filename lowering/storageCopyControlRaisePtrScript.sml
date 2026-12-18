@@ -17,7 +17,7 @@ Theorem storage_copy_branch_path_ptr:
 Proof
   strip_tac >> drule step_jnz_behavior >>
   disch_then (qspecl_then [`lt`, `lf`, `id`] assume_tac) >>
-  `ptr_safe_step D 0 0 ctx func PG G tn
+  `ptr_safe_step F D 0 0 ctx func PG G tn
      (mk_inst id JNZ [op; Label lt; Label lf] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, mk_inst_def, source_memory_write_ranges_def,

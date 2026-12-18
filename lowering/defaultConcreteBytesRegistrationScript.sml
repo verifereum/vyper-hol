@@ -97,8 +97,8 @@ Theorem default_registration_bytes_head:
       gas_path_mem ctx fn s 0 (OK t) /\
       (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H1,u1)) /\
-      (!D. (!fuel. ptr_safe_run D 0 fuel ctx fn PG H1 u1 t) ==>
-        !fuel. ptr_safe_run D 0 fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D 0 fuel ctx fn PG H1 u1 t) ==>
+        !fuel. ptr_safe_run F D 0 fuel ctx fn PG G tn s)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   `?ty tail. DROP (LENGTH owners) args = (name,ty)::tail` by

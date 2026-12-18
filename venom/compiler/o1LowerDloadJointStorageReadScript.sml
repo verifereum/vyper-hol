@@ -11,7 +11,7 @@ Ancestors
 
 Theorem ld_joint_storage_key_clean[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SLOAD; TLOAD] ==>
   !op. MEM op inst.inst_operands ==>
@@ -19,7 +19,7 @@ Theorem ld_joint_storage_key_clean[local]:
     eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (qpat_x_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
      irule ld_joint_nonwindow_before_decode >>
@@ -32,7 +32,7 @@ QED
 
 Theorem ld_joint_storage_load_step[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SLOAD; TLOAD] /\ step_inst fuel C inst s = OK s1 ==>
   ?out x y. s1 = update_var out x s /\
@@ -77,7 +77,7 @@ QED
 
 Theorem ld_joint_storage_load_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ o1_ctx_shape C /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [SLOAD; TLOAD] /\ step_inst fuel C inst s = OK s1 /\

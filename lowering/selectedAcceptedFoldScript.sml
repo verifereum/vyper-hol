@@ -411,8 +411,8 @@ Theorem selected_registration_fold:
     fresh_vars_wrt limit t /\ selected_registration_frame s tn t u /\
     alloca_history fn t /\ gas_path_mem ctx fn s 0 (OK t) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_at (Pat `compile_register_positional_args _ _ _ _ = _`)

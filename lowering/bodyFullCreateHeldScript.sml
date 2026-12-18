@@ -8947,7 +8947,7 @@ Resume create_mload_exit_edge[fallthrough]:
     (gvs[] >> metis_tac[]) >>
   `inst.inst_opcode <> INVOKE` by simp[mk_inst_def] >>
   `step_inst fuel ctx inst s = OK t` by metis_tac[] >>
-  `ghost_step fuel ctx PG G tn inst s =
+  `ghost_step F fuel ctx PG G tn inst s =
      (step_prov PG G inst t, step_taint inst s t tn)` by
     metis_tac[ghost_step_non_invoke] >>
   `op_prov (step_prov PG G inst t) (Var x) = NONE` by

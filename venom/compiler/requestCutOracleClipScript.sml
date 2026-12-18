@@ -134,10 +134,10 @@ QED
 
 Theorem frame_reachable_outcome_clip:
   !vs C stk PG G tn fn i s.
-    frame_reachable vs C stk PG G tn fn i s ==>
+    frame_reachable F vs C stk PG G tn fn i s ==>
     (!rq rqs. record_request rq rqs = rqs ++ [rq]) ==>
     LENGTH s.vs_requests <= k ==>
-    frame_reachable
+    frame_reachable F
       (vs with vs_outcomes := TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes)
       C
       (MAP (\f. f with cf_state := (f.cf_state with

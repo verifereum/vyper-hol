@@ -20,13 +20,13 @@ QED
 Theorem slots_readonly_ghost_frame[local]:
   MEM i.inst_opcode [ASSIGN; ADD; MUL; EQ; LT; ISZERO; SHR; MLOAD; JMP; JNZ] /\
   step_inst fuel ctx i s = OK u ==>
-  (SND (ghost_step fuel ctx PG G tn i s)).t_mem = tn.t_mem /\
-  (SND (ghost_step fuel ctx PG G tn i s)).t_imm = tn.t_imm /\
-  (SND (ghost_step fuel ctx PG G tn i s)).t_stor = tn.t_stor /\
-  (SND (ghost_step fuel ctx PG G tn i s)).t_trans = tn.t_trans /\
+  (SND (ghost_step F fuel ctx PG G tn i s)).t_mem = tn.t_mem /\
+  (SND (ghost_step F fuel ctx PG G tn i s)).t_imm = tn.t_imm /\
+  (SND (ghost_step F fuel ctx PG G tn i s)).t_stor = tn.t_stor /\
+  (SND (ghost_step F fuel ctx PG G tn i s)).t_trans = tn.t_trans /\
   (!x. ~MEM x i.inst_outputs ==>
-    FLOOKUP (FST (ghost_step fuel ctx PG G tn i s)) x = FLOOKUP G x /\
-    op_taint (SND (ghost_step fuel ctx PG G tn i s)) (Var x) = op_taint tn (Var x))
+    FLOOKUP (FST (ghost_step F fuel ctx PG G tn i s)) x = FLOOKUP G x /\
+    op_taint (SND (ghost_step F fuel ctx PG G tn i s)) (Var x) = op_taint tn (Var x))
 Proof
   strip_tac >>
   drule_all slots_readonly_machine_frame >>
@@ -78,7 +78,7 @@ Proof
   drule_all (SRULE[MEM] slots_readonly_machine_frame) >> strip_tac >>
   drule_all (SRULE[MEM] slots_readonly_ghost_frame) >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
-  Cases_on `ghost_step fuel ctx PG G tn i s` >> gnvs[Excl "MEM"] >>
+  Cases_on `ghost_step F fuel ctx PG G tn i s` >> gnvs[Excl "MEM"] >>
   qpat_x_assum `_ = ASSIGN \/ _` kall_tac >>
   qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
   qpat_x_assum `~is_terminator _ /\ _ \/ _` mp_tac >> strip_tac >>

@@ -19,7 +19,7 @@ Theorem request_cut_walk_recording:
   vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   clip7 = (v7 with vs_outcomes := TAKE (k - LENGTH v7.vs_requests) v7.vs_outcomes) /\
   clip = (vi with vs_outcomes := TAKE (k - LENGTH vi.vs_requests) vi.vs_outcomes) /\
-  o1_inv D 0 (stage 0) clip /\ taint_within_rq_upto D k (stage 0) vi /\
+  o1_inv D 0 (stage 0) clip /\ taint_within_rq_upto F D k (stage 0) vi /\
   raw_reachable v7 (stage 7) fn i t /\ i.inst_opcode <> INVOKE /\
   LENGTH t.vs_requests = k /\ step_inst fuel (stage 7) i t = OK t' /\
   k < LENGTH t'.vs_requests ==>
@@ -77,7 +77,7 @@ Proof
     (fs[o1_inv_def, o1_ssa_inv_def, o1_walk_src_inv_def] >>
      fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[simplify_cfg_fn_ok_ssa, o1_fn_shape_def]) >>
-  `taint_within_rq_upto D k (stage 1) vi` by
+  `taint_within_rq_upto F D k (stage 1) vi` by
     (drule_all (Q.INST [`C` |-> `stage 0`, `C'` |-> `stage 1`,
        `L` |-> `vi.vs_labels`] make_ssa_stage_lockstep) >> strip_tac >>
      metis_tac[lockstep_taint_within_rq_upto]) >>

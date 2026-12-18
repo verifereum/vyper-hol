@@ -233,7 +233,7 @@ Theorem ptr_focus_buffer_copy_step:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ callee_first names C.ctx_functions /\
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+  frame_reachable F vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
@@ -259,7 +259,7 @@ Proof
      metis_tac[]) >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>

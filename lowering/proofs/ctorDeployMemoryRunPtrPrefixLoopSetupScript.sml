@@ -31,7 +31,7 @@ QED
 Theorem prefix_loop_entry_jump_step:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   step_inst fuel ctx (mk_inst iid JMP [Label hdr] []) s = OK (jump_to hdr s) /\
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid JMP [Label hdr] []) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid JMP [Label hdr] []) s
 Proof
   strip_tac >>
   simp[step_inst_non_invoke,step_inst_base_def,mk_inst_def] >>
@@ -47,12 +47,12 @@ Theorem prefix_loop_entry_jump_run:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid JMP [Label hdr] []) /\
   lookup_block hdr fn.fn_blocks = SOME hdr_bb /\
   phi_prefix_length hdr_bb.bb_instructions = 0 ==>
-  ((!fuel. ptr_safe_run D lo fuel ctx fn PG G tn (jump_to hdr s)) ==>
-   !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+  ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn (jump_to hdr s)) ==>
+   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> strip_tac >> gen_tac >>
   `step_inst fuel ctx (mk_inst iid JMP [Label hdr] []) s = OK (jump_to hdr s) /\
-   ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid JMP [Label hdr] []) s` by
+   ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid JMP [Label hdr] []) s` by
     (irule prefix_loop_entry_jump_step >> simp[]) >>
   `entry_prov fn (jump_to hdr s) G = G /\
    entry_taint_vars fn (jump_to hdr s) tn = tn` by
@@ -60,10 +60,10 @@ Proof
   `!u. eval_phis u hdr_bb.bb_instructions = OK u` by
     (Cases_on `hdr_bb.bb_instructions` >> gvs[phi_prefix_length_def,eval_phis_def] >>
      Cases_on `h.inst_opcode = PHI` >> gvs[eval_phis_def]) >>
-  `ptr_safe_blocks D lo fuel ctx fn PG G tn (jump_to hdr s)` by
+  `ptr_safe_blocks F D lo fuel ctx fn PG G tn (jump_to hdr s)` by
     (Cases_on `fuel` >- simp[Once ptr_safe_blocks_def] >>
      simp[Once ptr_safe_blocks_def,jump_to_def] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _`
        (qspec_then `n` mp_tac) >>
      simp[ptr_safe_run_def,jump_to_def]) >>
   simp[ptr_safe_run_def] >>
@@ -86,10 +86,10 @@ Theorem prefix_loop_count_header_steps_interior:
       q = step_taint i s u tn;
       qt = step_taint j u t q
   in step_inst_base i s = OK u /\ step_inst_base j u = OK t /\
-     ghost_step fuel ctx PG G tn i s = (H,q) /\
-     ghost_step fuel ctx PG H q j u = (H,qt) /\
-     ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-     ptr_safe_step D lo fuel ctx fn PG H q j u /\
+     ghost_step F fuel ctx PG G tn i s = (H,q) /\
+     ghost_step F fuel ctx PG H q j u = (H,qt) /\
+     ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+     ptr_safe_step F D lo fuel ctx fn PG H q j u /\
      mload d t = w /\ DISJOINT qt.t_mem {b | d <= b /\ b < d+32} /\
      qt.t_mem SUBSET tn.t_mem /\
      op_taint qt (Var dst) = {} /\ op_taint qt (Var x) = {} /\
@@ -155,9 +155,9 @@ Theorem prefix_loop_count_header_block_interior:
       qt = step_taint j u t q
   in isPREFIX [i;j] (DROP s.vs_inst_idx bb.bb_instructions) ==>
      run_inst_seq [i;j] s = OK t /\
-     (ptr_safe_block D lo fuel ctx fn PG H qt bb
+     (ptr_safe_block F D lo fuel ctx fn PG H qt bb
         (t with vs_inst_idx := s.vs_inst_idx+2) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `a1 = update_var x (abi_decode_load DLOAD a s) s` >>
@@ -173,9 +173,9 @@ Proof
     step_inst_base (EL j xs) (u j) = OK (u (SUC j)) /\
     step_inst fuel ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx+j) =
       OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx+j) /\
-    ptr_safe_step D lo fuel ctx fn PG (g j) (q j) (EL j xs)
+    ptr_safe_step F D lo fuel ctx fn PG (g j) (q j) (EL j xs)
       ((u j) with vs_inst_idx := s.vs_inst_idx+j) /\
-    ghost_step fuel ctx PG (g j) (q j) (EL j xs)
+    ghost_step F fuel ctx PG (g j) (q j) (EL j xs)
       ((u j) with vs_inst_idx := s.vs_inst_idx+j) = (g (SUC j),q (SUC j))` by
     suspend "trace" >>
   `u 0 = s /\ g 0 = G /\ q 0 = tn` by simp[Abbr `u`,Abbr `g`,Abbr `q`] >>
@@ -231,9 +231,9 @@ Theorem prefix_loop_count_header_run_interior:
       qt = step_taint (mk_inst (iid+1) MSTORE [Var dst;Var x] []) u t q
   in run_inst_seq [mk_inst iid DLOAD [src] [x];
        mk_inst (iid+1) MSTORE [Var dst;Var x] []] s = OK t /\
-     ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+     ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
         (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   mp_tac prefix_loop_count_header_block_interior >> simp[] >> strip_tac >>
@@ -307,9 +307,9 @@ Theorem prefix_loop_count_header_pair_interior:
     (!v. v <> x ==> FLOOKUP H v = FLOOKUP G v /\
       eval_operand (Var v) t = eval_operand (Var v) s /\
       op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `isPREFIX [mk_inst iid DLOAD [src] [x];
@@ -420,9 +420,9 @@ Theorem prefix_loop_count_guard_run:
   in run_inst_seq [mk_inst iid DLOAD [src] [x];
        mk_inst (iid+1) GT [Var x;Lit (n2w limit)] [y];
        mk_inst (iid+2) ISZERO [Var y] [z];mk_inst (iid+3) ASSERT [Var z] []] s = OK t /\
-     ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+     ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
         (t with vs_inst_idx := s.vs_inst_idx+4)) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -465,9 +465,9 @@ Theorem prefix_loop_index_observation_pair:
     (!b n. b+n <= p \/ p+32 <= b ==>
       mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
     t.vs_current_bb = s.vs_current_bb /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all ctor_actual_array_index_observation >>
@@ -593,8 +593,8 @@ Theorem prefix_loop_setup_pair:
     allocas_from lo prepared /\ lo <= prepared.vs_alloca_next /\ lo <= slot /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -635,7 +635,7 @@ Proof
     (qpat_x_assum `emitted_insts st guard_st = _` mp_tac >>
      fs[inst_extends_def,emitted_insts_def] >>
      disch_then (mp_tac o Q.AP_TERM `LENGTH`) >> simp[]) >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_run Ddead lo _ ctx func PG GG gt _` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_run F Ddead lo _ ctx func PG GG gt _` >>
   qabbrev_tac `guard = guard_raw with vs_inst_idx := LENGTH guard_st.cs_current_insts` >>
   `~guard.vs_halted /\ guard.vs_current_bb = guard_st.cs_current_bb /\
    abi_decode_sim ctx func initial guard` by

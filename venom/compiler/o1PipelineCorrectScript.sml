@@ -77,8 +77,8 @@ Theorem run_venom_pipeline_fuel:
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
+       taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
@@ -89,8 +89,8 @@ Proof
   `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> fs[]) >>
   `!vi. vi.vs_fmp = vi.vs_initial_fmp /\
         raw_unit_memory_ok unit.cu_context vi /\
-        ptr_discipline lo unit.cu_context vi /\
-        taint_within D unit.cu_context vi /\
+        ptr_discipline F lo unit.cu_context vi /\
+        taint_within F D unit.cu_context vi /\
         mem_inv dload_offset_ok unit.cu_context vi /\
         mem_inv dload_headroom_ok unit.cu_context vi ==>
         o1_pre_walk_inv D unit.cu_context vi` by
@@ -135,8 +135,8 @@ Theorem run_venom_pipeline_correct:
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
+       taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
@@ -162,8 +162,8 @@ Theorem run_venom_pipeline_correct_all_dead_revert_payload:
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
+       taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
@@ -177,8 +177,8 @@ Proof
   `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> fs[]) >>
   `!D vi. vi.vs_fmp = vi.vs_initial_fmp /\
         raw_unit_memory_ok unit.cu_context vi /\
-        ptr_discipline lo unit.cu_context vi /\
-        taint_within D unit.cu_context vi /\
+        ptr_discipline F lo unit.cu_context vi /\
+        taint_within F D unit.cu_context vi /\
         mem_inv dload_offset_ok unit.cu_context vi /\
         mem_inv dload_headroom_ok unit.cu_context vi ==>
         o1_pre_walk_inv D unit.cu_context vi` by
@@ -231,7 +231,7 @@ Theorem run_venom_pipeline_mem_inv:
     ==>
     ?vs_in. gas_variant vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
@@ -249,7 +249,7 @@ Proof
   `gas_variant vs_in vs_out`
     by metis_tac[raw_variant_gas_variant, o1_run_state_ok_def] >>
   qexists_tac `vs_in` >> simp[] >> strip_tac >>
-  `taint_within D unit.cu_context vs_in` by
+  `taint_within F D unit.cu_context vs_in` by
     simp[Abbr `D`, taint_within_def] >>
   irule o1_lowered_inv_fixed_pointer >> metis_tac[]
 QED
@@ -337,8 +337,8 @@ Theorem run_venom_pipeline_run_bounded_raw:
       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
       (!vs_in. raw_variant fmp vs_in vs ==>
          raw_unit_memory_ok unit.cu_context vs_in /\
-         ptr_discipline lo unit.cu_context vs_in /\
-         taint_within D unit.cu_context vs_in /\
+         ptr_discipline F lo unit.cu_context vs_in /\
+         taint_within F D unit.cu_context vs_in /\
          mem_inv dload_offset_ok unit.cu_context vs_in /\
          mem_inv dload_headroom_ok unit.cu_context vs_in /\
          terminates (run_context fuel unit.cu_context vs_in))
@@ -392,8 +392,8 @@ Theorem run_venom_pipeline_run_bounded:
       (!vs_in. raw_variant
          (n2w (initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom)) vs_in vs ==>
          raw_unit_memory_ok unit.cu_context vs_in /\
-         ptr_discipline lo unit.cu_context vs_in /\
-         taint_within D unit.cu_context vs_in /\
+         ptr_discipline F lo unit.cu_context vs_in /\
+         taint_within F D unit.cu_context vs_in /\
          mem_inv dload_offset_ok unit.cu_context vs_in /\
          mem_inv dload_headroom_ok unit.cu_context vs_in /\
          terminates (run_context fuel unit.cu_context vs_in))

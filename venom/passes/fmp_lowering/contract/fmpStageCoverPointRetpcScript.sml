@@ -9,10 +9,10 @@ Ancestors
 Theorem fmp_cov_point_retpc:
   (!rpolicy D C C' vs vs' fmp eom stk PG G tn fn inst s fuel s1.
     fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
     step_inst fuel C inst s = OK s1 ==>
-    ?inst2. frame_reachable vs C stk PG (step_prov PG G inst s1)
+    ?inst2. frame_reachable F vs C stk PG (step_prov PG G inst s1)
       (step_taint inst s s1 tn) fn inst2
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
@@ -38,8 +38,8 @@ Theorem fmp_cov_point_retpc:
     step_inst fuel C' ti t = OK t2 /\ 0 < n /\
     (!k. fmp_target_run k C' fn.fn_name t n u) /\
     t.vs_current_bb = u.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
@@ -64,12 +64,12 @@ Theorem fmp_cov_point_retpc:
     !k. fmp_target_run k C' name
       (t2 with vs_inst_idx := SUC t.vs_inst_idx) (n-1) u) /\
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\ active_inst fn' ti t /\
+  frame_reachable F vs' C' stk' PG' G' tn' fn' ti t /\ active_inst fn' ti t /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = RETPC_PARAM /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
@@ -125,7 +125,7 @@ Proof
     (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`, `s` |-> `s`, `G` |-> `G`,
                      `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG
     (step_prov PG G inst s1) (step_taint inst s s1 tn) fn inst2
     (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>

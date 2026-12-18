@@ -29,14 +29,14 @@ Theorem entry_joint_revert_exit:
     (!D. gas_path_ptr D 0 ctx func [] FEMPTY entry_taint
       (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                   vs_inst_idx := 0 |>) (LENGTH marks) G' tn' (Abort Revert_abort s)) /\
-    (!D fuel. ptr_safe_blocks D 0 fuel ctx func [] FEMPTY entry_taint
+    (!D fuel. ptr_safe_blocks F D 0 fuel ctx func [] FEMPTY entry_taint
       (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                   vs_inst_idx := 0 |>))
 Proof
   rpt gen_tac >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_origin_ptr_path _ (vs0,_,_) _ _` >>
   `!D. ?fuel. run_from fuel ctx func vs0 = Abort Revert_abort s /\
-       ptr_safe_run D 0 fuel ctx func [] FEMPTY entry_taint vs0` by
+       ptr_safe_run F D 0 fuel ctx func [] FEMPTY entry_taint vs0` by
     (gen_tac >>
      first_x_assum (qspec_then `D` mp_tac) >>
      disch_then (mp_tac o MATCH_MP gas_origin_ptr_path_exec) >>

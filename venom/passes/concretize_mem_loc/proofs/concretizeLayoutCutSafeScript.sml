@@ -109,13 +109,13 @@ QED
 
 Definition layout_cut_safe_def:
   layout_cut_safe D lo n vs0 C q <=>
-    ptr_discipline_upto lo n C vs0 /\ taint_within_upto D n C vs0 /\
+    ptr_discipline_upto F lo n C vs0 /\ taint_within_upto F D n C vs0 /\
     gas_cut n vs0 (joint_state q) /\ alloca_frontier_upto n C vs0
 End
 
 Theorem layout_cut_safe_whole_run:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
-  ptr_discipline lo C vs0 /\ taint_within D C vs0 ==>
+  ptr_discipline F lo C vs0 /\ taint_within F D C vs0 ==>
   layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C q
 Proof
   simp[layout_cut_safe_def, gas_cut_def, mem_inv_raw_alloca_frontier_upto,
@@ -126,7 +126,7 @@ QED
 Theorem layout_cut_safe_frame:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
+  frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
 Proof
   strip_tac >>
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
@@ -154,15 +154,15 @@ QED
 Theorem layout_cut_safe_edge_frame:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
+  frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
 Proof
   strip_tac >> `k <= LENGTH es` by decide_tac >>
   drule_all layout_cut_safe_frame >> simp[]
 QED
 
 Theorem ptr_discipline_upto_at:
-  ptr_discipline_upto lo n C vs0 /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ptr_discipline_upto F lo n C vs0 /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s ==>
   (~decode_stop G tn fn s ==>
    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
@@ -173,8 +173,8 @@ QED
 
 Theorem frame_reachable_allocas_upto:
   !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
-  ptr_discipline_upto lo n C vs0 /\ gas_cut n vs0 s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
+  ptr_discipline_upto F lo n C vs0 /\ gas_cut n vs0 s ==>
   allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
@@ -187,16 +187,16 @@ Proof
 QED
 
 Theorem frame_reachable_allocas:
-  frame_reachable vs0 C stk PG G tn fn inst s /\ ptr_discipline lo C vs0 ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s /\ ptr_discipline F lo C vs0 ==>
   allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
   metis_tac[frame_reachable_allocas_upto, ptr_discipline_upto_whole, gas_cut_whole]
 QED
 
 Theorem frame_reachable_write_while:
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   source_memory_write_ranges inst s <> [] ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
 Proof
   strip_tac >>
@@ -220,10 +220,10 @@ Proof
 QED
 
 Theorem frame_reachable_access_while:
-  frame_reachable vs0 C stk PG G tn fn inst s /\
+  frame_reachable F vs0 C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
   (source_memory_write_ranges inst s <> [] \/ source_memory_read_ranges inst s <> []) ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -236,7 +236,7 @@ Proof
           decodeAbortDefsTheory.operand_only_opcode_def,
           codegenRelTheory.source_memory_write_ranges_def, source_memory_read_ranges_def]) >>
   `active_inst fn inst s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `frame_reachable F _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   drule decodeStopReachTheory.frame_reachable_until_decode >> strip_tac
   >- simp[] >>
@@ -255,7 +255,7 @@ Theorem layout_joint_before_decode:
   !k. joint_trace vs0 C q0 es qs qend /\ k < LENGTH (q0::qs) /\
       (!m. m < k ==> ~layout_decode_stop_config (EL m (q0::qs))) ==>
       case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs0 C stk PG G tn fn inst s
 Proof
   Induct
@@ -266,7 +266,7 @@ Proof
   `k < LENGTH es` by fs[] >>
   drule_all joint_trace_edge_at >> strip_tac >>
   `case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
          vs0 C stk PG G tn fn inst s` by
     (qpat_x_assum `_ ==> case _ of JointConfig _ _ _ _ _ _ _ _ _ _ _ => _` mp_tac >>
      impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
@@ -408,7 +408,7 @@ QED
 Theorem layout_cut_safe_ptr_at:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
@@ -423,7 +423,7 @@ QED
 Theorem layout_cut_safe_ptr_edge:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
@@ -436,7 +436,7 @@ Theorem layout_cut_safe_ptr_cfg:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH (q0::qs) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ((frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
@@ -451,7 +451,7 @@ Theorem layout_cut_safe_frame_cfg:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k < LENGTH (q0::qs) /\
   EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
+  frame_reachable F vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s
 Proof
   strip_tac >>
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
@@ -461,8 +461,8 @@ QED
 
 (* The request clause, at a request-growing step inside the cut. *)
 Theorem taint_within_upto_request:
-  taint_within_upto D n ctx vs /\
-  frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s /\
+  taint_within_upto F D n ctx vs /\
+  frame_reachable F vs ctx stk PG G tn fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel ctx inst s = OK s' /\
   LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
@@ -478,8 +478,8 @@ QED
 
 (* The halt clause, at a halting step inside the cut. *)
 Theorem taint_within_upto_halt:
-  taint_within_upto D n ctx vs /\
-  frame_reachable vs ctx stk PG G T0 fn inst s /\ gas_cut n vs s /\
+  taint_within_upto F D n ctx vs /\
+  frame_reachable F vs ctx stk PG G T0 fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel ctx inst s = Halt s_h ==>
   (step_taint inst s s_h T0).t_stor SUBSET

@@ -77,7 +77,7 @@ Resume abi_encode_owned_offset_origin[path]:
   `step_inst 0 ctx i s = OK u` by
     simp[Abbr `i`, Abbr `u`, step_inst_non_invoke, mk_inst_def,
       step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def] >>
-  `ptr_safe_step D lo 0 ctx func PG G tn i s` by suspend "safe" >>
+  `ptr_safe_step F D lo 0 ctx func PG G tn i s` by suspend "safe" >>
   irule step_origin_ptr_path >> simp[] >> qexists_tac `i` >>
   simp[ghost_step_def, Abbr `i`, mk_inst_def, is_terminator_def,
     unitTransformDefsTheory.inst_mem_below_frontier_def,

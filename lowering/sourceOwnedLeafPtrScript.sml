@@ -88,8 +88,8 @@ Theorem source_owned_primitive_decoder_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
     t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
     t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
     t.vs_requests = r.vs_requests /\
@@ -144,8 +144,8 @@ Proof
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r)` by
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r)` by
     (mp_tac (Q.INST [`p` |-> `child`, `src` |-> `childsrc`,
        `s` |-> `r`, `sa` |-> `middle`, `sb` |-> `end_st`,
        `d` |-> `e`, `C` |-> `type_memory_size tv`, `lo` |-> `lower`,
@@ -277,8 +277,8 @@ Theorem source_owned_bulk_array_ptr:
       op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
     u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+    (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
     t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
     t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
     t.vs_requests = r.vs_requests /\

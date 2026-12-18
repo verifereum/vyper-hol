@@ -55,14 +55,14 @@ QED
 
 Theorem ld_normal_guard_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
       FLOOKUP G v = NONE \/
       ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
             b + z < dimword (:256))) /\
-  o1_ctx_shape CS /\ ptr_discipline lo CS vs0 /\
+  o1_ctx_shape CS /\ ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -280,9 +280,9 @@ QED
 
 Theorem ld_annotated_residual_read_operands:
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
+  ptr_discipline F lo CS vs0 /\ opaque_use_ok fn /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
@@ -378,14 +378,14 @@ QED
 
 Theorem ld_normal_byte_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
       FLOOKUP G v = NONE \/
       ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
             b + z < dimword (:256))) /\
-  o1_ctx_shape CS /\ ptr_discipline lo CS vs0 /\
+  o1_ctx_shape CS /\ ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -437,7 +437,7 @@ QED
 
 Theorem ld_normal_environment_read_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -491,7 +491,7 @@ QED
 
 Theorem ld_normal_bump_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\ i.inst_opcode = BUMP /\
@@ -570,7 +570,7 @@ Finalise ld_normal_bump_backward
 
 Theorem ld_normal_storage_read_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -686,7 +686,7 @@ QED
 
 Theorem ld_normal_account_read_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -840,7 +840,7 @@ QED
 
 Theorem ld_annotated_storage_operands:
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
+  ptr_discipline F lo CS vs0 /\ opaque_use_ok fn /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
   MEM i.inst_opcode [SSTORE; TSTORE] /\ i.inst_operands = [a;v] ==>
@@ -879,7 +879,7 @@ QED
 
 Theorem ld_normal_storage_write_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\

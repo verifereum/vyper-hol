@@ -409,10 +409,10 @@ Theorem make_ssa_stage_stopped_frame:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk' PG G' tn' fn' inst' s' ==>
   ?stk G tn fn inst s.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     execution_frame s' = execution_frame s /\
     (((ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
@@ -493,13 +493,13 @@ Theorem make_ssa_stage_ptr_initial:
     code_layout_valid vs /\
     o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
     callee_first names C.ctx_functions /\
-    fixed_region_reserved lo C /\ ptr_discipline lo C vs ==>
-    ptr_discipline lo C' vs
+    fixed_region_reserved lo C /\ ptr_discipline F lo C vs ==>
+    ptr_discipline F lo C' vs
 Proof
   rpt strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by gvs[o1_initial_state_ok_def] >>
   drule_all mssa_ptr_context >> strip_tac >>
-  qpat_x_assum `ptr_discipline lo C vs` mp_tac >>
+  qpat_x_assum `ptr_discipline F lo C vs` mp_tac >>
   rewrite_tac[ptr_discipline_def] >> strip_tac >>
   simp[ptr_discipline_def] >> qexists_tac `P` >> conj_tac
   >- (gvs[EVERY_EL] >> rpt gen_tac >> strip_tac >>
@@ -519,8 +519,8 @@ Theorem make_ssa_stage_ptr:
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
     o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
     callee_first names C.ctx_functions /\
-    fixed_region_reserved lo C /\ ptr_discipline lo C vs ==>
-    ptr_discipline lo C' vs
+    fixed_region_reserved lo C /\ ptr_discipline F lo C vs ==>
+    ptr_discipline F lo C' vs
 Proof
   rw[o1_run_state_ok_def] >>
   drule_all make_ssa_stage_ptr_initial >> simp[]

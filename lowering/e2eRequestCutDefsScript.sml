@@ -188,8 +188,6 @@ Definition taint_within_rq_upto_def:
        ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata)
 End
 
-Overload ptr_discipline_rq_upto[inferior] = ``ptr_discipline_rq_upto F``
-Overload taint_within_rq_upto[inferior] = ``taint_within_rq_upto F``
 
 Theorem callee_entry_taint_drop_rq_upto:
   (ptr_discipline_rq_upto T lo k ctx vs ==> ptr_discipline_rq_upto F lo k ctx vs) /\
@@ -207,7 +205,7 @@ QED
    the request cut, as o1_safe_upto states them up to the gas cut. *)
 Definition raw_safe_rq_upto_def:
   raw_safe_rq_upto D lo k ctx vs <=>
-    ptr_discipline_rq_upto lo k ctx vs /\ taint_within_rq_upto D k ctx vs /\
+    ptr_discipline_rq_upto F lo k ctx vs /\ taint_within_rq_upto F D k ctx vs /\
     !fn inst s.
       raw_reachable vs ctx fn inst s /\ request_cut k s ==>
       raw_mem_ok ctx fn inst s /\ dload_offset_ok ctx fn inst s /\
@@ -400,8 +398,8 @@ Definition call_guard_gas_link_stmt_def:
            (!H':(bool # bytes32 # type_value) list # num list.
               (?fr. terminates (run_context fr unit.cu_context vs)) /\
               raw_unit_memory_ok unit.cu_context vs /\
-              ptr_discipline 0 unit.cu_context vs /\
-              taint_within
+              ptr_discipline F 0 unit.cu_context vs /\
+              taint_within F
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context vs /\
               mem_inv dload_offset_ok unit.cu_context vs /\

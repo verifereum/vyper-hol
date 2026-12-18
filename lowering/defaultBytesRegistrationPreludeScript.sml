@@ -114,8 +114,8 @@ Theorem default_registration_alloc_boundary:
     gas_path_mem ctx fn s 0 (OK a) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK a,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u a) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u a) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all deploy_ctor_register_alloc_run >> strip_tac >>
@@ -145,8 +145,8 @@ Proof
      qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
        (qspecl_then [`ARB`, `ARB`] assume_tac) >>
      metis_tac[decoder_origin_path_room]) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u a) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u a) ==>
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >>
      drule_all prefix_register_alloc_run_continuation >>
      simp_tac bool_ss [LET_THM] >>
@@ -214,8 +214,8 @@ Theorem default_bytes_registration_prelude_footprint:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. ~not_fresh_at first v ==> lookup_var v ready = lookup_var v s) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp ready)
 Proof
@@ -295,8 +295,8 @@ Proof
      metis_tac[gas_origin_ptr_path_append, APPEND]) >>
   `gas_path_mem ctx fn s 0 (OK ready)` by
     metis_tac[fragGasPathMemTheory.gas_path_mem_then, ADD] >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by metis_tac[] >>
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by metis_tac[] >>
   qexistsl [`ready`,`H`,`u`,`p`] >>
   pure_rewrite_tac[CONJ_ASSOC] >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -437,8 +437,8 @@ Theorem default_bytes_registration_prelude:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

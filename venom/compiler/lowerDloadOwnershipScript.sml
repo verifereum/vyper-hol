@@ -78,7 +78,7 @@ Ancestors
 
 Theorem ld_source_frame_raw_bound:
   o1_src_inv D C vs /\ o1_ctx_shape C /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   s.vs_alloca_next < dimword (:256)
 Proof
   strip_tac >> drule_all ld_frame_reachable_raw >>
@@ -90,7 +90,7 @@ QED
 
 Theorem ld_source_frame_no_dalloca:
   o1_src_inv D C vs /\ o1_ctx_shape C /\ ~ctx_has_dalloca C /\
-  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable F vs C stk PG G tn fn inst s ==>
   inst.inst_opcode <> DALLOCA
 Proof
   strip_tac >>
@@ -485,7 +485,7 @@ End
 Theorem ld_annotated_erasure:
   !vs0 ctx astk k L AP AG tn fn inst s.
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn inst s ==>
-  ?stk PG G. frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ?stk PG G. frame_reachable F vs0 ctx stk PG G tn fn inst s /\
     LIST_REL (\af f. f.cf_fn = af.lf_fn /\ f.cf_inst = af.lf_inst /\
                      f.cf_state = af.lf_state /\ f.cf_tvar = af.lf_tvar)
       astk stk
@@ -609,7 +609,7 @@ QED
 
 Theorem ld_source_annotation:
   !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
   !D. o1_src_inv D ctx vs0 /\ o1_ctx_shape ctx /\ o1_run_state_ok vs0 /\
     ~ctx_has_dalloca ctx ==>
   ?astk k L AP AG.
@@ -1174,7 +1174,7 @@ Proof
 QED
 
 Theorem ld_source_ownership:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   o1_src_inv D ctx vs0 /\ o1_ctx_shape ctx /\ o1_run_state_ok vs0 /\
   ~ctx_has_dalloca ctx ==>
   ?astk k L AP AG.

@@ -270,11 +270,11 @@ Theorem extend_slots_replay_guards[local]:
   extend_slots_replay_state L entry frontier s t /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
-  ptr_safe_step D lo fuel ctx fn PG (extend_slots_narrow (rlo,len) b n G) tn inst s /\
+  ptr_safe_step F D lo fuel ctx fn PG (extend_slots_narrow (rlo,len) b n G) tn inst s /\
   step_inst_base inst t = OK u /\ lo <= frontier /\
   ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b /\ b+n <= w2n s.vs_fmp /\
   (rlo:num) <= b /\ b+n <= rlo+len ==>
-  mem_safe_step fuel ctx inst t /\ ptr_safe_step D lo fuel ctx f PG G tn inst t
+  mem_safe_step fuel ctx inst t /\ ptr_safe_step F D lo fuel ctx f PG G tn inst t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `inst.inst_opcode <> INVOKE` by fs[extend_slots_opcode_def] >>
@@ -358,7 +358,7 @@ Theorem extend_slots_replay_edge_intro[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   step_inst_base inst s = OK middle /\
-  mem_safe_step fuel ctx inst s /\ ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+  mem_safe_step fuel ctx inst s /\ ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
   ((~is_terminator inst.inst_opcode /\ ~middle.vs_halted /\
     out = (OK (middle with vs_inst_idx := SUC s.vs_inst_idx),
            step_prov PG G inst middle,step_taint inst s middle tn)) \/
@@ -491,7 +491,7 @@ Resume extend_slots_replay_edge[ordinary]:
   `?m. step_inst_base inst t = OK m /\ ~m.vs_halted /\
       extend_slots_replay_state L sa.cs_current_bb frontier mid m` by
      (fs[extend_slots_replay_state_def] >> qexists_tac `prev` >> simp[]) >>
-  `mem_safe_step fuel ctx inst t /\ ptr_safe_step D lo fuel ctx fn PG G tn inst t` by
+  `mem_safe_step fuel ctx inst t /\ ptr_safe_step F D lo fuel ctx fn PG G tn inst t` by
     metis_tac[extend_slots_replay_guards,ADD_COMM] >>
   `step_prov PG (extend_slots_narrow (rlo,len) b n G) inst mid =
     extend_slots_narrow (rlo,len) b n (step_prov PG G inst m) /\

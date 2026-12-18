@@ -190,7 +190,7 @@ Proof
       (impl_tac >- simp[]) >> strip_tac >>
       rename1 `vars_pc_only s s1` >>
       rename1 `tn1.t_mem = tn.t_mem` >>
-      rename1 `ptr_safe_run _ _ _ _ _ _ G1 tn1 s1` >>
+      rename1 `ptr_safe_run F _ _ _ _ _ _ G1 tn1 s1` >>
       `s1.vs_call_ctx = s.vs_call_ctx` by metis_tac[vars_pc_only_fields] >>
       `?z H u. z.vs_returndata = [] /\
         !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s1,G1,tn1) []

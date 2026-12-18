@@ -47,7 +47,7 @@ Theorem ld_sync_scratch_reconstruct:
   g.lf_serial = f.lf_serial /\ g.lf_fn = f.lf_fn /\
   g.lf_supply = f.lf_supply /\ g.lf_Q = f.lf_Q /\
   g.lf_src = s' /\ g.lf_tgt = t' /\ g.lf_tv = tn'.t_var /\
-  frame_reachable vs0 C stk PG G' tn' fn next s' /\ active_inst fn next s' /\
+  frame_reachable F vs0 C stk PG G' tn' fn next s' /\ active_inst fn next s' /\
   ld_ghost_ok (dyn_floor C vs0) A g.lf_H G' /\ ld_vars P A g /\
   EVERY (ld_maps A) (g::fs) /\ FDOM A = ld_slots A (g::fs) /\
   ld_intervals lo s' /\ ld_intervals lo t' /\
@@ -74,7 +74,7 @@ QED
 Theorem ld_dloadbytes_endpoint_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
   (!fn. MEM fn C.ctx_functions ==>
@@ -177,7 +177,7 @@ QED
 Theorem ld_dload_endpoint_static:
   o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
   (!fn. MEM fn C.ctx_functions ==>
@@ -369,7 +369,7 @@ Resume ld_dload_endpoint_static[successor]:
   `?Y. ld_envelope f.lf_supply fn g.lf_src g.lf_src.vs_inst_idx Y
          g.lf_tgt.vs_inst_idx` by
     (drule_all ld_envelope_source_next >> simp[ADD1]) >>
-  `frame_reachable vs0 C stk PG (step_prov PG G inst ss)
+  `frame_reachable F vs0 C stk PG (step_prov PG G inst ss)
     (step_taint inst s ss tn) fn next g.lf_src` by
     (asm_rewrite_tac[] >> irule frame_reachable_next >>
      drule ld_sync_source >> metis_tac[]) >>
@@ -391,7 +391,7 @@ Finalise ld_dload_endpoint_static
 Theorem ld_dloadbytes_endpoint:
   o1_ctx_shape C /\ o1_run_state_ok vs0 /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
   (!fn. MEM fn C.ctx_functions ==>
@@ -445,7 +445,7 @@ QED
 Theorem ld_dload_endpoint:
   o1_ctx_shape C /\ o1_run_state_ok vs0 /\
   reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
-  ptr_discipline lo C vs0 /\ fmp_free_ctx C /\
+  ptr_discipline F lo C vs0 /\ fmp_free_ctx C /\
   mem_inv raw_mem_ok C vs0 /\ mem_inv dload_offset_ok C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ callee_first names C.ctx_functions /\
   (!fn. MEM fn C.ctx_functions ==>

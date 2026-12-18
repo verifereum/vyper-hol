@@ -140,7 +140,7 @@ Proof
      drule step_jnz_behavior >>
      disch_then (qspecl_then [`yes`, `no`, `id`] mp_tac) >>
      simp[mk_inst_def] >> Cases_on `b` >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn
+  `ptr_safe_step F D lo 0 ctx fn PG G tn
      (mk_inst id JNZ [op; Label yes; Label no] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           source_memory_write_ranges_def, source_memory_read_ranges_def] >>

@@ -572,7 +572,7 @@ Theorem intcall_callee_protected_ordinary_step:
   ((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==> ctx_has_dalloca ctx) /\
   inst.inst_opcode <> DRET /\
   ~in_revert_forward fn s /\ lo <= x /\
-  ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
   ptr_byte_frame_inv (ctx,x) G s /\
   (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
   (!v. op_taint tn (Var v) SUBSET count 32) /\ x NOTIN tn.t_mem ==>
@@ -2194,7 +2194,7 @@ Theorem intcall_callee_protected_ghost_run_rules:
     inst.inst_opcode <> INVOKE /\ ((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==> ctx_has_dalloca ctx) /\
     inst.inst_opcode <> DRET /\
     ~in_revert_forward func s /\ lo <= x /\
-    ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+    ptr_safe_step F D lo fuel ctx func PG G tn inst s /\
     ptr_byte_frame_inv (ctx,x) G s /\
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     (!v. op_taint tn (Var v) SUBSET count 32) /\ x NOTIN tn.t_mem ==>
@@ -2208,29 +2208,29 @@ Theorem intcall_callee_protected_ghost_run_rules:
     intcall_ghost_opcodes ctx /\
     ((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==> ctx_has_dalloca ctx) /\
     inst.inst_opcode <> DRET /\
-    ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+    ptr_safe_step F D lo fuel ctx func PG G tn inst s /\
     ~in_revert_forward func s /\ ~is_terminator inst.inst_opcode /\
     step_inst fuel ctx inst s = OK u ==>
-    ptr_byte_frame_inv (ctx,x) (FST (ghost_step fuel ctx PG G tn inst s)) u /\
-    (!v. op_taint (SND (ghost_step fuel ctx PG G tn inst s)) (Var v) SUBSET count 32) /\
-    x NOTIN (SND (ghost_step fuel ctx PG G tn inst s)).t_mem) /\
+    ptr_byte_frame_inv (ctx,x) (FST (ghost_step F fuel ctx PG G tn inst s)) u /\
+    (!v. op_taint (SND (ghost_step F fuel ctx PG G tn inst s)) (Var v) SUBSET count 32) /\
+    x NOTIN (SND (ghost_step F fuel ctx PG G tn inst s)).t_mem) /\
   (!fuel ctx func PG G tn bb s. !D lo x ir t.
     ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     (!v. op_taint tn (Var v) SUBSET count 32) /\ x NOTIN tn.t_mem /\
     intcall_ghost_opcodes ctx /\
     MEM func ctx.ctx_functions /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-    ptr_safe_block D lo fuel ctx func PG G tn bb s /\
+    ptr_safe_block F D lo fuel ctx func PG G tn bb s /\
     block_run fuel ctx func bb s = IntRet ir t ==>
-    x NOTIN (SND (ghost_block fuel ctx func PG G tn bb s)).t_mem) /\
+    x NOTIN (SND (ghost_block F fuel ctx func PG G tn bb s)).t_mem) /\
   (!fuel ctx func PG G tn s. !D lo x ir t.
     ptr_byte_frame_inv (ctx,x) G s /\ lo <= x /\
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     (!v. op_taint tn (Var v) SUBSET count 32) /\ x NOTIN tn.t_mem /\
     intcall_ghost_opcodes ctx /\
-    MEM func ctx.ctx_functions /\ ptr_safe_blocks D lo fuel ctx func PG G tn s /\
+    MEM func ctx.ctx_functions /\ ptr_safe_blocks F D lo fuel ctx func PG G tn s /\
     run_blocks fuel ctx func s = IntRet ir t ==>
-    x NOTIN (SND (ghost_blocks fuel ctx func PG G tn s)).t_mem)
+    x NOTIN (SND (ghost_blocks F fuel ctx func PG G tn s)).t_mem)
 Proof
   disch_tac >> ho_match_mp_tac ptrSafeRunTheory.ghost_defs_ind >> rpt conj_tac
   >- suspend "step"
@@ -2260,12 +2260,12 @@ Resume intcall_callee_protected_ghost_run_rules[invoke]:
     (qpat_x_assum `ptr_byte_frame_inv (ctx,x) G s` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_byte_frame_inv_def] >>
      metis_tac[bodyFullIntCallByteFrameTheory.ptr_byte_frame_invoke_params]) >>
-  `ptr_safe_blocks D lo fuel ctx callee_fn (MAP (op_prov G) arg_ops)
+  `ptr_safe_blocks F D lo fuel ctx callee_fn (MAP (op_prov G) arg_ops)
      FEMPTY (tn with t_var := FEMPTY) callee_s` by
-    (qpat_x_assum `ptr_safe_step _ _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `ptr_safe_step F _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once ptrSafeRunTheory.ptr_safe_step_def]) >>
   `MEM callee_fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `x NOTIN (SND (ghost_blocks fuel ctx callee_fn (MAP (op_prov G) arg_ops)
+  `x NOTIN (SND (ghost_blocks F fuel ctx callee_fn (MAP (op_prov G) arg_ops)
      FEMPTY (tn with t_var := FEMPTY) callee_s)).t_mem` by
     (qpat_x_assum `!D' lo' x'. _` (qspecl_then [`D`, `lo`, `x`] mp_tac) >>
      simp[lowerDloadMaskBoundsTheory.ld_var_taint_bound_iff] >> metis_tac[]) >>
@@ -2290,7 +2290,7 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
      `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
        metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
      fs[ptrSafeRunTheory.block_run_def]) >>
-  `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
+  `ptr_safe_step F D lo fuel ctx func PG G tn inst s` by
     (irule ptrSafeRunTheory.ptr_safe_block_head >> simp[] >>
      qexists_tac `bb` >> simp[]) >>
   `inst.inst_opcode <> DRET /\ (inst.inst_opcode = SETFMP ==> ctx_has_dalloca ctx)` by
@@ -2307,15 +2307,15 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
   >~ [`step_inst fuel ctx inst s = OK u`]
   >- (Cases_on `is_terminator inst.inst_opcode`
       >- suspend "terminator" >>
-      `ptr_byte_frame_inv (ctx,x) (FST (ghost_step fuel ctx PG G tn inst s)) u /\
-       (!v. op_taint (SND (ghost_step fuel ctx PG G tn inst s)) (Var v) SUBSET count 32) /\
-       x NOTIN (SND (ghost_step fuel ctx PG G tn inst s)).t_mem` by metis_tac[] >>
+      `ptr_byte_frame_inv (ctx,x) (FST (ghost_step F fuel ctx PG G tn inst s)) u /\
+       (!v. op_taint (SND (ghost_step F fuel ctx PG G tn inst s)) (Var v) SUBSET count 32) /\
+       x NOTIN (SND (ghost_step F fuel ctx PG G tn inst s)).t_mem` by metis_tac[] >>
       `u.vs_current_bb = s.vs_current_bb` by metis_tac[venomInstProofsTheory.step_preserves_control_flow] >>
-      `ptr_byte_frame_inv (ctx,x) (FST (ghost_step fuel ctx PG G tn inst s))
+      `ptr_byte_frame_inv (ctx,x) (FST (ghost_step F fuel ctx PG G tn inst s))
          (u with vs_inst_idx := SUC s.vs_inst_idx)` by simp[bodyFullIntCallByteFrameTheory.ptr_byte_frame_inv_inst_idx] >>
-      `ptr_safe_block D lo fuel ctx func PG
-         (FST (ghost_step fuel ctx PG G tn inst s))
-         (SND (ghost_step fuel ctx PG G tn inst s)) bb
+      `ptr_safe_block F D lo fuel ctx func PG
+         (FST (ghost_step F fuel ctx PG G tn inst s))
+         (SND (ghost_step F fuel ctx PG G tn inst s)) bb
          (u with vs_inst_idx := SUC s.vs_inst_idx)` by
         (qspecl_then [`D`,`lo`,`fuel`,`ctx`,`func`,`PG`,`G`,`tn`,`bb`,`s`,
             `inst`,`u`] mp_tac ptrSafeRunTheory.ptr_safe_block_step >> simp[]) >>
@@ -2336,7 +2336,7 @@ Resume intcall_callee_protected_ghost_run_rules[terminator]:
      simp[ptrSafeRunTheory.block_run_def, Once venomExecSemanticsTheory.exec_block_def] >>
      Cases_on `u.vs_halted` >> simp[]) >>
   `ptr_byte_frame_inv (ctx,x) (entry_prov func u G) u` by metis_tac[intcall_ghost_terminator_sites] >>
-  `ptr_safe_blocks D lo fuel ctx func PG (entry_prov func u G)
+  `ptr_safe_blocks F D lo fuel ctx func PG (entry_prov func u G)
      (entry_taint_vars func u tn) u` by metis_tac[ptrSafeRunTheory.ptr_safe_block_terminator] >>
   `run_blocks fuel ctx func u = IntRet ir t` by metis_tac[ptrSafeRunTheory.block_run_terminator] >>
   `!v. op_taint (entry_taint_vars func u tn) (Var v) SUBSET count 32` by
@@ -2366,7 +2366,7 @@ Resume intcall_callee_protected_ghost_run_rules[blocks]:
          POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_byte_frame_inv_def] >> metis_tac[]) >>
       `block_run n ctx func bb (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
        IntRet ir t` by metis_tac[ptrSafeRunTheory.run_blocks_block_run] >>
-      `ptr_safe_block D lo n ctx func PG G tn bb
+      `ptr_safe_block F D lo n ctx func PG G tn bb
          (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` by
         metis_tac[ptrSafeRunTheory.ptr_safe_blocks_block] >>
       drule_all ptrSafeRunTheory.ghost_blocks_block >> disch_then (rewrite_tac o single) >>
@@ -2442,7 +2442,7 @@ Proof
                 drule_all_then ACCEPT_TAC intcall_callee_protected_ordinary_step)) >>
   disch_then (assume_tac o cj 2) >>
   rename1 `lookup_block entered.vs_current_bb callee.fn_blocks = SOME callee_bb` >>
-  `i NOTIN (SND (ghost_block fuel ctx callee (MAP (op_prov G) arg_ops)
+  `i NOTIN (SND (ghost_block F fuel ctx callee (MAP (op_prov G) arg_ops)
                FEMPTY (tn with t_var := FEMPTY) callee_bb entered)).t_mem` by
     (first_x_assum irule >> simp[] >>
      qexistsl [`DF H`, `lo`] >> simp[]) >>
@@ -3842,11 +3842,11 @@ Proof
                  drule_all_then ACCEPT_TAC intcall_callee_protected_ordinary_step)) >>
   disch_then (assume_tac o cj 2) >>
   rename1 `lookup_block entered.vs_current_bb callee.fn_blocks = SOME bb` >>
-  `x NOTIN (SND (ghost_block fuel ctx callee PG FEMPTY
+  `x NOTIN (SND (ghost_block F fuel ctx callee PG FEMPTY
      (tn with t_var := FEMPTY) bb entered)).t_mem` by
     (qpat_assum `!fuel ctx func PG G tn bb s. _` irule >>
      simp[lowerDloadMaskBoundsTheory.ld_var_taint_bound_iff] >> qexistsl_tac [`D`, `lo`] >> simp[]) >>
-  qpat_x_assum `x NOTIN (SND (ghost_block _ _ _ _ _ _ _ _)).t_mem` mp_tac >> simp[]
+  qpat_x_assum `x NOTIN (SND (ghost_block F _ _ _ _ _ _ _ _)).t_mem` mp_tac >> simp[]
 QED
 
 Theorem staged_pointer_sites_miss_byte[local]:

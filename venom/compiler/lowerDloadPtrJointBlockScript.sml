@@ -9,11 +9,11 @@ val dload_joint_block_closed_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
   o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   ((?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -54,8 +54,8 @@ val dload_joint_block_closed_header = ``
   step_inst fuel C' j t = OK t1 /\ ~t1.vs_halted /\
   enters_block g t1 t2 /\ active_inst g j' t2 ==>
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
-    frame_reachable vs C cs PG G tn f i s /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    frame_reachable F vs C cs PG G tn f i s /\
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -118,7 +118,7 @@ Resume dload_joint_block_closed_static[normal]:
     (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
   `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
   `taint_ok f tn i s` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      impl_tac
      >- (qpat_assum `i.inst_opcode = JMP \/ _` mp_tac >>
@@ -126,7 +126,7 @@ Resume dload_joint_block_closed_static[normal]:
               decodeAbortDefsTheory.operand_only_opcode_def] >>
          strip_tac >> gvs[]) >>
      strip_tac >>
-     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+     qpat_x_assum `ptr_discipline F _ _ _` mp_tac >>
      simp[ptr_discipline_def] >> strip_tac >>
      first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `o1_fn_shape C f` by
@@ -160,7 +160,7 @@ Resume dload_joint_block_closed_static[normal]:
   disch_then (drule_at (Pat `fn_ptr_ok _ _`)) >> simp[MEM] >>
   impl_tac >- (gnvs[] >> metis_tac[]) >> strip_tac >>
   `~decode_stop G tn f s` by
-    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+    (qpat_assum `frame_reachable F vs C cs PG G tn f i s`
        (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   disj1_tac >>

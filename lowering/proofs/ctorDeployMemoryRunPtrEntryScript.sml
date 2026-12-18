@@ -495,9 +495,9 @@ Theorem deploy_ptr_entry_prefix_related_raw_checked:
       stmt_state_rel HS unit.cu_context func ce (deploy_evaluation_context tops am tx)
         (es0 with outcomes := SOME vs.vs_outcomes) actual /\
       deploy_ptr_inv HS tops runtime_bc am tx imm H qt actual /\
-      ((!fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+      ((!fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
           fuel unit.cu_context func [] H qt actual) ==>
-        !fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+        !fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
           fuel unit.cu_context func [] FEMPTY entry_taint
           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
 Proof
@@ -518,9 +518,9 @@ Proof
      strip_tac >> first_assum ACCEPT_TAC) >>
   drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` deploy_ptr_entry_prefix_source_mode)) >> strip_tac >>
   (* The prefix is pointer-safe at every horizon: its path is. *)
-  `!HS. (!fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+  `!HS. (!fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
            fuel unit.cu_context func [] H qt actual) ==>
-        !fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+        !fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
           fuel unit.cu_context func [] FEMPTY entry_taint
           (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)` by
     (qx_gen_tac `HS` >> strip_tac >>

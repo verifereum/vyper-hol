@@ -240,7 +240,7 @@ Theorem ptr_decode_same_tag_upto[local]:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_observation_reachable vs C a /\
-  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
   vs.vs_allocas = FEMPTY /\ gas_cut n vs a.po_state /\
   FLOOKUP a.po_prov u = SOME (b,sz) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
   0 < sz ==> FLOOKUP TG u = FLOOKUP TG v
@@ -285,7 +285,7 @@ Theorem ptr_paired_decode_relocation_upto:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
   gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
@@ -358,7 +358,7 @@ Theorem ptr_paired_decode_layout_witness:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline F lo C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
@@ -398,7 +398,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY wf_function C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
     alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[ptr_discipline_upto_whole, mem_inv_raw_alloca_frontier_upto] >>
   mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
@@ -531,7 +531,7 @@ Theorem ptr_paired_decode_cursor_read_upto:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
   gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
@@ -554,7 +554,7 @@ Theorem ptr_paired_decode_cursor_abort_prefix_upto:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ alloca_frontier_upto n C vs /\
+  ptr_discipline_upto F lo n C vs /\ alloca_frontier_upto n C vs /\
   gas_cut n vs at.po_state /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
@@ -576,8 +576,8 @@ Proof
 QED
 
 Theorem ptr_decode_cut_whole[local]:
-  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs ==>
-  ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline F lo C vs ==>
+  ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
   alloca_frontier_upto (SUC (LENGTH vs.vs_gas_readings)) C vs /\
   gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs t
 Proof
@@ -593,7 +593,7 @@ Theorem ptr_paired_decode_cursor_read:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline F lo C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
@@ -613,7 +613,7 @@ Theorem ptr_paired_decode_cursor_abort_prefix:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline F lo C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\

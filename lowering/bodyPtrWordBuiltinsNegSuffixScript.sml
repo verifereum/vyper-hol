@@ -67,7 +67,7 @@ Theorem word_neg_inst_ok:
   ptr_inst_ok D lo 0 ctx fn G tn (mk_inst id opc args outs) s
 Proof
   strip_tac >>
-  `ptr_safe_step D lo 0 ctx fn PG G tn (mk_inst id opc args outs) s` by
+  `ptr_safe_step F D lo 0 ctx fn PG G tn (mk_inst id opc args outs) s` by
     (irule word_arithmetic_ptr_safe_step >> gvs[mk_inst_def, MEM]) >>
   gvs[ptr_safe_step_def]
 QED

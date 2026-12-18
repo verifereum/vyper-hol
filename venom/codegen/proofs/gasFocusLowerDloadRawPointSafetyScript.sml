@@ -160,7 +160,7 @@ Theorem ld_focus_normal_raw_rows[local]:
   gas_cut n vs t /\
   (?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -183,7 +183,7 @@ Proof
   `ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs))` by
     (irule ld_frames_distinct >> qexists_tac `names` >> simp[]) >>
   `mem_inv dload_headroom_ok C vs /\ raw_mem_ok C fn inst s /\
-   ptr_discipline_upto lo n C vs` by
+   ptr_discipline_upto F lo n C vs` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >> metis_tac[]) >>
   `t.vs_alloca_next < 2 ** 254 /\
    (ctx_has_dalloca C ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)` by
@@ -247,7 +247,7 @@ Theorem ld_focus_raw_point_safety:
   raw_reachable vs C' gn ti t /\ gas_cut n vs t /\
   ((?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     gn = ld_image f /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\

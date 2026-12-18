@@ -13,9 +13,9 @@ Theorem terminal_path_certificate[local]:
   ?fuel bb.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     run_from fuel ctx fn s = r /\
-    ghost_run fuel ctx fn PG G tn s = (G',tn') /\
+    ghost_run F fuel ctx fn PG G tn s = (G',tn') /\
     mem_safe_run fuel ctx fn s /\
-    ptr_safe_run D lo fuel ctx fn PG G tn s /\
+    ptr_safe_run F D lo fuel ctx fn PG G tn s /\
     marks = MAP (\key. key IN explicit)
       (gas_events_block fuel ctx fn.fn_name bb s ++
        case exec_block fuel ctx bb s of
@@ -36,12 +36,12 @@ Proof
     simp[run_from_def, block_run_def] >>
   `!e. block_run fuel ctx fn bb s <> Error e` by metis_tac[] >>
   `!e. block_run fuel' ctx fn bb s <> Error e` by metis_tac[] >>
-  `ghost_block fuel' ctx fn PG G tn bb s = ghost_block fuel ctx fn PG G tn bb s` by
+  `ghost_block F fuel' ctx fn PG G tn bb s = ghost_block F fuel ctx fn PG G tn bb s` by
     (Cases_on `fuel <= fuel'`
      >- (irule (cj 2 ghost_fuel_mono_up) >> simp[]) >>
      sym_tac >> irule (cj 2 ghost_fuel_mono_up) >> simp[]) >>
-  `ghost_run fuel' ctx fn PG G tn s = (G',tn')` by
-    (qpat_x_assum `ghost_run fuel _ _ _ _ _ _ = _` mp_tac >>
+  `ghost_run F fuel' ctx fn PG G tn s = (G',tn')` by
+    (qpat_x_assum `ghost_run F fuel _ _ _ _ _ _ = _` mp_tac >>
      simp[ghost_run_def]) >>
   qexistsl_tac [`fuel'`,`bb`] >> simp[] >>
   metis_tac[mem_safe_run_all_fuel, ptr_safe_run_all_fuel]
@@ -53,9 +53,9 @@ Theorem setup_terminal_certificate:
     (entered,G,tn) marks (r,G',tn') /\ exit_result r ==>
   ?fuel.
     run_blocks fuel ctx fn setup = r /\
-    ghost_blocks fuel ctx fn PG G tn setup = (G',tn') /\
+    ghost_blocks F fuel ctx fn PG G tn setup = (G',tn') /\
     mem_safe_blocks fuel ctx fn setup /\
-    ptr_safe_blocks D lo fuel ctx fn PG G tn setup /\
+    ptr_safe_blocks F D lo fuel ctx fn PG G tn setup /\
     marks = MAP (\key. key IN explicit) (gas_events_blocks fuel ctx fn setup)
 Proof
   strip_tac >> drule_all terminal_path_certificate >> strip_tac >>
@@ -111,10 +111,10 @@ Proof
     (drule_all mem_safe_step_invoke >>
      simp[inst_mem_below_frontier_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def]) >>
-  `ptr_safe_step D lo fuel ctx caller PG G tn inst s` by
+  `ptr_safe_step F D lo fuel ctx caller PG G tn inst s` by
     (simp[Once ptr_safe_step_def] >>
      gvs[ptr_inst_ok_def]) >>
-  `ghost_step fuel ctx PG G tn inst s =
+  `ghost_step F fuel ctx PG G tn inst s =
     (DRESTRICT G (COMPL (set inst.inst_outputs)),
      tc with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))` by
     (drule_all ghost_step_invoke >> simp[]) >>
@@ -155,7 +155,7 @@ Proof
     (drule_all mem_safe_step_invoke >>
      simp[inst_mem_below_frontier_def, source_memory_read_ranges_def,
           source_memory_write_ranges_def]) >>
-  `ptr_safe_step D lo fuel ctx caller PG G tn inst s` by
+  `ptr_safe_step F D lo fuel ctx caller PG G tn inst s` by
     (simp[Once ptr_safe_step_def] >> gvs[ptr_inst_ok_def]) >>
   `marks = MAP (\key. key IN explicit)
       (gas_events_step fuel ctx caller.fn_name inst s)` by

@@ -86,8 +86,8 @@ Theorem callvalue_ptr_endpoint:
     op_taint tn' (Var out) = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u ==>
-              ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u ==>
+              ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qabbrev_tac `t = update_var out s.vs_call_ctx.cc_callvalue s` >>
@@ -139,9 +139,9 @@ Theorem assert_pass_ptr_continuation:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id ASSERT [op] []) /\
   eval_operand op s = SOME v /\ v <> 0w /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D fuel. ptr_safe_run D lo fuel ctx fn PG G tn
+  !D fuel. ptr_safe_run F D lo fuel ctx fn PG G tn
     (s with vs_inst_idx := SUC s.vs_inst_idx) ==>
-    ptr_safe_run D lo fuel ctx fn PG G tn s
+    ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   `step_prov PG G (mk_inst id ASSERT [op] []) s = G /\
@@ -228,8 +228,8 @@ Theorem compile_entry_value_check_ptr_endpoint_frame[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!p. not_fresh_at st p ==> lookup_var p u = lookup_var p s /\
       FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Cases_on `pay`
   >- (simp[compile_entry_checks_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
@@ -299,7 +299,7 @@ Resume compile_entry_value_check_ptr_endpoint_frame[iszero]:
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   simp[vars_pc_only_inst_idx, control_moves_keep_vars, lookup_var_def] >>
   rpt strip_tac >>
-  `ptr_safe_run D lo fuel ctx fn PG G2 tn2 s2` suffices_by metis_tac[] >>
+  `ptr_safe_run F D lo fuel ctx fn PG G2 tn2 s2` suffices_by metis_tac[] >>
   irule assert_pass_ptr_continuation >> simp[] >>
   qexistsl_tac [`st.cs_next_id + 2`,
     `Var (STRING #"%" (toString (st.cs_next_var + 1)))`, `1w`] >>
@@ -328,8 +328,8 @@ Theorem compile_entry_size_check_ptr_endpoint_frame[local]:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!p. not_fresh_at st p ==> lookup_var p u = lookup_var p s /\
       FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Cases_on `4 < m`
   >- (strip_tac >> `fn_has_code st st' fn` by metis_tac[] >> drule_all compile_entry_checks_size_layout >> strip_tac >>
@@ -434,7 +434,7 @@ Resume compile_entry_size_check_ptr_endpoint_frame[iszero]:
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   simp[vars_pc_only_inst_idx, control_moves_keep_vars, lookup_var_def] >>
   rpt strip_tac >>
-  `ptr_safe_run D lo fuel ctx fn PG G3 tn3 s3` suffices_by metis_tac[] >>
+  `ptr_safe_run F D lo fuel ctx fn PG G3 tn3 s3` suffices_by metis_tac[] >>
   irule assert_pass_ptr_continuation >> simp[] >>
   qexistsl_tac [`st.cs_next_id + 3`,
     `Var (STRING #"%" (toString (st.cs_next_var + 2)))`, `1w`] >>
@@ -460,8 +460,8 @@ Theorem compile_entry_value_check_ptr_endpoint:
     allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   mp_tac (SPEC_ALL compile_entry_value_check_ptr_endpoint_frame) >>
@@ -488,8 +488,8 @@ Theorem compile_entry_size_check_ptr_endpoint:
     allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   mp_tac (SPEC_ALL compile_entry_size_check_ptr_endpoint_frame) >>
@@ -518,8 +518,8 @@ Theorem compile_entry_checks_ptr_endpoint_frame:
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!p. not_fresh_at st p ==> lookup_var p u = lookup_var p s /\
       FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all compile_entry_checks_split >> strip_tac >>
   drule compile_entry_value_check_ptr_endpoint_frame >>
@@ -527,7 +527,7 @@ Proof
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `vars_pc_only s s1` >>
   rename1 `tn1.t_mem = tn.t_mem` >>
-  rename1 `ptr_safe_run _ _ _ _ _ _ G1 tn1 s1` >>
+  rename1 `ptr_safe_run F _ _ _ _ _ _ G1 tn1 s1` >>
   `s1.vs_call_ctx = s.vs_call_ctx` by metis_tac[vars_pc_only_fields] >>
   drule compile_entry_size_check_ptr_endpoint_frame >>
   disch_then (qspecl_then [`tn1`, `s1`, `lo`, `fn`, `ctx`, `PG`, `G1`] mp_tac) >>
@@ -561,8 +561,8 @@ Theorem compile_entry_checks_ptr_endpoint:
     allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' u) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' u) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   mp_tac compile_entry_checks_ptr_endpoint_frame >>

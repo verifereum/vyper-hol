@@ -214,8 +214,8 @@ Theorem selected_zero_path_ptr_pullback:
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,H,u) /\
   (!bb lbl. lookup_block lbl fn.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> drule gas_origin_ptr_path_projections >> simp[] >>
   strip_tac >> metis_tac[gas_path_ptr_safe_run]

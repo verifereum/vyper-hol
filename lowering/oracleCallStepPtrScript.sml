@@ -64,7 +64,7 @@ Theorem call_ptr_safe_step:
     inst.inst_operands = [gas; addr; ao; az; ro; rz])) /\
   access_ok 0 G fn inst s /\ taint_ok fn tn inst s /\
   allocas_from 0 s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ stor_taint_ok H cx tn s ==>
-  ptr_safe_step (cx_dead H cx) 0 fuel ctx fn PG G tn inst s
+  ptr_safe_step F (cx_dead H cx) 0 fuel ctx fn PG G tn inst s
 Proof
   strip_tac >> simp[Once ptr_safe_step_def, ptr_inst_ok_def] >>
   gvs[stor_taint_ok_def] >>
@@ -106,7 +106,7 @@ Theorem call_gas_path_ptr_edge:
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   strip_tac >>
-  `ptr_safe_step (cx_dead H cx) 0 0 ctx fn PG G tn inst s` by
+  `ptr_safe_step F (cx_dead H cx) 0 0 ctx fn PG G tn inst s` by
     (irule call_ptr_safe_step >> metis_tac[]) >>
   `ptr_inst_ok (cx_dead H cx) 0 0 ctx fn G tn inst s` by
     gvs[Once ptr_safe_step_def] >>

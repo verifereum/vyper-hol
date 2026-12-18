@@ -108,9 +108,9 @@ End
 
 Definition inliner_input_memory_ok_def:
   inliner_input_memory_ok C vs <=>
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs /\
       !stk PG G tn fn inst s.
-        frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
           vs C stk PG G tn fn inst s ==>
         (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
         allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\

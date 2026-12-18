@@ -30,17 +30,17 @@ QED
 
 Theorem ptr_safe_halt_fmp[local]:
   (!D lo fuel ctx fn PG G tn inst s h.
-    ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
     ctx_has_dalloca ctx /\ step_inst fuel ctx inst s = Halt h ==>
     allocas_below_fmp h) /\
   (!D lo fuel ctx fn PG G tn bb s h.
-    ptr_safe_block D lo fuel ctx fn PG G tn bb s /\
+    ptr_safe_block F D lo fuel ctx fn PG G tn bb s /\
     ctx_has_dalloca ctx /\ ~s.vs_halted /\
     (exec_block fuel ctx bb s = Halt h \/
      ?u. exec_block fuel ctx bb s = OK u /\ run_blocks fuel ctx fn u = Halt h) ==>
     allocas_below_fmp h) /\
   (!D lo fuel ctx fn PG G tn s h.
-    ptr_safe_blocks D lo fuel ctx fn PG G tn s /\
+    ptr_safe_blocks F D lo fuel ctx fn PG G tn s /\
     ctx_has_dalloca ctx /\ ~s.vs_halted /\ run_blocks fuel ctx fn s = Halt h ==>
     allocas_below_fmp h)
 Proof
@@ -55,7 +55,7 @@ Proof
           `inst.inst_operands = Label x0 :: x1` by
             fs[decode_invoke_def, AllCaseEqs()] >>
           drule_all invoke_source_halt >> strip_tac >>
-          qpat_x_assum `ptr_safe_step _ _ _ _ _ _ _ _ _ _` mp_tac >>
+          qpat_x_assum `ptr_safe_step F _ _ _ _ _ _ _ _ _ _` mp_tac >>
           simp[Once ptr_safe_step_def] >> strip_tac >>
           rename1 `setup_callee callee args s = SOME setup` >>
           `~setup.vs_halted` by

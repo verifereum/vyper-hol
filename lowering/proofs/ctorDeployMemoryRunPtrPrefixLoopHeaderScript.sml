@@ -64,8 +64,8 @@ Theorem prefix_loop_header_concrete_pair:
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
     op_taint qt (Var iv) = {} /\ op_taint qt (Var cv) = {} /\
     op_taint qt (Var cmp) = {} /\ op_taint qt (Var done) = {} /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM,abi_decode_header_state_def] >> BETA_TAC >>
   mp_tac (Q.INST [`id` |-> `hid`, `scratch` |-> `slot`, `i` |-> `j`,
@@ -89,17 +89,17 @@ Proof
      gvs[allocas_from_def] >> metis_tac[]) >>
   simp[] >> conj_tac >- suspend "old" >>
   strip_tac >>
-  `!fuel. ptr_safe_blocks D lo fuel ctx fn PG gh th t` by
+  `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG gh th t` by
     (Cases >- simp[Once ptr_safe_blocks_def] >>
      simp[Once ptr_safe_blocks_def,phi_prefix_length_zero_eval_phis_ok] >>
      `t with vs_inst_idx := 0 = t` by
        simp[fetch "venomState" "venom_state_component_equality"] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ fuel _ _ _ _ _ _`
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ fuel _ _ _ _ _ _`
        (qspec_then `n'` mp_tac) >> simp[ptr_safe_run_def]) >>
-  `!fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s` by
+  `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s` by
     (Cases >> simp[Once ptr_safe_blocks_def] >> metis_tac[]) >>
   gen_tac >>
-  qpat_x_assum `!fuel. ptr_safe_blocks _ _ fuel _ _ _ G tn s`
+  qpat_x_assum `!fuel. ptr_safe_blocks F _ _ fuel _ _ _ G tn s`
     (qspec_then `SUC fuel` mp_tac) >>
   pure_once_rewrite_tac[ptr_safe_blocks_def] >>
   simp_tac (srw_ss()) [ptr_safe_run_def,abi_decode_header_insts_def,
@@ -167,9 +167,9 @@ Theorem prefix_loop_header_trace:
     step_inst_base (EL k (TAKE 4 ins)) (u k) = OK (u (SUC k)) /\
     step_inst f ctx (EL k (TAKE 4 ins)) ((u k) with vs_inst_idx := k) =
       OK ((u (SUC k)) with vs_inst_idx := k) /\
-    ptr_safe_step D lo f ctx fn PG (g k) (q k) (EL k (TAKE 4 ins))
+    ptr_safe_step F D lo f ctx fn PG (g k) (q k) (EL k (TAKE 4 ins))
       ((u k) with vs_inst_idx := k) /\
-    ghost_step f ctx PG (g k) (q k) (EL k (TAKE 4 ins))
+    ghost_step F f ctx PG (g k) (q k) (EL k (TAKE 4 ins))
       ((u k) with vs_inst_idx := k) = (g (SUC k),q (SUC k))
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
@@ -291,8 +291,8 @@ Theorem prefix_loop_header_operand_path:
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
     op_taint qt (Var iv) = {} /\ op_taint qt (Var cv) = {} /\
     op_taint qt (Var cmp) = {} /\ op_taint qt (Var done) = {} /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   qabbrev_tac `ins = abi_decode_header_insts hid (Var ip) src DLOAD iv cv cmp done body_lbl exit_lbl` >>
@@ -355,16 +355,16 @@ Resume prefix_loop_header_operand_path[safety]:
     (simp[Abbr `t`,jump_to_def] >> Cases_on `j<n` >> gvs[]) >>
   `entry_prov fn t g4 = g4 /\ entry_taint_vars fn t q4 = q4` by
     (irule prefix_loop_header_no_phis >> metis_tac[]) >>
-  `!fuel. ptr_safe_blocks D lo fuel ctx fn PG g4 q4 t` by
+  `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG g4 q4 t` by
     (Cases >- simp[Once ptr_safe_blocks_def] >>
      simp[Once ptr_safe_blocks_def,phi_prefix_length_zero_eval_phis_ok] >>
      `t with vs_inst_idx := 0 = t` by
        simp[fetch "venomState" "venom_state_component_equality"] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ fuel _ _ _ _ _ _`
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ fuel _ _ _ _ _ _`
        (qspec_then `n'` mp_tac) >> simp[ptr_safe_run_def]) >>
-  `!fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s` by suspend "blocks" >>
+  `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s` by suspend "blocks" >>
   gen_tac >>
-  qpat_x_assum `!fuel. ptr_safe_blocks _ _ fuel _ _ _ G tn s`
+  qpat_x_assum `!fuel. ptr_safe_blocks F _ _ fuel _ _ _ G tn s`
     (qspec_then `SUC fuel` mp_tac) >>
   pure_once_rewrite_tac[ptr_safe_blocks_def] >>
   simp_tac (srw_ss()) [ptr_safe_run_def,abi_decode_header_insts_def,
@@ -503,8 +503,8 @@ Theorem prefix_loop_header_operand_pair:
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
     op_taint qt (Var iv) = {} /\ op_taint qt (Var cv) = {} /\
     op_taint qt (Var cmp) = {} /\ op_taint qt (Var done) = {} /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qabbrev_tac `ins = abi_decode_header_insts hid (Var ip) src DLOAD iv cv cmp done body_lbl exit_lbl` >>
@@ -566,16 +566,16 @@ Resume prefix_loop_header_operand_pair[safety]:
     (simp[Abbr `t`,jump_to_def] >> Cases_on `j<n` >> gvs[]) >>
   `entry_prov fn t g4 = g4 /\ entry_taint_vars fn t q4 = q4` by
     (irule prefix_loop_header_no_phis >> metis_tac[]) >>
-  `!fuel. ptr_safe_blocks D lo fuel ctx fn PG g4 q4 t` by
+  `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG g4 q4 t` by
     (Cases >- simp[Once ptr_safe_blocks_def] >>
      simp[Once ptr_safe_blocks_def,phi_prefix_length_zero_eval_phis_ok] >>
      `t with vs_inst_idx := 0 = t` by
        simp[fetch "venomState" "venom_state_component_equality"] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ fuel _ _ _ _ _ _`
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ fuel _ _ _ _ _ _`
        (qspec_then `n'` mp_tac) >> simp[ptr_safe_run_def]) >>
-  `!fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s` by suspend "blocks" >>
+  `!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s` by suspend "blocks" >>
   gen_tac >>
-  qpat_x_assum `!fuel. ptr_safe_blocks _ _ fuel _ _ _ G tn s`
+  qpat_x_assum `!fuel. ptr_safe_blocks F _ _ fuel _ _ _ G tn s`
     (qspec_then `SUC fuel` mp_tac) >>
   pure_once_rewrite_tac[ptr_safe_blocks_def] >>
   simp_tac (srw_ss()) [ptr_safe_run_def,abi_decode_header_insts_def,
@@ -657,8 +657,8 @@ Theorem prefix_loop_header_compiled_pair:
     (!opr. abi_decoder_operand_live next opr ==>
       eval_operand opr t = eval_operand opr s /\ op_taint qt opr = op_taint tn opr) /\
     op_taint qt (Var (STRING #"%" (toString first))) = {} /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qabbrev_tac `iv = STRING #"%" (toString first)` >>

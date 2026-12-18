@@ -68,7 +68,7 @@ Theorem prefix_scalar_shift_ptr:
   (opc = SHR \/ opc = SHL \/ opc = SIGNEXTEND) /\
   op_taint tn a = {} /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid opc [Lit k;a] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid opc [Lit k;a] [x]) s
 Proof
   strip_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -88,7 +88,7 @@ Theorem prefix_scalar_eq_ptr:
   (!u. a = Var u \/ b = Var u ==> FLOOKUP G u = NONE) /\
   allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid EQ [a;b] [x]) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid EQ [a;b] [x]) s
 Proof
   strip_tac >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -174,13 +174,13 @@ QED
 
 Theorem prefix_scalar_shift_ghost:
   eval_operand a s = SOME w ==>
-  ghost_step fuel ctx PG G tn (mk_inst iid SHR [Lit k;a] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid SHR [Lit k;a] [x]) s =
     (DRESTRICT G (COMPL {x}), step_taint (mk_inst iid SHR [Lit k;a] [x])
        s (update_var x (word_lsr w (w2n k)) s) tn) /\
-  ghost_step fuel ctx PG G tn (mk_inst iid SHL [Lit k;a] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid SHL [Lit k;a] [x]) s =
     (DRESTRICT G (COMPL {x}), step_taint (mk_inst iid SHL [Lit k;a] [x])
        s (update_var x (word_lsl w (w2n k)) s) tn) /\
-  ghost_step fuel ctx PG G tn (mk_inst iid SIGNEXTEND [Lit k;a] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid SIGNEXTEND [Lit k;a] [x]) s =
     (DRESTRICT G (COMPL {x}), step_taint (mk_inst iid SIGNEXTEND [Lit k;a] [x])
        s (update_var x (sign_extend k w) s) tn)
 Proof
@@ -193,7 +193,7 @@ QED
 
 Theorem prefix_scalar_eq_ghost:
   eval_operand a s = SOME w /\ eval_operand b s = SOME v ==>
-  ghost_step fuel ctx PG G tn (mk_inst iid EQ [a;b] [x]) s =
+  ghost_step F fuel ctx PG G tn (mk_inst iid EQ [a;b] [x]) s =
     (DRESTRICT G (COMPL {x}), step_taint (mk_inst iid EQ [a;b] [x])
        s (update_var x (bool_to_word (w = v)) s) tn)
 Proof
@@ -288,14 +288,14 @@ Theorem prefix_scalar_shift_clamp_certificate[local]:
   tn1 = step_taint i s s1 tn /\ tn2 = step_taint j t1 s2 tn1 ==>
   step_inst fuel ctx i s = OK s1 /\
   step_inst fuel ctx j t1 = OK s2 /\
-  ghost_step fuel ctx PG G tn i s = (G1,tn1) /\
-  ghost_step fuel ctx PG G1 tn1 j t1 = (G2,tn2) /\
-  ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-  ptr_safe_step D lo fuel ctx fn PG G1 tn1 j t1 /\
-  ptr_safe_step D lo fuel ctx fn PG G2 tn2 c t2 /\
+  ghost_step F fuel ctx PG G tn i s = (G1,tn1) /\
+  ghost_step F fuel ctx PG G1 tn1 j t1 = (G2,tn2) /\
+  ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+  ptr_safe_step F D lo fuel ctx fn PG G1 tn1 j t1 /\
+  ptr_safe_step F D lo fuel ctx fn PG G2 tn2 c t2 /\
   step_inst fuel ctx c t2 = (if a = 0w then OK t2
     else Abort Revert_abort (revert_state (set_returndata [] t2))) /\
-  ghost_step fuel ctx PG G2 tn2 c t2 = (G2,tn2) /\
+  ghost_step F fuel ctx PG G2 tn2 c t2 = (G2,tn2) /\
   op_taint tn1 (Var y) = {} /\ op_taint tn2 (Var z) = {}
 Proof
   strip_tac >>
@@ -319,13 +319,13 @@ Proof
     (fs[step_inst_non_invoke] >>
      irule emitHelperPropsTheory.step_ISZERO >>
      fs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
-  `ghost_step fuel ctx PG G tn i s = (G1,tn1)` by
+  `ghost_step F fuel ctx PG G tn i s = (G1,tn1)` by
     (Cases_on `left` >> fs[prefix_scalar_shift_ghost]) >>
-  `ghost_step fuel ctx PG G1 tn1 j t1 = (G2,tn2)` by
+  `ghost_step F fuel ctx PG G1 tn1 j t1 = (G2,tn2)` by
     (simp[] >> once_rewrite_tac[GSYM DRESTRICT_DRESTRICT] >>
      irule prefix_iszero_ghost_step >>
      gvs[step_inst_non_invoke, emitHelperPropsTheory.step_ISZERO]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s` by
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s` by
     (simp[] >> irule prefix_scalar_shift_ptr >>
      simp[] >> Cases_on `left` >> simp[]) >>
   `step_inst fuel ctx c t2 = (if a = 0w then OK t2
@@ -354,14 +354,14 @@ Theorem prefix_scalar_signed_clamp_certificate[local]:
   tn1 = step_taint i s s1 tn /\ tn2 = step_taint j t1 s2 tn1 ==>
   step_inst fuel ctx i s = OK s1 /\
   step_inst fuel ctx j t1 = OK s2 /\
-  ghost_step fuel ctx PG G tn i s = (G1,tn1) /\
-  ghost_step fuel ctx PG G1 tn1 j t1 = (G2,tn2) /\
-  ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-  ptr_safe_step D lo fuel ctx fn PG G1 tn1 j t1 /\
-  ptr_safe_step D lo fuel ctx fn PG G2 tn2 c t2 /\
+  ghost_step F fuel ctx PG G tn i s = (G1,tn1) /\
+  ghost_step F fuel ctx PG G1 tn1 j t1 = (G2,tn2) /\
+  ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+  ptr_safe_step F D lo fuel ctx fn PG G1 tn1 j t1 /\
+  ptr_safe_step F D lo fuel ctx fn PG G2 tn2 c t2 /\
   step_inst fuel ctx c t2 = (if w = sign_extend n w then OK t2
     else Abort Revert_abort (revert_state (set_returndata [] t2))) /\
-  ghost_step fuel ctx PG G2 tn2 c t2 = (G2,tn2) /\
+  ghost_step F fuel ctx PG G2 tn2 c t2 = (G2,tn2) /\
   op_taint tn1 (Var y) = {} /\ op_taint tn2 (Var z) = {}
 Proof
   strip_tac >>
@@ -387,14 +387,14 @@ Proof
   `step_inst fuel ctx j t1 = OK s2` by
     (simp[step_inst_non_invoke] >> irule emitHelperPropsTheory.step_EQ >>
      gvs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
-  `ghost_step fuel ctx PG G tn i s = (G1,tn1)` by
+  `ghost_step F fuel ctx PG G tn i s = (G1,tn1)` by
     fs[prefix_scalar_shift_ghost] >>
-  `ghost_step fuel ctx PG G1 tn1 j t1 = (G2,tn2)` by
+  `ghost_step F fuel ctx PG G1 tn1 j t1 = (G2,tn2)` by
     (simp[] >> once_rewrite_tac[GSYM DRESTRICT_DRESTRICT] >>
      irule prefix_scalar_eq_ghost >> gvs[]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s` by
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s` by
     simp[prefix_scalar_shift_ptr] >>
-  `ptr_safe_step D lo fuel ctx fn PG G1 tn1 j t1` by
+  `ptr_safe_step F D lo fuel ctx fn PG G1 tn1 j t1` by
     (simp[] >> irule prefix_scalar_eq_ptr >> simp[FLOOKUP_DRESTRICT] >> metis_tac[]) >>
   `step_inst fuel ctx c t2 = (if w = sign_extend n w then OK t2
     else Abort Revert_abort (revert_state (set_returndata [] t2)))` by
@@ -429,9 +429,9 @@ Theorem prefix_scalar_shift_clamp_continuation:
       tn2 = step_taint j t1 s2 tn1
   in
     ((a = 0w ==>
-       ptr_safe_block D lo fuel ctx fn PG G2 tn2 bb
+       ptr_safe_block F D lo fuel ctx fn PG G2 tn2 bb
          (t2 with vs_inst_idx := SUC (SUC (SUC s.vs_inst_idx)))) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qabbrev_tac `a = if left then word_lsl w (w2n n) else word_lsr w (w2n n)` >>
@@ -441,17 +441,17 @@ Proof
   qabbrev_tac `t2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx)` >>
   `step_inst fuel ctx i s = OK s1 /\
    step_inst fuel ctx j t1 = OK s2 /\
-   ghost_step fuel ctx PG G tn i s = (DRESTRICT G (COMPL {y}),tn1) /\
-   ghost_step fuel ctx PG (DRESTRICT G (COMPL {y})) tn1 j t1 =
+   ghost_step F fuel ctx PG G tn i s = (DRESTRICT G (COMPL {y}),tn1) /\
+   ghost_step F fuel ctx PG (DRESTRICT G (COMPL {y})) tn1 j t1 =
      (DRESTRICT G (COMPL {y} INTER COMPL {z}),step_taint j t1 s2 tn1) /\
-   ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-   ptr_safe_step D lo fuel ctx fn PG (DRESTRICT G (COMPL {y})) tn1 j t1 /\
-   ptr_safe_step D lo fuel ctx fn PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
+   ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+   ptr_safe_step F D lo fuel ctx fn PG (DRESTRICT G (COMPL {y})) tn1 j t1 /\
+   ptr_safe_step F D lo fuel ctx fn PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
      (step_taint j t1 s2 tn1) (mk_inst (iid+2) ASSERT [Var z] []) t2 /\
    step_inst fuel ctx (mk_inst (iid+2) ASSERT [Var z] []) t2 =
      (if a = 0w then OK t2
       else Abort Revert_abort (revert_state (set_returndata [] t2))) /\
-   ghost_step fuel ctx PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
+   ghost_step F fuel ctx PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
      (step_taint j t1 s2 tn1) (mk_inst (iid+2) ASSERT [Var z] []) t2 =
      (DRESTRICT G (COMPL {y} INTER COMPL {z}),step_taint j t1 s2 tn1) /\
    op_taint tn1 (Var y) = {} /\ op_taint (step_taint j t1 s2 tn1) (Var z) = {}` by
@@ -501,9 +501,9 @@ Theorem prefix_scalar_signed_clamp_continuation:
       tn2 = step_taint j t1 s2 tn1
   in
     ((w = sign_extend n w ==>
-       ptr_safe_block D lo fuel ctx fn PG G2 tn2 bb
+       ptr_safe_block F D lo fuel ctx fn PG G2 tn2 bb
          (t2 with vs_inst_idx := SUC (SUC (SUC s.vs_inst_idx)))) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `step_taint i s s1 tn` >>
@@ -512,17 +512,17 @@ Proof
   qabbrev_tac `t2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx)` >>
   `step_inst fuel ctx i s = OK s1 /\
    step_inst fuel ctx j t1 = OK s2 /\
-   ghost_step fuel ctx PG G tn i s = (DRESTRICT G (COMPL {y}),tn1) /\
-   ghost_step fuel ctx PG (DRESTRICT G (COMPL {y})) tn1 j t1 =
+   ghost_step F fuel ctx PG G tn i s = (DRESTRICT G (COMPL {y}),tn1) /\
+   ghost_step F fuel ctx PG (DRESTRICT G (COMPL {y})) tn1 j t1 =
      (DRESTRICT G (COMPL {y} INTER COMPL {z}),step_taint j t1 s2 tn1) /\
-   ptr_safe_step D lo fuel ctx fn PG G tn i s /\
-   ptr_safe_step D lo fuel ctx fn PG (DRESTRICT G (COMPL {y})) tn1 j t1 /\
-   ptr_safe_step D lo fuel ctx fn PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
+   ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
+   ptr_safe_step F D lo fuel ctx fn PG (DRESTRICT G (COMPL {y})) tn1 j t1 /\
+   ptr_safe_step F D lo fuel ctx fn PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
      (step_taint j t1 s2 tn1) (mk_inst (iid+2) ASSERT [Var z] []) t2 /\
    step_inst fuel ctx (mk_inst (iid+2) ASSERT [Var z] []) t2 =
      (if w = sign_extend n w then OK t2
       else Abort Revert_abort (revert_state (set_returndata [] t2))) /\
-   ghost_step fuel ctx PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
+   ghost_step F fuel ctx PG (DRESTRICT G (COMPL {y} INTER COMPL {z}))
      (step_taint j t1 s2 tn1) (mk_inst (iid+2) ASSERT [Var z] []) t2 =
      (DRESTRICT G (COMPL {y} INTER COMPL {z}),step_taint j t1 s2 tn1) /\
    op_taint tn1 (Var y) = {} /\ op_taint (step_taint j t1 s2 tn1) (Var z) = {}` by
@@ -658,9 +658,9 @@ Theorem prefix_scalar_word_ptr:
       H = DRESTRICT (DRESTRICT (DRESTRICT G (COMPL {x})) (COMPL {y})) (COMPL {z})
   in
     isPREFIX [i;j;h;c;m] (DROP k bb.bb_instructions) ==>
-    ((valid ==> ptr_safe_block D lo fuel ctx fn PG H q3 bb
+    ((valid ==> ptr_safe_block F D lo fuel ctx fn PG H q3 bb
        (u with vs_inst_idx := k+5)) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
   qmatch_goalsub_abbrev_tac `update_var x w s` >>
@@ -706,7 +706,7 @@ Proof
    get_instruction bb (SUC (SUC l1.vs_inst_idx)) =
       SOME (mk_inst (iid+3) ASSERT [Var z] [])` by
     simp[Abbr `l1`, arithmeticTheory.ADD1] >>
-  `((valid ==> ptr_safe_block D lo fuel ctx fn PG
+  `((valid ==> ptr_safe_block F D lo fuel ctx fn PG
       (DRESTRICT (DRESTRICT (DRESTRICT G (COMPL {x})) (COMPL {y})) (COMPL {z}))
       (step_taint
         (if signed then mk_inst (iid+2) EQ [Var x;Var y] [z]
@@ -717,7 +717,7 @@ Proof
           (mk_inst (iid+1) (if signed then SIGNEXTEND else if left then SHL else SHR)
             [Lit n;Var x] [y]) l1 (r with vs_inst_idx := s.vs_inst_idx+1) q0))
       bb (t with vs_inst_idx := s.vs_inst_idx+4)) ==>
-     ptr_safe_block D lo fuel ctx fn PG (DRESTRICT G (COMPL {x})) q0 bb l1)` by
+     ptr_safe_block F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x})) q0 bb l1)` by
     (strip_tac >> Cases_on `signed`
      >- (qpat_assum `eval_operand (Var x) l1 = SOME w`
            (mp_then Any mp_tac prefix_scalar_signed_clamp_continuation) >>
@@ -854,9 +854,9 @@ Theorem prefix_scalar_word_success:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. v <> x /\ v <> y /\ v <> z ==>
       FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (end with vs_inst_idx := s.vs_inst_idx+5)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn xs s H qt)
 Proof
   strip_tac >>
@@ -941,9 +941,9 @@ Proof
      `step_inst 0 ctx (mk_inst iid DLOAD [src] [x]) s = OK l` by
        (simp[step_inst_non_invoke, Abbr `l`, Abbr `w`] >>
         irule exprSimUnwrapTheory.step_DLOAD >> simp[]) >>
-     `ptr_safe_step D' lo 0 ctx fn PG G tn (mk_inst iid DLOAD [src] [x]) s` by
+     `ptr_safe_step F D' lo 0 ctx fn PG G tn (mk_inst iid DLOAD [src] [x]) s` by
        (irule prefix_dload_ptr_step >> simp[]) >>
-     `ghost_step 0 ctx PG G tn (mk_inst iid DLOAD [src] [x]) s =
+     `ghost_step F 0 ctx PG G tn (mk_inst iid DLOAD [src] [x]) s =
         (G1, q0)` by
        (qspecl_then [`iid`,`src`,`x`,`s`,`a`,`ctx`,`PG`,`G`,`tn`,`0`] mp_tac
           prefix_dload_ghost_step >>
@@ -953,18 +953,18 @@ Proof
         OK (r with vs_inst_idx := s.vs_inst_idx+1) /\
       step_inst 0 ctx hh (r with vs_inst_idx := s.vs_inst_idx+2) =
         OK (t with vs_inst_idx := s.vs_inst_idx+2) /\
-      ghost_step 0 ctx PG G1 q0 jj (l with vs_inst_idx := s.vs_inst_idx+1) = (G2,q1) /\
-      ghost_step 0 ctx PG G2 q1 hh (r with vs_inst_idx := s.vs_inst_idx+2) = (H,q2) /\
-      ptr_safe_step D' lo 0 ctx fn PG G1 q0 jj (l with vs_inst_idx := s.vs_inst_idx+1) /\
-      ptr_safe_step D' lo 0 ctx fn PG G2 q1 hh (r with vs_inst_idx := s.vs_inst_idx+2) /\
-      ptr_safe_step D' lo 0 ctx fn PG H q2 (mk_inst (iid+3) ASSERT [Var z] [])
+      ghost_step F 0 ctx PG G1 q0 jj (l with vs_inst_idx := s.vs_inst_idx+1) = (G2,q1) /\
+      ghost_step F 0 ctx PG G2 q1 hh (r with vs_inst_idx := s.vs_inst_idx+2) = (H,q2) /\
+      ptr_safe_step F D' lo 0 ctx fn PG G1 q0 jj (l with vs_inst_idx := s.vs_inst_idx+1) /\
+      ptr_safe_step F D' lo 0 ctx fn PG G2 q1 hh (r with vs_inst_idx := s.vs_inst_idx+2) /\
+      ptr_safe_step F D' lo 0 ctx fn PG H q2 (mk_inst (iid+3) ASSERT [Var z] [])
         (t with vs_inst_idx := s.vs_inst_idx+3) /\
       step_inst 0 ctx (mk_inst (iid+3) ASSERT [Var z] [])
         (t with vs_inst_idx := s.vs_inst_idx+3) =
         (if valid then OK (t with vs_inst_idx := s.vs_inst_idx+3)
          else Abort Revert_abort (revert_state
            (set_returndata [] (t with vs_inst_idx := s.vs_inst_idx+3)))) /\
-      ghost_step 0 ctx PG H q2 (mk_inst (iid+3) ASSERT [Var z] [])
+      ghost_step F 0 ctx PG H q2 (mk_inst (iid+3) ASSERT [Var z] [])
         (t with vs_inst_idx := s.vs_inst_idx+3) = (H,q2) /\
       op_taint q1 (Var y) = {} /\ op_taint q2 (Var z) = {}` by
        (Cases_on `signed`
@@ -987,12 +987,12 @@ Proof
         OK (u with vs_inst_idx := s.vs_inst_idx+4)` by
        (simp[step_inst_non_invoke, Abbr `u`, GSYM mstore_idx] >>
         irule slot_copy_step_store >> simp[eval_op_inst_idx]) >>
-     `ptr_safe_step D' lo 0 ctx fn PG H q2 (mk_inst (iid+4) MSTORE [Var dst;Var x] [])
+     `ptr_safe_step F D' lo 0 ctx fn PG H q2 (mk_inst (iid+4) MSTORE [Var dst;Var x] [])
         (t with vs_inst_idx := s.vs_inst_idx+4)` by
        (irule prefix_mstore_ptr_step >>
         simp[eval_op_inst_idx, Abbr `H`, Abbr `G2`, Abbr `G1`, FLOOKUP_DRESTRICT,
              IN_COMPL]) >>
-     `ghost_step 0 ctx PG H q2 (mk_inst (iid+4) MSTORE [Var dst;Var x] [])
+     `ghost_step F 0 ctx PG H q2 (mk_inst (iid+4) MSTORE [Var dst;Var x] [])
         (t with vs_inst_idx := s.vs_inst_idx+4) = (H, qt)` by
        (simp[Abbr `qt`] >> irule prefix_mstore_ghost_step >> simp[]) >>
      qspecl_then [`xs`,`s`,`\j. EL j [s;l;r;t;t;u]`,
@@ -1066,9 +1066,9 @@ Theorem prefix_scalar_checked_ghost:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==> FLOOKUP H v = FLOOKUP G v /\
       op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
       (t with vs_inst_idx := LENGTH st'.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st st') s H qt)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>

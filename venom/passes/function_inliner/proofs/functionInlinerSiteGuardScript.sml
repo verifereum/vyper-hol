@@ -36,7 +36,7 @@ Definition inliner_checked_reachable_def:
   inliner_checked_reachable vs C stk PG G tn fn i s <=>
     vs.vs_alloca_next < dimword (:256) /\
     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
-    frame_reachable_while
+    frame_reachable_while F
       (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
          inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
@@ -106,7 +106,7 @@ End
 Theorem guarded_frame_reachable_plain:
   !vs C stk PG G tn fn inst s.
     guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-    frame_reachable vs C stk PG G tn fn inst s
+    frame_reachable F vs C stk PG G tn fn inst s
 Proof
   ho_match_mp_tac guarded_frame_reachable_ind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
@@ -131,11 +131,11 @@ Theorem frame_reachable_guarded:
   !vs C stk PG G tn fn inst s.
     EVERY wf_function C.ctx_functions /\
     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
-    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable F vs C stk PG G tn fn inst s ==>
     guarded_frame_reachable vs C stk PG G tn fn inst s
 Proof
   `!vs C stk PG G tn fn inst s.
-     frame_reachable vs C stk PG G tn fn inst s ==>
+     frame_reachable F vs C stk PG G tn fn inst s ==>
      EVERY wf_function C.ctx_functions /\
      inlined_frames_fit vs C /\ inlined_dallocas_fit vs C ==>
      guarded_frame_reachable vs C stk PG G tn fn inst s`
@@ -159,11 +159,11 @@ QED
 
 Theorem inl_reach_strengthen:
   !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    frame_reachable_while F Q vs C stk PG G tn fn inst s ==>
     (!stk PG G tn fn inst s.
-       frame_reachable vs C stk PG G tn fn inst s /\ Q G tn fn inst s ==>
+       frame_reachable F vs C stk PG G tn fn inst s /\ Q G tn fn inst s ==>
        R G tn fn inst s) ==>
-    frame_reachable_while R vs C stk PG G tn fn inst s
+    frame_reachable_while F R vs C stk PG G tn fn inst s
 Proof
   ho_match_mp_tac frame_reachable_while_strongind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
@@ -180,7 +180,7 @@ QED
 
 Theorem inliner_checked_reachable_decode:
   inliner_checked_reachable vs C stk PG G tn fn i s ==>
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn i s
 Proof
   simp[inliner_checked_reachable_def] >> strip_tac >>
@@ -191,7 +191,7 @@ Theorem inliner_checked_reachable_guarded:
   inliner_checked_reachable vs C stk PG G tn fn i s ==>
   guarded_frame_reachable vs C stk PG G tn fn i s
 Proof
-  `!Q vs C stk PG G tn fn i s. frame_reachable_while Q vs C stk PG G tn fn i s ==>
+  `!Q vs C stk PG G tn fn i s. frame_reachable_while F Q vs C stk PG G tn fn i s ==>
     vs.vs_alloca_next < dimword (:256) /\
     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
     (!G tn fn i s. Q G tn fn i s ==> inliner_allocation_fits vs C i s) ==>
@@ -210,12 +210,12 @@ QED
 Theorem inliner_checked_reachable_from_fits:
   EVERY wf_function C.ctx_functions /\ inlined_frames_fit vs C /\
   inlined_dallocas_fit vs C /\ inliner_headroom_ok vs C /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn i s ==>
   inliner_checked_reachable vs C stk PG G tn fn i s /\ inliner_headroom_at C s
 Proof
   strip_tac >>
-  `!a b c d f j t. frame_reachable vs C a b c d f j t ==>
+  `!a b c d f j t. frame_reachable F vs C a b c d f j t ==>
       raw_reachable vs C f j t` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
   `raw_reachable vs C fn i s` by
     metis_tac[frame_reachable_while_unrestricted] >>
@@ -253,9 +253,9 @@ Proof
 QED
 
 Theorem inliner_guarded_access_from_discipline:
-  ptr_discipline lo C vs /\
+  ptr_discipline F lo C vs /\
   (!stk PG G tn fn inst s.
-     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
        vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
      ptr_state_ok lo G tn fn inst s) /\
   inliner_uncut_rfp_checked lo C vs ==>
@@ -511,7 +511,7 @@ Proof
     (fs[taint_within_def] >> simp[inliner_guarded_taint_def] >> conj_tac
      >- metis_tac[inliner_checked_reachable_guarded, guarded_frame_reachable_plain]
      >> rpt gen_tac >> strip_tac >>
-     `final_taint vs C t tt R` by
+     `final_taint F vs C t tt R` by
        (fs[inliner_guarded_final_taint_def, final_taint_def] >>
         metis_tac[inliner_checked_reachable_guarded, guarded_frame_reachable_plain]) >>
      metis_tac[]) >>
@@ -519,10 +519,10 @@ Proof
 QED
 
 Theorem inliner_nonwindow_checked_reach:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s
 Proof
   strip_tac >> drule_all frame_reachable_while_not_decode_stop >> strip_tac >>
@@ -559,17 +559,17 @@ Proof
   rpt gen_tac >> strip_tac >> fs[inliner_guarded_site_inv_def] >>
   rename1 `lookup_function name C.ctx_functions = SOME entry_fn` >>
   `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
-  `!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
+  `!stk PG G tn fn inst s. frame_reachable F vs C stk PG G tn fn inst s ==>
      guarded_frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[frame_reachable_guarded] >>
   `!a b c d f i s.
-     frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+     frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
        vs C a b c d f i s ==>
      inliner_checked_reachable vs C a b c d f i s /\ inliner_headroom_at C s` by
     metis_tac[inliner_checked_reachable_from_fits] >>
-  `ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  `ptr_discipline F lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
      !stk PG G tn fn inst s.
-       frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+       frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
          vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
        ptr_state_ok lo G tn fn inst s` by
     (fs[inliner_guarded_access_def] >>
@@ -577,9 +577,9 @@ Proof
      rpt conj_tac
      >- (qexists_tac `P` >> simp[] >>
          rpt gen_tac >> strip_tac >>
-         rename1 `frame_reachable_while _ vs C stk PG G tn func inst s` >>
+         rename1 `frame_reachable_while F _ vs C stk PG G tn func inst s` >>
          drule_then assume_tac frame_reachable_while_unrestricted >>
-         `frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+         `frame_reachable_while F (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
             vs C stk PG G tn func inst s` by
            (drule inl_reach_strengthen >> disch_then irule >>
             simp[cut_safe_decode_stop_def]) >>
@@ -610,7 +610,7 @@ Proof
         drule inliner_nonwindow_checked_reach >>
         fs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
      fs[raw_mem_ok_def, inlined_dallocas_fit_def] >> metis_tac[]) >>
-  `taint_within D C vs` by
+  `taint_within F D C vs` by
     (fs[inliner_guarded_taint_def] >> simp[taint_within_def] >> conj_tac
      >- (rpt gen_tac >> strip_tac >>
          drule_all_then assume_tac ld_request_growth_external >>

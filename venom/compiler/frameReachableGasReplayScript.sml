@@ -86,7 +86,7 @@ QED
 
 Theorem frame_reachable_while_gas_replay:
   !Q vs ctx stk PG G tn fn i s.
-    frame_reachable_while Q vs ctx stk PG G tn fn i s ==>
+    frame_reachable_while F Q vs ctx stk PG G tn fn i s ==>
     (!G tn fn i s ys. Q G tn fn i (s with vs_gas_readings := ys) <=>
                        Q G tn fn i s) ==>
     ?n. s.vs_gas_readings = DROP n vs.vs_gas_readings /\
@@ -95,7 +95,7 @@ Theorem frame_reachable_while_gas_replay:
           (\f f'. f' = f with cf_state :=
             (f.cf_state with vs_gas_readings := f'.cf_state.vs_gas_readings))
           stk stk' /\
-        frame_reachable_while Q
+        frame_reachable_while F Q
           (vs with vs_gas_readings := ys)
           ctx stk' PG G tn fn i (s with vs_gas_readings := DROP n ys)
 Proof
@@ -203,14 +203,14 @@ Proof
 QED
 Theorem frame_reachable_gas_replay:
   !vs ctx stk PG G tn fn i s.
-    frame_reachable vs ctx stk PG G tn fn i s ==>
+    frame_reachable F vs ctx stk PG G tn fn i s ==>
     ?n. s.vs_gas_readings = DROP n vs.vs_gas_readings /\
       !ys. gas_prefix n ys = gas_prefix n vs.vs_gas_readings ==>
         ?stk'. LIST_REL
           (\f f'. f' = f with cf_state :=
             (f.cf_state with vs_gas_readings := f'.cf_state.vs_gas_readings))
           stk stk' /\
-        frame_reachable
+        frame_reachable F
           (vs with vs_gas_readings := ys)
           ctx stk' PG G tn fn i (s with vs_gas_readings := DROP n ys)
 Proof

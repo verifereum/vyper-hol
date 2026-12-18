@@ -6,8 +6,8 @@ Ancestors
 
 Theorem slots_readonly_ptr_horizon[local]:
   MEM i.inst_opcode [ASSIGN;ADD;MUL;EQ;LT;ISZERO;SHR;MLOAD;JMP;JNZ] /\
-  ptr_safe_step D0 lo fuel ctx func PG G tn i s ==>
-  !D. ptr_safe_step D lo fuel ctx func PG G tn i s
+  ptr_safe_step F D0 lo fuel ctx func PG G tn i s ==>
+  !D. ptr_safe_step F D lo fuel ctx func PG G tn i s
 Proof
   strip_tac >> drule slots_readonly_step_frame >> strip_tac >>
   gvs[ptr_safe_step_def, ptr_inst_ok_def, MEM] >>

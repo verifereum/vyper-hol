@@ -74,7 +74,7 @@ Proof
 QED
 
 Theorem ld_frame_reachable_taint_width:
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
   (!v m. FLOOKUP tn.t_var v = SOME m ==> m SUBSET {j | j < 32}) /\
   (!f v m. MEM f stk /\ FLOOKUP f.cf_tvar v = SOME m ==>
     m SUBSET {j | j < 32})
@@ -89,7 +89,7 @@ Proof
 QED
 
 Theorem ld_reachable_op_taint_width:
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  frame_reachable F vs0 C stk PG G tn fn inst s ==>
   op_taint tn op SUBSET {j | j < 32}
 Proof
   strip_tac >> irule ld_op_taint_width >>

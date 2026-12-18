@@ -41,8 +41,8 @@ Theorem decoder_index_header_ptr_core_uniform_origin_frame:
     (slot + 32 <= s.vs_alloca_next ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!x. ~MEM x [iv;cv;cmp;done] ==> FLOOKUP u.t_var x = FLOOKUP tn.t_var x)
 Proof
   strip_tac >>
@@ -147,7 +147,7 @@ Proof
        eval_operand_def, lookup_var_update_var, mk_inst_def, w2n_n2w,
        abi_decode_load_def] >>
      gvs[ALL_DISTINCT, abi_decode_load_def, abi_decode_source_def, update_var_def]) >>
-  `!D fuel. ptr_safe_step D lo fuel ctx fn PG G tn i0 s` by
+  `!D fuel. ptr_safe_step F D lo fuel ctx fn PG G tn i0 s` by
     (rpt gen_tac >> qpat_x_assum `ptr_covers G tn q s 32` mp_tac >>
      simp[ptr_covers_def] >> strip_tac >>
      simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
@@ -156,7 +156,7 @@ Proof
      simp[mem_read_ops_def, op_prov_def] >>
      simp[step_inst_non_invoke, mk_inst_def] >> gvs[mk_inst_def] >>
      simp[Abbr `a`, update_var_def] >> rpt strip_tac >> gvs[]) >>
-  `!D fuel n. ptr_safe_step D lo fuel ctx fn PG H1 u1 i1 (a with vs_inst_idx := n)` by
+  `!D fuel n. ptr_safe_step F D lo fuel ctx fn PG H1 u1 i1 (a with vs_inst_idx := n)` by
     (rpt gen_tac >>
      `op_taint u1 src = {}` by
        (Cases_on `src` >> simp[op_taint_def, FLOOKUP_UPDATE] >> gvs[op_taint_def]) >>
@@ -171,7 +171,7 @@ Proof
      qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `!D fuel n. ptr_safe_step D lo fuel ctx fn PG H2 u2 i2 (b with vs_inst_idx := n)` by
+  `!D fuel n. ptr_safe_step F D lo fuel ctx fn PG H2 u2 i2 (b with vs_inst_idx := n)` by
     (rpt gen_tac >>
      simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        Abbr `i2`, mk_inst_def, source_memory_write_ranges_def,
@@ -185,7 +185,7 @@ Proof
      qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  `!D fuel n. ptr_safe_step D lo fuel ctx fn PG H3 u3 i3 (c with vs_inst_idx := n)` by
+  `!D fuel n. ptr_safe_step F D lo fuel ctx fn PG H3 u3 i3 (c with vs_inst_idx := n)` by
     (rpt gen_tac >>
      simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        Abbr `i3`, mk_inst_def, source_memory_write_ranges_def,
@@ -338,7 +338,7 @@ Proof
   simp[step_inst_non_invoke, step_inst_inst_idx_indep, exec_result_map_def,
        ghost_step_def, step_prov_inst_idx, step_taint_inst_idx,
        Abbr `H4`, Abbr `u4`] >>
-  qmatch_goalsub_abbrev_tac `ptr_safe_block D lo fuel ctx fn PG H u bb _` >>
+  qmatch_goalsub_abbrev_tac `ptr_safe_block F D lo fuel ctx fn PG H u bb _` >>
   `op_taint u (Var done) = {}` by
     simp[Abbr `u`, op_taint_def, FLOOKUP_UPDATE] >>
   `H = DRESTRICT G (COMPL {iv} INTER COMPL {cv} INTER COMPL {cmp} INTER COMPL {done})` by
@@ -346,7 +346,7 @@ Proof
   `eval_operand (Var done) d = SOME (bool_to_word (~(j < ncount)))` by
     simp[Abbr `d`, eval_operand_def, lookup_var_update_var] >>
   fs[Abbr `t`] >>
-  qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` mp_tac >>
   qpat_x_assum `H = _` mp_tac >>
   qpat_x_assum `eval_operand (Var done) d = _` mp_tac >>
   qpat_x_assum `op_taint u (Var done) = {}` mp_tac >>
@@ -437,8 +437,8 @@ Theorem decoder_index_header_ptr_core_uniform_origin:
     (slot + 32 <= s.vs_alloca_next ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all decoder_index_header_ptr_core_uniform_origin_frame >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -476,8 +476,8 @@ Theorem decoder_index_header_ptr_core_uniform:
        op_taint u (Var x) = op_taint tn (Var x)) /\
     (!x. MEM x [iv;cv;cmp;done] ==>
        op_taint u (Var x) = {} /\ op_prov H (Var x) = NONE) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all decoder_index_header_ptr_core_uniform_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -516,8 +516,8 @@ Theorem decoder_index_header_ptr_core:
        op_taint u (Var x) = op_taint tn (Var x)) /\
     (!x. MEM x [iv;cv;cmp;done] ==>
        op_taint u (Var x) = {} /\ op_prov H (Var x) = NONE) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all decoder_index_header_ptr_core_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>

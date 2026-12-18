@@ -81,8 +81,8 @@ Theorem owned_member_navigation_record_ptr:
     (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u r) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u r) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `eval_operand (Var root) s = SOME (n2w d)` by simp[eval_operand_def] >>
@@ -135,7 +135,7 @@ Proof
     ptr_covers_def, eval_operand_def] >>
   `s with vs_inst_idx := LENGTH sa.cs_current_insts = s` by
     simp[venom_state_component_equality] >>
-  qpat_x_assum `!D. (!fuel. ptr_safe_run D _ _ _ _ _ _ _ _) ==> _` mp_tac >>
+  qpat_x_assum `!D. (!fuel. ptr_safe_run F D _ _ _ _ _ _ _ _) ==> _` mp_tac >>
   qpat_x_assum `gas_path_mem ctx fn s 0 _` mp_tac >>
   qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` mp_tac >>
   qpat_x_assum `s with vs_inst_idx := _ = s` mp_tac >>
@@ -174,8 +174,8 @@ Theorem owned_member_navigation_ptr:
     (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u r) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u r) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all owned_member_navigation_record_ptr >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -317,8 +317,8 @@ Theorem source_owned_complex_suffix_ptr:
         op_taint v (Var x) = op_taint u (Var x)) /\
       v.t_mem SUBSET u.t_mem /\ v.t_stor = u.t_stor /\
       v.t_trans = u.t_trans /\ v.t_imm = u.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG J v t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG H u r) /\
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG J v t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG H u r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\
@@ -405,8 +405,8 @@ Theorem source_owned_complex_suffix_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
       t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
       t.vs_requests = s.vs_requests /\
@@ -915,9 +915,9 @@ Resume source_owned_complex_suffix_ptr[step]:
       POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[pred_setTheory.SUBSET_TRANS]) >>
   conj_tac
   >- (gen_tac >> disch_tac >>
-      qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` irule >>
-      qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG H u r` irule >>
-      qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG J v t` irule >>
+      qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` irule >>
+      qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG H u r` irule >>
+      qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lo fuel ctx fn PG J v t` irule >>
       first_assum ACCEPT_TAC) >>
   asm_x "navigation_record" mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp[venom_state_component_equality]))))))))))))))))
@@ -994,8 +994,8 @@ Theorem source_owned_complex_elems_ptr:
         op_taint v (Var x) = op_taint u (Var x)) /\
       v.t_mem SUBSET u.t_mem /\ v.t_stor = u.t_stor /\
       v.t_trans = u.t_trans /\ v.t_imm = u.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG J v t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG H u r) /\
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG J v t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG H u r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\
@@ -1077,8 +1077,8 @@ Theorem source_owned_complex_elems_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
       t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
       t.vs_requests = s.vs_requests /\

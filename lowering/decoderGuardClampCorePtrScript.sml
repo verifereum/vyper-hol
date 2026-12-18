@@ -27,7 +27,7 @@ Proof
   rpt strip_tac >> qexists_tac `t` >>
   simp[GSYM mk_inst_def] >> rpt strip_tac >>
   `allocas_from 0 s` by simp[allocas_from_def] >>
-  `ptr_safe_step (cx_dead H cx) 0 fuel ctx fn PG G tn
+  `ptr_safe_step F (cx_dead H cx) 0 fuel ctx fn PG G tn
      (mk_inst id opc ops outs) s` by
     (irule clamp_scalar_step_safe >> simp[step_inst_non_invoke, mk_inst_def] >>
      fs[MEM]) >>
@@ -62,9 +62,9 @@ Theorem emit_clamp_scalar_endpoint_ptr_origin_core_joint:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by
@@ -79,10 +79,10 @@ Proof
   `!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG
         (step_prov PG G inst t) (step_taint inst s t tn)
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s` by
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s` by
     (rpt gen_tac >> strip_tac >>
      `?vars. t = s with vs_vars := vars` by metis_tac[clamp_scalar_state_frame] >>
      `!fuel. ptr_inst_ok D lower fuel ctx' func G tn inst s` by
@@ -176,9 +176,9 @@ Theorem emit_clamp_scalar_endpoint_ptr_origin_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule_all emit_clamp_scalar_endpoint_ptr_origin_core_joint >>
   disch_then (strip_assume_tac o SPEC_ALL) >>
@@ -213,9 +213,9 @@ Theorem emit_clamp_scalar_endpoint_joint_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule_all emit_clamp_scalar_endpoint_ptr_origin_core_joint >>
   disch_then (strip_assume_tac o SPEC_ALL) >>
@@ -240,9 +240,9 @@ Theorem emit_clamp_scalar_endpoint_ptr_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all emit_clamp_scalar_endpoint_ptr_origin_core >>
@@ -270,9 +270,9 @@ Theorem emit_assert_endpoint_ptr_origin_core_joint:
   (!D lower ctx' func.
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG G tn
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG G tn
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule emitted_insts_emit_void >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by
@@ -357,9 +357,9 @@ Theorem emit_assert_endpoint_ptr_origin_core:
   (!D lower ctx' func.
     fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
     s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG G tn
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG G tn
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule_all emit_assert_endpoint_ptr_origin_core_joint >>
   disch_then (strip_assume_tac o SPEC_ALL) >> simp[] >> metis_tac[]
@@ -379,9 +379,9 @@ Theorem emit_assert_endpoint_joint_core:
   (!D lower ctx' func.
     fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
     s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG G tn
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG G tn
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
   (!D lower explicit ctx' func.
     ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
     lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
@@ -404,9 +404,9 @@ Theorem emit_assert_endpoint_ptr_core:
   (!D lower ctx' func.
     fn_has_code sa sb func /\ allocas_from lower s /\ ~ctx_has_dalloca ctx' /\
     s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    (!fuel. ptr_safe_run D lower fuel ctx' func PG G tn
+    (!fuel. ptr_safe_run F D lower fuel ctx' func PG G tn
       (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+    !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule_all emit_assert_endpoint_ptr_origin_core >>
   disch_then (strip_assume_tac o SPEC_ALL) >> simp[]

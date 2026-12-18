@@ -56,7 +56,7 @@ QED
 
 Theorem ptr_comparison_owner_cut_floor[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto lo n C vs /\ ctx_has_dalloca C /\
+  ptr_discipline_upto F lo n C vs /\ ctx_has_dalloca C /\
   d <= LENGTH a.po_stack /\
   FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) ==>
   b + sz <= dyn_floor C vs
@@ -72,7 +72,7 @@ Proof
      simp[]) >>
   `(ptr_owner_view d a).cf_state.vs_initial_fmp = vs.vs_initial_fmp` by
     metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
-  qpat_assum `frame_reachable _ _ _ _ _ _ _ _ (ptr_owner_view d a).cf_state`
+  qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ (ptr_owner_view d a).cf_state`
     (mp_then Any mp_tac frame_reachable_caches_below_upto) >>
   disch_then (qspecl_then [`n`,`lo`] mp_tac) >>
   simp[] >>
@@ -105,7 +105,7 @@ QED
 
 Theorem ptr_comparison_lookup_values_upto[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto lo n C vs /\
+  ptr_discipline_upto F lo n C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
@@ -194,7 +194,7 @@ QED
 
 Theorem ptr_comparison_mixed_values_upto[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto lo n C vs /\
+  ptr_discipline_upto F lo n C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
@@ -241,7 +241,7 @@ QED
 
 Theorem ptr_comparison_execution_upto[local]:
   ptr_chrono_history vs C h a /\ gas_cut n vs a.po_state /\
-  ptr_discipline_upto lo n C vs /\
+  ptr_discipline_upto F lo n C vs /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
   ptr_active_alloc_geometry (a.po_state :: MAP (\f. f.cf_state) a.po_stack) /\
@@ -296,9 +296,9 @@ Theorem ptr_focus_comparison_step:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ callee_first names C.ctx_functions /\
-  o1_initial_state_ok vs /\ ptr_discipline_upto lo n C vs /\
+  o1_initial_state_ok vs /\ ptr_discipline_upto F lo n C vs /\
   gas_cut n vs at.po_state /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   MEM a.po_inst.inst_opcode [EQ; LT; GT] /\
@@ -347,7 +347,7 @@ QED
 
 Resume ptr_focus_comparison_step[execution]:
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+    (qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
        (drule_all_then strip_assume_tac) >> simp[]) >>
   `EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h` by
     (drule_all ptr_chrono_history_cut >> strip_tac >>
@@ -358,9 +358,9 @@ Resume ptr_focus_comparison_step[execution]:
        (qpat_assum `EVERY (\b. gas_cut n vs b.po_state) h`
           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
         disch_then (qspec_then `obs` mp_tac) >> simp[]) >>
-     `frame_reachable vs C obs.po_stack obs.po_params obs.po_prov obs.po_taint
+     `frame_reachable F vs C obs.po_stack obs.po_params obs.po_prov obs.po_taint
         obs.po_fn obs.po_inst obs.po_state` by simp[] >>
-     qpat_assum `frame_reachable _ _ obs.po_stack _ _ _ _ _ _`
+     qpat_assum `frame_reachable F _ _ obs.po_stack _ _ _ _ _ _`
        (mp_then Any mp_tac concretizeLayoutCutSafeTheory.frame_reachable_allocas_upto) >>
      disch_then (qspecl_then [`n`,`lo`] mp_tac) >> simp[]) >>
   `ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov` by

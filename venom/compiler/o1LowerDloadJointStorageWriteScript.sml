@@ -46,7 +46,7 @@ QED
 
 Theorem ld_joint_store_operands[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE; TSTORE] /\ inst.inst_operands = [kop;vop] /\
   eval_operand kop s = SOME key /\ eval_operand vop s = SOME v ==>
@@ -57,7 +57,7 @@ Proof
   `!op. MEM op inst.inst_operands ==> op_prov H op = NONE` by
     (drule ld_joint_scalar_no_provenance >> disch_then (qspec_then `ncut` mp_tac) >>
      gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
@@ -131,7 +131,7 @@ QED
 
 Theorem ld_joint_storage_store_step[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE; TSTORE] /\ step_inst fuel C inst s = OK s1 ==>
   ?t1. step_inst fuel C' inst t = OK t1 /\
@@ -169,7 +169,7 @@ QED
 
 Theorem ld_joint_storage_store_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+    n a U B HP H sites X ts /\ ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ o1_ctx_shape C /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [SSTORE; TSTORE] /\ step_inst fuel C inst s = OK s1 /\

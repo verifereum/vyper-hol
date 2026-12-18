@@ -101,11 +101,11 @@ Theorem gas_origin_ptr_edge_common_fuel:
     (revert_forward_at bb s.vs_inst_idx \/
      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
      mem_safe_step fuel ctx inst s) /\
-    ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+    ptr_safe_step F D lo fuel ctx func PG G tn inst s /\
     ((?t. middle = OK t /\ ~is_terminator inst.inst_opcode /\
           ~t.vs_halted /\
           r = OK (t with vs_inst_idx := SUC s.vs_inst_idx) /\
-          (G', tn') = ghost_step fuel ctx PG G tn inst s) \/
+          (G', tn') = ghost_step F fuel ctx PG G tn inst s) \/
      (?t. middle = OK t /\ is_terminator inst.inst_opcode /\
           t.vs_halted /\ r = Halt t /\ G' = G /\ tn' = tn) \/
      (?t target entered.
@@ -139,10 +139,10 @@ Proof
   `step_inst a ctx inst s = step_inst b ctx inst s` by
     (Cases_on `a <= b` >>
      metis_tac[CONJUNCT1 venomExecProofsTheory.fuel_mono, arithmeticTheory.NOT_LESS_EQUAL, arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
-  `ghost_step a ctx PG G tn inst s = ghost_step b ctx PG G tn inst s` by
+  `ghost_step F a ctx PG G tn inst s = ghost_step F b ctx PG G tn inst s` by
     (Cases_on `a <= b` >>
      metis_tac[CONJUNCT1 ghost_fuel_mono_up, arithmeticTheory.NOT_LESS_EQUAL, arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
-  `ptr_safe_step D lo a ctx func PG G tn inst s` by
+  `ptr_safe_step F D lo a ctx func PG G tn inst s` by
     (Cases_on `a <= b` >>
      metis_tac[CONJUNCT1 ptr_safe_fuel_mono_down,
                CONJUNCT1 ptr_safe_fuel_mono_up,

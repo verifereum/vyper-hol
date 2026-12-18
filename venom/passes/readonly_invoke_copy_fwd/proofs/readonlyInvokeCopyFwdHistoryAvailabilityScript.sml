@@ -45,7 +45,7 @@ Proof
   `MEM (EL b fn.fn_blocks) fn.fn_blocks` by simp[EL_MEM] >>
   `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
   drule_all ricf_later_round_alloca_witnesses >> strip_tac >>
-  `frame_reachable vs C stk PG G tn fn
+  `frame_reachable F vs C stk PG G tn fn
      (ricf_event_copy e (EL b fn.fn_blocks)) s` by
     metis_tac[occ_frame_reachable_projection] >>
   `ircf_alias_site_value fn s G dst /\ ircf_alias_site_value fn s G sv` by

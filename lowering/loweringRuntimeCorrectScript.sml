@@ -287,7 +287,7 @@ Proof
   qexists_tac `halt_state (t with vs_returndata := [])` >>
   rpt conj_tac >~ [`gas_origin_ptr_path`]
   >- (rpt strip_tac >> qexistsl_tac [`G`, `tn`] >>
-      `!fuel. ptr_safe_step (cx_dead H cx) 0 fuel ctx func [] G tn
+      `!fuel. ptr_safe_step F (cx_dead H cx) 0 fuel ctx func [] G tn
                 (mk_inst sb.cs_next_id STOP [] []) t` by
         (gen_tac >> simp[ptrSafeRunTheory.ptr_safe_step_def] >>
          irule fragExecPtrTheory.ptr_inst_ok_stop >> simp[]) >>
@@ -751,7 +751,7 @@ Proof
     `entry`,`bb`,`entry`] mp_tac ptrSafeRunTheory.ptr_safe_blocks_block >>
   asm_rewrite_tac[] >> disch_then SUBST1_TAC >>
   qpat_assum `lookup_block entry.vs_current_bb func.fn_blocks = SOME bb`
-    (fn th => qpat_assum `ptr_safe_run _ _ _ _ _ _ _ _ _`
+    (fn th => qpat_assum `ptr_safe_run F _ _ _ _ _ _ _ _ _`
       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ptrSafeRunTheory.ptr_safe_run_def,th]))
 QED
 
@@ -1446,7 +1446,7 @@ Theorem runtime_body_joint_from_start:
                    (initial_evaluation_context am.sources am.layouts tx NONE)
                    (initial_state am []) H obs ==>
                external_call_result_rel H tops ret tx (res, am', rqs) r /\
-               (!fuel. ptr_safe_blocks
+               (!fuel. ptr_safe_blocks F
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))
                  0 fuel unit.cu_context func [] FEMPTY entry_taint
@@ -1571,7 +1571,7 @@ Theorem lower_vyper_runtime_unit_body_joint:
                    (initial_evaluation_context am.sources am.layouts tx NONE)
                    (initial_state am []) H obs ==>
                external_call_result_rel H tops ret tx (res, am', rqs) r /\
-               (!fuel. ptr_safe_blocks
+               (!fuel. ptr_safe_blocks F
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))
                  0 fuel unit.cu_context func [] FEMPTY entry_taint

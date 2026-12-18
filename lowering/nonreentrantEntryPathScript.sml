@@ -145,10 +145,10 @@ Theorem nonreentrant_lock_paths:
       (OK (u with vs_inst_idx :=
         s.vs_inst_idx + LENGTH (transient_lock_code nkey iv sa)),G',tn')) /\
     (!D fuel.
-      ptr_safe_run D 0 fuel ctx func [] G' tn'
+      ptr_safe_run F D 0 fuel ctx func [] G' tn'
         (u with vs_inst_idx :=
           s.vs_inst_idx + LENGTH (transient_lock_code nkey iv sa)) ==>
-      ptr_safe_run D 0 fuel ctx func [] G tn s)
+      ptr_safe_run F D 0 fuel ctx func [] G tn s)
 Proof
   strip_tac >>
   `?u. run_inst_seq (transient_lock_code nkey iv sa) s = OK u` by
@@ -327,9 +327,9 @@ Theorem nonreentrant_entry_success_joint_with_view:
     (!D explicit.
        gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (OK s_lock, G_lock, tn_lock)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel ctx func []
+    (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_lock tn_lock s_lock) ==>
-         !fuel. ptr_safe_run D 0 fuel ctx func []
+         !fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_reg tn_reg s_reg) /\
     alloca_history func s_lock /\
     return_buf_frame NONE cenv body_sa s_lock /\
@@ -478,9 +478,9 @@ Theorem nonreentrant_entry_success_joint:
     (!D explicit.
        gas_origin_ptr_path (D, 0, explicit, ctx, func, [])
          (s_reg, G_reg, tn_reg) [] (OK s_lock, G_lock, tn_lock)) /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel ctx func []
+    (!D. (!fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_lock tn_lock s_lock) ==>
-         !fuel. ptr_safe_run D 0 fuel ctx func []
+         !fuel. ptr_safe_run F D 0 fuel ctx func []
                     G_reg tn_reg s_reg) /\
     alloca_history func s_lock /\
     return_buf_frame NONE cenv body_sa s_lock /\

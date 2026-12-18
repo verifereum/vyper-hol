@@ -33,8 +33,8 @@ Theorem entry_nonconsuming_ptr_step_any_dead[local]:
   ~MEM inst.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL;
     CREATE; CREATE2] /\
   (!t. step_inst fuel ctx inst s <> Halt t) /\
-  ptr_safe_step D lo fuel ctx func PG G tn inst s ==>
-  ptr_safe_step D' lo fuel ctx func PG G tn inst s
+  ptr_safe_step F D lo fuel ctx func PG G tn inst s ==>
+  ptr_safe_step F D' lo fuel ctx func PG G tn inst s
 Proof
   strip_tac >> fs[] >>
   `!t. step_inst fuel ctx inst s = OK t ==> t.vs_requests = s.vs_requests` by
@@ -62,7 +62,7 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `!t. step_inst fuel ctx inst s <> Halt t` by
     (rpt strip_tac >> gvs[exit_result_def]) >>
-  `ptr_safe_step D' lo fuel ctx func PG G tn inst s` by
+  `ptr_safe_step F D' lo fuel ctx func PG G tn inst s` by
     (irule entry_nonconsuming_ptr_step_any_dead >> simp[] >> qexists_tac `D` >> simp[]) >>
   rewrite_tac[gas_origin_ptr_edge_def] >> conj_tac
   >- (simp[gas_origin_edge_def] >> qexists_tac `fuel` >>

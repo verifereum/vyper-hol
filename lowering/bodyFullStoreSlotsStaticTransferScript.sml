@@ -104,8 +104,8 @@ QED
 
 Theorem slots_static_ptr_safe[local]:
   MEM inst.inst_opcode [ASSIGN; ADD; MUL; EQ; LT; ISZERO; SHR; MLOAD; JMP; JNZ] /\
-  ptr_safe_step D lo fuel ctx fn PG G tn inst s ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn inst
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst s ==>
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst
     (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
 Proof
   strip_tac >>
@@ -121,9 +121,9 @@ QED
 Theorem slots_static_ghost[local]:
   MEM inst.inst_opcode [ASSIGN; ADD; MUL; EQ; LT; ISZERO; SHR; MLOAD; JMP; JNZ] /\
   step_inst fuel ctx inst s = OK u ==>
-  ghost_step fuel ctx PG G tn inst
+  ghost_step F fuel ctx PG G tn inst
     (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
-  ghost_step fuel ctx PG G tn inst s
+  ghost_step F fuel ctx PG G tn inst s
 Proof
   strip_tac >> drule_all slots_static_step_ok >> strip_tac >>
   gvs[MEM, ghost_step_def, step_prov_def, out_prov_def,
@@ -191,9 +191,9 @@ Proof
   `?mid. middle = OK mid` by (gvs[exit_result_def] >> metis_tac[]) >>
   gnvs[Excl "MEM"] >>
   drule_all (SRULE[MEM] slots_static_step_ok) >> strip_tac >>
-  `ghost_step fuel ctx PG G tn i
+  `ghost_step F fuel ctx PG G tn i
      (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
-   ghost_step fuel ctx PG G tn i s` by
+   ghost_step F fuel ctx PG G tn i s` by
     (irule slots_static_ghost >> simp[MEM] >> metis_tac[]) >>
   drule_all (SRULE[MEM] slots_static_ptr_safe) >> strip_tac >>
   drule (SRULE[MEM] slots_static_checks) >> strip_tac >>

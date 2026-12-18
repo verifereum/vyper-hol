@@ -14,7 +14,7 @@ Proof
 QED
 
 Theorem ld_ctx_ptr_excluded_opcodes:
-  ptr_discipline lo C vs0 /\ MEM fn C.ctx_functions /\
+  ptr_discipline F lo C vs0 /\ MEM fn C.ctx_functions /\
   MEM i (fn_insts fn) ==>
   ~MEM i.inst_opcode [MEMTOP; DRET; GETFMP; RETFMP; FMP_PARAM] /\
   (i.inst_opcode = SETFMP ==> pre_fmp_syntax_ok fn)

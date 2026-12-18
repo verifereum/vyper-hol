@@ -23,8 +23,8 @@ Theorem o1_pipeline_code_end_offset_ok:
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
+       ptr_discipline F lo unit.cu_context vs_in /\
+       taint_within F D unit.cu_context vs_in /\
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in /\
        mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -44,8 +44,8 @@ Proof
     (simp[listTheory.EVERY_MEM] >>
      metis_tac[source_no_raw_fmp_ops]) >>
   `!vi. o1_run_state_ok vi /\ raw_unit_memory_ok unit.cu_context vi /\
-        ptr_discipline lo unit.cu_context vi /\
-        taint_within D unit.cu_context vi /\
+        ptr_discipline F lo unit.cu_context vi /\
+        taint_within F D unit.cu_context vi /\
         mem_inv dload_offset_ok unit.cu_context vi /\
         mem_inv dload_headroom_ok unit.cu_context vi ==>
         o1_pre_walk_inv D unit.cu_context vi` by

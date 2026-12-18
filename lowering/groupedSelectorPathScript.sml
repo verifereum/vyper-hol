@@ -48,8 +48,8 @@ Theorem compile_group_entries_selected_origin_with_frame:
         tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
         (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s /\
           FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-        (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
-          !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+        (!D. (!fuel. ptr_safe_blocks F D lo fuel ctx fn PG G' tn' t) ==>
+          !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Induct >> simp[FIND_thm] >>
   gen_tac >> PairCases_on `h` >> simp[EVERY_DEF, FIND_thm] >>
@@ -88,7 +88,7 @@ Resume compile_group_entries_selected_origin_with_frame[selected]:
       `p <> out` by (strip_tac >> gvs[]) >>
       qpat_assum `!p. p <> out ==> _` (qspec_then `p` mp_tac) >> simp[]) >>
   rpt strip_tac >>
-  qpat_assum `!D fuel. _ ==> ptr_safe_run D lo fuel ctx fn PG G tn s`
+  qpat_assum `!D fuel. _ ==> ptr_safe_run F D lo fuel ctx fn PG G tn s`
     (qspecl_then [`D`, `fuel`] irule) >>
   `entry_prov fn u Gu = Gu /\ entry_taint_vars fn u tnu = tnu` by
     (irule entryPrefixPtrTheory.dispatch_entry_ghost >>
@@ -192,8 +192,8 @@ Theorem compile_group_entries_missed_origin:
       tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
       (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s /\
         FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p)) /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Induct
   >- (simp[compile_group_entries_def, comp_return_def, FIND_thm] >>

@@ -122,7 +122,7 @@ Theorem dload_actual_dload_next:
   off <> Var av /\ code_layout_valid s /\ dload_offset_ok C f i s /\
   eval_operand off s = SOME x /\ eval_operand off t = SOME x /\
   dload_prefix_match fuel Ct PH xs 4 t H un t4 H4 un4 /\
-  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable F vs C cs PG G tn f i s /\
   dload_control_match q f g s t i xs 0 /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   (!v. v IN set (fn_ir_vars f) ==>
@@ -136,7 +136,7 @@ Theorem dload_actual_dload_next:
     dload_boundary_core fl lo (r1::rs) {v | ~retpc_var f v} Ws PG PH
       (step_prov PG G i s1) H4 (step_taint i s s1 tn) un4
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) t4 cs ds /\
-    frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    frame_reachable F vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       t4 i' emitted' 0 /\ j = HD emitted' /\

@@ -295,7 +295,7 @@ Proof
   `ctx_sim_fuel I D C C' vs vs` by
     metis_tac[lower_dload_stage_sim_fuel_static] >>
   `mem_inv raw_mem_ok C' vs` by metis_tac[lower_dload_stage_mem_static] >>
-  `taint_within D C' vs` by metis_tac[lower_dload_stage_taint_static] >>
+  `taint_within F D C' vs` by metis_tac[lower_dload_stage_taint_static] >>
   `mem_inv dload_offset_ok C' vs` by
     (irule lower_dload_stage_dload_ok_static >> fs[o1_src_inv_def] >>
      metis_tac[]) >>
@@ -315,7 +315,7 @@ Proof
   `EVERY ssa_form C'.ctx_functions` by
     metis_tac[lower_dload_stage_ssa_form] >>
   fs[o1_src_inv_def] >>
-  `ptr_discipline lo C' vs` by
+  `ptr_discipline F lo C' vs` by
     (irule lower_dload_stage_ptr_static >> simp[o1_src_inv_def] >> metis_tac[]) >>
   `C'.ctx_global_reserved = C.ctx_global_reserved` by fs[ctx_pass_stage_def] >>
   fs[fixed_region_reserved_def] >> metis_tac[]

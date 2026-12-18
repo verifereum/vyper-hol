@@ -6,7 +6,7 @@ Ancestors
   internalReturnCopyFwdPlan arithmetic finite_map
 
 Theorem ircf_assign_prefix_abort_trace:
-  frame_reachable vs C stk PG G tn fn
+  frame_reachable F vs C stk PG G tn fn
     (EL s.vs_inst_idx bb.bb_instructions) s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
@@ -35,7 +35,7 @@ Proof
     seq (SUC j) = (u with vs_inst_idx := SUC (seq j).vs_inst_idx)` by
     metis_tac[] >>
   `lookup_block (seq d).vs_current_bb fn.fn_blocks = SOME bb /\
-   ?Gd tnd. frame_reachable vs C stk PG Gd tnd fn ri (seq d)` by
+   ?Gd tnd. frame_reachable F vs C stk PG Gd tnd fn ri (seq d)` by
     (irule frame_reachable_assign_prefix >> goal_assum drule >> simp[] >>
      metis_tac[]) >>
   qexistsl_tac [`seq`, `off`, `len`] >> simp[] >>
@@ -48,7 +48,7 @@ QED
 
 
 Theorem ircf_assign_prefix_abort_domain:
-  frame_reachable vs C stk PG G tn fn
+  frame_reachable F vs C stk PG G tn fn
     (EL s.vs_inst_idx bb.bb_instructions) s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
@@ -86,7 +86,7 @@ Proof
 QED
 
 Theorem ircf_assign_prefix_abort_target:
-  frame_reachable vs C stk PG G tn fn
+  frame_reachable F vs C stk PG G tn fn
     (EL s.vs_inst_idx bb.bb_instructions) s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
@@ -110,7 +110,7 @@ Proof
 QED
 
 Theorem ircf_revert_forward_copy_abort:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
@@ -188,7 +188,7 @@ Resume ircf_revert_forward_copy_abort[copy_suffix]:
      gvs[get_instruction_def] >>
      metis_tac[venomExecPropsTheory.lookup_block_MEM,
                venomExecPropsTheory.lookup_block_label]) >>
-  `frame_reachable vs C stk PG (step_prov PG G inst s'')
+  `frame_reachable F vs C stk PG (step_prov PG G inst s'')
      (step_taint inst s s'' tn) fn (EL su.vs_inst_idx bb.bb_instructions) su` by
     (drule frame_reachable_next >>
      disch_then (qspecl_then [`EL su.vs_inst_idx bb.bb_instructions`, `s''`, `fuel`] mp_tac) >>

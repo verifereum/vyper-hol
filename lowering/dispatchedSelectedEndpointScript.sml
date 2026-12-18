@@ -66,8 +66,8 @@ Theorem dispatched_selected_registration_joint:
       s0.vs_code = vs.vs_code /\ s0.vs_labels = vs.vs_labels /\
       (!fuel r. run_from fuel unit.cu_context efn s0 = r /\ (!e. r <> Error e) ==>
         ?fuel'. run_context fuel' unit.cu_context vs = r) /\
-      (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
-        !fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
+      (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G0 tn0 s0) ==>
+        !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
           (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0 |>)) /\
       (!H : (bool # bytes32 # type_value) list # num list.
         stmt_state_rel H unit.cu_context efn cenv

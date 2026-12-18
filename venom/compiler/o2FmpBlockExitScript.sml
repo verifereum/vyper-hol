@@ -14,17 +14,17 @@ Ancestors
 
 Theorem fmp_stretch_block_exit_facts[local]:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   MEM inst.inst_opcode [RETURNDATACOPY; REVERT; RETURN; SELFDESTRUCT; RET] ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   o1_fn_shape_at ShapeO2 X fn /\ wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ taint_ok fn tn inst s /\
-  taint_within D X (fmp_src_root vs' fmp gs) /\
+  taint_within F D X (fmp_src_root vs' fmp gs) /\
   ?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
@@ -64,7 +64,7 @@ QED
 
 Theorem fmp_stretch_decode_abort:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ decode_stop G tn fn s /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo restored
@@ -106,7 +106,7 @@ QED
 
 Theorem fmp_stretch_revert_forward:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ ctx.ctx_entry = X.ctx_entry /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F
@@ -136,7 +136,7 @@ Proof
   (Q.SUBGOAL_THEN `inst.inst_opcode = RETURNDATACOPY /\
     ?dst src sz. inst.inst_operands = [dst;src;sz]` strip_assume_tac >-
     (fs[revert_forward_pair_def] >> metis_tac[optionTheory.SOME_11])) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
@@ -214,7 +214,7 @@ QED
 
 Theorem fmp_stretch_stop_sink_invalid:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ MEM inst.inst_opcode [STOP; SINK; INVALID] /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -233,7 +233,7 @@ Proof
   `wf_function fn` by
     (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
      res_tac >> gvs[o1_fn_shape_at_def]) >>
-  `taint_within D X (fmp_src_root vs' fmp gs)` by
+  `taint_within F D X (fmp_src_root vs' fmp gs)` by
     (fs[fmp_stretch_root_def, fmp_stage_input_def, o1_static_inv_def] >> metis_tac[]) >>
   qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
@@ -261,7 +261,7 @@ QED
 
 Theorem fmp_stretch_selfdestruct:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = SELFDESTRUCT /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -293,7 +293,7 @@ QED
 
 Theorem fmp_stretch_return:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = RETURN /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -326,7 +326,7 @@ QED
 
 Theorem fmp_stretch_ret:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = RET /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
@@ -352,7 +352,7 @@ QED
 
 Theorem fmp_stretch_revert_abort:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\

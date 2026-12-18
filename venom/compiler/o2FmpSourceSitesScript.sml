@@ -50,7 +50,7 @@ Theorem fmp_stretch_source_next_sites:
   fmp_stretch_root D X X' vs' fmp eom /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn i (s with vs_gas_readings := zs)) /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -118,7 +118,7 @@ QED
 Theorem fmp_stretch_source_restore_sites:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn i (s with vs_gas_readings := zs)) /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn i s /\ i.inst_opcode = SETFMP /\ step_inst k X i s = OK u /\
@@ -168,7 +168,7 @@ QED
 
 Theorem fmp_stretch_dalloca_size[local]:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn i s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn i s /\
   active_inst fn i s /\ i.inst_opcode = DALLOCA /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tn.t_var s t /\
@@ -179,7 +179,7 @@ Proof
   drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   drule_all fmp_stretch_source_sites_static >> strip_tac >>
   `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
@@ -201,7 +201,7 @@ QED
 Theorem fmp_stretch_dalloca_step:
   fmp_stretch_root D X X' vs' fmp eom /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
@@ -317,7 +317,7 @@ QED
 
 Theorem fmp_stretch_ordinary_frame_facts[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\ active_inst fn inst s /\
   pre_fmp_opcode inst.inst_opcode /\ ~is_terminator inst.inst_opcode /\
@@ -378,9 +378,9 @@ QED
 Theorem fmp_stretch_ordinary_update_suc[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -434,9 +434,9 @@ QED
 Theorem fmp_stretch_scalar_step[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -540,9 +540,9 @@ val read_ops = ``[GAS; CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
 Theorem fmp_stretch_read_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -596,9 +596,9 @@ QED
 Theorem fmp_stretch_clean_scalar_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -629,9 +629,9 @@ QED
 Theorem fmp_stretch_affine_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -661,9 +661,9 @@ QED
 Theorem fmp_stretch_memory_read_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -696,9 +696,9 @@ QED
 Theorem fmp_stretch_memory_step[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -819,9 +819,9 @@ QED
 Theorem fmp_stretch_memory_write_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -854,9 +854,9 @@ QED
 Theorem fmp_stretch_memory_copy_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -947,9 +947,9 @@ QED
 Theorem fmp_stretch_shared_step[local]:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -1039,9 +1039,9 @@ QED
 Theorem fmp_stretch_external_call_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -1078,9 +1078,9 @@ QED
 Theorem fmp_stretch_create_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -1117,9 +1117,9 @@ QED
 Theorem fmp_stretch_shared_effect_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -1156,9 +1156,9 @@ QED
 Theorem fmp_stretch_copy_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -1240,9 +1240,9 @@ Theorem fmp_stretch_retpc_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\ active_inst fn inst s /\
   inst.inst_opcode = RETPC_PARAM /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
@@ -1281,9 +1281,9 @@ QED
 Theorem fmp_stretch_compare_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\
@@ -1310,9 +1310,9 @@ QED
 Theorem fmp_stretch_shift_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn inst (s with vs_gas_readings := zs)) /\
-  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   source_frame_sites (w2n fmp) stk PG G fn s /\
   active_inst fn inst s /\ ~s.vs_halted /\

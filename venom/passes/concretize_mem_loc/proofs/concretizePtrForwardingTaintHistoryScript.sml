@@ -285,11 +285,11 @@ Proof
   `MEM a h` by
     (drule ptr_chrono_history_end >> strip_tac >> metis_tac[LAST_MEM]) >>
   `!b. MEM b h ==>
-    frame_reachable vs C b.po_stack b.po_params b.po_prov b.po_taint
+    frame_reachable F vs C b.po_stack b.po_params b.po_prov b.po_taint
       b.po_fn b.po_inst b.po_state` by
     (drule ptr_chrono_history_reachable >>
      simp[EVERY_MEM,ptr_observation_reachable_def]) >>
-  `frame_reachable vs C opener.po_stack opener.po_params opener.po_prov
+  `frame_reachable F vs C opener.po_stack opener.po_params opener.po_prov
       opener.po_taint opener.po_fn opener.po_inst opener.po_state` by metis_tac[] >>
   `MEM a.po_fn C.ctx_functions` by
     metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
@@ -300,10 +300,10 @@ Proof
       b.po_state.vs_current_bb = a.po_state.vs_current_bb ==>
     get_instruction bb b.po_state.vs_inst_idx = SOME b.po_inst` by
     (rpt strip_tac >>
-     `frame_reachable vs C b.po_stack b.po_params b.po_prov b.po_taint
+     `frame_reachable F vs C b.po_stack b.po_params b.po_prov b.po_taint
         b.po_fn b.po_inst b.po_state` by metis_tac[] >>
      `active_inst b.po_fn b.po_inst b.po_state` by
-       (qpat_x_assum `frame_reachable vs C b.po_stack _ _ _ _ _ _` mp_tac >>
+       (qpat_x_assum `frame_reachable F vs C b.po_stack _ _ _ _ _ _` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >>
         simp[Once frame_reachable_cases] >> metis_tac[]) >>
      qpat_x_assum `active_inst b.po_fn b.po_inst b.po_state` mp_tac >>

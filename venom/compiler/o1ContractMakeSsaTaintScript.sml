@@ -16,12 +16,12 @@ Theorem make_ssa_stage_taint_initial:
     code_layout_valid vs /\
     o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
     callee_first names C.ctx_functions ==>
-    taint_within D C' vs
+    taint_within F D C' vs
 Proof
   rpt strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     gvs[o1_initial_state_ok_def] >>
-  `taint_within D C vs` by gvs[o1_src_inv_def] >>
+  `taint_within F D C vs` by gvs[o1_src_inv_def] >>
   drule make_ssa_stage_length >> strip_tac >>
   drule make_ssa_stage_functions >> strip_tac >>
   drule_all make_ssa_stage_bisim >> strip_tac >>
@@ -43,7 +43,7 @@ Theorem make_ssa_stage_taint:
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
     o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
     callee_first names C.ctx_functions ==>
-    taint_within D C' vs
+    taint_within F D C' vs
 Proof
   rw[o1_run_state_ok_def] >>
   drule_all make_ssa_stage_taint_initial >> simp[]

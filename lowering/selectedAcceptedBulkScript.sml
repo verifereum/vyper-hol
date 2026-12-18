@@ -69,10 +69,10 @@ Theorem bulk_origin_edge_step[local]:
     (revert_forward_at bb s.vs_inst_idx \/
      MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
      mem_safe_step fuel ctx i s) /\
-    ptr_safe_step D lo fuel ctx fn PG G tn i s /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
     t = z with vs_inst_idx := SUC s.vs_inst_idx /\
     t.vs_current_bb = s.vs_current_bb /\
-    (H,u) = ghost_step fuel ctx PG G tn i s /\
+    (H,u) = ghost_step F fuel ctx PG G tn i s /\
     H = step_prov PG G i z /\ u = step_taint i s z tn
 Proof
   strip_tac >> drule fragGasOriginPtrTheory.gas_origin_ptr_edge_common_fuel >>
@@ -154,13 +154,13 @@ Proof
     (irule (cj 2 bulk_not_revert_forward) >> metis_tac[]) >>
   `~revert_forward_at bc s.vs_inst_idx /\ ~in_revert_forward clip s` by
     (irule bulk_not_revert_forward >> metis_tac[]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s =
-   ptr_safe_step D lo fuel ctx clip PG G tn i s` by
-    (qpat_x_assum `ptr_safe_step _ _ _ _ clip _ _ _ _ _` kall_tac >>
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s =
+   ptr_safe_step F D lo fuel ctx clip PG G tn i s` by
+    (qpat_x_assum `ptr_safe_step F _ _ _ _ clip _ _ _ _ _` kall_tac >>
      asm_rewrite_tac[ptrSafeRunTheory.ptr_safe_step_def,
        ptrSafeRunTheory.ptr_inst_ok_def, ptrDisciplineTheory.access_ok_def,
        ptrDisciplineTheory.taint_ok_def]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn i s` by metis_tac[] >>
+  `ptr_safe_step F D lo fuel ctx fn PG G tn i s` by metis_tac[] >>
   (SUBGOAL_THEN
     ``MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
        mem_safe_step fuel ctx i s`` assume_tac

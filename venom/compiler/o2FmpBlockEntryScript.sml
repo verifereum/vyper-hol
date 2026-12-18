@@ -14,7 +14,7 @@ Ancestors
 
 Theorem fmp_stretch_jump_operands:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
   active_inst g bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) (fmp_frame_base (w2n fmp) stk) elo lo restored g g' PG G tn.t_var sb tb /\
@@ -26,7 +26,7 @@ Proof
   `wf_function g /\ opaque_use_ok g` by
     (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
      res_tac >> gvs[o1_fn_shape_at_def, fn_shape_ok_at_def]) >>
-  `frame_reachable_while (\G tn g i s. ~decode_stop G tn g s)
+  `frame_reachable_while F (\G tn g i s. ~decode_stop G tn g s)
      (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\ ~decode_stop G tn g sb` by
     (irule frame_reachable_while_not_decode_stop >>
      gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
@@ -46,7 +46,7 @@ QED
 
 Theorem fmp_stretch_jump_step:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
   active_inst g bi sb /\ ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
     (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T g g' PG G tn sb tb fl /\
@@ -115,7 +115,7 @@ QED
 
 Theorem fmp_stretch_block_entry_prefix:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
   active_inst g bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   lookup_function g.fn_name X'.ctx_functions = SOME g' /\
   fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)

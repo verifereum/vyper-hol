@@ -186,10 +186,10 @@ Proof
 QED
 
 Theorem taint_agree_reachable_read_byte:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -204,10 +204,10 @@ Proof
 QED
 
 Theorem taint_agree_reachable_clean_read:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -217,16 +217,16 @@ Theorem taint_agree_reachable_clean_read:
 Proof
   strip_tac >> irule read_memory_eq_from_bytes >>
   rpt strip_tac >> irule taint_agree_reachable_read_byte >>
-  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
+  qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >>
   qexistsl_tac [`off`, `len`] >> simp[] >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem taint_agree_request_snapshots:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode <> INVOKE /\ taint_within D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode <> INVOKE /\ taint_within F D C vs /\
   taint_agree D X tn s t /\ step_inst_base inst s = OK s' /\
   LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
   accounts_agree_except D s.vs_accounts t.vs_accounts /\
@@ -244,8 +244,8 @@ Proof
 QED
 
 Theorem taint_agree_create_snapshots:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  taint_within D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  taint_within F D C vs /\
   MEM inst.inst_opcode [CREATE; CREATE2] /\
   taint_agree D X tn s t /\ step_inst_base inst s = OK s' ==>
   accounts_agree_except D s.vs_accounts t.vs_accounts /\
@@ -446,9 +446,9 @@ Proof
 QED
 
 Theorem taint_agree_external_read:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -457,7 +457,7 @@ Theorem taint_agree_external_read:
   read_memory off len s = read_memory off len t
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      fs[MEM] >> gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -481,9 +481,9 @@ Proof
        simp[venomInstTheory.get_instruction_def] >>
      drule_all memSafeRunTheory.revert_forward_at_opcode >> fs[MEM]) >>
   irule taint_agree_reachable_clean_read >>
-  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `ptr_discipline _ _ _` (irule_at Any) >> simp[] >>
+  qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >> simp[] >>
   gvs[taint_ok_def, MEM] >> metis_tac[]
 QED
 
@@ -1002,9 +1002,9 @@ Proof
 QED
 
 Theorem taint_agree_delegatecall_ok:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\ taint_within F D C vs /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -1025,9 +1025,9 @@ Proof
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ptr_discipline _ _ _` (irule_at Any) >> simp[] >> gvs[]) >>
+     qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >> simp[] >> gvs[]) >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
   `read_memory (w2n ao) (w2n as_) s =
    read_memory (w2n ao) (w2n as_) t` by
@@ -1036,7 +1036,7 @@ Proof
   `accounts_agree_except D s.vs_accounts t.vs_accounts /\
    transient_agree_except D s.vs_transient t.vs_transient` by
     (irule taint_agree_request_snapshots >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
      simp[step_inst_base_opcode_eqs] >>
      qpat_x_assum `exec_delegatecall _ _ _ _ _ _ _ _ = OK s'` mp_tac >>
@@ -1220,9 +1220,9 @@ Proof
 QED
 
 Theorem taint_agree_create_ok:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\ taint_within F D C vs /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -1246,9 +1246,9 @@ Proof
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ptr_discipline _ _ _` (irule_at Any) >> simp[] >> fs[MEM]) >>
+     qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >> simp[] >> fs[MEM]) >>
   fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
   `read_memory (w2n offset) (w2n sz) s =
    read_memory (w2n offset) (w2n sz) t` by
@@ -1372,9 +1372,9 @@ Proof
 QED
 
 Theorem taint_agree_call_ok:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
+  ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\ taint_within F D C vs /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -1393,16 +1393,16 @@ Proof
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ptr_discipline _ _ _` (irule_at Any) >> simp[] >> fs[MEM] >> gvs[]) >>
+     qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >> simp[] >> fs[MEM] >> gvs[]) >>
   `!(gas:256 word) addr value ao az (ro:256 word) (rs:256 word) static.
      exec_ext_call inst s gas addr value ao az ro rs static = OK s' ==>
      accounts_agree_except D s.vs_accounts t.vs_accounts /\
      transient_agree_except D s.vs_transient t.vs_transient` by
     (rpt gen_tac >> disch_tac >>
      irule taint_agree_request_snapshots >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >> simp[] >>
      qpat_x_assum `exec_ext_call _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
      simp[exec_ext_call_def, Excl "consume_call_outcome_eq"] >>
@@ -1646,9 +1646,9 @@ Proof
 QED
 
 Theorem taint_agree_load_word:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   access_ok lo G fn inst s /\
   taint_agree D X tn s t /\ taint_ok fn tn inst s /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
@@ -1675,7 +1675,7 @@ Proof
   rpt strip_tac >>
   `q + w2n v < s.vs_alloca_next` by
     (irule ld_frame_reachable_access_read_byte_bound >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `access_ok _ _ _ _ _` (irule_at Any) >>
      qexistsl_tac [`w2n v`, `32`] >>
      simp[source_memory_read_ranges_def]) >>
@@ -1715,9 +1715,9 @@ Proof
 QED
 
 Theorem taint_agree_mcopy_step:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   taint_agree D X tn s t /\ taint_ok fn tn inst s /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -1727,7 +1727,7 @@ Theorem taint_agree_mcopy_step:
        taint_agree D X (step_taint inst s s' tn) s' t'
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -1736,7 +1736,7 @@ Proof
     (rpt strip_tac >> irule taint_agree_operand_clean >>
      gvs[taint_ok_def] >> metis_tac[]) >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  rename1 `frame_reachable vs C stk PG G tn fn inst s` >>
+  rename1 `frame_reachable F vs C stk PG G tn fn inst s` >>
   rename1 `inst.inst_operands = [dop; rop; lop]` >>
   rename1 `eval_operand dop t = SOME d` >>
   rename1 `eval_operand rop t = SOME a` >>
@@ -1758,8 +1758,8 @@ Proof
           qexistsl_tac [`w2n n`, `w2n a`] >>
           simp[source_memory_read_ranges_def]) >>
       irule ld_frame_reachable_read_byte_bound >>
-      qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
-      qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
+      qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >>
       qexistsl_tac [`w2n a`, `w2n n`] >>
       simp[source_memory_read_ranges_def]) >>
   simp[mcopy_def, write_memory_with_expansion_def,
@@ -1820,9 +1820,9 @@ Proof
 QED
 
 Theorem taint_agree_copy_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -1879,10 +1879,10 @@ Proof
 QED
 
 Theorem taint_agree_hash_step:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   taint_agree D X tn s t /\ taint_ok fn tn inst s /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -1900,9 +1900,9 @@ Proof
   rename1 `eval_operand op_len t = SOME n` >>
   `read_memory (w2n a) (w2n n) s = read_memory (w2n a) (w2n n) t` by
     (irule taint_agree_reachable_clean_read >>
-     qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
+     qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
      gvs[taint_ok_def,
          source_memory_read_ranges_def, memory_range_of_operands_def] >> metis_tac[]) >>
@@ -1993,9 +1993,9 @@ Proof
 QED
 
 Theorem taint_agree_log_step:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   taint_agree D X tn s t /\ taint_ok fn tn inst s /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -2004,7 +2004,7 @@ Theorem taint_agree_log_step:
        taint_agree D X (step_taint inst s s' tn) s' t'
 Proof
   strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -2031,9 +2031,9 @@ Proof
   gvs[] >>
   `read_memory (w2n off) (w2n sz) s = read_memory (w2n off) (w2n sz) t` by
     (irule taint_agree_reachable_clean_read >>
-     qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
+     qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >>
      gvs[taint_ok_def,
          source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >> metis_tac[]) >>
@@ -2059,11 +2059,11 @@ Proof
 QED
 
 Theorem taint_agree_memory_observation_step:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -2112,9 +2112,9 @@ Proof
 QED
 
 Theorem taint_agree_load_store_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline F lo C vs /\
   taint_agree D X tn s t /\
   (MEM inst.inst_opcode [MLOAD; ILOAD] ==>
     access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
@@ -2747,9 +2747,9 @@ Proof
 QED
 
 Theorem taint_agree_final_taint:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst_base inst s = Halt sh ==>
-  final_taint vs C sh (step_taint inst s sh tn) (ret_taint tn inst s)
+  final_taint F vs C sh (step_taint inst s sh tn) (ret_taint tn inst s)
 Proof
   strip_tac >> simp[final_taint_def] >>
   qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `0`] >>
@@ -2775,9 +2775,9 @@ Proof
 QED
 
 Theorem taint_agree_halt_result:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst_base inst s = Halt sh /\
-  taint_within D C vs /\
+  taint_within F D C vs /\
   ld_shared_agree D sh.vs_call_ctx.cc_address (step_taint inst s sh tn) sh th /\
   LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
   (!i. i < LENGTH sh.vs_returndata /\ i NOTIN ret_taint tn inst s ==>
@@ -2786,21 +2786,21 @@ Theorem taint_agree_halt_result:
   dead_result_rel D (Halt sh) (Halt th)
 Proof
   strip_tac >> drule_all taint_agree_final_taint >> strip_tac >>
-  qpat_x_assum `taint_within _ _ _` mp_tac >>
+  qpat_x_assum `taint_within F _ _ _` mp_tac >>
   simp[taint_within_def] >> strip_tac >>
   irule ld_shared_halt_result >> metis_tac[]
 QED
 
 Theorem taint_agree_simple_halt:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  taint_within D C vs /\ taint_agree D X tn s t /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  taint_within F D C vs /\ taint_agree D X tn s t /\
   MEM inst.inst_opcode [STOP; SINK] /\ step_inst_base inst s = Halt sh ==>
   ?th. step_inst_base inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
 Proof
   strip_tac >>
   `inst.inst_opcode <> INVOKE` by fs[MEM] >>
   drule_all taint_agree_final_taint >> strip_tac >>
-  qpat_x_assum `taint_within _ _ _` mp_tac >>
+  qpat_x_assum `taint_within F _ _ _` mp_tac >>
   simp[taint_within_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >>
   fs[MEM] >> (gvs[step_inst_base_opcode_eqs] >>
@@ -2863,9 +2863,9 @@ Proof
 QED
 
 Theorem taint_agree_return_slice:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
   taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
@@ -2876,7 +2876,7 @@ Theorem taint_agree_return_slice:
     EL k (read_memory (w2n p) (w2n len) t)
 Proof
   rpt strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -2885,17 +2885,17 @@ Proof
   simp[] >> qexistsl_tac [`addr`, `inst`, `sz`, `tn`] >>
   simp[] >> rpt strip_tac >>
   irule taint_agree_reachable_read_byte >>
-  qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable_while F _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
+  qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >>
   qexistsl_tac [`w2n p`, `w2n len`] >>
   gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
   metis_tac[arithmeticTheory.ADD_COMM, arithmeticTheory.LESS_EQ_ADD]
 QED
 
 Theorem taint_agree_translated_return_halt:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  taint_within D C vs /\ taint_agree D X tn s t /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  taint_within F D C vs /\ taint_agree D X tn s t /\
   inst.inst_opcode = RETURN /\ ti.inst_opcode = RETURN /\
   inst.inst_operands = [addr;sz] /\ ti.inst_operands = [addr';sz'] /\
   eval_operand addr s = SOME p /\ eval_operand sz s = SOME len /\
@@ -2913,7 +2913,7 @@ Proof
   qexists_tac `halt_state (set_returndata (read_memory (w2n p') (w2n len) t) t)` >>
   conj_tac >- simp[step_inst_base_opcode_eqs, read_memory_def] >>
   irule taint_agree_halt_result >>
-  qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `active_inst _ _ _` (irule_at Any) >>
   gvs[step_inst_base_opcode_eqs, halt_state_def, set_returndata_def,
       step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
@@ -2922,10 +2922,10 @@ Proof
 QED
 
 Theorem taint_agree_return_halt:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  taint_within D C vs /\ taint_agree D X tn s t /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
+  taint_within F D C vs /\ taint_agree D X tn s t /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
   inst.inst_opcode = RETURN /\ step_inst_base inst s = Halt sh ==>
@@ -2942,7 +2942,7 @@ Proof
      gvs[taint_ok_def] >> metis_tac[]) >>
   `inst.inst_opcode <> INVOKE` by simp[] >>
   drule_all taint_agree_final_taint >> strip_tac >>
-  qpat_x_assum `taint_within _ _ _` mp_tac >>
+  qpat_x_assum `taint_within F _ _ _` mp_tac >>
   simp[taint_within_def] >> strip_tac >> first_x_assum drule >> strip_tac >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
   rename1 `inst.inst_operands = [addr_op0;size_op0]` >>
@@ -2953,9 +2953,9 @@ Proof
       EL k (read_memory (w2n p) (w2n len) t)` by
     (rpt strip_tac >> irule taint_agree_return_slice >>
      simp[] >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
+     qpat_assum `ptr_discipline F _ _ _` (irule_at Any) >>
      qpat_assum `inst.inst_operands = _` (irule_at Any) >>
      simp[] >> metis_tac[]) >>
   irule ld_shared_halt_result >>
@@ -2968,8 +2968,8 @@ Proof
 QED
 
 Theorem taint_agree_selfdestruct_halt:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\
   taint_agree D X tn s t /\ inst.inst_opcode = SELFDESTRUCT /\
   step_inst_base inst s = Halt sh ==>
   ?th. step_inst_base inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
@@ -2992,17 +2992,17 @@ Proof
   qexists_tac `t1` >> conj_tac
   >- gvs[step_inst_non_invoke] >>
   irule taint_agree_halt_result >>
-  qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `frame_reachable F _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> metis_tac[]
 QED
 
 Theorem taint_agree_terminal_step:
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   active_inst fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  taint_within D C vs /\ taint_agree D X tn s t /\ inst_wf inst /\
+  ptr_discipline F lo C vs /\ ~in_revert_forward fn s /\
+  taint_within F D C vs /\ taint_agree D X tn s t /\ inst_wf inst /\
   (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
                off <= i /\ i < off + len ==> i NOTIN X) /\
   MEM inst.inst_opcode [RET; STOP; SINK; RETURN; SELFDESTRUCT;
@@ -3052,10 +3052,10 @@ QED
 
 Theorem taint_agree_external_step:
   !vs C stk PG G tn fn inst s t D X lo r.
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-    ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\
-    taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\
+    taint_within F D C vs /\ dead_wf D /\
     inst.inst_opcode <> INVOKE /\
     MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
     taint_agree D X tn s t /\
@@ -3190,12 +3190,12 @@ QED
 
 Theorem taint_agree_step_base:
   !vs C stk PG G tn fn inst s t D X lo r.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     ~decode_stop G tn fn s /\ active_inst fn inst s /\
     o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-    ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\
-    taint_within D C vs /\ dead_wf D /\
+    ptr_discipline F lo C vs /\ ~ctx_has_dalloca C /\
+    taint_within F D C vs /\ dead_wf D /\
     inst.inst_opcode <> INVOKE /\
     taint_agree D X tn s t /\
     (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
@@ -3231,7 +3231,7 @@ Proof
   `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
    inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
    inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM` by
-    (qpat_assum `ptr_discipline lo C vs`
+    (qpat_assum `ptr_discipline F lo C vs`
        (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
      fs[EVERY_MEM] >>
      `fn_ptr_ok P fn` by metis_tac[] >>

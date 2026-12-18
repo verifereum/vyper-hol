@@ -76,7 +76,7 @@ Theorem ptr_safe_decoder_check_step:
   step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
 Proof
   strip_tac >> fs[MEM] >>
   gvs[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
@@ -106,11 +106,11 @@ Theorem calldatacopy_safe_continuation:
   t = write_memory_with_expansion (w2n dw)
     (TAKE (w2n nw)
       (DROP (w2n sw) s.vs_call_ctx.cc_calldata ++ REPLICATE (w2n nw) 0w)) s /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG
     (step_prov PG G (mk_inst id CALLDATACOPY [Var p;src;n] []) t)
     (step_taint (mk_inst id CALLDATACOPY [Var p;src;n] []) s t tn)
     (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >> gen_tac >>
   irule ptr_safe_run_scalar_continuation >>
@@ -199,8 +199,8 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
@@ -449,7 +449,7 @@ Proof
        SOME (EL k [i0;i1;i2;i3;i4])` by
     (irule fn_has_code_same_block >> qexists_tac `sb` >>
      simp[Abbr `i4`]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G4 tn4
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G4 tn4
       (s3 with vs_inst_idx := LENGTH sa.cs_current_insts + 4)` by
     (`allocas_from lo (s3 with vs_inst_idx := LENGTH sa.cs_current_insts + 4)` by
        (fs[allocas_from_def] >> first_assum MATCH_ACCEPT_TAC) >>
@@ -458,7 +458,7 @@ Proof
        `n2w C`, `p`, `src`, `sw`] >>
      simp[Abbr `i4`, eval_operand_def, op_taint_def] >>
      conj_tac
-     >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G5 tn5 _` mp_tac >>
+     >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G5 tn5 _` mp_tac >>
          simp[Abbr `G5`, Abbr `tn5`, Abbr `copied`, arithmeticTheory.ADD1]) >>
      qpat_x_assum `ptr_covers G4 tn4 p s3 C` mp_tac >>
      simp[ptr_covers_def, lookup_var_def, op_taint_def]) >>
@@ -471,7 +471,7 @@ Proof
   `op_taint tn3 (Var v2) = {}` by
     (simp[Abbr `tn3`, Abbr `i2`] >>
      irule dispatch_scalar_output_clean >> simp[]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G3 tn3
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G3 tn3
       (s3 with vs_inst_idx := LENGTH sa.cs_current_insts + 3)` by
     (gen_tac >> irule ptr_safe_run_scalar_continuation >>
      qexistsl_tac [`bb`, `i3`,
@@ -484,7 +484,7 @@ Proof
         simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
              eval_operand_def, AllCaseEqs()] >> metis_tac[]) >>
      fs[mk_inst_def] >> conj_tac
-     >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G4 tn4 _` mp_tac >>
+     >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G4 tn4 _` mp_tac >>
          simp[Abbr `G4`, Abbr `tn4`, arithmeticTheory.ADD1]) >>
      simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def] >>
@@ -504,7 +504,7 @@ Proof
      fs[step_inst_base_opcode_eqs] >>
      fs[exec_read1_def, exec_pure1_def, exec_pure2_def, AllCaseEqs()] >>
      gvs[update_var_def]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G2 tn2
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G2 tn2
       (s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 2)` by
     (gen_tac >>
      `step_inst fuel ctx i2 (s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 2) =
@@ -517,13 +517,13 @@ Proof
      qexistsl_tac [`bb`, `i2`, `s3 with vs_inst_idx := LENGTH sa.cs_current_insts + 2`] >>
      simp[Abbr `i2`, mk_inst_def, is_terminator_def] >>
      conj_tac
-     >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G3 tn3 _` mp_tac >>
+     >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G3 tn3 _` mp_tac >>
          simp[Abbr `G3`, Abbr `tn3`, arithmeticTheory.ADD1]) >>
      fs[mk_inst_def] >>
      simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           source_memory_read_ranges_def, source_memory_write_ranges_def] >>
      fs[allocas_from_def] >> first_assum MATCH_ACCEPT_TAC) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G1 tn1
       (s1 with vs_inst_idx := LENGTH sa.cs_current_insts + 1)` by
     (gen_tac >>
      `step_inst fuel ctx i1 (s1 with vs_inst_idx := LENGTH sa.cs_current_insts + 1) =
@@ -536,7 +536,7 @@ Proof
      qexistsl_tac [`bb`, `i1`, `s2 with vs_inst_idx := LENGTH sa.cs_current_insts + 1`] >>
      simp[Abbr `i1`, mk_inst_def, is_terminator_def] >>
      conj_tac
-     >- (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G2 tn2 _` mp_tac >>
+     >- (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G2 tn2 _` mp_tac >>
          simp[Abbr `G2`, Abbr `tn2`, arithmeticTheory.ADD1]) >>
      fs[mk_inst_def] >>
      simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
@@ -728,8 +728,8 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_origin:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (w2n dw + C <= s.vs_alloca_next /\ w2n dw + C < dimword (:256) ==>
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
         (OK s',G',tn'))
@@ -768,8 +768,8 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_sequence_joint:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn (emitted_insts sa sb) s G' tn') /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
@@ -810,8 +810,8 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform_joint:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (alloca_inv s /\ w2n dw + C <= s.vs_alloca_next ==>
       alloca_inv s' /\
       !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
@@ -851,8 +851,8 @@ Theorem calldata_bytestring_overwrite_endpoint_core_uniform:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_bytestring_overwrite_endpoint_core_uniform_origin >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -889,9 +889,9 @@ Theorem calldata_bytestring_overwrite_prefix:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn'
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn'
         (actual with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_bytestring_overwrite_endpoint_core_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -928,8 +928,8 @@ Theorem calldata_bytestring_decoder_prefix_framed_uniform:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `not_fresh_at sa p /\ (!q. src = Var q ==> not_fresh_at sa q)` by
@@ -993,8 +993,8 @@ Theorem calldata_bytestring_decoder_prefix_framed:
       FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem SUBSET tn.t_mem /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_bytestring_decoder_prefix_framed_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
@@ -1025,8 +1025,8 @@ Theorem calldata_bytestring_decoder_prefix:
     (!i. w2n dw <= i /\ i < w2n dw + C ==> i NOTIN tn'.t_mem) /\
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\
     tn'.t_imm = tn.t_imm /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' s') ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' s') ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule_all calldata_bytestring_decoder_prefix_framed >>
   disch_then (qspecl_then [`PG`, `D`] strip_assume_tac) >>

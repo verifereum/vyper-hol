@@ -246,7 +246,7 @@ Theorem lowered_unit_checked_dalloca_facts:
     (!fuel. mem_safe_blocks fuel ctx fn
       (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                   vs_inst_idx := 0 |>)) /\
-    ptr_discipline lo ctx vs ==>
+    ptr_discipline F lo ctx vs ==>
     !f inst s. raw_reachable vs ctx f inst s ==>
       dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
 Proof
@@ -329,10 +329,10 @@ Theorem lowered_unit_ptr_taint:
     lowering_context_ok ctx /\ ctx.ctx_entry = SOME name /\
     lookup_function name ctx.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl /\ lo <= vs.vs_alloca_next /\
-    (!fuel. ptr_safe_blocks D lo fuel ctx fn [] FEMPTY entry_taint
+    (!fuel. ptr_safe_blocks F D lo fuel ctx fn [] FEMPTY entry_taint
               (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                           vs_inst_idx := 0 |>))
-    ==> ptr_discipline lo ctx vs /\ taint_within D ctx vs
+    ==> ptr_discipline F lo ctx vs /\ taint_within F D ctx vs
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all lowered_unit_entry_facts >> strip_tac >> gvs[] >>

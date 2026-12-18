@@ -70,7 +70,7 @@ Proof
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    (`frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
          s.rc_fn s.rc_inst s.rc_state` by
        metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
      drule inliner_nonwindow_checked_reach >>

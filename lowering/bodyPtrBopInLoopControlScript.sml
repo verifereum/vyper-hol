@@ -69,7 +69,7 @@ Proof
   strip_tac >>
   `step_inst 0 ctx (mk_inst id JMP [Label lbl] []) s = OK (jump_to lbl s)` by
     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def] >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn (mk_inst id JMP [Label lbl] []) s` by
+  `ptr_safe_step F D 0 0 ctx fn PG G tn (mk_inst id JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, source_memory_write_ranges_def,
           source_memory_read_ranges_def, mk_inst_def, op_taint_def]) >>

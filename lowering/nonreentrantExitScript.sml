@@ -50,8 +50,8 @@ Theorem optional_transient_unlock_paths_joint:
        gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
          (s,G,tn) [] (OK u,G,tn')) /\
     (!D fuel.
-       ptr_safe_run D lo fuel ctx func PG G tn' u ==>
-       ptr_safe_run D lo fuel ctx func PG G tn s) /\
+       ptr_safe_run F D lo fuel ctx func PG G tn' u ==>
+       ptr_safe_run F D lo fuel ctx func PG G tn s) /\
     ~u.vs_halted /\ u.vs_current_bb = st'.cs_current_bb /\
     u.vs_inst_idx = LENGTH st'.cs_current_insts /\
     u.vs_gas_readings = s.vs_gas_readings /\
@@ -120,9 +120,9 @@ Proof
    (!op. op_taint tn1 op = op_taint tn op)` by
     (Cases_on `nr /\ ~iv` >> simp[Abbr `tn1`, op_taint_def]) >>
   `!D fuel.
-    ptr_safe_run D lo fuel ctx func PG G tn1
+    ptr_safe_run F D lo fuel ctx func PG G tn1
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH code) ==>
-    ptr_safe_run D lo fuel ctx func PG G tn s` by
+    ptr_safe_run F D lo fuel ctx func PG G tn s` by
     (rpt strip_tac >>
      mp_tac (Q.SPECL [`code`, `s`, `t`, `G`, `tn`, `G`, `tn1`,
        `ctx`, `func`, `bb`, `fuel`] run_inst_seq_ptr_continuation) >> simp[]) >>

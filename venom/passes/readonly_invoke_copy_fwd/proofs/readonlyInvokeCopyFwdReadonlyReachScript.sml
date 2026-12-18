@@ -19,7 +19,7 @@ QED
 
 Theorem readonly_saved_alloca_step_exclusion:
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable vs C stk PG G tn fn active s /\ MEM f stk /\
+  frame_reachable F vs C stk PG G tn fn active s /\ MEM f stk /\
   FLOOKUP f.cf_state.vs_allocas aid = SOME (b,z) /\ 0 < z /\
   inst.inst_opcode = ALLOCA /\ step_inst fuel C inst s = OK s' ==>
   FLOOKUP s'.vs_allocas inst.inst_id <> SOME (b,z)
@@ -37,7 +37,7 @@ QED
 Inductive readonly_call_reachable:
 [~start:]
   (!vs C RO caller inv s stk PG G tn nm ops callee args cs s1 inst aid b z.
-    frame_reachable vs C stk PG G tn caller inv s /\
+    frame_reachable F vs C stk PG G tn caller inv s /\
     active_inst caller inv s /\ inv.inst_opcode = INVOKE /\
     decode_invoke inv = SOME (nm,ops) /\
     lookup_function nm C.ctx_functions = SOME callee /\
@@ -95,7 +95,7 @@ End
 Theorem readonly_call_reachable_projection:
   !vs C RO anchor tail aid b z pre PG G tn fn inst s.
     readonly_call_reachable vs C RO anchor tail aid b z pre PG G tn fn inst s ==>
-    frame_reachable vs C (pre ++ anchor::tail) PG G tn fn inst s /\
+    frame_reachable F vs C (pre ++ anchor::tail) PG G tn fn inst s /\
     FLOOKUP anchor.cf_state.vs_allocas aid = SOME (b,z) /\ 0 < z /\
     active_inst fn inst s
 Proof
@@ -104,7 +104,7 @@ Proof
 QED
 
 Theorem readonly_reachable_static:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   EVERY (readonly_origin_contract RO V) C.ctx_functions /\ ~ctx_has_dalloca C ==>
   readonly_origin_contract RO V fn /\ inst.inst_opcode <> DALLOCA /\
   MEM inst (fn_insts fn)

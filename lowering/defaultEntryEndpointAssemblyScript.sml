@@ -32,14 +32,14 @@ Theorem default_entry_endpoint_from_certificates:
   (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
      FEMPTY,entry_taint) [] (OK s,G,tn)) /\
-  (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G tn s) ==>
-    !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+  (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G tn s) ==>
+    !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\
   gas_path_mem unit.cu_context fn s 0 (OK out) /\
   (!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
     (s,G,tn) [] (OK out,Hg,u)) /\
-  (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Hg u out) ==>
-    !fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G tn s) /\
+  (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] Hg u out) ==>
+    !fuel. ptr_safe_run F D 0 fuel unit.cu_context fn [] G tn s) /\
   alloca_history fn out /\ return_buf_frame NONE cef sa out /\
   ~out.vs_halted /\ out.vs_current_bb = sa.cs_current_bb /\
   out.vs_inst_idx = LENGTH sa.cs_current_insts /\

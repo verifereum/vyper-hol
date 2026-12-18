@@ -23,7 +23,7 @@ Theorem layout_return_halt_static:
     dead_result_rel D (Halt post) (Halt post')
 Proof
   strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
    layout_ordinary_state D lo C' q0 es qs g s t` by
@@ -36,7 +36,7 @@ Proof
   `joint_config_reachable vs0 C g.lop_config` by
     (drule joint_trace_prefix_reachable >> pure_rewrite_tac[EVERY_EL] >>
      disch_then (qspec_then `g.lop_cursor` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
+  `frame_reachable F vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `inst.inst_opcode <> INVOKE` by simp[] >>
@@ -52,7 +52,7 @@ Proof
    >- simp[]) >>
   drule_all concretize_return_read_agreement_headroom_static >> strip_tac >>
   `concretize_local_obs s t` by metis_tac[local_rel_def] >>
-  `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>
+  `taint_within_upto F D ncut C vs0` by fs[layout_cut_safe_def] >>
   drule_all concretize_return_observation >> strip_tac >>
   qexists_tac `post'` >> simp[step_inst_non_invoke]
 QED

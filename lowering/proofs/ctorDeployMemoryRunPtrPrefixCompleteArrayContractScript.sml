@@ -114,8 +114,8 @@ Theorem prefix_complete_array_exit_staged_mode[local]:
    actual.vs_code = initial.vs_code /\ actual.vs_gas_readings = initial.vs_gas_readings /\
    actual.vs_outcomes = initial.vs_outcomes /\ actual.vs_tx_ctx = initial.vs_tx_ctx /\
    actual.vs_block_ctx = initial.vs_block_ctx /\ abi_decode_sim ctx func initial actual /\
-   ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG Hout qout actual) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)
+   ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG Hout qout actual) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)
 Proof
  disch_then (mp_tac o MATCH_MP (BETA_RULE prefix_complete_array_initial_exit_pair_mode_exact_fmp) o BETA_RULE) >>
  rpt strip_tac >> BETA_TAC >> first_x_assum irule >> asm_rewrite_tac[]

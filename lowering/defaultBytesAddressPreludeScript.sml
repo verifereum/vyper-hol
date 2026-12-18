@@ -86,8 +86,8 @@ Theorem default_bytes_scalar_add_boundary:
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `run_inst_seq (emitted_insts sa sb) s =
@@ -131,8 +131,8 @@ Theorem default_bytes_address_joint:
       FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `cs_extends sa sb /\ cs_extends sb sc /\ cs_extends sc sd` by
@@ -349,8 +349,8 @@ Theorem default_bytes_address_prelude_footprint:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. ~not_fresh_at after_src v ==> lookup_var v ready = lookup_var v s) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp ready)
 Proof
@@ -547,8 +547,8 @@ Theorem default_bytes_address_prelude:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

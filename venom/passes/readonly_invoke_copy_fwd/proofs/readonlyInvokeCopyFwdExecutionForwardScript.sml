@@ -20,7 +20,7 @@ Theorem ricf_execution_revert_forward:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   in_revert_forward fn s /\ ricf_block_edit bb bb' /\
@@ -29,7 +29,7 @@ Theorem ricf_execution_revert_forward:
     !fuel' C'. ?te. exec_block fuel' C' bb' t = Abort reason te
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
@@ -160,7 +160,7 @@ Theorem ricf_execution_point_revert_forward:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   in_revert_forward fn s /\ ricf_block_edit bb tb /\
@@ -188,7 +188,7 @@ Theorem ricf_execution_exec_block_forward:
       ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       decode_stop G tn fn s ==>
       ?se te. exec_block k C bb s = Abort Revert_abort se /\
@@ -200,7 +200,7 @@ Theorem ricf_execution_exec_block_forward:
       ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       ~decode_stop G tn fn s /\
       get_instruction tb t.vs_inst_idx = SOME ti /\
@@ -219,7 +219,7 @@ Theorem ricf_execution_exec_block_forward:
       ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
         vs C stk PG G tn fn inst s /\
       ~decode_stop G tn fn s /\
       get_instruction tb t.vs_inst_idx = SOME ti /\
@@ -235,7 +235,7 @@ Theorem ricf_execution_exec_block_forward:
         ricf_zero_site_frame_ok PG G1
           (u with vs_inst_idx := SUC s.vs_inst_idx)
           (v with vs_inst_idx := SUC s.vs_inst_idx) /\
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx))) ==>
   !G tn inst s t.
     ricf_block_edit bb tb /\
@@ -244,7 +244,7 @@ Theorem ricf_execution_exec_block_forward:
     ricf_zero_site_frame_ok PG G s t /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     terminates (exec_block k C bb s) ==>
     ?m. block_step_rel D vs C

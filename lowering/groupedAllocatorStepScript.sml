@@ -34,8 +34,8 @@ Theorem grouped_dispatch_alloca_step:
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   qpat_assum `selected_registration_resources _ _ _ _ _ _`
@@ -168,8 +168,8 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (strip_tac >> qpat_assum `ctx_has_dalloca ctx ==> _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >> strip_tac >>
      qpat_assum `!D lower ctx' func. _`
        (qspecl_then [`D`,`lo`,`ctx`,`fn`] MATCH_MP_TAC) >>
@@ -207,8 +207,8 @@ Theorem grouped_dispatch_allocas:
           ptr_covers G' tn' q t (type_memory_bytes ce ty)) /\
       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
         (s,G,tn) [] (OK t,G',tn')) /\
-      (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-        !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+        !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   Induct
   >- (simp[compile_create_kwarg_allocas_def, comp_return_def] >>
@@ -266,8 +266,8 @@ Proof
         (qspecl_then [`D`,`explicit`] mp_tac) >>
       metis_tac[gas_origin_ptr_path_trans, APPEND_NIL])
   >> gen_tac >> disch_tac >>
-  qpat_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1 u) ==> _`
+  qpat_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G1 tn1 u) ==> _`
     (qspec_then `D` MATCH_MP_TAC) >>
-  qpat_assum `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==> _`
+  qpat_assum `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==> _`
     (qspec_then `D` (drule_then ACCEPT_TAC))
 QED

@@ -313,8 +313,8 @@ Proof
   qabbrev_tac `E = <|d_stor := (\a st. {}); d_trans := (\a st. {});
                      d_imm := (\im. {}); d_ret := (\ret. {})|>` >>
   `!lo fuel ctx fn PG G tn inst s D.
-     ptr_safe_step E lo fuel ctx fn PG G tn inst s ==>
-     ptr_safe_step D lo fuel ctx fn PG G tn inst s` by
+     ptr_safe_step F E lo fuel ctx fn PG G tn inst s ==>
+     ptr_safe_step F D lo fuel ctx fn PG G tn inst s` by
     (rpt strip_tac >> irule (cj 1 ptr_safe_dead_mono) >>
      qexists_tac `E` >> simp[Abbr `E`]) >>
   `!lo explicit ctx fn PG st marks out D.

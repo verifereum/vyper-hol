@@ -126,8 +126,8 @@ Theorem external_value_reject_dispatch[local]:
       (D,0,explicit,unit.cu_context,func,[])
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK tt,G,tn)) /\
-    (!D. (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] G tn tt) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+    (!D. (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] G tn tt) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))
 Proof
   strip_tac >>
@@ -166,11 +166,11 @@ Proof
     (qpat_assum `mut <> Payable` (fn nonpayable =>
        qpat_assum `compile_entry_checks mc _ opened = _`
          (ACCEPT_TAC o REWRITE_RULE [EQF_INTRO nonpayable]))) >>
-  `!D. (!fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] G' tn' tt) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint ss` by
+  `!D. (!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] G' tn' tt) ==>
+      !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context fn [] FEMPTY entry_taint ss` by
     (rpt strip_tac >> irule ptr_safe_blocks_nonphi_run >>
      conj_tac >-
-       (qpat_assum `!D. _ ==> !fuel. ptr_safe_run D _ fuel _ _ _ _ _ _`
+       (qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D _ fuel _ _ _ _ _ _`
           (qspec_then `D` mp_tac) >> simp[]) >>
      simp[Abbr `ss`] >>
      qexistsl_tac [`b0`, `mk_inst ds.cs_next_id CALLDATASIZE []
@@ -190,7 +190,7 @@ Theorem nonpayable_check_joint_reject:
   ?t G' tn'.
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (Abort Revert_abort t,G',tn')) /\
-    (!D fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s)
+    (!D fuel. ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule_all compile_entry_checks_split >> strip_tac >> fs[] >>
@@ -290,7 +290,7 @@ Theorem external_value_reject_target[local]:
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>,FEMPTY,entry_taint) []
       (Abort Revert_abort t,G,tn)) /\
-    (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+    (!D fuel. ptr_safe_blocks F D 0 fuel unit.cu_context func [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                  vs_inst_idx := 0|>))
 Proof

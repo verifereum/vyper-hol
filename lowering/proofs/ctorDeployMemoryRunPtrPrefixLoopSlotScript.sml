@@ -14,8 +14,8 @@ Ancestors
 (* A certified non-INVOKE step, as the facts inst_seq_ptr unfolds to. *)
 Theorem prefix_loop_step_seq_facts:
   step_inst_base inst s = OK t /\ inst.inst_opcode <> INVOKE /\
-  ptr_safe_step D lo 0 ctx fn PG G tn inst s /\
-  ghost_step 0 ctx PG G tn inst s = (H,qt) ==>
+  ptr_safe_step F D lo 0 ctx fn PG G tn inst s /\
+  ghost_step F 0 ctx PG G tn inst s = (H,qt) ==>
   ptr_inst_ok D lo 0 ctx fn G tn inst s /\
   step_prov PG G inst t = H /\ step_taint inst s t tn = qt
 Proof
@@ -68,8 +68,8 @@ Theorem prefix_loop_slot_zero_pair:
       t = mstore p 0w a;
       qt = step_taint j a t q
   in step_inst_base j a = OK t /\
-     ghost_step fuel ctx PG H q j a = (H,qt) /\
-     ptr_safe_step D lo fuel ctx fn PG H q j a /\
+     ghost_step F fuel ctx PG H q j a = (H,qt) /\
+     ptr_safe_step F D lo fuel ctx fn PG H q j a /\
      eval_operand (Var ip) t = SOME (n2w p) /\
      op_taint qt (Var ip) = {} /\
      qt.t_mem = q.t_mem DIFF {b | p <= b /\ b < p+32} /\
@@ -111,8 +111,8 @@ Theorem prefix_loop_slot_alloc_pair:
   let i = mk_inst aid ALLOCA [Lit 32w] [ip];
       H = G |+ (ip,(p,32));
       q = step_taint i s a tn
-  in ghost_step fuel ctx PG G tn i s = (H,q) /\
-     ptr_safe_step D lo fuel ctx fn PG G tn i s /\
+  in ghost_step F fuel ctx PG G tn i s = (H,q) /\
+     ptr_safe_step F D lo fuel ctx fn PG G tn i s /\
      eval_operand (Var ip) a = SOME (n2w p) /\
      op_taint q (Var ip) = {} /\
      allocas_from lo a /\ lo <= a.vs_alloca_next /\ lo <= p /\
@@ -155,10 +155,10 @@ Theorem prefix_loop_slot_zero_block:
   allocas_from lo a /\ lo <= a.vs_alloca_next /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp a) /\
   get_instruction bb a.vs_inst_idx = SOME (mk_inst iid MSTORE [Var ip;Lit 0w] []) ==>
-  (ptr_safe_block D lo fuel ctx fn PG H
+  (ptr_safe_block F D lo fuel ctx fn PG H
      (step_taint (mk_inst iid MSTORE [Var ip;Lit 0w] []) a (mstore p 0w a) q)
      bb ((mstore p 0w a) with vs_inst_idx := SUC a.vs_inst_idx) ==>
-   ptr_safe_block D lo fuel ctx fn PG H q bb a)
+   ptr_safe_block F D lo fuel ctx fn PG H q bb a)
 Proof
   strip_tac >>
   drule_all prefix_loop_slot_zero_pair >>
@@ -200,8 +200,8 @@ Theorem prefix_loop_index_slot_pair:
       get_instruction bb s.vs_inst_idx = SOME (mk_inst aid ALLOCA [Lit 32w] [ip]) /\
       get_instruction bb (SUC s.vs_inst_idx) =
         SOME (mk_inst (aid+1) MSTORE [Var ip;Lit 0w] []) ==>
-      ptr_safe_block D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := s.vs_inst_idx+2) ==>
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+      ptr_safe_block F D lo fuel ctx fn PG H qt bb (t with vs_inst_idx := s.vs_inst_idx+2) ==>
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >>
   fs[run_inst_seq_def, AllCaseEqs()] >> rename1 `step_inst_base _ s = OK a` >>
@@ -341,10 +341,10 @@ Resume prefix_loop_index_slot_pair[continuation]:
   `step_inst f ctx (mk_inst aid ALLOCA [Lit 32w] [ip]) s = OK a` by
     (simp[step_inst_non_invoke,mk_inst_def] >>
      pure_rewrite_tac[GSYM mk_inst_def] >> asm_rewrite_tac[]) >>
-  `ghost_step f ctx PG G tn (mk_inst aid ALLOCA [Lit 32w] [ip]) s = (H,q)` by
-    (qpat_x_assum `ghost_step _ _ _ _ _ (mk_inst _ ALLOCA _ _) _ = _` mp_tac >>
+  `ghost_step F f ctx PG G tn (mk_inst aid ALLOCA [Lit 32w] [ip]) s = (H,q)` by
+    (qpat_x_assum `ghost_step F _ _ _ _ _ (mk_inst _ ALLOCA _ _) _ = _` mp_tac >>
      simp[ghost_step_def,step_inst_non_invoke,mk_inst_def]) >>
-  `ptr_safe_step D lo f ctx fn PG G tn (mk_inst aid ALLOCA [Lit 32w] [ip]) s` by
+  `ptr_safe_step F D lo f ctx fn PG G tn (mk_inst aid ALLOCA [Lit 32w] [ip]) s` by
     (irule prefix_alloca_ptr_step >> simp[]) >>
   `~is_terminator (mk_inst aid ALLOCA [Lit 32w] [ip]).inst_opcode` by
     simp[mk_inst_def,is_terminator_def] >>
@@ -396,9 +396,9 @@ Theorem prefix_loop_index_slot_run:
     (!b n. b+n <= p \/ p+32 <= b ==>
       mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
     t.vs_current_bb = s.vs_current_bb /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `MEM (mk_inst aid ALLOCA [Lit 32w] [ip]) (fn_insts fn)` by
@@ -407,11 +407,11 @@ Proof
   disch_then (qspecl_then [`tn`,`PG`,`G`,`D`] mp_tac) >>
   strip_tac >> qexistsl_tac [`H`,`qt`] >>
   asm_rewrite_tac[] >> strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG H qt bb
+  `ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (t with vs_inst_idx := s.vs_inst_idx+2)` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _`
       (qspec_then `fuel` mp_tac) >>
      simp[ptr_safe_run_def]) >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` by metis_tac[] >>
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by metis_tac[] >>
   simp[ptr_safe_run_def]
 QED

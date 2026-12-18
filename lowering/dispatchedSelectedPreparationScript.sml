@@ -74,8 +74,8 @@ Theorem dispatched_selected_registration_preparation_nr:
       s1.vs_current_bb = st.cs_current_bb /\
       s1.vs_inst_idx = LENGTH st.cs_current_insts /\
       tn1.t_mem = {} /\ tn1.t_stor = {} /\ tn1.t_trans = {} /\ tn1.t_imm = {} /\
-      (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1) ==>
-           !fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
+      (!D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1) ==>
+           !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
              (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                          vs_inst_idx := 0 |>)) /\
       s1.vs_call_ctx = vs.vs_call_ctx /\

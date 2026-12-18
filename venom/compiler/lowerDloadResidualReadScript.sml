@@ -80,14 +80,14 @@ QED
 
 Theorem ld_annotated_observation_clean:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
       FLOOKUP G v = NONE \/
       ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
             b + z < dimword (:256))) /\
-  ptr_discipline lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] ==>
+  ptr_discipline F lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] ==>
   (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
   (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
     DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
@@ -162,14 +162,14 @@ QED
 
 Theorem ld_normal_observation_read:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
       FLOOKUP G v = NONE \/
       ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
             b + z < dimword (:256))) /\
-  ptr_discipline lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] /\
+  ptr_discipline F lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] /\
   ~in_revert_forward fn s /\
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
     astk live keys d A suspended gstk f /\
@@ -207,14 +207,14 @@ QED
 
 Theorem ld_normal_sha3_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
       FLOOKUP G v = NONE \/
       ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
             b + z < dimword (:256))) /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -331,7 +331,7 @@ QED
 
 Theorem ld_normal_log_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -430,7 +430,7 @@ Resume ld_normal_log_backward[read]:
   Cases_on `topics` >>
   simp[mem_read_ops_def, source_memory_read_ranges_def, REVERSE_APPEND,
        memory_range_of_operands_def] >> gvs[eval_operands_def, REVERSE_APPEND] >>
-  goal_assum (drule_at (Pat `frame_reachable_while _ _ _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `frame_reachable_while F _ _ _ _ _ _ _ _ _ _`)) >>
   asm_rewrite_tac[]
 QED
 Resume ld_normal_log_backward[completion]:

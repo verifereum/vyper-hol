@@ -36,7 +36,7 @@ Proof
 QED
 
 Theorem ld_frame_call_taint[local]:
-  ptr_discipline_upto lo n C vs /\
+  ptr_discipline_upto F lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A frames N /\
   inst.inst_opcode = INVOKE /\
   s.vs_gas_readings = t.vs_gas_readings /\
@@ -65,7 +65,7 @@ Theorem ld_frame_call_operational_push[local]:
     lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
   saved = <|cf_fn := fn; cf_inst := inst; cf_state := s;
     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> /\
-  frame_reachable vs C (saved::stk) (MAP (op_prov G) ops) FEMPTY
+  frame_reachable F vs C (saved::stk) (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs /\
   ld_memory lo A (tn with t_var := FEMPTY) cs ct /\
   ld_nonghost (tn with t_var := FEMPTY) cs ct /\
@@ -141,7 +141,7 @@ Theorem ld_focus_frame_call_entry:
     ir_supply_covers_fn (Sigma g.fn_name) g /\ fn_ptr_ok P g /\
     lookup_function g.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
-  ptr_discipline_upto lo n C vs /\
+  ptr_discipline_upto F lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_prefix C' gn X p h t0 t /\ call = EL h X /\

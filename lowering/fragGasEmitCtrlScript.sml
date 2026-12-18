@@ -34,7 +34,7 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) =
     SOME (mk_inst sa.cs_next_id JMP [Label lbl] [])` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn
+  `ptr_safe_step F D lo 0 ctx func PG G tn
      (mk_inst sa.cs_next_id JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, source_memory_write_ranges_def,
@@ -78,7 +78,7 @@ Proof
      drule step_jnz_behavior >>
      disch_then (qspecl_then [`lt`, `lf`, `sa.cs_next_id`] mp_tac) >>
      simp[mk_inst_def] >> Cases_on `b` >> simp[]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn
+  `ptr_safe_step F D lo 0 ctx func PG G tn
      (mk_inst sa.cs_next_id JNZ [op; Label lt; Label lf] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           source_memory_write_ranges_def, source_memory_read_ranges_def,
@@ -140,7 +140,7 @@ Proof
   qabbrev_tac `i = mk_inst sa.cs_next_id opc ops []` >>
   `i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS` by
     gvs[Abbr `i`, mk_inst_def] >>
-  `ptr_safe_step D lo 0 ctx func PG G tn i s` by
+  `ptr_safe_step F D lo 0 ctx func PG G tn i s` by
     simp[ptr_safe_step_def] >>
   `!fuel. step_inst fuel ctx i s = Abort a t` by
     simp[step_inst_non_invoke] >>
@@ -207,7 +207,7 @@ Theorem exit_inst_origin_ptr:
     (s, G, tn) [] (r, G, tn)
 Proof
   strip_tac >>
-  `ptr_safe_step D lo 0 ctx func PG G tn i s` by simp[ptr_safe_step_def] >>
+  `ptr_safe_step F D lo 0 ctx func PG G tn i s` by simp[ptr_safe_step_def] >>
   irule (cj 3 gas_origin_ptr_path_rules) >> simp[] >>
   simp[gas_origin_ptr_edge_def, gas_origin_edge_def, gas_path_ptr_edge_def] >>
   conj_tac >> qexists_tac `0` >> simp[] >> metis_tac[]

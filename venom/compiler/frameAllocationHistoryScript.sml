@@ -57,7 +57,7 @@ Proof
 QED
 
 Theorem frame_reachable_current_allocation_syntax:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ FLOOKUP s.vs_allocas id = SOME (off,sz) ==>
   ?ai w. MEM ai (fn_insts fn) /\ ai.inst_id = id /\
     ai.inst_opcode = ALLOCA /\ ai.inst_operands = [Lit w] /\ sz = w2n w
@@ -67,7 +67,7 @@ Proof
 QED
 
 Theorem frame_reachable_saved_allocation_syntax:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ MEM f stk /\
   FLOOKUP f.cf_state.vs_allocas id = SOME (off,sz) ==>
   ?ai w. MEM ai (fn_insts f.cf_fn) /\ ai.inst_id = id /\

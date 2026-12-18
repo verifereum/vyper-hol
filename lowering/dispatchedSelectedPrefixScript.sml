@@ -77,8 +77,8 @@ Theorem dispatched_selected_registration_prefix_nr:
       s1.vs_current_bb = st.cs_current_bb /\
       s1.vs_inst_idx = LENGTH st.cs_current_insts /\
       tn1.t_mem = {} /\ tn1.t_stor = {} /\ tn1.t_trans = {} /\ tn1.t_imm = {} /\
-      !D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context efn [] G1 tn1 s1) ==>
-          !fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
+      !D. (!fuel. ptr_safe_run F D 0 fuel unit.cu_context efn [] G1 tn1 s1) ==>
+          !fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] FEMPTY entry_taint
             (vs with <| vs_prev_bb := NONE; vs_current_bb := elbl; vs_inst_idx := 0 |>)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -167,7 +167,7 @@ Resume dispatched_selected_registration_prefix_nr[checks]:
   disch_then (qspecl_then [`tn1`, `tt`, `0`, `efn`, `unit.cu_context`, `[]`, `G1`] mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `vars_pc_only tt u` >> rename1 `tn2.t_mem = tn1.t_mem` >>
-  rename1 `ptr_safe_run _ _ _ _ _ _ G2 tn2 u` >>
+  rename1 `ptr_safe_run F _ _ _ _ _ _ G2 tn2 u` >>
   `gas_path_mem unit.cu_context efn ss 0 (OK u)` by
     metis_tac[gas_path_mem_then, ADD_0] >>
   `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,efn,[])
@@ -194,8 +194,8 @@ Resume dispatched_selected_registration_prefix_nr[checks]:
      qexistsl_tac [`entrybb`, `mk_inst ds.cs_next_id CALLDATASIZE []
        [STRING #"%" (toString ds.cs_next_var)]`] >> gvs[mk_inst_def])) >>
   rewrite_tac[GSYM entry_taint_def] >>
-  `!fuel. ptr_safe_blocks D 0 fuel unit.cu_context efn [] G1 tn1 tt` suffices_by
-    (qpat_x_assum `!D. (!fuel. ptr_safe_blocks _ 0 fuel _ _ [] G1 tn1 tt) ==> _`
+  `!fuel. ptr_safe_blocks F D 0 fuel unit.cu_context efn [] G1 tn1 tt` suffices_by
+    (qpat_x_assum `!D. (!fuel. ptr_safe_blocks F _ 0 fuel _ _ [] G1 tn1 tt) ==> _`
        (qspec_then `D` mp_tac) >> simp[entry_taint_def]) >>
   irule ptr_safe_blocks_from_phi_free_run >> simp[] >>
   qexists_tac `bb` >> gvs[]

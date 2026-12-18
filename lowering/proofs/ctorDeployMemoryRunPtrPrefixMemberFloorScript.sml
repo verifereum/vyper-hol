@@ -41,16 +41,16 @@ Theorem prefix_member_setup_pair_floor:
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. not_fresh_at st v ==>
        FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >>
   drule_all prefix_member_setup_pair >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-  `((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+  `((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-     !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)` by
+     !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)` by
     (match_mp_tac prefix_member_setup_run_continuation >>
      asm_rewrite_tac[] >> goal_assum (drule_at Any) >> asm_rewrite_tac[]) >>
   drule_all prefix_member_setup_current_bb >> strip_tac >>

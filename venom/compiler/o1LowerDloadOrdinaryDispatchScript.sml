@@ -50,7 +50,7 @@ fun ld_on_head name tac (g as (_, w)) =
 Theorem ld_joint_dalloca_next_static[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = DALLOCA /\
   step_inst fuel C inst s = OK s1 /\
   active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -88,7 +88,7 @@ Proof
        (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
         metis_tac[MEM_EL]) >>
      `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-     `frame_reachable vs C stk PG G tn fn inst s` by
+     `frame_reachable F vs C stk PG G tn fn inst s` by
        metis_tac[occ_frame_reachable_projection] >>
      `allocas_below_fmp s` by (
        `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
@@ -102,7 +102,7 @@ Proof
      disch_then (qspecl_then [`s1`, `inst`, `SUC s.vs_inst_idx`, `fuel`, `C`] mp_tac) >>
      simp[occurrence_sites_step_def, dyn_floor_def] >>
      gvs[allocas_below_fmp_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
     (irule ld_joint_nonwindow_before_decode >>
      simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -207,7 +207,7 @@ QED
 Theorem ld_joint_restore_next[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ wf_function fn /\ pre_fmp_syntax_ok fn /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
+  ptr_discipline_upto F lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = SETFMP /\
   step_inst fuel C inst s = OK s1 /\
   active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -230,7 +230,7 @@ Proof
   `MEM v (fn_ir_vars fn) /\ ~retpc_var fn v` by
     (mp_tac (Q.INST [`f` |-> `fn`, `i` |-> `inst`] dload_original_nonopaque_operands) >>
      simp[] >> disch_then (qspec_then `v` mp_tac) >> simp[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
@@ -295,7 +295,7 @@ Theorem ld_joint_ordinary_next_static:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ptr_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -315,7 +315,7 @@ Theorem ld_joint_ordinary_next_static:
       n a U B HP (occurrence_step a HP H inst s1) sites X ts
 Proof
   strip_tac >>
-  `ptr_discipline_upto lo ncut C vs /\ taint_within_upto D ncut C vs` by fs[o1_ptr_safe_upto_def] >>
+  `ptr_discipline_upto F lo ncut C vs /\ taint_within_upto F D ncut C vs` by fs[o1_ptr_safe_upto_def] >>
   `MEM fn C.ctx_functions` by
     (drule ld_joint_source >> strip_tac >>
      drule occ_frame_reachable_annotation >> simp[]) >>
@@ -401,7 +401,7 @@ Theorem ld_joint_ordinary_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\ o1_ptr_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

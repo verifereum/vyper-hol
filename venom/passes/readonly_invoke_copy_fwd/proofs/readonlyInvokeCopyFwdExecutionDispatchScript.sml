@@ -23,8 +23,8 @@ Theorem ricf_execution_terminal:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ptr_discipline F lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within F D C vs /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
@@ -57,7 +57,7 @@ Theorem ricf_execution_terminal:
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
   >- (drule_all ricf_execution_invoke_terminal_result >> simp[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
@@ -111,10 +111,10 @@ Theorem ricf_execution_builtin_next[local]:
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline F lo C vs /\ mem_inv raw_mem_ok C vs /\
   ricf_block_edit bb tb /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ get_instruction tb t.vs_inst_idx = SOME ti /\
@@ -133,7 +133,7 @@ Proof
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
      fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
@@ -183,8 +183,8 @@ Theorem ricf_execution_point_next:
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ptr_discipline F lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within F D C vs /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\
   ~decode_stop G tn fn s /\
   mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
@@ -218,13 +218,13 @@ Theorem ricf_execution_point_next:
     ricf_zero_site_frame_ok PG G1
       (u with vs_inst_idx := SUC s.vs_inst_idx)
       (v with vs_inst_idx := SUC s.vs_inst_idx) /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
   >- (drule_all ricf_execution_invoke_next >> strip_tac >>
       qexistsl_tac [`m`,`v`,`G1`,`tn1`] >> simp[] >>
-      `frame_reachable vs C stk PG G1 tn1 fn next
+      `frame_reachable F vs C stk PG G1 tn1 fn next
         (u with vs_inst_idx := SUC s.vs_inst_idx)` by
         (fs[ricf_execution_point_def, ricf_execution_invariant_def,
             ricf_heterogeneous_source_ledger_def] >>
@@ -237,7 +237,7 @@ Proof
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
      fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
@@ -264,7 +264,7 @@ Proof
     metis_tac[ricf_execution_instruction_position] >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL cb fn.fn_blocks)` by
     metis_tac[] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst u) (step_taint inst s u tn) fn next
     (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`

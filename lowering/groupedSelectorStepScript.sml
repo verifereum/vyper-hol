@@ -22,9 +22,9 @@ Theorem grouped_comparison_origin_path:
       out = STRING #"%" (toString sa.cs_next_var) ==> fresh_vars_wrt sb t) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D fuel. ptr_safe_blocks D lo fuel ctx func PG
+    (!D fuel. ptr_safe_blocks F D lo fuel ctx func PG
         (entry_prov func t G') (entry_taint_vars func t tn') t ==>
-      ptr_safe_run D lo fuel ctx func PG G tn s) /\
+      ptr_safe_run F D lo fuel ctx func PG G tn s) /\
     (!p. p <> out ==> lookup_var p t = lookup_var p s /\
       FLOOKUP G' p = FLOOKUP G p /\ op_taint tn' (Var p) = op_taint tn (Var p))
 Proof
@@ -42,10 +42,10 @@ Proof
      (OK s1,G1,tn1)` by
     (rpt gen_tac >> simp[Abbr `s1`] >> irule step_origin_ptr_path >>
      simp[] >>
-     `ptr_safe_step D lo 0 ctx func PG G tn i s` by
+     `ptr_safe_step F D lo 0 ctx func PG G tn i s` by
        (simp[Abbr `i`] >> irule ptr_safe_dispatch_scalar_step >>
         simp[op_taint_def] >> simp[Abbr `u`, update_var_def]) >>
-     `ghost_step 0 ctx PG G tn i s = (G1,tn1)` by
+     `ghost_step F 0 ctx PG G tn i s = (G1,tn1)` by
        (mp_tac (Q.SPECL [`0`,`ctx`,`PG`,`G`,`tn`,`i`,`s`,`u`]
           ghost_step_non_invoke) >> simp[Abbr `i`, Abbr `G1`, Abbr `tn1`]) >>
      gvs[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
@@ -64,20 +64,20 @@ Proof
        `cond` |-> `Var out`, `l1` |-> `yes`, `l2` |-> `no`,
        `w` |-> `v`, `iid` |-> `id'`, `bb` |-> `bb`] jnz_origin_ptr_path) >>
      simp[Abbr `lbl`, Abbr `v`, bool_to_word_def]) >>
-  `!D fuel. ptr_safe_blocks D lo fuel ctx func PG
+  `!D fuel. ptr_safe_blocks F D lo fuel ctx func PG
       (entry_prov func (jump_to lbl s1) G1)
       (entry_taint_vars func (jump_to lbl s1) tn1) (jump_to lbl s1) ==>
-    ptr_safe_run D lo fuel ctx func PG G tn s` by
+    ptr_safe_run F D lo fuel ctx func PG G tn s` by
     (rpt strip_tac >>
      `step_inst fuel ctx i s = OK u` by
        simp[Abbr `i`, Abbr `u`, Abbr `v`, step_inst_non_invoke, mk_inst_def,
             step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def] >>
-     `ptr_safe_step D lo fuel ctx func PG G tn i s` by
+     `ptr_safe_step F D lo fuel ctx func PG G tn i s` by
        (simp[Abbr `i`] >> irule ptr_safe_dispatch_scalar_step >>
         simp[op_taint_def] >> simp[Abbr `u`, update_var_def]) >>
      irule ptr_safe_run_scalar_continuation >> qexistsl_tac [`bb`,`i`,`u`] >>
      simp[Abbr `i`, is_terminator_def, mk_inst_def, Abbr `u`, update_var_def] >>
-     `ptr_safe_run D lo fuel ctx func PG G1 tn1 s1` suffices_by simp[] >>
+     `ptr_safe_run F D lo fuel ctx func PG G1 tn1 s1` suffices_by simp[] >>
      mp_tac (Q.INST [`s` |-> `s1`, `fn` |-> `func`, `G` |-> `G1`, `tn` |-> `tn1`,
        `op` |-> `Var out`, `yes` |-> `yes`, `no` |-> `no`, `v` |-> `v`,
        `id` |-> `id'`, `bb` |-> `bb`] ptr_safe_cond_jump_continuation) >>

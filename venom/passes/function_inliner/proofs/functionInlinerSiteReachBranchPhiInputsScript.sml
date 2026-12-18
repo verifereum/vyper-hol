@@ -14,7 +14,7 @@ Ancestors
 (* Establish source readiness before any of the destination PHIs write. *)
 Triviality source_phi_path:
   EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C stk PG G tn fn i s /\ wf_function fn /\ fn_inst_wf fn ==>
+  frame_reachable F vs C stk PG G tn fn i s /\ wf_function fn /\ fn_inst_wf fn ==>
   ?pb path. lookup_block s.vs_current_bb fn.fn_blocks = SOME pb /\
     scfg_path_defined fn path pb s.vs_inst_idx s
 Proof
@@ -75,7 +75,7 @@ QED
 
 Triviality source_branch_fn_shape:
   inliner_shape_ok C /\
-  frame_reachable vs C stk PG G tn fn i s ==>
+  frame_reachable F vs C stk PG G tn fn i s ==>
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
   fn_phis_cover_preds fn /\
   (!bb j. MEM bb fn.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==>
@@ -274,7 +274,7 @@ Triviality aligned_branch_context:
    s.rc_state.vs_halted = t.rc_state.vs_halted /\
    active_inst s.rc_fn s.rc_inst s.rc_state /\
    EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-   frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+   frame_reachable F vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
      s.rc_fn s.rc_inst s.rc_state /\
    wf_function s.rc_fn /\ fn_inst_wf s.rc_fn /\ fn_defs_reach_uses s.rc_fn /\
    (!bb j. MEM bb s.rc_fn.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==>
@@ -294,7 +294,7 @@ QED
 
 Triviality aligned_source_branch:
   EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C stk PG G tn fn i s /\
+  frame_reachable F vs C stk PG G tn fn i s /\
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
   active_inst fn i s /\ ~s.vs_halted /\
   (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) /\ step_inst 0 C i s = OK (jump_to l s) ==>

@@ -15,7 +15,7 @@ Theorem ld_focus_image_body_next:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   gn = ld_image (HD frames) /\
@@ -35,7 +35,7 @@ Theorem ld_focus_image_body_next:
      ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v))) ==>
   ?PG1 G1 tn1 i s1 b1 A1 frames1 N1 Y p1 h1 j.
     ld_sync lo P C vs stk PG1 G1 tn1 fn i s1 b1 A1 frames1 N1 /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG1 G1 tn1 fn i s1 /\
     ^ld_probe_stable lo P Sigma names fs f0 A0 A1 frames1 /\
     gn = ld_image (HD frames1) /\
@@ -148,7 +148,7 @@ Resume ld_focus_image_body_next[last]:
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (`inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES` by
        metis_tac[ld_envelope_ordinary] >> fs[is_terminator_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn i g.lf_src` by
     (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC[th]) >>

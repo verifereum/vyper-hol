@@ -38,8 +38,8 @@ End
 Definition fmp_cov_def:
   fmp_cov D C C' vs vs' fmp eom stk' fn' t <=>
     (?stk PG G tn fn inst s sm lo t1 ts restored bb'.
-       frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+       frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+       frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
        ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
        (restored ==>
           MEM inst.inst_opcode [DALLOCA; INVOKE] \/
@@ -144,7 +144,7 @@ QED
 
 Theorem fmp_cov_target_labels:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   ALL_DISTINCT (fn_labels fn')
@@ -171,8 +171,8 @@ QED
 
 Theorem fmp_cov_point_mem[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\

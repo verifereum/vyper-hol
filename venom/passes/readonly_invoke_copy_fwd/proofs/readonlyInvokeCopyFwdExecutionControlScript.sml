@@ -15,13 +15,13 @@ Ancestors
 Theorem ricf_execution_jnz_condition:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline F lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = JNZ /\ MEM cond inst.inst_operands /\
   eval_operand cond s = SOME value ==>
   eval_operand cond t = SOME value
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -79,18 +79,18 @@ QED
 Theorem ricf_execution_stop_sink:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  taint_within D C vs /\ active_inst fn inst s /\
+  taint_within F D C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [STOP; SINK] /\
   step_inst fuel C inst s = Halt s1 ==>
   ?t1. step_inst fuel Ct inst t = Halt t1 /\
     dead_result_rel D (Halt s1) (Halt t1)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `inst.inst_opcode <> INVOKE` by fs[MEM] >>
-  `final_taint vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
+  `final_taint F vs C s1 (step_taint inst s s1 tn) (ret_taint tn inst s)` by
     (simp[final_taint_def] >> metis_tac[]) >>
   `(step_taint inst s s1 tn).t_stor SUBSET
       D.d_stor s1.vs_call_ctx.cc_address

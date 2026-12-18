@@ -63,7 +63,7 @@ QED
 
 Theorem fmp_target_wf[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom b stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   wf_function fn /\ ALL_DISTINCT (fn_labels fn')
@@ -124,7 +124,7 @@ QED
    terminating callee run enters its first block. *)
 Theorem fmp_runner_call[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ivk.inst_opcode = INVOKE /\ decode_invoke ivk = SOME (nm,ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\
   eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
@@ -135,7 +135,7 @@ Theorem fmp_runner_call[local]:
   active_inst fn' ivk' t ==>
   ?cs1 cinst ops' callee' args' cs' ct1 cbb.
     enters_block callee cs cs1 /\ active_inst callee cinst cs1 /\
-    frame_reachable vs C
+    frame_reachable F vs C
       (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
           cf_prov := G; cf_tvar := tn.t_var |> :: stk)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cinst cs1 /\
@@ -162,7 +162,7 @@ Proof
   `C.ctx_entry <> SOME nm` by metis_tac[fmp_invoke_not_entry] >>
   drule_all (unw fmp_stage_invoke_call) >> strip_tac >>
   `callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
-  `frame_reachable vs C
+  `frame_reachable F vs C
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i s1` by
@@ -177,7 +177,7 @@ QED
    instruction of its block, and frame_reachable's ret rule reaches it. *)
 Theorem fmp_runner_return[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ivk.inst_opcode = INVOKE /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
@@ -195,7 +195,7 @@ Theorem fmp_runner_return[local]:
     bind_outputs ivk'.inst_outputs ret'.iret_values
       (adopt_return_fmp ret' (merge_callee_state t te)) = SOME t1 /\
     active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    frame_reachable vs C stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
+    frame_reachable F vs C stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
       tn1 fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn
@@ -210,7 +210,7 @@ Proof
   `s1.vs_current_bb = s.vs_current_bb` by metis_tac[fmp_return_current_bb] >>
   `~is_terminator ivk.inst_opcode` by simp[is_terminator_def] >>
   drule_all fmp_active_next >> strip_tac >>
-  `frame_reachable vs C stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
+  `frame_reachable F vs C stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
      (tn' with t_var := DRESTRICT tn.t_var (COMPL (set ivk.inst_outputs)))
      fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (mp_tac (Q.SPECL [`vs`, `C`,
@@ -231,7 +231,7 @@ Theorem fmp_runner_sim[local]:
   !k.
     (!ivk s stk PG G tn fn sm lo t ts fn' inv' r.
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
-      frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+      frame_reachable F vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
       ivk.inst_opcode = INVOKE /\
       fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
         stk PG G tn fn s lo t ts /\
@@ -245,7 +245,7 @@ Theorem fmp_runner_sim[local]:
             ?t1 tn1 next sm1.
               r' = OK t1 /\
               active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              frame_reachable vs C stk PG
+              frame_reachable F vs C stk PG
                 (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
               fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
@@ -262,7 +262,7 @@ Theorem fmp_runner_sim[local]:
     !fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
       enters_block fn s0 s1 /\ active_inst fn inst s1 /\
-      frame_reachable vs C stk PG G tn fn inst s1 /\
+      frame_reachable F vs C stk PG G tn fn inst s1 /\
       fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
         stk PG G tn fn s1 lo t1 ts /\
       lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -332,7 +332,7 @@ Proof
      Cases_on `step_inst k C ivk s` >> gvs[] >>
      Cases_on `step_inst k C' inv' t` >> gvs[dead_result_rel_def] >> metis_tac[]) >>
   `!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-     frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+     frame_reachable F vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
      ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
@@ -454,7 +454,7 @@ Proof
   `s1 = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>` by metis_tac[dload_no_phi_entry] >>
   `enters_block fn s1 s1` by fs[] >>
-  `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
+  `frame_reachable F vs C [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
   drule_all (unw fmp_stage_entry) >>
   disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`]

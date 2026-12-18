@@ -13,8 +13,8 @@ Theorem dispatched_decoder_joint_step:
   gas_events_step fuel ctx fn.fn_name inst s = [] /\
   gas_count_step fuel ctx inst s = 0 /\
   mem_safe_step fuel ctx inst s /\
-  (!D. ptr_safe_step D lo fuel ctx fn PG G tn inst s) /\
-  (G',tn') = ghost_step fuel ctx PG G tn inst s ==>
+  (!D. ptr_safe_step F D lo fuel ctx fn PG G tn inst s) /\
+  (G',tn') = ghost_step F fuel ctx PG G tn inst s ==>
   !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
     (s,G,tn) [] (OK (t with vs_inst_idx := SUC s.vs_inst_idx),G',tn')
 Proof

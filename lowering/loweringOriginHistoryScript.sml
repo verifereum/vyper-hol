@@ -54,8 +54,8 @@ QED
 
 Resume lower_budget_checked_edge[next]:
   rename1 `step_inst fuel ctx current p.bp_state = OK mid` >>
-  `FST (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = G' /\
-   SND (ghost_step fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = tn'` by
+  `FST (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = G' /\
+   SND (ghost_step F fuel ctx p.bp_params p.bp_prov p.bp_taint current p.bp_state) = tn'` by
     metis_tac[pairTheory.FST, pairTheory.SND] >>
   Cases_on `current.inst_opcode = INVOKE`
   >- (`mem_safe_step fuel ctx current p.bp_state` by

@@ -92,8 +92,8 @@ Theorem source_owned_array_loop_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\
@@ -195,8 +195,8 @@ Theorem source_owned_array_loop_ptr:
       (!x. not_fresh_at body_st x /\ ~MEM x [iv;cv;cmp;done] ==>
         FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s) /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
       t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
       t.vs_requests = s.vs_requests /\
@@ -1528,22 +1528,22 @@ Proof
     (qpat_assum `t.vs_allocas = s.vs_allocas` mp_tac >>
      qpat_assum `allocas_from lower s` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[allocas_from_def] >> metis_tac[]) >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG HG u' r) ==>
-    !fuel. ptr_safe_run D lower fuel ctx fn PG H u t` by
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG HG u' r) ==>
+    !fuel. ptr_safe_run F D lower fuel ctx fn PG H u t` by
     (map_every (fn pat => qpat_assum pat mp_tac)
-      [`!D lower ctx' func. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`, `fn_has_code body_st middle fn`,
+      [`!D lower ctx' func. _ ==> !fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _`, `fn_has_code body_st middle fn`,
        `allocas_from lower t`, `ctx_has_dalloca ctx ==> allocas_below_fmp t`,
        `t.vs_current_bb = body_lbl`, `body_st.cs_current_bb = body_lbl`,
        `t.vs_inst_idx = 0`, `body_st.cs_current_insts = []`] >>
      rpt (pop_assum kall_tac) >> simp[]) >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG finalG finaltn final) ==>
-    !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG finalG finaltn final) ==>
+    !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` by
     (map_every (fn pat => qpat_assum pat mp_tac)
-      [`!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG H u t`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG HG u' r`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG childG childtn child_end`,
-       `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG backG backtn backstate`] >>
+      [`!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG H u t`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG HG u' r`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG childG childtn child_end`,
+       `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG backG backtn backstate`] >>
      rpt (pop_assum kall_tac) >> metis_tac[]) >>
   `final.vs_accounts = s.vs_accounts /\ final.vs_transient = s.vs_transient /\
     final.vs_logs = s.vs_logs /\ final.vs_outcomes = s.vs_outcomes /\

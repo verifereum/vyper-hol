@@ -22,7 +22,7 @@ Proof
     OK (jump_to (if b then lt else lf) s)` by
     (simp[step_inst_non_invoke, mk_inst_def, step_jnz_behavior,
           bool_to_word_def] >> Cases_on `b` >> gvs[]) >>
-  `ptr_safe_step D 0 0 ctx fn PG G tn
+  `ptr_safe_step F D 0 0 ctx fn PG G tn
     (mk_inst id JNZ [op;Label lt;Label lf] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, mk_inst_def, source_memory_write_ranges_def,

@@ -10,7 +10,7 @@ Ancestors
 
 Theorem ld_reachable_bytes_memory:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
-  ptr_discipline lo CS vs0 /\
+  ptr_discipline F lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;off;sz] /\
   ~in_revert_forward fn s /\

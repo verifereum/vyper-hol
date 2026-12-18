@@ -25,7 +25,7 @@ Proof
 QED
 
 Theorem ricf_opaque_ret_front:
-  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline lo C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ ptr_discipline F lo C vs /\
   ricf_opaque_frame_agree fn D X sites params G tn s t /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   inst.inst_operands <> [] ==>
@@ -66,7 +66,7 @@ Proof
 QED
 
 Theorem ricf_opaque_ret_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline lo C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ ptr_discipline F lo C vs /\
   ricf_opaque_frame_agree fn D X sites params G tn s t /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se ==>

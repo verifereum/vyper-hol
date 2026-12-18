@@ -43,9 +43,9 @@ Theorem setup_instruction_continuation:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   H = step_prov PG G inst t /\ u = step_taint inst s t tn /\
   (!fuel. ptr_inst_ok D lower fuel ctx func G tn inst s) /\
-  (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+  (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
     (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-  !fuel. ptr_safe_run D lower fuel ctx func PG G tn s
+  !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s
 Proof
   strip_tac >>
   `?bb. lookup_block sa.cs_current_bb func.fn_blocks = SOME bb /\
@@ -71,9 +71,9 @@ Theorem setup_emit_continuation:
   u = step_taint (mk_inst sa.cs_next_id opc ops [x]) s t tn /\
   (!fuel. ptr_inst_ok D lower fuel ctx func G tn
     (mk_inst sa.cs_next_id opc ops [x]) s) /\
-  (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+  (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
     (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-  !fuel. ptr_safe_run D lower fuel ctx func PG G tn s
+  !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s
 Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
   `step_inst_base (mk_inst sa.cs_next_id opc ops [x]) s = OK t` by
@@ -93,9 +93,9 @@ Theorem setup_mload_continuation:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   H = step_prov PG G (mk_inst sa.cs_next_id MLOAD [Var q] [x]) t /\
   u = step_taint (mk_inst sa.cs_next_id MLOAD [Var q] [x]) s t tn /\
-  (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+  (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
     (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-  !fuel. ptr_safe_run D lower fuel ctx func PG G tn s
+  !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s
 Proof
   strip_tac >>
   `t = update_var x (mload (w2n a) s) s` by
@@ -150,9 +150,9 @@ Theorem setup_scalar_binop_continuation:
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   H = step_prov PG G (mk_inst sa.cs_next_id opc [left;right] [x]) t /\
   u = step_taint (mk_inst sa.cs_next_id opc [left;right] [x]) s t tn /\
-  (!fuel. ptr_safe_run D lower fuel ctx func PG H u
+  (!fuel. ptr_safe_run F D lower fuel ctx func PG H u
     (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-  !fuel. ptr_safe_run D lower fuel ctx func PG G tn s
+  !fuel. ptr_safe_run F D lower fuel ctx func PG G tn s
 Proof
   strip_tac >>
   `t.vs_current_bb = s.vs_current_bb` by

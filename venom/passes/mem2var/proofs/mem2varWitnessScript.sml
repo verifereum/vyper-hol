@@ -229,7 +229,7 @@ QED
 (* Evaluate the block one instruction at a time. Loaded data and the
    revert-forwarding test are irrelevant to this witness's pointer checks. *)
 val eval_ptr_witness = CONV_TAC (computeLib.RESTR_EVAL_CONV
-  [``ptr_safe_block``, ``ptr_inst_ok``, ``mload``,
+  [``ptr_safe_block F``, ``ptr_inst_ok``, ``mload``,
    ``contextCodegenRel$in_revert_forward``]);
 
 val check_ptr_witness = simp[ptr_inst_ok_def] >> eval_ptr_witness >>
@@ -244,7 +244,7 @@ Proof
 QED
 
 Theorem m2v_witness_ptr_safe[local]:
-  ptr_safe_blocks
+  ptr_safe_blocks F
     <| d_stor := (\a s. UNIV); d_trans := (\a s. UNIV);
        d_imm := (\s. UNIV); d_ret := (\r. UNIV) |>
     0 2 (mk_venom_context [m2v_witness_access] (SOME "main"))
@@ -296,7 +296,7 @@ Proof
 QED
 
 Theorem m2v_witness_pointer_discipline[local]:
-  ptr_discipline 0
+  ptr_discipline F 0
     (mk_venom_context [m2v_witness_access] (SOME "main"))
     (init_venom_state "entry")
 Proof
@@ -333,7 +333,7 @@ Theorem m2v_witness_entry_contract:
   wf_function m2v_witness_access /\ fn_inst_wf m2v_witness_access /\
   wf_ssa m2v_witness_access /\
   o1_initial_state_ok (init_venom_state "entry") /\
-  ptr_discipline 0
+  ptr_discipline F 0
     (mk_venom_context [m2v_witness_access] (SOME "main"))
     (init_venom_state "entry") /\
   raw_unit_memory_ok

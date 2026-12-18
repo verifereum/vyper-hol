@@ -203,7 +203,7 @@ QED
    The target call uses the same unchanged INVOKE record callinst. *)
 Theorem dload_actual_invoke_call:
   dload_boundary_core fl lo fs V Ws PG PH G H tn un s t cs ds /\
-  frame_reachable vs0 C cs PG G tn caller callinst s /\ active_inst caller callinst s /\
+  frame_reachable F vs0 C cs PG G tn caller callinst s /\ active_inst caller callinst s /\
   callinst.inst_opcode = INVOKE /\ decode_invoke callinst = SOME (name,ops) /\
   taint_ok caller tn callinst s /\ (!a. MEM (Var a) ops ==> a IN V) /\
   lookup_function name C.ctx_functions = SOME callee /\
@@ -215,7 +215,7 @@ Theorem dload_actual_invoke_call:
   ?xs u i emitted.
     eval_operands ops s = SOME xs /\ setup_callee callee xs s = SOME u /\
     enters_block callee u u /\
-    frame_reachable vs0 C
+    frame_reachable F vs0 C
       (<|cf_fn := caller; cf_inst := callinst; cf_state := s;
          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: cs)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i u /\

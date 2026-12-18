@@ -81,8 +81,8 @@ Theorem prefix_complete_array_header_pair_mode:
     t.vs_block_ctx = s.vs_block_ctx /\
     (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >> BETA_TAC >>
   qabbrev_tac `iv = STRING #"%" (toString first)` >>
@@ -207,8 +207,8 @@ Theorem prefix_complete_array_header_reach_pair_mode:
     t.vs_block_ctx = s.vs_block_ctx /\
     (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func s 0 (OK t) /\ alloca_history func t) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >> drule abi_decoder_recursive_data_facts >> strip_tac >>
   qpat_assum `abi_decoder_recursive_loop_compiled _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -263,8 +263,8 @@ val Frame = ``\(s,G,tn,B) (t,H,qt,A).
   t.vs_code = s.vs_code /\ t.vs_gas_readings = s.vs_gas_readings /\
   t.vs_outcomes = s.vs_outcomes /\ t.vs_tx_ctx = s.vs_tx_ctx /\
   t.vs_block_ctx = s.vs_block_ctx /\
-  ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-    !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)``;
+  ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+    !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)``;
 
 val FrameMode = ``\X Y. (^Frame) X Y /\
   (checked ==> gas_path_mem ctx func (FST X) 0 (OK (FST Y)) /\
@@ -789,8 +789,8 @@ Resume prefix_complete_array_body_iteration_pair_mode[compose]:
   >- (qpat_assum `!a. a < lo ==> read_byte a t.vs_memory = _` mp_tac >>
       qpat_assum `prepared.vs_memory = X0.vs_memory` (fn th => rewrite_tac[th]))
   >- (disch_tac >>
-      qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ H qt prepared) ==> _` irule >>
-      qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ H' qt' t) ==> _` irule >>
+      qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ H qt prepared) ==> _` irule >>
+      qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ H' qt' t) ==> _` irule >>
       asm_rewrite_tac[]) >>
   strip_tac >>
   qpat_assum `checked ==> gas_path_mem _ _ X0 _ _ /\ _` drule >> strip_tac >>
@@ -895,8 +895,8 @@ Proof
        alloca_history func (jump_to hdr prepared))` by
        (strip_tac >> `alloca_history func prepared` by simp[] >>
         drule_all ctor_checked_jump_path >> simp[]) >>
-     `(!fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn (jump_to hdr prepared)) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn prepared` by
+     `(!fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn (jump_to hdr prepared)) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn prepared` by
        (match_mp_tac (Q.INST [`iid` |-> `id`] prefix_loop_entry_jump_run) >>
         asm_rewrite_tac[]) >>
      qpat_x_assum `(^Ok) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (jump_to hdr prepared)`
@@ -1355,8 +1355,8 @@ Resume prefix_complete_array_body_iteration_path_mode_fmp[compose]:
   >- (qpat_assum `!a. a < lo ==> read_byte a t.vs_memory = _` mp_tac >>
       qpat_assum `prepared.vs_memory = X0.vs_memory` (fn th => rewrite_tac[th]))
   >- (disch_tac >>
-      qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ H qt prepared) ==> _` irule >>
-      qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ H' qt' t) ==> _` irule >>
+      qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ H qt prepared) ==> _` irule >>
+      qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ H' qt' t) ==> _` irule >>
       asm_rewrite_tac[]) >>
   strip_tac >>
   qpat_assum `checked ==> gas_path_mem _ _ X0 _ _ /\ _` drule >> strip_tac >>
@@ -1468,8 +1468,8 @@ Proof
          (OK (jump_to hdr prepared),G,tn))` by
        (strip_tac >> `alloca_history func prepared` by simp[] >>
         drule_all ctor_checked_jump_path >> simp[]) >>
-     `(!fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn (jump_to hdr prepared)) ==>
-      !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn prepared` by
+     `(!fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn (jump_to hdr prepared)) ==>
+      !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn prepared` by
        (match_mp_tac (Q.INST [`iid` |-> `id`] prefix_loop_entry_jump_run) >>
         asm_rewrite_tac[]) >>
      qpat_x_assum `(^Ok) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (jump_to hdr prepared)`

@@ -27,7 +27,7 @@ Theorem linked_empty_deploy_target:
       0 (Halt post) /\
     (!fuel. mem_safe_blocks fuel unit.cu_context fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>)) /\
-    (!D fuel. ptr_safe_blocks D (imm_len_mods mods) fuel unit.cu_context fn
+    (!D fuel. ptr_safe_blocks F D (imm_len_mods mods) fuel unit.cu_context fn
       [] FEMPTY entry_taint
       (vs with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>))
 Proof

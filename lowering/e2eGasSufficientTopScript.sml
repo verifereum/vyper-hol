@@ -232,8 +232,8 @@ Proof
   `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
-      ptr_discipline 0 unit.cu_context vi /\
-      taint_within D unit.cu_context vi /\
+      ptr_discipline F 0 unit.cu_context vi /\
+      taint_within F D unit.cu_context vi /\
       mem_inv dload_offset_ok unit.cu_context vi /\
       mem_inv dload_headroom_ok unit.cu_context vi /\
       mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -419,8 +419,8 @@ Proof
   `!vi. raw_variant fmp vi vs ==>
       ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
         raw_unit_memory_ok dunit.cu_context vi /\
-        ptr_discipline (imm_len tops) dunit.cu_context vi /\
-        taint_within (deploy_dead H tops runtime_bc am txp) dunit.cu_context vi /\
+        ptr_discipline F (imm_len tops) dunit.cu_context vi /\
+        taint_within F (deploy_dead H tops runtime_bc am txp) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
         mem_inv (\c f inst s. inst_dload_in_section inst s /\

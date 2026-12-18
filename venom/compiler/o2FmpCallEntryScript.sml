@@ -24,7 +24,7 @@ QED
 Theorem fmp_stretch_source_call_facts:
   fmp_stretch_root D X X' vs' fmp eom /\
   lookup_function fn.fn_name X.ctx_functions = SOME fn /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) ==>
   (?g. lookup_function nm X.ctx_functions = SOME g /\ wf_function g /\
@@ -53,7 +53,7 @@ Proof
      metis_tac[]) >>
   `MEM g X.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `o1_fn_shape_at ShapeO2 X g` by metis_tac[] >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
        (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
      ~decode_stop G tn fn s` by
     (irule frame_reachable_while_not_decode_stop >>
@@ -71,7 +71,7 @@ QED
 
 Theorem fmp_pushed_gas_reachable[local]:
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn ivk (s with vs_gas_readings := zs)) /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\ eval_operands ops s = SOME args /\
@@ -81,7 +81,7 @@ Theorem fmp_pushed_gas_reachable[local]:
   f = <| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> ==>
   !zs. ?stk_zs. stack_gas_variant (f::stk) stk_zs /\
-    frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
+    frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) g ei
       (cs with vs_gas_readings := zs)
 Proof
@@ -99,7 +99,7 @@ QED
 
 Theorem fmp_call_stretch_entry:
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
        fn ivk (s with vs_gas_readings := zs)) /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\ eval_operands ops s = SOME args /\
@@ -149,12 +149,12 @@ QED
 
 Theorem frame_reachable_internal_entry_fields[local]:
   EVERY wf_function C.ctx_functions /\
-  frame_reachable vs C (f::stk) PG G tn fn inst s /\ fn_entry_state fn s ==>
+  frame_reachable F vs C (f::stk) PG G tn fn inst s /\ fn_entry_state fn s ==>
   s.vs_fmp = f.cf_state.vs_fmp /\ LENGTH PG = LENGTH s.vs_params /\ G = FEMPTY
 Proof
   strip_tac >>
   pop_assum (strip_assume_tac o PURE_REWRITE_RULE [fn_entry_state_def]) >>
-  qpat_x_assum `frame_reachable _ _ (_::_) _ _ _ _ _ _`
+  qpat_x_assum `frame_reachable F _ _ (_::_) _ _ _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [frame_reachable_cases]) >>
   gvs[]
   >- (drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
@@ -187,7 +187,7 @@ Proof
     (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
   rename1 `stack_gas_variant stk stk1` >>
   qabbrev_tac `root = (fmp_src_root vs' fmp gs) with vs_gas_readings := p ++ s.vs_gas_readings` >>
-  `frame_reachable root X stk1 PG G tn g ei s` by
+  `frame_reachable F root X stk1 PG G tn g ei s` by
     (fs[Abbr `root`] >> gvs[venom_state_component_equality]) >>
   `MEM g X.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function g` by fs[EVERY_MEM] >>
@@ -236,7 +236,7 @@ QED
 
 Theorem fmp_stretch_source_no_wrap:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn i s ==>
+  frame_reachable F (fmp_src_root vs' fmp gs) X stk PG G tn fn i s ==>
   dalloca_no_wrap i s
 Proof
   strip_tac >> drule fmp_stretch_root_wf >> strip_tac >>
@@ -250,7 +250,7 @@ QED
 Theorem fmp_stretch_saved_floor:
   fmp_stretch_root D X X' vs' fmp eom /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
+     frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
        PG G tn fn i (s with vs_gas_readings := zs)) ==>
   EVERY (\f. w2n f.cf_state.vs_fmp <= fmp_frame_base (w2n fmp) stk) stk
 Proof
@@ -258,7 +258,7 @@ Proof
   qpat_assum `!zs. ?stk_zs. _` (qspec_then `s.vs_gas_readings` strip_assume_tac) >>
   rename1 `stack_gas_variant stk stk1` >>
   qabbrev_tac `root = fmp_src_root vs' fmp (p ++ s.vs_gas_readings)` >>
-  `frame_reachable root X stk1 PG G tn fn i s` by
+  `frame_reachable F root X stk1 PG G tn fn i s` by
     (fs[Abbr `root`] >> gvs[venom_state_component_equality]) >>
   `root.vs_vars = FEMPTY /\ root.vs_fmp = fmp` by
     fs[Abbr `root`, fmp_src_root_def, fmp_stretch_root_def, o1_initial_state_ok_def] >>
@@ -267,7 +267,7 @@ Proof
               EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)) X.ctx_functions` by
     (fs[fmp_stage_input_def, o1_static_inv_def, fmp_free_ctx_def,
         EVERY_MEM] >> metis_tac[]) >>
-  `!stk PG G tn fn i s. frame_reachable root X stk PG G tn fn i s ==>
+  `!stk PG G tn fn i s. frame_reachable F root X stk PG G tn fn i s ==>
        dalloca_no_wrap i s` by
     (unabbrev_all_tac >> rpt strip_tac >> drule_all fmp_stretch_source_no_wrap >> simp[]) >>
   drule_all fmp_source_reachable_saved_bound >>
@@ -289,7 +289,7 @@ Proof
   qpat_assum `fmp_stretch_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (MAP_EVERY assume_tac o CONJUNCTS o SRULE [fmp_stretch_entry_def, LET_THM]) >>
   `!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
-      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
+      frame_reachable F (fmp_src_root vs' fmp (p ++ zs)) X stk_zs
         PG G tn g ei (s with vs_gas_readings := zs)` by
     (rpt gen_tac >>
      qpat_assum `!zs. ?stk_zs. stack_gas_variant _ _ /\ _`

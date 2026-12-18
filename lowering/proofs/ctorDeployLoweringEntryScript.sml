@@ -64,9 +64,9 @@ Theorem deploy_ctor_entry_joint_raw:
       !st0 H.
         valid_horizon (deploy_evaluation_context tops am tx) st0 H
           (es0 with outcomes := SOME vs.vs_outcomes).storage_trace ==>
-        ((!fuel. ptr_safe_run (deploy_dead H tops runtime_bc am tx)
+        ((!fuel. ptr_safe_run F (deploy_dead H tops runtime_bc am tx)
             (imm_len tops) fuel dunit.cu_context func [] G0 tn0 s0) ==>
-          !fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+          !fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
             (imm_len tops) fuel dunit.cu_context func [] FEMPTY entry_taint
             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                         vs_inst_idx := 0 |>)) /\
@@ -110,10 +110,10 @@ Proof
       first_assum (qspec_then `HZ` strip_assume_tac) >>
       rpt conj_tac
       >- (strip_tac >>
-          qpat_x_assum `(!fuel. ptr_safe_run _ _ _ _ _ _ H qt actual) ==> _` drule >>
+          qpat_x_assum `(!fuel. ptr_safe_run F _ _ _ _ _ _ H qt actual) ==> _` drule >>
           disch_tac >> gen_tac >> Cases_on `fuel` >> simp[Once ptr_safe_blocks_def] >>
           simp[eval_phis_no_phi] >>
-          qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ FEMPTY entry_taint _`
+          qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ FEMPTY entry_taint _`
             (qspec_then `n` mp_tac) >>
           qpat_assum `lookup_block "__deploy" func.fn_blocks = SOME bb`
             (fn th => simp_tac (srw_ss()) [ptr_safe_run_def, th]))

@@ -62,7 +62,7 @@ Definition deploy_unit_execution_correct_at_def:
              !H. valid_horizon (deploy_evaluation_context tops am tx)
                    (initial_state am []) H obs ==>
                deploy_venom_result_rel H tops runtime_bc tx src r /\
-               (!fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+               (!fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
                  (imm_len tops) fuel unit.cu_context func [] FEMPTY entry_taint
                  (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                              vs_inst_idx := 0 |>)))))
@@ -117,7 +117,7 @@ Definition deploy_unit_execution_correct_with_def:
              !H. valid_horizon (deploy_evaluation_context tops am tx)
                    (initial_state am []) H obs ==>
                deploy_venom_result_rel H tops runtime_bc tx src r /\
-               (!fuel. ptr_safe_blocks (deploy_dead H tops runtime_bc am tx)
+               (!fuel. ptr_safe_blocks F (deploy_dead H tops runtime_bc am tx)
                  (imm_len tops) fuel unit.cu_context func [] FEMPTY entry_taint
                  (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                              vs_inst_idx := 0 |>)))))

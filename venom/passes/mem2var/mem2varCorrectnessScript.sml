@@ -745,7 +745,7 @@ Theorem m2v_run_blocks_correct[local]:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\ raw_unit_memory_ok ctx vs /\
+    ptr_discipline F vs.vs_alloca_next ctx vs /\ raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_return_size_bounded fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
@@ -754,7 +754,7 @@ Theorem m2v_run_blocks_correct[local]:
     m2v_ao_undef_sync fn s t /\ m2v_pvars_at_current fn t /\
     fn_reachable fn s.vs_current_bb /\
     (!u inst. enters_block fn s u /\ active_inst fn inst u ==>
-      ?G tn. frame_reachable vs ctx [] [] G tn fn inst u) ==>
+      ?G tn. frame_reachable F vs ctx [] [] G tn fn inst u) ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (m2v_public_rel fn) (m2v_public_rel fn) revert_equiv
       (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' t)
@@ -800,7 +800,7 @@ Resume m2v_run_blocks_correct[block]:
     (irule contextCodegenRelPropsTheory.lookup_instruction_active >> metis_tac[]) >>
   `enters_block fn s a` by
     (simp[contextCodegenRelTheory.enters_block_def, Abbr `a`] >> metis_tac[]) >>
-  `?G tn. frame_reachable vs ctx [] [] G tn fn inst a` by metis_tac[] >>
+  `?G tn. frame_reachable F vs ctx [] [] G tn fn inst a` by metis_tac[] >>
   `m2v_promo_sizes_bounded fn` by
     gvs[m2v_transform_function_checked_def, AllCaseEqs()] >>
   `(?e. exec_block fuel ctx bb a = Error e) \/
@@ -841,7 +841,7 @@ Resume m2v_run_blocks_correct[continue]:
   `EVERY (\i. i.inst_opcode <> INVOKE) bb.bb_instructions` by
     (gvs[EVERY_MEM] >> metis_tac[MEM_fn_insts]) >>
   `!z j. enters_block fn u z /\ active_inst fn j z ==>
-      ?G' tn'. frame_reachable vs ctx [] [] G' tn' fn j z` by
+      ?G' tn'. frame_reachable F vs ctx [] [] G' tn' fn j z` by
     (rpt strip_tac >> irule frame_reachable_exec_block_successor >>
      metis_tac[]) >>
   first_x_assum irule >> metis_tac[]
@@ -857,7 +857,7 @@ Theorem m2v_transform_function_correct:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline F vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_return_size_bounded fn /\
@@ -886,7 +886,7 @@ Proof
   `fn_reachable fn cs.vs_current_bb` by
     (simp[fn_reachable_def, Abbr `cs`] >> metis_tac[relationTheory.RTC_REFL]) >>
   `!u inst. enters_block fn cs u /\ active_inst fn inst u ==>
-      ?G tn. frame_reachable vs ctx [] [] G tn fn inst u` by
+      ?G tn. frame_reachable F vs ctx [] [] G tn fn inst u` by
     (rpt strip_tac >> qexistsl [`FEMPTY`, `entry_taint`] >>
      irule frame_reachable_entry >> simp[] >>
      gvs[Abbr `cs`]) >>

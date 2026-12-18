@@ -106,7 +106,7 @@ Proof
 QED
 
 Resume ld_focus_private_frame_successor[ghost]:
-  `mem_inv dload_headroom_ok C vs /\ ptr_discipline_upto lo n C vs` by
+  `mem_inv dload_headroom_ok C vs /\ ptr_discipline_upto F lo n C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\

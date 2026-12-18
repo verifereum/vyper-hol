@@ -40,7 +40,7 @@ QED
 
 Theorem ld_normal_call_request_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
+  ptr_discipline F lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
   LIST_REL (\A g. FINITE A /\
@@ -162,7 +162,7 @@ Theorem ld_normal_request_observation:
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
     astk live keys d A suspended gstk f ==>
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s ==>
-  ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
+  ptr_discipline F lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
   LIST_REL (\A g. FINITE A /\
@@ -173,7 +173,7 @@ Theorem ld_normal_request_observation:
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
   ~in_revert_forward fn s /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  dead_wf D /\ taint_within D CS vs0 /\ active_inst fn i s /\
+  dead_wf D /\ taint_within F D CS vs0 /\ active_inst fn i s /\
   step_inst fuel CT i t = OK t' /\
   LENGTH t.vs_requests < LENGTH t'.vs_requests ==>
   un.t_stor SUBSET D.d_stor t.vs_call_ctx.cc_address
@@ -203,9 +203,9 @@ Proof
       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
    tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
       (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (qpat_x_assum `taint_within D CS vs0` mp_tac >>
+    (qpat_x_assum `taint_within F D CS vs0` mp_tac >>
      rewrite_tac[taint_within_def] >> strip_tac >>
-     qpat_x_assum `?stk PG G. frame_reachable _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_x_assum `?stk PG G. frame_reachable F _ _ _ _ _ _ _ _ _ /\ _`
        strip_assume_tac >>
      first_x_assum (drule_all_then assume_tac) >> simp[]) >>
   suspend "transport"

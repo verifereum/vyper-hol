@@ -40,7 +40,7 @@ QED
 Theorem ptr_dalloca_historical_persistent_context:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ a = EL (EL q done) h /\ t = EL q ht ==>
@@ -71,7 +71,7 @@ Proof
   `inst_wf a.po_inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `EL q done < LENGTH h` by
     (drule ptr_paired_prefix_samples >> fs[ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL]) >>
-  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  `frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
      vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state` by
     (drule ptr_paired_prefix_transcript >> strip_tac >>
      drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -89,7 +89,7 @@ QED
 Theorem ptr_dalloca_historical_persistent_next:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ a = EL (EL q done) h /\ t = EL q ht /\
@@ -149,7 +149,7 @@ QED
 Theorem ptr_dalloca_historical_persistent_chrono:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ptr_discipline F lo C vs /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ a = EL (EL q done) h /\ target = EL q ht /\

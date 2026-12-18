@@ -12,13 +12,13 @@ Ancestors
 Theorem ricf_execution_selfdestruct_halt:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
+  ptr_discipline F lo C vs /\ taint_within F D C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = SELFDESTRUCT /\
   step_inst fuel C inst s = Halt sh ==>
   ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
+  `frame_reachable F vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~(pure_decode_opcode inst.inst_opcode \/
@@ -48,7 +48,7 @@ Proof
      simp[ricf_opaque_view_def, ld_shared_agree_def]) >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     simp[] >>
-  `final_taint vs C sh (step_taint inst s sh tn) (ret_taint tn inst s)` by
+  `final_taint F vs C sh (step_taint inst s sh tn) (ret_taint tn inst s)` by
     (simp[final_taint_def] >>
      qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`fuel`] >> simp[]) >>
   `(step_taint inst s sh tn).t_stor SUBSET

@@ -43,7 +43,7 @@ Theorem request_cut_concretize_visit:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+  frame_reachable_while F (\G tn f inst s. ~decode_stop G tn f s)
     clip0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -51,13 +51,13 @@ Theorem request_cut_concretize_visit:
   o1_ctx_shape C /\ o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\
   code_layout_valid clip0 /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C clip0 /\ fixed_region_reserved lo C /\ ptr_discipline lo C clip0 /\
+  mem_inv raw_mem_ok C clip0 /\ fixed_region_reserved lo C /\ ptr_discipline F lo C clip0 /\
   EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom CT = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n clip0.vs_initial_fmp) /\
-  frame_reachable clip0 C a.po_stack a.po_params a.po_prov a.po_taint
+  frame_reachable F clip0 C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   a.po_state = (s with vs_outcomes := []) /\ at.po_state = (t with vs_outcomes := []) /\
@@ -96,7 +96,7 @@ Proof
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
     (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_assum `frame_reachable clip0 C _ _ _ _ _ _ _`
+    (qpat_assum `frame_reachable F clip0 C _ _ _ _ _ _ _`
        (MATCH_ACCEPT_TAC o MATCH_MP o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active)) >>
   `~(pure_decode_opcode a.po_inst.inst_opcode \/
      MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by

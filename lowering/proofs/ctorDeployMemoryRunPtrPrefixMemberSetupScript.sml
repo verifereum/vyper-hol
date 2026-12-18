@@ -68,8 +68,8 @@ Theorem prefix_member_dload_pair:
       qt = tn with t_var := tn.t_var |+ (x,{})
   in step_inst_base i s = OK t /\
      step_inst fuel ctx i s = OK t /\
-     ghost_step fuel ctx PG G tn i s = (H,qt) /\
-     ptr_safe_step D lo fuel ctx fn PG G tn i s
+     ghost_step F fuel ctx PG G tn i s = (H,qt) /\
+     ptr_safe_step F D lo fuel ctx fn PG G tn i s
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   `step_inst_base (mk_inst iid DLOAD [off] [x]) s = OK (update_var x w s)` by
@@ -88,11 +88,11 @@ Theorem prefix_member_add_block:
   op_taint tn a = {} /\ op_taint tn c = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid ADD [a;c] [x]) ==>
-  (ptr_safe_block D lo fuel ctx fn PG
+  (ptr_safe_block F D lo fuel ctx fn PG
      (set_prov G [x] (first_prov G [a;c]))
      (tn with t_var := tn.t_var |+ (x,{})) bb
      ((update_var x (u+v) s) with vs_inst_idx := SUC s.vs_inst_idx) ==>
-   ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+   ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >>
   mp_tac (Q.INST [`opc` |-> `ADD`, `b` |-> `c`, `f` |-> `fuel`]
@@ -108,16 +108,16 @@ Theorem prefix_member_dload_block:
   abi_decode_load DLOAD a s = w /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid DLOAD [off] [x]) ==>
-  (ptr_safe_block D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
+  (ptr_safe_block F D lo fuel ctx fn PG (DRESTRICT G (COMPL {x}))
      (tn with t_var := tn.t_var |+ (x,{})) bb
      ((update_var x w s) with vs_inst_idx := SUC s.vs_inst_idx) ==>
-   ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+   ptr_safe_block F D lo fuel ctx fn PG G tn bb s)
 Proof
   strip_tac >>
   `step_inst fuel ctx (mk_inst iid DLOAD [off] [x]) s = OK (update_var x w s) /\
-   ghost_step fuel ctx PG G tn (mk_inst iid DLOAD [off] [x]) s =
+   ghost_step F fuel ctx PG G tn (mk_inst iid DLOAD [off] [x]) s =
      (DRESTRICT G (COMPL {x}),tn with t_var := tn.t_var |+ (x,{})) /\
-   ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst iid DLOAD [off] [x]) s` by
+   ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst iid DLOAD [off] [x]) s` by
     (drule_all prefix_member_dload_pair >> simp[]) >>
   `~is_terminator (mk_inst iid DLOAD [off] [x]).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
@@ -146,9 +146,9 @@ Theorem prefix_member_static_pair:
        get_instruction bb s.vs_inst_idx = SOME (mk_inst iid ADD [src;off] [x]) /\
        get_instruction bb (SUC s.vs_inst_idx) =
          SOME (mk_inst (iid+1) ADD [Var dst;Lit vo] [y]) ==>
-       ptr_safe_block D lo fuel ctx fn PG H qt bb
+       ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx+2) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn
        [mk_inst iid ADD [src;off] [x];
         mk_inst (iid+1) ADD [Var dst;Lit vo] [y]] s H qt)
@@ -193,8 +193,8 @@ Proof
        (qpat_x_assum `allocas_from lo s1` mp_tac >> simp[allocas_from_def]) >>
      (* Both ADD transitions use the shared execution/pointer/ghost certificate. *)
      `step_inst 0 ctx (mk_inst iid ADD [src;off] [x]) s = OK s1 /\
-      ptr_safe_step D' lo 0 ctx fn PG G tn (mk_inst iid ADD [src;off] [x]) s /\
-      ghost_step 0 ctx PG G tn (mk_inst iid ADD [src;off] [x]) s = (G1,q1)` by
+      ptr_safe_step F D' lo 0 ctx fn PG G tn (mk_inst iid ADD [src;off] [x]) s /\
+      ghost_step F 0 ctx PG G tn (mk_inst iid ADD [src;off] [x]) s = (G1,q1)` by
        (conj_tac
         >- (simp[Abbr `s1`] >>
             irule (cj 2 (SRULE [LET_THM] (Q.INST [`opc` |-> `ADD`]
@@ -211,9 +211,9 @@ Proof
      `step_inst 0 ctx (mk_inst (iid+1) ADD [Var dst;Lit vo] [y])
         (s1 with vs_inst_idx := s.vs_inst_idx+1) =
         OK (s2 with vs_inst_idx := s.vs_inst_idx+1) /\
-      ptr_safe_step D' lo 0 ctx fn PG G1 q1 (mk_inst (iid+1) ADD [Var dst;Lit vo] [y])
+      ptr_safe_step F D' lo 0 ctx fn PG G1 q1 (mk_inst (iid+1) ADD [Var dst;Lit vo] [y])
         (s1 with vs_inst_idx := s.vs_inst_idx+1) /\
-      ghost_step 0 ctx PG G1 q1 (mk_inst (iid+1) ADD [Var dst;Lit vo] [y])
+      ghost_step F 0 ctx PG G1 q1 (mk_inst (iid+1) ADD [Var dst;Lit vo] [y])
         (s1 with vs_inst_idx := s.vs_inst_idx+1) = (G2,q2)` by
        (conj_tac
         >- (simp[Abbr `s2`, GSYM instIdxIndepTheory.update_var_idx] >>
@@ -287,9 +287,9 @@ Theorem prefix_member_offset_pair:
     (!fuel bb.
        get_instruction bb s.vs_inst_idx = SOME (mk_inst iid ADD [src;Lit ao] [x]) /\
        get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst (iid+1) DLOAD [Var x] [y]) ==>
-       ptr_safe_block D lo fuel ctx fn PG H qt bb
+       ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx+2) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn
        [mk_inst iid ADD [src;Lit ao] [x];
         mk_inst (iid+1) DLOAD [Var x] [y]] s H qt)
@@ -338,10 +338,10 @@ Proof
        (simp[Abbr `s1`] >>
         irule (cj 2 (SRULE [LET_THM] (Q.INST [`opc` |-> `ADD`]
           prefix_bool_body_arith_certificate))) >> simp[SF SFY_ss]) >>
-     `ptr_safe_step D' lo 0 ctx fn PG G tn (mk_inst iid ADD [src;Lit ao] [x]) s` by
+     `ptr_safe_step F D' lo 0 ctx fn PG G tn (mk_inst iid ADD [src;Lit ao] [x]) s` by
        (irule (cj 3 (SRULE [LET_THM] (Q.INST [`opc` |-> `ADD`]
           prefix_bool_body_arith_certificate))) >> simp[SF SFY_ss]) >>
-     `ghost_step 0 ctx PG G tn (mk_inst iid ADD [src;Lit ao] [x]) s = (G1,q1)` by
+     `ghost_step F 0 ctx PG G tn (mk_inst iid ADD [src;Lit ao] [x]) s = (G1,q1)` by
        (`step_taint (mk_inst iid ADD [src;Lit ao] [x]) s (update_var x (a+ao) s) tn = q1` by
           (simp[Abbr `q1`, Abbr `s1`] >> irule prefix_member_add_taint >> simp[]) >>
         pop_assum (fn th => pure_once_rewrite_tac[GSYM th]) >>
@@ -352,10 +352,10 @@ Proof
      `step_inst 0 ctx (mk_inst (iid+1) DLOAD [Var x] [y])
         (s1 with vs_inst_idx := s.vs_inst_idx+1) =
         OK (s2 with vs_inst_idx := s.vs_inst_idx+1) /\
-      ghost_step 0 ctx PG G1 q1 (mk_inst (iid+1) DLOAD [Var x] [y])
+      ghost_step F 0 ctx PG G1 q1 (mk_inst (iid+1) DLOAD [Var x] [y])
         (s1 with vs_inst_idx := s.vs_inst_idx+1) =
         (DRESTRICT G1 (COMPL {y}), q1 with t_var := q1.t_var |+ (y,{})) /\
-      ptr_safe_step D' lo 0 ctx fn PG G1 q1 (mk_inst (iid+1) DLOAD [Var x] [y])
+      ptr_safe_step F D' lo 0 ctx fn PG G1 q1 (mk_inst (iid+1) DLOAD [Var x] [y])
         (s1 with vs_inst_idx := s.vs_inst_idx+1)` by
        (`eval_operand (Var x) (s1 with vs_inst_idx := s.vs_inst_idx+1) = SOME (a+ao) /\
          abi_decode_load DLOAD (a+ao) (s1 with vs_inst_idx := s.vs_inst_idx+1) = w /\
@@ -420,9 +420,9 @@ Theorem prefix_member_setup_static_pair:
     (!fuel bb.
        (!j. j < LENGTH (emitted_insts st middle) ==>
           get_instruction bb (s.vs_inst_idx+j) = SOME (EL j (emitted_insts st middle))) ==>
-       ptr_safe_block D lo fuel ctx fn PG H qt bb
+       ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> drule prefix_member_setup_code >> simp[] >> strip_tac >> gvs[] >>
@@ -474,9 +474,9 @@ Theorem prefix_member_setup_dynamic_pair:
     (!fuel bb.
        (!j. j < LENGTH (emitted_insts st middle) ==>
           get_instruction bb (s.vs_inst_idx+j) = SOME (EL j (emitted_insts st middle))) ==>
-       ptr_safe_block D lo fuel ctx fn PG H qt bb
+       ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> drule prefix_member_setup_code >> simp[] >> strip_tac >> gvs[] >>
@@ -565,9 +565,9 @@ Proof
        map_every mp_tac [Q.SPEC `0` th, Q.SPEC `1` th, Q.SPEC `2` th, Q.SPEC `3` th]) >>
      simp[Abbr `u2`, ADD1, ADD_COMM]) >>
   `u2.vs_inst_idx+2 = s.vs_inst_idx+4` by simp[Abbr `u2`, ADD_ASSOC] >>
-  qpat_x_assum `!fuel bb. _ ==> _ ==> ptr_safe_block _ _ _ _ _ _ G tn _ _` irule >>
+  qpat_x_assum `!fuel bb. _ ==> _ ==> ptr_safe_block F _ _ _ _ _ _ G tn _ _` irule >>
   simp[] >>
-  qpat_x_assum `!fuel bb. _ ==> _ ==> ptr_safe_block _ _ _ _ _ _ H qt _ _` irule >>
+  qpat_x_assum `!fuel bb. _ ==> _ ==> ptr_safe_block F _ _ _ _ _ _ H qt _ _` irule >>
   fs[]
 QED
 
@@ -589,9 +589,9 @@ Theorem prefix_member_setup_ghost:
     (!fuel bb.
        (!j. j < LENGTH (emitted_insts st middle) ==>
           get_instruction bb (s.vs_inst_idx+j) = SOME (EL j (emitted_insts st middle))) ==>
-       ptr_safe_block D lo fuel ctx fn PG H qt bb
+       ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >> Cases_on `dyn`
@@ -649,9 +649,9 @@ Theorem prefix_member_setup_pair:
     (!fuel bb.
        (!j. j < LENGTH (emitted_insts st middle) ==>
           get_instruction bb (s.vs_inst_idx+j) = SOME (EL j (emitted_insts st middle))) ==>
-       ptr_safe_block D lo fuel ctx fn PG H qt bb
+       ptr_safe_block F D lo fuel ctx fn PG H qt bb
          (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
-       ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+       ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
     (!D'. inst_seq_ptr D' lo ctx fn PG G tn (emitted_insts st middle) s H qt)
 Proof
   strip_tac >>
@@ -707,12 +707,12 @@ Theorem prefix_member_setup_run_continuation:
   (!fuel bb.
      (!j. j < LENGTH (emitted_insts st middle) ==>
        get_instruction bb (s.vs_inst_idx+j) = SOME (EL j (emitted_insts st middle))) ==>
-     ptr_safe_block D lo fuel ctx fn PG H qt bb
+     ptr_safe_block F D lo fuel ctx fn PG H qt bb
        (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle)) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s) ==>
-  ((!fuel. ptr_safe_run D lo fuel ctx fn PG H qt
+     ptr_safe_block F D lo fuel ctx fn PG G tn bb s) ==>
+  ((!fuel. ptr_safe_run F D lo fuel ctx fn PG H qt
        (t with vs_inst_idx := LENGTH middle.cs_current_insts)) ==>
-   !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+   !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   drule prefix_member_setup_layout >> strip_tac >>
@@ -726,11 +726,11 @@ Proof
      simp[get_instruction_def, EL_APPEND_EQN, LENGTH_APPEND]) >>
   `lookup_block st.cs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   strip_tac >> gen_tac >>
-  `ptr_safe_block D lo fuel ctx fn PG H qt bb
+  `ptr_safe_block F D lo fuel ctx fn PG H qt bb
       (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts st middle))` by
-    (qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
+    (qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ _ _ _` (qspec_then `fuel` mp_tac) >>
      fs[ptr_safe_run_def]) >>
-  `ptr_safe_block D lo fuel ctx fn PG G tn bb s` by
+  `ptr_safe_block F D lo fuel ctx fn PG G tn bb s` by
     (qpat_x_assum `!fuel bb. _ ==> _ ==> _` irule >> simp[]) >>
   simp[ptr_safe_run_def]
 QED

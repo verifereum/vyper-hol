@@ -4,9 +4,9 @@ Ancestors
   venomExecSemantics venomState venomInst finite_map list pred_set words
 
 Theorem ld_annotated_taint_ok:
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
@@ -34,8 +34,8 @@ QED
 (* A DALLOCA output's frame site starts at the free memory pointer, which
    is at or above the dynamic floor. *)
 Theorem ld_dalloca_dyn_site[local]:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 /\ active_inst fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline F lo ctx vs0 /\ active_inst fn inst s /\
   inst.inst_opcode = DALLOCA /\ step_inst fuel ctx inst s = OK s' ==>
   ?b z. out_prov PG G inst s' = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
         b + z < dimword (:256)
@@ -70,8 +70,8 @@ QED
 (* One annotated step against the frame step: the frame provenance keeps
    the selected sites, and its extra sites stay dynamic. *)
 Theorem ld_annotated_step_ghosts[local]:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  ptr_discipline lo ctx vs0 /\ active_inst fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline F lo ctx vs0 /\ active_inst fn inst s /\
   inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = OK s' /\
   ld_erase L' = s'.vs_allocas /\
   (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
@@ -128,8 +128,8 @@ QED
 Theorem ld_annotated_ghosts:
   !vs0 ctx astk k L AP AG tn fn inst s.
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn inst s ==>
-  ptr_discipline lo ctx vs0 ==>
-  ?stk PG G. frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline F lo ctx vs0 ==>
+  ?stk PG G. frame_reachable F vs0 ctx stk PG G tn fn inst s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
        FLOOKUP G v = NONE \/
@@ -226,8 +226,8 @@ QED
 Finalise ld_annotated_ghosts
 
 Theorem ld_annotated_while_next:
-  ptr_discipline lo CS vs0 /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  ptr_discipline F lo CS vs0 /\
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
   active_inst fn i s /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   step_inst fuel CS i s = OK s' /\
@@ -242,7 +242,7 @@ Theorem ld_annotated_while_next:
       dyn_floor CS vs0 <= b /\ b + z < dimword (:256)))
     (MAP (OPTION_MAP SND) AP) PG ==>
   ?stk' PG' G'.
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 CS stk' PG' G' (step_taint i s s' tn) fn j
         (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
     (!v x. FLOOKUP (ld_erase (ld_step_prov AP AG L' i)) v = SOME x ==>
@@ -266,9 +266,9 @@ QED
    that has the selected sites; a pointer with no selected site is a
    DALLOCA pointer into the dynamic region. *)
 Theorem ld_annotated_access_ok:
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
@@ -295,11 +295,11 @@ Proof
 QED
 
 Theorem ld_annotated_reader_guard_nonwindow:
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
-  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  (?stk PG G. frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
       vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
     (!v. FLOOKUP (ld_erase AG) v = NONE ==>
@@ -315,7 +315,7 @@ Proof
 QED
 
 Theorem ld_annotated_taint_ok_nonwindow:
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
@@ -326,7 +326,7 @@ Proof
 QED
 
 Theorem ld_annotated_access_ok_nonwindow:
-  ptr_discipline lo ctx vs0 /\
+  ptr_discipline F lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
   ~(pure_decode_opcode i.inst_opcode \/
     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>

@@ -74,9 +74,9 @@ Theorem abi_decode_index_init_endpoint_exact_ptr_origin_core:
       fn_has_code sa sb func /\ allocas_from lower s /\ lower <= s.vs_alloca_next /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s /\
         s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   strip_tac >> drule abi_decode_index_init_trace >> strip_tac >>
   `emit_op ALLOCA [Lit 32w] sa = (ip,allocation_st)` by
@@ -167,7 +167,7 @@ Proof
      `allocas_below_fmp v` by (drule_all index_alloca_room >> simp[]) >>
      qpat_assum `allocas_below_fmp v` mp_tac >>
      simp_tac (srw_ss()) [Abbr `v1`, allocas_below_fmp_def] >> metis_tac[]) >>
-  `!fuel. ptr_safe_run D lower fuel ctx' func PG HG u v1` suffices_by
+  `!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u v1` suffices_by
     (strip_tac >>
      qpat_x_assum `!D lower ctx' func. _`
        (qspecl_then [`D`,`lower`,`ctx'`,`func`] mp_tac) >>
@@ -294,9 +294,9 @@ Theorem abi_decode_index_init_endpoint_exact_ptr_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s)
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all abi_decode_index_init_endpoint_exact_ptr_origin_core >>
@@ -323,9 +323,9 @@ Theorem abi_decode_index_init_endpoint_exact_joint_core:
     (!D lower ctx' func.
       fn_has_code sa sb func /\ allocas_from lower s /\ lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\
       s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-      (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+      (!fuel. ptr_safe_run F D lower fuel ctx' func PG HG u
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
-      !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+      !fuel. ptr_safe_run F D lower fuel ctx' func PG G tn s) /\
     (!D lower explicit ctx' func.
       ~s.vs_halted /\ fn_has_code sa sb func /\ allocas_from lower s /\
       lower <= s.vs_alloca_next /\ ~ctx_has_dalloca ctx' /\

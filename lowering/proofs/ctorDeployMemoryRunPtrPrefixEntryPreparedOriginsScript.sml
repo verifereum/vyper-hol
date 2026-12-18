@@ -75,9 +75,9 @@ val PreparedOriginsMode = ``\checked.
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
       op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+    ((!fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
         fuel ctx func [] H qt actual) ==>
-      !fuel. ptr_safe_run (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
+      !fuel. ptr_safe_run F (deploy_dead HS tops runtime_bc am tx) (imm_len tops)
         fuel ctx func [] G tn t) /\
     (!j. j < LENGTH fargs ==>
       ?entry d B.

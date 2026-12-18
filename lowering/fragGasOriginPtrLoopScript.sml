@@ -31,9 +31,9 @@ Theorem step_origin_ptr_path_mem_safe:
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
   i.inst_opcode <> GAS /\
   mem_safe_step 0 ctx i s /\
-  ptr_safe_step D lo 0 ctx func PG G tn i s /\
+  ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst 0 ctx i s = OK u /\
-  ghost_step 0 ctx PG G tn i s = (G', tn') ==>
+  ghost_step F 0 ctx PG G tn i s = (G', tn') ==>
   gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
 Proof
@@ -61,9 +61,9 @@ Theorem step_origin_ptr_path:
   i.inst_opcode <> GAS /\
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s) /\
-  ptr_safe_step D lo 0 ctx func PG G tn i s /\
+  ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst 0 ctx i s = OK u /\
-  ghost_step 0 ctx PG G tn i s = (G', tn') ==>
+  ghost_step F 0 ctx PG G tn i s = (G', tn') ==>
   gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
 Proof
@@ -86,9 +86,9 @@ Theorem prefix_trace_origin_ptr_indexed[local]:
        dalloca_no_wrap (EL j xs) (u j)) /\
       step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := k + j) =
         OK ((u (SUC j)) with vs_inst_idx := k + j) /\
-      ptr_safe_step D lo 0 ctx func PG (g j) (q j) (EL j xs)
+      ptr_safe_step F D lo 0 ctx func PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k + j) /\
-      ghost_step 0 ctx PG (g j) (q j) (EL j xs)
+      ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k + j) = (g (SUC j), q (SUC j))) ==>
     gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
       ((u 0) with vs_inst_idx := k, g 0, q 0) []
@@ -166,9 +166,9 @@ Theorem prefix_trace_origin_ptr_path:
        dalloca_no_wrap (EL j xs) (u j)) /\
       step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx + j) =
         OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx + j) /\
-      ptr_safe_step D lo 0 ctx func PG (g j) (q j) (EL j xs)
+      ptr_safe_step F D lo 0 ctx func PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) /\
-      ghost_step 0 ctx PG (g j) (q j) (EL j xs)
+      ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) = (g (SUC j), q (SUC j))) ==>
     gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
       (OK ((u (LENGTH xs)) with vs_inst_idx := s.vs_inst_idx + LENGTH xs),
@@ -185,8 +185,8 @@ QED
 (* One pointer-checked step in front of a checked suffix. *)
 Theorem inst_seq_ptr_cons_step:
   inst.inst_opcode <> INVOKE /\ step_inst 0 ctx inst s = OK t /\
-  ptr_safe_step D lo 0 ctx func PG G tn inst s /\
-  ghost_step 0 ctx PG G tn inst s = (H,qt) /\
+  ptr_safe_step F D lo 0 ctx func PG G tn inst s /\
+  ghost_step F 0 ctx PG G tn inst s = (H,qt) /\
   inst_seq_ptr D lo ctx func PG H qt ys
     (t with vs_inst_idx := SUC s.vs_inst_idx) G' tn' ==>
   inst_seq_ptr D lo ctx func PG G tn (inst::ys) s G' tn'
@@ -205,9 +205,9 @@ Theorem prefix_trace_inst_seq_ptr_indexed[local]:
     (!j. j < LENGTH xs ==>
       step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := k + j) =
         OK ((u (SUC j)) with vs_inst_idx := k + j) /\
-      ptr_safe_step D lo 0 ctx func PG (g j) (q j) (EL j xs)
+      ptr_safe_step F D lo 0 ctx func PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k + j) /\
-      ghost_step 0 ctx PG (g j) (q j) (EL j xs)
+      ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := k + j) = (g (SUC j), q (SUC j))) /\
     inst_seq_ptr D lo ctx func PG (g (LENGTH xs)) (q (LENGTH xs)) ys
       ((u (LENGTH xs)) with vs_inst_idx := k + LENGTH xs) G' tn' ==>
@@ -221,7 +221,7 @@ Proof
   fs[EVERY_DEF, ADD_CLAUSES] >>
   `step_inst_base h ((u 0) with vs_inst_idx := k) =
      OK ((u 1) with vs_inst_idx := k)` by gvs[step_inst_non_invoke] >>
-  `ghost_step 0 ctx PG (g 0) (q 0) h ((u 0) with vs_inst_idx := k) =
+  `ghost_step F 0 ctx PG (g 0) (q 0) h ((u 0) with vs_inst_idx := k) =
      (step_prov PG (g 0) h ((u 1) with vs_inst_idx := k),
       step_taint h ((u 0) with vs_inst_idx := k)
         ((u 1) with vs_inst_idx := k) (q 0))` by
@@ -229,7 +229,7 @@ Proof
   `g 1 = step_prov PG (g 0) h ((u 1) with vs_inst_idx := k) /\
    q 1 = step_taint h ((u 0) with vs_inst_idx := k)
      ((u 1) with vs_inst_idx := k) (q 0)` by
-    (qpat_x_assum `ghost_step _ _ _ _ _ _ _ = (g 1, q 1)` mp_tac >> simp[]) >>
+    (qpat_x_assum `ghost_step F _ _ _ _ _ _ _ = (g 1, q 1)` mp_tac >> simp[]) >>
   `ptr_inst_ok D lo 0 ctx func (g 0) (q 0) h ((u 0) with vs_inst_idx := k)` by
     metis_tac[ptr_safe_step_inst_ok] >>
   qpat_x_assum `!k u g q. _`
@@ -251,9 +251,9 @@ Theorem prefix_trace_inst_seq_ptr:
     (!j. j < LENGTH xs ==>
       step_inst 0 ctx (EL j xs) ((u j) with vs_inst_idx := s.vs_inst_idx + j) =
         OK ((u (SUC j)) with vs_inst_idx := s.vs_inst_idx + j) /\
-      ptr_safe_step D lo 0 ctx func PG (g j) (q j) (EL j xs)
+      ptr_safe_step F D lo 0 ctx func PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) /\
-      ghost_step 0 ctx PG (g j) (q j) (EL j xs)
+      ghost_step F 0 ctx PG (g j) (q j) (EL j xs)
         ((u j) with vs_inst_idx := s.vs_inst_idx + j) = (g (SUC j), q (SUC j))) /\
     inst_seq_ptr D lo ctx func PG (g (LENGTH xs)) (q (LENGTH xs)) ys
       ((u (LENGTH xs)) with vs_inst_idx := s.vs_inst_idx + LENGTH xs) G' tn' ==>
@@ -316,7 +316,7 @@ Theorem jump_origin_ptr_path:
   is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   i.inst_opcode <> GAS /\
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-  ptr_safe_step D lo 0 ctx func PG G tn i s /\
+  ptr_safe_step F D lo 0 ctx func PG G tn i s /\
   step_inst_base i s = OK (jump_to lbl s) /\ ~s.vs_halted ==>
   gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to lbl s), G, tn)
@@ -351,7 +351,7 @@ Proof
   strip_tac >>
   `step_inst_base (mk_inst iid JMP [Label lbl] []) s = OK (jump_to lbl s)` by
     simp[mk_inst_def, step_jmp_behavior] >>
-  `ptr_safe_step D lo 0 ctx func PG G tn (mk_inst iid JMP [Label lbl] []) s` by
+  `ptr_safe_step F D lo 0 ctx func PG G tn (mk_inst iid JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
           contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def] >>
@@ -380,7 +380,7 @@ Proof
   `step_inst_base (mk_inst iid JNZ [cond; Label l1; Label l2] []) s =
      OK (jump_to (if w <> 0w then l1 else l2) s)` by
     (simp[mk_inst_def] >> drule step_jnz_behavior >> rw[]) >>
-  `ptr_safe_step D lo 0 ctx func PG G tn
+  `ptr_safe_step F D lo 0 ctx func PG G tn
      (mk_inst iid JNZ [cond; Label l1; Label l2] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,

@@ -817,8 +817,8 @@ Definition o1_src_inv_def:
   o1_src_inv D C vs <=>
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs) /\
-    taint_within D C vs /\ fmp_free_ctx C /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline F lo C vs) /\
+    taint_within F D C vs /\ fmp_free_ctx C /\
     mem_inv dload_offset_ok C vs /\ mem_inv dload_headroom_ok C vs
 End
 
@@ -863,7 +863,7 @@ Definition o1_static_inv_def:
               C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME out ==>
               (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
               (!stk PG G tn fn inst s bound.
-                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
                    vs C stk PG G tn fn inst s /\
                  FLOOKUP out.fn_bb_eom
                    (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
@@ -871,10 +871,10 @@ Definition o1_static_inv_def:
                  decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
            ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions /\
                !stk PG G tn fn inst s.
-                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                 frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
                    vs C stk PG G tn fn inst s ==>
                  ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
-    taint_within D C vs /\ fmp_free_ctx C
+    taint_within F D C vs /\ fmp_free_ctx C
 End
 
 (* After FmpLowering: static, or dynamic at or above the initial fmp. *)

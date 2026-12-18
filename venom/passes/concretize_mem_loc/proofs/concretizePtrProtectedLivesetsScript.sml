@@ -33,7 +33,7 @@ Theorem ptr_endpoint_actual_protected_livesets_static:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   ctx_fn_names observed.cu_context = ctx_fn_names C /\
   o1_walk_view rpolicy 2 C' fn observed /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline lo C vs /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ ptr_discipline F lo C vs /\
   EVERY fn_inst_wf C.ctx_functions ==>
   (?w. w + 1 < LENGTH h /\
     x IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state

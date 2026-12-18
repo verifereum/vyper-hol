@@ -59,7 +59,7 @@ QED
 Theorem gas_origin_ptr_path_exit_safe[local]:
   gas_origin_ptr_path (D, lo, E, ctx, func, PG) (s, G, tn) marks
     (r, G', tn') /\ exit_result r ==>
-  !fuel. ptr_safe_run D lo fuel ctx func PG G tn s
+  !fuel. ptr_safe_run F D lo fuel ctx func PG G tn s
 Proof
   strip_tac >> drule gas_origin_ptr_path_exec >> strip_tac >>
   gvs[exit_result_def] >>
@@ -89,8 +89,8 @@ Theorem unit_execution_compose_horizon_mods:
     (!H. valid_horizon cx st0 H es0.storage_trace ==>
        gas_origin_ptr_path (DF H, 0, E, ctx, func, [])
          (vs0, FEMPTY, entry_taint) marks0 (OK s0, G0, tn0) /\
-       ((!fuel. ptr_safe_run (DF H) 0 fuel ctx func [] G0 tn0 s0) ==>
-        !fuel. ptr_safe_blocks (DF H) 0 fuel ctx func [] FEMPTY entry_taint
+       ((!fuel. ptr_safe_run F (DF H) 0 fuel ctx func [] G0 tn0 s0) ==>
+        !fuel. ptr_safe_blocks F (DF H) 0 fuel ctx func [] FEMPTY entry_taint
                  vs0)) /\
     gas_outcome_full_mods (DF, 0, E, ctx, func, []) mods cx st0 source
       (es0, s0, G0, tn0) Q R /\
@@ -150,7 +150,7 @@ Theorem unit_execution_compose_horizon_mods:
             gas_origin_path T E ctx func vs0 (marks0 ++ marks) r /\
             !H. valid_horizon cx st0 H obs ==>
               REL H (res, am', rqs) r /\
-              !fuel. ptr_safe_blocks (DF H) 0 fuel ctx func [] FEMPTY
+              !fuel. ptr_safe_blocks F (DF H) 0 fuel ctx func [] FEMPTY
                        entry_taint vs0))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -292,8 +292,8 @@ Theorem unit_execution_compose_mods:
     (!H. valid_horizon cx st0 H es0.storage_trace ==>
        gas_origin_ptr_path (DF H, 0, E, ctx, func, [])
          (vs0, FEMPTY, entry_taint) marks0 (OK s0, G0, tn0) /\
-       ((!fuel. ptr_safe_run (DF H) 0 fuel ctx func [] G0 tn0 s0) ==>
-        !fuel. ptr_safe_blocks (DF H) 0 fuel ctx func [] FEMPTY entry_taint
+       ((!fuel. ptr_safe_run F (DF H) 0 fuel ctx func [] G0 tn0 s0) ==>
+        !fuel. ptr_safe_blocks F (DF H) 0 fuel ctx func [] FEMPTY entry_taint
                  vs0)) /\
     gas_outcome_full_mods (DF, 0, E, ctx, func, []) mods cx st0 source
       (es0, s0, G0, tn0) Q R /\
@@ -350,7 +350,7 @@ Theorem unit_execution_compose_mods:
             gas_origin_path T E ctx func vs0 (marks0 ++ marks) r /\
             !H. valid_horizon cx st0 H obs ==>
               REL H (res, am', rqs) r /\
-              !fuel. ptr_safe_blocks (DF H) 0 fuel ctx func [] FEMPTY
+              !fuel. ptr_safe_blocks F (DF H) 0 fuel ctx func [] FEMPTY
                        entry_taint vs0))
 Proof
   rpt gen_tac >> strip_tac >>

@@ -88,7 +88,7 @@ Proof
     (assume_tac o REWRITE_RULE [joint_config_reachable_def]) >>
   drule_then assume_tac joint_origin_history_projection >>
   drule_all_then strip_assume_tac frame_history_cfg_invariant >>
-  `frame_reachable vs0 C (caller::stk) PG G tn fn inst s` by
+  `frame_reachable F vs0 C (caller::stk) PG G tn fn inst s` by
     (drule_then (ACCEPT_TAC o MATCH_MP (SPEC_ALL origin_frame_erasure))
        joint_origin_history_erasure) >>
   drule_all_then strip_assume_tac frame_reachable_prefix_stack >>

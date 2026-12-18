@@ -94,7 +94,7 @@ Proof
 QED
 
 Theorem relocation_reachable_operand_taint_bounded:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  frame_reachable F vs0 ctx stk PG G tn fn inst s /\
   relocation_taint_le R tn un ==>
   op_taint un op SUBSET {k:num | k < 32}
 Proof

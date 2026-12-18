@@ -88,8 +88,8 @@ Theorem default_word_registration_prelude_footprint:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     (!v. ~not_fresh_at first v ==> lookup_var v ready = lookup_var v s)
 Proof
   strip_tac >>
@@ -159,8 +159,8 @@ Proof
      drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
      drule fragGasOriginTheory.gas_origin_path_erase >>
      simp[fragGasModeTheory.gas_marked_path_def]) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+       !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     metis_tac[] >>
   `src = Var (STRING #"%" (toString st.cs_next_var))` by simp[] >>
   `p <> STRING #"%" (toString st.cs_next_var)` by
@@ -271,8 +271,8 @@ Theorem default_word_registration_prelude:
     gas_path_mem ctx fn s 0 (OK ready) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK ready,H,u)) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s /\

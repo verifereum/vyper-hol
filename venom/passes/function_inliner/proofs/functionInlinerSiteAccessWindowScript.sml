@@ -102,7 +102,7 @@ QED
 
 Theorem inl_guarded_chrono[local]:
   !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    frame_reachable_while F Q vs C stk PG G tn fn inst s ==>
     Q = (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
                           inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s) /\
     vs.vs_alloca_next < dimword (:256) /\

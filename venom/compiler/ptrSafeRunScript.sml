@@ -1248,14 +1248,3 @@ Proof
   drule_all_then (qspec_then `fuel` mp_tac) ptr_point_inst_ok >>
   simp[ptr_inst_ok_def] >> metis_tac[]
 QED
-
-Overload ghost_step[inferior] = ``ghost_step F``
-Overload ghost_block[inferior] = ``ghost_block F``
-Overload ghost_blocks[inferior] = ``ghost_blocks F``
-Overload ghost_run[inferior] = ``ghost_run F``
-Overload ptr_safe_step[inferior] = ``ptr_safe_step F``
-Overload ptr_safe_block[inferior] = ``ptr_safe_block F``
-Overload ptr_safe_blocks[inferior] = ``ptr_safe_blocks F``
-Overload ptr_safe_run[inferior] = ``ptr_safe_run F``
-Overload frames_ok[inferior] = ``frames_ok F``
-Overload ptr_point[inferior] = ``ptr_point F``

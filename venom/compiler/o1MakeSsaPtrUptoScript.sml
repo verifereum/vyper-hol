@@ -13,12 +13,12 @@ Theorem make_ssa_stage_ptr_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  ptr_discipline_upto lo n C vs ==>
-  ptr_discipline_upto lo n C' vs
+  ptr_discipline_upto F lo n C vs ==>
+  ptr_discipline_upto F lo n C' vs
 Proof
   rpt strip_tac >>
   drule make_ssa_stage_length >> strip_tac >>
-  qpat_x_assum `ptr_discipline_upto lo n C vs` mp_tac >>
+  qpat_x_assum `ptr_discipline_upto F lo n C vs` mp_tac >>
   rewrite_tac[ptr_discipline_upto_def] >> strip_tac >>
   simp[ptr_discipline_upto_def] >> conj_tac
   >- (qexists `P` >> simp[EVERY_EL] >> rpt gen_tac >> strip_tac >>

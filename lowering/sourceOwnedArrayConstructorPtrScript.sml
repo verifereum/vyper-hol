@@ -480,8 +480,8 @@ Theorem source_owned_nonbulk_array_ptr:
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
       u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn r) /\
       t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
       t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
       t.vs_requests = r.vs_requests /\
@@ -562,8 +562,8 @@ Theorem source_owned_nonbulk_array_ptr:
       (!x. not_fresh_at st x ==> FLOOKUP H x = FLOOKUP G x /\
         op_taint u (Var x) = op_taint tn (Var x)) /\
       u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s) /\
+      (!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s) /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
       t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
       t.vs_requests = s.vs_requests /\
@@ -697,9 +697,9 @@ Resume source_owned_nonbulk_array_ptr[initialize]:
     (OK (t with vs_inst_idx := LENGTH loop_st.cs_current_insts),H,u)` by
     (rpt gen_tac >> first_assum irule >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u
       (t with vs_inst_idx := LENGTH loop_st.cs_current_insts)) ==>
-    !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` by
+    !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` by
     (rpt gen_tac >> strip_tac >> first_assum irule >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* Identify the ghost index slot with the physical initializer slot. *)
@@ -1430,8 +1430,8 @@ QED
 
 Resume source_owned_nonbulk_array_ptr[constructor_safety]:
   markerLib.RESUME_TAC >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u h) ==>
-       !fuel. ptr_safe_run D lower fuel ctx fn PG H u init` by
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H u h) ==>
+       !fuel. ptr_safe_run F D lower fuel ctx fn PG H u init` by
     (qpat_assum `Abbrev (h = _)` mp_tac >>
      qpat_assum `lookup_block loop_st.cs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
      qpat_assum `bb.bb_instructions = loop_st.cs_current_insts ++ _` mp_tac >>
@@ -1452,7 +1452,7 @@ Resume source_owned_nonbulk_array_ptr[constructor_safety]:
      `get_instruction bb init.vs_inst_idx = SOME
         (mk_inst loop_st.cs_next_id JMP [Label (FST labels)] [])` by
        simp[get_instruction_def, EL_APPEND_EQN] >>
-     `!fuel. ptr_safe_step D lower fuel ctx fn PG H u
+     `!fuel. ptr_safe_step F D lower fuel ctx fn PG H u
         (mk_inst loop_st.cs_next_id JMP [Label (FST labels)] []) init` by
        (simp[mk_inst_def, ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def] >>
        simp[step_inst_non_invoke, step_inst_base_opcode_eqs, jump_to_def,
@@ -1494,11 +1494,11 @@ QED
 
 Resume source_owned_nonbulk_array_ptr[constructor_final_safety]:
   markerLib.RESUME_TAC >>
-  `!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H' u' t') ==>
-       !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` by
-    (qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG H u h` mp_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG H u init` mp_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s` mp_tac >>
+  `!D. (!fuel. ptr_safe_run F D lower fuel ctx fn PG H' u' t') ==>
+       !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` by
+    (qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG H u h` mp_tac >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG H u init` mp_tac >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run F D lower fuel ctx fn PG G tn s` mp_tac >>
      qpat_assum `fn_has_code st loop_st fn` mp_tac >>
      qpat_assum `allocas_from lower s` mp_tac >>
      qpat_assum `lower <= s.vs_alloca_next` mp_tac >>

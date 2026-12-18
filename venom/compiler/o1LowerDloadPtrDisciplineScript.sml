@@ -5,11 +5,11 @@ Ancestors
   o1SafeUpto ptrDiscipline fmpRestoreEraseProps list
 
 Theorem ptr_discipline_fn_ptr_ok:
-  ptr_discipline lo ctx vs ==>
+  ptr_discipline F lo ctx vs ==>
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs ctx stk PG G tn fn inst s ==>
         (~decode_stop G tn fn s ==>
          access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
@@ -22,11 +22,11 @@ Proof
 QED
 
 Theorem ptr_discipline_upto_fn_ptr_ok:
-  ptr_discipline_upto lo n ctx vs ==>
+  ptr_discipline_upto F lo n ctx vs ==>
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
           vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
         (~decode_stop G tn fn s ==>
          access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
@@ -39,7 +39,7 @@ Proof
 QED
 
 Theorem ptr_discipline_inst_opcode_exclusions:
-  ptr_discipline lo C vs /\ MEM fn C.ctx_functions /\
+  ptr_discipline F lo C vs /\ MEM fn C.ctx_functions /\
   MEM inst (fn_insts fn) /\ ~ctx_has_dalloca C ==>
   ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
 Proof
@@ -59,8 +59,8 @@ Proof
 QED
 
 Theorem ptr_discipline_upto_nonwindow:
-  ptr_discipline_upto lo n C vs /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  ptr_discipline_upto F lo n C vs /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
@@ -73,9 +73,9 @@ Proof
 QED
 
 Theorem ld_frame_reachable_before_read:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable F vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   mem_read_ops inst <> NONE ==>
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s
 Proof
   strip_tac >>

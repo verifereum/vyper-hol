@@ -69,7 +69,7 @@ Proof
     (gvs[IS_PREFIX_APPEND] >> simp[get_instruction_def, EL_APPEND_EQN]) >>
   `step_inst 0 ctx (mk_inst st.cs_next_id ASSERT [a] []) initial = OK initial` by
     simp[step_inst_non_invoke, step_inst_base_def, mk_inst_def] >>
-  `ghost_step 0 ctx PG G tn (mk_inst st.cs_next_id ASSERT [a] []) initial = (G, tn)` by
+  `ghost_step F 0 ctx PG G tn (mk_inst st.cs_next_id ASSERT [a] []) initial = (G, tn)` by
     (irule prefix_assert_ghost_step >> simp[]) >>
   `LENGTH last.cs_current_insts = SUC initial.vs_inst_idx` by simp[ADD1] >>
   pop_assum SUBST1_TAC >>
@@ -112,8 +112,8 @@ val PrepareEmit = ``\checked.
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
     (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK t) /\
       (alloca_history func initial ==> alloca_history func t))``;
@@ -208,8 +208,8 @@ val PrepareRegion = ``\checked.
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
     (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     (checked ==> gas_path_mem ctx func initial 0 (OK t) /\
       (alloca_history func initial ==> alloca_history func t))``;
@@ -259,8 +259,8 @@ Theorem prefix_entry_prepare_paycheck_actual_checked:
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
     (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     gas_path_mem ctx func initial 0 (OK t) /\
     (alloca_history func initial ==> alloca_history func t)
@@ -353,8 +353,8 @@ Theorem prefix_entry_prepare_payable_actual_checked:
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
     (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     gas_path_mem ctx func initial 0 (OK t) /\
     (alloca_history func initial ==> alloca_history func t)
@@ -415,8 +415,8 @@ Theorem prefix_entry_prepare_actual_checked:
     ~t.vs_halted /\ t.vs_current_bb = last.cs_current_bb /\
     t.vs_inst_idx = LENGTH last.cs_current_insts /\
     abi_decode_sim ctx func initial t /\
-    ((!fuel. ptr_safe_run D lo fuel ctx func PG H qt t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F D lo fuel ctx func PG H qt t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx func PG G tn initial) /\
     (!D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK t, H, qt)) /\
     gas_path_mem ctx func initial 0 (OK t) /\
     (alloca_history func initial ==> alloca_history func t)

@@ -47,8 +47,8 @@ Theorem grouped_keyword_decode_supplied_with_frame:
     calldata_decode_args s.vs_call_ctx.cc_calldata tvs (off+tv_abi_size tv) = SOME xs /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     fresh_vars_wrt last t /\ ~t.vs_halted /\
     t.vs_current_bb = last.cs_current_bb /\ t.vs_inst_idx = LENGTH last.cs_current_insts /\
     alloca_inv t /\ alloca_frontier_inv ctx fn site t /\ allocas_from lo t /\
@@ -323,8 +323,8 @@ Resume grouped_keyword_decode_supplied_with_frame[finish]:
   `s.vs_alloca_next <= t.vs_alloca_next` by
     (qpat_assum `ready.vs_alloca_next = s.vs_alloca_next`
        (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+  `!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+    !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s` by
     (gen_tac >> strip_tac >>
      qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,G',tn')`
        (qspecl_then [`D`,`K F`] (assume_tac)) >>
@@ -402,8 +402,8 @@ Theorem grouped_keyword_decode_supplied:
     calldata_decode_args s.vs_call_ctx.cc_calldata tvs (off+tv_abi_size tv) = SOME xs /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     fresh_vars_wrt last t /\ ~t.vs_halted /\
     t.vs_current_bb = last.cs_current_bb /\ t.vs_inst_idx = LENGTH last.cs_current_insts /\
     alloca_inv t /\ alloca_frontier_inv ctx fn site t /\ allocas_from lo t /\

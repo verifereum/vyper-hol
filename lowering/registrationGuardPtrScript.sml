@@ -22,7 +22,7 @@ Theorem guard_scalar_step_safe[local]:
   step_inst fuel ctx (mk_inst id opc ops outs) s = OK t /\
   t.vs_requests = s.vs_requests /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_safe_step D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
+  ptr_safe_step F D lo fuel ctx fn PG G tn (mk_inst id opc ops outs) s
 Proof
   strip_tac >>
   `!op. MEM op ops ==> op_taint tn op = {}` by gvs[EVERY_MEM] >>
@@ -108,11 +108,11 @@ Theorem guard_scalar_continuation[local]:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG
     (step_prov PG G (mk_inst id opc ops outs) t)
     (step_taint (mk_inst id opc ops outs) s t tn)
     (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s
 Proof
   strip_tac >>
   `?vars. t = s with vs_vars := vars` by metis_tac[guard_scalar_state_frame] >>
@@ -133,11 +133,11 @@ Theorem guard_scalar_indexed_continuation[local]:
   get_instruction bb n = SOME (mk_inst id opc ops outs) /\
   step_inst_base (mk_inst id opc ops outs) s = OK t /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG
+  (!fuel. ptr_safe_run F D lo fuel ctx fn PG
     (step_prov PG G (mk_inst id opc ops outs) t)
     (step_taint (mk_inst id opc ops outs) s t tn)
     (t with vs_inst_idx := SUC n)) ==>
-  !fuel. ptr_safe_run D lo fuel ctx fn PG G tn (s with vs_inst_idx := n)
+  !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn (s with vs_inst_idx := n)
 Proof
   strip_tac >>
   `opc <> INVOKE /\ ~is_terminator opc` by fs[MEM, is_terminator_def] >>
@@ -203,7 +203,7 @@ Proof
   `step_inst 0 ctx ins (s with vs_inst_idx := n) = OK (t with vs_inst_idx := n)` by
     simp[step_inst_non_invoke,step_inst_inst_idx_indep,exec_result_map_def,Abbr `ins`,mk_inst_def] >>
   `ptr_inst_ok D lo 0 ctx fn G tn ins (s with vs_inst_idx := n)` by
-    (`ptr_safe_step D lo 0 ctx fn PG G tn ins (s with vs_inst_idx := n)` by
+    (`ptr_safe_step F D lo 0 ctx fn PG G tn ins (s with vs_inst_idx := n)` by
        (simp[Abbr `ins`] >> irule guard_scalar_step_safe >>
         fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >> fs[ptr_safe_step_def]) >>
   `inst_mem_below_frontier ins (s with vs_inst_idx := n) /\
@@ -245,9 +245,9 @@ Theorem registration_ptr_guard_origin_frame:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn'
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn'
         (s with <|vs_vars := vars; vs_inst_idx := LENGTH sb.cs_current_insts|>)) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >> drule registration_ptr_guard_insts >> strip_tac >>
   qabbrev_tac `v0 = "%" ++ toString sa.cs_next_var` >>
@@ -375,7 +375,7 @@ Resume registration_ptr_guard_origin_frame[parts]:
         Abbr `i0`, Abbr `i1`, Abbr `i2`, mk_inst_def,
         step_prov_other_output, step_taint_other_output]) >>
   gen_tac >> strip_tac >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G2 tn2
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G2 tn2
      ((update_var v1 1w (update_var v0 0w s)) with vs_inst_idx := LENGTH sa.cs_current_insts + 2)` by
     (qunabbrev_tac `i2` >>
      irule guard_scalar_indexed_continuation >>
@@ -388,9 +388,9 @@ Resume registration_ptr_guard_origin_frame[parts]:
      goal_assum $ drule_at (Pat `get_instruction`) >>
      qexists_tac `(update_var v1 1w (update_var v0 0w s))` >>
      simp[Abbr `G3`, Abbr `tn3`] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G3 tn3 _` mp_tac >>
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G3 tn3 _` mp_tac >>
      simp[arithmeticTheory.ADD1, update_var_def]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G1 tn1
      ((update_var v0 0w s) with vs_inst_idx := LENGTH sa.cs_current_insts + 1)` by
     (qunabbrev_tac `i1` >>
      irule guard_scalar_indexed_continuation >>
@@ -403,9 +403,9 @@ Resume registration_ptr_guard_origin_frame[parts]:
      goal_assum $ drule_at (Pat `get_instruction`) >>
      qexists_tac `(update_var v1 1w (update_var v0 0w s))` >>
      simp[Abbr `G2`, Abbr `tn2`] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G2 tn2 _` mp_tac >>
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G2 tn2 _` mp_tac >>
      fs[arithmeticTheory.ADD1, update_var_def]) >>
-  `!fuel. ptr_safe_run D lo fuel ctx fn PG G tn
+  `!fuel. ptr_safe_run F D lo fuel ctx fn PG G tn
      (s with vs_inst_idx := LENGTH sa.cs_current_insts)` by
     (qunabbrev_tac `i0` >>
      irule guard_scalar_indexed_continuation >>
@@ -414,9 +414,9 @@ Resume registration_ptr_guard_origin_frame[parts]:
      goal_assum $ drule_at (Pat `get_instruction`) >>
      qexists_tac `(update_var v0 0w s)` >>
      simp[Abbr `G1`, Abbr `tn1`, op_taint_def, op_prov_def] >>
-     qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G1 tn1 _` mp_tac >>
+     qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G1 tn1 _` mp_tac >>
      fs[arithmeticTheory.ADD1, update_var_def]) >>
-  qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ G tn (s with vs_inst_idx := _)` mp_tac >>
+  qpat_x_assum `!fuel. ptr_safe_run F _ _ _ _ _ _ G tn (s with vs_inst_idx := _)` mp_tac >>
   qpat_x_assum `s.vs_inst_idx = _` (fn th => rewrite_tac[GSYM th]) >>
   simp[]
 QED
@@ -439,9 +439,9 @@ Theorem registration_ptr_guard_ptr_frame:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn'
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn'
         (s with <|vs_vars := vars; vs_inst_idx := LENGTH sb.cs_current_insts|>)) ==>
-      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+      !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s)
 Proof
   rpt strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
@@ -481,8 +481,8 @@ Theorem grouped_keyword_pointer_guard:
   ?t G' tn'.
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
-    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
-         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s) /\
+    (!D. (!fuel. ptr_safe_run F D lo fuel ctx fn PG G' tn' t) ==>
+         !fuel. ptr_safe_run F D lo fuel ctx fn PG G tn s) /\
     vars_pc_only s t /\ ~t.vs_halted /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     fresh_vars_wrt sb t /\ eval_operand src t = SOME w /\

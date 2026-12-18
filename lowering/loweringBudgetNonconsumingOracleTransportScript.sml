@@ -186,8 +186,8 @@ QED
 
 Theorem ghost_step_outcomes_update:
   ~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE] ==>
-  ghost_step fuel ctx PG G tn inst (s with vs_outcomes := os) =
-    ghost_step fuel ctx PG G tn inst s
+  ghost_step F fuel ctx PG G tn inst (s with vs_outcomes := os) =
+    ghost_step F fuel ctx PG G tn inst s
 Proof
   strip_tac >> simp[ghost_step_def, step_inst_outcomes_update] >>
   Cases_on `step_inst fuel ctx inst s` >>
@@ -248,20 +248,20 @@ QED
 Theorem ptr_safe_outcomes_update:
   (!D lo fuel ctx fn PG G tn inst s os.
     ~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE] ==>
-    ptr_safe_step D lo fuel ctx fn PG G tn inst (s with vs_outcomes := os) =
-      ptr_safe_step D lo fuel ctx fn PG G tn inst s) /\
+    ptr_safe_step F D lo fuel ctx fn PG G tn inst (s with vs_outcomes := os) =
+      ptr_safe_step F D lo fuel ctx fn PG G tn inst s) /\
   (!D lo fuel ctx fn PG G tn bb s.
     EVERY (\inst. ~MEM inst.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) /\
     EVERY (\inst. ~MEM inst.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) bb.bb_instructions ==>
-    !os. ptr_safe_block D lo fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
-      ptr_safe_block D lo fuel ctx fn PG G tn bb s) /\
+    !os. ptr_safe_block F D lo fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
+      ptr_safe_block F D lo fuel ctx fn PG G tn bb s) /\
   (!D lo fuel ctx fn PG G tn s.
     EVERY (\inst. ~MEM inst.inst_opcode
       [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) ==>
-    !os. ptr_safe_blocks D lo fuel ctx fn PG G tn (s with vs_outcomes := os) =
-      ptr_safe_blocks D lo fuel ctx fn PG G tn s)
+    !os. ptr_safe_blocks F D lo fuel ctx fn PG G tn (s with vs_outcomes := os) =
+      ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -390,7 +390,7 @@ Proof
     map_result_state (\t. t with vs_outcomes := os) mid` by
     simp[step_inst_outcomes_update] >>
   `ins.inst_opcode <> INVOKE` by fs[MEM] >>
-  `ptr_safe_step D lo fl ctx fn PG G tn ins (s with vs_outcomes := os)` by
+  `ptr_safe_step F D lo fl ctx fn PG G tn ins (s with vs_outcomes := os)` by
     simp[cj 1 ptr_safe_outcomes_update] >>
   `gas_count_step fl ctx ins (s with vs_outcomes := os) =
     gas_count_step fl ctx ins s` by

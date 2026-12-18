@@ -199,7 +199,7 @@ QED
 Triviality ld_joint_decode_relocation:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
-  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\
+  o1_ctx_shape C /\ ptr_discipline_upto F lo ncut C vs /\
   mem_inv dload_headroom_ok C vs /\ callee_first names C.ctx_functions /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   decode_stop G tn fn s ==>
@@ -269,7 +269,7 @@ QED
 Theorem ld_joint_decode_abort_prefix:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
-  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\
+  o1_ctx_shape C /\ ptr_discipline_upto F lo ncut C vs /\
   mem_inv dload_headroom_ok C vs /\ callee_first names C.ctx_functions /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -391,7 +391,7 @@ Proof
      disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
      fs[Once frame_reachable_cases] >> metis_tac[]) >>
   `gas_cut ncut vs s` by metis_tac[ld_budget_cut] >>
-  `ptr_discipline_upto lo ncut C vs /\ taint_within_upto D ncut C vs /\
+  `ptr_discipline_upto F lo ncut C vs /\ taint_within_upto F D ncut C vs /\
    fmp_free_ctx C` by fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `LENGTH (gas_events_step fuel C fn.fn_name i s) <=
    LENGTH (gas_events_block fuel C fn.fn_name bb s)` by
@@ -502,7 +502,7 @@ Resume ld_runner_exec_clause_events_fuel[ok]:
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
       (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
@@ -601,7 +601,7 @@ Resume ld_runner_exec_clause_events_fuel[call_ok]:
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
        (mp_tac o MATCH_MP ld_joint_source) >>
@@ -685,7 +685,7 @@ val ld_exec_ok_tail_tac =
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
       (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
@@ -747,7 +747,7 @@ val ld_exec_call_ok_tac =
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
-  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn i s. ~decode_stop G tn fn s)
     vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
        (mp_tac o MATCH_MP ld_joint_source) >>
@@ -819,9 +819,9 @@ Proof
     (drule ld_joint_source >>
      disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
      fs[Once frame_reachable_cases] >> metis_tac[]) >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
-   taint_within_upto D (SUC (LENGTH vs.vs_gas_readings)) C vs /\
-   ptr_discipline lo C vs /\ taint_within D C vs /\ fmp_free_ctx C` by
+  `ptr_discipline_upto F lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+   taint_within_upto F D (SUC (LENGTH vs.vs_gas_readings)) C vs /\
+   ptr_discipline F lo C vs /\ taint_within F D C vs /\ fmp_free_ctx C` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      metis_tac[ptr_discipline_upto_all, taint_within_upto_all]) >>
   Cases_on `decode_stop G tn fn s` >- suspend "decode_abort" >>

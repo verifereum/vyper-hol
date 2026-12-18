@@ -102,7 +102,7 @@ Resume ld_focus_fresh_alloca_body_next[successor]:
          0 < LENGTH Y /\ j = EL 0 Y` by
     (drule_at (Pat `ld_envelope _ _ _ _ _ _`) ld_envelope_successor_head >>
      disch_then (qspecl_then [`j`,`ss`,`q`,`ld_image f`] mp_tac) >> simp[ADD1, Abbr `sn`]) >>
-  `frame_reachable vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i sn` by
+  `frame_reachable F vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn) fn i sn` by
     (simp[Abbr `sn`] >> irule frame_reachable_next >>
      goal_assum (drule_at Any) >> simp[is_terminator_def] >>
      conj_tac >- (qexists_tac `0` >> fs[]) >> gvs[]) >>
@@ -148,7 +148,7 @@ Resume ld_focus_fresh_alloca_body_next[allocation]:
     simp[Abbr `Ar`, Abbr `sn`, Abbr `q`, Abbr `g`] >>
   `ld_envelope f.lf_supply fn sn sn.vs_inst_idx Y q.vs_inst_idx` by
     (simp[Abbr `sn`] >> metis_tac[Abbr `sn`]) >>
-  `frame_reachable vs C stk PG (step_prov PG G inst ss) tn' fn i sn` by simp[Abbr `tn'`] >>
+  `frame_reachable F vs C stk PG (step_prov PG G inst ss) tn' fn i sn` by simp[Abbr `tn'`] >>
   `ld_sync lo P C vs stk PG (step_prov PG G inst ss) tn' fn i sn q Ar (g::fs) N /\
    ld_global lo Ar (g::fs)` by
     (drule_all (SRULE [PULL_EXISTS] ld_sync_fresh_alloca_update) >>

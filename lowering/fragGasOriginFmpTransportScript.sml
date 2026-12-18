@@ -213,13 +213,13 @@ Theorem gas_origin_ptr_edge_fmp_update_under_transport:
      mem_safe_step fuel ctx inst
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)) /\
   (!fuel inst s G tn. MEM inst (fn_insts fn) /\
-     ptr_safe_step D lo fuel ctx fn PG G tn inst s ==>
-     ptr_safe_step D lo fuel ctx fn PG G tn inst
+     ptr_safe_step F D lo fuel ctx fn PG G tn inst s ==>
+     ptr_safe_step F D lo fuel ctx fn PG G tn inst
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)) /\
   (!fuel inst s G tn. MEM inst (fn_insts fn) ==>
-     ghost_step fuel ctx PG G tn inst
+     ghost_step F fuel ctx PG G tn inst
        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-     ghost_step fuel ctx PG G tn inst s) ==>
+     ghost_step F fuel ctx PG G tn inst s) ==>
   !s G tn marks r G' tn'.
     gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') ==>
     ?r'. raw_fmp_result_rel p i e r r' /\
@@ -246,7 +246,7 @@ Proof
       mem_safe_step fuel ctx inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)``
     assume_tac >- metis_tac[ptrSafeFmpTransportTheory.decode_abort_prefix_at_fmp_fields]) >>
-  `ptr_safe_step D lo fuel ctx fn PG G tn inst
+  `ptr_safe_step F D lo fuel ctx fn PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
     metis_tac[] >>
   `LENGTH (gas_events_step fuel ctx fn.fn_name inst s) =

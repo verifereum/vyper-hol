@@ -64,7 +64,7 @@ End
 Theorem frame_history_erasure:
   !vs0 ctx stk PG G tn fn inst s hs h.
     frame_history vs0 ctx stk PG G tn fn inst s hs h ==>
-    frame_reachable vs0 ctx stk PG G tn fn inst s
+    frame_reachable F vs0 ctx stk PG G tn fn inst s
 Proof
   ho_match_mp_tac frame_history_ind >> rpt strip_tac >>
   metis_tac[frame_reachable_rules]
@@ -104,7 +104,7 @@ QED
 
 Theorem frame_reachable_has_history:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable F vs0 ctx stk PG G tn fn inst s ==>
     ?hs h. frame_history vs0 ctx stk PG G tn fn inst s hs h
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt strip_tac

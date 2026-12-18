@@ -58,7 +58,7 @@ Theorem layout_canonical_terminal_exit_headroom_static:
     layout_canonical_result D lo vs0 C C' q0 es qs ass qend q n r r'
 Proof
   strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
+  `gas_cut ncut vs0 s /\ ptr_discipline_upto F lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
   `i.inst_opcode <> ALLOCA` by
     (strip_tac >> fs[is_terminator_def]) >>

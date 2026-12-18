@@ -15,8 +15,8 @@ Theorem frame_reachable_while_ctx_agree:
     ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
     (!entry. ctx.ctx_entry = SOME entry ==> R entry) ==>
     !stk PG G tn fn inst s.
-      frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
-      frame_reachable_while Q vs ctx' stk PG G tn fn inst s /\ R fn.fn_name /\
+      frame_reachable_while F Q vs ctx stk PG G tn fn inst s ==>
+      frame_reachable_while F Q vs ctx' stk PG G tn fn inst s /\ R fn.fn_name /\
       lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
       EVERY (\f. R f.cf_fn.fn_name /\
                  lookup_function f.cf_fn.fn_name ctx.ctx_functions =
@@ -65,8 +65,8 @@ Theorem frame_reachable_ctx_agree:
     ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
     (!entry. ctx.ctx_entry = SOME entry ==> R entry) ==>
     !stk PG G tn fn inst s.
-      frame_reachable vs ctx stk PG G tn fn inst s ==>
-      frame_reachable vs ctx' stk PG G tn fn inst s /\ R fn.fn_name /\
+      frame_reachable F vs ctx stk PG G tn fn inst s ==>
+      frame_reachable F vs ctx' stk PG G tn fn inst s /\ R fn.fn_name /\
       lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
       EVERY (\f. R f.cf_fn.fn_name /\
                  lookup_function f.cf_fn.fn_name ctx.ctx_functions =
@@ -82,8 +82,8 @@ QED
 Theorem frame_reachable_ctx_agree_back:
   ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> R entry) /\
-  frame_reachable vs ctx' stk PG G tn fn inst s ==>
-  frame_reachable vs ctx stk PG G tn fn inst s /\
+  frame_reachable F vs ctx' stk PG G tn fn inst s ==>
+  frame_reachable F vs ctx stk PG G tn fn inst s /\
   !fuel. active_inst fn inst s ==>
          step_inst fuel ctx' inst s = step_inst fuel ctx inst s
 Proof
@@ -98,8 +98,8 @@ QED
 Theorem final_taint_ctx_agree:
   ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> R entry) /\
-  final_taint vs ctx' s_h tn T0 ==>
-  final_taint vs ctx s_h tn T0
+  final_taint F vs ctx' s_h tn T0 ==>
+  final_taint F vs ctx s_h tn T0
 Proof
   rw[final_taint_def] >>
   drule_all frame_reachable_ctx_agree_back >> strip_tac >>
@@ -109,8 +109,8 @@ QED
 Theorem frame_reachable_while_ctx_agree_back:
   ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> R entry) /\
-  frame_reachable_while Q vs ctx' stk PG G tn fn inst s ==>
-  frame_reachable_while Q vs ctx stk PG G tn fn inst s /\
+  frame_reachable_while F Q vs ctx' stk PG G tn fn inst s ==>
+  frame_reachable_while F Q vs ctx stk PG G tn fn inst s /\
   !fuel. active_inst fn inst s ==>
          step_inst fuel ctx' inst s = step_inst fuel ctx inst s
 Proof
@@ -127,8 +127,8 @@ Theorem ptr_discipline_upto_ctx_agree:
   ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> R entry) /\
   (!fn. MEM fn ctx'.ctx_functions ==> MEM fn ctx.ctx_functions) /\
-  ptr_discipline_upto lo n ctx vs ==>
-  ptr_discipline_upto lo n ctx' vs
+  ptr_discipline_upto F lo n ctx vs ==>
+  ptr_discipline_upto F lo n ctx' vs
 Proof
   simp[ptr_discipline_upto_def] >> strip_tac >> conj_tac
   >- (qexists_tac `P` >> fs[EVERY_MEM]) >>
@@ -143,8 +143,8 @@ Theorem ptr_discipline_ctx_agree:
   ctx_agree R ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> R entry) /\
   (!fn. MEM fn ctx'.ctx_functions ==> MEM fn ctx.ctx_functions) /\
-  ptr_discipline lo ctx vs ==>
-  ptr_discipline lo ctx' vs
+  ptr_discipline F lo ctx vs ==>
+  ptr_discipline F lo ctx' vs
 Proof
   strip_tac >> irule ptr_discipline_upto_all >>
   irule ptr_discipline_upto_ctx_agree >>
@@ -154,8 +154,8 @@ QED
 Theorem taint_within_upto_ctx_agree:
   ctx_agree A ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> A entry) /\
-  taint_within_upto D n ctx vs ==>
-  taint_within_upto D n ctx' vs
+  taint_within_upto F D n ctx vs ==>
+  taint_within_upto F D n ctx' vs
 Proof
   simp[taint_within_upto_def] >> strip_tac >> conj_tac >>
   rpt gen_tac >> strip_tac >>
@@ -166,8 +166,8 @@ QED
 Theorem taint_within_ctx_agree:
   ctx_agree A ctx ctx' /\ ctx'.ctx_entry = ctx.ctx_entry /\
   (!entry. ctx.ctx_entry = SOME entry ==> A entry) /\
-  taint_within D ctx vs ==>
-  taint_within D ctx' vs
+  taint_within F D ctx vs ==>
+  taint_within F D ctx' vs
 Proof
   strip_tac >> irule taint_within_upto_all >>
   irule taint_within_upto_ctx_agree >>

@@ -116,8 +116,8 @@ Theorem grouped_entry_origin_continuation:
   alloca_history fn t /\ ~t.vs_halted /\
   t.vs_gas_readings = DROP (LENGTH marks) vs.vs_gas_readings /\
   t.vs_code = vs.vs_code /\ t.vs_labels = vs.vs_labels /\
-  ((!fuel. ptr_safe_run D 0 fuel ctx fn [] G tn t) ==>
-   !fuel. ptr_safe_blocks D 0 fuel ctx fn [] FEMPTY entry_taint s) /\
+  ((!fuel. ptr_safe_run F D 0 fuel ctx fn [] G tn t) ==>
+   !fuel. ptr_safe_blocks F D 0 fuel ctx fn [] FEMPTY entry_taint s) /\
   !fuel r. run_from fuel ctx fn t = r /\ (!e. r <> Error e) ==>
     ?fuel'. run_context fuel' ctx vs = r
 Proof
@@ -141,7 +141,7 @@ Proof
   drule gas_path_suffix >> simp[gas_count_suffix_def] >> disch_tac >>
   asm_rewrite_tac[] >> rpt conj_tac
   >- (strip_tac >>
-      `!fuel. ptr_safe_run D 0 fuel ctx fn [] FEMPTY entry_taint s` by
+      `!fuel. ptr_safe_run F D 0 fuel ctx fn [] FEMPTY entry_taint s` by
         (mp_tac (Q.SPECL [`D`,`0`,`ctx`,`fn`,`[]`,`FEMPTY`,`entry_taint`,
            `s`,`LENGTH (marks:bool list)`,`G`,`tn`,`t`] gas_path_ptr_safe_run) >>
          asm_rewrite_tac[] >> metis_tac[]) >>

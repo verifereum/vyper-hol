@@ -484,7 +484,7 @@ Proof
     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp init_s /\ init_s.vs_alloca_next + pending_alloca_size func init_s <= w2n init_s.vs_initial_fmp`
       (fn th => ACCEPT_TAC (DISCH (fst (dest_imp (concl th)))
         (CONJUNCT1 (UNDISCH th)))) >>
-  `!D. ptr_safe_step D lo 0 ctx func PG init_G init_tn
+  `!D. ptr_safe_step F D lo 0 ctx func PG init_G init_tn
     (mk_inst owner.cs_next_id JMP [Label (FST labels)] []) init_s` by
     (gen_tac >>
      qpat_assum `allocas_from lo init_s` mp_tac >>
@@ -528,7 +528,7 @@ Proof
     (init_s,init_G,init_tn) []
     (OK (jump_to (FST labels) init_s),init_G,init_tn)` by
     (gen_tac >>
-     qpat_assum `!D. ptr_safe_step D _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>
+     qpat_assum `!D. ptr_safe_step F D _ _ _ _ _ _ _ _ _` (qspec_then `D` mp_tac) >>
      qpat_assum `mem_safe_step 0 ctx _ init_s` mp_tac >>
      qpat_assum `!fuel. step_inst fuel ctx _ init_s = _` mp_tac >>
      qpat_assum `lookup_block init_s.vs_current_bb _ = SOME _` mp_tac >>

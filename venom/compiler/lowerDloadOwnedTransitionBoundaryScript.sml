@@ -27,7 +27,7 @@ QED
 Theorem ld_owned_prefix_pack_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   fn' = ld_image (HD frames) /\
@@ -76,7 +76,7 @@ QED
 Theorem ld_owned_prefix_pack:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   fn' = ld_image (HD frames) /\
@@ -113,7 +113,7 @@ Proof
   `t.vs_inst_idx = 0` by simp[] >>
   `?inst. active_inst fn inst t` by
     (irule ld_active_zero_origin >> metis_tac[]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+  `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
      vs0 C [] [] FEMPTY entry_taint fn inst t` by
     (irule frame_reachable_while_entry >> metis_tac[]) >>
   drule_all ld_sync_entry_static >>

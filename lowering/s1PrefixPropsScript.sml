@@ -123,7 +123,7 @@ QED
 
 Theorem checked_run_focus:
   (!D lo fuel ctx func PG G tn inst s.
-     ~s.vs_halted /\ ptr_safe_step D lo fuel ctx func PG G tn inst s /\
+     ~s.vs_halted /\ ptr_safe_step F D lo fuel ctx func PG G tn inst s /\
      (?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
            get_instruction bb s.vs_inst_idx = SOME inst) /\
      (inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s) /\
@@ -133,7 +133,7 @@ Theorem checked_run_focus:
        focus) /\
   (!D lo fuel ctx func PG G tn bb s.
      ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-     ptr_safe_block D lo fuel ctx func PG G tn bb s /\
+     ptr_safe_block F D lo fuel ctx func PG G tn bb s /\
      mem_safe_block fuel ctx bb s /\
      (case exec_block fuel ctx bb s of
         OK t => t.vs_halted \/
@@ -147,7 +147,7 @@ Theorem checked_run_focus:
           | _ => []))
        focus) /\
   (!D lo fuel ctx func PG G tn s.
-     ~s.vs_halted /\ ptr_safe_blocks D lo fuel ctx func PG G tn s /\
+     ~s.vs_halted /\ ptr_safe_blocks F D lo fuel ctx func PG G tn s /\
      mem_safe_blocks fuel ctx func s /\ exit_result (run_blocks fuel ctx func s) ==>
      ?bb phi focus. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
        eval_phis s bb.bb_instructions = OK phi /\ ~phi.vs_halted /\
@@ -178,7 +178,7 @@ Resume checked_run_focus[step]:
          Cases_on `NULL callee.fn_blocks` >> simp[] >>
          disch_then (SUBST1_TAC o SYM) >> simp[]) >>
       `ptr_inst_ok D lo fuel ctx func G tn inst s /\
-       ptr_safe_blocks D lo fuel ctx callee (MAP (op_prov G) call1) FEMPTY
+       ptr_safe_blocks F D lo fuel ctx callee (MAP (op_prov G) call1) FEMPTY
          (tn with t_var := FEMPTY) setup` by fs[Once ptr_safe_step_def] >>
       `mem_safe_blocks fuel ctx callee setup` by fs[Once mem_safe_step_def] >>
       qpat_x_assum `_ ==> ?bb phi focus. _` mp_tac >>
@@ -216,7 +216,7 @@ Resume checked_run_focus[block]:
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[Once exec_block_def, exit_result_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-  qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `ptr_safe_block F _ _ _ _ _ _ _ _ _ _` mp_tac >>
   qpat_x_assum `mem_safe_block _ _ _ _` mp_tac >>
   qpat_x_assum `exec_result_CASE (exec_block _ _ _ _) _ _ _ _ _` mp_tac >>
   simp[Once exec_block_def, Once gas_events_block_def] >>
@@ -246,7 +246,7 @@ Resume checked_run_focus[blocks]:
       simp[Once gas_events_blocks_def] >>
       qpat_x_assum `exit_result (run_blocks _ _ _ _)` mp_tac >>
       simp[Once run_blocks_def] >>
-      qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _` mp_tac >>
+      qpat_x_assum `ptr_safe_blocks F _ _ _ _ _ _ _ _ _` mp_tac >>
       simp[Once ptr_safe_blocks_def] >>
       qpat_x_assum `mem_safe_blocks _ _ _ _` mp_tac >>
       simp[Once mem_safe_blocks_def] >>
@@ -279,8 +279,8 @@ Resume checked_run_focus[continue]:
   drule_all step_preserves_control_flow >> strip_tac >>
   `~next.vs_halted` by (drule_all step_preserves_halted >> simp[]) >>
   qabbrev_tac `next_at = next with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `next_g = FST (ghost_step fuel ctx PG G tn inst s)` >>
-  qabbrev_tac `next_tn = SND (ghost_step fuel ctx PG G tn inst s)` >>
+  qabbrev_tac `next_g = FST (ghost_step F fuel ctx PG G tn inst s)` >>
+  qabbrev_tac `next_tn = SND (ghost_step F fuel ctx PG G tn inst s)` >>
   `?focus. gas_origin_ptr_focus (D, lo, explicit, ctx, func, PG)
      (next_at,next_g,next_tn)
      (MAP (\key. key IN explicit)
@@ -314,7 +314,7 @@ Resume checked_run_focus[jump]:
       simp[gas_origin_ptr_focus_nil]) >>
   `exec_block fuel ctx bb s = OK next` by simp[Once exec_block_def] >>
   fs[] >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_blocks D lo fuel ctx func PG next_g next_tn next` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_blocks F D lo fuel ctx func PG next_g next_tn next` >>
   qabbrev_tac `next_at = phi with vs_inst_idx := phi_prefix_length bb'.bb_instructions` >>
   `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn)
      (MAP (\key. key IN explicit) (gas_events_step fuel ctx func.fn_name inst s))

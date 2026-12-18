@@ -103,7 +103,7 @@ Definition source_unit_execution_correct_with_mods_def:
                    (initial_evaluation_context am.sources am.layouts tx NONE)
                    (initial_state am []) H obs ==>
                external_call_result_rel_mods H mods exps ret tx (res, am', rqs) r /\
-               (!fuel. ptr_safe_blocks
+               (!fuel. ptr_safe_blocks F
                  (cx_dead H
                    (initial_evaluation_context am.sources am.layouts tx NONE))
                  0 fuel unit.cu_context func [] FEMPTY entry_taint

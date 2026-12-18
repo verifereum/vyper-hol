@@ -72,9 +72,9 @@ Theorem prefix_complete_array_index_pair:
     (!b n. b+n <= p \/ p+32 <= b ==>
       mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
     t.vs_current_bb = s.vs_current_bb /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt
        (t with vs_inst_idx := s.vs_inst_idx+2)) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   drule_all deploy_ctor_array_index_observation >>
@@ -143,8 +143,8 @@ Theorem prefix_complete_array_guard_entry_mode_exact:
     qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==>
       FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -200,7 +200,7 @@ Proof
        simp[Abbr `raw`, update_var_def] >>
      drule_all (Q.INST [`ctx` |-> `ctx`, `t` |-> `raw`] ctor_checked_emitted_endpoint) >>
      strip_tac >> simp[]) >>
-  qmatch_asmsub_abbrev_tac `ptr_safe_run Ddead lo _ ctx func PG H qt _` >>
+  qmatch_asmsub_abbrev_tac `ptr_safe_run F Ddead lo _ ctx func PG H qt _` >>
   `checked ==> !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK (raw with vs_inst_idx := LENGTH st'.cs_current_insts),H,qt)` by
     (rpt strip_tac >>
@@ -292,8 +292,8 @@ Theorem prefix_complete_array_header_entry_mode_exact:
     qt.t_stor = tn.t_stor /\ qt.t_trans = tn.t_trans /\ qt.t_imm = tn.t_imm /\
     (!v. abi_decoder_older_vars st.cs_next_var v ==>
       FLOOKUP H v = FLOOKUP G v /\ op_taint qt (Var v) = op_taint tn (Var v)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -412,8 +412,8 @@ Theorem prefix_complete_array_index_entry_mode_fmp:
     t.vs_block_ctx = s.vs_block_ctx /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size func t <= w2n t.vs_initial_fmp) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt t) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn s)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt t) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn s)
 Proof
   strip_tac >>
   drule abi_decode_index_init_shape >> strip_tac >>
@@ -578,8 +578,8 @@ Theorem prefix_complete_array_setup_mode_exact_fmp:
       mem_bytes_at a n prepared.vs_memory = mem_bytes_at a n initial.vs_memory) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial)
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial)
 Proof
   strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -852,8 +852,8 @@ Theorem prefix_complete_array_setup_loop_mode_exact_fmp:
       mem_bytes_at a n prepared.vs_memory = mem_bytes_at a n initial.vs_memory) /\
     (!x. abi_decoder_older_vars st.cs_next_var x ==>
       FLOOKUP H x = FLOOKUP G x /\ op_taint qt (Var x) = op_taint tn (Var x)) /\
-    ((!fuel. ptr_safe_run Ddead lo fuel ctx func PG H qt prepared) ==>
-     !fuel. ptr_safe_run Ddead lo fuel ctx func PG G tn initial) /\
+    ((!fuel. ptr_safe_run F Ddead lo fuel ctx func PG H qt prepared) ==>
+     !fuel. ptr_safe_run F Ddead lo fuel ctx func PG G tn initial) /\
     (^PreparedPk) /\ (^PreparedLoopAt) /\
     lookup_block prepared.vs_current_bb func.fn_blocks = SOME entry_bb /\
     ?hdr_bb. lookup_block hdr func.fn_blocks = SOME hdr_bb /\ phi_prefix_length hdr_bb.bb_instructions = 0

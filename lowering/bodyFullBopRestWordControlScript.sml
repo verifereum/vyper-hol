@@ -94,7 +94,7 @@ Resume rest_word_membership_segment_compare_joint[branch]:
      fs[Abbr `v`, eval_operand_def, lookup_var_def, update_var_def,
           op_taint_def, FLOOKUP_UPDATE, bool_to_word_def]) >>
   `!fuel. step_inst fuel ctx j v = OK u` by suspend "jump_semantics" >>
-  `ptr_safe_step D lo 0 ctx fn PG G1 tn1 j v` by suspend "jump_checks" >>
+  `ptr_safe_step F D lo 0 ctx fn PG G1 tn1 j v` by suspend "jump_checks" >>
   `gas_events_step 0 ctx fn.fn_name j v = [] /\
    gas_count_step 0 ctx j v = 0 /\ mem_safe_step 0 ctx j v /\
    is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE` by
@@ -323,7 +323,7 @@ Resume rest_word_membership_segment_found_joint[found_jump]:
   `!fuel. step_inst fuel ctx j v = OK u` by
     simp[Abbr `v`, Abbr `j`, step_inst_non_invoke, mk_inst_def,
          step_inst_base_opcode_eqs, jump_to_def] >>
-  `ptr_safe_step D lo 0 ctx fn PG G1 tn1 j v` by
+  `ptr_safe_step F D lo 0 ctx fn PG G1 tn1 j v` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           Abbr `j`, source_memory_write_ranges_def,
           source_memory_read_ranges_def, mk_inst_def, op_taint_def] >>
@@ -680,7 +680,7 @@ Resume rest_word_membership_segment_increment_joint[jump]:
   `!fuel. step_inst fuel ctx j z = OK u` by
     simp[Abbr `z`, Abbr `j`, step_inst_non_invoke, mk_inst_def,
          step_inst_base_opcode_eqs, jump_to_def] >>
-  `ptr_safe_step D lo 0 ctx fn PG G2 tn2 j z` by
+  `ptr_safe_step F D lo 0 ctx fn PG G2 tn2 j z` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           Abbr `j`, source_memory_write_ranges_def,
           source_memory_read_ranges_def, mk_inst_def, op_taint_def] >>

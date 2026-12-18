@@ -45,8 +45,8 @@ Theorem slots_relabel_ptr_safe[local]:
   MEM inst.inst_opcode
     [ASSIGN;ADD;MUL;EQ;LT;ISZERO;SHR;MLOAD;JMP;JNZ;SSTORE;TSTORE] /\
   ~in_revert_forward fn s /\
-  ptr_safe_step D lo fuel ctx fn PG G tn inst s ==>
-  ptr_safe_step D lo fuel ctx fn' PG G tn inst
+  ptr_safe_step F D lo fuel ctx fn PG G tn inst s ==>
+  ptr_safe_step F D lo fuel ctx fn' PG G tn inst
     (s with <|vs_current_bb := b; vs_prev_bb := p|>)
 Proof
   strip_tac >>
@@ -63,9 +63,9 @@ Theorem slots_relabel_ordinary_ghost[local]:
   MEM inst.inst_opcode
     [ASSIGN;ADD;MUL;EQ;LT;ISZERO;SHR;MLOAD;SSTORE;TSTORE] /\
   step_inst fuel ctx inst s = OK u ==>
-  ghost_step fuel ctx PG G tn inst
+  ghost_step F fuel ctx PG G tn inst
     (s with <|vs_current_bb := b; vs_prev_bb := p|>) =
-  ghost_step fuel ctx PG G tn inst s
+  ghost_step F fuel ctx PG G tn inst s
 Proof
   strip_tac >>
   `step_inst fuel ctx inst
@@ -115,13 +115,13 @@ Proof
     (mk_asm "shape") >>
   `(?t. step_inst fuel ctx inst a = OK t /\ ~is_terminator inst.inst_opcode /\
         ~t.vs_halted /\ b = t with vs_inst_idx := SUC a.vs_inst_idx /\
-        (Gb,tnb) = ghost_step fuel ctx PG Ga tna inst a) \/
+        (Gb,tnb) = ghost_step F fuel ctx PG Ga tna inst a) \/
    (?lbl. is_terminator inst.inst_opcode /\
      step_inst fuel ctx inst a = OK (jump_to lbl a) /\ b = jump_to lbl a /\
      lbl <> L /\ Gb = Ga /\ tnb = tna)` by suspend "normalize" >>
   asm_x "shape" kall_tac >>
   drule frag_relabel_state_fields >> strip_tac >>
-  `ptr_safe_step D lo fuel ctx func PG Ga tna inst v` by
+  `ptr_safe_step F D lo fuel ctx func PG Ga tna inst v` by
     (gvs[frag_relabel_state_def] >> irule (SRULE [] slots_relabel_ptr_safe) >>
      metis_tac[]) >>
   `mem_safe_step fuel ctx inst v` by
@@ -187,9 +187,9 @@ Resume store_slots_relabel_checked_edge[ordinary]:
     (gvs[MEM,step_inst_non_invoke,step_inst_base_opcode_eqs,
          exec_pure1_def,exec_pure2_def,exec_read1_def,exec_write2_def,
          AllCaseEqs(),update_var_def,sstore_def,tstore_def]) >>
-  `ghost_step fuel ctx PG Ga tna inst
+  `ghost_step F fuel ctx PG Ga tna inst
      (a with <|vs_current_bb := (if a.vs_current_bb = L then entry else a.vs_current_bb); vs_prev_bb := p|>) =
-   ghost_step fuel ctx PG Ga tna inst a` by
+   ghost_step F fuel ctx PG Ga tna inst a` by
     (irule slots_relabel_ordinary_ghost >> gvs[MEM] >> metis_tac[]) >>
   qexists_tac `t with <|vs_current_bb := (if a.vs_current_bb = L then entry else a.vs_current_bb);
                        vs_prev_bb := p; vs_inst_idx := SUC a.vs_inst_idx|>` >>
