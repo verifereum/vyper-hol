@@ -7,7 +7,9 @@ Ancestors
   loadElimHomogeneousCurrentness loadElimStructuralCurrentness
   loadElimReachedSourceAgreement loadElimDefinitionCuts loadElimStaticGeneration
   loadElimAbsoluteKey loadElimSingletonCurrentness
-  loadElimAssignSemantics loadElimCopyGraph cfgTransformProofs cfgTransform
+  loadElimAssignSemantics loadElimCopyGraph loadElimReachedNormalize
+  loadElimConfiguredGeneration loadElimKeyReadOperational loadElimDefs
+  cfgTransformProofs cfgTransform
   stateFrame venomExecProps venomExecProofs venomState venomWf memLocDefs list rich_list
   finite_map pred_set arithmetic
 
@@ -104,6 +106,54 @@ Proof
   drule_all le_generator_key_variable_available >>
   simp[def_available_at_def] >> metis_tac[inst_output_in_fn_all_vars]
 QED
+
+Theorem le_frozen_visit_key_address:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\ le_configured_context ctx /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\
+  (!v. addr = Var v ==> v IN names) /\
+  (!v. key = LK_Op (Var v) ==> v IN names) /\
+  eval_operand addr s = SOME a /\
+  ((i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
+    key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+      (normalize_operand live []) i) \/
+   (ctx.lctx_config.lc_store = SOME i.inst_opcode /\ i.inst_operands = [addr;value] /\
+    key = load_get_write_key live ctx.lctx_bp ctx.lctx_addr_space
+      (normalize_operand live []) i)) ==>
+  le_key_address ctx.lctx_addr_space key s = SOME (w2n a)
+Proof
+  strip_tac >>
+  `i.inst_opcode <> PHI /\ MEM addr i.inst_operands` by
+    gvs[le_configured_context_def, memory_config_def, storage_config_def,
+        transient_config_def, dload_config_def, calldataload_config_def] >>
+  `eval_operand (normalize_operand graph [] addr) s = SOME a` by
+    metis_tac[le_occ_operand_copy_normalize] >>
+  qpat_x_assum `key = _` SUBST_ALL_TAC
+  >- suspend "load" >>
+  suspend "store"
+QED
+
+Resume le_frozen_visit_key_address[load]:
+  drule_all le_configured_load_opcode >> strip_tac >>
+  `load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i =
+   load_get_read_key graph ctx.lctx_bp ctx.lctx_addr_space (normalize_operand graph []) i` by
+    (irule le_empty_read_key_phi_sinks >> metis_tac[]) >>
+  asm_rewrite_tac[] >> Cases_on `i.inst_opcode = DLOAD`
+  >- (gvs[] >> irule le_dload_key_address >> simp[]) >>
+  irule le_empty_read_key_address >> gvs[] >> metis_tac[]
+QED
+
+Resume le_frozen_visit_key_address[store]:
+  drule_all le_configured_store_opcode >> strip_tac >>
+  `load_get_write_key live ctx.lctx_bp ctx.lctx_addr_space (normalize_operand live []) i =
+   load_get_write_key graph ctx.lctx_bp ctx.lctx_addr_space (normalize_operand graph []) i` by
+    (irule le_empty_write_key_phi_sinks >> metis_tac[]) >>
+  asm_rewrite_tac[] >> irule le_empty_write_key_address >> metis_tac[]
+QED
+Finalise le_frozen_visit_key_address
 
 Theorem le_frozen_lattice_sound_initial:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
