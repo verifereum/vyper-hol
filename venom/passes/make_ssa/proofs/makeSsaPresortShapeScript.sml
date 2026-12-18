@@ -2,7 +2,7 @@ Theory makeSsaPresortShape
 Ancestors
   makeSsaOrder makeSsaOrderControl makeSsaCurrentCfg makeSsaCurrentProps
   makeSsaCurrentSourceCuts makeSsaCurrentTreeTrace makeSsaDefs
-  o1MakeSsaFormats o1MakeSsaFrontier
+  o1MakeSsaFormats o1MakeSsaFrontier cfgWf
   venomInst venomWf venomFnInstsProofs venomFnScheduleRunner irSupply sorting list
 
 Theorem make_ssa_presort_well_formed_succs[local]:
@@ -44,6 +44,15 @@ Theorem make_ssa_sorted_succs_map:
 Proof
   strip_tac >> drule_all make_ssa_presort_well_formed_succs >> strip_tac >>
   metis_tac[make_ssa_order_succs_map]
+QED
+
+Theorem make_ssa_sorted_cfg:
+  make_ssa_current_fn s fn = (fn',s') /\ wf_function fn ==>
+  fn_cfg_edge fn' = fn_cfg_edge fn /\ fn_entry_label fn' = fn_entry_label fn
+Proof
+  strip_tac >> irule succs_map_cfg_edge >>
+  irule make_ssa_sorted_succs_map >> fs[wf_function_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem make_ssa_sorted_wf_components:

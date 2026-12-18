@@ -1,6 +1,6 @@
 Theory makeSsaCurrentRestore
 Ancestors
-  makeSsaCurrentWfSsa makeSsaCurrentSingleNonphiDef makeSsaCurrentSourceCuts
+  makeSsaPresortNamedCertificate makeSsaOrder makeSsaCurrentWfSsa makeSsaCurrentSingleNonphiDef makeSsaCurrentSourceCuts
   makeSsaCurrentCleanupShape makeSsaCurrentLockstepShape makeSsaCurrentCertificate
   makeSsaCurrentCarrierOwner makeSsaCurrentHistoryOwner makeSsaCurrentCfg
   makeSsaCurrentPlacementCut makeSsaCurrentOrigin makeSsaDefs
@@ -195,7 +195,7 @@ Proof
   `?eb. entry_block fn = SOME eb` by
     (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
   `all_reachable fn` by fs[make_ssa_input_ok_def] >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
+  drule_all make_ssa_presort_named_certificate >> strip_tac >>
   drule (iffLR current_wf_precleanup_certificate_stages) >> strip_tac >>
   `current_wf_phi_context s fn renamed s' A H events` by
     (irule current_wf_phi_context_intro >> fs[make_ssa_input_ok_def] >> metis_tac[]) >>
@@ -215,8 +215,9 @@ Proof
       ?d. MEM d (fn_insts fn') /\ current_inst_no_id d = current_inst_no_id di)` by
     (Cases_on `blocks_have_leading_phi fn.fn_blocks` >>
      Cases_on `blocks_have_leading_phi renamed` >>
+     simp[fn_insts_def, make_ssa_order_blocks_insts_mem] >>
      fs[simplify_current_phis_if_def, simplify_current_phis_def,
-        fn_insts_def, MEM_fn_insts_blocks_iff, MEM_MAP] >>
+        MEM_fn_insts_blocks_iff, MEM_MAP] >>
      metis_tac[]) >>
   `?b i. MEM b renamed /\ MEM i b.bb_instructions /\
       i.inst_opcode = SETFMP /\ MEM (Var v) i.inst_operands` by
