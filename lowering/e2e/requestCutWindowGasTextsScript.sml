@@ -480,3 +480,78 @@ Proof
   disch_then (qspec_then `D` assume_tac) >>
   metis_tac[o1PassContractTheory.dead_result_rel_terminates]
 QED
+
+(* R35 (ruling 9972ccf0 item 2(iii)): the gas-top site's excuse case from
+   case 3 (create_halt_exempt or the lowered memory fact at every reachable
+   configuration, and termination).  Along the compiled run's joint trace
+   either no configuration fails the prefix guard (branch B: the prefix runs
+   to the trace's last configuration, where the run ends), or a first one j0
+   does (branch A).  At j0 the memory line gives the exemption (E, through
+   W) or the lowered fact, whose ranges disjunct gives the guard, so j0 is a
+   decode read (E_dec, through decode_active_protected_suffix) or forwards a
+   revert. *)
+fun mentions_any vs t = List.exists (fn v => List.exists (aconv v) (free_vars t)) vs;
+fun has_const c t = can (find_term (same_const c)) t;
+val E_conjs = strip_conj E_hyps;
+val window_only = filter (fn h => has_const ``create_halt_run`` h orelse mentions_any [bb, j] h) E_conjs;
+val E_dec_hyps =
+  list_mk_conj (filter (fn h => not (List.exists (aconv h) window_only)) E_conjs @
+                [``decode_read_at fn0 inst0 ^s0``]);
+val E_dec_text =
+  let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
+      val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars E_dec_hyps)
+  in list_mk_forall (outer_vs, mk_imp (list_mk_conj nf_outer,
+       mk_exists (``N:num``, list_mk_forall (inner_vs, mk_imp (E_dec_hyps,
+         ``asm_run_bounded ^nf_lo (build_offset_to_pc ^prog) ^prog (2 * dimword (:256)) N
+             (entry_asm_state ^vs0 ^nf_es0)``)))))
+  end;
+
+val nf_qlast = nf_var "qlast";
+val nf_evs_v = nf_var "evs";
+val B_inner = subst [nf_j |-> ``LENGTH ^nf_evs_v``, nf_var "allow_own" |-> T,
+                     nf_var "own" |-> ``^vs0.vs_code``]
+                (list_mk_conj [nf_inner, subst [nf_j |-> ``SUC (LENGTH ^nf_evs_v)``] size_before]);
+val B_hyps = list_mk_conj (filter (fn h => not (List.exists (aconv h) nf_outer) andalso
+                                         not (is_eq h andalso aconv (lhs h) (rhs h)))
+                                  (strip_conj B_inner) @
+  [``^nf_qlast = JointConfig stk PG G tn fn inst s oms om hs h``,
+   ``~in_revert_forward fn s /\ focus_s7_symbolic_guard_own ^nf_lo ^nf_cpl fn inst s``,
+   ``!e q'. ~joint_transition ^nf_unit.cu_context ^nf_qlast e q'``,
+   ``terminates (run_context fuel ^nf_unit.cu_context ^vs0)``]);
+val E_B_text =
+  let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
+      val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars B_hyps)
+  in list_mk_forall (outer_vs, mk_imp (list_mk_conj nf_outer,
+       mk_exists (``N:num``, list_mk_forall (inner_vs, mk_imp (B_hyps,
+         ``asm_run_bounded ^nf_lo (build_offset_to_pc ^prog) ^prog (2 * dimword (:256)) N
+             (entry_asm_state ^vs0 ^nf_es0)``)))))
+  end;
+
+val site_vars = [nf_rp, nf_unit, nf_cpl, nf_prog, nf_lo, ``env:string |-> word8 list``,
+                 vs0, nf_es0, ``fuel:num``];
+val site_hyps =
+  list_mk_conj (filter (fn h => null (filter (fn v => not (List.exists (aconv v) site_vars))
+                                              (free_vars h)) andalso
+                               not (List.exists (aconv h) nf_outer))
+                       E_conjs @
+  [``max_live_eom ^nf_unit.cu_context = SOME eom``,
+   ``mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                              lowered_mem_fact eom ctx fn inst s) ^nf_unit.cu_context ^vs0``,
+   ``mem_inv (\ctx fn inst s. inst_create_size_ok inst s) ^nf_unit.cu_context ^vs0``,
+   ``code_end_offset_ok (\ctx fn inst u. raw_reachable ^vs0 ctx fn inst u /\
+                           ~in_static_abort_prefix fn u) ^nf_unit.cu_context``,
+   ``terminates (run_context fuel ^nf_unit.cu_context ^vs0)``]);
+val site_text =
+  let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
+      val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars site_hyps)
+  in list_mk_forall (outer_vs, mk_imp (list_mk_conj nf_outer,
+       mk_exists (``N:num``, list_mk_forall (inner_vs, mk_imp (site_hyps,
+         ``asm_run_bounded ^nf_lo (build_offset_to_pc ^prog) ^prog (2 * dimword (:256)) N
+             (entry_asm_state ^vs0 ^nf_es0)``)))))
+  end;
+val () = List.app (fn (l, t) =>
+  if null (free_vars t) then (print ("\n==== " ^ l ^ " ====\n"); print_term t; print "\n")
+  else raise Fail ("free variable in " ^ l))
+  [("E_dec, branch A at a decode read", E_dec_text),
+   ("E_B, branch B, no failing configuration", E_B_text),
+   ("SITE, the gas top's excuse case from case 3", site_text)];
