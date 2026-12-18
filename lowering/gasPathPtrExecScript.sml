@@ -64,7 +64,7 @@ Proof
   >- (simp[run_from_frame_run, frame_run_def] >>
       metis_tac[block_run_step])
   >- (qspecl_then [`fe + fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`, `s`,
-                   `inst`, `t'`] mp_tac ghost_block_step >>
+                   `inst`, `t'`] mp_tac (Q.INST [`retaint` |-> `F`] ghost_block_step) >>
       simp[ghost_run_def]) >>
   strip_tac >>
   `ptr_safe_block D lo fuel ctx fn PG G1 tn1 bb
@@ -75,7 +75,7 @@ Proof
   `ptr_safe_step D lo (fe + fuel) ctx fn PG G tn inst s` by
     (irule (cj 1 ptr_safe_fuel_mono_up) >> qexists_tac `fe` >> simp[]) >>
   qspecl_then [`D`, `lo`, `fe + fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`,
-               `s`, `inst`, `t'`] mp_tac ptr_safe_block_step >>
+               `s`, `inst`, `t'`] mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_step) >>
   simp[ptr_safe_run_def] >>
   fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED
@@ -316,7 +316,7 @@ Proof
         simp[jump_to_def] >>
       qspecl_then [`D`, `lo`, `SUC (fuel + m)`, `ctx`, `fn`, `PG`, `G`, `tn`,
                    `bb`, `s`, `inst`, `jump_to lbl s`] mp_tac
-        ptr_safe_block_terminator >>
+        (Q.INST [`retaint` |-> `F`] ptr_safe_block_terminator) >>
       simp[] >> disch_then kall_tac >>
       Cases_on `lookup_block lbl fn.fn_blocks`
       >- simp[Once ptr_safe_blocks_def] >>
@@ -329,7 +329,7 @@ Proof
        OK (jump_to lbl s)` by simp[eval_phis_no_phi] >>
       qspecl_then [`D`, `lo`, `fuel + m`, `ctx`, `fn`, `PG`, `G`, `tn`,
                    `jump_to lbl s`, `target`, `jump_to lbl s`] mp_tac
-        ptr_safe_blocks_block >>
+        (Q.INST [`retaint` |-> `F`] ptr_safe_blocks_block) >>
       simp[] >> disch_then kall_tac >>
       first_x_assum (qspec_then `fuel + m` mp_tac) >> simp[ptr_safe_run_def])
   >~ [`eval_phis _ _ = OK entered`]
@@ -353,7 +353,7 @@ Proof
   first_x_assum (qspec_then `SUC (fuel + m)` mp_tac) >>
   simp[ptr_safe_run_def] >> strip_tac >>
   qspecl_then [`D`, `lo`, `SUC (fuel + m)`, `ctx`, `fn`, `PG`, `G`, `tn`,
-               `bb`, `s`, `inst`, `u`] mp_tac ptr_safe_block_step >>
+               `bb`, `s`, `inst`, `u`] mp_tac (Q.INST [`retaint` |-> `F`] ptr_safe_block_step) >>
   simp[] >>
   fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED

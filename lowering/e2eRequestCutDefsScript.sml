@@ -113,7 +113,7 @@
  *)
 Theory e2eRequestCutDefs
 Ancestors
-  ptrDisciplineCut
+  calleeEntryTaintDrop
   e2eDefs sourceUnitExecution vyperLoweringCorrect supportedProgram compileVyper
   vyperStorageFootprint extCallOracle vyperInterpreter vyperCalldata
   callTrace frameOutcome vfmExecution vfmState vfmAccountFrame
@@ -140,9 +140,67 @@ End
    including the one making the request at index k.  Requests only grow,
    and every call records one, computed precompiles included
    (record_request). *)
-Theorem request_cut_def = ptrDisciplineCutTheory.request_cut_def
-Theorem ptr_discipline_rq_upto_def = ptrDisciplineCutTheory.ptr_discipline_rq_upto_def
-Theorem taint_within_rq_upto_def = ptrDisciplineCutTheory.taint_within_rq_upto_def
+Definition request_cut_def:
+  request_cut (k:num) (s:venom_state) <=> LENGTH s.vs_requests <= k
+End
+
+(* ptr_discipline_upto with the request cut in place of the gas cut. *)
+Definition ptr_discipline_rq_upto_def:
+  ptr_discipline_rq_upto retaint (lo:num) k ctx vs <=>
+    lo <= vs.vs_alloca_next /\
+    (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+           ctx.ctx_functions) /\
+    !stk PG G tn fn inst s.
+      frame_reachable_while retaint (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
+      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
+      allocas_from lo s /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+End
+
+(* taint_within_upto with the request cut, at the pre-step state, in place
+   of the gas cut.  The state making the k-th request is inside the cut, so
+   that request's storage taint is dead. *)
+Definition taint_within_rq_upto_def:
+  taint_within_rq_upto retaint D k ctx vs <=>
+    (!stk PG G tn fn inst s fuel s'.
+       frame_reachable retaint vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+       step_inst fuel ctx inst s = OK s' /\
+       LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
+       tn.t_stor SUBSET
+         D.d_stor s.vs_call_ctx.cc_address
+           (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+       tn.t_trans SUBSET
+         D.d_trans s.vs_call_ctx.cc_address
+           (s.vs_transient s.vs_call_ctx.cc_address)) /\
+    (!stk PG G tn fn inst s fuel s_h.
+       frame_reachable retaint vs ctx stk PG G tn fn inst s /\ request_cut k s /\
+       active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+       step_inst fuel ctx inst s = Halt s_h ==>
+       (step_taint inst s s_h tn).t_stor SUBSET
+         D.d_stor s_h.vs_call_ctx.cc_address
+           (s_h.vs_accounts s_h.vs_call_ctx.cc_address).storage /\
+       (step_taint inst s s_h tn).t_trans SUBSET
+         D.d_trans s_h.vs_call_ctx.cc_address
+           (s_h.vs_transient s_h.vs_call_ctx.cc_address) /\
+       (step_taint inst s s_h tn).t_imm SUBSET D.d_imm s_h.vs_immutables /\
+       ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata)
+End
+
+Overload ptr_discipline_rq_upto[inferior] = ``ptr_discipline_rq_upto F``
+Overload taint_within_rq_upto[inferior] = ``taint_within_rq_upto F``
+
+Theorem callee_entry_taint_drop_rq_upto:
+  (ptr_discipline_rq_upto T lo k ctx vs ==> ptr_discipline_rq_upto F lo k ctx vs) /\
+  (taint_within_rq_upto T D k ctx vs ==> taint_within_rq_upto F D k ctx vs)
+Proof
+  conj_tac
+  >- (simp[ptr_discipline_rq_upto_def] >> metis_tac[reachable_ptr_state_down]) >>
+  simp[taint_within_rq_upto_def] >> strip_tac >> conj_tac
+  >- (drule (Q.INST [`cut` |-> `request_cut k`] request_taint_down) >> simp[]) >>
+  drule (Q.INST [`cut` |-> `request_cut k`] halt_taint_down) >> simp[]
+QED
 
 (* The four S3 facts of the old prefix arm (raw_unit_memory_ok,
    ptr_discipline lo, taint_within D, mem_inv dload_offset_ok), each up to

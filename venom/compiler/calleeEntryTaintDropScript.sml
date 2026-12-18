@@ -1,6 +1,6 @@
 Theory calleeEntryTaintDrop
 Ancestors
-  ptrDiscipline ptrSafeRun ptrDisciplineCut decodeStopReach
+  ptrDiscipline ptrSafeRun decodeStopReach
   o2DseStepTaintMonoScratch pred_set finite_map list
 
 Theorem taint_le_refl[local,simp]:
@@ -98,12 +98,6 @@ val callee_entry_taint_drop_statement = ``
   !ctx vs lo D.
     (ptr_discipline T lo ctx vs ==> ptr_discipline F lo ctx vs) /\
     (taint_within T D ctx vs ==> taint_within F D ctx vs) /\
-    (!n. ptr_discipline_upto T lo n ctx vs ==>
-         ptr_discipline_upto F lo n ctx vs) /\
-    (!n. taint_within_upto T D n ctx vs ==> taint_within_upto F D n ctx vs) /\
-    (!k. ptr_discipline_rq_upto T lo k ctx vs ==>
-         ptr_discipline_rq_upto F lo k ctx vs) /\
-    (!k. taint_within_rq_upto T D k ctx vs ==> taint_within_rq_upto F D k ctx vs) /\
     (!fuel func PG G tn bb s.
        ptr_safe_block T D lo fuel ctx func PG G tn bb s ==>
        ptr_safe_block F D lo fuel ctx func PG G tn bb s) /\
@@ -294,7 +288,7 @@ Proof
   metis_tac[ptr_state_ok_def, taint_ok_down, decode_stop_down]
 QED
 
-Theorem reachable_ptr_state_down[local]:
+Theorem reachable_ptr_state_down:
   (!stk PG G tn func inst s.
      frame_reachable_while T (\G tn func inst s. ~decode_stop G tn func s)
        vs ctx stk PG G tn func inst s /\ cut s ==>
@@ -341,7 +335,7 @@ Proof
   simp[taint_le_def] >> metis_tac[SUBSET_TRANS]
 QED
 
-Theorem request_taint_down[local]:
+Theorem request_taint_down:
   (!stk PG G tn func inst s fuel s'.
      frame_reachable T vs ctx stk PG G tn func inst s /\ cut s /\
      active_inst func inst s /\ inst.inst_opcode <> INVOKE /\
@@ -371,7 +365,7 @@ Proof
   metis_tac[taint_storage_bound_down]
 QED
 
-Theorem halt_taint_down[local]:
+Theorem halt_taint_down:
   (!stk PG G tn func inst s fuel s_h.
      frame_reachable T vs ctx stk PG G tn func inst s /\ cut s /\
      active_inst func inst s /\ inst.inst_opcode <> INVOKE /\
@@ -420,14 +414,6 @@ Proof
       irule taint_halt_bound_down >> conj_tac
       >- (qexists_tac `large_ret` >> simp[]) >>
       qexists_tac `large` >> simp[])
-  >- (simp[ptr_discipline_upto_def] >> metis_tac[reachable_ptr_state_down])
-  >- (simp[taint_within_upto_def] >> gen_tac >> strip_tac >> conj_tac
-      >- (drule (Q.INST [`cut` |-> `gas_cut n vs`] request_taint_down) >> simp[]) >>
-      drule (Q.INST [`cut` |-> `gas_cut n vs`] halt_taint_down) >> simp[])
-  >- (simp[ptr_discipline_rq_upto_def] >> metis_tac[reachable_ptr_state_down])
-  >- (simp[taint_within_rq_upto_def] >> gen_tac >> strip_tac >> conj_tac
-      >- (drule (Q.INST [`cut` |-> `request_cut k`] request_taint_down) >> simp[]) >>
-      drule (Q.INST [`cut` |-> `request_cut k`] halt_taint_down) >> simp[])
   >- metis_tac[ptr_safe_taint_down, taint_le_refl]
   >- metis_tac[ptr_safe_taint_down, taint_le_refl]
   >- metis_tac[ptr_safe_run_taint_down, taint_le_refl]
