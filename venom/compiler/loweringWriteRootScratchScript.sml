@@ -2,7 +2,7 @@ Theory loweringWriteRootScratch
 Ancestors
   compileEnv context exprLoweringProps fragExec loweringShapeDefs
   venomInst venomExecSemantics memLocDefs pointerConfinedDefs ptrDiscipline
-  list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix
+  list pred_set finite_map words functionInlinerPtrCheck compilerInstructionSuffix pointerClosure
   lowerDloadPtrClosure allocaRemapSSA o1LowerDloadClosure
 
 val one_origin = ``\P func v.
@@ -191,6 +191,49 @@ Proof
   simp[Abbr `addr_inst`, mk_inst_def, is_pointer_preserving_op_def] >>
   conj_tac >- (rpt strip_tac >> gvs[]) >>
   qexists_tac `root` >> simp[]
+QED
+
+Triviality one_origin_root_output:
+  v IN ptr_roots P func /\
+  (!i. MEM i (fn_insts func) /\ MEM v i.inst_outputs ==> i = inst) /\
+  ~is_pointer_preserving_op inst.inst_opcode ==>
+  ^one_origin P func v
+Proof
+  BETA_TAC >> strip_tac >> qexists_tac `v` >> simp[] >> conj_tac
+  >- (irule (REWRITE_RULE [SUBSET_DEF] pointer_derived_vars_roots) >> simp[]) >>
+  rpt strip_tac >>
+  qpat_x_assum `v IN pointer_derived_vars func {other}` mp_tac >>
+  simp[pointer_derived_vars_def, SET_TO_LIST_SING] >>
+  disch_then (mp_tac o MATCH_MP (SPEC_ALL pointer_use_vars_mem_char)) >>
+  simp[] >> strip_tac >> gvs[] >>
+  rename1 `MEM edge blk.bb_instructions` >>
+  `MEM edge (fn_insts func)` by metis_tac[mem_fn_insts_intro] >>
+  `edge = inst` by metis_tac[] >>
+  gvs[]
+QED
+
+Triviality emitted_buffer_one_origin:
+  compile_alloc_buffer sz before_emit = (buf,after_emit) /\
+  fn_has_code before_emit after_emit func /\
+  (!v. buf.buf_operand = Var v ==>
+    FILTER (\i. MEM v i.inst_outputs) (fn_insts func) =
+      [mk_inst before_emit.cs_next_id ALLOCA [Lit (n2w sz)] [v]]) ==>
+  ?v. buf.buf_operand = Var v /\ ^one_origin P func v
+Proof
+  BETA_TAC >> strip_tac >>
+  drule added_insts_allocate >> strip_tac >> gvs[] >>
+  qabbrev_tac `alloc = mk_inst before_emit.cs_next_id ALLOCA [Lit (n2w sz)] [q]` >>
+  `MEM alloc (fn_insts func)` by
+    (irule added_insts_function_member >>
+     qexistsl_tac [`before_emit`, `after_emit`] >> fs[Abbr `alloc`, ci_mono_def]) >>
+  `q IN ptr_roots P func` by
+    (simp[ptr_roots_def, alloca_roots_def] >> disj1_tac >> disj1_tac >>
+     qexists_tac `alloc` >> simp[Abbr `alloc`, mk_inst_def, inst_output_def]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`inst` |-> `alloc`] one_origin_root_output)) >>
+  simp[Abbr `alloc`, mk_inst_def, is_pointer_preserving_op_def] >>
+  rpt strip_tac >>
+  `MEM i (FILTER (\j. MEM q j.inst_outputs) (fn_insts func))` by simp[MEM_FILTER] >>
+  gvs[mk_inst_def]
 QED
 
 Triviality write_root_invariant_rebind:
