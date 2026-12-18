@@ -5,7 +5,10 @@ Ancestors
 Theorem le_reached_collected_action_latest_join:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  MEM pa (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  MEM pa (FST (collect_phi_actions su m ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) /\
   pa.pa_load_lbl = s.vs_current_bb ==>
   ?before after bb u p.
     es = before ++ [PhiOcc bb u p] ++ after /\

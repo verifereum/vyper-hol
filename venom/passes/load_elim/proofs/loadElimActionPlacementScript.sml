@@ -2,12 +2,15 @@ Theory loadElimActionPlacement
 Ancestors
   loadElimJoinPlacement loadElimOccurrence loadElimOccurrenceCoverage
   loadElimActualGeneration loadElimOriginHelpers loadElimPhiCapture
-  loadElimDefs loadElimOccurrenceInversion venomWf venomInst list rich_list
+  loadElimDefs loadElimOccurrenceInversion loadElimRoundStructure venomWf venomInst list rich_list
 
 Theorem le_reached_collected_action_join:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  MEM pa (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  MEM pa (FST (collect_phi_actions su m ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) /\
   pa.pa_load_lbl = s.vs_current_bb ==>
   MEM pa.pa_join_lbl (le_occ_route es) /\
   fn_entry_label fn <> SOME pa.pa_join_lbl
@@ -19,21 +22,34 @@ Proof
   drule collect_phi_actions_member >> strip_tac >>
   drule compute_phi_action_origin >> strip_tac >>
   drule le_compute_phi_action_certificate >> strip_tac >>
-  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-    metis_tac[venomExecPropsTheory.MEM_lookup_block, wf_function_def, fn_labels_def] >>
-  `pa.pa_join_lbl = find_join_block (cfg_analyze fn) {} (LAST (le_occ_route es))` by
+  drule_all le_round_current_label_lookup >> strip_tac >>
+  `idx <= LENGTH orig.bb_instructions` by (gvs[] >> decide_tac) >>
+  `!l. (?(b:basic_block). l = b.bb_label /\ MEM b fn.fn_blocks) <=>
+       (?(b:basic_block). l = b.bb_label /\ MEM b original.fn_blocks)` by
+    (pure_rewrite_tac [GSYM MEM_MAP] >> fs[fn_labels_def]) >>
+  `EVERY (\l. ?(b:basic_block). MEM b original.fn_blocks /\ b.bb_label = l)
+      (le_occ_route es)` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `pa.pa_join_lbl = find_join_block (cfg_analyze original) {} (LAST (le_occ_route es))` by
     metis_tac[] >>
   qpat_x_assum `pa.pa_join_lbl = find_join_block _ _ (LAST _)`
-    (fn th => pure_rewrite_tac[th]) >>
-  irule le_multivalue_point_find_join >>
-  gvs[] >> qexists_tac `ctx` >>
-  goal_assum (drule_at Any) >> simp[]
+    (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_x_assum `fn_entry_label fn = fn_entry_label original`
+    (fn th => PURE_REWRITE_TAC [th] >> assume_tac th) >>
+  match_mp_tac (Q.INST [`fn` |-> `original`, `bb` |-> `orig`,
+    `xs` |-> `le_occ_route es`, `ctx` |-> `snapshot`, `n` |-> `idx`,
+    `ops` |-> `vs`, `k` |-> `load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+                              (normalize_operand visit_dfg []) inst`]
+    le_multivalue_point_find_join) >>
+  fs[arithmeticTheory.GREATER_DEF] >> metis_tac[]
 QED
 
 Theorem le_collected_action_occurrence:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  MEM pa (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  MEM pa (FST (collect_phi_actions su m ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) /\
   pa.pa_load_lbl = s.vs_current_bb ==>
   ?before after bb u v.
     es = before ++ [PhiOcc bb u v] ++ after /\ bb.bb_label = pa.pa_join_lbl
@@ -44,7 +60,10 @@ QED
 Theorem le_reached_collected_action_nonentry:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  MEM pa (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  MEM pa (FST (collect_phi_actions su m ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) /\
   pa.pa_load_lbl = s.vs_current_bb ==>
   fn_entry_label fn <> SOME pa.pa_join_lbl
 Proof
@@ -54,7 +73,10 @@ QED
 Theorem le_reached_collected_action_before_nonempty:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  MEM pa (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  MEM pa (FST (collect_phi_actions su m ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) /\
   pa.pa_load_lbl = s.vs_current_bb /\
   es = before ++ [PhiOcc bb u v] ++ after /\ bb.bb_label = pa.pa_join_lbl ==>
   before <> []
@@ -71,7 +93,10 @@ QED
 Theorem le_reached_collected_action_occurrence:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
-  MEM pa (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) /\
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
+  MEM pa (FST (collect_phi_actions su m ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) /\
   pa.pa_load_lbl = s.vs_current_bb ==>
   ?before after bb u v.
     es = before ++ [PhiOcc bb u v] ++ after /\
