@@ -366,6 +366,25 @@ Proof
  metis_tac[]
 QED
 
+Theorem cse_static_trace_incoming_exit:
+ ∀fn ps. cse_static_trace fn ps ⇒
+ ∀lbl k. LAST ps = (lbl,k) ∧ fn_entry_label fn ≠ SOME lbl ⇒
+ ∃pre suffix pred bb. ps = pre ++ suffix ∧ suffix ≠ [] ∧
+   cse_static_trace fn pre ∧ LAST pre = (pred,LENGTH bb.bb_instructions) ∧
+   lookup_block pred fn.fn_blocks = SOME bb ∧ fn_cfg_edge fn pred lbl
+Proof
+ gen_tac >> ho_match_mp_tac cse_static_trace_strongind >> rpt conj_tac
+ >- simp[]
+ >- (rpt gen_tac >> strip_tac >>
+     simp[rich_listTheory.LAST_APPEND_NOT_NIL] >> rpt strip_tac >> gvs[] >>
+     rename1 `LAST pre = (pred,LENGTH incoming.bb_instructions)` >>
+     qexistsl [`pre`, `suffix ++ [(lbl,SUC k)]`, `pred`, `incoming`] >>
+     simp[listTheory.APPEND_ASSOC]) >>
+ rpt gen_tac >> strip_tac >>
+ simp[rich_listTheory.LAST_APPEND_NOT_NIL] >> rpt strip_tac >> gvs[] >>
+ qexistsl [`ps`, `[(next,0)]`, `lbl`, `bb`] >> simp[]
+QED
+
 Theorem cse_dominates_local_order_preorder:
  wf_function fn /\
  lookup_block db.bb_label fn.fn_blocks = SOME db /\
