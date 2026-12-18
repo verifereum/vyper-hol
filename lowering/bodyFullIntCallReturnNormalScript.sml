@@ -12,6 +12,7 @@ Ancestors context[qualified,ignore_grammar]
   gasOutcomeFullMods[qualified] bodyFullPostsMods[qualified]
   gasOutcomeFullBindMods[qualified] bodyInvCodeProps[qualified]
   bodyFullSubscriptLiveImmSelect[qualified]
+  bodyInvParamPrefix[qualified] gasOriginGhostSitePlacement[qualified] ghostSitePlacement[qualified]
 
 Libs
   monadsyntax
@@ -876,6 +877,7 @@ Theorem intcall_return_normal_owned_kept:
          vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
            (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
          ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -1050,6 +1052,26 @@ Resume intcall_return_normal_owned_kept[intret]:
   asm "entry" (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- metis_tac[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
   strip_tac >>
+  `!D ms u Gu tu.
+    gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (t,G,tn) ms (OK u,Gu,tu) ==> ghost_sites_placed ctx Gu u` by
+    (rpt gen_tac >> disch_tac >>
+     qhdtm_assum `intcall_entry_full_mods`
+       (strip_assume_tac o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
+     `alloca_inv t` by
+       (qpat_assum `stmt_state_rel _ ctx func cenv cx (es1 with scopes := prev) t`
+         (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     drule_all_then strip_assume_tac bodyInvParamPrefixTheory.contract_inv_function_param_prefix >>
+     qpat_assum `gas_origin_ptr_path _ (t,G,tn) ms (OK u,Gu,tu)`
+       (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         gasOriginGhostSitePlacementTheory.gas_origin_ptr_path_fragment_ghost_sites_placed)) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`lookup_block t.vs_current_bb func.fn_blocks = SOME bb`,
+        `get_instruction bb t.vs_inst_idx = SOME inst`,
+        `inst.inst_opcode = INVOKE`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     metis_tac[optionTheory.SOME_11, EVAL ``INVOKE <> PARAM``]) >>
   `ptr_inst_ok (DF (storage_trace_horizon ee.storage_trace)) lo 0 ctx func G tn inst t` by
     (drule_all intcall_entry_invoke_ptr >> simp[]) >>
   rename1 `cenv.ce_func_info _ = (nret,rbs,pvs)` >>
@@ -1154,7 +1176,9 @@ Resume intcall_return_normal_owned_kept[intret]:
   `op_taint tn (Var root) = {} /\
    FLOOKUP G root = SOME (off,rbuf.buf_size) /\
    lo <= off /\ off + rbuf.buf_size <= t.vs_alloca_next` by
-    (qpat_assum `!ty p buf. vv = LocatedValue ty p /\ _ ==> _`
+    (qhdtm_assum `intcall_entry_full_mods`
+       (strip_assume_tac o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
+     qpat_assum `!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==> _`
        (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (src,name))`,
                      `base_ptr rbuf`,`rbuf`] mp_tac) >>
      map_every (fn p => qpat_assum p mp_tac)
@@ -1427,6 +1451,14 @@ Resume intcall_return_normal_owned_kept[register_post]:
   disch_then (mk_asm "certificate") >>
   `out with gas_obs := [] = out` by
     (qpat_assum `!tail. unlock_if_nr _ _ _ _ = _` (qspec_then `[]` mp_tac) >> simp[]) >>
+  `ghost_sites_placed ctx Gs stored` by
+    (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
+                    gas_origin_ptr_path _ (t,G,tn) _ (OK _,Gs,ts)`
+       (qspec_then `H'` (drule_then (fn path =>
+         qpat_assum `!D ms u Gu tu. gas_origin_ptr_path _ _ _ _ ==> _`
+           (mp_tac o C MATCH_MP path o SPEC_ALL)))) >>
+     simp[ghostSitePlacementTheory.ghost_sites_placed_inst_idx]) >>
+  qpat_assum `ghost_sites_placed ctx Gs stored` mp_tac >>
   qpat_assum `out with gas_obs := [] = out` mp_tac >>
   qpat_assum `vv = LocatedValue _ _` mp_tac >>
   qpat_assum `sm.cs_current_insts = _ ++ _` mp_tac >>
@@ -1504,6 +1536,13 @@ Resume intcall_return_normal_owned_kept[void_post]:
      drule vyperStorageFootprintTheory.valid_horizon_frame >>
      disch_then (qspecl_then [`st0`,`out`,`ee with gas_obs := []`,
        `INL ()`,`cx`,`H'`] mp_tac) >> simp[]) >>
+  `ghost_sites_placed ctx G returned` by
+    (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
+                    gas_origin_ptr_path _ (t,G,tn) _ (OK _,G,_)`
+       (qspec_then `H'` (drule_then (fn path =>
+         qpat_assum `!D ms u Gu tu. gas_origin_ptr_path _ _ _ _ ==> _`
+           (ACCEPT_TAC o REWRITE_RULE [ghostSitePlacementTheory.ghost_sites_placed_inst_idx] o
+             C MATCH_MP path o SPEC_ALL))))) >>
   conj_tac
   >- (qpat_assum `!H'. valid_horizon cx st0 H' ee.storage_trace ==> gas_origin_ptr_path _ _ _ _` irule >> simp[]) >>
   conj_tac >-
@@ -1516,6 +1555,10 @@ Resume intcall_return_normal_owned_kept[void_post]:
   (impl_tac >- simp[]) >> strip_tac >>
   asm "entry" (qspec_then `H'` mp_tac) >>
   (impl_tac >- metis_tac[]) >> strip_tac >>
+  `s0.vs_alloca_next <= t.vs_alloca_next` by
+    (qhdtm_assum `intcall_entry_full_mods`
+       (strip_assume_tac o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
+     first_assum ACCEPT_TAC) >>
   `dead_lo_ok H' (DF H') lo cenv cx` by simp[] >>
   qpat_assum `!tail. intcall_callee_src_at _ _ _ _ _ _ _ = _`
     (qspec_then `[]` assume_tac) >>
@@ -1770,7 +1813,9 @@ Resume intcall_return_normal_owned_kept[void_buffer]:
     FLOOKUP t.vs_allocas sa.cs_next_id = SOME (b,rbuf.buf_size) /\
     sa.cs_next_id < sm.cs_next_id /\ lo <= b /\
     b + rbuf.buf_size <= t.vs_alloca_next` by
-   (qpat_assum `!ty' p buf. vv = LocatedValue ty' p /\ p.ptr_buf = SOME buf ==> _` mp_tac >>
+   (qhdtm_assum `intcall_entry_full_mods`
+      (strip_assume_tac o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
+    qpat_assum `!ty' p buf. vv = LocatedValue ty' p /\ p.ptr_buf = SOME buf ==> _` mp_tac >>
     qpat_assum `vv = LocatedValue ret (base_ptr rbuf)` mp_tac >>
     rpt (pop_assum kall_tac) >> simp[contextTheory.base_ptr_def] >>
     metis_tac[]) >>
@@ -2090,6 +2135,7 @@ Theorem intcall_return_normal_owned:
          vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
            (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
          ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
