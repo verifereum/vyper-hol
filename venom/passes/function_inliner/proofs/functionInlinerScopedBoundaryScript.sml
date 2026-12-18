@@ -2884,6 +2884,12 @@ Overload inl_boundary_live_frames[local] =
     EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g tG tv /\
       inl_reach_zero_offsets g tG t) (f::fs)``
 
+Overload inl_boundary_active_params[local] =
+  ``\(fs:inl_frame list) sites dyn HP PG tPG src dst.
+    fs = [] ==> LENGTH PG <= LENGTH src /\
+    inl_reach_param_ghost sites dyn HP PG tPG /\
+    inl_reach_zero_param_offsets HP PG tPG src dst``
+
 Triviality inl_first_cut_replay_branch:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -6241,7 +6247,9 @@ Triviality inl_boundary_ordinary_saved:
           (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var /\
         inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
         inl_reach_mem_taint lo sites' dyn'
-          (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt))
+          (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)) /\
+    (!tPG. inl_boundary_active_params fs sites dyn HP PG tPG s.vs_params a.ia_state.vs_params ==>
+      inl_boundary_active_params fs sites' dyn' HP PG tPG post.vs_params na.ia_state.vs_params)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_boundary_source_shape >> strip_tac >>
@@ -6682,6 +6690,12 @@ Proof
      qpat_assum `discarded' owner = _` (PURE_ONCE_REWRITE_TAC o single) >>
      qpat_assum `post.vs_current_bb = _` (PURE_ONCE_REWRITE_TAC o single) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!tPG. inl_boundary_active_params fs sites dyn HP PG tPG s.vs_params a.ia_state.vs_params ==>
+     inl_boundary_active_params fs sites' dyn' HP PG tPG post.vs_params na.ia_state.vs_params` by
+    (BETA_TAC >>
+     `post.vs_params = s.vs_params` by (irule step_preserves_params >> metis_tac[]) >>
+     asm_simp_tac (srw_ss()) [] >> rpt strip_tac >>
+     irule inl_reach_param_ghost_submaps >> metis_tac[]) >>
   qexistsl_tac [`g`,`na`,`tp`,`occurrence_sites_step owner B i post`,
     `occurrence_step owner HP H i post`,`sites'`,`dyn'`,`discarded'`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -7155,7 +7169,9 @@ Triviality inl_boundary_ordinary_packet:
         inl_reach_mem_taint lo sites' dyn'
           (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
         EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
-          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs)
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs) /\
+    (!tPG. inl_boundary_active_params fs sites dyn HP PG tPG s.vs_params a.ia_state.vs_params ==>
+      inl_boundary_active_params fs sites' dyn' HP PG tPG post.vs_params na.ia_state.vs_params)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `i.inst_opcode = SETFMP`
@@ -7211,10 +7227,34 @@ Proof
          impl_tac >- (qpat_assum `g.if_state = _` (fn th => PURE_REWRITE_TAC [th]) >>
            first_assum ACCEPT_TAC) >>
          disch_then (ACCEPT_TAC o BETA_RULE)) >>
+      `!tPG. inl_boundary_active_params fs sites dyn HP PG tPG s.vs_params a.ia_state.vs_params ==>
+          inl_boundary_active_params fs sites saved HP PG tPG post.vs_params na.ia_state.vs_params` by
+        (BETA_TAC >>
+         `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode` by
+           simp[is_terminator_def] >>
+         `post.vs_params = s.vs_params /\ na.ia_state.vs_params = a.ia_state.vs_params` by
+           (conj_tac >- (irule step_preserves_params >> metis_tac[]) >>
+            `tp.vs_params = a.ia_state.vs_params` by (irule step_preserves_params >> metis_tac[]) >>
+            asm_simp_tac (srw_ss()) []) >>
+         asm_simp_tac (srw_ss()) [] >> rpt strip_tac >>
+         `inl_param_values sites saved (w2n na.ia_state.vs_fmp) HP PG
+             s.vs_params a.ia_state.vs_params` by
+           (qpat_assum `q' = _` (fn eq =>
+            qpat_assum `inl_site_boundary_projected discarded' _ _ _ _ _ _ q' _ _ _ _ _ _ _ _ _ _ _ _`
+              (mp_tac o PURE_REWRITE_RULE [eq, inl_site_boundary_projected_def])) >>
+            simp_tac (srw_ss()) [] >> fs[]) >>
+         irule inl_reach_param_ghost_saved >>
+         conj_tac >- (qexists_tac `dyn` >> simp[]) >>
+         qexistsl_tac [`w2n na.ia_state.vs_fmp`,`a.ia_state.vs_params`,`s.vs_params`] >>
+         fs[]) >>
       qexistsl_tac [`g`,`na`,`tp`,`B`,`H`,`sites`,`saved`,`discarded'`] >>
-      asm_rewrite_tac[] >> simp[MEM, inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def]) >>
-  mp_tac (SPEC_ALL inl_boundary_ordinary_saved) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]
+      asm_rewrite_tac[] >> simp[MEM, inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def] >>
+      metis_tac[]) >>
+  mp_tac (BETA_RULE (SPEC_ALL inl_boundary_ordinary_saved)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`g`,`na`,`tp`,`B'`,`H'`,`sites'`,`dyn'`,`discarded'`] >>
+  BETA_TAC >> asm_rewrite_tac []
 QED
 
 Triviality inl_boundary_prefix_ordinary:

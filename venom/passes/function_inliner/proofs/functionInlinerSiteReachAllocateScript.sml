@@ -314,15 +314,6 @@ Proof
   fs[inl_reach_mem_taint_def, IN_UNION] >> metis_tac[]
 QED
 
-Theorem inl_reach_alloc_param_ghost[local]:
-  inl_reach_param_ghost sites dyn HP PG tPG /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
-  inl_reach_param_ghost sites' dyn' HP PG tPG
-Proof
-  simp[inl_reach_param_ghost_def] >> strip_tac >> irule LIST_REL_mono >>
-  goal_assum (drule_at Any) >> simp[pairTheory.FORALL_PROD] >>
-  metis_tac[inl_reach_prov_submaps]
-QED
-
 Theorem inl_reach_alloc_old_frames[local]:
   EVERY (\f. inl_reach_frame_ghost sites dyn f G tv) fs /\
   sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
@@ -342,9 +333,9 @@ Proof
   strip_tac >> gvs[] >>
   `EVERY (\g. inl_reach_frame_ghost sites' dyn' g tf.cf_prov tf.cf_tvar) (h0::h1)` by
     (irule inl_reach_alloc_old_frames >> simp[] >> metis_tac[]) >>
-  Cases_on `h1` >> gvs[] >- metis_tac[inl_reach_alloc_param_ghost] >>
+  Cases_on `h1` >> gvs[] >- metis_tac[inl_reach_param_ghost_submaps] >>
   rename1 `case rest of [] => _ | _ => _` >>
-  Cases_on `rest` >> gvs[] >> metis_tac[inl_reach_alloc_param_ghost]
+  Cases_on `rest` >> gvs[] >> metis_tac[inl_reach_param_ghost_submaps]
 QED
 
 Theorem inl_reach_alloc_available[local]:
@@ -632,9 +623,9 @@ Theorem inl_reach_alloc_advance_saved[local]:
 Proof
   strip_tac >> fs[inl_reach_aligned_def] >>
   Cases_on `w.rw_coframes` >> fs[]
-  >- metis_tac[inl_reach_alloc_param_ghost, inl_reach_alloc_saved_ghosts] >>
+  >- metis_tac[inl_reach_param_ghost_submaps, inl_reach_alloc_saved_ghosts] >>
   rename1 `case rest of [] => _ | _ => _` >> Cases_on `rest` >> fs[] >>
-  metis_tac[inl_reach_alloc_param_ghost, inl_reach_alloc_saved_ghosts]
+  metis_tac[inl_reach_param_ghost_submaps, inl_reach_alloc_saved_ghosts]
 QED
 
 Theorem inl_reach_alloc_bindings[local]:

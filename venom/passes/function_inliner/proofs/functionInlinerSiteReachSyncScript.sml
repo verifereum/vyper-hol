@@ -192,6 +192,52 @@ Definition inl_reach_param_ghost_def:
     LIST_REL (\(h,g) tg. inl_reach_prov sites dyn h g tg) (ZIP (HP,PG)) tPG
 End
 
+Theorem inl_reach_param_ghost_submaps:
+  inl_reach_param_ghost sites dyn HP PG tPG /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+  inl_reach_param_ghost sites' dyn' HP PG tPG
+Proof
+  simp[inl_reach_param_ghost_def] >> strip_tac >> irule LIST_REL_mono >>
+  goal_assum (drule_at Any) >> simp[pairTheory.FORALL_PROD] >>
+  metis_tac[inl_reach_prov_submaps]
+QED
+
+(* The restored map must still contain a surviving positive-sized argument. *)
+Theorem inl_reach_param_ghost_saved:
+  inl_reach_param_ghost sites dyn HP PG tPG /\
+  saved SUBMAP dyn /\ LENGTH PG <= LENGTH src /\
+  inl_param_values sites saved bound HP PG src dst ==>
+  inl_reach_param_ghost sites saved HP PG tPG
+Proof
+  simp[inl_reach_param_ghost_def] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `LIST_REL _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  `LENGTH PG = LENGTH tPG` by fs[LENGTH_ZIP, MIN_DEF] >>
+  asm_simp_tac (srw_ss()) [LIST_REL_EL_EQN, LENGTH_ZIP, EL_ZIP] >>
+  qx_gen_tac `k` >> strip_tac >>
+  `k < LENGTH HP /\ k < LENGTH PG /\ k < LENGTH src` by decide_tac >>
+  `k < LENGTH (ZIP (HP,PG))` by simp[] >>
+  `EL k (ZIP (HP,PG)) = (EL k HP,EL k PG)` by (irule EL_ZIP >> simp[]) >>
+  `inl_reach_prov sites dyn (EL k HP) (EL k PG) (EL k tPG)` by
+    (qpat_assum `k < LENGTH (ZIP (HP,PG))` (fn bound =>
+      qpat_assum `!n. n < LENGTH (ZIP _) ==> _` (qspec_then `k` (mp_tac o
+        (fn th => MP th bound)))) >>
+     qpat_assum `EL k (ZIP (HP,PG)) = _`
+       (fn th => PURE_REWRITE_TAC [th] >> simp[pairTheory.UNCURRY, pairTheory.pair_case_thm])) >>
+  `inl_value_agree_bounded sites saved bound (EL k HP) (EL k PG) {}
+     (EL k src) (EL k dst)` by
+    (qpat_assum `inl_param_values _ _ _ _ _ _ _`
+      (mp_tac o CONJUNCT2 o REWRITE_RULE [inl_param_values_def]) >>
+     disch_then (qspec_then `k` mp_tac) >> simp[]) >>
+  Cases_on `EL k PG` >- fs[inl_reach_prov_def] >>
+  PairCases_on `x` >> Cases_on `EL k HP` >>
+  fs[inl_reach_prov_def] >>
+  fs[inl_value_agree_bounded_def, inl_value_agree_def] >>
+  qpat_assum `saved SUBMAP dyn`
+    (mp_tac o Q.SPEC `(x0,x1)` o REWRITE_RULE [SUBMAP_FLOOKUP_EQN]) >>
+  simp[]
+QED
+
 (* Only bindings belonging to the source activation are compared. The
    target environment may also contain dead bindings from earlier calls. *)
 Definition inl_reach_frame_ghost_def:
