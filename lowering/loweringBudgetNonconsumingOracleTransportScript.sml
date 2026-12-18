@@ -263,6 +263,9 @@ Theorem ptr_safe_outcomes_update:
     !os. ptr_safe_blocks F D lo fuel ctx fn PG G tn (s with vs_outcomes := os) =
       ptr_safe_blocks F D lo fuel ctx fn PG G tn s)
 Proof
+  qabbrev_tac `retaint = F` >>
+  qpat_x_assum `Abbrev (retaint = F)` kall_tac >>
+  qspec_tac (`retaint`, `retaint`) >> CONV_TAC (TOP_DEPTH_CONV FORALL_AND_CONV) >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >>
       simp[ptr_safe_step_def, ptr_inst_ok_outcomes_update])
@@ -273,9 +276,13 @@ Proof
       `~MEM inst.inst_opcode
         [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
         (drule_all EVERY_get_instruction >> simp[]) >>
-      simp[ptr_inst_ok_outcomes_update, step_inst_outcomes_update, ghost_step_outcomes_update] >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s` >>
+      gvs[ptr_inst_ok_outcomes_update, step_inst_outcomes_update] >>
       Cases_on `step_inst fuel ctx inst s` >>
-      simp[dftCommutationTheory.map_result_state_def] >>
+      gvs[ghost_step_def, step_inst_outcomes_update,
+          dftCommutationTheory.map_result_state_def,
+          step_prov_outcomes_update, step_taint_noncall_outcomes_update] >>
       Cases_on `is_terminator inst.inst_opcode` >> simp[]
       >>~- ([`OK s1`], Cases_on `s1.vs_halted` >>
         gvs[venom_state_fupdcanon, entry_prov_outcomes_update,
