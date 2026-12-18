@@ -3,7 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -644,4 +644,67 @@ Proof
       RULE_ASSUM_TAC (REWRITE_RULE [DE_MORGAN_THM, NOT_CLAUSES]) >> simp[])
   >- preserve_outputs_tac abi_decode_outputs >>
   preserve_outputs_tac (abi_decode_outputs @ memory_outputs)
+QED
+
+val context_outputs = output_state_store_memory :: memory_outputs @
+  CONJUNCTS output_state_context_ptr @ CONJUNCTS output_state_store_slots @
+  CONJUNCTS output_state_clear_slots;
+
+Triviality output_state_unwrap:
+  ^preserves_operand_outputs reserved (unwrap_value ce vv)
+Proof
+  BETA_TAC >> Cases_on `vv` >> simp[unwrap_value_def] >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_lower_value:
+  (!ce ty e. ^(inst [alpha |-> ``:vyper_value``] preserves_outputs) reserved (cfn ce ty e)) ==>
+  (!ce ty e. ^preserves_operand_outputs reserved (lower_value cfn ce ty e)) /\
+  (!ce ty e. ^(inst [alpha |-> ``:operand # data_location option``] preserves_outputs) reserved
+    (lower_value_with_loc cfn ce ty e)) /\
+  (!ce es. ^(inst [alpha |-> ``:vyper_value list``] preserves_outputs) reserved
+    (compile_multi_vvs cfn ce es))
+Proof
+  BETA_TAC >> disch_then ASSUME_TAC >> rpt conj_tac
+  >- (PURE_REWRITE_TAC [lower_value_def] >> preserve_outputs_tac [output_state_unwrap])
+  >- (PURE_REWRITE_TAC [lower_value_with_loc_def] >> preserve_outputs_tac [output_state_unwrap]) >>
+  gen_tac >> Induct >> PURE_REWRITE_TAC [compile_multi_vvs_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_stage_internal_args:
+  (!ce ty e. ^(inst [alpha |-> ``:vyper_value``] preserves_outputs) reserved (cfn ce ty e)) ==>
+  !ce es flags tys. ^(inst [alpha |-> ``:operand list``] preserves_outputs) reserved
+    (compile_stage_intcall_args cfn ce es flags tys)
+Proof
+  BETA_TAC >> disch_then ASSUME_TAC >> gen_tac >> Induct
+  >- (PURE_REWRITE_TAC [compile_stage_intcall_args_def] >> preserve_outputs_tac []) >>
+  ntac 3 gen_tac >> Cases_on `flags`
+  >- (Cases_on `tys` >> PURE_ONCE_REWRITE_TAC [compile_stage_intcall_args_def] >>
+      preserve_outputs_tac [output_state_unwrap]) >>
+  rename1 `compile_stage_intcall_args cfn ce (e::es) (flag::flags)` >>
+  Cases_on `tys` >> Cases_on `flag` >> PURE_ONCE_REWRITE_TAC [compile_stage_intcall_args_def] >>
+  preserve_outputs_tac (output_state_unwrap :: context_outputs)
+QED
+
+Triviality output_state_dynarray_operations:
+  (!ce base v ws es dt sty cap prim loc. ^preserves_unit_outputs reserved
+    (compile_dynarray_append ce base v ws es dt sty cap prim loc)) /\
+  (!base ws es ctor imm loc. ^preserves_operand_outputs reserved
+    (compile_dynarray_pop base ws es ctor imm loc)) /\
+  (!base off. ^preserves_operand_outputs reserved (compile_tuple_subscript base off)) /\
+  (!ops buf off. ^preserves_unit_outputs reserved (store_multi_results buf ops off)) /\
+  (!items ce buf off. ^preserves_unit_outputs reserved (compile_extcall_store_values ce items buf off))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (PURE_REWRITE_TAC [compile_dynarray_append_def] >>
+      preserve_outputs_tac (context_outputs @ CONJUNCTS output_state_immutable_copies))
+  >- (PURE_REWRITE_TAC [compile_dynarray_pop_def] >> preserve_outputs_tac context_outputs)
+  >- (PURE_REWRITE_TAC [compile_tuple_subscript_def] >> preserve_outputs_tac [])
+  >- (Induct >> PURE_REWRITE_TAC [store_multi_results_def] >> preserve_outputs_tac []) >>
+  Induct
+  >- (PURE_REWRITE_TAC [compile_extcall_store_values_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >>
+  PURE_REWRITE_TAC [compile_extcall_store_values_def] >>
+  preserve_outputs_tac (output_state_unwrap :: context_outputs)
 QED
