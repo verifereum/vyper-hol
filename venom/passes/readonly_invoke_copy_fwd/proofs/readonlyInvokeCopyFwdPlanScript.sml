@@ -496,16 +496,16 @@ QED
 Theorem ricf_sites_fold_readonly[local]:
   !uses acc sites.
     (!xs ri p. acc = SOME xs /\ MEM (ri,p) xs ==>
-       ri.inst_opcode = INVOKE /\ icf_is_readonly_op rma ri p) /\
+       ri.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma ri p) /\
     FOLDL (\acc (v,inst,pos).
       case acc of NONE => NONE | SOME xs =>
         if icf_is_assign_output_use inst pos then SOME xs
         else if inst.inst_opcode = MCOPY /\ pos = 0 then
           if inst.inst_id = copy_id then SOME xs else NONE
-        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos
+        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos
           then SOME ((inst,pos)::xs) else NONE) acc uses = SOME sites ==>
     !ri p. MEM (ri,p) sites ==>
-       ri.inst_opcode = INVOKE /\ icf_is_readonly_op rma ri p
+       ri.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma ri p
 Proof
   Induct >> pure_rewrite_tac[FOLDL]
   >- metis_tac[] >>
@@ -522,7 +522,7 @@ QED
 
 Theorem ricf_event_sites_readonly:
   ricf_event_ok e bb /\ MEM (ri,p) e.rfe_sites ==>
-  ri.inst_opcode = INVOKE /\ icf_is_readonly_op e.rfe_ctx.icf_rma ri p
+  ri.inst_opcode = INVOKE /\ icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma ri p
 Proof
   simp[ricf_event_ok_def, ricf_try_forward_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
@@ -614,7 +614,7 @@ Theorem ricf_sites_fold_origin:
         if icf_is_assign_output_use inst pos then SOME xs
         else if inst.inst_opcode = MCOPY /\ pos = 0 then
           if inst.inst_id = copy_id then SOME xs else NONE
-        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos
+        else if inst.inst_opcode = INVOKE /\ icf_is_readonly_user_op functions rma inst pos
           then SOME ((inst,pos)::xs) else NONE) acc uses = SOME sites ==>
     !ri p. MEM (ri,p) sites ==>
       (?xs. acc = SOME xs /\ MEM (ri,p) xs) \/

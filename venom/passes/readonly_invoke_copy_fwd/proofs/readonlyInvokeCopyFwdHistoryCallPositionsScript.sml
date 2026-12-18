@@ -3,7 +3,8 @@ Ancestors
   readonlyInvokeCopyFwdHistory readonlyInvokeCopyFwdReadonlyPositions
   readonlyInvokeCopyFwdProtectionSelected readonlyInvokeCopyFwdProtectionProducers
   readonlyInvokeCopyFwdPlan
-  internalReturnCopyFwdPlan invokeCopyFwdCommonDefs venomExecSemantics
+  internalReturnCopyFwdPlan invokeCopyFwdCommonDefs invokeCopyFwdTransport
+  venomExecSemantics
   indexedLists list pred_set
 
 Theorem ricf_located_event_call_position:
@@ -26,7 +27,8 @@ Proof
   drule_all ricf_event_sites_function >> strip_tac >>
   drule_all ricf_event_sites_readonly >> strip_tac >>
   `?nm argsR. decode_invoke ri = SOME (nm,argsR)` by
-    (gvs[icf_is_readonly_op_def, icf_get_callee_name_def, AllCaseEqs()] >>
+    (drule icf_is_readonly_user_op_index >>
+     simp[icf_get_callee_name_def] >>
      Cases_on `ri.inst_operands` >> gvs[] >>
      Cases_on `h` >> gvs[decode_invoke_def]) >>
   drule_all ricf_function_trace_readonly_edit >>
@@ -38,7 +40,7 @@ Proof
     metis_tac[MEM_EL] >>
   first_x_assum (qspec_then `cb` mp_tac) >>
   simp[ricf_readonly_block_edit_def, LIST_REL_EL_EQN] >> strip_tac >>
-  `ricf_readonly_inst_edit ctx0.icf_rma
+  `ricf_readonly_inst_edit ctx0.icf_functions ctx0.icf_rma
      (EL i (EL cb original.fn_blocks).bb_instructions) ri` by metis_tac[] >>
   drule_all ricf_readonly_inst_edit_decode_back >> strip_tac >>
   qexistsl_tac [`cb`,`i`,`args`] >> simp[]
@@ -75,14 +77,14 @@ Proof
   `(EL i (EL cb round.fn_blocks).bb_instructions).inst_operands = Label nm::args'` by
     gvs[decode_invoke_def, AllCaseEqs()] >>
   `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
-  `icf_is_readonly_op e.rfe_ctx.icf_rma
+  `icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma
      (EL i (EL cb round.fn_blocks).bb_instructions) (SUC k)` by
     (`SUC k < LENGTH (EL i (EL cb round.fn_blocks).bb_instructions).inst_operands /\
       EL (SUC k) (EL i (EL cb round.fn_blocks).bb_instructions).inst_operands = Var v`
        by simp[] >>
      drule_all ricf_event_alias_use_accepted >>
      simp[icf_is_assign_output_use_def]) >>
-  gvs[icf_is_readonly_op_def, icf_get_callee_name_def]
+  drule icf_is_readonly_user_op_index >> simp[icf_get_callee_name_def]
 QED
 
 Theorem ricf_located_event_original_source_readonly:

@@ -10,11 +10,11 @@ Ancestors
 
 Theorem ricf_selected_source_operand_readonly:
   ~ricf_has_mutable_sibling ctx sites sv /\ MEM (callinst,p) sites /\
-  icf_is_readonly_op ctx.icf_rma callinst p /\
+  icf_is_readonly_user_op ctx.icf_functions ctx.icf_rma callinst p /\
   j < LENGTH callinst.inst_operands /\ j <> 0 /\
   icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg
     (EL j callinst.inst_operands) = SOME (Var sv) ==>
-  icf_is_readonly_op ctx.icf_rma callinst j
+  icf_is_readonly_user_op ctx.icf_functions ctx.icf_rma callinst j
 Proof
   simp[ricf_has_mutable_sibling_def, EXISTS_MEM, MEM_MAPi,
        pairTheory.EXISTS_PROD] >>
@@ -45,10 +45,10 @@ Proof
   drule_all ricf_event_sites_readonly >> strip_tac >>
   `callinst.inst_operands = Label nm :: ops` by
     (gvs[decode_invoke_def, AllCaseEqs()]) >>
-  `icf_is_readonly_op e.rfe_ctx.icf_rma callinst (SUC k)` by
+  `icf_is_readonly_user_op e.rfe_ctx.icf_functions e.rfe_ctx.icf_rma callinst (SUC k)` by
     (irule ricf_selected_source_operand_readonly >>
      simp[] >> metis_tac[]) >>
-  gvs[icf_is_readonly_op_def, icf_get_callee_name_def]
+  drule icf_is_readonly_user_op_index >> simp[icf_get_callee_name_def]
 QED
 
 (* A later call is outside both the sibling check and the open interval
