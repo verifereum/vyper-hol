@@ -882,6 +882,44 @@ Proof
                                added_insts_fresh_label_every, added_insts_new_block_every])])
 QED
 
+Triviality contained_raw_call_invokes:
+  (!e ety st. MEM e es ==>
+     ci_mono st (SND (cfn ce ety e st)) /\
+     (fn_has_code st (SND (cfn ce ety e st)) func ==>
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (cfn ce ety e st))))) ==>
+  !st. ci_mono st (SND (compile_call cfn ce rt ty
+       (if from_calldata then RawCallCalldataTarget flags else RawCallTarget flags) es d st)) /\
+    (fn_has_code st (SND (compile_call cfn ce rt ty
+       (if from_calldata then RawCallCalldataTarget flags else RawCallTarget flags) es d st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st
+       (SND (compile_call cfn ce rt ty
+         (if from_calldata then RawCallCalldataTarget flags else RawCallTarget flags) es d st))))
+Proof
+  strip_tac >>
+  `!e ety. MEM e es ==> !st.
+    ci_mono st (SND (lower_value cfn ce ety e st)) /\
+    (fn_has_code st (SND (lower_value cfn ce ety e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (lower_value cfn ce ety e st))))` by
+    (rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >> metis_tac[]) >>
+  `!kw. (!e. MEM e kw ==> MEM e es) ==> !st. ci_mono st
+      (SND (compile_ext_call_kwargs cfn ce NoneT flags.rcf_kws kw st)) /\
+    (fn_has_code st (SND (compile_ext_call_kwargs cfn ce NoneT flags.rcf_kws kw st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_ext_call_kwargs cfn ce NoneT flags.rcf_kws kw st))))` by
+    (gen_tac >> strip_tac >> irule contained_ext_call_kwargs_invokes >> metis_tac[]) >>
+  Cases_on `from_calldata` >> Cases_on `es` >> TRY (Cases_on `t`) >>
+  Cases_on `flags.rcf_max_outsize = 0` >>
+  fs[compile_call_def, LET_THM, pairTheory.UNCURRY, fixed_emit_no_invoke] >>
+  gen_tac >>
+  rpt (CHANGED_TAC (invoke_join_last_tac >>
+    simp[fixed_emit_no_invoke, raw_call_fixed_steps_no_invoke])) >>
+  qmatch_goalsub_rename_tac `case gas_opt of NONE => emit_op GAS [] _ | SOME g => (g,_)` >>
+  Cases_on `gas_opt` >> simp[fixed_emit_no_invoke] >>
+  rpt (CHANGED_TAC (invoke_join_last_tac >> simp[fixed_emit_no_invoke]))
+QED
+
 Triviality contained_intcall_invoke_origin:
   compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
     (call_vv,end_call) /\
