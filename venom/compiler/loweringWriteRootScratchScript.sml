@@ -840,6 +840,83 @@ Proof
   simp[] >> strip_tac >> qexists_tac `issued'` >> simp[] >> metis_tac[]
 QED
 
+val no_write_step = ``\(m:'a compiler). !st.
+  ci_mono st (SND (m st)) /\
+  EVERY (\inst. mem_write_ops inst = NONE) (added_insts st (SND (m st)))``;
+
+Triviality write_step_nonwriting:
+  ^no_write_step m ==>
+  ^write_step last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    m
+    (\v issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2
+    (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC) >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  conj_tac >| [ALL_TAC, first_assum ACCEPT_TAC] >>
+  match_mp_tac (CONV_RULE (TOP_DEPTH_CONV BETA_CONV)
+    (Q.INST [`before_emit` |-> `st`] write_root_invariant_append_nonwrites)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `m st = (v,next)` (fn eq =>
+    qpat_assum `!s. ci_mono s (SND (m s)) /\ _`
+      (qspec_then `st` (mp_tac o REWRITE_RULE [eq, pairTheory.SND]))) >>
+  simp[]
+QED
+
+Triviality no_write_primitives:
+  (!opc ops. (!id v. mem_write_ops (mk_inst id opc ops [v]) = NONE) ==>
+    ^(inst [alpha |-> ``:operand``] no_write_step) (emit_op opc ops)) /\
+  (!opc ops outs. (!id. mem_write_ops (mk_inst id opc ops outs) = NONE) ==>
+    ^(inst [alpha |-> ``:unit``] no_write_step) (emit_inst opc ops outs)) /\
+  (!tag. ^(inst [alpha |-> ``:string``] no_write_step) (fresh_label tag)) /\
+  (^(inst [alpha |-> ``:string``] no_write_step) fresh_var) /\
+  (!lbl. ^(inst [alpha |-> ``:string``] no_write_step) (new_block lbl)) /\
+  (!u. ^no_write_step (comp_return u))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (rpt strip_tac >> Cases_on `emit_op opc ops st` >>
+      drule_then strip_assume_tac added_insts_emit_op >> simp[])
+  >- (rpt strip_tac >> Cases_on `emit_inst opc ops outs st` >>
+      drule_then strip_assume_tac added_insts_emit_inst >> simp[])
+  >- simp[added_insts_fresh_label_every]
+  >- (gen_tac >>
+      `state_insts (SND (fresh_var st)) = state_insts st` by
+        simp[fresh_var_def, state_insts_def, all_blocks_def] >>
+      simp[ci_mono_fresh_var, added_insts_def])
+  >- simp[added_insts_new_block_every] >>
+  simp[added_insts_return_every]
+QED
+
+
+Triviality write_step_nonwriting_bind:
+  ^no_write_step m /\
+  (!v. ^(inst [alpha |-> beta] write_step) last
+      (\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+      (k v) final) ==>
+  ^(inst [alpha |-> beta] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued)
+    (comp_bind m k) final
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (CONV_RULE (TOP_DEPTH_CONV BETA_CONV) (Q.INST [`post` |->
+    `\v issued st. ^write_root_invariant P first last func ce issued reserved st /\ frame issued`]
+    write_step_bind)) >>
+  conj_tac >- (match_mp_tac (CONV_RULE (TOP_DEPTH_CONV BETA_CONV) write_step_nonwriting) >>
+               first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality no_write_source_byte_offset:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_with_byte_offset src offset)
+Proof
+  Cases_on `offset` >> PURE_REWRITE_TAC [compile_with_byte_offset_clauses] >>
+  simp[no_write_primitives, mk_inst_def, mem_write_ops_def]
+QED
+
+
 Triviality write_step_emit_op_nonwrite:
   (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) ==>
   ^(inst [alpha |-> ``:operand``] write_step) last
