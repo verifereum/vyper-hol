@@ -1,6 +1,7 @@
 Theory requestCutTraceRouteTexts
 Ancestors
-  requestCutTraceTexts e2eGasSufficient
+  requestCutTraceTexts e2eGasSufficient createExitCorrectness createHaltRunPin
+  createHaltWindowInduction createExcuseGasBound
 
 (* Statement texts for the producer's route to text 2 of requestCutTraceTexts:
    stage 8's well-formed functions, the clip bridge at a stage-9
@@ -291,3 +292,79 @@ val arm_text = close_tm ``
     ^arm_excuse ==>
     ^arm_tail_closed``;
 val () = print_text "deploy arm: third case to the bounded-output premises, both finalisers" arm_text;
+
+(* The count line: one frame-generic statement of the request count both
+   excuse closes take, at the create the excuse's pinned walk halts at.  The
+   pinned walk is create_halt_run_pin_size's, the conclusion is the count
+   hypothesis of call_correct_excuse_close; both are taken from the theorems. *)
+val pin_concl = snd (strip_forall (concl createHaltRunPinTheory.create_halt_run_pin_size));
+val pin_walk0 = fst (dest_conj (snd (strip_exists (snd (dest_imp pin_concl)))));
+val pin_vs = free_vars pin_walk0;
+val count_s0 = mk_var ("s0", type_of (var_named pin_vs "s"));
+val pin_walk = subst [var_named pin_vs "tv" |-> ``{}:string set``,
+                      var_named pin_vs "s" |-> count_s0] pin_walk0;
+val kind_concl = snd (strip_forall (concl createHaltWindowInductionTheory.window_halt_kind));
+val kind_walk = inst [alpha |-> ``:ir_function``]
+                     (last (strip_conj (fst (dest_imp kind_concl))));
+val () = if aconv (hd (snd (strip_comb kind_walk))) (hd (snd (strip_comb pin_walk))) then ()
+         else raise Fail "window_halt_kind's pinned predicate is not create_halt_run_pin_size's";
+val close_hyps = strip_conj (fst (dest_imp (snd (strip_forall
+                   (concl createExitCorrectnessTheory.call_correct_excuse_close)))));
+val close_count0 = last close_hyps;
+val close_count = subst [var_named (free_vars close_count0) "RQ" |-> var_named pin_vs "RQ",
+                         var_named (free_vars close_count0) "SZ" |-> var_named pin_vs "SZ"]
+                        close_count0;
+val count_text = close_tm ``
+  EVERY wf_function C.ctx_functions /\
+  joint_trace vs0 C q0 evs qs qlast /\ j0 <= LENGTH evs /\
+  EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 ^count_s0 oms0 om0 hs0 h0 /\
+  vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es0) /\
+  ~(^count_s0).vs_call_ctx.cc_static /\ EVERY inst_wf bb.bb_instructions /\
+  ^pin_walk ==>
+  ^close_count``;
+val () = print_text "count line: requests at the halting create against the frame's" count_text;
+
+(* The bridge: from text 2's third case at a frame's entry state, the cause
+   collapsed to size, to the walk-and-trace premises of excuse_surplus
+   (lookup_block to the configuration at j0, taken from the theorem).  The six
+   entry facts before them come whole from request_cut_codegen_setup and the
+   termination after them from the excuse's termination line. *)
+val bC = ``unit.cu_context``;
+val bvs = ``vs0:venom_state``;
+val (bx_xs, bx_body) = strip_exists (excuse_trace bC bvs);
+val bx_conjs = strip_conj bx_body;
+val () = if fst (dest_const (fst (strip_comb (last bx_conjs)))) = "create_halt_exempt" then ()
+         else raise Fail "excuse does not end in create_halt_exempt";
+val bx_collapsed = ``create_halt_exempt
+  (\fn' i u. lowered_mem_fact eom ^bC fn' i u /\ inst_create_size_ok i u) fn0 s0``;
+val () = if List.all (fn v => tmem v bx_xs orelse tmem v (free_vars bC))
+                     (free_vars bx_collapsed) then ()
+         else raise Fail "collapsed exemption has a variable the excuse does not bind";
+val bx_hyps = list_mk_conj (List.take (bx_conjs, length bx_conjs - 1) @ [bx_collapsed]);
+val surplus_hyp = fst (dest_imp (snd (strip_forall (snd (strip_exists (snd (dest_imp
+                    (snd (strip_forall (concl createExcuseGasBoundTheory.excuse_surplus))))))))));
+fun nth_right 0 t = t | nth_right n t = nth_right (n - 1) (snd (dest_conj t));
+val surplus_block = fst (dest_conj (fst (dest_conj (nth_right 3 surplus_hyp))));
+val block_conjs = strip_conj surplus_block;
+val () = if length block_conjs = 15 andalso
+            fst (dest_const (fst (strip_comb (hd block_conjs)))) = "codegen_context_obligations" andalso
+            fst (dest_const (fst (strip_comb (last block_conjs)))) = "terminates" then ()
+         else raise Fail "excuse_surplus block not as read";
+val walk_trace = list_mk_conj (List.take (List.drop (block_conjs, 6), 8));
+val bridge_bb_j = List.filter (fn v => mem (fst (dest_var v)) ["bb", "j"]) (free_vars walk_trace);
+val () = if length bridge_bb_j = 2 then () else raise Fail "walk endpoint variables not as read";
+val () = if List.all (fn v => tmem v bx_xs orelse tmem v bridge_bb_j orelse
+                              mem (fst (dest_var v)) ["unit", "cpl", "vs0", "prog", "prog'"])
+                     (free_vars walk_trace) then ()
+         else raise Fail "the block has a variable the bridge does not bind";
+val bridge_text = close_tm ``
+  generate_context_plan ^bC = SOME cpl /\
+  codegen_context_obligations (\_0 _1 _2 _3. F) ^bC cpl /\
+  (^bvs).vs_initial_fmp = n2w cpl.cp_initial_fmp /\
+  (!l. FLOOKUP (^bvs).vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l)) /\
+  code_end_offset_ok (\ctx fn inst s. raw_reachable ^bvs ctx fn inst s /\
+                                      ~in_static_abort_prefix fn s) ^bC /\
+  ^bx_hyps ==>
+  ^(list_mk_exists (bridge_bb_j, walk_trace))``;
+val () = print_text "bridge: third case, size collapsed, to excuse_surplus's walk and trace premises"
+  bridge_text;
