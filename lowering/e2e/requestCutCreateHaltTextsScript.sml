@@ -9,7 +9,7 @@ Ancestors
   venomInst venomState extCallOracle list words
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
-  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors relation
+  requestCutFrontierGuards requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport relation
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
@@ -3250,3 +3250,66 @@ val () =
   then print_text "R43 cursor pair at every stage-9 joint-trace end"
          cfg_norm_joint_trace_cursors_text
   else raise Fail "free variable in R43 text";
+
+
+(* R44: case B's walk, one pass at a time.  The composition
+   (oversized_create_walk_text) goes from stage 7 back to the source, so
+   each pass's fact goes from a reached create in its output stage to the
+   matched create in its input stage, with the same size value (so an
+   oversized create matches an oversized one), the same outcomes and the
+   same request count.  Hypotheses are each pass's own, as in the
+   o1CreateSizeTransport walk lemmas; the request count is the new part. *)
+fun create_walk_text pass_hyps vt CT v C =
+  let val concl_tm = ``
+        ?f i s a p z sl. raw_reachable ^v ^C f i s /\
+          ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+           (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+          eval_operand z s = SOME nbytes /\
+          s.vs_outcomes = t.vs_outcomes /\
+          LENGTH s.vs_requests = LENGTH t.vs_requests``
+      val hyps = list_mk_conj (pass_hyps @ [
+        ``raw_reachable ^vt ^CT g j t``,
+        ``(j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+          (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])``,
+        ``eval_operand sz t = SOME nbytes``])
+      val tm = mk_imp (hyps, concl_tm)
+  in list_mk_forall (free_vars tm, tm) end;
+val C_tm = ``C:venom_context`` and CT_tm = ``CT:venom_context``
+and v_tm = ``v:venom_state``;
+val walk_make_ssa_text = create_walk_text
+  [``ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C CT``,
+   ``o1_ctx_shape C``, ``EVERY make_ssa_input_ok C.ctx_functions``,
+   ``v.vs_vars = FEMPTY``, ``~v.vs_halted``] v_tm CT_tm v_tm C_tm;
+val walk_sue_text = create_walk_text
+  [``ctx_pass_stage rp (CFP_Simple VP_SingleUseExpansion) view C CT``,
+   ``o1_ctx_shape C``, ``EVERY wf_ssa C.ctx_functions``,
+   ``EVERY (o1_fn_row 6) C.ctx_functions``,
+   ``v.vs_vars = FEMPTY``, ``~v.vs_halted``] v_tm CT_tm v_tm C_tm;
+val walk_lower_dload_text = create_walk_text
+  [``ctx_pass_stage rp (CFP_Simple VP_LowerDload) view C CT``,
+   ``dead_wf D``, ``o1_ctx_shape C``, ``o1_initial_state_ok v``,
+   ``v.vs_fmp = v.vs_initial_fmp``, ``code_layout_valid v``,
+   ``o1_src_inv D C v``, ``callee_first names C.ctx_functions``,
+   ``t.vs_outcomes = []``] v_tm CT_tm v_tm C_tm;
+val walk_concretize_text = create_walk_text
+  [``ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rp 2) C CT``,
+   ``o1_ctx_shape C``, ``o1_ctx_shape CT``, ``o1_initial_state_ok v``,
+   ``v.vs_fmp = v.vs_initial_fmp``, ``code_layout_valid v``,
+   ``o1_inv D 2 C v``, ``max_live_eom CT = SOME eom``, ``eom < 2 ** 254``,
+   ``ctx_has_dalloca C ==> eom <= w2n v.vs_initial_fmp``] v_tm CT_tm v_tm C_tm;
+val walk_fmp_text = create_walk_text
+  [``fmp_stage_ctx rp D C CT v vt fmp eom``, ``o1_ctx_shape CT``]
+  ``vt:venom_state`` CT_tm v_tm C_tm;
+val walk_simplify_cfg_text = create_walk_text
+  [``ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) view C CT``,
+   ``o1_ctx_shape C``, ``EVERY simplify_cfg_fn_ok C.ctx_functions``,
+   ``v.vs_vars = FEMPTY``, ``~v.vs_halted``] v_tm CT_tm v_tm C_tm;
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R44 walk, MakeSSA (passes 0 and 4)", walk_make_ssa_text),
+   ("R44 walk, SingleUseExpansion (pass 6)", walk_sue_text),
+   ("R44 walk, LowerDload (pass 1)", walk_lower_dload_text),
+   ("R44 walk, ConcretizeMemLoc (pass 2)", walk_concretize_text),
+   ("R44 walk, FmpLowering (pass 3)", walk_fmp_text),
+   ("R44 walk, SimplifyCFG (pass 5)", walk_simplify_cfg_text)];

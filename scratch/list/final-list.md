@@ -39,4 +39,6 @@ A fate marked (read) rests on a statement read. One marked (proposal) rests on t
 
 
 - cfg_norm_joint_trace_cursors (NEW lemma, text R43 in requestCutCreateHaltTexts, 0cc46fddbe). Cursor pair at every stage-9 joint-trace end with a stage-8 joint trace ending at the pair; induction over the stage-9 trace from cfg_norm_joint_cursors_initial (:86) and _step (:339). cfg_norm_mem_inv_create_halt_text is its corollary only if the replay takes that form. (ruled, sol proves)
-- o1_pipeline_reverts_empty_from_raw. Restated without the memory conjunct only after a build shows the proof closes without it. (proposal)
+- o1_pipeline_reverts_empty_from_raw. Restated without the memory conjunct only after a build shows the proof closes without it. (proposal)- OPEN, gate item for calls and deploys: "the compiled frame fails in the excuse case". No proof on either side today. (ruled)
+- pin_runs_agree (createHaltRunPin): exported at 233597a2bb, text unchanged; two readers (createWindowExitRequest and the existing one). Export list keeps it. (ruled)
+- Case B walk, R44 texts (requestCutCreateHaltTexts): six per-pass statements (MakeSSA for passes 0 and 4, LowerDload, ConcretizeMemLoc, FmpLowering, SimplifyCFG, SingleUseExpansion) under oversized_create_walk_text. (texts, sol proves)
