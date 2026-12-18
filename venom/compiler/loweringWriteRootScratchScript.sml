@@ -724,31 +724,34 @@ Proof
   qexistsl_tac [`base_var`, `offset`] >> simp[]
 QED
 
-Triviality write_root_invariant_emit_mload:
+val scalar_emit = ``\P func opc operands.
+  opc <> ASSIGN /\ opc <> ALLOCA /\ opc <> DALLOCA /\ opc <> PARAM /\
+  (!id v. mem_write_ops (mk_inst id opc operands [v]) = NONE) /\
+  (is_pointer_preserving_op opc ==>
+   !u. MEM (Var u) operands ==> u NOTIN fn_pv P func)``;
+
+Triviality write_root_invariant_emit_scalar:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
-  emit_op MLOAD [cursor_addr] before_emit = (result,after_emit) /\
+  emit_op opc operands before_emit = (result,after_emit) /\
   ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
-  ^unique_nonassign_definitions func ==>
+  ^unique_nonassign_definitions func /\ ^scalar_emit P func opc operands ==>
   ?v. result = Var v /\ v NOTIN issued /\ v NOTIN fn_pv P func /\
       ^write_root_invariant P first last func ce issued reserved after_emit
 Proof
-  BETA_TAC >> disch_then
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_then
     (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
-  mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`,
-    `opc` |-> `MLOAD`, `operands` |-> `[cursor_addr]`]
-    write_root_invariant_emit_nonwrite)) >>
+  mp_tac (CONV_RULE (TOP_DEPTH_CONV BETA_CONV)
+    (Q.INST [`before_emit` |-> `before_emit`] write_root_invariant_emit_nonwrite)) >>
   impl_tac
-  >- (conj_tac >- first_assum ACCEPT_TAC >>
-      rpt conj_tac >> simp_tac (srw_ss()) [mem_write_ops_def, mk_inst_def] >>
-      first_assum ACCEPT_TAC) >>
+  >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
   disch_then (Q.X_CHOOSE_THEN `v`
     (funpow 6 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
   qexists_tac `v` >>
   ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (match_mp_tac (Q.INST [`inst` |->
-        `mk_inst before_emit.cs_next_id MLOAD [cursor_addr] [v]`] scalar_output) >>
-      simp[is_pointer_preserving_op_def, mk_inst_def] >>
+        `mk_inst before_emit.cs_next_id opc operands [v]`] scalar_output) >>
+      simp[mk_inst_def] >>
       rpt strip_tac >> match_mp_tac (Q.INST [`v` |-> `v`] singleton_output_definition) >>
       simp[mk_inst_def]) >>
   first_assum ACCEPT_TAC
@@ -897,6 +900,28 @@ val write_scalar = ``\P func issued opnd.
 
 val full_beta = CONV_RULE (TOP_DEPTH_CONV BETA_CONV);
 
+Triviality write_step_scalar:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^scalar_emit P func opc operands ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (emit_op opc operands)
+    (\v issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                   ^write_scalar P func issued v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_op] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`,
+    `result` |-> `v`, `after_emit` |-> `next`]
+    write_root_invariant_emit_scalar)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  disch_then (Q.X_CHOOSE_THEN `cursor` (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `issued` >> conj_tac >- simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[]
+QED
+
 Triviality write_step_mload:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   ^(inst [alpha |-> ``:operand``] write_step) last
@@ -906,16 +931,8 @@ Triviality write_step_mload:
                    ^write_scalar P func issued v)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
-  conj_tac >- simp[ci_mono_emit_op] >>
-  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
-  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `cursor_addr` |-> `addr`,
-    `result` |-> `v`, `after_emit` |-> `next`]
-    write_root_invariant_emit_mload)) >>
-  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
-  disch_then (Q.X_CHOOSE_THEN `cursor` (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
-  qexists_tac `issued` >> conj_tac >- simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  simp[]
+  match_mp_tac (full_beta write_step_scalar) >>
+  simp[mem_write_ops_def, mk_inst_def, is_pointer_preserving_op_def]
 QED
 
 Triviality write_step_add:
