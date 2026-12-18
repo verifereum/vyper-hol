@@ -1,6 +1,6 @@
 Theory requestCutTraceRouteTexts
 Ancestors
-  requestCutTraceTexts
+  requestCutTraceTexts e2eGasSufficient
 
 (* Statement texts for the producer's route to text 2 of requestCutTraceTexts:
    stage 8's well-formed functions, the clip bridge at a stage-9
@@ -210,3 +210,36 @@ val stage_facts_text = close_tm ``
          ^(three_cases ``unit.cu_context`` ``vs_in:venom_state`` C v_out
              (oversize_cause C vs) D_v))``;
 val () = print_text "2 in ROOT stage facts over the walk" stage_facts_text;
+
+(* deploy_gas_optimized_result restated in place: its hypotheses and its
+   existential prefix unchanged, today's conjuncts after raw_variant or the
+   root's third case at the deploy unit (the trace form at the frozen cause,
+   the source exceptional halt, compiled termination).  The third case uses
+   only vs_in of the prefix. *)
+val deploy_old = concl deploy_gas_optimized_result;
+val (deploy_hyps, deploy_concl) = dest_imp deploy_old;
+val (deploy_xs, deploy_body) = strip_exists deploy_concl;
+val (deploy_variant, deploy_today) = dest_conj deploy_body;
+val deploy_excuse_at_unit = list_mk_conj [
+  excuse_trace ``dout.po_unit.cu_context`` ``vs:venom_state``,
+  ``!n. terminates (run_context n unit.cu_context vs_in) ==>
+        ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u``,
+  ``!fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
+      terminates (run_context (cfg_norm_fuel dout.po_unit.cu_context fuel)
+                    dout.po_unit.cu_context vs)``];
+fun var_named vs n =
+  case List.filter (fn v => fst (dest_var v) = n) vs of
+      [v] => v
+    | _ => raise Fail ("not exactly one variable named " ^ n);
+val unit_v = var_named (free_vars deploy_excuse_at_unit) "unit";
+val dunit_v = var_named (free_vars deploy_hyps) "dunit";
+val deploy_root_excuse = subst [unit_v |-> dunit_v] deploy_excuse_at_unit;
+val () = if List.all (fn v => tmem v (free_vars deploy_old) orelse
+                              tmem v deploy_xs)
+                     (free_vars deploy_root_excuse) then ()
+         else raise Fail "deploy excuse has a variable the lemma does not bind";
+val deploy_new = mk_imp (deploy_hyps,
+  list_mk_exists (deploy_xs,
+    mk_conj (deploy_variant, mk_disj (deploy_today, deploy_root_excuse))));
+val () = print_text "deploy: deploy_gas_optimized_result restated, third case as an alternative"
+  (close_tm deploy_new);
