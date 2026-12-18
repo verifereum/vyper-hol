@@ -134,6 +134,7 @@ val join_text = close_tm ``
   ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
   o1_ctx_shape C8 /\ o1_ctx_shape C9 /\ EVERY wf_ssa C8.ctx_functions /\
   max_live_eom C8 = SOME eom /\
+  ^v_out.vs_vars = FEMPTY /\ ~^v_out.vs_halted /\
   mem_inv (\ctx fn inst s.
     create_halt_exempt (\fn' i u. lowered_mem_fact eom ctx fn' i u /\
                                    (X \/ inst_create_size_ok i u)) fn s \/
