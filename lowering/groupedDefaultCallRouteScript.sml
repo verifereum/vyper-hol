@@ -418,6 +418,7 @@ Resume grouped_default_call_route[run_init]:
      pure_rewrite_tac[abi_entries_member] >> asm_rewrite_tac[]) >>
   `!D e. gas_origin_ptr_path (D,0,e,^ctx,fn,[]) (^start,FEMPTY,entry_taint) [] (OK v,Gv,tnv)` by
     (qpat_assum `s = _` (fn eq => simp_tac bool_ss [GSYM eq]) >> first_assum ACCEPT_TAC) >>
+  `alloca_inv ^start` by (irule venomMemPropsTheory.alloca_inv_empty >> simp[]) >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `raw` |-> `dflts`, `ds` |-> `^ds`, `ss` |-> `^ss`,
     `rr` |-> `^rr`, `s` |-> `v`, `es` |-> `ev`, `G` |-> `Gv`, `tn` |-> `tnv`,
     `a` |-> `astart`, `b` |-> `aend`, `sha` |-> `shsi`, `shb` |-> `shsb`, `site` |-> `ARB:instruction`]

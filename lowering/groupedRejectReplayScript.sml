@@ -50,6 +50,7 @@ Theorem row22_omitted_seed_path:
     ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
   expr_sim_inv (ce with ce_vars := FEMPTY) cx env es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
+  ghost_sites_placed ctx G s /\
   alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
   ~s.vs_halted /\ at_point sa s /\

@@ -4,7 +4,7 @@ Ancestors
   groupedDefaultSuppliedCut groupedDefaultOmittedCut groupedSelectedOmittedReadiness
   groupedDefaultSuffixReadings groupedDefaultExitResult deployBodyReachability
   externalBodyFrame exprSimHypsDefs
-  bodyFullIfExpReach bodyFullPathHistory vyperTypeABI venomExecProofs venomState
+  gasOriginGhostSitePlacement bodyFullIfExpReach bodyFullPathHistory vyperTypeABI venomExecProofs venomState
   contextCodegenRel contextRawReachable fragExec ptrDiscipline unitTransformDefs
   list rich_list vyperContext constSubstCorrect vyperABIEntries vyperStorageFootprint
   gasContext e2eDefs fragGasOriginPtr selectedAcceptedFold vyperState vyperInterpreter
@@ -128,6 +128,7 @@ val passing_input = ``
     storage_well_formed_on ^pcx es (FST H) /\
     ghost_inv_at (cx_dead H ^pcx) 0 NONE ^pce0 ^pcx es G tn s) /\
   expr_sim_inv ^pce0 ^pcx ^penv es /\ alloca_history fn s /\
+  alloca_inv ^pentry /\
   (!D e. gas_origin_ptr_path (D,0,e,^pctx,fn,[]) (^pentry,FEMPTY,entry_taint) [] (OK s,G,tn)) /\
   s.vs_gas_readings = vs.vs_gas_readings /\ s.vs_call_ctx.cc_calldata = vs.vs_call_ctx.cc_calldata /\
   (ctx_has_dalloca ^pctx ==>
@@ -254,6 +255,10 @@ Proof
 QED
 
 Resume grouped_default_passing_execution_trace[omitted_suffix]:
+  `ghost_sites_placed ^pctx J t` by
+    (qpat_assum `!D e. gas_origin_ptr_path _ (^pentry,FEMPTY,entry_taint) [] (OK t,J,tz)`
+       (qspecl_then [`ARB`,`ARB`] assume_tac) >>
+     drule_all_then ACCEPT_TAC gas_origin_ptr_path_empty_ghost_sites_placed) >>
   `body_const_cells_agree [(NONE,tops)] ^pcx ^penv es` by
     (`env_context_consistent ^penv ^pcx` by
        fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def] >>
@@ -267,6 +272,7 @@ Resume grouped_default_passing_execution_trace[omitted_suffix]:
       LIST_REL (^pinitialized sb u J' tz') slots (DROP ^ppos tx.args ++ values) /\
       stmt_state_rel H ^pctx fn ^pce0 ^pcx ee u /\ storage_well_formed_on ^pcx ee (FST H) /\
       ghost_inv_at (cx_dead H ^pcx) 0 NONE ^pce0 ^pcx ee J' tz' u /\
+      ghost_sites_placed ^pctx J' u /\
       ee.scopes = [FEMPTY] /\ alloca_history fn u /\
       (ctx_has_dalloca ^pctx ==> allocas_below_fmp u) /\
       ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts)
