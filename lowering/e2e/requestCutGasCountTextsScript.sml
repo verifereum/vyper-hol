@@ -1,0 +1,194 @@
+Theory requestCutGasCountTexts
+Ancestors
+  guardRequestCutAlignment createHaltDefs createHaltRunPin o1PassContract
+  frameJointTrace e2eRequestCutDefs staticAbortDefs unitMemInv stackPlanGen
+  asmSymSem venomExecSemantics venomState venomInst list rich_list words
+
+(* Draft statement texts for ruling A on the create-halt window: the GAS
+   count over the window, the alignment texts restated with it, and its
+   supplier at codegen_request_cut_outcome's hypotheses. Nothing here is a
+   theorem: each text is checked to be a proposition and printed. *)
+
+fun changed c c' = if aconv c c' then raise Fail "substitution left the text unchanged" else c';
+
+
+(* Rewrites each subterm satisfying p, also under binders, unlike Term.subst. *)
+fun map_matching p f t =
+  if p t then f t
+  else if is_comb t then mk_comb (map_matching p f (rator t), map_matching p f (rand t))
+  else if is_abs t then
+    let val (v, b) = dest_abs t in mk_abs (v, map_matching p f b) end
+  else t;
+
+fun print_text label t =
+  (if type_of t = bool then () else raise Fail ("not a proposition: " ^ label);
+   case List.find (fn v => List.exists (fn w => fst (dest_var w) = fst (dest_var v) andalso
+                                                type_of w <> type_of v) (free_vars t))
+                  (free_vars t) of
+       SOME v => raise Fail (label ^ ": two free variables named " ^ fst (dest_var v))
+     | NONE => ();
+   print ("TEXT " ^ label ^ "\n" ^ term_to_string t ^ "\nEND TEXT\n"));
+
+fun cut_bound cut =
+  case find_terms (fn x => is_comb x andalso is_const (rator (rator x) handle HOL_ERR _ => x)
+                           andalso same_const (rator (rator x)) ``request_cut``) cut of
+      [x] => rand (rator x)
+    | _ => snd (numSyntax.dest_leq (hd (find_terms numSyntax.is_leq cut)));
+
+(* The cut invariant's predicate gains the create-halt exemption, read on
+   the state whose remaining outcomes are clipped to the cut. *)
+fun is_cut_lam t =
+  is_abs t andalso
+  (let val (vs, body) = strip_abs t in
+     length vs = 4 andalso is_imp_only body andalso
+     can (find_term (same_const ``lowered_mem_ok``)) (snd (dest_imp body)) andalso
+     can (find_term (same_const ``in_static_abort_prefix``)) (fst (dest_imp body))
+   end);
+
+(* The one padded exemption form: the state padded by pad, its remaining
+   outcomes clipped to bound. Every padded text is built from it. *)
+fun padded_exempt M f t bound pad = ``
+  create_halt_exempt ^M ^f
+    (^t with <|vs_gas_readings := ^t.vs_gas_readings ++ ^pad;
+               vs_outcomes := TAKE (^bound - LENGTH ^t.vs_requests) ^t.vs_outcomes|>)``;
+
+fun pad_named name = mk_var (name, type_of ``s.vs_gas_readings``);
+
+fun some_pad M f t bound =
+  let val pad = pad_named "pad"
+  in mk_exists (pad, padded_exempt M f t bound pad) end;
+
+(* The cut predicate with the exemption holding under some pad. *)
+fun exempt_lam_padded lam =
+  let
+    val (vs, body) = strip_abs lam
+    val (ctx, f, t) = (el 1 vs, el 2 vs, el 4 vs)
+    val (cut, rhs) = dest_imp body
+    val fact = if is_disj rhs then fst (dest_disj rhs) else rhs
+    val eom = hd (snd (strip_comb fact))
+  in
+    list_mk_abs (vs, mk_imp (cut, mk_disj (fact,
+      some_pad ``lowered_mem_fact ^eom ^ctx`` f t (cut_bound cut))))
+  end;
+
+fun with_padded_exemption c =
+  case find_terms is_cut_lam c of
+      [] => raise Fail "no cut predicate"
+    | lams =>
+        (print ("cut predicates padded: " ^ Int.toString (length lams) ^ "\n");
+         changed c (map_matching is_cut_lam exempt_lam_padded c));
+
+
+val RD_v = mk_var ("RD", type_of ``(c:sym_state).sym_base.as_gas_readings``);
+val RDv_v = RD_v;
+fun pinned_ext M rq sz nrq rd = ``\fn (i:instruction) st. ^M fn i st /\
+  (st.vs_inst_idx = j ==>
+     st.vs_requests = ^rq /\ eval_operand (EL 2 i.inst_operands) st = SOME ^sz /\
+     st.vs_gas_readings = ^rd /\
+     ?value off.
+       eval_operand (EL 0 i.inst_operands) st = SOME value /\
+       eval_operand (EL 1 i.inst_operands) st = SOME off /\
+       venom_create_request st value off ^sz
+         (if i.inst_opcode = CREATE then NONE
+          else eval_operand (EL 3 i.inst_operands) st) = ^nrq)``;
+
+(* (c) Alignment. c1: the native path from the window's state to the named
+   create, with the create stepping there, meets the walk's pin: under the
+   clip at k the earlier creates on the path each take one outcome
+   (halt_create_clip_ok), the other steps keep the clip (halt_plain_clip_ok),
+   so the walk's halt at j is outcome exhaustion and the pinned requests are
+   the native ones, k of them; the native step records the pinned request.
+   The walk runs on the padded readings, the native path on the real ones. *)
+val align_count_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val M = mk_var ("M", Type.type_subst [alpha |-> ``:ir_function``] (el 1 tys))
+    val pin = pinned_ext M ``RQ:call_request list`` ``SZ:bytes32`` ``rq:call_request`` RDv_v
+  in ``
+    !^M fn bb j s k pad c c' fuel ctx inst RQ SZ rq ^RDv_v.
+      EVERY inst_wf bb.bb_instructions /\ LENGTH s.vs_requests <= k /\
+      create_halt_run ^pin fn bb j {}
+        (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>) /\
+      RTC (\x y. block_step bb x = (OK y, F)) s c /\ c.vs_inst_idx = j /\
+      get_instruction bb j = SOME inst /\ step_inst fuel ctx inst c = OK c' ==>
+      c.vs_requests = RQ /\ LENGTH RQ = k /\ c'.vs_requests = RQ ++ [rq]``
+  end;
+
+(* c2: the scheduled witness that records request k gives the native path
+   of c1: the walk records only at creates, so the witness lies at or after
+   the walk's create, and the native run reaches that create and steps it. *)
+val align_witness_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val M = mk_var ("M", Type.type_subst [alpha |-> ``:ir_function``] (el 1 tys))
+  in ``
+    !vs C ^M fn bb i j s k pad fn' inst' t fuel t'.
+      EVERY wf_function C.ctx_functions /\ EVERY inst_wf bb.bb_instructions /\
+      raw_reachable vs C fn i s /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      LENGTH s.vs_requests <= k /\
+      create_halt_run ^M fn bb j {}
+        (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>) /\
+      raw_reachable vs C fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+      LENGTH t.vs_requests = k /\ step_inst fuel C inst' t = OK t' /\
+      k < LENGTH t'.vs_requests ==>
+      ?c c' cinst cfuel.
+        RTC (\x y. block_step bb x = (OK y, F)) s c /\ c.vs_inst_idx = j /\
+        get_instruction bb j = SOME cinst /\ step_inst cfuel C cinst c = OK c' /\
+        raw_reachable vs C fn cinst c /\ c.vs_requests = t.vs_requests``
+  end;
+
+
+(* Round 28, ruling A: no GAS the native path runs before the create at j
+   meets an empty readings list, as a count of the block's GAS sites from
+   the window start up to j. *)
+fun gas_count bb s j = ``
+  LENGTH (FILTER (\i. i.inst_opcode = GAS)
+            (TAKE (^j - ^s.vs_inst_idx) (DROP ^s.vs_inst_idx ^bb.bb_instructions)))
+  <= LENGTH ^s.vs_gas_readings``;
+
+fun with_gas_count t =
+  let
+    val (vs, body) = strip_forall t
+    val (hyps, concl_) = dest_imp body
+    fun bound n = valOf (List.find (fn v => fst (dest_var v) = n) vs)
+    val (bb, s, j) = (bound "bb", bound "s", bound "j")
+  in list_mk_forall (vs, mk_imp (mk_conj (hyps, gas_count bb s j), concl_)) end;
+val align_count_gas_text = with_gas_count align_count_text;
+val align_witness_gas_text = with_gas_count align_witness_text;
+
+(* The supplier, at codegen_request_cut_outcome's own hypotheses (H3 form):
+   on the joint trace of the scheduled step that records request k, at the
+   first configuration whose memory fact is excused, the excusing walk's
+   block has no more GAS sites before its create than readings left. *)
+val supplier_text =
+  let
+    val (vs, body) = strip_forall (with_padded_exemption (concl codegen_request_cut_outcome))
+    val (hyps, _) = dest_imp body
+    val C9 = ``out.po_unit.cu_context``
+    val fact = ``lowered_mem_fact eom ^C9``
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val bb = mk_var ("bb", el 3 tys)
+    val u0 = ``u0:venom_state``
+  in ``
+    ^hyps /\ max_live_eom ^C9 = SOME eom /\
+    joint_trace vs0 ^C9 q0 evs qs (JointConfig stk PG G tn fn' inst' t oms om hs h) /\
+    (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+       i < j0 /\
+       EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+       request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+       lowered_mem_ok eom (w2n s1.vs_initial_fmp) ^C9 fn1 inst1 s1) /\
+    j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 ^u0 oms0 om0 hs0 h0 /\
+    lookup_block ^u0.vs_current_bb fn0.fn_blocks = SOME ^bb /\
+    create_halt_run ^fact fn0 ^bb j {}
+      (^u0 with <|vs_gas_readings := ^u0.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (k - LENGTH ^u0.vs_requests) ^u0.vs_outcomes|>) ==>
+    ^(gas_count bb u0 ``j:num``)``
+  end;
+val () = List.app (uncurry print_text)
+  [("R28 A supplier at codegen_request_cut_outcome's hypotheses", supplier_text),
+   ("R28 A (c1) restated with the GAS count", align_count_gas_text),
+   ("R28 A (c2) restated with the GAS count", align_witness_gas_text)];
