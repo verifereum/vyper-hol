@@ -1019,6 +1019,68 @@ Proof
   simp[]
 QED
 
+Triviality immutable_write_address_scalar:
+  fn_ptr_ok P func /\ MEM inst (fn_insts func) /\ inst.inst_opcode = ISTORE /\
+  mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v ==>
+  v NOTIN fn_pv P func
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >> strip_tac >>
+  qpat_x_assum `mem_write_ops inst = SOME ops` mp_tac >>
+  simp[mem_write_ops_def, AllCaseEqs()] >> strip_tac >> gvs[]
+QED
+
+Triviality write_root_invariant_append_immutable:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  ci_mono before_emit after_emit /\ ci_mono after_emit last /\ fn_ptr_ok P func /\
+  EVERY (\inst. inst.inst_opcode <> INVOKE /\
+               (mem_write_ops inst <> NONE ==> inst.inst_opcode = ISTORE))
+    (added_insts before_emit after_emit) ==>
+  ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  `fn_has_code before_emit after_emit func` by
+    (qpat_assum `ci_mono first before_emit /\ _` strip_assume_tac >>
+     match_mp_tac (Q.SPECL [`first`, `before_emit`, `after_emit`, `last`, `func`]
+       fn_has_code_mid) >> fs[ci_mono_def]) >>
+  match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+    write_root_invariant_append)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[EVERY_MEM] >>
+  rpt gen_tac >> strip_tac >>
+  `MEM inst (fn_insts func)` by
+    (irule added_insts_function_member >>
+     qexistsl_tac [`before_emit`, `after_emit`] >> fs[ci_mono_def]) >>
+  `inst.inst_opcode = ISTORE` by
+    (qpat_assum `!i. MEM i (added_insts before_emit after_emit) ==> _`
+       (qspec_then `inst` mp_tac) >> simp[]) >>
+  `v NOTIN fn_pv P func` by (irule immutable_write_address_scalar >> metis_tac[]) >>
+  simp[] >> match_mp_tac (BETA_RULE scalar_one_origin) >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_root_invariant_immutable_word_store:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  compile_imm_store_word imm off value before_emit = ((),after_emit) /\
+  ci_mono after_emit last /\ fn_ptr_ok P func ==>
+  ^write_root_invariant P first last func ce issued reserved after_emit
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
+    write_root_invariant_append_immutable)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `compile_imm_store_word _ _ _ _ = _` mp_tac >>
+  Cases_on `imm` >> simp[compile_imm_store_word_def, comp_bind_def]
+  >- (strip_tac >> drule added_insts_emit_void >> simp[mk_inst_def, mem_write_ops_def]) >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  drule_then strip_assume_tac added_insts_emit_op >>
+  drule_then strip_assume_tac added_insts_emit_void >>
+  simp[] >> conj_tac >- metis_tac[ci_mono_trans] >>
+  imp_res_tac (cj 1 (iffLR ci_mono_def)) >>
+  drule_all added_insts_append >> simp[mk_inst_def, mem_write_ops_def]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
