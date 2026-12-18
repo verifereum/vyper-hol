@@ -2091,3 +2091,138 @@ Proof
     [emit_avoids_operand_word_loop, emit_avoids_operand_ptr_load,
      emit_avoids_operand_imm_copy, emit_avoids_operand_copy_memory])
 QED
+
+Triviality emit_avoids_operand_load_memory[simp]:
+  src <> Var v ==>
+  emit_avoids_operand v (\op. op <> Var v) (compile_load_memory src prim)
+Proof
+  Cases_on `prim` >> simp[compile_load_memory_def]
+QED
+
+Triviality emit_avoids_operand_tuple_load[simp]:
+  !tys off. src <> Var v ==>
+    emit_avoids_operand v (EVERY (\op. op <> Var v)) (compile_tuple_load_all ce src tys off) /\
+    emit_avoids_operand v (EVERY (\op. op <> Var v)) (compile_load_tuple_elements ce src tys off)
+Proof
+  Induct >> simp[compile_tuple_load_all_def, compile_load_tuple_elements_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind
+    (List.concat (map avoid_rules (map ASSUME asl))) @
+    [avoid_bind emit_avoids_operand_load_memory]) (asl,w))
+QED
+
+Triviality emit_avoids_operand_tuple_store[simp]:
+  cenv_avoids_operand v ce ==>
+  !tys targets vals. EVERY (\op. op <> Var v) vals ==>
+    emit_avoids_operand v (K T) (compile_tuple_store_all ce tys targets vals)
+Proof
+  strip_tac >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  Induct >> Cases_on `targets` >> Cases_on `vals` >> simp[compile_tuple_store_all_def] >>
+  TRY (rename1 `compile_tuple_store_all _ _ (target::targets) _` >>
+       Cases_on `target` >> simp[compile_tuple_store_all_def]) >>
+  `!bt. emit_avoids_operand v (\res. FST res <> Var v) (compile_get_target_ptr compile_expr ce bt)` by
+    simp[emit_avoids_operand_get_target, emit_avoids_operand_compile_expr] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_store_at_loc, emit_avoids_operand_assign_value]) (asl,w)) >>
+  fs[]
+QED
+
+Triviality emit_avoids_operand_tuple_unpack[simp]:
+  src <> Var v /\ cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (K T) (compile_tuple_unpack ce ty stage targets src)
+Proof
+  simp[compile_tuple_unpack_def] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_alloc_buffer, cj 1 emit_avoids_operand_tuple_load])
+QED
+
+Triviality emit_avoids_operand_range_checks[simp]:
+  first <> Var v /\ last <> Var v /\ rounds <> Var v ==>
+  emit_avoids_operand v (K T) (compile_range_bound_checks first last rounds bound signed)
+Proof
+  Cases_on `signed` >> simp[compile_range_bound_checks_def] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_unlock[simp]:
+  emit_avoids_operand v (K T) (compile_nonreentrant_unlock key tr view) /\
+  emit_avoids_operand v (K T) (compile_return_unlock ce)
+Proof
+  simp[compile_return_unlock_def, compile_nonreentrant_unlock_def] >>
+  Cases_on `ce.ce_nonreentrant` >> rename1 `ce.ce_nonreentrant = (_,tail)` >>
+  PairCases_on `tail` >> simp[] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_internal_return[simp]:
+  optional_operand_avoids v ret /\ pc <> Var v /\ optional_operand_avoids v buf ==>
+  emit_avoids_operand v (K T) (compile_internal_return ce ret pc n ty sty tys buf)
+Proof
+  Cases_on `ret` >> Cases_on `buf` >> simp[compile_internal_return_def] >>
+  avoid_emit_tac (map avoid_bind
+    [cj 2 emit_avoids_operand_tuple_load, emit_avoids_operand_store_memory]) >>
+  fs[GSYM no_var_mem]
+QED
+
+Triviality emit_avoids_operand_internal_return_env[simp]:
+  data <> Var v /\ pc <> Var v /\ cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (K T) (compile_internal_return_from_env ce ty sty data pc)
+Proof
+  simp[compile_internal_return_from_env_def] >> strip_tac >>
+  avoid_emit_tac [avoid_bind (cj 2 emit_avoids_operand_unlock)] >>
+  rpt (CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> fs[])) >>
+  avoid_emit_tac [] >> fs[cenv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_external_return_stmt[simp]:
+  optional_operand_avoids v ret ==>
+  emit_avoids_operand v (K T) (compile_external_return ret prim raw info sz nr key tr vw)
+Proof
+  Cases_on `ret` >> simp[compile_external_return_def] >>
+  avoid_emit_tac (map avoid_bind
+    [cj 1 emit_avoids_operand_unlock, emit_avoids_operand_alloc_buffer,
+     cj 2 emit_avoids_operand_abi_encode])
+QED
+
+Triviality emit_avoids_operand_reason_message[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (vv_avoids_operand v) (compile_reason_message ce e)
+Proof
+  Cases_on `e` >>
+  TRY (rename1 `Literal ty lit` >> Cases_on `ty` >>
+       TRY (rename1 `BaseT b` >> Cases_on `b` >> Cases_on `lit`)) >>
+  simp[compile_reason_message_def, emit_avoids_operand_compile_expr] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_bytelike]
+QED
+
+Triviality emit_avoids_operand_revert_reason[simp]:
+  vv_avoids_operand v msg /\ ce.ce_imm_alloca <> SOME (Var v) ==>
+  emit_avoids_operand v (K T) (compile_revert_with_reason ce msg ty n)
+Proof
+  simp[compile_revert_with_reason_def] >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_unwrap]) >>
+  fs[vv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_linked_args:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (\vs. EVERY (vv_avoids_operand v) vs /\ LENGTH vs = LENGTH es)
+    (compile_ext_call_args compile_expr ce kws (MAP (lowered_value_type ce) es) es)
+Proof
+  strip_tac >>
+  `!ty e. emit_avoids_operand v (vv_avoids_operand v) (compile_expr ce ty e)` by
+    simp[emit_avoids_operand_compile_expr] >>
+  drule_all emit_avoids_operand_ext_positional >>
+  disch_then (qspecl_then [`kws`, `es`, `MAP (lowered_value_type ce) es`] mp_tac) >>
+  simp[]
+QED
+
+Triviality emit_avoids_operand_revert_error[simp]:
+  cenv_avoids_operand v ce ==>
+  emit_avoids_operand v (K T) (compile_revert_with_custom_error ce err)
+Proof
+  strip_tac >> Cases_on `err` >> simp[compile_revert_with_custom_error_def] >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_linked_args, emit_avoids_operand_alloc_buffer,
+     emit_avoids_operand_abi_encode_values])
+QED
