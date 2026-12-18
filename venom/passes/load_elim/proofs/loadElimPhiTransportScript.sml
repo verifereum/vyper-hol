@@ -126,3 +126,29 @@ Proof
   simp[AllCaseEqs()] >> strip_tac >> gvs[update_var_def] >>
   first_x_assum drule >> simp[]
 QED
+
+Triviality le_snapshot_batch_suffix_success:
+  !xs ys read r q. le_snapshot_batch read r (xs ++ ys) = SOME q ==>
+    ?p. le_snapshot_batch read r ys = SOME p
+Proof
+  Induct >> simp[le_snapshot_batch_def] >>
+  rpt gen_tac >> simp[AllCaseEqs()] >> strip_tac >>
+  first_x_assum drule >> simp[]
+QED
+
+Theorem le_eval_phis_suffix_success:
+  le_phi_prefix target = fresh ++ le_phi_prefix source /\
+  (!j. MEM j (le_phi_prefix source) ==> eval_one_phi r j = eval_one_phi u j) /\
+  eval_phis r target = OK q ==>
+  ?p. eval_phis u source = OK p
+Proof
+  simp[le_eval_phis_snapshot] >> strip_tac >>
+  `?p. le_snapshot_batch eval_one_phi r (le_phi_prefix source) = SOME p` by
+    metis_tac[le_snapshot_batch_suffix_success] >>
+  pop_assum strip_assume_tac >>
+  `eval_phis r source = OK p` by simp[le_eval_phis_snapshot] >>
+  mp_tac (Q.INST [`R` |-> `\(s:venom_state) (t:venom_state). T`,
+    `s` |-> `r`, `t` |-> `u`, `js` |-> `source`, `s'` |-> `p`]
+    le_eval_phis_transport) >>
+  simp[le_eval_phis_snapshot]
+QED
