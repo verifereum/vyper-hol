@@ -2910,3 +2910,102 @@ Proof
                 `inst` |-> `inst`, `ae` |-> `ae`] avail_transfer_table) >>
  fs[] >> metis_tac[]
 QED
+
+Theorem avail_fold_past_phis[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ MEM bb fn.fn_blocks ∧ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ⇒
+ ∀insts cr ae st idx out final.
+    insts = DROP idx bb.bb_instructions ∧
+    phi_prefix_length bb.bb_instructions ≤ idx ∧ idx ≤ LENGTH bb.bb_instructions ∧
+    avail_cse_inv fn cr st ∧ avail_table_ok fn cr ae (bb.bb_label,idx) ∧
+    (∀key. key ∈ FDOM ae ⇒ avail_refs_below st.aw_next key) ∧
+    FOLDL (avail_transfer_inst (avail_cse_ctx fn)) (ae,st) insts = (out,final) ⇒
+    ∃cr'. avail_cse_inv fn cr' final ∧
+      avail_table_ok fn cr' out (bb.bb_label,LENGTH bb.bb_instructions) ∧
+      (∀key. key ∈ FDOM out ⇒ avail_refs_below final.aw_next key)
+Proof
+ strip_tac >> Induct
+ >- (simp[] >> rpt strip_tac >>
+     `idx = LENGTH bb.bb_instructions` by decide_tac >>
+     qexists_tac `cr` >> fs[]) >>
+ simp[] >>
+ qx_genl_tac [`inst`, `cr`, `ae`, `st`, `idx`, `out`, `final`] >>
+ strip_tac >>
+ `idx < LENGTH bb.bb_instructions` by
+   (CCONTR_TAC >> fs[listTheory.DROP_LENGTH_TOO_LONG]) >>
+ drule rich_listTheory.DROP_EL_CONS >> strip_tac >>
+ `get_instruction bb idx = SOME inst ∧ insts = DROP (SUC idx) bb.bb_instructions` by
+   fs[get_instruction_def, arithmeticTheory.ADD1] >>
+ Cases_on `avail_transfer_inst (avail_cse_ctx fn) (ae,st) inst` >>
+ rename1 `avail_transfer_inst _ _ _ = (mid,mid_st)` >>
+ drule_all avail_transfer_cse_inv >> strip_tac >>
+ first_x_assum (qspecl_then [`cr'`, `mid`, `mid_st`, `SUC idx`, `out`, `final`] mp_tac) >>
+ simp[]
+QED
+
+Theorem avail_phi_fold[local]:
+ ∀phis state.
+   EVERY (λi. i.inst_opcode = PHI) phis ⇒
+   FOLDL (avail_transfer_inst ac) state phis = state
+Proof
+ Induct >> simp[] >> Cases_on `state` >> simp[avail_transfer_inst_def, is_pseudo_def]
+QED
+
+Theorem avail_output_update_inv[local]:
+ avail_cse_inv fn cr st ∧ lookup_block lbl fn.fn_blocks = SOME bb ∧
+ avail_table_ok fn cr out (lbl,LENGTH bb.bb_instructions) ∧
+ (∀key. key ∈ FDOM out ⇒ avail_refs_below st.aw_next key) ⇒
+ avail_cse_inv fn cr (st with <|
+   aw_inputs := st.aw_inputs |+ (lbl,input); aw_outputs := st.aw_outputs |+ (lbl,out)|>)
+Proof
+ simp[avail_cse_inv_def, avail_keys_bounded_def, cse_token_binding_def,
+      avail_holds_def, FLOOKUP_UPDATE] >>
+ strip_tac >> rpt conj_tac >> rpt strip_tac >>
+ gvs[AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem avail_process_block_cse_inv:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ avail_cse_inv fn cr st ∧ MEM lbl (cfg_analyze fn).cfg_dfs_pre ⇒
+ ∃cr'. avail_cse_inv fn cr'
+   (avail_process_block (avail_cse_ctx fn) (cfg_analyze fn)
+      (fn_entry_label fn) fn.fn_blocks lbl st)
+Proof
+ strip_tac >>
+ simp[avail_process_block_def] >> IF_CASES_TAC >- metis_tac[] >>
+ Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >- metis_tac[] >>
+ rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
+ `bb.bb_label = lbl ∧ MEM bb fn.fn_blocks` by metis_tac[lookup_block_label, lookup_block_MEM] >>
+ qabbrev_tac `input = avail_block_input (cfg_analyze fn) (fn_entry_label fn) st lbl` >>
+ qabbrev_tac `idx = phi_prefix_length bb.bb_instructions` >>
+ `avail_table_ok fn cr input (lbl,idx)` by
+   (simp[Abbr `input`, Abbr `idx`] >> irule avail_block_input_table_ok >>
+    simp[] >> metis_tac[]) >>
+ `∀key. key ∈ FDOM input ⇒ avail_refs_below st.aw_next key` by
+   (rpt strip_tac >>
+    `∃xs. FLOOKUP input key = SOME xs` by fs[FLOOKUP_DEF] >>
+    fs[Abbr `input`] >> drule_all avail_block_input_sources >> strip_tac >>
+    Cases_on `cfg_preds_of (cfg_analyze fn) lbl` >- fs[] >>
+    fs[] >> metis_tac[FLOOKUP_DEF, optionTheory.NOT_NONE_SOME]) >>
+ `idx ≤ LENGTH bb.bb_instructions` by simp[Abbr `idx`, venomExecProofsTheory.phi_prefix_length_le] >>
+ `EVERY (λi. i.inst_opcode = PHI) (TAKE idx bb.bb_instructions)` by
+   (simp[Abbr `idx`, listTheory.EVERY_MEM] >> metis_tac[phi_prefix_mem]) >>
+ `FOLDL (avail_transfer_inst (avail_cse_ctx fn)) (input,st) bb.bb_instructions =
+  FOLDL (avail_transfer_inst (avail_cse_ctx fn)) (input,st) (DROP idx bb.bb_instructions)` by
+   (mp_tac (Q.ISPECL [`avail_transfer_inst (avail_cse_ctx fn)`, `(input : avail_exprs, st : avail_work_state)`,
+                   `TAKE idx bb.bb_instructions`, `DROP idx bb.bb_instructions`]
+              rich_listTheory.FOLDL_APPEND) >>
+    simp[avail_phi_fold]) >>
+ simp[] >> pairarg_tac >> simp[] >>
+ rename1 `FOLDL _ (input,st) (DROP idx _) = (out,final)` >>
+ mp_tac (Q.INST [`fn` |-> `fn`, `bb` |-> `bb`] avail_fold_past_phis) >>
+ simp[] >> disch_then (qspecl_then [`cr`, `input`,
+                                   `st`, `idx`, `out`, `final`] mp_tac) >>
+ simp[Abbr `idx`] >> disch_then (qx_choose_then `cr_new` strip_assume_tac) >>
+ qexists_tac `cr_new` >>
+ irule (Q.INST [`bb` |-> `bb`] avail_output_update_inv) >> simp[]
+QED
