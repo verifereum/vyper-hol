@@ -2515,7 +2515,11 @@ val window_exit_request_agrees_text = ``
               else eval_operand (EL 3 i.inst_operands) st) = rq))
       fn9 bb j {}
       (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
-                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>) ==>
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>) /\
+    gas_ahead_agree_upto orc p d fn8
+      (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)
+      (k - LENGTH s8.vs_requests) ==>
     LENGTH RQ = k /\ request_agree_except D (EL k u7.vs_requests) rq``;
 val () =
   if null (free_vars window_exit_request_agrees_text)
@@ -2718,3 +2722,482 @@ val () = List.app (fn (l, t) =>
   if null (free_vars t) then print_text l t else raise Fail ("free variable in " ^ l))
   [("case B oversized create walk", oversized_create_walk_text),
    ("abort step requests bound", abort_step_requests_bound_text)];
+
+(* ===== R41: the gas link statement's request clause (H5, H6) and
+   S3's conclusion (H7, H8), old texts at d94c82766d ===== *)
+val r41_gaslink_old = ``
+  !fin policy tops runtime_bc am tx ret es r es'.
+    vyper_call_staging fin policy tops runtime_bc am tx ret es /\
+    s1_request_prefix tops /\
+    run_call es = SOME (r, es') /\
+    ~frame_resource_starved es r es' ==>
+    gas_readings_rel (gas_readings es)
+      (\gs.
+         ?rpolicy unit out prog prog' cp fmp vs marks tail.
+           gs = gas_explicit marks vs.vs_gas_readings ++ tail /\
+           resolve_o1_policy policy = SOME rpolicy /\
+           lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+           o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+           codegen_assembly rpolicy out.po_unit = SOME prog /\
+           generate_context_plan out.po_unit.cu_context = SOME cp /\
+           fin rpolicy prog = SOME prog' /\
+           runtime_bc = assemble prog' /\
+           fmp_variant_room (SOME fmp) out.po_unit.cu_context
+             (opt_entry_state_own prog prog' cp es) /\
+           w2n fmp < 2 ** 254 /\
+           unit_alloca_budget unit.cu_context +
+             32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+           raw_variant fmp vs (opt_entry_state_own prog prog' cp es) /\
+           (!H':(bool # bytes32 # type_value) list # num list.
+              (?fr. terminates (run_context fr unit.cu_context vs)) /\
+              raw_unit_memory_ok unit.cu_context vs /\
+              ptr_discipline 0 unit.cu_context vs /\
+              taint_within
+                (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                unit.cu_context vs /\
+              mem_inv dload_offset_ok unit.cu_context vs /\
+              mem_inv dload_headroom_ok unit.cu_context vs /\
+              mem_inv
+                (\ctx fn inst s. inst_dload_in_section inst s /\
+                  s.vs_code = vs.vs_code /\
+                  s.vs_data_section = vs.vs_data_section)
+                unit.cu_context vs ==>
+              ctx_sim
+                (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                unit.cu_context out.po_unit.cu_context vs
+                (opt_entry_state_own prog prog' cp es) /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context (opt_entry_state_own prog prog' cp es) = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
+              ctx_abort_rq
+                (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                unit.cu_context out.po_unit.cu_context vs
+                (opt_entry_state_own prog prog' cp es) /\
+              (fin = asm_opt_finalizer ==>
+               code_end_offset_ok
+                 (\ctx fn inst s.
+                   raw_reachable (opt_entry_state_own prog prog' cp es) ctx fn inst s /\
+                   ~in_static_abort_prefix fn s)
+                 out.po_unit.cu_context) /\
+              ((o1_lowered_inv out.po_unit.cu_context (opt_entry_state_own prog prog' cp es) /\
+                (fin = asm_opt_finalizer ==>
+                 code_end_offset_ok
+                   (raw_reachable (opt_entry_state_own prog prog' cp es))
+                   out.po_unit.cu_context)) \/
+               ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+                  mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                            lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+                    out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
+                !fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+           source_unit_execution_correct_at marks tops ret am (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) unit vs /\
+           !tail' res am' rqs obs obs_pre rq outcome sfx H.
+             call_external_trace (SOME vs.vs_outcomes)
+               (gas_explicit marks vs.vs_gas_readings ++ tail') am (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) =
+               (res,am',rqs,obs) /\
+             ~source_exempt tops (res,am',rqs) /\
+             obs = obs_pre ++ StorageOutcome rq outcome :: sfx /\
+             valid_horizon
+               (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE)
+               (initial_state am []) H obs_pre ==>
+             (computed_precompile rq ==>
+                outcome.co_accounts = rq.cr_accounts /\
+                outcome.co_tStorage = rq.cr_tStorage) /\
+             (~computed_precompile rq ==>
+                recorded_outcomes_count obs_pre < LENGTH rqs /\
+                EL (recorded_outcomes_count obs_pre) rqs = rq /\
+                raw_safe_rq_upto
+                  (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                  0 (recorded_outcomes_count obs_pre) unit.cu_context vs /\
+                (?fn inst s fuel s' fn' inst' t fuel' t'.
+                   raw_reachable vs unit.cu_context fn inst s /\
+                   inst.inst_opcode <> INVOKE /\
+                   LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
+                   step_inst fuel unit.cu_context inst s = OK s' /\
+                   recorded_outcomes_count obs_pre < LENGTH s'.vs_requests /\
+                   request_agree H tx.target
+                     rq (EL (recorded_outcomes_count obs_pre) s'.vs_requests) /\
+                   outcome =
+                     (if s.vs_outcomes = [] then failed_outcome rq
+                      else HD s.vs_outcomes) /\
+                   raw_reachable (opt_entry_state_own prog prog' cp es)
+                     out.po_unit.cu_context fn' inst' t /\
+                   inst'.inst_opcode <> INVOKE /\
+                   LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
+                   step_inst fuel' out.po_unit.cu_context inst' t = OK t' /\
+                   recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
+                   request_agree_except
+                     (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                     (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+                     (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
+                   t.vs_outcomes = s.vs_outcomes) /\
+                ctx_rq_upto
+                  (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                  (recorded_outcomes_count obs_pre)
+                  unit.cu_context out.po_unit.cu_context
+                  vs (opt_entry_state_own prog prog' cp es) /\
+                (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+                  mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
+                    lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s) out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
+                code_end_offset_ok (\ctx fn inst s. raw_reachable (opt_entry_state_own prog prog' cp es) ctx fn inst s /\
+                    request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) out.po_unit.cu_context))``;
+val r41_gaslink_new = ``
+  !fin policy tops runtime_bc am tx ret es r es'.
+    vyper_call_staging fin policy tops runtime_bc am tx ret es /\
+    s1_request_prefix tops /\
+    run_call es = SOME (r, es') /\
+    ~frame_resource_starved es r es' ==>
+    gas_readings_rel (gas_readings es)
+      (\gs.
+         ?rpolicy unit out prog prog' cp fmp vs marks tail.
+           gs = gas_explicit marks vs.vs_gas_readings ++ tail /\
+           resolve_o1_policy policy = SOME rpolicy /\
+           lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+           o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+           codegen_assembly rpolicy out.po_unit = SOME prog /\
+           generate_context_plan out.po_unit.cu_context = SOME cp /\
+           fin rpolicy prog = SOME prog' /\
+           runtime_bc = assemble prog' /\
+           fmp_variant_room (SOME fmp) out.po_unit.cu_context
+             (opt_entry_state_own prog prog' cp es) /\
+           w2n fmp < 2 ** 254 /\
+           unit_alloca_budget unit.cu_context +
+             32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+           raw_variant fmp vs (opt_entry_state_own prog prog' cp es) /\
+           (!H':(bool # bytes32 # type_value) list # num list.
+              (?fr. terminates (run_context fr unit.cu_context vs)) /\
+              raw_unit_memory_ok unit.cu_context vs /\
+              ptr_discipline 0 unit.cu_context vs /\
+              taint_within
+                (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                unit.cu_context vs /\
+              mem_inv dload_offset_ok unit.cu_context vs /\
+              mem_inv dload_headroom_ok unit.cu_context vs /\
+              mem_inv
+                (\ctx fn inst s. inst_dload_in_section inst s /\
+                  s.vs_code = vs.vs_code /\
+                  s.vs_data_section = vs.vs_data_section)
+                unit.cu_context vs ==>
+              ctx_sim
+                (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                unit.cu_context out.po_unit.cu_context vs
+                (opt_entry_state_own prog prog' cp es) /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context (opt_entry_state_own prog prog' cp es) = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
+              ctx_abort_rq
+                (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                unit.cu_context out.po_unit.cu_context vs
+                (opt_entry_state_own prog prog' cp es) /\
+              (fin = asm_opt_finalizer ==>
+               code_end_offset_ok
+                 (\ctx fn inst s.
+                   raw_reachable (opt_entry_state_own prog prog' cp es) ctx fn inst s /\
+                   ~in_static_abort_prefix fn s)
+                 out.po_unit.cu_context) /\
+              ((o1_lowered_inv out.po_unit.cu_context (opt_entry_state_own prog prog' cp es) /\
+                (fin = asm_opt_finalizer ==>
+                 code_end_offset_ok
+                   (raw_reachable (opt_entry_state_own prog prog' cp es))
+                   out.po_unit.cu_context)) \/
+               ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+                  mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                            lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+                    out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
+                !fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+           source_unit_execution_correct_at marks tops ret am (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) unit vs /\
+           !tail' res am' rqs obs obs_pre rq outcome sfx H.
+             call_external_trace (SOME vs.vs_outcomes)
+               (gas_explicit marks vs.vs_gas_readings ++ tail') am (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) =
+               (res,am',rqs,obs) /\
+             ~source_exempt tops (res,am',rqs) /\
+             obs = obs_pre ++ StorageOutcome rq outcome :: sfx /\
+             valid_horizon
+               (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE)
+               (initial_state am []) H obs_pre ==>
+             (computed_precompile rq ==>
+                outcome.co_accounts = rq.cr_accounts /\
+                outcome.co_tStorage = rq.cr_tStorage) /\
+             (~computed_precompile rq ==>
+                recorded_outcomes_count obs_pre < LENGTH rqs /\
+                EL (recorded_outcomes_count obs_pre) rqs = rq /\
+                raw_safe_rq_upto
+                  (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                  0 (recorded_outcomes_count obs_pre) unit.cu_context vs /\
+                (?fn inst s fuel s'.
+                   raw_reachable vs unit.cu_context fn inst s /\
+                   inst.inst_opcode <> INVOKE /\
+                   LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
+                   step_inst fuel unit.cu_context inst s = OK s' /\
+                   recorded_outcomes_count obs_pre < LENGTH s'.vs_requests /\
+                   request_agree H tx.target
+                     rq (EL (recorded_outcomes_count obs_pre) s'.vs_requests) /\
+                   outcome =
+                     (if s.vs_outcomes = [] then failed_outcome rq
+                      else HD s.vs_outcomes) /\
+                   ((?fn' inst' t fuel' t'.
+                      raw_reachable (opt_entry_state_own prog prog' cp es)
+                        out.po_unit.cu_context fn' inst' t /\
+                      inst'.inst_opcode <> INVOKE /\
+                      LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
+                      step_inst fuel' out.po_unit.cu_context inst' t = OK t' /\
+                      recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
+                      request_agree_except
+                        (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                        (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+                        (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
+                      t.vs_outcomes = s.vs_outcomes) \/
+                    recorded_outcomes_count obs_pre < LENGTH (call_requests es) /\
+                    request_agree_except
+                      (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                      (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+                      (EL (recorded_outcomes_count obs_pre) (call_requests es)) /\
+                    s.vs_outcomes <> [] /\
+                    MEM (EL (recorded_outcomes_count obs_pre) (call_requests es), HD s.vs_outcomes)
+                      (call_trace es))) /\
+                ctx_rq_upto
+                  (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
+                  (recorded_outcomes_count obs_pre)
+                  unit.cu_context out.po_unit.cu_context
+                  vs (opt_entry_state_own prog prog' cp es) /\
+                (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+                  mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
+                    lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s \/
+                    ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                            (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                                      vs_outcomes := TAKE (recorded_outcomes_count obs_pre - LENGTH s.vs_requests) s.vs_outcomes|>))
+                  out.po_unit.cu_context (opt_entry_state_own prog prog' cp es)) /\
+                code_end_offset_ok (\ctx fn inst s. raw_reachable (opt_entry_state_own prog prog' cp es) ctx fn inst s /\
+                    request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) out.po_unit.cu_context))``;
+val r41_s3_old = ``
+!tops marks am tx C C' vs vs0.
+  (!tail res am' rqs obs obs_pre rq outcome sfx H.
+  call_external_trace (SOME vs.vs_outcomes)
+    (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
+    (res,am',rqs,obs) /\
+  ~source_exempt tops (res,am',rqs) /\
+  obs = obs_pre ++ StorageOutcome rq outcome :: sfx /\
+  valid_horizon
+    (initial_evaluation_context am.sources am.layouts tx NONE)
+    (initial_state am []) H obs_pre ==>
+  (computed_precompile rq ==>
+     outcome.co_accounts = rq.cr_accounts /\
+     outcome.co_tStorage = rq.cr_tStorage) /\
+  (~computed_precompile rq ==>
+     recorded_outcomes_count obs_pre < LENGTH rqs /\
+     EL (recorded_outcomes_count obs_pre) rqs = rq /\
+     raw_safe_rq_upto
+       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+       0 (recorded_outcomes_count obs_pre) C vs /\
+     ?fn inst s fuel s'.
+       raw_reachable vs C fn inst s /\
+       inst.inst_opcode <> INVOKE /\
+       LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
+       step_inst fuel C inst s = OK s' /\
+       recorded_outcomes_count obs_pre < LENGTH s'.vs_requests /\
+       request_agree H tx.target rq (EL (recorded_outcomes_count obs_pre) s'.vs_requests) /\
+       outcome = (if s.vs_outcomes = [] then failed_outcome rq else HD s.vs_outcomes))) /\
+  (!H:(bool # bytes32 # type_value) list # num list. !k fn inst s fuel s'.
+     raw_safe_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) 0 k C vs /\
+     raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+     LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
+     k < LENGTH s'.vs_requests /\ s.vs_outcomes <> [] ==>
+     (?fn' inst' t fuel' t'.
+        raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+        LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
+        k < LENGTH t'.vs_requests /\
+        request_agree_except (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) (EL k s'.vs_requests) (EL k t'.vs_requests) /\
+        t.vs_outcomes = s.vs_outcomes) /\
+     ctx_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) k C C' vs vs0 /\
+     (?eom. max_live_eom C' = SOME eom /\
+        mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
+          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
+     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+       request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
+  !tail res am' rqs obs obs_pre rq outcome sfx H.
+  call_external_trace (SOME vs.vs_outcomes)
+    (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
+    (res,am',rqs,obs) /\
+  ~source_exempt tops (res,am',rqs) /\
+  obs = obs_pre ++ StorageOutcome rq outcome :: sfx /\
+  valid_horizon
+    (initial_evaluation_context am.sources am.layouts tx NONE)
+    (initial_state am []) H obs_pre ==>
+  (computed_precompile rq ==>
+     outcome.co_accounts = rq.cr_accounts /\
+     outcome.co_tStorage = rq.cr_tStorage) /\
+  (~computed_precompile rq ==>
+     recorded_outcomes_count obs_pre < LENGTH rqs /\
+     EL (recorded_outcomes_count obs_pre) rqs = rq /\
+     raw_safe_rq_upto
+       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+       0 (recorded_outcomes_count obs_pre) C vs /\
+     (?fn inst s fuel s' fn' inst' t fuel' t'.
+        raw_reachable vs C fn inst s /\
+        inst.inst_opcode <> INVOKE /\
+        LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
+        step_inst fuel C inst s = OK s' /\
+        recorded_outcomes_count obs_pre < LENGTH s'.vs_requests /\
+        request_agree H tx.target
+          rq (EL (recorded_outcomes_count obs_pre) s'.vs_requests) /\
+        outcome =
+          (if s.vs_outcomes = [] then failed_outcome rq
+           else HD s.vs_outcomes) /\
+        raw_reachable vs0
+          C' fn' inst' t /\
+        inst'.inst_opcode <> INVOKE /\
+        LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
+        step_inst fuel' C' inst' t = OK t' /\
+        recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
+        request_agree_except
+          (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+          (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+          (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
+        t.vs_outcomes = s.vs_outcomes) /\
+     ctx_rq_upto
+       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+       (recorded_outcomes_count obs_pre)
+       C C'
+       vs vs0 /\
+     (?eom. max_live_eom C' = SOME eom /\
+       mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
+         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s) C' vs0) /\
+     code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+       request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) C')``;
+val r41_s3_new = ``
+!tops marks am tx C C' vs vs0 es0.
+  (!tail res am' rqs obs obs_pre rq outcome sfx H.
+  call_external_trace (SOME vs.vs_outcomes)
+    (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
+    (res,am',rqs,obs) /\
+  ~source_exempt tops (res,am',rqs) /\
+  obs = obs_pre ++ StorageOutcome rq outcome :: sfx /\
+  valid_horizon
+    (initial_evaluation_context am.sources am.layouts tx NONE)
+    (initial_state am []) H obs_pre ==>
+  (computed_precompile rq ==>
+     outcome.co_accounts = rq.cr_accounts /\
+     outcome.co_tStorage = rq.cr_tStorage) /\
+  (~computed_precompile rq ==>
+     recorded_outcomes_count obs_pre < LENGTH rqs /\
+     EL (recorded_outcomes_count obs_pre) rqs = rq /\
+     raw_safe_rq_upto
+       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+       0 (recorded_outcomes_count obs_pre) C vs /\
+     ?fn inst s fuel s'.
+       raw_reachable vs C fn inst s /\
+       inst.inst_opcode <> INVOKE /\
+       LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
+       step_inst fuel C inst s = OK s' /\
+       recorded_outcomes_count obs_pre < LENGTH s'.vs_requests /\
+       request_agree H tx.target rq (EL (recorded_outcomes_count obs_pre) s'.vs_requests) /\
+       outcome = (if s.vs_outcomes = [] then failed_outcome rq else HD s.vs_outcomes))) /\
+  (!H:(bool # bytes32 # type_value) list # num list. !k fn inst s fuel s'.
+     raw_safe_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) 0 k C vs /\
+     raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+     LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
+     k < LENGTH s'.vs_requests /\ s.vs_outcomes <> [] ==>
+     ((?fn' inst' t fuel' t'.
+        raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+        LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
+        k < LENGTH t'.vs_requests /\
+        request_agree_except (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) (EL k s'.vs_requests) (EL k t'.vs_requests) /\
+        t.vs_outcomes = s.vs_outcomes) \/
+      k < LENGTH (call_requests es0) /\
+      request_agree_except (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+        (EL k s'.vs_requests) (EL k (call_requests es0)) /\
+      s.vs_outcomes <> [] /\
+      MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
+     ctx_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) k C C' vs vs0 /\
+     (?eom. max_live_eom C' = SOME eom /\
+        mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
+          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
+          ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                  (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
+                            vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
+          C' vs0) /\
+     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+       request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
+  !tail res am' rqs obs obs_pre rq outcome sfx H.
+  call_external_trace (SOME vs.vs_outcomes)
+    (gas_explicit marks vs.vs_gas_readings ++ tail) am tx =
+    (res,am',rqs,obs) /\
+  ~source_exempt tops (res,am',rqs) /\
+  obs = obs_pre ++ StorageOutcome rq outcome :: sfx /\
+  valid_horizon
+    (initial_evaluation_context am.sources am.layouts tx NONE)
+    (initial_state am []) H obs_pre ==>
+  (computed_precompile rq ==>
+     outcome.co_accounts = rq.cr_accounts /\
+     outcome.co_tStorage = rq.cr_tStorage) /\
+  (~computed_precompile rq ==>
+     recorded_outcomes_count obs_pre < LENGTH rqs /\
+     EL (recorded_outcomes_count obs_pre) rqs = rq /\
+     raw_safe_rq_upto
+       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+       0 (recorded_outcomes_count obs_pre) C vs /\
+     (?fn inst s fuel s'.
+        raw_reachable vs C fn inst s /\
+        inst.inst_opcode <> INVOKE /\
+        LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
+        step_inst fuel C inst s = OK s' /\
+        recorded_outcomes_count obs_pre < LENGTH s'.vs_requests /\
+        request_agree H tx.target
+          rq (EL (recorded_outcomes_count obs_pre) s'.vs_requests) /\
+        outcome =
+          (if s.vs_outcomes = [] then failed_outcome rq
+           else HD s.vs_outcomes) /\
+        ((?fn' inst' t fuel' t'.
+           raw_reachable vs0
+             C' fn' inst' t /\
+           inst'.inst_opcode <> INVOKE /\
+           LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
+           step_inst fuel' C' inst' t = OK t' /\
+           recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
+           request_agree_except
+             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+             (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+             (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
+           t.vs_outcomes = s.vs_outcomes) \/
+         recorded_outcomes_count obs_pre < LENGTH (call_requests es0) /\
+         request_agree_except
+           (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+           (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+           (EL (recorded_outcomes_count obs_pre) (call_requests es0)) /\
+         s.vs_outcomes <> [] /\
+         MEM (EL (recorded_outcomes_count obs_pre) (call_requests es0), HD s.vs_outcomes)
+           (call_trace es0))) /\
+     ctx_rq_upto
+       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+       (recorded_outcomes_count obs_pre)
+       C C'
+       vs vs0 /\
+     (?eom. max_live_eom C' = SOME eom /\
+       mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
+         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s \/
+         ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                 (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                           vs_outcomes := TAKE (recorded_outcomes_count obs_pre - LENGTH s.vs_requests) s.vs_outcomes|>))
+         C' vs0) /\
+     code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+       request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) C')``;
+val () =
+  if aconv r41_gaslink_old (rhs (concl (SPEC_ALL call_guard_gas_link_stmt_def)))
+  then print "R41 gas link old text: ACONV call_guard_gas_link_stmt_def\n"
+  else raise Fail "R41 gas link old text differs from the definition";
+val () =
+  if aconv (snd (strip_forall r41_s3_old)) (concl guard_selected_request_replay)
+  then print "R41 S3 old text: ACONV guard_selected_request_replay\n"
+  else raise Fail "R41 S3 old text differs from the theorem";
+val () =
+  if null (free_vars r41_gaslink_new)
+  then print_text "R41 gas link statement, new (H5, H6)" r41_gaslink_new
+  else raise Fail "free variable in R41 gas link new text";
+val () =
+  if null (free_vars r41_s3_old) andalso null (free_vars r41_s3_new)
+  then print_text "R41 S3, new (callback H1, H2; conclusion H7, H8)" r41_s3_new
+  else raise Fail "R41 S3 texts: free variables";
+
