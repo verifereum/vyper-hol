@@ -1589,7 +1589,7 @@ Proof
   qabbrev_tac `endp = qg with vs_inst_idx := LENGTH code` >>
   `gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (q,G,tn) [] (OK endp,Gg,tg)` by
     (qpat_assum `run_inst_seq code q = _`
-       (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path_mem_safe) >>
+       (mp_then (Pat `run_inst_seq _ _ = _`) mp_tac (Q.INST [`retaint` |-> `F`] fragGasSeqPtrTheory.run_inst_seq_gas_origin_ptr_path_mem_safe)) >>
      disch_then (drule_at (Pat `inst_seq_ptr _ _ _ _ _ G tn code q _ _`) o SPEC_ALL) >>
      disch_then (qspecl_then [`explicit`,`bbB`] mp_tac) >>
      simp[Abbr `endp`] >> disch_then match_mp_tac >>

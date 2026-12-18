@@ -4300,7 +4300,7 @@ Proof
        (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_capture,Gcap,tncap)` by
     (rpt gen_tac >>
      qpat_assum `!D. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
-       (qspec_then `D` (qspec_then `explicit` ACCEPT_TAC o CONJUNCT2))) >>
+       (qspec_then `D` (qspecl_then [`explicit`, `F`] ACCEPT_TAC o CONJUNCT2))) >>
   `at_capture = captured with vs_inst_idx := LENGTH capture.cs_current_insts` by
     (qpat_assum `Abbrev (at_capture = _)` (rewrite_tac o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      qpat_assum `entered.vs_inst_idx + LENGTH (emitted_insts entry capture) = _`
