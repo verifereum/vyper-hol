@@ -1,7 +1,7 @@
 Theory makeSsaReadWindow
-Ancestors decodeAbortDefs readWindowTransport makeSsaRfPipeline
+Ancestors decodeAbortDefs readWindowTransport makeSsaRfPipeline makeSsaPresortRf
   makeSsaRfTransport makeSsaRfWitness makeSsaRfAssign makeSsaCurrentProps
-  makeSsaCurrentCleanupShape makeSsaDefs venomWf venomInst venomExecProofs
+  makeSsaCurrentCleanupShape makeSsaCurrentSourceCuts makeSsaDefs venomWf venomInst venomExecProofs
   venomExecSemantics venomExecProps irSupply cfgWf list rich_list arithmetic relation pred_set
   makeSsaCurrentLockstep makeSsaCurrentCutInv makeSsaCurrentWfSsa o1FrameLockstep contextCodegenRel
   stateFrame venomState venomInstProps finite_map
@@ -334,35 +334,6 @@ Proof
   `LENGTH bb'.bb_instructions = LENGTH xs` by metis_tac[] >>
   qexistsl_tac [`pre`, `LENGTH phi_prefix`, `names`] >>
   gvs[Abbr `xs`] >> metis_tac[]
-QED
-
-Triviality rf_phase_certificate_read_window:
-  rf_phase_certificate V bb bb' d /\ read_window_anchored bb.bb_instructions k m ==>
-  read_window_anchored bb'.bb_instructions (d + k) (d + m)
-Proof
-  strip_tac >> drule rf_phase_certificate_indexed >> strip_tac >>
-  `read_window_anchored (pre ++ bb.bb_instructions) (d + k) (d + m)` by
-    (mp_tac (Q.SPECL [`pre`, `bb.bb_instructions`, `k`, `m`] prepend_read_window_anchored) >>
-     simp[]) >>
-  irule rf_read_window_anchored >>
-  qexistsl_tac [`V`, `a`, `names`, `pre ++ bb.bb_instructions`] >>
-  simp[]
-QED
-
-Theorem make_ssa_current_fn_read_window_anchored:
-  wf_function fn /\ all_reachable fn /\ fn_inst_wf fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') /\
-  lookup_block q fn.fn_blocks = SOME bb /\ read_window_anchored bb.bb_instructions k m ==>
-  ?bb' d. lookup_block q fn'.fn_blocks = SOME bb' /\
-    LENGTH bb'.bb_instructions = d + LENGTH bb.bb_instructions /\
-    read_window_anchored bb'.bb_instructions (d + k) (d + m)
-Proof
-  strip_tac >> drule make_ssa_current_fn_labels >>
-  disch_then (mp_tac o Q.SPEC `q` o MATCH_MP lookup_block_labels_agree) >>
-  simp[] >> Cases_on `lookup_block q fn'.fn_blocks` >> simp[] >>
-  drule_all rf_make_ssa_current_fn_certificate >> strip_tac >>
-  qexists_tac `d` >> metis_tac[rf_phase_certificate_read_window, rf_phase_certificate_length]
 QED
 
 Triviality rf_decode_step_effect:
@@ -727,7 +698,10 @@ Proof
   `old = bb` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `old = bb` SUBST_ALL_TAC >>
   rename1 `A u.vs_current_bb = current_block_annotations bb inserted` >>
-  drule_all rf_make_ssa_current_fn_certificate >> strip_tac >>
+  `current_structural_certificate s fn fn' s' A H events` by
+    (simp[current_wf_precleanup_certificate_stages] >>
+     qexists_tac `renamed` >> fs[current_wf_phi_context_def]) >>
+  drule_all make_ssa_presort_rf_certificate >> strip_tac >>
   drule rf_phase_certificate_indexed >>
   disch_then (qx_choosel_then [`front`, `a`, `names`] strip_assume_tac) >>
   `LENGTH (inserted:instruction list) = d` by decide_tac >>
