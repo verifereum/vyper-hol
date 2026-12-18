@@ -1500,6 +1500,75 @@ Proof
     gen_tac])
 QED
 
+val operand_no_invoke = ``\Q (m:operand compiler). !st.
+  ci_mono st (SND (m st)) /\
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st (SND (m st)))``;
+
+Triviality subscript_steps_no_invoke:
+  (!ctor imm loc addr. ^operand_no_invoke Q (compile_ptr_load ctor imm loc addr)) /\
+  (!slot key. ^operand_no_invoke Q (compile_mapping_subscript slot key)) /\
+  (!key. ^operand_no_invoke Q (compile_bytestring_hash key)) /\
+  (!opnd off. ^operand_no_invoke Q (compile_tuple_subscript opnd off))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac
+  >- (Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
+      simp[contextTheory.compile_ptr_load_def, contextTheory.compile_imm_load_word_def,
+           fixed_emit_no_invoke] >>
+      invoke_free_steps_tac []) >>
+  simp[compile_mapping_subscript_def, compile_bytestring_hash_def, compile_tuple_subscript_def,
+       fixed_emit_no_invoke, LET_THM] >>
+  invoke_free_steps_tac []
+QED
+
+Triviality contained_array_subscript_invokes:
+  (!addr. ^contained_operand_invokes func Q (loader addr)) ==>
+  ^contained_operand_invokes func Q
+    (compile_array_subscript arr idx dynamic static_count ws sz signed_index loader)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `dynamic` >> Cases_on `signed_index` >>
+  simp[compile_array_subscript_def, LET_THM] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality contained_mapping_key_invokes:
+  ^contained_value_invokes func Q (cfn ce (expr_type e) e) ==>
+  ^contained_operand_invokes func Q (lower_mapping_key cfn ce kt e)
+Proof
+  strip_tac >> rule_assum_tac BETA_RULE >>
+  `^contained_operand_invokes func Q (lower_value cfn ce (expr_type e) e)` by
+    (BETA_TAC >> match_mp_tac contained_lower_value_invokes >> first_assum ACCEPT_TAC) >>
+  rule_assum_tac BETA_RULE >>
+  Cases_on `is_bytestring_type kt` >> Cases_on `bytestring_literal_hash e` >>
+  simp[lower_mapping_key_def, added_insts_return_every] >>
+  invoke_contained_steps_tac [BETA_RULE subscript_steps_no_invoke]
+QED
+
+Triviality contained_subscript_invokes:
+  ^contained_value_invokes func Q (cfn ce ty arr_e) /\
+  ^contained_value_invokes func Q (cfn ce ty idx_e) /\
+  ^contained_value_invokes func Q (cfn ce (expr_type idx_e) idx_e) ==>
+  ^contained_value_invokes func Q (compile_subscript cfn ce rty ty arr_e idx_e)
+Proof
+  strip_tac >>
+  `^contained_operand_invokes func Q (lower_value cfn ce ty idx_e)` by
+    (BETA_TAC >> rule_assum_tac BETA_RULE >>
+     match_mp_tac contained_lower_value_invokes >> first_assum ACCEPT_TAC) >>
+  `!kt. ^contained_operand_invokes func Q (lower_mapping_key cfn ce kt idx_e)` by
+    (gen_tac >> match_mp_tac contained_mapping_key_invokes >> first_assum ACCEPT_TAC) >>
+  `!arr idx dynamic static_count ws sz signed_index loc. ^contained_operand_invokes func Q
+     (compile_array_subscript arr idx dynamic static_count ws sz signed_index
+       (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc))` by
+    (rpt gen_tac >> match_mp_tac contained_array_subscript_invokes >>
+     simp[BETA_RULE subscript_steps_no_invoke]) >>
+  rule_assum_tac BETA_RULE >>
+  Cases_on `copies_subscript_base ce arr_e idx_e` >> Cases_on `place_type ce arr_e` >>
+  simp[compile_subscript_def, LET_THM] >>
+  invoke_contained_steps_tac [materialization_no_invoke, BETA_RULE subscript_steps_no_invoke] >>
+  rename1 `place_type ce arr_e = ValPT arr_ty` >> Cases_on `arr_ty` >> fs[] >>
+  invoke_contained_steps_tac [BETA_RULE subscript_steps_no_invoke] >>
+  strip_tac >> simp[]
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
