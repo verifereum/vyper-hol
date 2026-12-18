@@ -196,7 +196,8 @@ Proof
     (qabbrev_tac `source_off = w2n ro` >>
      qabbrev_tac `target_off = w2n ro'` >>
      qabbrev_tac `output_size = w2n rs` >>
-     mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`,
        `ro` |-> `source_off`, `ro'` |-> `target_off`, `rs` |-> `output_size`,
        `u` |-> `target_state`, `z` |-> `target_result`] ricf_delegate_frame_consume) >>
@@ -226,7 +227,8 @@ Proof
      qabbrev_tac `source_off = w2n ro` >>
      qabbrev_tac `target_off = w2n ro'` >>
      qabbrev_tac `output_size = w2n rs` >>
-     mp_tac (Q.INST [`fn` |-> `(EL j stk).cf_fn`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `fn` |-> `(EL j stk).cf_fn`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C)
          (EL j stk).cf_state (DROP (SUC j) stk)`,
        `sites` |-> `EL j maps`,
@@ -242,7 +244,7 @@ Proof
      simp[ricf_consume_call_merge, merge_callee_state_def, Abbr `mask`, ricf_call_taint_def,
        Abbr `source_off`, Abbr `target_off`, Abbr `output_size`,
        Excl "consume_call_outcome_eq"] >>
-     (impl_tac >- (gvs[Excl "consume_call_outcome_eq"] >>
+     (impl_tac >- (gvs[merge_callee_state_def, Excl "consume_call_outcome_eq"] >>
        metis_tac[arithmeticTheory.ADD_COMM])) >> simp[]) >>
   `r.vs_vars = s.vs_vars /\ r.vs_params = s.vs_params /\
    r.vs_allocas = s.vs_allocas` by metis_tac[ricf_consume_call_footprint] >>
@@ -295,7 +297,8 @@ Proof
     sites (ricf_complete_params PG s.vs_params) (set_prov G [out] NONE)
     (mask with t_var := set_var_taint mask.t_var [out] {})
     (update_var out w r) (update_var out w target_state)` by
-    (mp_tac (Q.INST [`tn` |-> `mask`, `s` |-> `r`, `t` |-> `target_state`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `tn` |-> `mask`, `s` |-> `r`, `t` |-> `target_state`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`, `p` |-> `NONE`,
        `m` |-> `{}:num set`, `x` |-> `w:256 word`, `y` |-> `w:256 word`]
@@ -309,7 +312,8 @@ Proof
     simp[is_terminator_def, Excl "consume_call_outcome_eq"] >>
     rpt conj_tac
     >- gvs[ircf_dead_def, update_var_def, Excl "consume_call_outcome_eq"]
-    >- (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`, `tn` |-> `mask`,
+    >- (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`, `tn` |-> `mask`,
           `s` |-> `r`, `t` |-> `target_state`,
           `tv` |-> `set_var_taint mask.t_var [out] {}`,
           `x` |-> `target_result:256 word`, `y` |-> `target_result:256 word`]
