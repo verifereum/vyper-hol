@@ -163,7 +163,7 @@ Resume assign_elim_copy_phi_frame[variable]:
   `db.bb_label = bb.bb_label` by metis_tac[ao_fn_dominates_antisym] >>
   metis_tac[same_label_same_block]
 QED
-Finalise assign_elim_copy_phi_frame
+Finalise assign_elim_copy_phi_frame[local]
 
 Triviality assign_elim_copy_at_entry:
   wf_function fn /\ ssa_form fn /\ fn_entry_state fn s0 /\
