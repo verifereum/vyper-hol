@@ -135,7 +135,7 @@ QED
 
 Theorem abi_decode_caller_function_shape:
   contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions ==>
-  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\ retpc_shape_ok fn
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\ retpc_shape_ok fn /\ opaque_use_ok fn
 Proof
   strip_tac >>
   qpat_x_assum `contract_inv _ _ _ _ _`

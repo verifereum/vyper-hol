@@ -6,6 +6,7 @@ Ancestors
   exprLowering compileEnv context venomState venomInst vyperInterpreter vyperState
   bodyPtrDefs valueEncodingProps valueEncodingProofs[qualified] loweringStateRelDefs[qualified,ignore_grammar] fragGasOriginPtr
   gasOutcomeFullCompose vyperABI vyperAST words finite_map pred_set list
+  ptrDiscipline unitShapeDefs
   gasOutcomeFullMods[qualified] bodyFullTargetDefs[qualified,ignore_grammar]
 
 Theorem extcall_below_lo_bytes[local]:
@@ -16,6 +17,29 @@ Proof
   qx_gen_tac `i` >> strip_tac >>
   `i < lo` by decide_tac >>
   qpat_assum `!j. j < lo ==> _` (drule_then ACCEPT_TAC)
+QED
+
+Theorem extcall_return_buffer_site_bounded[local]:
+  extcall_returned st0 ctx func cenv cx ret_type es sa s0 sr addr buf cap target
+    has_default default_op default_ty default_opt rd ee z /\
+  cap <> 0 /\ eval_operand buf z = SOME ro /\ b <= w2n ro /\
+  FLOOKUP G v = SOME (b,sz) /\ ghost_sites_placed ctx G z ==>
+  b + sz <= z.vs_alloca_next
+Proof
+  strip_tac >>
+  qhdtm_assum `ghost_sites_placed`
+    (drule_then strip_assume_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+  qhdtm_assum `extcall_returned`
+    (strip_assume_tac o REWRITE_RULE [extcall_returned_def]) >>
+  `allocas_below_fmp z` by
+    (qhdtm_assum `stmt_state_rel`
+       (mp_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
+     asm_rewrite_tac[]) >>
+  `ro' = ro` by fs[] >>
+  pop_assum SUBST_ALL_TAC >>
+  qpat_assum `allocas_below_fmp z`
+    (drule_then assume_tac o CONJUNCT2 o REWRITE_RULE [allocas_below_fmp_def]) >>
+  decide_tac
 QED
 
 Theorem extcall_ready_return_outcome_if_kept[local]:
@@ -58,7 +82,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
     vv = (if ret_type = NoneT then StackValue ann result_op
           else LocatedValue ann (mk_ptr result_op LocMemory)) /\
     fn_has_code sr sb func /\ fn_inst_ids_distinct func /\
-    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func /\
     local_ptrs_reserved cenv sa /\
     MEM func ctx.ctx_functions /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -88,7 +112,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
     (cap <> 0 ==>
      ?v b sz ro. buf_op = Var v /\ FLOOKUP G v = SOME (b,sz) /\
        eval_operand buf_op t = SOME ro /\ b <= w2n ro /\
-       w2n ro + cap <= b + sz /\
+       w2n ro + cap <= b + sz /\ b + sz <= t.vs_alloca_next /\
        (!i. w2n ro <= i /\ i < w2n ro + MIN cap (LENGTH returnData) ==>
             i NOTIN tn.t_mem)) ==>
     ?res r G' tn'.
@@ -202,6 +226,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
       aid < sp.cs_next_id) /\
   alloca_history func s /\ allocas_from lo s /\
   lo <= s.vs_alloca_next /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+  ghost_sites_placed ctx G s /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
   (keep ==> ctor_immutable_kept lo
     (expr_accesses cenv.ce_modules (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt))
@@ -251,7 +276,7 @@ Theorem extcall_ready_return_outcome_if_kept[local]:
   vv = (if ret_type = NoneT then StackValue ann result_op
         else LocatedValue ann (mk_ptr result_op LocMemory)) /\
   fn_has_code sr sb func /\ local_ptrs_reserved cenv sa /\
-  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\ opaque_use_ok func /\
   MEM func ctx.ctx_functions /\ (!H. dead_lo_ok H (DF H) lo cenv cx) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_ext_call cx stat skip (fname,arg_types,ret_type) opts (target_v::rest))
@@ -316,6 +341,19 @@ Proof
   ho_match_mp_tac extcall_call_stage_full_lo_frame >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cap <> 0 ==>
+    ?p b sz w. buf = Var p /\ FLOOKUP Gu p = SOME (b,sz) /\
+      eval_operand buf z = SOME w /\ b <= w2n w /\
+      w2n w + cap <= b + sz /\ b + sz <= z.vs_alloca_next /\
+      (!i. w2n w <= i /\ i < w2n w + MIN cap (LENGTH returnData) ==> i NOTIN tu.t_mem)` by
+    (strip_tac >>
+     qpat_assum `cap <> 0 ==> ?p b sz w. _`
+       (drule_then (qx_choosel_then [`p`,`b`,`sz`,`w`]
+         (map_every assume_tac o CONJUNCTS))) >>
+     qexistsl_tac [`p`,`b`,`sz`,`w`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >- (drule_all_then ACCEPT_TAC extcall_return_buffer_site_bounded) >>
+     first_assum ACCEPT_TAC) >>
   asm_x "counted"
     (drule_at_then (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
        (drule_all_then (qspecl_then [`explicit`,`PG`]

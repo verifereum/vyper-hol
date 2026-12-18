@@ -427,7 +427,7 @@ Resume abi_decode_singleton_vv_full[continuation]:
             rename1 `FLOOKUP Gs input = SOME (site_base,site_size)` >>
             qexistsl_tac [`site_base`,`site_size`] >> asm_rewrite_tac[]) >>
          simp[] >>
-         drule_all_then ACCEPT_TAC
+         drule_all_then (fn th => ACCEPT_TAC (CONJ (cj 1 th) (cj 2 th)))
            bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape)) >>
      let val rules = [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
      in
