@@ -8,6 +8,7 @@ Ancestors cseHistoryProps cseExecutionProps cseCanonProps availExprDefs
   execEquivProofs instIdxIndep venomInstProps passSharedSubst passSharedDefs
   cseRootReplayProps venomWfProps cseLocationProps loadElimKeyRead
   loadElimBPEmpty words venomInstProofs1 memLocDefs venomLayout availExprProofs
+  cseZeroReplayProps cseMemoryExtentProps codegenRel
 Libs cseReplayLib
 
 Definition avail_ref_opt_def:
@@ -646,6 +647,7 @@ Theorem cse_nonlocation_writes[local]:
  (Eff_BALANCE ∈ read_effects opc ⇒ Eff_BALANCE ∉ write_effects inst.inst_opcode) ∧
  (Eff_EXTCODE ∈ read_effects opc ⇒ Eff_EXTCODE ∉ write_effects inst.inst_opcode) ∧
  (Eff_IMMUTABLES ∈ read_effects opc ⇒ Eff_IMMUTABLES ∉ write_effects inst.inst_opcode) ∧
+ (Eff_IMMUTABLES ∈ write_effects opc ⇒ Eff_IMMUTABLES ∉ write_effects inst.inst_opcode) ∧
  (Eff_RETURNDATA ∈ read_effects opc ⇒ Eff_RETURNDATA ∉ write_effects inst.inst_opcode) ∧
  (Eff_FMP ∈ read_effects opc ⇒ Eff_FMP ∉ write_effects inst.inst_opcode)
 Proof
@@ -861,6 +863,137 @@ Proof
  >> strip_tac >> metis_tac[cse_step_fmp_frame]
 QED
 
+Theorem cse_retained_zero_store_slots[local]:
+ (∀v. bp_get_ptrs actx.ac_bp v = []) ∧
+ ¬avail_loc_conflict actx inst src ∧ step_inst fuel ctx inst s = OK t ∧
+ MAP (λop. eval_operand op u) src.inst_operands = [SOME a; SOME w] ⇒
+ (src.inst_opcode = SSTORE ⇒ sload a t = sload a s) ∧
+ (src.inst_opcode = TSTORE ⇒ tload a t = tload a s)
+Proof
+ simp[listTheory.MAP_EQ_CONS] >> strip_tac >> fs[] >>
+ rename1 `src.inst_operands = [slot_op; value_op]` >>
+ conj_tac >> strip_tac
+ >- (mp_tac (Q.INST [`space` |-> `AddrSp_Storage`, `load` |-> `SLOAD`,
+                     `store` |-> `SSTORE`, `eff` |-> `Eff_STORAGE`,
+                     `slot_op` |-> `slot_op`, `x` |-> `a`] cse_retained_slot_step) >>
+     simp[le_read_address_def, wordsTheory.n2w_w2n] >> metis_tac[]) >>
+ mp_tac (Q.INST [`space` |-> `AddrSp_Transient`, `load` |-> `TLOAD`,
+                 `store` |-> `TSTORE`, `eff` |-> `Eff_TRANSIENT`,
+                 `slot_op` |-> `slot_op`, `x` |-> `a`] cse_retained_slot_step) >>
+ simp[le_read_address_def, wordsTheory.n2w_w2n] >> metis_tac[]
+QED
+
+Theorem cse_retained_zero_replay[local]:
+ (∀v. bp_get_ptrs actx.ac_bp v = []) ∧
+ ¬is_alloca_op inst.inst_opcode ∧ ¬is_terminator inst.inst_opcode ∧
+ step_inst n ctx inst s = OK t ∧
+ FLOOKUP (avail_remove_conflicts actx inst tbl) (ExprOp src.inst_opcode args) =
+   SOME (src::rest) ∧
+ inst_wf j ∧ j.inst_opcode = src.inst_opcode ∧ j.inst_outputs = [] ∧
+ ¬is_pseudo j.inst_opcode ∧ ¬is_terminator j.inst_opcode ∧
+ ¬avail_nonidempotent j.inst_opcode ∧ j.inst_opcode ≠ ASSIGN ∧
+ MAP (λop. eval_operand op s) j.inst_operands =
+   MAP (λop. eval_operand op (t with vs_inst_idx := k)) j.inst_operands ∧
+ MAP (λop. eval_operand op u) src.inst_operands =
+   MAP (λop. eval_operand op s) j.inst_operands ∧
+ step_inst fuel ctx j s = OK s ∧ step_inst fuel ctx j (t with vs_inst_idx := k) = OK out ⇒
+ out = t with vs_inst_idx := k
+Proof
+ strip_tac >>
+ `src.inst_opcode ≠ INVOKE` by (strip_tac >> gvs[avail_nonidempotent_def, is_nonidempotent_def]) >>
+ `j.inst_opcode ≠ INVOKE` by metis_tac[] >>
+ `step_inst_base j s = OK s ∧ step_inst_base j (t with vs_inst_idx := k) = OK out` by
+   fs[step_inst_non_invoke] >>
+ `MEM src.inst_opcode
+    [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY; DLOADBYTES;
+     CODECOPY; EXTCODECOPY; MCOPY; SSTORE; TSTORE; NOP; ASSERT; ASSERT_UNREACHABLE]` by
+   (qpat_x_assum `inst_wf j` mp_tac >> Cases_on `src.inst_opcode` >>
+    gvs[is_pseudo_def, is_terminator_def, avail_nonidempotent_def, is_nonidempotent_def] >>
+    simp[inst_wf_def]) >>
+ Cases_on `src.inst_opcode = NOP`
+ >- (gvs[] >> cseReplayLib.selected_base_tac >> gvs[]) >>
+ Cases_on `src.inst_opcode = ASSERT ∨ src.inst_opcode = ASSERT_UNREACHABLE`
+ >- (irule cse_selected_assert_identity >> qexists_tac `j` >> fs[]) >>
+ `¬avail_loc_conflict actx inst src` by
+   (drule avail_retained_head_no_conflict >>
+    gvs[root_effects_def, read_effects_def, write_effects_def, empty_effects_def]) >>
+ `∀a w. MAP (λop. eval_operand op s) j.inst_operands = [SOME a; SOME w] ⇒
+   (src.inst_opcode = SSTORE ⇒ sload a (t with vs_inst_idx := k) = sload a s) ∧
+   (src.inst_opcode = TSTORE ⇒ tload a (t with vs_inst_idx := k) = tload a s)` by
+   (rpt strip_tac >>
+    `MAP (λop. eval_operand op u) src.inst_operands = [SOME a; SOME w]` by metis_tac[] >>
+    drule_all cse_retained_zero_store_slots >>
+    simp[sload_def, tload_def, contract_storage_def, contract_transient_def]) >>
+ Cases_on `src.inst_opcode = SSTORE`
+ >- (irule cse_selected_SSTORE_slot_replay >>
+     qexistsl [`j`, `j`, `s`, `s`] >> simp[]) >>
+ Cases_on `src.inst_opcode = TSTORE`
+ >- (irule cse_selected_TSTORE_slot_replay >>
+     qexistsl [`j`, `j`, `s`, `s`] >> simp[]) >>
+ `MEM src.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY]` by fs[] >>
+ `∀off len. MEM (off,len) (source_memory_write_ranges j s) ⇒
+   read_memory off len (t with vs_inst_idx := k) = read_memory off len s ∧
+   off + len ≤ LENGTH t.vs_memory` by
+   (rpt strip_tac >>
+    `MEM (off,len) (source_memory_write_ranges src u)` by
+      metis_tac[cse_direct_write_ranges_congruent] >>
+    drule_all cse_retained_direct_write_step >> simp[read_memory_def] >>
+    `MEM j.inst_opcode
+      [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+       DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY]` by fs[] >>
+    drule_all cse_selected_write_extent >>
+    qpat_assum `step_inst n ctx inst s = OK t`
+      (mp_tac o MATCH_MP cse_step_memory_nondecreasing) >>
+    rpt strip_tac >> irule arithmeticTheory.LESS_EQ_TRANS >>
+    qexists_tac `LENGTH s.vs_memory` >> fs[arithmeticTheory.ADD_COMM]) >>
+ Cases_on `src.inst_opcode = MCOPY`
+ >- (mp_tac (Q.INST [`src` |-> `j`, `inst` |-> `j`, `u` |-> `s`, `v` |-> `s`,
+                      `s` |-> `t with vs_inst_idx := k`, `t` |-> `out`]
+                cse_selected_MCOPY_replay) >>
+     impl_tac >| [ALL_TAC, simp[]] >>
+     simp[] >> rpt gen_tac >> disch_tac >>
+     `MAP (λop. eval_operand op s) j.inst_operands = [SOME dst; SOME ofs; SOME sz]` by
+       metis_tac[] >>
+     `MAP (λop. eval_operand op u) src.inst_operands = [SOME dst; SOME ofs; SOME sz]` by
+       metis_tac[] >>
+     `read_memory (w2n ofs) (w2n sz) s = read_memory (w2n ofs) (w2n sz) t` by
+       (mp_tac (Q.INST [`actx` |-> `actx`, `ctx` |-> `ctx`, `inst` |-> `inst`,
+                        `fuel` |-> `n`, `src` |-> `src`, `u` |-> `u`,
+                        `a` |-> `ofs`, `k` |-> `sz`, `dst` |-> `dst`,
+                        `s` |-> `s`, `t` |-> `t`] cse_location_sized_read_step) >>
+        simp[]) >>
+     `MEM (w2n dst,w2n sz) (source_memory_write_ranges j s)` by
+       (qpat_x_assum `MAP (λop. eval_operand op s) j.inst_operands = [SOME dst; SOME ofs; SOME sz]`
+          mp_tac >>
+        simp[listTheory.MAP_EQ_CONS] >> rpt strip_tac >>
+        gvs[] >> simp[source_memory_write_ranges_def, sized_source_write_range_def] >>
+        MAP_EVERY (fn tm => qpat_assum tm (fn th => rewrite_tac[GSYM th]))
+          [`SOME dst = eval_operand _ s`, `SOME ofs = eval_operand _ s`,
+           `SOME sz = eval_operand _ s`] >> simp[]) >>
+     qpat_x_assum `∀off len. MEM (off,len) (source_memory_write_ranges j s) ⇒ _ ∧ _`
+       drule >> fs[read_memory_def]) >>
+ `DISJOINT (root_effects (ExprOp src.inst_opcode args))
+    (write_effects inst.inst_opcode DIFF avail_loc_effects)` by
+   fs[avail_remove_conflicts_lookup] >>
+ drule cse_nonlocation_writes >> strip_tac >>
+ qpat_assum `step_inst n ctx inst s = OK t` (mp_tac o MATCH_MP cse_step_fixed_observation) >>
+ simp[cse_fixed_observation_def] >> strip_tac >>
+ mp_tac (Q.INST [`src` |-> `j`, `inst` |-> `j`, `u` |-> `s`, `v` |-> `s`,
+                 `s` |-> `t with vs_inst_idx := k`, `t` |-> `out`]
+           cse_selected_memory_write_replay) >>
+ simp[] >> impl_tac >| [ALL_TAC, simp[]] >>
+ rpt conj_tac >> rpt strip_tac
+ >- fs[]
+ >- (qpat_assum `∀off len. MEM (off,len) (source_memory_write_ranges j s) ⇒ _ ∧ _`
+       (fn th => mp_tac (Q.SPECL [`off`, `len`] th)) >>
+     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> decide_tac)
+ >- (fs[write_effects_def] >> metis_tac[write_effects_sound_immutables])
+ >- (fs[read_effects_def] >> metis_tac[write_effects_sound_returndata])
+ >> fs[read_effects_def] >> metis_tac[cse_step_extcode_frame]
+QED
+
 Theorem avail_live_source_operands[local]:
  wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
  avail_table_ok fn cr tbl (bb.bb_label,s.vs_inst_idx) ∧
@@ -892,7 +1025,7 @@ Proof
  rename1 `(cr n).inst_outputs = y::ys` >> Cases_on `ys` >> simp[lookup_var_def]
 QED
 
-Theorem avail_retained_singleton_query[local]:
+Theorem avail_retained_aligned_query[local]:
  wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
  EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
  (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
@@ -903,13 +1036,19 @@ Theorem avail_retained_singleton_query[local]:
  get_instruction bb s.vs_inst_idx = SOME inst ∧
  ¬is_terminator inst.inst_opcode ∧ step_inst n ctx inst s = OK t ∧
  cse_live_run ctx fn fuel0 s0 events src u ∧
- (∀fuel i y v.
-    inst_wf i ∧ i.inst_outputs = [y] ∧ avail_aligned cr s (ExprOp src.inst_opcode args) i ∧
-    step_inst fuel ctx i s = OK v ⇒ lookup_var y v = SOME w) ⇒
- ∀fuel i y v.
-   inst_wf i ∧ i.inst_outputs = [y] ∧
-   avail_aligned cr (t with vs_inst_idx := k) (ExprOp src.inst_opcode args) i ∧
-   step_inst fuel ctx i (t with vs_inst_idx := k) = OK v ⇒ lookup_var y v = SOME w
+ inst_wf i ∧ avail_aligned cr (t with vs_inst_idx := k) (ExprOp src.inst_opcode args) i ∧
+ step_inst fuel ctx i (t with vs_inst_idx := k) = OK v ⇒
+ ¬is_alloca_op inst.inst_opcode ∧
+ ∃j old. inst_wf j ∧ j.inst_opcode = src.inst_opcode ∧ j.inst_outputs = i.inst_outputs ∧
+   ¬is_pseudo j.inst_opcode ∧ ¬is_terminator j.inst_opcode ∧
+   ¬avail_nonidempotent j.inst_opcode ∧ j.inst_opcode ≠ ASSIGN ∧
+   MAP (λop. eval_operand op s) j.inst_operands =
+     MAP (λop. eval_operand op (t with vs_inst_idx := k)) j.inst_operands ∧
+   avail_aligned cr s (ExprOp src.inst_opcode args) j ∧
+   (¬is_commutative src.inst_opcode ⇒
+     MAP (λop. eval_operand op u) src.inst_operands =
+     MAP (λop. eval_operand op s) j.inst_operands) ∧
+   step_inst fuel ctx j s = OK old ∧ step_inst fuel ctx j (t with vs_inst_idx := k) = OK v
 Proof
  strip_tac >>
  `FLOOKUP tbl (ExprOp src.inst_opcode args) = SOME (src::rest)` by
@@ -939,11 +1078,10 @@ Proof
     drule cse_nonlocation_writes >> strip_tac >>
     strip_tac >> fs[read_effects_def] >>
     metis_tac[write_effects_sound_returndata]) >>
- rpt gen_tac >> strip_tac >>
  `i.inst_opcode = src.inst_opcode` by fs[avail_aligned_def] >>
  `MAP (avail_ref_opt cr s) args = MAP (avail_ref_opt cr (t with vs_inst_idx := k)) args` by
    simp[avail_key_idx_update] >>
- `∃j old. inst_wf j ∧ j.inst_opcode = i.inst_opcode ∧ j.inst_outputs = [y] ∧
+ `∃j old. inst_wf j ∧ j.inst_opcode = i.inst_opcode ∧ j.inst_outputs = i.inst_outputs ∧
    MAP (λop. eval_operand op s) j.inst_operands =
      MAP (λop. eval_operand op (t with vs_inst_idx := k)) j.inst_operands ∧
    avail_aligned cr s (ExprOp src.inst_opcode args) j ∧
@@ -952,11 +1090,35 @@ Proof
                     `i` |-> `i`, `fuel` |-> `fuel`, `ctx` |-> `ctx`,
                     `out` |-> `v`, `cr` |-> `cr`, `args` |-> `args`]
               avail_retained_query_pre) >> simp[]) >>
- `lookup_var y old = SOME w` by metis_tac[] >>
  `¬is_commutative src.inst_opcode ⇒
     MAP (λop. eval_operand op u) src.inst_operands =
     MAP (λop. eval_operand op s) j.inst_operands` by
    (fs[avail_aligned_def] >> metis_tac[]) >>
+ simp[] >> qexistsl [`j`, `old`] >> fs[]
+QED
+
+Theorem avail_retained_singleton_query[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ avail_table_ok fn cr tbl (bb.bb_label,s.vs_inst_idx) ∧
+ FLOOKUP (avail_remove_conflicts (avail_cse_ctx fn) inst tbl) (ExprOp src.inst_opcode args) =
+   SOME (src::rest) ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧
+ ¬is_terminator inst.inst_opcode ∧ step_inst n ctx inst s = OK t ∧
+ cse_live_run ctx fn fuel0 s0 events src u ∧
+ (∀fuel i y v.
+    inst_wf i ∧ i.inst_outputs = [y] ∧ avail_aligned cr s (ExprOp src.inst_opcode args) i ∧
+    step_inst fuel ctx i s = OK v ⇒ lookup_var y v = SOME w) ⇒
+ ∀fuel i y v.
+   inst_wf i ∧ i.inst_outputs = [y] ∧
+   avail_aligned cr (t with vs_inst_idx := k) (ExprOp src.inst_opcode args) i ∧
+   step_inst fuel ctx i (t with vs_inst_idx := k) = OK v ⇒ lookup_var y v = SOME w
+Proof
+ strip_tac >> rpt gen_tac >> strip_tac >>
+ drule_all avail_retained_aligned_query >> strip_tac >>
+ `j.inst_outputs = [y] ∧ lookup_var y old = SOME w` by metis_tac[] >>
  `∀v. bp_get_ptrs (avail_cse_ctx fn).ac_bp v = []` by
    (irule avail_cse_ctx_empty >> simp[]) >>
  mp_tac (Q.INST [`actx` |-> `avail_cse_ctx fn`, `inst` |-> `inst`,
@@ -965,6 +1127,40 @@ Proof
                  `rest` |-> `rest`, `j` |-> `j`, `y` |-> `y`,
                  `k` |-> `k`, `u` |-> `u`, `fuel` |-> `fuel`,
                  `v` |-> `old`, `w` |-> `v`] cse_retained_singleton_replay) >>
+ simp[]
+QED
+
+Theorem avail_retained_zero_query[local]:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ avail_table_ok fn cr tbl (bb.bb_label,s.vs_inst_idx) ∧
+ FLOOKUP (avail_remove_conflicts (avail_cse_ctx fn) inst tbl) (ExprOp src.inst_opcode args) =
+   SOME (src::rest) ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧
+ ¬is_terminator inst.inst_opcode ∧ step_inst n ctx inst s = OK t ∧
+ cse_live_run ctx fn fuel0 s0 events src u ∧
+ (∀fuel i v.
+    inst_wf i ∧ i.inst_outputs = [] ∧ avail_aligned cr s (ExprOp src.inst_opcode args) i ∧
+    step_inst fuel ctx i s = OK v ⇒ v = s) ⇒
+ ∀fuel i v.
+   inst_wf i ∧ i.inst_outputs = [] ∧
+   avail_aligned cr (t with vs_inst_idx := k) (ExprOp src.inst_opcode args) i ∧
+   step_inst fuel ctx i (t with vs_inst_idx := k) = OK v ⇒ v = t with vs_inst_idx := k
+Proof
+ strip_tac >> rpt gen_tac >> strip_tac >>
+ drule_all avail_retained_aligned_query >> strip_tac >>
+ `j.inst_outputs = [] ∧ old = s` by metis_tac[] >>
+ `¬is_commutative src.inst_opcode` by metis_tac[cse_zero_not_commutative] >>
+ `∀v. bp_get_ptrs (avail_cse_ctx fn).ac_bp v = []` by
+   (irule avail_cse_ctx_empty >> simp[]) >>
+ mp_tac (Q.INST [`actx` |-> `avail_cse_ctx fn`, `inst` |-> `inst`,
+                 `n` |-> `n`, `ctx` |-> `ctx`, `s` |-> `s`, `t` |-> `t`,
+                 `tbl` |-> `tbl`, `src` |-> `src`, `args` |-> `args`,
+                 `rest` |-> `rest`, `j` |-> `j`,
+                 `k` |-> `k`, `u` |-> `u`, `fuel` |-> `fuel`,
+                 `out` |-> `v`] cse_retained_zero_replay) >>
  simp[]
 QED
 
@@ -1042,6 +1238,68 @@ Proof
      qpat_assum `∀fuel i y v. inst_wf i ∧ _ ⇒ lookup_var y v = SOME w`
        (qspecl_then [`fuel`, `i`, `y`, `v`] ACCEPT_TAC)) >>
  simp[]
+QED
+
+Theorem avail_table_holds_step:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
+ (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧
+ avail_table_ok fn cr ae (bb.bb_label,s.vs_inst_idx) ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧
+ ¬is_terminator inst.inst_opcode ∧ step_inst n ctx inst s = OK t ⇒
+ avail_table_holds ctx fn cr (avail_remove_conflicts (avail_cse_ctx fn) inst ae)
+   fuel0 s0 (events ++ [CseStep n bb inst s t]) (t with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+ strip_tac >>
+ `avail_table_holds ctx fn cr ae fuel0 s0 events s` by
+   (fs[avail_table_ok_def] >>
+    qpat_x_assum `∀ctx fuel0 s0 events ph. _`
+      (qspecl_then [`ctx`, `fuel0`, `s0`, `events`, `CseExec n bb s`] mp_tac) >>
+    simp[cse_table_point_def, cse_phase_state_def]) >>
+ simp[Once avail_table_holds_def] >> rpt gen_tac >> disch_tac >>
+ `FLOOKUP ae key = SOME xs` by fs[avail_remove_conflicts_lookup] >>
+ qpat_x_assum `avail_table_holds ctx fn cr ae fuel0 s0 events s`
+   (qspecl_then [`key`, `xs`] mp_tac o REWRITE_RULE [avail_table_holds_def]) >>
+ simp[] >> strip_tac
+ >- (disj1_tac >> qexists_tac `w` >>
+     mp_tac (Q.INST [`fn` |-> `fn`, `cr` |-> `cr`, `tbl` |-> `ae`,
+                     `bb` |-> `bb`, `s` |-> `s`, `t` |-> `t`,
+                     `k` |-> `SUC s.vs_inst_idx`, `key` |-> `key`, `xs` |-> `xs`,
+                     `ctx` |-> `ctx`, `fuel0` |-> `fuel0`, `s0` |-> `s0`,
+                     `events` |-> `events`, `n` |-> `n`, `inst` |-> `inst`,
+                     `w` |-> `w`] avail_retained_singleton_row) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+ disj2_tac >>
+ `xs ≠ []` by (fs[avail_table_ok_def] >> metis_tac[]) >>
+ Cases_on `xs` >> fs[] >> rename1 `FLOOKUP ae key = SOME (head::rest)` >>
+ `∀src. MEM src (head::rest) ⇒ MEM src (fn_insts fn) ∧ ∃args. key = ExprOp src.inst_opcode args` by
+   (rpt strip_tac >> fs[avail_table_ok_def] >>
+    qpat_x_assum `∀key xs src. FLOOKUP ae key = SOME xs ∧ MEM src xs ⇒ MEM src _ ∧ _`
+      (qspecl_then [`key`, `head::rest`, `src`] mp_tac) >> fs[]) >>
+ `MEM head (head::rest)` by simp[] >>
+ `∃args. key = ExprOp head.inst_opcode args` by metis_tac[] >>
+ conj_tac
+ >- (gvs[] >>
+     `∃u. cse_live_run ctx fn fuel0 s0 events head u` by metis_tac[] >>
+     mp_tac (Q.INST [`fn` |-> `fn`, `cr` |-> `cr`, `tbl` |-> `ae`,
+                     `bb` |-> `bb`, `s` |-> `s`, `t` |-> `t`,
+                     `k` |-> `SUC s.vs_inst_idx`, `src` |-> `head`, `args` |-> `args`,
+                     `rest` |-> `rest`, `ctx` |-> `ctx`, `fuel0` |-> `fuel0`,
+                     `s0` |-> `s0`, `events` |-> `events`, `n` |-> `n`,
+                     `inst` |-> `inst`, `u` |-> `u`] avail_retained_zero_query) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+ `ssa_form fn` by fs[cse_reachable_wf_ssa_def] >>
+ drule_all cse_prefix_exec_control >> strip_tac >>
+ `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+ `MEM inst (fn_insts fn)` by
+   (fs[get_instruction_def, AllCaseEqs()] >>
+    metis_tac[listTheory.EL_MEM, MEM_fn_insts]) >>
+ gen_tac >> disch_tac >> conj_tac
+ >- (fs[] >> metis_tac[]) >>
+ `MEM src (fn_insts fn) ∧ ∃u. cse_live_run ctx fn fuel0 s0 events src u` by
+   (fs[] >> metis_tac[]) >>
+ irule cse_live_run_step >> simp[] >> qexists_tac `u` >> simp[]
 QED
 
 Theorem avail_kept_phi_source[local]:

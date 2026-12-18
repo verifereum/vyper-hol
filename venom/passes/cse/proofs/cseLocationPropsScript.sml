@@ -420,3 +420,47 @@ Proof
  irule cse_retained_memory_segment_step >>
  qexistsl [`access`, `actx`, `ctx`, `fuel`, `inst`, `size_op`, `src`, `u`] >> simp[]
 QED
+
+Theorem cse_direct_write_ranges_congruent:
+ MEM src.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY] ∧
+ src.inst_opcode = inst.inst_opcode ∧
+ MAP (λop. eval_operand op u) src.inst_operands =
+   MAP (λop. eval_operand op s) inst.inst_operands ∧
+ MEM (off,len) (source_memory_write_ranges inst s) ⇒
+ MEM (off,len) (source_memory_write_ranges src u)
+Proof
+ strip_tac >> gvs[] >>
+ qpat_x_assum `MEM (off,len) (source_memory_write_ranges inst s)` mp_tac >>
+ simp[source_memory_write_ranges_def, fixed_source_write_range_def,
+      sized_source_write_range_def, AllCaseEqs()] >>
+ every_case_tac >> fs[listTheory.MAP_EQ_CONS] >> gvs[]
+QED
+
+Theorem cse_retained_direct_write_step:
+ (∀v. bp_get_ptrs actx.ac_bp v = []) ∧
+ ¬avail_loc_conflict actx inst src ∧ step_inst fuel ctx inst s = OK t ∧
+ MEM src.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY] ∧
+ MEM (off,len) (source_memory_write_ranges src u) ⇒
+ read_memory off len t = read_memory off len s
+Proof
+ strip_tac >>
+ `src.inst_opcode ≠ DRET` by fs[] >>
+ drule_all cse_memory_write_ops >> strip_tac >>
+ `∃size_op. ops.iao_size = SOME size_op` by
+   (fs[] >> gvs[mem_write_ops_def, AllCaseEqs()]) >>
+ `off < dimword (:256) ∧ len < dimword (:256)` by
+   (mp_tac (Q.INST [`inst` |-> `src`, `s` |-> `u`]
+       (SPEC_ALL source_memory_write_ranges_word_bounds)) >>
+    simp[listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+ mp_tac (Q.INST [`actx` |-> `actx`, `src` |-> `src`, `inst` |-> `inst`,
+                 `fuel` |-> `fuel`, `ctx` |-> `ctx`, `u` |-> `u`,
+                 `s` |-> `s`, `t` |-> `t`, `access` |-> `ops`,
+                 `size_op` |-> `size_op`,
+                 `a` |-> `n2w off`, `k` |-> `n2w len`]
+           cse_retained_memory_destination_step) >>
+ simp[w2n_n2w]
+QED

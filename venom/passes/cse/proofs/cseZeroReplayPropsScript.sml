@@ -295,6 +295,24 @@ Proof
  irule cse_mcopy_footprint_replay >> metis_tac[]
 QED
 
+Theorem cse_selected_write_extent:
+ MEM inst.inst_opcode
+   [MSTORE; MSTORE8; ISTORE; CALLDATACOPY; RETURNDATACOPY;
+    DLOADBYTES; CODECOPY; EXTCODECOPY; MCOPY] ∧
+ step_inst_base inst s = OK t ∧ MEM (off,len) (source_memory_write_ranges inst s) ⇒
+ off + len ≤ LENGTH t.vs_memory
+Proof
+ strip_tac >> gvs[] >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ gvs[source_memory_write_ranges_def, fixed_source_write_range_def,
+     sized_source_write_range_def, istore_def, mcopy_def,
+     mstore_eq_write_mem, mstore8_eq_write_mem] >>
+ simp[venomMemPropsTheory.LENGTH_write_memory_with_expansion,
+      venomMemProofsTheory.len_word_to_bytes_256, listTheory.LENGTH_TAKE_EQ,
+      listTheory.LENGTH_DROP, arithmeticTheory.MAX_DEF] >>
+ decide_tac
+QED
+
 Theorem cse_zero_two_state_replay:
  inst_wf src /\ inst_wf inst /\ src.inst_opcode = inst.inst_opcode /\
  ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
