@@ -3573,3 +3573,21 @@ Proof
     `s`, `op`, `r`, `s'`] mp_tac) >>
   simp[]
 QED
+
+(* R50: P's gas prefix on the symbolic steps, the form
+   sym_protected_within_prepend asks, from the concrete prefix P states.
+   Generic in the program; asm_sym_steps_mode_sim gives the concrete state at
+   each symbolic step, and sym_gas_ok_def reads the gas check off it. *)
+val sym_gas_prefix_text = ``
+  !lo p env own n a ss H.
+    asm_static_wf p /\ code_labels_agree p lo /\
+    asm_sym_rel_own lo p env own a (sym_init a) /\
+    sym_steps_own p env own n (sym_init a) = SymOK ss /\
+    (!m b. m < n /\ asm_steps lo (build_offset_to_pc p) p m a = AsmOK b ==>
+       asm_inst_gas_ok H (EL b.as_pc p) b.as_stack) ==>
+    !m t. m < n /\ sym_steps_own p env own m (sym_init a) = SymOK t ==>
+      t.sym_base.as_pc < LENGTH p /\
+      sym_gas_ok H (EL t.sym_base.as_pc p) t.sym_stack``;
+val () = if null (free_vars sym_gas_prefix_text)
+         then print_text "R50 symbolic gas prefix from the concrete one" sym_gas_prefix_text
+         else raise Fail "free variable in R50 text";
