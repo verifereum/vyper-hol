@@ -71,7 +71,7 @@ Proof
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Triviality stage_args_at:
+Theorem stage_args_at:
   compile_stage_intcall_args cfn env es flags tys begin_stage = (ops,end_stage) /\
   j < LENGTH es ==>
   ?at_arg vv after_expr.

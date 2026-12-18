@@ -1932,6 +1932,26 @@ Proof
     staged_buffer_supplies_origin) >> simp[]
 QED
 
+Triviality stack_staged_argument_properties:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  compile_stage_intcall_args compile_expr env es flags tys begin_stage = (ops,end_stage) /\
+  j < LENGTH es /\ j < LENGTH flags /\ j < LENGTH tys /\ EL j flags /\
+  EL k args = EL j ops /\ k NOTIN set (ctx_ptr_param_list ctx nm) ==>
+  ~(?v. EL k args = Var v /\ v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func) /\
+  ?at_arg vv after_expr after_value.
+    compile_stage_intcall_args compile_expr env (TAKE j es) flags tys
+      begin_stage = (TAKE j ops,at_arg) /\
+    compile_expr env (expr_type (EL j es)) (EL j es) at_arg = (vv,after_expr) /\
+    unwrap_value env vv after_expr = (EL k args,after_value)
+Proof
+  strip_tac >> conj_tac
+  >- metis_tac[checked_invoke_argument] >>
+  drule_all stage_args_at >> simp[] >>
+  metis_tac[]
+QED
+
 Triviality spilled_param_not_pointer_position:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
