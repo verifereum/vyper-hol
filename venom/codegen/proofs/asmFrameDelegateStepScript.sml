@@ -1,7 +1,7 @@
 (* Delegate calls use the frame's observed message-call outcomes. *)
 Theory asmFrameDelegateStep
 Ancestors
-  vfmWfState
+  vfmWfState vfmCallCollect[qualified,ignore_grammar]
   asmFrameRel asmFrameCallStep frameObsStep frameStep asmCallOracleProps asmDataSuffixProps
   codegenRel asmSem asmWf symbolResolve extCallOracle callTrace frameOutcome
   evmCreationGuard frameCreationGuard vfmExecution vfmExecutionProp vfmRunCall vfmDomainCollection asmEncodeParse vfmOperation rich_list list regularMemorySim
@@ -535,7 +535,7 @@ Proof
   `wf_state t /\ (?d. t.msdomain = Collect d)` by
     (conj_tac
      >- (drule_all run_call_preserves_wf_state >> simp[]) >>
-     drule_at (Pat `run_call _ = _`) asm_call_run_collect >> simp[]) >>
+     metis_tac[vfmCallCollectTheory.run_call_preserves_collect]) >>
   `t.txParams = s.txParams` by
     (drule asm_call_run_txParams >> strip_tac >>
      qspec_then `s` mp_tac vfmTxParamsTheory.step_preserves_txParams >> simp[]) >>
