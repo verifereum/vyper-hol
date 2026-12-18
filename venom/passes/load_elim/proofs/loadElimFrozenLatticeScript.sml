@@ -9,9 +9,10 @@ Ancestors
   loadElimAbsoluteKey loadElimSingletonCurrentness
   loadElimAssignSemantics loadElimCopyGraph loadElimReachedNormalize
   loadElimConfiguredGeneration loadElimKeyReadOperational
-  loadElimGenerationSound loadElimDefs
+  loadElimGenerationSound loadElimLastWriter loadElimDefs
   cfgTransformProofs cfgTransform
-  stateFrame venomExecProps venomExecProofs venomState venomWf memLocDefs list rich_list
+  stateFrame venomExecProps venomExecProofs venomFnInstsProofs venomState venomWf venomWfProps
+  memLocDefs list rich_list
   finite_map pred_set arithmetic
 
 Definition le_key_address_at_def:
@@ -404,3 +405,94 @@ Proof
         `key`, `Var v`] mp_tac) >> simp[]) >>
   qexistsl [`pairs`, `w`] >> gvs[eval_operand_def]
 QED
+
+Theorem le_frozen_singleton_visit_sound:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  MEM bb fn.fn_blocks /\ lookup_block bb.bb_label original.fn_blocks = SOME orig /\
+  n < LENGTH orig.bb_instructions /\ k < LENGTH bb.bb_instructions /\
+  k = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions + n /\
+  i = EL k bb.bb_instructions /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function original /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid)
+    ctx.lctx_addr_space (load_analyze ctx original) s0 /\
+  le_occ_prefix C fn s0 es j s /\
+  le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
+  le_phi_sink_graph graph live names rename /\
+  set (fn_all_vars original) SUBSET names /\ set (fn_all_vars fn) SUBSET names /\
+  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
+  i.inst_outputs = [out] /\
+  key = load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+    (normalize_operand live []) i /\
+  FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx original) bb.bb_label n))
+    key = SOME [op] ==>
+  le_copy_graph_sound (dfg_add_defs graph [out] (mk_assign_inst i op)) es
+Proof
+  strip_tac >>
+  `MEM i bb.bb_instructions` by metis_tac[EL_MEM] >>
+  `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts] >>
+  match_mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`,
+    `j` |-> `j`, `s` |-> `s`, `s0` |-> `s0`] le_copy_graph_sound_add) >>
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
+  qx_genl_tac [`b`, `idx`, `fuel`, `u`, `t`] >> strip_tac >>
+  `le_occ_valid C fn (StepOcc b idx fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  fs[le_occ_valid_def] >>
+  `b = bb` by
+    (irule wf_function_instruction_block >> metis_tac[lookup_block_MEM, EL_MEM]) >>
+  `idx = k` by
+    (gvs[] >> metis_tac[mem2varBlockSimHelpersTheory.wf_bb_EL_inj, wf_function_def]) >>
+  qpat_x_assum `b = bb` SUBST_ALL_TAC >>
+  qpat_x_assum `idx = k` SUBST_ALL_TAC >>
+  `?pre. le_occ_prefix C fn s0 pre i u /\ (!e. MEM e pre ==> MEM e es)` by
+    metis_tac[loadElimSingletonAvailabilityTheory.le_occ_prefix_step_before] >>
+  pop_assum strip_assume_tac >>
+  `le_copy_graph_sound graph pre` by metis_tac[le_copy_graph_sound_subset] >>
+  `u.vs_current_bb = bb.bb_label` by metis_tac[lookup_block_label] >>
+  `!v. addr = Var v ==> v IN names` by
+    (fs[SUBSET_DEF] >> metis_tac[inst_operand_var_in_fn_all_vars, MEM]) >>
+  `!v. key = LK_Op (Var v) ==> v IN names` by suspend "key" >>
+  `?w. le_key_read ctx.lctx_addr_space key u = SOME w /\ eval_operand op u = SOME w` by
+    suspend "singleton" >>
+  pop_assum strip_assume_tac >>
+  `step_inst fuel C i u = OK t` by metis_tac[] >>
+  drule_all le_frozen_visit_load_value >> strip_tac >>
+  gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE]
+QED
+
+Resume le_frozen_singleton_visit_sound[key]:
+  rpt strip_tac >>
+  `fn_reachable fn bb.bb_label` by metis_tac[le_occ_prefix_reachable] >>
+  `fn_reachable original orig.bb_label` by
+    (`orig.bb_label = bb.bb_label` by metis_tac[lookup_block_label] >>
+     gvs[fn_reachable_def]) >>
+  `MEM orig original.fn_blocks /\ orig.bb_label = bb.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM v (fn_all_vars original)` by
+    (irule le_frozen_point_key_var_source >> simp[] >>
+     qexistsl [`orig`, `ctx`, `n`, `[op]`] >>
+     simp[] >> metis_tac[]) >>
+  fs[SUBSET_DEF]
+QED
+
+Resume le_frozen_singleton_visit_sound[singleton]:
+  qpat_x_assum `le_frozen_lattice_sound _ _ _ _ _ _ _`
+    (mp_tac o CONJUNCT1 o REWRITE_RULE [le_frozen_lattice_sound_def]) >>
+  disch_then (qspecl_then [`pre`, `i`, `u`, `bb`, `orig`, `n`, `key`, `op`] mp_tac) >>
+  impl_tac
+  >- (rpt conj_tac
+      >- first_assum ACCEPT_TAC
+      >- first_assum ACCEPT_TAC
+      >- (qpat_assum `u.vs_current_bb = bb.bb_label`
+            (fn th => pure_rewrite_tac [th]) >> first_assum ACCEPT_TAC)
+      >- metis_tac[] >>
+      qpat_assum `u.vs_current_bb = bb.bb_label`
+        (fn th => pure_rewrite_tac [th]) >> first_assum ACCEPT_TAC) >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  pure_rewrite_tac [le_key_read_at_allocas] >> disch_then ACCEPT_TAC
+QED
+Finalise le_frozen_singleton_visit_sound

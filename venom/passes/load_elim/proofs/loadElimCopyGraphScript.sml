@@ -4,8 +4,9 @@ Ancestors
   loadElimNormalizeAvailability loadElimKeyShapeInvariant
   loadElimActionFreshness
   passSharedDefs simplifyCfgLabelProps dfgAnalysisProps dfgDefs venomWf venomWfProps
-  loadElimBPEmpty loadElimKeyReadOperational basePtrDefs
-  venomInst finite_map list pred_set
+  loadElimBPEmpty loadElimKeyReadOperational basePtrDefs loadElimAssignSemantics
+  cfgTransform cfgTransformProofs venomFnInstsProofs venomExecProps venomState venomInst
+  finite_map list pred_set
 
 Definition le_load_copy_graph_def:
   le_load_copy_graph ctx fn graph <=>
@@ -35,6 +36,56 @@ Theorem le_copy_graph_sound_subset:
   le_copy_graph_sound graph sub
 Proof
   simp[le_copy_graph_sound_def] >> metis_tac[]
+QED
+
+Theorem le_copy_graph_sound_build:
+  wf_function fn /\ le_occ_prefix C fn s0 es i s ==>
+  le_copy_graph_sound (dfg_build_function fn) es
+Proof
+  strip_tac >> simp[le_copy_graph_sound_def] >> rpt strip_tac >>
+  qabbrev_tac `di = EL n bb.bb_instructions` >>
+  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  fs[le_occ_valid_def] >>
+  `MEM di (fn_insts fn)` by
+    (irule MEM_fn_insts >> qexists_tac `bb` >>
+     simp[Abbr `di`, EL_MEM] >> metis_tac[lookup_block_MEM]) >>
+  `dfg_get_def (dfg_build_function fn) v = SOME (mk_assign_inst di op)` by
+    simp[dfg_get_def_def] >>
+  drule dfg_build_function_correct >> strip_tac >>
+  `(mk_assign_inst di op).inst_id = di.inst_id` by simp[mk_assign_inst_def] >>
+  `mk_assign_inst di op = di` by
+    metis_tac[fn_insts_id_unique, wf_function_def] >>
+  `di.inst_opcode = ASSIGN /\ di.inst_operands = [op]` by
+    (qpat_x_assum `mk_assign_inst _ _ = _` mp_tac >>
+     simp[mk_assign_inst_def, instruction_component_equality]) >>
+  `step_inst fuel C di u = OK t` by gvs[Abbr `di`] >>
+  drule_all le_step_assign_result >> strip_tac >>
+  simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]
+QED
+
+Theorem le_copy_graph_sound_add:
+  wf_function fn /\ le_occ_prefix C fn s0 es j s /\
+  le_copy_graph_sound graph es /\ MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+  (!bb n fuel u t. MEM (StepOcc bb n fuel u t) es /\
+    EL n bb.bb_instructions = i ==> lookup_var v t = eval_operand op u) ==>
+  le_copy_graph_sound (dfg_add_defs graph [v] (mk_assign_inst i op)) es
+Proof
+  strip_tac >> simp[le_copy_graph_sound_def, dfg_add_defs_def, FLOOKUP_UPDATE] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[]
+  >- (strip_tac >>
+      rename1 `MEM (StepOcc bb n fuel u t) es` >>
+      qabbrev_tac `di = EL n bb.bb_instructions` >>
+      `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+      fs[le_occ_valid_def] >>
+      `MEM di (fn_insts fn)` by
+        (irule MEM_fn_insts >> qexists_tac `bb` >>
+         simp[Abbr `di`, EL_MEM] >> metis_tac[lookup_block_MEM]) >>
+      `i.inst_id = di.inst_id` by
+        (qpat_x_assum `mk_assign_inst _ _ = mk_assign_inst _ _` mp_tac >>
+         simp[mk_assign_inst_def, instruction_component_equality]) >>
+      `i = di` by metis_tac[fn_insts_id_unique, wf_function_def] >>
+      gvs[mk_assign_inst_def, instruction_component_equality] >> metis_tac[]) >>
+  fs[le_copy_graph_sound_def] >> metis_tac[]
 QED
 
 Theorem le_copy_graph_source_available:
@@ -143,6 +194,18 @@ Definition le_phi_sink_graph_def:
   (!v w d. v IN names /\ FLOOKUP graph.dfg_defs v = SOME d /\
     d.inst_opcode = ASSIGN /\ d.inst_operands = [Var w] ==> w IN names)
 End
+
+Theorem le_phi_sink_graph_build:
+  set (fn_all_vars fn) SUBSET names ==>
+  le_phi_sink_graph (dfg_build_function fn) (dfg_build_function fn) names (\v. v)
+Proof
+  simp[le_phi_sink_graph_def, SUBSET_DEF] >> rpt strip_tac >>
+  `dfg_get_def (dfg_build_function fn) v = SOME d` by simp[dfg_get_def_def] >>
+  drule dfg_build_function_correct >> strip_tac >>
+  fs[fn_insts_def, fn_insts_blocks_mem] >>
+  `MEM (Var w) d.inst_operands` by simp[] >>
+  metis_tac[inst_operand_var_in_fn_all_vars]
+QED
 
 Theorem le_copy_graph_normalize_phi_sinks:
   !graph visited op.
