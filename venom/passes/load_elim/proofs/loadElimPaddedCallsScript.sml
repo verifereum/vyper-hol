@@ -390,3 +390,12 @@ Proof
       simp[]) >>
   first_assum ACCEPT_TAC
 QED
+
+Theorem le_padded_control_normalized:
+  le_padded_control G (s with vs_inst_idx := 0) (t with vs_inst_idx := 0) <=>
+    padded_exec_equiv G s t /\ s.vs_current_bb = t.vs_current_bb /\
+    s.vs_prev_bb = t.vs_prev_bb
+Proof
+  simp[le_padded_control_def, padded_exec_equiv_def, lookup_var_def,
+       read_memory_def, execution_frame_def]
+QED
