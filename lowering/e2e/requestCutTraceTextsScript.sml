@@ -1,10 +1,30 @@
 Theory requestCutTraceTexts
 Ancestors
-  requestCutSelectedReplay guardRequestCutOpt guardRequestCutIdentity
-  guardRequestCutAlignment e2eRequestCutDefs createHaltDefs frameJointTrace
-  frameOutcome venomRunBounded codegenSymRel unitMemInv o1PassContract
-  staticAbortDefs decodeAbortDefs contextCodegenRel fnFrameSymbolicPrefix
-  contextRawReachable o1PipelineCorrect venomState list
+ requestCutSelectedReplay guardRequestCutOpt guardRequestCutIdentity
+ guardRequestCutAlignment e2eRequestCutDefs createHaltDefs frameJointTrace
+ frameOutcome venomRunBounded codegenSymRel unitMemInv o1PassContract
+ staticAbortDefs decodeAbortDefs contextCodegenRel fnFrameSymbolicPrefix
+ contextRawReachable o1PipelineCorrect venomState list callGuardGasLinkProof
+ requestCutReplayJoin requestCutCoveredInvariants requestCutReplaySuffix
+ requestCutFrontierObservation requestCutAbortObservation[qualified]
+ createHaltRun dftGasAheadDefs venomCallOracleDefs dftGasOracleDefs dftDefs
+ gasFocusPrefixDriver venomEffects venomExecSemantics venomInst extCallOracle
+ words fnFrameRequestPrefixOpt fnFrameRequestPrefix requestCutFrontierGuards
+ requestCutRetainedGuard o1ContractCfgNormJointCursors o1CreateSizeTransport
+ createWindowExitRequest relation dftCreateHaltCore dftWaveStaticMemoryInv
+ asmFrameCreateStep asmOptOwnReadTraceRecordingExit
+ asmOwnReadTraceRecordingExit deployFrameReplay e2eDefs
+ requestCutWindowGasTexts asmFrameSurplus e2eEntry callTrace
+ requestCutGasCount linkedDeployEntry vyperTypeContract immSectionDead
+ loweringStateRelDefs vyperLoweringCorrect decodeReadSelectedOwn
+ decodeReadFrame asmOwnProtectedTrace e2eGasSufficient contextStaticAbortRel
+ dftGasInvCrossingProbe fnBlockBodySteps asmSymSem asmOptimizer asmSymBridge
+ asmSymPc deepInstSim codegenRequestPrefix jointRequestCut asmSem
+ asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel decodeReadProtected
+ createSizeExit dftFinitePacket dftGasFromListTraceDefs
+ dftWaveStaticGasContract dftContractGas asmOwnReadTrace
+ asmOwnReadTraceClosure asmOwnReadTraceReplay asmOptOwnReadTrace
+ staticAbortProtectedActualPrefix createHaltRunPin gasFocusStaticPrefixDriver
 
 (* Draft statement texts for the create rule on the joint trace: the call
    guard's frame statement, the whole-run third case, the per-request
@@ -38,6 +58,8 @@ fun print_text label t =
   else print ("TEXT " ^ label ^ "\n" ^ term_to_string t ^ "\nEND TEXT\n");
 
 fun close_tm t = list_mk_forall (free_vars t, t);
+
+fun is_app_of c t = is_comb t andalso same_const c (fst (strip_comb t));
 
 (* ===== TEXT 3: the per-request memory conjunct over joint traces (DRAFT
    until the planner coverage lemma is proved).  At every index of every
@@ -106,9 +128,8 @@ val text3 = close_tm (trace_cut_conjunct ``C:venom_context`` ``vs0:venom_state``
 val () = print_text "3: per-request memory and code-end conjuncts over joint traces (DRAFT)" text3;
 
 (* ===== TEXT 1: call_guard_gas_link_stmt_def, new body.  Old: the signed
-   text (3bd13155bf).  Hunk A: the excuse case of the H' clause is one
-   direct frame statement (the source halts, the frame fails), asked
-   without the simulation, revert-data and request-prefix conjuncts.
+   text (3bd13155bf).  Hunk A: the H' clause concludes the old conclusion
+   or one direct frame statement (the source halts, the frame fails).
    Hunk B: the request clause's memory and code-end conjuncts are TEXT 3
    at the clause's cut.  Everything else is the signed text. *)
 val gaslink_signed = ``
@@ -260,8 +281,8 @@ fun frame_excuse_case t =
     val () = if is_forall halt then () else raise Fail "halt line not as read"
     val frame_fails = ``?exc rdata lgs. frame_outcome ^gl_es ^gl_r ^gl_es' (SOME exc) rdata lgs``
   in
-    mk_forall (h, mk_imp (ant, mk_conj (code_end,
-      mk_disj (list_mk_conj [sim, rd, rq, cases], mk_conj (halt, frame_fails)))))
+    mk_forall (h, mk_imp (ant,
+      mk_disj (list_mk_conj [sim, rd, rq, code_end, cases], mk_conj (halt, frame_fails))))
   end;
 
 val text1 =
@@ -298,6 +319,110 @@ val text2 = close_tm (list_mk_conj [
       terminates (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
                     out.po_unit.cu_context vs_out)``]);
 val () = print_text "2: whole-run third case (excuse_free_text with the trace text)" text2;
+
+(* The whole-run texts the third case sits in, moved from the earlier
+   scratch file (their only copy) with the trace text in place of
+   excuse_mem_text. *)
+val pipeline_hyps_text = ``
+  o1_source_unit_ok unit /\
+  unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  o1_initial_state_ok vs_out /\ vs_out.vs_fmp = vs_out.vs_initial_fmp /\
+  code_layout_valid vs_out /\
+  (vs_out.vs_call_ctx.cc_static ==>
+     !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+       ~MEM (Label "runtime_begin") inst.inst_operands) /\
+  reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+  EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+  fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out``;
+
+val source_facts_text = ``
+  raw_unit_memory_ok unit.cu_context vs_in /\
+  ptr_discipline lo unit.cu_context vs_in /\
+  taint_within D unit.cu_context vs_in /\
+  mem_inv dload_offset_ok unit.cu_context vs_in /\
+  mem_inv dload_headroom_ok unit.cu_context vs_in``;
+
+val inv_or_static_text = ``
+  o1_lowered_inv out.po_unit.cu_context vs_out \/
+  (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+     mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+               lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out) /\
+  !fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
+         ?u. run_context fuel unit.cu_context vs_in = Abort ExHalt_abort u``;
+
+val dead_D = var_named (free_vars pipeline_hyps_text) "D";
+val hyps_no_dead_text =
+  list_mk_conj (List.filter (not o aconv ``dead_wf ^dead_D``) (strip_conj pipeline_hyps_text));
+val () = if length (strip_conj hyps_no_dead_text) + 1 = length (strip_conj pipeline_hyps_text)
+         then () else raise Fail "dead_wf D is not exactly one hypothesis";
+
+val sim_fuel_text = ``
+  ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
+    unit.cu_context out.po_unit.cu_context vs_in vs_out``;
+val payload_text = ``
+  !fuel post. run_context fuel unit.cu_context vs_in = Abort Revert_abort post ==>
+    ?tpost. run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
+              out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
+            tpost.vs_returndata = post.vs_returndata``;
+val plain_sim_text = ``ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out``;
+val state_facts_text =
+  list_mk_conj (List.filter (fn c => tmem ``vs_out:venom_state`` (free_vars c) andalso
+                                     not (is_app_of ``fmp_variant_room`` c))
+                            (strip_conj hyps_no_dead_text));
+fun halt_line_free C vs = ``
+  !n. terminates (run_context n ^C ^vs) ==>
+    ?u. run_context n ^C ^vs = Abort ExHalt_abort u``;
+val excuse_halt_free_text = halt_line_free ``unit.cu_context`` ``vs_in:venom_state``;
+val excuse_trace_text = excuse_trace ``out.po_unit.cu_context`` ``vs_out:venom_state``;
+val excuse_free_text = list_mk_conj [excuse_trace_text, excuse_halt_free_text,
+  ``!fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
+      terminates (run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
+                    out.po_unit.cu_context vs_out)``];
+val excuse_free_kept_text = mk_conj (excuse_trace_text, excuse_halt_free_text);
+fun three_cases_free payload =
+  mk_disj (list_mk_conj (sim_fuel_text :: payload @ [inv_or_static_text]), excuse_free_text);
+val pipeline_root_free_text = ``
+  !lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^hyps_no_dead_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==> (^source_facts_text ==> ^(three_cases_free [payload_text]))``;
+val pipeline_plain_free_text = ``
+  !D lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^pipeline_hyps_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      (^source_facts_text ==>
+       ^(mk_disj (mk_conj (plain_sim_text, inv_or_static_text), excuse_free_kept_text)))``;
+val stage_facts_root_free_text = ``
+  run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
+  o1_ctx_shape out.po_unit.cu_context /\
+  entry_fn_first out.po_unit.cu_context /\
+  !fmp vs_out. ^state_facts_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==>
+        (o1_pre_walk_inv D unit.cu_context vs_in /\
+         fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+         ^(three_cases_free [payload_text]))``;
+val merged_run_bounded_free_text = ``
+  !lo rpolicy unit out cp fuel.
+    o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp ==>
+    ?fuel' M. !D vs_out fmp.
+      ^pipeline_hyps_text /\
+      vs_out.vs_initial_fmp = n2w cp.cp_initial_fmp /\
+      (!vs_in. raw_variant fmp vs_in vs_out ==>
+         ^source_facts_text /\
+         terminates (run_context fuel unit.cu_context vs_in)) ==>
+      venom_run_bounded fuel' M out.po_unit.cu_context vs_out \/
+      ?vs_in. raw_variant fmp vs_in vs_out /\ ^excuse_free_text``;
+val () = List.app (fn (l, t) => print_text ("2 in " ^ l) (close_tm t))
+  [("ROOT pipeline theorem", pipeline_root_free_text),
+   ("COROLLARY plain-named pipeline theorem", pipeline_plain_free_text),
+   ("ROOT stage facts over the walk", stage_facts_root_free_text),
+   ("merged bounded theorem", merged_run_bounded_free_text)];
 
 (* ===== TEXT 4: text 2's memory part from text 3 at the number of
    outcomes, in a non-static frame, on a trace with a failing state. *)
