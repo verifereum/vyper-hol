@@ -1,6 +1,7 @@
 Theory requestCutAbortBound
 Ancestors
   jointRequestCut requestCutNativeAbortVisit dftGasFromListLocator
+  requestCutNativeTraceOrder dftGasFromListTracePrefix arithmetic
   dftGasFromListTraceDefs frameJointTrace frameJointTransition frameRawProjection
   dftGasRequestObservation contextCodegenRel venomExecSemantics
   venomState venomInst venomWf list rich_list
@@ -54,4 +55,38 @@ Proof
   drule_all native_trace_context_primitive_abort >> strip_tac >>
   goal_assum (drule_at Any) >>
   metis_tac[step_inst_abort_requests]
+QED
+
+Theorem raw_reachable_abort_step_requests_bound:
+  !vs C f j u fuel' a h fn inst s fuel s'.
+  EVERY wf_function C.ctx_functions /\
+  raw_reachable vs C f j u /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel' C j u = Abort a h /\
+  raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+  step_inst fuel C inst s = OK s' ==>
+  LENGTH s'.vs_requests <= LENGTH u.vs_requests
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?n p d. MEM ((p,d,j.inst_id),f,j,u) (trace_context n C vs)` by
+    metis_tac[raw_reachable_trace] >>
+  `?m q e. MEM ((q,e,inst.inst_id),fn,inst,s) (trace_context m C vs)` by
+    metis_tac[raw_reachable_trace] >>
+  `n <= MAX n m /\ m <= MAX n m` by simp[] >>
+  `MEM ((p,d,j.inst_id),f,j,u) (trace_context (MAX n m) C vs) /\
+   MEM ((q,e,inst.inst_id),fn,inst,s) (trace_context (MAX n m) C vs)` by
+    metis_tac[trace_context_prefix, MEM_APPEND] >>
+  `step_inst_base j u = Abort a h /\ step_inst_base inst s = OK s'` by
+    metis_tac[step_inst_non_invoke] >>
+  drule_all native_trace_context_primitive_abort >> strip_tac >>
+  `MEM ((q,e,inst.inst_id),fn,inst,s) pre` by
+    (qpat_x_assum `MEM ((q,e,inst.inst_id),fn,inst,s)
+       (trace_context (MAX n m) C vs)` mp_tac >>
+     simp[MEM_APPEND] >> metis_tac[exec_result_distinct]) >>
+  qpat_x_assum `MEM _ pre` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  rename1 `i < LENGTH pre` >>
+  irule native_trace_requests_after_step >>
+  qexistsl_tac [`C`, `i`, `LENGTH pre`, `fn`, `f`, `MAX n m`,
+    `inst`, `j`, `(q,e,inst.inst_id)`, `(p,d,j.inst_id)`, `fuel`,
+    `pre ++ [((p,d,j.inst_id),f,j,u)]`, `s`, `vs`] >>
+  simp[EL_APPEND_EQN]
 QED

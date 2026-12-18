@@ -39,17 +39,20 @@ Proof
        `y` |-> `y`, `more` |-> `more`] rename_trampoline_own_agree) >>
      simp[]) >>
   drule_all rename_jump_steps >> disch_then (qspec_then `env` mp_tac) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (qspec_then `asm_own_protected_mark` mp_tac)) >>
-  (impl_tac >- (simp[asm_plain_inst_def, asm_own_protected_mark_def] >> metis_tac[])) >>
-  simp_tac (srw_ss()) [sym_steps_ok_as_prefix_all] >> disch_then assume_tac >>
+  disch_then (assume_tac o CONJUNCT1) >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >>
-      `sym_steps p env k t = SymOK a` by metis_tac[LESS_IMP_LESS_OR_EQ] >>
-      qpat_assum `!j b. (j:num) < 3 /\ _ ==> _`
-        (qspecl_then [`k`, `a`] mp_tac) >>
-      (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (ACCEPT_TAC o CONJUNCT2)) >>
+      qpat_assum `p = _` SUBST_ALL_TAC >>
+      qpat_x_assum `sym_steps_own _ _ _ k t = SymOK a`
+        (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
+      mp_tac (Q.INST [
+        `chunk` |-> `[AsmLabel x; AsmPushLabel y; AsmOp "JUMP"]`,
+        `post` |-> `more`, `Mark` |-> `asm_own_protected_mark`,
+        `i` |-> `k`, `u` |-> `t`] own_straight_prefix_unmarked) >>
+      pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[] >>
+      (impl_tac >- (qx_gen_tac `i` >> strip_tac >>
+        `i = 0 \/ i = 1 \/ i = 2` by decide_tac >>
+        gvs[asm_own_protected_mark_def])) >> simp[]) >>
   qpat_assum `!k. (k:num) <= 3 ==> _`
     (qspec_then `3` (PURE_ONCE_REWRITE_TAC o single o SIMP_RULE (srw_ss()) [])) >>
   qpat_assum `!n. sym_steps p env (SUC (SUC (SUC n))) t = _`

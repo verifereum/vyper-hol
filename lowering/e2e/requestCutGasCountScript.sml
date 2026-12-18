@@ -1,6 +1,7 @@
 Theory requestCutGasCount
 Ancestors
   guardRequestCutIdentity jointRequestCut contextPlanLayoutProps
+  createHaltWindowInduction asmOptOwnReadTraceRecordingExit
   contextRawReachable contextCodegenRel e2eRequestCutDefs unitMemInv
   fnFrameSymbolicPrefix codegenSymRel o1PassLift ctxLookupAgree
   dftGasFromListLookup staticAbortDefs frameJointTrace venomWf
@@ -13,14 +14,28 @@ Ancestors
   e2eProducers e2eDefs e2eEntry e2eOptEntry loweringMemCorrect
   vyperLoweringCorrect ownSymSrcUnit gasFocusOptLabelFlow o1PipelineCorrect
   o1PassContract unitShapeDefs compileVyper createHaltRun createHaltDefs
-  decodeAbortDefs venomCallOracleDefs venomExecSemantics venomExecProofs
+  decodeAbortDefs decodeStopReach venomEffects venomCallOracleDefs venomExecSemantics venomExecProofs
   venomInst venomState extCallOracle ptrDiscipline
   o1PipelineCompose o1ComposeSupport o1FnScheduleDecompHelpers
   o1LabelFlowStaticContracts venomPipelineRunner fcgDefs fcgPostorder irSupply
 
+Theorem request_cut_trace_take[local]:
+  joint_trace vs0 ctx q0 evs qs qlast /\ j0 <= LENGTH evs ==>
+  joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs) (EL j0 (q0::qs))
+Proof
+  simp[joint_trace_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all joint_chain_split >>
+  disch_then (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) >>
+  `EL j0 (q0::qs) = u` by
+    (qpat_assum `joint_chain ctx q0 (TAKE j0 evs) _ u`
+       (mp_tac o MATCH_MP joint_chain_endpoint) >>
+     simp[] >> Cases_on `j0` >> gvs[EL_TAKE]) >>
+  asm_rewrite_tac[]
+QED
+
 Theorem request_cut_guard_before_j0:
-  !ctx cplan vs0 lo eom k t q0 evs qs stk PG G tn fn inst oms om hs h j0 i
-   stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+  !ctx cplan vs0 lo eom k q0 evs qs qlast j0
+   stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
     generate_context_plan ctx = SOME cplan /\
     EVERY wf_function ctx.ctx_functions /\
     vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
@@ -34,18 +49,46 @@ Theorem request_cut_guard_before_j0:
     code_end_offset_ok (\ctx fn inst u.
       raw_reachable vs0 ctx fn inst u /\
       request_cut k u /\ ~in_static_abort_prefix fn u) ctx /\
-    joint_trace vs0 ctx q0 evs qs (JointConfig stk PG G tn fn inst t oms om hs h) /\
-    LENGTH t.vs_requests = k /\ active_inst fn inst t /\
-    MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
-    ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
-    i < j0 /\ j0 <= LENGTH evs /\
+    joint_trace vs0 ctx q0 evs qs qlast /\
+    j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
+    LENGTH u0.vs_requests <= k /\
+    active_inst fn0 inst0 u0 /\
+    ~MEM inst0.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT] /\
+    ~in_decode_abort_prefix fn0 u0 /\
+    ~in_static_abort_prefix fn0 u0 /\
+    i < j0 /\
     EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
     ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `i <= LENGTH evs` by decide_tac >>
-  drule_all request_cut_trace_config >> strip_tac >>
-  `request_cut k s1` by metis_tac[] >>
+  `i <= j0 /\ i <= LENGTH evs` by decide_tac >>
+  `s1.vs_requests <<= u0.vs_requests` by
+    (irule joint_trace_requests_prefix >>
+     qexistsl_tac [`ctx`, `G1`, `G0`, `PG1`, `PG0`, `evs`,
+       `fn1`, `fn0`, `h1`, `h0`, `hs1`, `hs0`, `inst1`, `inst0`, `j0`, `i`,
+       `om1`, `om0`, `oms1`, `oms0`, `qlast`, `q0`, `qs`, `stk1`, `stk0`, `tn1`,
+       `tn0`, `vs0`] >> asm_rewrite_tac[]) >>
+  `request_cut k s1` by
+    (drule IS_PREFIX_LENGTH >> simp[request_cut_def] >> decide_tac) >>
+  `joint_config_reachable vs0 ctx (JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1)` by
+    metis_tac[joint_trace_reachable_at] >>
+  drule_all joint_config_raw >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn1)` by
+    (drule_all raw_reachable_wf >> simp[wf_function_def]) >>
+  `~in_revert_forward fn1 s1` by
+    (`joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs)
+        (JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0)` by
+       (mp_tac request_cut_trace_take >> simp[]) >>
+     `i <= LENGTH (TAKE j0 evs)` by simp[] >>
+     `EL i (q0::TAKE j0 qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1` by
+       (Cases_on `i` >> gvs[EL_TAKE]) >>
+     irule joint_trace_nonforward_endpoint >> metis_tac[]) >>
+  `~in_static_abort_prefix fn1 s1` by
+    (CCONTR_TAC >> fs[in_static_abort_prefix_def, static_abort_at_def] >>
+     qspecl_then [`j0`, `i`] (fn th => drule_all (GEN_ALL th)) joint_trace_static_prefix >>
+     rpt strip_tac >> gvs[] >>
+     fs[in_static_abort_prefix_def, static_abort_at_def]) >>
   `lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1` by
     (qpat_assum `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1. _ ==> lowered_mem_ok _ _ _ _ _ _`
        (qspecl_then [`i`, `stk1`, `PG1`, `G1`, `tn1`, `fn1`, `inst1`, `s1`,
@@ -53,13 +96,14 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   rewrite_tac[focus_s7_symbolic_guard_own_def] >> conj_tac
   >- (strip_tac >>
-      `ALL_DISTINCT (fn_labels fn1)` by
-        (drule_all raw_reachable_wf >> simp[wf_function_def]) >>
       `~decode_read_at fn1 inst1 s1` by
-        (irule joint_trace_call_not_decode_read >> conj_tac >- simp[] >>
-         qexistsl_tac [`ctx`, `G`, `G1`, `PG`, `PG1`, `evs`, `h`, `h1`, `hs`,
-           `hs1`, `i`, `fn`, `inst`, `t`, `om`, `om1`, `oms`, `oms1`,
-           `q0`, `qs`, `stk`, `stk1`, `tn`, `tn1`, `vs0`] >> simp[]) >>
+        (CCONTR_TAC >> fs[] >>
+         `?bb. lookup_block s1.vs_current_bb fn1.fn_blocks = SOME bb` by
+           metis_tac[decode_read_at_abort_prefix, in_decode_abort_prefix_def] >>
+         pop_assum strip_assume_tac >>
+         qspecl_then [`j0`, `i`] (fn th => drule_all (GEN_ALL th)) joint_trace_decode_read_suffix >>
+         rpt strip_tac >> gvs[] >>
+         metis_tac[decode_read_at_abort_prefix, decode_pure_suffix_abort_prefix]) >>
       drule generate_context_plan_spill_gap >> strip_tac >> gvs[] >>
       `s1.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
         metis_tac[raw_reachable_initial_fmp] >>
@@ -264,14 +308,22 @@ val window_induction = ``
          (\a. T) prog env vs0.vs_code ht ss0)``;
 
 val window_outcomes = ``
-  !vs0 C q0 evs qs stk PG G tn fn' inst' t oms om hs h fuel' t' k
-   j0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
-    inst'.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
-    step_inst fuel' C inst' t = OK t' /\ k < LENGTH t'.vs_requests /\
-    joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn' inst' t oms om hs h) /\
+  !vs0 C q0 evs qs q j0 stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 es k.
+    joint_trace vs0 C q0 evs qs q /\
     j0 <= LENGTH evs /\
-    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 ==>
-    k - LENGTH s0.vs_requests < LENGTH s0.vs_outcomes``;
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
+    vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es) /\
+    LENGTH u0.vs_requests <= k /\ k < LENGTH (call_requests es) ==>
+    k - LENGTH u0.vs_requests < LENGTH u0.vs_outcomes``;
+
+Theorem request_cut_window_outcomes[local]:
+  ^window_outcomes
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all request_cut_trace_take >> simp[] >> strip_tac >>
+  drule (SIMP_RULE (srw_ss()) [record_request_def] joint_trace_recorded_oracle_drop) >>
+  strip_tac >> asm_rewrite_tac [LENGTH, SUB_0, LENGTH_DROP] >> decide_tac
+QED
 
 val window_lineup = ``
   !fin rp prog prog' (E:asm_state) env data es0 h k RQ SZ rq RD.
@@ -293,6 +345,10 @@ val window_lineup = ``
       cb'.as_requests = RQ ++ [rq]``;
 
 fun close_term t = list_mk_forall (free_vars t, t);
+
+val window_lineup_thm =
+  GENL (free_vars (concl accepted_finalizer_read_trace_recording_exit))
+    accepted_finalizer_read_trace_recording_exit;
 
 Theorem request_cut_window_lineup[local]:
   ^(close_term window_lineup) /\
@@ -350,6 +406,60 @@ Proof
   fs[]
 QED
 
+Theorem request_cut_window_entry[local]:
+  EVERY wf_function ctx.ctx_functions /\
+  joint_trace vs0 ctx q0 evs qs qlast /\
+  j0 <= LENGTH evs /\
+  EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
+  lookup_block u0.vs_current_bb fn0.fn_blocks = SOME bb /\
+  ~lowered_mem_ok eom (w2n u0.vs_initial_fmp) ctx fn0 inst0 u0 /\
+  ~u0.vs_call_ctx.cc_static ==>
+  get_instruction bb u0.vs_inst_idx = SOME inst0 /\
+  active_inst fn0 inst0 u0 /\ ~in_static_abort_prefix fn0 u0 /\
+  ~in_decode_abort_prefix fn0 u0
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all joint_trace_reachable_at >> simp[] >> strip_tac >>
+  drule_all joint_config_raw >> strip_tac >>
+  `active_inst fn0 inst0 u0` by metis_tac[raw_reachable_active] >>
+  `wf_function fn0` by metis_tac[raw_reachable_wf] >>
+  `get_instruction bb u0.vs_inst_idx = SOME inst0` by
+    (drule_all wf_active_lookup >> simp[]) >>
+  asm_rewrite_tac[] >>
+  conj_tac >- fs[in_static_abort_prefix_def] >>
+  simp[in_decode_abort_prefix_def] >> strip_tac >>
+  Cases_on `MEM inst0.inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (`decode_read_at fn0 inst0 u0` by simp[decode_read_at_def] >>
+      fs[lowered_mem_ok_def]) >>
+  `u0.vs_inst_idx < LENGTH bb.bb_instructions /\
+   EL u0.vs_inst_idx bb.bb_instructions = inst0` by fs[get_instruction_def] >>
+  `pure_decode_run (DROP u0.vs_inst_idx bb.bb_instructions) u0` by
+    fs[decode_abort_prefix_at_def] >>
+  drule_all decode_suffix_pure_head >> strip_tac >>
+  `inst_mem_ranges inst0 u0 = []` by
+    fs[pure_decode_opcode_def, operand_only_opcode_def, inst_mem_ranges_def,
+       source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def] >>
+  fs[lowered_mem_ok_def]
+QED
+
+Theorem request_cut_window_start_opcode[local]:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  ~lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s /\
+  create_halt_run M fn bb j {} (s with <|vs_gas_readings := gs; vs_outcomes := outs|>) ==>
+  ~MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[] >> rpt conj_tac >> strip_tac
+  >- (qpat_x_assum `create_halt_run _ _ _ _ _ _` mp_tac >>
+      simp[Once create_halt_run_def, write_effects_def, all_effects_def, empty_effects_def])
+  >- fs[lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
+        codegenRelTheory.source_memory_write_ranges_def] >>
+  qpat_x_assum `create_halt_run _ _ _ _ _ _` mp_tac >>
+  simp[Once create_halt_run_def, block_step_def, is_terminator_def] >>
+  Cases_on `step_inst_base inst (s with <|vs_gas_readings := gs; vs_outcomes := outs|>)` >>
+  gvs[]
+QED
+
 val count_at_request_cut = close_term ``
   (fin IN accepted_finalizers /\
    supported_program tops /\ source_typing_ok tops am tx /\
@@ -377,21 +487,18 @@ val count_at_request_cut = close_term ``
    raw_reachable vs unit.cu_context fn inst s /\
    inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests = k /\
    step_inst fuel unit.cu_context inst s = OK s' /\
-   k < LENGTH s'.vs_requests /\
-   raw_reachable vs0 out.po_unit.cu_context fn' inst' t /\
-   inst'.inst_opcode <> INVOKE /\ LENGTH t.vs_requests = k /\
-   step_inst fuel' out.po_unit.cu_context inst' t = OK t' /\
-   k < LENGTH t'.vs_requests /\
-   request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
-   t.vs_outcomes = s.vs_outcomes) /\
+   k < LENGTH s'.vs_requests) /\
   max_live_eom out.po_unit.cu_context = SOME eom /\
-  joint_trace vs0 out.po_unit.cu_context q0 evs qs (JointConfig stk PG G tn fn' inst' t oms om hs h) /\
+  joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\
+  LENGTH u0.vs_requests <= k /\ k < LENGTH (call_requests es) /\
   (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
     i < j0 /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
     request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
     lowered_mem_ok eom (w2n s1.vs_initial_fmp) out.po_unit.cu_context fn1 inst1 s1) /\
   j0 <= LENGTH evs /\
   EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
+  ~lowered_mem_ok eom (w2n u0.vs_initial_fmp) out.po_unit.cu_context fn0 inst0 u0 /\
+  ~u0.vs_call_ctx.cc_static /\
   lookup_block u0.vs_current_bb fn0.fn_blocks = SOME bb /\
   create_halt_run (lowered_mem_fact eom out.po_unit.cu_context) fn0 bb j {}
     (u0 with <|vs_gas_readings := u0.vs_gas_readings ++ pad;
@@ -401,20 +508,16 @@ val count_at_request_cut = close_term ``
   <= LENGTH u0.vs_gas_readings``;
 
 Theorem request_cut_gas_count:
-  (^(close_term window_induction) /\ ^(close_term window_outcomes) /\
-   ^(close_term window_lineup)) ==> ^count_at_request_cut
+  ^count_at_request_cut
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  map_every assume_tac
+    [create_window_induction, request_cut_window_outcomes, window_lineup_thm] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all request_cut_codegen_setup >> strip_tac >>
   `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
     fs[codegen_context_obligations_def, codegen_ready_def, codegen_ready_fn_def, EVERY_MEM] >>
-  `active_inst fn' inst' t` by metis_tac[raw_reachable_active] >>
-  `LENGTH t.vs_requests < LENGTH t'.vs_requests` by metis_tac[] >>
-  Q.SUBGOAL_THEN `MEM inst'.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
-    assume_tac >- metis_tac[step_inst_request_outcomes] >>
-  Q.SUBGOAL_THEN `~(t.vs_call_ctx.cc_static /\ MEM inst'.inst_opcode [CREATE; CREATE2])`
-    assume_tac >- metis_tac[step_inst_create_ok_nonstatic] >>
+  drule_all request_cut_window_entry >> strip_tac >>
+  drule_all request_cut_window_start_opcode >> strip_tac >>
   qabbrev_tac `lo = lo_reloc prog prog'` >>
   qabbrev_tac `env = asm_data_env prog' vs0.vs_code` >>
   qabbrev_tac `qwindow = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0` >>
@@ -425,17 +528,18 @@ Proof
      normal_frame_symbolic_plan_own T lo env vs0.vs_code rpolicy out.po_unit cplan prog vs0 es
        qwindow ast0 ss0` by
     (mp_tac (Q.INST [`unit` |-> `out.po_unit`, `cpl` |-> `cplan`, `es0` |-> `es`,
-       `qlast` |-> `JointConfig stk PG G tn fn' inst' t oms om hs h`]
+       `qlast` |-> `qlast`]
        (Q.SPECL [`T`, `lo`, `vs0.vs_code`, `j0`] normal_frame_symbolic_trace_prefix_own)) >>
      impl_tac
      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
          map_every qx_gen_tac [`i`, `stk1`, `PG1`, `G1`, `tn1`, `fn1`, `inst1`,
            `s1`, `oms1`, `om1`, `hs1`, `h1`] >> strip_tac >>
          qspecl_then [`out.po_unit.cu_context`, `cplan`, `vs0`, `lo`, `eom`, `k`,
-           `t`, `q0`, `evs`, `qs`, `stk`, `PG`, `G`, `tn`, `fn'`, `inst'`, `oms`, `om`,
-           `hs`, `h`, `j0`, `i`, `stk1`, `PG1`, `G1`, `tn1`, `fn1`, `inst1`, `s1`,
-           `oms1`, `om1`, `hs1`, `h1`] mp_tac request_cut_guard_before_j0 >>
-         (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+           `q0`, `evs`, `qs`, `qlast`, `j0`, `stk0`, `PG0`, `G0`, `tn0`, `fn0`,
+           `inst0`, `u0`, `oms0`, `om0`, `hs0`, `h0`, `i`, `stk1`, `PG1`, `G1`,
+           `tn1`, `fn1`, `inst1`, `s1`, `oms1`, `om1`, `hs1`, `h1`]
+           mp_tac request_cut_guard_before_j0 >>
+         (impl_tac >- (rpt conj_tac >> fs[Abbr `qwindow`])) >> simp[]) >>
      simp[sym_steps_mode_def] >> metis_tac[]) >>
   `raw_reachable vs0 out.po_unit.cu_context fn0 inst0 u0` by
     metis_tac[joint_config_raw, markerTheory.Abbrev_def] >>
@@ -454,13 +558,15 @@ Proof
                            vs_outcomes := TAKE n u0.vs_outcomes|>)` by
     (irule request_cut_window_codegen_walk >> simp[] >>
      qexistsl_tac [`out.po_unit.cu_context`, `eom`] >> fs[Abbr `n`]) >>
+  `vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es)` by
+    (qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn th => rewrite_tac[th]) >>
+     simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]) >>
   `n < LENGTH u0.vs_outcomes` by
     (qpat_x_assum `^window_outcomes`
-       (qspecl_then [`vs0`, `out.po_unit.cu_context`, `q0`, `evs`, `qs`, `stk`, `PG`,
-         `G`, `tn`, `fn'`, `inst'`, `t`, `oms`, `om`, `hs`, `h`, `fuel'`, `t'`, `k`,
+       (qspecl_then [`vs0`, `out.po_unit.cu_context`, `q0`, `evs`, `qs`, `qlast`,
          `j0`, `stk0`, `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `u0`, `oms0`, `om0`,
-         `hs0`, `h0`] mp_tac) >>
-     simp[Abbr `n`, Abbr `qwindow`]) >>
+         `hs0`, `h0`, `es`, `k`] mp_tac) >>
+     fs[Abbr `n`, Abbr `qwindow`]) >>
   CCONTR_TAC >>
   qpat_x_assum `^window_induction`
     (qspecl_then [`rpolicy`, `out.po_unit`, `cplan`, `prog`, `lo`, `env`, `vs0`, `es`, `stk0`,
@@ -469,23 +575,7 @@ Proof
   (impl_tac >- fs[Abbr `qwindow`]) >>
   disch_then (fn th => first_assum
     (qx_choosel_then [`ht`, `RQ`] strip_assume_tac o MATCH_MP (CONJUNCT2 th))) >>
-  `EL (LENGTH evs) (q0::qs) = JointConfig stk PG G tn fn' inst' t oms om hs h` by
-    metis_tac[joint_trace_endpoint] >>
-  `u0.vs_requests <<= t.vs_requests` by
-    (irule joint_trace_requests_prefix >>
-     qexistsl_tac [`out.po_unit.cu_context`, `G0`, `G`, `PG0`, `PG`, `evs`,
-       `fn0`, `fn'`, `h0`, `h`, `hs0`, `hs`, `inst0`, `inst'`, `LENGTH evs`, `j0`,
-       `om0`, `om`, `oms0`, `oms`, `JointConfig stk PG G tn fn' inst' t oms om hs h`,
-       `q0`, `qs`, `stk0`, `stk`, `tn0`, `tn`, `vs0`] >> fs[Abbr `qwindow`]) >>
-  `LENGTH u0.vs_requests <= k` by metis_tac[IS_PREFIX_LENGTH] >>
   `LENGTH RQ <= k` by (fs[Abbr `n`] >> decide_tac) >>
-  `vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es)` by
-    (qpat_x_assum `vs0 = opt_entry_state_own _ _ _ _` SUBST1_TAC >>
-     simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]) >>
-  `k < LENGTH (call_requests es)` by
-    (mp_tac (Q.INST [`vs` |-> `vs0`, `C` |-> `out.po_unit.cu_context`, `fn` |-> `fn'`,
-       `inst` |-> `inst'`, `s` |-> `t`, `t` |-> `t'`, `fuel` |-> `fuel'`]
-       recorded_step_within_oracle_length) >> fs[record_request_def]) >>
   `!rq. ?m c.
      asm_steps (SND (compute_label_offsets prog')) (build_offset_to_pc prog')
        prog' m (entry_asm_state vs0 es) = AsmOK c /\

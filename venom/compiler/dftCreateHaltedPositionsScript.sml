@@ -309,7 +309,7 @@ Proof
       ry.vs_requests = sy.vs_requests /\ ry.vs_outcomes = sy.vs_outcomes` by
     (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      qpat_x_assum `bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost))` kall_tac >>
-     mp_tac crossed_create_fields >> asm_rewrite_tac[]) >>
+     mp_tac crossed_create_fields >> asm_rewrite_tac[] >> strip_tac >> simp[]) >>
   `!sy. inv_ev_ftrace orc p d C pre s0 sy ==> ~sy.vs_call_ctx.cc_static` by
     metis_tac[inv_ftrace_call_ctx] >>
   Cases_on `jx < j` >- suspend "earlier" >>

@@ -111,7 +111,9 @@ Proof
     (fs[fmp_variant_room_def] >> metis_tac[]) >>
   `max_live_eom (stage 4) = SOME eom` by simp[] >>
   `eom < 2 ** 254` by
-    (fs[fmp_variant_room_def, Excl "EXP"] >> metis_tac[]) >>
+    (qpat_assum `fmp_variant_room (SOME fmp) (stage 4) clip7`
+       (mp_tac o Q.SPEC `eom` o CONJUNCT2 o REWRITE_RULE [fmp_variant_room_def]) >>
+     asm_rewrite_tac[] >> disch_then (ACCEPT_TAC o CONJUNCT2)) >>
   `eom <= w2n clip.vs_initial_fmp` by
     (drule_all fmp_variant_room_raw_eom >> simp[]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by

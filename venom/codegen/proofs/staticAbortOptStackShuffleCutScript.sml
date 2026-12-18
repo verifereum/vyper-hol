@@ -190,7 +190,9 @@ Proof
   simp[static_abort_straight_def] >> EVAL_TAC
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
+Theorem strict_shuffle_hop[local]:
+  ^cut_op_rows p cc V rank pc height tag boolean edge ==>
+  ^cut_hop p V rank pc height tag boolean edge
 Proof
   simp[LET_THM] >> disch_then (CONJUNCTS_THEN2 (mk_asm "rows") (mk_asm "edges")) >>
   qx_gen_tac `x` >> namedCases_on `opn` ["", "n"]
@@ -200,18 +202,14 @@ Proof
       simp[cut_pop_name_facts, static_abort_terminal_asm_opcode_def] >> strip_tac >> qexists `y` >> simp[] >>
       `height y + 1 - height x = 0` by decide_tac >> gvs[ADD_COMM]) >>
   simp[] >> strip_tac >> `n < 17` by decide_tac >>
+  `!i. i < 17 ==> swap_name i <> "CREATE" /\ swap_name i <> "CREATE2"` by
+    (CONV_TAC (TOP_DEPTH_CONV (numLib.BOUNDED_FORALL_CONV EVAL)) >> EVAL_TAC >> simp[]) >>
+  `swap_name n <> "CREATE" /\ swap_name n <> "CREATE2"` by simp[] >>
   drule_all cut_swap_name_facts >> simp[static_abort_terminal_asm_opcode_def] >> strip_tac >>
   asm "rows" (qspecl_then [`x`,`swap_name n`] mp_tac) >>
   simp[static_abort_terminal_asm_opcode_def] >> strip_tac >>
   rename1 `edge x y` >> asm "edges" (qspecl_then [`x`,`y`,`swap_name n`] mp_tac) >>
   simp[static_abort_terminal_asm_opcode_def] >> strip_tac >> qexists `y` >> simp[]
-QED
-*)
-Theorem strict_shuffle_hop[local]:
-  ^cut_op_rows p cc V rank pc height tag boolean edge ==>
-  ^cut_hop p V rank pc height tag boolean edge
-Proof
-  cheat
 QED
 
 val cut_fold = ``FOLDL (\stk opn. ^cut_shuffle opn stk)``;

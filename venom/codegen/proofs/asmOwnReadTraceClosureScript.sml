@@ -35,7 +35,7 @@ QED
 Theorem asm_own_read_trace_window_closed:
   !p q.
     (!r.
-    ((?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+    (((?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
         MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -43,10 +43,12 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) ==>
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. r = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
+        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) ==>
     sym_terminal r \/ ?a. r = SymOK a) /\
     (!r r'. sym_terminal r /\ sym_result_rel r r' /\
-    ((?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+    (((?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
         MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -54,8 +56,10 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) ==>
-    ((?out. r' = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. r = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
+        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) ==>
+    (((?out. r' = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. r' = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. r' = SymOK c /\ c.sym_base.as_pc < LENGTH q /\
         MEM (EL c.sym_base.as_pc q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -63,9 +67,11 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own q env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq]))) /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. r' = SymOK g /\ g.sym_base.as_pc < LENGTH q /\
+        EL g.sym_base.as_pc q = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))) /\
     (!a.
-    ((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+    (((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. SymOK a = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. SymOK a = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
         MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -73,10 +79,12 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) ==>
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. SymOK a = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
+        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) ==>
     a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
     (!a b. b = sym_with_pc b.sym_base.as_pc a /\
-      ((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+      (((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. SymOK a = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. SymOK a = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
         MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -84,9 +92,11 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. SymOK a = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
+        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) /\
       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
-      ((?out. SymOK b = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+      (((?out. SymOK b = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. SymOK b = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. SymOK b = SymOK c /\ c.sym_base.as_pc < LENGTH q /\
         MEM (EL c.sym_base.as_pc q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -94,9 +104,11 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own q env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq]))) /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. SymOK b = SymOK g /\ g.sym_base.as_pc < LENGTH q /\
+        EL g.sym_base.as_pc q = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))) /\
     (!x y a b. rn_rel x y a b /\
-      ((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+      (((?out. SymOK a = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. SymOK a = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. SymOK a = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
         MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -104,9 +116,11 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own p env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq])) /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. SymOK a = SymOK g /\ g.sym_base.as_pc < LENGTH p /\
+        EL g.sym_base.as_pc p = AsmOp "GAS" /\ g.sym_base.as_gas_readings = [])) /\
       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
-      ((?out. SymOK b = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
+      (((?out. SymOK b = SymRevert out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?out. SymOK b = SymFault out /\ isPREFIX out.sym_base.as_requests RQ) \/
      (?c c' v off stk. SymOK b = SymOK c /\ c.sym_base.as_pc < LENGTH q /\
         MEM (EL c.sym_base.as_pc q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
@@ -114,7 +128,9 @@ Theorem asm_own_read_trace_window_closed:
         LENGTH c.sym_base.as_requests = LENGTH RQ /\
         c.sym_base.as_gas_readings = RD /\
         sym_steps_own q env own 1 c = SymOK c' /\
-        c'.sym_base.as_requests = RQ ++ [rq]))) /\
+        c'.sym_base.as_requests = RQ ++ [rq])) \/
+     (?g. SymOK b = SymOK g /\ g.sym_base.as_pc < LENGTH q /\
+        EL g.sym_base.as_pc q = AsmOp "GAS" /\ g.sym_base.as_gas_readings = []))) /\
     (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ T ==> T)
 Proof
   rpt gen_tac >> rpt conj_tac
@@ -130,8 +146,11 @@ Proof
 QED
 
 Resume asm_own_read_trace_window_closed[pc]:
-  rpt gen_tac >> strip_tac >>
-  gvs[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS] >>
+  rpt gen_tac >>
+  reverse (strip_tac >> gvs[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS])
+  >- (qpat_assum `b = sym_with_pc _ a`
+        (mp_tac o AP_TERM ``\s:sym_state. s.sym_base.as_gas_readings``) >>
+      simp[sym_with_pc_def]) >>
   mp_tac (Q.INST [`inst` |-> `EL a.sym_base.as_pc p`, `a'` |-> `c'`,
     `pc` |-> `b.sym_base.as_pc`] own_create_step_pc) >>
   (impl_tac >- simp[]) >>
@@ -155,8 +174,9 @@ Resume asm_own_read_trace_window_closed[pc]:
 QED
 
 Resume asm_own_read_trace_window_closed[rename]:
-  rpt gen_tac >> strip_tac >>
-  gvs[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS] >>
+  rpt gen_tac >>
+  reverse (strip_tac >> gvs[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS])
+  >- fs[rn_rel_def] >>
   mp_tac (Q.INST [`inst` |-> `EL a.sym_base.as_pc p`] own_create_step_rename) >>
   simp[res_rel_def] >> strip_tac >>
   fs[rn_rel_def, sv_rel_val] >>
