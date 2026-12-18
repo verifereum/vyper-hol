@@ -67,12 +67,12 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_istore[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   word_agree_except m x y /\ m SUBSET count 32 /\
   (!db sb sz k. (db,sb,sz) IN ricf_site_triples sites /\ k < sz ==>
     ~(dst <= db+k /\ db+k < dst+32) /\
     ~(dst <= sb+k /\ sb+k < dst+32)) ==>
-  ricf_opaque_frame_agree fn D X sites PG G
+  ricf_opaque_frame_agree dyn fn D X sites PG G
     (tn with <|t_mem := (tn.t_mem DIFF {i | dst <= i /\ i < dst+32}) UNION
        {dst+k | k IN m}; t_imm := key_update tn.t_imm dst m|>)
     (istore dst x s) (istore dst y t)
@@ -128,9 +128,9 @@ Proof
       imm_taint_def, istore_def, mstore_eq_write_mem, write_memory_with_expansion_def,
       DRESTRICT_UNIV, Abbr `M`, Abbr `un`, taint_component_equality,
       fixed_source_write_range_def, FLOOKUP_DEF] >> SET_TAC[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree F fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree F D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by fs[ricf_execution_invariant_def] >>

@@ -44,11 +44,11 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_alloca_fresh[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   X SUBSET Y /\
   (!db sb sz k. (db,sb,sz) IN ricf_site_triples sites /\ k < sz ==>
     db+k < s.vs_alloca_next /\ sb+k < s.vs_alloca_next) ==>
-  ricf_opaque_frame_agree fn D Y sites PG G
+  ricf_opaque_frame_agree dyn fn D Y sites PG G
     (tn with t_mem := tn.t_mem UNION
       {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next+z})
     (s with <|vs_allocas := s.vs_allocas |+ (id,(s.vs_alloca_next,z));
@@ -68,11 +68,11 @@ Proof
 QED
 
 Theorem ricf_opaque_stack_alloca_fresh[local]:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t /\
   (!db sb sz k j. j < LENGTH stk /\
     (db,sb,sz) IN ricf_site_triples (EL j maps) /\ k < sz ==>
       db+k < s.vs_alloca_next /\ sb+k < s.vs_alloca_next) ==>
-  ricf_opaque_live_stack_agree D ids
+  ricf_opaque_live_stack_agree dyn D ids
     (tn with t_mem := tn.t_mem UNION
       {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next+z}) maps stk targets
     (s with <|vs_allocas := A; vs_alloca_next := n|>)
@@ -136,9 +136,9 @@ Theorem ricf_execution_fresh_alloca_next:
 Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-   ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+   ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
      sites (ricf_complete_params PG s.vs_params) G rt s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) rt maps stk targets s t /\
+   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) rt maps stk targets s t /\
    ircf_cross rt (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses rt (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E rt s t` by
@@ -178,19 +178,24 @@ Proof
    ircf_dead (ricf_original_copy_ids C) us stk` by
     (simp[Abbr `us`] >> irule ircf_dead_allocas_mono >>
      fs[SUBMAP_FUPDATE_FLOOKUP]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) us stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) us stk)
     sites (ricf_complete_params PG s.vs_params) G un us vt` by
-    (simp_tac (srw_ss()) [Abbr `us`, Abbr `vt`, Abbr `un`] >>
-     irule (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`]
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+       `Y` |-> `ircf_dead (ricf_original_copy_ids C) us stk`,
+       `PG` |-> `ricf_complete_params PG s.vs_params`, `tn` |-> `rt`,
+       `id` |-> `inst.inst_id`, `z` |-> `w2n (amount:256 word)`]
        ricf_opaque_frame_alloca_fresh) >>
-     simp[] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+     (impl_tac >- (rpt conj_tac >- first_assum ACCEPT_TAC
+       >- first_assum ACCEPT_TAC >> metis_tac[])) >>
+     simp[Abbr `us`, Abbr `vt`, Abbr `un`]) >>
   `ricf_opaque_value_agree sites (SOME (s.vs_alloca_next,w2n amount)) {}
     (if retpc_var fn out then 0w else n2w s.vs_alloca_next)
     (if retpc_var fn out then 0w else n2w s.vs_alloca_next)` by
     simp[ricf_opaque_value_agree_def, ricf_value_agree_def,
       o1LowerDloadRelocationKernelTheory.ld_value_agree_def, word_agree_except_def] >>
   drule_all ricf_opaque_frame_bind >> strip_tac >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) un
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) un
     maps stk targets us vt` by
     (simp_tac (srw_ss()) [Abbr `un`, Abbr `us`, Abbr `vt`] >>
      irule ricf_opaque_stack_alloca_fresh >> simp[] >>
@@ -200,7 +205,7 @@ Proof
      impl_tac >- metis_tac[] >>
      disch_then (qspecl_then [`db`,`sb`,`sz`,`k`] mp_tac) >>
      simp[arithmeticTheory.ADD_COMM]) >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (un with t_var := set_var_taint rt.t_var [out] {}) maps stk targets
     (update_var out (n2w s.vs_alloca_next) us)
     (update_var out (n2w s.vs_alloca_next) vt)` by
@@ -278,7 +283,7 @@ Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
    ricf_heterogeneous_map_origins vs C stk PG G tn fn inst s U B sites /\
-   ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk) sites
+   ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk) sites
      (ricf_complete_params PG s.vs_params) G rt s t` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
   `(b,z) NOTIN FDOM sites` by metis_tac[ricf_heterogeneous_cached_alloca_map_exclusion] >>

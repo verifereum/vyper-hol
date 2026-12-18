@@ -6,37 +6,37 @@ Ancestors
   finite_map words list pred_set
 
 Theorem ricf_frame_agree_normalized:
-  ricf_frame_agree D X sites PG G tn s t ==>
-  taint_agree D X tn s
+  ricf_frame_agree dyn D X sites PG G tn s t ==>
+  taint_agree dyn D X tn s
     (t with <|vs_vars := s.vs_vars; vs_params := s.vs_params|>)
 Proof simp[ricf_frame_agree_def]
 QED
 
 Theorem ricf_frame_agree_domains:
-  ricf_frame_agree D X sites PG G tn s t ==>
+  ricf_frame_agree dyn D X sites PG G tn s t ==>
   FDOM t.vs_vars = FDOM s.vs_vars
 Proof simp[ricf_frame_agree_def]
 QED
 
 Theorem ricf_frame_agree_params:
-  ricf_frame_agree D X sites PG G tn s t ==>
+  ricf_frame_agree dyn D X sites PG G tn s t ==>
   ricf_params_agree sites PG s.vs_params t.vs_params
 Proof simp[ricf_frame_agree_def]
 QED
 
 Theorem ricf_frame_agree_sites:
-  ricf_frame_agree D X sites PG G tn s t ==> ricf_sites_ok sites
+  ricf_frame_agree dyn D X sites PG G tn s t ==> ricf_sites_ok sites
 Proof simp[ricf_frame_agree_def]
 QED
 
 Theorem ricf_frame_agree_cross:
-  ricf_frame_agree D X sites PG G tn s t ==>
+  ricf_frame_agree dyn D X sites PG G tn s t ==>
   ircf_cross tn (ricf_site_triples sites) s t
 Proof simp[ricf_frame_agree_def]
 QED
 
 Theorem ricf_frame_agree_intro:
-  taint_agree D X tn s
+  taint_agree dyn D X tn s
     (t with <|vs_vars := s.vs_vars; vs_params := s.vs_params|>) /\
   FDOM t.vs_vars = FDOM s.vs_vars /\
   (!v. v IN FDOM s.vs_vars ==>
@@ -44,7 +44,7 @@ Theorem ricf_frame_agree_intro:
       (s.vs_vars ' v) (t.vs_vars ' v)) /\
   ricf_params_agree sites PG s.vs_params t.vs_params /\
   ricf_sites_ok sites /\ ircf_cross tn (ricf_site_triples sites) s t ==>
-  ricf_frame_agree D X sites PG G tn s t
+  ricf_frame_agree dyn D X sites PG G tn s t
 Proof simp[ricf_frame_agree_def]
 QED
 
@@ -55,7 +55,7 @@ Proof Cases_on `p` >> simp[ricf_value_agree_def, ld_value_agree_def]
 QED
 
 Theorem ricf_frame_agree_operand:
-  ricf_frame_agree D X sites PG G tn s t /\
+  ricf_frame_agree dyn D X sites PG G tn s t /\
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\
     ricf_value_agree sites (op_prov G op) (op_taint tn op) x y
@@ -73,7 +73,7 @@ Proof
 QED
 
 Theorem ricf_frame_agree_param:
-  ricf_frame_agree D X sites PG G tn s t /\ j < LENGTH s.vs_params ==>
+  ricf_frame_agree dyn D X sites PG G tn s t /\ j < LENGTH s.vs_params ==>
   ricf_value_agree sites (EL j PG) {}
     (EL j s.vs_params) (EL j t.vs_params)
 Proof simp[ricf_frame_agree_def, ricf_params_agree_def]
@@ -116,9 +116,9 @@ Proof
 QED
 
 Theorem ricf_frame_agree_update_var:
-  ricf_frame_agree D X sites PG G tn s t /\
+  ricf_frame_agree dyn D X sites PG G tn s t /\
   ricf_value_agree sites p m x y ==>
-  ricf_frame_agree D X sites PG (set_prov G [out] p)
+  ricf_frame_agree dyn D X sites PG (set_prov G [out] p)
     (tn with t_var := set_var_taint tn.t_var [out] m)
     (update_var out x s) (update_var out y t)
 Proof
@@ -134,9 +134,9 @@ QED
 
 Theorem ricf_frame_agree_eval_phis:
   !ins s t s1 tn G.
-    ricf_frame_agree D X sites PG G tn s t /\ eval_phis s ins = OK s1 ==>
+    ricf_frame_agree dyn D X sites PG G tn s t /\ eval_phis s ins = OK s1 ==>
     ?t1. eval_phis t ins = OK t1 /\
-      ricf_frame_agree D X sites PG (phis_prov s.vs_prev_bb G ins)
+      ricf_frame_agree dyn D X sites PG (phis_prov s.vs_prev_bb G ins)
         (tn with t_var := phis_taint s.vs_prev_bb tn ins) s1 t1
 Proof
   Induct_on `ins`

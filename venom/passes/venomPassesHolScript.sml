@@ -5,7 +5,7 @@ Ancestors
   (* phi elimination *)
   phiElim o2ContractPhiElimination phiElimReachability
   (* revert-to-assert *)
-  rta
+  rta rtaWeakSsa
   (* simple rewrite passes *)
   assertElim
   overflowElim
@@ -61,7 +61,7 @@ Ancestors
   (* dataflow-driven passes *)
   assignElim
   cse cseWfSsa
-  sccp
+  sccp sccpWeakSsa
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix

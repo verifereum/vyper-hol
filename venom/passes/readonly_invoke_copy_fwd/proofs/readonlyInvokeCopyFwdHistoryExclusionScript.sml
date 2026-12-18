@@ -15,7 +15,8 @@ Theorem ricf_located_event_destination_ranges:
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
   occurrence_syntax_origin original a H /\ MEM ai (fn_insts original) /\
   ai.inst_opcode = ALLOCA /\
-  ai.inst_outputs = [icf_assign_root (dfg_build_function original) {} dst] /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ai.inst_outputs = [root] /\
   cb < LENGTH original.fn_blocks /\
   i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
