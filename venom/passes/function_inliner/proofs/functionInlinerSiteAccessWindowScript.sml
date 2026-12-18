@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
+  o2PassContract o2FunctionInlinerContract functionInlinerOrigin
   fcgReachableContext
   ptrSafeRun[qualified]
   functionInlinerSiteReachSync contextActiveInstProps
@@ -183,9 +184,9 @@ Proof
   fs[taint_ok_def, DISJOINT_ALT, range_bytes_def] >> metis_tac[]
 QED
 
-Theorem inl_window_taint_while:
+Theorem inl_window_taint_while_at:
   frame_reachable_while Q vs C stk PG G tn fn inst s /\
-  inliner_shape_ok C /\ inliner_cut_safe_window fn s /\
+  inliner_shape_ok_at shape C /\ inliner_cut_safe_window fn s /\
   (!stk' PG' G' tn' fn' inst' s'.
      frame_reachable_while Q vs C stk' PG' G' tn' fn' inst' s' /\
      Q G' tn' fn' inst' s' /\ ~inliner_cut_safe_window fn' s' /\
@@ -194,11 +195,14 @@ Theorem inl_window_taint_while:
   taint_ok fn tn inst s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `EVERY wf_function C.ctx_functions /\ o1_ctx_shape (reachable_ctx C) /\ ctx_wf C` by
-    (imp_res_tac inliner_shape_ctx_wf >> fs[inliner_shape_ok_def]) >>
+  `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
+    metis_tac[inliner_shape_context_functions_at, inliner_shape_ctx_wf_at] >>
   `EVERY wf_function (reachable_ctx C).ctx_functions /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) (reachable_ctx C).ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_fn_insts, EVERY_MEM] >> metis_tac[]) >>
+    (simp[GSYM EVERY_CONJ, EVERY_MEM] >> rpt strip_tac >>
+     drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+     Cases_on `shape` >>
+     fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_inst_wf_fn_insts, EVERY_MEM]) >>
   drule_all inl_while_chrono_history >> BETA_TAC >>
   disch_then (qx_choose_then `h` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
@@ -235,6 +239,20 @@ Proof
        (strip_tac >> drule_all inl_cut_safe_window_cases >> rpt strip_tac >> gvs[]) >>
      metis_tac[]) >>
   drule inl_chrono_revert_taint >> simp[ptr_observe_def] >> metis_tac[]
+QED
+
+Theorem inl_window_taint_while:
+  frame_reachable_while Q vs C stk PG G tn fn inst s /\
+  inliner_shape_ok C /\ inliner_cut_safe_window fn s /\
+  (!stk' PG' G' tn' fn' inst' s'.
+     frame_reachable_while Q vs C stk' PG' G' tn' fn' inst' s' /\
+     Q G' tn' fn' inst' s' /\ ~inliner_cut_safe_window fn' s' /\
+     inst'.inst_opcode = RETURNDATACOPY ==>
+     !op. MEM op inst'.inst_operands ==> op_taint tn' op = {}) ==>
+  taint_ok fn tn inst s
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_window_taint_while_at))
 QED
 
 Theorem inl_guarded_window_taint:
