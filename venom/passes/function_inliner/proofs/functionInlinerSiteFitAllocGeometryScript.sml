@@ -308,7 +308,7 @@ Theorem inl_fit_alloca_fresh_geometry_projected:
     n owner U B HP H f fs a suspended sites dyn /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
-  inlined_frames_fit vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  c+z < dimword (:256) /\ (ctx_has_dalloca C ==> c+z <= w2n vs.vs_initial_fmp) /\
   b = s.vs_alloca_next /\ b+z < dimword (:256) /\
   (ctx_has_dalloca C ==> b+z <= w2n vs.vs_initial_fmp) /\
   a.ia_inst.inst_opcode = ALLOCA /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
@@ -327,7 +327,6 @@ Proof
   `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
     (fs[inl_site_boundary_projected_def,inl_at_activation_def] >>
      drule inl_pending_context_reachable >> metis_tac[]) >>
-  drule_all inl_fit_target_range >> strip_tac >>
   `lo <= s.vs_alloca_next` by
     (qpat_assum `inl_site_boundary_projected discarded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
@@ -377,6 +376,11 @@ Theorem inl_fit_alloca_fresh_geometry:
   (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo
     (sites |+ ((owner,i.inst_id),(b,c,z))) (FEMPTY : (num # num) |-> (num # num)))
 Proof
-  once_rewrite_tac[GSYM inl_fit_empty_boundary] >>
-  MATCH_ACCEPT_TAC (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_fit_alloca_fresh_geometry_projected))
+  once_rewrite_tac[GSYM inl_fit_empty_boundary] >> strip_tac >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_site_boundary_projected_def,inl_at_activation_def] >>
+     drule inl_pending_context_reachable >> metis_tac[]) >>
+  drule_all_then strip_assume_tac inl_fit_target_range >>
+  `ctx_has_dalloca C ==> c+z <= w2n vs.vs_initial_fmp` by metis_tac[] >>
+  drule_all inl_fit_alloca_fresh_geometry_projected >> simp[]
 QED

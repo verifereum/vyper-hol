@@ -35,6 +35,8 @@ Ancestors
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayReturnFrames
   functionInlinerSiteStep functionInlinerSiteShape
   frameRawProjection contextRawReachable lowerDloadPtrRawReachable taintAgree
+  lowerDloadReachableAlloca[qualified,ignore_grammar] venomMemProps[qualified,ignore_grammar]
+  venomMemDefs[qualified,ignore_grammar]
   lowerDloadPtrDalloca[qualified,ignore_grammar]
   contextCodegenRelProps contextActiveInstProps
   frameFiniteExecution frameFiniteControl
@@ -2515,7 +2517,7 @@ Triviality inl_first_cut_replay_dalloca:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\ allocas_below_fmp s /\ inlined_dallocas_fit vs C' /\
+  taint_ok fn tn i s /\ allocas_below_fmp s /\ dalloca_no_wrap a.ia_inst a.ia_state /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   i.inst_opcode = DALLOCA /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
@@ -2572,9 +2574,6 @@ Proof
     (!u. f.if_var u = f.if_var v ==> u = v) /\
     (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v)` by
     fs[inl_operands_mapped_def, inl_effect_outputs_def, INJ_DEF] >>
-  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
-    (fs[inl_at_activation_def] >> drule inl_pending_context_reachable >> metis_tac[]) >>
-  `dalloca_no_wrap a.ia_inst a.ia_state` by metis_tac[inlined_dallocas_fit_def] >>
   `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by fs[inl_R_def, LET_THM] >>
   `ctx_has_dalloca C` by
     (qpat_assum `raw_reachable vs C fn i s` (strip_assume_tac o MATCH_MP raw_reachable_members) >>
@@ -2623,6 +2622,38 @@ QED
 
 
 
+Triviality inl_projected_target_raw:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn ==>
+  raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state
+Proof
+  simp[inl_site_boundary_projected_def, inl_at_activation_def] >>
+  metis_tac[inl_pending_context_reachable]
+QED
+
+Triviality inl_projected_target_static_bounds:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inlined_frames_fit vs C' ==>
+  (a.ia_state.vs_alloca_next < dimword (:256) /\
+   (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp)) /\
+  (a.ia_inst.inst_opcode = ALLOCA /\
+   FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = NONE ==>
+   a.ia_state.vs_alloca_next + alloca_size a.ia_inst < dimword (:256) /\
+   (ctx_has_dalloca C' ==>
+    a.ia_state.vs_alloca_next + alloca_size a.ia_inst <= w2n vs.vs_initial_fmp))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then assume_tac inl_projected_target_raw >>
+  conj_tac >- metis_tac[inl_raw_alloca_next_bound] >>
+  strip_tac >>
+  qpat_assum `inlined_frames_fit vs C'`
+    (fn th => irule (CONJUNCT1 (PURE_REWRITE_RULE [inlined_frames_fit_def] th))) >>
+  asm_rewrite_tac[] >> qexists_tac `a.ia_fn` >> asm_rewrite_tac[]
+QED
+
 Triviality inl_first_cut_static_credit:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -2631,7 +2662,13 @@ Triviality inl_first_cut_static_credit:
   vs.vs_allocas = FEMPTY /\ MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
   a.ia_inst.inst_opcode = ALLOCA /\ alloca_size a.ia_inst = alloca_size i /\
   a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
-  wf_function a.ia_fn /\ inlined_frames_fit vs C' /\
+  wf_function a.ia_fn /\
+  (FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = NONE ==>
+   a.ia_state.vs_alloca_next + alloca_size a.ia_inst < dimword (:256) /\
+   (ctx_has_dalloca C' ==>
+    a.ia_state.vs_alloca_next + alloca_size a.ia_inst <= w2n vs.vs_initial_fmp)) /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
   FLOOKUP s.vs_allocas i.inst_id = NONE ==>
   a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
   s.vs_alloca_next + alloca_size i < dimword (:256) /\
@@ -2662,11 +2699,13 @@ Proof
   Cases_on `FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id`
   >- (qexists_tac `a.ia_state.vs_alloca_next + alloca_size i` >>
       conj_tac >- decide_tac >>
-      qpat_x_assum `inlined_frames_fit _ _` mp_tac >>
-      simp[inlined_frames_fit_def] >> metis_tac[]) >>
+      qpat_assum `alloca_size a.ia_inst = alloca_size i` (fn size =>
+        qpat_assum `NONE = NONE ==> _ /\ _`
+          (ACCEPT_TAC o PURE_REWRITE_RULE [size]
+            o (fn th => MP th (REFL (lhs (lhand (concl th)))))))) >>
   PairCases_on `x` >>
   qexists_tac `a.ia_state.vs_alloca_next` >>
-  reverse conj_tac >- metis_tac[inl_raw_alloca_next_bound] >>
+  reverse conj_tac >- simp[] >>
   `FLOOKUP a.ia_state.vs_allocas (f.if_alloca_id i.inst_id) = SOME (x0,x1)` by
     metis_tac[] >>
   drule_all inl_frontier_cached_alloca >> gvs[]
@@ -2678,7 +2717,14 @@ Triviality inl_first_cut_replay_alloca:
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
-  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\ inlined_frames_fit vs C' /\
+  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
+  (a.ia_inst.inst_opcode = ALLOCA /\
+   FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = NONE ==>
+   a.ia_state.vs_alloca_next + alloca_size a.ia_inst < dimword (:256) /\
+   (ctx_has_dalloca C' ==>
+    a.ia_state.vs_alloca_next + alloca_size a.ia_inst <= w2n vs.vs_initial_fmp)) /\
+  a.ia_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C' ==> a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   i.inst_opcode = ALLOCA /\
@@ -2737,7 +2783,9 @@ Proof
      s.vs_alloca_next + alloca_size i < dimword (:256) /\
      (ctx_has_dalloca C ==> s.vs_alloca_next + alloca_size i <= w2n vs.vs_initial_fmp) /\
      (!c z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z) ==> z = alloca_size i)` by
-    (strip_tac >> drule_all inl_first_cut_static_credit >> gvs[]) >>
+    (strip_tac >> mp_tac (SPEC_ALL inl_first_cut_static_credit) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+     disch_then ACCEPT_TAC) >>
   `FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE` by
     metis_tac[inl_fit_alloca_site_fresh] >>
   `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
@@ -2787,6 +2835,22 @@ Proof
            (qpat_x_assum `step_inst_base i s = OK post` kall_tac >>
             drule_all inl_fit_alloca_result_range >> disch_then ACCEPT_TAC) >>
          `a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs)` by metis_tac[] >>
+         `c+z < dimword (:256) /\ (ctx_has_dalloca C ==> c+z <= w2n vs.vs_initial_fmp)` by
+           (Cases_on `FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id`
+            >- (gvs[] >> metis_tac[]) >>
+            `c+z <= a.ia_state.vs_alloca_next` by
+              (`alloca_inv a.ia_state` by
+                 (drule_then assume_tac inl_projected_target_raw >>
+                  metis_tac[lowerDloadReachableAllocaTheory.ld_raw_reachable_alloca_inv,
+                            venomMemPropsTheory.alloca_inv_empty]) >>
+               `FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z)` by fs[] >>
+               qpat_assum `alloca_inv a.ia_state`
+                 (drule_then ACCEPT_TAC o PURE_REWRITE_RULE [venomMemDefsTheory.alloca_next_valid_def] o
+                  CONJUNCT2 o PURE_REWRITE_RULE [venomMemDefsTheory.alloca_inv_def])) >>
+            conj_tac >- decide_tac >>
+            strip_tac >>
+            `a.ia_state.vs_alloca_next <= w2n vs.vs_initial_fmp` by metis_tac[] >>
+            decide_tac) >>
          drule_all inl_fit_alloca_fresh_geometry_projected >> strip_tac >>
          unabbrev_all_tac >> asm_rewrite_tac[SUBMAP_FUPDATE_FLOOKUP]) >>
      drule_all inl_fit_alloca_hit_sites >> strip_tac >>
@@ -6136,12 +6200,16 @@ Proof
   `i.inst_opcode <> DRET` by fs[pre_fmp_opcode_def] >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def, ptr_discipline_def] >>
+  drule_all_then strip_assume_tac inl_projected_target_static_bounds >>
   Cases_on `i.inst_opcode = DALLOCA`
   >- (`ctx_has_dalloca C` by
         (qpat_assum `raw_reachable vs C fn i s`
           (strip_assume_tac o MATCH_MP raw_reachable_members) >>
          simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
       `allocas_below_fmp s` by simp[] >>
+      `dalloca_no_wrap a.ia_inst a.ia_state` by
+        (drule_then assume_tac inl_projected_target_raw >>
+         metis_tac[inlined_dallocas_fit_def]) >>
       mp_tac (SPEC_ALL inl_first_cut_replay_dalloca) >> impl_tac
       >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then (qx_choosel_then [`g`,`na`,`tp`,`dyn'`,`sz`]
@@ -11585,6 +11653,7 @@ Proof
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inst_wf_def, ASSUME ``i.inst_opcode = ALLOCA``]) >>
   `alloca_size a.ia_inst = alloca_size i` by
     fs[inl_operands_mapped_def, inl_map_operand_def, alloca_size_def] >>
+  drule_all_then strip_assume_tac inl_projected_target_static_bounds >>
   mp_tac (SPEC_ALL inl_first_cut_static_credit) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
   simp[arithmeticTheory.ADD_COMM]
@@ -11616,10 +11685,7 @@ Proof
   disch_then (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,
       `a`,`suspended`,`sites`,`dyn`,`root`,`troot`,`source`,`target`,`marks`,
       `tmarks`,`q`,`tq`,`links`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
-    (qhdtm_assum `inl_site_boundary_projected`
-      (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
-     fs[inl_at_activation_def] >> metis_tac[inl_pending_context_reachable]) >>
+  drule_then assume_tac inl_projected_target_raw >>
   `inl_scoped_headroom_at (inl_restore_interior_at a.ia_fn a.ia_state) C'
      a.ia_fn a.ia_inst a.ia_state` by fs[unitMemInvTheory.mem_inv_raw_reachable] >>
   conj_tac
