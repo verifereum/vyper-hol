@@ -303,13 +303,6 @@ Proof
   rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
 
-Triviality remove_function_has_dalloca_source:
-  ctx_has_dalloca (remove_function name C) ==> ctx_has_dalloca C
-Proof
-  simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
-  metis_tac[]
-QED
-
 Theorem remove_function_fits:
   !C vs name.
     ctx_wf C /\ ~fcg_is_reachable (fcg_analyze C) name ==>
