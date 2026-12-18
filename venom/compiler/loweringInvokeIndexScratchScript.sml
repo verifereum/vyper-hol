@@ -4,6 +4,8 @@ Ancestors
   exprLowering exprLoweringProps fragExec functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
   venomExecSemantics relation
+  ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
+  pred_set words
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues
 
@@ -324,6 +326,72 @@ Proof
       added_insts_ignore_every)) >> conj_tac,
     gen_tac, CHANGED_TAC (simp[compile_stage_intcall_args_def, added_insts_return_every]),
     CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac])
+QED
+
+Triviality checked_invoke_argument:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  EL k args = Var v /\ v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func ==>
+  k IN set (ctx_ptr_param_list ctx nm)
+Proof
+  strip_tac >>
+  `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
+  drule ptr_ok_check_sound >> simp[EVERY_MEM] >>
+  disch_then (drule_then strip_assume_tac) >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >> simp[ptr_use_ok_def] >> metis_tac[]
+QED
+
+Triviality staged_buffer_pointer_position:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,args) /\ k < LENGTH args /\
+  EL k args = buf.buf_operand /\
+  compile_alloc_buffer n before_alloc = (buf,after_alloc) /\
+  fn_has_code before_alloc after_alloc func ==>
+  k IN set (ctx_ptr_param_list ctx nm) /\
+  (?v. buf.buf_operand = Var v /\ v IN ptr_roots
+    (\name. set (ctx_ptr_param_list ctx name)) func)
+Proof
+  strip_tac >> drule added_insts_allocate >> strip_tac >>
+  `MEM (mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w n)] [q])
+       (fn_insts func)` by
+    (fs[ci_mono_def] >> irule added_insts_function_member >> metis_tac[MEM]) >>
+  `q IN alloca_roots func` by
+    (simp[alloca_roots_def] >>
+     qexists_tac `mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w n)] [q]` >>
+     simp[mk_inst_def, inst_output_def]) >>
+  `q IN ptr_roots (\name. set (ctx_ptr_param_list ctx name)) func` by
+    simp[ptr_roots_def] >>
+  `q IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func` by
+    metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  simp[] >> metis_tac[checked_invoke_argument]
+QED
+
+Triviality spilled_param_not_pointer_position:
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
+  param.inst_operands = [Lit idx] /\ param.inst_outputs = [v] /\
+  MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
+  spill.inst_operands = [dst; Var v] ==>
+  w2n idx NOTIN set (ctx_ptr_param_list ctx func.fn_name)
+Proof
+  strip_tac >>
+  `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
+  drule ptr_ok_check_sound >> simp[EVERY_MEM] >>
+  disch_then (drule_then strip_assume_tac) >>
+  strip_tac >>
+  `v IN ptr_roots (\name. set (ctx_ptr_param_list ctx name)) func` by
+    (simp[ptr_roots_def] >>
+     `inst_output param = SOME v` by simp[inst_output_def] >>
+     metis_tac[]) >>
+  `v IN fn_pv (\name. set (ctx_ptr_param_list ctx name)) func` by
+    metis_tac[ptr_roots_subset_fn_pv, SUBSET_DEF] >>
+  `spill.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >>
+  simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
+  qexists_tac `v` >> Cases_on `Var v = dst` >> simp[]
 QED
 
 val lowering_invoke_index_statement = ``
