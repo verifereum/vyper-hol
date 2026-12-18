@@ -52,6 +52,7 @@ Theorem raw_log_topics_full_kept:
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!fn inst st. frag_reachable ctx func s fn inst st ==> dalloca_fmp_headroom inst st) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G0 s /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -74,6 +75,7 @@ Theorem raw_log_topics_full_kept:
       storage_well_formed_on cx ee (FST H) /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\
       (~EXISTS expr_has_effect topics ==> pure_frame cenv func es sa s t) /\
@@ -160,6 +162,7 @@ Theorem raw_log_topics_full:
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!fn inst st. frag_reachable ctx func s fn inst st ==> dalloca_fmp_headroom inst st) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G0 s /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -182,6 +185,7 @@ Theorem raw_log_topics_full:
       storage_well_formed_on cx ee (FST H) /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\
       (~EXISTS expr_has_effect topics ==> pure_frame cenv func es sa s t) /\

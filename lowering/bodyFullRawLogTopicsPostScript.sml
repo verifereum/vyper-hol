@@ -99,6 +99,7 @@ Theorem raw_log_topics_post_cons:
     storage_well_formed_on cx ee (FST H) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+    ghost_sites_placed ctx G t /\
     alloca_history func t /\ u.vs_alloca_next <= t.vs_alloca_next /\
     wb_frame cenv mid ee sm u t /\
     (~EXISTS expr_has_effect rest ==> pure_frame cenv func mid sm u t) /\
@@ -117,6 +118,7 @@ Theorem raw_log_topics_post_cons:
     storage_well_formed_on cx ee (FST H) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+    ghost_sites_placed ctx G t /\
     alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
     wb_frame cenv es ee sa s t /\
     (~EXISTS expr_has_effect (e::rest) ==> pure_frame cenv func es sa s t) /\
