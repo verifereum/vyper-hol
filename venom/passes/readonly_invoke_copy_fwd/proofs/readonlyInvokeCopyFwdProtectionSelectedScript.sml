@@ -5,7 +5,7 @@ Ancestors
   readonlyInvokeCopyFwdProtectionProducers occurrenceOrigin occurrenceGeometry
   o1LowerDloadOccurrence
   o1LowerDloadClosure ptrDiscipline invokeCopyFwdCommonDefs readonlyInvokeCopyFwdPlan
-  readonlyInvokeCopyFwdDefs readonlyMemoryArgsProps
+  readonlyInvokeCopyFwdDefs readonlyMemoryArgsProps invokeCopyFwdTransport
   internalReturnCopyFwdPlan dfgAnalysisProps indexedLists list pred_set finite_map
 
 Theorem ricf_isolated_pointer_closure:
@@ -55,7 +55,8 @@ QED
 Theorem ricf_event_alias_use_accepted:
   ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
   (ricf_event_copy e bb).inst_operands = [Var dst;src;sz] /\
-  ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) v /\
+  icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
+  ircf_alias fn root v /\
   MEM inst (fn_insts fn) /\ pos < LENGTH inst.inst_operands /\
   EL pos inst.inst_operands = Var v ==>
   icf_is_assign_output_use inst pos \/
@@ -65,6 +66,10 @@ Theorem ricf_event_alias_use_accepted:
 Proof
   simp[ricf_event_ok_def, ricf_try_forward_def, ricf_event_copy_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
+  rename1 `icf_collect_aliases _ _ d = SOME aliases` >>
+  `d = root` by metis_tac[icf_assign_root_some_empty, optionTheory.SOME_11] >>
+  `aliases = {v | ircf_alias fn root v}` by
+    metis_tac[icf_collect_aliases_ircf_alias] >>
   drule (INST_TYPE [alpha |-> ``:string``] ricf_sites_fold_accepted) >>
   simp[ircf_alias_use_positions_mem]
 QED
@@ -72,9 +77,10 @@ QED
 Theorem ricf_event_destination_pointer_closure:
   ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
   (ricf_event_copy e bb).inst_operands = [Var dst;src;sz] /\
+  icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
   fn_inst_wf fn ==>
-  pointer_derived_vars fn {icf_assign_root (dfg_build_function fn) {} dst}
-    SUBSET {v | ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) v}
+  pointer_derived_vars fn {root}
+    SUBSET {v | ircf_alias fn root v}
 Proof
   strip_tac >> irule pointer_derived_vars_least >> simp[ircf_alias_refl] >>
   rpt strip_tac >>
@@ -90,10 +96,11 @@ QED
 Theorem ricf_selected_call_destination_readonly:
   ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
   (ricf_event_copy e bb).inst_operands = [Var dst;src;sz] /\
+  icf_assign_root {} (dfg_build_function fn) {} dst = SOME root /\
   fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
   occurrence_syntax_origin fn a H /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\
-  ai.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+  ai.inst_outputs = [root] /\
   MEM callinst (fn_insts fn) /\ MEM (callinst,p) e.rfe_sites /\
   decode_invoke callinst = SOME (nm,ops) /\
   k < LENGTH ops /\ op_prov H (EL k ops) = SOME (a,ai.inst_id) ==>
@@ -107,7 +114,7 @@ Proof
   `callinst.inst_operands = Label nm :: ops` by
     gvs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()] >>
   rename1 `FLOOKUP H v = SOME (a,ai.inst_id)` >>
-  `ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) v` by
+  `ircf_alias fn root v` by
     metis_tac[] >>
   `icf_is_readonly_op e.rfe_ctx.icf_rma callinst (SUC k)` by
     (`SUC k < LENGTH callinst.inst_operands /\
@@ -122,8 +129,9 @@ Theorem ricf_source_copy_isolated:
   k < LENGTH bb.bb_instructions /\
   (EL k bb.bb_instructions).inst_opcode = MCOPY /\
   (EL k bb.bb_instructions).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di ==>
   !inst. MEM inst (fn_insts fn) /\ MEM (Var sv) inst.inst_operands ==>
     ~is_pointer_preserving_op inst.inst_opcode
@@ -137,21 +145,27 @@ Theorem ricf_event_source_alloca_name:
   dfg_get_def (dfg_build_function fn) sv = SOME ai /\
   ai.inst_opcode = ALLOCA ==>
   e.rfe_source = SOME sv /\
-  icf_assign_root_op e.rfe_ctx.icf_dfg (Var sv) = Var sv
+  icf_assign_root_op e.rfe_ctx.icf_multi_defined e.rfe_ctx.icf_dfg
+    (Var sv) = SOME (Var sv)
 Proof
-  strip_tac >>
-  `icf_assign_root (dfg_build_function fn) {} sv = sv` by
-    simp[Once icf_assign_root_def] >>
-  gvs[ricf_event_ok_def, ricf_event_copy_def, ricf_try_forward_def,
-      icf_assign_root_op_def, AllCaseEqs()]
+  simp[ricf_event_ok_def, ricf_event_copy_def, ricf_try_forward_def,
+       icf_assign_root_op_def] >>
+  strip_tac >> gvs[AllCaseEqs()] >>
+  qpat_x_assum `icf_assign_root_op _ _ (Var sv) = SOME _` mp_tac >>
+  simp[icf_assign_root_op_def] >>
+  once_rewrite_tac[icf_assign_root_observation] >>
+  Cases_on `sv IN e.rfe_ctx.icf_multi_defined` >>
+  gvs[icf_assign_predecessor_def] >>
+  qpat_x_assum `SOME _ = e.rfe_source` (SUBST_ALL_TAC o SYM) >> simp[]
 QED
 
 Theorem ricf_selected_call_source_inversion:
   ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
   ricf_src_alloca fn /\ MEM bb fn.fn_blocks /\
   (ricf_event_copy e bb).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\
   dfg_get_def (dfg_build_function fn) sv = SOME ai /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
@@ -180,10 +194,11 @@ Theorem ricf_selected_call_endpoints:
   ricf_event_ok e bb /\ e.rfe_ctx.icf_dfg = dfg_build_function fn /\
   ricf_src_alloca fn /\ MEM bb fn.fn_blocks /\
   (ricf_event_copy e bb).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ MEM di (fn_insts fn) /\ di.inst_opcode = ALLOCA /\
-  di.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+  di.inst_outputs = [root] /\
   dfg_get_def (dfg_build_function fn) sv = SOME ai /\
   MEM ai (fn_insts fn) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [sv] /\
   fn_inst_wf fn /\ fn_inst_ids_distinct fn /\ occurrence_syntax_origin fn a H /\
@@ -201,6 +216,8 @@ Theorem ricf_selected_call_endpoints:
      EL k ops = Var sv /\ rma_is_readonly e.rfe_ctx.icf_rma nm k)
 Proof
   strip_tac >>
+  `icf_assign_root {} (dfg_build_function fn) {} dst = SOME root` by
+    metis_tac[icf_assign_root_some_empty] >>
   `occurrence_allocas_ok B a s /\
    occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G` by
     gvs[occurrence_annotation_ok_def] >>
