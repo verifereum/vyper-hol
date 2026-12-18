@@ -88,6 +88,22 @@ Proof
   >> drule ld_return_frontier >> simp[]
 QED
 
+Theorem inl_budget_replay_guard:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks point /\
+  LENGTH replay < LENGTH actual /\ EVERY (lower_event_obeys Q) actual /\
+  active_inst point.bp_fn i point.bp_state ==>
+  Q point.bp_prov point.bp_taint point.bp_fn i point.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac lower_budget_entry_point_members >>
+  `MEM point.bp_fn C.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+  drule_all lower_budget_replay_next >> strip_tac >>
+  metis_tac[active_inst_block_lookup,optionTheory.SOME_11]
+QED
+
 Theorem inl_budget_replay_allocation_fit:
   lower_budget_entry_point vs C root /\
   (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
@@ -126,9 +142,10 @@ Proof
   impl_tac >- simp[EVERY_TAKE] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   simp[] >>
-  `MEM point.bp_fn C.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-  drule_all lower_budget_replay_next >> BETA_TAC >> strip_tac >>
-  metis_tac[active_inst_block_lookup,optionTheory.SOME_11]
+  mp_tac (BETA_RULE (Q.INST
+    [`Q` |-> `\G tn fn i s. inliner_allocation_fits vs C i s`]
+    (SPEC_ALL inl_budget_replay_guard))) >>
+  asm_rewrite_tac[]
 QED
 
 (* A cached target allocation covers a fresh source allocation only if
