@@ -531,6 +531,7 @@ Theorem for_storage_body_invoke_full_kept:
       (ei with scopes :=
         fmupdate id <|assignable := F; type := tyv; value := v|>
           FEMPTY::ei.scopes) s /\
+    ghost_sites_placed ctx G s /\
     alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
     (!H. valid_horizon cx st0 H
@@ -578,6 +579,7 @@ Theorem for_storage_body_invoke_full_kept:
               storage_well_formed_on cx ee (FST H) /\
               return_buf_frame d c3 sb1 t /\ alloca_history func t /\
               return_buf_sep d c3 ee t /\
+              ghost_sites_placed ctx G1 t /\
               (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
               s.vs_alloca_next <= t.vs_alloca_next /\
               ghost_inv_at (DF H) lo d c3 cx ee G1 tn1 t /\
@@ -734,6 +736,7 @@ Theorem for_storage_body_invoke_full:
         fmupdate id <|assignable := F; type := tyv; value := v|>
           FEMPTY::ei.scopes) s /\
     alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    ghost_sites_placed ctx G s /\
     (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
     (!H. valid_horizon cx st0 H
            (ei with
@@ -780,6 +783,7 @@ Theorem for_storage_body_invoke_full:
               storage_well_formed_on cx ee (FST H) /\
               return_buf_frame d c3 sb1 t /\ alloca_history func t /\
               return_buf_sep d c3 ee t /\
+              ghost_sites_placed ctx G1 t /\
               (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
               s.vs_alloca_next <= t.vs_alloca_next /\
               ghost_inv_at (DF H) lo d c3 cx ee G1 tn1 t /\
