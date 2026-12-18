@@ -1,9 +1,44 @@
 Theory functionInlinerCandidateTransport
 Ancestors
   functionInlinerCandidateFold functionInlinerCandidateMask
-  functionInlinerSiteFit functionInlinerSiteGuard functionInlinerSiteInv
+  functionInlinerSiteFit functionInlinerSiteGuard functionInlinerSiteInv functionInlinerSiteDiscipline
   functionInlinerContract functionInlinerDefs o1PassContract ptrDiscipline
   fcgDefs venomInst list pair
+
+Theorem inliner_snapshot_fold_rule:
+  !D vs reach callee R sites C ist fns ist'.
+    o1_run_state_ok vs /\ dead_wf D /\
+    (!A j. inliner_guarded_site_inv D A vs j ==> R A j A j) /\
+    (!A j id fs k F l.
+       inliner_guarded_site_inv D A vs j /\
+       MEM callee (reachable_ctx A).ctx_functions /\
+       inline_at_site (fcg_analyze A).fcg_reachable callee id A.ctx_functions j = (fs,k) /\
+       R (A with ctx_functions := fs) k F l ==> R A j F l) /\
+    FOLDL (\(fs,j) site. inline_at_site reach callee site.inst_id fs j)
+      (C.ctx_functions,ist) sites = (fns,ist') /\
+    inliner_guarded_site_inv D C vs ist /\
+    lookup_function callee.fn_name C.ctx_functions = SOME callee /\
+    ~(?call args. MEM call (fn_insts callee) /\ call.inst_opcode = INVOKE /\
+                  call.inst_operands = Label callee.fn_name::args) /\
+    (!nm. nm <> callee.fn_name ==>
+          (MEM nm reach <=> fcg_is_reachable (fcg_analyze C) nm)) ==>
+      inliner_guarded_site_inv D (C with ctx_functions := fns) vs ist' /\
+      (!nm. nm <> callee.fn_name ==>
+            (MEM nm reach <=> fcg_is_reachable (fcg_analyze (C with ctx_functions := fns)) nm)) /\
+      R C ist (C with ctx_functions := fns) ist'
+Proof
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`Inv` |-> `\A j. inliner_guarded_site_inv D A vs j`]
+    (SPEC_ALL inliner_snapshot_fold_with_inv)) >> BETA_TAC >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >- simp[inliner_guarded_site_inv_def] >>
+     rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `EVERY (\nm. fcg_is_reachable (fcg_analyze A) nm) (fcg_analyze A).fcg_reachable` by
+       simp[EVERY_MEM, fcg_is_reachable_def] >>
+     drule_all_then ACCEPT_TAC inline_site_guarded_inv) >>
+  disch_then ACCEPT_TAC
+QED
 
 (* Compose the snapshot with a motive that spends the final fits backwards. *)
 Theorem inline_candidate_guarded_transport:
