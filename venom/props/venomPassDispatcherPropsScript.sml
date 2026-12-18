@@ -5,6 +5,7 @@ Ancestors
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
+  cseTransformProps[qualified]
   mmSupplyWfProofs[qualified,ignore_grammar]
   mmSupplyWalkWfProofs[qualified,ignore_grammar]
   mmScan[qualified]
@@ -148,9 +149,11 @@ Triviality cse_iterate_blocks:
 Proof
   simp[cseDefsTheory.cse_iterate_def] >>
   ho_match_mp_tac WhileTheory.OWHILE_IND >>
-  simp[cseDefsTheory.cse_single_pass_def,
-       passTransformTheory.function_map_transform_def] >>
-  rpt strip_tac >> gvs[venomInstTheory.ir_function_component_equality]
+  rpt strip_tac >>
+  Cases_on `availExprDefs$avail_analyze fn` >>
+  gvs[cseDefsTheory.cse_single_pass_def,
+      passTransformTheory.function_map_transform_def,
+      venomInstTheory.ir_function_component_equality]
 QED
 
 Theorem execute_configured_fn_pass_effects:
@@ -1063,11 +1066,13 @@ Proof
 QED
 
 Triviality cse_inst_origin:
-  j = cseDefs$cse_inst cutoff bb_ids canon (dfg,av) i /\
+  j = cseDefs$cse_inst cutoff bb_ids dfg snapshot i /\
   (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==> j = i
 Proof
-  simp[cseDefsTheory.cse_inst_def, AllCaseEqs()] >>
-  rpt strip_tac >> BasicProvers.EVERY_CASE_TAC >>
+  strip_tac >>
+  mp_tac (Q.INST [`ids` |-> `bb_ids`, `inst` |-> `i`]
+    cseTransformPropsTheory.cse_inst_replay_cases) >>
+  strip_tac >>
   gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def]
 QED
 
@@ -1076,12 +1081,13 @@ Triviality cse_single_pass_origin:
   (j.inst_opcode = INVOKE \/ MEM (Label l) j.inst_operands) ==>
   MEM j (fn_insts fn)
 Proof
-  simp[cseDefsTheory.cse_single_pass_def, cseDefsTheory.cse_block_transform_def,
+  Cases_on `availExprDefs$avail_analyze fn` >> simp[cseDefsTheory.cse_single_pass_def] >>
+  simp[cseDefsTheory.cse_block_transform_def,
        passTransformTheory.function_map_transform_def,
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
-       MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
+       MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
   rpt strip_tac >> gvs[] >>
-  metis_tac[cse_inst_origin, EL_MEM]
+  metis_tac[cse_inst_origin]
 QED
 
 Triviality cse_iterate_origin:
