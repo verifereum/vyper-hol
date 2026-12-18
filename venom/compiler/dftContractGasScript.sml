@@ -1245,7 +1245,7 @@ Proof
       `LENGTH t.vs_requests <= k /\ k - LENGTH t.vs_requests = LENGTH t.vs_outcomes` by
         simp[Abbr `k`] >>
       mp_tac (Q.INST [`s` |-> `vs'`, `fn'` |-> `targetFn`]
-        dftCreateHaltCoreTheory.dft_create_halt_core) >>
+        dftCreateHaltCoreTheory.dft_create_halt_core_exempt) >>
       impl_tac >- (fs[o1_run_state_ok_def,dftGasAheadDefsTheory.gas_ahead_agree_def] >> metis_tac[]) >>
       disch_then (qx_choose_then `bb` strip_assume_tac) >>
       `t with <|vs_gas_readings := t.vs_gas_readings ++ dftGasAheadDefs$gas_pad orc p d bb t;
