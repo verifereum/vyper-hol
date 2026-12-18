@@ -39,6 +39,7 @@ Theorem request_cut_trace_guard_reloc[local]:
     (JointConfig stk PG G tn fn inst t oms om hs h) /\
   active_inst fn inst t /\
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
   j <= LENGTH evs /\
   EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
   ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1
@@ -126,6 +127,8 @@ Proof
        codegen_ready_fn_def, EVERY_MEM] >>
   `active_inst fn inst t` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   drule_all step_inst_request_outcomes >> strip_tac >>
+  `~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2])` by
+    metis_tac[step_inst_create_ok_nonstatic] >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule frame_reachable_has_origins >> strip_tac >>
   drule origin_frame_has_joint_history >> strip_tac >>
