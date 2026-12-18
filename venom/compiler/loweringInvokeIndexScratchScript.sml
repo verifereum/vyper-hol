@@ -1569,6 +1569,55 @@ Proof
   strip_tac >> simp[]
 QED
 
+val contained_target_invokes = inst [alpha |->
+  ``:(operand # data_location option # place_ty option) #
+       (operand # operand # data_location) list``] contained_invokes;
+
+Triviality contained_target_reference_invokes:
+  (!e ty. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (cfn ce ty e)) ==>
+  !target. ~supported_target_exists R target ==>
+    ^contained_target_invokes func Q (compile_target_reference cfn ce target)
+Proof
+  BETA_TAC >> strip_tac >>
+  `!e ty. ~supported_expr_exists R e ==>
+    ^contained_operand_invokes func Q (lower_value cfn ce ty e)` by
+    (BETA_TAC >> rpt gen_tac >> disch_tac >> match_mp_tac contained_lower_value_invokes >>
+     first_x_assum irule >> simp[]) >>
+  `!e kt. ~supported_expr_exists R e ==>
+    ^contained_operand_invokes func Q (lower_mapping_key cfn ce kt e)` by
+    (rpt gen_tac >> strip_tac >> match_mp_tac contained_mapping_key_invokes >>
+     BETA_TAC >> first_x_assum irule >> simp[]) >>
+  `!arr idx dynamic static_count ws sz signed_index loc. ^contained_operand_invokes func Q
+    (compile_array_subscript arr idx dynamic static_count ws sz signed_index
+      (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc))` by
+    (rpt gen_tac >> match_mp_tac contained_array_subscript_invokes >>
+     simp[BETA_RULE subscript_steps_no_invoke]) >>
+  rule_assum_tac BETA_RULE >>
+  `(!e:expr. T) /\
+   (!target. ~supported_target_exists R target ==>
+    ^contained_target_invokes func Q (compile_target_reference cfn ce target))` suffices_by
+    (BETA_TAC >> simp[]) >>
+  BETA_TAC >> ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
+  simp[supported_expr_exists_def, compile_target_reference_def] >>
+  rpt conj_tac >> rpt gen_tac
+  >- (rpt CASE_TAC >> simp[added_insts_return_every])
+  >- (rpt CASE_TAC >> simp[added_insts_return_every])
+  >- (rpt (disch_then STRIP_ASSUME_TAC) >>
+      ho_match_mp_tac added_insts_contained_bind >> conj_tac >- simp[] >>
+      Cases >> simp[pairTheory.UNCURRY] >> rename1 `SND (SND target_desc)` >>
+      Cases_on `SND (SND target_desc)` >> simp[] >>
+      TRY (rename1 `SND (SND target_desc) = SOME place` >> Cases_on `place` >> simp[]) >>
+      TRY (rename1 `SND (SND target_desc) = SOME (ValPT ty)` >>
+        Cases_on `ty` >> fs[]) >>
+      TRY (rename1 `SND (SND target_desc) = SOME (ValPT (ArrayT _ bound))` >>
+        Cases_on `bound` >> fs[]) >>
+      invoke_contained_steps_tac [BETA_RULE subscript_steps_no_invoke]) >>
+  disch_tac >> gen_tac >> disch_tac >>
+  ho_match_mp_tac added_insts_contained_bind >> conj_tac >- simp[] >>
+  Cases >> simp[pairTheory.UNCURRY] >> invoke_contained_steps_tac []
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
