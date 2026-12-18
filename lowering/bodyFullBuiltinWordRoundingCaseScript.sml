@@ -58,6 +58,7 @@ Theorem rounding_continuation_full:
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
      (res,mid with gas_obs := tail)) /\
   storage_trace_domain cx st0 mid.storage_trace /\
+  ghost_sites_placed ctx G1 t /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
       expr_store_bound cx (expr_type e) v x t /\
@@ -80,6 +81,7 @@ Theorem rounding_continuation_full:
             es sa sb s0 ee v op t /\
           expr_store_bound cx (BaseT (IntT 256)) v op t /\
           t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          ghost_sites_placed ctx G t /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -399,7 +401,8 @@ Resume word_rounding_sim_full[bind]:
       rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]) >>
   rpt gen_tac >> strip_tac >> disj1_tac >> BETA_TAC >>
   simp[vyperASTTheory.expr_type_def, is_word_type_def] >>
-  `(ctx_has_dalloca ctx ==> allocas_below_fmp t)` by
+  `(ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  ghost_sites_placed ctx G1 t` by
     (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
         mid.storage_trace` by
        gvs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
