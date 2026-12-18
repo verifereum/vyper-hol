@@ -335,7 +335,7 @@ Proof
       >- suspend "renamed" >>
       fs[le_phi_sink_graph_def]) >>
   qpat_x_assum `INJ _ _ _` (assume_tac o REWRITE_RULE [INJ_DEF]) >>
-  simp[INJ_DEF] >> rpt strip_tac >>
+  SIMP_TAC bool_ss [INJ_DEF, IN_UNIV] >> rpt strip_tac >>
   rename1 `(if x = v then p else rename x) = if y = v then p else rename y` >>
   Cases_on `x = v` >> Cases_on `y = v` >>
   qpat_x_assum `(if x = v then p else rename x) = _` mp_tac >>
