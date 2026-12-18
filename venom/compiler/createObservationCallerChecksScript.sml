@@ -2,7 +2,7 @@ Theory createObservationCallerChecks
 Ancestors
   requestCutObservationLift requestCutStaticObservation requestCutAbortObservation
   requestCutFrontierObservation requestCutFrontierCover requestCutRetainedCodeEnd
-  requestCutCfgCodeEnd requestCutReplaySuffix
+  requestCutCfgCodeEnd requestCutReplaySuffix requestCutRetainedGuard createHaltDefs
   dftGasInvForwardActive dftGasToListReachBoundary dftGasFromListTraceDefs
   dftGasOracleDefs dftGasInvCrossingProbe dftRunRel dftDefs o1LabelFlowLateDft
   o1PassContract staticAbortDefs unitShapeDefs codegenSymRel codegenEntrySim
@@ -193,6 +193,66 @@ val () = if aconv (concl request_cut_native_observation_or_static_write) native_
   then () else raise Fail "request_cut_native_observation_or_static_write differs from its frozen text";
 val () = if aconv (concl request_cut_frontier_observation) frontier_observation_text
   then () else raise Fail "request_cut_frontier_observation differs from its frozen text";
+
+fun padded_exempt M f t bound pad = ``
+  create_halt_exempt ^M ^f
+    (^t with <|vs_gas_readings := ^t.vs_gas_readings ++ ^pad;
+               vs_outcomes := TAKE (^bound - LENGTH ^t.vs_requests) ^t.vs_outcomes|>)``;
+
+fun pad_named name = mk_var (name, type_of ``s.vs_gas_readings``);
+
+fun padded_exempt9 base =
+  padded_exempt ``lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9")``
+    (var_named base "fn9") (var_named base "s9") (var_named base "k") (pad_named "pad");
+
+fun excused9 base = ``
+  ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") /\
+  ^(padded_exempt9 base)``;
+
+fun local_evidence9 base = ``
+  ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") ==>
+  lowered_mem_ok ^(var_named base "eom") (w2n ^(var_named base "s9").vs_initial_fmp)
+    ^(var_named base "C9") ^(var_named base "fn9") ^(var_named base "inst9") ^(var_named base "s9") \/
+  ^(padded_exempt9 base)``;
+
+
+val retained_guard_local_text =
+  let
+    val base = ``
+  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET /\ ~in_revert_forward fn9 s9 /\
+  LENGTH s9.vs_requests <= k /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
+    r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
+  mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
+  (inv_memory_observation inst8.inst_opcode ==>
+    ?ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+      ~in_revert_forward fn7 u /\
+      fn8 = dft_fn fn7 /\ u.vs_current_bb = s8.vs_current_bb /\
+      ev_reachable orc initial C7 p d fn7 inst8 u /\
+      ev_reachable orc initial C8 p d fn8 inst8 (s8 with vs_gas_readings := initial.vs_gas_readings)) ==>
+  (decode_read_at fn7 inst8 u \/ source_memory_reads_disjoint cpl inst9 s9) /\
+  context_source_memory_writes_disjoint cpl inst9 s9``
+    val (hyps, goal) = dest_imp base
+    val (read_guard, writes) = dest_conj goal
+    val (source_decode, disjoint) = dest_disj read_guard
+    val scheduled_decode = ``decode_read_at
+      ^(var_named base "fn9") ^(var_named base "inst9") ^(var_named base "s9")``
+    val guard = mk_conj (list_mk_disj [source_decode, scheduled_decode, disjoint], writes)
+  in
+    mk_imp (mk_conj (hyps, local_evidence9 base),
+            mk_disj (guard, mk_exists (pad_named "pad", excused9 base)))
+  end;
+
+val () = if aconv (concl request_cut_retained_memory_guard) retained_guard_local_text
+  then () else raise Fail "request_cut_retained_memory_guard differs from its accepted local text";
 
 Theorem native_observation_caller:
   ^(mk_imp (list_mk_forall (var_named observation_or_static_write_text "C7" :: List.filter (fn v => fst (dest_var v) <> "C7") (free_vars observation_or_static_write_text), observation_or_static_write_text), native_observation_or_static_write_text))
