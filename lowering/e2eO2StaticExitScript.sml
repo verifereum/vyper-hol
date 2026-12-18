@@ -1,11 +1,11 @@
 Theory e2eO2StaticExit
 Ancestors
-  staticWriteExit e2eDefs sourceUnitExecution sourceUnitExecutionMods createSizeExit
+  staticWriteExit e2eDefs sourceUnitExecution sourceUnitExecutionMods sourceUnitEntryRun
   compileVyper compileUnit gasSummary venomRunBounded vyperStorageFootprint
   venomExecSemantics venomState venomInst venomCompilerTypes
   vyperInterpreter vyperValue
   acceptedContextPhi linkedRawUnitShape ctorDeployRunBounded passSimulationDefs
-  fragGasOrigin fragGasMode fragGasPathMem fragExec arithmetic
+  fragExec arithmetic
 
 Definition static_write_exit_ok_def:
   static_write_exit_ok marks am tx unit vs <=>
@@ -85,31 +85,17 @@ Proof
   strip_tac >>
   qpat_x_assum `source_unit_execution_correct_with_mods _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [source_unit_execution_correct_with_mods_def])
-  >- (qpat_x_assum `!tail. ~_` (qspec_then `tail` mp_tac) >> simp[])
-  >> drule gas_origin_path_erase >> simp[gas_marked_path_def] >> strip_tac >>
-  drule gas_path_mem_exec >> strip_tac
-  >- metis_tac[exit_result_def] >>
-  qmatch_asmsub_abbrev_tac `run_from n unit.cu_context func entry` >>
-  `?bb. lookup_block "__entry" func.fn_blocks = SOME bb` by
-    (Cases_on `lookup_block "__entry" func.fn_blocks` >> simp[] >>
-     qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
-     simp[Abbr `entry`, run_from_def] >> metis_tac[exit_result_not_error]) >>
-  `phi_prefix_length bb.bb_instructions = 0` by metis_tac[] >>
-  `lookup_block entry.vs_current_bb func.fn_blocks = SOME bb` by simp[Abbr `entry`] >>
-  `entry with vs_inst_idx := 0 = entry` by simp[Abbr `entry`] >>
-  `run_context (SUC n) unit.cu_context vs =
-      run_blocks (SUC n) unit.cu_context func entry` by
-    (qunabbrev_tac `entry` >> irule run_context_run_blocks >> simp[]) >>
-  `run_context (SUC n) unit.cu_context vs = r` by
-    (drule_all run_blocks_run_from_no_phi >> simp[]) >>
+  >- (qpat_x_assum `!tail. ~_` (qspec_then `tail` mp_tac) >> simp[]) >>
+  drule_all gas_origin_entry_exit_run_context >>
+  disch_then (qx_choose_then `n` assume_tac) >>
   `terminates r` by (Cases_on `r` >> fs[exit_result_def, terminates_def]) >>
   `terminates (run_context fuel unit.cu_context vs)` by
     fs[static_write_abort_at_def, terminates_def] >>
-  `run_context (MAX fuel (SUC n)) unit.cu_context vs = r` by
-    (mp_tac (Q.SPECL [`SUC n`, `MAX fuel (SUC n)`, `unit.cu_context`, `vs`]
+  `run_context (MAX fuel n) unit.cu_context vs = r` by
+    (mp_tac (Q.SPECL [`n`, `MAX fuel n`, `unit.cu_context`, `vs`]
        run_context_terminates_mono) >> simp[MAX_DEF]) >>
   `run_context fuel unit.cu_context vs = r` by
-    (mp_tac (Q.SPECL [`fuel`, `MAX fuel (SUC n)`, `unit.cu_context`, `vs`]
+    (mp_tac (Q.SPECL [`fuel`, `MAX fuel n`, `unit.cu_context`, `vs`]
        run_context_terminates_mono) >> simp[MAX_DEF]) >>
   simp[] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H obs ==> _`
