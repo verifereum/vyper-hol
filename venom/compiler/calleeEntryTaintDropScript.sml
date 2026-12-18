@@ -211,3 +211,62 @@ Proof
       gvs[] >> metis_tac[entry_taint_vars_mono])
   >> ONCE_REWRITE_TAC [ghost_blocks_def] >> rpt CASE_TAC >> gvs[]
 QED
+
+Theorem ptr_safe_taint_down[local]:
+  (!retaint D lo fuel ctx func PG G large inst s small.
+     taint_le $SUBSET small large /\
+     ptr_safe_step retaint D lo fuel ctx func PG G large inst s ==>
+     ptr_safe_step F D lo fuel ctx func PG G small inst s) /\
+  (!retaint D lo fuel ctx func PG G large bb s small.
+     taint_le $SUBSET small large /\
+     ptr_safe_block retaint D lo fuel ctx func PG G large bb s ==>
+     ptr_safe_block F D lo fuel ctx func PG G small bb s) /\
+  (!retaint D lo fuel ctx func PG G large s small.
+     taint_le $SUBSET small large /\
+     ptr_safe_blocks retaint D lo fuel ctx func PG G large s ==>
+     ptr_safe_blocks F D lo fuel ctx func PG G small s)
+Proof
+  ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> gen_tac
+  >- (ONCE_REWRITE_TAC [ptr_safe_step_def] >> strip_tac >>
+      conj_tac >- metis_tac[ptr_inst_ok_down] >>
+      Cases_on `inst.inst_opcode = INVOKE` >> fs[] >>
+      BasicProvers.every_case_tac >> gvs[] >>
+      first_x_assum irule >> simp[callee_entry_taint_le])
+  >- (strip_tac >> Cases_on `get_instruction bb s.vs_inst_idx`
+      >- simp[Once ptr_safe_block_def] >>
+      rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      Cases_on `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+                decode_stop G small func s`
+      >- (qpat_x_assum `ptr_safe_block retaint _ _ _ _ _ _ _ _ _ _` mp_tac >>
+          ONCE_REWRITE_TAC [ptr_safe_block_def] >> simp[] >>
+          Cases_on `decode_stop G large func s` >> simp[] >>
+          strip_tac >> drule ptr_safe_step_inst_ok >> simp[ptr_inst_ok_def]) >>
+      `~(lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+         decode_stop G large func s)` by metis_tac[decode_stop_down] >>
+      qpat_x_assum `ptr_safe_block retaint _ _ _ _ _ _ _ _ _ _` mp_tac >>
+      ONCE_REWRITE_TAC [ptr_safe_block_def] >> simp[] >> strip_tac >>
+      conj_tac >- metis_tac[] >>
+      Cases_on `step_inst fuel ctx inst s` >> gvs[] >>
+      rename1 `step_inst fuel ctx inst s = OK s'` >>
+      Cases_on `is_terminator inst.inst_opcode` >> gvs[]
+      >- (Cases_on `s'.vs_halted` >> gvs[] >>
+          metis_tac[entry_taint_vars_mono]) >>
+      `FST (ghost_step F fuel ctx PG G small inst s) =
+       FST (ghost_step retaint fuel ctx PG G large inst s) /\
+       taint_le $SUBSET (SND (ghost_step F fuel ctx PG G small inst s))
+                        (SND (ghost_step retaint fuel ctx PG G large inst s))`
+        by (irule (cj 1 ghost_taint_le) >> simp[]) >>
+      metis_tac[]) >>
+  ONCE_REWRITE_TAC [ptr_safe_blocks_def] >> strip_tac >>
+  BasicProvers.every_case_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem ptr_safe_run_taint_down[local]:
+  taint_le $SUBSET small large /\
+  ptr_safe_run retaint D lo fuel ctx func PG G large s ==>
+  ptr_safe_run F D lo fuel ctx func PG G small s
+Proof
+  rw[ptr_safe_run_def] >> BasicProvers.every_case_tac >> gvs[] >>
+  metis_tac[ptr_safe_taint_down]
+QED
