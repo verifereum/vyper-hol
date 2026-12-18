@@ -1,3 +1,3 @@
 Theory assignElim
 Ancestors
-  assignElimDefs assignElimCorrectness
+  assignElimDefs assignElimCorrectness assignElimPassProofs
