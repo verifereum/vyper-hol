@@ -5556,6 +5556,26 @@ Proof
   metis_tac[]
 QED
 
+Triviality inl_boundary_restore_zero_offsets:
+  inl_frame_projection mask f s G H tv /\
+  inl_frame_projection (mask UNION removed) g sp G H tv /\
+  g.if_fn = f.if_fn /\ g.if_var = f.if_var /\ sp.vs_vars = s.vs_vars /\
+  u.vs_vars = t.vs_vars /\
+  EVERY (\cf. inl_reach_zero_offsets cf tG t) (f::fs) ==>
+  EVERY (\cf. inl_reach_zero_offsets cf tG u) (g::fs)
+Proof
+  simp_tac (srw_ss()) [EVERY_DEF, inl_frame_projection_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (simp[inl_reach_zero_offsets_def, lookup_var_def, FLOOKUP_DRESTRICT] >>
+      rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      qpat_assum `inl_reach_zero_offsets f tG t`
+        (qspecl_then [`v`,`b0`,`b1`,`x`] mp_tac o REWRITE_RULE [inl_reach_zero_offsets_def]) >>
+      fs[lookup_var_def, FLOOKUP_DRESTRICT]) >>
+  qpat_x_assum `EVERY (\cf. inl_reach_zero_offsets cf tG t) fs` mp_tac >>
+  simp[EVERY_MEM, inl_reach_zero_offsets_def, lookup_var_def]
+QED
+
 Triviality inl_boundary_pending_replay_close:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -5580,6 +5600,8 @@ Triviality inl_boundary_pending_replay_close:
     a.ia_inst.inst_outputs = [] /\
     step_taint i s post tn = tn /\ (!tt. step_taint a.ia_inst a.ia_state tp tt = tt) /\
     saved SUBMAP dyn /\
+    (!tG. EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) (f::fs) ==>
+      EVERY (\cf. inl_reach_zero_offsets cf tG na.ia_state) (g::fs)) /\
     (!tG ttv. inl_reach_live_ghost (discarded owner) sites dyn f tG ttv ==>
       inl_reach_live_ghost (discarded' owner) sites saved g tG ttv) /\
     (!tG ttv.
@@ -5685,16 +5707,25 @@ Proof
      simp[] >> irule inl_reach_live_ghost_saved >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`dyn`,`opn.ia_state.vs_fmp`,`a.ia_state`] >>
      fs[EVERY_MEM]) >>
+  `inl_frame_projection (discarded owner) f s G H tn.t_var` by
+    fs[inl_site_boundary_projected_def] >>
   `!tG ttv. inl_reach_live_ghost (discarded owner) sites dyn f tG ttv ==>
     inl_reach_live_ghost (discarded owner UNION pointer_derived_vars fn {v})
       sites saved g tG ttv` by
     (rpt gen_tac >> disch_tac >>
-     `inl_frame_projection (discarded owner) f s G H tn.t_var` by
-       fs[inl_site_boundary_projected_def] >>
      irule inl_reach_live_ghost_restore >>
      qexistsl_tac [`G`,`H`,`dyn`,`f`,`opn.ia_state.vs_fmp`,`s`,
        `a.ia_state`,`tn.t_var`,`post with vs_inst_idx := SUC s.vs_inst_idx`] >>
      fs[Abbr `r`]) >>
+  `!tG. EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) (f::fs) ==>
+    EVERY (\cf. inl_reach_zero_offsets cf tG na.ia_state) (g::fs)` by
+    (gen_tac >> disch_tac >>
+     mp_tac (Q.INST [`mask` |-> `discarded (owner:num)`,
+       `removed` |-> `pointer_derived_vars fn {v}`, `sp` |-> `post with vs_inst_idx := SUC s.vs_inst_idx`,
+       `t` |-> `a.ia_state`, `u` |-> `na.ia_state`, `tv` |-> `tn.t_var`]
+       (SPEC_ALL inl_boundary_restore_zero_offsets)) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> asm_simp_tac (srw_ss()) []) >>
+     disch_then ACCEPT_TAC) >>
   qpat_assum `step_inst fuel C i s = OK post`
     (mp_then Any (drule_all_then strip_assume_tac) step_preserves_control_flow) >>
   qexistsl_tac [`g`,`na`,`saved`,`a.ia_state with vs_fmp := opn.ia_state.vs_fmp`,`discarded'`] >>
@@ -6223,14 +6254,9 @@ Proof
       EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) (f::fs)` by
        (qpat_assum `EVERY (\g. inl_reach_live_ghost _ _ _ g _ _ /\
                                inl_reach_zero_offsets g _ _) (f::fs)`
-          (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE o REWRITE_RULE [EVERY_DEF]) >>
-        qpat_assum `f.if_owner = owner` (fn eq =>
-          qpat_assum `inl_reach_live_ghost (discarded f.if_owner) _ _ f _ _`
-            (assume_tac o SUBS [eq])) >>
-        simp[EVERY_DEF, EVERY_MEM] >> rpt strip_tac >> rename1 `MEM cf fs` >>
-        qpat_assum `EVERY (\g. inl_reach_live_ghost _ _ _ g _ _ /\
-                               inl_reach_zero_offsets g _ _) fs`
-          (qspec_then `cf` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+          (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE (srw_ss()) [EVERY_CONJ, EVERY_DEF]) >>
+        qpat_assum `f.if_owner = owner` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+        simp[EVERY_DEF]) >>
      `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
        fs[occurrence_annotation_ok_def] >>
      `f.if_state = s` by fs[inl_frame_projection_def] >>
@@ -6992,7 +7018,7 @@ Triviality inl_boundary_ordinary_packet:
         EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
           (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs) /\
     (!tPG tG tt.
-      i.inst_opcode <> SETFMP /\ ~is_param_opcode i.inst_opcode /\
+      ~is_param_opcode i.inst_opcode /\
       inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
       EVERY (\cf. inl_reach_zero_offsets cf (step_prov tPG tG a.ia_inst tp) na.ia_state)
         (g::fs)) /\
@@ -7055,6 +7081,20 @@ Proof
            simp[step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
          drule_all_then assume_tac inl_boundary_restore_mem_taint >>
          asm_simp_tac (srw_ss()) []) >>
+      `!tPG tG tt. ~is_param_opcode i.inst_opcode /\
+         inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+       EVERY (\cf. inl_reach_zero_offsets cf (step_prov tPG tG a.ia_inst tp) na.ia_state)
+         (g::fs)` by
+        (BETA_TAC >> qx_genl_tac [`tPG`,`tG`,`tt`] >> strip_tac >>
+         `step_prov tPG tG a.ia_inst tp = tG` by
+           simp[step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
+         qpat_assum `!tG. EVERY _ (f::fs) ==> EVERY _ (g::fs)`
+           (qspec_then `tG` mp_tac) >>
+         impl_tac >-
+           (qpat_x_assum `inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var`
+              (mp_tac o BETA_RULE) >>
+            simp_tac (srw_ss()) [EVERY_CONJ]) >>
+         simp[]) >>
       `inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites saved g na` by
         (mp_tac (Q.INST [`f` |-> `g`, `a` |-> `na`, `discarded` |-> `discarded'`,
