@@ -1,6 +1,7 @@
 Theory cseLocationProps
 Ancestors availExprDefs basePtrDefs memLocDefs venomMemDefs venomState venomEffects
-  loadElimBPEmpty loadElimKeyReadOperational
+  loadElimBPEmpty loadElimKeyReadOperational loadElimRetainedStore
+  loadElimNoWriteRead loadElimKeyRead venomExecSemantics words
 
 Theorem cse_absolute_segment_fields:
  (!v. bp_get_ptrs bp v = []) /\
@@ -103,4 +104,89 @@ Proof
       cse_absolute_segments_disjoint) >>
     simp[eval_operand_def] >> metis_tac[]) >>
  strip_tac >> gvs[regions_disjoint_def]
+QED
+
+Theorem cse_slot_write_location[local]:
+ MEM (space,store,eff)
+   [(AddrSp_Storage,SSTORE,Eff_STORAGE);
+    (AddrSp_Transient,TSTORE,Eff_TRANSIENT)] /\
+ eff IN write_effects inst.inst_opcode /\ inst.inst_opcode <> store ==>
+ bp_get_write_location dfg bp inst space = ml_undefined
+Proof
+ strip_tac >> Cases_on `inst.inst_opcode` >>
+ gvs[venomEffectsTheory.write_effects_def, empty_effects_def,
+     bp_get_write_location_def]
+QED
+
+Theorem cse_retained_slot_writer[local]:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\
+ MEM (space,src.inst_opcode,store,eff)
+   [(AddrSp_Storage,SLOAD,SSTORE,Eff_STORAGE);
+    (AddrSp_Transient,TLOAD,TSTORE,Eff_TRANSIENT)] /\
+ src.inst_operands = [read_op] /\ eff IN write_effects inst.inst_opcode /\
+ ~avail_loc_conflict actx inst src ==>
+ inst.inst_opcode = store
+Proof
+ strip_tac >> spose_not_then assume_tac >>
+ `MEM (space,store,eff)
+   [(AddrSp_Storage,SSTORE,Eff_STORAGE);
+    (AddrSp_Transient,TSTORE,Eff_TRANSIENT)]` by gvs[] >>
+ drule_all cse_slot_write_location >> strip_tac >>
+ `MEM (eff,space) avail_loc_spaces /\
+  addr_space_word_scale space = 1 /\
+  MEM (src.inst_opcode,space)
+    [(MLOAD,AddrSp_Memory); (SLOAD,AddrSp_Storage);
+     (TLOAD,AddrSp_Transient); (CALLDATALOAD,AddrSp_Calldata)]` by
+   gvs[avail_loc_spaces_def, addr_space_word_scale_def] >>
+ drule_all le_configured_read_location >> strip_tac >>
+ `(bp_get_write_location actx.ac_dfg actx.ac_bp inst space).ml_size <> SOME 0` by
+   simp[ml_undefined_def] >>
+ drule_all cse_retained_location_nonoverlap >>
+ simp[may_overlap_def, ml_undefined_def, cse_absolute_slot_location_nonempty]
+QED
+
+Theorem cse_slot_store_operands[local]:
+ (inst.inst_opcode = SSTORE \/ inst.inst_opcode = TSTORE) /\
+ step_inst fuel ctx inst s = OK t ==>
+ ?addr value w. inst.inst_operands = [addr;value] /\ eval_operand addr s = SOME w
+Proof
+ strip_tac >> qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+ gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def,
+     AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem cse_disjoint_unit_slots[local]:
+ a <> b ==> regions_disjoint (a,1) (b,1)
+Proof
+ simp[regions_disjoint_def] >> decide_tac
+QED
+
+Theorem cse_retained_slot_read_step:
+ (!v. bp_get_ptrs actx.ac_bp v = []) /\
+ MEM (space,src.inst_opcode,store,eff)
+   [(AddrSp_Storage,SLOAD,SSTORE,Eff_STORAGE);
+    (AddrSp_Transient,TLOAD,TSTORE,Eff_TRANSIENT)] /\
+ src.inst_operands = [read_op] /\ eval_operand read_op u = SOME x /\
+ ~avail_loc_conflict actx inst src /\ step_inst fuel ctx inst s = OK t ==>
+ le_read_address space (w2n x) t = le_read_address space (w2n x) s
+Proof
+ strip_tac >> Cases_on `eff IN write_effects inst.inst_opcode`
+ >- (drule_all cse_retained_slot_writer >> strip_tac >>
+     `MEM (inst.inst_opcode,space)
+        [(MSTORE,AddrSp_Memory); (SSTORE,AddrSp_Storage); (TSTORE,AddrSp_Transient)] /\
+      addr_space_word_scale space = 1` by gvs[addr_space_word_scale_def] >>
+     `?addr value w. inst.inst_operands = [addr;value] /\
+                     eval_operand addr s = SOME w` by
+       (irule cse_slot_store_operands >> gvs[] >> metis_tac[]) >>
+     `x <> w` by (irule cse_absolute_slots_distinct >> metis_tac[]) >>
+     `regions_disjoint (w2n x,1) (w2n w,1)` by
+       (irule cse_disjoint_unit_slots >> simp[]) >>
+     irule le_store_read_disjoint_step >> simp[w2n_lt] >>
+     qexistsl [`addr`, `ctx`, `fuel`, `inst`, `value`, `w`] >>
+     gvs[]) >>
+ gvs[]
+ >- (drule_all le_storage_read_no_write_step >>
+     disch_then (qspec_then `w2n x` mp_tac) >> simp[]) >>
+ drule_all le_transient_read_no_write_step >>
+ disch_then (qspec_then `w2n x` mp_tac) >> simp[]
 QED
