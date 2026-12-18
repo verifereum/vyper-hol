@@ -1199,6 +1199,50 @@ Proof
   qexists_tac `idx` >> simp[]
 QED
 
+Triviality extract_entry_instruction_cut:
+  compile_internal_fn_bodies packages start = ((),final) /\
+  extract_context_with_internals entry_name packages final = SOME (ctx,data) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors packages)) /\
+  EVERY (\d. ~isPREFIX "@" (FST d) /\
+    ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks start)))
+    (internal_fn_descriptors packages) /\
+  state_insts origin = [] /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks start)) ==>
+  ctx.ctx_functions <> [] /\
+  (HD ctx.ctx_functions).fn_name = entry_name /\
+  fn_has_code origin start (HD ctx.ctx_functions) /\
+  (!inst. MEM inst (fn_insts (HD ctx.ctx_functions)) <=>
+    MEM inst (added_insts origin start))
+Proof
+  strip_tac >>
+  drule compile_internal_labels >> strip_tac >>
+  rename1 `all_blocks final = all_blocks start ++ FLAT segments` >>
+  drule_all (Q.SPECL [`internal_fn_descriptors packages`, `segments`,
+    `all_blocks start`, `isPREFIX "@"`] package_internal_blocks_separated_segments) >>
+  strip_tac >>
+  qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
+  simp[extract_context_with_internals_def, GSYM all_blocks_def] >>
+  strip_tac >> gvs[mk_venom_context_def] >>
+  simp[mk_raw_function_def] >>
+  conj_tac
+  >- (irule fn_has_code_ordered_blocks >>
+      `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (all_blocks start)))
+            (MAP (\bb. bb.bb_label) (all_blocks start))` by
+        (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+      conj_tac >- (simp[] >> metis_tac[ALL_DISTINCT_PERM]) >>
+      qexists_tac `all_blocks start` >> simp[] >>
+      simp[fn_has_code_def, all_blocks_def] >> conj_tac
+      >- (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
+          fs[emitted_blocks_def, all_blocks_def] >> metis_tac[MEM_TAKE, MEM_REVERSE]) >>
+      qexists_tac `<|bb_label := start.cs_current_bb;
+                     bb_instructions := start.cs_current_insts|>` >>
+      simp[] >> irule venomExecPropsTheory.MEM_lookup_block >> fs[all_blocks_def]) >>
+  `added_insts origin start = state_insts start` by simp[added_insts_def] >>
+  simp[state_insts_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM,
+       MEM_FLAT, MEM_MAP, order_abi_encode_blocks_mem] >>
+  metis_tac[]
+QED
+
 val lowering_invoke_index_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
    else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
