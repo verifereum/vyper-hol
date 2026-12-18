@@ -12,57 +12,14 @@
  *)
 Theory o1SafeUpto
 Ancestors
+  ptrDisciplineCut
   o1PassContract memSafeRun contextRawReachable contextCodegenRel unitMemInv
   ptrDiscipline lowerDloadDefs staticLayoutDefs venomExecSemantics
   venomExecProofs venomState stateFrame frameRawProjection list
 
-Definition gas_cut_def:
-  gas_cut n (vs:venom_state) (s:venom_state) <=>
-    LENGTH vs.vs_gas_readings < n + LENGTH s.vs_gas_readings
-End
-
-(* ptr_discipline's clauses, each per-state one guarded by the cut. *)
-Definition ptr_discipline_upto_def:
-  ptr_discipline_upto (lo:num) n ctx vs <=>
-    lo <= vs.vs_alloca_next /\
-    (?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
-           ctx.ctx_functions) /\
-    !stk PG G tn fn inst s.
-      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
-      (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
-      allocas_from lo s /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp s)
-End
-
-(* taint_within's request clause and its halt clause (final_taint
-   inlined), guarded by the cut at the pre-step state. *)
-Definition taint_within_upto_def:
-  taint_within_upto D n ctx vs <=>
-    (!stk PG G tn fn inst s fuel s'.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s /\
-       active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
-       step_inst fuel ctx inst s = OK s' /\
-       LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
-       tn.t_stor SUBSET
-         D.d_stor s.vs_call_ctx.cc_address
-           (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
-       tn.t_trans SUBSET
-         D.d_trans s.vs_call_ctx.cc_address
-           (s.vs_transient s.vs_call_ctx.cc_address)) /\
-    (!stk PG G tn fn inst s fuel s_h.
-       frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s /\
-       active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
-       step_inst fuel ctx inst s = Halt s_h ==>
-       (step_taint inst s s_h tn).t_stor SUBSET
-         D.d_stor s_h.vs_call_ctx.cc_address
-           (s_h.vs_accounts s_h.vs_call_ctx.cc_address).storage /\
-       (step_taint inst s s_h tn).t_trans SUBSET
-         D.d_trans s_h.vs_call_ctx.cc_address
-           (s_h.vs_transient s_h.vs_call_ctx.cc_address) /\
-       (step_taint inst s s_h tn).t_imm SUBSET D.d_imm s_h.vs_immutables /\
-       ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata)
-End
+Theorem gas_cut_def = ptrDisciplineCutTheory.gas_cut_def
+Theorem ptr_discipline_upto_def = ptrDisciplineCutTheory.ptr_discipline_upto_def
+Theorem taint_within_upto_def = ptrDisciplineCutTheory.taint_within_upto_def
 
 (* The context facts and the guarded pointer and taint halves. *)
 Definition o1_ptr_safe_upto_def:

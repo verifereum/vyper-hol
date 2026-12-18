@@ -9655,7 +9655,7 @@ val linked_correctness_slot_packet_goal =
        (fin = asm_opt_finalizer ==>
           !f inst s. raw_reachable ((raw_entry:bytes32 list -> venom_state) gs)
             deploy_unit.cu_context f inst s /\
-            o1SafeUpto$gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs)) (raw_entry gs) s ==>
+            ptrDisciplineCut$gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs)) (raw_entry gs) s ==>
             inst_dload_in_section inst s) /\
        o1SafeUpto$o1_safe_upto D (imm_len_mods mods) (MIN (LENGTH (markf gs)) (LENGTH gs))
          deploy_unit.cu_context (raw_entry gs) /\
