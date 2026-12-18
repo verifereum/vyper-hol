@@ -429,6 +429,27 @@ Proof
   metis_tac[]
 QED
 
+Theorem avail_meet_fold_nonempty[local]:
+ ∀rest table. FLOOKUP table key ≠ SOME [] ⇒
+   FLOOKUP (FOLDL avail_meet_two table rest) key ≠ SOME []
+Proof
+ Induct >> simp[] >> rpt gen_tac >> disch_tac >>
+ first_x_assum (qspec_then `avail_meet_two table h` mp_tac) >>
+ simp[avail_meet_two_lookup, AllCaseEqs()]
+QED
+
+Theorem avail_block_input_nonempty:
+ (∀pred table. MEM pred (cfg_preds_of cfg lbl) ∧
+   FLOOKUP st.aw_outputs pred = SOME table ⇒ FLOOKUP table key ≠ SOME []) ⇒
+ FLOOKUP (avail_block_input cfg entry st lbl) key ≠ SOME []
+Proof
+ Cases_on `entry = SOME lbl` >> Cases_on `cfg_preds_of cfg lbl` >>
+ simp[avail_block_input_def, avail_empty_def] >> disch_tac >>
+ irule avail_meet_fold_nonempty >>
+ Cases_on `FLOOKUP st.aw_outputs h` >>
+ gvs[avail_block_output_def, avail_empty_def]
+QED
+
 Theorem avail_other_block_omits_inst_id[local]:
   wf_function fn ∧ lookup_block a fn.fn_blocks = SOME ba ∧
   lookup_block b fn.fn_blocks = SOME bb ∧ a ≠ b ∧ MEM inst ba.bb_instructions ⇒
