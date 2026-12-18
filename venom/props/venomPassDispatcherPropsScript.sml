@@ -13,7 +13,7 @@ Ancestors
   algebraicOptShapeProofs[qualified,ignore_grammar]
   assignElimCorrectness[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
-  loadElimDefs[qualified]
+  loadElimDefs[qualified,ignore_grammar]
   loadElimRoundStructure[qualified,ignore_grammar]
 
 Theorem strip_dalloca_restores_scan[local]:
