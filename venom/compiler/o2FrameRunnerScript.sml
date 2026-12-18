@@ -1230,7 +1230,15 @@ Proof
                    impl_tac >- asm_rewrite_tac[] >>
                    disch_then (qspecl_then [`p ++ pre`, `sm1`, `lo1`, `fl`, `G1`, `tn1`, `j`,
                      `b`, `b'`, `w`, `v`] mp_tac) >>
-                   impl_tac >- (qpat_x_assum `c = 0` SUBST_ALL_TAC >> fs[]) >>
+                   impl_tac >-
+                     (qpat_x_assum `c = 0` SUBST_ALL_TAC >>
+                      qpat_assum `v.vs_gas_readings = DROP 0 t.vs_gas_readings`
+                        (PURE_REWRITE_TAC o single o REWRITE_RULE [DROP_0]) >>
+                      qpat_assum `!fuel. block_run fuel X' fn' b' t = _`
+                        (PURE_REWRITE_TAC o single o GSYM) >>
+                      qpat_assum `!fuel zs. block_run fuel X' fn' b' (t with vs_gas_readings := zs) = _`
+                        (PURE_REWRITE_TAC o single o GSYM) >>
+                      asm_rewrite_tac[]) >>
                    disch_then ACCEPT_TAC) >>
                 qunabbrev_tac `Complete` >> RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
                 qpat_x_assum `?rs. (v.vs_gas_readings = [] ==> rs = []) /\ _`
