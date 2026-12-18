@@ -5,7 +5,7 @@ Ancestors
   functionInlinerSiteFitBoundary functionInlinerSiteFitDynamic functionInlinerSiteFitHistory
   functionInlinerSiteFitAllocNext functionInlinerSiteFitVarSupport
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteRel
-  functionInlinerSiteReplayAdvanceCode
+  functionInlinerSiteReplayAdvanceCode functionInlinerSiteReachBranch frameCfgBoundary
   functionInlinerSiteGuard functionInlinerSiteInv functionInlinerContract
   functionInlinerDefs functionInlinerSiteLayout functionInlinerPhiTransport unitShapeDefs unitTransformDefs
   pointerConfinedDefs memLocDefs frameRelocationGuardedValues cfgNormBase
@@ -501,6 +501,44 @@ Proof
     fs[is_terminator_def] >>
   `f.if_state.vs_halted = a.ia_state.vs_halted` by fs[inl_R_def, LET_THM] >>
   gvs[step_inst_non_invoke, jump_to_def]
+QED
+
+Theorem inl_fit_match_retained_djmp:
+  inl_site_layout C C' id ist ist' site /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f [] a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode = DJMP /\ ~f.if_state.vs_halted /\
+  (!op. MEM op i.inst_operands ==>
+    eval_operand op f.if_state = eval_operand op a.ia_state) /\
+  ((?sp. step_inst fuel C i f.if_state = OK sp) \/
+   (?tp. step_inst 0 C' a.ia_inst a.ia_state = OK tp)) /\
+  inl_R lo D tn sites dyn ids [f] a.ia_state ==>
+  ?l. MEM l (get_successors i) /\
+    step_inst 0 C i f.if_state = OK (jump_to l f.if_state) /\
+    a.ia_inst = i /\ ~(jump_to l a.ia_state).vs_halted /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK (jump_to l a.ia_state) /\
+    inl_R lo D tn sites dyn ids [f with if_state := jump_to l f.if_state]
+      (jump_to l a.ia_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `i.inst_opcode <> INVOKE` by simp[] >>
+  `a.ia_inst = i` by (irule inl_site_replay_retained_code >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `(?sp. step_inst _ _ _ _ = _) \/ (?tp. step_inst _ _ _ _ = _)`
+    (assume_tac o SIMP_RULE (srw_ss()) [ASSUME ``a.ia_inst = i``,
+       ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke]) >>
+  `?selector targets. i.inst_operands = selector::targets` by
+    (Cases_on `i.inst_operands` >> gvs[step_inst_base_opcode_eqs]) >>
+  mp_tac (Q.INST [`j` |-> `i`, `t` |-> `a.ia_state`, `fs` |-> `[]`,
+      `sc` |-> `selector`, `tc` |-> `selector`, `label_ops` |-> `targets`]
+    (SPEC_ALL inl_reach_djmp_edge)) >>
+  impl_tac >- (simp[] >> metis_tac[MEM]) >>
+  disch_then (qx_choose_then `l` strip_assume_tac) >>
+  `~(jump_to l f.if_state).vs_halted` by simp[jump_to_def] >>
+  `~(jump_to l a.ia_state).vs_halted` by fs[inl_R_def, LET_THM, jump_to_def] >>
+  `is_terminator i.inst_opcode` by simp[is_terminator_def] >>
+  drule_all_then assume_tac successful_terminator_successor >>
+  qexists_tac `l` >>
+  fs[step_inst_non_invoke, jump_to_def]
 QED
 
 Theorem inl_fit_block_act:
