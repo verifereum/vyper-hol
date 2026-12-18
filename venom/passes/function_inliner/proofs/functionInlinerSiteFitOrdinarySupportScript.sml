@@ -10,7 +10,8 @@ Ancestors
   ptrDiscipline contextCodegenRel venomExecSemantics frameJointTransition
   frameOriginUpdates frameExecutionHistory lowerDloadDefs
   venomInstProps venomInst venomWf unitTransformDefs unitShapeDefs
-  functionInlinerContract contextRawReachable frameRawProjection
+  functionInlinerContract o2FunctionInlinerContract o2UnitShapeDefs
+  contextRawReachable frameRawProjection
   ctxLookupAgree ctxLookupAgreeHelpers vyperCompiler venomState
   frameExecutionPrefix functionInlinerSiteLayout arithmetic
   o1LowerDloadJointRelation o1LowerDloadJointScalar frameRelocationGuardedValues
@@ -298,6 +299,29 @@ Proof
   Cases_on `opc` >> EVAL_TAC
 QED
 
+Theorem inl_fit_ordinary_source_syntax_at:
+  inliner_shape_ok_at shape C /\ fmp_free_ctx C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  raw_reachable vs C fn i s /\ i.inst_opcode <> SETFMP /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  raw_reachable vs C fn i s /\ MEM i (fn_insts fn) /\ wf_function fn /\ inst_wf i /\
+  inst_shape_ok_at shape i /\ opaque_use_ok fn /\ canonical_param_prefix fn /\ retpc_shape_ok fn /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\ i.inst_opcode <> PHI /\
+  step_inst_base i s = OK post
+Proof
+  simp[joint_transition_ordinary] >> strip_tac >>
+  drule raw_reachable_members >> strip_tac >>
+  drule_all inliner_raw_prefix_shape_at >> strip_tac >>
+  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `pre_fmp_opcode i.inst_opcode` by
+    metis_tac[fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode] >>
+  simp[] >>
+  conj_tac >- (`fn_ptr_ok P fn` by fs[EVERY_MEM] >> drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
+  metis_tac[step_inst_base_phi_error, exec_result_distinct]
+QED
+
 Theorem inl_fit_ordinary_source_syntax:
   inliner_shape_ok C /\ fmp_free_ctx C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   raw_reachable vs C fn i s /\ i.inst_opcode <> SETFMP /\
@@ -309,17 +333,10 @@ Theorem inl_fit_ordinary_source_syntax:
   pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\ i.inst_opcode <> PHI /\
   i.inst_opcode <> OFFSET /\ step_inst_base i s = OK post
 Proof
-  simp[joint_transition_ordinary] >> strip_tac >>
-  drule raw_reachable_members >> strip_tac >>
-  drule_all inliner_raw_prefix_shape >> strip_tac >>
-  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
-  `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
-  `pre_fmp_opcode i.inst_opcode` by
-    metis_tac[fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode] >>
-  simp[] >>
-  conj_tac >- (`fn_ptr_ok P fn` by fs[EVERY_MEM] >> drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
-  conj_tac >- metis_tac[step_inst_base_phi_error, exec_result_distinct] >>
-  fs[inst_shape_ok_def]
+  strip_tac >>
+  drule_all (REWRITE_RULE [inliner_shape_ok_at_o1, inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_fit_ordinary_source_syntax_at))) >>
+  simp[inst_shape_ok_def] >> metis_tac[]
 QED
 
 (* Positive-size comparisons are either both clean scalars or both point
