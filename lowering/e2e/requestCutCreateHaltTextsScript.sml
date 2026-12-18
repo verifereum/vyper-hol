@@ -4902,10 +4902,11 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* The stage-8 link at the per-k oracle: the request-cut replay builds its
-   oracle from the root keys and the filling; at the selected stage-8 stop
-   that oracle agrees with the stop's tape on the GAS reads its block still
-   covers before the next INVOKE. *)
+(* The stage-8 link at the per-k oracle over the reserved mask: the stop's
+   tape is reserved, in order, on the GAS keys of the stop's stage-8 block
+   from the stop to the first INVOKE; under a filling of that mask the
+   replay's oracle agrees with the stop's tape on the GAS reads the tape
+   covers. *)
 val per_k_link_text =
   let
     val trace8 = ``dftGasFromListTraceDefs$trace_blocks [] 0 N C8 root_tf root_entry``
@@ -4917,11 +4918,20 @@ val per_k_link_text =
       obs = dftGasFromListTraceDefs$trace_gas (TAKE j ^trace8) /\
       j < LENGTH ^trace8 /\
       EL j ^trace8 = ((p,d,inst8.inst_id),fn8,inst8,s8) /\
-      LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw``
+      FLOOKUP blocks (p,d) =
+        SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s8,F,NONE) /\
+      keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+        (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+      wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
+          (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+      n = MIN (LENGTH wkeys) (LENGTH unused) /\
+      resv = ZIP (TAKE n wkeys, TAKE n unused) /\
+      LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+        (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+      inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8``
     fun var n = valOf (List.find (fn v => fst (dest_var v) = n) (free_vars hyp))
-    val (acts, ks_tab, obs, raw) = (var "acts", var "ks_tab", var "obs", var "raw")
-    val keys = ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
-                  (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``
+    val (keys, obs, raw) = (var "keys", var "obs", var "raw")
     val orc = ``\key. case ALOOKUP (^obs ++ ZIP (^keys, ^raw)) key of
                          NONE => 0w | SOME w => w``
     val t = close_tm (mk_imp (hyp,
@@ -4940,8 +4950,7 @@ val trace_abort_last_text = ``
     MEM (TraceVisit p d fn c t) (trace_context orc fuel ctx s) /\
     MEM (TraceVisit p d fn i u) (trace_context orc fuel ctx s) /\
     c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE /\
-    step_inst_base c t = Abort a w /\
-    u.vs_current_bb = t.vs_current_bb ==>
+    step_inst_base c t = Abort a w ==>
     u.vs_inst_idx <= t.vs_inst_idx``;
 val () = print_text "trace: nothing visited after an aborting primitive step in its block visit"
   trace_abort_last_text;
