@@ -2,7 +2,8 @@ Theory requestCutGasCountTexts
 Ancestors
   guardRequestCutAlignment createHaltDefs createHaltRunPin o1PassContract
   frameJointTrace e2eRequestCutDefs staticAbortDefs unitMemInv stackPlanGen
-  asmSymSem asmOptOwnReadTraceRecordingExit asmFrameRun frameOutcome
+  asmSymSem asmOptOwnReadTraceRecordingExit asmOwnReadTraceRecordingExit
+  asmOwnReadTraceClosure asmFrameRun frameOutcome
   venomExecSemantics venomState venomInst list rich_list words
 
 (* Draft statement texts for ruling A on the create-halt window: the GAS
@@ -226,3 +227,47 @@ val gas_lineup_text =
   in list_mk_forall (vs, mk_imp (mk_conj (hyp', starve), c)) end;
 
 val () = print_text "R29 item 2 GAS line-up across accepted finalisers" gas_lineup_text;
+
+(* Ruling (d), route (i): the fourth exit, a GAS with no reading left, on
+   the recording-exit lemma and on the window closure. The closure is built
+   by the transport's own condition list; built on the landed exit it must
+   give the landed closure. *)
+fun beta_norm t = rhs (concl (Conv.QCONV (DEPTH_CONV BETA_CONV) t));
+fun exit_closed Exit R p q = beta_norm ``
+  !a b. ^R a b /\ ^Exit ^p (SymOK a) /\ b.sym_base.as_pc < LENGTH ^q /\
+        EL b.sym_base.as_pc ^q = EL a.sym_base.as_pc ^p ==> ^Exit ^q (SymOK b)``;
+fun closed_between Exit Cond Mark fours p q = beta_norm (list_mk_conj (
+  [``!r. ^Exit ^p r ==> sym_terminal r \/ ?a. r = SymOK a``,
+   ``!r r'. sym_terminal r /\ sym_result_rel r r' /\ ^Exit ^p r ==> ^Exit ^q r'``,
+   ``!a. ^Exit ^p (SymOK a) ==>
+         a.sym_base.as_pc < LENGTH ^p /\ ^Mark (EL a.sym_base.as_pc ^p)``] @ fours @
+  [``!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ ^Cond a ==> ^Cond b``]));
+val pc_rel = ``\a b. b = sym_with_pc b.sym_base.as_pc a``;
+fun closed_all_at Exit Cond =
+  let val p = ``p:asm_inst list`` and q = ``q:asm_inst list``
+  in ``!p q. ^(closed_between Exit Cond ``asm_own_protected_mark``
+         [exit_closed Exit pc_rel p q, ``!x y. ^(exit_closed Exit ``rn_rel x y`` p q)``] p q)`` end;
+
+val (rec_vs, rec_body) = strip_forall (concl asm_own_read_trace_recording_exit);
+val rec_exit = case find_terms is_exit_lam rec_body of
+                   [lam] => lam
+                 | ls => raise Fail ("recording exits: " ^ Int.toString (length ls));
+val rec_exit_gas = with_gas_exit rec_exit;
+
+val () = if aconv (closed_all_at rec_exit ``\a:sym_state. T``)
+                  (concl asm_own_read_trace_window_closed) then ()
+         else raise Fail "closure builder does not give the landed closure";
+
+val closure_gas_text = closed_all_at rec_exit_gas ``\a:sym_state. T``;
+
+val recording_exit_gas_text =
+  let
+    val (hyp, c) = dest_imp rec_body
+    val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") rec_vs)
+    val starve = ``run_call ^es0 = SOME (r0,final) /\ ~frame_resource_starved ^es0 r0 final``
+  in list_mk_forall (rec_vs,
+       mk_imp (mk_conj (Term.subst [rec_exit |-> rec_exit_gas] hyp, starve), c)) end;
+
+val () = List.app (uncurry print_text)
+  [("R29 (d) recording-exit lemma with the GAS exit", recording_exit_gas_text),
+   ("R29 (d) window closure with the GAS exit", closure_gas_text)];
