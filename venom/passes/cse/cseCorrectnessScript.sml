@@ -10,7 +10,7 @@
 
 Theory cseCorrectness
 Ancestors
-  cseProofs cseBlockSimulationProps cseSsaProps cseTransformProps cseDefs cseCanonProps cseHistoryProps
+  cseProofs cseExecutionProps cseSsaProps cseTransformProps cseDefs
   availExprDefs availExprProofs
   cfgDefs cfgAnalysisProps dfAnalyzeDefs dfAnalyzeProps
   venomInst venomWf venomWfProps venomExecProofs
@@ -65,7 +65,9 @@ Proof
          cse_single_pass_preserves_fn_inst_wf,
          cse_single_pass_preserves_no_alloca,
          cse_single_pass_preserves_no_dynamic_alloca,
-         cse_single_pass_cfg]) >>
+         cse_single_pass_cfg] >>
+     mp_tac (Q.INST [`fn` |-> `g`, `cutoff` |-> `cutoff`]
+       cse_single_pass_preserves_no_dynamic_alloca) >> simp[]) >>
   `P x` by metis_tac[cse_iterate_inv] >>
   `wf_function x` by fs[Abbr `P`] >>
   qspecl_then [

@@ -1,26 +1,6 @@
-(*
- * Common Subexpression Elimination — Single-Pass Correctness Proof
- *
- * Proves cse_single_pass_correct via prefix execution simulation
- * (cse_prefix_simulation_entry in cseHistoryPropsTheory):
- *   1. Each replaced instruction in a reachable block has an available source
- *      birth in the execution prefix (cse_prefix_source_interval) with
- *      root-effect-free suffix survival.
- *   2. Transitive compute_canon equivalence + cse_reachable_wf_ssa align
- *      operand evaluation between source input state u and consumer input
- *      state s (across arbitrary loops and ASSIGN chains), and for commutative
- *      binary opcodes align operands up to transposition.
- *   3. 1-output replacements (mk_assign_inst) copy the preserved source output
- *      binding; 0-output idempotent replacements (mk_nop_inst) leave the state
- *      unchanged because their effects were already established by the source.
- *)
-
 Theory cseProofs
-Ancestors
-  cseDefs cseCanonProps cseHistoryProps cseBlockSimulationProps
-  availExprDefs availExprProofs
-  passSharedDefs passSharedProps passSimulationProps
-  venomInstProps venomWf venomWfProps
+Ancestors cseDefs cseExecutionProps cseBlockSimulationProps cseTransformProps
+  availExprDefs venomInst stateEquivProps passSimulationProps
 
 Theorem cse_single_pass_correct:
   !cutoff fuel ctx fn s.
@@ -33,12 +13,13 @@ Theorem cse_single_pass_correct:
       (run_blocks fuel ctx fn s)
       (run_blocks fuel ctx (cse_single_pass cutoff fn) s)
 Proof
-  rpt strip_tac >> simp[cse_single_pass_def] >>
+  rpt strip_tac >> Cases_on `avail_analyze fn` >> simp[cse_single_pass_def]
+  >- (disj2_tac >> irule lift_result_refl >>
+      simp[state_equiv_refl, execution_equiv_refl]) >>
+  rename1 `avail_analyze fn = SOME result` >>
   irule cse_prefix_simulation_entry >>
-  simp[stateEquivPropsTheory.state_equiv_refl] >>
-  qexists_tac `cse_block_transform cutoff
-    (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
-    (dfg_build_function fn) (avail_analyze fn)` >>
+  simp[state_equiv_refl] >>
+  qexists_tac `cse_block_transform cutoff (dfg_build_function fn) result` >>
   simp[cse_block_lookup, cse_block_phi, stateEquivPropsTheory.state_equiv_refl] >>
   rpt conj_tac
   >- metis_tac[cse_block_instruction]
