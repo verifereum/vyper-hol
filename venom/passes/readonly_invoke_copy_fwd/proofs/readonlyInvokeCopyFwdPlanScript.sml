@@ -1226,9 +1226,14 @@ Proof
 QED
 
 (* These structural facts live below Sim; the witness theory reuses them. *)
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_function_fn_name:
   !fn_meta ctx_fns rma fn.
     (ricf_transform_function fn_meta ctx_fns rma fn).fn_name = fn.fn_name
+*)
+Theorem ricf_transform_function_fn_name:
+  !fn_meta ctx_fns rma fn rule.
+    (ricf_transform_function rule fn_meta ctx_fns rma fn).fn_name = fn.fn_name
 Proof
   rpt gen_tac >> simp[ricf_transform_function_def] >>
   qmatch_goalsub_abbrev_tac `OWHILE G step_fn (T, ctx0, fn)` >>
@@ -1246,18 +1251,32 @@ Proof
   simp[clear_nops_function_def] >> rw[]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_ctx_entry[simp]:
   !ctx fn_meta rma.
     (ricf_transform_ctx fn_meta rma ctx).ctx_entry = ctx.ctx_entry
+*)
+Theorem ricf_transform_ctx_entry[simp]:
+  !ctx fn_meta rma rule.
+    (ricf_transform_ctx rule fn_meta rma ctx).ctx_entry = ctx.ctx_entry
 Proof
   simp[ricf_transform_ctx_def]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_function_labels:
   ricf_full_alloca_copies fn /\
   ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
   MAP (\bb. bb.bb_label)
     (ricf_transform_function fn_meta ctx_fns rma fn).fn_blocks =
+  MAP (\bb. bb.bb_label) fn.fn_blocks
+*)
+Theorem ricf_transform_function_labels:
+  !rule.
+  ricf_full_alloca_copies fn /\
+  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn ==>
+  MAP (\bb. bb.bb_label)
+    (ricf_transform_function rule fn_meta ctx_fns rma fn).fn_blocks =
   MAP (\bb. bb.bb_label) fn.fn_blocks
 Proof
   strip_tac >> drule_all ricf_transform_function_certificate >>
@@ -1266,6 +1285,7 @@ QED
 
 (* The positional edit interface ends BEFORE NOP clearing.  Final block
    labels survive clearing, whereas final instruction indices need not. *)
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_function_edit_interface:
   ricf_full_alloca_copies fn /\
   ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn /\
@@ -1281,6 +1301,24 @@ Theorem ricf_transform_function_edit_interface:
     (!md root. icf_collect_aliases md (dfg_build_function fn) root =
             icf_collect_aliases md (dfg_build_function mid) root) /\
     ricf_transform_function fn_meta ctx_fns rma fn =
+      if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
+*)
+Theorem ricf_transform_function_edit_interface:
+  !rule.
+  ricf_full_alloca_copies fn /\
+  ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn /\
+  ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) ==>
+  ?mid.
+    ricf_function_trace (icf_build_ctx fn_meta ctx_fns rma fn) fn mid /\
+    ricf_function_edit fn mid /\
+    LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts mid) /\
+    (!md visited v. icf_assign_root md (dfg_build_function fn) visited v =
+                 icf_assign_root md (dfg_build_function mid) visited v) /\
+    (!md op. icf_assign_root_op md (dfg_build_function fn) op =
+          icf_assign_root_op md (dfg_build_function mid) op) /\
+    (!md root. icf_collect_aliases md (dfg_build_function fn) root =
+            icf_collect_aliases md (dfg_build_function mid) root) /\
+    ricf_transform_function rule fn_meta ctx_fns rma fn =
       if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
 Proof
   strip_tac >> drule_all ricf_transform_function_certificate >>
