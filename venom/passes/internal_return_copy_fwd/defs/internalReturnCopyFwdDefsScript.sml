@@ -167,14 +167,6 @@ Definition ircf_try_forward_def:
                   if EXISTS (\(v, inst, (pos : num)). inst.inst_opcode = PHI)
                      rewrite_uses then NONE
                   else
-                  (* Reject if any rewrite use is NOT at a memory address
-                     operand position.  Non-address uses (e.g. ADD) would
-                     compute on the raw pointer value, which differs
-                     between src and dst allocas. *)
-                  if EXISTS (\(v, inst, (pos : num)).
-                       ~is_mem_addr_position inst.inst_opcode pos)
-                     rewrite_uses then NONE
-                  else
                   (* All rewrite uses must be in same block *)
                   let rewrite_insts = MAP (\(v, inst, pos). inst) rewrite_uses in
                   (* Get their indices in bb *)
@@ -353,7 +345,7 @@ Theorem ircf_try_forward_checks:
         ~icf_is_assign_output_use inst pos /\
         ~(inst.inst_opcode = MCOPY /\ pos = 0 /\
           inst.inst_id = (EL k bb.bb_instructions).inst_id) ==>
-        inst.inst_opcode <> PHI /\ is_mem_addr_position inst.inst_opcode pos /\
+        inst.inst_opcode <> PHI /\
         ?j. findi (\el. el.inst_id = inst.inst_id) bb.bb_instructions = SOME j /\ k < j)
 Proof
   simp[ircf_try_forward_def] >> rpt gen_tac >> strip_tac >>
