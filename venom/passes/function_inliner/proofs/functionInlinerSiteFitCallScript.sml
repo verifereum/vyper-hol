@@ -5,7 +5,7 @@ Ancestors
   functionInlinerSiteFitDynamic functionInlinerSiteFitAllocNext
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteLayout
   functionInlinerSiteShape functionInlinerSiteRel functionInlinerSiteStep
-  functionInlinerSiteGuard functionInlinerContract
+  functionInlinerSiteGuard functionInlinerContract o2FunctionInlinerContract o2UnitShapeDefs o2UnitShapeProps
   functionInlinerDefs functionInlinerSiteInv o1PassContract
   frameRawProjection frameJointTransition frameExecutionPrefix
   o1LowerDloadOccurrence o1LowerDloadJointRelation o1LowerDloadShared
@@ -67,6 +67,41 @@ QED
 
 (* Syntactic facts at this reachable INVOKE, including its non-opaque,
    untainted user operands. Its code target is not a local block label. *)
+Theorem inl_fit_call_syntax_at:
+  inliner_shape_ok_at shape C /\ ctx_wf C /\ taint_ok fn tn ci s /\
+  occ_frame_reachable vs C stk PG G tn fn ci s n owner U B HP H /\
+  active_inst fn ci s /\ ci.inst_opcode = INVOKE /\
+  decode_invoke ci = SOME (nm,ops) ==>
+  wf_function fn /\ ci.inst_operands = Label nm::ops /\
+  ~MEM nm (fn_labels fn) /\
+  (!l. ~MEM (Label l) ops) /\
+  (!v. MEM (Var v) ops ==> ~retpc_var fn v) /\
+  (!op. MEM op ops ==> op_taint tn op = {})
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  `MEM fn C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  `MEM ci (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `ci.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
+  `~MEM nm (fn_labels fn)` by metis_tac[inliner_reachable_call_target_external_at] >>
+  drule_all inliner_raw_prefix_shape_at >> strip_tac >>
+  drule_all inst_shape_ok_at_invoke_args >> strip_tac >>
+  simp[] >> rpt conj_tac
+  >- (qx_gen_tac `l` >>
+      qpat_assum `EVERY (\op. ~is_label_operand op) ops`
+        (mp_tac o Q.SPEC `Label l` o SIMP_RULE bool_ss [EVERY_MEM]) >>
+      simp[is_label_operand_def])
+  >- (rpt strip_tac >>
+      `MEM (Var v) ci.inst_operands` by simp[] >>
+      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
+  rpt strip_tac >>
+  `MEM op ci.inst_operands` by simp[] >>
+  drule_all taint_ok_invoke_operand >> simp[]
+QED
+
 Theorem inl_fit_call_syntax:
   inliner_shape_ok C /\ ctx_wf C /\ taint_ok fn tn ci s /\
   occ_frame_reachable vs C stk PG G tn fn ci s n owner U B HP H /\
@@ -78,28 +113,8 @@ Theorem inl_fit_call_syntax:
   (!v. MEM (Var v) ops ==> ~retpc_var fn v) /\
   (!op. MEM op ops ==> op_taint tn op = {})
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
-  `MEM fn C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
-  `MEM ci (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `ci.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
-  `~MEM nm (fn_labels fn)` by metis_tac[inliner_reachable_call_target_external] >>
-  `label_positions_ok ci /\ opaque_use_ok fn` by
-    metis_tac[inliner_reachable_inst_labels] >>
-  simp[] >> rpt conj_tac
-  >- fs[EVERY_MEM]
-  >- (qpat_x_assum `label_positions_ok ci` mp_tac >>
-      simp[label_positions_ok_def, EVERY_MEM] >>
-      metis_tac[is_label_operand_def])
-  >- (rpt strip_tac >>
-      `MEM (Var v) ci.inst_operands` by simp[] >>
-      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  rpt strip_tac >>
-  `MEM op ci.inst_operands` by simp[] >>
-  drule_all taint_ok_invoke_operand >> simp[]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_fit_call_syntax_at))
 QED
 
 Theorem inl_fit_retained_invoke_inst:
