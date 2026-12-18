@@ -20,59 +20,10 @@ Ancestors
   unitTransformDefs ptrDiscipline ctxLookupAgreeHelpers venomInst venomWf
   makeSsaDefs makeSsaCurrentSim makeSsaCurrentFrameRf
   makeSsaCurrentWfSsa makeSsaCurrentNonDegenerate makeSsaCurrentInputOk
-  o1ContractMakeSsaReplay o1ContractMakeSsaStep o1ContractMakeSsaPtr
+  o1ContractMakeSsaPresort o1ContractMakeSsaReplay o1ContractMakeSsaStep o1ContractMakeSsaPtr
   o1ContractMakeSsaTaint o1ContractMakeSsaSrc list
 
 (* ===== Simulation and memory facts ===== *)
-
-(* MakeSSA keeps the fuel: each function's output finishes on its
-   input's fuel, lifted through calls by fn_bisim_fuel_run_context. *)
-Theorem make_ssa_stage_sim_fuel:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==> ctx_sim_fuel I D C C' vs vs
-Proof
-  strip_tac >>
-  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
-    (drule make_ssa_stage_length >> strip_tac >>
-     simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-     drule_all make_ssa_stage_el >> strip_tac >>
-     irule make_ssa_current_fn_fn_bisim_fuel >> gvs[make_ssa_input_ok_def] >>
-     metis_tac[]) >>
-  `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
-  `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    metis_tac[o1_ctx_shape_no_intret] >>
-  rw[ctx_sim_fuel_def] >>
-  mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context) >>
-  simp[lift_fuel_I]
-QED
-
-
-
-Theorem make_ssa_stage_revert_payload:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  run_context fuel C vs = Abort Revert_abort s ==>
-  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
-Proof
-  strip_tac >>
-  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
-    (drule make_ssa_stage_length >> strip_tac >>
-     simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-     drule_all make_ssa_stage_el >> strip_tac >>
-     irule make_ssa_current_fn_fn_bisim_fuel >> gvs[make_ssa_input_ok_def] >>
-     metis_tac[]) >>
-  `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
-  `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    metis_tac[o1_ctx_shape_no_intret] >>
-  `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
-    (mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
-     simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>
-  qpat_x_assum `frame_result_rel _ _` mp_tac >>
-  qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
-  disch_then (ACCEPT_TAC o MATCH_MP frame_result_rel_revert_payload)
-QED
 
 (* Every memory fact that exempts revert forwarding carries over. *)
 Theorem make_ssa_stage_mem_inv:
