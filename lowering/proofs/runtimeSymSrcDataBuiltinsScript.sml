@@ -119,7 +119,7 @@ Proof
 QED
 
 Theorem runtime_data_frame_shift[simp]:
-  runtime_data_frame (compile_shift x y s)
+  runtime_data_frame (compile_shift x y s signed_amount)
 Proof
   apply_symbolic_frame symbolic_frame_shift >> simp[]
 QED
