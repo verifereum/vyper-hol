@@ -2,6 +2,8 @@ Theory functionInlinerRestoreLive
 Ancestors
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteLayout
   functionInlinerSiteRel functionInlinerContract functionInlinerRestoreDiscipline
+  functionInlinerSiteShape o2FunctionInlinerContract o2UnitShapeDefs o2UnitShapeProps
+  o2PassContract o1PassContract
   extendRestoreGeometry loweringCallBudgetHistory o1LowerDloadOccurrence
   ptrDiscipline contextCodegenRel venomExecSemantics venomState venomInst
   venomLayout venomExecProofs venomWf basePtrProofs o1FrameLockstep
@@ -432,7 +434,7 @@ QED
 Triviality inl_restore_live_walk:
   !left right.
     RTC (inl_restore_live_step C C' site PG HP opening a mids closing r fs) left right ==>
-    inliner_shape_ok C /\ canonical_param_prefix (FST left).if_fn /\
+    inliner_shape_ok_at shape C /\ canonical_param_prefix (FST left).if_fn /\
     extend_restore_ok (FST left).if_fn.fn_blocks opening a mids closing r /\
     inl_scratch_live_values (pointer_derived_vars (FST left).if_fn {root})
       (saved : (num # num) |-> num) dyn (FST left) (SND left) (c : bytes32) /\
@@ -466,7 +468,10 @@ Proof
         (SPEC_ALL inl_restore_live_branch)) >> gvs[]) >>
   qpat_x_assum `inl_restore_live_cut _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_restore_live_cut_def]) >>
-  `opaque_use_ok fm.if_fn` by fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+  `opaque_use_ok fm.if_fn` by
+    (drule_all inliner_reachable_fn_shape_at >>
+     Cases_on `shape` >>
+     simp[o1_fn_shape_at_def, o1_fn_shape_def, fn_shape_ok_at_components, fn_shape_ok_def]) >>
   `MEM i (fn_insts fm.if_fn)` by
     (fs[get_instruction_def, AllCaseEqs(), unitLabelMapIdentityTheory.fn_insts_MEM] >>
      metis_tac[lookup_block_MEM, EL_MEM]) >>
@@ -477,8 +482,8 @@ Proof
     (SPEC_ALL inl_restore_live_ordinary)) >> simp[]
 QED
 
-Theorem inl_restore_window_prefix_live_values:
-  inliner_shape_ok C /\ canonical_param_prefix f0.if_fn /\
+Theorem inl_restore_window_prefix_live_values_at:
+  inliner_shape_ok_at shape C /\ canonical_param_prefix f0.if_fn /\
   extend_restore_ok f0.if_fn.fn_blocks opening a mids closing r /\
   inl_R lo D tn sites saved ids (f0::fs) t0 /\
   i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\ j.inst_opcode = DALLOCA /\
@@ -509,9 +514,29 @@ Proof
   asm_rewrite_tac[]
 QED
 
-Theorem inl_restore_window_closing_live_values:
+Theorem inl_restore_window_prefix_live_values:
+  inliner_shape_ok C /\ canonical_param_prefix f0.if_fn /\
+  extend_restore_ok f0.if_fn.fn_blocks opening a mids closing r /\
+  inl_R lo D tn sites saved ids (f0::fs) t0 /\
+  i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\ j.inst_opcode = DALLOCA /\
+  inl_effect_outputs f0 fs i j /\
+  step_inst_base i f0.if_state = OK sp /\ step_inst_base j t0 = OK tp /\
+  saved SUBMAP dyn /\
+  RTC (inl_restore_live_step C C' site PG HP opening a mids closing r fs)
+    (f0 with <|if_state := next_inst sp;
+       if_prov := step_prov PG f0.if_prov i sp;
+       if_occ := occurrence_step f0.if_owner HP f0.if_occ i sp;
+       if_tvar := q|>, next_inst tp) (f,t) ==>
+  inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn f t t0.vs_fmp /\
+  EVERY (\g. inl_scratch_live_values {} saved dyn g t t0.vs_fmp) fs
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_window_prefix_live_values_at))
+QED
+
+Theorem inl_restore_window_closing_live_values_at:
   inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   inl_R lo D tn sites saved (inl_site_clone_ids site) (f0::fs) t0 /\
   f0.if_fn = fn /\ wf_function fn /\ canonical_param_prefix fn /\
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
@@ -532,5 +557,22 @@ Proof
   mp_tac (Q.INST [`j` |-> `act.ia_inst`, `t0` |-> `act.ia_state`, `ids` |-> `inl_site_clone_ids site`,
     `t` |-> `finish'.ia_state`,
     `q` |-> `(step_taint i f0.if_state sp (entry_taint with t_var := f0.if_tvar)).t_var`]
-    (SPEC_ALL inl_restore_window_prefix_live_values)) >> simp[]
+    (SPEC_ALL inl_restore_window_prefix_live_values_at)) >> simp[]
+QED
+
+Theorem inl_restore_window_closing_live_values:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inl_R lo D tn sites saved (inl_site_clone_ids site) (f0::fs) t0 /\
+  f0.if_fn = fn /\ wf_function fn /\ canonical_param_prefix fn /\
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  removed = pointer_derived_vars fn {v} /\
+  inl_restore_live_execution C C' site PG HP opening a mids closing r
+    fs (f0,t0,saved) (f,t,dyn) ==>
+  inl_scratch_live_values removed saved dyn f t t0.vs_fmp /\
+  EVERY (\g. inl_scratch_live_values {} saved dyn g t t0.vs_fmp) fs
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_window_closing_live_values_at))
 QED
