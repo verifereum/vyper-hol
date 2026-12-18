@@ -31,6 +31,11 @@ Ancestors
   blockSimHelpers codegenRel dftGasInvTerminalReach venomExecProps rich_list
   fnPlanPlaceRevertPostamble asmRelocDataEnv asmSpliceOwn
   asmSymBridge codegenLabelDisciplined symbolResolve createHaltDefs callTrace
+  dftPacketReservedMask dftPacketWindowGas dftPacketReservedGas dftGasAheadDefs
+  requestCutStoppedObservation requestCutCfgWindowEvidence dftWaveStaticMemoryInv
+  createHaltRunPin[qualified]
+  dftGasFromListLookup o1DftStageSsa dftGasInvMemoryRanges
+  requestCutFrontierCover requestCutEventCoverUpto requestCutEventAbort requestCutCfgStatic
 
 fun choose_named [] use th = use th
   | choose_named (name::names) use th =
@@ -87,7 +92,7 @@ fun fixed_native_tape path block =
   (impl_tac >- (simp_tac bool_ss [] >>
     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `keys`]))) >>
   qpat_assum `Abbrev (orc = _)` (fn th =>
-    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, focus_gas_oracle_def] th)]) >>
   simp_tac bool_ss [] >> strip_tac
 
 fun finish_recording source_fn =
@@ -141,8 +146,11 @@ fun finish_recording source_fn =
       simp_tac bool_ss [mem_inv_def] >>
       qexists_tac `Inv` >> conj_tac >- first_assum ACCEPT_TAC >>
       rpt gen_tac >> strip_tac >> strip_tac >> disj1_tac >>
-      first_assum (irule o MP_CANON) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `!f i u. Inv out.po_unit.cu_context f i u ==> _`
+        (fn th => qpat_assum `Inv out.po_unit.cu_context _ _ _`
+          (mp_tac o MATCH_MP (SPEC_ALL (BETA_RULE th)))) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
 
 Theorem request_cut_joint_trace_raw[local]:
@@ -255,10 +263,122 @@ val request_cut_frame_projection_own =
 
 val discharge_replay_hypotheses =
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  TRY (qpat_assum `Abbrev (keys = _)`
+    (fn eq => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
+    first_assum ACCEPT_TAC >> NO_TAC) >>
   qx_gen_tac `gs` >>
   qpat_assum `!gs. ?D f extra. _` (qspec_then `gs` mp_tac) >>
   disch_then (qx_choosel_then [`Ds`, `source_fuel`, `extra`] strip_assume_tac) >>
   qexistsl_tac [`Ds`, `source_fuel`, `extra`] >> asm_rewrite_tac[];
+
+Theorem replay_reserve_window[local]:
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs hist) raw_slots sites unused /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) ==>
+  ?bb bt ps xs ys order in_state h0 body_entry pos wkeys n resv slots.
+    FLOOKUP blocks (p,d) =
+      SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE) /\
+    wkeys = FILTER (\key. MEM key keys)
+      (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
+        (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+    n = MIN (LENGTH wkeys) (LENGTH unused) /\
+    resv = ZIP (TAKE n wkeys, TAKE n unused) /\
+    slots = MAP (ALOOKUP (obs ++ resv)) keys /\
+    LENGTH slots = LENGTH raw_slots /\
+    PERM (MAP THE (FILTER IS_SOME slots) ++ DROP n unused)
+      (MAP THE (FILTER IS_SOME raw_slots) ++ unused) /\
+    (!raw. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) slots raw ==>
+      LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all request_cut_packet_mask_observations >> strip_tac >>
+  `(?bb bt ps xs ys order in_state h0 body_entry pos.
+      FLOOKUP blocks (p,d) =
+        SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE)) /\
+   PERM (MAP (\(key,slot). (key,THE slot))
+     (FILTER (\(key,slot). IS_SOME slot) (ZIP (keys,raw_slots)))) obs` by
+    (qhdtm_assum `dft_focus_packet_rel`
+      (strip_assume_tac o SIMP_RULE bool_ss [dft_focus_packet_rel_def, LET_THM]) >>
+     qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _`
+       (map_every (SUBST_ALL_TAC o SYM) o CONJUNCTS o PURE_REWRITE_RULE [joint_config_11]) >>
+     qpat_x_assum `(j,obs) = _`
+       (fn th =>
+         let val (index_eq, obs_eq) = CONJ_PAIR (PURE_REWRITE_RULE [pairTheory.PAIR_EQ] th)
+         in SUBST_ALL_TAC (SYM index_eq) >>
+            assume_tac (PURE_REWRITE_RULE [SYM index_eq] obs_eq) end) >>
+     conj_tac
+     >- (qpat_assum `FLOOKUP blocks (p,d) = SOME (_,_,_,_,_,_,_,_,_,_,OK s,F,NONE)` (fn row =>
+           let val fields = pairSyntax.strip_pair (rand (rhs (concl row)))
+           in map_every EXISTS_TAC (List.take (fields, 10)) >> ACCEPT_TAC row end)) >>
+     qpat_assum `obs = trace_gas _` (fn obs_eq =>
+       qpat_assum `keys = FLAT _` (fn keys_eq =>
+         qpat_assum `raw_slots = FLAT _` (fn slots_eq =>
+           qpat_assum `PERM (MAP _ (FILTER _ (ZIP (FLAT _, FLAT _)))) (trace_gas _)`
+             (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM keys_eq, GSYM slots_eq, GSYM obs_eq]))))) >>
+  qabbrev_tac `wkeys = FILTER (\key. MEM key keys)
+    (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
+      (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys)))))` >>
+  qabbrev_tac `n = MIN (LENGTH wkeys) (LENGTH unused)` >>
+  qabbrev_tac `resv = ZIP (TAKE n wkeys, TAKE n unused)` >>
+  qabbrev_tac `slots = MAP (ALOOKUP (obs ++ resv)) keys` >>
+  `ALL_DISTINCT wkeys /\ EVERY (\key. ~MEM key (MAP FST obs) /\ MEM key keys) wkeys` by
+    (mp_tac (Q.INST [`h` |-> `hist`, `sched` |-> `order`] packet_window_gas_keys) >>
+     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[Abbr `wkeys`])) >>
+     simp[Abbr `wkeys`, EVERY_MEM, MEM_FILTER] >>
+     metis_tac[]) >>
+  mp_tac (INST_TYPE [alpha |-> ``:(num # num) list # num # num``,
+    beta |-> ``:256 word``] reserved_mask) >>
+  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    simp[Abbr `n`, Abbr `resv`, Abbr `slots`])) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qexistsl_tac [`bb`,`bt`,`ps`,`xs`,`ys`,`order`,`in_state`,`h0`,`body_entry`,`pos`,
+    `wkeys`,`n`,`resv`,`slots`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  simp[Abbr `wkeys`, Abbr `n`, Abbr `resv`, Abbr `slots`]
+QED
+
+Theorem replay_frontier_gas[local]:
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs hist) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+    (MAP (\i. (p,d,i.inst_id)) (FILTER (\i. i.inst_opcode = GAS)
+      (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys, TAKE n unused) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of NONE => 0w | SOME w => w) /\
+  inv_memory_observation inst.inst_opcode /\ ~in_revert_forward fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME gas_bb ==>
+  gas_ahead_agree orc p d fn
+    (s with <|vs_gas_readings := s.vs_gas_readings ++ gas_pad orc p d gas_bb s;
+              vs_outcomes := os|>)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`packet` |-> `(j,obs)`, `h` |-> `hist`] dft_packet_guarded_cursor) >>
+  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[])) >>
+  disch_then (choose_named
+    ["sf","inc","entry","ord","b0","b1","pp","xx","yy","row_order","entry_state",
+     "hh","be","hbe","count","q","z"] (map_every assume_tac o CONJUNCTS)) >>
+  `body_entry = SOME (be,hbe)` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+      [`FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,order,in_state,h0,body_entry,pos,OK s,F,NONE)`,
+       `FLOOKUP blocks (p,d) = SOME (_,_,_,_,_,_,_,_,SOME (be,hbe),_,OK s,F,NONE)`] >>
+     simp[NoAsms]) >>
+  qpat_x_assum `body_entry = SOME (be,hbe)` SUBST_ALL_TAC >>
+  irule gas_pad_agree >>
+  conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  mp_tac (Q.INST [`h` |-> `hist`, `sched` |-> `order`] reserved_gas_agree_readings) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
 
 val replay_select =
   disch_then (qx_choosel_then
@@ -268,11 +388,35 @@ val replay_select =
      `rooted_eval`, `p`, `d`,
      `stk8`, `PG8`, `G8`, `tn8`, `fn8`, `inst8`, `s8`, `oms8`, `om8`, `hs8`, `hist8`,
      `stk9`, `PG9`, `G9`, `tn9`, `fn9`, `inst9`, `s9`, `oms9`, `om9`, `hs9`, `hist9`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`raw_slots`, `sites`, `unused`] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+    (map_every assume_tac o CONJUNCTS));
+
+val replay_reserve =
+  qabbrev_tac `keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` >>
+  `keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` by simp[Abbr `keys`] >>
+  qhdtm_assum `dft_focus_packet_rel` (fn packet =>
+    qpat_assum `keys = FLAT _` (mp_tac o MATCH_MP replay_reserve_window o CONJ packet)) >>
+  disch_then (qx_choosel_then
+    [`resv_bb`,`resv_bt`,`resv_ps`,`resv_xs`,`resv_ys`,`resv_order`,`resv_in`,`resv_h0`,
+     `resv_body`,`resv_pos`,`wkeys`,`nresv`,`resv`,`slots`]
+    (map_every assume_tac o CONJUNCTS));
+
+val replay_reserve_fill =
+  qexistsl_tac [`slots`, `sites`, `DROP nresv unused`] >>
+  conj_tac >- (
+    qpat_assum `LENGTH slots = LENGTH raw_slots` SUBST1_TAC >>
+    first_assum ACCEPT_TAC) >>
+  conj_tac >- (
+    irule sortingTheory.PERM_TRANS >>
+    qexists_tac `MAP THE (FILTER IS_SOME raw_slots) ++ unused` >>
+    conj_tac >> first_assum ACCEPT_TAC) >>
   qx_gen_tac `raw` >> strip_tac >>
+  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw` by
+    (qpat_assum `!raw. LIST_REL _ slots raw ==> _` drule >> simp[]) >>
+  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (MAP (ALOOKUP (obs ++ resv)) keys) raw` by
+    (qpat_assum `slots = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
   conj_tac >- (qpat_assum `!raw. LIST_REL _ raw_slots raw ==> _` drule >> simp[]) >>
   conj_tac >- suspend "exit" >>
   qx_genl_tac [`D`, `k`, `vs`, `fn`, `inst`, `s`, `fuel`, `post`] >>
@@ -328,9 +472,7 @@ val replay_clipped =
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 (qx_choose_then `eom` (map_every assume_tac o CONJUNCTS)) assume_tac))) >>
-  qabbrev_tac `keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
-    (FST (SND (SND (SND (SND (THE (FLOOKUP acts []))))))))` >>
-  qabbrev_tac `orc = \key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of NONE => 0w | SOME w => w` >>
+  qabbrev_tac `orc = focus_gas_oracle obs keys raw` >>
   qabbrev_tac `trace8 = trace_blocks [] 0 N (stage 8) root_tf root_entry` >>
   suspend "stopped";
 
@@ -417,7 +559,7 @@ val replay_stopped =
     request_cut_observed_cover) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   qpat_assum `Abbrev (orc = _)` (fn eq =>
-    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
+    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, focus_gas_oracle_def] eq)]) >>
   disch_then assume_tac >>
   mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `f8` |-> `fn8`, `i8` |-> `inst8`, `end8` |-> `s8`,
@@ -532,10 +674,10 @@ val replay_join_recording =
     (simp_tac bool_ss [Abbr `v7`] >> first_assum ACCEPT_TAC) >>
   `!p d fn i t. ev_reachable orc vs0 (stage 7) p d fn i t /\ LENGTH t.vs_requests <= k ==>
      ?ws. raw_reachable v7 (stage 7) fn i (t with vs_gas_readings := ws)` by
-    (simp_tac bool_ss [Abbr `orc`, Abbr `v7`] >>
+    (simp_tac bool_ss [Abbr `orc`, focus_gas_oracle_def, Abbr `v7`] >>
      qpat_assum `keys = Kcut ++ kr` (fn eq => PURE_REWRITE_TAC [eq]) >>
      first_assum ACCEPT_TAC) >>
-  finish_recording `sf`;
+  suspend "join_recording_finish";
 
 val replay_earlier_native_stop =
   `IS_SOME body_entry /\ LENGTH ps <= visit_state.vs_inst_idx /\
@@ -601,13 +743,13 @@ val replay_earlier_native_stop =
     `q8` |-> `JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8`,
     `inst` |-> `i8`, `s` |-> `t8`] request_cut_packet_observed_visit) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `keys`, Abbr `trace8`]))) >>
-  qpat_assum `Abbrev (orc = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  qpat_assum `Abbrev (orc = _)` (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, focus_gas_oracle_def] th)]) >>
   strip_tac >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `initial` |-> `vs0`,
     `fn8` |-> `f8`, `inst` |-> `i8`, `s8` |-> `t8`, `n` |-> `record_fuel`,
     `p` |-> `a`, `d` |-> `e`, `filling` |-> `raw ++ [0w]`]
     request_cut_recording_frontier) >>
-  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `orc`]))) >>
+  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `orc`, focus_gas_oracle_def]))) >>
   disch_then (CONJUNCTS_THEN2
     (qx_choosel_then [`record_fn`, `s7`, `u`] strip_assume_tac)
     assume_tac) >>
@@ -710,6 +852,13 @@ val endpoint_create_halt = ``
     ev_step orc p d 0 (stage 7) create stop =
       Abort ExHalt_abort (halt_state (set_returndata [] stop))``;
 
+val endpoint_source_cover = ``
+  !a b f i u. ev_reachable orc vs0 (stage 7) a b f i u /\ LENGTH u.vs_requests <= k ==>
+    ?ws. raw_reachable v7 (stage 7) f i (u with vs_gas_readings := ws)``;
+
+val endpoint_pair_inside = ``
+  !fn7 u. ev_reachable orc vs0 (stage 7) p d fn7 inst8 u ==> LENGTH u.vs_requests <= k``;
+
 val replay_endpoint_observation =
   `!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
        eom <= r.sr_spill_base /\ r.sr_spill_end <= w2n s9.vs_initial_fmp` by
@@ -744,42 +893,110 @@ val replay_endpoint_observation =
      (in_static_abort_prefix fn8 s8 /\ !p d fn i t. ev_reachable orc vs0 (stage 7) p d fn i t ==>
        ?ws. raw_reachable v7 (stage 7) fn i (t with vs_gas_readings := ws))) \/
      ^endpoint_create_halt) /\
-    ev_reachable orc vs0 (stage 8) p d fn8 inst8 (s8 with vs_gas_readings := vs0.vs_gas_readings)` by
+    ev_reachable orc vs0 (stage 8) p d fn8 inst8 (s8 with vs_gas_readings := vs0.vs_gas_readings) /\
+    (^endpoint_source_cover \/ ^endpoint_pair_inside \/ ^endpoint_create_halt)` by
     suspend "endpoint_visit" >>
   suspend "endpoint_guard";
 
 val replay_endpoint_guard =
   ASM_CASES_TAC endpoint_create_halt
   >- suspend "endpoint_create_halt" >>
-  `F` suffices_by simp[] >>
-  `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==>
-    ((?fn7 u ws. raw_reachable v7 (stage 7) fn7 inst8 (u with vs_gas_readings := ws) /\
-      ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
-      u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc vs0 (stage 7) p d fn7 inst8 u) \/
-     (in_static_abort_prefix fn8 s8 /\ !p d fn i t. ev_reachable orc vs0 (stage 7) p d fn i t ==>
-       ?ws. raw_reachable v7 (stage 7) fn i (t with vs_gas_readings := ws))) /\
-    ev_reachable orc vs0 (stage 8) p d fn8 inst8 (s8 with vs_gas_readings := vs0.vs_gas_readings)` by
-    (disch_tac >>
-     qpat_assum `inv_memory_observation _ /\ ~in_revert_forward _ _` (fn obs =>
-       qpat_assum `inv_memory_observation _ /\ ~in_revert_forward _ _ ==> _`
-         (mp_tac o C MATCH_MP obs)) >>
-     qpat_assum `~(^endpoint_create_halt)` (fn th => simp_tac bool_ss [th])) >>
   suspend "endpoint_legacy_guard";
 
+val endpoint_local_memory = ``
+  ~in_static_abort_prefix fn9 s9 ==>
+    lowered_mem_ok eom (w2n s9.vs_initial_fmp) (stage 9) fn9 inst9 s9 \/
+    create_halt_exempt (lowered_mem_fact eom (stage 9)) fn9
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++
+                    gas_pad orc (p:(num # num) list) (d:num) bb8 s8;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)
+``;
+
+val replay_endpoint_memory_gas =
+  `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8` by
+    (mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`, `initial` |-> `vs0`,
+       `h8` |-> `hist8`, `h9` |-> `hist9`,
+       `current` |-> `(current0,current1)`] request_cut_stopped_observation) >>
+     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[])) >>
+     strip_tac >> simp[]) >>
+  `!gas_bb. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME gas_bb ==>
+    gas_ahead_agree orc p d fn8
+      (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ gas_pad orc p d gas_bb s8;
+                 vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)` by
+    (qx_gen_tac `gas_bb` >> strip_tac >>
+     mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `s` |-> `s8`,
+        `inst` |-> `inst8`, `fn` |-> `fn8`, `stk` |-> `stk8`, `PG` |-> `PG8`,
+        `G` |-> `G8`, `tn` |-> `tn8`, `oms` |-> `oms8`, `om` |-> `om8`,
+        `hs` |-> `hs8`, `hist` |-> `hist8`, `bb` |-> `resv_bb`,
+        `bt` |-> `resv_bt`, `ps` |-> `resv_ps`, `xs` |-> `resv_xs`, `ys` |-> `resv_ys`,
+        `order` |-> `resv_order`, `in_state` |-> `resv_in`, `h0` |-> `resv_h0`,
+        `body_entry` |-> `resv_body`, `pos` |-> `resv_pos`, `n` |-> `nresv`,
+        `os` |-> `TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes`] replay_frontier_gas) >>
+     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+        simp_tac bool_ss [Abbr `orc`, focus_gas_oracle_def])) >>
+     disch_then ACCEPT_TAC);
+
+val replay_endpoint_local_memory =
+  `?bb8. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8` by
+    (`wf_function fn8` by
+       (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
+          (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_wf)) >>
+        disch_then (fn th => qpat_assum `EVERY wf_function (stage 8).ctx_functions`
+          (ACCEPT_TAC o MATCH_MP th))) >>
+     `active_inst fn8 inst8 s8` by
+       (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
+          (ACCEPT_TAC o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
+     `ALL_DISTINCT (fn_labels fn8)` by
+       (qpat_assum `wf_function fn8` mp_tac >> simp_tac (srw_ss()) [wf_function_def]) >>
+     mp_tac (Q.SPECL [`fn8`, `inst8`, `s8`] active_inst_lookup_distinct) >>
+     asm_simp_tac bool_ss [] >>
+     disch_then (qx_choose_then `bb` (fn row =>
+       qexists_tac `bb` >> ACCEPT_TAC (CONJUNCT1 row)))) >>
+  `^endpoint_local_memory` by
+    (Cases_on `inst_mem_ranges inst9 s9 = []`
+     >- simp[lowered_mem_ok_def] >>
+     replay_endpoint_memory_gas >>
+     suspend "endpoint_memory");
+
 val replay_endpoint_legacy_guard =
+  Cases_on `~in_static_abort_prefix fn9 s9 /\
+            ~lowered_mem_ok eom (w2n s9.vs_initial_fmp) (stage 9) fn9 inst9 s9`
+  >- suspend "endpoint_canonical_exemption" >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `initial` |-> `vs0`, `p` |-> `p`, `d` |-> `d`,
     `h8` |-> `hist8`, `h9` |-> `hist9`, `current` |-> `(current0,current1)`,
     `guarded` |-> `fin = asm_opt_finalizer`]
-    (Q.INST [`lo` |-> `lo_reloc prog prog'`] request_cut_frontier_guards_reloc)) >>
+    (Q.INST [`lo` |-> `lo_reloc prog prog'`,
+       `pad` |-> `gas_pad orc (p:(num # num) list) (d:num) bb8 s8`] request_cut_frontier_guards_reloc)) >>
   (impl_tac >- (rpt conj_tac >>
     TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    TRY (qpat_assum `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==> _`
+      (fn th =>
+        let val evidence = UNDISCH th
+        in ACCEPT_TAC (DISCH (fst (dest_imp (concl th)))
+          (CONJ (CONJUNCT1 evidence) (CONJUNCT1 (CONJUNCT2 evidence)))) end) >> NO_TAC) >>
     TRY (rpt strip_tac >>
       qpat_assum `!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w _`
         (qspec_then `"code_end"` mp_tac) >> simp[] >> NO_TAC) >>
+    TRY (qpat_assum `~in_static_abort_prefix fn9 s9 ==> _`
+      (ACCEPT_TAC o REWRITE_RULE [venom_state_fupdcanon]) >> NO_TAC) >>
     qpat_assum `(inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\ _) \/ _` mp_tac >>
     qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
     POP_ASSUM_LIST (K all_tac) >> metis_tac[])) >>
+  disch_then (fn th =>
+    let val (guard, _) = dest_disj (concl th)
+    in
+      SUBGOAL_THEN guard mp_tac >-
+        (DISJ_CASES_THEN2 ACCEPT_TAC
+           (qx_choose_then `other_pad` strip_assume_tac) th >>
+         suspend "endpoint_other_pad")
+    end) >>
+  suspend "endpoint_guard_returned";
+
+val replay_endpoint_guard_returned =
+  disch_tac >>
+  `F` suffices_by simp[] >>
+  pop_assum mp_tac >>
   disch_then (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS)
     (CONJUNCTS_THEN2 assume_tac
       (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS)
@@ -818,7 +1035,7 @@ val replay_static_crossing =
     `filling` |-> `ZIP (keys,raw)`] request_cut_observed_cover_before_static) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   qpat_assum `Abbrev (orc = _)`
-    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, focus_gas_oracle_def] th)]) >>
   disch_then assume_tac >>
   `!p d fn i t. ev_reachable orc vs0 (stage 7) p d fn i t /\ LENGTH t.vs_requests <= k ==>
      ?ws. raw_reachable v7 (stage 7) fn i (t with vs_gas_readings := ws)` by
@@ -926,7 +1143,7 @@ val replay_endpoint_native_stop =
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
     (REFL_TAC ORELSE (simp_tac (srw_ss()) [Abbr `trace8`] >> NO_TAC)))) >>
   qpat_assum `Abbrev (orc = _)`
-    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def, focus_gas_oracle_def] th)]) >>
   disch_then assume_tac >>
   conj_tac >- (
     mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `initial` |-> `vs0`,
@@ -935,7 +1152,13 @@ val replay_endpoint_native_stop =
     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       disj2_tac >> simp_tac bool_ss [Abbr `v7`] >> first_assum ACCEPT_TAC)) >>
     disch_then ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC;
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj1_tac >>
+  qx_genl_tac [`a`, `b`, `f`, `i`, `u`] >> strip_tac >>
+  mp_tac (Q.INST [`success` |-> `F`, `v` |-> `vs0`, `C` |-> `stage 7`,
+    `readings` |-> `raw ++ [0w]`, `p` |-> `a`, `d` |-> `b`, `fn` |-> `f`,
+    `inst` |-> `i`, `t` |-> `u`] request_cut_native_frontier_visit) >>
+  simp[Abbr `v7`];
 
 val replay_endpoint_native_success =
   qpat_x_assum `?native_fuel u. N <= native_fuel /\ rooted_eval native_fuel _ _ _ = _`
@@ -971,7 +1194,7 @@ val replay_endpoint_native_success =
     `pre` |-> `before`, `q8` |-> `JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8`]
     request_cut_packet_native_visit) >>
   (impl_tac >- (rpt conj_tac >>
-    (first_assum ACCEPT_TAC ORELSE simp[Abbr `keys`, Abbr `orc`, Abbr `trace8`]))) >>
+    (first_assum ACCEPT_TAC ORELSE simp[Abbr `keys`, Abbr `orc`, focus_gas_oracle_def, Abbr `trace8`]))) >>
   strip_tac >>
   `raw_reachable v7 (stage 7) sf inst8 u7` by simp[Abbr `v7`] >>
   `active_inst sf inst8 u7 /\ active_inst fn8 inst8 s8` by
@@ -1017,7 +1240,54 @@ val replay_endpoint_native_success =
       conj_tac >- first_assum ACCEPT_TAC >>
       simp_tac (srw_ss()) [] >>
       conj_tac >> first_assum ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC;
+  conj_tac >- first_assum ACCEPT_TAC >>
+  Cases_on `LENGTH u7.vs_requests <= k`
+  >- (disj2_tac >> disj1_tac >>
+      qx_genl_tac [`other_fn`, `other`] >> strip_tac >>
+      `other_fn = sf /\ other = (u7 with vs_gas_readings := vs0.vs_gas_readings)` by
+        (mp_tac (Q.INST [`C` |-> `stage 7`, `initial` |-> `vs0`,
+           `fn` |-> `other_fn`, `fn'` |-> `sf`, `i` |-> `inst8`, `i'` |-> `inst8`,
+           `s` |-> `other`, `s'` |-> `u7 with vs_gas_readings := vs0.vs_gas_readings`]
+           request_cut_event_visit_unique) >>
+         (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC))) >>
+         simp_tac bool_ss []) >>
+      simp[]) >>
+  disj1_tac >> suspend "endpoint_native_beyond_cut";
+
+val replay_endpoint_pending_asm =
+  `entry_asm_state vs0 es0 with as_code := assemble prog' ++ vs0.vs_data_section =
+    entry_asm_state vs0 es0` by simp[entry_asm_state_def, asm_state_component_equality] >>
+  `k < LENGTH (call_requests es0)` by
+    (mp_tac (Q.INST [`t` |-> `post`, `es` |-> `es0`, `C` |-> `unit.cu_context`]
+       request_cut_entry_has_pending) >>
+     qpat_assum `entry_asm_state vs0 es0 with as_code := _ = _`
+       (PURE_REWRITE_TAC o single) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+  `s.vs_outcomes <> []` by
+    (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `t` |-> `post`]
+       recording_step_has_outcome) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE asm_rewrite_tac[])) >>
+     disch_then ACCEPT_TAC) >>
+  `vs0.vs_requests = [] /\ vs0.vs_outcomes = MAP SND (call_trace es0)` by
+    (qpat_assum `asm_frame_rel_tail [] prog' vs0.vs_data_section es0 _ es0` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[asm_frame_rel_tail_nil, asm_frame_rel_def, entry_asm_state_def] >> strip_tac >> simp[]) >>
+  `s.vs_outcomes = DROP k (MAP SND (call_trace es0))` by
+    (qpat_assum `raw_reachable vs unit.cu_context fn inst s`
+       (fn th => qpat_assum `!rq rqs. record_request rq rqs = _`
+         (mp_tac o MATCH_MP raw_reachable_recorded_oracle_drop o C CONJ th)) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`vs = _`, `v7 = _`, `LENGTH s.vs_requests = k`, `vs0.vs_requests = []`,
+        `vs0.vs_outcomes = MAP SND (call_trace es0)`] >>
+     POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+  `MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)` by
+    (qpat_assum `k < LENGTH (call_requests es0)` mp_tac >>
+     qpat_assum `s.vs_outcomes = DROP k _` (PURE_REWRITE_TAC o single) >>
+     POP_ASSUM_LIST (K all_tac) >> simp[call_requests_def, HD_DROP, EL_MAP] >>
+     strip_tac >>
+     `EL k (call_trace es0) = (FST (EL k (call_trace es0)), SND (EL k (call_trace es0)))`
+       by simp[] >>
+     metis_tac[MEM_EL]);
 
 Theorem focus_finalizer_selected_request_replay_own:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
@@ -1032,8 +1302,7 @@ Theorem focus_finalizer_selected_request_replay_own:
   (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
              ~MEM (Label "code_end") inst.inst_operands) /\
   LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
-  (fin = asm_opt_finalizer ==>
-     label_flow_own_ok unit.cu_context /\
+  (label_flow_own_ok unit.cu_context /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                        ds.ds_items) unit.cu_data_segment /\
      ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
@@ -1206,15 +1475,14 @@ Proof
                  MEM (Label "runtime_begin") inst.inst_operands) ==>
       EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
      LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-       (drule_then (map_every assume_tac o CONJUNCTS)) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   request_cut_setup_own >>
   mp_tac focus_walk_stopped_selection_own >>
   (impl_tac >- discharge_replay_hypotheses) >>
   PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   replay_select >>
+  replay_reserve >>
+  replay_reserve_fill >>
   drule_all_then strip_assume_tac request_cut_stage_facts >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `v` |-> `vs0`, `es` |-> `es0`]
     request_cut_entry_facts_own) >>
@@ -1257,7 +1525,220 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_guard]:
 QED
 
 Resume focus_finalizer_selected_request_replay_own[endpoint_legacy_guard]:
+  replay_endpoint_local_memory >>
+  suspend "endpoint_apply"
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_memory]:
+  `EVERY wf_ssa (stage 8).ctx_functions` by
+    (mp_tac (Q.INST [`C` |-> `stage 7`, `C'` |-> `stage 8`, `view` |-> `o1_walk_view rpolicy 7`] dft_stage_wf_ssa) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `LENGTH s8.vs_requests <= k` by
+    (drule cfg_norm_joint_cursor_execution_frame >>
+     disch_then (mp_tac o Q.AP_TERM `\s. s.vs_requests`) >> simp[execution_frame_def]) >>
+  qpat_assum `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==> _`
+    (drule_all_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+  qpat_x_assum `^endpoint_source_cover \/ ^endpoint_pair_inside \/ ^endpoint_create_halt`
+    (DISJ_CASES_THEN2 assume_tac
+      (DISJ_CASES_THEN2 assume_tac
+        (fn halt => qpat_assum `~(^endpoint_create_halt)` (CONTR_TAC o C MATCH_MP halt))))
+  >- suspend "endpoint_bounded_source" >>
+  qpat_x_assum `((_ \/ in_static_abort_prefix fn8 s8 /\ _) \/ ^endpoint_create_halt)`
+    (DISJ_CASES_THEN2
+      (DISJ_CASES_THEN2 strip_assume_tac
+        (fn static =>
+          qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` mp_tac >>
+          mp_tac (CONJUNCT1 static) >>
+          POP_ASSUM_LIST (K all_tac) >> metis_tac[request_cut_cfg_static_prefix]))
+      (fn halt => qpat_assum `~(^endpoint_create_halt)` (CONTR_TAC o C MATCH_MP halt))) >>
+  suspend "endpoint_paired_inside"
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_paired_inside]:
+  rename1 `raw_reachable v7 (stage 7) fn7 inst8 (u with vs_gas_readings := ws)` >>
+  `LENGTH u.vs_requests <= k` by
+    (qpat_assum `^endpoint_pair_inside` (drule_then ACCEPT_TAC)) >>
+  `lowered_mem_fact eom (stage 7) fn7 inst8 u` by
+    (qpat_assum `mem_inv _ (stage 7) v7`
+       (assume_tac o CONJUNCT2 o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
+     qpat_assum `raw_reachable v7 (stage 7) fn7 inst8 (u with vs_gas_readings := ws)` (fn reach =>
+       qpat_assum `!fn i u. raw_reachable _ (stage 7) _ _ _ ==> _`
+         (mp_tac o SIMP_RULE (srw_ss()) [lowered_mem_fact_gas_readings] o C MATCH_MP reach)) >>
+     qpat_assum `LENGTH u.vs_requests <= k` (fn bound =>
+       disch_then (ACCEPT_TAC o C MATCH_MP bound))) >>
+  mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `initial` |-> `vs0`,
+    `src` |-> `fn7`, `dst` |-> `fn8`, `inst` |-> `inst8`, `u` |-> `u`,
+    `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`]
+      requestCutAbortObservationTheory.request_cut_retained_observation_decode) >>
+  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
+  simp_tac (srw_ss()) [decode_read_at_gas_readings] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst_mem_ranges inst8 u = inst_mem_ranges inst8 s8` by
+    (irule inv_non_dret_ranges_cong >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `lowered_mem_fact eom (stage 8) fn8 inst8 s8` by
+    (qpat_assum `lowered_mem_fact eom (stage 7) fn7 inst8 u` mp_tac >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`~in_revert_forward fn7 u`, `~in_revert_forward fn8 s8`,
+        `inst_mem_ranges inst8 u = inst_mem_ranges inst8 s8`,
+        `u.vs_initial_fmp = s8.vs_initial_fmp`,
+        `decode_read_at fn7 inst8 u ==> decode_read_at fn8 inst8 s8`] >>
+     POP_ASSUM_LIST (K all_tac) >> simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+     metis_tac[]) >>
+  mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`,
+    `h8` |-> `hist8`, `h9` |-> `hist9`, `view` |-> `o1_walk_view rpolicy 8`,
+    `current` |-> `(current0,current1)`,
+    `pad` |-> `gas_pad orc (p:(num # num) list) (d:num) bb8 s8`]
+    request_cut_window_evidence_cfg_norm) >>
+  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     disch_tac >> disj1_tac >> first_assum ACCEPT_TAC)) >>
+  simp_tac (srw_ss()) [venom_state_fupdcanon]
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_bounded_source]:
+  qpat_assum `mem_inv _ (stage 7) v7`
+    (assume_tac o CONJUNCT2 o BETA_RULE o REWRITE_RULE [mem_inv_raw_reachable]) >>
+  `!a b f i u. ev_reachable orc vs0 (stage 7) a b f i u /\ LENGTH u.vs_requests <= k ==>
+    in_static_abort_prefix f u \/ lowered_mem_fact eom (stage 7) f i u` by
+    (rpt strip_tac >> disj2_tac >>
+     qpat_assum `^endpoint_source_cover`
+       (drule_all_then (qx_choose_then `ws` assume_tac)) >>
+     qpat_assum `raw_reachable v7 (stage 7) f i (u with vs_gas_readings := ws)` (fn reach =>
+       qpat_assum `!fn i u. raw_reachable _ (stage 7) _ _ _ ==> _`
+         (mp_tac o SIMP_RULE (srw_ss()) [lowered_mem_fact_gas_readings] o C MATCH_MP reach)) >>
+     qpat_assum `LENGTH u.vs_requests <= k` (fn bound =>
+       disch_then (ACCEPT_TAC o C MATCH_MP bound))) >>
+  `!bb' m.
+     lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb' /\
+     s8.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - s8.vs_inst_idx) (DROP s8.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - s8.vs_inst_idx) (DROP s8.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH s8.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - s8.vs_inst_idx) (DROP s8.vs_inst_idx bb'.bb_instructions))))
+               s8.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r` by
+    (rpt gen_tac >> strip_tac >>
+     `bb' = bb8` by
+       (qpat_assum `lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb'` mp_tac >>
+        qpat_assum `lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8`
+          (fn lookup => PURE_REWRITE_TAC [lookup, optionTheory.SOME_11]) >>
+        disch_then (ACCEPT_TAC o SYM)) >>
+     pop_assum SUBST_ALL_TAC >>
+     qpat_assum `lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8` (fn lookup =>
+       qpat_assum `!bb. lookup_block _ _ = SOME bb ==> gas_ahead_agree _ _ _ _ _`
+         (mp_tac o Q.SPECL [`bb8`, `m`] o PURE_REWRITE_RULE [gas_ahead_agree_def]
+           o C MATCH_MP lookup o Q.SPEC `bb8`)) >>
+     simp[DROP_APPEND1] >>
+     qabbrev_tac `ng = LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - s8.vs_inst_idx) (DROP s8.vs_inst_idx bb8.bb_instructions)))` >>
+     Cases_on `DROP ng s8.vs_gas_readings`
+     >- (`F` suffices_by simp_tac bool_ss [] >>
+         qpat_assum `DROP ng s8.vs_gas_readings = []`
+           (mp_tac o REWRITE_RULE [DROP_EQ_NIL]) >>
+         qpat_assum `ng < LENGTH s8.vs_gas_readings` mp_tac >>
+         decide_tac) >>
+     simp_tac (srw_ss()) []) >>
+  mp_tac (Q.INST [`C` |-> `stage 7`, `C'` |-> `stage 8`, `s` |-> `vs0`,
+    `t` |-> `s8`, `fn'` |-> `fn8`, `inst` |-> `inst8`] lowered_inv_under_requests) >>
+  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[])) >>
+  disch_then assume_tac >>
+  mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`,
+    `h8` |-> `hist8`, `h9` |-> `hist9`, `view` |-> `o1_walk_view rpolicy 8`,
+    `current` |-> `(current0,current1)`,
+    `pad` |-> `gas_pad orc (p:(num # num) list) (d:num) bb8 s8`] request_cut_window_evidence_cfg_norm) >>
+  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      disch_tac >>
+      qpat_x_assum `in_static_abort_prefix fn8 s8 \/ _` mp_tac >>
+      asm_simp_tac bool_ss [] >> disch_then (DISJ_CASES_THEN2 (fn fact => disj1_tac >> ACCEPT_TAC fact)
+        (qx_choose_then `bb'` (map_every assume_tac o CONJUNCTS))) >>
+      qpat_x_assum `SOME bb8 = SOME bb'`
+        (SUBST_ALL_TAC o SYM o REWRITE_RULE [optionTheory.SOME_11]) >>
+      asm_simp_tac (srw_ss()) [venom_state_fupdcanon])) >>
+  simp_tac (srw_ss()) [venom_state_fupdcanon]
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_apply]:
   replay_endpoint_legacy_guard
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_canonical_exemption]:
+  qpat_x_assum `~in_static_abort_prefix fn9 s9 /\ ~lowered_mem_ok _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS) >>
+  `inst_mem_ranges inst9 s9 <> []` by
+    (strip_tac >>
+     qpat_assum `~lowered_mem_ok _ _ _ fn9 inst9 s9` mp_tac >>
+     qpat_assum `inst_mem_ranges inst9 s9 = []` (fn ranges =>
+       simp_tac bool_ss [lowered_mem_ok_def, ranges, EVERY_DEF])) >>
+  replay_endpoint_memory_gas >>
+  `create_halt_exempt (lowered_mem_fact eom (stage 9)) fn9
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++
+                    gas_pad orc (p:(num # num) list) (d:num) bb8 s8;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)` by
+    (qpat_assum `~in_static_abort_prefix fn9 s9` (fn outside =>
+       qpat_assum `^endpoint_local_memory` (mp_tac o C MATCH_MP outside)) >>
+     qpat_assum `~lowered_mem_ok _ _ _ fn9 inst9 s9` (fn bad =>
+       simp_tac bool_ss [bad])) >>
+  qpat_assum `!gas_bb. lookup_block _ _ = SOME gas_bb ==> gas_ahead_agree _ _ _ _ _`
+    (qspec_then `bb8` (drule_then assume_tac)) >>
+  suspend "endpoint_local_exemption"
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_guard_returned]:
+  replay_endpoint_guard_returned
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_other_pad]:
+  `lowered_mem_ok eom (w2n s9.vs_initial_fmp) (stage 9) fn9 inst9 s9` by
+    (qpat_assum `~(~in_static_abort_prefix fn9 s9 /\ _)` mp_tac >> simp[]) >>
+  `context_source_memory_writes_disjoint cpl inst9 s9` by
+    drule_all_then ACCEPT_TAC lowered_writes_disjoint >>
+  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  Cases_on `source_memory_reads_disjoint cpl inst9 s9`
+  >- suspend "endpoint_other_pad_terminal" >>
+  disj1_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  disj2_tac >> CCONTR_TAC >>
+  drule_all_then (fn reads => qpat_assum `~source_memory_reads_disjoint cpl inst9 s9`
+    (CONTR_TAC o C MATCH_MP reads)) lowered_reads_disjoint
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_other_pad_terminal]:
+  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  `?bb9. lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
+          get_instruction bb9 s9.vs_inst_idx = SOME inst9` by
+    (`wf_function fn9` by
+       (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
+          (mp_tac o MATCH_MP (SPEC_ALL raw_reachable_wf)) >>
+        disch_then (fn th => qpat_assum `EVERY wf_function (stage 9).ctx_functions`
+          (ACCEPT_TAC o MATCH_MP th))) >>
+     `active_inst fn9 inst9 s9` by
+       (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
+          (ACCEPT_TAC o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
+     drule_all_then ACCEPT_TAC wf_active_lookup) >>
+  `Eff_MEMORY NOTIN write_effects inst9.inst_opcode` by
+    (mp_tac (Q.INST [`M` |-> `lowered_mem_fact eom (stage 9)`, `fn` |-> `fn9`,
+       `bb` |-> `bb9`, `inst` |-> `inst9`,
+       `s` |-> `s9 with <|vs_gas_readings := s9.vs_gas_readings ++ other_pad;
+                          vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>`]
+      createHaltRunTheory.create_halt_exempt_no_memory_write) >>
+     simp[venom_state_fupdcanon]) >>
+  `inst9.inst_opcode <> CODECOPY` by
+    (strip_tac >> qpat_assum `Eff_MEMORY NOTIN write_effects inst9.inst_opcode` mp_tac >>
+     qpat_assum `inst9.inst_opcode = CODECOPY` (fn opcode =>
+       simp_tac (srw_ss()) [opcode, venomEffectsTheory.write_effects_def,
+         venomEffectsTheory.empty_effects_def])) >>
+  qpat_assum `(inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\ _) \/ _` mp_tac >>
+  qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
+  qpat_assum `source_memory_reads_disjoint cpl inst9 s9` (fn reads =>
+    qpat_assum `context_source_memory_writes_disjoint cpl inst9 s9` (fn writes =>
+      qpat_assum `inst9.inst_opcode <> CODECOPY` (fn opcode =>
+        simp_tac (srw_ss()) [reads, writes, opcode]))) >>
+  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC ACCEPT_TAC)
 QED
 
 Resume focus_finalizer_selected_request_replay_own[static_crossing]:
@@ -1273,47 +1754,97 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_create_halt]:
     (CONJUNCTS_THEN2 assume_tac
       (qx_choosel_then [`src_fn`, `src_bb`, `create`, `stop`, `offset`, `ws`]
         (map_every assume_tac o CONJUNCTS))) >>
-  `entry_asm_state vs0 es0 with as_code := assemble prog' ++ vs0.vs_data_section =
-    entry_asm_state vs0 es0` by simp[entry_asm_state_def, asm_state_component_equality] >>
-  `k < LENGTH (call_requests es0)` by
-    (mp_tac (Q.INST [`t` |-> `post`, `es` |-> `es0`, `C` |-> `unit.cu_context`]
-       request_cut_entry_has_pending) >>
-     qpat_assum `entry_asm_state vs0 es0 with as_code := _ = _`
-       (PURE_REWRITE_TAC o single) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+  replay_endpoint_pending_asm >>
   `s8.vs_requests = s9.vs_requests` by
     (drule cfg_norm_joint_cursor_execution_frame >> strip_tac >>
      qpat_assum `execution_frame s8 = execution_frame s9`
        (mp_tac o Q.AP_TERM `\s. s.vs_requests`) >> simp[execution_frame_def]) >>
-  `s.vs_outcomes <> []` by
-    (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `t` |-> `post`]
-       recording_step_has_outcome) >>
-     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE asm_rewrite_tac[])) >>
-     disch_then ACCEPT_TAC) >>
-  `vs0.vs_requests = [] /\ vs0.vs_outcomes = MAP SND (call_trace es0)` by
-    (qpat_assum `asm_frame_rel_tail [] prog' vs0.vs_data_section es0 _ es0` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[asm_frame_rel_tail_nil, asm_frame_rel_def, entry_asm_state_def] >> strip_tac >> simp[]) >>
-  `s.vs_outcomes = DROP k (MAP SND (call_trace es0))` by
-    (qpat_assum `raw_reachable vs unit.cu_context fn inst s`
-       (fn th => qpat_assum `!rq rqs. record_request rq rqs = _`
-         (mp_tac o MATCH_MP raw_reachable_recorded_oracle_drop o C CONJ th)) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`vs = _`, `v7 = _`, `LENGTH s.vs_requests = k`, `vs0.vs_requests = []`,
-        `vs0.vs_outcomes = MAP SND (call_trace es0)`] >>
-     POP_ASSUM_LIST (K all_tac) >> simp[]) >>
-  `MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)` by
-    (qpat_assum `k < LENGTH (call_requests es0)` mp_tac >>
-     qpat_assum `s.vs_outcomes = DROP k _` (PURE_REWRITE_TAC o single) >>
-     POP_ASSUM_LIST (K all_tac) >> simp[call_requests_def, HD_DROP, EL_MAP] >>
-     strip_tac >>
-     `EL k (call_trace es0) = (FST (EL k (call_trace es0)), SND (EL k (call_trace es0)))`
-       by simp[] >>
-     metis_tac[MEM_EL]) >>
   conj_tac
   >- (disj2_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       suspend "create_halt_request_agreement") >>
   suspend "create_halt_replay_invariants"
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_native_stop]:
+  replay_endpoint_native_stop
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_native_success]:
+  replay_endpoint_native_success
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_native_beyond_cut]:
+  `trace_context native_fuel (stage 7) v7 =
+    trace_blocks [] 0 native_fuel (stage 7) root_sf
+      (root_entry with vs_gas_readings := raw ++ [0w])` by
+    (map_every (fn pat => qpat_assum pat mp_tac)
+       [`(stage 7).ctx_entry = SOME nm`, `lookup_function nm (stage 7).ctx_functions = SOME root_sf`,
+        `fn_entry_label root_sf = SOME lbl7`, `root_entry = _`, `Abbrev (v7 = _)`] >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[markerTheory.Abbrev_def, trace_context_def, trace_function_def, venom_state_fupdcanon] >>
+     metis_tac[]) >>
+  `trace_context native_fuel (stage 7) v7 =
+    before ++ ((p,d,inst8.inst_id),sf,inst8,u7)::after` by
+    (qpat_assum `trace_context native_fuel (stage 7) v7 = trace_blocks _ _ _ _ _ _`
+       (PURE_REWRITE_TAC o single) >>
+     qpat_assum `trace_blocks [] 0 native_fuel _ _ _ =
+       before ++ [((p,d,inst8.inst_id),sf,inst8,u7)] ++ after`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND, GSYM APPEND_ASSOC])) >>
+  `trace_agrees orc before` by
+    (mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `tr` |-> `before`,
+       `q8` |-> `JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8`,
+       `n` |-> `LENGTH (Kcut:((num # num) list # num # num) list)`]
+       request_cut_packet_mask_prefix_agree) >>
+     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+        TRY (qpat_assum `keys = Kcut ++ kr` (fn eq => PURE_REWRITE_TAC [eq])) >>
+        simp_tac (srw_ss()) [TAKE_LENGTH_APPEND] >>
+        map_every (fn pat => qpat_assum pat (fn eq => PURE_REWRITE_TAC [eq]))
+          [`LENGTH Kcut = LENGTH gs`, `raw = gs ++ gr`, `trace_gas before = ZIP (Kcut,gs)`] >>
+        simp_tac (srw_ss()) [TAKE_LENGTH_APPEND])) >>
+     simp_tac bool_ss [Abbr `orc`, focus_gas_oracle_def]) >>
+  `inst8.inst_opcode <> GAS` by
+    (qpat_assum `inv_memory_observation inst8.inst_opcode` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> Cases_on `inst8.inst_opcode` >>
+     simp[inv_memory_observation_def]) >>
+  `k < LENGTH u7.vs_requests` by decide_tac >>
+  qx_genl_tac [`a`, `b`, `f`, `i`, `u`] >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `stage 7`, `initial` |-> `vs0`, `fuel` |-> `native_fuel`,
+    `filling` |-> `raw ++ [0w]`, `pre` |-> `before`, `fn` |-> `sf`,
+    `i` |-> `inst8`, `s` |-> `u7`, `a` |-> `a`, `e` |-> `b`, `g` |-> `f`,
+    `inst` |-> `i`, `t` |-> `u`] request_cut_native_event_cover_before_count) >>
+  qpat_assum `Abbrev (v7 = _)`
+    (fn eq => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
+
+Resume focus_finalizer_selected_request_replay_own[endpoint_local_exemption]:
+  qpat_assum `create_halt_exempt (lowered_mem_fact eom (stage 9)) _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [create_halt_exempt_def]) >>
+  `fn_inst_wf fn9` by
+    (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
+       (mp_tac o CONJUNCT1 o MATCH_MP contextRawReachableTheory.raw_reachable_members) >>
+     qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     qpat_assum `o1_ctx_shape out.po_unit.cu_context`
+       (mp_tac o Q.SPEC `fn9` o REWRITE_RULE [EVERY_MEM] o
+        cj 3 o REWRITE_RULE [o1_ctx_shape_def]) >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[o1_fn_shape_def]) >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (qpat_assum `lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb`
+       (mp_tac o MATCH_MP lookup_block_MEM) >>
+     qpat_assum `fn_inst_wf fn9`
+       (mp_tac o Q.SPEC `bb` o REWRITE_RULE [fn_inst_wf_def]) >>
+     POP_ASSUM_LIST (K all_tac) >> simp[EVERY_MEM]) >>
+  qpat_assum `EVERY inst_wf bb.bb_instructions`
+    (fn wf => qpat_assum `create_halt_run (lowered_mem_fact eom (stage 9)) fn9 bb _ {} _`
+      (mp_tac o MATCH_MP createHaltRunPinTheory.create_halt_run_pin o CONJ wf)) >>
+  disch_then (qx_choosel_then [`pin_RQ`, `pin_SZ`, `pin_rq`, `pin_RD`] strip_assume_tac) >>
+  replay_endpoint_pending_asm >>
+  conj_tac
+  >- (disj2_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      suspend "endpoint_local_request_agreement") >>
+  suspend "endpoint_local_invariants"
 QED
 
 Resume focus_finalizer_selected_request_replay_own[historical_root]:
@@ -1324,16 +1855,12 @@ Resume focus_finalizer_selected_request_replay_own[join_recording]:
   replay_join_recording
 QED
 
+Resume focus_finalizer_selected_request_replay_own[join_recording_finish]:
+  finish_recording `sf`
+QED
+
 Resume focus_finalizer_selected_request_replay_own[earlier_native_stop]:
   replay_earlier_native_stop
-QED
-
-Resume focus_finalizer_selected_request_replay_own[endpoint_native_stop]:
-  replay_endpoint_native_stop
-QED
-
-Resume focus_finalizer_selected_request_replay_own[endpoint_native_success]:
-  replay_endpoint_native_success
 QED
 
 Resume focus_finalizer_selected_request_replay_own[exit]:
@@ -1423,7 +1950,7 @@ Resume focus_finalizer_selected_request_replay_own[decode_read_crossing]:
      strip_tac >> strip_tac >> fs[]) >>
   drule_all_then strip_assume_tac request_cut_cfg_guard_projection >>
   qpat_assum `inv_memory_observation inst8.inst_opcode /\ ~in_revert_forward fn8 s8 ==> _`
-    (drule_all_then (assume_tac o CONJUNCT2)) >>
+    (drule_all_then (assume_tac o CONJUNCT1 o CONJUNCT2)) >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `initial` |-> `vs0`,
     `src` |-> `fn7`, `t` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`,
     `dst` |-> `fn8`, `inst` |-> `inst8`]
