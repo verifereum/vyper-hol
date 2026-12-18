@@ -868,6 +868,83 @@ Proof
   Cases_on `s.vs_outcomes` >> gvs[next_inst_def, IS_PREFIX_APPEND]
 QED
 
+Triviality window_create_abort_kind:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  MEM i.inst_opcode [CREATE; CREATE2] /\
+  block_step bb s = (Abort ExHalt_abort u,T) /\
+  ~s.vs_call_ctx.cc_static /\
+  eval_operand (EL 2 i.inst_operands) s = SOME SZ ==>
+  2 * max_code_size < w2n SZ \/ s.vs_outcomes = []
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `step_inst_base i s = Abort ExHalt_abort u` by
+    gvs[block_step_def, AllCaseEqs()] >>
+  qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+  qpat_x_assum `step_inst_base i s = Abort ExHalt_abort u` mp_tac >>
+  simp[step_inst_base_opcode_eqs, AllCaseEqs(), exec_create_abort_iff] >>
+  strip_tac >> gvs[]
+QED
+
+Theorem window_halt_kind:
+  !M fn bb j tv s0 RQ SZ rq RD.
+    (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+    EVERY inst_wf bb.bb_instructions /\ ~s0.vs_call_ctx.cc_static /\
+    create_halt_run
+      (\fn i st. M fn i st /\
+         (st.vs_inst_idx = j ==>
+            st.vs_requests = RQ /\
+            eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+            st.vs_gas_readings = RD /\
+            ?value off.
+              eval_operand (EL 0 i.inst_operands) st = SOME value /\
+              eval_operand (EL 1 i.inst_operands) st = SOME off /\
+              venom_create_request st value off SZ
+                (if i.inst_opcode = CREATE then NONE
+                 else eval_operand (EL 3 i.inst_operands) st) = rq))
+      fn bb j tv s0 ==>
+    2 * max_code_size < w2n SZ \/
+    LENGTH RQ = LENGTH s0.vs_requests + LENGTH s0.vs_outcomes
+Proof
+  ntac 6 gen_tac >> qid_spec_tac `tv` >>
+  measureInduct_on `j - s0.vs_inst_idx` >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule create_halt_run_index_le >> strip_tac >>
+  drule pin_run_fetch >> disch_then (qx_choose_then `i` assume_tac) >>
+  Cases_on `s0.vs_inst_idx = j`
+  >- (drule_all pin_run_terminal >> simp[] >> strip_tac >>
+      mp_tac (Q.INST [`bb` |-> `bb`, `i` |-> `i`, `s` |-> `s0`,
+        `u` |-> `u`, `SZ` |-> `SZ`] window_create_abort_kind) >> simp[]) >>
+  `s0.vs_inst_idx < j` by decide_tac >>
+  `!t ts. t.vs_inst_idx = SUC s0.vs_inst_idx /\
+     t.vs_call_ctx = s0.vs_call_ctx /\
+     LENGTH t.vs_requests + LENGTH t.vs_outcomes =
+       LENGTH s0.vs_requests + LENGTH s0.vs_outcomes /\
+     create_halt_run (window_pin M j RQ SZ rq RD) fn bb j ts t ==>
+     2 * max_code_size < w2n SZ \/
+     LENGTH RQ = LENGTH s0.vs_requests + LENGTH s0.vs_outcomes` by
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_x_assum `!y:num. _` (qspec_then `t.vs_inst_idx` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (qspec_then `t` mp_tac) >> asm_rewrite_tac[] >>
+     disch_then (qspecl_then [`ts`, `RQ`, `SZ`, `rq`, `RD`] mp_tac) >>
+     simp[]) >>
+  Cases_on `MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]`
+  >- (drule_all pin_run_assert >> strip_tac >>
+      qpat_assum `!t ts. t.vs_inst_idx = _ /\ _ ==> _`
+        (qspecl_then [`next_inst s0`, `tv`] mp_tac) >>
+      simp[next_inst_def, ADD1]) >>
+  drule_all pin_run_plain >> strip_tac >>
+  `i.inst_opcode <> INVOKE` by
+    (strip_tac >> fs[write_effects_def, all_effects_def]) >>
+  drule_all window_block_step_budget >> strip_tac >>
+  drule block_step_increments_idx >> strip_tac >>
+  `u.vs_call_ctx = s0.vs_call_ctx` by
+    (drule_all halt_step_ok >> strip_tac >>
+     drule_all step_inst_base_preserves_all >> simp[next_inst_def]) >>
+  first_x_assum drule_all >> simp[]
+QED
+
 Triviality window_pin_observations:
   EVERY inst_wf bb.bb_instructions /\
   create_halt_run (window_pin M j RQ SZ rq RD) (fn:ir_function) bb j tv s ==>
