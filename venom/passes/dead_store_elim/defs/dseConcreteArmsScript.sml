@@ -1,6 +1,7 @@
 (*
  * NOT FOR LANDING. Scratch: tags each store the draft memory analysis
- * deletes with the rule that decides it, for a harness run.
+ * deletes with the rule that decides it, for a harness run. The tags run
+ * on the walk without the rerun rule; "rerun" marks a store that rule keeps.
  *)
 Theory dseConcreteArms
 Ancestors
@@ -11,7 +12,8 @@ Definition dse_arm_tag_def:
   dse_arm_tag dfg cfg bp fn bb j =
     let inst = EL j bb.bb_instructions in
     let loc = bp_get_write_location dfg bp inst AddrSp_Memory in
-    if inst.inst_outputs <> [] then "outputs"
+    if ~dse_pin_dead T dfg cfg bp fn bb j then "rerun"
+    else if inst.inst_outputs <> [] then "outputs"
     else if loc.ml_size = SOME 0 then "empty"
     else if ~ml_is_fixed loc then "unfixed"
     else if dse_not_live_check dfg cfg FEMPTY bp loc AddrSp_Memory fn bb j
@@ -30,7 +32,7 @@ Definition dse_arm_tags_def:
         NONE => []
       | SOME bb =>
           MAP (dse_arm_tag dfg cfg bp fn bb)
-              (FILTER (dse_pin_dead dfg cfg bp fn bb)
+              (FILTER (dse_pin_dead F dfg cfg bp fn bb)
                       (COUNT_LIST (LENGTH bb.bb_instructions))))
       cfg.cfg_dfs_pre)
 End
@@ -38,7 +40,7 @@ End
 Definition dse_arm_rounds_def:
   (dse_arm_rounds 0 fn = []) /\
   (dse_arm_rounds (SUC n) fn =
-     case dse_mem_dead_ids fn of
+     case dse_mem_dead_ids F fn of
        [] => []
      | ids => dse_arm_tags fn ++
               dse_arm_rounds n (dse_round_list ids AddrSp_Memory fn))
