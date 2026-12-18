@@ -1073,7 +1073,7 @@ Proof
 QED
 
 Triviality inl_site_forward_decode_prefix_room:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   cut_safe_decode_stop f.if_prov tn f.if_fn f.if_state /\
   f.if_tvar = tn.t_var /\
@@ -1130,17 +1130,17 @@ Proof
      qexists_tac `bb` >> simp[]) >>
   simp[in_decode_abort_prefix_def] >>
   mp_tac (Q.INST [`d` |-> `0`, `t` |-> `a.ia_state`, `reloc` |-> `src`]
-    (SPEC_ALL inl_site_decode_stop_from_values)) >>
+    (SPEC_ALL inl_site_decode_stop_from_values_at)) >>
   simp[]
 QED
 
-Theorem inl_site_forward_projected_decode_prefix:
+Theorem inl_site_forward_projected_decode_prefix_at:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   inl_decode_forward_room sites dyn f a.ia_state /\
   (!v. v IN discarded owner ==> ~retpc_var fn v) /\
   (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
@@ -1150,9 +1150,6 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o REWRITE_RULE [inl_site_boundary_projected_def]) >>
-  `occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s` by
-    (drule occ_frame_reachable_annotation >>
-     disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
   qabbrev_tac `owners = owner::MAP (\u. u.of_owner) U` >>
   qabbrev_tac `projected_taint =
     tn with t_var := inl_decode_mask_tvar (discarded owner) s tn.t_var` >>
@@ -1170,6 +1167,29 @@ Proof
   mp_tac (Q.INST [`tn` |-> `projected_taint`, `births` |-> `B`]
     inl_site_forward_decode_prefix_room) >>
   impl_tac >- simp[Abbr `owners`] >> simp[]
+QED
+
+Theorem inl_site_forward_projected_decode_prefix:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  wf_function fn /\ fn_inst_wf fn /\ cut_safe_decode_stop G tn fn s /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\
+  inl_decode_forward_room sites dyn f a.ia_state /\
+  (!v. v IN discarded owner ==> ~retpc_var fn v) /\
+  (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+    inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)) ==>
+  in_decode_abort_prefix a.ia_fn a.ia_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
+    fs[inl_site_boundary_projected_def] >>
+  drule occ_frame_reachable_annotation >>
+  disch_then (qspec_then `lo` assume_tac) >>
+  mp_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_site_forward_projected_decode_prefix_at))) >>
+  simp[]
 QED
 
 Theorem inl_site_forward_decode_prefix:
@@ -1206,7 +1226,7 @@ Proof
        inl_decode_forward_room_from_headroom) >> fs[] >>
      disch_then irule >> metis_tac[]) >>
   mp_tac (Q.INST [`owners` |-> `owner::MAP (\u. u.of_owner) U`,
-                  `births` |-> `B`] inl_site_forward_decode_prefix_room) >>
+                  `births` |-> `B`, `shape` |-> `ShapeO1`] inl_site_forward_decode_prefix_room) >>
   impl_tac >- simp[] >> simp[]
 QED
 
@@ -1257,7 +1277,7 @@ Proof
   simp[dead_result_rel_def] >> metis_tac[]
 QED
 
-Triviality inl_replay_base_finish:
+Theorem inl_replay_base_finish:
   inl_at_activation vs C a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
   active_inst a.ia_fn j a.ia_state /\ j.inst_opcode <> INVOKE /\
   step_inst_base j a.ia_state = r' /\
@@ -1281,7 +1301,7 @@ Proof
   simp[inl_target_result_def] >> qexists_tac `fuel` >> simp[]
 QED
 
-Triviality inl_replay_forward_source:
+Theorem inl_replay_forward_source:
   joint_segment C (JointConfig stk PG G tn fn inst s oms om hs h) w qe /\
   decoration_finish C r qe /\
   active_inst fn inst s /\ ALL_DISTINCT (fn_labels fn) /\
