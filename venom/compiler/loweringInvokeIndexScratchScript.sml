@@ -1037,8 +1037,8 @@ fun invoke_contained_steps_tac thms = rpt (FIRST [
   CHANGED_TAC (simp ([fixed_emit_no_invoke, added_insts_return_every,
     added_insts_fresh_label_every, added_insts_new_block_every, LET_THM,
     pairTheory.FORALL_PROD, pairTheory.UNCURRY_DEF] @ thms)),
-  ho_match_mp_tac added_insts_contained_bind >> conj_tac,
-  ho_match_mp_tac added_insts_contained_ignore >> conj_tac,
+  (ho_match_mp_tac added_insts_contained_bind ORELSE irule added_insts_contained_bind) >> conj_tac,
+  (ho_match_mp_tac added_insts_contained_ignore ORELSE irule added_insts_contained_ignore) >> conj_tac,
   gen_tac]);
 
 Triviality contained_create_ctor_args_invokes:
@@ -1112,6 +1112,48 @@ Triviality contained_create_offset_invokes:
 Proof
   Cases_on `origin_fold_value e` >> simp[added_insts_return_every] >>
   Cases_on `l` >> simp[added_insts_return_every]
+QED
+
+Triviality contained_create_call_invokes:
+  (!e ety. MEM e es ==> ^contained_value_invokes func Q (cfn ce ety e)) ==>
+  ^contained_value_invokes func Q
+    (compile_call cfn ce rt (ty:type) (CreateTarget kind has_salt rof order) es (dflt:expr option))
+Proof
+  strip_tac >>
+  `!e ety. MEM e es ==> ^contained_operand_invokes func Q (lower_value cfn ce ety e)` by
+    (rpt gen_tac >> strip_tac >> simp[] >> irule contained_lower_value_invokes >> fs[]) >>
+  `!e. MEM e es ==> ^contained_operand_invokes func Q
+    (case origin_fold_value e of
+       Literal _ (IntL i) => comp_return (Lit (i2w i))
+     | _ => lower_value cfn ce (expr_type e) e)` by
+    (rpt gen_tac >> strip_tac >> irule contained_create_offset_invokes >> simp[]) >>
+  `!opt. (!e. opt = SOME e ==> MEM e es) ==>
+    ^(inst [alpha |-> ``:operand option``] contained_invokes) func Q
+      (compile_create_salt cfn ce opt)` by
+    (gen_tac >> strip_tac >> irule contained_create_salt_invokes >> metis_tac[]) >>
+  `!args raw later. (!e. MEM e args ==> MEM e es) ==>
+    ^(inst [alpha |-> ``:operand # operand``] contained_invokes) func Q
+      (compile_create_blueprint_args cfn ce raw later args)` by
+    (rpt gen_tac >> strip_tac >> irule contained_create_blueprint_args_invokes >> metis_tac[]) >>
+  `!bc value args salt. MEM bc es /\ MEM value es /\
+      (!e. MEM e args \/ salt = SOME e ==> MEM e es) ==>
+    ^contained_operand_invokes func Q (compile_raw_create cfn ce bc value args salt rof)` by
+    (rpt gen_tac >> strip_tac >> irule contained_raw_create_invokes >> metis_tac[]) >>
+  `!t (p:operand # compile_state). SND (as_stack_val t p) = SND p` by
+    simp[pairTheory.FORALL_PROD, as_stack_val_def] >>
+  fs[compile_call_def] >>
+  Cases_on `es` >-
+    (fs[compile_create_call_def] >> invoke_contained_steps_tac []) >>
+  rename1 `MEM _ (target::rest)` >>
+  Cases_on `rest` >-
+    (fs[compile_create_call_def] >> invoke_contained_steps_tac []) >>
+  rename1 `MEM _ (target::value::args)` >>
+  Cases_on `args` >> TRY (Cases_on `t`) >> Cases_on `kind` >> Cases_on `has_salt` >>
+  fs[compile_create_call_def] >>
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [create_fixed_steps_no_invoke]),
+    IF_CASES_TAC >> fs[]]) >>
+  first_x_assum irule >>
+  simp[] >> metis_tac[MEM_FRONT_NOT_NIL, MEM_LAST_NOT_NIL, NOT_NIL_CONS, MEM]
 QED
 
 Triviality contained_intcall_invoke_origin:
