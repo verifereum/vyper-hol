@@ -1,7 +1,142 @@
 Theory loweringInvokeIndexScratch
 Ancestors
-  callLayoutDefs compileVyper exprLoweringProps fragExec functionInlinerPtrCheck
-  vyperTypeContract
+  list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
+  exprLowering exprLoweringProps fragExec functionInlinerPtrCheck vyperTypeContract
+  compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult
+
+Triviality emitted_insts_same_blocks:
+  same_blocks first last ==> added_insts first last = emitted_insts first last
+Proof
+  simp[same_blocks_def, added_insts_def, emitted_insts_def,
+       state_insts_def, all_blocks_def, FLAT_APPEND, rich_listTheory.DROP_APPEND]
+QED
+
+Triviality fresh_vars_keeps_code:
+  !n first outs last.
+    fresh_vars n first = (outs,last) ==>
+    same_blocks first last /\ first.cs_current_insts = last.cs_current_insts /\
+    first.cs_next_id = last.cs_next_id
+Proof
+  Induct >> simp[fresh_vars_def, comp_return_def, comp_bind_def, same_blocks_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[fresh_var_def]) >>
+  strip_tac >> gvs[] >> first_x_assum drule >> simp[same_blocks_def]
+QED
+
+Triviality multi_invoke_suffix:
+  emit_multi_op INVOKE ops n first = (outs,last) ==>
+  same_blocks first last /\ ci_mono first last /\
+  ?names. outs = MAP Var names /\
+          emitted_insts first last = [mk_inst first.cs_next_id INVOKE ops names]
+Proof
+  strip_tac >>
+  `ci_mono first last` by metis_tac[ci_mono_emit_multi_op, pairTheory.SND] >>
+  qpat_x_assum `emit_multi_op _ _ _ _ = _` mp_tac >>
+  simp[emit_multi_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  pairarg_tac >> gvs[] >> strip_tac >>
+  drule fresh_vars_keeps_code >> strip_tac >> gvs[] >>
+  gvs[emit_inst_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+      fresh_id_def, emit_def, same_blocks_def, emitted_insts_def, DROP_LENGTH_APPEND] >>
+  rename1 `fresh_vars _ _ = (outputs,_)` >> qexists_tac `outputs` >> simp[]
+QED
+
+Triviality intcall_invoke_between_stages:
+  cs_extends start after_return /\
+  cs_extends after_return after_supplied /\
+  cs_extends after_supplied before_invoke /\
+  cs_extends before_invoke after_invoke /\
+  cs_extends after_invoke end_call /\
+  same_blocks before_invoke after_invoke /\
+  EVERY (\inst. inst.inst_opcode <> INVOKE) (added_insts start after_return) /\
+  EVERY (\inst. inst.inst_opcode <> INVOKE) (added_insts after_invoke end_call) /\
+  emitted_insts before_invoke after_invoke = [call_inst] /\
+  MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
+  MEM inst (added_insts after_return after_supplied) \/
+  MEM inst (added_insts after_supplied before_invoke) \/ inst = call_inst
+Proof
+  strip_tac >>
+  drule_then assume_tac emitted_insts_same_blocks >>
+  `added_insts start end_call =
+    added_insts start after_return ++ added_insts after_return after_supplied ++
+    added_insts after_supplied before_invoke ++ [call_inst] ++
+    added_insts after_invoke end_call` by
+    (imp_res_tac cs_extends_trans >> imp_res_tac added_insts_append >> fs[]) >>
+  fs[MEM_APPEND, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality intcall_invoke_origins:
+  compile_call compile_expr cenv ret_ty ty (IntCall abstract func_id)
+    supplied default_ret start = (call_vv,end_call) ==>
+  ?after_return after_supplied before_invoke after_invoke call_inst
+   supplied_ops default_ops defaults flags arg_types.
+    defaults = omitted_defaults cenv (nsid_to_string func_id) (LENGTH supplied) /\
+    arg_types = TAKE (LENGTH supplied + LENGTH defaults)
+                (cenv.ce_func_param_types (nsid_to_string func_id)) /\
+    compile_stage_intcall_args compile_expr cenv supplied flags arg_types
+      after_return = (supplied_ops,after_supplied) /\
+    compile_stage_intcall_args compile_expr
+      (cenv_without_defaults cenv (nsid_to_string func_id)) defaults
+      (DROP (LENGTH supplied) flags) (DROP (LENGTH supplied) arg_types)
+      after_supplied = (default_ops,before_invoke) /\
+    cs_extends start after_return /\ cs_extends after_return after_supplied /\
+    cs_extends after_supplied before_invoke /\ cs_extends before_invoke after_invoke /\
+    cs_extends after_invoke end_call /\ same_blocks before_invoke after_invoke /\
+    emitted_insts before_invoke after_invoke = [call_inst] /\
+    !inst. MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
+      MEM inst (added_insts after_return after_supplied) \/
+      MEM inst (added_insts after_supplied before_invoke) \/ inst = call_inst
+Proof
+  strip_tac >>
+  Cases_on `cenv.ce_func_info (nsid_to_string func_id)` >>
+  rename1 `cenv.ce_func_info _ = (ret_count,info)` >>
+  PairCases_on `info` >>
+  drule_all_then strip_assume_tac compile_call_intcall_shape >>
+  rename1 `compile_stage_intcall_args compile_expr cenv supplied flags _ after_return =
+    (supplied_ops,after_supplied)` >>
+  rename1 `compile_stage_intcall_args compile_expr (cenv_without_defaults cenv _)
+    _ _ _ after_supplied = (default_ops,before_invoke)` >>
+  `!env es f ts st. ci_mono st
+     (SND (compile_stage_intcall_args compile_expr env es f ts st))` by
+    simp[ci_mono_compile_stage_intcall_args, cj 1 compile_expr_ci_mono] >>
+  `cs_extends after_return after_supplied /\ cs_extends after_supplied before_invoke` by
+    metis_tac[ci_mono_def, pairTheory.SND] >>
+  `?after_invoke call_inst.
+      cs_extends start after_return /\ cs_extends before_invoke after_invoke /\
+      cs_extends after_invoke end_call /\ same_blocks before_invoke after_invoke /\
+      emitted_insts before_invoke after_invoke = [call_inst] /\
+      EVERY (\i. i.inst_opcode <> INVOKE) (added_insts start after_return) /\
+      EVERY (\i. i.inst_opcode <> INVOKE) (added_insts after_invoke end_call)` by
+    (Cases_on `0 < ret_count` >> gvs[]
+     >- (drule_then strip_assume_tac added_insts_allocate >>
+         drule_then strip_assume_tac multi_invoke_suffix >>
+         rename1 `store_multi_results _ _ _ after_invoke = (u,end_call)` >>
+         Cases_on `u` >> drule store_multi_results_shape >> strip_tac >>
+         qexists_tac `after_invoke` >>
+         `added_insts after_invoke end_call = emitted_insts after_invoke end_call`
+           by simp[emitted_insts_same_blocks] >>
+         simp[mk_inst_def] >> fs[ci_mono_def] >>
+         conj_tac
+         >- (irule cs_extends_same_block >> fs[same_blocks_def, IS_PREFIX_APPEND] >>
+             metis_tac[]) >>
+         fs[EVERY_MEM]) >>
+     Cases_on `info0 = 0` >> gvs[] >>
+     TRY (drule_then strip_assume_tac added_insts_allocate) >>
+     drule added_insts_emit_void >> strip_tac >>
+     qexists_tac `end_call` >>
+     `same_blocks before_invoke end_call` by
+       (qpat_x_assum `emit_void _ _ _ = _` mp_tac >>
+        gvs[emit_void_def, comp_bind_def, fresh_id_def, emit_def, same_blocks_def] >>
+        strip_tac >> gvs[]) >>
+     `!st. added_insts st st = []` by simp[added_insts_def] >>
+     imp_res_tac emitted_insts_same_blocks >>
+     gvs[ci_mono_def, mk_inst_def, cs_extends_refl]) >>
+  qexistsl_tac [`after_return`,`after_supplied`,`before_invoke`,`after_invoke`,
+    `call_inst`,`supplied_ops`,`default_ops`,`omitted_defaults cenv
+         (nsid_to_string func_id) (LENGTH supplied)`,`flags`,
+    `TAKE (LENGTH supplied +
+       LENGTH (omitted_defaults cenv (nsid_to_string func_id) (LENGTH supplied)))
+         (cenv.ce_func_param_types (nsid_to_string func_id))`] >>
+  simp[] >> metis_tac[intcall_invoke_between_stages]
+QED
 
 val lowering_invoke_index_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
