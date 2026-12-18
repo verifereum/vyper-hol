@@ -105,7 +105,8 @@ Proof
   simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[]
   >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
   >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  >- (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
+      simp[] >> metis_tac[]) >>
   irule frame_reachable_while_ret >> simp[] >> metis_tac[]
 QED
 
