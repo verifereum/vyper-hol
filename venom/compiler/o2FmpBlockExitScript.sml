@@ -2,7 +2,7 @@ Theory o2FmpBlockExit
 Ancestors
   o2FmpLoweringContext o2FmpLoweringHandoffDefs o2PassContract o1PassContract
   fmpStageBlockSimCode fmpStageOpBase fmpStageFocus fmpStageRel fmpStageOpCode
-  fmpStageTermSimBasic fmpStageTermSimSelfdestruct fmpStageTermSimReturn
+  fmpStageTermSimBasic fmpStageTermSimSelfdestruct fmpStageTermSimReturn fmpStageFmpStepsRetExec
   fmpStageOpFrameForwardFetch fmpStageOpFrameForwardScalars fmpStageOpFrameForwardAbort
   fmpStageCoverForwardAssemble fmpStageCoverForwardBoundary fmpLowerDefs
   decodeStopReach decodeAbortBlock decodeAbortDefs ptrDiscipline ptrSafeRun
@@ -15,11 +15,11 @@ Ancestors
 Theorem fmp_stretch_block_exit_facts[local]:
   fmp_stretch_root D X X' vs' fmp eom /\
   frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
-  MEM inst.inst_opcode [RETURNDATACOPY; REVERT; RETURN; SELFDESTRUCT] ==>
+  MEM inst.inst_opcode [RETURNDATACOPY; REVERT; RETURN; SELFDESTRUCT; RET] ==>
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   o1_fn_shape_at ShapeO2 X fn /\ wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\
-  fn.fn_fmp_signature = NONE /\ taint_ok fn tn inst s /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ taint_ok fn tn inst s /\
   taint_within D X (fmp_src_root vs' fmp gs) /\
   ?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
 Proof
@@ -35,7 +35,8 @@ Proof
   `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
   qpat_x_assum `fmp_stage_input _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
-  `all_reachable fn /\ fn.fn_fmp_signature = NONE` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `all_reachable fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn` by
+    fs[fmp_free_ctx_def, EVERY_MEM] >>
   `taint_ok fn tn inst s` by metis_tac[ptr_state_ok_def] >>
   rename1 `EVERY (fn_static_ptr_ok P) X.ctx_functions` >>
   `FDOM G SUBSET fn_pv P fn` by
@@ -321,6 +322,32 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   qexists_tac `te` >> simp[] >>
   qpat_x_assum `step_inst k X' inst t = _` mp_tac >> simp[step_inst_non_invoke]
+QED
+
+Theorem fmp_stretch_ret:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = RET /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T fn fn' PG G tn s t fl /\
+  terminates (step_inst k X inst s) ==>
+  active_inst fn' inst t /\
+  ?ret ret'.
+    step_inst k X inst s = IntRet ret s /\
+    (!k'. step_inst k' X' inst t = IntRet ret' t) /\
+    ret'.iret_values = ret.iret_values /\
+    ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE /\
+    ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom fl)
+      tn.t_mem s.vs_memory t.vs_memory /\
+    ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+    s.vs_returndata = t.vs_returndata
+Proof
+  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac fmp_stretch_block_exit_facts >> simp[MEM] >> strip_tac >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    (irule fmp_static_use_retained >> simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
+  drule_all fmp_focus_ret_result_at >>
+  disch_then (qspec_then `X'` ACCEPT_TAC)
 QED
 
 Theorem fmp_stretch_revert_abort:
