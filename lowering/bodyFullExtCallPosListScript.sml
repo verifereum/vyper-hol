@@ -164,6 +164,7 @@ Theorem extcall_request_positional_packing_outcome_named_kept:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -176,6 +177,7 @@ Theorem extcall_request_positional_packing_outcome_named_kept:
     (\H res ee G tn t.
       extcall_positional_post keep_pure DF lo d ctx func cenv cx env
         kw_es xs svs sa sb es s0 G0 tn0 H res ee G tn t /\
+      ghost_sites_placed ctx G t /\
       ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) xs)) cenv cx s0 tn0 t tn /\
       (~exprs_can_mutate cenv xs ==>
         ctor_immutable_kept lo [] cenv cx s0 tn0 t tn))
@@ -366,6 +368,7 @@ Proof
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
       t.vs_inst_idx = LENGTH sm.cs_current_insts /\
       wb_frame cenv es ee sa s0 t /\
@@ -890,7 +893,8 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   qunabbrev_tac `snap` >>
   reverse conj_tac
-  >- (conj_asm1_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_asm1_tac
       >- (irule ctor_immutable_kept_append >>
           qexistsl_tac [`t`,`tn1`] >> simp[]) >>
       disch_tac >>
@@ -994,6 +998,7 @@ Theorem extcall_request_positional_packing_outcome_named:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -1003,8 +1008,10 @@ Theorem extcall_request_positional_packing_outcome_named:
   gas_outcome_full_mods
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0 (eval_exprs cx xs) (es,s0,G0,tn0)
-    (extcall_positional_post keep_pure DF lo d ctx func cenv cx env
-      kw_es xs svs sa sb es s0 G0 tn0)
+    (\H res ee G tn t.
+      extcall_positional_post keep_pure DF lo d ctx func cenv cx env
+        kw_es xs svs sa sb es s0 G0 tn0 H res ee G tn t /\
+      ghost_sites_placed ctx G t)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -1013,7 +1020,9 @@ Proof
   irule_at Any (Q.SPEC `keep_pure` extcall_request_positional_packing_outcome_named_kept) >>
   qexistsl_tac [`tops`,`svs`,`shadow_sb`,`shadow_sa`,`shadow_func`,`sb`,`sa`,
                 `mods`,`kw_es`,`keep_pure`,`exps`,`env`,`d`] >>
-  simp[] >> first_assum ACCEPT_TAC
+  simp[] >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _`
+    (drule_then ACCEPT_TAC)
 QED
 
 Theorem extcall_request_positional_packing_outcome =
