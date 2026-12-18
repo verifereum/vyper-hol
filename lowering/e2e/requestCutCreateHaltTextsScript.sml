@@ -2676,3 +2676,45 @@ val () =
   if null (free_vars s3_callback_h1_h2_text)
   then print_text "S3 with the H1/H2 callback" s3_callback_h1_h2_text
   else raise Fail "free variable in S3 with the H1/H2 callback";
+
+(* Case B, route 3 cut to an oversized CREATE: a stage-7 reachable create
+   within the request cut whose initcode is oversized walks back to a
+   source reachable create with the same request count and an oversized
+   initcode, under request_cut_pre_dft_recording's pipeline hypotheses. *)
+val oversized_create_walk_text = ``
+  !rp unit pre supply entry stage D v7 fmp vi clip k fn i t.
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  unit_wf unit /\ o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\
+  run_pipeline_stages rp o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  (!j. j < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
+  (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
+  (!j. j <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row j) (stage j).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+  code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
+  vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+  clip = (vi with vs_outcomes := TAKE (k - LENGTH vi.vs_requests) vi.vs_outcomes) /\
+  o1_inv D 0 (stage 0) clip /\ raw_safe_rq_upto D 0 k unit.cu_context vi /\
+  raw_reachable v7 (stage 7) fn i t /\ MEM i.inst_opcode [CREATE; CREATE2] /\
+  LENGTH t.vs_requests <= k /\ ~inst_create_size_ok i t ==>
+  ?f j s. raw_reachable vi unit.cu_context f j s /\
+    MEM j.inst_opcode [CREATE; CREATE2] /\
+    LENGTH s.vs_requests = LENGTH t.vs_requests /\ ~inst_create_size_ok j s``;
+
+(* The missing single-path fact: an aborting reachable step ends the run,
+   so no reachable step records past its requests. *)
+val abort_step_requests_bound_text = ``
+  !vs C f j u fuel' a h fn inst s fuel s'.
+  EVERY wf_function C.ctx_functions /\
+  raw_reachable vs C f j u /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel' C j u = Abort a h /\
+  raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+  step_inst fuel C inst s = OK s' ==>
+  LENGTH s'.vs_requests <= LENGTH u.vs_requests``;
+val () = List.app (fn (l, t) =>
+  if null (free_vars t) then print_text l t else raise Fail ("free variable in " ^ l))
+  [("case B oversized create walk", oversized_create_walk_text),
+   ("abort step requests bound", abort_step_requests_bound_text)];
