@@ -98,7 +98,7 @@ Proof
   gvs[]
 QED
 
-Theorem make_ssa_presort_lockstep_sim[local]:
+Theorem make_ssa_presort_lockstep_sim:
   current_wf_phi_context s fn renamed s' A H events /\
   fn' = fn with fn_blocks :=
     simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed /\
