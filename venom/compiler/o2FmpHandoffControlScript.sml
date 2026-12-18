@@ -97,12 +97,6 @@ Proof
   gvs[revert_forward_pair_def, get_instruction_def, AllCaseEqs()]
 QED
 
-Theorem fmp_handoff_enters_functional[local]:
-  enters_block fn s t /\ enters_block fn s u ==> t = u
-Proof
-  rw[enters_block_def] >> gvs[]
-QED
-
 Theorem fmp_handoff_jump_landed_layout:
   wf_function fr.hfr_fn /\
   fr.hfr_context.ctx_entry = fr.hfr_source.ctx_entry /\
@@ -298,7 +292,7 @@ Proof
       qpat_x_assum `MEM lbl (fn_labels fr.hfr_fn)` (assume_tac o REWRITE_RULE [fn_labels_def]) >>
       drule_all fmp_stretch_back_block_entry >>
       disch_then (qx_choosel_then [`s0`, `j`] strip_assume_tac) >>
-      `s0 = s1` by metis_tac[fmp_handoff_enters_functional] >>
+      `s0 = s1` by fs[enters_block_def] >> gvs[] >>
       qpat_x_assum `s0 = s1` SUBST_ALL_TAC >>
       drule_all fmp_handoff_jump_landed_layout >>
       disch_then (qx_choosel_then [`b1`, `b1'`, `tphi`, `m`, `t1`, `lo1`, `fl1`]

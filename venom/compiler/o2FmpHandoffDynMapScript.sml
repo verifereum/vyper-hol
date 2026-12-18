@@ -5,7 +5,8 @@ Ancestors
   fmpStageFocus fmpStageRel fmpStageOpBase fmpStageFmpStepsRetpcErasedLive fmpStageDallocaMarks
   unitShapeDefs o2UnitShapeDefs o2PassContract ptrStaticDiscipline ptrDiscipline pointerConfinedDefs contextActiveInstProps
   dftGasToListReachBoundary contextCodegenRel
-  lowerDloadPtrDynamicSupport o1LowerDloadRelocationKernel o1LowerDloadAddressArithmetic
+  lowerDloadPtrClosure lowerDloadPtrStatic lowerDloadPtrDynamicSupport
+  o1LowerDloadRelocationKernel o1LowerDloadAddressArithmetic
   o1PassContract venomInst venomState venomWf venomWfProps cfgWf cfgDefs
   fmpRestoreErase fmpRestoreEraseProps fmpRestoreEraseShape fmpRestoreErasePlan
   livenessDefs irSupply finite_map pred_set arithmetic list words
@@ -426,6 +427,28 @@ Theorem fmp_dyn_visit_map_submap:
   fmp_dyn_visit_map fr pt vs k a m'
 Proof
   simp[fmp_dyn_visit_map_def] >> metis_tac[fmp_dyn_generation_map_submap]
+QED
+
+Triviality fmp_pointer_not_retpc:
+  retpc_shape_ok fn /\ v IN fn_pv P fn ==> ~retpc_var fn v
+Proof
+  strip_tac >>
+  `!x. x IN pointer_derived_vars fn (ptr_roots P fn) ==> ~retpc_var fn x` by
+    (MATCH_MP_TAC (BETA_RULE (Q.INST [`X` |-> `\x. ~retpc_var fn x`,
+       `roots` |-> `ptr_roots P fn`] pointer_derived_vars_induction)) >>
+     simp[FINITE_ptr_roots] >> conj_tac
+     >- (simp[ptr_roots_def, alloca_roots_def, inst_output_def, AllCaseEqs()] >>
+         rpt strip_tac >> fs[retpc_shape_ok_def] >>
+         rename1 `retpc_var fn reg` >>
+         qpat_assum `!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
+                      retpc_var fn x ==> _` (qspecl_then [`inst`, `reg`] mp_tac) >>
+         simp[]) >>
+     rpt gen_tac >> disch_tac >> strip_tac >>
+     fs[retpc_shape_ok_def] >>
+     qpat_assum `!inst x. MEM inst (fn_insts fn) /\ MEM x inst.inst_outputs /\
+                  retpc_var fn x ==> _` drule_all >> strip_tac >>
+     gvs[is_pointer_preserving_op_def, MEM]) >>
+  fs[fn_pv_def]
 QED
 
 Theorem fmp_dyn_point_pointer_not_retpc:

@@ -12,20 +12,6 @@ Ancestors
   passSimulationDefs venomExecSemantics venomInst venomState venomWf
   finite_map list
 
-Theorem fmp_handoff_active_fetch[local]:
-  wf_function fn /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
-  active_inst fn i s ==> get_instruction b s.vs_inst_idx = SOME i
-Proof
-  metis_tac[wf_function_def, active_inst_lookup_distinct, optionTheory.SOME_11]
-QED
-
-Theorem fmp_handoff_terminal_block[local]:
-  get_instruction b s.vs_inst_idx = SOME i /\
-  step_inst k X i s = r /\ (!v. r <> OK v) ==> exec_block k X b s = r
-Proof
-  strip_tac >> Cases_on `r` >> fs[Once exec_block_def]
-QED
-
 Theorem fmp_handoff_terminal_prefix[local]:
   wf_function fr.hfr_fn' /\
   lookup_function fr.hfr_fn.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn' /\
@@ -36,13 +22,14 @@ Theorem fmp_handoff_terminal_prefix[local]:
 Proof
   strip_tac >>
   `lookup_block tb.vs_current_bb fr.hfr_fn'.fn_blocks = SOME b'` by simp[] >>
-  drule_all fmp_handoff_active_fetch >> strip_tac >>
+  `get_instruction b' tb.vs_inst_idx = SOME i` by
+    metis_tac[wf_function_def, active_inst_lookup_distinct, optionTheory.SOME_11] >>
   `lookup_function fr.hfr_fn'.fn_name fr.hfr_target.ctx_functions = SOME fr.hfr_fn'` by
     metis_tac[lookup_function_selected_name] >>
   drule_all fmp_handoff_exec_prefix >> strip_tac >>
   gen_tac >>
   qpat_assum `!k. exec_block k _ _ t = _` (qspec_then `k` SUBST1_TAC) >>
-  irule fmp_handoff_terminal_block >> simp[] >> qexists_tac `i` >> simp[]
+  irule scfg_exec_terminal >> simp[] >> qexists_tac `i` >> simp[]
 QED
 
 Theorem fmp_handoff_source_ret[local]:
@@ -246,12 +233,13 @@ Proof
         [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; SLOAD; TLOAD; SSTORE; TSTORE; ISTORE; LOG]` by
        fs[MEM] >>
      drule_all (Q.INST [`p` |-> `p`] fmp_stretch_shared_step) >> simp[] >> metis_tac[]) >>
-  drule_all fmp_handoff_active_fetch >> strip_tac >>
+  `get_instruction b' t.vs_inst_idx = SOME i` by
+    metis_tac[wf_function_def, active_inst_lookup_distinct, optionTheory.SOME_11] >>
   qexists_tac `Abort reason v` >> simp[fmp_handoff_stop_rel_def] >>
   `!k. step_inst k fr.hfr_target i t = Abort reason v` by
     (gen_tac >> irule (CONJUNCT1 venomExecProofsTheory.fuel_mono) >> simp[] >>
      qexists_tac `0` >> simp[]) >>
-  simp[] >> gen_tac >> irule fmp_handoff_terminal_block >> simp[]
+  simp[] >> gen_tac >> irule scfg_exec_terminal >> simp[]
 QED
 
 Theorem fmp_handoff_kept_abort[local]:
