@@ -265,6 +265,7 @@ Resume raw_log_expr_sim_full[data_cut]:
       expr_store_bound cx (expr_type rawlog) v (Lit 0w) u /\
       u.vs_current_bb = sb.cs_current_bb /\
       u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      ghost_sites_placed ctx G u /\
       alloca_history func u /\ t.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
       ptr_val_ok cx (post_value_type cenv rawlog) v (Lit 0w) G tn u /\

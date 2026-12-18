@@ -112,6 +112,7 @@ Theorem intcall_return_full_owned_kept:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -174,6 +175,7 @@ Theorem intcall_return_full_owned_kept:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -335,6 +337,7 @@ Theorem intcall_return_full_owned:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -394,6 +397,7 @@ Theorem intcall_return_full_owned:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -496,6 +500,7 @@ Theorem intcall_return_full:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -546,6 +551,7 @@ Theorem intcall_return_full:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\

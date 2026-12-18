@@ -76,9 +76,9 @@ Theorem raw_log_fixed_data_full:
           es sa sb s0 ee v (Lit 0w) t /\
         expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) v (Lit 0w) t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G t /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-        ghost_sites_placed ctx G t /\
         ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\
         (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
           ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G t) /\

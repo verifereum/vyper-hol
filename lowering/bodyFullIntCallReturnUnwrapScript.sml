@@ -54,6 +54,7 @@ Theorem intcall_return_unwrap_kept:
         vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
           (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
         t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -85,6 +86,7 @@ Theorem intcall_return_unwrap_kept:
           es0 sa sb s0 ee v op t' /\
         expr_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
         t'.vs_current_bb = sb.cs_current_bb /\ t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -245,6 +247,7 @@ Theorem intcall_return_unwrap:
         vv_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt))
           (lowered_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) ee tv vv t' /\
         t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
@@ -276,6 +279,7 @@ Theorem intcall_return_unwrap:
           es0 sa sb s0 ee v op t' /\
         expr_store_bound cx (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
         t'.vs_current_bb = sb.cs_current_bb /\ t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        ghost_sites_placed ctx G t' /\
         alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
