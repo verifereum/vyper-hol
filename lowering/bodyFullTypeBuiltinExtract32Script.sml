@@ -280,6 +280,24 @@ Resume extract32_vv_full[offset_inputs]:
      fs[loweringPostsTheory.expr_post_def]) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ [] _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
+  `ghost_sites_placed ctx G2 u` by
+    (`cs_extends s1 s2` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s1 s2)` by
+       (rewrite_tac[loweringShapeDefsTheory.added_insts_def, GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s1)`, `st` |-> `s1`, `src` |-> `Var sv`]
+          ctorCallFreeMemoryTheory.opcode_every_bytestring_src) >>
+        simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
+       let
+         val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+           bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+         val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `s1`, `sb` |-> `s2`,
+           `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+     asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `expr_post _ _ _ _ _ src es sa s2 s0 mid _ _ u`
        (mp_tac o MATCH_MP exprSimWordArgsTheory.expr_post_state) >>

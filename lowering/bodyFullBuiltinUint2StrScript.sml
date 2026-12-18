@@ -19,6 +19,7 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   allocLimits valueEncoding gasOutcomeFullBindMods vyperTyping arithmetic
   bodyFullWordNotSource exprBodyPreProps bodySimStmtFacts bodyFullBopOperandEntry
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules ctorCallFreeMemory loweringShapeDefs
 Libs
   horizonTypeLib
 
@@ -215,6 +216,33 @@ Resume uint2str_builtin_sim_full[suffix]:
       (at_horizon_named "H" uint2str_suffix_joint_full)))) >>
   impl_tac >- suspend "suffix_entry" >>
   disch_then (qx_choose_then `u` (qx_choose_then `HG` (qx_choose_then `tm` strip_assume_tac))) >>
+  `ghost_sites_placed ctx HG u` by
+    (`alloca_inv t` by
+       (qpat_assum `expr_post _ _ _ _ _ e _ _ _ _ _ _ _ t`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
+           MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        qpat_assum `as_ptr_val _ _ (compile_uint2str _ _ _ sm) = (vv,sb)` mp_tac >>
+        Cases_on `compile_uint2str op n (type_memory_bytes cenv (BaseT (StringT n))) sm` >>
+        simp[NoAsms, exprBopLoweringTheory.as_ptr_val_pair] >> strip_tac >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`, `v` |-> `op`,
+          `nd` |-> `n`, `sz` |-> `type_memory_bytes cenv (BaseT (StringT n))`]
+          opcode_every_uint2str) >>
+        gvs[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+       gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,HG,tm) /\ _`
+       (drule_then (fn post =>
+         let
+           val path = CONJUNCT1 post
+           val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+         in
+           mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+             `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+         end)) >>
+     asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
         gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,HG,tm) /\ _`
