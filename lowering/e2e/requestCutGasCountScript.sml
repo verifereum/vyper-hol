@@ -19,7 +19,7 @@ Ancestors
   o1PipelineCompose o1ComposeSupport o1FnScheduleDecompHelpers
   o1LabelFlowStaticContracts venomPipelineRunner fcgDefs fcgPostorder irSupply
 
-Theorem request_cut_trace_take[local]:
+Theorem request_cut_trace_take:
   joint_trace vs0 ctx q0 evs qs qlast /\ j0 <= LENGTH evs ==>
   joint_trace vs0 ctx q0 (TAKE j0 evs) (TAKE j0 qs) (EL j0 (q0::qs))
 Proof
@@ -31,6 +31,15 @@ Proof
        (mp_tac o MATCH_MP joint_chain_endpoint) >>
      simp[] >> Cases_on `j0` >> gvs[EL_TAKE]) >>
   asm_rewrite_tac[]
+QED
+
+Theorem opt_entry_state_own_count:
+  !prog prog' cplan es.
+    (opt_entry_state_own prog prog' cplan es).vs_requests = [] /\
+    LENGTH (opt_entry_state_own prog prog' cplan es).vs_outcomes =
+      LENGTH (call_requests es)
+Proof
+  simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]
 QED
 
 Theorem request_cut_guard_before_j0:
@@ -165,52 +174,48 @@ Proof
   simp[] >> metis_tac[entry_fn_first_names]
 QED
 
-Theorem request_cut_codegen_setup[local]:
-  supported_program tops /\ source_typing_ok tops am tx /\
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-  codegen_assembly rpolicy out.po_unit = SOME prog /\
-  generate_context_plan out.po_unit.cu_context = SOME cplan /\
-  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-  call_state_rel tops (assemble prog') am tx es /\
-  vs0 = opt_entry_state_own prog prog' cplan es ==>
-  unit_shape_ok out.po_unit /\
-  codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cplan /\
-  focus_s7_symbolic_context_own T out.po_unit prog /\
-  asm_static_wf prog /\
-  asm_frame_prog_ok prog' /\
-  codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
-    (entry_asm_state vs0 es) /\
-  asm_frame_rel prog' vs0.vs_data_section es (entry_asm_state vs0 es) es /\
-  code_labels_agree prog (lo_reloc prog prog') /\
-  (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM (asm_data_env prog' vs0.vs_code)) /\
-  asm_data_env_lo_ok (lo_reloc prog prog') prog (asm_data_env prog' vs0.vs_code) vs0.vs_code /\
-  vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
-  (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l))
+Theorem request_cut_codegen_setup:
+  !rpolicy unit out prog cplan fin prog' vs0 es.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+    label_flow_own_ok unit.cu_context /\
+    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+               ~MEM (Label "code_end") inst.inst_operands) /\
+    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                      ds.ds_items) unit.cu_data_segment /\
+    ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                MEM inst (fn_insts fn) /\
+                MEM (Label "runtime_begin") inst.inst_operands) ==>
+     EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
+      (entry_asm_state vs0 es) /\
+    asm_frame_rel prog' vs0.vs_data_section es (entry_asm_state vs0 es) es ==>
+    unit_shape_ok out.po_unit /\
+    codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cplan /\
+    focus_s7_symbolic_context_own T out.po_unit prog /\
+    asm_static_wf prog /\
+    asm_frame_prog_ok prog' /\
+    code_labels_agree prog (lo_reloc prog prog') /\
+    (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM (asm_data_env prog' vs0.vs_code)) /\
+    asm_data_env_lo_ok (lo_reloc prog prog') prog (asm_data_env prog' vs0.vs_code) vs0.vs_code /\
+    vs0.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
+    (!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l))
 Proof
-  strip_tac >>
-  `?art. check_contract F am.layouts tx.target [(NONE, tops)] = SOME art` by
-    fs[source_typing_ok_def] >>
-  drule_all lower_vyper_runtime_unit_checked_source_shape >> strip_tac >>
-  drule_all lower_vyper_runtime_unit_defs_reach_uses >> strip_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all request_cut_pipeline_shape >> strip_tac >>
   `unit_shape_ok out.po_unit` by metis_tac[o1_ctx_shape_unit_shape_ok] >>
   `codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cplan` by
     (irule o1_pipeline_codegen_obligations >>
      simp[codegen_memory_obligations_def] >> metis_tac[]) >>
-  drule_all lower_vyper_runtime_unit_sym_src_ok_own >> strip_tac >>
   drule_all focus_opt_label_flow_own >> strip_tac >>
   drule_all o1_pipeline_sym_unit_static_ok >> strip_tac >>
   `asm_static_wf prog` by
     metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
-  `assemble prog' <> []` by
-    (Cases_on `fin = asm_opt_finalizer` >- metis_tac[codegen_assembly_finalizer_nonempty] >>
-     `fin = K SOME` by fs[accepted_finalizers_def] >>
-     gvs[combinTheory.K_THM] >>
-     metis_tac[codegen_assembly_nonempty]) >>
-  qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
-    mp_tac opt_entry_asm_rels_own >>
-  (impl_tac >- simp[]) >> strip_tac >>
   qspecl_then [`fin`, `rpolicy`, `prog`, `prog'`, `vs0.vs_data_section`]
     mp_tac finalizer_prefix_static >>
   (impl_tac >- simp[]) >> strip_tac >>
@@ -307,17 +312,14 @@ val window_induction = ``
        !SZ rq RD. asm_own_read_trace ^(window_exit ``env:string |-> word8 list`` ``vs0.vs_code``)
          (\a. T) prog env vs0.vs_code ht ss0)``;
 
-val window_outcomes = ``
-  !vs0 C q0 evs qs q j0 stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 es k.
+Theorem request_cut_window_outcomes:
+  !vs0 C q0 evs qs q j0 stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 k.
     joint_trace vs0 C q0 evs qs q /\
     j0 <= LENGTH evs /\
     EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
-    vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es) /\
-    LENGTH u0.vs_requests <= k /\ k < LENGTH (call_requests es) ==>
-    k - LENGTH u0.vs_requests < LENGTH u0.vs_outcomes``;
-
-Theorem request_cut_window_outcomes[local]:
-  ^window_outcomes
+    vs0.vs_requests = [] /\
+    LENGTH u0.vs_requests <= k /\ k < LENGTH vs0.vs_outcomes ==>
+    k - LENGTH u0.vs_requests < LENGTH u0.vs_outcomes
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all request_cut_trace_take >> simp[] >> strip_tac >>
@@ -511,9 +513,26 @@ Theorem request_cut_gas_count:
   ^count_at_request_cut
 Proof
   map_every assume_tac
-    [create_window_induction, request_cut_window_outcomes, window_lineup_thm] >>
+    [create_window_induction, window_lineup_thm] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?art. check_contract F am.layouts tx.target [(NONE, tops)] = SOME art` by
+    fs[source_typing_ok_def] >>
+  drule_all lower_vyper_runtime_unit_checked_source_shape >> strip_tac >>
+  drule_all lower_vyper_runtime_unit_defs_reach_uses >> strip_tac >>
+  drule_all lower_vyper_runtime_unit_sym_src_ok_own >> strip_tac >>
+  `assemble prog' <> []` by
+    (Cases_on `fin = asm_opt_finalizer` >- metis_tac[codegen_assembly_finalizer_nonempty] >>
+     `fin = K SOME` by fs[accepted_finalizers_def] >>
+     gvs[combinTheory.K_THM] >>
+     metis_tac[codegen_assembly_nonempty]) >>
+  qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
+    mp_tac opt_entry_asm_rels_own >>
+  (impl_tac >- simp[]) >>
+  disch_then (fn th =>
+    qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn eq =>
+      strip_assume_tac (REWRITE_RULE [GSYM eq] th))) >>
   drule_all request_cut_codegen_setup >> strip_tac >>
+  qpat_x_assum `vs0.vs_code = assemble prog' ++ vs0.vs_data_section` kall_tac >>
   `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
     fs[codegen_context_obligations_def, codegen_ready_def, codegen_ready_fn_def, EVERY_MEM] >>
   drule_all request_cut_window_entry >> strip_tac >>
@@ -560,12 +579,11 @@ Proof
      qexistsl_tac [`out.po_unit.cu_context`, `eom`] >> fs[Abbr `n`]) >>
   `vs0.vs_requests = [] /\ LENGTH vs0.vs_outcomes = LENGTH (call_requests es)` by
     (qpat_assum `vs0 = opt_entry_state_own _ _ _ _` (fn th => rewrite_tac[th]) >>
-     simp[opt_entry_state_own_def, entry_venom_state_def, call_requests_def]) >>
+     simp[opt_entry_state_own_count]) >>
   `n < LENGTH u0.vs_outcomes` by
-    (qpat_x_assum `^window_outcomes`
-       (qspecl_then [`vs0`, `out.po_unit.cu_context`, `q0`, `evs`, `qs`, `qlast`,
-         `j0`, `stk0`, `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `u0`, `oms0`, `om0`,
-         `hs0`, `h0`, `es`, `k`] mp_tac) >>
+    (qspecl_then [`vs0`, `out.po_unit.cu_context`, `q0`, `evs`, `qs`, `qlast`,
+       `j0`, `stk0`, `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `u0`, `oms0`, `om0`,
+       `hs0`, `h0`, `k`] mp_tac request_cut_window_outcomes >>
      fs[Abbr `n`, Abbr `qwindow`]) >>
   CCONTR_TAC >>
   qpat_x_assum `^window_induction`
