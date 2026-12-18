@@ -556,7 +556,7 @@ Proof
   simp[Once bp_may_include_untracked_root_def] >> metis_tac[]
 QED
 
-Triviality le_bp_guard_operand[local]:
+Theorem le_bp_guard_operand:
   ~bp_may_include_untracked_root dfg bp visited w /\ dfg_get_def dfg w = SOME i /\
   bp_get_ptrs bp u <> [] /\ MEM (Var u) i.inst_operands /\
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
@@ -734,7 +734,7 @@ Proof
   gvs[Abbr`cfg`]
 QED
 
-Triviality le_bp_nonphi_final_write[local]:
+Theorem le_bp_nonphi_final_write:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
   bp = bp_analyze (cfg_analyze fn) fn /\ dfg = dfg_build_function fn /\
   dfg_get_def dfg w = SOME i /\ bp_inst_output i = SOME w /\ i.inst_opcode <> PHI /\
