@@ -35,7 +35,8 @@ Theorem fixed_select_counted[local]:
       q.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history fn q /\
       eval_operand dst q = SOME (a + iw * n2w esz) /\
       op_prov Gq dst = op_prov G bop /\ op_taint tq dst = {} /\
-      array_length_frame sn u G tn q Gq tq)
+      array_length_frame sn u G tn q Gq tq /\
+      (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Gq q))
 Proof
   strip_tac >>
   qpat_x_assum `_ = (dst,sb)` mp_tac >>
@@ -419,6 +420,7 @@ Theorem subscript_fixed_memory_select_full_refs:
   allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts /\
   alloca_history fn u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+  ghost_sites_placed ctx G u /\
   local_ptrs_reserved ce sn /\ sa.cs_next_var <= sn.cs_next_var /\ sn.cs_next_id <= sb.cs_next_id /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
@@ -465,6 +467,7 @@ Theorem subscript_fixed_memory_select_full_refs:
        (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
        s0.vs_alloca_next <= z.vs_alloca_next /\
        ghost_inv_at (DF H) lo d ce cx ee Gz tnz z /\
+       ghost_sites_placed ctx Gz z /\
        ptr_vv_ok cx (post_value_type ce (Subscript et obj idx))
          child (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) ee Gz tnz z /\
        (!v. child = Value v /\ ~is_word_type (post_value_type ce (Subscript et obj idx)) /\
@@ -569,6 +572,8 @@ Proof
              first_assum ACCEPT_TAC) >>
          qpat_assum `q.vs_alloca_next = u.vs_alloca_next` SUBST1_TAC >>
          first_assum ACCEPT_TAC) >>
+      `ghost_sites_placed ctx Gq q` by
+        (qpat_assum `ghost_sites_placed ctx G u ==> _` (drule_then ACCEPT_TAC)) >>
       `s0.vs_alloca_next <= q.vs_alloca_next` by
         (qpat_assum `q.vs_alloca_next = u.vs_alloca_next` SUBST1_TAC >>
          first_assum ACCEPT_TAC) >>
@@ -631,6 +636,7 @@ Theorem subscript_fixed_memory_select_full:
   allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
   u.vs_current_bb = sn.cs_current_bb /\ u.vs_inst_idx = LENGTH sn.cs_current_insts /\
   alloca_history fn u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+  ghost_sites_placed ctx G u /\
   local_ptrs_reserved ce sn /\ sa.cs_next_var <= sn.cs_next_var /\ sn.cs_next_id <= sb.cs_next_id /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
@@ -677,6 +683,7 @@ Theorem subscript_fixed_memory_select_full:
        (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
        s0.vs_alloca_next <= z.vs_alloca_next /\
        ghost_inv_at (DF H) lo d ce cx ee Gz tnz z /\
+       ghost_sites_placed ctx Gz z /\
        ptr_vv_ok cx (post_value_type ce (Subscript et obj idx))
          child (LocatedValue et (mk_ptr dst LocMemory)) ee Gz tnz z /\
        (!v. child = Value v /\ ~is_word_type (post_value_type ce (Subscript et obj idx)) /\

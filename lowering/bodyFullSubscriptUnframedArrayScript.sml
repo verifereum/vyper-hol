@@ -571,7 +571,10 @@ Resume subscript_unframed_array_vv_full[value]:
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) st2 = (dst,sb)` by
     (Cases_on `bd` >> fs[Abbr `dyn`, Abbr `cnt`, word_scale_def, elem_size_in_location_def,
       is_slot_addressed_def, vyperValueOperationTheory.array_length_def] >>
-     Cases_on `av` >> gvs[vyperTypingTheory.value_has_type_def, vyperValueOperationTheory.array_length_def])
+     qpat_assum `value_has_type (ArrayTV etv _) (ArrayV av)` mp_tac >>
+     Cases_on `av` >>
+     simp[NoAsms, vyperTypingTheory.value_has_type_inv, vyperValueOperationTheory.array_length_def] >>
+     strip_tac >> first_assum ACCEPT_TAC)
   >>
   suspend "value_code_run"
 QED
