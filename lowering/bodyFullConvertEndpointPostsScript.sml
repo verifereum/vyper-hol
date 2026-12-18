@@ -3,6 +3,18 @@ Ancestors
   bodyFullConvertScalarFrame exprSimHyps vyperFiniteStoragePreservation
   exprSimMemDefs bodyPtrDefs exprLoweringProps vyperInterpreter vyperState vyperAST
   exprSimHypsDefs[qualified] exprBodyPreTypingProps exprBodyPreCallSafetyProps
+  compilerInstructionSuffix ctorCallFreeRules ctorCallFreeOps loweringShapeDefs
+
+Theorem type_convert_no_param:
+  compile_type_convert v cop sa = (op,sb) ==>
+  EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)
+Proof
+  disch_tac >> rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+  mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+    `prefix_len` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`]
+    opcode_every_type_convert) >>
+  simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]
+QED
 
 Theorem dynamic_word_vv_post:
   expr_post H ctx func cenv cx (TypeBuiltin typ Convert typ [e])
