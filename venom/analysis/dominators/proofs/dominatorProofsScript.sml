@@ -1852,7 +1852,8 @@ Triviality dominated_bridge[local]:
         (fn_entry_label fn)
         (dom_sets_of fn (dom_fixpoint fn))
         (fn_labels fn))
-      (fn_labels fn)) n
+      (FILTER (λlbl. ~MEM lbl (cfg_analyze fn).cfg_dfs_post) (fn_labels fn) ++
+       REVERSE (cfg_analyze fn).cfg_dfs_post)) n
 Proof
   simp[dominatorDefsTheory.dominated_of_def,
        dominatorDefsTheory.dom_analyze_def, LET_THM]
@@ -2449,19 +2450,9 @@ Theorem dominated_iff_idom:
     let dom = dom_analyze cfg fn in
     (MEM c (dominated_of dom n) <=> idom_of dom c = SOME n)
 Proof
-  rpt strip_tac >> gvs[] >> simp[LET_THM] >>
-  `dominated_of (dom_analyze (cfg_analyze fn) fn) n =
-   fmap_lookup_list
-     (compute_dominated
-       (compute_idom (cfg_analyze fn).cfg_dfs_post
-         (fn_entry_label fn)
-         (dom_sets_of fn (dom_fixpoint fn))
-         (fn_labels fn))
-       (fn_labels fn)) n` by (
-    irule dominated_bridge >> simp[]) >>
-  simp[compute_dominated_mem] >>
-  simp[dominatorDefsTheory.idom_of_def,
-       dominatorDefsTheory.dom_analyze_def, LET_THM]
+  rpt strip_tac >> gvs[] >>
+  simp[dominated_bridge, compute_dominated_mem, MEM_FILTER,
+       dominatorDefsTheory.idom_of_def, dominatorDefsTheory.dom_analyze_def, LET_THM]
 QED
 
 (* Full characterization of fmap_lookup_list after set_insert update.
