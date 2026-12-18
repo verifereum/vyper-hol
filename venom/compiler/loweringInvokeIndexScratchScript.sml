@@ -1243,6 +1243,45 @@ Proof
   metis_tac[]
 QED
 
+Triviality compile_grouped_runtime_cut:
+  compile_generate_grouped_runtime groups packages fallback origin = ((),final_state) ==>
+  ?entry.
+    compile_generate_grouped_runtime groups [] fallback origin = ((),entry) /\
+    compile_internal_fn_bodies packages entry = ((),final_state)
+Proof
+  `(\_ : unit. comp_return ()) = comp_return` by simp[FUN_EQ_THM] >>
+  `compile_generate_grouped_runtime groups packages fallback =
+    comp_ignore_bind (compile_generate_grouped_runtime groups [] fallback)
+      (compile_internal_fn_bodies packages)` by
+    simp[compile_generate_grouped_runtime_def, compile_internal_fn_bodies_def,
+         comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return,
+         exprSimAccountsTheory.comp_bind_comp_return] >>
+  pop_assum SUBST1_TAC >> simp[comp_ignore_bind_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> Cases_on `x` >> simp[]
+QED
+
+Triviality compile_deploy_cut:
+  (has_constructor \/ packages = []) /\
+  compile_generate_deploy has_constructor runtime_size ilen ctor_args data_size
+    packages ce stmts pay nr key trans origin = ((),final_state) ==>
+  ?entry.
+    compile_generate_deploy has_constructor runtime_size ilen ctor_args data_size
+      [] ce stmts pay nr key trans origin = ((),entry) /\
+    compile_internal_fn_bodies packages entry = ((),final_state)
+Proof
+  Cases_on `has_constructor`
+  >- (simp[] >>
+      `compile_generate_deploy T runtime_size ilen ctor_args data_size
+        packages ce stmts pay nr key trans =
+        comp_ignore_bind (compile_generate_deploy T runtime_size ilen ctor_args data_size
+          [] ce stmts pay nr key trans) (compile_internal_fn_bodies packages)` by
+        simp[compile_generate_deploy_def, compile_internal_fn_bodies_def,
+             comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+      pop_assum SUBST1_TAC >> simp[comp_ignore_bind_def, comp_bind_def] >>
+      pairarg_tac >> simp[] >> Cases_on `x` >> simp[]) >>
+  simp[compile_internal_fn_bodies_def, comp_return_def] >> strip_tac >> gvs[]
+QED
+
 val lowering_invoke_index_statement = ``
   (if deploy then lower_vyper_deploy_unit tops rpolicy runtime_bc
    else lower_vyper_runtime_unit tops rpolicy) = SOME unit /\
