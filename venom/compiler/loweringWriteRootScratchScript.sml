@@ -1932,6 +1932,49 @@ Proof
 QED
 
 
+Triviality write_step_store_memory:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (compile_store_memory cenv src dst dt sty)
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [compile_store_memory_def] >>
+  REPEAT write_action_cases_tac >>
+  (FIRST (map (MATCH_ACCEPT_TAC o full_beta)
+     [write_step_copy_memory, write_step_store_bytestring]) ORELSE
+   close_write_tac (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) ORELSE
+   (mp_tac (full_beta write_step_typed_memory) >>
+    impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+    disch_then (MATCH_ACCEPT_TAC o CONJUNCT1)))
+QED
+
+Triviality write_step_alloc_buffer:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:buffer``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st)
+    (compile_alloc_buffer nbytes)
+    (\buf issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                     ^usable_write_operand P func issued buf.buf_operand)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_compile_alloc_buffer] >>
+  rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `after_emit` |-> `next`,
+      `buf` |-> `v`, `sz` |-> `nbytes`] write_root_invariant_alloc_buffer)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  disch_then (Q.X_CHOOSE_THEN `name` (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC)) >>
+  qexists_tac `name INSERT issued` >>
+  conj_tac >- simp[SUBSET_DEF] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[]
+QED
+
+
+
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
