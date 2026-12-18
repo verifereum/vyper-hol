@@ -2,7 +2,8 @@ Theory requestCutGasCountTexts
 Ancestors
   guardRequestCutAlignment createHaltDefs createHaltRunPin o1PassContract
   frameJointTrace e2eRequestCutDefs staticAbortDefs unitMemInv stackPlanGen
-  asmSymSem venomExecSemantics venomState venomInst list rich_list words
+  asmSymSem asmOptOwnReadTraceRecordingExit asmFrameRun frameOutcome
+  venomExecSemantics venomState venomInst list rich_list words
 
 (* Draft statement texts for ruling A on the create-halt window: the GAS
    count over the window, the alignment texts restated with it, and its
@@ -192,3 +193,36 @@ val () = List.app (uncurry print_text)
   [("R28 A supplier at codegen_request_cut_outcome's hypotheses", supplier_text),
    ("R28 A (c1) restated with the GAS count", align_count_gas_text),
    ("R28 A (c2) restated with the GAS count", align_witness_gas_text)];
+
+(* Round 29 item 2: the optimising finaliser's line-up of the window's GAS
+   sites. A read trace on prog whose exits also include a GAS reached with
+   no readings left still gives the recording exit on prog''s real run:
+   the real run never reaches a GAS with no readings left
+   (asm_frame_prefix_gas_available_tail), and the revert and fault exits
+   are excluded by the request count. *)
+fun is_exit_lam t =
+  is_abs t andalso fst (dest_var (bvar t)) = "p" andalso is_abs (body t) andalso
+  can (find_term (fn x => is_const x andalso fst (dest_const x) = "SymRevert")) t;
+
+fun with_gas_exit lam =
+  let
+    val (p, b) = dest_abs lam
+    val (r, body) = dest_abs b
+    val gas_exit = ``?a. ^r = SymOK a /\ a.sym_base.as_pc < LENGTH ^p /\
+                         EL a.sym_base.as_pc ^p = AsmOp "GAS" /\
+                         a.sym_base.as_gas_readings = []``
+  in mk_abs (p, mk_abs (r, mk_disj (body, gas_exit))) end;
+
+val gas_lineup_text =
+  let
+    val landed = concl accepted_finalizer_read_trace_recording_exit
+    val (vs, body) = strip_forall landed
+    val (hyp, c) = dest_imp body
+    val hyp' = case find_terms is_exit_lam hyp of
+                   [lam] => Term.subst [lam |-> with_gas_exit lam] hyp
+                 | ls => raise Fail ("exit predicates: " ^ Int.toString (length ls))
+    val es0 = valOf (List.find (fn v => fst (dest_var v) = "es0") vs)
+    val starve = ``run_call ^es0 = SOME (r0,final) /\ ~frame_resource_starved ^es0 r0 final``
+  in list_mk_forall (vs, mk_imp (mk_conj (hyp', starve), c)) end;
+
+val () = print_text "R29 item 2 GAS line-up across accepted finalisers" gas_lineup_text;
