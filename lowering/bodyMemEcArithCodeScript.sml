@@ -4,7 +4,7 @@ Ancestors
   emitHelperProps emitHelper exprLoweringProps context compileEnv venomInst
 
 (* Restatement of private exprSimECArith.ec_input_stores_shape;
-   original: alan-ref/base/exprSimECArithScript.sml.txt, lines 785-823. *)
+   original: the earlier combined exprSimECArithScript, lines 785-823. *)
 Theorem ec_input_stores_shape:
   (!p1 p2 ib sa sb. (do xp <- emit_op ADD [p1; Lit 0w];
       x <- emit_op MLOAD [xp];

@@ -4,6 +4,7 @@ Ancestors
   assignElimStructure assignElimDataflow assignElimPreserve
   finite_map assignElimFunction passTransform passSimulationProps stateEquivProps
   assignElimMap venomFnInstsProofs o2UnitShapeDefs unitShapeDefs stackPlanTypes
+  cfgWf venomWfProps simplifyCfgWfssa[qualified,ignore_grammar]
   rich_list list
 
 (* A copy resolved to a label never reaches a terminator operand, where
@@ -99,4 +100,33 @@ Proof
   simp[assign_elim_pin_label_safe_def, assign_elim_copies_def, FLOOKUP_o_f] >>
   rpt strip_tac >> Cases_on `FLOOKUP (assign_elim_copy fn) v` >> gvs[] >>
   metis_tac[pin_resolve_no_label]
+QED
+
+Theorem assign_elim_pin_preserves_wf_ssa:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+  assign_elim_pin_label_safe fn /\ all_reachable fn ==>
+  wf_ssa (assign_elim_function fn)
+Proof
+  strip_tac >>
+  `fn_cfg_edge (assign_elim_function fn) = fn_cfg_edge fn` by
+    (irule pin_cfg_edge >> fs[assign_elim_pin_label_safe_def] >>
+     first_assum ACCEPT_TAC) >>
+  `all_reachable (assign_elim_function fn)` by
+    (fs[all_reachable_def] >> rpt strip_tac >>
+     gvs[pin_block_mem, fn_reachable_def, pin_entry_label]) >>
+  `wf_function (assign_elim_function fn)` by
+    metis_tac[assign_elim_pin_preserves_wf_function] >>
+  `ssa_form (assign_elim_function fn)` by
+    metis_tac[wf_ssa_def, assign_elim_pin_preserves_ssa_form] >>
+  `fn_defs_reach_uses (assign_elim_function fn)` by
+    metis_tac[wf_ssa_def, wf_ssa_defs_reach_uses,
+              assign_elim_pin_preserves_fn_defs_reach_uses] >>
+  irule simplifyCfgWfssaTheory.reachable_defs_reach_uses_wf_ssa >> simp[] >>
+  rpt gen_tac >> strip_tac >> gvs[pin_block_mem, pin_list_mem] >>
+  rename1 `MEM source_block fn.fn_blocks` >>
+  rename1 `MEM source_phi source_block.bb_instructions` >>
+  `source_phi.inst_opcode = PHI` by fs[] >>
+  `phi_edge_uses_wf fn source_block source_phi` by
+    (fs[wf_ssa_def, def_dominates_uses_def] >> metis_tac[]) >>
+  fs[phi_edge_uses_wf_def]
 QED
