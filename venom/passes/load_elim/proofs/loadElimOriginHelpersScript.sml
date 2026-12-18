@@ -176,13 +176,17 @@ Triviality le_visit_inst_body:
   load_elim_visit_inst ctx cfg result m lbl (actions,su,dfg,insts) (n,i) =
     (actions',su',dfg',insts') ==>
   ?selected. set actions SUBSET set actions' /\ set selected SUBSET set actions' /\
+    (!pa. MEM pa selected ==>
+      ?recv recv'. compute_phi_action recv m cfg result
+        (load_get_read_key dfg ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand dfg []) i) lbl i = SOME (pa,recv')) /\
     insts' = load_elim_inst (ctx with lctx_dfg := dfg) selected
                (df_at NONE result lbl n) i :: insts
 Proof
   simp[load_elim_visit_inst_def, pairTheory.UNCURRY] >>
   rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >> strip_tac >> gvs[] >>
   FIRST [qmatch_goalsub_abbrev_tac `load_elim_inst _ [pa] _ _` >> qexists_tac `[pa]`,
-         qexists_tac `[]`] >> simp[SUBSET_DEF]
+         qexists_tac `[]`] >> simp[SUBSET_DEF] >> gvs[markerTheory.Abbrev_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 Triviality le_visit_body_list_invariant:
@@ -200,6 +204,10 @@ Triviality le_visit_body_list_invariant:
     ?tail. REVERSE body = REVERSE insts ++ tail /\
       LIST_REL (\(n,i) j. ?graph selected.
         Q (n,i) graph /\ set selected SUBSET set a /\
+        (!pa. MEM pa selected ==>
+          ?recv recv'. compute_phi_action recv m cfg result
+            (load_get_read_key graph ctx.lctx_bp ctx.lctx_addr_space
+              (normalize_operand graph []) i) lbl i = SOME (pa,recv')) /\
         j = load_elim_inst (ctx with lctx_dfg := graph) selected
               (df_at NONE result lbl n) i) items tail
 Proof
@@ -270,7 +278,12 @@ Theorem le_collected_block_bodies_invariant:
       b.bb_label = bb.bb_label /\
       b.bb_instructions = TAKE (le_visit_prefix_length original bb) bb.bb_instructions ++ tail /\
       LIST_REL (\(n,i) j. ?graph selected.
-        Q bb (n,i) graph /\ set selected SUBSET set actions /\
+        Q bb (n,i) graph /\
+        set selected SUBSET set actions /\
+        (!pa. MEM pa selected ==>
+          ?recv recv'. compute_phi_action recv m cfg result
+            (load_get_read_key graph ctx.lctx_bp ctx.lctx_addr_space
+              (normalize_operand graph []) i) bb.bb_label i = SOME (pa,recv')) /\
         j = load_elim_inst (ctx with lctx_dfg := graph) selected
               (df_at NONE result bb.bb_label n) i)
         (le_body_visits original bb) tail) fn.fn_blocks blocks
@@ -351,7 +364,13 @@ Proof
   mp_tac (Q.INST [`P` |-> `\is:instruction list su:ir_supply g:dfg_analysis. T`,
     `Q` |-> `\bb:basic_block item:num # instruction g:dfg_analysis. T`]
     le_collected_block_bodies_invariant) >>
-  simp[]
+  simp[] >> rpt strip_tac >> first_x_assum (drule_then assume_tac) >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  qx_genl_tac [`bb`, `b`] >> BETA_TAC >> strip_tac >>
+  qexists `tail` >> simp[] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  qx_genl_tac [`item`, `j`] >> PairCases_on `item` >> simp[] >>
+  metis_tac[]
 QED
 
 Theorem le_collected_blocks_related:

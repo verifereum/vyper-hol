@@ -914,6 +914,10 @@ Theorem le_frozen_collected_graphs:
       le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
       le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
       set selected SUBSET set actions /\
+      (!pa. MEM pa selected ==>
+        ?recv recv'. compute_phi_action recv m (cfg_analyze original) (load_analyze ctx original)
+          (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+            (normalize_operand live []) inst) bb.bb_label inst = SOME (pa,recv')) /\
       out = load_elim_inst (ctx with lctx_dfg := live) selected
         (df_at NONE (load_analyze ctx original) bb.bb_label n) inst)
       (MAPi (\n inst. (n,inst))
@@ -1067,6 +1071,10 @@ Theorem le_frozen_visit_at:
       le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
       le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
       set selected SUBSET set actions /\
+      (!pa. MEM pa selected ==>
+        ?recv recv'. compute_phi_action recv (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) (cfg_analyze original) result
+          (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+            (normalize_operand live []) inst) bb.bb_label inst = SOME (pa,recv')) /\
       out = load_elim_inst (ctx with lctx_dfg := live) selected
         (df_at NONE result bb.bb_label n) inst)
       (MAPi (\n inst. (n,inst))
@@ -1083,6 +1091,10 @@ Theorem le_frozen_visit_at:
     le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
     le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
     set selected SUBSET set actions /\
+    (!pa. MEM pa selected ==>
+      ?recv recv'. compute_phi_action recv (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) (cfg_analyze original) result
+        (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand live []) (EL k bb.bb_instructions)) lbl (EL k bb.bb_instructions) = SOME (pa,recv')) /\
     j = load_elim_inst (ctx with lctx_dfg := live) selected
       (df_at NONE result lbl n) (EL k bb.bb_instructions)
 Proof
@@ -1092,6 +1104,11 @@ Proof
     le_load_copy_graph ctx fn graph /\ le_copy_graph_sound graph es /\
     le_phi_sink_graph graph live names rename /\ INJ rename names UNIV /\
     set selected SUBSET set actions /\
+    (!pa. MEM pa selected ==>
+      ?recv recv'. compute_phi_action recv
+        (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) (cfg_analyze original) result
+        (load_get_read_key live ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand live []) inst) b.bb_label inst = SOME (pa,recv')) /\
     dst = load_elim_inst (ctx with lctx_dfg := live) selected
       (df_at NONE result b.bb_label idx) inst` >>
   qabbrev_tac `cut = LENGTH bb.bb_instructions - LENGTH orig.bb_instructions` >>
