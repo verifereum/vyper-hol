@@ -23,11 +23,7 @@
  *
  * Divergences from Python:
  *   - allocation uses inst_id (num) instead of instruction object
- *   - var_to_mem is (string, ptr set) fmap (string keys, not IRVariable)
- *   - only the PHI result is unioned with its recorded set and normalised
- *     (_add_possible_ptrs). ALLOCA/ADD/SUB/ASSIGN results already hold at
- *     most one pointer per allocation, and their pointer sets only grow
- *     because they are computed from operands whose sets only grow.
+ *   - var_to_mem is (string, ptr list) fmap (string keys, not IRVariable)
  *   - get_write_location / get_read_location take bp_result as explicit arg
  *)
 
@@ -145,98 +141,69 @@ Proof
   simp[bp_inst_output_def]
 QED
 
-(* Process a single instruction, updating the pointer map.
- * Returns (changed, new_result).
+(* Join with the pointers already recorded for the output, which may have
+ * more than one writer. Matches Python _add_possible_ptrs. *)
+Definition bp_add_possible_ptrs_def:
+  bp_add_possible_ptrs (result : bp_result) out ptrs =
+    if ptrs = [] then (F, result)
+    else
+      let original = bp_get_ptrs result out in
+      let joined = bp_normalize (original ++ ptrs) in
+        if joined = original then (F, result)
+        else (T, result |+ (out, joined))
+End
+
+(* Process a single instruction, returning (changed, result).
  * Matches Python _handle_inst. *)
 Definition bp_handle_inst_def:
   bp_handle_inst (result : bp_result) inst =
     case bp_inst_output inst of
       NONE => (F, result)
     | SOME out =>
-        let original = bp_get_ptrs result out in
-        let new_result =
+        let ptrs =
           case inst.inst_opcode of
-            (* alloca: fresh allocation at offset 0 *)
-            ALLOCA => result |+ (out, [ptr_from_alloca inst])
-            (* Pinned base_ptr_analysis.py:166–167 also roots DALLOCA. *)
-          | DALLOCA => result |+ (out, [ptr_from_alloca inst])
-          | BUMP => result |+ (out, [ptr_from_alloca inst])
-            (* add/sub: pointer arithmetic. Matches Python (c58034a22).
-             * HOL semantic order: [lhs; rhs].
-             * Python stack order: rhs, lhs = inst.operands.
-             * Exact offset when one side is pointer + other is literal.
-             * Unknown offset when the other operand is a label or untracked variable.
-             * SUB: only lhs can be pointer (ptr - offset). *)
+            ALLOCA => [ptr_from_alloca inst]
+          | DALLOCA => [ptr_from_alloca inst]
+          | BUMP => [ptr_from_alloca inst]
+            (* HOL operands are in semantic order [lhs; rhs]. *)
           | ADD =>
               (case inst.inst_operands of
                  [Var lhs; Lit rhs] =>
-                   let ptrs = bp_get_ptrs result lhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p (SOME (w2n rhs))) ptrs)
-                   else result
+                   MAP (λp. offset_by p (SOME (w2n rhs))) (bp_get_ptrs result lhs)
                | [Lit lhs; Var rhs] =>
-                   let ptrs = bp_get_ptrs result rhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p (SOME (w2n lhs))) ptrs)
-                   else result
+                   MAP (λp. offset_by p (SOME (w2n lhs))) (bp_get_ptrs result rhs)
                | [Var lhs; Var rhs] =>
                    let p_lhs = bp_get_ptrs result lhs in
                    let p_rhs = bp_get_ptrs result rhs in
-                   if p_lhs ≠ [] ∧ p_rhs = [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) p_lhs)
-                   else if p_lhs = [] ∧ p_rhs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) p_rhs)
-                   else result
+                   if p_rhs = [] then MAP (λp. offset_by p NONE) p_lhs
+                   else if p_lhs = [] then MAP (λp. offset_by p NONE) p_rhs
+                   else []
                | [Var lhs; Label _] =>
-                   let ptrs = bp_get_ptrs result lhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) ptrs)
-                   else result
+                   MAP (λp. offset_by p NONE) (bp_get_ptrs result lhs)
                | [Label _; Var rhs] =>
-                   let ptrs = bp_get_ptrs result rhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) ptrs)
-                   else result
-               | _ => result)
+                   MAP (λp. offset_by p NONE) (bp_get_ptrs result rhs)
+               | _ => [])
           | SUB =>
               (case inst.inst_operands of
                  [Var lhs; Lit rhs] =>
-                   let ptrs = bp_get_ptrs result lhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. sub_offset_by p (SOME (w2n rhs))) ptrs)
-                   else result
+                   MAP (λp. sub_offset_by p (SOME (w2n rhs))) (bp_get_ptrs result lhs)
                | [Var lhs; Var rhs] =>
-                   let p_lhs = bp_get_ptrs result lhs in
-                   let p_rhs = bp_get_ptrs result rhs in
-                   if p_lhs ≠ [] ∧ p_rhs = [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) p_lhs)
-                   else result
+                   if bp_get_ptrs result rhs = [] then
+                     MAP (λp. offset_by p NONE) (bp_get_ptrs result lhs)
+                   else []
                | [Var lhs; Label _] =>
-                   let ptrs = bp_get_ptrs result lhs in
-                   if ptrs ≠ [] then
-                     result |+ (out, MAP (λp. offset_by p NONE) ptrs)
-                   else result
-               | _ => result)
-            (* phi: union of the pointers of all operands and of the
-             * recorded set, normalised.  The analysis is a dataflow over
-             * the instruction list, so the PHI needs its own transfer even
-             * though eval_phis executes PHIs at block entry. *)
+                   MAP (λp. offset_by p NONE) (bp_get_ptrs result lhs)
+               | _ => [])
           | PHI =>
               let vars = MAP SND (phi_pairs inst.inst_operands) in
-              let all_ptrs = bp_normalize
-                    (original ++ FLAT (MAP (bp_get_ptrs result) vars)) in
-              if all_ptrs = [] then result
-              else result |+ (out, all_ptrs)
-            (* assign: propagate pointers from source variable *)
+              FLAT (MAP (bp_get_ptrs result) vars)
           | ASSIGN =>
               (case inst.inst_operands of
-                 [Var src] => result |+ (out, bp_get_ptrs result src)
-               | _ => result)
-            (* all other opcodes: don't update pointer info *)
-          | _ => result
+                 [Var src] => bp_get_ptrs result src
+               | _ => [])
+          | _ => []
         in
-        let new_ptrs = bp_get_ptrs new_result out in
-        (new_ptrs ≠ original, new_result)
+        bp_add_possible_ptrs result out ptrs
 End
 
 (* ===== Block-Level Processing ===== *)
@@ -257,7 +224,7 @@ End
  * Returns (changed, result).
  * A PHI operand that is not yet known on this pass contributes no
  * pointers; the next pass adds it.  The iteration terminates: each
- * variable maps to at most one pointer per allocation, a PHI's set only
+ * variable maps to at most one pointer per allocation, each set only
  * grows, and an offset can only change from SOME n to NONE. *)
 Definition bp_one_pass_aux_def:
   bp_one_pass_aux fn result [] = (F, result) ∧

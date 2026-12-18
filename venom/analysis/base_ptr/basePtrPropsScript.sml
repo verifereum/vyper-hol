@@ -3,7 +3,7 @@
  *
  * Public API for base pointer analysis consumers.
  * Re-exports some results from basePtrProofs via ACCEPT_TAC; the rest
- * (bp_process_block_sound, bp_eval_phis_sound, bp_handle_inst_phi_stable,
+ * (bp_eval_phis_sound, bp_handle_inst_phi_stable,
  * bp_derives_complete, bp_one_pass_unchanged_stable) live only there.
  * Soundness definitions (ptr_matches_var, bp_ptr_sound, bp_ptrs_bounded)
  * are in basePtrDefs.
@@ -14,7 +14,6 @@
  *
  * Soundness:
  *   bp_ptr_sound_init         — FEMPTY is trivially sound
- *   bp_handle_inst_sound      — transfer function preserves bp_ptr_sound
  *   bp_ptr_from_op_sound      — singleton pointer ⇒ exact runtime address
  *   bp_segment_from_ops_sound — alloca-backed mem_loc ⇒ runtime address
  *   bp_segment_from_ops_lit_offset — literal offset mem_loc (trivial)
@@ -78,20 +77,6 @@ QED
 Theorem bp_ptr_sound_init:
   ∀s. bp_ptr_sound FEMPTY s
 Proof ACCEPT_TAC basePtrProofsTheory.bp_ptr_sound_init_proof
-QED
-
-Theorem bp_handle_inst_sound:
-  ∀h origins bp inst c bp' fuel ctx s s'.
-    bp_ptr_sound_at h origins bp s ∧
-    bp_handle_inst bp inst = (c, bp') ∧
-    step_inst fuel ctx inst s = OK s' ∧
-    inst_wf inst ∧
-    (∀out. MEM out inst.inst_outputs ⇒ bp_get_ptrs bp out = []) ∧
-    (∀v aid off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ⇒
-       FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ⇒
-    bp_ptr_sound_at (h ++ [(inst,s)])
-      (bp_inst_origins (LENGTH h) bp inst origins) bp' s'
-Proof ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_sound_proof
 QED
 
 Theorem bp_ptr_from_op_sound:

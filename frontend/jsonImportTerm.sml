@@ -29,6 +29,7 @@ signature jsonImportTerm = sig
   val mk_bool : bool -> term
   val fromMLstring : string -> term
   val natural : IntInf.int -> term
+  val dest_natural : term -> IntInf.int
   val integer : IntInf.int -> term
   (* dest_integer (integer n) = n. *)
   val dest_integer : term -> IntInf.int

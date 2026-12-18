@@ -6,6 +6,7 @@
 # targets first.
 # Estimates assume 1 holbuild worker(s) per group.
 # group 0: about 33 min of holbuild
+0 vyperTest_functional_codegen_features_test_ternary_part4
 0 vyperTest_functional_examples_tokens_test_erc721
 0 vyperTest_functional_examples_tokens_test_erc1155_part3
 0 vyperTest_functional_builtins_codegen_test_minmax
@@ -46,6 +47,7 @@
 0 vyperTest_functional_codegen_vyper_hol_regression_hand_test_abi_return_encoding
 0 vyperTest_functional_codegen_vyper_hol_regression_hand_test_calldata_bounds
 # group 1: about 33 min of holbuild
+1 vyperTest_functional_codegen_features_test_ternary_part6
 1 vyperTest_functional_examples_voting_test_ballot
 1 vyperTest_functional_examples_tokens_test_erc1155_part1
 1 vyperTest_functional_codegen_features_test_clampers_part8
@@ -85,6 +87,7 @@
 1 vyperTest_functional_codegen_abstract_test_events
 1 vyperTest_functional_codegen_modules_test_module_constants
 # group 2: about 33 min of holbuild
+2 vyperTest_functional_codegen_features_test_ternary_part5
 2 vyperTest_functional_codegen_types_test_string
 2 vyperTest_functional_builtins_codegen_test_empty
 2 vyperTest_functional_builtins_codegen_test_abi_decode_part3
@@ -165,6 +168,7 @@
 3 vyperTest_functional_builtins_codegen_test_blobhash
 3 vyperTest_functional_codegen_vyper_hol_regression_hand_test_hand_default_function
 # group 4: about 33 min of holbuild
+4 vyperTest_functional_codegen_calling_convention_test_external_contract_calls_part4
 4 vyperTest_functional_examples_auctions_test_blind_auction
 4 vyperTest_functional_examples_tokens_test_erc1155_part2
 4 vyperTest_functional_codegen_types_numbers_test_unsigned_ints
