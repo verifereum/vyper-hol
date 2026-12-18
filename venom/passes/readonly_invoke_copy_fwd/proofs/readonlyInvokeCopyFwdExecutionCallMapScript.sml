@@ -1,6 +1,7 @@
 (* Selected positive translations agree on their actual source endpoint. *)
 Theory readonlyInvokeCopyFwdExecutionCallMap
 Ancestors
+  invokeCopyFwdTransport
   readonlyInvokeCopyFwdExecutionCallArgs readonlyInvokeCopyFwdExecutionCallSites
   readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdHeterogeneousLedger
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdOpaqueReturn
@@ -21,8 +22,8 @@ Theorem ricf_call_destination_copy_equal[local]:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) /\
   (ricf_event_copy e (EL bp original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
   (ricf_event_copy f (EL bq original.fn_blocks)).inst_operands = [Var qdst;qsrc;qsz] /\
-  icf_assign_root (dfg_build_function original) {} dst =
-    icf_assign_root (dfg_build_function original) {} qdst ==>
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  icf_assign_root {} (dfg_build_function original) {} qdst = SOME root ==>
   ricf_event_copy e (EL bp original.fn_blocks) =
     ricf_event_copy f (EL bq original.fn_blocks)
 Proof
@@ -31,14 +32,13 @@ Proof
     (mp_then Any mp_tac ricf_located_event_original_copy_member) >> simp[] >> strip_tac >>
   qpat_assum `ricf_located_event ctxQ original logQ roundQ bq esQ pq f currentQ`
     (mp_then Any mp_tac ricf_located_event_original_copy_member) >> simp[] >> strip_tac >>
-  `ircf_alias original
-    (icf_assign_root (dfg_build_function original) {} dst) qdst` by
+  `ircf_alias original root qdst` by
     metis_tac[ircf_assign_root_alias] >>
   `(ricf_event_copy f (EL bq original.fn_blocks)).inst_id =
    (ricf_event_copy e (EL bp original.fn_blocks)).inst_id` by
     (qspecl_then [`ctxP`,`original`,`logP`,`roundP`,`bp`,`esP`,`pp`,`e`,`currentP`,
        `dst`,`src`,`sz`,`bq`,`f.rfe_index`,
-       `ricf_event_copy f (EL bq original.fn_blocks)`,`qdst`]
+       `ricf_event_copy f (EL bq original.fn_blocks)`,`qdst`,`root`]
        mp_tac ricf_located_event_destination_unique >>
      simp[GSYM ricf_event_copy_def]) >>
   irule (Q.ISPEC `\i:instruction. i.inst_id` ALL_DISTINCT_MAP_IMP) >>
@@ -62,18 +62,24 @@ Proof
   simp[] >> strip_tac >>
   rename1 `(ricf_event_copy p.rpe_event p.rpe_block).inst_operands =
     [Var pdst;Var psv;Lit psz]` >>
-  rename1 `da.inst_outputs = [icf_assign_root (dfg_build_function q.rpe_fn) {} pdst]` >>
+  rename1 `icf_assign_root _ (dfg_build_function _) {} pdst = SOME proot` >>
+  rename1 `da.inst_outputs = [proot]` >>
   rename1 `sa.inst_outputs = [psv]` >>
   qpat_assum `ricf_history_origin vs C ctxQ logQ q stkQ PGQ GQ tnQ`
     (mp_then Any mp_tac ricf_history_origin_original_allocas) >>
   (impl_tac >- metis_tac[]) >> strip_tac >>
   rename1 `(ricf_event_copy q.rpe_event q.rpe_block).inst_operands =
     [Var qdst;Var qsv;Lit qsz]` >>
-  rename1 `da'.inst_outputs = [icf_assign_root (dfg_build_function q.rpe_fn) {} qdst]` >>
+  rename1 `icf_assign_root _ (dfg_build_function _) {} qdst = SOME qroot` >>
+  rename1 `other_da.inst_outputs = [qroot]` >>
   rename1 `sa'.inst_outputs = [qsv]` >>
-  `da = da'` by
+  `da = other_da` by
     (irule (Q.ISPEC `\i:instruction. i.inst_id` ALL_DISTINCT_MAP_IMP) >>
      conj_tac >- gvs[] >> qexists_tac `fn_insts p.rpe_fn` >> metis_tac[]) >>
+  `icf_assign_root {} (dfg_build_function p.rpe_fn) {} pdst = SOME proot /\
+   icf_assign_root {} (dfg_build_function p.rpe_fn) {} qdst = SOME proot` by
+    metis_tac[icf_assign_root_some_empty,
+              listTheory.CONS_11] >>
   `?roundP bp esP pp currentP.
     ricf_located_event ctxP p.rpe_fn logP roundP bp esP pp p.rpe_event currentP /\
     p.rpe_block = EL bp p.rpe_fn.fn_blocks` by
@@ -91,8 +97,8 @@ Proof
   qpat_assum `p.rpe_src = (p.rpe_owner,sa.inst_id)` mp_tac >>
   qpat_assum `q.rpe_src = (q.rpe_owner,sa'.inst_id)` mp_tac >>
   qpat_assum `q.rpe_dst = (p.rpe_owner,da.inst_id)` mp_tac >>
-  qpat_assum `q.rpe_dst = (q.rpe_owner,da'.inst_id)` mp_tac >>
-  qpat_assum `da = da'` mp_tac >> qpat_assum `sa = sa'` mp_tac >>
+  qpat_assum `q.rpe_dst = (q.rpe_owner,other_da.inst_id)` mp_tac >>
+  qpat_assum `da = other_da` mp_tac >> qpat_assum `sa = sa'` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp[]
 QED
 

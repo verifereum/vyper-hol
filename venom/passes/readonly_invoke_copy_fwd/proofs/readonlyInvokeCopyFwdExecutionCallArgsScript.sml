@@ -1,6 +1,7 @@
 (* Original-source allocation values produce selected call arguments. *)
 Theory readonlyInvokeCopyFwdExecutionCallArgs
 Ancestors
+  invokeCopyFwdTransport
   readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdMapCopyGuards
   readonlyInvokeCopyFwdHeterogeneousMapOrigins readonlyInvokeCopyFwdOpaque
   readonlyInvokeCopyFwdRel readonlyInvokeCopyFwdValues
@@ -427,8 +428,9 @@ Theorem ricf_call_copy_source_not_destination_alias[local]:
   MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
   (EL k bb.bb_instructions).inst_opcode = MCOPY /\
   (EL k bb.bb_instructions).inst_operands = [Var dst;Var sv;sz] /\
-  dfg_get_def (dfg_build_function fn)
-    (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
+  icf_assign_root (icf_multi_defined_vars fn)
+    (dfg_build_function fn) {} dst = SOME root /\
+  dfg_get_def (dfg_build_function fn) root = SOME di /\
   icf_is_alloca di /\ ircf_alloca_of fn sv ssz /\
   MEM old (fn_insts fn) /\ old.inst_opcode = MCOPY /\
   old.inst_operands = [Var d;src;szop] /\ ircf_alias fn dr d ==>
@@ -447,26 +449,27 @@ Theorem ricf_call_recorded_site_alias[local]:
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) /\
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands =
     [Var dst;src;sz] /\ MEM (ri,p) e.rfe_sites ==>
-  ?v. p < LENGTH ri.inst_operands /\ EL p ri.inst_operands = Var v /\
-    ircf_alias original
-      (icf_assign_root (dfg_build_function original) {} dst) v
+  ?root v.
+    icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+    p < LENGTH ri.inst_operands /\ EL p ri.inst_operands = Var v /\
+    ircf_alias original root v
 Proof
   strip_tac >> drule ricf_located_event_validation >> strip_tac >>
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
-  `?v. MEM (v,ri,p)
-    (icf_alias_use_positions e.rfe_ctx.icf_dfg
-      (icf_collect_aliases e.rfe_ctx.icf_dfg
-        (icf_assign_root e.rfe_ctx.icf_dfg {} dst)))` by
+  `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
+  drule_all ricf_event_root_checks >> strip_tac >>
+  `?v. MEM (v,ri,p) (icf_alias_use_positions e.rfe_ctx.icf_dfg aliases)` by
     (qpat_x_assum `ricf_event_ok e current` mp_tac >>
      simp[ricf_event_ok_def, ricf_try_forward_def] >>
      strip_tac >> gvs[AllCaseEqs(), ricf_event_copy_def] >>
      drule (INST_TYPE [alpha |-> ``:string``] ricf_sites_fold_origin) >>
      disch_then drule >> simp[]) >>
   `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
-  fs[ircf_alias_use_positions_mem] >>
-  drule_all ricf_function_trace_assign_root >> strip_tac >>
-  drule_all ricf_function_trace_collect_aliases >> strip_tac >>
-  fs[icf_collect_aliases_ircf_alias, EXTENSION] >> metis_tac[]
+  gvs[] >>
+  rename1 `icf_assign_root {} (dfg_build_function original) {} dst = SOME root` >>
+  drule_all ricf_located_event_destination_transport >> strip_tac >>
+  `aliases = {v | ircf_alias round root v}` by metis_tac[icf_collect_aliases_ircf_alias] >>
+  fs[ircf_alias_use_positions_mem] >> metis_tac[]
 QED
 
 Theorem ricf_call_event_source_root:
@@ -508,19 +511,20 @@ Proof
     metis_tac[ricf_call_event_source_root] >>
   `ircf_alloca_of original fsv fsz` by
     (simp[ircf_alloca_of_def] >> metis_tac[]) >>
-  `?di. dfg_get_def (dfg_build_function original)
-      (icf_assign_root (dfg_build_function original) {} fdst) = SOME di /\
+  `?froot di.
+    icf_assign_root (icf_multi_defined_vars original)
+      (dfg_build_function original) {} fdst = SOME froot /\
+    dfg_get_def (dfg_build_function original) froot = SOME di /\
     icf_is_alloca di` by
     (qpat_assum `ricf_located_event ctxP original logP roundP bp esP prefixP f prior`
        (mp_then Any mp_tac ricf_located_event_original_destination_alloca) >>
-     simp[]) >>
+     simp[icf_multi_defined_vars_ssa] >> metis_tac[]) >>
   `MEM (ricf_event_copy e (EL b original.fn_blocks)) (fn_insts original) /\
    (ricf_event_copy e (EL b original.fn_blocks)).inst_opcode = MCOPY` by
     (qpat_assum `ricf_located_event ctx0 original log round b es prefix e current`
        (mp_then Any mp_tac ricf_located_event_original_copy_member) >>
      simp[] >> metis_tac[]) >>
-  `~ircf_alias original
-    (icf_assign_root (dfg_build_function original) {} dst) fsv` by
+  `~ircf_alias original root fsv` by
     (irule ricf_call_copy_source_not_destination_alias >>
      goal_assum (drule_at Any) >> simp[] >>
      fs[ricf_event_copy_def] >> metis_tac[ircf_assign_root_alias, EL_MEM]) >>
@@ -534,7 +538,7 @@ Theorem ricf_call_recorded_site_original_operand:
   ricf_full_alloca_copies original /\ ricf_src_alloca original /\
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands =
     [Var dst;src;sz] /\ MEM (ri,p) e.rfe_sites ==>
-  ?cb i v.
+  ?cb i v root.
     cb < LENGTH original.fn_blocks /\
     i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
     ri = EL i (EL cb round.fn_blocks).bb_instructions /\
@@ -543,8 +547,8 @@ Theorem ricf_call_recorded_site_original_operand:
     EL p (EL i (EL cb original.fn_blocks).bb_instructions).inst_operands =
       EL p ri.inst_operands /\
     EL p ri.inst_operands = Var v /\
-    ircf_alias original
-      (icf_assign_root (dfg_build_function original) {} dst) v
+    icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+    ircf_alias original root v
 Proof
   strip_tac >> drule_all ricf_call_recorded_site_alias >> strip_tac >>
   drule_all ricf_located_event_call_position >> strip_tac >>
@@ -560,5 +564,5 @@ Proof
          ricf_logged_function_operand_origin) >>
      simp[] >> strip_tac >> gvs[] >>
      drule_all ricf_call_recorded_site_not_forwarded_source >> simp[]) >>
-  qexistsl_tac [`cb`,`i`,`v`] >> simp[] >> metis_tac[]
+  qexistsl_tac [`cb`,`i`,`v`,`root`] >> simp[] >> metis_tac[]
 QED
