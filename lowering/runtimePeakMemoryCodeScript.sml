@@ -4522,6 +4522,38 @@ Proof
   metis_tac[peak_target_emit_mono, SUBSET_DEF]
 QED
 
+Theorem peak_scope_step_fresh_label:
+  compile_state_ok a /\ fresh_label suffix a = (lbl,b) /\
+  peak_scope_step (lbl INSERT allowed) b c ==>
+  peak_scope_step allowed a c
+Proof
+  strip_tac >>
+  `peak_target_emit_step (lbl INSERT allowed) b c /\
+    b.cs_next_var <= c.cs_next_var` by fs[peak_scope_step_def] >>
+  `peak_target_emit_step allowed a c` by metis_tac[peak_target_emit_fresh_label_scope] >>
+  `peak_target_emit_step allowed a b /\ lbl IN compiler_labels_future a.cs_next_label DIFF
+                                            compiler_labels_future b.cs_next_label` by
+    metis_tac[peak_emit_step_fresh_label, peak_target_emit_from_strong] >>
+  `a.cs_current_bb = b.cs_current_bb /\ a.cs_current_insts = b.cs_current_insts /\
+    all_blocks a = all_blocks b /\ a.cs_next_var = b.cs_next_var` by
+    gvs[fresh_label_def, all_blocks_def] >>
+  `cs_extends a b /\ cs_extends b c /\ compile_state_ok c /\
+    a.cs_next_label <= b.cs_next_label` by fs[peak_target_emit_step_def] >>
+  `!bb j. peak_new_position a c bb j <=> peak_new_position b c bb j` by
+    simp[peak_new_position_def] >>
+  simp[peak_scope_step_def] >> strip_tac >>
+  drule_all peak_target_guard >> strip_tac >>
+  `!l. l IN lbl INSERT allowed ==> l NOTIN compiler_labels_future b.cs_next_label` by
+    (fs[IN_DIFF] >> metis_tac[]) >>
+  fs[peak_scope_step_def] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `_ ==> !closing r. peak_new_position b c closing r /\ _ ==> _`
+    (fn th => mp_tac (MP th (Q.ASSUME
+      `!l. l = lbl \/ l IN allowed ==> l NOTIN compiler_labels_future b.cs_next_label`))) >>
+  disch_then (qspecl_then [`closing`, `r`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`opening`,`j`,`mids`,`root`] >>
+  irule peak_scoped_restore_prepend >> simp[] >> qexists_tac `b` >> simp[]
+QED
+
 Theorem peak_decode_region_step_extend_array:
   compile_state_ok a ==>
   peak_decode_region_step reserved {} a (SND (compile_extend_array ce dst loc el cap sty vv a))
