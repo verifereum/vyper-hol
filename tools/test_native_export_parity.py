@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import unittest.mock
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 import native_export_parity as nep
 from hol_script import HolScript
@@ -125,20 +125,16 @@ class NativeFrontendTests(unittest.TestCase):
 class CheckerTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("holbuild") and not os.getenv("HOLBUILD_REMOTE_EXEC_CURL_CONFIG"),
                          "requires standalone holbuild")
-    def test_real_cli_without_a_coordinator_selects_local_run(self) -> None:
+    def test_real_cli_runs_a_standalone_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             session = HolScript(nep.ROOT, Path(directory))
-            driver = session.inputs / "probe.sml"
-            driver.write_text("val _ = ();")
-            result = subprocess.run(
-                ["holbuild", "run-action", "--script", str(driver), "--streams",
-                 "--outputs-dir", str(session.outputs), "hol:bool"],
-                cwd=nep.ROOT, capture_output=True, text=True, timeout=30,
-            )
-            local = subprocess.CompletedProcess([], 0, "", "")
-            with patch.object(subprocess, "run", side_effect=[None, result, local]) as calls:
-                session.run("val _ = ();", support=[], loads=[], timeout=1)
-            self.assertEqual(calls.call_args.args[0][:2], ["holbuild", "run"], result.stderr)
+            # This script needs only the HOL toolchain, so skip the project build.
+            with patch.object(subprocess, "run", wraps=subprocess.run,
+                              side_effect=[None, DEFAULT, DEFAULT]):
+                result = session.run('val _ = print "standalone script ran\\n";',
+                                     support=[], loads=[], timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("standalone script ran", result.stdout.splitlines())
 
     def test_check_kind(self) -> None:
         self.assertEqual(nep.check_kind('Fail "check_contract returned NONE"'), "reject")
