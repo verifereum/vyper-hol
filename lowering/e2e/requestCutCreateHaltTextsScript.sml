@@ -2521,3 +2521,48 @@ val () =
   if null (free_vars window_exit_request_agrees_text)
   then print_text "window exit request agreement (c)" window_exit_request_agrees_text
   else raise Fail "free variable in window exit request agreement";
+
+(* Lemma A (request_cut_observation_or_static_write at c7c9182bb1) with its
+   third disjunct exporting, for each index the crossed creates record, the
+   crossed create's C7 configuration and OK step, in the shape text (c)
+   consumes. *)
+val lemma_a_crossed_requests_text = ``
+  !C7 C8 initial orc p d fn8 inst t.
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C8 p d fn8 inst t /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
+  (?fn7 u. ev_reachable orc initial C7 p d fn7 inst u /\ fn8 = dft_fn fn7 /\
+    u.vs_current_bb = t.vs_current_bb /\ u.vs_initial_fmp = t.vs_initial_fmp /\
+    (?extra. (u.vs_requests = t.vs_requests ++ extra /\
+              u.vs_outcomes = DROP (LENGTH extra) t.vs_outcomes) \/
+             (t.vs_requests = u.vs_requests ++ extra /\
+              t.vs_outcomes = DROP (LENGTH extra) u.vs_outcomes)) /\
+    (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t)) \/
+  (in_static_abort_prefix fn8 t /\ ?fn7 op s.
+    ev_reachable orc initial C7 p d fn7 op s /\
+    static_abort_terminal_opcode op.inst_opcode /\ s.vs_call_ctx.cc_static /\
+    IS_SOME (eval_operands op.inst_operands s)) \/
+  (~initial.vs_call_ctx.cc_static /\ ?fn7 bb create s n.
+    fn8 = dft_fn fn7 /\ s.vs_current_bb = t.vs_current_bb /\
+    lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+    get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+    ev_reachable orc initial C7 p d fn7 create s /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 C7 create s =
+      Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+    !k. LENGTH t.vs_requests <= k /\ k < LENGTH s.vs_requests ==>
+      ?y sy u7 m.
+        ev_reachable orc initial C7 p d fn7 y sy /\
+        sy.vs_current_bb = t.vs_current_bb /\
+        get_instruction bb (SUC sy.vs_inst_idx + m) = SOME inst /\
+        MEM y.inst_opcode [CREATE; CREATE2] /\
+        LENGTH sy.vs_requests = k /\ ev_step orc p d 0 C7 y sy = OK u7 /\
+        k < LENGTH u7.vs_requests)``;
+val () =
+  if null (free_vars lemma_a_crossed_requests_text)
+  then print_text "lemma A crossed requests" lemma_a_crossed_requests_text
+  else raise Fail "free variable in lemma A crossed requests";
