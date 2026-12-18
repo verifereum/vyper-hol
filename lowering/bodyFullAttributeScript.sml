@@ -24,6 +24,7 @@ Ancestors
   bodyPtrAttributeSource bodyPtrAttributeFields bodyPtrAttributeCase
   exprSimAttributeProps allocaHistory stateRelProj exprSimAbiDecodeCompose
   exprSimPopNestedLocalMemory exprSimVVFrame vyperPlaceWriteSoundness
+  bodyFullSubscriptArrayCodeOps
 
 val _ = Parse.hide "body";
 
@@ -189,6 +190,12 @@ Resume attribute_vv_sim_full[endpoint_posts]:
                fs[ptrDisciplineTheory.allocas_below_fmp_def,
                   venomStateTheory.update_var_def] >>
                first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qpat_assum `G2 = step_prov _ _ _ _` (fn eq => rewrite_tac[eq]) >>
+     qpat_assum `i = mk_inst _ _ _ _` (fn eq => rewrite_tac[eq]) >>
+     qpat_assum `u = update_var _ _ _` (fn eq => rewrite_tac[eq]) >>
+     qpat_assum `out = STRING _ _` (fn eq => rewrite_tac[eq]) >>
+     asm_rewrite_tac[] >> irule ghost_sites_placed_scalar_binop >> simp[]) >>
   conj_tac >- simp[venomStateTheory.update_var_def] >>
   conj_tac >- suspend "ghost_inv" >>
   conj_tac >- suspend "selected_ptr" >>
