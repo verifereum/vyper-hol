@@ -2516,7 +2516,7 @@ val window_exit_request_agrees_text = ``
       fn9 bb j {}
       (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
                  vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>) ==>
-    RQ = sy.vs_requests /\ request_agree_except D (EL k u7.vs_requests) rq``;
+    LENGTH RQ = k /\ request_agree_except D (EL k u7.vs_requests) rq``;
 val () =
   if null (free_vars window_exit_request_agrees_text)
   then print_text "window exit request agreement (c)" window_exit_request_agrees_text
