@@ -2134,33 +2134,28 @@ Theorem o1_pipeline_reverts_empty_from_raw:
     post.vs_returndata = []
 Proof
   rpt gen_tac >> strip_tac >>
-  `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit =
-      SOME out` by fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
-  drule_all o1_pipeline_sim_revert_empty >> strip_tac >>
   qabbrev_tac `D = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
                     d_imm := K UNIV; d_ret := K UNIV|>` >>
   `dead_wf D` by simp[Abbr `D`, dead_wf_def] >>
-  qpat_x_assum `!D fmp vs_out. _` (qspecl_then [`D`, `fmp`, `vs`] mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >>
+  qspecl_then [`0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
+    mp_tac run_venom_pipeline_fuel_static_abort >>
+  impl_tac >- fs[o1_run_state_ok_def] >>
   disch_then (qx_choose_then `vi` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant fmp vi vs ==> _` (drule_then strip_assume_tac) >>
   rename1 `run_context raw_fuel unit.cu_context vi = Abort Revert_abort raw_post` >>
-  `mem_inv raw_mem_ok unit.cu_context vi` by
-    (PURE_REWRITE_TAC [mem_inv_def, raw_mem_ok_def] >>
-     qpat_assum `raw_unit_memory_ok _ vi`
-       (ACCEPT_TAC o PURE_REWRITE_RULE [raw_unit_memory_ok_def])) >>
-  `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> asm_rewrite_tac[]) >>
-  `o1_src_inv D unit.cu_context vi` by
-    (simp[o1_src_inv_def, Abbr `D`, taint_within_def] >>
-     qexists_tac `0` >> asm_rewrite_tac[]) >>
-  `o1_pre_walk_inv D unit.cu_context vi` by
-    (irule o1_source_pre_walk_inv >> asm_rewrite_tac[]) >>
-  qpat_x_assum `_ ==> ctx_sim_fuel _ D _ _ vi vs /\ _` mp_tac >>
-  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
-    (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  metis_tac[o1PassLiftTheory.run_context_revert_unique]
+  `taint_within D unit.cu_context vi` by simp[Abbr `D`, taint_within_def] >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  >- (qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
+        (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
+      asm_rewrite_tac[] >> strip_tac >>
+      metis_tac[o1PassLiftTheory.run_context_revert_unique]) >>
+  qpat_x_assum `!n. terminates (run_context n unit.cu_context vi) ==>
+      ?u. run_context n unit.cu_context vi = Abort ExHalt_abort u`
+    (qspec_then `raw_fuel` mp_tac) >>
+  asm_simp_tac (srw_ss()) [terminates_def]
 QED
 
 (* Keep the source unit's empty revert through the pipeline, with enough
@@ -2419,7 +2414,7 @@ Proof
        (qspec_then `fuel` mp_tac) >> simp[terminates_def]) >>
   qspecl_then [`D0`, `0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
     mp_tac run_venom_pipeline_correct_static_abort >>
-  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _`
     (qspec_then `vs_in` (drule_then strip_assume_tac)) >>
@@ -2428,8 +2423,11 @@ Proof
     simp[Abbr `D0`, taint_within_def] >>
   qpat_x_assum `raw_unit_memory_ok _ vs_in /\ _ ==> _` mp_tac >>
   impl_tac >- metis_tac[] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  reverse (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 assume_tac assume_tac)))
+  >- (qpat_x_assum `!n. terminates (run_context n unit.cu_context vs_in) ==>
+        ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u`
+        (qspec_then `fuel` mp_tac) >>
+      asm_simp_tac (srw_ss()) [terminates_def]) >>
   `terminates (run_context fuel unit.cu_context vs_in)` by
     simp[terminates_def] >>
   `o1_lowered_inv out.po_unit.cu_context vs` by
