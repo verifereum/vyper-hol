@@ -1895,7 +1895,7 @@ Proof
     (qpat_assum `inl_frame_projection mask _ _ _ _ _` (fn proj =>
        qpat_assum `!v. v IN mask ==> _` (fn clean =>
          assume_tac (MATCH_MP inl_first_cut_projected_operands (CONJ proj clean)))) >>
-     rpt strip_tac >> drule_all inl_fit_affine_prov >> simp[]) >>
+     rpt strip_tac >> drule_all inl_fit_affine_prov >> simp[DISJ_COMM]) >>
   `inl_R lo D (tn with t_var := f.if_tvar) sites dyn ids (f::fs) t` by
     simp[inl_R_var_taint] >>
   mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `rest` |-> `fs`,
@@ -2051,7 +2051,7 @@ Proof
   Cases_on `MEM i.inst_opcode [ADD;SUB]`
   >- (`!a b. i.inst_operands = [a;b] ==>
         op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE` by
-        (rpt strip_tac >> drule_all inl_fit_affine_prov >> simp[]) >>
+        (rpt strip_tac >> drule_all inl_fit_affine_prov >> simp[DISJ_COMM]) >>
       irule inl_fit_affine_effect_operands >> simp[] >>
       qexistsl_tac [`B`,`C`,`owner::MAP (\u. u.of_owner) U`,`vs`] >> simp[]) >>
   Cases_on `MEM i.inst_opcode [EQ;LT;GT]`
@@ -6489,6 +6489,7 @@ Triviality inl_boundary_ordinary_saved:
      is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
     na.ia_fn = a.ia_fn /\
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    B' = occurrence_sites_step owner B i post /\ H' = occurrence_step owner HP H i post /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B' HP H' g fs na suspended sites' dyn' /\
     inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
@@ -6970,7 +6971,7 @@ Proof
      irule inl_reach_param_ghost_submaps >> metis_tac[]) >>
   qexistsl_tac [`g`,`na`,`tp`,`occurrence_sites_step owner B i post`,
     `occurrence_step owner HP H i post`,`sites'`,`dyn'`,`discarded'`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)
 QED
 
 Triviality inl_boundary_windows_block:
@@ -7522,18 +7523,6 @@ Proof
                 in ACCEPT_TAC (CONJ (CONJUNCT1 t) (CONJUNCT2 (CONJUNCT2 t))) end))))
 QED
 
-Triviality inl_boundary_projection_annotation:
-  inl_site_boundary_projected discarded vs C C' lo D site cfg
-    n owner U B HP H f fs a suspended sites dyn /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
-  case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
-    occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s
-Proof
-  Cases_on `cfg` >> simp[inl_site_boundary_projected_def] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule occ_frame_reachable_annotation >> disch_then (qspec_then `lo` mp_tac) >> simp[]
-QED
-
 Triviality inl_boundary_windows_outside:
   inl_boundary_no_window fn f.if_state ==>
   inl_boundary_windows_with opening_ok row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
@@ -7590,6 +7579,7 @@ Triviality inl_boundary_ordinary_packet:
      is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
     na.ia_fn = a.ia_fn /\
     na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    B' = occurrence_sites_step owner B i post /\ H' = occurrence_step owner HP H i post /\
     inl_site_boundary_projected discarded' vs C C' lo D site q'
       n owner U B' HP H' g fs na suspended sites' dyn' /\
     inl_boundary_saved_with row_ok discarded' vs C C' lo D site stk U fs na suspended sites' dyn' /\
@@ -7678,6 +7668,12 @@ Proof
          conj_tac >- (qexists_tac `dyn` >> simp[]) >>
          qexistsl_tac [`w2n na.ia_state.vs_fmp`,`a.ia_state.vs_params`,`s.vs_params`] >>
          fs[]) >>
+      `i.inst_outputs = []` by
+        (qpat_assum `inst_wf i`
+          (ACCEPT_TAC o CONJUNCT2 o SIMP_RULE (srw_ss())
+            [inst_wf_def, ASSUME ``i.inst_opcode = SETFMP``])) >>
+      `occurrence_sites_step owner B i post = B /\ occurrence_step owner HP H i post = H` by
+        simp[occurrence_sites_step_def, occurrence_step_def, set_prov_def, DRESTRICT_UNIV] >>
       qexistsl_tac [`g`,`na`,`tp`,`B`,`H`,`sites`,`saved`,`discarded'`] >>
       BETA_TAC >> asm_rewrite_tac[] >>
       qx_genl_tac [`tPG`,`tG`,`tt`] >> strip_tac >>
@@ -7754,6 +7750,15 @@ Proof
      venom_state_accfupds] >>
   qpat_assum `g.if_owner = owner` (PURE_REWRITE_TAC o single) >>
   fs[ASSUME ``na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx``]
+QED
+
+Triviality inl_reachable_dalloca_context:
+  raw_reachable vs C fn inst st /\ inst.inst_opcode = DALLOCA ==>
+  ctx_has_dalloca C
+Proof
+  strip_tac >> drule_then strip_assume_tac raw_reachable_members >>
+  simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+  qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[]
 QED
 
 Triviality inl_boundary_prefix_ordinary:
@@ -7871,11 +7876,27 @@ Proof
        qpat_assum `tq.bp_prov = _` (fn g_eq =>
        qpat_assum `tq.bp_taint = _` (fn ta_eq =>
          simp_tac (srw_ss()) [p_eq,g_eq,ta_eq])))) >>
-  `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  mp_tac (Q.INST [`cfg` |-> `q'`, `f` |-> `f'`, `a` |-> `a'`, `B` |-> `B'`, `H` |-> `H'`,
-    `discarded` |-> `discarded'`, `sites` |-> `sites'`, `dyn` |-> `dyn'`]
-    (SPEC_ALL inl_boundary_projection_annotation)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then assume_tac >>
+  `frame_reachable vs C stk PG G tn fn i s` by
+    drule_then ACCEPT_TAC decodeStopReachTheory.frame_reachable_while_unrestricted >>
+  `i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp` by
+    (disch_tac >>
+     `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+     drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
+     drule_all_then assume_tac inl_reachable_dalloca_context >>
+     `s.vs_initial_fmp = vs.vs_initial_fmp` by
+       (drule_then (ACCEPT_TAC o CONJUNCT1) ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp) >>
+     fs[dyn_floor_def, allocas_below_fmp_def]) >>
+  `(i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
+   !a b. i.inst_operands = [a;b] ==> op_prov G a = NONE \/ op_prov G b = NONE` by
+    (strip_tac >> rpt gen_tac >> strip_tac >>
+     `MEM i.inst_opcode [ADD;SUB]` by simp[MEM] >>
+     drule_all inl_fit_affine_prov >> simp[DISJ_COMM]) >>
+  `occurrence_annotation_ok (dyn_floor C vs) n owner U B' HP H' stk PG
+    (step_prov PG G i post) (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `a` |-> `owner`, `s'` |-> `post`,
+        `fl` |-> `dyn_floor C vs`, `idx` |-> `SUC s.vs_inst_idx`]
+      (SPEC_ALL occurrence_annotation_next)) >>
+     asm_rewrite_tac[]) >>
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
   RULE_ASSUM_TAC (BETA_RULE o REWRITE_RULE [joint_config_case_def]) >>
   qpat_assum `inl_boundary_live_frames discarded' _ _ f' fs _ _ _`
@@ -9335,15 +9356,6 @@ Proof
   qexistsl_tac [`discarded`,`f`] >>
   simp[] >> rpt strip_tac >> irule inl_boundary_discarded_decode >>
   qexistsl_tac [`fn`, `s.vs_current_bb`] >> simp[]
-QED
-
-Triviality inl_reachable_dalloca_context:
-  raw_reachable vs C fn inst st /\ inst.inst_opcode = DALLOCA ==>
-  ctx_has_dalloca C
-Proof
-  strip_tac >> drule_then strip_assume_tac raw_reachable_members >>
-  simp[ctx_has_dalloca_def, EXISTS_MEM] >>
-  qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[]
 QED
 
 Triviality inl_global_scoped_open:
