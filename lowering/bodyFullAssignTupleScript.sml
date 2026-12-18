@@ -31,7 +31,7 @@ Ancestors assignPlaceLayoutHeight exprSimAbiDecodeBodySuccess[qualified,ignore_g
   stateFrame ghostPcTransportPtr emitHelperProps arithmetic bodyPtrDefs ptrDiscipline
   tupleLoadProps fragExec fragGasOriginPtrLoop
   assignTuplePtrLoadStep tupleTypedLoad bodyFullGhostFrame valueEncodingProofs
-  augAssignFullStore assignTuplePtrStorage stmtSimAssignStorage vfmState exprLoweringProps
+  staticWriteExit augAssignFullStore assignTuplePtrStorage stmtSimAssignStorage vfmState exprLoweringProps
   tupleTargetStoreRun bodyFullMemoryStore stateRelProj wordLoadStorePtr memoryPlaceStorePost
   haltExitProj immutablePrefixDead immutableRepSensitivity immutableBytestringRuntime[qualified,ignore_grammar] assignTuplePtrStoreWord stmtSimDeclStore vyperTypeArgFits instMemFrontier
   tupleTargetStoreProps assignRelayoutCaller[qualified] vyperLookup stmtSimAssignStorageFacts stmtSimDefs exprSimDefs fragGasOriginPtr loweringSlice
@@ -1292,7 +1292,7 @@ QED
 Finalise body_assign_tuple_local_head_full_path[local]
 
 Theorem body_assign_tuple_static_head_full_exit[local]:
-  !ctx func cenv cx s g ty tv v op st sf RetQ RetP ee lo explicit PG G tn.
+  !ctx func cenv cx s g ty tv v op st sf lo explicit PG G tn.
     compile_tuple_store_all cenv [ty] [g] [op] st = ((),sf) /\
     tuple_target_aligned cenv cx g ty tv /\
     (!id. g <> BaseTarget (NameTarget id)) /\ value_has_type tv v /\
@@ -1308,10 +1308,9 @@ Theorem body_assign_tuple_static_head_full_exit[local]:
     ?r Gf tf.
       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
       exit_result r /\ ~oversized_create_abort ctx r /\
-      (!H tail. stmt_exit (RetQ H) (ee with gas_obs := tail)
-        (INR (Error (RuntimeError "write in static context"))) r) /\
-      (!H tail. stmt_exit_ptr (RetP H) (ee with gas_obs := tail)
-        (INR (Error (RuntimeError "write in static context"))) (Gf,tf) r)
+      (MEM func ctx.ctx_functions ==>
+        static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception) r) /\
+      (?u. r = Abort ExHalt_abort u /\ u.vs_requests = s.vs_requests)
 Proof
   rpt gen_tac >> simp[tuple_target_aligned_def] >> strip_tac >> gvs[]
   >- (drule_all compile_get_target_ptr_toplevel >>
@@ -1328,7 +1327,9 @@ Proof
         simp[venomStateTheory.halt_state_def, venomStateTheory.set_returndata_def] >>
       qexistsl_tac [`Abort ExHalt_abort (halt_state (set_returndata [] s))`,`G`,`tn`] >>
       simp[exit_result_def,stmt_exit_def,stmt_exit_ptr_def,expr_exit_def] >>
-      gen_tac >> irule storage_emit_static_origin_ptr >> metis_tac[]) >>
+      conj_tac >- (gen_tac >> irule storage_emit_static_origin_ptr >> metis_tac[]) >>
+      disch_tac >> irule storage_emit_static_result_ok >>
+      qexistsl_tac [`Lit (n2w k)`,`func`,`st`,`sf`,`tr`,`op`] >> simp[]) >>
   Cases_on `emit_op ADD [Lit (n2w k); Lit (n2w (struct_field_offset_slots
     (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld))] st` >>
   rename1 `emit_op ADD _ st = (dst,sp)` >>
@@ -1360,6 +1361,12 @@ Proof
     (gen_tac >> irule storage_emit_static_origin_ptr >> metis_tac[]) >>
   `~oversized_create_abort ctx (Abort ExHalt_abort (halt_state (set_returndata [] mid)))` by
     simp[venomStateTheory.halt_state_def, venomStateTheory.set_returndata_def] >>
+  `MEM func ctx.ctx_functions ==>
+   static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+     (Abort ExHalt_abort (halt_state (set_returndata [] mid)))` by
+    (disch_tac >> irule storage_emit_static_result_ok >>
+     qexistsl_tac [`dst`,`func`,`sp`,`sf`,`tr`,`op`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`Abort ExHalt_abort (halt_state (set_returndata [] mid))`,`Gm`,`tm`] >>
   simp[exit_result_def,stmt_exit_def,stmt_exit_ptr_def,expr_exit_def] >>
   gen_tac >> metis_tac[gas_origin_ptr_path_append,APPEND]
@@ -1449,6 +1456,11 @@ Theorem body_assign_tuple_store_targets_full_path[local]:
             stmt_state_rel H ctx func cenv cx es' t /\ ghost_inv_at D lo d cenv cx es' Gf tf t)) \/
        (res = INR (Error (RuntimeError "write in static context")) /\ exit_result r /\
         ~oversized_create_abort ctx r /\
+        (MEM func ctx.ctx_functions ==> static_write_result_ok ctx res r) /\
+        (!st0 H D d. valid_horizon cx st0 H es'.storage_trace /\
+          dead_lo_ok H D lo cenv cx /\ stmt_state_rel H ctx func cenv cx es s /\
+          ghost_inv_at D lo d cenv cx es G tn s ==>
+          static_write_request_agreement H cx.txn.target ctx es'.requests r) /\
         (!H tail. stmt_exit (RetQ H) (es' with gas_obs := tail) res r) /\
         (!H tail. stmt_exit_ptr (RetP H) (es' with gas_obs := tail) res (Gf,tf) r)))
 Proof
@@ -1496,8 +1508,35 @@ Proof
         (gen_tac >> simp[Once assign_tuple_target_list_cons] >>
          qexistsl [`INR (Error (RuntimeError "write in static context"))`,`he with gas_obs := tail`] >> simp[]) >>
       qexistsl [`INR (Error (RuntimeError "write in static context"))`,`he`] >> simp[] >>
-      irule body_assign_tuple_static_head_full_exit >> simp[] >>
-      qexistsl [`cenv`,`cx`,`BaseTarget bt`,`op`,`sm`,`st`,`tv`,`ty`,`v`] >> simp[]) >>
+      mp_tac (Q.SPECL [`ctx`,`func`,`cenv`,`cx`,`s`,`BaseTarget bt`,`ty`,`tv`,`v`,`op`,
+                      `st`,`sm`,`lo`,`explicit`,`PG`,`G`,`tn`]
+        body_assign_tuple_static_head_full_exit) >>
+      (impl_tac >- simp[]) >>
+      disch_then (qx_choosel_then [`r`,`Gf`,`tf`] strip_assume_tac) >>
+      `he.requests = es.requests` by
+        (drule_all tuple_target_aligned_source >>
+         simp[tuple_source_target_def] >>
+         (strip_tac >> gvs[] >|
+          [drule_all tuple_target_toplevel_place, drule_all tuple_target_field_place]) >>
+         disch_then (qspec_then `es with gas_obs := []` strip_assume_tac) >>
+         qpat_assum `!tail. assign_tuple_targets cx (BaseTarget _) v _ = _`
+           (qspec_then `[]` mp_tac) >>
+         pure_once_rewrite_tac[evaluate_def] >> pure_rewrite_tac[bind_def] >>
+         qpat_assum `eval_target_place cx _ (es with gas_obs := []) = _`
+           (pure_rewrite_tac o single) >>
+         qpat_assum `cx.txn.is_static` (fn static =>
+           simp[NoAsms,static,write_place_def,write_storage_slot_def,ignore_bind_def,bind_def,
+                check_not_static_def,check_def,assert_def,raise_def]) >>
+         strip_tac >>
+         qpat_assum `_ = he with gas_obs := []`
+           (mp_tac o AP_TERM ``\st:evaluation_state. st.requests``) >>
+         simp[]) >>
+      qexistsl [`r`,`Gf`,`tf`] >> simp[stmt_exit_def,stmt_exit_ptr_def,expr_exit_def] >>
+      rpt strip_tac >> irule static_write_request_agreement_abort >>
+      simp[] >>
+      qpat_assum `stmt_state_rel H ctx func cenv cx es s`
+        (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
+      simp[NoAsms,state_rel_def]) >>
   qpat_x_assum `hr = INL ()` SUBST_ALL_TAC >>
   `es with gas_obs := es.gas_obs = es` by (Cases_on `es` >> simp[]) >>
   qabbrev_tac `em = he with gas_obs := es.gas_obs` >>
@@ -1878,7 +1917,25 @@ Resume body_assign_tuple_store_targets_full_path[tail]:
   conj_tac >-
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl [`Gm`,`smach`,`tm`] >> simp[]) >>
-  qpat_x_assum `(res = INL () /\ _) \/ _` (DISJ_CASES_THEN STRIP_ASSUME_TAC) >>
+  reverse (qpat_x_assum `(res = INL () /\ _) \/ _` (DISJ_CASES_THEN STRIP_ASSUME_TAC))
+  >- (simp[] >> rpt gen_tac >> strip_tac >>
+      `valid_horizon cx st0 H em.storage_trace` by
+        (irule (INST_TYPE [alpha |-> ``:unit``]
+           vyperStorageFootprintTheory.valid_horizon_frame) >>
+         qexistsl_tac [`assign_tuple_target_list cx gs vs1`,
+           `res`,`ef with gas_obs := em.gas_obs`] >>
+         simp[cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
+         qpat_assum `!tail. assign_tuple_target_list cx gs vs1 _ = _`
+           (qspec_then `em.gas_obs` mp_tac) >>
+         qpat_assum `res = INR _` (pure_rewrite_tac o single) >>
+         simp[NoAsms,evaluation_state_component_equality]) >>
+      qpat_assum `!st0 H D d. _ ==> static_write_request_agreement H cx.txn.target ctx ef.requests r`
+        (qspecl_then [`st0`,`H`,`D`,`d`] mp_tac) >>
+      impl_tac >-
+        (qpat_assum `!st0 H D d. valid_horizon cx st0 H em.storage_trace /\ _ ==> _`
+           (qspecl_then [`st0`,`H`,`D`,`d`] mp_tac) >>
+         simp[]) >>
+      DISCH_THEN ACCEPT_TAC) >>
   simp[] >>
   conj_tac >-
     (rpt gen_tac >> strip_tac >>
@@ -2835,19 +2892,38 @@ Proof
       qexistsl_tac [`Gf`,`ee`,`r`,`res`,`tf`] >>
       simp[createSizeExitTheory.create_size_exit_ok_def] >>
       qx_gen_tac `H` >> disch_tac >> conj_tac
-      >- (qpat_assum `res = INR _` (SUBST1_TAC o SYM) >> simp[]) >>
+      >- (`valid_horizon cx st0 H mid.storage_trace` by
+            (irule (INST_TYPE [alpha |-> ``:unit``] vyperStorageFootprintTheory.valid_horizon_frame) >>
+             qexistsl_tac [`assign_tuple_targets cx (TupleTarget gs) (ArrayV (TupleV vs))`,
+               `res`,`ee with gas_obs := mid.gas_obs`] >>
+             simp[cj 9 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
+             qpat_assum `!tail. assign_tuple_targets cx (TupleTarget gs) _ _ = _`
+               (qspec_then `mid.gas_obs` mp_tac) >>
+             qpat_assum `res = INR _` (pure_rewrite_tac o single) >>
+             simp[NoAsms,evaluation_state_component_equality] >> simp[]) >>
+          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
+            (qspec_then `H` mp_tac) >>
+          (impl_tac >- first_assum ACCEPT_TAC) >>
+          simp[NoAsms] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          qpat_assum `expr_post H ctx func cenv cx e es sa su s0 mid _ op t`
+            (strip_assume_tac o PURE_REWRITE_RULE [expr_post_def]) >>
+          `stmt_state_rel H ctx func cenv cx mid u /\
+           ghost_inv_at (DF H) lo d cenv cx mid Gu nu u` by simp[] >>
+          `stmt_state_rel H ctx func cenv cx mid z /\
+           ghost_inv_at (DF H) lo d cenv cx mid Gz nz z` by simp[] >>
+          qpat_assum `!st0 H D d. _ ==> static_write_request_agreement H cx.txn.target ctx ee.requests r`
+            (qspecl_then [`st0`,`H`,`DF H`,`d`] mp_tac) >>
+          simp[]) >>
       conj_tac >-
         (rpt strip_tac >>
          qpat_assum `!H tail. stmt_exit _ _ res r`
            (qspecl_then [`H`,`[]`] mp_tac) >>
          qpat_assum `res = INR _` (SUBST1_TAC) >>
-         qpat_assum `r = IntRet _ _` (SUBST1_TAC) >>
-         simp[NoAsms,stmtSimDefsTheory.stmt_exit_def,exprSimDefsTheory.expr_exit_def]) >>
-      conj_tac >- (irule haltExitProjTheory.halt_exit_not_halt >> simp[]) >>
-      disch_tac >> qpat_assum `!H tail. stmt_exit _ _ res r`
+         simp[NoAsms,stmtSimDefsTheory.stmt_exit_def,stmt_exit_ptr_def]) >>
+      qpat_assum `!H tail. stmt_exit _ _ res r`
         (qspecl_then [`H`,`[]`] mp_tac) >>
       qpat_assum `res = INR _` SUBST1_TAC >>
-      Cases_on `r` >> simp[stmtSimDefsTheory.stmt_exit_def,exprSimDefsTheory.expr_exit_def]) >>
+      Cases_on `r` >> simp[stmt_exit_def,expr_exit_def,halt_exit_def]) >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
   (reverse conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl_tac [`Gf`,`ee`,`INL ()`,`sf`,`tf`] >> simp[] >>
@@ -9446,7 +9522,9 @@ Proof
     qpat_assum `bodyFullTargetDefs$target_ptr_ok cenv (PlaceR place) target_r Gmid tmid m`
       (ACCEPT_TAC o cj 1 o REWRITE_RULE [bodyFullTargetDefsTheory.target_ptr_ok_def])) >>>
   HEADGOAL (Q.SUBGOAL_THEN `?abort_state Gabort tabort.
-    abort_state.vs_call_ctx.cc_static /\
+    abort_state.vs_call_ctx.cc_static /\ abort_state.vs_requests = m.vs_requests /\
+    static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+      (Abort ExHalt_abort (halt_state (set_returndata [] abort_state))) /\
     !D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (m,Gmid,tmid) [] (Abort ExHalt_abort (halt_state (set_returndata [] abort_state)), Gabort, tabort)`
     (qx_choosel_then [`abort_state`,`Gabort`,`tabort`] strip_assume_tac)) >>>
@@ -9471,7 +9549,15 @@ Proof
         simp[NoAsms,operand,word,eval_operand_def])) >> simp[]) >>>
   HEADGOAL (
     qexistsl_tac [`m`,`Gmid`,`tmid`] >>
-    conj_tac >- simp[] >> gen_tac >>
+    simp[NoAsms] >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >-
+      (match_mp_tac (Q.INST [
+        `dst` |-> `FST (target_r : operand # data_location option # place_ty option)`,
+        `value` |-> `op0`,`sa` |-> `target_cs`,`sb` |-> `sm`,`tr` |-> `tr`,`func` |-> `func`]
+         storage_emit_static_result_ok) >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    gen_tac >>
     match_mp_tac (Q.INST [
       `dst` |-> `FST (target_r : operand # data_location option # place_ty option)`,
       `value` |-> `op0`, `addr` |-> `slot : 256 word`, `w` |-> `typed_val_to_w256 stv vi`,
@@ -9630,10 +9716,22 @@ Proof
   HEADGOAL (rpt conj_tac >> first_assum ACCEPT_TAC) >>>
   HEADGOAL (
     disch_then (qx_choosel_then [`q`,`Gq`,`tq`] (map_every assume_tac o CONJUNCTS)) >>
+    `q.vs_requests = m.vs_requests` by
+      (qpat_assum `stmtSimStoreCopy$store_copy_normalize m q = m`
+         (ACCEPT_TAC o SIMP_RULE (srw_ss ()) [stmtSimStoreCopyTheory.store_copy_normalize_def] o
+          AP_TERM ``\t:venom_state. t.vs_requests``)) >>
     qexistsl_tac [`q`,`Gq`,`tq`] >>
-    conj_tac >- simp[] >> qx_gen_tac `D` >>
+    conj_tac >- simp[] >>
+    conj_tac >- first_assum ACCEPT_TAC >>
     `type_slot_size stv <> 0` by
       (qpat_assum `0 < type_slot_size stv` mp_tac >> decide_tac) >>
+    conj_tac >-
+      (qpat_assum `type_slot_size stv <> 0` (fn size =>
+         qpat_assum `type_slot_size stv <> 0 ==> ?bb inst. _`
+           (strip_assume_tac o C MP size)) >>
+       irule storage_static_result_ok_at_cursor >>
+       qexistsl_tac [`bb`,`func`,`inst`,`tr`] >> simp[]) >>
+    qx_gen_tac `D` >>
     qpat_assum `type_slot_size stv <> 0` (fn size =>
       qpat_assum `!D. gas_origin_ptr_path _ (m,Gmid,tmid) [] ((if _ then _ else _),Gq,tq)`
         (qspec_then `D` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [size])))) >>>
@@ -9650,6 +9748,25 @@ Proof
       (qspec_then `DF H` ACCEPT_TAC)) >>>
   HEADGOAL (
     conj_tac >- simp[venomStateTheory.halt_state_def, venomStateTheory.set_returndata_def] >>
+    conj_tac) >>>
+  HEADGOAL (disch_tac >> conj_tac) >>>
+  HEADGOAL (
+    qpat_assum `y = Error (RuntimeError "write in static context")` SUBST1_TAC >>
+    first_assum ACCEPT_TAC) >>>
+  HEADGOAL (
+    `valid_horizon cx st0 H mid.storage_trace` by
+      (qpat_assum `fin = mid` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+    qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> targetQ _ _ _ _ _ _ /\ _`
+      (qspec_then `H` (drule_then (mp_tac o cj 1))) >>
+    simp[NoAsms,Abbr `targetQ`] >> strip_tac) >>>
+  HEADGOAL (
+    irule static_write_request_agreement_abort >>
+    qpat_assum `target_post H ctx func cenv cx _ _ _ _ mid _ _ _ m`
+      (mp_tac o MATCH_MP stmt_state_rel_state_rel o cj 1 o REWRITE_RULE [target_post_def]) >>
+    qpat_assum `fin = mid` (fn source =>
+      qpat_assum `abort_state.vs_requests = m.vs_requests` (fn target =>
+        simp[NoAsms,source,target,state_rel_def,halt_state_def,set_returndata_def]))) >>>
+  HEADGOAL (
     simp[Abbr `suffixR`,stmt_exit_ptr_def,halt_exit_def,expr_exit_def])
 QED
 Theorem tuple_assign_target_calls_safe[local]:
@@ -13776,6 +13893,27 @@ Proof
   suspend "rhs"
 QED
 
+val tuple_widened_static_requests = fn normalized =>
+  irule static_write_request_agreement_abort >>
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _ /\ target_post _ _ _ _ _ _ _ _ _ _ _ _ _ sp /\ _`
+    (qspec_then `H` (drule_then
+      (assume_tac o cj 1 o REWRITE_RULE [target_post_def] o cj 2))) >>
+  (if not normalized then ALL_TAC else
+     qpat_assum `!H. stmt_state_rel H ctx func cenv cx mid sp ==> stmt_state_rel H ctx func cenv cx mid u`
+       (qspec_then `H` (drule_then assume_tac))) >>
+  qpat_assum (if normalized then `stmt_state_rel H ctx func cenv cx mid u`
+               else `stmt_state_rel H ctx func cenv cx mid sp`)
+    (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
+  simp[halt_state_def,set_returndata_def,state_rel_def] >> strip_tac >>
+  first_assum ACCEPT_TAC
+
+val tuple_widened_static_slot = fn nonempty =>
+  qpat_assum nonempty (fn size =>
+    qpat_assum `type_slot_size _ <> 0 ==> ?bb inst. _`
+      (strip_assume_tac o C MP size)) >>
+  irule storage_static_result_ok_at_cursor >>
+  qexistsl_tac [`bb`,`func`,`inst`,`tr`] >> simp[]
+
 (* A successful regular target evaluation leaves a silent write.  Unlike the
    full store-loop induction, this contract stops before the next target. *)
 Theorem tuple_widened_place_write_kept[local]:
@@ -13857,9 +13995,13 @@ Theorem tuple_widened_place_write_kept[local]:
   ((!tail. write_place cx p (EL i vs) (mid with gas_obs := tail) =
       (INR (Error (RuntimeError "write in static context")),mid with gas_obs := tail)) /\
     ?q Gq tq. q.vs_call_ctx.cc_static /\
+     static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+       (Abort ExHalt_abort (halt_state (set_returndata [] q))) /\
      !H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq))
+        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq) /\
+      static_write_request_agreement H cx.txn.target ctx mid.requests
+        (Abort ExHalt_abort (halt_state (set_returndata [] q))))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `_ = write_head` (SUBST_ALL_TAC o SYM) >>
@@ -14128,11 +14270,16 @@ Proof
           disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
           qexistsl_tac [`sp`,`Gp`,`tp`] >>
           conj_tac >- metis_tac[] >>
-          qx_gen_tac `H` >> strip_tac >>
-          irule augAssignFullStoreTheory.storage_emit_static_origin_ptr >>
-          rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-          qexistsl_tac [`slot`,`FST place_result`,`place_cs`,`write_cs`,`tr`,
-            `EL i elems`,`typed_val_to_w256 (EL i tvs) (EL i vs)`] >> simp[]) >>
+          conj_tac >-
+            (irule storage_emit_static_result_ok >>
+             qexistsl_tac [`FST place_result`,`func`,`place_cs`,`write_cs`,`tr`,`EL i elems`] >>
+             rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          qx_gen_tac `H` >> strip_tac >> conj_tac
+          >- (irule augAssignFullStoreTheory.storage_emit_static_origin_ptr >>
+              rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+              qexistsl_tac [`slot`,`FST place_result`,`place_cs`,`write_cs`,`tr`,
+                `EL i elems`,`typed_val_to_w256 (EL i tvs) (EL i vs)`] >> simp[]) >>
+          tuple_widened_static_requests false) >>
       `~is_word_type (EL i dtys) /\ ~is_word_type (EL i ltys)` by
         metis_tac[compileEnvTheory.type_widens_to_word] >>
       drule_then assume_tac bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >>
@@ -14285,12 +14432,19 @@ Proof
            qpat_assum `type_slot_size (EL i tvs) <> 0` (fn nonempty =>
              qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] ((if _ then _ else _),Gq,tq)`
                (ACCEPT_TAC o REWRITE_RULE [nonempty]))) >>
+        `type_slot_size (EL i tvs) <> 0` by decide_tac >>
+        `q.vs_requests = sp.vs_requests` by
+          (qpat_assum `stmtSimStoreCopy$store_copy_normalize sp q = sp`
+            (ACCEPT_TAC o SIMP_RULE (srw_ss ()) [stmtSimStoreCopyTheory.store_copy_normalize_def] o
+             AP_TERM ``\t:venom_state. t.vs_requests``)) >>
         disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
         qexistsl_tac [`q`,`Gq`,`tq`] >>
         conj_tac >- metis_tac[] >>
-        qx_gen_tac `H` >> strip_tac >>
-        qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
-          (qspec_then `DF H` ACCEPT_TAC)) >>
+        conj_tac >- tuple_widened_static_slot `type_slot_size (EL i tvs) <> 0` >>
+        qx_gen_tac `H` >> strip_tac >> conj_tac
+        >- (qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
+              (qspec_then `DF H` ACCEPT_TAC)) >>
+        tuple_widened_static_requests false) >>
         `EL i tys <> EL i dtys /\
           ~(is_bytestring_type (EL i dtys) /\ is_bytestring_type (EL i tys))` by
           (qpat_assum `~(EL i tys = EL i dtys \/ _)` mp_tac >>
@@ -14444,12 +14598,19 @@ Proof
            qpat_assum `type_slot_size (EL i dtvs) <> 0` (fn nonempty =>
              qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] ((if _ then _ else _),Gq,tq)`
                (qspec_then `D` (ACCEPT_TAC o REWRITE_RULE [nonempty])))) >>
+        `type_slot_size (EL i dtvs) <> 0` by decide_tac >>
+        `q.vs_requests = u.vs_requests` by
+          (qpat_assum `stmtSimStoreCopy$store_copy_normalize u q = u`
+            (ACCEPT_TAC o SIMP_RULE (srw_ss ()) [stmtSimStoreCopyTheory.store_copy_normalize_def] o
+             AP_TERM ``\t:venom_state. t.vs_requests``)) >>
         disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
         qexistsl_tac [`q`,`Gq`,`tq`] >>
         conj_tac >- metis_tac[] >>
-        qx_gen_tac `H` >> strip_tac >>
-        qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
-          (qspec_then `DF H` ACCEPT_TAC)) >>
+        conj_tac >- tuple_widened_static_slot `type_slot_size (EL i dtvs) <> 0` >>
+        qx_gen_tac `H` >> strip_tac >> conj_tac
+        >- (qpat_assum `!D. gas_origin_ptr_path _ (sp,Gp,tp) [] (Abort _ _,Gq,tq)`
+              (qspec_then `DF H` ACCEPT_TAC)) >>
+        tuple_widened_static_requests true) >>
       (rename1 `write_place cx p (EL i vs) mid = (INL u,ff)` >> Cases_on `u` >>
           disj1_tac >>
           `!tail. assign_tuple_targets cx (BaseTarget head) (EL i vs)
@@ -16486,18 +16647,22 @@ Theorem tuple_widened_place_write_advance:
   ((!tail. write_place cx p (EL i vs) (mid with gas_obs := tail) =
       (INR (Error (RuntimeError "write in static context")),mid with gas_obs := tail)) /\
     ?q Gq tq. q.vs_call_ctx.cc_static /\
+     static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+       (Abort ExHalt_abort (halt_state (set_returndata [] q))) /\
      !H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq))
+        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq) /\
+      static_write_request_agreement H cx.txn.target ctx mid.requests
+        (Abort ExHalt_abort (halt_state (set_returndata [] q))))
 Proof
   disch_then (mp_tac o MATCH_MP tuple_widened_place_write_kept) >>
-  disch_then DISJ_CASES_TAC
+  disch_then strip_assume_tac
   >- (disj1_tac >>
-      qpat_x_assum `?ff q Gq tq. _`
-        (qx_choosel_then [`ff`,`q`,`Gq`,`tq`] strip_assume_tac) >>
       qexistsl_tac [`ff`,`q`,`Gq`,`tq`] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >> first_assum ACCEPT_TAC
+  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`q`,`Gq`,`tq`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem tuple_widened_nested_write_kept[local]:
@@ -17946,7 +18111,12 @@ Resume tuple_assign_widened_with_immutable_paths[static_write]:
      (fn replay => simp[NoAsms,bind_def,replay])) >>
   simp[NoAsms,exit_result_def] >>
   qx_gen_tac `H` >> disch_tac >> conj_tac
-  >- first_x_assum (drule_then ACCEPT_TAC) >>
+  >- first_x_assum (drule_then (ACCEPT_TAC o cj 1)) >>
+  conj_tac >-
+    simp[venomStateTheory.halt_state_def,venomStateTheory.set_returndata_def] >>
+  conj_tac >-
+    (disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+     first_x_assum (drule_then (ACCEPT_TAC o cj 2))) >>
   simp[venomStateTheory.halt_state_def,venomStateTheory.set_returndata_def,
        stmt_exit_ptr_def,expr_exit_def,halt_exit_def]
 QED

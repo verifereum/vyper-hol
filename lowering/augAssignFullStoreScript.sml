@@ -6,7 +6,7 @@ Ancestors
   fragExec emitHelper emitHelperProps compileEnv exprLoweringProps
   ptrDiscipline ptrSafeRun codegenRel contextCodegenRel
   unitTransformDefs instMemFrontier memSafeRun
-  venomExecSemantics venomInst venomState list rich_list
+  venomExecSemantics venomInst venomState list rich_list staticWriteExit venomRunBounded[qualified]
 
 Theorem storage_word_store_origin_ptr:
   emit_void (if tr then TSTORE else SSTORE) [addr;op] sa = ((),sb) /\
@@ -117,4 +117,39 @@ Proof
        inst_dload_in_section_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, exit_result_def] >>
   fs[mk_inst_def]
+QED
+
+Theorem storage_static_result_ok_at_cursor:
+  MEM func ctx.ctx_functions /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  i.inst_opcode = (if tr then TSTORE else SSTORE) ==>
+  static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")))
+    (Abort ExHalt_abort (halt_state (set_returndata [] s)))
+Proof
+  strip_tac >> irule static_write_result_ok_non_create_cursor >>
+  qexistsl_tac [`bb`, `func`, `i`] >> Cases_on `tr` >> gvs[]
+QED
+
+Theorem storage_emit_static_result_ok:
+  emit_void (if tr then TSTORE else SSTORE) [dst;value] sa = ((),sb) /\
+  fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  MEM func ctx.ctx_functions ==>
+  static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")))
+    (Abort ExHalt_abort (halt_state (set_returndata [] s)))
+Proof
+  strip_tac >>
+  drule emitted_insts_emit_void >> strip_tac >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    gvs[emit_void_def, comp_bind_def, fresh_id_def, emit_def] >>
+  drule_all fn_has_code_same_block >> strip_tac >>
+  qabbrev_tac `i = mk_inst sa.cs_next_id (if tr then TSTORE else SSTORE)
+    [dst;value] []` >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `i`]) >>
+  irule storage_static_result_ok_at_cursor >>
+  qexistsl_tac [`bb`, `func`, `i`, `tr`] >>
+  simp[Abbr `i`, mk_inst_def]
 QED

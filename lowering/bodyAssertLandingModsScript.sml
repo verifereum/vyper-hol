@@ -9,7 +9,7 @@ Ancestors
   gasContext gasOutcomeFull gasStorage vyperStorageTrace vyperStorageFootprint
   ptrDiscipline compileEnv exprLoweringProps emitHelperProps stmtLoweringMono
   stmtLowering vyperInterpreter vyperState venomExecSemantics venomState
-  fragExec allocaHistory bodyFullExitActions createSizeExit
+  fragExec allocaHistory bodyFullExitActions createSizeExit staticWriteExit
 
 Theorem ghost_inv_assert_jump[local]:
   ghost_inv_at_mods D lo d cenv cx es G tn (jump_to lbl s) <=>
@@ -170,7 +170,12 @@ Theorem assert_selected_landing_mods:
              : unit + exception) (Abort a u) /\
         create_size_exit_ok ctx
           (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
-             : unit + exception) (Abort a u)
+             : unit + exception) (Abort a u) /\
+        static_write_result_ok ctx
+          (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
+             : unit + exception) (Abort a u) /\
+        (!H : (bool # bytes32 # type_value) list # num list.
+           static_write_request_agreement H cx.txn.target ctx mid.requests (Abort a u))
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   qpat_assum `stmt_env _ _ _ (Assert e ak) _ = _`
@@ -258,7 +263,7 @@ Resume assert_selected_landing_mods[false]:
       drule_all compile_empty_revert_origin_ptr >>
       disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`] strip_assume_tac) >>
       qexistsl_tac [`Revert_abort`,`u`,`G'`,`tn'`] >>
-      simp[expr_exit_def, create_size_exit_ok_def] >>
+      simp[expr_exit_def, create_size_exit_ok_def, static_write_exit_non_exhalt] >>
       rpt strip_tac >> irule gas_origin_ptr_path_trans >>
       qexistsl_tac [`G`,`sfail`,`tn`] >> conj_tac
       >- (first_assum MATCH_ACCEPT_TAC) >>
@@ -269,9 +274,14 @@ Resume assert_selected_landing_mods[false]:
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
      SIMP_TAC (srw_ss()) [Abbr `sfail`, allocas_below_fmp_def, jump_to_def] >>
      metis_tac[]) >>
-  `create_size_exit_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
-    (Abort ExHalt_abort (halt_state (set_returndata [] sfail)))` by
-    (irule emit_abort_create_size_exit_ok >>
+  `!H : (bool # bytes32 # type_value) list # num list.
+     create_size_exit_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
+       (Abort ExHalt_abort (halt_state (set_returndata [] sfail))) /\
+     static_write_result_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
+       (Abort ExHalt_abort (halt_state (set_returndata [] sfail))) /\
+     static_write_request_agreement H cx.txn.target ctx mid.requests
+       (Abort ExHalt_abort (halt_state (set_returndata [] sfail)))` by
+    (gen_tac >> irule emit_abort_exit_facts >>
      qexistsl_tac [`func`,`INVALID`,`[]`,`sfail`,`s5`,`s6`] >> simp[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
@@ -282,8 +292,8 @@ Resume assert_selected_landing_mods[false]:
      irule emit_abort_origin_ptr >> simp[] >>
      qexistsl_tac [`INVALID`,`[]`,`s5`,`s6`] >> simp[]) >>
   qexistsl_tac [`ExHalt_abort`,`halt_state (set_returndata [] sfail)`,`G`,`tn`] >>
-  qpat_assum `create_size_exit_ok ctx _ _`
-    (fn th => simp[expr_exit_def, SRULE [create_size_exit_ok_def] th])
+  qpat_assum `!H. create_size_exit_ok ctx _ _ /\ _`
+    (fn th => simp[expr_exit_def, th, SRULE [create_size_exit_ok_def] th])
 QED
 
 Finalise assert_selected_landing_mods

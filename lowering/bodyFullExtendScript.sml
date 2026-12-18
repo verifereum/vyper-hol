@@ -29,7 +29,7 @@ Ancestors
   targetPlaceSimCases targetPlaceSimCasesBase vyperExprNoControl
   valueEncoding valueEncodingProps valueEncodingDefs valueEncodingTyping
   memoryValueTyping memoryValueFrame
-  venomLayout createSizeExit fragGasOriginPtrDead
+  venomLayout createSizeExit fragGasOriginPtrDead staticWriteExit
   placeRelayoutOutcome placeRelayoutFrag placeMemoryStateRebuild
   bodyFullShared bodyFullPathHistory fragGasOriginPtrLoop fragGasOriginPtr fragGasOrigin fragGasMode
   vyperEvalExprPreservesScopesDom vyperScopePreservation
@@ -2968,6 +2968,23 @@ Resume body_extend_case_full[storage_tail_static]:
        create_size_exit_ok_def,oversized_create_abort_def,evaluation_state_component_equality] >>
   qx_gen_tac `hh` >> disch_tac >>
   `valid_horizon cx st0 hh rhs_state.storage_trace` by simp[] >>
+  `aborted.vs_requests = unwrapped.vs_requests` by
+    (qpat_assum `aborted.vs_requests = ready.vs_requests` (pure_rewrite_tac o single) >>
+     map_every (fn frame => qpat_assum frame
+       (mp_tac o Q.AP_TERM `\v. v.vs_requests` o cj 1 o REWRITE_RULE [typed_copy_state_frame_def]))
+       [`typed_copy_state_frame after_stage 0 0 staged_state ready`,
+        `typed_copy_state_frame after_unwrap _ _ (unwrapped with vs_fmp := _) staged_state`] >>
+     simp[NoAsms]) >>
+  `static_write_request_agreement hh cx.txn.target ctx rhs_state.requests
+       (Abort ExHalt_abort aborted)` by
+    (irule static_write_request_agreement_abort >>
+     qpat_assum `aborted.vs_requests = unwrapped.vs_requests` SUBST1_TAC >>
+     qpat_assum `!h. valid_horizon cx st0 h rhs_state.storage_trace ==>
+        gas_origin_ptr_path _ (gu,Gg,tg) [] (OK staged_state,Gs,ts) /\
+        expr_post h ctx func cenv cx e mid sp after_unwrap target_state rhs_state _ _ unwrapped /\ _`
+       (qspec_then `hh` (drule_then
+          (ACCEPT_TAC o cj 12 o REWRITE_RULE [state_rel_def] o
+           MATCH_MP stmt_state_rel_state_rel o cj 1 o REWRITE_RULE [expr_post_def] o cj 2)))) >>
   qpat_assum `valid_horizon cx st0 hh rhs_state.storage_trace` (fn horizon =>
     qpat_assum `!hh. valid_horizon _ _ hh rhs_state.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
       (qspec_then `hh` (mp_tac o MATCH_MP gas_origin_ptr_path_append o cj 1 o

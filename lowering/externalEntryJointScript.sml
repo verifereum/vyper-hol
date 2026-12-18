@@ -31,7 +31,7 @@ Ancestors
   bodyMemAggregatePath fragGasPathFrameMem venomMemProofs
   moduleLoweringProps vyperCompiler nonreentrantEntryPath externalReturnPackage entryDispatchProps
   vyperTypeContractGetter vyperTypeContractSoundness vyperTypeContractContext
-  bodyFullHashKeccakFixed
+  bodyFullHashKeccakFixed staticWriteExit
 
 (* Helper: the runtime entry function, its label and its phi-free entry block. *)
 Theorem runtime_entry_function_no_phi_nr:
@@ -516,6 +516,10 @@ Theorem external_entry_abort_from_registration:
     (ss,FEMPTY,entry_taint) marks0 (OK s0,G0,tn0)) ==>
   ?a s G tn.
     expr_exit (INR exc : unit + exception) (Abort a s) /\
+    static_write_result_ok ctx (INR exc : unit + exception) (Abort a s) /\
+    (!H : (bool # bytes32 # type_value) list # num list.
+       static_write_request_agreement H cx.txn.target ctx es_abort.requests
+         (Abort a s)) /\
     (exc = Error (RuntimeError "nonreentrant lock") \/
      exc = Error (RuntimeError "write in static context")) /\
     s.vs_gas_readings = DROP (LENGTH marks0) ss.vs_gas_readings /\

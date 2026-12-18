@@ -8,7 +8,7 @@
  *)
 Theory dispatchedEntryValueRevert
 Ancestors
-  vyperLoweringCorrect sourceUnitExecution vyperCalldata supportedProgram
+  vyperLoweringCorrect sourceUnitExecution staticWriteExit vyperCalldata supportedProgram
   vyperInterpreter dispatchedValueSource dispatchedValuePrefix
   dispatchedValueSelection dispatchedValueEntry dispatchedValueFallback
   entryStateRel gasShadowUnit gasShadowState
@@ -131,7 +131,7 @@ Resume external_entry_value_revert_dispatched_nr[joint_certificate]:
   asm_rewrite_tac[] >> disj2_tac >>
   qexists_tac `Abort Revert_abort (revert_state (set_returndata [] preabort))` >>
   qpat_x_assum `ss = _` (fn th => PURE_REWRITE_TAC [SYM th]) >>
-  simp[fragExecTheory.exit_result_def,
+  simp[fragExecTheory.exit_result_def, static_write_exit_non_exhalt,
        vyperStorageFootprintTheory.storage_trace_domain_def,
        vyperStorageFootprintTheory.valid_horizon_def,
        vyperStorageFootprintTheory.storage_observations_ok_def,
@@ -200,7 +200,7 @@ Resume external_entry_value_revert_dispatched_with_nr[joint_certificate]:
   asm_rewrite_tac[] >> disj2_tac >>
   qexists_tac `Abort Revert_abort (revert_state (set_returndata [] preabort))` >>
   qpat_x_assum `ss = _` (fn th => PURE_REWRITE_TAC [SYM th]) >>
-  simp[fragExecTheory.exit_result_def,
+  simp[fragExecTheory.exit_result_def, static_write_exit_non_exhalt,
        vyperStorageFootprintTheory.storage_trace_domain_def,
        vyperStorageFootprintTheory.valid_horizon_def,
        vyperStorageFootprintTheory.storage_observations_ok_def,

@@ -16,7 +16,7 @@ Ancestors
   bodyFullStructLitPhysical immutableDeployAssignRanges
   placeMemoryTypeInterfaces bodyCopyReadPhysicalTypeMods[qualified]
   exprValAtBytestringRetag[qualified]
-  bodyFullStoreSlotsPath bodyFullStoreSlotsStatic
+  bodyFullStoreSlotsPath bodyFullStoreSlotsStatic staticWriteExit augAssignFullStore
   memoryPlaceStorePost stmtSimAugAssignPlaceMemory stmtSimAugAssignPlaceStorage[qualified]
   stateRelProj bodyFullAppendLocalFrames bodyFullAppendNestedFrames
   assignPlaceMemoryCopyPost[qualified] assignEmptyEntryTyping[qualified,ignore_grammar]
@@ -1291,8 +1291,31 @@ Resume append_storage_aggregate_cont_full[slots_static]:
     `INR (Error (RuntimeError "write in static context"))`,`tb`] >>
     simp[fragExecTheory.exit_result_def,bodyPtrDefsTheory.stmt_exit_ptr_def,
       exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
-    rpt strip_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-    qexistsl_tac [`Gp`,`placed`,`tp`] >> simp[]) >> simp[]
+    rpt strip_tac
+    >- (irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+        qexistsl_tac [`Gp`,`placed`,`tp`] >> simp[])
+    >- (qpat_assum `type_slot_size tv <> 0 ==> ?bb inst. _`
+          (drule_then strip_assume_tac) >>
+        irule storage_static_result_ok_at_cursor >>
+        qexistsl_tac [`bb`, `func`, `inst`, `tr`] >> simp[]) >>
+    `blocked.vs_requests = placed.vs_requests` by
+      (qpat_assum `store_copy_normalize placed blocked = placed`
+        (mp_tac o BETA_RULE o AP_TERM ``\q:venom_state. q.vs_requests``) >>
+       simp[NoAsms,stmtSimStoreCopyTheory.store_copy_normalize_def]) >>
+    `placed.vs_requests = guarded.vs_requests` by
+      (qpat_assum `typed_copy_state_frame s3 0 0 guarded placed`
+         (mp_tac o BETA_RULE o AP_TERM ``\q:venom_state. q.vs_requests`` o cj 1 o
+          REWRITE_RULE [typed_copy_state_frame_def]) >> simp[NoAsms]) >>
+    `guarded.vs_requests = staged.vs_requests` by
+      (qpat_assum `state_frame graw = state_frame staged`
+        (mp_tac o BETA_RULE o AP_TERM ``\q:venom_state. q.vs_requests``) >>
+       simp[NoAsms,Abbr `guarded`,stateFrameTheory.state_frame_def]) >>
+    `stmt_state_rel H ctx func cenv cx mid staged` by metis_tac[] >>
+    irule static_write_request_agreement_abort >>
+    simp[venomStateTheory.halt_state_def,venomStateTheory.set_returndata_def] >>
+    qpat_assum `stmt_state_rel H ctx func cenv cx mid staged`
+      (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
+    simp[NoAsms,state_rel_def]) >> simp[]
 QED
 
 Resume append_storage_aggregate_cont_full[slots_nonstatic]:
@@ -2472,12 +2495,33 @@ Resume append_nested_storage_cont_framed[static]:
       (INR (Error (RuntimeError "write in static context")),mid with gas_obs := tail)` by
     (gen_tac >> irule stmtSimAppendStorageTheory.append_storage_static >>
      Cases_on `tr` >> gvs[vyperStorageBackendTheory.get_storage_def]) >>
+  qabbrev_tac `cursor = u with vs_inst_idx := j` >>
+  `halt_state (set_returndata [] cursor) =
+   (halt_state (set_returndata [] u) with vs_inst_idx := j)` by
+    simp[Abbr `cursor`, venomStateTheory.halt_state_def,
+         venomStateTheory.set_returndata_def, venomStateTheory.venom_state_component_equality] >>
+  `u.vs_requests = t.vs_requests` by
+    (qpat_assum `state_frame u = state_frame t`
+        (mp_tac o BETA_RULE o AP_TERM ``\q:venom_state. q.vs_requests``) >>
+     simp[NoAsms,stateFrameTheory.state_frame_def]) >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
   conj_tac >- (qexistsl_tac [`Gf`, `mid`,
     `Abort ExHalt_abort ((halt_state (set_returndata [] u)) with vs_inst_idx := j)`,
     `INR (Error (RuntimeError "write in static context"))`, `tf`] >>
     simp[fragExecTheory.exit_result_def, bodyPtrDefsTheory.stmt_exit_ptr_def,
-      exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]) >> simp[]
+      exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
+    rpt strip_tac
+    >- (qpat_assum `halt_state (set_returndata [] cursor) = _`
+          (fn th => REWRITE_TAC [GSYM th]) >>
+        irule storage_static_result_ok_at_cursor >>
+        qexistsl_tac [`bb`, `func`, `i`, `tr`] >> simp[Abbr `cursor`]) >>
+    irule static_write_request_agreement_abort >>
+    simp[venomStateTheory.halt_state_def, venomStateTheory.set_returndata_def] >>
+    `stmt_state_rel H ctx func cenv cx mid t` by
+      (qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >> simp[]) >>
+    qpat_assum `stmt_state_rel H ctx func cenv cx mid t`
+      (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
+    simp[NoAsms,state_rel_def]) >> simp[]
 QED
 
 Finalise append_nested_storage_cont_framed[local]
@@ -5596,7 +5640,8 @@ Proof
       >- (qpat_assum `!H res ee G' tn' u. Q H res ee G' tn' u ==> ISL res`
             (drule_then mp_tac) >> simp[]) >>
       simp[createSizeExitTheory.create_size_exit_ok_def,exprSimDefsTheory.halt_exit_def] >>
-      fs[createSizeExitTheory.create_size_exit_ok_def,exprSimDefsTheory.halt_exit_def] >>
+      fs[createSizeExitTheory.create_size_exit_ok_def,exprSimDefsTheory.halt_exit_def,
+         static_write_result_ok_inr] >>
       metis_tac[bodyFullTargetSubscriptTheory.expr_exit_INR_retype]) >>
   disj2_tac >> disj2_tac >> metis_tac[]
 QED

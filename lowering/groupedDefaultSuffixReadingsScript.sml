@@ -1,8 +1,9 @@
 Theory groupedDefaultSuffixReadings
 Ancestors
   groupedDefaultOutcome groupedDefaultHorizon groupedDefaultSubstitution
+  linkedDefaultError sourceExemptMods
   compileVyper e2eDefs vyperTypeContract vyperInterpreter vyperState
-  gasOutcomeFull gasStorage fragExec list
+  gasOutcomeFull staticWriteExit gasStorage fragExec list
 
 Theorem grouped_default_suffix_readings:
   lower_vyper_runtime_unit tops policy = SOME unit /\
@@ -21,11 +22,15 @@ Theorem grouped_default_suffix_readings:
       (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
       (res,ee with gas_obs := tail)) /\
     ((ee with gas_obs := []) = (es with gas_obs := [])) /\
+    (!err. res = INR (Error err) ==> ~unspecified_behaviour_exempt tops' err) /\
     ((?r J u.
       !H. valid_horizon cx st0 H ee.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,J,u) /\
         ((?t. r = OK t /\ Q H res (ee with gas_obs := []) J u t) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\
+          (MEM fn ctx.ctx_functions ==>
+           static_write_result_ok ctx res r /\
+           static_write_request_agreement H cx.txn.target ctx ee.requests r) /\
           R H res (ee with gas_obs := []) (J,u) r))) \/
      (?err H leaf leaf_pg leaf_g leaf_tn finish.
        res = INR (Error err) /\ unspecified_behaviour_exempt tops' err /\
@@ -59,5 +64,10 @@ Proof
      qpat_assum `!tail. eval_exprs _ ocomp _ = _`
        (qspec_then `[]:bytes32 list` (fn th => pure_rewrite_tac [th])) >>
      simp[evaluation_state_fupdfupds]) >>
-  asm_rewrite_tac[]
+  asm_rewrite_tac[] >> rpt strip_tac >>
+  qpat_x_assum `res = INR (Error err)` SUBST_ALL_TAC >>
+  qpat_assum `!tail. eval_exprs cx ocomp _ = _`
+    (qspec_then `[]:bytes32 list` assume_tac) >>
+  drule_all runtime_constant_defaults_no_exempt_mods >>
+  fs[unspecified_behaviour_exempt_mods_singleton,unspecified_behaviour_exempt_def]
 QED

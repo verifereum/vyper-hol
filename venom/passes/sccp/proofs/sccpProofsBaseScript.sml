@@ -382,40 +382,6 @@ val staged_top_case_fs_tac =
   TRY BasicProvers.TOP_CASE_TAC >> fs[] >>
   TRY BasicProvers.TOP_CASE_TAC >> fs[];
 
-(* For NOP, exec_read0, STOP, SINK, INVALID: step_inst_base ignores operands *)
-Triviality exec_read0_ops_irrel[local]:
-  !f inst ops s.
-    exec_read0 f (inst with inst_operands := ops) s = exec_read0 f inst s
-Proof
-  rw[exec_read0_def]
-QED
-
-(* These opcodes never inspect operands. Cache just their proved dispatch
-   equations; do not unfold the full semantics or use the global simpset. *)
-val ops_irrel_dispatch = let
-  val rules = CONJUNCTS step_inst_base_opcode_eqs
-  fun key th = rhs (fst (dest_imp (concl (SPEC_ALL th))))
-  val projection_ss = bool_ss ++ rewrites
-    [instruction_accfupds, combinTheory.K_THM, exec_read0_ops_irrel,
-     exec_gas_inst_operands]
-  fun selected opc =
-    (opc, projection_ss ++ rewrites
-      [valOf (List.find (fn th => aconv (key th) opc) rules)])
-in
-  map selected [``NOP``, ``STOP``, ``SINK``, ``INVALID``,
-    ``CALLER``, ``ADDRESS``, ``CALLVALUE``, ``GAS``, ``GASLIMIT``,
-    ``ORIGIN``, ``GASPRICE``, ``COINBASE``, ``TIMESTAMP``, ``NUMBER``,
-    ``PREVRANDAO``, ``CHAINID``, ``SELFBALANCE``, ``BASEFEE``,
-    ``BLOBBASEFEE``, ``CALLDATASIZE``, ``RETURNDATASIZE``, ``CODESIZE``,
-    ``MEMTOP``]
-end;
-
-val ops_irrel_tac =
-  qpat_assum `inst.inst_opcode = _` (fn eq =>
-    simp_tac (#2 (valOf (List.find
-      (fn (opc, _) => aconv opc (rhs (concl eq))) ops_irrel_dispatch)))
-      [eq]);
-
 (* step_inst_base_nonerr_var_fdom: imported from venomExecPropsTheory *)
 
 (* INVOKE case: if step_inst returns non-Error, all Var operands are in FDOM *)

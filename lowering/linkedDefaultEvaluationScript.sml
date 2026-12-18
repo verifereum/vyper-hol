@@ -1,6 +1,6 @@
 Theory linkedDefaultEvaluation
 Ancestors
-  gasOutcomeFullMods gasStorage gasSummary fragGasOriginPtr fragGasOrigin fragGasMode gasOutcomeFull gasSummaryCompose linkedDefaultOutcomeSource gasOutcomeFullPostMods gasOutcomeFullBindMods gasExemptCertMods exprSimWordArgs vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
+  gasOutcomeFullMods gasStorage gasSummary fragGasOriginPtr fragGasOrigin fragGasMode gasOutcomeFull gasSummaryCompose gasOutcomeFullMapMods gasOutcomeFullPostMods gasOutcomeFullBindMods gasExemptCertMods exprSimWordArgs vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
 
 Theorem grouped_default_exprs_cons_outcome_mods:
   gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
@@ -74,7 +74,7 @@ Resume grouped_default_exprs_cons_outcome_mods[tail]:
        (mp_tac o BETA_RULE o Q.ISPECL
          [`bind (eval_exprs cx xs) (\vs. return ((v:value)::vs))`,
           `sum$SUM_MAP (CONS (v:value)) (I : exception -> exception)`])
-       gas_outcome_full_source_map_mods) >>
+       gas_outcome_full_mods_source_map) >>
   impl_tac >- simp[sumTheory.SUM_MAP_def] >>
   disch_tac >> irule gas_outcome_full_mods_post_source >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
