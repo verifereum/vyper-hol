@@ -8,6 +8,7 @@ Theory requestCutWindowGasTexts
 Ancestors
   createHaltWindowInduction asmOwnProtectedWithin asmOwnProtectedBoundTransport asmSymWithin venomRunBounded
   createHaltDefs decodeAbortDefs venomState list
+  dftWaveStaticMemoryInv dftGasRequestContract dftContractGas dftGasAheadDefs gasFocusWalkInventoryReplay
 
 val (vs, body) = strip_forall (concl create_window_induction);
 val hyps = fst (dest_imp body);
@@ -159,4 +160,245 @@ Proof
   disch_then (irule o CONJUNCT2) >> simp[] >>
   irule createHaltRunTheory.create_halt_run_mono >> simp[] >>
   first_assum (irule_at Any) >> simp[]
+QED
+
+(* The three users with no text yet, after dft_ev_lowered_inv and its wave
+   forms go. *)
+
+(* The violation lemma keeps only its static half, which
+   inv_wave_static_observation_classification proves; non-static users go
+   through lowered_inv_under_requests. *)
+val violation_static_text =
+  let val (h, c) = dest_imp (concl dft_ev_lowered_mem_violation_source_write_available)
+      val s = mk_var ("s", ``:venom_state``)
+  in mk_imp (mk_conj (h, ``^s.vs_call_ctx.cc_static``), c) end;
+
+(* The real-state excuse exactly as dft_ctx_sim_gas_oracle_excuse states it. *)
+val excuse_of =
+  let val (_, body) = strip_forall (concl dft_ctx_sim_gas_oracle_excuse)
+      val (_, ex) = dest_imp body
+      val (evs, cs) = strip_exists ex
+      val [x] = List.mapPartial (fn c =>
+                  if is_imp_only c andalso is_disj (snd (dest_imp c))
+                  then SOME (snd (dest_disj (snd (dest_imp c)))) else NONE) (strip_conj cs)
+      val vs = hd evs
+  in fn v => subst [vs |-> v] x end;
+
+fun is_ev_cover t =
+  is_forall t andalso length (fst (strip_forall t)) = 3 andalso
+  (let val body = snd (strip_forall t) in
+     is_imp_only body andalso is_exists (snd (dest_imp body)) andalso
+     (let val (vs, b) = strip_exists (snd (dest_imp body)) in
+        length vs = 2 andalso same_const (fst (strip_comb b)) ``ev_reachable`` end)
+   end);
+
+(* The cover's event key agrees with the readings ahead of the raw state,
+   where the frame is not static. *)
+fun gas_agree_cover cover =
+  let
+    val (xs, body) = strip_forall cover
+    val (hyp, ex) = dest_imp body
+    val (pd, ev) = strip_exists ex
+    val args = snd (strip_comb ev)
+    val (orc, v0, f, t) = (el 1 args, el 2 args, el 6 args, rand (el 8 args))
+  in
+    list_mk_forall (xs, mk_imp (hyp, list_mk_exists (pd,
+      ``^ev /\ (~(^v0).vs_call_ctx.cc_static ==>
+                gas_ahead_agree ^orc ^(el 1 pd) ^(el 2 pd) ^f ^t)``)))
+  end;
+
+fun map_one p f tm =
+  case find_terms p tm of
+      [x] => subst [x |-> f x] tm
+    | xs => raise Fail ("matches: " ^ Int.toString (length xs));
+
+val rq_gas_excuse_text =
+  let
+    val th = concl dft_ctx_replay_rq_gas
+    val (h, c) = dest_imp th
+    val h' = map_one is_ev_cover gas_agree_cover h
+    val [sim, abort_rq, inv] = strip_conj c
+    val (pre, post) = dest_imp inv
+    val vs_rds = rand pre
+    val inv' = mk_imp (pre, mk_disj (post, excuse_of vs_rds))
+  in mk_imp (h', list_mk_conj [sim, abort_rq, inv']) end;
+
+(* focus_static_replay_invariants is [local]: its text is copied from
+   gasFocusWalkInventoryReplayScript.sml:7308.  Changed: the cover's event key
+   agrees with the readings ahead, and the stage-9 invariant admits the
+   real-state create exemption. *)
+val focus_static_invariants_text = ``
+  ctx_pass_stage rp (CFP_Simple VP_DFT) dft_view C7 C8 /\ o1_pre 7 C7 C8 /\
+  ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) cfg_view C8 C9 /\
+  o1_ctx_shape C7 /\ EVERY wf_ssa C7.ctx_functions /\ o1_ctx_shape C8 /\
+  ctx_labels_bound C7 vs0.vs_labels /\ o1_initial_state_ok vs0 /\
+  vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  (!fn inst t. raw_reachable vs0 C8 fn inst t /\ ~in_static_abort_prefix fn t ==>
+    ?p d. ev_reachable orc vs0 C8 p d fn inst
+      (t with vs_gas_readings := vs0.vs_gas_readings) /\
+      (~vs0.vs_call_ctx.cc_static ==> gas_ahead_agree orc p d fn t)) /\
+  (!p d fn inst s. ev_reachable orc vs0 C7 p d fn inst s ==>
+    ?ws. raw_reachable source C7 fn inst (s with vs_gas_readings := ws)) /\
+  mem_inv (lowered_mem_fact eom) C7 source /\
+  max_live_eom C7 = SOME eom /\
+  (guarded ==> code_end_offset_ok (raw_reachable source) C7) /\
+  C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root /\
+  fn_entry_label root = SOME lbl ==>
+  (guarded ==> code_end_offset_ok
+    (\ctx fn i s. raw_reachable vs0 ctx fn i s /\ ~in_static_abort_prefix fn s) C9) /\
+  max_live_eom C9 = SOME eom /\
+  mem_inv (\ctx fn i s. in_static_abort_prefix fn s \/
+      create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+      lowered_mem_fact eom ctx fn i s) C9 vs0``;
+
+val () = List.app (fn (n, t) =>
+  (print ("\n==== " ^ n ^ " ====\n"); print_term t; print "\n"))
+  [("violation lemma, static half", violation_static_text),
+   ("dft_ctx_replay_rq_gas with the excuse", rq_gas_excuse_text),
+   ("focus_static_replay_invariants with the exemption", focus_static_invariants_text)];
+
+(* P: the per-configuration prefix with a count and the gas of each step.
+   normal_frame_symbolic_trace_prefix_own with its program arguments taken
+   outside a count constant c, and two added conclusions; the present
+   lemma is its corollary. *)
+val nf_th = fnFrameSymbolicPrefixTheory.normal_frame_symbolic_trace_prefix_own;
+val (nf_bvs, nf_body) = strip_forall (concl nf_th);
+val (nf_hyps, nf_concl) = dest_imp nf_body;
+fun nf_var n =
+  case List.find (fn v => fst (dest_var v) = n) (nf_bvs @ free_vars (concl nf_th)) of
+    SOME v => v | NONE => raise Fail ("no prefix variable " ^ n);
+val [nf_rp, nf_unit, nf_cpl, nf_prog, nf_j, nf_lo, nf_vs0, nf_es0, nf_q0, nf_qs] =
+  map nf_var ["rpolicy", "unit", "cpl", "prog", "j", "lo", "vs0", "es0", "q0", "qs"];
+val nf_outer = [``generate_context_plan ^nf_unit.cu_context = SOME ^nf_cpl``,
+                ``codegen_assembly ^nf_rp ^nf_unit = SOME ^nf_prog``,
+                ``unit_shape_ok ^nf_unit``];
+val nf_inner =
+  let val hs = strip_conj nf_hyps
+      val rest = filter (fn h => not (List.exists (aconv h) nf_outer)) hs
+  in if length rest + 3 = length hs then list_mk_conj rest
+     else raise Fail "prefix hypotheses not as read" end;
+val (nf_evs, nf_cbody) = strip_exists nf_concl;
+val nf_n = hd nf_evs;
+val size_before = ``!i stk PG G tn fn inst s oms om hs h.
+  i < ^nf_j /\ EL i (^nf_q0::^nf_qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+  inst_create_size_ok inst s``;
+val gas_prefix = ``!m b. m < ^nf_n /\
+  asm_steps ^nf_lo (build_offset_to_pc ^nf_prog) ^nf_prog m (entry_asm_state ^nf_vs0 ^nf_es0) = AsmOK b ==>
+  asm_inst_gas_ok (2 * dimword (:256)) (EL b.as_pc ^nf_prog) b.as_stack``;
+val c_var = ``c:num``;
+val nf_inner_vars =
+  filter (fn v => not (List.exists (aconv v) [nf_rp, nf_unit, nf_cpl, nf_prog]))
+         (nf_bvs @ free_vars (concl nf_th));
+val prefix_general_text =
+  list_mk_forall ([nf_rp, nf_unit, nf_cpl, nf_prog],
+    mk_imp (list_mk_conj nf_outer,
+      mk_exists (c_var, list_mk_forall (nf_inner_vars,
+        mk_imp (nf_inner, list_mk_exists (nf_evs,
+          list_mk_conj [``^nf_n <= SUC ^nf_j * ^c_var``,
+                        mk_imp (size_before, gas_prefix), nf_cbody]))))));
+val () = if null (free_vars prefix_general_text) then ()
+         else raise Fail "the prefix text has a free variable";
+
+Theorem prefix_from_general:
+  ^(mk_imp (prefix_general_text, concl nf_th))
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`rpolicy`, `unit`, `cpl`, `prog`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `c` assume_tac) >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  metis_tac[]
+QED
+
+(* J: a joint trace of a run that ends within fuel is bounded in length. *)
+val trace_bound_text = ``
+  !unit fuel. ?B. !vs0 q0 evs qs q.
+    terminates (run_context fuel unit.cu_context vs0) /\
+    joint_trace vs0 unit.cu_context q0 evs qs q ==> LENGTH evs <= B``;
+
+(* E: what each gas-top site needs in the excuse case, the frame's run
+   bounded from its entry: P up to the window's configuration j0, then W. *)
+val j0 = ``j0:num``;
+val E_hyps =
+  let
+    fun mentions c t = can (find_term (same_const c)) t
+    val wh = filter (fn h => not (mentions ``normal_frame_symbolic_plan_own`` h orelse
+                                  mentions ``joint_config_reachable`` h))
+               (strip_conj (fst (dest_imp (snd (strip_forall window_gas_supplier_text)))))
+    val ph = subst [nf_j |-> j0, nf_var "allow_own" |-> T, nf_var "own" |-> ``^vs0.vs_code``]
+               (list_mk_conj [nf_inner, size_before])
+    fun dedupe [] = []
+      | dedupe (x :: xs) = x :: dedupe (filter (fn y => not (aconv x y)) xs)
+    val keep = filter (fn h => not (List.exists (aconv h) nf_outer) andalso
+                               not (is_eq h andalso aconv (lhs h) (rhs h)))
+  in list_mk_conj (keep (dedupe (wh @ strip_conj ph)) @
+       [``EL ^j0 (^nf_q0::^nf_qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 ^s0 oms0 om0 hs0 h0``,
+        ``terminates (run_context fuel ^unit.cu_context ^vs0)``,
+        ``asm_static_wf ^prog``])
+  end;
+val E_text =
+  let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
+      val inner_vs = filter (fn v => not (List.exists (aconv v) outer_vs)) (free_vars E_hyps)
+  in list_mk_forall (outer_vs, mk_imp (list_mk_conj nf_outer,
+       mk_exists (``N:num``, list_mk_forall (inner_vs, mk_imp (E_hyps,
+         ``asm_run_bounded ^nf_lo (build_offset_to_pc ^prog) ^prog (2 * dimword (:256)) N
+             (entry_asm_state ^vs0 ^nf_es0)``)))))
+  end;
+val () = if null (free_vars E_text) then ()
+         else raise Fail "the excuse run text has a free variable";
+
+val () = List.app (fn (n, t) =>
+  (print ("\n==== " ^ n ^ " ====\n"); print_term t; print "\n"))
+  [("P, prefix with count and gas", prefix_general_text),
+   ("J, trace length bound", trace_bound_text),
+   ("E, the frame's run in the excuse case", E_text)];
+
+(* The four gas-top sites' excuse case, closed from P, W and J. *)
+val W_vars = filter (fn v => not (aconv v n orelse aconv v pad)) vs;
+val ast0 = mk_var ("ast0", type_of (mk_var ("ast", ``:asm_state``)));
+
+Theorem excuse_run_from_prefix_window:
+  ^(list_mk_imp ([prefix_general_text, window_gas_supplier_text, trace_bound_text], E_text))
+Proof
+  ntac 3 strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!rpolicy unit cpl prog. _ ==> ?c. _`
+    (qspecl_then [`rpolicy`, `unit`, `cpl`, `prog`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `c` assume_tac) >>
+  qpat_x_assum `!unit fuel. ?B. _`
+    (qspecl_then [`unit`, `fuel`] (qx_choose_then `B` assume_tac)) >>
+  qexists_tac `SUC B * c + SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) * (LENGTH prog + 8))` >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (mp_tac o SPECL (map (subst [nf_j |-> j0, nf_var "allow_own" |-> T,
+                                             nf_var "own" |-> ``^vs0.vs_code``]) nf_inner_vars)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  strip_tac >>
+  `joint_config_reachable vs0 unit.cu_context
+     (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0)` by
+    (qpat_x_assum `EL j0 _ = _` (SUBST1_TAC o SYM) >>
+     irule frameJointTraceTheory.joint_trace_reachable_at >> metis_tac[]) >>
+  qpat_x_assum `EL j0 _ = _` (fn th => fs[th]) >>
+  first_x_assum (mp_tac o SPECL (map (subst [ss0 |-> ``ss:sym_state``, ast0 |-> ``ast:asm_state``]) W_vars)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  strip_tac >>
+  `asm_sym_rel_own lo prog env vs0.vs_code ast ss` by
+    fs[fnFrameSymbolicPrefixTheory.normal_frame_symbolic_plan_own_def,
+       fnFrameSymbolicPrefixTheory.active_frame_symbolic_plan_own_def,
+       fnFrameSymbolicPrefixTheory.entry_frame_symbolic_plan_own_def,
+       codegenSymRelTheory.sym_frame_inv_own_def] >>
+  drule_all asmOwnProtectedReplayTheory.asm_protected_within_run_bounded >>
+  strip_tac >>
+  qpat_x_assum `_ ==> !m b. _` mp_tac >>
+  impl_tac >- (first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `asm_run_bounded lo (build_offset_to_pc prog) prog (2 * dimword (:256))
+     (n + SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) * (LENGTH prog + 8)))
+     (entry_asm_state vs0 es0)` by
+    (irule asmRunBoundedTheory.asm_run_bounded_prepend >>
+     conj_tac >- (first_assum ACCEPT_TAC) >>
+     qexists_tac `ast` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `LENGTH evs <= B` by metis_tac[] >>
+  `SUC j0 * c <= SUC B * c` by simp[arithmeticTheory.LE_MULT_RCANCEL] >>
+  irule asmRunBoundedTheory.asm_run_bounded_mono >>
+  first_assum (irule_at Any) >> decide_tac
 QED
