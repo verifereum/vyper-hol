@@ -1514,3 +1514,87 @@ Proof
       conj_tac >- first_assum MATCH_ACCEPT_TAC >> simp[]) >>
   body_outputs_tac builtin_outputs
 QED
+
+Triviality output_state_external_args:
+  ^compiler_callback_outputs reserved cfn ==>
+  !es ce kw tys. ^(inst [alpha |-> ``:vyper_value list``] preserves_outputs) reserved
+    (compile_ext_call_args cfn ce kw tys es)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> Induct
+  >- (gen_tac >> gen_tac >> Cases_on `tys` >>
+      PURE_REWRITE_TAC [compile_ext_call_args_def] >> preserve_outputs_tac []) >>
+  ntac 3 gen_tac >> Cases_on `tys` >> PURE_ONCE_REWRITE_TAC [compile_ext_call_args_def] >>
+  preserve_outputs_tac [output_state_snapshot]
+QED
+
+Triviality output_state_abi_encode_rows:
+  !rows ce dst cursor off. ^preserves_unit_outputs reserved
+    (compile_abi_encode_value_rows ce dst cursor off rows)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_abi_encode_value_rows_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_abi_encode_value_rows_def] >>
+  preserve_outputs_tac (output_state_unwrap :: CONJUNCTS output_state_abi_encode @ context_outputs)
+QED
+
+Triviality output_state_abi_encode_payload:
+  ^preserves_operand_outputs reserved (compile_abi_encode_payload ce single vals tys dst)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_abi_encode_payload_def, compile_abi_encode_values_to_buf_def] >>
+  preserve_outputs_tac (output_state_abi_encode_rows :: output_state_unwrap ::
+    CONJUNCTS output_state_abi_encode @ context_outputs)
+QED
+
+Triviality output_state_abi_encode_builtin:
+  (!dst. ^preserves_operand_outputs reserved (encode_cb dst)) ==>
+  ^preserves_operand_outputs reserved (lower_abi_encode mid n encode_cb)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [lower_abi_encode_def] >> preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_abi_decode_builtin:
+  ^preserves_operand_outputs reserved (lower_abi_decode data info mins maxs sz)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [lower_abi_decode_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_abi_decode @ context_outputs)
+QED
+
+Triviality output_state_type_conversion:
+  ^preserves_operand_outputs reserved (compile_type_convert v cv)
+Proof
+  BETA_TAC >> Cases_on `cv` >>
+  PURE_REWRITE_TAC [compile_type_convert_def, compile_int_clamp_def, load_bytestring_as_word_def] >>
+  body_outputs_tac []
+QED
+
+Triviality output_state_clamp_basetype:
+  ^preserves_operand_outputs reserved (compile_clamp_basetype v ty)
+Proof
+  BETA_TAC >> Cases_on `ty` >> PURE_REWRITE_TAC [compile_clamp_basetype_def] >>
+  TRY (rename1 `compile_clamp_basetype _ (BaseT b) _` >> Cases_on `b`) >>
+  PURE_REWRITE_TAC [compile_clamp_basetype_def] >>
+  TRY (rename1 `compile_clamp_basetype _ (BaseT (BytesT b)) _` >> Cases_on `b`) >>
+  PURE_REWRITE_TAC [compile_clamp_basetype_def] >> preserve_outputs_tac arithmetic_checks
+QED
+
+val type_builtin_outputs = [output_state_abi_decode_builtin,
+  output_state_type_conversion, output_state_clamp_basetype, output_state_unwrap] @
+  List.concat (map CONJUNCTS [output_state_simple_builtins,
+    output_state_value_conversions, output_state_byte_helpers]);
+
+Triviality output_state_type_builtin_body:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce rt ty tb out args. ^preserves_vv_outputs reserved
+    (compile_type_builtin_dispatch_body cfn ce rt ty tb out args)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >>
+  derive_outputs output_state_lower_value >> derive_outputs output_state_external_args >>
+  ntac 4 gen_tac >> Cases_on `tb` >>
+  PURE_REWRITE_TAC [compile_type_builtin_dispatch_body_def, vyperASTTheory.type_builtin_case_def,
+    compile_abi_encode_args_def] >>
+  body_outputs_tac type_builtin_outputs >>
+  FIRST [rename1 `type_bounds out` >> Cases_on `type_bounds out` >>
+         ASM_REWRITE_TAC [pairTheory.UNCURRY_DEF, SND] >> body_outputs_tac [],
+    ho_match_mp_tac (BETA_RULE output_state_abi_encode_builtin) >> gen_tac >>
+    MATCH_ACCEPT_TAC (BETA_RULE output_state_abi_encode_payload)]
+QED
