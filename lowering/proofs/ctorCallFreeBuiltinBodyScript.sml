@@ -43,7 +43,7 @@ Proof
   metis_tac[extcode_child_bound, expr_shape_extcode_addr, supported_exprs_exists_every, EXISTS_MEM]
 QED
 
-Theorem outcomes_free_precompiles[local]:
+Theorem outcomes_free_precompiles:
   P ALLOCA /\ P MSTORE /\ P ADD /\ P MLOAD /\ P GAS /\ P STATICCALL /\ P ASSERT ==>
   (
   (!v st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>

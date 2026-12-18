@@ -2,6 +2,8 @@
 Theory bodyFullBuiltinECRecover
 Ancestors
   bodyFullShadowBodyInv bodyFullECRecoverSourceTyping gasOutcomeFullIntroMods
+  bodyGhostSiteFragment[qualified] loweringShapeDefs[qualified]
+  ctorCallFreeBuiltinBody[qualified] ctorCallFreeRules[qualified] stateRelProj[qualified]
   bodyFullExprGeneric bodyFullPreds bodySimFull
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullBuiltinPrecompileRecoveryArgs bodyFullBuiltinPrecompileRecoveryBuffers
@@ -167,7 +169,8 @@ Proof
      typed_args_post H ctx func cenv cx es sa s0 mid args [h;v;r;sig] vals sarg /\
      sarg.vs_current_bb = sf.cs_current_bb /\
      sarg.vs_inst_idx = LENGTH sf.cs_current_insts /\
-     alloca_history func sarg /\ s0.vs_alloca_next <= sarg.vs_alloca_next /\
+     alloca_history func sarg /\ ghost_sites_placed ctx G1 sarg /\
+     s0.vs_alloca_next <= sarg.vs_alloca_next /\
      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 sarg /\
      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
      EVERY (\x. op_taint tn1 x = {}) [h;v;r;sig] /\ ~sarg.vs_halted /\
@@ -1288,6 +1291,36 @@ Proof
       `ctx_has_dalloca ctx ==> allocas_below_fmp sfin` by
         (qpat_assum `stmt_state_rel H ctx func cenv cx _ sfin`
            (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+      `ghost_sites_placed ctx Gfin sfin` by
+        (`alloca_inv sarg` by
+           (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx mid sarg`
+              (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+         `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sf sb)` by
+           (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                        GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+            let
+              val rule = Q.INST [`P` |-> `\opc. opc <> PARAM`,
+                `prefix_len` |-> `LENGTH (state_insts sf)`]
+                ctorCallFreeBuiltinBodyTheory.outcomes_free_precompiles
+              val facts = MP rule
+                (EQT_ELIM (SIMP_CONV (srw_ss()) [] (fst (dest_imp (concl rule)))))
+            in
+              mp_tac (Q.SPECL [`h`,`v`,`r`,`sig`,`sf`] (cj 4 facts))
+            end >>
+            simp[ctorCallFreeRulesTheory.state_inst_suffix_def,rich_listTheory.DROP_LENGTH_NIL]) >>
+         qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+               gas_origin_ptr_path _ (sarg,G1,tn1) [F] (OK sfin,Gfin,tnfin)`
+           (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace` (fn horizon =>
+              let
+                val path = MATCH_MP th horizon
+                val rule = REWRITE_RULE [GSYM AND_IMP_INTRO]
+                  bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment
+                val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+              in
+                mp_tac (MP (Q.INST [`sa` |-> `sf`, `sb` |-> `sb`,
+                  `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+              end)) >>
+         asm_rewrite_tac[]) >>
       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
         FIRST_PROVE [simp[NoAsms,exprSimMemDefsTheory.expr_store_bound_def,
           expr_type_def,is_word_type_def,ptr_val_ok_def] >>
