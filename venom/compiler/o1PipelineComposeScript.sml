@@ -18,6 +18,7 @@
  *)
 Theory o1PipelineCompose
 Ancestors
+  o1MakeSsaArityBack o1ContractMakeSsaPresort
   o1LabelFlowStaticContracts fmpStageRootRoom fmpRestoreEraseProps
   o1ContractMakeSsa o1ContractLowerDloadSim concretizeStageSim
   o1ContractFmpLowering o1ContractSue o1ContractCfgNorm
@@ -1004,7 +1005,8 @@ Proof
     (qexists_tac `fcg_postorder fcg entry` >> gvs[]) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   `(!D C vs. o1_inv D 0 C vs <=>
-           o1_walk_src_inv D C vs /\ ?names. callee_first names C.ctx_functions) /\
+           o1_walk_src_inv D C vs /\ ctx_invoke_param_arity_ok C /\
+           ?names. callee_first names C.ctx_functions) /\
    (!D. o1_inv D (LENGTH o1_fn_passes) = o1_lowered_inv)` by
     simp[o1_inv_def, o1_fn_passes_def] >>
   `?vi. raw_variant fmp vi vs_out /\
@@ -1019,7 +1021,11 @@ Proof
              t.vs_returndata = post.vs_returndata))` by
     (irule o1_walk_stages_sim_revert_payload_all_dead >> fs[] >> qexists_tac `rpolicy` >>
      rpt strip_tac >> first_x_assum drule >> simp[o1_walk_view_def]) >>
-  qexists_tac `vi` >> gvs[] >> metis_tac[]
+  qexists_tac `vi` >> gvs[] >> rpt strip_tac >>
+  `ctx_invoke_param_arity_ok (stage 0)` by
+    (irule (Q.INST [`rp` |-> `rpolicy`] o1_walk_stage_zero_invoke_param_arity) >>
+     fs[o1_walk_src_inv_def, o1_src_inv_def, o1_walk_view_def] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 (* ===== The pipeline ===== *)
