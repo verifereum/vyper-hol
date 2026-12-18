@@ -24,7 +24,7 @@ Proof
  metis_tac[avail_expr_11]
 QED
 
-Theorem cse_prefix_inst_replacement[local]:
+Theorem cse_prefix_inst_replacement:
  wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
  EVERY (λi. ¬is_alloca_op i.inst_opcode) (fn_insts fn) ∧
  (∀i. MEM i (fn_insts fn) ⇒ i.inst_opcode ≠ DALLOCA ∧ i.inst_opcode ≠ BUMP) ∧

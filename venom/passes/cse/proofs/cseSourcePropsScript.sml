@@ -127,7 +127,7 @@ Proof
   metis_tac[avail_expr_distinct, avail_expr_11, optionTheory.SOME_11]
 QED
 
-Theorem cse_sources_valid_transfer[local]:
+Theorem cse_sources_valid_transfer:
   wf_function fn ∧ MEM inst (fn_insts fn) ∧ cse_sources_valid ctx fn ae ∧
   cse_stored_sources_valid ctx fn st ∧ avail_transfer_inst ctx (ae,st) inst = (table,st') ⇒
   cse_sources_valid ctx fn table ∧ cse_stored_sources_valid ctx fn st'
