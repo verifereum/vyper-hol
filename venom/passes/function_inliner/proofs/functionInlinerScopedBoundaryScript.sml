@@ -10176,6 +10176,63 @@ Proof
   fs[]
 QED
 
+Triviality inl_projected_operand_facts:
+  inl_frame_projection omitted f s G H tn.t_var /\
+  inl_R lo D tn sites dyn ids (f::fs) t /\
+  inl_reach_live_ghost omitted sites dyn f tG tt.t_var /\
+  occurrence_env_ok fl B owners H G /\
+  (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)) /\
+  (!v. v IN omitted ==> ~MEM (Var v) i.inst_operands) ==>
+  !op. MEM op i.inst_operands ==>
+    op_taint tt (inl_map_operand f.if_var op) SUBSET op_taint tn op /\
+    inl_reach_prov sites dyn (op_prov H op) (op_prov G op)
+      (op_prov tG (inl_map_operand f.if_var op)) /\
+    (op_prov G op = NONE /\ op_taint tn op = {} /\
+     (!v. op = Var v ==> ~retpc_var f.if_fn v) ==>
+       eval_operand (inl_map_operand f.if_var op) t = eval_operand op s) /\
+    ((!v. op = Var v ==> ~retpc_var f.if_fn v) ==>
+      !x. eval_operand op s = SOME x ==>
+       ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+         inl_value_agree sites dyn (op_prov H op) (op_prov G op) (op_taint tn op) x y)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  drule_all_then assume_tac inl_boundary_occurrence_env >>
+  qx_gen_tac `op` >> strip_tac >>
+  `op_prov f.if_prov op = op_prov G op /\ op_prov f.if_occ op = op_prov H op /\
+   op_taint (tn with t_var := f.if_tvar) op = op_taint tn op` by
+    (mp_tac (Q.INST [`tv` |-> `tn.t_var`, `discarded` |-> `omitted`]
+       (SPEC_ALL inl_first_cut_projected_operands)) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qspec_then `op` mp_tac) >> Cases_on `op` >> simp[op_taint_def]) >>
+  `!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ v NOTIN omitted` by
+    (qx_gen_tac `v` >> disch_tac >>
+     `MEM (Var v) i.inst_operands` by fs[] >>
+     `IS_SOME (lookup_var v s)` by metis_tac[] >>
+     conj_tac
+     >- (Cases_on `v IN FDOM s.vs_vars` >> fs[lookup_var_def, FLOOKUP_DEF]) >>
+     metis_tac[]) >>
+  `inl_R lo D (tn with t_var := f.if_tvar) sites dyn ids (f::fs) t` by
+    simp[inl_R_var_taint] >>
+  mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `discarded` |-> `omitted`]
+    (SPEC_ALL inl_reach_live_operand)) >>
+  impl_tac >- simp[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS o
+    REWRITE_RULE (map ASSUME [
+      ``op_taint (tn with t_var := f.if_tvar) op = op_taint tn op``,
+      ``op_prov f.if_occ op = op_prov H op``,
+      ``op_prov f.if_prov op = op_prov G op``])) >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (strip_tac >>
+      mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `clone_ids` |-> `ids`]
+        (SPEC_ALL aligned_clean_operand)) >>
+      impl_tac >- (simp[] >> metis_tac[]) >> simp[]) >>
+  rpt strip_tac >>
+  mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `clone_ids` |-> `ids`,
+    `rest` |-> `fs`] (SPEC_ALL inl_eval_mapped_operand)) >>
+  simp[]
+QED
+
 Triviality inl_projected_dload_offset:
   inl_boundary_actual_row vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
@@ -10243,23 +10300,21 @@ Proof
      mp_tac (BETA_RULE (Q.INST [`discarded` |-> `omitted`,
        `lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
        (SPEC_ALL inl_boundary_discarded_reads))) >> simp[]) >>
-  `op_prov f.if_prov op = NONE /\ op_taint (tn with t_var := f.if_tvar) op = {}` by
-    (qabbrev_tac `omitted = discarded owner` >>
-     mp_tac (Q.INST [`tv` |-> `tn.t_var`, `discarded` |-> `omitted`]
-       (SPEC_ALL inl_first_cut_projected_operands)) >>
-     impl_tac >- simp[] >> disch_then (qspec_then `op` mp_tac) >>
-     simp[] >> Cases_on `op` >> fs[op_taint_def]) >>
+  `inl_reach_live_ghost (discarded owner) sites dyn f point.bp_prov point.bp_taint.t_var` by
+    fs[] >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
+    fs[occurrence_annotation_ok_def] >>
   `eval_operand top point.bp_state = eval_operand op s` by
-    (mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `t` |-> `a.ia_state`,
-       `fl` |-> `dyn_floor C vs`, `owners` |-> `owner::MAP (\u. u.of_owner) U`,
-       `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL aligned_clean_operand)) >>
+    (qabbrev_tac `omitted = discarded owner` >>
+     mp_tac (Q.INST [`tt` |-> `point.bp_taint`, `tG` |-> `point.bp_prov`,
+       `t` |-> `a.ia_state`, `ids` |-> `inl_site_clone_ids site`,
+       `fl` |-> `dyn_floor C vs`, `owners` |-> `owner::MAP (\u. u.of_owner) U`]
+       (SPEC_ALL inl_projected_operand_facts)) >>
      impl_tac >-
-       (simp[inl_R_var_taint] >> conj_tac
-        >- (irule inl_boundary_occurrence_env >> fs[occurrence_annotation_ok_def] >>
-            metis_tac[]) >>
-        rpt strip_tac >> fs[] >>
-        `IS_SOME (lookup_var v s)` by metis_tac[] >> fs[lookup_var_def, FLOOKUP_DEF]) >>
-     fs[]) >>
+       (PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def]
+         (ASSUME ``Abbrev (omitted = discarded owner)``)] >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (qspec_then `op` mp_tac) >> simp[]) >>
   `eval_operand op s = SOME off` by metis_tac[] >>
   `s.vs_code = point.bp_state.vs_code /\ s.vs_data_section = point.bp_state.vs_data_section` by
     fs[inl_R_def] >>
