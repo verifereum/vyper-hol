@@ -3543,6 +3543,22 @@ Proof
   fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]
 QED
 
+Theorem inline_wf_terminator_label[local]:
+  wf_function f /\ MEM i (fn_insts f) /\ is_terminator i.inst_opcode /\
+  MEM (Label l) i.inst_operands ==> MEM l (fn_labels f)
+Proof
+  simp[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
+  rpt strip_tac >>
+  `bb_well_formed bb` by fs[wf_function_def] >>
+  `bb.bb_instructions <> [] /\ i = LAST bb.bb_instructions` by
+    metis_tac[MEM, simplifyCfgStructTheory.bb_well_formed_terminator_last] >>
+  `MEM l (get_successors i)` by
+    (simp[get_successors_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+     qexists_tac `Label l` >> fs[venomStateTheory.get_label_def]) >>
+  `MEM l (bb_succs bb)` by gvs[cfgNormBaseTheory.bb_succs_nonempty] >>
+  fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]
+QED
+
 Theorem inline_selected_args_label_free[local]:
   inst_wf call /\ inst_shape_ok_at shape call /\ call.inst_opcode = INVOKE ==>
   EVERY ($~ o is_label_operand) (rotate_invoke_ops call.inst_operands)
@@ -3830,6 +3846,38 @@ Proof
   `inst_wf inst /\ inst_shape_ok inst` by metis_tac[] >>
   drule_all inline_label_positions_partition >> strip_tac >>
   fs[inliner_phi_labels_closed_def] >> metis_tac[inline_wf_branch_labels, MEM]
+QED
+
+Theorem inline_instruction_shapes_label_refs_at:
+  wf_function fn /\ fn_inst_wf fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn) /\
+  inliner_phi_labels_closed fn ==> fn_label_refs_ok_at shape fn
+Proof
+  Cases_on `shape`
+  >- simp[fn_label_refs_ok_at_def, inline_instruction_shapes_label_refs] >>
+  simp[fn_label_refs_ok_at_def, fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
+  rpt strip_tac >>
+  `inst_wf inst /\ inst_shape_ok_at ShapeO2 inst` by metis_tac[] >>
+  Cases_on `~MEM inst.inst_opcode [DJMP; OFFSET; CODECOPY; ADD]`
+  >- (fs[inst_shape_ok_at_regular_opcode] >>
+      drule_all inline_label_positions_partition >> strip_tac >>
+      fs[inliner_phi_labels_closed_def] >> metis_tac[inline_wf_branch_labels, MEM]) >>
+  Cases_on `inst.inst_opcode = DJMP`
+  >- metis_tac[inline_wf_terminator_label, is_terminator_def] >>
+  `!xs. EVERY (\op. ~is_label_operand op) xs ==> ~MEM (Label l) xs` by
+    (simp[EVERY_MEM] >> metis_tac[stackPlanTypesTheory.is_label_operand_def]) >>
+  qpat_x_assum `!e. MEM e (fn_insts fn) ==> inst_wf e` kall_tac >>
+  qpat_x_assum `!e. MEM e (fn_insts fn) ==> inst_shape_ok_at ShapeO2 e` kall_tac >>
+  fs[MEM] >>
+  fs[inst_wf_def, LENGTH_EQ_NUM_compute, inst_shape_ok_at_def] >>
+  `reserved_label "code_end" /\ reserved_label "runtime_begin"` by
+    simp[reserved_label_def] >>
+  qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[Once label_positions_ok_def, fn_data_label_operand_def] >>
+  rpt (CASE_TAC >> gvs[stackPlanTypesTheory.is_label_operand_def]) >>
+  simp[Once label_positions_ok_def] >>
+  fs[MEM, stackPlanTypesTheory.is_label_operand_def] >>
+  metis_tac[]
 QED
 
 Theorem inline_prefix_not_reserved[local]:
