@@ -318,8 +318,9 @@ Resume compile_slice_out_buf_counted[compose]:
   `gas_path_ptr F D 0 ctx func PG G2 tn2 t 0 G2 tn2 (OK t)` by
     simp[gas_path_ptr_rules] >>
   `gas_path_ptr F D 0 ctx func PG G1 tn1 uh 0 G2 tn2 (OK t)` by
-    (drule_at (Pat `gas_path_ptr_edge F _ _ _ _ _ G1 _ _ _ _ _ _`)
-       (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]) >>
+    (irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`]
+       (SPEC_ALL (cj 2 gas_path_ptr_rules)))) >>
+     qexistsl [`G2`, `t`, `tn2`] >> simp[]) >>
   `gas_path_ptr F D 0 ctx func PG G tn s 0 G2 tn2 (OK t)` by
     (qpat_assum `gas_path_ptr_edge F _ _ _ _ _ G tn s _ _ _ _` mp_tac >>
      qpat_assum `gas_path_ptr F _ _ _ _ _ G1 tn1 uh _ _ _ _` mp_tac >>
