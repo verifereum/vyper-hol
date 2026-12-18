@@ -324,7 +324,6 @@ fun finish_recording source_fn =
   qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
   `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
     (qpat_assum `stage 9 = out.po_unit.cu_context`
        (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
@@ -1545,7 +1544,6 @@ Theorem focus_finalizer_selected_request_replay_own:
          request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
          s.vs_outcomes <> [] /\
          MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
-        ctx_rq_upto D k unit.cu_context out.po_unit.cu_context vs vs0 /\
         (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
           (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
              joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\
@@ -2678,7 +2676,6 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_local_invariants]:
      disch_then (DISJ_CASES_THEN2
        (fn th => disj1_tac >> ACCEPT_TAC (CONJUNCT1 (CONJUNCT2 th)))
        (fn th => disj2_tac >> ACCEPT_TAC th)))
-  >> conj_tac >- suspend "endpoint_ctx_requests"
   >> `o1_ctx_shape (stage 9) /\
       max_live_eom (stage 9) = SOME eom /\
       generate_context_plan (stage 9) = SOME cpl` by

@@ -23,7 +23,6 @@ Theorem codegen_request_cut_outcome:
     run_call es = SOME (r,es') /\ ~frame_resource_starved es r es' /\
     vs0 = opt_entry_state_own prog prog' cplan es /\
     raw_safe_rq_upto D 0 k unit.cu_context vs /\
-    ctx_rq_upto D k unit.cu_context out.po_unit.cu_context vs vs0 /\
     (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
       (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
          joint_trace vs0 out.po_unit.cu_context q0 evs qs qlast /\

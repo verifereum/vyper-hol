@@ -147,7 +147,6 @@ Theorem guard_request_cut_pair[local]:
       request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
       s.vs_outcomes <> [] /\
       MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
-     ctx_rq_upto D k C C' vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
        (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
           joint_trace vs0 C' q0 evs qs qlast /\
@@ -185,7 +184,6 @@ Theorem guard_request_cut_pair[local]:
       request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
       s.vs_outcomes <> [] /\
       MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0))) /\
-  ctx_rq_upto D k C C' vs vs0 /\
   (?eom. max_live_eom C' = SOME eom /\
     (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
        joint_trace vs0 C' q0 evs qs qlast /\
@@ -263,7 +261,6 @@ Theorem guard_selected_request_replay:
         (EL k s'.vs_requests) (EL k (call_requests es0)) /\
       s.vs_outcomes <> [] /\
       MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
-     ctx_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) k C C' vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
        (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
           joint_trace vs0 C' q0 evs qs qlast /\
@@ -335,11 +332,6 @@ Theorem guard_selected_request_replay:
          s.vs_outcomes <> [] /\
          MEM (EL (recorded_outcomes_count obs_pre) (call_requests es0), HD s.vs_outcomes)
            (call_trace es0))) /\
-     ctx_rq_upto
-       (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
-       (recorded_outcomes_count obs_pre)
-       C C'
-       vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
        (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
           joint_trace vs0 C' q0 evs qs qlast /\

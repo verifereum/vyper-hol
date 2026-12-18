@@ -82,14 +82,12 @@
  * (D) call_guard_gas_link takes the new s1_request_prefix and
  *     vyper_call_staging.  One marking, Skolemized from the S1 certificate
  *     (s1_request_prefix's ?marks), serves the certificate and the prefix
- *     arm, as before.  The prefix arm is s1_request_prefix's new arm at txp
- *     plus ctx_rq_upto: the optimized run's requests up to index k are the
- *     raw run's, up to the dead bytes.  ctx_rq_upto is the cut version of
- *     ctx_abort_rq; it is what the consumer composes with the source/raw
- *     alignment, and is the new S4 obligation of the route through
- *     focus_finalizer_selected_request_replay_own.  The codegen request prefix (EVM call trace
- *     against the optimized Venom run up to the cut) belongs to the
- *     consumer, not this header.  Scope: GATED, as (A).
+ *     arm.  The prefix arm uses s1_request_prefix at txp.  For each
+ *     recorded observation, the request clause aligns the source and raw
+ *     requests, then aligns the raw request with the paired optimized
+ *     step or directly with the recorded EVM request at that index.
+ *     With a paired step the consumer obtains the EVM request from that
+ *     step.  Scope: GATED, as (A).
  *     The header is the Definition call_guard_gas_link_stmt, the statement
  *     as a predicate, so this file type-checks it with no cheat.
  *
@@ -475,11 +473,6 @@ Definition call_guard_gas_link_stmt_def:
                     s.vs_outcomes <> [] /\
                     MEM (EL (recorded_outcomes_count obs_pre) (call_requests es), HD s.vs_outcomes)
                       (call_trace es))) /\
-                ctx_rq_upto
-                  (cx_dead H (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
-                  (recorded_outcomes_count obs_pre)
-                  unit.cu_context out.po_unit.cu_context
-                  vs (opt_entry_state_own prog prog' cp es) /\
                 (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
                   (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
                      joint_trace (opt_entry_state_own prog prog' cp es) out.po_unit.cu_context q0 evs qs qlast /\
