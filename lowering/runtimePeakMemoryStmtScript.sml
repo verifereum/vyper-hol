@@ -4,14 +4,15 @@ Ancestors
   runtimePeakMemoryControl runtimePeakMemoryExprDispatch runtimePeakMemoryExpr
   runtimePeakMemoryStmtOps runtimePeakMemoryBuiltins runtimePeakMemoryArity runtimePeakMemorySourceGate
   runtimePeakMemoryCode runtimePeakMemoryAbi extendRestoreStmtOutputs extendRestoreEmitOutputs
+  extendRestoreOperandScope
   extendRestoreDecodeCopy pointerConfinedDefs exprLoweringProps[qualified]
   entryStatementStoreCode stmtLowering exprLowering moduleLowering loweringShapeProps supportedStmtTraverse
-  supportedExprTraverse compileEnv context emitHelper venomInst vyperAST list fragFuel
+  supportedExprTraverse supportedTraverseFalse compileEnv context emitHelper venomInst vyperAST list fragFuel
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerAbiFrame
   symbolicSourceCompilerExprFrame symbolicSourceCompilerAddressFrame
   symbolicSourceCompilerBuiltinFrame symbolicSourceCompilerCallFrame
   symbolicSourceCompilerCreateFrame symbolicSourceBoolChainFrame
-  loweringShapeDefs loweringStateRelDefs rich_list arithmetic abiEncoder
+  loweringShapeDefs loweringShapeRules loweringStateRelDefs rich_list arithmetic abiEncoder
 
 (* Relate the clean run (left) to one with a prefix. The head of the
    clean stream is the only replay block modified by the old prefix. *)
@@ -3010,11 +3011,17 @@ Proof
   simp[Once compile_stmt_def] >> peak_decode_tac []
 QED
 
+Theorem peak_expr_stage_recheck[local,simp]:
+  !ancestors. peak_expr_stage t p (compile_recheck_target ce ancestors)
+Proof
+  Induct >> simp[compile_recheck_target_def] >> gen_tac >> PairCases_on `h` >>
+  simp[compile_recheck_target_def] >> peak_stage_tac []
+QED
+
 Theorem peak_stmt_decode_recheck[local,simp]:
   !ancestors. peak_stmt_decode reserved t p (compile_recheck_target ce ancestors)
 Proof
-  Induct >> simp[compile_recheck_target_def] >> gen_tac >> PairCases_on `h` >>
-  simp[compile_recheck_target_def] >> peak_decode_tac []
+  gen_tac >> irule peak_stmt_decode_from_expr >> simp[]
 QED
 
 Theorem peak_stmt_decode_local_scope[local]:
@@ -3438,4 +3445,215 @@ Proof
   simp[peak_stage_abi_decode_helpers, peak_stage_abi_decode] >>
   irule extend_pointer_outputs_from_copy >>
   simp[extend_emit_abi_decode, compile_abi_arg_ptr_guard_def, extend_copy_outputs_bind]
+QED
+
+Triviality peak_scope_declaration:
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  declare_stmt_local ce stmt a = (ce',b) ==>
+  peak_target_emit_step allowed a b /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) /\
+  a.cs_next_var <= b.cs_next_var /\
+  shape_base_state b /\ cenv_shape_mode_ok F b ce' /\
+  ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label
+Proof
+  strip_tac >>
+  `peak_expr_stage allowed {} (declare_stmt_local ce stmt)` by
+    (Cases_on `stmt` >> simp[declare_stmt_local_def, declare_local_def] >> peak_stage_tac []) >>
+  fs[peak_expr_stage_def, peak_expr_step_def] >>
+  qpat_x_assum `!a. compile_state_ok a ==> _` (qspec_then `a` mp_tac) >> simp[] >>
+  `ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label` by
+    metis_tac[cj 2 peak_stmt_declaration_fields, pairTheory.FST] >>
+  mp_tac (Q.SPECL [`F`,`ce`,`stmt`]
+    (Q.INST [`static` |-> `F`] declare_stmt_local_shape_mode)) >>
+  simp[shape_mode_step_def, shape_state_def, shape_mode_extends_def] >>
+  disch_then (qspecl_then [`a`,`ce'`,`b`] mp_tac) >> simp[]
+QED
+
+Theorem peak_stmt_false_roots:
+  (!s. ~supported_stmt_expr_exists (\x. F) s) /\
+  (!ss. ~supported_stmts_expr_exists (\x. F) ss)
+Proof
+  `(!p t. p = (\x. F) ==> ~supported_assignment_exists p t) /\
+   (!p ts. p = (\x. F) ==> ~supported_assignments_exists p ts)` by
+    (ho_match_mp_tac supported_assignment_exists_ind >>
+     rw[supported_assignment_exists_def, supported_exists_false]) >>
+  `!opt. ~supported_opt_exists (\x. F) opt` by
+    (Cases >> simp[supported_expr_exists_def, supported_exists_false]) >>
+  `!it. ~supported_iterator_exists (\x. F) it` by
+    (Cases >> simp[supported_iterator_exists_def, supported_exists_false]) >>
+  `!r. ~supported_assert_exists (\x. F) r` by
+    (Cases >> simp[supported_assert_exists_def, supported_exists_false, EXISTS_MEM]) >>
+  `!r. ~supported_raise_exists (\x. F) r` by
+    (Cases >> simp[supported_raise_exists_def, supported_exists_false, EXISTS_MEM]) >>
+  `(!p s. p = (\x. F) ==> ~supported_stmt_expr_exists p s) /\
+   (!p ss. p = (\x. F) ==> ~supported_stmts_expr_exists p ss)` by
+    (ho_match_mp_tac supported_stmt_expr_exists_ind >>
+     rw[supported_stmt_expr_exists_def, supported_exists_false]) >>
+  simp[]
+QED
+
+Triviality peak_stmt_shape_after:
+  shape_base_state a /\ cenv_shape_mode_ok F a ce /\ loop_ctx_shape_ok lc /\
+  compile_stmt ce lc ty stmt a = (x,b) ==>
+  a.cs_next_var <= b.cs_next_var /\ shape_base_state b /\ cenv_shape_mode_ok F b ce
+Proof
+  strip_tac >>
+  mp_tac (cj 1 (Q.INST [`static` |-> `F`] compile_stmt_shape_mode)) >>
+  disch_then (qspecl_then [`ce`,`lc`,`ty`,`stmt`] mp_tac) >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  simp[peak_stmt_false_roots, supported_exists_false, shape_mode_step_def, shape_state_def] >>
+  strip_tac >>
+  Cases_on `x` >>
+  qpat_x_assum `!st st'. compile_stmt _ _ _ _ st = _ /\ _ ==> _`
+    (qspecl_then [`a`, `b`] mp_tac) >> simp[] >> strip_tac >>
+  `shape_mode_stable F (\st. cenv_shape_mode_ok F st ce)` by
+    simp[cenv_shape_ok_stable_mode] >>
+  conj_tac >- fs[shape_mode_extends_def] >>
+  fs[shape_mode_stable_def] >> metis_tac[]
+QED
+
+Triviality peak_scope_compile_stmt_atomic:
+  peak_expr_stage (peak_stmt_targets ce lc) {} (compile_stmt ce lc ty stmt) /\
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  loop_ctx_shape_ok lc ==>
+  peak_scope_step (peak_stmt_targets ce lc) a
+    (SND (compile_stmt ce lc ty stmt a))
+Proof
+  strip_tac >> Cases_on `compile_stmt ce lc ty stmt a` >>
+  drule_all peak_stmt_shape_after >> strip_tac >>
+  irule peak_scope_step_no_restore >>
+  fs[peak_expr_stage_def, peak_expr_step_def] >>
+  first_x_assum (qspec_then `a` mp_tac) >> simp[]
+QED
+
+Triviality peak_scope_prepend_expr:
+  peak_expr_stage t {} m /\
+  shape_mode_step F internal compiler_label P m Q /\
+  (!x b. compile_state_ok b /\ shape_base_state b /\ Q x b ==>
+    peak_scope_step t b (SND (f x b))) /\
+  compile_state_ok a /\ shape_base_state a /\ P a ==>
+  peak_scope_step t a (SND (comp_bind m f a))
+Proof
+  strip_tac >> Cases_on `m a` >> rename1 `m a = (x,b)` >>
+  fs[shape_mode_step_def, shape_state_def, peak_expr_stage_def] >>
+  qpat_x_assum `!a'. compile_state_ok a' ==> peak_expr_step _ _ a' _`
+    (qspec_then `a` mp_tac) >> simp[peak_expr_step_def] >>
+  strip_tac >>
+  `shape_mode_extends F internal compiler_label a b /\ shape_base_state b /\ Q x b`
+    by metis_tac[] >>
+  `compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  `a.cs_next_var <= b.cs_next_var` by fs[shape_mode_extends_def] >>
+  simp[comp_bind_def] >>
+  irule peak_scope_step_prepend_no_restore >> qexists_tac `b` >> simp[]
+QED
+
+fun scope_prepend inst (asl,goal) =
+  irule (Q.INST inst (PART_MATCH (snd o dest_imp) peak_scope_prepend_expr goal))
+    (asl,goal);
+
+Triviality peak_scope_emit_invalid:
+  compile_state_ok a ==>
+  peak_scope_step t a (SND (emit_void INVALID [] a))
+Proof
+  strip_tac >> irule peak_scope_step_no_restore >>
+  `peak_expr_stage t {} (emit_void INVALID [])` by
+    simp[peak_expr_stage_emit, peak_extend_window_targets_mk_inst] >>
+  fs[peak_expr_stage_def, peak_expr_step_def] >>
+  first_x_assum (qspec_then `a` mp_tac) >> simp[] >>
+  simp[emit_void_def, emit_def, fresh_id_def, comp_bind_def]
+QED
+
+Triviality peak_scope_compile_extend:
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce ==>
+  peak_scope_step (peak_stmt_targets ce lc) a
+    (SND (compile_stmt ce lc ty (Extend bt e) a))
+Proof
+  strip_tac >>
+  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
+  simp[Once compile_stmt_def] >>
+  scope_prepend [
+    `internal` |-> `IS_SOME ce.ce_return_pc`,
+    `P` |-> `\st. cenv_shape_mode_ok F st ce`,
+    `Q` |-> `\ref st. cenv_shape_mode_ok F st ce /\
+       EVERY (plain_operand st) (FLAT (MAP (\(base,idx,_). [base;idx]) (SND ref)))`] >>
+  simp[peak_stage_target_ref, peak_stage_compile_expr] >> conj_tac
+  >~ [`shape_mode_step _ _ _ _ _ _`] >-
+     (irule shape_step_conseq_mode >>
+      irule_at Any shape_step_frame_mode >> irule_at Any compile_target_reference_cfn_shape_mode >>
+      qexists_tac `\st. cenv_shape_mode_ok F st ce` >>
+      simp[cenv_shape_ok_stable_mode,
+           cj 1 compile_expr_shape_mode, supported_exists_false]) >>
+  gen_tac >> PairCases_on `x` >> gen_tac >>
+  simp[LET_THM] >> strip_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[peak_scope_emit_invalid]) >>
+  rename1 `compile_extend_array ce dst loc elem cap src` >>
+  rename1 `EVERY (plain_operand b) (FLAT (MAP _ ancestors))` >>
+  qabbrev_tac `args = FLAT (MAP (\(base,idx,_). [base;idx]) ancestors)` >>
+  fs[] >>
+  scope_prepend [
+    `internal` |-> `IS_SOME ce.ce_return_pc`,
+    `P` |-> `\st. cenv_shape_mode_ok F st ce /\ EVERY (plain_operand st) args`,
+    `Q` |-> `\vv st. cenv_shape_mode_ok F st ce /\
+                    EVERY (plain_operand st) args /\ value_shape_ok st vv`] >>
+  simp[peak_stage_compile_expr, peak_expr_stage_lift] >> qexists_tac `args` >> simp[] >> conj_tac
+  >>~- ([`shape_mode_step _ _ _ _ _ _`],
+     (irule shape_step_conseq_mode >>
+      irule_at Any shape_step_frame_mode >> irule_at Any (cj 1 compile_expr_shape_mode) >>
+      qexists_tac `\st. cenv_shape_mode_ok F st ce /\ EVERY (plain_operand st) args` >>
+      simp[cenv_shape_ok_stable_mode, shape_stable_conj_mode,
+           shape_stable_plain_operands_mode, supported_exists_false])) >>
+  rpt gen_tac >> strip_tac >> simp[comp_ignore_bind_def] >>
+  rename1 `compile_extend_array ce dst loc elem cap src vv` >>
+  scope_prepend [
+    `internal` |-> `IS_SOME ce.ce_return_pc`,
+    `P` |-> `\st. cenv_shape_mode_ok F st ce /\
+                   EVERY (plain_operand st) args /\ value_shape_ok st vv`,
+    `Q` |-> `\u st. cenv_shape_mode_ok F st ce /\ value_shape_ok st vv`] >>
+  simp[] >>
+  (conj_tac
+   >- (rpt strip_tac >>
+       irule peak_scope_step_widen >> qexists_tac `{}` >> simp[peak_scope_step_extend_array])
+   >- (qexists_tac `args` >> simp[] >>
+       FIRST [irule shape_step_return_mode >> simp[],
+         irule shape_step_conseq_mode >> irule_at Any compile_recheck_target_shape_mode >>
+         qexists_tac `\st. cenv_shape_mode_ok F st ce /\ value_shape_ok st vv` >>
+         simp[Abbr `args`, cenv_shape_ok_stable_mode, value_shape_ok_stable_mode,
+              shape_stable_conj_mode]]))
+QED
+
+Triviality peak_scope_compile_stmts_cons:
+  (!ce' cs. ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+      compile_state_ok cs /\ shape_base_state cs /\ cenv_shape_mode_ok F cs ce' ==>
+      peak_scope_step (peak_stmt_targets ce lc) cs
+        (SND (compile_stmt ce' lc ty stmt cs))) /\
+  (!ce' cs. ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\
+      compile_state_ok cs /\ shape_base_state cs /\ cenv_shape_mode_ok F cs ce' ==>
+      peak_scope_step (peak_stmt_targets ce lc) cs
+        (SND (compile_stmts ce' lc ty stmts cs))) /\
+  compile_state_ok a /\ shape_base_state a /\ cenv_shape_mode_ok F a ce /\
+  loop_ctx_shape_ok lc ==>
+  peak_scope_step (peak_stmt_targets ce lc) a
+    (SND (compile_stmts ce lc ty (stmt::stmts) a))
+Proof
+  strip_tac >> simp[Once compile_stmt_def, comp_get_def, comp_bind_def] >>
+  Cases_on `block_is_terminated a` >>
+  simp[comp_return_def, peak_scope_step_no_restore, peak_target_refl,
+       added_insts_def, DROP_LENGTH_NIL] >>
+  Cases_on `declare_stmt_local ce stmt a` >>
+  rename1 `declare_stmt_local ce stmt a = (ce',b)` >>
+  Cases_on `compile_stmt ce' lc ty stmt b` >>
+  rename1 `compile_stmt ce' lc ty stmt b = (x,c)` >>
+  Cases_on `compile_stmts ce' lc ty stmts c` >>
+  rename1 `compile_stmts ce' lc ty stmts c = (y,d)` >>
+  simp[comp_ignore_bind_def, comp_bind_def] >>
+  drule_all (Q.INST [`allowed` |-> `peak_stmt_targets ce lc`] peak_scope_declaration) >>
+  disch_then (qspec_then `lc` strip_assume_tac) >>
+  `compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  `peak_scope_step (peak_stmt_targets ce lc) b c` by metis_tac[pairTheory.SND] >>
+  `compile_state_ok c` by fs[peak_scope_step_def, peak_target_emit_step_def] >>
+  drule_all peak_stmt_shape_after >> strip_tac >>
+  `peak_scope_step (peak_stmt_targets ce lc) c d` by metis_tac[pairTheory.SND] >>
+  irule peak_scope_step_prepend_no_restore >> qexists_tac `b` >> simp[] >>
+  irule peak_scope_step_append_avoiding >> qexists_tac `c` >> simp[] >>
+  metis_tac[compile_stmts_avoids_scoped_operand]
 QED

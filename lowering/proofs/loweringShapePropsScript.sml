@@ -8820,7 +8820,7 @@ Resume compile_target_reference_cfn_shape_mode[mapping]:
     (shape_under_tac compile_mapping_subscript_shape_framed_mode `P` >> simp[]) >>
   irule shape_step_return_mode >> simp[Abbr `P`]
 QED
-Finalise compile_target_reference_cfn_shape_mode[local]
+Finalise compile_target_reference_cfn_shape_mode
 
 Theorem compile_get_target_ptr_cfn_shape_mode[local]:
   !bt cenv.
@@ -12691,7 +12691,7 @@ QED
 
 Finalise compile_augassign_shape_mode[local]
 
-Theorem compile_recheck_target_shape_mode[local]:
+Theorem compile_recheck_target_shape_mode:
   !ancestors.
     shape_mode_stable static R ==>
     shape_mode_step static internal compiler_label
