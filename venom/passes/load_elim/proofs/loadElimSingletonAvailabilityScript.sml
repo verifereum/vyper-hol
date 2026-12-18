@@ -4,23 +4,34 @@ Ancestors
   loadElimTransferProvenance loadElimKeyShapeInvariant
   loadElimDefs venomInst venomWf venomState dfAnalyzeDefs cfgDefs finite_map list
 
-(* Recover a genuine earlier active prefix, not a solver witness. *)
+Theorem le_occ_prefix_step_split:
+  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+  !pre bb n fuel u t suffix. es = pre ++ StepOcc bb n fuel u t :: suffix ==>
+  le_occ_prefix C fn s0 pre (EL n bb.bb_instructions) u
+Proof
+  ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `pre` >> simp[])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
+      simp[APPEND_EQ_APPEND] >> strip_tac
+      >- (Cases_on `l` >> gvs[] >> metis_tac[]) >>
+      Cases_on `l` >> gvs[]) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[APPEND_EQ_APPEND] >> strip_tac
+  >- (Cases_on `l` >> gvs[] >> metis_tac[]) >>
+  Cases_on `l` >> gvs[] >>
+  rename1 `le_occ_prefix C fn s0 (es ++ [StepOcc _ _ _ _ _] ++ past) _ _` >>
+  Cases_on `past` >> gvs[]
+QED
+
 Theorem le_occ_prefix_step_before:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
   !bb n fuel pre post. MEM (StepOcc bb n fuel pre post) es ==>
   ?before. le_occ_prefix C fn s0 before (EL n bb.bb_instructions) pre /\
     (!e. MEM e before ==> MEM e es)
 Proof
-  ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
-  >- simp[]
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> simp[] >> strip_tac
-      >- (first_x_assum drule >> strip_tac >>
-          qexists `before` >> simp[] >> metis_tac[]) >>
-      gvs[] >> qexists `es` >> simp[]) >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> simp[] >> strip_tac
-  >- (first_x_assum drule >> strip_tac >>
-      qexists `before` >> simp[] >> metis_tac[]) >>
-  gvs[] >> qexists `es` >> simp[]
+  rpt strip_tac >>
+  drule (iffLR MEM_SPLIT) >> strip_tac >>
+  qexists `l1` >> simp[] >> metis_tac[le_occ_prefix_step_split, MEM_APPEND]
 QED
 
 Theorem le_occ_generated_variable_writer:
