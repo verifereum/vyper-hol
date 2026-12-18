@@ -9,7 +9,7 @@ Ancestors
   createHaltWindowInduction asmOwnProtectedWithin asmOwnProtectedBoundTransport asmSymWithin venomRunBounded
   createHaltDefs decodeAbortDefs venomState list
   dftWaveStaticMemoryInv dftGasRequestContract dftContractGas dftGasAheadDefs gasFocusWalkInventoryReplay
-  o1ContractCfgNorm ptrDiscipline o1PassContract
+  o1ContractCfgNorm ptrDiscipline o1PassContract frameJointTraceBound
 
 val (vs, body) = strip_forall (concl create_window_induction);
 val hyps = fst (dest_imp body);
@@ -412,6 +412,15 @@ Proof
   `SUC j0 * c <= SUC B * c` by simp[arithmeticTheory.LE_MULT_RCANCEL] >>
   irule asmRunBoundedTheory.asm_run_bounded_mono >>
   first_assum (irule_at Any) >> decide_tac
+QED
+
+(* E from P and W alone, with J discharged by joint_trace_length_bound. *)
+Theorem excuse_run_from_prefix_window_bound:
+  ^(list_mk_imp ([prefix_general_text, window_gas_supplier_text], E_text))
+Proof
+  ntac 2 DISCH_TAC >>
+  ACCEPT_TAC (MATCH_MP (UNDISCH (UNDISCH excuse_run_from_prefix_window))
+                joint_trace_length_bound)
 QED
 
 (* R34 (i): the DFT stage's excuse case gains termination at the stage's
