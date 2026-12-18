@@ -1,5 +1,6 @@
 Theory o1MakeSsaStructuralShape
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1MakeSsaFormats o1MakeSsaCfg o1ContractMakeSsaPtrOk
   o1PassContract unitShapeDefs venomWf irSupply makeSsaCurrentProps list
   dretDesugarDefs venomInst venomFnScheduleRunner simplifyCfgWfssa
@@ -123,7 +124,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_invoke_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\ fn_invoke_ok names fn ==>
@@ -153,7 +154,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_label_refs_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\ fn_label_refs_ok fn ==>

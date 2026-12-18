@@ -4,13 +4,14 @@
  *)
 Theory makeSsaCurrentFrameRf
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1PassLift makeSsaDefs venomWf cfgWf venomInst irSupply
   unitShapeDefs o1PassContract o1FrameLockstep makeSsaCurrentLockstep
   makeSsaCurrentLockstepRf makeSsaCurrentRevertForward makeSsaReadWindow
 
 Theorem make_ssa_current_fn_frame_sim_rf:
   ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
@@ -33,6 +34,6 @@ Proof
       drule_all make_ssa_current_fn_revert_forward_at >> simp[]) >>
   conj_tac
   >- (rpt strip_tac >> irule make_ssa_current_fn_decode_read >>
-      fs[make_ssa_input_ok_def] >> metis_tac[]) >>
+      fs[make_ssa_precondition_def] >> metis_tac[]) >>
   rpt strip_tac >> irule frame_reach_lockstep_rel >> metis_tac[]
 QED

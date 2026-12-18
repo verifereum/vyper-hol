@@ -12,6 +12,7 @@
  *)
 Theory makeSsaCurrentLockstepShape
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentProps makeSsaDefs o1PassContract unitShapeDefs
   venomWf venomExecSemantics venomExecProofs simplifyCfgStruct irSupply venomInst list
   makeSsaCurrentCleanupBoundary o1MakeSsaFormats
@@ -479,7 +480,7 @@ Proof
 QED
 
 Theorem make_ssa_current_fn_block_shape:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\
@@ -508,7 +509,7 @@ Theorem make_ssa_current_fn_block_shape:
           LENGTH (EL k bb.bb_instructions).inst_outputs
 Proof
   rpt strip_tac >>
-  qpat_x_assum `make_ssa_input_ok _` kall_tac >>
+  qpat_x_assum `make_ssa_precondition _` kall_tac >>
   qpat_x_assum `fn_inst_wf _` kall_tac >>
   qpat_x_assum `first_block_no_preds _` kall_tac >>
   qpat_x_assum `first_block_no_phi _` kall_tac >>

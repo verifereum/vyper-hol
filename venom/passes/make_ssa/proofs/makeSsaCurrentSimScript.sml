@@ -10,7 +10,7 @@
  * up degenerate PHIs.  A run of the output matches the input's run block
  * for block; the renamed variables hold the values of the originals.
  *
- * Premises (make_ssa_input_ok unfolds to the first seven): definite
+ * Premises (make_ssa_precondition unfolds to the first seven): definite
  * assignment (fn_defs_reach_uses) makes every PHI value
  * defined at its predecessor's end; all_reachable makes the dominator tree
  * cover every block, so every block is renamed; fn_phi_operands_single_def
@@ -26,6 +26,7 @@
  *)
 Theory makeSsaCurrentSim
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1PassLift makeSsaDefs venomWf cfgWf venomInst irSupply
   unitShapeDefs o1PassContract makeSsaCurrentLockstep o1FrameLockstep
   makeSsaCurrentForwardBlock makeSsaCurrentEdgePrefix
@@ -36,7 +37,7 @@ Ancestors
 
 (* Terminating runs of the input and the output correspond. *)
 Theorem make_ssa_current_fn_fn_bisim:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
@@ -49,7 +50,7 @@ QED
    the input reaches, with the same alloca frame and memory ranges. *)
 Theorem make_ssa_current_fn_frame_sim:
   ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>
@@ -347,7 +348,7 @@ QED
 Finalise current_prepared_run_forward[local]
 
 Theorem current_entry_run_forward[local]:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\ fn_entry_state fn st /\
@@ -367,7 +368,7 @@ Proof
   `wf_ssa fn'` by
     (irule makeSsaCurrentWfSsaTheory.make_ssa_current_fn_wf_ssa >>
      qexistsl_tac [`fn`, `s`, `s'`] >>
-     fs[make_ssa_input_ok_def, IgnAsm `fn' = _`] >>
+     fs[make_ssa_precondition_def, IgnAsm `fn' = _`] >>
      conj_tac >- first_assum ACCEPT_TAC >> metis_tac[]) >>
   `st.vs_current_bb = eb.bb_label /\ st.vs_inst_idx = 0` by
     (Cases_on `fn.fn_blocks` >> fs[fn_entry_state_def, fn_entry_label_def, entry_block_def]) >>
@@ -607,7 +608,7 @@ QED
 Finalise current_run_blocks_reverse[local]
 
 Theorem current_entry_run_reverse[local]:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\ fn_entry_state fn st /\
@@ -648,7 +649,7 @@ Finalise make_ssa_current_fn_fn_bisim
 (* The forward half at the input's fuel: the output finishes on the fuel
    the input took. *)
 Theorem make_ssa_current_fn_fn_bisim_fuel:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') ==>

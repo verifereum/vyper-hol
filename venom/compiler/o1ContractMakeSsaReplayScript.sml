@@ -8,6 +8,7 @@
  *)
 Theory o1ContractMakeSsaReplay
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1PassContract makeSsaDefs venomPassSchedule irSupply
   unitShapeDefs unitTransformDefs venomWf venomInst list o1PassLift makeSsaCurrentSim
   makeSsaCurrentUsedInstIds venomFnScheduleRunner venomFnScheduleRunnerProps
@@ -53,9 +54,9 @@ QED
    meets the per-function lemmas' premises. *)
 Theorem make_ssa_stage_el:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   n < LENGTH C.ctx_functions ==>
-  make_ssa_input_ok (EL n C.ctx_functions) /\
+  make_ssa_precondition (EL n C.ctx_functions) /\
   fn_inst_wf (EL n C.ctx_functions) /\ wf_function (EL n C.ctx_functions) /\
   first_block_no_preds (EL n C.ctx_functions) /\
   first_block_no_phi (EL n C.ctx_functions) /\
@@ -66,7 +67,7 @@ Proof
   strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[MEM_EL] >>
   `o1_fn_shape C (EL n C.ctx_functions) /\
-   make_ssa_input_ok (EL n C.ctx_functions)` by
+   make_ssa_precondition (EL n C.ctx_functions)` by
     metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
   gvs[o1_fn_shape_def, LIST_REL_EL_EQN]
 QED
@@ -81,13 +82,13 @@ QED
 
 Theorem make_ssa_stage_bisim:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   ctx_bisim C C'
 Proof
   strip_tac >> irule fn_bisim_ctx_bisim >>
   drule make_ssa_stage_length >> strip_tac >>
   simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
   drule_all make_ssa_stage_el >> strip_tac >>
-  irule make_ssa_current_fn_fn_bisim >> gvs[make_ssa_input_ok_def] >>
+  irule make_ssa_current_fn_fn_bisim >> gvs[make_ssa_precondition_def] >>
   metis_tac[]
 QED

@@ -1,5 +1,6 @@
 Theory makeSsaCurrentNonDegTransport
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentNonDegPlacement makeSsaCurrentNonDegDefault
   makeSsaCurrentNonDegTokenSources makeSsaCurrentPlacement makeSsaCurrentPlacementCut
   makeSsaCurrentTokenGraph makeSsaCurrentLastSite makeSsaCurrentTokens
@@ -242,7 +243,7 @@ Proof
 QED
 
 Theorem current_nondeg_phi_free_run:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\
@@ -250,13 +251,14 @@ Theorem current_nondeg_phi_free_run:
   fn_phis_non_degenerate fn'
 Proof
   strip_tac >> Cases_on `entry_block fn`
-  >- (gvs[make_ssa_current_fn_def, fn_entry_label_def, make_ssa_input_ok_def]) >>
+  >- gvs[make_ssa_current_fn_def, fn_entry_label_def, entry_block_def,
+         NULL_EQ, fn_phis_non_degenerate_def, fn_insts_def, fn_insts_blocks_def] >>
   rename1 `entry_block fn = SOME eb` >>
-  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  `all_reachable fn` by fs[make_ssa_precondition_def] >>
   drule_all current_wf_named_structural_certificate >> strip_tac >>
   drule (iffLR current_wf_precleanup_certificate_stages) >> strip_tac >>
   `current_wf_phi_context s fn renamed s' A H events` by
-    (irule current_wf_phi_context_intro >> fs[make_ssa_input_ok_def] >> metis_tac[]) >>
+    (irule current_wf_phi_context_intro >> fs[make_ssa_precondition_def] >> metis_tac[]) >>
   drule_all current_nondeg_phi_free_context >>
   gvs[simplify_current_phis_if_def]
 QED

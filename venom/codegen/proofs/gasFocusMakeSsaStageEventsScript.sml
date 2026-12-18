@@ -1,12 +1,13 @@
 (* Fixed-filling finite GAS-event transport through either MakeSSA stage. *)
 Theory gasFocusMakeSsaStageEvents
 Ancestors
+  makeSsaCurrentPlacementDefs
   gasFocusMakeSsaSuccessor gasFocusMakeSsaFinite gasFocusMakeSsaContext
   o1ContractMakeSsaSrc o1PassLift o1PassContract list
 
 Theorem make_ssa_stage_gas_events_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   C.ctx_entry = SOME name /\
   lookup_function name C.ctx_functions = SOME fn /\

@@ -1,5 +1,6 @@
 Theory makeSsaCurrentTreePaths
 Ancestors
+  makeSsaCurrentPlacementDefs
   makeSsaCurrentTreeTrace makeSsaCurrentCertificate makeSsaCurrentInduct
   makeSsaCurrentRenameTrace makeSsaDefs makeSsaCurrentTokens
    makeSsaCurrentProps cfgTransformProps

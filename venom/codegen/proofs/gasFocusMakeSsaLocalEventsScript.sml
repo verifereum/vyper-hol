@@ -1,12 +1,13 @@
 (* Semantic observations at MakeSSA's concrete paired instruction positions. *)
 Theory gasFocusMakeSsaLocalEvents
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1ContractMakeSsaSrc makeSsaCurrentLockstep makeSsaCurrentLockstepShape
   makeSsaCurrentCopyPrefixRuntime gasEvents gasEventsFuel
   venomExecSemantics venomState venomInst list rich_list arithmetic
 
 Theorem make_ssa_paired_gas_site:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\

@@ -2,6 +2,7 @@
    is retained until its gas cut has been used. *)
 Theory o1MakeSsaCutTaint
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1ContractMakeSsaReplay
   o1SafeUpto o1FrameLockstep o1ContractMakeSsa makeSsaCurrentLockstep
   makeSsaCurrentSim o1PassLift o1PassContract ptrDiscipline unitMemInv stateFrame list
@@ -44,7 +45,7 @@ QED
 
 Theorem make_ssa_stage_taint_upto:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   taint_within_upto D n C vs ==>
   taint_within_upto D n C' vs
@@ -58,7 +59,7 @@ Proof
      drule_all make_ssa_stage_el >> strip_tac >>
      `fn_bisim (EL n' C.ctx_functions) (EL n' C'.ctx_functions)` by
        (irule make_ssa_current_fn_fn_bisim >>
-        gvs[make_ssa_input_ok_def] >> metis_tac[]) >>
+        gvs[make_ssa_precondition_def] >> metis_tac[]) >>
      fs[fn_bisim_def] >>
      qexists `make_ssa_pos (EL n' C.ctx_functions) (EL n' C'.ctx_functions)` >>
      irule make_ssa_current_fn_frame_lockstep >> metis_tac[]) >>

@@ -1,5 +1,6 @@
 Theory requestCutReplayLockstep
 Ancestors
+  makeSsaCurrentPlacementDefs
   e2eRequestCutDefs o1FrameLockstep o1PassContract o1ContractMakeSsaReplay
   makeSsaCurrentLockstep makeSsaCurrentSim unitTransformDefs o1RequestContract
   frameRawProjection concretizePtrCoverageStaticMemReachability o1PassLift
@@ -54,9 +55,9 @@ QED
 
 Theorem make_ssa_stage_lockstep:
   ctx_pass_stage rp (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   lockstep_ctx (\fn fn' pos.
-    pos = make_ssa_pos fn fn' /\ make_ssa_input_ok fn /\ o1_fn_shape C fn /\
+    pos = make_ssa_pos fn fn' /\ make_ssa_precondition fn /\ o1_fn_shape C fn /\
     ?sup sup'. ir_supply_covers_fn sup fn /\ ir_supply_inst_ok sup /\
       make_ssa_current_fn sup fn = (fn',sup')) L C C'
 Proof
@@ -72,15 +73,15 @@ Proof
   `LIST_REL fn_bisim C.ctx_functions C'.ctx_functions` by
     (fs[LIST_REL_EL_EQN, o1_ctx_shape_def, EVERY_MEM] >> rpt strip_tac >>
      `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[EL_MEM] >>
-     `make_ssa_input_ok (EL n C.ctx_functions) /\ o1_fn_shape C (EL n C.ctx_functions)` by
+     `make_ssa_precondition (EL n C.ctx_functions) /\ o1_fn_shape C (EL n C.ctx_functions)` by
        metis_tac[] >>
      irule make_ssa_current_fn_fn_bisim >>
-     fs[o1_fn_shape_def, make_ssa_input_ok_def] >> metis_tac[]) >>
+     fs[o1_fn_shape_def, make_ssa_precondition_def] >> metis_tac[]) >>
   `ctx_bisim C C'` by metis_tac[fn_bisim_ctx_bisim] >>
   simp[lockstep_ctx_def, LIST_REL_EL_EQN] >>
   fs[LIST_REL_EL_EQN, o1_ctx_shape_def, EVERY_MEM] >> rpt strip_tac >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[EL_MEM] >>
-  `make_ssa_input_ok (EL n C.ctx_functions) /\ o1_fn_shape C (EL n C.ctx_functions)` by metis_tac[] >>
+  `make_ssa_precondition (EL n C.ctx_functions) /\ o1_fn_shape C (EL n C.ctx_functions)` by metis_tac[] >>
   `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by metis_tac[] >>
   fs[fn_bisim_def] >>
   irule make_ssa_current_fn_frame_lockstep >> fs[o1_fn_shape_def] >> metis_tac[]

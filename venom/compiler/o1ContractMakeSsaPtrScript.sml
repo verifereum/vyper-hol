@@ -5,6 +5,7 @@
  *)
 Theory o1ContractMakeSsaPtr
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1PassContract ptrDiscipline unitMemInv venomPassSchedule list makeSsaCurrentOrigin
   makeSsaCurrentLockstep makeSsaCurrentSim makeSsaCurrentProps
   makeSsaCurrentRevertForward o1ContractMakeSsaReplay o1PassLift
@@ -346,7 +347,7 @@ Proof
 QED
 
 Triviality mssa_certified_function:
-  ctx_bisim C C' /\ make_ssa_input_ok fn /\ fn_inst_wf fn /\
+  ctx_bisim C C' /\ make_ssa_precondition fn /\ fn_inst_wf fn /\
   wf_function fn /\ first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
   make_ssa_current_fn t fn = (fn',t') ==>
@@ -369,11 +370,11 @@ QED
 
 Triviality mssa_ptr_context:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions ==>
   C'.ctx_entry = C.ctx_entry /\ LENGTH C'.ctx_functions = LENGTH C.ctx_functions /\
   ctx_bisim C C' /\
   (!n. n < LENGTH C.ctx_functions ==>
-    make_ssa_input_ok (EL n C.ctx_functions) /\
+    make_ssa_precondition (EL n C.ctx_functions) /\
     fn_inst_wf (EL n C.ctx_functions) /\ wf_function (EL n C.ctx_functions) /\
     first_block_no_preds (EL n C.ctx_functions) /\ first_block_no_phi (EL n C.ctx_functions) /\
     ?t t'. ir_supply_covers_fn t (EL n C.ctx_functions) /\
@@ -407,7 +408,7 @@ QED
 
 Theorem make_ssa_stage_stopped_frame:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  o1_ctx_shape C /\ EVERY make_ssa_precondition C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C' stk' PG G' tn' fn' inst' s' ==>
@@ -423,7 +424,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all mssa_ptr_context >> strip_tac >>
   qabbrev_tac `cert = \f g pos R.
-    pos = make_ssa_pos f g /\ make_ssa_input_ok f /\ fn_inst_wf f /\
+    pos = make_ssa_pos f g /\ make_ssa_precondition f /\ fn_inst_wf f /\
     wf_function f /\ first_block_no_preds f /\ first_block_no_phi f /\
     ?t t' renamed A H events.
       ir_supply_covers_fn t f /\ ir_supply_inst_ok t /\ make_ssa_current_fn t f = (g,t') /\
@@ -435,7 +436,7 @@ Proof
     (simp[code_end_certified_ctx_def, LIST_REL_EL_EQN] >> rpt strip_tac >>
      qpat_assum `!n. n < LENGTH C.ctx_functions ==> _` drule >> strip_tac >>
      `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by
-       (irule make_ssa_current_fn_fn_bisim >> fs[make_ssa_input_ok_def] >> metis_tac[]) >>
+       (irule make_ssa_current_fn_fn_bisim >> fs[make_ssa_precondition_def] >> metis_tac[]) >>
      fs[fn_bisim_def] >>
      drule_all mssa_certified_function >>
      disch_then (qspec_then `vs.vs_labels` strip_assume_tac) >>
@@ -491,7 +492,7 @@ Theorem make_ssa_stage_ptr_initial:
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions /\
     fixed_region_reserved lo C /\ ptr_discipline lo C vs ==>
     ptr_discipline lo C' vs
@@ -504,7 +505,7 @@ Proof
   simp[ptr_discipline_def] >> qexists_tac `P` >> conj_tac
   >- (gvs[EVERY_EL] >> rpt gen_tac >> strip_tac >>
       `fn_ptr_ok P (EL n C.ctx_functions)` by metis_tac[] >>
-      qpat_assum `!n. n < LENGTH C.ctx_functions ==> make_ssa_input_ok _ /\ _`
+      qpat_assum `!n. n < LENGTH C.ctx_functions ==> make_ssa_precondition _ /\ _`
         (qspec_then `n` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
       drule_all make_ssa_current_fn_ptr_ok >> simp[]) >>
   rpt gen_tac >> strip_tac >>
@@ -517,7 +518,7 @@ Theorem make_ssa_stage_ptr:
   !rpolicy D view C C' vs names lo.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
     dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-    o1_src_inv D C vs /\ EVERY make_ssa_input_ok C.ctx_functions /\
+    o1_src_inv D C vs /\ EVERY make_ssa_precondition C.ctx_functions /\
     callee_first names C.ctx_functions /\
     fixed_region_reserved lo C /\ ptr_discipline lo C vs ==>
     ptr_discipline lo C' vs

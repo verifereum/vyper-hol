@@ -73,6 +73,29 @@ Proof
     venomInstTheory.operand_vars_def, operand_var_def, current_phi_slots_vars]
 QED
 
+Theorem current_phi_slots_copy:
+  inst.inst_opcode = PHI /\ inst.inst_outputs = [out] /\
+  inst.inst_operands = current_phi_slots slots /\
+  simplify_current_phi inst =
+    inst with <|inst_opcode := ASSIGN; inst_operands := [Var src]|> ==>
+  (?p. MEM (p,src) slots) /\ src <> out /\
+  (!p n. MEM (p,n) slots ==> n = out \/ n = src)
+Proof
+  strip_tac >>
+  gvs[simplify_current_phi_def, keep_current_phi_vars_def, AllCaseEqs()] >>
+  gvs[simplify_current_phi_raw_def, current_phi_output_def,
+      current_phi_slots_remove_self, current_phi_slots_values, AllCaseEqs()] >>
+  gvs[instruction_component_equality] >>
+  `MEM src (MAP SND (FILTER (\slot. SND slot <> out) slots))` by simp[] >>
+  `?p. MEM (p,src) slots /\ src <> out` by
+    (fs[MEM_MAP, MEM_FILTER, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+  simp[] >> conj_tac >- metis_tac[] >>
+  rpt strip_tac >> Cases_on `n = out` >> simp[] >>
+  `MEM n (MAP SND (FILTER (\slot. SND slot <> out) slots))` by
+    (simp[MEM_MAP, MEM_FILTER, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+  gvs[EVERY_MEM]
+QED
+
 Theorem current_phi_prefix_partition:
   !prefix suffix.
   EVERY (\inst. inst.inst_opcode = PHI) prefix /\

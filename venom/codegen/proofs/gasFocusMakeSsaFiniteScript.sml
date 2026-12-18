@@ -1,5 +1,6 @@
 Theory gasFocusMakeSsaFinite
 Ancestors
+  makeSsaCurrentPlacementDefs
   gasFocusMakeSsaLocalEvents gasEvents
   makeSsaCurrentForwardCut makeSsaCurrentForwardBlock makeSsaCurrentForwardRuntime
   makeSsaCurrentEntryPrefix makeSsaCurrentPrefixTransport makeSsaCurrentCopyPrefixRuntime
@@ -35,7 +36,7 @@ QED
 
 Theorem current_cut_block_events[local]:
   !i st st'.
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   make_ssa_current_fn s fn = (fn',s') /\
@@ -228,7 +229,7 @@ Theorem current_prepared_finite_events[local]:
       done_h.vs_inst_idx <= LENGTH bb_h.bb_instructions /\
       (!j x. j < done_h.vs_inst_idx /\ j < LENGTH bb_h.bb_instructions /\ MEM x (EL j bb_h.bb_instructions).inst_outputs ==> IS_SOME (lookup_var x done_h))) ==>
   !fuel raw raw' post post' done l old bb' pre copies.
-    make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+    make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
     make_ssa_current_fn s fn = (fn',s') /\
@@ -395,7 +396,7 @@ Theorem current_focus_same_context_events:
       done_h.vs_inst_idx <= LENGTH bb_h.bb_instructions /\
       (!j x. j < done_h.vs_inst_idx /\ j < LENGTH bb_h.bb_instructions /\ MEM x (EL j bb_h.bb_instructions).inst_outputs ==> IS_SOME (lookup_var x done_h))) ==>
   !s fn fn' s' st fuel C.
-    make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+    make_ssa_precondition fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
     make_ssa_current_fn s fn = (fn',s') /\ fn_entry_state fn st ==>
@@ -417,7 +418,7 @@ Proof
   `wf_ssa fn'` by
     (irule makeSsaCurrentWfSsaTheory.make_ssa_current_fn_wf_ssa >>
      qexistsl [`fn`, `s`, `s'`] >>
-     fs[o1PassContractTheory.make_ssa_input_ok_def, IgnAsm `fn' = _`] >>
+     fs[make_ssa_precondition_def, IgnAsm `fn' = _`] >>
      conj_tac >- first_assum ACCEPT_TAC >> metis_tac[]) >>
   `st.vs_current_bb = eb.bb_label /\ st.vs_inst_idx = 0` by
     (Cases_on `fn.fn_blocks` >> fs[fn_entry_state_def, fn_entry_label_def, entry_block_def]) >>
