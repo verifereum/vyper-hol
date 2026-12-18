@@ -13,6 +13,7 @@ Ancestors
   bodyFullExprModsProjection bodyFullPostsMods[qualified] bodyFullWordNotSource
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified] stateRelProj
   exprSimAbiDecodeCompose[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules ctorCallFreeOps loweringShapeDefs
 
 Theorem convert_scalar_vv_sim_full:
   (contract_inv mods exps ctx cenv cx /\
@@ -227,6 +228,24 @@ Resume convert_scalar_vv_sim_full[success]:
     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
   `alloca_inv t` by
     metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+  `ghost_sites_placed ctx Gf t'` by
+    (`EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`, `v` |-> `x`,
+          `cop` |-> `case ann of FlagT name => ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
+                              | _ => mk_convert_op (expr_type e) ann`] opcode_every_type_convert) >>
+        simp[state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',Gf,tnf)`
+       (qspec_then `DF H` (fn path =>
+         let
+           val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+           val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+         in
+           mp_tac (MP (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`,
+             `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+         end)) >>
+     asm_rewrite_tac[]) >>
   `alloca_history func t'` by
     (irule body_full_path_alloca_history >> conj_tac >- simp[] >>
      qexistsl_tac [`DF H`,`G1`,`Gf`,`PG`,`ctx`,

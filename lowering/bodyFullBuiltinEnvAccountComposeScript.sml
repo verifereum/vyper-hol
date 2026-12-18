@@ -17,6 +17,7 @@ Ancestors
   bodyPtrDefs stateRelProj bodyFullBopOperandEntry bodyFullWordNotSource
   exprBodyPreProps bodyFullLinkedUnaryValue exprSimAbiDecodeCompose bodySimStmtFacts
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules loweringShapeDefs
 Libs
   pairLib
 
@@ -162,6 +163,10 @@ Resume self_codesize_sim_full[self_history]:
 QED
 
 Resume self_codesize_sim_full[self_ghosts]:
+  conj_tac
+  >- (fs[ghost_sites_placed_def, step_prov_def, out_prov_def,
+         set_prov_def, mk_inst_def, finite_mapTheory.FLOOKUP_DRESTRICT] >>
+      rpt strip_tac >> first_x_assum drule >> simp[]) >>
   conj_tac
   >- (match_mp_tac ghost_inv_at_exterior_frame >>
       qexistsl_tac [`es`, `G0`, `tn0`, `s0`, `sa`] >>
@@ -411,6 +416,31 @@ Resume account_full_from_suffix[account_suffix]:
       op G' tn' t'` by (irule ptr_val_ok_word >> simp[]) >>
   qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
+  `ghost_sites_placed ctx G' t'` by
+    (`alloca_inv t` by
+       (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ t /\ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o CONJUNCT1))) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s1 sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        qpat_assum `_ s1 = (op,sb)` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >>
+        Cases_on `item` >> simp[comp_return_def, comp_bind_def] >>
+        rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[DROP_LENGTH_NIL] >>
+        rewrite_tac[GSYM state_inst_suffix_def] >>
+        rpt (qpat_x_assum `emit_op _ _ _ = (_,_)`
+          (fn th => SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (AP_TERM ``SND : operand # compile_state -> compile_state`` th))))) >>
+        rpt (irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> PARAM`]
+          opcode_every_emit_op_suffix)) >> simp[]) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK t',G',tn')` (fn path =>
+       let
+         val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+         val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+       in
+         mp_tac (MP (Q.INST [`sa` |-> `s1`, `sb` |-> `sb`,
+           `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path)
+       end) >>
+     asm_rewrite_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
     (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'` by

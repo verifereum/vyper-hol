@@ -4,6 +4,7 @@ Ancestors
   bodySubscriptValueBaseMods bodySubscriptTupleSourceMods bodySubscriptTupleAddMods
   bodySubscriptTuplePostMods bodyAttributeReadOperandMods createSizeRawGasAdmissibleMods
   vyperTypeSystem[qualified]
+  bodyFullSubscriptArrayCodeOps
   gasOutcomeFullCompose bodySimStmtFacts bodyFullPostsMods exprBodyPreProps exprSimTuple exprSimDefs exprSimAccounts exprSimAttributeProps exprSimUnwrap exprLowering exprLoweringProps bodyPtrDefs fragExec gasShadowCompilePure bodyFullShadowBodyInv gasOutcomeFullBindMods gasOutcomeFullPostMods gasExemptCertMods gasShadowCompileStmtHelpers gasShadowCompile gasShadowState gasShadow vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperAST vyperTyping context compileEnv list integer
 Libs
   monadsyntax
@@ -229,6 +230,11 @@ Resume subscript_tuple_vv_sim_full_mods[endpoint]:
 QED
 
 Resume subscript_tuple_vv_sim_full_mods[post]:
+  `ghost_sites_placed ctx G2 t` by
+    (map_every (fn pat => qpat_assum pat (fn eq => rewrite_tac[eq]))
+       [`G2 = step_prov _ _ _ _`, `t = u with vs_inst_idx := _`,
+        `i = mk_inst _ _ _ _`, `u = update_var _ _ _`] >>
+     irule ghost_sites_placed_scalar_binop >> simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> vv_post_mods _ _ _ _ _ _ _ _ sb _ _ _ _ t /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   qpat_assum `off = tuple_offset _ _ _ _` (fn eq =>
@@ -278,7 +284,9 @@ Resume subscript_tuple_vv_sim_full_mods[post]:
      qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1`
        (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
   qexists_tac `raw'` >>
-  pop_assum (fn kept => simp_tac (srw_ss()) [kept,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM]) >>
+  pop_assum (fn kept =>
+    qpat_assum `ghost_sites_placed ctx G2 t` (fn placed =>
+      simp_tac (srw_ss()) [kept,placed,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM])) >>
   irule (CONV_RULE (RAND_CONV (SIMP_CONV (srw_ss())
       [LET_THM,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM]))
     (INST_TYPE [alpha |-> ``:256``] tuple_subscript_selected_post_mods)) >>
