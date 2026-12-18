@@ -1140,7 +1140,9 @@ Theorem frame_reachable_while_lockstep_certified:
       R p (inst,s) sg (inst',s') /\ ghost_rel sg G tn G' tn' /\
       LIST_REL (code_end_certified_frame cert vs.vs_labels C C') stk stk'
 Proof
-  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_ind)) >>
+  rpt conj_tac
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
@@ -1270,7 +1272,8 @@ Resume frame_reachable_while_lockstep_certified[call]:
      (<|cf_fn := fn; cf_inst := inst; cf_state := s; cf_params := PG;
         cf_prov := G; cf_tvar := tn.t_var|> :: stk)
      (MAP (op_prov G) ops0) FEMPTY (tn with t_var := FEMPTY) calleeS instc s1c` by
-    (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
+     simp[] >> metis_tac[]) >>
   `code_end_certified_frame cert vs.vs_labels C C'
      <|cf_fn := fn; cf_inst := inst; cf_state := s; cf_params := PG;
        cf_prov := G; cf_tvar := tn.t_var|>
