@@ -6,6 +6,7 @@
  *)
 Theory o1ContractMakeSsaStep
 Ancestors
+  makeSsaSortedBoundary
   o1PassContract makeSsaDefs venomPassSchedule irSupply
   o1MakeSsaRows o1MakeSsaStructuralShape o1MakeSsaRetpcShape
   o1MakeSsaOpaqueShape o1MakeSsaCallAssembly venomPassDispatcher
@@ -32,7 +33,7 @@ Proof
   >- metis_tac[make_ssa_current_fn_retpc_shape_ok]
   >- metis_tac[make_ssa_current_fn_reserved_labels]
   >- metis_tac[make_ssa_current_fn_instruction_shapes]
-  >- metis_tac[make_ssa_current_fn_first_block_no_preds]
+  >- metis_tac[make_ssa_sorted_first_block_no_preds]
   >- (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
       metis_tac[make_ssa_current_fn_first_block_no_phi])
   >- metis_tac[make_ssa_current_fn_invoke_ok]

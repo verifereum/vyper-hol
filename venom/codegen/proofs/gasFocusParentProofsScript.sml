@@ -19,7 +19,7 @@ Ancestors
   gasFocusLowerDloadInvokeSetup
   gasFocusLowerDloadRoot
   gasFocusMakeSsaContext
-  gasFocusMakeSsaFinite
+  gasFocusMakeSsaPresortFinite
   gasFocusMakeSsaLocalEvents
   gasFocusMakeSsaStageEvents
   gasFocusMakeSsaStatic

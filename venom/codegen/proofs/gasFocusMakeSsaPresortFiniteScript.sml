@@ -1,11 +1,11 @@
-Theory gasFocusMakeSsaFinite
+Theory gasFocusMakeSsaPresortFinite
 Ancestors
-  gasFocusMakeSsaLocalEvents gasEvents
+  gasFocusMakeSsaLocalEvents gasFocusMakeSsaPresortSite gasEvents
   makeSsaCurrentForwardCut makeSsaCurrentForwardBlock makeSsaCurrentForwardRuntime
-  makeSsaCurrentEntryPrefix makeSsaCurrentPrefixTransport makeSsaCurrentCopyPrefixRuntime
+  makeSsaEntryPrefix makeSsaCurrentPrefixTransport makeSsaCurrentCopyPrefixRuntime
   makeSsaCurrentWfSsa makeSsaCurrentCutInv makeSsaCurrentLockstep
   makeSsaCurrentCertificate makeSsaCurrentPrefixSuffixOwner
-  o1ContractMakeSsaSrc o1PassLift o1FrameLockstep
+  makeSsaPresortLockstep o1PassLift o1FrameLockstep
   venomExecSemantics venomExecProofs venomExecProps venomWf venomInst
   contextCodegenRel stateFrame list rich_list arithmetic makeSsaCurrentCleanupShape makeSsaCurrentLockstepShape simplifyCfgBypassRootedEntry frameGasEvents
 
@@ -38,7 +38,7 @@ Theorem current_cut_block_events[local]:
   make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') /\
+  current_structural_certificate s fn fn' s' A H events /\
   current_wf_phi_context s fn renamed s' A H events /\
   fn' = fn with fn_blocks :=
     simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed /\
@@ -68,19 +68,20 @@ Proof
   disch_then (qspec_then `C` strip_assume_tac) >>
   `bb'' = bb'` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `bb'' = bb'` SUBST_ALL_TAC >>
+  `fn'.fn_name = fn.fn_name` by simp[] >>
   `(EL (LENGTH pre + i) bb'.bb_instructions).inst_opcode =
     (EL i old.bb_instructions).inst_opcode` by fs[inst_pair_def] >>
   `gas_events_step fuel C fn'.fn_name
       (EL (LENGTH pre + i) bb'.bb_instructions) st' =
     gas_events_step fuel C fn.fn_name (EL i old.bb_instructions) st` by
     (Cases_on `(EL i old.bb_instructions).inst_opcode = GAS`
-     >- (irule make_ssa_paired_gas_site >>
+     >- (irule make_ssa_presort_paired_gas_site >>
          simp[] >> conj_tac
          >- (qexistsl [`old`, `bb'`, `i`, `l`] >>
              gvs[makeSsaCurrentLockstepTheory.make_ssa_pos_def,
                makeSsaCurrentPrefixSuffixOwnerTheory.current_prefix_collect_length,
                ADD_COMM]) >>
-         qexistsl [`s`, `s'`] >> simp[]) >>
+         qexistsl [`A`, `H`, `events`, `s`, `s'`] >> metis_tac[]) >>
      Cases_on `(EL i old.bb_instructions).inst_opcode = INVOKE`
      >- (irule current_invoke_events_pair >>
          fs[current_cut_inv_def] >> metis_tac[]) >>
@@ -231,7 +232,7 @@ Theorem current_prepared_finite_events[local]:
     make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-    make_ssa_current_fn s fn = (fn',s') /\
+    current_structural_certificate s fn fn' s' A H events /\
     current_wf_phi_context s fn renamed s' A H events /\
     fn' = fn with fn_blocks := simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed /\
     entry_block fn = SOME eb /\ wf_function fn' /\ wf_ssa fn' /\ fn_inst_wf fn' /\
@@ -358,7 +359,7 @@ Resume current_prepared_finite_events[no_entry]:
 QED
 Finalise current_prepared_finite_events[local]
 
-Theorem current_focus_same_context_events:
+Theorem make_ssa_presort_same_context_events:
   (!s fn renamed s' A H events fn' eb l old bb raw post done k C t t' next.
     current_wf_phi_context s fn renamed s' A H events /\
     fn' = fn with fn_blocks := simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed /\
@@ -394,11 +395,14 @@ Theorem current_focus_same_context_events:
       strict_dom_vars_defined fn' done_h /\ fn_reachable fn' t.vs_current_bb /\
       done_h.vs_inst_idx <= LENGTH bb_h.bb_instructions /\
       (!j x. j < done_h.vs_inst_idx /\ j < LENGTH bb_h.bb_instructions /\ MEM x (EL j bb_h.bb_instructions).inst_outputs ==> IS_SOME (lookup_var x done_h))) ==>
-  !s fn fn' s' st fuel C.
+  !s fn fn' s' st fuel C A H events.
     make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
     first_block_no_preds fn /\ first_block_no_phi fn /\
     ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-    make_ssa_current_fn s fn = (fn',s') /\ fn_entry_state fn st ==>
+    current_structural_certificate s fn fn' s' A H events /\
+    wf_function fn' /\ fn_inst_wf fn' /\ wf_ssa fn' /\
+    fn_entry_label fn' = fn_entry_label fn /\ first_block_no_phi fn' /\
+    fn_entry_state fn st ==>
     ?extra.
       gas_events_blocks fuel C fn' st = gas_events_blocks fuel C fn st ++ extra /\
       (terminates (run_blocks fuel C fn st) ==>
@@ -408,17 +412,11 @@ Proof
   `?eb. entry_block fn = SOME eb` by
     (Cases_on `fn.fn_blocks` >> fs[fn_entry_state_def, fn_entry_label_def, entry_block_def]) >>
   `ctx_bisim C C` by metis_tac[simplifyCfgSimToolsTheory.ctx_bisim_refl] >>
-  drule_all make_ssa_lockstep_phi_context >> strip_tac >>
-  drule_all current_target_entry_prefix_initial >> strip_tac >>
-  drule_all make_ssa_lockstep_entry_states >> strip_tac >>
+  drule_all make_ssa_presort_phi_context >> strip_tac >>
+  `fn_entry_state fn' st` by fs[fn_entry_state_def] >>
+  drule_all entry_prefix_initial_no_phi >> strip_tac >>
+  drule_all make_ssa_presort_entry_states >> strip_tac >>
   drule_all current_phi_context_entry_cut >> strip_tac >>
-  `wf_function fn'` by metis_tac[o1MakeSsaStructuralShapeTheory.make_ssa_current_fn_wf_function] >>
-  `fn_inst_wf fn'` by metis_tac[o1MakeSsaFormatsTheory.make_ssa_current_fn_inst_wf] >>
-  `wf_ssa fn'` by
-    (irule makeSsaCurrentWfSsaTheory.make_ssa_current_fn_wf_ssa >>
-     qexistsl [`fn`, `s`, `s'`] >>
-     fs[o1PassContractTheory.make_ssa_input_ok_def, IgnAsm `fn' = _`] >>
-     conj_tac >- first_assum ACCEPT_TAC >> metis_tac[]) >>
   `st.vs_current_bb = eb.bb_label /\ st.vs_inst_idx = 0` by
     (Cases_on `fn.fn_blocks` >> fs[fn_entry_state_def, fn_entry_label_def, entry_block_def]) >>
   `bb' = bb` by gvs[IgnAsm `fn' = _`] >>

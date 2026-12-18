@@ -1,6 +1,6 @@
 Theory makeSsaCurrentEntryPrefix
 Ancestors
-  makeSsaCurrentLockstep o1MakeSsaCfg o1MakeSsaFormats
+  makeSsaCurrentLockstep makeSsaEntryPrefix o1MakeSsaCfg o1MakeSsaFormats
   venomWfProps analysisSimProofsBase
   o1PassLift o1PassContract venomWf cfgWf venomInst venomExecProofs venomExecSemantics list relation
 
@@ -21,19 +21,5 @@ Proof
   drule_all make_ssa_current_fn_first_block_no_phi >> strip_tac >>
   drule make_ssa_current_fn_entry_label >> strip_tac >>
   `fn_entry_state fn' st` by gvs[fn_entry_state_def] >>
-  `?bb. lookup_block st.vs_current_bb fn'.fn_blocks = SOME bb /\
-    EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
-    (gvs[fn_entry_state_def, fn_entry_label_def, entry_block_def,
-         first_block_no_phi_def, AllCaseEqs()] >>
-     Cases_on `fn'.fn_blocks` >> gvs[lookup_block_def, FIND_thm]) >>
-  `st.vs_inst_idx = 0 /\ fn_entry_label fn' = SOME st.vs_current_bb` by
-    fs[fn_entry_state_def] >>
-  `phi_prefix_length bb.bb_instructions = 0` by
-    (Cases_on `bb.bb_instructions` >> gvs[phi_prefix_length_def]) >>
-  `eval_phis st bb.bb_instructions = OK st` by
-    metis_tac[phi_prefix_length_zero_eval_phis_ok] >>
-  `enters_block fn' st st` by metis_tac[enters_block_no_phi] >>
-  `strict_dom_vars_defined fn' st` by metis_tac[strict_dom_vars_defined_entry] >>
-  `fn_reachable fn' st.vs_current_bb` by simp[fn_reachable_def] >>
-  qexists `bb` >> asm_rewrite_tac[] >> simp[]
+  drule_all entry_prefix_initial_no_phi >> simp[]
 QED

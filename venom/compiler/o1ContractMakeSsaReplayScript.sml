@@ -9,7 +9,7 @@
 Theory o1ContractMakeSsaReplay
 Ancestors
   o1PassContract makeSsaDefs venomPassSchedule irSupply
-  unitShapeDefs unitTransformDefs venomWf venomInst list o1PassLift makeSsaCurrentSim
+  unitShapeDefs unitTransformDefs venomWf venomInst list o1PassLift
   makeSsaCurrentUsedInstIds venomFnScheduleRunner venomFnScheduleRunnerProps
 
 Theorem make_ssa_pass_step_replay:
@@ -77,17 +77,4 @@ Theorem make_ssa_stage_length:
 Proof
   strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   imp_res_tac LIST_REL_LENGTH >> simp[]
-QED
-
-Theorem make_ssa_stage_bisim:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions ==>
-  ctx_bisim C C'
-Proof
-  strip_tac >> irule fn_bisim_ctx_bisim >>
-  drule make_ssa_stage_length >> strip_tac >>
-  simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  drule_all make_ssa_stage_el >> strip_tac >>
-  irule make_ssa_current_fn_fn_bisim >> gvs[make_ssa_input_ok_def] >>
-  metis_tac[]
 QED
