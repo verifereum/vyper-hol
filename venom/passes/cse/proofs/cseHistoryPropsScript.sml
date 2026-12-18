@@ -2647,6 +2647,51 @@ Proof
  rpt strip_tac >> first_x_assum (qspecl_then [`seen`, `op`, `ps`, `EL idx bb.bb_instructions`, `k`] mp_tac) >> simp[]
 QED
 
+Theorem cse_static_key_var_order_aux[local]:
+ !dfg seen op. !fn ps use seen_list x d.
+ dfg = dfg_build_function fn /\ set seen_list = seen /\
+ wf_function fn /\ cse_reachable_wf_ssa fn /\ cse_static_trace fn ps /\
+ cse_point_has_id fn (LAST ps) use.inst_id /\ MEM use (fn_insts fn) /\
+ use.inst_opcode <> PHI /\ MEM op use.inst_operands /\
+ mk_operand_expr dfg seen_list op = ExprVar x /\ FLOOKUP dfg.dfg_defs x = SOME d ==>
+ cse_path_preorder fn d.inst_id use.inst_id /\ d.inst_id <> use.inst_id
+Proof
+ recInduct operand_producer_ind >> rpt strip_tac >>
+ gvs[Once availExprDefsTheory.mk_operand_expr_def, dfg_get_def_def, AllCaseEqs()] >>
+ TRY (qpat_x_assum `mk_inst_expr _ _ _ = ExprVar _` mp_tac >>
+      simp[Once availExprDefsTheory.mk_operand_expr_def, canon_expr_def, AllCaseEqs()]) >>
+ TRY (qpat_assum `FLOOKUP (dfg_build_function fn).dfg_defs v = SOME d` (K ALL_TAC) >>
+      `dfg_get_def (dfg_build_function fn) v = SOME d` by simp[dfg_get_def_def] >>
+      drule_then (strip_assume_tac o REWRITE_RULE [GSYM fn_insts_def])
+        dfg_build_function_correct >>
+      drule_all cse_trace_def_use_order >> simp[]) >>
+   `MEM def_inst (fn_insts fn) /\ MEM v def_inst.inst_outputs` by
+     metis_tac[dfg_build_function_correct, dfg_get_def_def] >>
+   drule_all cse_trace_def_use_order >> strip_tac >>
+   drule_all cse_path_preorder_occurrence >> strip_tac >>
+   `cse_point_has_id fn (LAST pre) def_inst.inst_id` by simp[cse_point_has_id_def] >>
+   `def_inst.inst_opcode <> PHI /\ MEM src def_inst.inst_operands` by simp[] >>
+   qpat_x_assum `∀fn' ps' use' seen_list' x' d'. _`
+     (qspecl_then [`fn`, `pre`, `def_inst`, `v::seen_list`, `x`, `d`] mp_tac) >>
+   simp[] >> strip_tac >>
+   mp_tac (Q.INST [`r` |-> `d.inst_id`, `a` |-> `def_inst.inst_id`,
+                  `b` |-> `use.inst_id`, `fn` |-> `fn`, `ps` |-> `ps`] cse_path_preorder_reachable_strict_chain) >>
+   simp[]
+QED
+
+Theorem cse_static_key_var_order:
+ wf_function fn /\ cse_reachable_wf_ssa fn /\ cse_static_trace fn ps /\
+ cse_point_has_id fn (LAST ps) use.inst_id /\ MEM use (fn_insts fn) /\
+ use.inst_opcode <> PHI /\ MEM op use.inst_operands /\
+ mk_operand_expr (dfg_build_function fn) [] op = ExprVar x /\ FLOOKUP (dfg_build_function fn).dfg_defs x = SOME d ==>
+ cse_path_preorder fn d.inst_id use.inst_id /\ d.inst_id <> use.inst_id
+Proof
+ strip_tac >>
+ mp_tac (Q.SPECL [`dfg_build_function fn`, `{}`, `op`, `fn`, `ps`,
+                 `use`, `[]`, `x`, `d`] cse_static_key_var_order_aux) >>
+ simp[]
+QED
+
 Theorem cse_prefix_def_use_order_aux[local]:
  wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\
  cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\

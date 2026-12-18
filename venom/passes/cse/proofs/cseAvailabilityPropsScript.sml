@@ -1677,3 +1677,94 @@ Proof
  >- (irule avail_table_holds_step >> simp[]) >>
  irule avail_table_holds_branch >> simp[]
 QED
+
+Theorem avail_operand_key_leaf[local]:
+ (∀opc args. avail_operand_key dfg reps op ≠ ExprOp opc args)
+Proof
+ rpt gen_tac >> simp[avail_operand_key_def] >>
+ Cases_on `operand_producer dfg {} op` >>
+ Cases_on `mk_operand_expr dfg [] op` >> simp[] >>
+ metis_tac[operand_producer_none_leaf_empty, TypeBase.distinct_of ``:avail_expr``]
+QED
+
+Theorem avail_key_operands[local]:
+ ∃args. avail_key dfg reps inst = ExprOp inst.inst_opcode args ∧
+ (if is_commutative inst.inst_opcode
+  then PERM args (MAP (avail_operand_key dfg reps) inst.inst_operands)
+  else args = MAP (avail_operand_key dfg reps) inst.inst_operands)
+Proof
+ `MAP canon_expr (MAP (avail_operand_key dfg reps) inst.inst_operands) =
+   MAP (avail_operand_key dfg reps) inst.inst_operands` by
+   (simp[listTheory.MAP_MAP_o, combinTheory.o_DEF, listTheory.MAP_EQ_f] >>
+    rpt strip_tac >> Cases_on `avail_operand_key dfg reps x` >>
+    simp[canon_expr_def] >> metis_tac[avail_operand_key_leaf]) >>
+ simp[avail_key_def, Once canon_expr_def] >>
+ Cases_on `is_commutative inst.inst_opcode` >> simp[] >>
+ metis_tac[sortingTheory.QSORT_PERM, sortingTheory.PERM_SYM]
+QED
+
+Theorem avail_operand_ref_producer[local]:
+ fn_inst_wf fn ∧ avail_operand_key (dfg_build_function fn) reps op = ExprRef t ⇒
+ ∃id. operand_producer (dfg_build_function fn) {} op = SOME id ∧
+      t = canonical_id reps id
+Proof
+ strip_tac >>
+ Cases_on `operand_producer (dfg_build_function fn) {} op`
+ >- (drule operand_producer_none_leaf_empty >> fs[avail_operand_key_def]) >>
+ drule_all fn_operand_producer_expression_shape >> strip_tac >>
+ Cases_on `is_pseudo inst.inst_opcode ∨ 1 < LENGTH inst.inst_outputs` >>
+ gvs[avail_operand_key_def, arithmeticTheory.NOT_LESS]
+QED
+
+Theorem avail_transfer_key_before:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ avail_cse_inv fn cr st ∧ MEM bb fn.fn_blocks ∧
+ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre ∧
+ get_instruction bb idx = SOME inst ∧ inst.inst_opcode ≠ PHI ⇒
+ avail_key_before fn cr (avail_key (dfg_build_function fn) st.aw_reps inst)
+   inst.inst_id
+Proof
+ strip_tac >>
+ `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+   (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+ `idx < LENGTH bb.bb_instructions ∧ EL idx bb.bb_instructions = inst` by
+   fs[get_instruction_def, AllCaseEqs()] >>
+ `MEM inst (fn_insts fn)` by metis_tac[MEM_fn_insts, listTheory.EL_MEM] >>
+ `fn_reachable fn bb.bb_label` by metis_tac[cfg_dfs_pre_imp_fn_reachable] >>
+ `idx ≤ LENGTH bb.bb_instructions` by decide_tac >>
+ drule_all cse_static_trace_at >> strip_tac >>
+ `cse_point_has_id fn (LAST ps) inst.inst_id` by simp[cse_point_has_id_def] >>
+ mp_tac (Q.INST [`dfg` |-> `dfg_build_function fn`, `reps` |-> `st.aw_reps`]
+           avail_key_operands) >>
+ strip_tac >>
+ `∀e. MEM e args ⇒ ∃op. MEM op inst.inst_operands ∧
+         e = avail_operand_key (dfg_build_function fn) st.aw_reps op` by
+   (Cases_on `is_commutative inst.inst_opcode` >> fs[] >>
+    metis_tac[sortingTheory.PERM_MEM_EQ, listTheory.MEM_MAP]) >>
+ simp[avail_key_before_def] >> conj_tac
+ >- (gen_tac >> disch_then assume_tac >>
+     `∃op. MEM op inst.inst_operands ∧
+           avail_operand_key (dfg_build_function fn) st.aw_reps op = ExprRef t` by metis_tac[] >>
+     drule_all avail_operand_ref_producer >> strip_tac >>
+     drule_all cse_static_operand_producer_order >> strip_tac >>
+     Cases_on `FLOOKUP st.aw_reps id`
+     >- (fs[canonical_id_def, avail_cse_inv_def] >> metis_tac[]) >>
+     rename1 `FLOOKUP st.aw_reps id = SOME rep` >>
+     `t = rep` by fs[canonical_id_def] >>
+     `∃key. FLOOKUP st.aw_keys rep = SOME key` by
+       (fs[avail_cse_inv_def] >> metis_tac[FLOOKUP_DEF]) >>
+     `MEM (cr rep) (fn_insts fn)` by (fs[avail_cse_inv_def] >> metis_tac[]) >>
+     `cse_path_preorder fn (cr rep).inst_id id` by
+       (fs[avail_cse_inv_def, cse_token_binding_def, avail_holds_def] >> metis_tac[]) >>
+     `cse_path_preorder fn (cr rep).inst_id inst.inst_id ∧
+       (cr rep).inst_id ≠ inst.inst_id` by
+       (irule cse_path_preorder_reachable_strict_chain >> metis_tac[]) >>
+     simp[]) >>
+ rpt gen_tac >> disch_then strip_assume_tac >>
+ `∃op. MEM op inst.inst_operands ∧
+       avail_operand_key (dfg_build_function fn) st.aw_reps op = ExprVar v` by metis_tac[] >>
+ `mk_operand_expr (dfg_build_function fn) [] op = ExprVar v` by
+   (qpat_x_assum `avail_operand_key _ _ _ = ExprVar _` mp_tac >>
+    simp[avail_operand_key_def, AllCaseEqs()] >> metis_tac[]) >>
+ drule_all cse_static_key_var_order >> simp[]
+QED
