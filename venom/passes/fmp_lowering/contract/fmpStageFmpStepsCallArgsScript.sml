@@ -5,7 +5,7 @@ Ancestors
   fmpStageFocus fmpStageOpBase fmpStageRel unitShapeDefs contextActiveInstProps
   venomExecSemantics venomState venomInst ptrDiscipline o1PassContract list
 
-Theorem eval_operands_transport:
+Theorem eval_operands_transport[local]:
   !ops xs.
     eval_operands ops s = SOME xs /\
     (!op x. MEM op ops /\ eval_operand op s = SOME x ==>

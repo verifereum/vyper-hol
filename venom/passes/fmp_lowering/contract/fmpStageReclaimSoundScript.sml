@@ -2074,11 +2074,7 @@ QED
 Theorem fmp_source_entry_vars[local]:
   enters_block fn u t /\ u.vs_prev_bb = NONE ==> t.vs_vars = u.vs_vars
 Proof
-  simp[enters_block_def] >> rpt strip_tac >>
-  qpat_x_assum `eval_phis _ _ = OK _` mp_tac >>
-  Cases_on `bb.bb_instructions` >> simp[eval_phis_def] >>
-  Cases_on `h.inst_opcode = PHI` >> simp[eval_phis_def] >>
-  strip_tac >> gvs[eval_one_phi_def, AllCaseEqs()]
+  rw[enters_block_def] >> drule_all eval_phis_no_prev >> simp[]
 QED
 
 Theorem fmp_source_reachable_mark_bound[local]:
