@@ -4,6 +4,7 @@ Ancestors
   moduleLowering compileEnv context emitHelper loweringShapeDefs loweringShapeProps
   venomInst list pair supportedStmtTraverse
   ctorCallFreeRules ctorCallFreeValues ctorCallFreeStmtReturns loweringFunctionOpcodes
+  intCallCallee[qualified] intCallPrologueShape[qualified]
 
 
 Definition package_body_avoids_def:
@@ -190,11 +191,51 @@ Proof
   TRY (qexists_tac `root`) >> simp[] >> metis_tac[]
 QED
 
-val preserve_internal_function = preserve [materialize_internal_params_defaults,
-  UNDISCH opcode_every_internal_param_decls,
-  UNDISCH opcode_every_materialize_internal_params,
-  UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_fixed_region,
-  UNDISCH opcode_every_nonreentrant_lock, UNDISCH opcode_every_nonreentrant_unlock];
+Triviality opcode_every_internal_prologue_args:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  !ce params idx st.
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (compile_internal_prologue_args ce params idx st)))
+Proof
+  rpt strip_tac >> Cases_on `compile_internal_prologue_args ce params idx st` >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  gvs[state_insts_def, all_blocks_def, EVERY_APPEND, EVERY_MEM] >>
+  gen_tac >> disch_then (DISJ_CASES_THEN assume_tac)
+  >- (qpat_assum `!i. _ \/ _ ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
+  qpat_assum `!i. MEM i new ==> _` drule >> strip_tac >>
+  qpat_assum `!opc. _ ==> P opc` irule >> simp[]
+QED
+
+Triviality internal_entry_defaults:
+  !ce params rb ctor imm ret st.
+    (FST (FST (intCallCallee$compile_internal_function_entry
+      ce params rb ctor imm ret st))).ce_func_defaults = ce.ce_func_defaults
+Proof
+  simp[intCallCalleeTheory.compile_internal_function_entry_def,
+       intCallCalleeTheory.compile_internal_prologue_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >>
+  strip_tac >> gvs[]
+QED
+
+Triviality opcode_every_internal_function_entry:
+  (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
+  !ce params rb ctor imm ret st.
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (intCallCallee$compile_internal_function_entry
+        ce params rb ctor imm ret st)))
+Proof
+  strip_tac >> rpt gen_tac >> qid_spec_tac `st` >>
+  simp[intCallCalleeTheory.compile_internal_function_entry_def,
+       intCallCalleeTheory.compile_internal_prologue_def] >>
+  preserve [UNDISCH opcode_every_internal_prologue_args,
+            UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_fixed_region]
+QED
 
 Theorem opcode_every_internal_function:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
@@ -208,11 +249,22 @@ Theorem opcode_every_internal_function:
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_internal_function ce params rb nr key trans view ctor imm fbody ret st)))
 Proof
   strip_tac >> strip_tac >> strip_tac >>
-  Cases_on `rb` >> simp[compile_internal_function_def]
-  >- (preserve_internal_function >> disch_tac >> qid_spec_tac `st` >>
-      preserve_internal_function) >>
-  preserve_internal_function >> disch_tac >> qid_spec_tac `st` >>
-  preserve_internal_function
+  once_rewrite_tac[intCallCalleeTheory.compile_internal_function_entry_factorization] >>
+  rpt strip_tac >> simp[Once comp_bind_def] >> pairarg_tac >> gvs[] >>
+  rename1 `intCallCallee$compile_internal_function_entry ce params rb ctor imm ret st =
+            (entry,start)` >>
+  `(FST entry).ce_func_defaults = ce.ce_func_defaults` by
+    metis_tac[internal_entry_defaults, FST] >>
+  `EVERY (\i. P i.inst_opcode) (state_insts start)` by
+    metis_tac[opcode_every_internal_function_entry, SND] >>
+  qpat_x_assum `intCallCallee$compile_internal_function_entry _ _ _ _ _ _ _ = _`
+    kall_tac >>
+  qpat_x_assum `EVERY _ (state_insts st)` kall_tac >>
+  qpat_x_assum `EVERY _ (state_insts start)` mp_tac >>
+  qid_spec_tac `start` >> qx_gen_tac `st` >>
+  preserve [UNDISCH opcode_every_nonreentrant_lock,
+            UNDISCH opcode_every_nonreentrant_unlock] >>
+  qpat_assum `!ce ty st. _ ==> _ ==> _` irule >> simp[]
 QED
 
 Theorem opcode_every_entry_checks:

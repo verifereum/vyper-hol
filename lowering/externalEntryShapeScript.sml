@@ -8,6 +8,7 @@ Ancestors
   abiEncoder supportedProgram supportedNames supportedStmtTraverse
   supportedExprTraverse supportedTargets unitShapeDefs venomInst vyperAST
   venomExecBlockLookup cfgTransformProps[qualified] exprCallBounds exprLoweringProps
+  intCallPrologueShape[qualified]
 Libs
   monadsyntax dep_rewrite wordsLib entryLabelTacticsLib
 
@@ -4866,6 +4867,19 @@ Proof
        DROP_LENGTH_TOO_LONG]
 QED
 
+Triviality compile_internal_prologue_args_labels:
+  !ce params idx s.
+    cs_extends s (SND (compile_internal_prologue_args ce params idx s)) /\
+    EVERY (isPREFIX "@") (added_labels s
+      (SND (compile_internal_prologue_args ce params idx s)))
+Proof
+  rpt gen_tac >>
+  Cases_on `compile_internal_prologue_args ce params idx s` >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  conj_tac >- (irule cs_extends_same_block >> simp[]) >>
+  simp[added_labels_def, all_blocks_def, DROP_LENGTH_TOO_LONG]
+QED
+
 Theorem compile_internal_function_labels:
   !cenv params hr nr k t v ctor il body rt s.
     cs_extends s (SND (compile_internal_function cenv params hr nr k t v ctor il body rt s)) /\
@@ -4874,15 +4888,10 @@ Theorem compile_internal_function_labels:
 Proof
   rpt gen_tac >> once_rewrite_tac[compile_internal_function_def] >>
   stmt_labels_chain
-    [compile_internal_param_decls_labels, materialize_internal_params_labels,
-     compile_fixed_region_with_id_labels, compile_alloc_buffer_labels,
-     compile_nonreentrant_lock_labels, stmt_context_helpers_labels,
-     compile_stmt_labels, comp_get_labels, emit_op_labels, emit_inst_labels] >>
-  simp[pairTheory.ELIM_UNCURRY] >>
-  stmt_labels_chain
-    [materialize_internal_params_labels, compile_alloc_buffer_labels,
-     compile_nonreentrant_lock_labels, stmt_context_helpers_labels,
-     compile_stmt_labels, comp_get_labels, emit_op_labels, emit_inst_labels]
+    [compile_internal_prologue_args_labels, compile_fixed_region_with_id_labels,
+     compile_alloc_buffer_labels, compile_nonreentrant_lock_labels,
+     stmt_context_helpers_labels, compile_stmt_labels, comp_get_labels,
+     emit_op_labels, emit_inst_labels]
 QED
 
 Theorem compile_internal_fn_bodies_labels:
