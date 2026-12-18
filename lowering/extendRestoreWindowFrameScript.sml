@@ -143,10 +143,10 @@ Proof
   metis_tac[SUBSET_DEF]
 QED
 
-Theorem extend_window_confined_from_emission:
+Theorem extend_window_confined_from_emitted_slice:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   (EL a opening.bb_instructions).inst_outputs = [root] /\
-  fn.fn_blocks = all_blocks final /\
+  (!inst. MEM inst (fn_insts fn) ==> MEM inst (state_insts final)) /\
   shape_base_state ready /\ cs_extends restored final /\
   extend_copy_output_frame [] ready restored /\
   added_insts ready restored =
@@ -172,8 +172,7 @@ Proof
   irule extend_copy_confined >> simp[] >>
   conj_tac
   >- (rpt strip_tac >>
-      `MEM i (state_insts final)` by
-        gvs[fn_insts_def, fn_insts_blocks_flat, state_insts_def] >>
+      `MEM i (state_insts final)` by res_tac >>
       `MEM i (state_insts ready) \/ MEM i (added_insts ready restored) \/
        MEM i (added_insts restored final)` by metis_tac[state_insts_cs_extends, MEM_APPEND]
       >- (qpat_x_assum `shape_base_state ready` mp_tac >>
@@ -186,6 +185,64 @@ Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!i w. MEM i (added_insts ready restored) /\ _ ==> _`
     (qspecl_then [`i`,`w`] mp_tac) >> simp[]
+QED
+
+Theorem extend_window_confined_from_emission:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  fn.fn_blocks = all_blocks final /\
+  shape_base_state ready /\ cs_extends restored final /\
+  extend_copy_output_frame [] ready restored /\
+  added_insts ready restored =
+    [EL a opening.bb_instructions] ++ inl_restore_interior opening a mids closing r ++
+    [EL r closing.bb_instructions] /\
+  (!w. MEM (Var w) (EL a opening.bb_instructions).inst_operands ==>
+       not_fresh_at ready w) /\
+  (!w. ~not_fresh_at ready w /\ not_fresh_at restored w ==>
+       EVERY (\i. ~MEM (Var w) i.inst_operands) (added_insts restored final)) ==>
+  inl_restore_confined fn opening a mids closing r /\
+  pointer_derived_vars fn {root} SUBSET
+    {w | ~not_fresh_at ready w /\ not_fresh_at restored w}
+Proof
+  strip_tac >> irule extend_window_confined_from_emitted_slice >>
+  goal_assum (drule_at Any) >>
+  simp[fn_insts_def, fn_insts_blocks_flat, state_insts_def] >>
+  metis_tac[]
+QED
+
+Theorem extend_window_decode_from_emitted_slice:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r /\
+  extend_copy_output_frame [] ready restored /\
+  added_insts ready restored =
+    [EL a opening.bb_instructions] ++ inl_restore_interior opening a mids closing r ++
+    [EL r closing.bb_instructions] /\
+  (!P. extend_copy_reads P (inl_restore_interior opening a mids closing r) ==>
+       EVERY (extend_copy_asserts P) (extend_copy_window_slices opening a mids closing r)) ==>
+  extend_decode_window_ok fn opening a mids closing r
+Proof
+  strip_tac >> irule extend_decode_window_from_slices >>
+  simp[GSYM extend_copy_window_slices_def] >>
+  first_x_assum irule >>
+  simp[extend_copy_reads_def] >> rpt strip_tac >>
+  `v <> root` by (fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
+    Cases_on `opening = closing` >> fs[] >> metis_tac[]) >>
+  drule_all pointer_derived_output_source >> strip_tac >>
+  rename1 `MEM producer (fn_insts fn)` >>
+  `MEM producer (inl_restore_interior opening a mids closing r)` by
+    (gvs[inl_restore_confined_def] >>
+     `(EL r closing.bb_instructions).inst_opcode = SETFMP` by fs[extend_restore_ok_def] >>
+     `~is_pointer_preserving_op (EL r closing.bb_instructions).inst_opcode` by
+       simp[is_pointer_preserving_op_def] >>
+     metis_tac[]) >>
+  `producer = i` by
+    (qpat_x_assum `extend_copy_output_frame _ _ _` mp_tac >>
+     simp_tac std_ss [extend_copy_output_frame_def, MEM_APPEND, MEM] >>
+     strip_tac >>
+     qpat_x_assum `!i j v. _ ==> i = j`
+       (qspecl_then [`i`,`producer`,`v`] mp_tac) >> simp[] >> metis_tac[]) >>
+  gvs[] >> metis_tac[]
 QED
 
 (* An unwritten path from the restore successor can reach a private use
