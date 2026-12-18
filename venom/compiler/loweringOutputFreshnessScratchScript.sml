@@ -3,7 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -272,4 +272,70 @@ Proof
   mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`] fresh_name_free)) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
   simp[state_insts_def, all_blocks_def, FLAT_APPEND] >> strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality output_state_conditional:
+  ^preserves_outputs reserved m /\ ^preserves_outputs reserved k ==>
+  ^preserves_outputs reserved (if b then m else k)
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `b` >> REWRITE_TAC[COND_CLAUSES] >> first_assum ACCEPT_TAC
+QED
+
+fun preserve_outputs_tac lemmas =
+  REPEAT (FIRST [FIRST_ASSUM ACCEPT_TAC,
+    ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac,
+    (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
+      [ALL_TAC, gen_tac],
+    ho_match_mp_tac (BETA_RULE output_state_conditional) >> conj_tac,
+    FIRST (map (MATCH_ACCEPT_TAC o BETA_RULE) (lemmas @
+      output_state_emit_multi :: output_state_emit_op ::
+      CONJUNCTS output_state_primitives)),
+    ho_match_mp_tac (BETA_RULE output_state_emit_inst) >> simp[EVERY_MEM],
+    (fn goal as (_, concl) =>
+      if is_forall concl andalso is_forall (snd (dest_forall concl)) then
+        gen_tac goal else NO_TAC goal),
+    CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM,
+      pairTheory.UNCURRY_DEF] >> BETA_TAC)]);
+
+Triviality output_state_context_words:
+  (!b imm off. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
+    (compile_imm_load_word b imm off)) /\
+  (!imm off v. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_imm_store_word imm off v)) /\
+  (!p q n. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_copy_memory p q n)) /\
+  (!n. ^(inst [alpha |-> ``:buffer``] preserves_outputs) reserved
+    (compile_alloc_buffer n)) /\
+  (!n. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
+    (compile_alloc_dynamic n))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (ntac 3 gen_tac >> Cases_on `imm` >> simp[compile_imm_load_word_def] >>
+      preserve_outputs_tac [])
+  >- (ntac 3 gen_tac >> Cases_on `imm` >> simp[compile_imm_store_word_def] >>
+      preserve_outputs_tac [])
+  >- (ntac 3 gen_tac >> Cases_on `n` >> simp[compile_copy_memory_def] >>
+      preserve_outputs_tac [])
+  >- (simp[compile_alloc_buffer_def] >> gen_tac >> preserve_outputs_tac []) >>
+  simp[compile_alloc_dynamic_def] >> gen_tac >> preserve_outputs_tac []
+QED
+
+Triviality output_state_context_ptr:
+  (!b imm loc p. ^(inst [alpha |-> ``:operand``] preserves_outputs) reserved
+    (compile_ptr_load b imm loc p)) /\
+  (!b imm loc p v. ^(inst [alpha |-> ``:unit``] preserves_outputs) reserved
+    (compile_ptr_store b imm loc p v))
+Proof
+  BETA_TAC >> conj_tac >> ntac 4 gen_tac >> Cases_on `loc` >>
+  simp[compile_ptr_load_def, compile_ptr_store_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_context_words)
+QED
+
+Triviality output_state_word_copy_loop:
+  ^(inst [alpha |-> ``:string``] preserves_outputs) reserved
+    (compile_word_copy_loop_base src dst num_words from_loc to_loc is_ctor imm)
+Proof
+  BETA_TAC >> simp[compile_word_copy_loop_base_def, LET_THM] >>
+  preserve_outputs_tac (CONJUNCTS output_state_context_ptr)
 QED
