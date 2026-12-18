@@ -17,7 +17,7 @@ Ancestors
   decodeStopReach decodeAbortDefs decodeAbortBlock
   fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
-  fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
+  fmpStageOpSteps fmpStageFmpSteps fmpStageFmpStepsRetExec fmpStageRetStep fmpStageBlockSimCode fmpStageControl
   fmpStageOpBase fmpStageRel fmpStageFocus fmpStageTermSimBasic
   fmpStageSourceRestore
   fmpStageRetpcMarks fmpStageDallocaMarks
@@ -415,15 +415,6 @@ Theorem exec_block_target_dead_rel[local]:
 Proof
   rpt strip_tac >> Cases_on `r` >> Cases_on `q` >>
   gvs[dead_result_rel_def, Once exec_block_def]
-QED
-
-Theorem ret_step_intret[local]:
-  inst.inst_opcode = RET /\ step_inst k C inst s = q /\ terminates q ==>
-  ?ir. q = IntRet ir s
-Proof
-  strip_tac >> gvs[step_inst_non_invoke, Once step_inst_base_def] >>
-  gvs[AllCaseEqs(), terminates_def] >>
-  BasicProvers.EVERY_CASE_TAC >> gvs[terminates_def]
 QED
 
 Theorem setfmp_step_ok[local]:
