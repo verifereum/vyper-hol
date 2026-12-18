@@ -1026,6 +1026,61 @@ Proof
   invoke_free_steps_tac [create_operand_copies_no_invoke]
 QED
 
+val contained_invokes = ``\func Q (m:'a compiler). !st.
+  ci_mono st (SND (m st)) /\
+  (fn_has_code st (SND (m st)) func ==>
+   EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st (SND (m st))))``;
+val contained_value_invokes = inst [alpha |-> ``:vyper_value``] contained_invokes;
+val contained_values_invokes = inst [alpha |-> ``:vyper_value list``] contained_invokes;
+
+fun invoke_contained_steps_tac thms = rpt (FIRST [
+  ho_match_mp_tac added_insts_contained_bind >> conj_tac,
+  ho_match_mp_tac added_insts_contained_ignore >> conj_tac,
+  gen_tac,
+  CHANGED_TAC (simp ([fixed_emit_no_invoke, added_insts_return_every,
+    added_insts_fresh_label_every, added_insts_new_block_every, LET_THM,
+    pairTheory.FORALL_PROD, pairTheory.UNCURRY_DEF] @ thms))]);
+
+Triviality contained_create_ctor_args_invokes:
+  !es. (!e. MEM e es ==> ^contained_value_invokes func Q (cfn ce (expr_type e) e)) ==>
+    ^contained_values_invokes func Q (compile_create_ctor_args cfn ce es)
+Proof
+  Induct >> simp[Once compile_create_ctor_args_def, added_insts_return_every] >>
+  gen_tac >> fs[DISJ_IMP_THM] >> strip_tac >>
+  `^contained_values_invokes func Q (compile_create_ctor_args cfn ce es)` by metis_tac[] >>
+  invoke_contained_steps_tac [materialization_no_invoke]
+QED
+
+Triviality contained_create_blueprint_args_invokes:
+  (!e. MEM e es ==> ^contained_value_invokes func Q (cfn ce (expr_type e) e)) ==>
+  ^(inst [alpha |-> ``:operand # operand``] contained_invokes) func Q
+    (compile_create_blueprint_args cfn ce raw later es)
+Proof
+  strip_tac >>
+  `^contained_values_invokes func Q (compile_create_ctor_args cfn ce es)` by
+    (irule contained_create_ctor_args_invokes >> simp[]) >>
+  `!vv. ^(inst [alpha |-> ``:operand``] contained_invokes) func Q (unwrap_value ce vv)` by
+    (simp[ci_mono_unwrap_value] >> rpt strip_tac >>
+     mp_tac (Q.SPECL [`ce`, `vv`, `st`] (cj 1 staging_steps_no_invoke)) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `raw` >> simp[compile_create_blueprint_args_def]
+  >- (Cases_on `es` >> TRY (Cases_on `t`) >>
+      fs[compile_create_blueprint_args_def, added_insts_return_every] >>
+      invoke_contained_steps_tac [materialization_no_invoke]) >>
+  IF_CASES_TAC >> fs[added_insts_return_every] >>
+  invoke_contained_steps_tac [create_operand_copies_no_invoke]
+QED
+
+Triviality contained_create_salt_invokes:
+  (!e. opt = SOME e ==> ^contained_value_invokes func Q (cfn ce (expr_type e) e)) ==>
+  ^(inst [alpha |-> ``:operand option``] contained_invokes) func Q
+    (compile_create_salt cfn ce opt)
+Proof
+  Cases_on `opt` >> simp[compile_create_salt_def, added_insts_return_every] >>
+  strip_tac >> drule contained_lower_value_invokes >> strip_tac >>
+  invoke_contained_steps_tac []
+QED
+
 Triviality contained_intcall_invoke_origin:
   compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
     (call_vv,end_call) /\
