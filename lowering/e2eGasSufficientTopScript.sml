@@ -26,7 +26,7 @@ Ancestors
   codegenEntrySim codegenEntryRel asmFrameRel codegenRel frameRel
   asmOptNonemptyFinalizer immutableCodeLayout
   frameGas frameStep unitTransformDefs lowerDloadDefs ptrDiscipline
-  o1PassContract o1PipelineCorrect o1CodeEndOffset o1StaticPipelineCorrect
+  o1PassContract o1PipelineCorrect o1StaticPipelineCorrect
   o1OpcodeAbsence o1LabelFlowCompose o1SafeUpto unitMemInv
   contextRawReachable dftGasInvOracleFrame staticAbortDefs venomExecProofs codegenSymRel
   deployDynamicMemory vyperInterpreter vfmExecution vfmContext list
