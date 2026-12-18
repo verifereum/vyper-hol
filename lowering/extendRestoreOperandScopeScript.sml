@@ -5,7 +5,7 @@ Ancestors
   list rich_list venomInst finite_map vyperAST
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
   builtinMisc[qualified] builtinBytes[qualified] builtinStrings[qualified]
-  abiEncoder builtinAbi[qualified] builtinSystem[qualified]
+  abiEncoder builtinAbi[qualified] builtinSystem[qualified] builtinCreate[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -1619,4 +1619,170 @@ Proof
   (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w)) >>
   rename1 `keyword_operands_avoid v triple` >> PairCases_on `triple` >> fs[] >>
   avoid_emit_tac []
+QED
+
+Theorem emit_avoids_operand_raw_call_buffers[simp]:
+  emit_avoids_operand v (operand_pair_avoids v) (builtinSystem$compile_raw_call_outbuf n) /\
+  emit_avoids_operand v (operand_pair_avoids v) builtinSystem$compile_msg_data_to_memory
+Proof
+  simp[builtinSystemTheory.compile_raw_call_outbuf_def, builtinSystemTheory.compile_msg_data_to_memory_def] >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_alloc_dynamic])
+QED
+
+Theorem emit_avoids_operand_raw_call_finish[simp]:
+  addr <> Var v /\ data <> Var v /\ len <> Var v /\ gas <> Var v /\
+  cv <> Var v /\ outval <> Var v /\ outptr <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (builtinSystem$compile_raw_call_finish addr data len gas cv ct n reverts outval outptr)
+Proof
+  Cases_on `ct` >> simp[builtinSystemTheory.compile_raw_call_finish_def] >>
+  strip_tac >> avoid_emit_tac (map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_select])
+QED
+
+Triviality emit_avoids_operand_raw_revert[simp]:
+  data <> Var v ==> emit_avoids_operand v (K T) (builtinSystem$compile_raw_revert data)
+Proof
+  simp[builtinSystemTheory.compile_raw_revert_def] >> strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_selfdestruct[simp]:
+  dst <> Var v ==> emit_avoids_operand v (K T) (builtinSystem$compile_selfdestruct dst)
+Proof
+  simp[builtinSystemTheory.compile_selfdestruct_def]
+QED
+
+Overload optional_operand_avoids = ``\v opt. opt <> SOME (Var v)``
+
+Triviality emit_avoids_operand_check_create_result[simp]:
+  result <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (builtinCreate$compile_check_create_result result rof)
+Proof
+  Cases_on `rof` >> simp[builtinCreateTheory.compile_check_create_result_def] >>
+  strip_tac >> avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Triviality emit_avoids_operand_create_dispatch[simp]:
+  dst <> Var v /\ len <> Var v /\ cv <> Var v /\ optional_operand_avoids v salt ==>
+  emit_avoids_operand v (\x. x <> Var v) (builtinCreate$compile_create_dispatch dst len cv salt rof)
+Proof
+  Cases_on `salt` >> simp[builtinCreateTheory.compile_create_dispatch_def] >>
+  strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_create_primitives[simp]:
+  (addr <> Var v ==> emit_avoids_operand v (\x. x <> Var v) (builtinCreate$compile_create_proxy_buf addr)) /\
+  (addr <> Var v /\ cv <> Var v /\ optional_operand_avoids v salt ==>
+    emit_avoids_operand v (\x. x <> Var v) (builtinCreate$compile_create_copy addr cv salt rof)) /\
+  (addr <> Var v /\ off <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v) (builtinCreate$compile_create_blueprint_check literal addr off)) /\
+  (addr <> Var v /\ cv <> Var v /\ optional_operand_avoids v salt /\ off <> Var v /\
+   sz <> Var v /\ dst <> Var v /\ len <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v)
+      (builtinCreate$compile_create_blueprint_append addr cv salt off sz dst len rof))
+Proof
+  Cases_on `salt` >>
+  simp[builtinCreateTheory.compile_create_proxy_buf_def, builtinCreateTheory.compile_create_copy_def,
+       builtinCreateTheory.compile_create_blueprint_check_def, builtinCreateTheory.compile_create_blueprint_append_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer, avoid_bind emit_avoids_operand_alloc_dynamic,
+    avoid_bind emit_avoids_operand_copy_memory_dynamic] >>
+  fs[]
+QED
+
+Triviality emit_avoids_operand_create_snapshot[simp]:
+  vv_operand vv <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_create_snapshot ce vv ty)
+Proof
+  simp[compile_create_snapshot_def] >> strip_tac >>
+  Cases_on `vv_location vv` >> fs[] >>
+  TRY (rename1 `vv_location vv = SOME loc` >> Cases_on `loc` >> fs[]) >>
+  PURE_REWRITE_TAC [compile_slot_to_memory_def] >>
+  PURE_REWRITE_TAC [GSYM compile_storage_to_memory_def, GSYM compile_transient_to_memory_def] >>
+  avoid_emit_tac (map avoid_bind (List.concat (map avoid_rules
+    [emit_avoids_operand_alloc_buffer, emit_avoids_operand_slots_to_memory,
+     emit_avoids_operand_imm_copy, emit_avoids_operand_copy_memory_dynamic])))
+QED
+
+Triviality emit_avoids_operand_create_salt:
+  (!ty e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ty e)) ==>
+  !salt. emit_avoids_operand v (optional_operand_avoids v) (compile_create_salt cfn ce salt)
+Proof
+  strip_tac >> Cases >> simp[compile_create_salt_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w))
+QED
+
+Triviality emit_avoids_operand_create_ctor_args:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  !es. emit_avoids_operand v
+    (\vs. EVERY (vv_avoids_operand v) vs /\ LENGTH vs = LENGTH es)
+    (compile_create_ctor_args cfn ce es)
+Proof
+  strip_tac >>
+  `!ty vv. vv_avoids_operand v (ext_call_arg_value ty vv) <=> vv_avoids_operand v vv` by
+    (gen_tac >> Cases >> simp[ext_call_arg_value_def, vv_avoids_operand_def, vv_operand_def, vv_refs_def]) >>
+  Induct >> simp[compile_create_ctor_args_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    [avoid_bind emit_avoids_operand_snapshot]) (asl,w)) >>
+  fs[]
+QED
+
+Triviality emit_avoids_operand_create_blueprint_args:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (operand_pair_avoids v)
+    (compile_create_blueprint_args cfn ce raw later args)
+Proof
+  strip_tac >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  (Cases_on `raw` THENL
+    [Cases_on `args` >> simp[compile_create_blueprint_args_def] >>
+     TRY (BasicProvers.TOP_CASE_TAC >> simp[]),
+     simp[compile_create_blueprint_args_def]]) >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_create_ctor_args, emit_avoids_operand_snapshot,
+      emit_avoids_operand_unwrap, emit_avoids_operand_alloc_buffer,
+      emit_avoids_operand_abi_encode_values]) (asl,w)) >>
+  fs[vv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_raw_create:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (compile_raw_create cfn ce code cv args salt rof)
+Proof
+  strip_tac >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  `!ty e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ty e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  `!sa. emit_avoids_operand v (optional_operand_avoids v) (compile_create_salt cfn ce sa)` by
+    simp[emit_avoids_operand_create_salt] >>
+  Cases_on `args = []` >> simp[compile_raw_create_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_create_ctor_args, emit_avoids_operand_create_snapshot,
+      emit_avoids_operand_alloc_buffer, emit_avoids_operand_copy_memory_dynamic,
+      emit_avoids_operand_abi_encode_values]) (asl,w)) >>
+  fs[vv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_create_call:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_create_call cfn ce ck has_salt rof args)
+Proof
+  strip_tac >>
+  `!ty e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ty e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  `!sa. emit_avoids_operand v (optional_operand_avoids v) (compile_create_salt cfn ce sa)` by
+    simp[emit_avoids_operand_create_salt] >>
+  Cases_on `ck` >> simp[compile_create_call_def] >>
+  (fn (asl,w) =>
+     rpt (FIRST
+       [CHANGED_TAC (avoid_emit_tac
+         (mapfilter avoid_bind (map ASSUME asl) @
+          map avoid_bind (emit_avoids_operand_create_blueprint_args ::
+            avoid_rules emit_avoids_operand_create_primitives))),
+        (rename1 `operand_pair_avoids v ptr_len` >> PairCases_on `ptr_len`),
+        BasicProvers.TOP_CASE_TAC] >> fs[SF ETA_ss]) (asl,w)) >>
+  fs[emit_avoids_operand_raw_create]
 QED
