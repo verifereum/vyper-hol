@@ -9,7 +9,7 @@ Ancestors
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
   ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
-  whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem
+  whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem externalEntryShape
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -821,6 +821,63 @@ Proof
   qexistsl_tac [`mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]`,
                 `i`, `v`, `dst`] >>
   simp[mk_inst_def] >> metis_tac[added_insts_function_member]
+QED
+
+Triviality internal_function_stack_param_spill:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\
+  ALL_DISTINCT (MAP FST params) /\
+  EVERY (\p. ?off sz. FLOOKUP ce.ce_vars (FST p) = SOME (MemLoc off sz)) params /\
+  j < LENGTH params /\ SND (EL j params) ==>
+  ?param spill v dst.
+    MEM param (fn_insts func) /\ param.inst_opcode = PARAM /\
+    param.inst_operands = [Lit (n2w ((if has_buf then 1 else 0) + j))] /\
+    param.inst_outputs = [v] /\
+    MEM spill (fn_insts func) /\ spill.inst_opcode = MSTORE /\
+    spill.inst_operands = [dst; Var v]
+Proof
+  rewrite_tac[compile_internal_function_entry_factorization] >>
+  simp[compile_internal_function_entry_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, comp_get_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  rename1 `compile_internal_entry_prefix ce params has_buf start = (prefix,after_prefix)` >>
+  PairCases_on `prefix` >> fs[] >>
+  rename1 `materialize_internal_params captured_ce caps before_spills = (_,after_spills)` >>
+  `cs_extends start after_prefix /\ cs_extends after_prefix before_spills /\ cs_extends before_spills after_spills` by
+    (rpt conj_tac
+     >- (drule internal_entry_prefix_captures >> simp[ci_mono_def])
+     >- (qpat_x_assum `_ after_prefix = (_,before_spills)` mp_tac >>
+         IF_CASES_TAC >> simp[comp_bind_def, comp_return_def] >>
+         rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+         metis_tac[compile_fixed_region_with_id_labels, SND, cs_extends_refl]) >>
+     metis_tac[materialize_internal_params_labels, SND]) >>
+  rename1 `(if nr then compile_nonreentrant_lock key trans view else _) after_temp = ((),entered)` >>
+  rename1 `compile_stmts _ _ _ stmts entered = ((),after_stmts)` >>
+  `cs_extends after_spills after_temp` by
+    (qpat_x_assum `_ after_spills = ((),after_temp)` mp_tac >>
+     Cases_on `ret_ty` >> simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+     rpt (FIRST [IF_CASES_TAC >> gvs[], pairarg_tac >> gvs[]]) >>
+     strip_tac >> gvs[cs_extends_refl] >>
+     Cases_on `compile_alloc_buffer (type_memory_bytes ce x) after_spills` >>
+     gvs[comp_ignore_bind_def, comp_bind_def, comp_return_def, cs_extends_refl] >>
+     metis_tac[compile_alloc_buffer_labels, SND, cs_extends_refl]) >>
+  `cs_extends after_temp entered /\ cs_extends entered after_stmts` by
+    (Cases_on `nr` >> fs[comp_return_def] >>
+     metis_tac[compile_nonreentrant_lock_labels, cj 2 compile_stmt_labels, cs_extends_refl, SND]) >>
+  `cs_extends after_stmts end_fn` by
+    (qpat_x_assum `(if block_is_terminated after_stmts then _ else _) after_stmts = ((),end_fn)` mp_tac >>
+     Cases_on `block_is_terminated after_stmts` >>
+     simp[comp_return_def, cs_extends_refl] >>
+     Cases_on `nr` >> Cases_on `ret_ty` >>
+     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[cs_extends_refl] >>
+     metis_tac[cj 6 stmt_context_helpers_labels, emit_inst_labels,
+               cs_extends_trans, cs_extends_refl, SND]) >>
+  `fn_has_code start after_prefix func /\ fn_has_code before_spills after_spills func` by
+    metis_tac[fn_has_code_mid, cs_extends_trans, cs_extends_refl] >>
+  mp_tac (Q.INST [`rpc` |-> `prefix2`, `materialized_ce` |-> `cenv2`]
+    captured_stack_param_spill) >> simp[]
 QED
 
 Triviality checked_internal_default_row:
