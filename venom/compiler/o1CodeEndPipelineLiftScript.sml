@@ -1,5 +1,6 @@
 Theory o1CodeEndPipelineLift
 Ancestors
+  o1MakeSsaArityBack
   codegenSymRel o1CodeEndScheduleRetention o1CodeEndSourceTransport
   o1PipelineCompose o1PassContract venomFnScheduleRunner
   unitMemInv contextRawReachable words list o1ComposeSupport
@@ -91,6 +92,9 @@ Resume o1_code_end_pipeline_from_walk[forward]:
      rewrite_tac[o1_walk_src_inv_def] >> strip_tac >> conj_tac
      >- (irule o1_src_inv_prune >> metis_tac[]) >>
      conj_tac >> irule o1_prune_every >> first_assum ACCEPT_TAC) >>
+  `ctx_invoke_param_arity_ok (stage 0)` by
+    (irule (Q.INST [`rp` |-> `rpolicy`] o1_walk_stage_zero_invoke_param_arity) >>
+     fs[o1_walk_src_inv_def, o1_src_inv_def, o1_walk_view_def] >> metis_tac[]) >>
   `o1_inv D 0 (stage 0) vi` by
     (simp[o1_inv_def] >> metis_tac[]) >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions /\
