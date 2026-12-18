@@ -3004,7 +3004,7 @@ QED
 
 (* The two successful operands have already run. Allocate and populate the
    window before entering the optional salt computation. *)
-Theorem proxy_amount_buffer_cut_kept[local]:
+Theorem proxy_amount_buffer_cut:
   expr_type target = BaseT AddressT /\ expr_type amount = BaseT (UintT 256) /\
   expr_body_pre_mods mods cenv cx env target es /\ expr_body_pre_mods mods cenv cx env amount et /\
   expr_result_typed env target (Value tv) /\ expr_result_typed env amount (Value av) /\
@@ -3098,7 +3098,7 @@ Proof
   suspend "window"
 QED
 
-Resume proxy_amount_buffer_cut_kept[window]:
+Resume proxy_amount_buffer_cut[window]:
   `sa.cs_next_var <= b.cs_next_var /\ sa.cs_next_id <= b.cs_next_id /\
    b.cs_next_var <= c.cs_next_var /\ b.cs_next_id <= c.cs_next_id` by fs[ci_mono_def] >>
   `local_ptrs_reserved cenv b` by
@@ -3124,7 +3124,7 @@ Resume proxy_amount_buffer_cut_kept[window]:
   suspend "frame"
 QED
 
-Resume proxy_amount_buffer_cut_kept[frame]:
+Resume proxy_amount_buffer_cut[frame]:
   `samt.vs_alloca_next <= sbuf.vs_alloca_next` by
     (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
       (qspec_then `DF (storage_trace_horizon ea.storage_trace)`
@@ -3165,7 +3165,7 @@ Resume proxy_amount_buffer_cut_kept[frame]:
   suspend "ready"
 QED
 
-Resume proxy_amount_buffer_cut_kept[ready]:
+Resume proxy_amount_buffer_cut[ready]:
   `sa.cs_next_var <= c.cs_next_var /\ sa.cs_next_id <= c.cs_next_id` by decide_tac >>
   `local_ptrs_reserved cenv c` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
@@ -3195,75 +3195,7 @@ Resume proxy_amount_buffer_cut_kept[ready]:
      metis_tac[exprSimSendTheory.address_typed_dest,exprSimSendTheory.uint256_typed_dest]) >>
   simp[] >> rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]
 QED
-Finalise proxy_amount_buffer_cut_kept[local]
-
-Theorem proxy_amount_buffer_cut:
-  expr_type target = BaseT AddressT /\ expr_type amount = BaseT (UintT 256) /\
-  expr_body_pre_mods mods cenv cx env target es /\ expr_body_pre_mods mods cenv cx env amount et /\
-  expr_result_typed env target (Value tv) /\ expr_result_typed env amount (Value av) /\
-  lower_value compile_expr cenv (expr_type target) target sa = (x,a) /\
-  lower_value compile_expr cenv (expr_type amount) amount a = (y,b) /\
-  compile_create_proxy_buf x b = (buf,c) /\
-  fn_has_code b c func /\ fn_inst_ids_distinct func /\
-  ci_mono sa a /\ ci_mono a b /\ ci_mono b c /\
-  local_ptrs_reserved cenv sa /\
-  (!z n. cenv.ce_return_buf = SOME (PtrVar (Var z) n) ==> not_fresh_at sa z) /\
-  (!z n. cenv.ce_return_pc = SOME (PtrVar (Var z) n) ==> not_fresh_at sa z) /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
-  (!H. valid_horizon cx st0 H et.storage_trace ==>
-    valid_horizon cx st0 H es.storage_trace /\
-    expr_post H ctx func cenv cx target es sa a s0 et tv x st) /\
-  (!H. valid_horizon cx st0 H ea.storage_trace ==>
-    valid_horizon cx st0 H et.storage_trace /\
-    expr_post H ctx func cenv cx amount et a b st ea av y samt /\
-    ghost_inv_at (DF H) lo d cenv cx ea Gamt tna samt) /\
-  storage_trace_domain cx st0 ea.storage_trace /\
-  ptr_val_ok cx (post_value_type cenv target) tv x Gtar tnt st /\
-  ptr_val_ok cx (post_value_type cenv amount) av y Gamt tna samt /\
-  ghost_kept_at lo cenv es sa G0 tn0 s0 Gtar tnt /\
-  ghost_kept_at lo cenv et a Gtar tnt st Gamt tna /\
-  return_buf_frame d cenv b samt /\ alloca_history func samt /\
-  s0.vs_alloca_next <= samt.vs_alloca_next /\
-  ~samt.vs_halted /\ samt.vs_current_bb = b.cs_current_bb /\
-  samt.vs_inst_idx = LENGTH b.cs_current_insts ==>
-  ?pbuf pw sbuf Gbuf tnb.
-    buf = Var pbuf /\ not_fresh_at c pbuf /\ b.cs_next_id < c.cs_next_id /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-      (samt,Gamt,tna) [] (OK sbuf,Gbuf,tnb)) /\
-    ~sbuf.vs_halted /\ sbuf.vs_current_bb = c.cs_current_bb /\
-    sbuf.vs_inst_idx = LENGTH c.cs_current_insts /\
-    allocas_from lo sbuf /\ lo <= sbuf.vs_alloca_next /\ alloca_history func sbuf /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp sbuf) /\
-    samt.vs_alloca_next <= sbuf.vs_alloca_next /\ s0.vs_alloca_next <= sbuf.vs_alloca_next /\
-    local_ptrs_reserved cenv c /\ sa.cs_next_var <= c.cs_next_var /\ sa.cs_next_id <= c.cs_next_id /\
-    (!z n. cenv.ce_return_buf = SOME (PtrVar (Var z) n) ==> not_fresh_at c z) /\
-    (!z n. cenv.ce_return_pc = SOME (PtrVar (Var z) n) ==> not_fresh_at c z) /\
-    return_buf_frame d cenv c sbuf /\ sbuf.vs_labels = samt.vs_labels /\
-    (!H. valid_horizon cx st0 H ea.storage_trace ==>
-       stmt_state_rel H ctx func cenv cx ea sbuf /\
-       storage_well_formed_on cx ea (FST H) /\
-       ghost_inv_at (DF H) lo d cenv cx ea Gbuf tnb sbuf) /\
-    wb_frame cenv ea ea b samt sbuf /\ wb_frame cenv es ea sa s0 sbuf /\
-    MAP FDOM es.scopes = MAP FDOM ea.scopes /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 Gbuf tnb /\
-    w2n pw + 96 < dimword (:256) /\ w2n pw + 96 <= sbuf.vs_alloca_next /\
-    lookup_var pbuf sbuf = SOME pw /\ ptr_covers Gbuf tnb pbuf sbuf 96 /\
-    FLOOKUP Gbuf pbuf = SOME (w2n pw,96) /\
-    FLOOKUP sbuf.vs_allocas b.cs_next_id = SOME (w2n pw,96) /\
-    (!name base len. local_region cenv ea.scopes sbuf name base len ==>
-       regions_disjoint (w2n pw) 96 base len) /\
-    read_memory (w2n pw) 54 sbuf =
-      minimal_proxy_initcode (w2w (typed_val_to_w256 (BaseTV AddressT) tv)) /\
-    (!i. w2n pw <= i /\ i < w2n pw + 54 ==> i NOTIN tnb.t_mem) /\
-    eval_operand y sbuf = SOME (typed_val_to_w256 (BaseTV (UintT 256)) av) /\
-    op_taint tnb y = {} /\ (!z. y = Var z ==> not_fresh_at c z) /\ (!l. y <> Label l) /\
-    dest_AddressV tv = SOME (w2w (typed_val_to_w256 (BaseTV AddressT) tv)) /\
-    dest_NumV av = SOME (w2n (typed_val_to_w256 (BaseTV (UintT 256)) av))
-Proof
-  disch_then (mp_tac o MATCH_MP proxy_amount_buffer_cut_kept) >>
-  disch_then (qx_choosel_then [`pbuf`,`pw`,`sbuf`,`Gbuf`,`tnb`] strip_assume_tac) >>
-  qexistsl_tac [`pbuf`,`pw`,`sbuf`,`Gbuf`,`tnb`] >> asm_rewrite_tac[]
-QED
+Finalise proxy_amount_buffer_cut
 
 Theorem create_arg_accesses[local]:
   MEM e args /\ MEM acc (expr_accesses mods e) ==>
@@ -3425,7 +3357,7 @@ Resume proxy_expr_sim_from_parts[buffer_inputs]:
   `s0.vs_alloca_next <= samt.vs_alloca_next` by decide_tac >>
   `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0`
     by simp[] >>
-  drule_all proxy_amount_buffer_cut_kept >>
+  drule_all proxy_amount_buffer_cut >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choose_then `pbuf` (qx_choose_then `pw` (qx_choose_then `sbuf`
        (qx_choose_then `Gbuf` (qx_choose_then `tnb` strip_assume_tac)))))) >>

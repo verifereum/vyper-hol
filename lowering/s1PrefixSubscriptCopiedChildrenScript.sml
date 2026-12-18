@@ -71,6 +71,7 @@ Theorem subscript_copied_children_prefix:
            stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
            ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
          ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\ return_buf_frame d ce sc u /\
+         ghost_sites_placed ctx Gc u /\
          local_ptrs_reserved ce sc /\ alloca_history func u /\ allocas_from lo u /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ s.vs_alloca_next <= u.vs_alloca_next /\
          (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s /\

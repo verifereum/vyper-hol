@@ -50,6 +50,7 @@ Theorem structlit_single_field_store_outcome:
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+  ghost_sites_placed ctx G0 s0 /\
   return_buf_frame d ce si s0 /\
   (!st. expr_sim_inv ce cx env st ==> expr_body_pre ce cx env e st) /\
   (pure ==> ~expr_has_effect e) /\ expr_sim_inv ce cx env es /\
