@@ -1516,6 +1516,12 @@ Proof
   simp[DISJ_ASSOC]
 QED
 
+Definition focus_gas_oracle_def:
+  focus_gas_oracle obs keys (raw : bytes32 list) =
+    \(key : (num # num) list # num # num).
+      case ALOOKUP (obs ++ ZIP (keys,raw)) key of NONE => 0w | SOME w => w
+End
+
 Theorem focus_stopped_shared_recording_replay:
   o1_ctx_shape C7 /\ o1_ctx_shape C8 /\ C7.ctx_entry = SOME nm /\
   lookup_function nm C7.ctx_functions = SOME f7 /\ fn_entry_label f7 = SOME lbl /\
@@ -7953,7 +7959,7 @@ Proof
   Q.SUBGOAL_THEN `fin = asm_opt_finalizer ==>
     code_end_offset_ok (raw_reachable (vs0 with vs_gas_readings := raw ++ [0w])) (stage 7)` ASSUME_TAC
   >- suspend "static_fixed_source_bound" >>
-  qabbrev_tac `orc = \key. case ALOOKUP (obs ++ ZIP (Kroot,raw)) key of NONE => 0w | SOME w => w` >>
+  qabbrev_tac `orc = focus_gas_oracle obs Kroot raw` >>
   Q.SUBGOAL_THEN `!kt. Kcut = MAP FST (trace_gas (trace_blocks [] 0 (MAX N fr) (stage 7) root_sf
       (root_entry with vs_gas_readings := raw ++ [0w]))) ++ kt ==>
       ev_reachable orc vs0 (stage 8) p d fn8 inst8 (s8 with vs_gas_readings := vs0.vs_gas_readings) /\
@@ -9165,7 +9171,8 @@ Resume focus_stopped_filling_replay_for[static_failed_cut_events]:
     `lbl` |-> `lbl7`, `Kroot` |-> `Kroot`, `extra` |-> `kt ++ kr`,
     `q8` |-> `JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8`]
     focus_failed_cut_events) >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms,Abbr `Kroot`,Abbr `orc`])
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+    simp[NoAsms,Abbr `Kroot`,Abbr `orc`,focus_gas_oracle_def])
 QED
 
 Resume focus_stopped_filling_replay_for[memory_before_visit]:
@@ -9399,7 +9406,7 @@ Resume focus_stopped_filling_replay_for[static_finish]:
     `s` |-> `s8 with vs_gas_readings := vs0.vs_gas_readings`, `kv` |-> `obs ++ ZIP (Kroot,raw)`]
     focus_static_dft_requests) >>
   (impl_tac >- (rpt conj_tac >>
-    (first_assum ACCEPT_TAC ORELSE simp[NoAsms, Abbr `orc`]))) >>
+    (first_assum ACCEPT_TAC ORELSE simp[NoAsms, Abbr `orc`, focus_gas_oracle_def]))) >>
   disch_then (qx_choose_then `source_post`
     (CONJUNCTS_THEN2 ASSUME_TAC (ASSUME_TAC o SIMP_RULE (srw_ss()) []))) >>
   Q.SUBGOAL_THEN `?bound ab post. run_context bound (stage 9) vs0 = Abort ab post /\
@@ -9485,7 +9492,7 @@ Resume focus_stopped_filling_replay_for[static_observed_cover]:
      disch_then (ACCEPT_TAC o cj 1 o REWRITE_RULE [wf_function_def])) >>
   `trace_blocks [] 0 N (stage 8) root_tf root_entry = trace_context N (stage 8) vs0` by
     simp[trace_context_def, trace_function_def] >>
-  simp_tac pure_ss [Abbr `orc`] >>
+  simp_tac pure_ss [Abbr `orc`, focus_gas_oracle_def] >>
   MATCH_MP_TAC (Q.INST [`C8` |-> `stage 8`, `N` |-> `N`, `v` |-> `vs0`,
     `tr` |-> `trace_blocks [] 0 N (stage 8) root_tf root_entry`,
     `stopfn` |-> `fn8`, `stopinst` |-> `inst8`, `end8` |-> `s8`,
