@@ -767,3 +767,59 @@ Proof
   PURE_REWRITE_TAC [BETA_RULE merge_names_clauses, INSERT_SUBSET] >>
   preserve_outputs_tac []
 QED
+
+Triviality comp_bind_pair:
+  comp_bind m k st = UNCURRY k (m st)
+Proof
+  Cases_on `m st` >> simp[comp_bind_def, LET_THM]
+QED
+
+Triviality output_state_unchanged:
+  ^preserves_outputs reserved (\st. (x st, st))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> PURE_REWRITE_TAC [SND] >> REWRITE_TAC []
+QED
+
+Triviality output_state_ifexp_arm:
+  ^preserves_operand_outputs reserved (compile_ifexp_arm ce ty aty vv)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_ifexp_arm_def] >>
+  preserve_outputs_tac (output_state_unwrap :: output_state_store_memory :: context_outputs)
+QED
+
+val preserves_vv_outputs = inst [alpha |-> ``:vyper_value``] preserves_outputs;
+
+Triviality output_state_lower_value_single:
+  ^preserves_vv_outputs reserved (cfn ce ty e) ==>
+  ^preserves_operand_outputs reserved (lower_value cfn ce ty e)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [lower_value_def] >> preserve_outputs_tac [output_state_unwrap]
+QED
+
+Triviality output_state_ifexp:
+  (!reserved. ^preserves_vv_outputs reserved (cfn ce (BaseT BoolT) c)) /\
+  (!reserved. ^preserves_vv_outputs reserved (cfn ce ty a)) /\
+  (!reserved. ^preserves_vv_outputs reserved (cfn ce ty b)) ==>
+  ^preserves_vv_outputs reserved (compile_expr_body cfn bfn tfn ce ty (IfExp t c a b))
+Proof
+  BETA_TAC >> strip_tac >>
+  PURE_REWRITE_TAC [compile_expr_body_def, vyperASTTheory.expr_case_def,
+    vyperASTTheory.expr_type_def, LET_THM, GSYM comp_bind_pair] >> BETA_TAC >>
+  let
+    val lemmas = [output_state_ifexp_arm]
+    val bind = (ho_match_mp_tac (BETA_RULE output_state_bind) >> conj_tac) >|
+      [ALL_TAC, gen_tac >> BETA_TAC]
+  in
+    REPEAT (FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC,
+      ho_match_mp_tac (BETA_RULE output_state_merge_else_edge) >> gen_tac >> BETA_TAC,
+      ho_match_mp_tac (BETA_RULE output_state_reserving_bind) >> gen_tac >> BETA_TAC,
+      bind,
+      split_action_tac,
+      CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def] >> BETA_TAC),
+      ho_match_mp_tac (BETA_RULE output_state_merge_then_edge) >> simp[SUBSET_DEF],
+      ho_match_mp_tac (BETA_RULE output_state_unchanged),
+      ho_match_mp_tac (BETA_RULE output_state_lower_value_single) >> FIRST_ASSUM MATCH_ACCEPT_TAC,
+      preserve_outputs_tac lemmas >> NO_TAC])
+  end >>
+  Cases_on `is_word_type t` >> ASM_REWRITE_TAC [COND_CLAUSES, SND]
+QED
