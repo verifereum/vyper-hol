@@ -2173,19 +2173,29 @@ Proof
   simp_tac bool_ss []
 QED
 
+Overload inl_boundary_saved_taint[local] =
+  ``\stk. EVERY (\cf. ?ta. taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\
+                            ta.t_var = cf.cf_tvar) stk``
+
 Triviality inl_first_cut_saved_call_taint:
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C (cf::stk) PG G tn fn i s /\
+  frame_reachable_while Q vs C stk PG G tn fn i s /\
   (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) ==>
-  ?ta. taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar
+    frame_reachable_while Q vs C ks KP K kt kfn ki st /\ Q K kt kfn ki st ==>
+    taint_ok kfn kt ki st) ==>
+  inl_boundary_saved_taint stk
 Proof
-  strip_tac >> drule inl_checked_saved_calls >>
-  disch_then (qspecl_then [`[]`,`cf`,`stk`] mp_tac) >>
-  simp[] >> strip_tac >>
-  first_x_assum drule >> simp[ptr_state_ok_def] >> metis_tac[]
+  BETA_TAC >> simp[EVERY_MEM, MEM_SPLIT] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qx_gen_tac `cf` >> disch_then (qx_choosel_then [`before`, `after`] assume_tac) >>
+  `stk = before ++ cf::after` by
+    (qpat_assum `stk = (before ++ [cf]) ++ after`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND])) >>
+  drule inl_checked_saved_calls >>
+  disch_then (qspecl_then [`before`, `cf`, `after`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choose_then `ta` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexists_tac `ta` >> asm_rewrite_tac[] >>
+  first_assum irule >> metis_tac[]
 QED
 
 Overload inl_boundary_zero_write[local] =
@@ -2203,12 +2213,7 @@ Triviality inl_first_cut_cloned_param_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C stk PG G tn fn i s /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inl_boundary_saved_taint stk /\
   (!cf stk' ofr U' v.
     stk = cf::stk' /\ U = ofr::U' /\ v IN discarded ofr.of_owner ==>
     ~MEM (Var v) cf.cf_inst.inst_operands) /\
@@ -2288,11 +2293,9 @@ Resume inl_first_cut_cloned_param_effect[parameter]:
      simp[Abbr`op`]) >>
   `MEM caller.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   `?ta. taint_ok caller.cf_fn ta caller.cf_inst caller.cf_state /\ ta.t_var = caller.cf_tvar` by
-    (qpat_assum `stk = caller::stail` (fn stk_eq =>
-       qhdtm_assum `frame_reachable_while`
-         (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-           (SPEC_ALL inl_first_cut_saved_call_taint)) o REWRITE_RULE [stk_eq])) >>
-     disch_then (fn th => first_assum (ACCEPT_TAC o MATCH_MP th))) >>
+    (qpat_assum `stk = caller::stail` (fn eq =>
+       qpat_assum `inl_boundary_saved_taint stk`
+         (ACCEPT_TAC o CONJUNCT1 o BETA_RULE o PURE_REWRITE_RULE [eq, EVERY_DEF]))) >>
   `~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var caller.cf_fn u) /\
     op_taint (entry_taint with t_var := caller.cf_tvar) op = {}` by
     (mp_tac (Q.INST [`cf` |-> `caller`, `nm` |-> `site.site_callee.fn_name`]
@@ -2374,12 +2377,7 @@ Triviality inl_first_cut_replay_param:
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C stk PG G tn fn i s /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inl_boundary_saved_taint stk /\
   (!cf stk' ofr U' v.
     stk = cf::stk' /\ U = ofr::U' /\ v IN discarded ofr.of_owner ==>
     ~MEM (Var v) cf.cf_inst.inst_operands) /\
@@ -6069,12 +6067,7 @@ Triviality inl_boundary_param_zero_write:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ inst_wf i /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C stk PG G tn fn i s /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inl_boundary_saved_taint stk /\
   LENGTH HP = LENGTH PG /\ MEM i.inst_opcode [PARAM;RETPC_PARAM] /\
   step_inst_base i s = OK post /\ step_inst_base a.ia_inst a.ia_state = OK tp /\
   (fs = [] /\ i.inst_opcode = PARAM ==>
@@ -6128,12 +6121,7 @@ Triviality inl_boundary_replay_nonrestore:
   lo <= vs.vs_alloca_next /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C stk PG G tn fn i s /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inl_boundary_saved_taint stk /\
   inl_effect_request_scope D tn s (OK post) /\
   (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
@@ -6462,12 +6450,7 @@ Triviality inl_boundary_ordinary_saved:
   lo <= vs.vs_alloca_next /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C stk PG G tn fn i s /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inl_boundary_saved_taint stk /\
   inl_effect_request_scope D tn s (OK post) /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
   a.ia_state.vs_alloca_next < dimword (:256) /\
@@ -7553,12 +7536,7 @@ Triviality inl_boundary_ordinary_packet:
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  frame_reachable_while (\K tt fn i s. ~cut_safe_decode_stop K tt fn s)
-     vs C stk PG G tn fn i s /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inl_boundary_saved_taint stk /\
   inl_effect_request_scope D tn s (OK post) /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inliner_allocation_fits vs C' a.ia_inst a.ia_state /\
   a.ia_state.vs_alloca_next < dimword (:256) /\
@@ -7837,6 +7815,14 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS o
     PURE_REWRITE_RULE [ASSUME ``tp.bp_state = a.ia_state``]) >>
+  `inl_boundary_saved_taint stk` by
+    (mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+       (SPEC_ALL inl_first_cut_saved_call_taint)) >>
+     BETA_TAC >> impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
+       qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok lo K kt kfn ki st \/ _`
+         (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
+       fs[ptr_state_ok_def]) >>
+     disch_then ACCEPT_TAC) >>
   mp_tac (BETA_RULE (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
       (SPEC_ALL inl_boundary_ordinary_packet))) >>
   impl_tac >- (asm_rewrite_tac[] >>
