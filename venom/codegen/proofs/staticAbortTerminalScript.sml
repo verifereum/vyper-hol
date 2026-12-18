@@ -18,7 +18,8 @@ Proof
   simp[asm_step_copy_def] >> simp[asm_step_context_def] >>
   fs[quantHeuristicsTheory.LENGTH_TO_EXISTS_CONS] >>
   simp[dup_table_def, swap_table_def, log_table_def,
-       asm_sstore_def, asm_tstore_def, asm_log_def]
+       asm_sstore_def, asm_tstore_def, asm_log_def,
+       asm_exec_create_def, asm_exec_create2_def]
 QED
 
 Theorem static_abort_terminal_step:

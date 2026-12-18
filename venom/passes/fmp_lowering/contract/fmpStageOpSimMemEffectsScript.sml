@@ -413,7 +413,16 @@ Theorem fmp_mem_effect_abort[local]:
 Proof
   strip_tac >>
   `IS_SOME (eval_operands inst.inst_operands t)` by
-    (irule fmp_mem_effect_defined >> fs[static_abort_terminal_opcode_def] >> metis_tac[]) >>
+    (Cases_on `static_only_abort_opcode inst.inst_opcode`
+     >- (irule fmp_mem_effect_defined >> fs[static_only_abort_opcode_def] >> metis_tac[]) >>
+     `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\
+      (!v. ~retpc_use_ok inst v)` by
+       gvs[static_abort_terminal_opcode_def, retpc_use_ok_def] >>
+     fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >> rpt strip_tac >>
+     rename1 `MEM op inst.inst_operands` >>
+     `?x. eval_operand op s = SOME x` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
+     `!v. op = Var v ==> ~retpc_var fn v` by metis_tac[fmp_mem_operand_non_retpc] >>
+     drule_all fmp_stage_operand >> strip_tac >> simp[]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   fs[static_abort_terminal_opcode_def] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED
@@ -516,4 +525,3 @@ Proof
   qexistsl_tac [`k`,`Abort ExHalt_abort (halt_state (set_returndata [] t))`] >>
   simp[dead_result_rel_def]
 QED
-

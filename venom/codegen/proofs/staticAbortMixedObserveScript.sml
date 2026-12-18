@@ -255,11 +255,12 @@ Proof
     (mp_tac o Unwind.UNWIND_FORALL_RULE) >>
   simp[DIFF_EMPTY, NoAsms] >> strip_tac >>
   qabbrev_tac `shaped = Shape q t.as_call_ctx t.as_requests pc height need tag boolean` >>
-  `!x a. shaped x a ==> a.as_pc = pc x /\ a.as_requests = t.as_requests` by
+  `!x a. shaped x a ==> a.as_pc = pc x /\ a.as_requests = t.as_requests /\
+                                  a.as_call_ctx = t.as_call_ctx` by
     asm "shape_eq" (fn th => simp[Abbr `shaped`, th]) >>
   `!x a. x IN V /\ shaped x a ==> static_abort_safe_at q a` by
     (rpt gen_tac >> strip_tac >>
-     `a.as_pc = pc x` by
+     `a.as_pc = pc x /\ a.as_call_ctx = t.as_call_ctx` by
        (qpat_assum `!x a. shaped x a ==> _` (qspecl_then [`x`,`a`] mp_tac) >> simp[]) >>
      qpat_x_assum `!x. x IN V ==> pc x < LENGTH q /\ _` (qspec_then `x` mp_tac) >>
      (impl_tac >- simp[]) >>
@@ -269,10 +270,16 @@ Proof
      asm_x "row" (mp_tac o CONV_RULE
        (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV ORELSEC BETA_CONV))) >> simp[] >>
      rename1 `EL (pc x) q = AsmOp name` >> strip_tac >>
-     MATCH_MP_TAC (SIMP_RULE (srw_ss()) [MEM] observer_opcode_safe) >>
-     spose_not_then strip_assume_tac >>
-     gvs[static_abort_terminal_asm_opcode_def,
-         optionTheory.IS_SOME_EQ_NOT_NONE, SF CONJ_ss]) >>
+     Cases_on `name = "CREATE" \/ name = "CREATE2"`
+     >- (gvs[static_abort_terminal_asm_opcode_def] >> EVAL_TAC >> simp[]) >>
+     `IS_SOME (evm_opcode_byte name) /\
+      ~MEM name ["CALL";"CALLCODE";"STATICCALL";"DELEGATECALL";
+                 "CREATE";"CREATE2";"SELFDESTRUCT"]` by
+       (MATCH_MP_TAC observer_opcode_safe >> simp[MEM] >>
+        spose_not_then strip_assume_tac >>
+        gvs[static_abort_terminal_asm_opcode_def,
+            optionTheory.IS_SOME_EQ_NOT_NONE, SF CONJ_ss]) >>
+     fs[]) >>
   qabbrev_tac `lo = SND (compute_label_offsets q)` >>
   qabbrev_tac `otp = build_offset_to_pc q` >>
   qabbrev_tac `cert = \r a. ?x. x IN V /\ rank x = r /\ shaped x a` >>
