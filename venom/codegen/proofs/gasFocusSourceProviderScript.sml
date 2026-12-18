@@ -3937,7 +3937,7 @@ Theorem focus_history_visit_cut[local]:
     gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
       (root_entry with vs_gas_readings := raw ++ [0w]) u ==>
     lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7)) ==>
   !h. h < j ==>
@@ -4074,7 +4074,7 @@ Theorem focus_history_visit_cut[local]:
                   (DROP (LENGTH Mcut) raw ++ [0w])) u /\
               lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
               u.vs_gas_readings = DROP (LENGTH Mcut) raw ++ [0w] /\
-              (fin = asm_opt_finalizer ==>
+              ((guarded \/ fin = asm_opt_finalizer) ==>
                 inst_dload_in_section src_inst u /\
                 code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
               (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\
@@ -4315,16 +4315,17 @@ Theorem focus_source_cut_provider_for:
     generate_context_plan out.po_unit.cu_context = SOME cpl /\
     codegen_assembly rpolicy out.po_unit = SOME prog /\
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                   ~MEM (Label "code_end") inst.inst_operands) /\
+       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+    (fin = asm_opt_finalizer ==>
        EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                          ds.ds_items) unit.cu_data_segment /\
        ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
                    MEM inst (fn_insts fn) /\
                    MEM (Label "runtime_begin") inst.inst_operands) ==>
-        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)) /\
     (vs0.vs_call_ctx.cc_static ==>
        !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                  ~MEM (Label "runtime_begin") inst.inst_operands) /\
@@ -4337,7 +4338,7 @@ Theorem focus_source_cut_provider_for:
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
       dead_wf D /\
-      (fin = asm_opt_finalizer ==>
+      ((guarded \/ fin = asm_opt_finalizer) ==>
          !fn inst s.
            raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
              unit.cu_context fn inst s /\
@@ -4517,7 +4518,7 @@ Theorem focus_source_cut_provider_for:
       [0w])) u /\
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
     u.vs_gas_readings = (DROP (LENGTH Mcut) raw ++ [0w]) /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
@@ -4661,7 +4662,7 @@ Theorem focus_source_cut_provider_for:
       [0w])) u /\
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
     u.vs_gas_readings = (DROP (LENGTH Mcut) raw ++ [0w]) /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\
@@ -4726,7 +4727,7 @@ Proof
     gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
       (root_entry with vs_gas_readings := raw ++ [0w]) u ==>
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7))` by
     (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -4738,8 +4739,8 @@ Proof
          first_x_assum irule >>
          conj_tac >> first_assum ACCEPT_TAC) >>
      disch_tac >>
-     qpat_assum `fin = asm_opt_finalizer ==> (!fn inst. MEM fn _ /\ _ ==> _) /\ _`
-       (fn h => qpat_assum `fin = asm_opt_finalizer` (strip_assume_tac o MATCH_MP h)) >>
+     qpat_assum `(guarded \/ fin = asm_opt_finalizer) ==> (!fn inst. MEM fn _ /\ _ ==> _) /\ _`
+       (fn h => qpat_assum `(guarded \/ fin = asm_opt_finalizer)` (strip_assume_tac o MATCH_MP h)) >>
      qpat_assum `!gs. ?D f extra. dead_wf D /\ _`
        (qspec_then `raw ++ [0w]:bytes32 list` strip_assume_tac) >>
      `!fn inst s.
@@ -4748,8 +4749,8 @@ Proof
        gas_cut (MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])))
          (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
        inst_dload_in_section inst s` by
-       (qpat_assum `fin = asm_opt_finalizer ==> !fn inst s. _`
-          (fn h => qpat_assum `fin = asm_opt_finalizer` (ACCEPT_TAC o MATCH_MP h))) >>
+       (qpat_assum `(guarded \/ fin = asm_opt_finalizer) ==> !fn inst s. _`
+          (fn h => qpat_assum `(guarded \/ fin = asm_opt_finalizer)` (ACCEPT_TAC o MATCH_MP h))) >>
      `MIN (LENGTH (markf (raw ++ [0w]))) (LENGTH (raw ++ [0w])) <=
        LENGTH (gas_events_blocks f unit.cu_context entryfn
          (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp;
@@ -4778,7 +4779,11 @@ Proof
                       `lbl` |-> `lbl7`, `i8` |-> `inst8`] focus_history_visit_cut) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       disch_then ACCEPT_TAC) >>
-  mp_tac focus_current_visit_cut >>
+  `((if guarded then asm_opt_finalizer else fin) = asm_opt_finalizer) <=>
+    (guarded \/ fin = asm_opt_finalizer)` by
+    (Cases_on `guarded` >> simp_tac (srw_ss()) []) >>
+  pop_assum (fn gate => mp_tac (PURE_REWRITE_RULE [gate] (Q.INST
+    [`fin` |-> `if guarded then asm_opt_finalizer else fin`] focus_current_visit_cut))) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   let
     fun copy_witnesses th (asl,g) =

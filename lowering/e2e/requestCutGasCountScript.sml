@@ -55,9 +55,11 @@ Theorem request_cut_guard_before_j0:
        EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
        request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
        lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1) /\
-    code_end_offset_ok (\ctx fn inst u.
-      raw_reachable vs0 ctx fn inst u /\
-      request_cut k u /\ ~in_static_abort_prefix fn u) ctx /\
+    (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+       i < j0 /\
+       EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+       request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn1 /\ inst' = inst1 /\ u = s1) ctx) /\
     joint_trace vs0 ctx q0 evs qs qlast /\
     j0 <= LENGTH evs /\
     EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
@@ -123,11 +125,70 @@ Proof
     (drule raw_reachable_labels >> disch_then SUBST1_TAC >>
      qpat_x_assum `!l. FLOOKUP vs0.vs_labels l = _` (fn th => rewrite_tac[th]) >>
      qpat_x_assum `FLOOKUP lo _ = _` (fn th => rewrite_tac[th]) >> simp[]) >>
-  qpat_x_assum `code_end_offset_ok _ _`
-    (mp_tac o SIMP_RULE bool_ss [code_end_offset_ok_def]) >>
-  disch_then (qspecl_then [`fn1`, `inst1`, `s1`, `dst`, `x`, `sz`, `src`,
-                           `n2w off`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1. _ ==> code_end_offset_ok _ _`
+    (qspecl_then [`i`, `stk1`, `PG1`, `G1`, `tn1`, `fn1`, `inst1`, `s1`,
+      `oms1`, `om1`, `hs1`, `h1`] mp_tac) >>
+  impl_tac >- simp[] >>
+  simp[code_end_offset_ok_def] >>
+  simp[]
+QED
+
+Theorem request_cut_code_end_before_j0:
+  !ctx vs0 eom k q0 evs qs qlast j0 stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0.
+    (!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h.
+       joint_trace vs0 ctx q0 evs qs qlast /\ j <= LENGTH evs /\
+       EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+       request_cut k s /\ ~in_static_abort_prefix fn s /\
+       (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+          i < j /\ EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
+          lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1) ==>
+       code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) ctx) /\
+    EVERY wf_function ctx.ctx_functions /\
+    joint_trace vs0 ctx q0 evs qs qlast /\ j0 <= LENGTH evs /\
+    EL j0 (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 u0 oms0 om0 hs0 h0 /\
+    LENGTH u0.vs_requests <= k /\ ~in_static_abort_prefix fn0 u0 /\
+    (!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+       i < j0 /\
+       EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+       request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+       lowered_mem_ok eom (w2n s1.vs_initial_fmp) ctx fn1 inst1 s1) ==>
+    !i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
+      i < j0 /\
+      EL i (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 /\
+      request_cut k s1 /\ ~in_static_abort_prefix fn1 s1 ==>
+      code_end_offset_ok (\c fn' inst' u. fn' = fn1 /\ inst' = inst1 /\ u = s1) ctx
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!q0 evs qs qlast j stk PG G tn fn inst s oms om hs h. _`
+    (qspecl_then [`q0`, `evs`, `qs`, `qlast`, `i`, `stk1`, `PG1`, `G1`, `tn1`,
+                  `fn1`, `inst1`, `s1`, `oms1`, `om1`, `hs1`, `h1`] mp_tac) >>
+  `i <= LENGTH evs` by decide_tac >>
+  simp[] >> impl_tac >-
+    (rpt gen_tac >> strip_tac >>
+     `i' <= j0 /\ i' <= LENGTH evs` by decide_tac >>
+     `s1'.vs_requests <<= u0.vs_requests` by
+       (qspecl_then [`j0`, `i'`, `stk0`, `PG0`, `G0`, `tn0`, `fn0`, `inst0`,
+         `u0`, `oms0`, `om0`, `hs0`, `h0`]
+         (fn th => drule_all (GEN_ALL th)) joint_trace_requests_prefix >> simp[]) >>
+     `request_cut k s1'` by
+       (drule IS_PREFIX_LENGTH >> simp[request_cut_def] >> decide_tac) >>
+     `~in_static_abort_prefix fn1' s1'` by
+       (`joint_config_reachable vs0 ctx (EL i' (q0::qs))` by
+          metis_tac[joint_trace_reachable_at] >>
+        `raw_reachable vs0 ctx fn1' inst1' s1'` by metis_tac[joint_config_raw] >>
+        `ALL_DISTINCT (fn_labels fn1')` by
+          (drule_all raw_reachable_wf >> simp[wf_function_def]) >>
+        CCONTR_TAC >>
+        qpat_x_assum `~~in_static_abort_prefix fn1' s1'`
+          (strip_assume_tac o SIMP_RULE bool_ss [in_static_abort_prefix_def, static_abort_at_def]) >>
+        qspecl_then [`j0`, `i'`] (fn th => drule_all (GEN_ALL th)) joint_trace_static_prefix >>
+        strip_tac >> gvs[] >> fs[in_static_abort_prefix_def, static_abort_at_def] >>
+        qpat_x_assum `!j. ~static_abort_pair _ _ j` (qspec_then `j` mp_tac) >>
+        simp[]) >>
+     qpat_assum `!i stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1. _ ==> lowered_mem_ok _ _ _ _ _ _`
+       (qspecl_then [`i'`, `stk1'`, `PG1'`, `G1'`, `tn1'`, `fn1'`, `inst1'`, `s1'`,
+         `oms1'`, `om1'`, `hs1'`, `h1'`] mp_tac) >> simp[]) >>
   simp[]
 QED
 
@@ -385,29 +446,6 @@ Proof
   qexistsl_tac [`m + 1`, `cb'`] >> simp[]
 QED
 
-Theorem request_cut_recorded_requests_unique[local]:
-  asm_steps lo o2pc prog n E = AsmOK a /\
-  asm_steps lo o2pc prog m E = AsmOK b /\
-  a.as_requests = RQ ++ [rq1] /\ b.as_requests = RQ ++ [rq2] ==>
-  rq1 = rq2
-Proof
-  strip_tac >>
-  `!i j x y.
-      asm_steps lo o2pc prog i E = AsmOK x /\
-      asm_steps lo o2pc prog j E = AsmOK y /\ i <= j ==>
-      x.as_requests <<= y.as_requests` by
-    (rpt strip_tac >>
-     qspecl_then [`lo`, `o2pc`, `prog`, `i`, `j - i`, `E`, `x`] mp_tac
-       asm_steps_add_ok >>
-     `i + (j - i) = j` by decide_tac >>
-     simp[] >> metis_tac[asm_steps_requests]) >>
-  `a.as_requests <<= b.as_requests \/ b.as_requests <<= a.as_requests` by
-    metis_tac[LESS_EQ_CASES] >>
-  `LENGTH a.as_requests = LENGTH b.as_requests` by simp[] >>
-  `a.as_requests = b.as_requests` by metis_tac[IS_PREFIX_LENGTH_ANTI] >>
-  fs[]
-QED
-
 Theorem request_cut_window_entry[local]:
   EVERY wf_function ctx.ctx_functions /\
   joint_trace vs0 ctx q0 evs qs qlast /\
@@ -558,7 +596,22 @@ Proof
            `inst0`, `u0`, `oms0`, `om0`, `hs0`, `h0`, `i`, `stk1`, `PG1`, `G1`,
            `tn1`, `fn1`, `inst1`, `s1`, `oms1`, `om1`, `hs1`, `h1`]
            mp_tac request_cut_guard_before_j0 >>
-         (impl_tac >- (rpt conj_tac >> fs[Abbr `qwindow`])) >> simp[]) >>
+         (impl_tac >-
+           (rpt conj_tac >> fs[Abbr `qwindow`] >>
+            rpt gen_tac >> strip_tac >>
+            rename1 `EL idx (q0::qs) = JointConfig _ _ _ _ fn' inst' u _ _ _ _` >>
+            `idx <= LENGTH evs` by decide_tac >>
+            `joint_config_reachable vs0 out.po_unit.cu_context (EL idx (q0::qs))` by
+              metis_tac[joint_trace_reachable_at] >>
+            `raw_reachable vs0 out.po_unit.cu_context fn' inst' u` by
+              metis_tac[joint_config_raw] >>
+            simp[code_end_offset_ok_def] >>
+            map_every qx_gen_tac [`dst`, `x`, `sz`, `src`, `codeBase`] >> strip_tac >>
+            qpat_assum `code_end_offset_ok _ _`
+              (qspecl_then [`fn'`, `inst'`, `u`, `dst`, `x`, `sz`, `src`, `codeBase`] mp_tac o
+               REWRITE_RULE [code_end_offset_ok_def]) >>
+            qpat_x_assum `vs0 = opt_entry_state_own _ _ _ _` SUBST_ALL_TAC >>
+            simp[])) >> simp[]) >>
      simp[sym_steps_mode_def] >> metis_tac[]) >>
   `raw_reachable vs0 out.po_unit.cu_context fn0 inst0 u0` by
     metis_tac[joint_config_raw, markerTheory.Abbrev_def] >>

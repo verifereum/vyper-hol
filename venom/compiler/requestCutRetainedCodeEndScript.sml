@@ -2,7 +2,7 @@ Theory requestCutRetainedCodeEnd
 Ancestors
   requestCutCfgCodeEnd requestCutReplaySuffix requestCutAbortObservation
   dftGasOracleDefs dftGasInvCrossingProbe dftGasToListReachBoundary dftRunRel dftDefs o1LabelFlowLateDft
-  o1PassContract unitShapeDefs codegenSymRel codegenEntrySim contextCodegenRel
+  o1PassContract unitShapeDefs venomEffects codegenSymRel codegenEntrySim contextCodegenRel
   frameJointTransition stateFrame venomInst venomState finite_map list words
 
 (* A CODECOPY guard is evaluated before the stopped walk takes a step. *)
@@ -41,6 +41,7 @@ Proof
       `t` |-> `s8 with vs_gas_readings := initial.vs_gas_readings`,
       `inst` |-> `inst9`] request_cut_retained_abort_observation) >>
      impl_tac >- (simp[inv_memory_observation_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     `Eff_MEMORY IN write_effects inst9.inst_opcode` by simp[write_effects_def] >>
      simp[eval_operand_def] >> metis_tac[eval_operand_def]) >>
   `s8.vs_requests = s9.vs_requests` by
     (drule cfg_norm_joint_cursor_execution_frame >>

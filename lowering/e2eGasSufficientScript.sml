@@ -49,7 +49,7 @@ Ancestors
   ctorDeployRawEntryFacts deployUnitCreateSizeRun entryCreateExit
   o1CreateSizeTransport unitShapeDefs venomState venomInst
   acceptedContextPhi[qualified,ignore_grammar]
-  createHaltDefs venomCompilerWf
+  createHaltDefs createHaltRun venomCompilerWf
   fcgPruning fcgDefs irSupply extCallOracle arithmetic
 
 val _ = Parse.hide "tops";
@@ -908,24 +908,17 @@ Proof
   qexistsl_tac [`vi`, `g`, `i`, `s`] >> simp[]
 QED
 
-Triviality source_opcode_absence_no_create_drop:
+Triviality source_opcode_absence_no_create_exempt:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
     inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2) /\
-  mem_inv (\ctx fn inst s. create_halt_exempt (M ctx) fn s \/ L ctx fn inst s)
-    out.po_unit.cu_context vs ==>
-  mem_inv (\ctx fn inst s. create_halt_exempt (M' ctx) fn s \/ L ctx fn inst s)
-    out.po_unit.cu_context vs
+  MEM fn out.po_unit.cu_context.ctx_functions ==>
+  ~create_halt_exempt M fn s
 Proof
-  strip_tac >> irule create_halt_exempt_no_create_drop >>
-  first_assum (irule_at Any) >>
-  rpt gen_tac >> strip_tac >> conj_tac
-  >- (qspecl_then [`rpolicy`, `unit`, `out`, `CREATE`] mp_tac
-        o1_pipeline_opcode_absence >>
-      impl_tac >- (fs[] >> metis_tac[]) >> disch_then drule_all >> simp[]) >>
-  qspecl_then [`rpolicy`, `unit`, `out`, `CREATE2`] mp_tac
-    o1_pipeline_opcode_absence >>
-  impl_tac >- (fs[] >> metis_tac[]) >> disch_then drule_all >> simp[]
+  strip_tac >> strip_tac >>
+  drule create_halt_exempt_has_create >> strip_tac >>
+  fs[MEM] >>
+  metis_tac[o1_pipeline_opcode_absence]
 QED
 
 Theorem call_entry_reachable_create_size_ok:
@@ -960,22 +953,22 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem call_site_mem_inv_size:
-  !eom vs cplan out unit es tx am tops own prog' prog rpolicy fin.
-    (fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-     (own <=> fin = asm_opt_finalizer) /\ supported_program tops /\
-     source_typing_ok tops am tx /\
-     (?es0 g.
-        call_state_rel tops (assemble prog') am tx es0 /\
-        es = add_frame_gas g es0) /\
-     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-     o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-     codegen_assembly rpolicy out.po_unit = SOME prog /\
-     generate_context_plan out.po_unit.cu_context = SOME cplan /\
-     vs =
-     (if own then opt_entry_state_own prog prog' cplan es
-      else opt_entry_state prog prog' cplan es) /\
-     !f vals.
+Theorem call_create_halt_exempt_size:
+  !vs cplan out unit es tx am tops own prog' prog rpolicy fin.
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    (own <=> fin = asm_opt_finalizer) /\ supported_program tops /\
+    source_typing_ok tops am tx /\
+    (?es0 g.
+       call_state_rel tops (assemble prog') am tx es0 /\
+       es = add_frame_gas g es0) /\
+    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    vs =
+    (if own then opt_entry_state_own prog prog' cplan es
+     else opt_entry_state prog prog' cplan es) /\
+    (!f vals.
        calldata_dispatch tops tx.calldata = SOME (f,vals) ==>
        (!obs.
           call_storage_ok am (tx with <|function_name := f; args := vals|>)
@@ -985,42 +978,39 @@ Theorem call_site_mem_inv_size:
             (tx with <|function_name := f; args := vals|>)
             (call_external (SOME (MAP SND (call_trace es))) obs am
                (tx with <|function_name := f; args := vals|>))) /\
-       LENGTH (call_trace es) < 2 ** 64) /\
-    mem_inv
-      (\ctx fn inst s.
-         create_halt_exempt
-           (\fn' i u.
-              lowered_mem_fact eom ctx fn' i u /\
-              ((?pre supply entry stage gs f j u.
-                  run_pipeline_stages rpolicy
-                    o1_pipeline_spec.ps_pre_walk_stages unit
-                    (init_ir_supply unit) = SOME (pre,supply) /\
-                  pre.cu_context.ctx_entry = SOME entry /\
-                  stage 0 =
-                  (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
-                  (!k. k < LENGTH o1_fn_passes ==>
-                       ctx_pass_stage rpolicy (EL k o1_fn_passes)
-                         (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
-                  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
-                  (!k. k <= LENGTH o1_fn_passes ==>
-                       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-                  stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
-                  raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
-                  MEM j.inst_opcode [CREATE; CREATE2] /\
-                  ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn s \/
-         lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs ==>
-    mem_inv
-      (\ctx fn inst s.
-         create_halt_exempt
-           (\fn' i u.
-              lowered_mem_fact eom ctx fn' i u /\ inst_create_size_ok i u) fn s \/
-         lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs
+       LENGTH (call_trace es) < 2 ** 64) ==>
+    !eom fn s.
+      MEM fn out.po_unit.cu_context.ctx_functions /\
+      create_halt_exempt
+        (\fn' i u.
+           lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
+           ((?pre supply entry stage gs f j u.
+               run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages
+                 unit (init_ir_supply unit) = SOME (pre,supply) /\
+               pre.cu_context.ctx_entry = SOME entry /\
+               stage 0 =
+               (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+               (!k. k < LENGTH o1_fn_passes ==>
+                    ctx_pass_stage rpolicy (EL k o1_fn_passes)
+                      (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+               (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+               (!k. k <= LENGTH o1_fn_passes ==>
+                    EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+               stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
+               raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
+               MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u) \/
+            inst_create_size_ok i u)) fn s ==>
+      create_halt_exempt
+        (\fn' i u.
+           lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
+           inst_create_size_ok i u) fn s
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qmatch_asmsub_abbrev_tac
-    `mem_inv (\ctx fn inst s. create_halt_exempt
-      (\f i u. lowered_mem_fact eom ctx f i u /\ (oversized \/ inst_create_size_ok i u)) fn s \/
-      lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs` >>
+    `create_halt_exempt
+      (\f i u. lowered_mem_fact eom out.po_unit.cu_context f i u /\
+        (oversized \/ inst_create_size_ok i u)) fn s` >>
   reverse (Cases_on `EXISTS (top_body_has expr_create_root) tops`)
   >-
     (`?art. check_contract F am.layouts tx.target [(NONE,tops)] = SOME art` by
@@ -1039,15 +1029,9 @@ Proof
           check_contract_runtime_bodies_avoid_create) >> simp[]) >>
      qspecl_then [`tops`, `rpolicy`, `unit`] mp_tac lower_vyper_runtime_unit_no_create >>
      impl_tac >- simp[] >> disch_tac >>
-     irule (BETA_RULE (Q.INST [`M'` |-> `\ctx fn i u.
-       lowered_mem_fact eom ctx fn i u /\ inst_create_size_ok i u`,
-       `L` |-> `lowered_mem_fact eom`] source_opcode_absence_no_create_drop)) >>
-     conj_tac >- (qexistsl_tac [`rpolicy`, `unit`] >> conj_tac >> first_assum ACCEPT_TAC) >>
-     qexists_tac `\ctx fn i u.
-       lowered_mem_fact eom ctx fn i u /\ (oversized \/ inst_create_size_ok i u)` >>
-     BETA_TAC >> first_assum ACCEPT_TAC) >>
+     metis_tac[source_opcode_absence_no_create_exempt]) >>
   `~oversized` suffices_by
-    (strip_tac >> qpat_x_assum `mem_inv _ _ _` mp_tac >> simp[]) >>
+    (strip_tac >> qpat_x_assum `create_halt_exempt _ fn s` mp_tac >> asm_simp_tac bool_ss []) >>
   qunabbrev_tac `oversized` >> strip_tac >>
   qspecl_then [`own`, `fin`, `tops`, `rpolicy`, `unit`, `out`, `prog`, `prog'`,
     `cplan`, `am`, `tx`, `es`, `vs`] mp_tac call_entry_create_size_inputs >>
@@ -1653,72 +1637,62 @@ Proof
   metis_tac[deploy_entry_create_size_inputs, deploy_entry_reachable_create_size_ok_mods]
 QED
 
-Theorem deploy_site_mem_inv_size:
-  !eom vs es tx am cplan dout dunit runtime_bc tops policy prog' prog rpolicy
-      fin.
-    (fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-     deploy_phases policy tops (assemble prog,runtime_bc)
-       (rpolicy,dunit,dout,prog,cplan) /\ deploy_source_ok tops am tx /\
-     deploy_state_rel tops (assemble prog') am tx es /\
-     vs = opt_deploy_entry_state_own prog prog' cplan tops es /\
-     LENGTH (call_trace es) < 2 ** 64 /\
-     (!obs. deploy_storage_ok tops am tx (MAP SND (call_trace es)) obs) /\
-     !obs.
+Theorem deploy_create_halt_exempt_size:
+  !vs es tx am cplan dout dunit runtime_bc tops policy prog' prog rpolicy fin.
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    deploy_phases policy tops (assemble prog,runtime_bc)
+      (rpolicy,dunit,dout,prog,cplan) /\ deploy_source_ok tops am tx /\
+    deploy_state_rel tops (assemble prog') am tx es /\
+    vs = opt_deploy_entry_state_own prog prog' cplan tops es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    (!obs. deploy_storage_ok tops am tx (MAP SND (call_trace es)) obs) /\
+    (!obs.
        ~deploy_gas_source_exempt tops
          (load_contract (SOME (MAP SND (call_trace es))) obs am tx
-            [(NONE,tops)] [])) /\
-    mem_inv
-      (\ctx fn inst s.
-         create_halt_exempt
-           (\fn' i u.
-              lowered_mem_fact eom ctx fn' i u /\
-              ((?pre supply entry stage gs f j u.
-                  run_pipeline_stages rpolicy
-                    o1_pipeline_spec.ps_pre_walk_stages dunit
-                    (init_ir_supply dunit) = SOME (pre,supply) /\
-                  pre.cu_context.ctx_entry = SOME entry /\
-                  stage 0 =
-                  (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
-                  (!k. k < LENGTH o1_fn_passes ==>
-                       ctx_pass_stage rpolicy (EL k o1_fn_passes)
-                         (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
-                  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
-                  (!k. k <= LENGTH o1_fn_passes ==>
-                       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-                  stage (LENGTH o1_fn_passes) = dout.po_unit.cu_context /\
-                  raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
-                  MEM j.inst_opcode [CREATE; CREATE2] /\
-                  ~inst_create_size_ok j u) \/ inst_create_size_ok i u)) fn s \/
-         lowered_mem_fact eom ctx fn inst s) dout.po_unit.cu_context vs ==>
-    mem_inv
-      (\ctx fn inst s.
-         create_halt_exempt
-           (\fn' i u.
-              lowered_mem_fact eom ctx fn' i u /\ inst_create_size_ok i u) fn s \/
-         lowered_mem_fact eom ctx fn inst s) dout.po_unit.cu_context vs
+            [(NONE,tops)] [])) ==>
+    !eom fn s.
+      MEM fn dout.po_unit.cu_context.ctx_functions /\
+      create_halt_exempt
+        (\fn' i u.
+           lowered_mem_fact eom dout.po_unit.cu_context fn' i u /\
+           ((?pre supply entry stage gs f j u.
+               run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages
+                 dunit (init_ir_supply dunit) = SOME (pre,supply) /\
+               pre.cu_context.ctx_entry = SOME entry /\
+               stage 0 =
+               (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+               (!k. k < LENGTH o1_fn_passes ==>
+                    ctx_pass_stage rpolicy (EL k o1_fn_passes)
+                      (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+               (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+               (!k. k <= LENGTH o1_fn_passes ==>
+                    EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+               stage (LENGTH o1_fn_passes) = dout.po_unit.cu_context /\
+               raw_reachable (vs with vs_gas_readings := gs) (stage 7) f j u /\
+               MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u) \/
+            inst_create_size_ok i u)) fn s ==>
+      create_halt_exempt
+        (\fn' i u.
+           lowered_mem_fact eom dout.po_unit.cu_context fn' i u /\
+           inst_create_size_ok i u) fn s
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME dunit /\
    o1PipelineCorrect$o1_pipeline rpolicy dunit = SOME dout` by
     fs[deploy_phases_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qmatch_asmsub_abbrev_tac
-    `mem_inv (\ctx fn inst s. create_halt_exempt
-      (\f i u. lowered_mem_fact eom ctx f i u /\ (oversized \/ inst_create_size_ok i u)) fn s \/
-      lowered_mem_fact eom ctx fn inst s) dout.po_unit.cu_context vs` >>
+    `create_halt_exempt
+      (\f i u. lowered_mem_fact eom dout.po_unit.cu_context f i u /\
+        (oversized \/ inst_create_size_ok i u)) fn s` >>
   reverse (Cases_on `deploy_dalloca_form_occurs expr_create_root tops`)
   >-
     (qspecl_then [`tops`, `am`, `tx`, `rpolicy`, `runtime_bc`, `dunit`] mp_tac
        lower_vyper_deploy_unit_no_create >>
      impl_tac >- simp[] >> disch_tac >>
-     irule (BETA_RULE (Q.INST [`M'` |-> `\ctx fn i u.
-       lowered_mem_fact eom ctx fn i u /\ inst_create_size_ok i u`,
-       `L` |-> `lowered_mem_fact eom`] source_opcode_absence_no_create_drop)) >>
-     conj_tac >- (qexistsl_tac [`rpolicy`, `dunit`] >> conj_tac >> first_assum ACCEPT_TAC) >>
-     qexists_tac `\ctx fn i u.
-       lowered_mem_fact eom ctx fn i u /\ (oversized \/ inst_create_size_ok i u)` >>
-     BETA_TAC >> first_assum ACCEPT_TAC) >>
+     metis_tac[source_opcode_absence_no_create_exempt]) >>
   `~oversized` suffices_by
-    (strip_tac >> qpat_x_assum `mem_inv _ _ _` mp_tac >> simp[]) >>
+    (strip_tac >> qpat_x_assum `create_halt_exempt _ fn s` mp_tac >> asm_simp_tac bool_ss []) >>
   qunabbrev_tac `oversized` >> strip_tac >>
   qspecl_then [`fin`, `policy`, `tops`, `runtime_bc`, `rpolicy`, `dunit`, `dout`,
     `prog`, `prog'`, `cplan`, `am`, `tx`, `es`, `vs`] mp_tac

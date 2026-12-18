@@ -2,6 +2,7 @@ Theory dftGasFromListTraceNames
 Ancestors
   dftGasFromListTraceDefs venomExecSemantics venomInst venomState list rich_list
   arithmetic execEquivParamBase
+  dftGasToListTrace[qualified]
 
 (* A frame subtree includes its root frame. *)
 Definition frame_below_def:
@@ -377,3 +378,78 @@ Theorem trace_context_gas_names_distinct:
 Proof
   metis_tac[trace_gas_names_distinct, trace_context_names_distinct]
 QED
+
+open dftGasToListTraceTheory
+
+Theorem oracle_trace_visit_regions:
+  (!orc p d fuel ctx inst s q e fn i u.
+    MEM (dftGasToListTrace$TraceVisit q e fn i u) (dftGasToListTrace$trace_step orc p d fuel ctx inst s) ==>
+    frame_below ((d,inst.inst_id)::p) q) /\
+  (!orc p d fuel ctx fn bb s q e f i u.
+    MEM (dftGasToListTrace$TraceVisit q e f i u) (dftGasToListTrace$trace_block orc p d fuel ctx fn bb s) ==>
+    block_region p d (MAP (\i. i.inst_id) (DROP s.vs_inst_idx bb.bb_instructions))
+      (q,e,i.inst_id) /\
+    (q = p ==> s.vs_inst_idx <= u.vs_inst_idx)) /\
+  (!orc p d fuel ctx fn s q e f i u.
+    MEM (dftGasToListTrace$TraceVisit q e f i u) (dftGasToListTrace$trace_blocks orc p d fuel ctx fn s) ==>
+    later_region p d (q,e,i.inst_id))
+Proof
+  ho_match_mp_tac oracle_trace_defs_ind >> rpt conj_tac
+  >- suspend "step"
+  >- suspend "block"
+  >> suspend "blocks"
+QED
+
+Resume oracle_trace_visit_regions[step]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  Cases_on `inst.inst_opcode = GAS` >- simp[trace_step_eq] >>
+  Cases_on `inst.inst_opcode = INVOKE` >- (
+    Cases_on `decode_invoke inst` >- simp[trace_step_eq] >>
+    rename1 `decode_invoke inst = SOME pair` >> PairCases_on `pair` >>
+    Cases_on `lookup_function pair0 ctx.ctx_functions` >- simp[trace_step_eq] >>
+    rename1 `lookup_function _ _ = SOME callee` >>
+    Cases_on `eval_operands pair1 s` >- simp[trace_step_eq] >>
+    rename1 `eval_operands _ _ = SOME args` >>
+    Cases_on `setup_callee callee args s` >> simp[trace_step_eq] >>
+    metis_tac[later_region_frame]) >>
+  simp[trace_step_eq]
+QED
+
+Resume oracle_trace_visit_regions[block]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >- simp[Once trace_block_eq] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  drule remaining_ids_step >> strip_tac >>
+  once_rewrite_tac[trace_block_eq] >> simp[MEM_APPEND] >>
+  strip_tac
+  >- gvs[block_region_def]
+  >- (`frame_below ((d,inst.inst_id)::p) q` by metis_tac[] >>
+      conj_tac
+      >- (irule below_call_region >> qexists_tac `inst.inst_id` >> simp[]) >>
+      metis_tac[frame_not_below_self]) >>
+  Cases_on `ev_step orc p d fuel ctx inst s` >> gvs[] >>
+  Cases_on `is_terminator inst.inst_opcode` >> gvs[] >>
+  first_x_assum drule_all >> simp[] >> strip_tac >>
+  conj_tac
+  >- (irule block_region_mono >> metis_tac[MEM]) >>
+  strip_tac >> gvs[] >> decide_tac
+QED
+
+Resume oracle_trace_visit_regions[blocks]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  namedCases_on `fuel` ["", "k"] >- simp[dftGasToListTraceTheory.trace_blocks_zero] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >-
+    simp[Once trace_blocks_eq] >>
+  rename1 `lookup_block _ _ = SOME bb` >>
+  Cases_on `eval_phis s bb.bb_instructions` >>
+  once_rewrite_tac[trace_blocks_eq] >> simp[MEM_APPEND] >> strip_tac
+  >- (irule block_region_later >> metis_tac[]) >>
+  rename1 `eval_phis _ _ = OK sp` >>
+  qmatch_asmsub_abbrev_tac `ev_block orc p (SUC d) k ctx bb entry` >>
+  Cases_on `ev_block orc p (SUC d) k ctx bb entry` >> gvs[] >>
+  rename1 `ev_block orc p (SUC d) k ctx bb entry = OK t` >>
+  Cases_on `t.vs_halted` >> gvs[] >>
+  irule later_region_mono >> qexists_tac `SUC d` >> simp[] >> metis_tac[]
+QED
+
+Finalise oracle_trace_visit_regions

@@ -556,7 +556,7 @@ Theorem window_exit_request_agrees:
         M fn i st /\
         (st.vs_inst_idx = j ==>
          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
-         st.vs_gas_readings = RD ++ pad /\
+         st.vs_gas_readings = RD /\
          ?value off.
            eval_operand (EL 0 i.inst_operands) st = SOME value /\
            eval_operand (EL 1 i.inst_operands) st = SOME off /\
@@ -577,7 +577,7 @@ Proof
 QED
 
 Resume window_exit_request_agrees[cfg]:
-  mp_tac (Q.INST [`pinned` |-> `window_fields RQ SZ rq (RD ++ pad)`] cfg_window_back) >>
+  mp_tac (Q.INST [`pinned` |-> `window_fields RQ SZ rq RD`] cfg_window_back) >>
   impl_tac >-
     (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      map_every qx_gen_tac [`src_fn`, `src_bb`, `i`, `src`, `dst`] >>
@@ -591,7 +591,7 @@ Resume window_exit_request_agrees[cfg]:
   `ev_reachable orc vs0 C8 p d fn8 inst8 tOracle /\
    tOracle.vs_current_bb = s8.vs_current_bb /\ tOracle.vs_inst_idx = s8.vs_inst_idx` by
     simp[Abbr `tOracle`] >>
-  `create_halt_run (\fn i st. st.vs_inst_idx = j ==> window_fields RQ SZ rq (RD ++ pad) i st)
+  `create_halt_run (\fn i st. st.vs_inst_idx = j ==> window_fields RQ SZ rq RD i st)
      fn8 bb8 j {} a` by
     (qpat_x_assum `create_halt_run _ fn8 bb8 j {} _` (mp_tac o BETA_RULE) >>
      simp[Abbr `a`]) >>
@@ -600,15 +600,15 @@ Resume window_exit_request_agrees[cfg]:
 QED
 
 Resume window_exit_request_agrees[walk]:
-  qabbrev_tac `pinned = \(fn:ir_function) i st. st.vs_inst_idx = j ==> window_fields RQ SZ rq (RD ++ pad) i st` >>
+  qabbrev_tac `pinned = \(fn:ir_function) i st. st.vs_inst_idx = j ==> window_fields RQ SZ rq RD i st` >>
   qpat_assum `EVERY inst_wf bb8.bb_instructions` (fn wf =>
     qpat_assum `create_halt_run pinned fn8 bb8 j {} a` (fn run =>
       mp_tac (MATCH_MP create_halt_run_pin (CONJ wf run)))) >>
   disch_then (qx_choosel_then [`qs`, `sz`, `req`, `reads`] strip_assume_tac) >>
-  `qs = RQ /\ sz = SZ /\ req = rq /\ reads = RD ++ pad` by
+  `qs = RQ /\ sz = SZ /\ req = rq /\ reads = RD` by
     (mp_tac (SIMP_RULE bool_ss [] (CONV_RULE (DEPTH_CONV BETA_CONV) (Q.INST [`M1` |-> `pinned`, `M2` |-> `\(fn:ir_function) (i:instruction) (st:venom_state). T`,
        `j` |-> `j:num`, `rq1` |-> `qs`, `sz1` |-> `sz`, `req1` |-> `req`, `rd1` |-> `reads`,
-       `rq2` |-> `RQ`, `sz2` |-> `SZ`, `req2` |-> `rq`, `rd2` |-> `RD ++ pad`,
+       `rq2` |-> `RQ`, `sz2` |-> `SZ`, `req2` |-> `rq`, `rd2` |-> `RD`,
        `bb` |-> `bb8`, `fn` |-> `fn8`, `s` |-> `a`, `t` |-> `a`,
        `tv1` |-> `{}:string set`, `tv2` |-> `{}:string set`] (INST_TYPE [alpha |-> ``:ir_function``] pin_runs_agree)))) >>
      impl_tac >-

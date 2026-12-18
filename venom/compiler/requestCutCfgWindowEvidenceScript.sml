@@ -282,8 +282,10 @@ Triviality supply_state_clip_outcomes:
   supply_state_agree fn a v ==>
   a.vs_call_ctx = v.vs_call_ctx /\
   supply_state_agree fn
-    (a with vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes)
-    (v with vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes)
+    (a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>)
+    (v with <|vs_gas_readings := v.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes|>)
 Proof
   simp[supply_state_agree_def, lookup_var_def] >>
   strip_tac >>
@@ -294,13 +296,15 @@ QED
 Theorem cfg_cursors_create_halt_exempt:
   !C rounds cells. cfg_norm_cursors C rounds cells ==>
   create_halt_exempt (\fn' i u. lowered_mem_fact eom C8 fn' i u /\ (X \/ inst_create_size_ok i u)) (FST (SND (HD rounds)))
-    (SND (FST (HD cells)) with vs_outcomes :=
-       TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
-         (SND (FST (HD cells))).vs_outcomes) ==>
+    (SND (FST (HD cells)) with <|
+       vs_gas_readings := (SND (FST (HD cells))).vs_gas_readings ++ pad;
+       vs_outcomes := TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
+         (SND (FST (HD cells))).vs_outcomes|>) ==>
   create_halt_exempt (\fn' i u. lowered_mem_fact eom C8 fn' i u /\ (X \/ inst_create_size_ok i u)) (FST (SND (LAST rounds)))
-    (SND (FST (LAST cells)) with vs_outcomes :=
-       TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
-         (SND (FST (LAST cells))).vs_outcomes)
+    (SND (FST (LAST cells)) with <|
+       vs_gas_readings := (SND (FST (LAST cells))).vs_gas_readings ++ pad;
+       vs_outcomes := TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
+         (SND (FST (LAST cells))).vs_outcomes|>)
 Proof
   ho_match_mp_tac cfg_norm_cursors_ind >>
   pure_rewrite_tac [HD, LAST_CONS, FST, SND, NOT_CONS_NIL] >> rpt strip_tac
@@ -328,15 +332,18 @@ Resume cfg_cursors_create_halt_exempt[body]:
      irule insert_split_supply_image_lookup >> metis_tac[]) >>
   `EVERY label_positions_ok bb.bb_instructions` by
     (fs[fn_insts_def, EVERY_MEM] >> metis_tac[MEM_fn_insts_blocks]) >>
-  drule_then (qspec_then `k` strip_assume_tac) supply_state_clip_outcomes >>
-  first_x_assum irule >>
+  drule_then (qspecl_then [`pad`, `k`] strip_assume_tac) supply_state_clip_outcomes >>
+  PURE_REWRITE_TAC [venom_state_fupdcanon] >>
+  qpat_assum `create_halt_exempt _ next_fn _ ==> _`
+    (match_mp_tac o REWRITE_RULE [venom_state_fupdcanon]) >>
   simp[create_halt_exempt_def] >>
   conj_tac >- metis_tac[] >>
   qexists_tac `j` >>
   irule supply_window_create_halt_run >> simp[] >>
   qexistsl [`C8`, `fn`,
-    `a with vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes`] >>
-  simp[] >> metis_tac[]
+    `a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
+               vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>`] >>
+  fs[venom_state_fupdcanon] >> metis_tac[]
 QED
 
 Resume cfg_cursors_create_halt_exempt[split]:
@@ -361,11 +368,13 @@ Theorem request_cut_window_evidence_cfg_norm:
   (~in_static_abort_prefix fn8 s8 ==>
    lowered_mem_fact eom C8 fn8 inst8 s8 \/
    create_halt_exempt (\fn' i u. lowered_mem_fact eom C8 fn' i u /\ (X \/ inst_create_size_ok i u)) fn8
-     (s8 with vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes)) ==>
+     (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)) ==>
   ~in_static_abort_prefix fn9 s9 ==>
   lowered_mem_ok eom (w2n s9.vs_initial_fmp) C9 fn9 inst9 s9 \/
   create_halt_exempt (\fn' i u. lowered_mem_fact eom C9 fn' i u /\ (X \/ inst_create_size_ok i u)) fn9
-    (s9 with vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes)
+    (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+              vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)
 Proof
   PairCases_on `current` >>
   disch_then (map_every assume_tac o CONJUNCTS) >> strip_tac >>
@@ -395,7 +404,9 @@ Resume request_cut_window_evidence_cfg_norm[exempt]:
   simp[cfg_norm_joint_cursors_def] >> strip_tac >>
   qpat_x_assum `EVERY _ schedules` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then drule >> simp[] >> strip_tac >>
-  drule cfg_cursors_create_halt_exempt >> simp[]
+  qpat_assum `cfg_norm_cursors C8 current0 current1`
+    (mp_tac o MP (Q.SPECL [`C8`, `current0`, `current1`] cfg_cursors_create_halt_exempt)) >>
+  fs[venom_state_fupdcanon]
 QED
 
 Finalise request_cut_window_evidence_cfg_norm
@@ -442,13 +453,15 @@ Theorem cfg_cursors_pinned_create_halt_run:
          vs_gas_readings := (SND (FST (HD cells))).vs_gas_readings ++ pad;
          vs_outcomes := TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
            (SND (FST (HD cells))).vs_outcomes|>) ==>
-  ?bt. lookup_block (SND (FST (LAST cells))).vs_current_bb
+  ?bt. (lookup_block (SND (FST (LAST cells))).vs_current_bb
       (FST (SND (LAST rounds))).fn_blocks = SOME bt /\
     create_halt_run (supply_pinned_fact eom C8 j RQ SZ) (FST (SND (LAST rounds))) bt j {}
       (SND (FST (LAST cells)) with <|
          vs_gas_readings := (SND (FST (LAST cells))).vs_gas_readings ++ pad;
          vs_outcomes := TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
-           (SND (FST (LAST cells))).vs_outcomes|>)
+           (SND (FST (LAST cells))).vs_outcomes|>)) /\
+    (!c. get_instruction bb j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+      get_instruction bt j = SOME c)
 Proof
   ho_match_mp_tac cfg_norm_cursors_ind >>
   pure_rewrite_tac [HD, LAST_CONS, FST, SND, NOT_CONS_NIL] >> rpt strip_tac
@@ -486,15 +499,37 @@ Resume cfg_cursors_pinned_create_halt_run[body]:
           [execution_frame_def, venom_state_component_equality]) >>
      fs[supply_state_agree_def, execution_frame_def, lookup_var_def,
         venom_state_component_equality]) >>
-  first_x_assum irule >>
-  qexists_tac `supply_block_image pred target split repls bb` >> simp[] >>
-  mp_tac (Q.INST
-    [`s` |-> `a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
-                       vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>`,
-     `t` |-> `v with <|vs_gas_readings := v.vs_gas_readings ++ pad;
-                       vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes|>`,
-     `fn'` |-> `next_fn`, `C` |-> `C8`, `C'` |-> `C8`, `tv` |-> `{}`]
-    supply_window_pinned_halt_run) >> simp[]
+  `!c. get_instruction bb j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+    get_instruction (supply_block_image pred target split repls bb) j = SOME c` by
+    (rpt strip_tac >> irule supply_block_image_get_instruction >> rpt conj_tac
+     >~ [`label_positions_ok c`]
+     >- (`j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = c` by
+           (Cases_on `j < LENGTH bb.bb_instructions` >> fs[get_instruction_def]) >>
+         qpat_assum `EVERY label_positions_ok bb.bb_instructions`
+           (qspec_then `j` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+         simp[])
+     >~ [`~MEM c.inst_opcode [PHI; JMP; JNZ]`]
+     >- (qpat_assum `MEM c.inst_opcode [CREATE; CREATE2]`
+          (strip_assume_tac o REWRITE_RULE [MEM]) >> fs[MEM])
+     >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!bb. lookup_block _ _ = SOME bb /\ create_halt_run _ _ bb _ _ _ ==> _`
+    (qspec_then `supply_block_image pred target split repls bb` mp_tac) >>
+  impl_tac >- (conj_tac >- simp[] >>
+     mp_tac (Q.INST
+       [`s` |-> `a with <|vs_gas_readings := a.vs_gas_readings ++ pad;
+                          vs_outcomes := TAKE (k - LENGTH a.vs_requests) a.vs_outcomes|>`,
+        `t` |-> `v with <|vs_gas_readings := v.vs_gas_readings ++ pad;
+                          vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes|>`,
+        `fn'` |-> `next_fn`, `C` |-> `C8`, `C'` |-> `C8`, `tv` |-> `{}`]
+       supply_window_pinned_halt_run) >> simp[]) >>
+  disch_then (qx_choose_then `bt` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `bt` >>
+  conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `!c. get_instruction (supply_block_image _ _ _ _ _) j = SOME c /\ _ ==> _`
+    match_mp_tac >>
+  conj_tac >- (first_assum match_mp_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume cfg_cursors_pinned_create_halt_run[split]:
@@ -521,13 +556,15 @@ Theorem request_cut_pinned_window_cfg_norm:
     (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
                vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)
   ==>
-  ?bb9. lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
+  ?bb9. (lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
     create_halt_run
       (\fn i st. lowered_mem_fact eom C9 fn i st /\
          (st.vs_inst_idx = j ==> st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
       fn9 bb9 j {}
       (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
-                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>)) /\
+    (!c. get_instruction bb8 j = SOME c /\ MEM c.inst_opcode [CREATE; CREATE2] ==>
+      get_instruction bb9 j = SOME c)
 Proof
   PairCases_on `current` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `lowered_mem_fact eom C9 = lowered_mem_fact eom C8` by
