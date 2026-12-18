@@ -1732,7 +1732,7 @@ val replay_endpoint_bounded_source =
      POP_ASSUM_LIST (K all_tac) >> simp[o1_fn_shape_def]) >>
   mp_tac (Q.INST [`C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `h8` |-> `hist8`, `h9` |-> `hist9`, `view` |-> `o1_walk_view rpolicy 8`,
-    `current` |-> `(current0,current1)`,
+    `current` |-> `(current0,current1)`, `X` |-> `T`,
     `pad` |-> `gas_pad orc (p:(num # num) list) (d:num) bb8 s8`] request_cut_window_evidence_cfg_norm) >>
   (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
       disch_tac >> disj2_tac >>
@@ -1747,7 +1747,22 @@ val replay_endpoint_bounded_source =
   qpat_assum `~in_static_abort_prefix fn9 s9` (fn outside =>
     disch_then (DISJ_CASES_THEN2 (fn fact => DISJ1_TAC >> ACCEPT_TAC fact)
       assume_tac o C MATCH_MP outside)) >>
-  disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC;
+  disj2_tac >> conj_tac
+  >- (irule createHaltRunTheory.create_halt_exempt_mono >>
+      conj_tac >-
+        (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
+           (mp_tac o CONJUNCT1 o MATCH_MP contextRawReachableTheory.raw_reachable_members) >>
+         qpat_assum `stage 9 = out.po_unit.cu_context` (fn eq => PURE_REWRITE_TAC [eq]) >>
+         qpat_assum `o1_ctx_shape out.po_unit.cu_context`
+           (mp_tac o Q.SPEC `fn9` o REWRITE_RULE [EVERY_MEM] o
+            cj 3 o REWRITE_RULE [o1_ctx_shape_def]) >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp[o1_fn_shape_def, fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+      qpat_assum `create_halt_exempt (\f i u. lowered_mem_fact eom (stage 9) f i u /\
+                               (T \/ inst_create_size_ok i u)) fn9 _`
+        (EXISTS_TAC o hd o snd o strip_comb o concl) >>
+      asm_simp_tac (srw_ss()) [venom_state_fupdcanon]) >>
+  conj_tac >> first_assum ACCEPT_TAC;
 
 Resume focus_finalizer_selected_request_replay_own[endpoint_memory]:
   `EVERY wf_ssa (stage 8).ctx_functions` by
