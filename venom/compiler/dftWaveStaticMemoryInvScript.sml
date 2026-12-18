@@ -136,6 +136,27 @@ QED
 
 Finalise inv_wave_static_observation_classification[local]
 
+Theorem dft_static_lowered_mem_violation_source_write:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
+     lowered_mem_fact eom C fn inst t) /\
+  s.vs_call_ctx.cc_static /\
+  ev_reachable orc s C' p d fn' inst t /\
+  ~lowered_mem_fact eom C' fn' inst t ==>
+  in_static_abort_prefix fn' t /\
+  ?fn x0 s_x0. ev_reachable orc s C p d fn x0 s_x0 /\
+    static_abort_terminal_opcode x0.inst_opcode /\
+    s_x0.vs_call_ctx.cc_static /\
+    IS_SOME (eval_operands x0.inst_operands s_x0)
+Proof
+  strip_tac >> drule_all inv_wave_static_observation_classification >>
+  metis_tac[]
+QED
+
 Theorem lowered_inv_under_requests:
   !t inst fn' d p eom k orc s C' C.
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
