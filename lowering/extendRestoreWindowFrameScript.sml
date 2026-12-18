@@ -13,6 +13,14 @@ Definition extend_copy_window_slices_def:
          MAP (\bb. bb.bb_instructions) mids ++ [TAKE r closing.bb_instructions]
 End
 
+Theorem extend_copy_window_slices_flat:
+  FLAT (extend_copy_window_slices opening a mids closing r) =
+  inl_restore_interior opening a mids closing r
+Proof
+  Cases_on `opening = closing` >>
+  simp[extend_copy_window_slices_def, inl_restore_interior_def, FLAT_APPEND]
+QED
+
 (* Every non-ASSIGN output in the copy belongs to the protected allocation
    interval, and no other preserving instruction in the emitted fragment
    can derive a pointer into that output. *)
@@ -25,7 +33,7 @@ Definition extend_copy_window_frame_def:
            MEM v j.inst_outputs ==> j = i)
 End
 
-Theorem extend_copy_slices_flat[local]:
+Theorem extend_copy_slices_flat:
   cs_extends a b ==> FLAT (extend_copy_slices a b) = added_insts a b
 Proof
   disch_then (strip_assume_tac o MATCH_MP cs_extends_block_stream) >>
