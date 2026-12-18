@@ -195,6 +195,8 @@ Resume compile_for_nonslot_array_frag_full[length]:
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] nonslot_length_frame_kept) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
+  `ghost_sites_placed ctx GL tL` by
+    (qpat_assum `ghost_sites_placed ctx Gu u ==> _` (drule_then ACCEPT_TAC)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi_mods) >>
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
@@ -271,7 +273,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
     (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
     for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
-      H (INL ()) ee G1 tn1 t /\
+      H (INL ()) ee G1 tn1 t /\ ghost_sites_placed ctx G1 t /\
     ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [For id typ (Array e) n body'])
       cenv cx s0 tn0 t tn1` by
     (rpt gen_tac >> disch_tac >>
@@ -280,6 +282,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
      conj_tac
      >- (rewrite_tac[for_array_loop_post_def] >> BETA_TAC >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      first_assum (drule_then ACCEPT_TAC)) >>
   qpat_assum `storage_dynarray_source rv = NONE` (fn th => simp[NoAsms,th]) >>
   irule for_array_snapshot_outcome_from_rounds_kept >>

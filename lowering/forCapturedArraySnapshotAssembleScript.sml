@@ -225,7 +225,7 @@ Theorem for_array_snapshot_outcome_from_rounds_kept:
          (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es' with gas_obs := []) G1 tn1 t) /\
   (!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
      for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb
-       H (INL ()) ee G1 tn1 t /\
+       H (INL ()) ee G1 tn1 t /\ ghost_sites_placed ctx G1 t /\
      ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
              c cx s0 tn0 t tn1) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -235,7 +235,7 @@ Theorem for_array_snapshot_outcome_from_rounds_kept:
                          (eval_for cx tyv id loop_body NONE items)))
     (em,u,Gu,tu)
     (\H res ee G1 tn1 t.
-       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H res ee G1 tn1 t /\
+       for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t /\
        ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
              c cx s0 tn0 t tn1)
     (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\

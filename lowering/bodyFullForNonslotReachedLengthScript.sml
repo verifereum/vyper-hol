@@ -51,6 +51,7 @@ Theorem nonslot_length_frame_kept:
   ?tL GL tnL.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (u,G,tn) [] (OK tL,GL,tnL)) /\
+    (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx GL tL) /\
     eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
     op_taint tnL len_op = {} /\ op_prov GL len_op = NONE /\
     ~tL.vs_halted /\ tL.vs_current_bb = saL.cs_current_bb /\
@@ -96,6 +97,7 @@ Proof
   `?tL GL tnL.
      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
          (u,G,tn) [] (OK tL,GL,tnL)) /\
+     (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx GL tL) /\
      eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
      op_taint tnL len_op = {} /\ op_prov GL len_op = NONE /\
      ~tL.vs_halted /\ tL.vs_current_bb = saL.cs_current_bb /\
@@ -244,6 +246,7 @@ Theorem nonslot_length_frame:
   ?tL GL tnL.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (u,G,tn) [] (OK tL,GL,tnL)) /\
+    (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx GL tL) /\
     eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
     op_taint tnL len_op = {} /\ op_prov GL len_op = NONE /\
     ~tL.vs_halted /\ tL.vs_current_bb = saL.cs_current_bb /\

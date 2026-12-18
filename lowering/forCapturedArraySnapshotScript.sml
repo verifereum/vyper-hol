@@ -319,6 +319,7 @@ Theorem for_array_snapshot_continue_full_kept:
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
@@ -349,7 +350,7 @@ Theorem for_array_snapshot_continue_full_kept:
                          (eval_for cx tyv id loop_body NONE items)))
     (em,u,Gu,tu)
     (\H res ee G1 tn1 t.
-      for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H res ee G1 tn1 t /\
+      for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb H res ee G1 tn1 t /\ ghost_sites_placed ctx G1 t /\
       ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
         c cx s0 tn0 t tn1)
     (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
@@ -367,6 +368,8 @@ Proof
      `sa'`,`stride`,`off_op`,`sm`,`sum_op`,`sn`,`addr`,`saCopy`,`sbCopy`,
      `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`,`av`,`xs`,`vs`,`tL`,`GL`,`tnL`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `ghost_sites_placed ctx GL tL` by
+    (qpat_assum `ghost_sites_placed ctx Gu u ==> _` (drule_then ACCEPT_TAC)) >>
   `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by
     (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _` irule >>
@@ -433,6 +436,7 @@ Proof
      conj_tac
      >- (rewrite_tac [for_array_loop_post_def] >> BETA_TAC >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      first_assum (drule_then ACCEPT_TAC)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
@@ -470,6 +474,7 @@ Theorem for_array_snapshot_continue_full:
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\

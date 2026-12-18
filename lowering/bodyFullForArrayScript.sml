@@ -1970,6 +1970,8 @@ Theorem for_nonslot_array_length_checked:
   ?G' tn'.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    (ghost_sites_placed ctx G s ==>
+      ghost_sites_placed ctx G' (z with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     eval_operand len_op (z with vs_inst_idx := LENGTH sb.cs_current_insts) =
       SOME (n2w (LENGTH vs)) /\
     op_taint tn' len_op = {} /\ op_prov G' len_op = NONE /\
@@ -1994,6 +1996,8 @@ Proof
       op_taint tn' len_op = {} /\ op_prov G' len_op = NONE` suffices_by
     (strip_tac >> drule_all for_array_length_checked_packet >>
      disch_then (qspec_then `explicit` strip_assume_tac) >>
+     `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
+       (disch_tac >> drule_all_then ACCEPT_TAC array_length_loader_ghost_sites_placed) >>
      qexistsl_tac [`G'`, `tn'`] >> gs[Abbr `t`]) >>
   qunabbrev_tac `t` >>
   qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac

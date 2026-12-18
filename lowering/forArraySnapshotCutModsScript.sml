@@ -74,6 +74,7 @@ Theorem for_array_snapshot_length_setup_mods_kept:
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     ~u.vs_halted /\ em with gas_obs := [] = em /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)) /\
+    (ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx GL tL) /\
     vs = MAP Value xs /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
       (INL vs,em with gas_obs := tail)) /\
@@ -268,6 +269,7 @@ Theorem for_array_snapshot_length_setup_mods:
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     ~u.vs_halted /\ em with gas_obs := [] = em /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)) /\
+    (ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx GL tL) /\
     vs = MAP Value xs /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
       (INL vs,em with gas_obs := tail)) /\
