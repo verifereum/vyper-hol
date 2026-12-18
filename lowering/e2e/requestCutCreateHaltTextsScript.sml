@@ -2470,3 +2470,54 @@ val () = List.app (fn (l, t) =>
    ("COROLLARY plain-named pipeline theorem, cause-free", pipeline_plain_free_text),
    ("ROOT stage facts over the walk, cause-free, terminating", stage_facts_root_free_text),
    ("merged bounded theorem, cause-free, terminating", merged_run_bounded_free_text)];
+
+(* The request stage 7 records at k at a create the read was scheduled
+   above agrees with the request the stage 9 window pins at its exit on
+   that create, the request the assembly appends there. *)
+val window_exit_request_agrees_text = ``
+  !D rp view C7 C8 C9 orc vs0 p d fn7 bb7 y sy u7 m k packet
+   stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8
+   stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9 M bb j pad RQ SZ rq RD.
+    dead_wf D /\
+    LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
+    LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+    C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+    ctx_labels_bound C7 vs0.vs_labels /\ o1_initial_state_ok vs0 /\
+    vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+    ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) view C8 C9 /\
+    cfg_norm_joint_cursors C8 C9 packet
+      (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+      (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+    ev_reachable orc vs0 C8 p d fn8 inst8
+      (s8 with vs_gas_readings := vs0.vs_gas_readings) /\
+    inv_memory_observation inst8.inst_opcode /\
+    fn8 = dft_fn fn7 /\
+    ev_reachable orc vs0 C7 p d fn7 y sy /\
+    sy.vs_current_bb = s8.vs_current_bb /\
+    lookup_block sy.vs_current_bb fn7.fn_blocks = SOME bb7 /\
+    get_instruction bb7 (SUC sy.vs_inst_idx + m) = SOME inst8 /\
+    MEM y.inst_opcode [CREATE; CREATE2] /\
+    LENGTH sy.vs_requests = k /\ ev_step orc p d 0 C7 y sy = OK u7 /\
+    k < LENGTH u7.vs_requests /\
+    LENGTH s9.vs_requests <= k /\
+    lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb /\
+    j < LENGTH bb.bb_instructions /\ (EL j bb.bb_instructions).inst_id = y.inst_id /\
+    create_halt_run (\fn (i:instruction) st.
+        M fn i st /\
+        (st.vs_inst_idx = j ==>
+         st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+         st.vs_gas_readings = RD ++ pad /\
+         ?value off.
+           eval_operand (EL 0 i.inst_operands) st = SOME value /\
+           eval_operand (EL 1 i.inst_operands) st = SOME off /\
+           venom_create_request st value off SZ
+             (if i.inst_opcode = CREATE then NONE
+              else eval_operand (EL 3 i.inst_operands) st) = rq))
+      fn9 bb j {}
+      (s9 with <|vs_gas_readings := s9.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes|>) ==>
+    RQ = sy.vs_requests /\ request_agree_except D (EL k u7.vs_requests) rq``;
+val () =
+  if null (free_vars window_exit_request_agrees_text)
+  then print_text "window exit request agreement (c)" window_exit_request_agrees_text
+  else raise Fail "free variable in window exit request agreement";
