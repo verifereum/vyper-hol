@@ -270,3 +270,166 @@ Proof
   rw[ptr_safe_run_def] >> BasicProvers.every_case_tac >> gvs[] >>
   metis_tac[ptr_safe_taint_down]
 QED
+
+Theorem frame_reachable_before_stop_lift[local]:
+  frame_reachable_while F (\G tn func inst s. ~decode_stop G tn func s)
+    root ctx stk PG G small func inst s ==>
+  ?stk' large.
+    frame_reachable_while T (\G tn func inst s. ~decode_stop G tn func s)
+      root ctx stk' PG G large func inst s /\
+    taint_le $SUBSET small large
+Proof
+  strip_tac >>
+  drule_then (qspec_then `\G tn func inst s. ~decode_stop G tn func s` mp_tac)
+    frame_reachable_while_taint_lift >>
+  impl_tac >- metis_tac[decode_stop_down] >>
+  metis_tac[]
+QED
+
+Theorem ptr_state_or_stop_down[local]:
+  taint_le $SUBSET small large /\
+  (ptr_state_ok lo G large func inst s \/ decode_stop G large func s) ==>
+  ptr_state_ok lo G small func inst s \/ decode_stop G small func s
+Proof
+  metis_tac[ptr_state_ok_def, taint_ok_down, decode_stop_down]
+QED
+
+Theorem reachable_ptr_state_down[local]:
+  (!stk PG G tn func inst s.
+     frame_reachable_while T (\G tn func inst s. ~decode_stop G tn func s)
+       vs ctx stk PG G tn func inst s /\ cut s ==>
+     (ptr_state_ok lo G tn func inst s \/ decode_stop G tn func s) /\
+     allocas_from lo s /\
+     (ctx_has_dalloca ctx ==> allocas_below_fmp s)) ==>
+  (!stk PG G tn func inst s.
+     frame_reachable_while F (\G tn func inst s. ~decode_stop G tn func s)
+       vs ctx stk PG G tn func inst s /\ cut s ==>
+     (ptr_state_ok lo G tn func inst s \/ decode_stop G tn func s) /\
+     allocas_from lo s /\
+     (ctx_has_dalloca ctx ==> allocas_below_fmp s))
+Proof
+  rpt strip_tac >> drule frame_reachable_before_stop_lift >> strip_tac >>
+  first_x_assum drule_all >> metis_tac[ptr_state_or_stop_down]
+QED
+
+Theorem final_taint_lift[local]:
+  final_taint F vs ctx s_h small R ==>
+  ?large S. final_taint T vs ctx s_h large S /\
+            taint_le $SUBSET small large /\ R SUBSET S
+Proof
+  simp[final_taint_def] >> strip_tac >>
+  drule frame_reachable_taint_lift >> strip_tac >>
+  qexistsl [`step_taint inst s s_h large`, `ret_taint large inst s`] >>
+  simp[step_taint_mono, ret_taint_le] >> metis_tac[]
+QED
+
+Theorem taint_storage_bound_down[local]:
+  taint_le $SUBSET small large /\
+  large.t_stor SUBSET stor /\ large.t_trans SUBSET trans ==>
+  small.t_stor SUBSET stor /\ small.t_trans SUBSET trans
+Proof
+  simp[taint_le_def] >> metis_tac[SUBSET_TRANS]
+QED
+
+Theorem taint_halt_bound_down[local]:
+  taint_le $SUBSET small large /\ R SUBSET large_ret /\
+  large.t_stor SUBSET stor /\ large.t_trans SUBSET trans /\
+  large.t_imm SUBSET imm /\ large_ret SUBSET ret ==>
+  small.t_stor SUBSET stor /\ small.t_trans SUBSET trans /\
+  small.t_imm SUBSET imm /\ R SUBSET ret
+Proof
+  simp[taint_le_def] >> metis_tac[SUBSET_TRANS]
+QED
+
+Theorem request_taint_down[local]:
+  (!stk PG G tn func inst s fuel s'.
+     frame_reachable T vs ctx stk PG G tn func inst s /\ cut s /\
+     active_inst func inst s /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = OK s' /\
+     LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
+     tn.t_stor SUBSET
+       D.d_stor s.vs_call_ctx.cc_address
+         (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+     tn.t_trans SUBSET
+       D.d_trans s.vs_call_ctx.cc_address
+         (s.vs_transient s.vs_call_ctx.cc_address)) ==>
+  (!stk PG G tn func inst s fuel s'.
+     frame_reachable F vs ctx stk PG G tn func inst s /\ cut s /\
+     active_inst func inst s /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = OK s' /\
+     LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
+     tn.t_stor SUBSET
+       D.d_stor s.vs_call_ctx.cc_address
+         (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+     tn.t_trans SUBSET
+       D.d_trans s.vs_call_ctx.cc_address
+         (s.vs_transient s.vs_call_ctx.cc_address))
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule frame_reachable_taint_lift >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  metis_tac[taint_storage_bound_down]
+QED
+
+Theorem halt_taint_down[local]:
+  (!stk PG G tn func inst s fuel s_h.
+     frame_reachable T vs ctx stk PG G tn func inst s /\ cut s /\
+     active_inst func inst s /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = Halt s_h ==>
+     (step_taint inst s s_h tn).t_stor SUBSET
+       D.d_stor s_h.vs_call_ctx.cc_address
+         (s_h.vs_accounts s_h.vs_call_ctx.cc_address).storage /\
+     (step_taint inst s s_h tn).t_trans SUBSET
+       D.d_trans s_h.vs_call_ctx.cc_address
+         (s_h.vs_transient s_h.vs_call_ctx.cc_address) /\
+     (step_taint inst s s_h tn).t_imm SUBSET D.d_imm s_h.vs_immutables /\
+     ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata) ==>
+  (!stk PG G tn func inst s fuel s_h.
+     frame_reachable F vs ctx stk PG G tn func inst s /\ cut s /\
+     active_inst func inst s /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = Halt s_h ==>
+     (step_taint inst s s_h tn).t_stor SUBSET
+       D.d_stor s_h.vs_call_ctx.cc_address
+         (s_h.vs_accounts s_h.vs_call_ctx.cc_address).storage /\
+     (step_taint inst s s_h tn).t_trans SUBSET
+       D.d_trans s_h.vs_call_ctx.cc_address
+         (s_h.vs_transient s_h.vs_call_ctx.cc_address) /\
+     (step_taint inst s s_h tn).t_imm SUBSET D.d_imm s_h.vs_immutables /\
+     ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  drule frame_reachable_taint_lift >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  irule taint_halt_bound_down >> conj_tac
+  >- (qexists_tac `ret_taint large inst s` >> simp[ret_taint_le]) >>
+  qexists_tac `step_taint inst s s_h large` >> simp[step_taint_mono]
+QED
+
+Theorem callee_entry_taint_drop:
+  ^callee_entry_taint_drop_statement
+Proof
+  rpt gen_tac >> rpt conj_tac
+  >- (simp[ptr_discipline_def] >> strip_tac >> qexists_tac `P` >> simp[] >>
+      metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`cut` |-> `\s. T`] reachable_ptr_state_down)])
+  >- (simp[taint_within_def] >> strip_tac >> conj_tac
+      >- (drule (SIMP_RULE (srw_ss()) []
+             (Q.INST [`cut` |-> `\s. T`] request_taint_down)) >> simp[]) >>
+      rpt gen_tac >> strip_tac >> drule final_taint_lift >> strip_tac >>
+      rename1 `R SUBSET large_ret` >>
+      first_x_assum drule >> strip_tac >>
+      irule taint_halt_bound_down >> conj_tac
+      >- (qexists_tac `large_ret` >> simp[]) >>
+      qexists_tac `large` >> simp[])
+  >- (simp[ptr_discipline_upto_def] >> metis_tac[reachable_ptr_state_down])
+  >- (simp[taint_within_upto_def] >> gen_tac >> strip_tac >> conj_tac
+      >- (drule (Q.INST [`cut` |-> `gas_cut n vs`] request_taint_down) >> simp[]) >>
+      drule (Q.INST [`cut` |-> `gas_cut n vs`] halt_taint_down) >> simp[])
+  >- (simp[ptr_discipline_rq_upto_def] >> metis_tac[reachable_ptr_state_down])
+  >- (simp[taint_within_rq_upto_def] >> gen_tac >> strip_tac >> conj_tac
+      >- (drule (Q.INST [`cut` |-> `request_cut k`] request_taint_down) >> simp[]) >>
+      drule (Q.INST [`cut` |-> `request_cut k`] halt_taint_down) >> simp[])
+  >- metis_tac[ptr_safe_taint_down, taint_le_refl]
+  >- metis_tac[ptr_safe_taint_down, taint_le_refl]
+  >- metis_tac[ptr_safe_run_taint_down, taint_le_refl]
+  >> metis_tac[ghost_taint_le]
+QED
