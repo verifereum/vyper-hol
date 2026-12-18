@@ -45,9 +45,10 @@ Theorem calldata_word_representation:
   val_in_memory tv v d mem
 Proof
   Cases_on `ty` >> simp[is_word_type_def, evaluate_type_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >> Cases_on `v` >>
-  gvs[value_has_type_def, val_in_memory_def, typed_val_to_w256_def,
-      is_word_type_def, AllCaseEqs()]
+  rpt strip_tac >> gvs[is_word_type_def] >> Cases_on `v` >>
+  qpat_x_assum `value_has_type _ _` mp_tac >>
+  simp[NoAsms, value_has_type_def] >>
+  simp[val_in_memory_def, typed_val_to_w256_def]
 QED
 
 Theorem calldata_observed_word_typed:
