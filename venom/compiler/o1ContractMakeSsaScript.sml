@@ -14,6 +14,7 @@
  *)
 Theory o1ContractMakeSsa
 Ancestors
+  o1MakeSsaStageFrame
   o1CtxShapeProps
   o1PassContract o1PassLift o1ComposeSupport venomPassSchedule
   venomPassDispatcher venomCompilerTypes venomRetProps unitMemInv
@@ -34,21 +35,10 @@ Theorem make_ssa_stage_mem_inv:
   mem_inv M C' vs
 Proof
   strip_tac >>
-  `ctx_bisim C C'` by metis_tac[make_ssa_stage_bisim] >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
-  drule make_ssa_stage_length >> strip_tac >>
-  irule frame_sim_rf_mem_inv >> simp[] >>
-  qexists_tac `C` >> simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-  drule_all make_ssa_stage_el >> strip_tac >>
-  `fn_bisim (EL n C.ctx_functions) (EL n C'.ctx_functions)` by
-    (irule make_ssa_current_fn_fn_bisim >> gvs[make_ssa_input_ok_def] >>
-     metis_tac[])
-  >~ [`frame_sim_rf`]
-  >- (irule make_ssa_current_fn_frame_sim_rf >> metis_tac[])
-  >~ [`frame_sim`]
-  >- (irule make_ssa_current_fn_frame_sim >> gvs[make_ssa_input_ok_def] >>
-      metis_tac[]) >>
-  gvs[fn_bisim_def]
+  irule frame_sim_rf_mem_inv >> asm_simp_tac bool_ss [] >>
+  qexists_tac `C` >> asm_simp_tac bool_ss [] >>
+  drule_all make_ssa_stage_named_frame >> disch_then (qspec_then `vs.vs_labels` ACCEPT_TAC)
 QED
 
 Theorem make_ssa_stage_max_live_eom:
@@ -152,7 +142,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
     gvs[o1_initial_state_ok_def] >>
-  conj_tac >- metis_tac[make_ssa_stage_sim_fuel] >>
+  conj_tac >- (fs[o1_pre_def] >> metis_tac[make_ssa_stage_sim_fuel]) >>
   simp[o1_ssa_inv_def] >> conj_tac
   >- (gvs[o1_lowered_inv_def] >> qexists_tac `eom` >>
       conj_tac >- metis_tac[make_ssa_stage_max_live_eom] >>
