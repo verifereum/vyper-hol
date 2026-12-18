@@ -109,7 +109,7 @@ Proof
   simp[writes_between_def] >> qexists_tac `i` >> gvs[]
 QED
 
-Theorem make_ssa_decode_window_ready[local]:
+Theorem make_ssa_decode_window_ready:
   read_window_anchored xs k m ==> !i. k <= i /\ i <= m ==>
     i < LENGTH xs /\ (pure_decode_opcode (EL i xs).inst_opcode \/
                      MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])
