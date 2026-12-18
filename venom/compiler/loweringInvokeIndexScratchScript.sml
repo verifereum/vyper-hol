@@ -2,7 +2,7 @@ Theory loweringInvokeIndexScratch
 Ancestors
   list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
   exprLowering exprLoweringProps fragExec functionInlinerPtrCheck vyperTypeContract
-  compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult
+  compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -136,6 +136,32 @@ Proof
        LENGTH (omitted_defaults cenv (nsid_to_string func_id) (LENGTH supplied)))
          (cenv.ce_func_param_types (nsid_to_string func_id))`] >>
   simp[] >> metis_tac[intcall_invoke_between_stages]
+QED
+
+Triviality internal_param_decls_numbered:
+  !params k start result finish.
+    compile_internal_param_decls params k start = (result,finish) ==>
+    ci_mono start finish /\
+    LENGTH (added_insts start finish) = LENGTH params /\
+    EVERY (\inst. inst.inst_opcode = PARAM) (added_insts start finish) /\
+    param_insts_from k (added_insts start finish)
+Proof
+  Induct
+  >- simp[compile_internal_param_decls_def, comp_return_def, ci_mono_refl,
+          added_insts_def, param_insts_from_def] >>
+  Cases >> rpt gen_tac >>
+  simp[compile_internal_param_decls_def, comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  rename1 `emit_op PARAM _ start = (_,next)` >>
+  rename1 `compile_internal_param_decls params _ next = (_,stop_state)` >>
+  drule added_insts_emit_op >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  conj_tac
+  >- (fs[ci_mono_def] >> metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]) >>
+  `added_insts start stop_state = added_insts start next ++ added_insts next stop_state` by
+    (irule added_insts_append >> fs[ci_mono_def]) >>
+  simp[param_insts_from_def, param_inst_at_def, mk_inst_def, is_param_opcode_def,
+       arithmeticTheory.ADD1]
 QED
 
 val lowering_invoke_index_statement = ``
