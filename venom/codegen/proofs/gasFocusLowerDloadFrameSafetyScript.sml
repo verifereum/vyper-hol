@@ -684,7 +684,7 @@ Proof
       (tn with t_var := DRESTRICT c.cf_tvar keep) c.cf_fn i'
       (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx)` by
     (simp[NoAsms, Abbr `keep`] >>
-     irule (Q.SPECL [`\G tn fn inst s. ~decode_stop G tn fn s`,
+     irule (Q.SPECL [`F`, `\G tn fn inst s. ~decode_stop G tn fn s`,
                     `vs`, `C`, `c`] frame_reachable_while_ret) >>
      qpat_assum `frame_reachable_while F _ _ _ (c::cs) _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `step_inst fuel C inst s = IntRet rs s` (irule_at Any) >>

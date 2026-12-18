@@ -85,7 +85,7 @@ Proof
       disch_tac >>
       drule step_taint_outcome_suffix >>
       disch_then (qspecl_then [`tn`, `tail`, `i`] assume_tac) >>
-      mp_tac (Q.SPECL [`Q`,
+      mp_tac (Q.SPECL [`F`, `Q`,
         `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
         `MAP (\f. f with cf_state := (f.cf_state with
           vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
@@ -101,7 +101,7 @@ Proof
       disch_tac >>
       drule enters_block_outcome_suffix >> disch_then (qspec_then `tail` assume_tac) >>
       rename1 `enters_block fn t u` >>
-      mp_tac (Q.SPECL [`Q`,
+      mp_tac (Q.SPECL [`F`, `Q`,
         `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
         `MAP (\f. f with cf_state := (f.cf_state with
           vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
@@ -126,7 +126,7 @@ Proof
   drule calleeTransportTheory.bind_outputs_oracle >> strip_tac >>
   `s'.vs_outcomes = t.vs_outcomes` by
     (fs[adopt_return_fmp_def, merge_callee_state_def, AllCaseEqs()] >> metis_tac[]) >>
-  mp_tac (Q.SPECL [`Q`,
+  mp_tac (Q.SPECL [`F`, `Q`,
     `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
     `f with cf_state := (f.cf_state with vs_outcomes := f.cf_state.vs_outcomes ++ tail)`,
     `MAP (\f. f with cf_state := (f.cf_state with
