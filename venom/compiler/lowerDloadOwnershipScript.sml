@@ -500,7 +500,9 @@ Proof
   >- (qexistsl_tac [`<| cf_fn := fn; cf_inst := inst; cf_state := s;
                        cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>
                      :: stk`, `MAP (op_prov G) ops`, `FEMPTY`] >>
-      simp[] >> irule frame_reachable_call >> metis_tac[]) >>
+      simp[] >> irule
+        (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+      metis_tac[]) >>
   rename1 `LIST_REL _ (f::astk) stk0` >>
   Cases_on `stk0` >> fs[] >> rename1 `LIST_REL _ astk stk` >>
   qexistsl_tac [`stk`, `h.cf_params`,
@@ -617,7 +619,9 @@ Theorem ld_source_annotation:
     MAP ld_erase_frame astk = stk /\ MAP (OPTION_MAP SND) AP = PG /\
     ld_erase AG = G
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  ho_match_mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_ind)) >>
+  rpt conj_tac
   >- suspend "entry"
   >- suspend "next"
   >- suspend "block"
