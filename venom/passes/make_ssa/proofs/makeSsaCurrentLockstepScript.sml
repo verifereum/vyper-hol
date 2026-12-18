@@ -141,27 +141,6 @@ Proof
   simp[make_ssa_pos_def]
 QED
 
-Theorem make_ssa_lockstep_phi_context:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
-  entry_block fn = SOME eb /\
-  first_block_no_preds fn /\ first_block_no_phi fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  ?renamed A H events.
-    current_wf_phi_context s fn renamed s' A H events /\
-    fn' = fn with fn_blocks :=
-      simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed
-Proof
-  strip_tac >>
-  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
-  qpat_x_assum `current_structural_certificate _ _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[current_wf_precleanup_certificate_stages] >> strip_tac >>
-  qexistsl_tac [`renamed`, `A`, `H`, `events`] >> simp[] >>
-  irule current_wf_phi_context_intro >> fs[make_ssa_input_ok_def] >>
-  metis_tac[]
-QED
-
 Theorem current_phi_context_annotation:
   current_wf_phi_context s fn renamed s' A H events /\
   lookup_block l fn.fn_blocks = SOME old ==>
@@ -769,22 +748,4 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       drule_all (cj 3 current_lockstep_paired_steps) >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >> irule current_lockstep_invoke_return >> metis_tac[]
-QED
-
-Theorem make_ssa_current_fn_frame_lockstep:
-  ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
-  first_block_no_preds fn /\ first_block_no_phi fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  frame_lockstep L C C' fn fn' (make_ssa_pos fn fn')
-Proof
-  strip_tac >>
-  `?eb. entry_block fn = SOME eb` by
-    (Cases_on `fn.fn_blocks` >>
-     fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
-  drule_all make_ssa_lockstep_phi_context >> strip_tac >>
-  rewrite_tac[frame_lockstep_def] >> conj_tac >- simp[] >>
-  qexists_tac `current_lockstep_rel fn fn' A renamed H events` >>
-  irule current_lockstep_sim >> metis_tac[]
 QED
