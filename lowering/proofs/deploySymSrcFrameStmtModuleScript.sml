@@ -47,6 +47,13 @@ Proof
   match_mp_tac (specialize_frame symbolic_frame_materialize_internal_params) >> simp[]
 QED
 
+Theorem deploy_blocks_frame_internal_prologue_args[local,simp]:
+  !params cenv idx. deploy_blocks_frame (compile_internal_prologue_args cenv params idx)
+Proof
+  Induct >> simp[compile_internal_prologue_args_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_internal_prologue_args_def]
+QED
+
 Theorem deploy_blocks_frame_internal_function_cond:
   (!n. deploy_blocks_frame (compile_fixed_region_with_id n)) /\
   (!key trans view. deploy_blocks_frame (compile_nonreentrant_lock key trans view)) /\
