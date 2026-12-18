@@ -202,6 +202,8 @@ val frontier_observation_text =
      ?ws. raw_reachable v7 C7 fn i (s with vs_gas_readings := ws))``))
     val halted = ``
       ~initial.vs_call_ctx.cc_static /\
+      (!p d fn i s. ev_reachable orc initial C7 p d fn i s ==>
+        ?ws. raw_reachable v7 C7 fn i (s with vs_gas_readings := ws)) /\
       ?fn7 bb create s n ws.
         fn8 = dft_fn fn7 /\ s.vs_current_bb = t.vs_current_bb /\
         lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
@@ -335,6 +337,7 @@ Proof
   disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
   >- (disj1_tac >> metis_tac[]) >>
   disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qpat_x_assum `!p d fn i s. ev_reachable orc initial C7 p d fn i s ==> _`
     (drule_then strip_assume_tac) >>
   rename1 `get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst` >>
