@@ -7,8 +7,9 @@ Ancestors
   frameRelocationCopyTaint frameRelocationGuardedValues functionInlinerSiteStep
   frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
+  functionInlinerOrigin
   functionInlinerSiteAccessAllocation functionInlinerSiteInv
-  functionInlinerContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
+  functionInlinerContract o2FunctionInlinerContract o2PassContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
   o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
   o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
   frameOriginHistory functionInlinerSiteReplayExit functionInlinerSiteFitAllocGeometry
@@ -18,6 +19,24 @@ Ancestors
   ptrDiscipline venomInst venomWf venomState finite_map pred_set words list rich_list arithmetic
 Libs wordsLib
 
+Theorem inl_reach_source_shape_at:
+  inliner_shape_ok_at shape C /\ frame_reachable vs C stk PG G tn fn i s ==>
+  MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
+  o1_fn_shape_at shape (reachable_ctx C) fn /\ wf_function fn /\ fn_inst_wf fn /\
+  fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ opaque_use_ok fn /\
+  inst_wf i /\ inst_shape_ok_at shape i
+Proof
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
+  drule_all frame_reachable_raw >> strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf_at] >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  drule_all inliner_raw_prefix_shape_at >> strip_tac >>
+  drule_all inliner_reachable_fn_shape_at >> strip_tac >> simp[] >>
+  Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]
+QED
+
 Theorem inl_reach_source_shape:
   inliner_shape_ok C /\ frame_reachable vs C stk PG G tn fn i s ==>
   MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
@@ -25,15 +44,27 @@ Theorem inl_reach_source_shape:
   fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ opaque_use_ok fn /\
   inst_wf i /\ label_positions_ok i
 Proof
-  strip_tac >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  drule_all frame_reachable_raw >> strip_tac >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
-  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
-  drule_all inliner_raw_prefix_shape >> strip_tac >>
-  drule_then strip_assume_tac raw_reachable_members >>
-  fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
-  metis_tac[o1_fn_shape_def, inst_shape_ok_def]
+  mp_tac (Q.INST [`shape` |-> `ShapeO1`] inl_reach_source_shape_at) >>
+  simp[inst_shape_ok_def]
+QED
+
+Theorem inl_reach_source_cursor_at:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s ==>
+  i.inst_opcode <> PHI /\
+  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
+Proof
+  strip_tac >> drule_all inl_reach_source_shape_at >> strip_tac >>
+  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
+    (irule scfg_frame_reachable_entry_root >>
+     drule_then strip_assume_tac inliner_shape_context_functions_at >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  conj_tac
+  >- (drule_all scfg_frame_reach_decompose >> strip_tac >>
+      metis_tac[scfg_wf_prefix_instruction_nonphi]) >>
+  metis_tac[scfg_frame_operand_defined, scfg_frame_reach_decompose,
+            scfg_wf_prefix_instruction_nonphi]
 QED
 
 Theorem inl_reach_source_cursor:
@@ -42,17 +73,8 @@ Theorem inl_reach_source_cursor:
   i.inst_opcode <> PHI /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
 Proof
-  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
-  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
-    (irule scfg_frame_reachable_entry_root >>
-     drule_then strip_assume_tac inliner_shape_context_functions >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  conj_tac
-  >- (drule_all scfg_frame_reach_decompose >> strip_tac >>
-      metis_tac[scfg_wf_prefix_instruction_nonphi]) >>
-  metis_tac[scfg_frame_operand_defined, scfg_frame_reach_decompose,
-            scfg_wf_prefix_instruction_nonphi]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_source_cursor_at))
 QED
 
 Theorem inl_reach_nonphi_source:

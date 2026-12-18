@@ -6,7 +6,7 @@ Ancestors
   frameRawProjection contextRawReachable fcgDefs ctxLookupAgree
   allocaFrontierBound unitTransformDefs o1PassContract
   o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability
-  unitShapeDefs fnBlockBodyHelpers stackPlanTypes o1LowerDloadOccurrence
+  unitShapeDefs o2UnitShapeProps fnBlockBodyHelpers stackPlanTypes o1LowerDloadOccurrence
   o1LowerDloadJointScalar frameRelocationScalarSteps pointerConfinedDefs
   memLocDefs ptrDiscipline venomExecSemantics venomExecProofs venomState
   venomWf venomInst list option
@@ -35,6 +35,32 @@ Proof
   `exec_pure2 f j t = OK tp` by metis_tac[] >>
   drule exec_pure2_output >> strip_tac >>
   fs[eval_operand_def] >> metis_tac[eval_operand_def, IS_SOME_EXISTS]
+QED
+
+Theorem inl_scalar_label_defined_at:
+  inl_scalar_opcode i.inst_opcode /\ j.inst_opcode = i.inst_opcode /\
+  j.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
+  inst_shape_ok_at shape i /\ s.vs_labels = t.vs_labels /\
+  step_inst_base j t = OK tp /\ MEM (Label l) i.inst_operands ==>
+  IS_SOME (eval_operand (Label l) s)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `MEM i.inst_opcode [ADD;OFFSET]`
+  >- (`MEM (Label l) j.inst_operands` by
+        (simp[MEM_MAP] >> qexists_tac `Label l` >> simp[inl_map_operand_def]) >>
+      `?f. exec_pure2 f j t = OK tp` by
+        (qpat_x_assum `MEM i.inst_opcode [ADD;OFFSET]`
+           (strip_assume_tac o REWRITE_RULE [MEM]) >>
+         qpat_x_assum `step_inst_base j t = OK tp` mp_tac >>
+         simp[step_inst_base_opcode_eqs] >> metis_tac[]) >>
+      drule exec_pure2_output >> strip_tac >>
+      fs[eval_operand_def] >> metis_tac[eval_operand_def, IS_SOME_EXISTS]) >>
+  `~MEM i.inst_opcode [DJMP;OFFSET;CODECOPY;ADD]` by
+    (qpat_x_assum `inl_scalar_opcode _` mp_tac >>
+     simp[inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def, MEM] >>
+     strip_tac >> gvs[]) >>
+  `inst_shape_ok i` by fs[inst_shape_ok_at_regular_opcode] >>
+  fs[inst_shape_ok_def] >> drule_all_then ACCEPT_TAC inl_scalar_label_defined
 QED
 
 Theorem scalar_clean_conditions[local]:
