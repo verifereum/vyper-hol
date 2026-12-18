@@ -834,19 +834,6 @@ Proof
   simp[bodyPtrDefsTheory.return_buf_ptr_def]
 QED
 
-Theorem intcall_callee_ghost_imm[local]:
-  ghost_inv_at D lo dest (ce with <|ce_imm_alloca := imm; ce_alloca_locals := flag|>) cx es G tn s <=>
-  ghost_inv_at D lo dest (ce with ce_imm_alloca := NONE) cx es G tn s /\
-  (!x. lo <> 0 /\ imm = SOME (Var x) ==> FLOOKUP G x = NONE /\ op_taint tn (Var x) = {})
-Proof
-  Cases_on `dest`
-  >- simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
-          immSectionDeadTheory.imm_section_dead_mods_def, AC CONJ_ASSOC CONJ_COMM] >>
-  rename1 `SOME ret_range` >> PairCases_on `ret_range` >>
-  simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
-       immSectionDeadTheory.imm_section_dead_mods_def, AC CONJ_ASSOC CONJ_COMM]
-QED
-
 Theorem intcall_callee_alloca_room[local]:
   alloca_inv s /\ fmp_room ctx func s ==>
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
@@ -1916,20 +1903,6 @@ Proof
       qpat_assum `!aid b sz. FLOOKUP s.vs_allocas aid = _ ==> regions_disjoint _ _ _ _`
         drule >> simp[]) >>
   first_assum ACCEPT_TAC
-QED
-
-Theorem intcall_callee_scratch_resources[local]:
-  prologue = materialized \/
-  (?n buf. compile_alloc_buffer n materialized = (buf,prologue)) ==>
-  materialized.cs_next_var <= prologue.cs_next_var /\
-  (~block_is_terminated materialized ==> ~block_is_terminated prologue)
-Proof
-  disch_then (DISJ_CASES_THEN2 SUBST1_TAC STRIP_ASSUME_TAC)
-  >- simp[] >>
-  drule_then strip_assume_tac abiBufferAllocationCodeTheory.compile_alloc_buffer_code >>
-  Cases_on `materialized.cs_current_insts` >>
-  gvs[block_is_terminated_def, mk_inst_def, is_terminator_def,
-      listTheory.LAST_CONS_cond, listTheory.LAST_APPEND_CONS]
 QED
 
 Theorem intcall_callee_prologue_body_resources:

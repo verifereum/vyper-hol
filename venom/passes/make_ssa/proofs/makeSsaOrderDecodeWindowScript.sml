@@ -64,10 +64,10 @@ QED
 Theorem make_ssa_filter_index_forward[local]:
   !xs (P:instruction -> bool) pre i.
     i < LENGTH xs /\ P (EL i xs) ==>
-    let pos = \j. LENGTH pre + LENGTH (FILTER P (TAKE j xs)) in
-    pos i < LENGTH (pre ++ FILTER P xs) /\
-    EL (pos i) (pre ++ FILTER P xs) = EL i xs /\
-    pos (SUC i) = SUC (pos i)
+    LENGTH pre + LENGTH (FILTER P (TAKE i xs)) < LENGTH (pre ++ FILTER P xs) /\
+    EL (LENGTH pre + LENGTH (FILTER P (TAKE i xs))) (pre ++ FILTER P xs) = EL i xs /\
+    LENGTH pre + LENGTH (FILTER P (TAKE (SUC i) xs)) =
+      SUC (LENGTH pre + LENGTH (FILTER P (TAKE i xs)))
 Proof
   simp[EL_APPEND2] >> rpt gen_tac >> strip_tac >>
   conj_tac >- (irule filter_take_lt >> simp[]) >>

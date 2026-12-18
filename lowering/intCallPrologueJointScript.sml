@@ -18,17 +18,6 @@ Definition joint_append_def[local]:
                i.inst_opcode = MSTORE) (emitted_insts a b)
 End
 
-Theorem joint_append_intro[local]:
-  b.cs_blocks = a.cs_blocks /\ b.cs_current_bb = a.cs_current_bb /\
-  a.cs_next_var <= b.cs_next_var /\
-  b.cs_current_insts = a.cs_current_insts ++ code /\
-  EVERY (\i. i.inst_opcode = PARAM \/ i.inst_opcode = ALLOCA \/
-             i.inst_opcode = MSTORE) code ==>
-  joint_append a b
-Proof
-  strip_tac >> simp[joint_append_def, emitted_insts_def, DROP_LENGTH_APPEND]
-QED
-
 Theorem joint_append_refl[local]:
   joint_append a a
 Proof
@@ -150,10 +139,12 @@ Theorem joint_param_raw[local]:
   emit_op PARAM [Lit (n2w idx)] st = (Var x,mid) /\
   idx < LENGTH s.vs_params /\ idx < dimword (:256) /\
   mat_inv func ce env st s f0 mr ==>
-  let t = update_var x (EL idx s.vs_params) s in
-    not_fresh_at mid x /\ lookup_var x t = SOME (EL idx s.vs_params) /\
-    step_inst_base (mk_inst st.cs_next_id PARAM [Lit (n2w idx)] [x]) s = OK t /\
-    mat_inv func ce env mid t f0 mr /\ mat_frame st s t
+  not_fresh_at mid x /\
+  lookup_var x (update_var x (EL idx s.vs_params) s) = SOME (EL idx s.vs_params) /\
+  step_inst_base (mk_inst st.cs_next_id PARAM [Lit (n2w idx)] [x]) s =
+    OK (update_var x (EL idx s.vs_params) s) /\
+  mat_inv func ce env mid (update_var x (EL idx s.vs_params) s) f0 mr /\
+  mat_frame st s (update_var x (EL idx s.vs_params) s)
 Proof
   simp[emit_op_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
        fresh_id_def, fresh_var_def, emit_def] >> strip_tac >> gvs[] >>
@@ -329,7 +320,7 @@ Theorem joint_param_capture[local]:
     FLOOKUP J x = (if idx < LENGTH PG then EL idx PG else NONE) /\
     joint_ghost_result ctx func PG lo d cx es Ds f0 st ce mid s G tn t J qt
 Proof
-  strip_tac >> drule_all joint_param_raw >> simp[LET_THM] >> strip_tac >>
+  strip_tac >> drule_all joint_param_raw >> strip_tac >>
   drule joint_param_emit >> simp[] >> strip_tac >>
   `allocas_from lo s` by metis_tac[joint_mat_floor] >>
   qabbrev_tac `t = update_var x (EL idx s.vs_params) s` >>
