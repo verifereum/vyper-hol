@@ -83,10 +83,17 @@ Proof
   `h' = h` by fs[ricf_inst_edit_def] >> gvs[]
 QED
 
+(* Original header before the scratch arity adaptation.
 Theorem ricf_transform_ctx_lookup:
   lookup_function name C.ctx_functions = SOME fn ==>
   lookup_function name (ricf_transform_ctx fn_meta rma C).ctx_functions =
     SOME (ricf_transform_function fn_meta C.ctx_functions rma fn)
+*)
+Theorem ricf_transform_ctx_lookup:
+  !rule.
+  lookup_function name C.ctx_functions = SOME fn ==>
+  lookup_function name (ricf_transform_ctx rule fn_meta rma C).ctx_functions =
+    SOME (ricf_transform_function rule fn_meta C.ctx_functions rma fn)
 Proof
   strip_tac >> simp[ricf_transform_ctx_def, lookup_function_map,
     ricf_transform_function_fn_name]
@@ -94,6 +101,7 @@ QED
 
 (* Choose the raw positional function once for each source function.  The
    later NOP-clearing bridge uses this same choice at every block/call. *)
+(* Original header before the scratch arity adaptation.
 Theorem ricf_context_midpoints:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\
@@ -107,6 +115,23 @@ Theorem ricf_context_midpoints:
     ricf_function_edit fn (mid_of fn) /\
     LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts (mid_of fn)) /\
     ricf_transform_function fn_meta C.ctx_functions rma fn =
+      if (mid_of fn).fn_blocks <> fn.fn_blocks
+      then clear_nops_function (mid_of fn) else mid_of fn
+*)
+Theorem ricf_context_midpoints:
+  !rule.
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY ricf_full_alloca_copies C.ctx_functions /\
+  EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
+  EVERY ricf_src_alloca C.ctx_functions ==>
+  ?mid_of log_of. !fn. MEM fn C.ctx_functions ==>
+    ricf_function_trace (icf_build_ctx fn_meta C.ctx_functions rma fn)
+      fn (mid_of fn) /\
+    ricf_logged_function_trace (icf_build_ctx fn_meta C.ctx_functions rma fn)
+      fn (log_of fn) (mid_of fn) /\
+    ricf_function_edit fn (mid_of fn) /\
+    LIST_REL ricf_outputs_edit (fn_insts fn) (fn_insts (mid_of fn)) /\
+    ricf_transform_function rule fn_meta C.ctx_functions rma fn =
       if (mid_of fn).fn_blocks <> fn.fn_blocks
       then clear_nops_function (mid_of fn) else mid_of fn
 Proof
