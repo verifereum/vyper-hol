@@ -27,6 +27,7 @@ Ancestors
   typedMemoryCopy[qualified] valueCopy[qualified]
   vyperSubscriptOverlap vyperTypeCallGraph vyperReadOnlyEval
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified] gasFullGeneratedPrefix
+  bodyGhostSiteFragment compilerInstructionSuffix ctorCallFreeRules loweringCallOpcodes loweringShapeDefs
 Libs
   monadsyntax
 
@@ -193,6 +194,16 @@ val calldata_call_full = REWRITE_RULE [post_value_type_def]
       raw_call_continuation_full_kept);
 val calldata_call_pre = fst (dest_imp (concl calldata_call_full));
 
+fun calldata_placement_from_path start finish path =
+  let
+    val rule = REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_compiled_fragment
+    val tail = PART_MATCH (fst o dest_imp) rule (concl path)
+  in
+    mp_tac (MP (Q.INST [`sa` |-> start, `sb` |-> finish,
+      `mods` |-> `mods`, `exps` |-> `exps`, `ce` |-> `cenv`, `cx` |-> `cx`] tail) path) >>
+    asm_rewrite_tac[]
+  end;
+
 Theorem raw_call_calldata_word_success_to_call_kept:
   expr_body_pre_mods mods cenv cx env
     (Call (raw_call_return_type flags) (RawCallCalldataTarget flags) (a::kws) NONE) es /\
@@ -237,6 +248,7 @@ Theorem raw_call_calldata_word_success_to_call_kept:
     ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
   tk.vs_current_bb = s2.cs_current_bb /\ tk.vs_inst_idx = LENGTH s2.cs_current_insts /\
   alloca_history func tk /\ s0.vs_alloca_next <= tk.vs_alloca_next /\
+  ghost_sites_placed ctx GK tk /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 GK tnK /\
   EVERY (\x. op_taint tnK x = {}) (addr::xs) /\ ~tk.vs_halted /\ esK.gas_obs = [] ==>
   ?n tg GG tnG t7 G7 tn7 av kvs target amount gw ib ob.
@@ -382,6 +394,19 @@ Resume raw_call_calldata_word_success_to_call_kept[output_buffer]:
     (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  `ghost_sites_placed ctx GG tg` by
+    (`alloca_inv tk` by
+       qpat_assum `stmt_state_rel _ ctx func cenv cx esK tk`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
+     `cs_extends s2 s3` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s2 s3)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s2)`, `st` |-> `s2`,
+          `gas` |-> `go`] opcode_every_default_gas) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (tk,GK,tnK) _ _ /\ _`
+       (drule_then (calldata_placement_from_path `s2` `s3` o CONJUNCT1))) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp tg /\
     tg.vs_alloca_next + pending_alloca_size func tg <= w2n tg.vs_initial_fmp` by
     (strip_tac >> qpat_assum `stmt_state_rel _ ctx func cenv cx esK tg` (fn rel =>
@@ -439,6 +464,21 @@ Resume raw_call_calldata_word_success_to_call_kept[output_buffer]:
      rpt strip_tac >> first_x_assum drule >> simp[]) >>
   disch_then (qx_choose_then `Gout` (qx_choose_then `tnout`
     (qx_choose_then `ob` (map_every assume_tac o CONJUNCTS)))) >>
+  `ghost_sites_placed ctx Gout tout` by
+    (`alloca_inv tg` by
+       qpat_assum `stmt_state_rel _ ctx func cenv cx esK tg`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
+     `cs_extends s3 s4` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s3 s4)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s3)`,
+          `n` |-> `flags.rcf_max_outsize`] opcode_every_raw_call_outbuf) >>
+        simp[] >> disch_then (qspec_then `s3` mp_tac) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ (tg,GG,tnG) [] _`
+       (qspecl_then [`DF (storage_trace_horizon esK.storage_trace)`,
+         `gas_explicit_sites ctx shadow_ctx`] (calldata_placement_from_path `s3` `s4`))) >>
   `ctor_immutable_kept lo [] cenv cx tk tnK tout tnout` by
     (rewrite_tac[ctor_immutable_kept_def] >> simp[NoAsms] >>
      rpt gen_tac >> strip_tac >> conj_tac
@@ -571,6 +611,17 @@ Resume raw_call_calldata_word_success_to_call_kept[call]:
   `alloca_inv tout` by
     qpat_assum `stmt_state_rel H0 ctx func cenv cx esK tout`
       (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
+  `ghost_sites_placed ctx G7 t7` by
+    (`cs_extends s4 s5` by fs[ci_mono_def] >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts s4 s5)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts s4)`] opcode_every_msg_data_to_memory) >>
+        simp[] >> disch_then (qspec_then `s4` mp_tac) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ (tout,Gout,tnout) [] _`
+       (qspecl_then [`DF H0`, `gas_explicit_sites ctx shadow_ctx`]
+         (calldata_placement_from_path `s4` `s5`))) >>
   `alloca_history func t7` by
     (qpat_assum `!D explicit. gas_origin_ptr_path _ (tout,Gout,tnout) [] (OK t7,G7,tn7)`
        (mp_tac o Q.SPECL [`DF H0`,`gas_explicit_sites ctx shadow_ctx`]) >>
@@ -828,6 +879,7 @@ Theorem raw_call_calldata_word_success_to_call:
     ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
   tk.vs_current_bb = s2.cs_current_bb /\ tk.vs_inst_idx = LENGTH s2.cs_current_insts /\
   alloca_history func tk /\ s0.vs_alloca_next <= tk.vs_alloca_next /\
+  ghost_sites_placed ctx GK tk /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 GK tnK /\
   EVERY (\x. op_taint tnK x = {}) (addr::xs) /\ ~tk.vs_halted /\ esK.gas_obs = [] ==>
   ?n tg GG tnG t7 G7 tn7 av kvs target amount gw ib ob.
@@ -1066,6 +1118,7 @@ Proof
       typed_args_post H ctx func cenv cx es sa s0 mid (a::kws) (addr::xs) vs t /\
       t.vs_current_bb = s2.cs_current_bb /\
       t.vs_inst_idx = LENGTH s2.cs_current_insts /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx mid G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\

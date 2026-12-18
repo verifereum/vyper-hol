@@ -251,7 +251,7 @@ Proof
       outcomes_free_compile_select_suffix])])
 QED
 
-Theorem opcode_every_msg_data_to_memory[local]:
+Theorem opcode_every_msg_data_to_memory:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
          opc <> CREATE /\ opc <> CREATE2 /\
          (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) ==>
@@ -272,7 +272,7 @@ Proof
   Cases_on `b` >> simp[]
 QED
 
-Theorem opcode_every_default_gas[local]:
+Theorem opcode_every_default_gas:
   P GAS /\ EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
   EVERY (\i. P i.inst_opcode)
     (state_inst_suffix prefix_len (SND (case gas of NONE => emit_op GAS [] st | SOME g => (g,st))))
