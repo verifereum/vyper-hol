@@ -229,9 +229,9 @@ Proof
   strip_tac >>
   qabbrev_tac `ctx = <|ac_dfg := dfg_build_function fn;
                       ac_bp := bp_analyze (cfg_analyze fn) fn|>` >>
-  irule avail_analyze_invariant >> simp[] >>
+  irule avail_analyze_invariant >> qexists_tac `fn` >> simp[] >>
   conj_tac >- simp[cse_stored_sources_valid_def, avail_result_key_def] >>
-  qexists_tac `fn` >> simp[Abbr `ctx`, cse_sources_valid_process]
+  simp[Abbr `ctx`, cse_sources_valid_process]
 QED
 
 Theorem cse_avail_source_provenance:

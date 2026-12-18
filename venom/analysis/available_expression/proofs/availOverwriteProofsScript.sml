@@ -5,15 +5,17 @@ Ancestors
   venomInstIdsProps venomFnInstsProofs
 
 Theorem avail_analyze_invariant:
-  (∀next. invariant <|aw_inputs := FEMPTY; aw_outputs := FEMPTY;
+  invariant <|aw_inputs := FEMPTY; aw_outputs := FEMPTY;
              aw_snapshots := FEMPTY; aw_reps := FEMPTY;
-             aw_keys := FEMPTY; aw_next := next|>) ∧
+             aw_keys := FEMPTY;
+             aw_next := SUC (FOLDL (λn inst. MAX n inst.inst_id) 0 (fn_insts fn))|> ∧
   (∀lbl st. invariant st ⇒ invariant (avail_process_block
     <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>
     (cfg_analyze fn) (fn_entry_label fn) fn.fn_blocks lbl st)) ∧
   avail_analyze fn = SOME result ⇒ invariant result
 Proof
-  strip_tac >> fs[avail_analyze_def, wl_iterate_opt_def] >>
+  strip_tac >>
+  fs[avail_analyze_def, wl_iterate_opt_def, fn_insts_def, fn_insts_blocks_flat] >>
   rename1 `OWHILE _ _ _ = SOME final` >>
   PairCases_on `final` >> gvs[] >>
   qmatch_asmsub_abbrev_tac `OWHILE guard advance init = SOME _` >>
@@ -34,6 +36,40 @@ Theorem avail_transfer_inst_boundaries:
 Proof
   rw[avail_transfer_inst_def] >>
   pairarg_tac >> gvs[]
+QED
+
+Definition avail_keys_bounded_def:
+  avail_keys_bounded st ⇔ ∀t. t ∈ FDOM st.aw_keys ⇒ t < st.aw_next
+End
+
+Theorem avail_transfer_fold_keys_extend[local]:
+  ∀insts ae st. avail_keys_bounded st ⇒
+    st.aw_keys SUBMAP (SND (FOLDL (avail_transfer_inst ctx) (ae,st) insts)).aw_keys ∧
+    avail_keys_bounded (SND (FOLDL (avail_transfer_inst ctx) (ae,st) insts)) ∧
+    st.aw_next ≤ (SND (FOLDL (avail_transfer_inst ctx) (ae,st) insts)).aw_next
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `avail_transfer_inst ctx (ae,st) h` >>
+  drule_all_then strip_assume_tac
+    (SIMP_RULE (srw_ss()) [GSYM avail_keys_bounded_def]
+      avail_transfer_inst_key_extension) >>
+  simp[] >> first_x_assum (drule_then strip_assume_tac) >>
+  metis_tac[finite_mapTheory.SUBMAP_TRANS, arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Theorem avail_process_block_keys_extend:
+  avail_keys_bounded st ∧ avail_process_block ac cfg entry bbs lbl st = st' ⇒
+  st.aw_keys SUBMAP st'.aw_keys ∧ avail_keys_bounded st' ∧ st.aw_next ≤ st'.aw_next
+Proof
+  strip_tac >>
+  qpat_x_assum `avail_process_block _ _ _ _ _ _ = _` mp_tac >>
+  simp[avail_process_block_def] >> IF_CASES_TAC >> simp[] >- metis_tac[] >>
+  Cases_on `lookup_block lbl bbs` >> simp[] >- metis_tac[] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  rename1 `lookup_block lbl bbs = SOME bb` >>
+  mp_tac (Q.SPECL [`bb.bb_instructions`, `avail_block_input cfg entry st lbl`, `st`]
+    (Q.INST [`ctx` |-> `ac`] avail_transfer_fold_keys_extend)) >>
+  gvs[avail_keys_bounded_def]
 QED
 
 Theorem avail_output_changed_iff:
@@ -460,10 +496,9 @@ Proof
   qmatch_goalsub_abbrev_tac `FOLDL (avail_transfer_inst ctx) _ _` >>
   `avail_saved_scan ctx fn result` suffices_by
     (simp[avail_saved_scan_def] >> metis_tac[]) >>
-  irule avail_analyze_invariant >> simp[] >>
-  conj_tac >- simp[avail_saved_scan_def] >>
-  qexists_tac `fn` >>
-  simp[Abbr `ctx`, avail_process_preserves_saved_scan]
+  irule avail_analyze_invariant >> qexists_tac `fn` >>
+  simp[Abbr `ctx`, avail_process_preserves_saved_scan] >>
+  simp[avail_saved_scan_def]
 QED
 
 Theorem avail_analyze_output_source:
@@ -697,9 +732,9 @@ Proof
   strip_tac >>
   `avail_snapshot_keys_valid (dfg_build_function fn) fn result` suffices_by
     (simp[avail_snapshot_keys_valid_def] >> metis_tac[]) >>
-  irule avail_analyze_invariant >> simp[] >>
+  irule avail_analyze_invariant >> qexists_tac `fn` >> simp[] >>
   conj_tac >- simp[avail_snapshot_keys_valid_def, avail_reps_have_keys_def] >>
-  qexists_tac `fn` >> simp[] >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
   simp[avail_process_block_def] >> IF_CASES_TAC >> simp[] >>
   Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >> pairarg_tac >>
   rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
