@@ -12,6 +12,7 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
   unitTransformDefs[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods gasOutcomeFullMapMods[qualified] bodyFullPostsMods[qualified] bodyLiteralWordOperandPre[qualified] exprBodyPreProps[qualified] bodyFullBopOperandEntry[qualified] gasExemptCertMods bodyFullWordNotSource[qualified] forArrayIteratorSource[qualified]
+  bodyGhostSiteFragment loweringShapeDefs ctorCallFreeRules ctorCallFreeMemory stateRelProj fragExec ptrSafeRun
 Libs pairLib
 
 Theorem method_id_runtime_joint_outcome_from_suffix:
@@ -88,7 +89,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
     fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\ ghost_sites_placed ctx G0 s0 /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
     (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sa p) /\
@@ -107,6 +108,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
         expr_store_bound cx (expr_type (Builtin ann MethodId [e])) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_sites_placed ctx G t /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv (Builtin ann MethodId [e])) v op G tn t /\
         (~is_word_type (post_value_type cenv (Builtin ann MethodId [e])) ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G t) /\
@@ -237,6 +239,28 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
   qx_gen_tac `H` >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
+  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (t,G1,tn1) [] (OK z,G',tn')` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+       (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
+  `ghost_sites_placed ctx G' z` by
+    (`alloca_inv t` by
+       (qpat_assum `expr_post _ ctx func cenv cx e es sa sm s0 mid v x t`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o
+           MATCH_MP (SPEC_ALL expr_post_state))) >>
+     `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+       (rewrite_tac[added_insts_def, GSYM state_inst_suffix_def] >>
+        mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+          `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`,
+          `ty` |-> `expr_type e`, `v` |-> `x`, `bytes4` |-> `fixed`]
+          opcode_every_method_id_runtime) >>
+        simp[state_inst_suffix_def, DROP_LENGTH_NIL]) >>
+     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK z,G',tn')`
+       (fn path => qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+          mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+            (Q.INST [`sa` |-> `sm`,`sb` |-> `sb`] ghost_sites_placed_compiled_fragment))
+            path) inv))) >>
+     asm_rewrite_tac []) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin ann MethodId [e]))
       cenv cx s0 tn0 z tn'` by
     (qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 t tn1` (fn before_suffix =>
