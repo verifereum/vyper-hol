@@ -25,6 +25,17 @@ Definition bp_allocs_def:
   bp_allocs insts = IMAGE (\i. Allocation i.inst_id) (set insts)
 End
 
+Definition bp_inv_def:
+  bp_inv insts r <=>
+    bp_map_wf (bp_vars insts) (bp_allocs insts) r /\ bp_history insts r
+End
+
+Theorem bp_inv_empty[simp]:
+  bp_inv insts FEMPTY
+Proof
+  simp[bp_inv_def, bp_history_def, bp_get_ptrs_def]
+QED
+
 Theorem bp_inst_support:
   MEM i insts ==>
   (!out. bp_inst_output i = SOME out ==> out IN bp_vars insts) /\

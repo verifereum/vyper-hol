@@ -71,6 +71,13 @@ Definition bp_unique_writers_def:
             bp_inst_output j = SOME out ==> i = j
 End
 
+Definition bp_history_def:
+  bp_history insts r <=>
+  !i out. MEM i insts /\ i.inst_opcode <> PHI /\ bp_inst_output i = SOME out ==>
+    bp_get_ptrs r out = [] \/
+    ?s. bp_map_le s r /\ bp_write i s (bp_get_ptrs r out)
+End
+
 Theorem bp_offset_base[simp]:
   ptr_base (offset_by p d) = ptr_base p
 Proof
