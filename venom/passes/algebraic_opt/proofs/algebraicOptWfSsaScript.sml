@@ -428,7 +428,7 @@ Proof
   `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
     fs[wf_function_def, ao_fn_inst_ids_distinct_alt] >>
   `!bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions ==> MEM i (fn_insts fn)` by
-    (simp[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+    metis_tac[MEM_fn_insts] >>
   `!i. MEM i (fn_insts fn) ==>
      (!opc w op. ALOOKUP flips i.inst_id = SOME (opc,w,op) ==>
        is_comparator i.inst_opcode /\ is_comparator opc) /\
