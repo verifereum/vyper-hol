@@ -3,7 +3,7 @@ Ancestors
   compileUnit venomExecSemantics venomInst list pred_set arithmetic pair
   compileEnv emitHelper emitHelperProps exprLoweringProps compilerInstructionSuffix
   loweringShapeDefs loweringShapeRules loweringStateRelDefs loweringPackageInsts
-  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering
+  allocaFrontierBound vyperCompiler venomWf stmtLowering finite_map context abiEncoder exprLowering builtinStrings
 
 val unique_nonassign_outputs = ``\unit.
   !func inst v.
@@ -822,4 +822,46 @@ Proof
       preserve_outputs_tac lemmas >> NO_TAC])
   end >>
   Cases_on `is_word_type t` >> ASM_REWRITE_TAC [COND_CLAUSES, SND]
+QED
+
+Triviality output_state_array_membership_loop:
+  (!op reserved. ^preserves_operand_outputs reserved (loader op)) ==>
+  ^preserves_operand_outputs reserved
+    (compile_array_membership_loop needle arr len sz off loader bound is_in)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_array_membership_loop_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_array_membership:
+  ^preserves_operand_outputs reserved (compile_var_array_membership ce needle arr rhs is_in)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_var_array_membership_def] >>
+  preserve_outputs_tac context_outputs >>
+  ho_match_mp_tac (BETA_RULE output_state_array_membership_loop) >>
+  preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_string_digits:
+  ^preserves_operand_outputs reserved (compile_uint2str v digits sz)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_uint2str_def] >> preserve_outputs_tac context_outputs
+QED
+
+Triviality output_state_bool_chain:
+  !es. result IN reserved /\
+    (!e. MEM e es ==> ^preserves_vv_outputs reserved (cfn ce (BaseT BoolT) e)) ==>
+    ^preserves_unit_outputs reserved (compile_bool_chain_ops cfn ce is_and result exit es)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_bool_chain_ops_def] >> preserve_outputs_tac []) >>
+  Q.X_GEN_TAC `e` >> REPEAT strip_compiler_args_tac >>
+  `^preserves_operand_outputs reserved (lower_value cfn ce (BaseT BoolT) e)` by
+    (BETA_TAC >> ho_match_mp_tac (BETA_RULE output_state_lower_value_single) >>
+     first_x_assum match_mp_tac >> simp[]) >>
+  `^preserves_unit_outputs reserved (compile_bool_chain_ops cfn ce is_and result exit es)` by
+    (BETA_TAC >> FIRST_ASSUM guarded_induction_hypothesis >> conj_tac >- first_assum ACCEPT_TAC >>
+     gen_tac >> disch_tac >> first_x_assum match_mp_tac >> simp[]) >>
+  RULE_ASSUM_TAC BETA_RULE >> Cases_on `es` >> PURE_ONCE_REWRITE_TAC [compile_bool_chain_ops_def] >>
+  preserve_outputs_tac []
 QED
