@@ -195,7 +195,7 @@ Proof
 QED
 
 Theorem ricf_zero_site_clean_scalar[local]:
-  ricf_opaque_frame_agree fn D X sites P0 G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites P0 G tn s t /\
   (!name. op = Var name ==> ~retpc_var fn name) /\
   op_prov G op = NONE /\ op_taint tn op = {} /\
   eval_operand op s = SOME x /\ eval_operand op t = SOME y ==>
@@ -208,7 +208,7 @@ QED
 
 Theorem ricf_zero_site_affine_step[local]:
   ricf_zero_site_frame_ok PG G s t /\
-  ricf_opaque_frame_agree fn D X sites P0 G tn s t /\
+  ricf_opaque_frame_agree (ctx_has_dalloca C) fn D X sites P0 G tn s t /\
   fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   MEM inst (fn_insts fn) /\ opaque_use_ok fn /\ taint_ok fn tn inst s /\
   MEM inst.inst_opcode [ADD;SUB] /\
@@ -267,7 +267,7 @@ QED
 
 Theorem ricf_zero_site_noninvoke:
   ricf_zero_site_frame_ok PG G s t /\
-  ricf_opaque_frame_agree fn D X sites P0 G tn s t /\
+  ricf_opaque_frame_agree (ctx_has_dalloca C) fn D X sites P0 G tn s t /\
   fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
   MEM inst (fn_insts fn) /\ opaque_use_ok fn /\ taint_ok fn tn inst s /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> DALLOCA /\
@@ -333,7 +333,7 @@ Proof
 QED
 
 Theorem ricf_zero_site_visible_lookup[local]:
-  ricf_opaque_frame_agree fn D X sites P0 G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites P0 G tn s t /\
   ~retpc_var fn v /\ op_taint tn (Var v) = {} /\
   ~ricf_is_zero_prov (FLOOKUP G v) /\ lookup_var v s = SOME x ==>
   lookup_var v t = SOME (reloc_var_val G
@@ -366,7 +366,7 @@ QED
 
 Theorem ricf_zero_site_relocation[local]:
   ricf_zero_site_frame_ok PG G s t /\
-  ricf_opaque_frame_agree fn D X sites P0 G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites P0 G tn s t /\
   (!b z c. FLOOKUP sites (b,z) = SOME (b,c,z) ==> c + z < 2 ** 254) ==>
   ?reloc.
     (!v b z. FLOOKUP G v = SOME (b,z) ==>
@@ -496,7 +496,7 @@ Proof
   qexists_tac `se` >> simp[] >>
   qpat_x_assum `ricf_execution_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_execution_point_def]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   `!b z c. FLOOKUP sites (b,z) = SOME (b,c,z) ==> c + z < 2 ** 254` by

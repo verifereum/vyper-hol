@@ -19,7 +19,7 @@ Theorem ricf_abort_frame_observations[local]:
   (!op. IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   conj_tac

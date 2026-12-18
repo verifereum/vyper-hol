@@ -7,7 +7,7 @@ Ancestors
   finite_map words list pred_set
 
 Theorem ricf_cert_forwarded_copy_step:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   inst.inst_opcode = MCOPY /\
   inst.inst_operands = [op_dst; op_src; op_size] /\
   inst.inst_outputs = [] /\ nop.inst_opcode = NOP /\
@@ -19,7 +19,8 @@ Theorem ricf_cert_forwarded_copy_step:
   db+len <= dimword (:256) /\ sb+len <= dimword (:256) /\
   {i | db <= i /\ i < db+len} SUBSET ircf_dead ids s stk /\
   (!j i. j < LENGTH stk /\ db <= i /\ i < db+len /\
-    i < (EL j stk).cf_state.vs_alloca_next ==>
+    (i < (EL j stk).cf_state.vs_alloca_next \/
+     (dyn /\ w2n (EL j stk).cf_state.vs_initial_fmp <= i)) ==>
     i IN ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk)) /\
   (db+len <= sb \/ sb+len <= db) /\
   (!q. q < len /\ sb+q NOTIN tn0.t_mem ==>
@@ -34,13 +35,13 @@ Theorem ricf_cert_forwarded_copy_step:
       ~(db <= c+k /\ c+k < db+len)) ==>
   step_inst_base inst s = OK (mcopy db sb len s) /\
   step_inst_base nop t = OK t /\
-  ricf_cert_core D ids stk PG G
+  ricf_cert_core dyn D ids stk PG G
     (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
     fn sites maps targets G0 un (cur UNION {(db,sb,len)}) curs
     (mcopy db sb len s) t
 Proof
   strip_tac >>
-  `ricf_cert_core D ids stk PG G
+  `ricf_cert_core dyn D ids stk PG G
      (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
      fn sites maps targets G0 un (cur UNION {(db,sb,len)}) curs
      (mcopy db sb len s) t` by

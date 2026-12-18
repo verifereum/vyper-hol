@@ -81,7 +81,7 @@ Proof
      drule_all access_ok_write_site_bounds >> simp[] >> decide_tac) >>
   `!key. op_prov G addr = SOME key ==> FLOOKUP sites key = NONE` by
     metis_tac[ricf_execution_write_address_unmapped] >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all (Q.INST [`op` |-> `addr`] ricf_opaque_frame_operand) >> strip_tac >>
@@ -106,7 +106,7 @@ Theorem ricf_execution_write_address:
   ?y. eval_operand addr t = SOME y /\ (len = 0 \/ x = y)
 Proof
   strip_tac >> Cases_on `len = 0`
-  >- (`ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  >- (`ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
         sites (ricf_complete_params PG s.vs_params) G tn s t` by
         fs[ricf_execution_invariant_def] >>
       drule_all (Q.INST [`op` |-> `addr`] ricf_opaque_frame_operand) >>
