@@ -2523,7 +2523,14 @@ Proof
      fs[wf_ssa_def] >> metis_tac[]) >>
   `ircf_cross (step_taint (EL s.vs_inst_idx bb.bb_instructions) s s' tn)
      (ircf_gam_cur fn_meta rma C fn s UNION ircf_gam_stk fn_meta rma C stk) s' t` by
-    metis_tac[ircf_cross_block_plan_base] >>
+    (mp_tac (Q.INST
+       [`gam` |-> `ircf_gam_cur fn_meta rma C fn s UNION ircf_gam_stk fn_meta rma C stk`,
+        `i` |-> `s.vs_inst_idx`, `bb2` |-> `ircf_tbb fn_meta rma C fn bb`,
+        `X` |-> `ircf_dead (ircf_dst_ids fn_meta rma C) s stk`,
+        `inst` |-> `EL s.vs_inst_idx bb.bb_instructions`,
+        `ti` |-> `EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions`,
+        `t'` |-> `t`] ircf_cross_block_plan_base) >>
+     `ctx_has_dalloca C = F` by simp[] >> gvs[]) >>
   conj_tac >- metis_tac[] >>
   conj_tac >- gvs[ircf_dead_def] >>
   simp[ircf_cross_def] >> rpt gen_tac >> strip_tac >>
