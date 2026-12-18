@@ -34,7 +34,9 @@ Ancestors
   bodyFullShared bodyFullPathHistory fragGasOriginPtrLoop fragGasOriginPtr fragGasOrigin fragGasMode
   vyperEvalExprPreservesScopesDom vyperScopePreservation
   stmtSimDefs exprOpenPrimitives emitHelper venomInst venomMemDefs
-  gasOutcomeFullPostMods
+  gasOutcomeFullPostMods gasOutcomeFullPostPathMods
+  bodyGhostSiteFragment[qualified,ignore_grammar] loweringParamPrefix[qualified,ignore_grammar]
+  stmtLowering[qualified,ignore_grammar]
   exprLowering exprSimHypsDefs compileEnv vyperAST vyperTypeSystem finite_map
   immutableRegionTypingProps vyperTypeCallGraph
 Libs
@@ -338,6 +340,30 @@ Proof
   fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
+(* The full path can supply placement once the branch proofs give a
+   successful landing. Keep the branch proofs focused on their writeback. *)
+val extend_landing_post_tac =
+  let
+    val placement = prim_mk_const {Thy = "ptrDiscipline", Name = "ghost_sites_placed"}
+    val success = ``INL () : unit + exception``
+  in
+    fn (g as (_, goal)) =>
+      let
+        val args = snd (strip_comb goal)
+        val (params, post) = strip_abs (List.nth (args, length args - 2))
+        val (ce, fields) = boolSyntax.dest_exists post
+        val result = List.nth (params, 1)
+        fun replace field =
+          if same_const (fst (strip_comb field)) placement
+          then boolSyntax.mk_eq (result, success)
+          else field
+        val landing_post = list_mk_abs (params, boolSyntax.mk_exists
+          (ce, boolSyntax.list_mk_conj (map replace (boolSyntax.strip_conj fields))))
+      in
+        (irule gas_outcome_full_mods_post_path >> EXISTS_TAC landing_post >> BETA_TAC) g
+      end
+  end;
+
 Theorem body_extend_case_full:
   !cx t e.
     (!s p mid. eval_target_place cx t s = (INL p,mid) ==>
@@ -365,8 +391,47 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac extend_paired_code_recheck_cuts >>
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
+  `compile_stmt cenv lctx ret_ty (Extend t e) sa = ((),sb)` by
+    (qpat_assum `stmt_env cenv lctx ret_ty (Extend t e) sa = _` mp_tac >>
+     simp[NoAsms, stmt_env_def, stmtLoweringTheory.declare_stmt_local_def, comp_bind_def,
+          comp_ignore_bind_def, comp_return_def] >>
+     Cases_on `compile_stmt cenv lctx ret_ty (Extend t e) sa` >> simp[NoAsms]) >>
+  `cs_extends sa sb` by
+    (mp_tac (Q.SPECL [`cenv`,`lctx`,`ret_ty`,`Extend t e`,`sa`]
+       (cj 1 compile_stmt_ci_mono)) >> simp[ci_mono_def]) >>
+  `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sa sb)` by
+    (`compile_stmts cenv lctx ret_ty [Extend t e] sa = ((),sb)` by
+       (`compile_stmts cenv lctx ret_ty [] sb = ((),sb)` by
+          simp[Once stmtLoweringTheory.compile_stmt_def, comp_return_def] >>
+        ONCE_REWRITE_TAC[stmtLoweringTheory.compile_stmt_def] >>
+        simp[stmtLoweringTheory.declare_stmt_local_def, comp_get_def, comp_bind_def, comp_ignore_bind_def,
+             comp_return_def]) >>
+     mp_tac (Q.INST [`n` |-> `LENGTH (state_insts sa)`, `st` |-> `sa`,
+       `ce` |-> `cenv`, `lc` |-> `lctx`, `ty` |-> `ret_ty`, `ss` |-> `[Extend t e]`]
+       loweringParamPrefixTheory.compile_stmts_no_param_suffix) >>
+     simp[ctorCallFreeRulesTheory.state_inst_suffix_def, loweringShapeDefsTheory.added_insts_def,
+          DROP_LENGTH_NIL, EVERY_MEM, venomInstTheory.is_param_opcode_iff]) >>
   irule gas_outcome_full_mods_initial_domain >>
   simp[evaluate_storage_trace_frame] >> disch_tac >>
+  `alloca_inv s0` by
+    (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H _ _ _ _ _ s0 /\ _`
+       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
+     impl_tac >- fs[storage_trace_domain_def] >>
+     disch_then (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca o cj 1)) >>
+  extend_landing_post_tac >>
+  conj_tac >-
+    (map_every qx_gen_tac [`ms`,`hh`,`res`,`ee`,`G`,`tn`,`u`] >>
+     disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `cf` strip_assume_tac)) >>
+     `u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts` by
+       fs[stmt_lands_def] >>
+     qexists_tac `cf` >> asm_rewrite_tac[] >>
+     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) ms (OK u,G,tn)` (fn path =>
+       irule (REWRITE_RULE [AND_IMP_INTRO]
+         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          bodyGhostSiteFragmentTheory.ghost_sites_placed_compiled_fragment) path))) >>
+     qpat_assum `contract_inv _ exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `fn_has_code sa sb func` (irule_at Any) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_then assume_tac extend_target_reference_admissible >>
   Cases_on `immutable_root cx t`
   >- suspend "immutable_capture" >>

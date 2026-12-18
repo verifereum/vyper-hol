@@ -33,6 +33,8 @@ Ancestors
   vyperTypeContract[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] vyperSubscriptOverlap[qualified]
+  bodyInvParamPrefix[qualified,ignore_grammar] gasOriginGhostSitePlacement[qualified,ignore_grammar]
+  ghostSitePlacement[qualified,ignore_grammar]
 Libs
   monadsyntax
 
@@ -482,7 +484,7 @@ Theorem for_nonslot_array_body_invoke_kept:
     for_nonslot_body_entry exps (DF H,lo,d,ctx,func,cx,c,id,env,body)
       original captured operands item (bc,benv,sbCopy,dtv,v)
       (H,k,a::rs,es,eb,G,tn,s)) /\
-  return_buf_sep d bc eb s /\
+  ghost_sites_placed ctx G s /\ return_buf_sep d bc eb s /\
   storage_trace_domain cx st0 eb.storage_trace /\
   body_const_cells_agree mods cx benv eb /\
   body_stmts_full_ok_mods mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
@@ -522,6 +524,7 @@ Theorem for_nonslot_array_body_invoke_kept:
         storage_well_formed_on cx ef (FST H) /\ return_buf_frame d c' sbBody u /\
         alloca_history func u /\ return_buf_sep d c' ef u /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+        ghost_sites_placed ctx GG u /\
         s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d c' cx ef GG tt u /\
         (!x w. not_fresh_at sbCopy x /\ lookup_var x s = SOME w ==> lookup_var x u = SOME w) /\
         (!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
@@ -577,7 +580,7 @@ Theorem for_nonslot_array_body_invoke:
     for_nonslot_body_entry exps (DF H,lo,d,ctx,func,cx,c,id,env,body)
       original captured operands item (bc,benv,sbCopy,dtv,v)
       (H,k,a::rs,es,eb,G,tn,s)) /\
-  return_buf_sep d bc eb s /\
+  ghost_sites_placed ctx G s /\ return_buf_sep d bc eb s /\
   storage_trace_domain cx st0 eb.storage_trace /\
   body_const_cells_agree mods cx benv eb /\
   body_stmts_full_ok_mods mods exps cx body /\ expr_sim_inv_mods mods bc cx benv eb /\
@@ -616,6 +619,7 @@ Theorem for_nonslot_array_body_invoke:
         cenv_top_ext bc c' ef.scopes /\ stmt_state_rel H ctx func c' cx ef u /\
         storage_well_formed_on cx ef (FST H) /\ return_buf_frame d c' sbBody u /\
         alloca_history func u /\ return_buf_sep d c' ef u /\
+        ghost_sites_placed ctx GG u /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         s.vs_alloca_next <= u.vs_alloca_next /\ ghost_inv_at (DF H) lo d c' cx ef GG tt u /\
         (!x w. not_fresh_at sbCopy x /\ lookup_var x s = SOME w ==> lookup_var x u = SOME w) /\
@@ -1747,6 +1751,30 @@ Proof
 QED
 
 (* Place the chosen iterator capture at the condition label before the first round. *)
+Triviality nonslot_path_placement:
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
+  contract_inv mods exps ctx c cx /\ MEM func ctx.ctx_functions /\
+  alloca_inv s /\ ghost_sites_placed ctx G s /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PARAM ==>
+  ghost_sites_placed ctx G' t
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac bodyInvParamPrefixTheory.contract_inv_function_param_prefix >>
+  drule gasOriginGhostSitePlacementTheory.gas_origin_ptr_path_after_params_ghost_sites_placed >>
+  simp[NoAsms] >>
+  impl_tac >-
+    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     disch_tac >>
+     `bb = HD func.fn_blocks` by
+       (qpat_assum `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` mp_tac >>
+        qpat_assum `s.vs_current_bb = _` (once_rewrite_tac o single) >>
+        Cases_on `func.fn_blocks` >>
+        simp[venomInstTheory.lookup_block_def, FIND_thm]) >>
+     qexists `inst` >> gvs[]) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem nonslot_stage_run[local]:
   sp = SND (nonslot_iter_stage c loc sty fty saA) /\
   lookup_block sp.cs_current_bb func.fn_blocks = SOME
@@ -1762,6 +1790,7 @@ Theorem nonslot_stage_run[local]:
   (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saA x) ==>
   ?b Gb tb.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,Ga,ta) [] (OK b,Gb,tb)) /\
+    (ghost_sites_placed ctx Ga a ==> ghost_sites_placed ctx Gb b) /\
     b.vs_current_bb = sp.cs_current_bb /\ b.vs_inst_idx = LENGTH sp.cs_current_insts /\
     b.vs_halted = a.vs_halted /\ b.vs_memory = a.vs_memory /\
     b.vs_labels = a.vs_labels /\
@@ -1870,6 +1899,8 @@ Theorem for_nonslot_array_entry_full_kept:
     ptr_buf_ok c e p.ptr_operand Gu u) ==>
   ?dw bw s G tn.
     s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
+    (contract_inv mods exps ctx c cx /\ MEM func ctx.ctx_functions /\
+     ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx G s) /\
     ctor_immutable_kept lo [] c cx u tu s tn /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK s,G,tn) /\
@@ -2082,6 +2113,29 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
    s.vs_labels = b.vs_labels` by
     (qpat_assum `s = jump_to _ _` SUBST1_TAC >>
      Cases_on `dyn` >> simp[NoAsms,jump_to_def,update_var_def]) >>
+  `contract_inv mods exps ctx c cx /\ MEM func ctx.ctx_functions /\
+   ghost_sites_placed ctx Gu u ==> ghost_sites_placed ctx G s` by
+    (strip_tac >>
+     `ghost_sites_placed ctx Ga a` by
+       (qpat_assum `ghost_sites_placed ctx Gu u ==> _` (drule_then ACCEPT_TAC)) >>
+     `ghost_sites_placed ctx Gb b` by
+       (qpat_assum `ghost_sites_placed ctx Ga a ==> _` (drule_then ACCEPT_TAC)) >>
+     `alloca_inv b` by
+       (qpat_assum `!H. stmt_state_rel H ctx func c cx em u ==> _`
+          (qspec_then `storage_trace_horizon em.storage_trace`
+            (drule_then (ACCEPT_TAC o cj 2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)))) >>
+     qpat_assum `!D. gas_origin_ptr_path _ (b,Gb,tb) [] (OK s,G,tn)`
+       (qspec_then `DF (storage_trace_horizon em.storage_trace)` (fn path =>
+         irule (REWRITE_RULE [AND_IMP_INTRO]
+           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] nonslot_path_placement) path)))) >>
+     qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
+     qexistsl [`mk_inst sp.cs_next_id JMP [Label entry] []`,
+       `<|bb_label := sp.cs_current_bb;
+          bb_instructions := sp.cs_current_insts ++ [mk_inst sp.cs_next_id JMP [Label entry] []]|>`] >>
+     qpat_assum `b.vs_current_bb = sp.cs_current_bb` (pure_rewrite_tac o single) >>
+     qpat_assum `b.vs_inst_idx = LENGTH sp.cs_current_insts` (pure_rewrite_tac o single) >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC, simp[NoAsms,get_instruction_def,EL_LENGTH_APPEND_0,mk_inst_def]]) >>
   qpat_x_assum `s = jump_to _ _` (mk_asm "control") >>
   `xd NOTIN writes` by
     (qpat_assum `ALL_DISTINCT [xd;idx;done_var;next_var]` mp_tac >>
@@ -2107,6 +2161,7 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
   drule abiEncodeMaterializeTheory.materialize_vv_post_operand >>
   disch_then (qx_choose_then `bw` assume_tac) >>
   qexistsl [`dw`, `bw`, `s`, `G`, `tn`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
@@ -3707,7 +3762,7 @@ Theorem for_nonslot_array_scoped_body_at[local]:
       (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
       (len_op,idx,bw) (xd,dw,capacity,aidItem) (bc,benv,sbCopy,dtv,v)
       (H,k,a::rs,es,eb,G,tn,s)) /\
-  return_buf_sep d bc eb s /\
+  ghost_sites_placed ctx G s /\ return_buf_sep d bc eb s /\
   storage_trace_domain cx st0 eb.storage_trace /\
   expr_sim_inv_mods mods c cx env em /\ local_ptrs_rel func c em.scopes u /\
   well_typed_expr env e /\ expr_writes_ok (\_. F) e /\
@@ -3755,12 +3810,14 @@ Theorem for_nonslot_array_scoped_body_at[local]:
   local_ptrs_reserved c saL /\ not_fresh_at sbCopy idx /\ not_fresh_at sbCopy xd /\
   (!p. vv_operand vv = Var p \/ len_op = Var p ==> not_fresh_at saL p) /\
   (!z J tz. z.vs_current_bb = incr /\ z.vs_inst_idx = 0 /\
+    ghost_sites_placed ctx (FST J) z /\
     (!H. valid_horizon cx st0 H tz.storage_trace ==>
       for_nonslot_live exps (DF H,lo,d,ctx,func,cx,c,id,env,body)
         (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
         (len_op,idx,bw) (xd,dw,capacity,aidItem) (H,k,a::rs,tz,c,tz,FST J,SND J,z)) ==>
     ?t Gf tf.
       ctor_immutable_kept lo [] bc cx z (SND J) t tf /\
+      ghost_sites_placed ctx Gf t /\
       !H. valid_horizon cx st0 H tz.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (z,FST J,SND J) [] (OK t,Gf,tf) /\
@@ -3777,7 +3834,7 @@ Theorem for_nonslot_array_scoped_body_at[local]:
     (eb,s,G,tn)
     (\H out ef GG tt t. ?b. out = INL b /\
         ctor_immutable_kept lo (stmts_accesses mods body) bc cx s tn t tt /\
-        ef.gas_obs = [] /\ ~t.vs_halted /\ return_buf_sep d c ef t /\
+        ghost_sites_placed ctx GG t /\ ef.gas_obs = [] /\ ~t.vs_halted /\ return_buf_sep d c ef t /\
         (b ==> stmt_lands lctx sb (INL ()) t /\ ~block_is_terminated sb /\
           cenv_top_ext c c ef.scopes /\ stmt_state_rel H ctx func c cx ef t /\
           storage_well_formed_on cx ef (FST H) /\ return_buf_frame d c sb t /\
@@ -3859,10 +3916,12 @@ Resume for_nonslot_array_scoped_body_at[uniform_suffix]:
           valid_horizon_frame)) >>
      simp[evaluation_state_accfupds,
           cj 2 vyperStorageTraceTheory.evaluate_storage_trace_frame]) >>
-  `ef.gas_obs = []` by
+  `ef.gas_obs = [] /\ ghost_sites_placed ctx G1 t` by
     (qpat_assum `!H. _ ==> Qraw H _ _ _ _ _`
-       (qspec_then `storage_trace_horizon ef.storage_trace` mp_tac) >>
-     simp[Abbr `Qraw`] >> metis_tac[]) >>
+       (qspec_then `storage_trace_horizon ef.storage_trace` (drule_then mp_tac)) >>
+     simp[Abbr `Qraw`,NoAsms] >>
+     disch_then (CONJUNCTS_THEN2 (qx_choose_then `cpost` strip_assume_tac) kall_tac) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `ef with gas_obs := [] = ef` by simp[evaluation_state_component_equality] >>
   `eval_stmts cx body (eb with gas_obs := obs) = (raw,ef)` by
     (qpat_assum `ef with gas_obs := [] = ef` (fn upd =>
@@ -4016,6 +4075,9 @@ Resume for_nonslot_array_scoped_body_at[continue_suffix]:
     `raw = INL () \/ raw = INR ContinueException`
   >- (qpat_assum `(case raw of _ => _ | _ => _) = INL F` mp_tac >>
       namedCases_on `raw` ["x","ex"] >> simp[AllCaseEqs()]) >>
+  `ghost_sites_placed ctx G1 z` by
+    (Cases_on `raw = INL ()` >>
+     simp[Abbr `z`,gasOriginGhostSitePlacementTheory.ghost_sites_placed_jump_to]) >>
   `return_buf_sep d c ep z` by suspend "continue_return_buffer" >>
   suspend "continue_live_frame"
 QED
@@ -4060,7 +4122,7 @@ Resume for_nonslot_array_scoped_body_at[continue_live_frame]:
   (impl_tac >-
     (simp[NoAsms] >> conj_tac
      >- (qpat_assum `z.vs_current_bb = _` (ACCEPT_TAC o REWRITE_RULE [COND_CLAUSES])) >>
-     conj_tac >> first_assum ACCEPT_TAC)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`t'`,`G'`,`tn'`] strip_assume_tac) >>
   qexistsl [`t'`,`G'`,`tn'`] >> qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ep.storage_trace ==> _`
@@ -4825,7 +4887,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
-  return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\ return_buf_sep d c em u /\
   vs = MAP Value xs /\
   (?obs. !tail. eval_expr cx e (es0 with gas_obs := obs ++ tail) =
                  (INL rv,em with gas_obs := tail)) /\
@@ -4956,6 +5018,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
@@ -5007,6 +5070,7 @@ QED
 Resume for_nonslot_array_round_contracts_at_with_prefix_kept[entry]:
   `?dw bw s G tn.
      s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
+     ghost_sites_placed ctx G s /\
      ctor_immutable_kept lo [] c cx u tu s tn /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -5014,9 +5078,21 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[entry]:
        for_nonslot_live exps (DF H,lo,d,ctx,func,cx,c,id,env,loop_body)
          (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
          (len_op,idx,bw) (xd,dw,capacity,aidItem) (H,0,vs,em,c,em,G,tn,s))` by
-    (irule for_nonslot_array_entry_full_kept >>
-     qpat_assum `for_nonslot_layout _ _ _ _ _ _ _` (irule_at Any) >>
-     qexistsl [`n`,`mods`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (qspecl_then
+       [`c`,`id`,`fty`,`e`,`sty`,`bd`,`ret_ty`,`loop_body`,`func`,`shadow_func`,
+        `sa0`,`vv`,`sbExpr`,`shadow_sa0`,`shadow_sbExpr`,`loc`,`len_op`,`saL`,
+        `bc`,`saD`,`saA`,`xd`,`capacity`,`aidItem`,`entry`,`cond`,`bod`,`incr`,
+        `exit`,`idx`,`invalid`,`valid`,`done_var`,`next_var`,`sa`,`stride`,`off_op`,
+        `sm`,`sum_op`,`sn`,`addr`,`saCopy`,`sbCopy`,`sbBody`,`sj`,`sb`,
+        `shadow_sbCopy`,`shadow_sbBody`,`n`,`d`,`s0`,`ctx`,`u`,`cx`,`st0`,`em`,
+        `env`,`vs`,`stv`,`xs`,`av`,`rv`,`tu`,`lo`,`es0`,`G0`,`tn0`,`Gu`,`DF`,
+        `gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac for_nonslot_array_entry_full_kept >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then (qx_choosel_then [`dw`,`bw`,`s`,`G`,`tn`] strip_assume_tac) >>
+     `ghost_sites_placed ctx G s` by
+       (qpat_assum `contract_inv _ _ _ _ _ /\ _ ==> ghost_sites_placed ctx G s` irule >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qexistsl [`dw`,`bw`,`s`,`G`,`tn`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
     fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> _ /\ for_nonslot_live _ _ _ _ _ _ _`
@@ -5043,6 +5119,28 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[entry]:
 QED
 
 Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
+  `!D z J tz t G1 tn1.
+    z.vs_current_bb = cond /\ z.vs_inst_idx = 0 /\
+    alloca_inv z /\ ghost_sites_placed ctx J z /\
+    gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (z,J,tz) [] (OK t,G1,tn1) ==>
+    ghost_sites_placed ctx G1 t` by
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `~array_iter_rereads_length c bd loc loop_body` by
+       (irule array_iter_rereads_length_nonslot >> Cases_on `loc` >>
+        fs[is_slot_addressed_def]) >>
+     `?bb inst. lookup_block cond func.fn_blocks = SOME bb /\
+       get_instruction bb 0 = SOME inst /\ inst.inst_opcode <> PARAM` by
+       (qhdtm_assum `for_nonslot_layout`
+          (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
+        qpat_assum `~array_iter_rereads_length c bd loc loop_body` (fn guard =>
+          qpat_assum `lookup_block cond func.fn_blocks = _` (fn th =>
+            simp[NoAsms,th,guard,get_instruction_def,mk_inst_def,iter_condition_insts_def]))) >>
+     qpat_assum `gas_origin_ptr_path _ (z,J,tz) [] (OK t,G1,tn1)` (fn path =>
+       irule (REWRITE_RULE [AND_IMP_INTRO]
+         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] nonslot_path_placement) path))) >>
+     qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
+     qexistsl [`inst`,`bb`] >> simp[]) >>
   qabbrev_tac `Live = \H k rs es J tz z.
     for_nonslot_live exps (DF H,lo,d,ctx,func,cx,c,id,env,loop_body)
       (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
@@ -5053,7 +5151,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
      qexists `[]` >> asm_rewrite_tac[] >> simp[]) >>
   qabbrev_tac `Inv = \H rs es J tz z.
     z.vs_current_bb = cond /\ z.vs_inst_idx = 0 /\ return_buf_sep d c es z /\
-    body_const_cells_agree mods cx env es /\
+    ghost_sites_placed ctx J z /\ body_const_cells_agree mods cx env es /\
     Live H (LENGTH vs - LENGTH rs) rs es J tz z /\ Keep z tz` >>
   qabbrev_tac `Done = \H ee G1 tn1 t.
     stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sb /\
@@ -5062,6 +5160,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
     alloca_history func t /\ return_buf_sep d c ee t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+    ghost_sites_placed ctx G1 t /\
     (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
     (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
     (!x. not_fresh_at sa0 x ==>
@@ -5107,6 +5206,17 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[nil]:
     (gen_tac >> disch_tac >> qexists `LENGTH vs` >>
      qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z`
        (qspec_then `H` (drule_then mp_tac)) >> simp[Abbr `Inv`, Abbr `Live`, NoAsms]) >>
+  qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> ?k. _`
+    (qspec_then `storage_trace_horizon es.storage_trace`
+       (drule_then (qx_choose_then `k` strip_assume_tac))) >>
+  `alloca_inv z` by
+    (qhdtm_assum `for_nonslot_live`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_live_def]) >>
+     drule_then (ACCEPT_TAC o cj 2) stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
+  `ghost_sites_placed ctx J z` by
+    (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z`
+       (qspec_then `storage_trace_horizon es.storage_trace` (drule_then mp_tac)) >>
+     simp[NoAsms,Abbr `Inv`]) >>
   qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
   `sa0.cs_next_var <= sb.cs_next_var /\ ~not_fresh_at sa0 done_var` by
@@ -5122,7 +5232,11 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[nil]:
   qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (z,J,tz) _ _ /\ _`
     (qspec_then `H` (drule_then mp_tac)) >>
-  simp[Abbr `Done`, NoAsms] >> strip_tac >> asm_rewrite_tac[] >>
+  simp[Abbr `Done`, NoAsms] >> strip_tac >>
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `!D z J tz t G1 tn1. _ ==> ghost_sites_placed ctx G1 t`
+       (qspecl_then [`DF H`,`z`,`J`,`tz`,`t`,`G1`,`tn1`] match_mp_tac) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac[] >>
   conj_tac >-
     (qpat_assum `return_buf_sep d c es z ==> _` irule >> first_assum ACCEPT_TAC) >>
   qpat_assum `Keep z tz` mp_tac >> simp[NoAsms,Abbr `Keep`] >>
@@ -5151,7 +5265,8 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons]:
      simp[NoAsms, Abbr `Inv`] >> strip_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H es.storage_trace ==>
        z.vs_current_bb = cond /\ z.vs_inst_idx = 0 /\
-       return_buf_sep d c es z /\ Live H k (a::rs) es J tz z` by
+       return_buf_sep d c es z /\ ghost_sites_placed ctx J z /\
+       Live H k (a::rs) es J tz z` by
     (qx_gen_tac `H` >> disch_tac >>
      qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z`
        (qspec_then `H` (drule_then mp_tac)) >>
@@ -5168,6 +5283,17 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons]:
   drule_all for_nonslot_array_reached_head_full >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choosel_then [`v`,`eb`,`t`,`Gf`,`tnf`] strip_assume_tac)) >>
+  `ghost_sites_placed ctx Gf t` by
+    (`alloca_inv z` by
+       (qpat_assum `Live _ _ _ _ _ _ z` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        simp[NoAsms,Abbr `Live`,for_nonslot_live_def] >>
+        strip_tac >> drule_then (ACCEPT_TAC o cj 2) stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
+     qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+       (drule_then (assume_tac o cj 1)) >>
+     qpat_assum `!D z J tz t G1 tn1. _ ==> ghost_sites_placed ctx G1 t`
+       (qspecl_then [`DF (storage_trace_horizon es.storage_trace)`,`z`,`J`,`tz`,`t`,`Gf`,`tnf`]
+          match_mp_tac) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `Keep t tnf` by
     (`Keep z tz` by
        (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z`
@@ -5396,6 +5522,11 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[cons_increment]:
   qexistsl [`q`,`Gq`,`tq`] >>
   conj_tac >-
     simp[NoAsms,ctor_immutable_kept_def,Abbr `q`,Abbr `tq`,jump_to_def,update_var_def] >>
+  conj_tac >-
+    (qpat_assum `ghost_sites_placed ctx JG0 iz` mp_tac >>
+     simp[NoAsms,Abbr `q`,Abbr `Gq`,jump_to_def,update_var_def,
+          ghost_sites_placed_def,FLOOKUP_DRESTRICT] >>
+     metis_tac[]) >>
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ef.storage_trace ==> for_nonslot_live _ _ _ _ _ _ _`
     (qspec_then `H` (drule_then assume_tac)) >>
@@ -5588,7 +5719,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
-  return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\ return_buf_sep d c em u /\
   vs = MAP Value xs /\
   (?obs. !tail. eval_expr cx e (es0 with gas_obs := obs ++ tail) =
                  (INL rv,em with gas_obs := tail)) /\
@@ -5717,6 +5848,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
@@ -5787,7 +5919,7 @@ Theorem for_nonslot_array_round_contracts_at:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
-  return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\ return_buf_sep d c em u /\
   vs = MAP Value xs /\
   (?obs. !tail. eval_expr cx e (es0 with gas_obs := obs ++ tail) =
                  (INL rv,em with gas_obs := tail)) /\
@@ -5867,6 +5999,7 @@ Theorem for_nonslot_array_round_contracts_at:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
@@ -5917,7 +6050,7 @@ Theorem for_nonslot_array_round_contracts_at_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
-  return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\ return_buf_sep d c em u /\
   vs = MAP Value xs /\
   (?obs. !tail. eval_expr cx e (es0 with gas_obs := obs ++ tail) =
                  (INL rv,em with gas_obs := tail)) /\
@@ -5999,6 +6132,7 @@ Theorem for_nonslot_array_round_contracts_at_kept:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
@@ -6136,7 +6270,7 @@ Theorem for_nonslot_array_round_contracts_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
-  return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\ return_buf_sep d c em u /\
   vs = MAP Value xs /\
   (?obs. !tail. eval_expr cx e (es0 with gas_obs := obs ++ tail) =
                  (INL rv,em with gas_obs := tail)) /\
@@ -6218,6 +6352,7 @@ Theorem for_nonslot_array_round_contracts_kept:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
@@ -6287,7 +6422,7 @@ Theorem for_nonslot_array_round_contracts:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
   storage_trace_domain cx st0 em.storage_trace /\
-  return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\ return_buf_sep d c em u /\
   vs = MAP Value xs /\
   (?obs. !tail. eval_expr cx e (es0 with gas_obs := obs ++ tail) =
                  (INL rv,em with gas_obs := tail)) /\
@@ -6367,6 +6502,7 @@ Theorem for_nonslot_array_round_contracts:
       alloca_history func t /\ return_buf_sep d c ee t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa0 x ==>
