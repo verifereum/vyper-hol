@@ -4930,3 +4930,16 @@ val per_k_link_text =
              else raise Fail "per-k link: a variable split"
   in t end;
 val () = print_text "per-k link: the request-cut oracle agrees with the stop's tape" per_k_link_text;
+
+(* Endpoint (d): within one block visit of an oracle trace, no instruction
+   is visited after one whose primitive step aborts. *)
+val trace_abort_last_text = ``
+  !orc fuel ctx s p d fn c t i u a w.
+    MEM (TraceVisit p d fn c t) (trace_context orc fuel ctx s) /\
+    MEM (TraceVisit p d fn i u) (trace_context orc fuel ctx s) /\
+    c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE /\
+    step_inst_base c t = Abort a w /\
+    u.vs_current_bb = t.vs_current_bb ==>
+    u.vs_inst_idx <= t.vs_inst_idx``;
+val () = print_text "trace: nothing visited after an aborting primitive step in its block visit"
+  trace_abort_last_text;
