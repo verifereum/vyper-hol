@@ -22,6 +22,7 @@ Ancestors
   fmpStageBlockSimCode ptrSafeRun concretizePtrCoverageStaticMemReachability
   concretizePtrChronologicalHistory concretizeLayoutRequestRelations
   lowerDloadPtrRuntimeSupport[qualified,ignore_grammar]
+  venomRunBounded
 Libs
   stepInstBaseLib
 
@@ -406,6 +407,21 @@ Proof
   simp[MEM] >> rpt strip_tac >>
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
   gvs[eval_operands_def]
+QED
+
+Theorem joint_trace_create_size_ok:
+  !vs C q0 evs qs qlast i stk PG G tn fn inst s oms om hs h.
+    joint_trace vs C q0 evs qs qlast /\ i < LENGTH evs /\
+    EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+    inst_create_size_ok inst s
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all joint_trace_edge_at >> strip_tac >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  asm_rewrite_tac[] >>
+  simp[Once joint_transition_cases, inst_create_size_ok_def] >>
+  rpt strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  gvs[exec_create_def, AllCaseEqs()]
 QED
 
 Theorem step_inst_request_outcomes:
