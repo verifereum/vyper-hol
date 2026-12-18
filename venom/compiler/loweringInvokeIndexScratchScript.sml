@@ -372,6 +372,68 @@ Proof
     CASE_TAC >> simp[compile_stage_intcall_args_def] >> qid_spec_tac `st`, disch_tac])
 QED
 
+Triviality contained_intcall_invoke_origin:
+  compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
+    (call_vv,end_call) /\
+  fn_has_code start end_call func /\
+  (!e st. MEM e es /\
+          fn_has_code st (SND (compile_expr ce (expr_type e) e st)) func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_expr ce (expr_type e) e st)))) /\
+  (!e st. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH es)) /\
+          fn_has_code st (SND (compile_expr (cenv_without_defaults ce (nsid_to_string id))
+                                           (expr_type e) e st)) func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_expr (cenv_without_defaults ce (nsid_to_string id))
+                                         (expr_type e) e st)))) ==>
+  !inst. MEM inst (added_insts start end_call) /\ inst.inst_opcode = INVOKE ==>
+    Q inst \/
+    ?before_invoke after_invoke prefix supplied_ops default_ops.
+      cs_extends start before_invoke /\
+      cs_extends before_invoke after_invoke /\
+      cs_extends after_invoke end_call /\
+      fn_has_code before_invoke after_invoke func /\
+      same_blocks before_invoke after_invoke /\
+      emitted_insts before_invoke after_invoke = [inst] /\
+      decode_invoke inst = SOME
+        (internal_fn_label (ce.ce_func_ids (nsid_to_string id))
+          (nsid_to_string id) (ce.ce_func_param_types (nsid_to_string id))
+          ce.ce_is_ctor, prefix ++ supplied_ops ++ default_ops)
+Proof
+  strip_tac >> drule intcall_invoke_origins_and_operands >> strip_tac >>
+  `cs_extends start after_supplied /\ cs_extends start before_invoke /\
+   cs_extends before_invoke end_call /\ cs_extends after_supplied end_call` by
+    metis_tac[cs_extends_trans] >>
+  `fn_has_code after_return after_supplied func /\
+   fn_has_code after_supplied before_invoke func /\
+   fn_has_code before_invoke after_invoke func` by metis_tac[fn_has_code_mid] >>
+  `EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts after_return after_supplied) /\
+   EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts after_supplied before_invoke)` by
+    (conj_tac
+     >- (qspecl_then [`Q`,`func`,`compile_expr`,`ce`,`es`,`flags`,`arg_types`]
+           mp_tac stage_intcall_contained_invokes >>
+         impl_tac >- (simp[cj 1 compile_expr_ci_mono] >> metis_tac[]) >>
+         disch_then (qspec_then `after_return` mp_tac) >> gvs[])
+     >- (qspecl_then [`Q`,`func`,`compile_expr`,
+           `cenv_without_defaults ce (nsid_to_string id)`,`defaults`,
+           `DROP (LENGTH es) flags`,`DROP (LENGTH es) arg_types`]
+           mp_tac stage_intcall_contained_invokes >>
+         impl_tac >- (simp[cj 1 compile_expr_ci_mono] >> metis_tac[]) >>
+         disch_then (qspec_then `after_supplied` mp_tac) >> gvs[])) >>
+  gen_tac >> strip_tac >>
+  `MEM inst (added_insts after_return after_supplied) \/
+   MEM inst (added_insts after_supplied before_invoke) \/ inst = call_inst` by
+    (qpat_assum `!i. MEM i (added_insts start end_call) /\ _ ==> _`
+       (qspec_then `inst` mp_tac) >> simp[]) >>
+  pop_assum strip_assume_tac
+  >- (DISJ1_TAC >> fs[EVERY_MEM] >> metis_tac[])
+  >- (DISJ1_TAC >> fs[EVERY_MEM] >> metis_tac[]) >>
+  DISJ2_TAC >> qexistsl_tac
+    [`before_invoke`,`after_invoke`,`prefix`,`supplied_ops`,`default_ops`] >> simp[]
+QED
+
 Triviality checked_invoke_argument:
   lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
