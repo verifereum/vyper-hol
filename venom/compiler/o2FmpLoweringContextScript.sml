@@ -1,9 +1,9 @@
 Theory o2FmpLoweringContext
 Ancestors
-  fmpStageRel fmpStageOpBaseActual fmpRestoreCheck
+  fmpStageRel fmpStageOpBase fmpStageOpBaseActual fmpRestoreCheck
   o2FmpLoweringHandoffDefs o2FmpLoweringHandoffProps o2PassContract
   o1PassContract venomFnScheduleRunner venomInst venomInstProps venomState
-  irSupply list
+  ptrDiscipline finite_map words irSupply list
 
 Definition fmp_stage_o2_walk_def:
   fmp_stage_o2_walk rpolicy name observed sp out X X' <=>
@@ -58,4 +58,25 @@ Proof
      metis_tac[]) >>
   `observed.cu_context.ctx_entry = X.ctx_entry` by fs[fmp_lowering_view_def] >>
   drule_all fmp_actual_step_witness_at >> metis_tac[]
+QED
+
+Theorem fmp_stretch_access_ceiling:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
+  (stk = [] ==> !seed. floor = SOME seed ==>
+    ?ending. FLOOKUP fn.fn_bb_eom s.vs_current_bb = SOME ending /\ ending <= seed) /\
+  (stk <> [] ==> fmp_stretch_floor sm (w2n fmp) lo eom stk s.vs_fmp floor) ==>
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >>
+  `o1_static_inv D X (fmp_src_root vs' fmp gs) /\ max_live_eom X = SOME eom` by
+    (fs[fmp_stretch_root_def, fmp_stage_input_def] >> metis_tac[]) >>
+  mp_tac (Q.INST [`C` |-> `X`, `vs` |-> `fmp_src_root vs' fmp gs`]
+    fmp_static_frame_access_ceiling) >>
+  impl_tac >-
+    (simp[] >> rpt strip_tac >> Cases_on `stk = []` >>
+     fs[fmp_stretch_floor_def] >> metis_tac[arithmeticTheory.NOT_LESS_EQUAL]) >>
+  simp[]
 QED

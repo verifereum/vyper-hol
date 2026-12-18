@@ -19,7 +19,7 @@ Ancestors
   contextCodegenRel venomExecSemantics venomInst list
   fmpStageOpBaseRoot fmpStageOpBaseActual o1LowerDloadGhost finite_map
   fmpRestoreErase fmpRestoreEraseShape fmpRestoreErasePlan venomWf venomWfProps
-  fmpStageControlLayout fmpRestoreEraseEntry fmpEntryRootPhase
+  fmpStageControlLayout fmpRestoreEraseEntry fmpEntryRootPhase decodeStopReach[qualified]
 
 (* Why: o1_inv 3 and o1_ctx_shape hold of every function, and
    o1_static_inv's access_ok/taint_ok of every frame_reachable point, at
@@ -57,6 +57,30 @@ Proof
   gvs[] >> Cases_on `stk` >> gvs[LAST_DEF] >> metis_tac[]
 QED
 
+Theorem fmp_static_frame_access_ceiling:
+  o1_static_inv D C vs /\ max_live_eom C = SOME eom /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  (!seed. floor = SOME seed /\ seed < eom ==>
+    ?ending. FLOOKUP (if stk = [] then fn else (LAST stk).cf_fn).fn_bb_eom
+      (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+        SOME ending /\ ending <= seed) ==>
+  decode_stop G tn fn s \/
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >> Cases_on `decode_stop G tn fn s` >> simp[] >>
+  irule fmp_memory_ceiling_access >> conj_tac
+  >~ [`access_ok eom G fn inst s`]
+  >- (fs[o1_static_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!seed. floor = SOME seed /\ seed < eom ==> _`
+    (qspec_then `seed` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
+  qexists_tac `ending` >> simp[] >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  drule frame_reachable_entry_frame >> strip_tac >>
+  fs[o1_static_inv_def] >> metis_tac[]
+QED
+
 Theorem fmp_stage_frame_access_ceiling:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -65,21 +89,14 @@ Theorem fmp_stage_frame_access_ceiling:
   decode_stop G tn fn s \/
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
-  strip_tac >> Cases_on `decode_stop G tn fn s` >> simp[] >>
-  `!Q v c k pp gg tt f i u.
-      frame_reachable_while Q v c k pp gg tt f i u ==>
-      frame_reachable v c k pp gg tt f i u` by
-    (ho_match_mp_tac frame_reachable_while_ind >>
-     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by metis_tac[] >>
-  mp_tac fmp_locked_floor_access >>
+  strip_tac >>
+  mp_tac (Q.INST [`D` |-> `D`, `PG` |-> `PG`, `vs` |-> `vs`]
+    fmp_static_frame_access_ceiling) >>
   impl_tac >-
-    (asm_rewrite_tac[] >> conj_tac
-     >- (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
-     rpt gen_tac >> strip_tac >>
+    (fs[fmp_stage_ctx_def, o1_inv_def] >> rpt strip_tac >>
+     qpat_x_assum `floor = SOME seed` SUBST_ALL_TAC >>
+     drule fmp_locked_floor_entry_bound >> strip_tac >>
      drule fmp_entry_snapshot_source >> strip_tac >>
-     drule frame_reachable_entry_frame >> strip_tac >>
-     gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
      Cases_on `stk = []` >> gvs[] >> metis_tac[]) >>
   simp[]
 QED

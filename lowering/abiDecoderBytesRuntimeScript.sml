@@ -2,7 +2,7 @@
 Theory abiDecoderBytesRuntime
 Ancestors
   abiDecoderBytesMemory abiEncoderRounding abiDecoderRange abiDecoderBytesPhases
-  abiDecoderContract
+  abiDecoderContract contractABIProps[qualified,ignore_grammar]
   emitHelperProps exprLoweringProps compileEnv loweringStateRelDefs emitHelper
   venomState venomExecSemantics venomExecProofs venomInst words arithmetic list
 Libs wordsLib
@@ -32,7 +32,7 @@ Proof
   `(word_1comp 31w:bytes32) = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w` by EVAL_TAC >>
   `((n2w c:bytes32) + 31w) = n2w (c+31)` by simp[word_add_n2w] >>
   asm_rewrite_tac [] >> once_rewrite_tac [WORD_AND_COMM] >>
-  irule abi_encoder_round_mask_n2w >> asm_rewrite_tac []
+  irule contractABIPropsTheory.abi_encoder_round_mask_n2w >> asm_rewrite_tac []
 QED
 
 (* NOT is the only new pure opcode in the bytes tail. *)

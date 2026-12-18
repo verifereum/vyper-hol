@@ -134,13 +134,14 @@ QED
 (* Why: a kept instruction runs at the control map's index on the target,
    past its point's restore when that has run; an unrestored point is no
    reclaim point (fmp_stage_plan_point), so it has no restore. *)
-Theorem fmp_frame_target_inst_at:
+Theorem fmp_frame_target_fetch_at:
   wf_function fn /\ pre_fmp_opcode inst.inst_opcode /\ active_inst fn inst s /\
   ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
   (~restored ==> ~is_terminator inst.inst_opcode) /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
     fn fn' PG G tv s t ==>
-  active_inst fn' inst t
+  ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+       get_instruction bb t.vs_inst_idx = SOME inst /\ active_inst fn' inst t
 Proof
   strip_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -152,15 +153,30 @@ Proof
     (drule lookup_block_MEM >> fs[wf_function_def, EVERY_MEM]) >>
   gvs[fmp_frame_rel_at_def] >>
   drule_all fmp_stage_kept_inst_at >> strip_tac >>
-  simp[active_inst_def] >> qexists_tac `bb'` >>
+  `t.vs_inst_idx < LENGTH bb'.bb_instructions /\
+   EL t.vs_inst_idx bb'.bb_instructions = EL s.vs_inst_idx bb.bb_instructions` by
+    (Cases_on `restored` >> gvs[] >>
+     Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN
+               FDOM (fmp_stage_plan infos ctx fn)` >> gvs[] >>
+     drule_all fmp_stage_plan_point >>
+     gvs[fmp_is_reclaim_point_def, fmp_callee_info_def,
+         fmp_invoke_target_def] >>
+     rpt strip_tac >> gvs[is_terminator_def]) >>
   imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
-  Cases_on `restored` >> gvs[] >>
-  Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN
-            FDOM (fmp_stage_plan infos ctx fn)` >> gvs[] >>
-  drule_all fmp_stage_plan_point >>
-  gvs[fmp_is_reclaim_point_def, fmp_callee_info_def,
-      fmp_invoke_target_def] >>
-  rpt strip_tac >> gvs[is_terminator_def]
+  qpat_x_assum `t.vs_inst_idx = _` (assume_tac o SYM) >>
+  qexists_tac `bb'` >> asm_rewrite_tac [get_instruction_def, active_inst_def] >>
+  simp[] >> qexists_tac `bb'` >> simp[]
+QED
+
+Theorem fmp_frame_target_inst_at:
+  wf_function fn /\ pre_fmp_opcode inst.inst_opcode /\ active_inst fn inst s /\
+  ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
+  (~restored ==> ~is_terminator inst.inst_opcode) /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tv s t ==>
+  active_inst fn' inst t
+Proof
+  strip_tac >> drule_all fmp_frame_target_fetch_at >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem fmp_stage_target_inst_from_layout:

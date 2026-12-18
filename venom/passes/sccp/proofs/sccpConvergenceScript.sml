@@ -13,7 +13,8 @@ Theory sccpConvergence
 Ancestors
   sccpDefs dfAnalyzeProps dfAnalyzeProofs cfgAnalysisProps
   venomInst venomWf venomState finite_map list pred_set arithmetic
-  dfAnalyzeDefs latticeDefs worklistDefs option venomFnInstsProofs
+  dfAnalyzeDefs latticeDefs worklistDefs worklistWfProofs option
+  venomFnInstsProofs
 Libs
   BasicProvers
 
@@ -992,31 +993,6 @@ Proof
       simp[SUBMAP_FUNION_ID] >> metis_tac[MEM])
 QED
 
-(* Fold from populate submap: for each label in the list, the fold inst_map
-   is a submap of the final populated ds_inst *)
-Theorem sccp_populate_inst_submap:
-  !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st
-   lbl bb.
-    MEM lbl lbls /\ ALL_DISTINCT lbls /\
-    lookup_block lbl bbs = SOME bb ==>
-    SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
-           (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl))
-      SUBMAP
-    (df_populate_inst dir bottom join transfer edge_transfer
-       ctx entry_val cfg bbs lbls st).ds_inst
-Proof
-  rpt strip_tac >>
-  simp[dfAnalyzeProofsTheory.populate_inst_ds_inst] >>
-  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
-  qho_match_abbrev_tac `_ SUBMAP FOLDL (\acc lbl. FUNION (f lbl) acc) _ _` >>
-  `SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
-        (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl)) =
-    f lbl` by simp[Abbr `f`] >>
-  pop_assum SUBST1_TAC >>
-  irule foldl_funion_submap >> rw[Abbr `f`] >>
-  irule dfAnalyzeProofsTheory.fold_block_keys_disjoint >> simp[]
-QED
-
 (* Helper: FOLDL FUNION membership — if k in FDOM (FOLDL FUNION),
    then k came from some f(l) with MEM l lbls *)
 Triviality foldl_funion_mem[local]:
@@ -1236,75 +1212,124 @@ Proof
   IF_CASES_TAC >> gvs[]
 QED
 
-Triviality sccp_worklist_next:
-  sccp_measure_inv fn st /\ set (fn_labels fn) SUBSET FDOM st.ds_boundary /\
-  EVERY (\lbl. MEM lbl (fn_labels fn)) (lbl::todo) ==>
-  sccp_measure_inv fn (SND (sccp_worklist_step fn (lbl::todo,st))) /\
-  set (fn_labels fn) SUBSET FDOM (SND (sccp_worklist_step fn (lbl::todo,st))).ds_boundary /\
-  EVERY (\lbl. MEM lbl (fn_labels fn)) (FST (sccp_worklist_step fn (lbl::todo,st))) /\
-  (inv_image ($< LEX $<)
-    (\(queue,state). (sccp_measure_bound fn - sccp_measure fn state, LENGTH queue)))
-    (sccp_worklist_step fn (lbl::todo,st)) (lbl::todo,st)
-Proof
-  simp[] >> rpt strip_tac >>
-  `lbl IN FDOM st.ds_boundary` by fs[SUBSET_DEF] >>
-  qabbrev_tac `next = df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
+Theorem sccp_worklist_converges:
+  !fn process queue initial result.
+  wf_function fn /\
+  process = df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
     sccp_edge_transfer fn
     (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks lbl st` >>
-  `sccp_worklist_step fn (lbl::todo,st) =
-    if next = st then (todo,st)
-    else (todo ++ cfg_succs_of (cfg_analyze fn) lbl,next)` by
-    (irule sccp_worklist_step_eq >> simp[Abbr `next`]) >>
-  Cases_on `next = st` >> simp[relationTheory.inv_image_def, pairTheory.LEX_DEF] >>
-  `sccp_measure_inv fn next` by simp[Abbr `next`, sccp_measure_inv_preserved] >>
-  `set (fn_labels fn) SUBSET FDOM next.ds_boundary` by
-    (qunabbrev_tac `next` >> simp_tac std_ss [sccp_process_eq, LET_THM] >>
-     pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[FDOM_FUPDATE, SUBSET_DEF] >>
-     fs[SUBSET_DEF]) >>
-  `EVERY (\lbl. MEM lbl (fn_labels fn)) (cfg_succs_of (cfg_analyze fn) lbl)` by
-    (simp[EVERY_MEM] >> fs[sccp_measure_inv_def] >>
-     metis_tac[cfgCorrectnessProofTheory.cfg_analyze_succ_labels]) >>
-  `sccp_measure fn st < sccp_measure fn next` by
-    (qunabbrev_tac `next` >> irule sccp_measure_monotone >> simp[]) >>
-  `sccp_measure fn next <= sccp_measure_bound fn` by
-    (irule sccp_measure_bounded >> fs[sccp_measure_inv_def]) >>
-  simp[ADD1] >> DECIDE_TAC
-QED
-
-Theorem sccp_worklist_induction:
-  !fn (P : string list # sccp_lattice df_state -> bool).
-    (!lbl todo st. P (lbl::todo,st) /\ sccp_measure_inv fn st /\
-      set (fn_labels fn) SUBSET FDOM st.ds_boundary /\
-      EVERY (\lbl. MEM lbl (fn_labels fn)) (lbl::todo) ==>
-      P (sccp_worklist_step fn (lbl::todo,st))) ==>
-    !p. P p /\ sccp_measure_inv fn (SND p) /\
-      set (fn_labels fn) SUBSET FDOM (SND p).ds_boundary /\
-      EVERY (\lbl. MEM lbl (fn_labels fn)) (FST p) ==>
-      FST (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p) = [] /\
-      P (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p) /\
-      sccp_measure_inv fn (SND (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p)) /\
-      set (fn_labels fn) SUBSET
-        FDOM (SND (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p)).ds_boundary
+    (cfg_analyze fn) fn.fn_blocks /\
+  queue = (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]) /\
+  initial = init_df_state sccp_bottom (fn_labels fn) /\
+  result = wl_iterate (\lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl) process
+    (cfg_succs_of (cfg_analyze fn)) queue initial ==>
+  (?n. FST (FUNPOW (wl_step (\lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl) process
+          (cfg_succs_of (cfg_analyze fn))) n (queue,initial)) = []) /\
+  sccp_measure_inv fn (SND result) /\
+  set (fn_labels fn) SUBSET FDOM (SND result).ds_boundary /\
+  (SND result).ds_inst = FEMPTY /\
+  WHILE (\p. FST p <> []) (sccp_worklist_step fn) (queue,initial) = result
 Proof
   rpt gen_tac >> strip_tac >>
-  qabbrev_tac `R = inv_image ($< LEX $<) (\(todo,st).
-    (sccp_measure_bound fn - sccp_measure fn st, LENGTH (todo:string list)))` >>
-  `WF R` by simp[Abbr `R`, relationTheory.WF_inv_image, pairTheory.WF_LEX, prim_recTheory.WF_LESS] >>
-  pop_assum (ho_match_mp_tac o MATCH_MP relationTheory.WF_INDUCTION_THM) >>
-  PairCases >> rename1 `FST (todo,st)` >> Cases_on `todo` >> simp[] >>
-  rpt strip_tac >>
-  simp[Once WhileTheory.WHILE] >>
-  first_x_assum (qspec_then `sccp_worklist_step fn (h::t,st)` mp_tac) >>
-  `R (sccp_worklist_step fn (h::t,st)) (h::t,st) /\
-   sccp_measure_inv fn (SND (sccp_worklist_step fn (h::t,st))) /\
-   set (fn_labels fn) SUBSET FDOM (SND (sccp_worklist_step fn (h::t,st))).ds_boundary /\
-   EVERY (\lbl. MEM lbl (fn_labels fn)) (FST (sccp_worklist_step fn (h::t,st)))` by
-    (mp_tac (Q.INST [`fn` |-> `fn`, `lbl` |-> `h`, `todo` |-> `t`, `st` |-> `st`]
-       sccp_worklist_next) >>
-     simp[Abbr `R`] >> strip_tac >> simp[]) >>
-  simp[] >> disch_then irule >> metis_tac[]
+  qabbrev_tac `valid = \lbl. MEM lbl (fn_labels fn)` >>
+  qabbrev_tac `P = \state. sccp_measure_inv fn state /\
+    set (fn_labels fn) SUBSET FDOM state.ds_boundary /\ state.ds_inst = FEMPTY` >>
+  qabbrev_tac `deps = cfg_succs_of (cfg_analyze fn)` >>
+  qabbrev_tac `changed = (\lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl)` >>
+  qabbrev_tac `advance = wl_step changed process deps` >>
+  `!lbl state. changed lbl state (process lbl state) <=>
+      process lbl state <> state` by
+    simp[Abbr `changed`, SIMP_RULE std_ss [LET_THM] df_process_changed_equiv] >>
+  `P initial /\ EVERY valid queue` by
+    (fs[Abbr `P`, Abbr `valid`, sccp_worklist_initial] >>
+     simp[init_df_state_def]) >>
+  `!l. valid l ==> EVERY valid (deps l)` by
+    (simp[Abbr `valid`, Abbr `deps`, EVERY_MEM] >>
+     metis_tac[cfgCorrectnessProofTheory.cfg_analyze_succ_labels]) >>
+  `!l state. P state ==> P (process l state)` by
+    (simp[Abbr `P`] >> rpt strip_tac
+     >- simp[sccp_measure_inv_preserved]
+     >- (simp_tac std_ss [sccp_process_eq, LET_THM] >>
+         pairarg_tac >> simp[] >> IF_CASES_TAC >>
+         fs[FDOM_FUPDATE, SUBSET_DEF])
+     >> simp[df_process_block_inst_unchanged]) >>
+  `!l state. valid l /\ P state /\ process l state <> state ==>
+      sccp_measure_bound fn - sccp_measure fn (process l state) <
+      sccp_measure_bound fn - sccp_measure fn state` by (
+    rpt strip_tac >>
+    `sccp_measure fn state < sccp_measure fn (process l state)` by
+      (gvs[Abbr `P`, Abbr `valid`] >>
+       irule sccp_measure_monotone >> simp[MEM_APPEND]) >>
+    `sccp_measure fn (process l state) <= sccp_measure_bound fn` by
+      (irule sccp_measure_bounded >> fs[Abbr `P`, sccp_measure_inv_def]) >>
+    DECIDE_TAC) >>
+  `?n. FST (FUNPOW advance n (queue,initial)) = []` by
+    (qunabbrev_tac `advance` >>
+     qspecl_then [`($<):num -> num -> bool`,
+       `\state:sccp_lattice df_state. sccp_measure_bound fn - sccp_measure fn state`,
+       `changed`, `process`, `deps`, `P`, `valid`] mp_tac wl_terminates_wf >>
+     impl_tac
+     >- (BETA_TAC >> rpt conj_tac
+         >- ACCEPT_TAC prim_recTheory.WF_LESS
+         >- first_assum ACCEPT_TAC
+         >- first_assum ACCEPT_TAC
+         >- (rpt strip_tac >> qpat_assum `!l state. P state ==> P (process l state)` irule >>
+             first_assum ACCEPT_TAC)
+         >> first_assum ACCEPT_TAC) >>
+     disch_then (qspecl_then [`queue`, `initial`] mp_tac) >> simp[]) >>
+  suspend "result"
 QED
+
+Resume sccp_worklist_converges[result]:
+  qabbrev_tac `loop_inv = \p. P (SND p) /\ EVERY valid (FST p)` >>
+  `loop_inv (queue,initial)` by (simp_tac std_ss [Abbr `loop_inv`] >> metis_tac[]) >>
+  `!p. loop_inv p ==> loop_inv (advance p) /\ sccp_worklist_step fn p = advance p` by (
+    qx_gen_tac `work` >> PairCases_on `work` >>
+    rename1 `loop_inv (todo,work_state) ==> _` >> Cases_on `todo`
+    >- simp[Abbr `advance`, wl_step_def, sccp_worklist_step_def] >>
+    rename1 `loop_inv (lbl::rest,work_state) ==> _` >>
+    strip_tac >>
+    `lbl IN FDOM work_state.ds_boundary` by
+      fs[Abbr `loop_inv`, Abbr `P`, Abbr `valid`, SUBSET_DEF] >>
+    `sccp_worklist_step fn (lbl::rest,work_state) =
+     if process lbl work_state = work_state then (rest,work_state)
+     else (rest ++ deps lbl,process lbl work_state)` by
+      (simp[Abbr `deps`] >> irule sccp_worklist_step_eq >> simp[]) >>
+    qpat_x_assum `process = _` (K ALL_TAC) >>
+    Cases_on `process lbl work_state = work_state` >>
+    fs[Abbr `loop_inv`, Abbr `advance`, wl_step_def, EVERY_APPEND]) >>
+  `loop_inv result` by (
+    qunabbrev_tac `advance` >>
+    qspecl_then [`changed`, `process`, `deps`, `queue`, `initial`, `loop_inv`]
+      mp_tac wl_iterate_exit_invariant >>
+    metis_tac[]) >>
+  `!n. FUNPOW advance n (queue,initial) =
+       FUNPOW (sccp_worklist_step fn) n (queue,initial)` by (
+    gen_tac >> irule arithmeticTheory.FUNPOW_CONG >> rpt strip_tac >>
+    `loop_inv (FUNPOW advance m (queue,initial))` by
+      (irule arithmeticTheory.FUNPOW_invariant >> metis_tac[]) >>
+    metis_tac[]) >>
+  `WHILE (\p. FST p <> []) (sccp_worklist_step fn) (queue,initial) =
+   WHILE (\p. FST p <> []) advance (queue,initial)` by (
+    qpat_x_assum `queue = _` (K ALL_TAC) >>
+    qpat_x_assum `initial = _` (K ALL_TAC) >>
+    qspecl_then [`\p. FST p <> []`, `sccp_worklist_step fn`, `(queue,initial)`]
+      mp_tac (Q.GENL [`P`, `f`, `s`] WhileTheory.WHILE_FUNPOW) >>
+    qspecl_then [`\p. FST p <> []`, `advance`, `(queue,initial)`]
+      mp_tac (Q.GENL [`P`, `f`, `s`] WhileTheory.WHILE_FUNPOW) >>
+    simp_tac std_ss [] >>
+    `FST (FUNPOW (sccp_worklist_step fn) n (queue,initial)) = []` by
+      metis_tac[] >>
+    `?k. FST (FUNPOW advance k (queue,initial)) = []` by
+      (qexists_tac `n` >> first_assum ACCEPT_TAC) >>
+    `?k. FST (FUNPOW (sccp_worklist_step fn) k (queue,initial)) = []` by
+      (qexists_tac `n` >> first_assum ACCEPT_TAC) >>
+    simp[] >> metis_tac[]) >>
+  fs[Abbr `loop_inv`, Abbr `P`, Abbr `advance`, Abbr `deps`, Abbr `changed`, wl_iterate_def] >>
+  qexists_tac `n` >> gvs[]
+QED
+
+Finalise sccp_worklist_converges
 
 Theorem sccp_analysis_worklist:
   sccp_df_analyze fn =
@@ -1329,6 +1354,52 @@ Proof
   asm_rewrite_tac[]
 QED
 
+Triviality df_accumulating_entry_only[local]:
+  df_joined_val_with (df_accumulating_iteration with di_entry_only := T) =
+    df_joined_val /\
+  df_process_block_with (df_accumulating_iteration with di_entry_only := T) =
+    df_process_block /\
+  df_populate_inst_with (df_accumulating_iteration with di_entry_only := T) =
+    df_populate_inst
+Proof
+  simp[FUN_EQ_THM, df_accumulating_iteration_def, df_joined_val_def,
+       df_joined_val_with_def, df_process_block_def, df_process_block_with_def,
+       df_populate_inst_def, df_populate_inst_with_def]
+QED
+
+Triviality sccp_analyze_entry_only[local]:
+  wf_function fn ==>
+  sccp_df_analyze fn =
+    df_analyze_with (df_accumulating_iteration with di_entry_only := T)
+      Forward sccp_bottom sccp_join sccp_transfer_inst sccp_edge_transfer fn
+      (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn)) fn
+Proof
+  strip_tac >>
+  simp_tac std_ss [sccp_analysis_worklist, df_analyze_with_def, LET_THM,
+                   df_accumulating_entry_only, direction_case_def, GSYM fn_labels_def] >>
+  simp[df_accumulating_iteration_def] >>
+  qmatch_goalsub_abbrev_tac `SND (wl_iterate changed process deps queue initial)` >>
+  mp_tac (Q.SPECL [`fn`, `process`, `queue`, `initial`,
+    `wl_iterate changed process deps queue initial`] sccp_worklist_converges) >>
+  simp[Abbr `changed`, Abbr `process`, Abbr `deps`, Abbr `queue`, Abbr `initial`]
+QED
+
+Theorem sccp_analysis_fold_submap:
+  wf_function fn /\ lookup_block lbl fn.fn_blocks = SOME bb ==>
+  SND (df_fold_block Forward (sccp_transfer_inst fn) lbl bb.bb_instructions
+         (sccp_joined fn (sccp_df_analyze fn) lbl)) SUBMAP
+    (sccp_df_analyze fn).ds_inst
+Proof
+  strip_tac >>
+  simp[GSYM sccp_joined_eq, sccp_analyze_entry_only] >>
+  qspecl_then [`df_accumulating_iteration with di_entry_only := T`,
+    `Forward`, `sccp_bottom`, `sccp_join`, `sccp_transfer_inst`,
+    `sccp_edge_transfer`, `fn`,
+    `OPTION_MAP (\l. (l, sccp_bottom with sl_executable := T)) (fn_entry_label fn)`,
+    `fn`, `lbl`, `bb`] mp_tac df_analyze_with_inst_submap >>
+  simp[df_accumulating_entry_only]
+QED
+
 (* The measure invariant holds at the fixpoint. *)
 Theorem sccp_measure_inv_at_fixpoint:
   !fn. wf_function fn ==>
@@ -1341,18 +1412,18 @@ Proof
   `sccp_measure_inv fn wl_result /\ wl_result.ds_inst = FEMPTY /\
    set (MAP (\bb. bb.bb_label) fn.fn_blocks) SUBSET FDOM wl_result.ds_boundary` by (
     qunabbrev_tac `wl_result` >>
-    mp_tac (Q.SPECL [`fn`,`\p. (SND p).ds_inst = FEMPTY`] sccp_worklist_induction) >>
-    impl_tac
-    >- (simp[] >> rpt strip_tac >>
-        `lbl IN FDOM st.ds_boundary` by fs[SUBSET_DEF] >>
-        drule (sccp_worklist_step_eq |> REWRITE_RULE [GSYM AND_IMP_INTRO]) >>
-        disch_then (qspec_then `todo` mp_tac) >>
-        simp[] >> disch_then (qspec_then `fn` SUBST1_TAC) >>
-        IF_CASES_TAC >> simp[df_process_block_inst_unchanged]) >>
-    disch_then (qspec_then `work` mp_tac) >>
-    `(init_df_state sccp_bottom (fn_labels fn)).ds_inst = FEMPTY` by
-      simp[init_df_state_def] >>
-    simp[Abbr `work`, sccp_worklist_initial] >> simp[fn_labels_def]) >>
+    qabbrev_tac `process = df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
+      sccp_edge_transfer fn
+      (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+      (cfg_analyze fn) fn.fn_blocks` >>
+    qabbrev_tac `queue = case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]` >>
+    qabbrev_tac `initial = init_df_state sccp_bottom (fn_labels fn)` >>
+    mp_tac (Q.SPECL [`fn`, `process`, `queue`, `initial`,
+      `wl_iterate (\lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl) process
+        (cfg_succs_of (cfg_analyze fn)) queue initial`] sccp_worklist_converges) >>
+    simp[Abbr `work`] >>
+    fs[Abbr `queue`, Abbr `initial`, Abbr `process`, fn_labels_def] >>
+    metis_tac[]) >>
   qabbrev_tac `result = df_populate_inst Forward sccp_bottom sccp_join
     sccp_transfer_inst sccp_edge_transfer fn
     (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
@@ -1433,69 +1504,29 @@ Resume sccp_measure_inv_at_fixpoint[state_inv]:
 QED
 
 Resume sccp_measure_inv_at_fixpoint[C3]:
-  fs[fn_labels_def] >>
-  (* Goal: ∀lbl v0. FLOOKUP result.ds_inst (lbl,0) = SOME v0 ⇒
-       ∀k v. FLOOKUP (SND(df_fold_block ...)) k = SOME v ⇒
-             FLOOKUP result.ds_inst k = SOME v
-     Why true: result.ds_inst = FOLDL of fold results. The fold for lbl
-     with input joined_val is a SUBMAP of result. v0 = joined_val because
-     dfAnalyzeProofsTheory.df_fold_forward_at stores it at (lbl,0). So the fold with v0 is the
-     same fold, and its result is a submap. *)
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
-    fs[wf_function_def, fn_labels_def] >>
-  (* Derive MEM lbl from FLOOKUP result.ds_inst *)
-  `MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks)` by (
+  `MEM lbl (fn_labels fn)` by (
     `(lbl, 0n) IN FDOM result.ds_inst` by fs[flookup_thm] >>
     qpat_assum `Abbrev (result = _)` (strip_assume_tac o
       REWRITE_RULE [markerTheory.Abbrev_def]) >> fs[] >>
     drule populate_inst_mem >> simp[]) >>
   `?bb. lookup_block lbl fn.fn_blocks = SOME bb` by
-    metis_tac[dfAnalyzeProofsTheory.lookup_block_exists] >>
-  (* Unfold result to FOLDL form *)
-  qpat_x_assum `Abbrev (result = _)` (mp_tac o
-    REWRITE_RULE [markerTheory.Abbrev_def]) >> strip_tac >>
-  qpat_x_assum `FLOOKUP result.ds_inst _ = SOME v0` mp_tac >>
-  qpat_x_assum `result = _` (fn th => REWRITE_TAC [th]) >>
-  simp[dfAnalyzeProofsTheory.populate_inst_ds_inst] >>
-  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
-  qho_match_abbrev_tac `FLOOKUP (FOLDL (\acc l. FUNION (f l) acc)
-    FEMPTY _) _ = SOME _ ==> _` >>
-  strip_tac >>
-  (* f lbl is the fold result for lbl; it's a submap of the FOLDL *)
-  `f lbl SUBMAP FOLDL (\acc l. FUNION (f l) acc) FEMPTY
-     (MAP (\bb. bb.bb_label) fn.fn_blocks)` by (
-    irule foldl_funion_submap >> simp[] >>
-    rw[Abbr `f`] >> irule dfAnalyzeProofsTheory.fold_block_keys_disjoint >> simp[]) >>
-  (* Cases_on the fold for lbl *)
-  Cases_on `df_fold_block Forward (sccp_transfer_inst fn) lbl
-    bb.bb_instructions
-    (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
-       (cfg_analyze fn) wl_result lbl)` >>
-  rename1 `df_fold_block _ _ lbl _ _ = (fv_pop, im_pop)` >>
-  `f lbl = im_pop` by simp[Abbr `f`] >>
-  (* dfAnalyzeProofsTheory.df_fold_forward_at: FLOOKUP im_pop (lbl,0) = SOME joined_val *)
-  `FLOOKUP im_pop (lbl, 0n) = SOME
-    (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
-       (cfg_analyze fn) wl_result lbl)` by (
-    drule df_fold_block_at_zero >> simp[]) >>
-  (* From submap: same FLOOKUP in the FOLDL *)
-  `FLOOKUP (FOLDL (\acc l. FUNION (f l) acc) FEMPTY
-     (MAP (\bb. bb.bb_label) fn.fn_blocks)) (lbl, 0n) = SOME
-    (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
-       (cfg_analyze fn) wl_result lbl)` by
-    metis_tac[SUBMAP_FLOOKUP_EQN] >>
-  (* v0 = joined_val *)
-  `v0 = df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-     (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
-     (cfg_analyze fn) wl_result lbl` by fs[] >>
-  fs[] >>
-  (* v0 = joined_val, so the outer fold with v0 IS f(lbl) = im_pop.
-     im_pop SUBMAP FOLDL, so FLOOKUP in FOLDL follows from FLOOKUP in im_pop *)
-  metis_tac[SUBMAP_FLOOKUP_EQN]
+    metis_tac[dfAnalyzeProofsTheory.lookup_block_exists, fn_labels_def] >>
+  `result = sccp_df_analyze fn` by
+    simp_tac std_ss [sccp_analysis_worklist, Abbr `result`,
+                    Abbr `wl_result`, Abbr `work`] >>
+  `sccp_joined fn result lbl = sccp_joined fn wl_result lbl` by
+    simp[sccp_joined_def, df_boundary_def, Abbr `result`, df_populate_inst_boundary] >>
+  qabbrev_tac `input = sccp_joined fn wl_result lbl` >>
+  Cases_on `df_fold_block Forward (sccp_transfer_inst fn) lbl bb.bb_instructions input` >>
+  rename1 `df_fold_block _ _ _ _ _ = (out, insts)` >>
+  `insts SUBMAP result.ds_inst` by
+    metis_tac[sccp_analysis_fold_submap, pairTheory.SND] >>
+  `FLOOKUP insts (lbl,0) = SOME input` by
+    (drule df_fold_block_at_zero >> simp[]) >>
+  `v0 = input` by metis_tac[SUBMAP_FLOOKUP_EQN, optionTheory.SOME_11] >>
+  gvs[sccp_joined_eq] >>
+  metis_tac[SUBMAP_FLOOKUP_EQN, pairTheory.SND]
 QED
 
 Resume sccp_measure_inv_at_fixpoint[C4]:
