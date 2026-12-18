@@ -9,7 +9,7 @@ Ancestors
   loweringPackageInsts vyperCompiler
   lowerDloadPtrRawReachable venomExecProofs
   extendRestoreDecodeCopy extendRestoreWindowFrame extendRestoreEmitOutputs extendRestoreGeometry
-  compilerInstructionSuffix
+  compilerInstructionSuffix loweringShapeProps[qualified]
   functionInlinerRestoreContract venomWfProps
   venomExecSemantics venomState extCallOracle words list rich_list arithmetic pred_set
 
@@ -2696,6 +2696,44 @@ Proof
   simp[peak_extend_array_split, compile_alloc_dynamic_def] >> split_extend_copy_outputs
 QED
 
+Triviality peak_extend_size_shape:
+  shape_mode_step F F compiler_label (\st. plain_operand st src)
+    (peak_extend_size ce elem src) (\op st. plain_operand st op)
+Proof
+  simp[peak_extend_size_def] >>
+  rpt (FIRST [GEN_TAC >> BETA_TAC,
+              irule shape_step_bind_mode >>
+              qexists_tac `\op st. plain_operand st op` >> CONJ_TAC]) >>
+  qmatch_goalsub_abbrev_tac `shape_mode_step F F compiler_label pre (emit_op opc ops) _` >>
+  mp_tac (Q.SPECL [`F`, `K T`, `opc`, `ops`]
+    (Q.INST [`static` |-> `F`] loweringShapePropsTheory.shape_step_emit_op_plain_mode)) >>
+  (impl_tac THENL
+   [simp[Abbr `opc`, Abbr `ops`, shape_mode_stable_def, lowered_inst_mode_ok_def, mk_inst_def,
+           unitShapeDefsTheory.raw_opcode_ok_def, unitShapeDefsTheory.inst_shape_ok_def,
+           unitShapeDefsTheory.is_read0_opcode_def, unitShapeDefsTheory.label_positions_ok_def,
+           inst_jump_labels_ok_def, is_terminator_def, is_param_opcode_def,
+           plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
+           unitShapeDefsTheory.operand_case_not_label] >>
+    simp[Abbr `pre`, plain_operand_def] >>
+    Cases_on `x` >> simp[stackPlanTypesTheory.is_label_operand_def],
+    simp[Abbr `ops`, Abbr `pre`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]])
+QED
+
+Triviality peak_extend_prefix_shape:
+  shape_mode_step F F compiler_label
+    (\st. loweringShapeProps$cenv_shape_mode_ok F st ce /\
+          loweringShapeProps$value_shape_ok st vv)
+    (do src <- unwrap_value ce vv;
+        size <- peak_extend_size ce elem src;
+        return (size,src)
+     od) (\res st. plain_operand st (FST res))
+Proof
+  irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
+  simp[loweringShapePropsTheory.unwrap_value_shape_mode] >> gen_tac >> BETA_TAC >>
+  irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
+  simp[peak_extend_size_shape, shape_step_return_mode]
+QED
+
 Theorem peak_compile_extend_array_emission:
   compile_state_ok st /\
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
@@ -2708,6 +2746,11 @@ Theorem peak_compile_extend_array_emission:
       (EL a opening.bb_instructions).inst_outputs = [root] /\
       cs_extends st ready /\ opening.bb_label = ready.cs_current_bb /\
       TAKE a opening.bb_instructions = ready.cs_current_insts /\
+      (shape_base_state st /\ loweringShapeProps$cenv_shape_mode_ok F st ce /\
+       loweringShapeProps$value_shape_ok st vv ==>
+       shape_base_state ready /\
+       !w. MEM (Var w) (EL a opening.bb_instructions).inst_operands ==>
+           not_fresh_at ready w) /\
       added_insts ready c =
         [EL a opening.bb_instructions] ++ inl_restore_interior opening a mids closing r ++
         [EL r closing.bb_instructions] /\
@@ -2781,6 +2824,14 @@ Proof
   `peak_new_position st c b0 (LENGTH a.cs_current_insts)` by
     metis_tac[peak_new_position_lift_later] >>
   qexistsl_tac [`b0`,`LENGTH a.cs_current_insts`,`mids`,`v`,`a`] >> simp[] >>
+  reverse conj_tac
+  >- (strip_tac >>
+      mp_tac peak_extend_prefix_shape >>
+      qpat_assum `Abbrev (prefix = _)` (fn th => PURE_ONCE_REWRITE_TAC
+        [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+      simp[shape_mode_step_def, shape_state_def] >>
+      disch_then (qspecl_then [`st`,`sz_src`,`a`] mp_tac) >>
+      simp[plain_operand_def] >> metis_tac[]) >>
   `st.cs_next_label <= a.cs_next_label` by fs[peak_emit_step_def] >>
   drule compiler_labels_future_antimono >> strip_tac >>
   fs[peak_restore_region_def, EVERY_MEM, SUBSET_DEF] >> metis_tac[]
