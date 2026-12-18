@@ -8,19 +8,6 @@ Ancestors
   venomExecProofs venomInstProofs venomInstProofs1 venomExecSemantics
   arithmetic finite_map list rich_list pred_set
 
-Theorem forward_active_lookup[local]:
-  active_inst fn inst s /\ ALL_DISTINCT (fn_labels fn) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
-  get_instruction bb s.vs_inst_idx = SOME inst
-Proof
-  strip_tac >> irule decodeStopReachTheory.active_inst_selected_block >>
-  qexists_tac `fn` >> simp[] >>
-  rpt strip_tac >>
-  `lookup_block s.vs_current_bb fn.fn_blocks = SOME b` by
-    (irule MEM_lookup_block >> fs[fn_labels_def]) >>
-  gvs[]
-QED
-
 Theorem forward_copy_after_phis[local]:
   revert_forward_pair bb i j ==> phi_prefix_length bb.bb_instructions <= i
 Proof
@@ -47,7 +34,11 @@ Proof
   simp[ptr_observation_reachable_def, Once ptr_chrono_step_cases] >>
   strip_tac >> gvs[ptr_observe_def]
   >- (drule_all step_preserves_control_flow >> strip_tac >> gvs[] >>
-      drule_all forward_active_lookup >> simp[] >> metis_tac[])
+      `get_instruction bb s.vs_inst_idx = SOME inst` by
+        (irule decodeStopReachTheory.active_inst_selected_block >>
+         qexists_tac `fn` >> simp[] >> rpt strip_tac >>
+         fs[fn_labels_def] >> drule_all MEM_lookup_block >> simp[]) >>
+      simp[] >> metis_tac[])
   >- (drule_all frame_alias_entry_index >> strip_tac >>
       drule forward_copy_after_phis >> strip_tac >>
       `F` suffices_by simp[] >> decide_tac)
@@ -57,7 +48,9 @@ Proof
   drule frameHistoryCfgTheory.return_binding_current_bb >> strip_tac >> gvs[] >>
   drule frame_alias_reachable_invariant >> strip_tac >> gvs[] >>
   `get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by
-    (irule forward_active_lookup >> qexists_tac `f.cf_fn` >> simp[]) >>
+    (irule decodeStopReachTheory.active_inst_selected_block >>
+     qexists_tac `f.cf_fn` >> simp[] >> rpt strip_tac >>
+     fs[fn_labels_def] >> drule_all MEM_lookup_block >> simp[]) >>
   qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
   simp[revert_forward_pair_def] >> strip_tac >>
   Cases_on `f.cf_state.vs_inst_idx = i` >- gvs[] >>
@@ -258,8 +251,10 @@ Proof
      PURE_REWRITE_TAC [ptr_observation_reachable_def] >>
      simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
   `get_instruction bb j = SOME a.po_inst` by
-    (`ALL_DISTINCT (fn_labels a.po_fn)` by fs[wf_function_def] >>
-     drule_all forward_active_lookup >> simp[]) >>
+    (`get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst` suffices_by simp[] >>
+     irule decodeStopReachTheory.active_inst_selected_block >>
+     qexists_tac `a.po_fn` >> simp[] >> rpt strip_tac >>
+     fs[wf_function_def,fn_labels_def] >> drule_all MEM_lookup_block >> simp[]) >>
   `MEM bb opener.po_fn.fn_blocks /\ bb.bb_label = opener.po_state.vs_current_bb` by
     metis_tac[lookup_block_MEM,lookup_block_label] >>
   `!p q. same_after_assigns (REVERSE (TAKE i bb.bb_instructions)) p q ==>
