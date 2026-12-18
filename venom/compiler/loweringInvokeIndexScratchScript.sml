@@ -8,7 +8,8 @@ Ancestors
   pred_set words finite_map
   vyperTypeContractStaticMaps vyperAST alist
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerExprFrame
-  ctorCallFreeValues intCallCallee
+  ctorCallFreeValues intCallCallee intCallLookup bodyFullIntCallReturnMetadata
+  whitelistCheckerProgram loweringShapeSource supportedNames
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -667,6 +668,72 @@ Proof
   qexistsl_tac [`mk_inst (start.cs_next_id + k) PARAM [Lit (n2w k)] [v]`,
                 `i`, `v`, `dst`] >>
   simp[mk_inst_def] >> metis_tac[added_insts_function_member]
+QED
+
+Triviality checked_internal_default_row:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops ==>
+  ALOOKUP (build_func_defaults tops) name =
+    SOME (subst_consts_exprs (module_consts_env tops []) defaults)
+Proof
+  strip_tac >>
+  drule_then assume_tac check_contract_function_names_distinct >>
+  irule ALOOKUP_ALL_DISTINCT_MEM >> conj_tac
+  >- (simp[build_func_defaults_def, MAP_MAP_o, combinTheory.o_DEF,
+           pairTheory.FORALL_PROD] >>
+      `MAP (\x. FST ((\(_,_,_,name,_,dflts,_,_). (name,dflts)) x)) (FST (SND (classify_functions tops))) = MAP (\p. FST (SND (SND (SND p)))) (FST (SND (classify_functions tops)))` by
+        (irule MAP_CONG >> simp[pairTheory.FORALL_PROD]) >>
+      simp[supported_names_internal_names_distinct]) >>
+  simp[build_func_defaults_def, MEM_MAP] >>
+  qexists_tac `subst_consts_fn (module_consts_env tops []) (mut,nr,raw,name,fargs,defaults,ret,stmts)` >>
+  conj_tac >- simp[constSubstTheory.subst_consts_fn_def] >>
+  simp[constSubstTheory.subst_consts_fn_def, loweringShapePropsTheory.MEM_classify_internal] >>
+  qexistsl_tac [`defaults`, `stmts`] >> simp[constSubstTheory.subst_consts_fn_def]
+QED
+
+Triviality checked_internal_package_call_layout:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
+  ce.ce_func_ids = build_func_ids 0 tops /\
+  ce.ce_func_param_types = build_func_param_types tops /\
+  ce.ce_func_info = build_func_info (get_struct_fields (make_struct_fields_map tops)) tops /\
+  ce.ce_is_ctor = deploy /\
+  package_internal_fn tops use_trans key_map deploy imm_extent
+    (mut,nr,raw,name,fargs,compiled_defaults,ret,compiled_stmts) =
+    (label,callee_ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,packaged_stmts,ret_ty) ==>
+  label = internal_fn_label (ce.ce_func_ids name) name (ce.ce_func_param_types name) deploy /\
+  ce.ce_func_param_types name = MAP SND fargs /\
+  ?rc rb flags.
+    ce.ce_func_info name = (rc,rb,flags) /\
+    rc = callee_ce.ce_returns_count /\
+    has_buf = (rc = 0 /\ ret <> NoneT) /\
+    LENGTH flags = LENGTH fargs /\
+    params = ZIP (MAP FST fargs,flags)
+Proof
+  strip_tac >>
+  drule_then assume_tac check_contract_function_names_distinct >>
+  `build_func_param_types tops name = MAP SND fargs` by
+    metis_tac[build_func_param_types_distinct, function_visibility_distinct] >>
+  `vyperInterpreter$lookup_function NONE name Internal tops = SOME (mut,nr,fargs,defaults,ret,stmts)` by
+    (`!ts. MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) ts ==> MEM name (supported_function_names ts)` by
+       (simp[loweringShapePropsTheory.MEM_supported_function_names] >>
+        rpt strip_tac >> goal_assum (drule_at Any)) >>
+     qpat_x_assum `ALL_DISTINCT (supported_function_names tops)` mp_tac >>
+     qpat_x_assum `MEM (FunctionDecl Internal _ _ _ _ _ _ _ _) tops` mp_tac >>
+     qid_spec_tac `tops` >> Induct >> simp[] >> Cases >>
+     simp[vyperInterpreterTheory.lookup_function_def, supported_function_names_def] >>
+     rpt strip_tac >> fs[] >> rw[] >> gvs[] >> res_tac >>
+     all_tac >~ [`VariableDecl v _ _ _ _`] >-
+       (Cases_on `v` >> simp[vyperInterpreterTheory.lookup_function_def]) >>
+     all_tac >~ [`HashMapDecl v _ _ _ _ _`] >-
+       (Cases_on `v` >> simp[vyperInterpreterTheory.lookup_function_def])) >>
+  `lookup_callable_function deploy name tops = SOME (mut,nr,fargs,defaults,ret,stmts)` by
+    simp[vyperInterpreterTheory.lookup_callable_function_def] >>
+  drule_all callable_func_info >>
+  disch_then (qspec_then `get_struct_fields (make_struct_fields_map tops)` assume_tac) >>
+  gvs[package_internal_fn_def, update_cenv_nonreentrant_def, compute_func_info_def,
+      build_compile_env_def, LENGTH_compute_pass_via_stack] >>
+  rpt (pairarg_tac >> gvs[])
 QED
 
 val lowering_invoke_index_statement = ``
