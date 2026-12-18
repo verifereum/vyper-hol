@@ -5,7 +5,7 @@ Ancestors
   list rich_list venomInst finite_map vyperAST
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
   builtinMisc[qualified] builtinBytes[qualified] builtinStrings[qualified]
-  abiEncoder builtinAbi[qualified]
+  abiEncoder builtinAbi[qualified] builtinSystem[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -1523,4 +1523,100 @@ Proof
   TRY (rename1 `operand_pair_avoids v pair` >> PairCases_on `pair` >> fs[]) >>
   avoid_builtin_tac >> fs[vv_avoids_operand_def, emit_avoids_operand_acc] >>
   Cases_on `x` >> fs[]
+QED
+
+Triviality emit_avoids_operand_store_results[simp]:
+  !ops off. dst <> Var v /\ EVERY (\x. x <> Var v) ops ==>
+    emit_avoids_operand v (K T) (store_multi_results dst ops off)
+Proof
+  Induct >> simp[store_multi_results_def] >> rpt strip_tac >> avoid_emit_tac [] >> fs[]
+QED
+
+Theorem emit_avoids_operand_intcall_args:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  !es flags tys. emit_avoids_operand v (EVERY (\x. x <> Var v))
+    (compile_stage_intcall_args cfn ce es flags tys)
+Proof
+  strip_tac >> Induct >> simp[compile_stage_intcall_args_def] >>
+  gen_tac >> Cases_on `flags` >> Cases_on `tys` >> simp[compile_stage_intcall_args_def] >>
+  TRY (rename1 `compile_stage_intcall_args _ _ (_::_) (fl::_) (_::_)` >> Cases_on `fl`) >>
+  simp[compile_stage_intcall_args_def, LET_THM] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_unwrap,
+      emit_avoids_operand_store_memory, emit_avoids_operand_store_bytestring]) (asl,w)) >>
+  fs[cenv_avoids_operand_def, vv_avoids_operand_def]
+QED
+
+Triviality emit_avoids_operand_select[simp]:
+  cond <> Var v /\ yes <> Var v /\ no <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (builtinSimple$compile_select cond yes no)
+Proof
+  simp[builtinSimpleTheory.compile_select_def] >> strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_external_return[simp]:
+  (addr <> Var v ==> emit_avoids_operand v (K T) (compile_extcodesize_check addr)) /\
+  emit_avoids_operand v (\x. x <> Var v) (compile_return_value_decode lo hi)
+Proof
+  simp[compile_extcodesize_check_def, compile_return_value_decode_def] >>
+  avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_default_return[simp]:
+  buf <> Var v /\ result <> Var v /\ d <> Var v /\ addr <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (compile_default_return_path ce ty dty buf result d addr skip lo hi info)
+Proof
+  Cases_on `skip` >> simp[compile_default_return_path_def] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind
+    (avoid_rules emit_avoids_operand_external_return @
+     [emit_avoids_operand_store_memory, cj 1 emit_avoids_operand_abi_decode]))
+QED
+
+Theorem emit_avoids_operand_external_call[simp]:
+  ce.ce_imm_alloca <> SOME (Var v) /\ addr <> Var v /\
+  EVERY (vv_avoids_operand v) vals /\ LENGTH vals = LENGTH tys /\
+  cv <> Var v /\ gas <> Var v /\ d <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (compile_external_call_kwargs ce addr vals tys asz mid rsz mins memsz
+      static cv gas skip has d rt dty info)
+Proof
+  simp[compile_external_call_kwargs_def] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind
+    (avoid_rules emit_avoids_operand_external_return @
+     [emit_avoids_operand_alloc_buffer, emit_avoids_operand_abi_encode_values,
+      emit_avoids_operand_default_return, cj 1 emit_avoids_operand_abi_decode]))
+QED
+
+Overload keyword_operands_avoid =
+  ``\v (value,gas,default). value <> SOME (Var v) /\ gas <> SOME (Var v) /\
+    (!ty. default <> SOME (Var v,ty))``
+
+Triviality emit_avoids_operand_ext_keyword:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (\arg. FST arg <> Var v) (compile_ext_call_kwarg cfn ce rt k e)
+Proof
+  strip_tac >>
+  `!ty e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ty e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  simp[compile_ext_call_kwarg_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    [avoid_bind emit_avoids_operand_materialize]) (asl,w))
+QED
+
+Theorem emit_avoids_operand_ext_keywords:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  !es ks. emit_avoids_operand v (keyword_operands_avoid v) (compile_ext_call_kwargs cfn ce rt ks es)
+Proof
+  strip_tac >> Induct >> simp[compile_ext_call_kwargs_def] >> gen_tac >>
+  Cases_on `ks` >> simp[compile_ext_call_kwargs_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    [avoid_bind emit_avoids_operand_ext_keyword]) (asl,w)) >>
+  rename1 `FST pair <> Var v` >> PairCases_on `pair` >> fs[] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w)) >>
+  rename1 `keyword_operands_avoid v triple` >> PairCases_on `triple` >> fs[] >>
+  avoid_emit_tac []
 QED
