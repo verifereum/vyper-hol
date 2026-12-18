@@ -152,7 +152,8 @@ Proof
     fs[EXTENSION] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >> Cases_on `op` >>
   simp[assign_elim_resolve_def] >> rename1 `FLOOKUP _ v` >>
-  Cases_on `FLOOKUP (assign_elim_copy fn) v` >> simp[]
+  Cases_on `FLOOKUP (assign_elim_copy fn) v` >>
+  simp_tac bool_ss [optionTheory.option_case_def, venomStateTheory.operand_11]
   >- fs[FLOOKUP_DEF] >>
   rename1 `FLOOKUP (assign_elim_copy fn) v = SOME src` >>
   Cases_on `src` >> simp[assign_elim_resolve_def] >>
