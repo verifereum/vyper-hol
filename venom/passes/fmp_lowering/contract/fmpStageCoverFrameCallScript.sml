@@ -50,7 +50,8 @@ Proof
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) sops) FEMPTY (tn with t_var := FEMPTY) callee inst s1` by
-    (irule frame_reachable_call >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+     metis_tac[]) >>
   `~decode_stop G tn fn s` by
     (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `ivk`, `s` |-> `s`, `G` |-> `G`,
       `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
@@ -59,7 +60,8 @@ Proof
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) sops) FEMPTY (tn with t_var := FEMPTY) callee inst s1` by
-    (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
+     simp[] >> metis_tac[]) >>
   `~s1.vs_halted` by metis_tac[fmp_stage_src_live] >>
   `callee.fn_name = nm` by
     (metis_tac[lookup_function_selected_name]) >>

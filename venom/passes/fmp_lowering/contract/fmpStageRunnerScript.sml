@@ -166,7 +166,8 @@ Proof
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i s1` by
-    (irule frame_reachable_call >> metis_tac[]) >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+     metis_tac[]) >>
   qpat_assum `enters_block callee' _ _`
     (strip_assume_tac o MATCH_MP fmp_run_blocks_entered) >>
   gvs[] >> metis_tac[]
@@ -213,7 +214,7 @@ Proof
   `frame_reachable F vs C stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
      (tn' with t_var := DRESTRICT tn.t_var (COMPL (set ivk.inst_outputs)))
      fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (mp_tac (Q.SPECL [`vs`, `C`,
+    (mp_tac (Q.SPECL [`F`, `vs`, `C`,
        `<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
            cf_prov := G; cf_tvar := tn.t_var |>`] frame_reachable_ret) >>
      simp[] >> disch_then irule >> metis_tac[]) >>

@@ -9,7 +9,7 @@ Definition relocation_taint_order_def:
 End
 
 Theorem relocation_taint_le_def =
-  REWRITE_RULE [taint_le_def] relocation_taint_order_def
+  BETA_RULE (REWRITE_RULE [taint_le_def] relocation_taint_order_def)
 
 Theorem set_var_taint_subset:
   (!v. (case FLOOKUP uv v of NONE => {} | SOME m => m) SUBSET

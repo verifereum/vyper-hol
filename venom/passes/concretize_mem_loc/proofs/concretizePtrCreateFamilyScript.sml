@@ -286,7 +286,7 @@ Proof
     (irule decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def,
         decodeAbortDefsTheory.operand_only_opcode_def] >>
-     qexistsl [`C`, `a.po_params`, `a.po_stack`, `vs`] >> simp[]) >>
+     qexistsl [`C`, `a.po_params`, `F`, `a.po_stack`, `vs`] >> simp[]) >>
   simp[]
 QED
 
