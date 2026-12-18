@@ -1953,3 +1953,198 @@ val () = List.app (uncurry print_text)
   [("R27 window exit, recording create strengthened",
     mk_eq (mk_var ("Exit", type_of window_exit_rec_text), window_exit_rec_text)),
    ("R27 (a) replayed window takes its recording exit", window_recording_exit_text)];
+
+(* (b) create_halt_run_pin extended: at the named create the walk also pins
+   the prospective request (venom_create_request on the create's operands at
+   that state) and the remaining gas readings, beside RQ and SZ. *)
+(* The closure lemma, strengthened: closed_all at the recording exit. *)
+val window_closed_rec_text = closed_all_at window_exit_rec_text ``\a:sym_state. T``;
+
+fun pinned_ext M rq sz nrq rd = ``\fn (i:instruction) st. ^M fn i st /\
+  (st.vs_inst_idx = j ==>
+     st.vs_requests = ^rq /\ eval_operand (EL 2 i.inst_operands) st = SOME ^sz /\
+     st.vs_gas_readings = ^rd /\
+     ?value off.
+       eval_operand (EL 0 i.inst_operands) st = SOME value /\
+       eval_operand (EL 1 i.inst_operands) st = SOME off /\
+       venom_create_request st value off ^sz
+         (if i.inst_opcode = CREATE then NONE
+          else eval_operand (EL 3 i.inst_operands) st) = ^nrq)``;
+val RDv_v = RD_v;
+fun exit_at own = Term.subst [``own:word8 list`` |-> own] window_exit_rec_text;
+fun closed_at own = Term.subst [``own:word8 list`` |-> own] window_closed_rec_text;
+val pin_ext_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val M = mk_var ("M", Type.type_subst [alpha |-> ``:ir_function``] (el 1 tys))
+  in ``
+    EVERY inst_wf bb.bb_instructions /\ create_halt_run ^M fn bb j tv s ==>
+    ?RQ SZ rq ^RDv_v. s.vs_requests <<= RQ /\
+      create_halt_run ^(pinned_ext M ``RQ:call_request list`` ``SZ:bytes32``
+                          ``rq:call_request`` RDv_v) fn bb j tv s``
+  end;
+
+(* (c) Alignment. c1: the native path from the window's state to the named
+   create, with the create stepping there, meets the walk's pin: under the
+   clip at k the earlier creates on the path each take one outcome
+   (halt_create_clip_ok), the other steps keep the clip (halt_plain_clip_ok),
+   so the walk's halt at j is outcome exhaustion and the pinned requests are
+   the native ones, k of them; the native step records the pinned request.
+   The walk runs on the padded readings, the native path on the real ones. *)
+val align_count_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val M = mk_var ("M", Type.type_subst [alpha |-> ``:ir_function``] (el 1 tys))
+    val pin = pinned_ext M ``RQ:call_request list`` ``SZ:bytes32`` ``rq:call_request`` RDv_v
+  in ``
+    !^M fn bb j s k pad c c' fuel ctx inst RQ SZ rq ^RDv_v.
+      EVERY inst_wf bb.bb_instructions /\ LENGTH s.vs_requests <= k /\
+      create_halt_run ^pin fn bb j {}
+        (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>) /\
+      RTC (\x y. block_step bb x = (OK y, F)) s c /\ c.vs_inst_idx = j /\
+      get_instruction bb j = SOME inst /\ step_inst fuel ctx inst c = OK c' ==>
+      c.vs_requests = RQ /\ LENGTH RQ = k /\ c'.vs_requests = RQ ++ [rq]``
+  end;
+
+(* c2: the scheduled witness that records request k gives the native path
+   of c1: the walk records only at creates, so the witness lies at or after
+   the walk's create, and the native run reaches that create and steps it. *)
+val align_witness_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val M = mk_var ("M", Type.type_subst [alpha |-> ``:ir_function``] (el 1 tys))
+  in ``
+    !vs C ^M fn bb i j s k pad fn' inst' t fuel t'.
+      EVERY wf_function C.ctx_functions /\ EVERY inst_wf bb.bb_instructions /\
+      raw_reachable vs C fn i s /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      LENGTH s.vs_requests <= k /\
+      create_halt_run ^M fn bb j {}
+        (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>) /\
+      raw_reachable vs C fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+      LENGTH t.vs_requests = k /\ step_inst fuel C inst' t = OK t' /\
+      k < LENGTH t'.vs_requests ==>
+      ?c c' cinst cfuel.
+        RTC (\x y. block_step bb x = (OK y, F)) s c /\ c.vs_inst_idx = j /\
+        get_instruction bb j = SOME cinst /\ step_inst cfuel C cinst c = OK c' /\
+        raw_reachable vs C fn cinst c /\ c.vs_requests = t.vs_requests``
+  end;
+
+(* c3: the use of create_request_independent_of_replaced_reads at the end of
+   the alignment, stated at c1's conclusion: every window run of the walk
+   steps the named create to the native requests RQ ++ [rq]. *)
+val align_independence_text =
+  let
+    val tys = fst (strip_fun (type_of ``create_halt_run``))
+    val M = mk_var ("M", Type.type_subst [alpha |-> ``:ir_function``] (el 1 tys))
+    val wstep = window_step M ``fn:ir_function`` ``bb:basic_block``
+  in ``
+    !^M fn bb j n s b c c' fuel ctx inst RQ rq.
+      EVERY inst_wf bb.bb_instructions /\
+      create_halt_run ^M fn bb j {} (s with vs_outcomes := TAKE n s.vs_outcomes) /\
+      RTC ^wstep (s with vs_outcomes := TAKE n s.vs_outcomes) b /\ b.vs_inst_idx = j /\
+      RTC (\x y. block_step bb x = (OK y, F)) s c /\ c.vs_inst_idx = j /\
+      get_instruction bb j = SOME inst /\ step_inst fuel ctx inst c = OK c' /\
+      c'.vs_requests = RQ ++ [rq] ==>
+      ?b'. step_inst fuel ctx inst (b with vs_outcomes := c.vs_outcomes) = OK b' /\
+           b'.vs_requests = RQ ++ [rq]``
+  end;
+
+val () = List.app (uncurry print_text)
+  [("R27 (b) create_halt_run_pin, request and readings pinned", pin_ext_text),
+   ("R27 (c1) alignment by counting against the clip", align_count_text),
+   ("R27 (c2) the witness gives the native path", align_witness_text),
+   ("R27 (c3) independence at the alignment", align_independence_text)];
+
+(* (d) The window texts on the read-trace form. *)
+val E_t = ``entry_asm_state vs0 es0``;
+val window_trace_concl =
+  let
+    val (cpl, k, fn0, s0) =
+      (var_named window_hyps "cpl", var_named window_hyps "s",
+       var_named window_hyps "fn0", var_named window_hyps "s0")
+    val s' = var_named window_hyps "s'"
+    val M = codegen_pred cpl
+    val clip = ``^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ ^(pad_named "pad");
+                  vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes|>``
+    val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
+    val pin = Term.subst [``j:num`` |-> ``^k.vs_inst_idx``]
+                (pinned_ext M ``RQ:call_request list`` ``SZ:bytes32`` ``rq:call_request``
+                   ``^RD_v ++ ^(pad_named "pad")``)
+  in (``?(ht:num) ^bb RQ SZ rq ^RD_v.
+          lookup_block ^s0.vs_current_bb ^fn0.fn_blocks = SOME ^bb /\
+          create_halt_run ^pin ^fn0 ^bb ^k.vs_inst_idx {} ^clip``,
+      ``RQ = ^k.vs_requests /\ ^s'.vs_requests = RQ ++ [rq] /\
+        asm_own_read_trace ^(exit_at ``vs0.vs_code``)
+          (\a. T) prog env vs0.vs_code ht (sym_init ^E_t)``)
+  end;
+val window_common_trace_text =
+  let val (ex, body) = window_trace_concl
+      val (vs, walk) = strip_exists ex
+  in mk_imp (window_hyps, list_mk_exists (vs, mk_conj (walk, body))) end;
+val window_request_trace_text =
+  mk_imp (window_hyps, ``?ht RQ SZ rq ^RD_v. ^(snd window_trace_concl)``);
+
+
+(* The opt reader's use: the accepted_finalizer_call_window_own counterpart
+   on the trace, through the finalizer transport and the replay. *)
+val opt_window_use_text = ``
+  !fin rp prog prog' E env data es0 h k RQ SZ rq ^RD_v.
+    fin IN accepted_finalizers /\ fin rp prog = SOME prog' /\
+    asm_static_wf prog /\ E.as_pc = 0 /\
+    env = asm_data_env prog' E.as_code /\
+    asm_data_env_lo_ok (SND (compute_label_offsets prog')) prog' env E.as_code /\
+    asm_frame_prog_ok prog' /\ asm_frame_rel prog' data es0 E es0 /\
+    ^(closed_at ``E.as_code``) /\
+    asm_own_read_trace ^(exit_at ``E.as_code``) (\a. T) prog env E.as_code h (sym_init E) /\
+    k < LENGTH (call_requests es0) /\ LENGTH RQ <= k ==>
+    ?m cb cb'.
+      asm_steps (SND (compute_label_offsets prog')) (build_offset_to_pc prog')
+        prog' m E = AsmOK cb /\
+      asm_steps (SND (compute_label_offsets prog')) (build_offset_to_pc prog')
+        prog' (m + 1) E = AsmOK cb' /\
+      LENGTH cb.as_requests = LENGTH RQ /\ cb.as_gas_readings = ^RD_v /\
+      cb'.as_requests = RQ ++ [rq]``;
+
+(* The identity twin's window arm, concrete: the identity reader's own
+   hypotheses with the guard before the excused configuration, the excused
+   configuration and its exemption; the compiled run of prog reaches the
+   request configuration's requests and steps the create to s'. *)
+val identity_window_text =
+  let
+    val (vs, body) = strip_forall (concl codegen_request_step_alignment)
+    val (hyps, _) = dest_imp body
+    val (cpl, k) = (var_named hyps "cpl", var_named hyps "s")
+    fun before_j0 row =
+      let
+        val (rvs, rbody) = strip_forall row
+        val (ant, c) = dest_imp rbody
+        val ant' = list_mk_conj (map (fn x =>
+                     if numSyntax.is_leq x then ``^(fst (numSyntax.dest_leq x)) < (j0:num)`` else x)
+                     (strip_conj ant))
+      in list_mk_forall (rvs, mk_imp (ant', c)) end
+    val hyps' = changed hyps (map_matching is_guard_row before_j0 hyps)
+    val (es, q0, qs) = (var_named hyps "es", var_named hyps "q0", var_named hyps "qs")
+    val excused = ``
+      j0 <= LENGTH ^es /\
+      EL j0 (^q0::^qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0``
+    val (_, fn0, s0) = config_parts (List.last (strip_conj excused))
+    val s' = var_named hyps "s'"
+  in ``
+    ^(list_mk_conj [hyps', excused, codegen_exempt cpl k fn0 s0 (pad_named "pad")]) ==>
+    ?m cb cb'.
+      asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+        prog m (entry_asm_state vs0 es0) = AsmOK cb /\
+      asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+        prog (m + 1) (entry_asm_state vs0 es0) = AsmOK cb' /\
+      cb.as_requests = ^k.vs_requests /\ cb'.as_requests = ^s'.vs_requests``
+  end;
+
+val () = List.app (uncurry print_text)
+  [("R27 (d) window arm, common part, read-trace form", window_common_trace_text),
+   ("R27 (d) window arm, matching request, read-trace form", window_request_trace_text),
+   ("R27 (d) closure at the recording exit (asm_own_read_trace_window_closed strengthened)", window_closed_rec_text),
+   ("R27 (d) opt reader's window step (trace, finalizer, replay)", opt_window_use_text),
+   ("R27 (d) identity twin's window arm, concrete", identity_window_text)];
