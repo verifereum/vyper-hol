@@ -10315,6 +10315,128 @@ Proof
   gvs[MEM]
 QED
 
+
+Triviality inl_projected_request_source:
+  inl_boundary_actual_row vs C C' lo D explicit site (pre:(origin_event option # joint_config) list)
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  active_inst point.bp_fn j point.bp_state /\
+  MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  step_inst_base j point.bp_state = OK tp ==>
+  frame_reachable vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s /\
+  active_inst fn i s /\ i.inst_opcode <> INVOKE /\
+  point.bp_taint.t_stor SUBSET tn.t_stor /\ point.bp_taint.t_trans SUBSET tn.t_trans /\
+  ?sp. step_inst 0 C i s = OK sp /\ LENGTH s.vs_requests < LENGTH sp.vs_requests
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inl_boundary_actual_row _ _ _ _ _ _ _ _ _ _ _`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
+        `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
+      o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor >>
+  drule_all_then strip_assume_tac inl_reach_nonphi_source >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s /\ f.if_fn = fn` by fs[inl_frame_projection_def] >>
+  `active_inst a.ia_fn j a.ia_state` by fs[] >>
+  `aligned_inst_fields f.if_var i j` by
+    (mp_tac (SPEC_ALL aligned_position_fields) >> asm_rewrite_tac[]) >>
+  `i.inst_opcode = j.inst_opcode` by fs[aligned_inst_fields_def, MEM] >>
+  `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+   i.inst_opcode <> INVOKE /\ i.inst_opcode <> REVERT` by fs[MEM] >>
+  `frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s` by
+    (drule inliner_nonwindow_checked_reach >> simp[] >>
+     fs[MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands` by
+    (irule inl_reach_plain_operands >> simp[] >>
+     irule fnBlockBodyHelpersTheory.label_positions_ok_other >> fs[MEM]) >>
+  `inl_boundary_observed_opcode i.inst_opcode` by fs[MEM] >>
+  `point.bp_taint.t_stor SUBSET tn.t_stor /\ point.bp_taint.t_trans SUBSET tn.t_trans` by
+    fs[inl_reach_shared_taint_def] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  drule_all inl_boundary_observed_step >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choose_then `sp` assume_tac) (qx_choose_then `sp` assume_tac))
+  >- (drule_all_then (qx_choose_then `rq` assume_tac) inl_reach_effect_record >>
+      qexists_tac `sp` >> simp[step_inst_non_invoke]) >>
+  drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
+    (qabbrev_tac `omitted = discarded owner` >>
+     mp_tac (BETA_RULE (Q.INST [`discarded` |-> `omitted`,
+       `lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
+       (SPEC_ALL inl_boundary_discarded_reads))) >> simp[]) >>
+  mp_tac (Q.INST [`r` |-> `Abort ExHalt_abort sp`]
+    (SPEC_ALL inl_site_replay_projected_exit_pair)) >>
+  impl_tac >- simp[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `j'` (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  `j' = j` by
+    (irule inl_boundary_active_unique >> qexistsl_tac [`a.ia_fn`,`a.ia_state`] >> simp[]) >>
+  gvs[inl_exit_pair_def]
+QED
+
+Theorem inl_scoped_site_request:
+  frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+    vs C' stk PG G tn fn i s /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\
+  ptr_discipline lo C vs /\ fixed_region_reserved lo C /\ inliner_uncut_rfp_checked lo C vs /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C ks KP K kt kfn ki st /\ ~cut_safe_decode_stop K kt kfn st ==>
+    ptr_state_ok lo K kt kfn ki st) /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\ fmp_free_ctx C' /\
+  (!fn inst st. raw_reachable vs C' fn inst st ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
+  i.inst_opcode <> INVOKE /\ step_inst fuel C' i s = OK t /\
+  LENGTH s.vs_requests < LENGTH t.vs_requests ==>
+  ?ss SP SG st sf si src post.
+    frame_reachable vs C ss SP SG st sf si src /\ ~cut_safe_decode_stop SG st sf src /\
+    active_inst sf si src /\ si.inst_opcode <> INVOKE /\
+    tn.t_stor SUBSET st.t_stor /\ tn.t_trans SUBSET st.t_trans /\
+    step_inst 0 C si src = OK post /\ LENGTH src.vs_requests < LENGTH post.vs_requests
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by
+    (CCONTR_TAC >> fs[MEM] >>
+     drule_all_then strip_assume_tac oracleExecPropsTheory.step_inst_noninvoke_oracle >> fs[]) >>
+  `step_inst_base i s = OK t` by
+    (qpat_assum `step_inst fuel C' i s = OK t` mp_tac >>
+     qpat_assum `i.inst_opcode <> INVOKE` (fn th =>
+       PURE_REWRITE_TAC [MATCH_MP (SPEC_ALL step_inst_non_invoke) th]) >> simp[]) >>
+  `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
+  drule_all_then assume_tac inl_boundary_target_functions >>
+  `raw_reachable vs C' fn i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted,
+      frameRawProjectionTheory.frame_reachable_raw] >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  drule_then assume_tac raw_reachable_active >>
+  `ALL_DISTINCT (fn_labels fn)` by metis_tac[EVERY_MEM, wf_function_def] >>
+  `~inliner_cut_safe_window fn s` by
+    (strip_tac >> drule_all inliner_cut_safe_window_active_opcode >> fs[MEM]) >>
+  mp_tac (Q.INST [`point` |-> `<|bp_stack := stk; bp_params := PG; bp_prov := G;
+    bp_taint := tn; bp_fn := fn; bp_state := s|>`] (SPEC_ALL inl_boundary_guarded_frame)) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choosel_then [`start`,`pre`,`q`,`cut`] (MAP_EVERY assume_tac o CONJUNCTS))
+    (DISJ_CASES_THEN assume_tac))
+  >- (namedCases_on `q` ["srcStk SP SG st sf si ss oms om hs h"] >>
+      mp_tac (Q.INST [`C` |-> `C`, `j` |-> `i`, `target` |-> `cut`,
+        `stk` |-> `srcStk`, `PG` |-> `SP`, `G` |-> `SG`, `tn` |-> `st`,
+        `fn` |-> `sf`, `i` |-> `si`, `s` |-> `ss`, `tp` |-> `t`,
+        `point` |-> `<|bp_stack := stk; bp_params := PG; bp_prov := G;
+          bp_taint := tn; bp_fn := fn; bp_state := s|>`] (SPEC_ALL inl_projected_request_source)) >>
+      impl_tac >- (BETA_TAC >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      simp_tac (srw_ss()) [] >> strip_tac >>
+      qexistsl_tac [`srcStk`,`SP`,`SG`,`st`,`sf`,`si`,`ss`,`sp`] >> simp[]) >>
+  gvs[MEM]
+QED
+
 Theorem inl_first_cut_projected_boundary:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
