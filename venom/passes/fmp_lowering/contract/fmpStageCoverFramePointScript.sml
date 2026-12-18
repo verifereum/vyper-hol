@@ -2,7 +2,7 @@
    Restoring at a control point is a zero-step normalization. *)
 Theory fmpStageCoverFramePoint
 Ancestors
-  fmpStageCoverNormalize
+  fmpStageCoverNormalize fmpStageCoverBack
   fmpStageBlockSimCode
   fmpCoverInvokeIndex
   fmpStageCoverInv fmpStageCoverMem fmpStageFmpStepsRestoreIdle fmpStageOpBase
@@ -23,14 +23,7 @@ Theorem fmp_cov_of_point:
   fmp_cov D C C' vs vs' fmp eom stk' fn' t
 Proof
   rpt strip_tac >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-   !nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-    (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
-        o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-     metis_tac[lookup_function_MEM]) >>
-  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
-  `~s.vs_halted` by
-    (drule supply_frame_reach_not_halted >> fs[fn_entry_state_def]) >>
+  `~s.vs_halted` by metis_tac[fmp_stage_src_live] >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all active_inst_block_lookup >> strip_tac >>
   irule fmp_cov_from_endpoint >>
@@ -55,14 +48,7 @@ Theorem fmp_cov_of_initial_prefix:
   fmp_cov D C C' vs vs' fmp eom stk' fn' t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-   !nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-    (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
-        o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-     metis_tac[lookup_function_MEM]) >>
-  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
-  `~s.vs_halted` by
-    (drule supply_frame_reach_not_halted >> fs[fn_entry_state_def]) >>
+  `~s.vs_halted` by metis_tac[fmp_stage_src_live] >>
   `u.vs_current_bb = t.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n` by
     (Cases_on `n = 0`
      >- (gvs[] >> qpat_assum `!k. fmp_target_run _ _ _ _ _ _`

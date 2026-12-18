@@ -69,19 +69,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_setup_callee_active[local]:
-  wf_function g /\ setup_callee g args s = SOME cs ==>
-  ?ei. active_inst g ei cs
-Proof
-  Cases_on `g.fn_blocks` >> simp[setup_callee_def] >> strip_tac >>
-  rename1 `g.fn_blocks = bb::bbs` >>
-  `bb.bb_instructions <> []` by
-    (fs[wf_function_def, bb_well_formed_def] >> metis_tac[]) >>
-  Cases_on `bb.bb_instructions` >> gvs[active_inst_def] >>
-  rename1 `bb.bb_instructions = ei::rest` >>
-  qexists_tac `bb` >> simp[]
-QED
-
 Theorem fmp_pushed_gas_reachable[local]:
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn

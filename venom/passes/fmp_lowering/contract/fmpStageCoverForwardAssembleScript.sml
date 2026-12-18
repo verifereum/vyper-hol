@@ -40,6 +40,76 @@ Proof
   simp[inst_uses_def, MEM_operand_vars_eq_Var]
 QED
 
+Theorem fmp_cover_forward_fetch_pair:
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j /\
+  (!h. h <= j-p ==> get_instruction bb' (tp+h) = get_instruction bb (p+h)) /\
+  (!a b.
+    (!v. a = Var v ==> MEM v (fn_ir_vars fn)) /\
+    (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
+    same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
+    same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b) ==>
+  revert_forward_pair bb' tp (tp+(j-p))
+Proof
+  strip_tac >> pop_assum (mk_asm "prefix") >>
+  `p < j` by metis_tac[revert_forward_pair_def] >>
+  `tp < tp+(j-p)` by decide_tac >>
+  qpat_x_assum `revert_forward_pair bb p j` mp_tac >>
+  rewrite_tac[revert_forward_pair_def] >> strip_tac >>
+  rename [`inst1.inst_operands = [pr; src; rds]`,
+          `inst2.inst_operands = [pv; rdv]`] >>
+  `get_instruction bb' tp = SOME inst1 /\
+   get_instruction bb' (tp+(j-p)) = SOME inst2` by
+    (conj_tac >-
+       (qpat_assum `!h. h <= j-p ==> get_instruction bb' _ = _`
+          (qspec_then `0` assume_tac) >> fs[] >> metis_tac[]) >>
+     qpat_assum `!h. h <= j-p ==> get_instruction bb' _ = _`
+       (qspec_then `j-p` mp_tac) >> simp[]) >>
+  `TAKE (tp+(j-p)-SUC tp) (DROP (SUC tp) bb'.bb_instructions) =
+   TAKE (j-SUC p) (DROP (SUC p) bb.bb_instructions)` by
+    (irule fmp_cover_interval_slice >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `p < p+(k-tp) /\ p+(k-tp) < j /\ k-tp <= j-p /\ tp+(k-tp) = k` by decide_tac >>
+      `get_instruction bb (p+(k-tp)) = SOME inst` by metis_tac[] >>
+      metis_tac[]) >>
+  (* All operands used in the three prefix comparisons are source operands,
+     including those reached by walking the unchanged middle ASSIGNs. *)
+  `MEM inst1 bb.bb_instructions /\ MEM inst2 bb.bb_instructions` by
+    (qpat_assum `get_instruction bb p = SOME inst1` mp_tac >>
+     qpat_assum `get_instruction bb j = SOME inst2` mp_tac >>
+     simp[NoAsms, get_instruction_def, AllCaseEqs()] >> rpt strip_tac >>
+     gvs[] >> simp[EL_MEM]) >>
+  `!v. MEM (Var v) (inst1.inst_operands ++ inst2.inst_operands) ==>
+       MEM v (fn_ir_vars fn)` by
+    (simp[NoAsms, MEM_APPEND] >> rpt strip_tac >>
+     irule fmp_cover_block_operand >> metis_tac[]) >>
+  `!op v. MEM op [pr; src; rds; pv; rdv] /\ op = Var v ==>
+      MEM v (fn_ir_vars fn)` by
+    (rpt gen_tac >> strip_tac >>
+     first_x_assum (qspec_then `v` irule) >>
+     qpat_x_assum `MEM op _` mp_tac >>
+     qpat_assum `op = Var v` SUBST1_TAC >> simp[] >> metis_tac[]) >>
+  qmatch_asmsub_abbrev_tac `same_after_assigns _ pr (resolve_block_assigns mid pv)` >>
+  `!q v. MEM q mid /\ MEM (Var v) q.inst_operands ==> MEM v (fn_ir_vars fn)` by
+    (rpt strip_tac >> irule fmp_cover_block_operand >>
+     qexistsl [`bb`, `lbl`, `q`] >> simp[] >>
+     qpat_x_assum `MEM q mid` mp_tac >> simp[Abbr `mid`] >>
+     strip_tac >> drule MEM_TAKE >> strip_tac >>
+     drule rich_listTheory.MEM_DROP_IMP >> simp[]) >>
+  `!op v. (!v. op = Var v ==> MEM v (fn_ir_vars fn)) /\
+     resolve_block_assigns mid op = Var v ==> MEM v (fn_ir_vars fn)` by
+    (rpt strip_tac >> irule resolve_block_assigns_tracked >>
+     qexistsl [`op`, `mid`] >> simp[] >> metis_tac[]) >>
+  qexistsl [`inst1`,`inst2`,`pr`,`src`,`rds`,`pv`,`rdv`] >>
+  qpat_assum `TAKE _ (DROP _ bb'.bb_instructions) = _`
+    (fn th => pure_rewrite_tac[th]) >>
+  qpat_assum `Abbrev (mid = _)`
+    (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+  pure_asm_rewrite_tac[] >> simp[NoAsms] >>
+  rpt conj_tac >> asm "prefix" irule >> simp[] >> metis_tac[MEM]
+QED
+
 Theorem fmp_cover_forward_from_prefix:
   (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
     fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -167,65 +237,23 @@ Proof
   `revert_forward_pair bb' (pos p) (pos j)` suffices_by simp[NoAsms, Abbr `pos`] >>
   qpat_x_assum `pos j = _` (fn th => pure_rewrite_tac[th]) >>
   qabbrev_tac `tp = pos p` >>
-  `tp < tp+(j-p)` by decide_tac >>
-  qpat_x_assum `revert_forward_pair bb p j` mp_tac >>
-  rewrite_tac[revert_forward_pair_def] >> strip_tac >>
-  rename [`inst1.inst_operands = [pr; src; rds]`,
-          `inst2.inst_operands = [pv; rdv]`] >>
-  `get_instruction bb' tp = SOME inst1 /\
-   get_instruction bb' (tp+(j-p)) = SOME inst2` by
-    (conj_tac >- simp[] >>
-     qpat_assum `!h. h <= j-p ==> get_instruction bb' _ = _`
-       (qspec_then `j-p` mp_tac) >> simp[]) >>
-  `TAKE (tp+(j-p)-SUC tp) (DROP (SUC tp) bb'.bb_instructions) =
-   TAKE (j-SUC p) (DROP (SUC p) bb.bb_instructions)` by
-    (irule fmp_cover_interval_slice >> metis_tac[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac
-  >- (rpt strip_tac >>
-      `p < p+(k-tp) /\ p+(k-tp) < j /\ k-tp <= j-p /\ tp+(k-tp) = k` by decide_tac >>
-      `get_instruction bb (p+(k-tp)) = SOME inst` by metis_tac[] >>
-      metis_tac[]) >>
-  (* All operands used in the three prefix comparisons are source operands,
-     including those reached by walking the unchanged middle ASSIGNs. *)
-  `MEM inst1 bb.bb_instructions /\ MEM inst2 bb.bb_instructions` by
-    (qpat_assum `get_instruction bb p = SOME inst1` mp_tac >>
-     qpat_assum `get_instruction bb j = SOME inst2` mp_tac >>
-     simp[NoAsms, get_instruction_def, AllCaseEqs()] >> rpt strip_tac >>
-     gvs[] >> simp[EL_MEM]) >>
-  `!v. MEM (Var v) (inst1.inst_operands ++ inst2.inst_operands) ==>
-       MEM v (fn_ir_vars fn)` by
-    (simp[NoAsms, MEM_APPEND] >> rpt strip_tac >>
-     irule fmp_cover_block_operand >> metis_tac[]) >>
-  `!op v. MEM op [pr; src; rds; pv; rdv] /\ op = Var v ==>
-      MEM v (fn_ir_vars fn)` by
-    (rpt gen_tac >> strip_tac >>
-     first_x_assum (qspec_then `v` irule) >>
-     qpat_x_assum `MEM op _` mp_tac >>
-     qpat_assum `op = Var v` SUBST1_TAC >> simp[] >> metis_tac[]) >>
-  qmatch_asmsub_abbrev_tac `same_after_assigns _ pr (resolve_block_assigns mid pv)` >>
-  `!q v. MEM q mid /\ MEM (Var v) q.inst_operands ==> MEM v (fn_ir_vars fn)` by
-    (rpt strip_tac >> irule fmp_cover_block_operand >>
-     qexistsl [`bb`, `lbl`, `q`] >> simp[] >>
-     qpat_x_assum `MEM q mid` mp_tac >> simp[Abbr `mid`] >>
-     strip_tac >> drule MEM_TAKE >> strip_tac >>
-     drule rich_listTheory.MEM_DROP_IMP >> simp[]) >>
-  `!op v. (!v. op = Var v ==> MEM v (fn_ir_vars fn)) /\
-     resolve_block_assigns mid op = Var v ==> MEM v (fn_ir_vars fn)` by
-    (rpt strip_tac >> irule resolve_block_assigns_tracked >>
-     qexistsl [`op`, `mid`] >> simp[] >> metis_tac[]) >>
-  qexistsl [`inst1`,`inst2`,`pr`,`src`,`rds`,`pv`,`rdv`] >>
-  qpat_assum `TAKE _ (DROP _ bb'.bb_instructions) = _`
-    (fn th => pure_rewrite_tac[th]) >>
-  qpat_assum `Abbrev (mid = _)`
-    (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
-  pure_asm_rewrite_tac[] >> simp[NoAsms] >>
-  rpt conj_tac >> asm "transport" irule >>
-  qpat_assum `fmp_stage_ctx rpolicy D C C' vs vs' fmp eom` (irule_at Any) >>
-  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb` (irule_at Any) >>
-  qpat_assum `get_instruction bb p = SOME inst1` (irule_at Any) >>
-  qpat_assum `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` (irule_at Any) >>
-  simp[] >> metis_tac[MEM]
+  mp_tac (Q.INST [`tp` |-> `tp`, `bb'` |-> `bb'`, `p` |-> `p`, `j` |-> `j`,
+    `fn` |-> `fn`, `lbl` |-> `lbl`, `bb` |-> `bb`] fmp_cover_forward_fetch_pair) >>
+  (impl_tac >- (
+    `!h. h <= j-p ==> get_instruction bb' (tp+h) = get_instruction bb (p+h)` by
+      (simp[Abbr `tp`] >> metis_tac[]) >>
+    `get_instruction bb' tp = get_instruction bb p` by fs[Abbr `tp`] >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+    asm "transport" irule >>
+    qpat_assum `fmp_stage_ctx rpolicy D C C' vs vs' fmp eom` (irule_at Any) >>
+    qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb` (irule_at Any) >>
+    qpat_assum `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` (irule_at Any) >>
+    qpat_assum `revert_forward_pair bb p j`
+      (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
+    qexistsl_tac [`p`, `inst1`] >> simp[])) >>
+  simp[]
 QED
 
 (*
