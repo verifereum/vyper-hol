@@ -1565,20 +1565,21 @@ QED
 (* Opening a delimiter seals the entire previous stream.  Certify the
    new segment at its own cut, before opening the next delimiter. *)
 Theorem runtime_internal_certified_segment[local]:
-  !mid lbl old start window m r fin cert segment_ok.
-  compile_state_ok mid /\ label_external mid lbl /\
+  !mid lbl old start window m r fin cert segment_ok P.
+  compile_state_ok mid /\ P start /\ label_external mid lbl /\
   EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future mid.cs_next_label)
           (extend_window_targets i)) (state_insts mid) /\
   new_block lbl mid = (old,start) /\
-  (!s. compile_state_ok s ==>
-    peak_target_region_step window {} {} s (SND (m s)) /\ cert s (SND (m s))) /\
+  (!s. compile_state_ok s /\ P s /\ s.cs_current_bb = lbl ==>
+    peak_target_region_step window {} {} s (SND (m s)) /\ cert s (SND (m s)) /\
+    P (SND (m s))) /\
   m start = (r,fin) /\
   (!a b seg. compile_state_ok a /\ a.cs_current_insts = [] /\
     EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future a.cs_next_label)
       (extend_window_targets i)) (state_insts a) /\ cert a b /\
     all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
     (HD seg).bb_label = a.cs_current_bb ==> segment_ok seg) ==>
-  compile_state_ok fin /\
+  compile_state_ok fin /\ P fin /\
   EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future fin.cs_next_label)
           (extend_window_targets i)) (state_insts fin) /\
   (!k. label_external mid k /\ k <> lbl ==> label_external fin k) /\
@@ -1589,7 +1590,9 @@ Theorem runtime_internal_certified_segment[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all emitHelperPropsTheory.compile_state_ok_new_block >> strip_tac >>
-  `peak_target_region_step window {} {} start fin /\ cert start fin` by
+  `start.cs_current_bb = lbl /\ start.cs_current_insts = [] /\
+   REVERSE start.cs_blocks = all_blocks mid` by gvs[new_block_def, all_blocks_def] >>
+  `peak_target_region_step window {} {} start fin /\ cert start fin /\ P fin` by
     metis_tac[pairTheory.SND] >>
   `compile_state_ok fin` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   `state_insts start = state_insts mid /\ start.cs_next_label = mid.cs_next_label` by
@@ -1613,8 +1616,6 @@ Proof
       drule emitHelperPropsTheory.compiler_labels_future_antimono >>
       fs[label_external_def, bound_labels_def, all_blocks_def, MAP_APPEND,
          MAP_REVERSE, EVERY_MEM, SUBSET_DEF] >> metis_tac[]) >>
-  `start.cs_current_bb = lbl /\ start.cs_current_insts = [] /\
-   REVERSE start.cs_blocks = all_blocks mid` by gvs[new_block_def, all_blocks_def] >>
   `cs_extends start fin /\
    EVERY (\k. k IN compiler_labels_future start.cs_next_label) (added_labels start fin)` by
     fs[peak_target_region_step_def, peak_target_emit_step_def, EVERY_MEM] >>
@@ -1630,6 +1631,52 @@ Proof
            (match_mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >> simp[]) >>
       qpat_x_assum `MAP _ tail = _` (SUBST_ALL_TAC o SYM) >> fs[EVERY_MAP]) >>
   first_x_assum irule >> simp[] >> qexistsl_tac [`start`, `fin`] >> simp[]
+QED
+
+Theorem runtime_internal_certified_segments_under:
+  !ints mid r fin.
+    compile_internal_fn_bodies ints mid = (r,fin) /\
+    compile_state_ok mid /\ P mid /\
+    (!a lbl old b. P a /\ new_block lbl a = (old,b) ==> P b) /\
+    EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future mid.cs_next_label)
+            (extend_window_targets i)) (state_insts mid) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors ints)) /\
+    EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+    EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      !s. compile_state_ok s /\ P s /\ s.cs_current_bb = lbl ==>
+          peak_target_region_step window {} {} s
+            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s)) /\
+          cert s (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s)) /\
+          P (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+    (!a b seg. compile_state_ok a /\ a.cs_current_insts = [] /\
+      EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future a.cs_next_label)
+        (extend_window_targets i)) (state_insts a) /\ cert a b /\
+      all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
+      (HD seg).bb_label = a.cs_current_bb ==> segment_ok seg) ==>
+    ?segs. all_blocks fin = all_blocks mid ++ FLAT segs /\
+           LIST_REL (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
+                         EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
+             (internal_fn_descriptors ints) segs /\
+           EVERY segment_ok segs
+Proof
+  Induct
+  >- (simp[compile_internal_fn_bodies_def, comp_return_def, internal_fn_descriptors_def] >>
+      rpt strip_tac >> qexists_tac `[]` >> simp[]) >>
+  qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+  simp[Once compile_internal_fn_bodies_def, internal_fn_descriptors_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `new_block pkg0 mid` >>
+  rename1 `new_block pkg0 mid = (old,start)` >>
+  fs[comp_ignore_bind_def, comp_bind_def] >>
+  pairarg_tac >> fs[] >>
+  rename1 `compile_internal_fn_bodies ints cut = ((),fin)` >>
+  `P start` by metis_tac[] >>
+  drule_all runtime_internal_certified_segment >> strip_tac >>
+  qpat_x_assum `!s t. compile_internal_fn_bodies ints s = _ /\ _ ==> _`
+    (qspecl_then [`cut`, `fin`] mp_tac) >>
+  simp[] >>
+  (impl_tac >- (fs[EVERY_MEM, MEM_MAP] >> metis_tac[])) >> strip_tac >>
+  qexists_tac `seg::segs` >> fs[APPEND_ASSOC]
 QED
 
 Theorem runtime_internal_certified_segments:
@@ -1656,23 +1703,16 @@ Theorem runtime_internal_certified_segments:
              (internal_fn_descriptors ints) segs /\
            EVERY segment_ok segs
 Proof
-  Induct
-  >- (simp[compile_internal_fn_bodies_def, comp_return_def, internal_fn_descriptors_def] >>
-      rpt strip_tac >> qexists_tac `[]` >> simp[]) >>
-  qx_gen_tac `pkg` >> PairCases_on `pkg` >>
-  simp[Once compile_internal_fn_bodies_def, internal_fn_descriptors_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `new_block pkg0 mid` >>
-  rename1 `new_block pkg0 mid = (old,start)` >>
-  fs[comp_ignore_bind_def, comp_bind_def] >>
-  pairarg_tac >> fs[] >>
-  rename1 `compile_internal_fn_bodies ints cut = ((),fin)` >>
-  drule_all runtime_internal_certified_segment >> strip_tac >>
-  qpat_x_assum `!s t. compile_internal_fn_bodies ints s = _ /\ _ ==> _`
-    (qspecl_then [`cut`, `fin`] mp_tac) >>
-  simp[] >>
-  (impl_tac >- (fs[EVERY_MEM, MEM_MAP] >> metis_tac[])) >> strip_tac >>
-  qexists_tac `seg::segs` >> fs[APPEND_ASSOC]
+  rpt strip_tac >>
+  mp_tac (Q.SPECL [`ints`,`mid`,`r`,`fin`]
+    (SIMP_RULE bool_ss [] (Q.INST [`P` |-> `\s. T`]
+      runtime_internal_certified_segments_under))) >>
+  simp[] >> impl_tac
+  >- (conj_tac
+      >- (qpat_assum `EVERY _ ints` (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+          simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+      fs[EVERY_MEM] >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 Theorem runtime_internal_region_segments:
@@ -1795,15 +1835,17 @@ QED
 
 Theorem runtime_finish_certified_package[local]:
   peak_target_region_step w a p (initial_compile_state "__entry") mid /\
+  P mid /\ (!a lbl old b. P a /\ new_block lbl a = (old,b) ==> P b) /\
   (!k. k IN a ==> isPREFIX "fn_" k) /\
   (!k. k IN p ==> isPREFIX "fn_" k) /\
   compile_internal_fn_bodies ints mid = (r,fin) /\
   EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
   EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
-      !s. compile_state_ok s ==>
+      !s. compile_state_ok s /\ P s /\ s.cs_current_bb = lbl ==>
           peak_target_region_step w {} {} s
             (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s)) /\
-          cert s (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+          cert s (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s)) /\
+          P (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
   (!fn. fn.fn_blocks = all_blocks mid ==> property fn) /\
   (!a b seg. compile_state_ok a /\ a.cs_current_insts = [] /\
     EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future a.cs_next_label)
@@ -1857,7 +1899,7 @@ Proof
           initial_compile_state_def, MAP_APPEND, MAP_REVERSE]) >>
   `compile_state_ok mid` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
   drule_all (BETA_RULE (Q.INST [`segment_ok` |-> `\seg. !fn. fn.fn_blocks = seg ==> property fn`]
-     runtime_internal_certified_segments)) >> strip_tac >>
+     runtime_internal_certified_segments_under)) >> strip_tac >>
   `EVERY (\d. ~isPREFIX "@" (FST d) /\
        ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks mid))) (internal_fn_descriptors ints)` by
     (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac
@@ -1888,21 +1930,25 @@ Theorem runtime_finish_region_package[local]:
   !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn
 Proof
   rpt strip_tac >>
-  irule (BETA_RULE (Q.INST [`property` |-> `function_dalloca_windows w`,
+  irule (SIMP_RULE bool_ss [] (Q.INST [`property` |-> `function_dalloca_windows w`,
+    `P` |-> `\st. T`,
     `cert` |-> `\a b. peak_target_region_step w {} {} a b`] runtime_finish_certified_package)) >>
   conj_tac
   >- (rpt strip_tac >> irule runtime_region_step_slice_windows >>
       goal_assum (drule_at (Pat `peak_target_region_step _ _ _ _ _`)) >> simp[]) >>
   qexistsl_tac [`a`,`ctx`,`data`,`fin`,`ints`,`mid`,`p`,`r`] >> simp[] >>
-  rpt strip_tac >> irule runtime_region_step_slice_windows >>
-  qexistsl_tac [`initial_compile_state "__entry"`,`a`,`mid`,`p`] >>
-  `cs_extends (initial_compile_state "__entry") mid` by
-    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-  drule cs_extends_block_stream >>
-  simp[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
-       DISJOINT_ALT, state_insts_def, all_blocks_def, runtime_initial_entry_fresh] >>
-  strip_tac >> simp[] >>
-  metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix]
+  conj_tac
+  >- (rpt strip_tac >> irule runtime_region_step_slice_windows >>
+      qexistsl_tac [`initial_compile_state "__entry"`,`a`,`mid`,`p`] >>
+      `cs_extends (initial_compile_state "__entry") mid` by
+        fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+      drule cs_extends_block_stream >>
+      simp[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
+           DISJOINT_ALT, state_insts_def, all_blocks_def, runtime_initial_entry_fresh] >>
+      strip_tac >> simp[] >>
+      metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix]) >>
+  qpat_assum `EVERY _ ints` (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+  simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]
 QED
 
 Theorem runtime_external_selector_labels[local]:
@@ -2839,7 +2885,8 @@ Theorem runtime_decode_finish[local]:
   !fn. MEM fn ctx.ctx_functions ==> function_decode_windows fn
 Proof
   rpt strip_tac >>
-  irule (BETA_RULE (Q.INST [`property` |-> `function_decode_windows`,
+  irule (SIMP_RULE bool_ss [] (Q.INST [`property` |-> `function_decode_windows`,
+    `P` |-> `\st. T`,
     `cert` |-> `peak_decode_region_step [] {}`] runtime_finish_certified_package)) >>
   conj_tac
   >- (rpt strip_tac >> irule runtime_decode_region_slice_windows >> metis_tac[NOT_IN_EMPTY]) >>
