@@ -2,9 +2,8 @@
    is retained until its gas cut has been used. *)
 Theory o1MakeSsaCutTaint
 Ancestors
-  o1ContractMakeSsaReplay
-  o1SafeUpto o1FrameLockstep o1ContractMakeSsa makeSsaCurrentLockstep
-  makeSsaCurrentSim o1PassLift o1PassContract ptrDiscipline unitMemInv stateFrame list
+  o1SafeUpto o1FrameLockstep o1ContractMakeSsaPresort o1MakeSsaOrderRequests
+  makeSsaOrderCtx o1PassLift o1PassContract ptrDiscipline unitMemInv stateFrame list
 
 Theorem taint_within_upto_lockstep:
   lockstep_ctx Q vs.vs_labels C C' /\
@@ -49,18 +48,22 @@ Theorem make_ssa_stage_taint_upto:
   taint_within_upto D n C vs ==>
   taint_within_upto D n C' vs
 Proof
-  strip_tac >>
-  drule make_ssa_stage_functions >> strip_tac >>
-  drule make_ssa_stage_length >> strip_tac >>
-  `ctx_bisim C C'` by (irule make_ssa_stage_bisim >> metis_tac[]) >>
-  `lockstep_ctx (\fn fn' pos. T) vs.vs_labels C C'` by
-    (simp[lockstep_ctx_def, LIST_REL_EL_EQN] >> rpt strip_tac >>
-     drule_all make_ssa_stage_el >> strip_tac >>
-     `fn_bisim (EL n' C.ctx_functions) (EL n' C'.ctx_functions)` by
-       (irule make_ssa_current_fn_fn_bisim >>
-        gvs[make_ssa_input_ok_def] >> metis_tac[]) >>
-     fs[fn_bisim_def] >>
-     qexists `make_ssa_pos (EL n' C.ctx_functions) (EL n' C'.ctx_functions)` >>
-     irule make_ssa_current_fn_frame_lockstep >> metis_tac[]) >>
-  drule_all taint_within_upto_lockstep >> simp[]
+  strip_tac >> drule_all make_ssa_stage_presort >> strip_tac >>
+  `EVERY (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn) C0.ctx_functions` by
+    metis_tac[make_ssa_presort_wf] >>
+  drule_all make_ssa_presort_lockstep >>
+  disch_then (qspec_then `vs.vs_labels` assume_tac) >>
+  `taint_within_upto D n C0 vs` by metis_tac[taint_within_upto_lockstep] >>
+  qpat_x_assum `C' = _` SUBST_ALL_TAC >>
+  fs[taint_within_upto_def] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all make_ssa_order_request_frame >> strip_tac >>
+      rename1 `frame_reachable vs C0 stk0 PG G0 tn0 fn0 i u` >>
+      `gas_cut n vs u` by metis_tac[gas_cut_execution_frame] >>
+      first_x_assum drule_all >> imp_res_tac execution_frame_fields >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all make_ssa_order_halt_frame >> strip_tac >>
+  rename1 `frame_reachable vs C0 stk0 PG G0 tn0 fn0 i u` >>
+  `gas_cut n vs u` by metis_tac[gas_cut_execution_frame] >>
+  first_x_assum drule_all >> imp_res_tac execution_frame_fields >> simp[]
 QED
