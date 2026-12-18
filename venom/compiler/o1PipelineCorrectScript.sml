@@ -432,6 +432,37 @@ Theorem run_venom_pipeline_output_shape:
     ==> unit_shape_ok out.po_unit
 Proof
   rpt strip_tac >> fs[o1_pipeline_def] >>
-  drule_all o1_pipeline_stage_facts >> strip_tac >>
-  irule o1_ctx_shape_unit_shape_ok >> simp[]
+  drule o1ComposeSupportTheory.o1_driver_runs >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by
+    simp[irSupplyTheory.init_ir_supply_inst_ok] >>
+  drule_all o1_pre_walk_rows >> strip_tac >>
+  drule_all o1_pre_walk_sim >> strip_tac >>
+  `ALL_DISTINCT (unit_label_namespace pre)` by
+    fs[venomCompilerWfTheory.unit_labels_wf_def] >>
+  mp_tac (Q.INST [`fcg` |-> `fcg_analyze pre.cu_context`,
+                    `unit` |-> `pre`] o1_ctx_shape_prune) >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`fcg` |-> `fcg_analyze pre.cu_context`,
+                    `unit` |-> `pre`] o1_walk_callee_first) >>
+  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+  fs[venomPipelineRunnerTheory.run_callee_first_def] >>
+  drule_at (Pos (el 3))
+    (Q.INST [`R` |-> `o1_fn_row`] o1ComposeSupportTheory.o1_schedule_stages) >>
+  impl_tac >-
+    fs[o1LabelFlowStaticContractsTheory.o1_fn_passes_steps,
+       o1FnScheduleDecompHelpersTheory.o1_step_contracts_from_rows, o1_prune_every] >>
+  strip_tac >>
+  `entry_fn_first pre.cu_context` by
+    metis_tac[o1ComposeSupportTheory.source_entry_first,
+              o1ComposeSupportTheory.entry_fn_first_names] >>
+  `entry_fn_first
+      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context` by
+    (simp[fcgDefsTheory.prune_unit_fcg_unreachable_def] >>
+     irule o1ComposeSupportTheory.entry_fn_first_filter >> simp[] >>
+     metis_tac[fcg_analyze_entry_reachable, o1ComposeSupportTheory.o1_ctx_shape_wf]) >>
+  irule o1_ctx_shape_unit_shape_ok >>
+  qpat_x_assum `!k. k <= _ ==> o1_ctx_shape _ /\ _`
+    (qspec_then `LENGTH o1_fn_passes` mp_tac) >>
+  simp[] >> strip_tac >>
+  metis_tac[o1ComposeSupportTheory.entry_fn_first_names]
 QED
