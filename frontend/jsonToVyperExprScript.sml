@@ -1217,26 +1217,53 @@ Definition type_argument_def:
   type_argument _ _ = NONE
 End
 
-(* A JSON ABI import's declared Bytes/String bound is "..." rather than an
-   ABI bound. The callsite operand is already translated using its canonical
-   local declaration type; use that bound for the effective ABI signature. *)
+(* Keep fixed signature bounds and fill wildcards from the operand type. *)
 Definition external_argument_type_def:
-  external_argument_type sig_ctx JT_BytesUnbounded actual =
-    (case expr_type actual of
-     | BaseT (BytesT (Dynamic n)) => BaseT (BytesT (Dynamic n))
-     | _ => NoneT) ∧
-  external_argument_type sig_ctx JT_StringUnbounded actual =
-    (case expr_type actual of
-     | BaseT (StringT n) => BaseT (StringT n)
-     | _ => NoneT) ∧
-  external_argument_type sig_ctx ty actual = translate_type sig_ctx ty
+  (external_argument_type sig_ctx JT_BytesUnbounded actual =
+    case actual of
+    | BaseT (BytesT (Dynamic n)) => actual
+    | _ => NoneT) ∧
+  (external_argument_type sig_ctx JT_StringUnbounded actual =
+    case actual of
+    | BaseT (StringT n) => actual
+    | _ => NoneT) ∧
+  (external_argument_type sig_ctx (JT_DynArrayWildcard ty) actual =
+    case actual of
+    | ArrayT at (Dynamic n) =>
+        ArrayT (external_argument_type sig_ctx ty at) (Dynamic n)
+    | _ => NoneT) ∧
+  (external_argument_type sig_ctx (JT_DynArray ty n) actual =
+    case actual of
+    | ArrayT at (Dynamic _) =>
+        ArrayT (external_argument_type sig_ctx ty at) (Dynamic n)
+    | _ => ArrayT (translate_type sig_ctx ty) (Dynamic n)) ∧
+  (external_argument_type sig_ctx (JT_StaticArray ty n) actual =
+    case actual of
+    | ArrayT at (Fixed _) =>
+        ArrayT (external_argument_type sig_ctx ty at) (Fixed n)
+    | _ => ArrayT (translate_type sig_ctx ty) (Fixed n)) ∧
+  (external_argument_type sig_ctx (JT_Tuple tys) actual =
+    case actual of
+    | TupleT ats => TupleT (specialize_tuple_argument sig_ctx tys ats)
+    | _ => translate_type sig_ctx (JT_Tuple tys)) ∧
+  (external_argument_type sig_ctx ty actual = translate_type sig_ctx ty) ∧
+  (specialize_tuple_argument sig_ctx [] ats = []) ∧
+  (specialize_tuple_argument sig_ctx (ty::tys) [] =
+    translate_type sig_ctx ty :: specialize_tuple_argument sig_ctx tys []) ∧
+  (specialize_tuple_argument sig_ctx (ty::tys) (at::ats) =
+    external_argument_type sig_ctx ty at ::
+      specialize_tuple_argument sig_ctx tys ats)
+Termination
+  WF_REL_TAC `measure (λx. case x of
+    INL (_,ty,_) => json_type_size ty
+  | INR (_,tys,_) => list_size json_type_size tys)` >> simp[]
 End
 
 Definition external_argument_types_def:
   external_argument_types sig_ctx [] _ = [] ∧
   external_argument_types sig_ctx _ [] = [] ∧
   external_argument_types sig_ctx (ty::tys) (actual::args) =
-    external_argument_type sig_ctx ty actual ::
+    external_argument_type sig_ctx ty (expr_type actual) ::
     external_argument_types sig_ctx tys args
 End
 
