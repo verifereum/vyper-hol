@@ -7,10 +7,10 @@ Ancestors
   internalReturnCopyFwdSim finite_map list
 
 Theorem ricf_frame_enters_block:
-  ricf_frame_agree D X sites PG G0 tn0 s t /\
+  ricf_frame_agree dyn D X sites PG G0 tn0 s t /\
   enters_block fn s s1 ==>
   ?t1. enters_block fn t t1 /\
-    ricf_frame_agree D X sites PG (entry_prov fn s G0)
+    ricf_frame_agree dyn D X sites PG (entry_prov fn s G0)
       (entry_taint_vars fn s tn0) s1 t1
 Proof
   strip_tac >>
@@ -29,15 +29,15 @@ Proof
 QED
 
 Theorem ricf_live_support_enters_block:
-  ricf_frame_agree D X sites PG G0 tn0 s t /\
+  ricf_frame_agree dyn D X sites PG G0 tn0 s t /\
   enters_block fn s s1 /\
-  ricf_live_stack_agree D ids tn0 maps stk targets s t /\
+  ricf_live_stack_agree dyn D ids tn0 maps stk targets s t /\
   ircf_cross tn0 cur s t /\ ricf_cert_crosses tn0 curs stk s t /\
   ricf_support_agree B E tn0 s t ==>
   ?t1. enters_block fn t t1 /\
-    ricf_frame_agree D X sites PG (entry_prov fn s G0)
+    ricf_frame_agree dyn D X sites PG (entry_prov fn s G0)
       (entry_taint_vars fn s tn0) s1 t1 /\
-    ricf_live_stack_agree D ids (entry_taint_vars fn s tn0)
+    ricf_live_stack_agree dyn D ids (entry_taint_vars fn s tn0)
       maps stk targets s1 t1 /\
     ircf_cross (entry_taint_vars fn s tn0) cur s1 t1 /\
     ricf_cert_crosses (entry_taint_vars fn s tn0) curs stk s1 t1 /\

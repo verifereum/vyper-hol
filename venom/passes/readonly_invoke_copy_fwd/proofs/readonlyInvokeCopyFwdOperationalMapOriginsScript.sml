@@ -259,7 +259,7 @@ QED
 Definition ricf_origin_core_def:
   ricf_origin_core vs C ctx0 log D ids stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets G0 tn0 cur curs <=>
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_operational_support vs C ctx0 log stk PG G tn fn inst s
     n a U B HP H ledger E sites t /\
   ricf_saved_map_origins vs C ctx0 log stk U B maps
@@ -268,7 +268,7 @@ End
 Theorem ricf_origin_core_cert:
   ricf_origin_core vs C ctx0 log D ids stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets G0 tn0 cur curs ==>
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t
 Proof
   simp[ricf_origin_core_def]
 QED
@@ -283,7 +283,7 @@ Proof
 QED
 
 Theorem ricf_origin_core_initial:
-  s.vs_prev_bb = NONE /\ taint_agree D (ircf_dead ids s []) tn s s /\
+  s.vs_prev_bb = NONE /\ taint_agree (ctx_has_dalloca C) D (ircf_dead ids s []) tn s s /\
   occ_frame_reachable vs C [] [] FEMPTY tn fn inst s n a [] B HP H ==>
   ricf_origin_core vs C ctx0 log D ids [] [] FEMPTY tn fn inst s s
     n a [] B HP H [] {} FEMPTY [] [] FEMPTY tn {} []

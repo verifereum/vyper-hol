@@ -2,12 +2,13 @@ Theory affineFoldingWfSsa
 Ancestors
   affineFoldingDefs affineFoldingProofs affineFoldingBoundary
   affineFoldingCorrectness venomInst venomWf dfgDefs list cfgWf
-  algebraicOptSsaTransport
+  algebraicOptSsaTransport simplifyCfgGraphShape
 
 Triviality af_instruction_shape:
   get_successors (af_transform_inst dfg info inst) = get_successors inst /\
   (af_transform_inst dfg info inst).inst_outputs = inst.inst_outputs
 Proof
+  simp[af_transform_inst_outputs] >>
   Cases_on `af_rewrite_inst dfg info inst` >> simp[af_transform_inst_def] >>
   drule af_rewrite_inst_cases >> strip_tac >> gvs[get_successors_def, is_terminator_def]
 QED
@@ -15,10 +16,8 @@ QED
 Triviality af_block_successors:
   bb_succs (af_transform_block dfg info bb) = bb_succs bb
 Proof
-  Cases_on `bb.bb_instructions` >>
-  simp[bb_succs_def, af_transform_block_def] >>
-  pure_once_rewrite_tac[GSYM (CONJUNCT2 MAP)] >>
-  simp[LAST_MAP, af_instruction_shape]
+  simp[af_transform_block_def] >>
+  irule bb_succs_map_preserve >> simp[af_instruction_shape]
 QED
 
 Triviality af_cfg:

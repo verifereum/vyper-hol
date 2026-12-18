@@ -1,6 +1,6 @@
 Theory simplifyCfgWfssa
 Ancestors
-  cfgTransformProps
+  cfgTransformProps venomWeakSsaDefs
   simplifyCfgPhiRepair simplifyCfgDataflow simplifyCfgStruct simplifyCfgDefs
   simplifyCfgRepairDataflow simplifyCfgChainDataflow simplifyCfgBypassDataflow
   cfgTransform simplifyCfgPhiPreds simplifyCfgShape
@@ -1774,19 +1774,159 @@ Proof
   first_x_assum (qspec_then `q` mp_tac) >> simp[]
 QED
 
+Triviality scfg_weak_phi_safe:
+  ssa_weak fn /\ fn_inst_wf fn /\
+  EVERY (\i. i.inst_opcode <> PHI) (HD fn.fn_blocks).bb_instructions ==>
+  scfg_phi_safe fn
+Proof
+  simp[ssa_weak_def, scfg_phi_safe_def] >>
+  strip_tac >> conj_tac >- metis_tac[ssa_unique_output_block] >>
+  rpt strip_tac >>
+  `fn_cfg_edge fn pred_bb.bb_label bb.bb_label` by
+    (simp[fn_cfg_edge_def] >> metis_tac[]) >>
+  metis_tac[fn_phis_cover_preds_def, phi_pairs_resolve_phi_some]
+QED
+
+Triviality scfg_prune_repair_ssa:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  EVERY (\i. i.inst_opcode <> PHI) (HD fn.fn_blocks).bb_instructions /\
+  scfg_jnz_condition_ok fn /\ ssa_weak fn /\
+  pruned = remove_unreachable_blocks fn /\ ready = fix_all_phis pruned ==>
+  wf_ssa ready /\ wf_function ready /\ fn_inst_wf ready /\ first_block_no_preds ready /\
+  scfg_phi_safe ready /\ fn_defs_reach_uses ready /\
+  scfg_jnz_condition_ok ready /\ all_reachable ready
+Proof
+  strip_tac >>
+  `scfg_phi_safe fn` by metis_tac[scfg_weak_phi_safe] >>
+  `ssa_form fn /\ fn_defs_reach_uses fn` by fs[ssa_weak_def] >>
+  `ssa_form pruned /\ wf_function pruned /\ fn_inst_wf pruned /\
+   first_block_no_preds pruned /\ scfg_phi_safe pruned /\ fn_defs_reach_uses pruned /\
+   scfg_jnz_condition_ok pruned /\ all_reachable pruned` by
+    (rpt conj_tac >- metis_tac[remove_unreachable_blocks_ssa]
+     >- metis_tac[remove_unreachable_blocks_wf]
+     >- metis_tac[remove_unreachable_blocks_fn_inst_wf]
+     >- metis_tac[remove_unreachable_blocks_first_block_no_preds]
+     >- metis_tac[remove_unreachable_blocks_phi_safe]
+     >- metis_tac[remove_unreachable_blocks_defs_reach_uses]
+     >- metis_tac[remove_unreachable_blocks_jnz_condition_ok] >>
+     metis_tac[remove_unreachable_blocks_reachable]) >>
+  `wf_function ready /\ all_reachable ready /\ ssa_form ready /\
+   fn_inst_wf ready /\ fn_defs_reach_uses ready` by
+    (rpt conj_tac >- metis_tac[fix_all_phis_wf]
+     >- metis_tac[fix_all_phis_all_reachable]
+     >- metis_tac[fix_all_phis_ssa]
+     >- metis_tac[fix_all_phis_fn_inst_wf] >>
+     metis_tac[fix_all_phis_defs_reach_uses]) >>
+  `!i. MEM i (fn_insts ready) /\ i.inst_opcode = PHI ==>
+      ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+    (`!i. MEM i (fn_insts fn) /\ i.inst_opcode = PHI ==>
+      ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+       (fs[ssa_weak_def, fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
+     `!i. MEM i (fn_insts pruned) /\ i.inst_opcode = PHI ==>
+       ALL_DISTINCT (MAP FST (phi_pairs i.inst_operands))` by
+       (qpat_x_assum `pruned = _` SUBST_ALL_TAC >>
+        pure_rewrite_tac [GSYM AND_IMP_INTRO] >>
+        ho_match_mp_tac (GEN_ALL remove_unreachable_blocks_inst_property) >> simp[]) >>
+     qpat_x_assum `ready = _` SUBST_ALL_TAC >>
+     simp[fn_insts_def, fn_insts_blocks_mem, fix_all_phis_def, MEM_MAP,
+       PULL_EXISTS, fix_phis_in_block_member] >>
+     rpt strip_tac >> gvs[] >>
+     drule fix_phi_inst_surviving_phi >> strip_tac >>
+     `inst_wf inst` by metis_tac[fn_inst_wf_def] >>
+     `ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))` by
+       metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+     `phi_well_formed inst.inst_operands` by gvs[inst_wf_def] >>
+     gvs[filter_phi_ops_pairs] >>
+     `!ps (xs:(string # string) list). ALL_DISTINCT (MAP FST xs) ==>
+       ALL_DISTINCT (MAP FST (FILTER (\p. MEM (FST p) ps) xs))`
+       suffices_by metis_tac[] >>
+     gen_tac >> Induct >> simp[] >> rpt strip_tac >>
+     Cases_on `MEM (FST h) ps` >> simp[] >>
+     gvs[MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+  `scfg_phi_preds ready` by metis_tac[fix_all_phis_phi_preds] >>
+  `wf_ssa ready` by
+    (irule reachable_defs_reach_uses_wf_ssa >> simp[] >>
+     rpt gen_tac >> strip_tac >>
+     `MEM inst (fn_insts ready)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+     `inst_wf inst` by metis_tac[fn_inst_wf_def] >>
+     `phi_well_formed inst.inst_operands` by gvs[inst_wf_def] >>
+     simp[] >> gen_tac >> eq_tac
+     >- (strip_tac >>
+         `?pb. MEM pb ready.fn_blocks /\ pb.bb_label = pred /\ MEM bb.bb_label (bb_succs pb)` by
+           (fs[fn_cfg_edge_def] >> metis_tac[]) >>
+         `?op. resolve_phi pred inst.inst_operands = SOME op` by
+           (mp_tac (Q.INST [`fn` |-> `pruned`, `pb` |-> `pb`,
+               `rb` |-> `bb`, `ri` |-> `inst`] fix_all_phis_phi_coverage) >> gvs[]) >>
+         `?u. op = Var u` by metis_tac[resolve_phi_well_formed] >>
+         metis_tac[resolve_phi_pair, pairTheory.FST]) >>
+     rw[pairTheory.EXISTS_PROD] >> metis_tac[scfg_phi_preds_edge]) >>
+  simp[] >> rpt conj_tac
+  >- metis_tac[fix_all_phis_first_block_no_preds]
+  >- metis_tac[fix_all_phis_phi_safe] >>
+  metis_tac[fix_all_phis_jnz_condition_ok]
+QED
+
+Triviality scfg_round_from_weak_ssa:
+  wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ scfg_jnz_condition_ok fn /\ ssa_weak fn /\
+  out = FST (simplify_cfg_round_with_labels fn) ==>
+  wf_ssa out /\ wf_function out /\ fn_inst_wf out /\ first_block_no_preds out /\
+  scfg_phi_safe out /\ fn_defs_reach_uses out /\ scfg_jnz_condition_ok out
+Proof
+  strip_tac >>
+  Cases_on `fn_entry_label fn = NONE` >-
+    fs[fn_entry_label_def, entry_block_def, wf_function_def, fn_has_entry_def, NULL_EQ] >>
+  Cases_on `fn_entry_label fn` >> gvs[] >>
+  `EVERY (\i. i.inst_opcode <> PHI) (HD fn.fn_blocks).bb_instructions` by
+    fs[scfg_phi_safe_def] >>
+  qabbrev_tac `start = fix_all_phis (remove_unreachable_blocks fn)` >>
+  `wf_ssa start /\ wf_function start /\ fn_inst_wf start /\ first_block_no_preds start /\
+   scfg_phi_safe start /\ fn_defs_reach_uses start /\
+   scfg_jnz_condition_ok start /\ all_reachable start` by
+    (mp_tac (Q.INST [`pruned` |-> `remove_unreachable_blocks fn`, `ready` |-> `start`]
+       scfg_prune_repair_ssa) >> simp[Abbr `start`]) >>
+  Cases_on `collapse_dfs start [] [] x` >> PairCases_on `r` >>
+  `wf_ssa q /\ wf_function q /\ fn_inst_wf q /\ first_block_no_preds q /\
+   scfg_phi_safe q /\ fn_defs_reach_uses q /\ scfg_jnz_condition_ok q /\ all_reachable q` by
+    (qspecl_then [`start`,`[]`,`[]`,`x`] mp_tac
+      (cj 1 collapse_ssa_invariant_joint_jnz) >> simp[]) >>
+  `subst_block_labels_fn r0 q = q` by
+    (drule_at (Pat `collapse_dfs _ _ _ _ = _`) collapse_dfs_subst_identity_jnz >> simp[]) >>
+  drule_all simplify_cfg_round_entry_ssa_invariant_jnz >> strip_tac >>
+  gvs[Abbr `start`, simplify_cfg_round_with_labels_def]
+QED
+
 Theorem simplify_cfg_fn_ssa_invariant_jnz:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
-  scfg_jnz_condition_ok fn ==>
+  ssa_weak fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\ scfg_jnz_condition_ok fn ==>
   wf_ssa (simplify_cfg_fn fn)
 Proof
-  strip_tac >> simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def] >>
-  drule_all simplify_cfg_iter_ssa_invariant_jnz >> simp[]
+  strip_tac >>
+  `?fuel. LENGTH fn.fn_blocks = SUC fuel` by
+    (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def]) >>
+  Cases_on `simplify_cfg_round_with_labels fn` >>
+  `wf_ssa q /\ wf_function q /\ fn_inst_wf q /\ first_block_no_preds q /\
+    scfg_phi_safe q /\ fn_defs_reach_uses q /\ scfg_jnz_condition_ok q` by
+    (mp_tac (Q.INST [`out` |-> `q`] scfg_round_from_weak_ssa) >> simp[]) >>
+  simp[simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def,
+       simplify_cfg_iter_with_labels_def] >>
+  IF_CASES_TAC
+  >- (`fn_cfg_edge q = fn_cfg_edge fn` by simp[FUN_EQ_THM, fn_cfg_edge_def] >>
+      qpat_x_assum `wf_ssa q` mp_tac >>
+      simp[wf_ssa_def, ssa_form_def, def_dominates_uses_def, fn_insts_def,
+           phi_edge_uses_wf_def, fn_cfg_edge_def, def_available_at_def, fn_dominates_def,
+           fn_reachable_def, fn_entry_label_def, entry_block_def] >>
+      `!path. is_fn_path q path <=> is_fn_path fn path` by
+        (Induct >> simp[is_fn_path_def] >> Cases_on `path` >>
+         simp[is_fn_path_def, fn_cfg_edge_def]) >>
+      simp[]) >>
+  qspecl_then [`fuel`,`q`] mp_tac simplify_cfg_iter_ssa_invariant_jnz >>
+  Cases_on `simplify_cfg_iter_with_labels fuel q` >> simp[]
 QED
 
 Theorem simplify_cfg_fn_ssa_invariant:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  ssa_weak fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\
   EVERY label_positions_ok (fn_insts fn) ==>
   wf_ssa (simplify_cfg_fn fn)
 Proof
@@ -1794,8 +1934,8 @@ Proof
 QED
 
 Theorem simplify_cfg_fn_ssa_invariant_o2:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-  scfg_phi_safe fn /\ fn_defs_reach_uses fn /\
+  ssa_weak fn /\ wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+  scfg_phi_safe fn /\
   EVERY o2_label_positions_ok (fn_insts fn) ==>
   wf_ssa (simplify_cfg_fn fn)
 Proof

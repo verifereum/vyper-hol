@@ -151,7 +151,7 @@ Theorem ricf_execution_unmapped_read:
 Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-   ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+   ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
      sites (ricf_complete_params PG s.vs_params) G tn s t /\
    ricf_support_agree B E tn s t` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
@@ -206,7 +206,7 @@ Theorem ricf_execution_read_bytes:
       read_byte (w2n x+k) s.vs_memory = read_byte (w2n y+k) t.vs_memory)
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   Cases_on `len = 0`
