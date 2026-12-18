@@ -5,6 +5,7 @@ Ancestors
   augAssignFullScalarSuccess augAssignFullScalarAbort augAssignPtrCompiler
   fragGasFresh freshWrites varsExt bodyUnopFragMemory exprBopSimProps
   exprSimDefs loweringPosts bodyFullTargetDefs bodyPtrDefs ptrDiscipline
+  gasOriginGhostSitePlacement ghostSitePlacement
   venomExecSemantics venomState venomInst compileEnv finite_map pred_set list rich_list
 
 Theorem augassign_operator_joint_success:
@@ -45,6 +46,7 @@ Theorem augassign_operator_joint_success:
   ?u G' tn'.
     !H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' u) /\
       tn'.t_mem = tn.t_mem /\ stmt_state_rel H ctx func cenv cx es u /\
       storage_well_formed_on cx es (FST H) /\
       expr_val_rel cx ty v op u /\ eval_operand op u = SOME (typed_val_to_w256 tv1 v) /\
@@ -91,6 +93,7 @@ Proof
     (!D lo explicit. allocas_from lo s ==>
       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -100,6 +103,7 @@ Proof
   rpt gen_tac >> disch_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` drule >> strip_tac >>
   conj_tac >- (first_x_assum irule >> gvs[ghost_inv_at_def]) >>
+  conj_tac >- simp[] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule augassign_operator_normal_resources >> simp[] >>
   goal_assum (drule_at (Pat `straight_fresh _`)) >>
@@ -126,6 +130,21 @@ Resume augassign_operator_joint_success[uniform]:
   >- (rpt strip_tac >>
       qpat_x_assum `!D lo explicit. _` (qspecl_then [`D`, `lo'`, `explicit`] mp_tac) >>
       simp[LENGTH_APPEND]) >>
+  conj_tac
+  >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+      qpat_assum `!D. inst_seq_ptr D 0 ctx func PG G tn _ s G' tn'`
+        (qspec_then `ARB` (irule_at Any)) >>
+      `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
+                  i.inst_opcode <> PARAM) (emitted_insts sa sb)` by
+        (qpat_assum `writes_fresh _ _` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp_tac std_ss [writes_fresh_def, EVERY_MEM] >>
+         disch_tac >> rpt gen_tac >> disch_tac >>
+         first_x_assum drule >>
+         simp[fresh_write_op_def] >> strip_tac >> simp[]) >>
+      fs[EVERY_CONJ, EVERY_MEM] >> rpt strip_tac >>
+      qpat_assum `!i. MEM i _ ==> i.inst_opcode <> DALLOCA` (drule_then mp_tac) >>
+      simp[]) >>
   simp[] >> rpt strip_tac >>
   `~MEM z (FLAT (MAP (\i. i.inst_outputs) (emitted_insts sa sb)))` by
     (qpat_assum `writes_fresh _ _` mp_tac >>
