@@ -37,6 +37,9 @@ Theorem gas_outcome_full_def:
             (s, G, tn) marks (r, G', tn') /\
           ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
            (exit_result r /\ create_size_exit_ok ctx res r /\
+            (MEM func ctx.ctx_functions ==>
+              static_write_result_ok ctx res r /\
+              static_write_request_agreement H cx.txn.target ctx ee.requests r) /\
             R H res (ee with gas_obs := []) (G', tn') r))) \/
       (?err ee leaf leaf_pg leaf_g leaf_tn finish.
         gas_exempt_cert T tops (ctx, func)

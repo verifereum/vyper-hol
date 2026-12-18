@@ -1,6 +1,7 @@
 (* Linked compiler correctness and gas sufficiency. *)
 Theory e2eModsTopsDraft
 Ancestors
+  e2eModsSourceBoundary
   linkedRuntimeCertificateFocus gasFocusStaticPrefixDriver gasMaskProjection
   gasEvents gasExplicitSites linkedCallHorizonComposition requestCutLabels
   staticAbortAsmOptCorrect codegenStaticAbort contextRawReachable contextStaticAbortRel
@@ -124,348 +125,29 @@ val linked_runtime_correct_rejection_tac = fn tx_quote =>
      first_assum ACCEPT_TAC) >>
   linked_runtime_rejection_tac tx_quote;
 
-Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
-  (fin ∈ accepted_finalizers) ⇒
-  (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
-  (source_typing_ok_mods mods exps am tx) ⇒
-  (call_state_rel_mods mods exps runtime_bc am tx es) ⇒
-  (LENGTH (call_trace es) < 2 ** 64) ⇒
-  (resolve_o1_policy policy = SOME rpolicy) ⇒
-  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
-  ((λrpolicy unit.
-          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
-         rpolicy runtime_unit = SOME runtime_out) ⇒
-  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
-  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
-  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
-       SOME deploy_unit) ⇒
-  ((λrpolicy unit.
-          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
-         rpolicy deploy_unit = SOME deploy_out) ⇒
-  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
-  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc) ⇒
-  (es.contexts = (ctxt,rb)::rest) ⇒
-  (evm_state_ok es) ⇒
-  (es.msdomain = Collect d) ⇒
-  (frame_fresh ctxt) ⇒
-  (ctxt.msgParams.outputTo = Memory mr) ⇒
-  (frame_tx_rel tx es ctxt) ⇒
-  (world_rel am tx es) ⇒
-  (installed_code_rel_mods mods runtime_bc
-         (account_immutables am tx.target) ctxt.msgParams.code) ⇒
-  ((lookup_account tx.target es.rollback.accounts).code <> []) ⇒
-  (source_deployment_rel_mods mods exps am tx) ⇒
-  (check_contract F am.layouts tx.target mods = SOME art) ⇒
-  (checked_contract_runtime_ready art mods am tx) ⇒
-  (machine_well_typed am) ⇒
-  (call_tx_well_typed tx) ⇒
-  (o1_source_unit_ok runtime_unit) ⇒
-  (unit_entry_no_params runtime_unit) ⇒
-  (lowering_context_ok runtime_unit.cu_context) ⇒
-  (unit_defs_reach_uses runtime_unit) ⇒
-  (EVERY (λfn. fn.fn_eom = NONE) runtime_unit.cu_context.ctx_functions) ⇒
-  (unit_fmp_unsealed runtime_unit) ⇒
-  (runtime_unit.cu_data_segment = []) ⇒
-  (runtime_unit.cu_context.ctx_global_reserved = []) ⇒
-  (fixed_region_reserved 0 runtime_unit.cu_context) ⇒
-  (reserved_intervals_wf runtime_unit.cu_context.ctx_global_reserved) ⇒
-  (o1_pipeline rpolicy runtime_unit = SOME runtime_out) ⇒
-  (unit_shape_ok runtime_out.po_unit) ⇒
-  (codegen_ready runtime_out.po_unit.cu_context) ⇒
-  (∀fn inst.
-         MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         source_inst_ok ({"code_end"},T) inst) ⇒
-  (label_flow_own_ok runtime_unit.cu_context) ⇒
-  (∀fn inst.
-         MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         ¬MEM (Label "code_end") inst.inst_operands) ⇒
-  (∀fn inst.
-         MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         ¬MEM (Label "runtime_begin") inst.inst_operands) ⇒
-  (sym_unit_static_ok runtime_out.po_unit) ⇒
-  (label_flow_own_ok runtime_out.po_unit.cu_context) ⇒
-  (codegen_assembly rpolicy runtime_out.po_unit = SOME prog) ⇒
-  (generate_context_plan runtime_out.po_unit.cu_context = SOME cplan) ⇒
-  (assembly_target_safe rpolicy.rpol_target prog) ⇒
-  (asm_symbols_ok prog) ⇒
-  (prog =
-       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
-       data_segment_asm runtime_out.po_unit.cu_data_segment ⧺
-       [AsmDataHeader "code_end"]) ⇒
-  (fin rpolicy prog = SOME prog') ⇒
-  (assembly_target_safe rpolicy.rpol_target prog') ⇒
-  (runtime_bc = assemble prog') ⇒
-  (assemble prog' ≠ []) ⇒
-  (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
-  (w2n fmp < 2 ** 254) ⇒
-  (unit_alloca_budget runtime_unit.cu_context +
-       32 * ctx_dload_count runtime_unit.cu_context ≤ w2n fmp) ⇒
-  (o1_initial_state_ok vs) ⇒
-  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
-  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
-  (call_state_rel_mods mods exps (assemble prog') am tx es) ⇒
-  (code_layout_valid vs) ⇒
-  (initial_venom_state_rel_mods mods am tx vs) ⇒
-  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
-  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-         (entry_asm_state vs es)) ⇒
-  (asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es) ⇒
-  (run_call es = SOME (r,es')) ⇒
-  (¬frame_resource_starved es r es') ⇒
-  (calldata_dispatch_mods mods exps tx.calldata =
-       SOME (dispatched0,dispatched1)) ⇒
-  (Abbrev
-         (selected =
-          tx with <|function_name := dispatched0; args := dispatched1|>)) ⇒
-  (source_typing_ok_mods mods exps am selected) ⇒
-  (call_state_rel_mods mods exps runtime_bc am selected es) ⇒
-  (source_deployment_rel_mods mods exps am selected) ⇒
-  (Abbrev (vs = opt_entry_state_own prog prog' cplan es)) ⇒
-  (initial_venom_state_rel_mods mods am selected vs) ⇒
-  (vs.vs_outcomes = MAP SND (call_trace es)) ⇒
-  (outcomes_accounts_typed (SOME vs.vs_outcomes)) ⇒
-  (LENGTH tx.calldata < 2 ** 64) ⇒
-  (∀vs.
-         calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata =
-         SOME (selected.function_name,selected.args) ∧
-         LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64 ∧
-         initial_venom_state_rel_mods mods am selected vs ∧
-         outcomes_accounts_typed (SOME vs.vs_outcomes) ∧
-         LENGTH vs.vs_outcomes < 2 ** 64 ∧
-         (ctx_has_dalloca runtime_unit.cu_context ⇒
-          ∀fn inst s.
-            raw_reachable vs runtime_unit.cu_context fn inst s ⇒
-            dalloca_fmp_headroom inst s) ∧
-         (ctx_has_dalloca runtime_unit.cu_context ⇒
-          unit_alloca_budget runtime_unit.cu_context ≤ w2n vs.vs_initial_fmp ∧
-          w2n vs.vs_initial_fmp < 2 ** 254) ⇒
-         ∃marks.
-           source_unit_execution_correct_with_mods shadow_ctx marks mods exps
-             (external_return_type_mods mods exps selected.function_name) am
-             selected runtime_unit vs ∧
-           ((∃tail.
-               call_storage_ok am selected vs.vs_outcomes
-                 (gas_explicit marks vs.vs_gas_readings ⧺ tail)) ⇒
-            ∀tail.
-              FST
-                (call_external (SOME vs.vs_outcomes)
-                   (gas_explicit marks vs.vs_gas_readings ⧺ tail) am selected) ≠
-              INR (Error (RuntimeError "msg.gas: no gas reading")))) ⇒
-  (∀gs. ∃marks.
-         source_unit_execution_correct_with_mods shadow_ctx marks mods exps
-           (external_return_type_mods mods exps selected.function_name) am
-           selected runtime_unit
-           (vs with
-            <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ⇒
-  (∀gs.
-         source_unit_execution_correct_with_mods shadow_ctx (markf gs) mods
-           exps (external_return_type_mods mods exps selected.function_name) am
-           selected runtime_unit
-           (vs with
-            <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ⇒
-  (runtime_unit.cu_context.ctx_entry = SOME "__entry") ⇒
-  (lookup_function "__entry" runtime_unit.cu_context.ctx_functions =
-       SOME entry_fn) ⇒
-  (fn_entry_label entry_fn = SOME "__entry") ⇒
-  (gas_shadow_context runtime_unit.cu_context shadow_ctx) ⇒
-  (gas_shadow_function entry_fn shadow_entry_fn) ⇒
-  (MEM entry_fn runtime_unit.cu_context.ctx_functions) ⇒
-  (MEM shadow_entry_fn shadow_ctx.ctx_functions) ⇒
-  ((∀tail.
-          ¬call_storage_ok am selected
-            (vs with
-             <|vs_gas_readings := []; vs_fmp := fmp; vs_initial_fmp := fmp|>).
-            vs_outcomes
-            (gas_explicit (markf [])
-               (vs with
-                <|vs_gas_readings := []; vs_fmp := fmp; vs_initial_fmp := fmp|>).
-               vs_gas_readings ⧺ tail)) ∧
-       (∃H leaf leaf_pg leaf_g leaf_tn finish.
-          gas_origin_ptr_focus
-            (cx_dead H
-               (initial_evaluation_context am.sources am.layouts selected NONE),
-             0,gas_explicit_sites runtime_unit.cu_context shadow_ctx,
-             runtime_unit.cu_context,entry_fn,[])
-            (vs with
-             <|vs_prev_bb := NONE; vs_current_bb := "__entry";
-               vs_inst_idx := 0; vs_gas_readings := []; vs_fmp := fmp;
-               vs_initial_fmp := fmp|>,FEMPTY,entry_taint) (markf [])
-            (leaf,leaf_pg,leaf_g,leaf_tn,finish)) ∨
-       ∃res am' rqs obs.
-         (∀tail.
-            call_external_trace
-              (SOME
-                 (vs with
-                  <|vs_gas_readings := []; vs_fmp := fmp;
-                    vs_initial_fmp := fmp|>).vs_outcomes)
-              (gas_explicit (markf [])
-                 (vs with
-                  <|vs_gas_readings := []; vs_fmp := fmp;
-                    vs_initial_fmp := fmp|>).vs_gas_readings ⧺ tail) am
-              selected = (res,am',rqs,obs)) ∧
-         (source_exempt_mods mods (res,am',rqs) ∧
-          (∃H leaf leaf_pg leaf_g leaf_tn finish.
-             gas_origin_ptr_focus
-               (cx_dead H
-                  (initial_evaluation_context am.sources am.layouts selected
-                     NONE),0,
-                gas_explicit_sites runtime_unit.cu_context shadow_ctx,
-                runtime_unit.cu_context,entry_fn,[])
-               (vs with
-                <|vs_prev_bb := NONE; vs_current_bb := "__entry";
-                  vs_inst_idx := 0; vs_gas_readings := []; vs_fmp := fmp;
-                  vs_initial_fmp := fmp|>,FEMPTY,entry_taint) (markf [])
-               (leaf,leaf_pg,leaf_g,leaf_tn,finish)) ∨
-          ∃r. exit_result r ∧
-              create_size_exit_ok runtime_unit.cu_context res r ∧
-              storage_trace_domain
-                (initial_evaluation_context am.sources am.layouts selected NONE)
-                (initial_state am []) obs ∧
-              gas_origin_path T
-                (gas_explicit_sites runtime_unit.cu_context shadow_ctx)
-                runtime_unit.cu_context entry_fn
-                (vs with
-                 <|vs_prev_bb := NONE; vs_current_bb := "__entry";
-                   vs_inst_idx := 0; vs_gas_readings := []; vs_fmp := fmp;
-                   vs_initial_fmp := fmp|>) (markf []) r ∧
-              ∀H. valid_horizon
-                    (initial_evaluation_context am.sources am.layouts selected
-                       NONE) (initial_state am []) H obs ⇒
-                  external_call_result_rel_mods H mods exps
-                    (external_return_type_mods mods exps selected.function_name)
-                    selected (res,am',rqs) r ∧
-                  ∀fuel.
-                    ptr_safe_blocks
-                      (cx_dead H
-                         (initial_evaluation_context am.sources am.layouts
-                            selected NONE)) 0 fuel runtime_unit.cu_context
-                      entry_fn [] FEMPTY entry_taint
-                      (vs with
-                       <|vs_prev_bb := NONE; vs_current_bb := "__entry";
-                         vs_inst_idx := 0; vs_gas_readings := [];
-                         vs_fmp := fmp; vs_initial_fmp := fmp|>))) ⇒
-  (LENGTH vs.vs_data_section < dimword (:256) DIV 2) ⇒
-  (Abbrev
-         (project_site =
-          (λsite. site ∈ gas_explicit_sites runtime_unit.cu_context shadow_ctx))) ⇒
-  (¬∃rf ri.
-         MEM rf runtime_unit.cu_context.ctx_functions ∧ MEM ri (fn_insts rf) ∧
-         MEM (Label "runtime_begin") ri.inst_operands) ⇒
-  (fin = asm_opt_finalizer ⇒
-       label_flow_own_ok runtime_unit.cu_context ∧
-       (∀fn inst.
-          MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-          ¬MEM (Label "code_end") inst.inst_operands) ∧
-       EVERY
-         (λds.
-            EVERY (λdi. case di of DataBytes v => T | DataLabel v1 => F)
-              ds.ds_items) runtime_unit.cu_data_segment ∧
-       ((∃fn inst.
-           MEM fn runtime_unit.cu_context.ctx_functions ∧
-           MEM inst (fn_insts fn) ∧
-           MEM (Label "runtime_begin") inst.inst_operands) ⇒
-        EXISTS (λds. ds.ds_label = "runtime_begin")
-          runtime_unit.cu_data_segment) ∧
-       LENGTH vs.vs_data_section < dimword (:256) DIV 2) ⇒
-  (∀gs. ∃D f extra.
-         dead_wf D ∧
-         (fin = asm_opt_finalizer ⇒
-          ∀fn inst s.
-            raw_reachable
-              (vs with
-               <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
-              runtime_unit.cu_context fn inst s ∧
-            gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
-              (vs with
-               <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
-              s ⇒
-            inst_dload_in_section inst s) ∧
-         o1_safe_upto D 0 (MIN (LENGTH (markf gs)) (LENGTH gs))
-           runtime_unit.cu_context
-           (vs with
-            <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) ∧
-         MAP project_site
-           (gas_events_blocks f runtime_unit.cu_context entry_fn
-              (vs with
-               <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp;
-                 vs_prev_bb := NONE; vs_current_bb := "__entry";
-                 vs_inst_idx := 0|>)) = markf gs ⧺ extra) ⇒
-  (LENGTH raw_slots = LENGTH sites) ⇒
-  (PERM (MAP THE (FILTER IS_SOME raw_slots) ⧺ unused) (gas_readings es)) ⇒
-  (LIST_REL (λslot w. slot = NONE ∨ slot = SOME w) raw_slots raw) ⇒
-  (∃rest. MAP project_site sites = marks ⧺ rest) ⇒
-  (∀D. (∃fr. terminates (run_context fr runtime_unit.cu_context vi)) ∧
-            dead_wf D ∧ o1_pre_walk_inv D runtime_unit.cu_context vi ∧
-            (fin = asm_opt_finalizer ⇒
-             mem_inv
-               (λctx fn inst s.
-                  inst_dload_in_section inst s ∧ s.vs_code = vs.vs_code ∧
-                  s.vs_data_section = vs.vs_data_section)
-               runtime_unit.cu_context vi) ⇒
-            ctx_sim D runtime_unit.cu_context runtime_out.po_unit.cu_context vi
-              vs ∧
-            ctx_abort_rq D runtime_unit.cu_context
-              runtime_out.po_unit.cu_context vi vs ∧
-            (fin = asm_opt_finalizer ⇒
-             code_end_offset_ok
-               (λctx fn inst s.
-                  raw_reachable vs ctx fn inst s ∧ ¬in_static_abort_prefix fn s)
-               runtime_out.po_unit.cu_context) ∧
-            (o1_lowered_inv runtime_out.po_unit.cu_context vs ∧
-             (fin = asm_opt_finalizer ⇒
-              code_end_offset_ok (raw_reachable vs)
-                runtime_out.po_unit.cu_context) ∨
-             (∃eom.
-                max_live_eom runtime_out.po_unit.cu_context = SOME eom ∧
-                mem_inv
-                  (λctx fn inst s.
-                     in_static_abort_prefix fn s ∨
-                     lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
-                  runtime_out.po_unit.cu_context vs) ∧
-             ∀fuel.
-               terminates (run_context fuel runtime_unit.cu_context vi) ⇒
-               ∃u. run_context fuel runtime_unit.cu_context vi =
-                   Abort ExHalt_abort u)) ⇒
-  (call_storage_ok am selected (MAP SND (call_trace es))
-          (gas_explicit marks (raw ⧺ [0w]) ⧺ tail)) ⇒
-  (Abbrev
-          (vi =
-           vs with
-           <|vs_gas_readings := raw ⧺ [0w]; vs_fmp := fmp;
-             vs_initial_fmp := fmp|>)) ⇒
-  (Abbrev (marks = markf (raw ⧺ [0w]))) ⇒
-  (Abbrev (gs = gas_explicit marks vi.vs_gas_readings ⧺ tail)) ⇒
-  (vi.vs_outcomes = MAP SND (call_trace es)) ⇒
-  (vi.vs_fmp = fmp) ⇒
-  (vi.vs_initial_fmp = fmp) ⇒
-  (vi.vs_code = vs.vs_code) ⇒
-  (vi.vs_data_section = vs.vs_data_section) ⇒
-  (call_storage_ok am selected vi.vs_outcomes gs) ⇒
-  (gs = gas_explicit marks (raw ⧺ [0w]) ⧺ tail) ⇒
-  (source_exempt_mods mods
-          (call_external (SOME vi.vs_outcomes) gs am selected)) ⇒
-  (call_result_rel_at_mods gs mods exps am selected es r es')
+Theorem call_source_exempt_mods_impossible[local]:
+  call_state_rel_mods mods exps runtime_bc am tx es /\
+  source_exempt_mods mods (call_external (SOME (MAP SND (call_trace es))) gs am tx) ==> F
 Proof
-  rpt disch_tac >>
-  Cases_on `call_external (SOME (MAP SND (call_trace es))) gs am selected` >>
-  rename1 `call_external _ gs am selected = (res,output)` >>
+  strip_tac >>
+  Cases_on `call_external (SOME (MAP SND (call_trace es))) gs am tx` >>
+  rename1 `call_external _ gs am tx = (res,output)` >>
   PairCases_on `output` >>
-  rename1 `call_external _ gs am selected = (res,am',rqs)` >>
+  rename1 `call_external _ gs am tx = (res,am',rqs)` >>
   `source_result_ok res` by
-    (qpat_assum `call_state_rel_mods mods exps runtime_bc am selected es`
+    (qpat_assum `call_state_rel_mods mods exps runtime_bc am tx es`
        (drule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
          totalBalanceOverflowTheory.call_state_rel_mods_no_recipient_overflow_public)) >>
      simp[NoAsms]) >>
   qpat_x_assum `source_exempt_mods mods _` mp_tac >>
-  qpat_assum `vi.vs_outcomes = _` SUBST1_TAC >>
-  qpat_assum `call_external _ gs am selected = (res,am',rqs)` SUBST1_TAC >>
+  qpat_assum `call_external _ gs am tx = (res,am',rqs)` SUBST1_TAC >>
   qpat_x_assum `source_result_ok res` mp_tac >>
   Cases_on `res` >- simp[NoAsms, source_exempt_mods_def] >>
-  rename1 `call_external _ gs am selected = (INR exc,am',rqs)` >>
+  rename1 `call_external _ gs am tx = (INR exc,am',rqs)` >>
   Cases_on `exc` >> simp[NoAsms, source_exempt_mods_def,
                         sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def,
                         vyperBalanceOverflowTheory.source_result_ok_def] >>
-  rename1 `call_external _ gs am selected = (INR (Error err),am',rqs)` >>
+  rename1 `call_external _ gs am tx = (INR (Error err),am',rqs)` >>
   Cases_on `err` >> simp[NoAsms]
 QED
 
@@ -1078,10 +760,9 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
     simp[NoAsms, Abbr `gs`, Abbr `vi`] >>
   qpat_assum `gs = _` (PURE_REWRITE_TAC o single o GSYM) >>
   Cases_on `source_exempt_mods mods (call_external (SOME vi.vs_outcomes) gs am selected)`
-  >- (mp_tac (Q.INST_TYPE [`:'a` |-> `:256`, `:'b` |-> `:256`]
-        vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
-      rpt (impl_tac >- first_assum ACCEPT_TAC) >>
-      DISCH_THEN ACCEPT_TAC) >>
+  >- (qpat_x_assum `source_exempt_mods mods _` mp_tac >>
+      qpat_assum `vi.vs_outcomes = _` SUBST1_TAC >>
+      disch_tac >> drule_all_then CONTR_TAC call_source_exempt_mods_impossible) >>
   qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ ctx_abort_rq _ _ _ _ _ /\ _` kall_tac >>
   `initial_venom_state_rel_mods mods am selected vi` by
     (qpat_assum `initial_venom_state_rel_mods mods am selected vs` mp_tac >>
@@ -6382,7 +6063,11 @@ val linked_ctor_replay_path_tac =
       (qspec_then `replay_h` (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append)) >>
     simp[NoAsms] >> disch_then irule >>
     (FIRST_ASSUM ACCEPT_TAC ORELSE FAIL_TAC "replay append")) >>
-  (FIRST_ASSUM ACCEPT_TAC ORELSE FAIL_TAC "replay post");
+  qpat_assum `(?t. body_out = OK t /\ _) \/
+               (exit_result body_out /\ create_size_exit_ok _ _ _ /\ _)`
+    (DISJ_CASES_THEN2 (fn normal => disj1_tac >> ACCEPT_TAC normal)
+      (fn terminal => disj2_tac >> ACCEPT_TAC (LIST_CONJ
+        [cj 1 terminal, cj 2 terminal, cj 4 terminal])));
 
 (* Place the common constructor tail at the actual exit block. *)
 val linked_ctor_install_epilogue_exit_tac =

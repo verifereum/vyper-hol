@@ -31,6 +31,7 @@ Ancestors
   exprSimSource exprSimHypsDefs allocLimits vyperTypeCallGraph
   memoryReadProps venomMemProps list
   extCallOracleStep vyperFiniteStoragePreservation gasOutcomeFull createSizeExit[qualified]
+  staticWriteExit venomRunBounded
   extCallOracle venomCallOracleDefs venomExecSemantics vyperCallOutcome
   exprLoweringProps loweringStateRelDefs accountsRelProps vyperStorageFootprint
   venomState venomMemDefs
@@ -1716,12 +1717,27 @@ Resume create_dispatch_outcome_full[preconsume]:
      disch_then (qx_choosel_then [`a`,`p`,`n`,`sl`,`w`] strip_assume_tac) >>
      `w = sz` by (Cases_on `sop` >> fs[Abbr `inst`, mk_inst_def]) >>
      fs[Abbr `msg`, arithmeticTheory.GREATER_DEF]) >>
+  `static_write_result_ok ctx (INR (Error (RuntimeError msg)) : value + exception)
+     (Abort ExHalt_abort (halt_state (set_returndata [] s)))` by
+    (simp[static_write_result_ok_inr] >> disch_tac >>
+     qx_genl_tac [`here`, `reached`] >> disch_tac >>
+     mp_tac (Q.INST [`fn` |-> `func`, `bb` |-> `bb`, `other` |-> `here`]
+       static_write_abort_at_cursor) >>
+     impl_tac >- fs[Abbr `inst`] >> strip_tac >>
+     `inst_create_size_ok inst reached = (w2n sz <= 2 * max_code_size)` by
+       (Cases_on `sop` >> fs[Abbr `inst`, mk_inst_def, inst_create_size_ok_def]) >>
+     `w2n sz > 2 * max_code_size <=> ~(w2n sz <= 2 * max_code_size)` by decide_tac >>
+     gvs[Abbr `msg`] >> IF_CASES_TAC >> simp[]) >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_exit >> simp[] >>
   qexistsl [`G`,`ee`,`Abort ExHalt_abort (halt_state (set_returndata [] s))`,
             `INR (Error (RuntimeError msg))`,`tn`] >>
   simp[fragExecTheory.exit_result_def,exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
   gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _` (drule_then strip_assume_tac) >>
+  `static_write_request_agreement H cx.txn.target ctx ee.requests
+     (Abort ExHalt_abort (halt_state (set_returndata [] s)))` by
+    (irule static_write_request_agreement_abort >>
+     fs[halt_state_def, set_returndata_def, stmt_state_rel_def, state_rel_def]) >>
   `allocas_from lo s /\ stor_taint_ok_at (DF H) tn s` by fs[ghost_inv_at_def] >>
   drule_all create_preconsume_abort_path >> simp[] >>
   disch_then (qspec_then `explicit` (qspec_then `PG` assume_tac)) >>

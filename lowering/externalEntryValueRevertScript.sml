@@ -6,7 +6,7 @@ Ancestors
   fragGasOriginPtr fragGasOrigin fragGasPathPtr gasEvents gasCount memSafeRun instMemFrontier
   loweringStateRelDefs ptrDiscipline ptrSafeRun actualEntryAllocationFrame
   moduleLoweringProps
-  sourceUnitExecution gasShadowRunLowering gasShadowUnitGuards gasShadowUnit
+  sourceUnitExecution staticWriteExit gasShadowRunLowering gasShadowUnitGuards gasShadowUnit
   gasShadowModuleDefs vyperCall
   list pair arithmetic fragExec
   compileEnv compileVyper moduleLowering
@@ -364,7 +364,8 @@ Proof
   conj_tac >- metis_tac[venomInstTheory.lookup_function_MEM] >>
   conj_tac >- metis_tac[venomInstTheory.lookup_function_MEM] >>
   disj2_tac >> disj2_tac >> qexists_tac `Abort Revert_abort t` >>
-  simp[exit_result_def, external_call_result_rel_def] >>
+  simp[exit_result_def, external_call_result_rel_def,
+       static_write_exit_non_exhalt] >>
   conj_tac
   >- simp[vyperStorageFootprintTheory.storage_trace_domain_def,
           vyperStorageFootprintTheory.valid_horizon_def,

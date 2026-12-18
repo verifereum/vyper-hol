@@ -1,5 +1,5 @@
 Theory concretizeAnalysisLivenessTransfer
-Ancestors concretizeMemLocDefs concretizePtrReadCoverage concretizePtrOrdering
+Ancestors concretizeAnalysisBoundary concretizeMemLocDefs concretizePtrReadCoverage concretizePtrOrdering
   enumeral finite_map list pred_set
 
 Definition ml_operand_gen_def:
@@ -25,6 +25,15 @@ Definition ml_used_gen_def:
   ml_used_gen a bpr mems inst <=>
     ml_operand_gen a bpr inst \/ ml_callee_gen a mems inst
 End
+
+Theorem ml_static_ptrs_generators:
+  ~allocation_is_dynamic dfg a ==>
+  (ml_used_gen a (ml_static_ptrs dfg bp) mems inst <=> ml_used_gen a bp mems inst) /\
+  (ml_read_gen a (ml_static_ptrs dfg bp) mems inst <=> ml_read_gen a bp mems inst)
+Proof
+  strip_tac >> simp[ml_used_gen_def, ml_read_gen_def, ml_operand_gen_def,
+    GSYM (CONJUNCT2 find_base_allocas_opt_def), find_base_allocas_opt_static_ptrs]
+QED
 
 Theorem ml_merge_fold_mem:
   !xss xs. MEM a (FOLDL (smerge cmp) xs xss) <=>

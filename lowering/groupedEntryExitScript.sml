@@ -1,7 +1,7 @@
 (* Matched exits before the grouped entry binds its arguments. *)
 Theory groupedEntryExit
 Ancestors
-  sourceUnitExecution e2eDefs gasSummary gasExplicitSites fragGasOriginPtr
+  sourceUnitExecution staticWriteExit e2eDefs gasSummary gasExplicitSites fragGasOriginPtr
   fragGasOriginPtrExec fragExec fragExecPtr entryDispatchPtr ptrSafeRun
   ptrDiscipline vyperStorageFootprint venomInst venomState venomExecSemantics
   vyperCall vyperState vyperEvalReadingErrors list
@@ -24,8 +24,10 @@ Theorem grouped_entry_matched_exit:
   res <> INR (Error (RuntimeError "msg.gas: no gas reading")) /\
   storage_trace_domain cx (initial_state am []) obs /\ exit_result r /\
   create_size_exit_ok unit.cu_context res r /\
+  static_write_result_ok unit.cu_context res r /\
   (!H. valid_horizon cx (initial_state am []) H obs ==>
     external_call_result_rel H tops ret tx (res,am',rqs) r /\
+    static_write_request_agreement H tx.target unit.cu_context rqs r /\
     ?G tn. gas_origin_ptr_path
       (cx_dead H cx,0,gas_explicit_sites unit.cu_context shadow_ctx,unit.cu_context,fn,[])
       (s,FEMPTY,entry_taint) marks (r,G,tn)) ==>
@@ -103,6 +105,7 @@ Proof
   simp[] >>
   qexistsl_tac [`Abort Revert_abort u`, `shadow_fn`] >>
   simp[exit_result_def, external_call_result_rel_def,
+       static_write_exit_non_exhalt,
        createSizeExitTheory.create_size_exit_ok_non_exhalt] >>
   reverse conj_tac
   >- simp[storage_trace_domain_def, valid_horizon_def, storage_trace_horizon_def,

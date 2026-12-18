@@ -566,7 +566,13 @@ Resume generated_revert_cut_rows_reloc[rows]:
   Cases_on `EL (vpc x) prog` >> pop_assum (fn th => SIMP_TAC (srw_ss()) [th]) >>
   disch_then strip_assume_tac >> gvs[static_abort_terminal_asm_opcode_def]
   >- (qmatch_goalsub_rename_tac `ALOOKUP dup_table name` >>
-      Cases_on `ALOOKUP dup_table name` >> gvs[]
+      Cases_on `name = "CREATE" \/ name = "CREATE2"`
+      >- (gvs[] >> fs[EVAL ``ALOOKUP dup_table "CREATE"``,
+                       EVAL ``ALOOKUP dup_table "CREATE2"``,
+                       EVAL ``ALOOKUP swap_table "CREATE"``,
+                       EVAL ``ALOOKUP swap_table "CREATE2"``,
+                       static_abort_straight_def]) >>
+      gvs[] >> Cases_on `ALOOKUP dup_table name` >> gvs[]
       >- (Cases_on `ALOOKUP swap_table name` >> gvs[]
           >- (rename1 `static_abort_straight name m` >> qexists `m` >> metis_tac[]) >>
           metis_tac[]) >>
@@ -575,6 +581,24 @@ Resume generated_revert_cut_rows_reloc[rows]:
 QED
 
 Finalise generated_revert_cut_rows_reloc
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Theorem generated_revert_cut_rows:
   !lo'. lo' = SND(compute_label_offsets prog) ==>

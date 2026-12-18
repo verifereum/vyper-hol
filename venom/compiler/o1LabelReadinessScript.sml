@@ -62,31 +62,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality map_get_label_member:
-  !ops. MEM (SOME l) (MAP get_label ops) <=> MEM (Label l) ops
-Proof
-  Induct >> simp[] >> Cases_on `h` >> simp[venomStateTheory.get_label_def] >>
-  Cases_on `l = s` >> gvs[]
-QED
-
-Triviality assign_elim_label_origin:
-  MEM (Label l)
-    (assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-      (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx)
-      inst).inst_operands ==>
-  MEM (Label l) inst.inst_operands
-Proof
-  strip_tac >>
-  `(assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-     (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx)
-     inst).inst_operands = [] \/
-    MAP get_label (assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-     (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx)
-     inst).inst_operands = MAP get_label inst.inst_operands` by
-    (irule assignElimCorrectnessTheory.assign_elim_inst_label_operands >> qexistsl_tac [`fn`, `idx`, `lbl`] >> simp[]) >>
-  metis_tac[map_get_label_member, MEM]
-QED
-
 Triviality sccp_subst_label_origin:
   !ops. MEM (Label l) (MAP (sccpDefs$const_subst_op vals) ops) <=> MEM (Label l) ops
 Proof
@@ -261,8 +236,10 @@ Proof
   >- (gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs()] >>
       metis_tac[sue_expand_function_supply_label_origin]) >>
   gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs(),
-      fn_pass_output_def] >>
-  fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+      fn_pass_output_def]
+  >~ [`assignElimDefs$assign_elim_function _`]
+  >- metis_tac[assignElimCorrectnessTheory.assign_elim_function_label_origin]
+  >> fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
   >~ [`affineFoldingDefs$af_transform_function _`]
   >- (gvs[affineFoldingDefsTheory.af_transform_function_def,
           affineFoldingDefsTheory.af_transform_block_def, MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
@@ -276,20 +253,10 @@ Proof
            passTransformTheory.function_map_transform_def,
            indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
       metis_tac[assert_elim_label_origin, MEM_EL])
-  >~ [`assignElimDefs$assign_elim_function _`]
-  >- (gvs[assignElimDefsTheory.assign_elim_function_def,
-           passSharedDefsTheory.clear_nops_function_def,
-           passSharedDefsTheory.clear_nops_block_def,
-           passTransformTheory.analysis_function_transform_def,
-           passTransformTheory.analysis_block_transform_def,
-           passTransformTheory.function_map_transform_def,
-           indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      metis_tac[assign_elim_label_origin, MEM_EL])
   >~ [`phiTransform$transform_function _`]
-  >- (gvs[phiTransformTheory.transform_function_def,
-           phiTransformTheory.transform_block_def,
-           phiTransformTheory.transform_insts_def, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      metis_tac[phi_label_origin])
+  >- metis_tac[phi_label_origin,
+        SIMP_RULE (srw_ss()) [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+          phiTransformTheory.phi_transform_function_inst_mem]
   >~ [`literalsCodesizeDefs$lit_codesize_function _`]
   >- (gvs[literalsCodesizeDefsTheory.lit_codesize_function_def,
            passTransformTheory.function_map_transform_def,

@@ -11,7 +11,7 @@ Ancestors
   emitHelper emitHelperProps exprLoweringProps stmtLowering exprLowering
   compileEnv allocaHistory vyperStorageFootprint vyperStorageTrace
   vyperInterpreter vyperState vyperValue venomExecSemantics venomInst
-  venomState list bodyFullAllocaFresh fragGasOriginPtrLoop stmtReasonMemory
+  venomState list staticWriteExit bodyFullAllocaFresh fragGasOriginPtrLoop stmtReasonMemory
   createSizeExit memSafeRun gasEvents gasCount contextCodegenRel codegenRel unitTransformDefs ptrSafeRun
 Libs
   monadsyntax horizonTypeLib
@@ -163,7 +163,15 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `allocas_from lo s0` by fs[ghost_inv_at_def] >>
   conj_tac >- (irule emit_abort_origin_ptr >> simp[] >> metis_tac[]) >>
-  gvs[stmt_exit_ptr_def, halt_exit_def]
+  mp_tac (DISCH_ALL (Q.ISPECL
+    [`INR (AssertException msg) : unit + exception`,
+     `H : (bool # bytes32 # type_value) list # num list`,
+     `cx.txn.target`, `es.requests`]
+    (UNDISCH (Q.INST [`a` |-> `a`, `t` |-> `t`, `func` |-> `func`,
+    `s` |-> `s0`, `sa` |-> `sa`, `sb` |-> `sb`,
+      `opc` |-> `opc`, `ops` |-> `ops`, `ctx` |-> `ctx`] emit_abort_exit_facts)))) >>
+  (impl_tac >- simp[]) >>
+  strip_tac >> gvs[stmt_exit_ptr_def, halt_exit_def]
 QED
 
 Resume compile_raise_frag_full_action[bare]:
@@ -184,7 +192,8 @@ Resume compile_raise_frag_full_action[bare]:
   disch_then (qspecl_then [`tn0`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G0`] strip_assume_tac) >>
   irule gas_outcome_full_mods_exit >> simp[exit_result_def] >>
   qexistsl_tac [`G'`,`es`,`Abort Revert_abort u`,`INR (AssertException "")`,`tn'`] >>
-  simp[exit_result_def, create_size_exit_ok_def, stmt_exit_ptr_def, halt_exit_def, expr_exit_def]
+  simp[exit_result_def, create_size_exit_ok_def, static_write_exit_non_exhalt,
+       stmt_exit_ptr_def, halt_exit_def, expr_exit_def]
 QED
 
 Finalise compile_raise_frag_full_action

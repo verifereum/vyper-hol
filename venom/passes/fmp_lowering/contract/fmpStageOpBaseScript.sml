@@ -14,12 +14,12 @@
 Theory fmpStageOpBase
 Ancestors
   concretizePtrOperationalOpcodes
-  fmpStageRel ptrStaticDiscipline ptrDiscipline o1PassContract
+  fmpStageFocus fmpStageRel ptrStaticDiscipline ptrDiscipline o1PassContract
   fmpStepBridge fmpLowerDefs fmpWfDefs livenessProofs cfgHelpers pred_set
   contextCodegenRel venomExecSemantics venomInst list
   fmpStageOpBaseRoot fmpStageOpBaseActual o1LowerDloadGhost finite_map
   fmpRestoreErase fmpRestoreEraseShape fmpRestoreErasePlan venomWf venomWfProps
-  fmpStageControlLayout fmpRestoreEraseEntry fmpEntryRootPhase
+  fmpStageControlLayout fmpRestoreEraseEntry fmpEntryRootPhase decodeStopReach[qualified]
 
 (* Why: o1_inv 3 and o1_ctx_shape hold of every function, and
    o1_static_inv's access_ok/taint_ok of every frame_reachable point, at
@@ -57,6 +57,30 @@ Proof
   gvs[] >> Cases_on `stk` >> gvs[LAST_DEF] >> metis_tac[]
 QED
 
+Theorem fmp_static_frame_access_ceiling:
+  o1_static_inv D C vs /\ max_live_eom C = SOME eom /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  (!seed. floor = SOME seed /\ seed < eom ==>
+    ?ending. FLOOKUP (if stk = [] then fn else (LAST stk).cf_fn).fn_bb_eom
+      (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+        SOME ending /\ ending <= seed) ==>
+  decode_stop G tn fn s \/
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >> Cases_on `decode_stop G tn fn s` >> simp[] >>
+  irule fmp_memory_ceiling_access >> conj_tac
+  >~ [`access_ok eom G fn inst s`]
+  >- (fs[o1_static_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!seed. floor = SOME seed /\ seed < eom ==> _`
+    (qspec_then `seed` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
+  qexists_tac `ending` >> simp[] >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  drule frame_reachable_entry_frame >> strip_tac >>
+  fs[o1_static_inv_def] >> metis_tac[]
+QED
+
 Theorem fmp_stage_frame_access_ceiling:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -65,21 +89,14 @@ Theorem fmp_stage_frame_access_ceiling:
   decode_stop G tn fn s \/
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
-  strip_tac >> Cases_on `decode_stop G tn fn s` >> simp[] >>
-  `!Q v c k pp gg tt f i u.
-      frame_reachable_while Q v c k pp gg tt f i u ==>
-      frame_reachable v c k pp gg tt f i u` by
-    (ho_match_mp_tac frame_reachable_while_ind >>
-     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by metis_tac[] >>
-  mp_tac fmp_locked_floor_access >>
+  strip_tac >>
+  mp_tac (Q.INST [`D` |-> `D`, `PG` |-> `PG`, `vs` |-> `vs`]
+    fmp_static_frame_access_ceiling) >>
   impl_tac >-
-    (asm_rewrite_tac[] >> conj_tac
-     >- (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
-     rpt gen_tac >> strip_tac >>
+    (fs[fmp_stage_ctx_def, o1_inv_def] >> rpt strip_tac >>
+     qpat_x_assum `floor = SOME seed` SUBST_ALL_TAC >>
+     drule fmp_locked_floor_entry_bound >> strip_tac >>
      drule fmp_entry_snapshot_source >> strip_tac >>
-     drule frame_reachable_entry_frame >> strip_tac >>
-     gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
      Cases_on `stk = []` >> gvs[] >> metis_tac[]) >>
   simp[]
 QED
@@ -197,8 +214,8 @@ Proof
   simp[operand_var_in_inst_uses]
 QED
 
-Theorem stage_operand_erased_live:
-  wf_function fn /\ make_ssa_input_ok fn /\
+Theorem fmp_operand_erased_live:
+  wf_function fn /\ all_reachable fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   inst = EL idx bb.bb_instructions /\ inst.inst_opcode <> SETFMP /\
   MEM (Var v) inst.inst_operands ==>
@@ -209,7 +226,7 @@ Proof
   `fn_reachable fn lbl` by
     (drule venomExecProofsTheory.lookup_block_MEM >>
      drule venomExecProofsTheory.lookup_block_label >>
-     fs[make_ssa_input_ok_def, cfgWfTheory.all_reachable_def] >> metis_tac[]) >>
+     fs[cfgWfTheory.all_reachable_def] >> metis_tac[]) >>
   `wf_function (strip_dalloca_restores fn)` by simp[fmp_strip_wf_function] >>
   `MEM lbl (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre` by
     (irule fn_reachable_in_cfg_dfs_pre >> simp[] >>
@@ -223,9 +240,21 @@ Proof
   simp[LET_THM, fmp_strip_lookup_block, fmp_erased_index_insts, operand_var_in_inst_uses]
 QED
 
-Theorem fmp_stage_operand_point:
-  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+Theorem stage_operand_erased_live:
+  wf_function fn /\ make_ssa_input_ok fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
+  inst = EL idx bb.bb_instructions /\ inst.inst_opcode <> SETFMP /\
+  MEM (Var v) inst.inst_operands ==>
+  MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    lbl (fmp_erased_index bb.bb_instructions idx))
+Proof
+  simp[make_ssa_input_ok_def] >> metis_tac[fmp_operand_erased_live]
+QED
+
+Theorem fmp_frame_operand_at:
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
   MEM op inst.inst_operands /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
@@ -242,7 +271,7 @@ Proof
      (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
        (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
      G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
-    (fs[fmp_stage_rel_def] >> fs[fmp_frame_rel_def]) >>
+    fs[fmp_frame_rel_at_def] >>
   qpat_x_assum `EL _ _ = inst` (SUBST_ALL_TAC o SYM) >>
   Cases_on `op` >>
   gvs[venomStateTheory.eval_operand_def, op_prov_def, op_taint_def,
@@ -252,13 +281,29 @@ Proof
   rename1 `FLOOKUP s.vs_vars v = SOME x` >>
   `MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
     s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))` by
-    (irule stage_operand_erased_live >> simp[]) >>
+    (irule fmp_operand_erased_live >> simp[]) >>
   qpat_assum `fmp_env_rel _ _ _ _ _ _ _`
     (mp_tac o Q.SPECL [`v`, `x`] o REWRITE_RULE [fmp_env_rel_def]) >>
   simp[op_taint_def] >>
   strip_tac >> qexists_tac `y` >>
   gvs[fmp_value_rel_def,
       o1LowerDloadRelocationKernelTheory.ld_value_agree_def, word_agree_except_def]
+QED
+
+Theorem fmp_stage_operand_point:
+  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
+  MEM op inst.inst_operands /\
+  (!v. op = Var v ==> ~retpc_var fn v) /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
+Proof
+  strip_tac >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
+  fs[make_ssa_input_ok_def] >> drule_all fmp_frame_operand_at >> simp[]
 QED
 
 Theorem fmp_stage_operand:

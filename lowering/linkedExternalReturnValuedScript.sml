@@ -1,5 +1,6 @@
 Theory linkedExternalReturnValued
 Ancestors
+  e2eModsSourceBoundary
   externalReturnPrefix externalReturnPackage externalReturnRawJoint
   externalReturnWordJoint loweringHalt allocationPtr
   externalEntryJoint nonreentrantExit nonreentrantEquiv

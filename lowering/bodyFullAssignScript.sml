@@ -28,7 +28,7 @@ Ancestors
   compileUnit linkedStorageMetadataProps stmtExprAllocationPreProps
   immutableRegionFrameProps immutableRegionTypingProps bodySavedImmutableRead moduleVariableKeyProps
   immutableRegionWriteProps[qualified,ignore_grammar]
-  bodyFullAssignToplevelSetup bodyFullAssignToplevelTail bodyFullAssignTopCopyTail
+  bodyFullAssignToplevelSetup bodyFullAssignToplevelTail bodyFullAssignTopCopyTail staticWriteExit
   augAssignFullTargetRoutes[qualified,ignore_grammar]
    bodyFullAssignToplevelSource exprSimSliceCompose
   gasOutcomeFullCompose exprSimTopLevelProps vyperStorageFootprint
@@ -2177,7 +2177,12 @@ Resume body_assign_toplevel_copy_after_rhs_frame[static]:
   qexistsl [`Gf`,`ef`,`[]`,`Abort ExHalt_abort (halt_state (set_returndata [] u))`,
            `INR (Error (RuntimeError "write in static context"))`,`tnf`] >>
   simp[Abbr `ef`,ignore_bind_def,record_storage_event_def,return_def,bind_def,write_storage_slot_eq] >>
-  simp[stmt_exit_ptr_def,exprSimDefsTheory.expr_exit_def,halt_exit_not_halt]
+  simp[stmt_exit_ptr_def,exprSimDefsTheory.expr_exit_def,halt_exit_not_halt] >>
+  rpt strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H (mid.storage_trace ++ _) ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  irule static_write_request_agreement_abort >>
+  fs[halt_state_def, set_returndata_def, expr_post_def, stmt_state_rel_def, state_rel_def]
 QED
 
 Resume body_assign_toplevel_copy_after_rhs_frame[normal]:
@@ -3345,7 +3350,7 @@ Resume body_assign_attr_local_full[normal]:
        stmtSimPropsTheory.expr_exit_INR_type,
      INST_TYPE [alpha |-> ``:unit``, beta |-> ``:eval_result``]
        haltExitProjTheory.halt_exit_INR_type] >>
-  rpt strip_tac >> fs[expr_exit_def]
+  rpt strip_tac >> fs[expr_exit_def, static_write_result_ok_inr]
 QED
 
 Resume body_assign_attr_local_full[success]:
@@ -7004,7 +7009,12 @@ Resume body_assign_other_direct_slots_write_full[static]:
   qexistsl [`INR (Error (RuntimeError "write in static context"))`,`ee`,
     `Abort ExHalt_abort (halt_state (set_returndata [] u))`,`Gf`,`tnf`] >>
   simp[gas_explicit_nil,write_place_def,write_storage_slot_eq,stmt_exit_ptr_def,
-       exprSimDefsTheory.expr_exit_def,halt_exit_not_halt]
+       exprSimDefsTheory.expr_exit_def,halt_exit_not_halt] >>
+  rpt strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  irule static_write_request_agreement_abort >>
+  fs[halt_state_def, set_returndata_def, stmt_state_rel_def, state_rel_def]
 QED
 
 Resume body_assign_other_direct_slots_write_full[normal]:
@@ -7215,7 +7225,12 @@ Resume body_assign_other_bytes_slots_write_full[static]:
   qexistsl [`INR (Error (RuntimeError "write in static context"))`,`ee`,
            `Abort ExHalt_abort (halt_state (set_returndata [] u))`,`Gf`,`tnf`] >>
   simp[write_place_def,write_storage_slot_eq,stmt_exit_ptr_def,
-       exprSimDefsTheory.expr_exit_def,halt_exit_not_halt]
+       exprSimDefsTheory.expr_exit_def,halt_exit_not_halt] >>
+  rpt strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  irule static_write_request_agreement_abort >>
+  fs[halt_state_def, set_returndata_def, stmt_state_rel_def, state_rel_def]
 QED
 
 Resume body_assign_other_bytes_slots_write_full[normal]:
@@ -8258,6 +8273,11 @@ val clear_effect = ``\tr ks P s (G:string |-> num # num) tn t Gf tf.
   tf.t_trans = (if tr then FOLDL (\X k. key_update X k {}) tn.t_trans ks
                 else tn.t_trans)``;
 
+val clear_static_result = ``\ctx func (ks:256 word list) (s:venom_state) t.
+  s.vs_call_ctx.cc_static /\ ks <> [] /\ MEM func ctx.ctx_functions ==>
+    static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+      (Abort ExHalt_abort (halt_state (set_returndata [] t)))``;
+
 val clear_run = ``\tr ks P (sa:compile_state) sb s G tn func ctx lo explicit PG.
   ?t Gf tf.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
@@ -8267,7 +8287,8 @@ val clear_run = ``\tr ks P (sa:compile_state) sb s G tn func ctx lo explicit PG.
     ^clear_effect tr (if s.vs_call_ctx.cc_static then [] else ks) P s G tn t Gf tf /\
     (~(s.vs_call_ctx.cc_static /\ ks <> []) ==>
       t.vs_current_bb = sb.cs_current_bb /\
-      t.vs_inst_idx = LENGTH sb.cs_current_insts)``;
+      t.vs_inst_idx = LENGTH sb.cs_current_insts) /\
+    ^clear_static_result ctx func ks s t``;
 
 Theorem assign_clear_fold_normalize[local]:
   !ks s t tr.
@@ -8393,9 +8414,12 @@ Theorem assign_clear_store[local]:
 Proof
   simp_tac bool_ss [] >> strip_tac >> Cases_on `s.vs_call_ctx.cc_static`
   >- (qexistsl [`s`,`G`,`tn`] >> simp[store_copy_normalize_def,venom_state_component_equality] >>
-      gen_tac >> irule storage_emit_static_origin_ptr >> simp[] >>
-      goal_assum (drule_at (Pat `emit_void _ _ _ = _`)) >>
-      simp[eval_operand_def,op_taint_def]) >>
+      conj_tac
+      >- (gen_tac >> irule storage_emit_static_origin_ptr >> simp[] >>
+          goal_assum (drule_at (Pat `emit_void _ _ _ = _`)) >>
+          simp[eval_operand_def,op_taint_def]) >>
+      strip_tac >> irule storage_emit_static_result_ok >>
+      qexistsl_tac [`dst`, `func`, `a`, `b`, `tr`, `Lit 0w`] >> simp[]) >>
   qabbrev_tac `u = (if tr then tstore else sstore) k 0w s` >>
   qexistsl [`u with vs_inst_idx := LENGTH b.cs_current_insts`, `G`,
     `if tr then tn with t_trans := key_update tn.t_trans k {}
@@ -8563,7 +8587,8 @@ val clear_round = ``\tr ks P R s G tn func ctx lo explicit PG.
         then Abort ExHalt_abort (halt_state (set_returndata [] u))
         else OK u),Gu,tu)) /\
     ^clear_effect tr (if s.vs_call_ctx.cc_static then [] else ks) P s G tn u Gu tu /\
-    (~(s.vs_call_ctx.cc_static /\ ks <> []) ==> R u Gu tu)``;
+    (~(s.vs_call_ctx.cc_static /\ ks <> []) ==> R u Gu tu) /\
+    ^clear_static_result ctx func ks s u``;
 
 Theorem assign_clear_round_append[local]:
   ^clear_round tr xs P R s G tn func ctx lo explicit PG /\
@@ -9725,11 +9750,20 @@ Resume body_assign_slot_clear_write_full[static]:
   qexists `[]` >> disj2_tac >> disj1_tac >>
   qexistsl [`INR (Error (RuntimeError "write in static context"))`,`ee`,
     `Abort ExHalt_abort (halt_state (set_returndata [] u))`,`Gf`,`tf`] >>
+  `u.vs_requests = z.vs_requests` by
+    (qpat_assum `store_copy_normalize _ _ = _`
+      (mp_tac o BETA_RULE o AP_TERM ``\q:venom_state. q.vs_requests``) >>
+     simp[NoAsms, store_copy_normalize_def] >>
+     fs[stmt_state_rel_def, state_rel_def]) >>
   simp[gas_explicit_nil,write_place_def,write_storage_slot_eq,stmt_exit_ptr_def,
        exprSimDefsTheory.expr_exit_def,halt_exit_not_halt,exit_result_def] >>
-  rpt strip_tac >>
-  qpat_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ _ _`
-    (qspec_then `DF H` mp_tac) >> fs[]
+  rpt strip_tac
+  >- (qpat_assum `!D. gas_origin_ptr_path (D,_,_,_,_,_) _ _ _`
+        (qspec_then `DF H` mp_tac) >> fs[]) >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  irule static_write_request_agreement_abort >>
+  fs[halt_state_def, set_returndata_def, stmt_state_rel_def, state_rel_def]
 QED
 
 Resume body_assign_slot_clear_write_full[normal]:
@@ -10527,6 +10561,15 @@ Resume body_assign_other_empty_target_full[static]:
       goal_assum (drule_at (Pat `emit_void _ _ _ = _`)) >>
       simp[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_taint_def]) >>
   conj_tac >- simp[halt_state_def, set_returndata_def] >>
+  conj_tac
+  >- (conj_tac
+      >- (irule storage_emit_static_result_ok >>
+          qexistsl_tac [`dst`, `func`, `st`, `sb`, `tr`, `Lit 0w`] >> simp[]) >>
+      irule static_write_request_agreement_abort >>
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+        target_post H ctx func cenv cx es sa st s0 mid _ _ _ u /\ _`
+        (drule_then strip_assume_tac) >>
+      fs[halt_state_def, set_returndata_def, target_post_def, stmt_state_rel_def, state_rel_def]) >>
   simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_not_halt]
 QED
 

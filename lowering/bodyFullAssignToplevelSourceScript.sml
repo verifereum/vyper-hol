@@ -1,7 +1,7 @@
 (* Assign-specific RHS outcome boundary for a top-level target. *)
 Theory bodyFullAssignToplevelSource
 Ancestors
-  gasOutcomeFull gasOutcomeFullCompose gasExemptCert gasStorage
+  gasOutcomeFull gasOutcomeFullCompose gasExemptCert gasStorage staticWriteExit
   gasContext stmtSimDefs
   vyperStorageTrace vyperStorageFootprint vyperState vyperInterpreter
   venomState fragExec fragGasOriginPtr list
@@ -65,7 +65,7 @@ Resume body_assign_toplevel_word_full_source[normal]:
   >- (gen_tac >> pure_once_rewrite_tac[Once evaluate_def] >>
       pure_rewrite_tac[GSYM bind_assoc] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
       simp[Once bind_def]) >>
-  simp[] >> metis_tac[]
+  simp[] >> metis_tac[static_write_result_ok_inr]
 QED
 
 Finalise body_assign_toplevel_word_full_source

@@ -12,8 +12,10 @@ Ancestors
 
 Theorem concretize_active_local_liveset:
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
-  (MEM a (find_base_allocas_opt bpr (inst_write_op inst)) \/
-   (!mems. ml_read_gen a bpr mems inst /\ ml_used_gen a bpr mems inst)) ==>
+  (MEM a (find_base_allocas_opt (ml_static_ptrs (dfg_build_function fn) bpr)
+           (inst_write_op inst)) \/
+   (!mems. ml_read_gen a (ml_static_ptrs (dfg_build_function fn) bpr) mems inst /\
+           ml_used_gen a (ml_static_ptrs (dfg_build_function fn) bpr) mems inst)) ==>
   ?uses. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn) ctx fn bpr
                    (cfg_analyze fn)) a = SOME uses /\
          MEM (s.vs_current_bb,s.vs_inst_idx) uses
@@ -26,7 +28,8 @@ Proof
   qabbrev_tac `mems = \nm. incr_ssort alloc_to (MAP FST (callee_mems_used ctx nm))` >>
   qabbrev_tac `sizes = \a. if context_alloca_size fn (imported_mems_used ctx fn) a = 0
     then NONE else SOME (context_alloca_size fn (imported_mems_used ctx fn) a)` >>
-  Cases_on `ml_iterate_fuel (concretize_memloc_fuel fn) bpr mems sizes
+  Cases_on `ml_iterate_fuel (concretize_memloc_fuel fn)
+              (ml_static_ptrs (dfg_build_function fn) bpr) mems sizes
               [] (cfg_analyze fn) fn FEMPTY FEMPTY` >>
   rename1 `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = (la,us)` >>
   `!nm. OL alloc_to (mems nm)` by simp[Abbr `mems`, ptr_incr_ssort_ordered] >>
@@ -50,6 +53,8 @@ QED
 Theorem concretize_tagged_local_liveset:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   wf_function a.po_fn /\ all_reachable a.po_fn /\ ssa_form a.po_fn /\
+  pre_fmp_syntax_ok a.po_fn /\
+  ~allocation_is_dynamic (dfg_build_function a.po_fn) (Allocation aid) /\
   fn_inst_wf a.po_fn /\ EVERY inst_wf (fn_insts a.po_fn) /\
   fn_ptr_ok P a.po_fn /\ active_inst a.po_fn a.po_inst a.po_state /\
   FLOOKUP TG v = SOME (HD tokens,aid) /\ ops.iao_ofst = Var v /\
@@ -73,8 +78,10 @@ Proof
   (impl_tac >- simp[bp_scan_production_complete]) >> strip_tac >>
   qabbrev_tac `bpr = bp_analyze_fuel (concretize_memloc_fuel a.po_fn)
     (cfg_analyze a.po_fn) a.po_fn` >>
-  `MEM (Allocation aid) (find_base_allocas bpr (Var v))` by
-    (simp[GSYM bp_bases_find_base_allocas, bp_bases_def, MEM_MAP] >>
+  `MEM (Allocation aid) (find_base_allocas
+      (ml_static_ptrs (dfg_build_function a.po_fn) bpr) (Var v))` by
+    (simp[GSYM bp_bases_find_base_allocas, bp_bases_def, MEM_MAP,
+          ml_static_ptrs_lookup, MEM_FILTER] >>
      qexists_tac `Ptr (Allocation aid) off` >>
      simp[ptr_base_def]) >>
   irule concretize_active_local_liveset >>

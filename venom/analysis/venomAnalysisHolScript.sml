@@ -13,6 +13,7 @@ Ancestors
   livenessAnalysis
   (* dfg *)
   dfgAnalysis
+  dfgSsa
   (* dominators *)
   dominatorAnalysis
   (* base pointer *)

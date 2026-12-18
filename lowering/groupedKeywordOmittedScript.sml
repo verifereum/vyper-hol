@@ -14,21 +14,6 @@ Ancestors
   typedCopyOriginPtr exprPtrUnwrapFacts exprSimAggregateChildren
   internalReturnMemoryMem bodyInvCodeProps exprSimHypsDefs bodySim[qualified]
 
-Theorem fitted_zero_slot_type_eq[local]:
-  (!sty dty sv. arg_type_fits sty dty /\
-    evaluate_type tenv sty = SOME sv /\ type_slot_size sv = 0 ==> sty = dty) /\
-  (!stys dtys svs. arg_types_fit stys dtys /\
-    OPT_MMAP (evaluate_type tenv) stys = SOME svs /\
-    type_slot_size_list svs = 0 ==> stys = dtys)
-Proof
-  ho_match_mp_tac arg_type_fits_ind >>
-  rw[arg_type_fits_def, evaluate_type_def, AllCaseEqs(),
-     type_slot_size_def, evaluate_types_OPT_MMAP, OPT_MMAP_def] >>
-  gvs[evaluate_type_def, type_slot_size_def,
-      evaluate_types_OPT_MMAP, OPT_MMAP_def] >>
-  metis_tac[]
-QED
-
 Triviality empty_locals_value_disjoint:
   expr_val_at (ce with ce_vars := FEMPTY) cx sty sa mid ee v src t /\
   evaluate_type (get_tenv cx) sty = SOME av /\ ~is_word_type sty /\
@@ -233,8 +218,7 @@ Proof
        (fs[type_widens_to_def, same_memory_layout_def] >>
         metis_tac[cj 1 punnable_reflexive, compatible_word_type]) >>
      `0 < type_memory_size av` by
-       (CCONTR_TAC >> fs[type_widens_to_def, type_memory_size_slots] >>
-        metis_tac[cj 1 fitted_zero_slot_type_eq]) >>
+       metis_tac[annassignRelayoutPostTheory.strict_widening_source_positive] >>
      `val_footprint av v = type_memory_size av /\
       0 < val_footprint av v /\ val_store_size av v = type_memory_size av` by
        metis_tac[evaluated_nonbytes_footprint, val_store_size_non_bytestring] >>

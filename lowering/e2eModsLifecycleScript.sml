@@ -2,6 +2,7 @@
  * subsequent call to the same linked contract. *)
 Theory e2eModsLifecycle
 Ancestors
+  e2eModsSourceBoundary
   e2eLifecycle e2eModsDefs e2eDeployModsDefs e2eDefs e2eComposition
   e2eTransactionWorld linkedCallPremises
   vyperContext vyperInterpreter vyperState vyperTypeContract

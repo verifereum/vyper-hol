@@ -269,12 +269,11 @@ Theorem supply_subst_terminator_shape[local]:
   inst_shape_ok_at shape (subst_label_inst old new inst)
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = DJMP`
-  >- (Cases_on `shape` >> gvs[inst_shape_ok_at_def, inst_shape_ok_def] >>
-      Cases_on `inst.inst_operands` >>
-      gvs[o2_label_positions_ok_def, subst_label_inst_def] >>
-      fs[supply_subst_label_op_nonlabel, listTheory.EVERY_MAP,
-         combinTheory.o_DEF, listTheory.EVERY_MEM,
-         simplifyCfgWfssaTheory.subst_label_op_is_label]) >>
+  >- (`(subst_label_inst old new inst).inst_opcode = DJMP` by
+        simp[subst_label_inst_def] >>
+      Cases_on `shape` >>
+      gvs[inst_shape_ok_at_def, inst_shape_ok_def, is_read0_opcode_def] >>
+      metis_tac[simplifyCfgWfssaTheory.djmp_subst_label_positions_ok]) >>
   `(subst_label_inst old new inst).inst_opcode = inst.inst_opcode` by
     simp[subst_label_inst_def] >>
   gvs[supply_non_djmp_terminator_shape] >>

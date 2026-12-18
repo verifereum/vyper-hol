@@ -26,6 +26,7 @@ Theorem request_cut_trace_config:
     (JointConfig stk PG G tn fn inst t oms om hs h) /\
   active_inst fn inst t /\
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
   j <= LENGTH evs /\
   EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
   raw_reachable vs0 ctx fn1 inst1 s1 /\ ~in_revert_forward fn1 s1 /\
@@ -47,7 +48,10 @@ Proof
     (irule joint_trace_call_not_static_prefix >> conj_tac >- simp[] >>
      qexistsl_tac [`ctx`, `G`, `G1`, `PG`, `PG1`, `evs`, `h`, `h1`, `hs`,
        `hs1`, `inst1`, `j`, `fn`, `inst`, `t`, `om`, `om1`, `oms`, `oms1`,
-       `q0`, `qs`, `stk`, `stk1`, `tn`, `tn1`, `vs0`] >> simp[]) >>
+       `q0`, `qs`, `stk`, `stk1`, `tn`, `tn1`, `vs0`] >>
+     asm_simp_tac bool_ss [] >>
+     qpat_assum `~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2])`
+       (ACCEPT_TAC o REWRITE_RULE [DE_MORGAN_THM])) >>
   `EL (LENGTH evs) (q0::qs) = JointConfig stk PG G tn fn inst t oms om hs h` by
     metis_tac[joint_trace_endpoint] >>
   `s1.vs_requests <<= t.vs_requests` by
@@ -73,6 +77,7 @@ Theorem request_cut_trace_memory:
     (JointConfig stk PG G tn fn inst t oms om hs h) /\
   active_inst fn inst t /\
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2]) /\
   j <= LENGTH evs /\
   EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
   source_memory_reads_disjoint cplan inst1 s1 /\
@@ -142,6 +147,8 @@ Proof
      n2w cplan.cp_initial_fmp` by simp[entry_venom_state_def] >>
   `active_inst fn inst t` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   drule_all step_inst_request_outcomes >> strip_tac >>
+  `~(t.vs_call_ctx.cc_static /\ MEM inst.inst_opcode [CREATE; CREATE2])` by
+    metis_tac[step_inst_create_ok_nonstatic] >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule frame_reachable_has_origins >> strip_tac >>
   drule origin_frame_has_joint_history >> strip_tac >>

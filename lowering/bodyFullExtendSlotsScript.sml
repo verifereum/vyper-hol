@@ -5,7 +5,7 @@ Ancestors
   exprOperandVar exprSimAggregateEncoding stmtSimAssignStorageCopy fragGasOriginPtrLoop
   lowerDloadMaskedStorage exprSimCopy venomState ptrDiscipline list
   stmtSimStoreCopy vyperTyping valueEncodingProps vfmState arithmetic words
-  augAssignFullStore bodyPtrDefs fragExec
+  augAssignFullStore bodyPtrDefs fragExec staticWriteExit
 
 Theorem extend_slots_operand_frame[local]:
   copy_old_operand a op /\ s.vs_labels = t.vs_labels /\
@@ -16,9 +16,10 @@ Proof
   Cases_on `op` >> simp[copy_old_operand_def,eval_operand_def,op_taint_def]
 QED
 
-Theorem extend_slots_fold_fmp[local]:
+Theorem extend_slots_fold_frame[local]:
   (FOLDL (\u j. (if tr then tstore else sstore) (key j) (value j) u) s (ks:num list)).vs_fmp = s.vs_fmp /\
-  (FOLDL (\u j. (if tr then tstore else sstore) (key j) (value j) u) s ks).vs_initial_fmp = s.vs_initial_fmp
+  (FOLDL (\u j. (if tr then tstore else sstore) (key j) (value j) u) s ks).vs_initial_fmp = s.vs_initial_fmp /\
+  (FOLDL (\u j. (if tr then tstore else sstore) (key j) (value j) u) s ks).vs_requests = s.vs_requests
 Proof
   qid_spec_tac `s` >> Induct_on `ks` >- simp[] >>
   simp[FOLDL] >> Cases_on `tr` >> simp[sstore_def,tstore_def]
@@ -135,6 +136,10 @@ Theorem extend_execute_slots_tail:
   ==>
   if s.vs_call_ctx.cc_static then
     ?bad Gb tb. bad.vs_call_ctx.cc_static /\
+      bad.vs_requests = s.vs_requests /\
+      (MEM func ctx.ctx_functions ==>
+        static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+          (Abort ExHalt_abort bad)) /\
       !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (Abort ExHalt_abort bad,Gb,tb)
   else
@@ -222,10 +227,11 @@ Resume extend_execute_slots_tail[payload]:
       (Q.SPECL [`explicit`,`PG`] (Q.GENL [`explicit`,`PG`] extend_slots_elements_live_path)))) >>
   impl_tac >- suspend "payload_input" >>
   disch_then (qx_choosel_then [`e`,`ks`,`Ge`,`te`] (map_every assume_tac o CONJUNCTS)) >>
-  `e.vs_fmp = u.vs_fmp /\ e.vs_initial_fmp = u.vs_initial_fmp` by
-    (qpat_x_assum `store_copy_normalize dynamic e = _`
-       (mp_tac o Q.AP_TERM `\z. (z.vs_fmp,z.vs_initial_fmp)`) >>
-     simp[Abbr `dynamic`,store_copy_normalize_def,extend_slots_fold_fmp]) >>
+  `e.vs_fmp = u.vs_fmp /\ e.vs_initial_fmp = u.vs_initial_fmp /\
+   e.vs_requests = u.vs_requests` by
+    (qpat_assum `store_copy_normalize dynamic e = _`
+       (mp_tac o Q.AP_TERM `\z. (z.vs_fmp,z.vs_initial_fmp,z.vs_requests)`) >>
+     simp[NoAsms,Abbr `dynamic`,store_copy_normalize_def,extend_slots_fold_frame]) >>
   `allocas_below_fmp e` by
     (qpat_assum `store_copy_normalize dynamic e = _`
        (mp_tac o MATCH_MP store_slots_normalize_allocas_below_fmp) >>
@@ -278,6 +284,10 @@ Resume extend_execute_slots_tail[payload_finish]:
 QED
 
 Resume extend_execute_slots_tail[static]:
+  `u.vs_requests = s.vs_requests` by
+    (qpat_assum `store_copy_normalize s u = s`
+      (ACCEPT_TAC o SIMP_RULE (srw_ss ()) [store_copy_normalize_def] o
+       AP_TERM ``\v:venom_state. v.vs_requests``)) >>
   `dynamic with vs_call_ctx := (dynamic.vs_call_ctx with cc_static := T) = u` by
     simp[Abbr `dynamic`,venom_state_component_equality,call_context_component_equality] >>
   qpat_assum `dynamic with vs_call_ctx := _ = u` (fn eq =>
@@ -285,7 +295,10 @@ Resume extend_execute_slots_tail[static]:
       (strip_assume_tac o PURE_REWRITE_RULE [eq]))
   >- suspend "static_header" >>
   qexistsl_tac [`bad`,`Gb`,`tb`] >>
-  conj_tac >- first_assum ACCEPT_TAC >> gen_tac >> irule gas_origin_ptr_path_trans >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[Abbr `dynamic`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`Gu`,`u`,`tu`] >> conj_tac >> first_assum MATCH_ACCEPT_TAC
 QED
 
@@ -318,7 +331,13 @@ Resume extend_execute_slots_tail[static_header]:
       ee.vs_inst_idx = LENGTH after_copy.cs_current_insts` by simp[Abbr `ee`] >>
      rpt conj_tac >> simp[]) >>
   qexistsl_tac [`halt_state (set_returndata [] ee)`,`Ge`,`te`] >>
-  conj_tac >- simp[Abbr `ee`,halt_state_def,set_returndata_def] >> gen_tac >> irule gas_origin_ptr_path_trans >>
+  conj_tac >- simp[Abbr `ee`,halt_state_def,set_returndata_def] >>
+  conj_tac >- simp[Abbr `ee`,halt_state_def,set_returndata_def] >>
+  conj_tac
+  >- (disch_tac >> irule storage_emit_static_result_ok >>
+      qexistsl_tac [`target`, `func`, `after_copy`, `sx`, `tr`, `Var sum_len`] >>
+      simp[Abbr `ee`]) >>
+  gen_tac >> irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`Gu`,`u`,`tu`] >>
   conj_tac >- first_assum MATCH_ACCEPT_TAC >>
   irule gas_origin_ptr_path_trans >> qexistsl_tac [`Ge`,`ee`,`te`] >>
