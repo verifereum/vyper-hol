@@ -5,43 +5,6 @@ Ancestors
   loweringUnitEntryShape intCallLookup vyperCompiler vyperTypeContract
   unitShapeDefs o1PassContract venomInst loweringShapeDefs
 
-Theorem package_external_fn_unit_shape_dynamic[local]:
-  external_fn_shape_mode_ok F
-    (set_external_package_target target (package_external_fn_unit mods trans nkeys sf))
-Proof
-  PairCases_on `sf` >>
-  qabbrev_tac `ce = build_compile_env_unit mods sf0 External sf1 sf4 sf5 sf7 sf8 trans` >>
-  `cenv_static_mode_ok F ce /\ (External <> Internal ==> ce.ce_return_pc = NONE)` by
-    (unabbrev_all_tac >> match_mp_tac build_compile_env_unit_static_mode >>
-     simp[expr_shape_root_mode_dynamic, EVERY_MEM, dynamic_raw_expr_shape]) >>
-  Cases_on `sf7 = NoneT` >>
-  gvs[package_external_fn_unit_def, set_external_package_target_def,
-      external_fn_shape_mode_ok_def, update_cenv_ret_abi_def,
-      update_cenv_nonreentrant_def, cenv_static_mode_ok_def,
-      expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape] >>
-  conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Theorem package_external_group_unit_shape_from_package[local]:
-  external_fn_shape_mode_ok F
-    (set_external_package_target target (package_external_fn_unit mods trans nkeys sf)) ==>
-  external_group_shape_mode_ok F (package_external_group_unit mods target trans nkeys sf)
-Proof
-  strip_tac >> PairCases_on `sf` >>
-  simp[package_external_group_unit_def] >> IF_CASES_TAC >> simp[]
-  >- simp[external_group_shape_mode_ok_def, compute_selector_def, IS_PREFIX_APPEND] >>
-  qmatch_asmsub_abbrev_tac `external_fn_shape_mode_ok F pkg` >>
-  PairCases_on `pkg` >>
-  fs[external_fn_shape_mode_ok_def, external_group_shape_mode_ok_def,
-     external_common_shape_mode_ok_def, external_common_label_def,
-     jump_label_ok_def, IS_PREFIX_APPEND] >>
-  conj_tac
-  >- simp[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD, external_prefix_label_def,
-          compute_selector_def, IS_PREFIX_APPEND] >>
-  simp[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
-       expr_shape_root_mode_dynamic, dynamic_raw_expr_shape]
-QED
-
 Theorem lower_vyper_runtime_unit_source_unit_ok_mods:
   lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
   check_contract F layouts addr mods = SOME art ==>
@@ -71,18 +34,7 @@ Proof
             dynamic_raw_expr_shape, dynamic_raw_stmt_shape]) >>
      disch_then ACCEPT_TAC) >>
   `fallback_shape_mode_ok F fps` by
-    (simp[Abbr `fps`] >> Cases_on `fb`
-     >- simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
-             fallback_shape_mode_ok_def] >>
-     qmatch_goalsub_rename_tac `SOME sf` >>
-     `external_fn_shape_mode_ok F
-        (set_external_package_target rpolicy.rpol_target
-          (package_external_fn_unit mods T (K global_nonreentrant_slot) sf))` by
-       simp[package_external_fn_unit_shape_dynamic] >>
-     PairCases_on `sf` >>
-     gvs[package_external_fn_unit_def, set_external_package_target_def,
-         external_fn_shape_mode_ok_def, package_fallback_fn_unit_def,
-         set_fallback_package_target_def, fallback_shape_mode_ok_def]) >>
+    simp[Abbr `fps`, package_fallback_fn_unit_shape_dynamic] >>
   disch_tac >>
   `o1_source_unit_ok unit /\
    EVERY (\i. ~is_param_opcode i.inst_opcode)
@@ -97,8 +49,7 @@ Proof
          qmatch_asmsub_abbrev_tac `run_grouped_lowering groups _ _ _ _` >>
          `EVERY (external_group_shape_mode_ok F) groups` by
            (simp[Abbr `groups`, EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
-            irule package_external_group_unit_shape_from_package >>
-            simp[package_external_fn_unit_shape_dynamic]) >>
+            simp[package_external_group_unit_shape_dynamic]) >>
          `ALL_DISTINCT (MAP FST (internal_fn_descriptors ips))` by
            (qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _` mp_tac >>
             simp[run_grouped_lowering_def] >> pairarg_tac >>

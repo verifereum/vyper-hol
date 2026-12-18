@@ -1,9 +1,9 @@
 Theory compileUnitPackageShape
 Ancestors
-  list pair finite_map compileUnit compileVyper compileEnv
+  list pair finite_map rich_list compileUnit compileVyper compileEnv
   loweringShapeProps loweringShapeSource bodyFullShadowInternalCode
   supportedExprTraverse supportedStmtTraverse
-  vyperCompiler venomInst
+  vyperCompiler venomInst loweringShapeDefs
 
 Theorem expr_shape_root_mode_dynamic:
   expr_shape_root_mode F = expr_raw_shape_root_mode F
@@ -149,6 +149,80 @@ Proof
   gvs[internal_fn_shape_mode_ok_def, update_cenv_nonreentrant_def,
       cenv_static_mode_ok_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem package_external_fn_unit_shape_dynamic:
+  external_fn_shape_mode_ok F
+    (set_external_package_target target (package_external_fn_unit mods trans nkeys sf))
+Proof
+  PairCases_on `sf` >>
+  qabbrev_tac `ce = build_compile_env_unit mods sf0 External sf1 sf4 sf5 sf7 sf8 trans` >>
+  `cenv_static_mode_ok F ce /\ (External <> Internal ==> ce.ce_return_pc = NONE)` by
+    (unabbrev_all_tac >> match_mp_tac build_compile_env_unit_static_mode >>
+     simp[expr_shape_root_mode_dynamic, EVERY_MEM, dynamic_raw_expr_shape]) >>
+  Cases_on `sf7 = NoneT` >>
+  gvs[package_external_fn_unit_def, set_external_package_target_def,
+      external_fn_shape_mode_ok_def, update_cenv_ret_abi_def,
+      update_cenv_nonreentrant_def, cenv_static_mode_ok_def,
+      expr_shape_root_mode_dynamic, dynamic_raw_stmt_shape] >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem package_external_group_unit_shape_dynamic:
+  external_group_shape_mode_ok F (package_external_group_unit mods target trans nkeys sf)
+Proof
+  `external_fn_shape_mode_ok F
+    (set_external_package_target target (package_external_fn_unit mods trans nkeys sf))` by
+    simp[package_external_fn_unit_shape_dynamic] >>
+  PairCases_on `sf` >>
+  simp[package_external_group_unit_def] >> IF_CASES_TAC >> simp[]
+  >- simp[external_group_shape_mode_ok_def, compute_selector_def, IS_PREFIX_APPEND] >>
+  qmatch_asmsub_abbrev_tac `external_fn_shape_mode_ok F pkg` >>
+  PairCases_on `pkg` >>
+  fs[external_fn_shape_mode_ok_def, external_group_shape_mode_ok_def,
+     external_common_shape_mode_ok_def, external_common_label_def,
+     jump_label_ok_def, IS_PREFIX_APPEND] >>
+  conj_tac
+  >- simp[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD, external_prefix_label_def,
+          compute_selector_def, IS_PREFIX_APPEND] >>
+  simp[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD,
+       expr_shape_root_mode_dynamic, dynamic_raw_expr_shape]
+QED
+
+Theorem package_fallback_fn_unit_shape_dynamic:
+  fallback_shape_mode_ok F
+    (set_fallback_package_target target
+       (package_fallback_fn_unit mods trans (nkeys:string -> num)
+        (fb : (num option # function_mutability # bool # bool # string #
+               (string # type) list # 'a list # type # stmt list) option)))
+Proof
+  Cases_on `fb`
+  >- simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+          fallback_shape_mode_ok_def] >>
+  qmatch_goalsub_rename_tac `SOME sf` >>
+  `external_fn_shape_mode_ok F
+     (set_external_package_target target
+       (package_external_fn_unit mods trans nkeys sf))` by
+    simp[package_external_fn_unit_shape_dynamic] >>
+  PairCases_on `sf` >>
+  gvs[package_external_fn_unit_def, set_external_package_target_def,
+      external_fn_shape_mode_ok_def, package_fallback_fn_unit_def,
+      set_fallback_package_target_def, fallback_shape_mode_ok_def]
+QED
+
+Theorem package_internal_fn_unit_shape_dynamic:
+  EVERY (internal_fn_shape_mode_ok F)
+    (MAP (set_internal_package_target target o
+          package_internal_fn_unit mods trans nkeys is_ctor imm_len) fns) /\
+  EVERY (\d. internal_label_ok (FST d))
+    (internal_fn_descriptors (MAP (set_internal_package_target target o
+      package_internal_fn_unit mods trans nkeys is_ctor imm_len) fns))
+Proof
+  irule (Q.INST [`static` |-> `F`] package_internal_fn_unit_shape) >>
+  simp[EVERY_MEM, pairTheory.FORALL_PROD, expr_shape_root_mode_dynamic,
+       dynamic_raw_stmt_shape, dynamic_raw_expr_shape] >>
+  qexistsl_tac [`fns`,`imm_len`,`is_ctor`,`mods`,`nkeys`,`target`,`trans`] >>
+  simp[]
 QED
 
 Theorem extract_context_descriptors_distinct:

@@ -5,7 +5,7 @@ Ancestors
   runtimePeakMemoryStmtAll runtimePeakMemoryExprAll runtimePeakMemoryExpr
   runtimePeakMemoryPackage runtimePeakMemoryRuntime runtimePeakMemoryCode
   compileUnit compileVyper moduleLowering vyperCompiler stmtLowering
-  compileEnv venomInst list pair option
+  compileEnv venomInst list pair option compileUnitPackageShape
 
 Theorem linked_runtime_stmt_regions[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -237,4 +237,31 @@ Proof
   goal_assum (drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
   goal_assum (drule_at (Pat `MEM _ _`)) >>
   simp[linked_runtime_selector_labels, runtime_linked_internal_descriptor_labels]
+QED
+
+Theorem lower_vyper_runtime_unit_mods_scoped_restore_windows:
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_scoped_restore_windows fn
+Proof
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()] >>
+  strip_tac >> gen_tac >> disch_tac
+  >~ [`run_grouped_lowering _ _ _ _ _ = SOME _`] >-
+    (irule runtime_grouped_package_scoped_restore_windows >>
+     goal_assum (drule_at (Pat `run_grouped_lowering _ _ _ _ _ = SOME _`)) >>
+     goal_assum (drule_at (Pat `MEM _ _`)) >>
+     simp[groupedInternalLabelsTheory.package_external_group_unit_labels,
+          package_internal_fn_unit_shape_dynamic, package_fallback_fn_unit_shape_dynamic,
+          EVERY_MAP, EVERY_MEM, package_external_group_unit_shape_dynamic] >>
+     mp_tac (Q.INST [`target` |-> `rp.rpol_target`, `tr` |-> `T`,
+       `keys` |-> `K global_nonreentrant_slot`, `linked_fs` |-> `q`]
+       runtime_group_unit_package_rows) >>
+     strip_tac >> qexists_tac `rows` >>
+     fs[EVERY_MAP, EVERY_MEM, groupedInternalLabelsTheory.package_external_group_unit_labels]) >>
+  irule runtime_ordinary_package_scoped_restore_windows >>
+  goal_assum (drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
+  goal_assum (drule_at (Pat `MEM _ _`)) >>
+  simp[linked_runtime_selector_labels, package_internal_fn_unit_shape_dynamic,
+       package_fallback_fn_unit_shape_dynamic, EVERY_MAP, EVERY_MEM, combinTheory.o_DEF,
+       package_external_fn_unit_shape_dynamic]
 QED
