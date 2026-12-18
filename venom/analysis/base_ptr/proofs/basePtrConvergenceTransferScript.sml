@@ -51,6 +51,26 @@ Inductive bp_write:
      bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r x)))
 End
 
+Theorem bp_list_le_nil_right:
+  !xs. bp_list_le xs [] ==> xs = []
+Proof
+  simp[Once bp_list_le_cases]
+QED
+
+Theorem bp_map_le_nonempty:
+  bp_map_le r s /\ bp_get_ptrs r v <> [] ==> bp_get_ptrs s v <> []
+Proof
+  simp[bp_map_le_def] >> metis_tac[bp_list_le_nil_right]
+QED
+
+(* A universe can repeat a writer, but cannot contain two different writers
+   for the same output. *)
+Definition bp_unique_writers_def:
+  bp_unique_writers insts <=>
+  !i j out. MEM i insts /\ MEM j insts /\ bp_inst_output i = SOME out /\
+            bp_inst_output j = SOME out ==> i = j
+End
+
 Theorem bp_offset_base[simp]:
   ptr_base (offset_by p d) = ptr_base p
 Proof
