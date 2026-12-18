@@ -79,7 +79,8 @@ Proof
 QED
 
 Resume ld_focus_invoke_active_entry[reach]:
-  simp[Abbr `saved`] >> irule frame_reachable_call >>
+  simp[Abbr `saved`] >>
+  irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[ld_sync_source, ld_sync_ghosts]
 QED

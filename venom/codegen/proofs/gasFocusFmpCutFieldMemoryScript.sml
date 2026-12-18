@@ -800,7 +800,9 @@ Proof
                      cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
   `frame_reachable F root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
         (tn with t_var := FEMPTY) callee si1 scs` by
-    (simp[Abbr `f`] >> irule frame_reachable_call >> metis_tac[]) >>
+    (simp[Abbr `f`] >>
+     irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_call)) >>
+     metis_tac[]) >>
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s) root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
         (tn with t_var := FEMPTY) callee si1 scs` by
     (qpat_x_assum `root3 = _` SUBST_ALL_TAC >>

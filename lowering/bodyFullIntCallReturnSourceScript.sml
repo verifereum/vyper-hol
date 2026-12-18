@@ -540,7 +540,8 @@ Proof
           metis_tac[intcall_bad_rest]) >>
       qexistsl_tac [`H'`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
       simp[] >> irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
-      first_assum (irule_at Any) >> metis_tac[]) >>
+      first_assum (irule_at Any) >> simp[ptrDisciplineTheory.callee_entry_taint_false] >>
+      metis_tac[]) >>
   disj2_tac >> disj2_tac >>
   `gas_exempt_cert_mods T mods (ctx,func)
      (ignore_bind (intcall_callee_src_at cx src name mut nr ss) (return ()))
