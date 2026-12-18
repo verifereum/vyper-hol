@@ -3591,3 +3591,34 @@ val sym_gas_prefix_text = ``
 val () = if null (free_vars sym_gas_prefix_text)
          then print_text "R50 symbolic gas prefix from the concrete one" sym_gas_prefix_text
          else raise Fail "free variable in R50 text";
+
+(* R51: the two consumer site facts at the window's halting create, one
+   lemma.  The window pin (create_window_general's first case) fixes RQ and
+   SZ at the walk's state at j; there block_step aborts with ExHalt_abort, so
+   in a frame that is not static (a static create also aborts so, at
+   venomExecSemantics:1192), by exec_create_abort_iff the size is over the
+   bound or no outcome is left,
+   and the walk keeps requests plus outcomes (each create on it records one
+   request and takes one outcome). *)
+val window_halt_kind_text = ``
+  !M fn bb j tv s0 RQ SZ rq RD.
+    (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+    EVERY inst_wf bb.bb_instructions /\ ~s0.vs_call_ctx.cc_static /\
+    create_halt_run
+      (\fn i st. M fn i st /\
+         (st.vs_inst_idx = j ==>
+            st.vs_requests = RQ /\
+            eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+            st.vs_gas_readings = RD /\
+            ?value off.
+              eval_operand (EL 0 i.inst_operands) st = SOME value /\
+              eval_operand (EL 1 i.inst_operands) st = SOME off /\
+              venom_create_request st value off SZ
+                (if i.inst_opcode = CREATE then NONE
+                 else eval_operand (EL 3 i.inst_operands) st) = rq))
+      fn bb j tv s0 ==>
+    2 * max_code_size < w2n SZ \/
+    LENGTH RQ = LENGTH s0.vs_requests + LENGTH s0.vs_outcomes``;
+val () = if null (free_vars window_halt_kind_text)
+         then print_text "R51 window halt kind: oversized or the full count" window_halt_kind_text
+         else raise Fail "free variable in R51 text";
