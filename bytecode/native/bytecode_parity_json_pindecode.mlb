@@ -6,6 +6,7 @@ $(SML_LIB)/basis/basis.mlb
 ../../tests/.emit/RunTestML.sml
 ../../tests/.emit/JsonConstructors.sml
 ../../frontend/jsonImportTerm.sml
+../../frontend/JsonWildcardBoundsFn.sml
 ../../frontend/JsonASTDecodeFn.sml
 ../../tests/emit/JsonImportCV.sml
 compilerNativeRuntime.sml
