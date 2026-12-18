@@ -2,7 +2,37 @@ Theory branchOptCarries
 Ancestors
   cfgReachability branchOptDefs branchOptSupplyProofs
   cfgWf venomWf venomInst venomState list rich_list pred_set stackPlanTypes unitShapeDefs
-  ssaBlockTransport ssaAvailablePred dfgAnalysisProps irSupply
+  ssaBlockTransport ssaAvailablePred dfgAnalysisProps irSupply o2UnitShapeDefs
+
+Triviality branch_opt_iszero_operand:
+  fn_inst_wf fn /\
+  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ISZERO ==>
+       EVERY (\op. ~is_label_operand op) i.inst_operands) ==>
+  !v prev. dfg_get_def (dfg_build_function fn) v = SOME prev /\
+    prev.inst_opcode = ISZERO ==>
+    ?op. prev.inst_operands = [op] /\ ~is_label_operand op
+Proof
+  rpt strip_tac >> drule dfg_build_function_correct >> strip_tac >>
+  `inst_wf prev` by
+    (gvs[fn_inst_wf_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  first_x_assum (qspec_then `prev` mp_tac) >> simp[]
+QED
+
+Triviality branch_opt_o2_iszero_operand:
+  fn_inst_wf fn /\ EVERY o2_label_positions_ok (fn_insts fn) ==>
+  !v prev. dfg_get_def (dfg_build_function fn) v = SOME prev /\
+    prev.inst_opcode = ISZERO ==>
+    ?op. prev.inst_operands = [op] /\ ~is_label_operand op
+Proof
+  strip_tac >> mp_tac (Q.INST [`fn` |-> `fn`] branch_opt_iszero_operand) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >> fs[EVERY_MEM] >>
+      `o2_label_positions_ok i` by metis_tac[] >>
+      qpat_x_assum `!e. MEM e (fn_insts fn) ==> _` kall_tac >>
+      gvs[o2_label_positions_ok_def, label_positions_ok_def, EVERY_MEM]) >>
+  DISCH_THEN ACCEPT_TAC
+QED
 
 Triviality branch_opt_block_cfg:
   (!v prev. dfg_get_def dfg v = SOME prev /\ prev.inst_opcode = ISZERO ==>
@@ -34,12 +64,12 @@ Proof
 QED
 
 Triviality branch_opt_function_cfg:
-  fn_inst_wf fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  fn_inst_wf fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\
   branch_opt_function_supply live_at s fn = (fn',s') ==>
   fn_entry_label fn' = fn_entry_label fn /\
   fn_cfg_edge fn' = fn_cfg_edge fn /\ fn_labels fn' = fn_labels fn
 Proof
-  strip_tac >> mp_tac (Q.INST [`fn` |-> `fn`] iszero_def_operand) >> simp[] >> strip_tac >>
+  strip_tac >> mp_tac (Q.INST [`fn` |-> `fn`] branch_opt_o2_iszero_operand) >> simp[] >> strip_tac >>
   qpat_x_assum `branch_opt_function_supply _ _ _ = _` mp_tac >>
   simp[branch_opt_function_supply_def] >>
   Cases_on `branch_opt_blocks_supply (dfg_build_function fn) live_at s fn.fn_blocks` >>
@@ -64,7 +94,7 @@ Proof
 QED
 
 Theorem branch_opt_preserves_all_reachable:
-  fn_inst_wf fn /\ EVERY label_positions_ok (fn_insts fn) /\ all_reachable fn /\
+  fn_inst_wf fn /\ EVERY o2_label_positions_ok (fn_insts fn) /\ all_reachable fn /\
   branch_opt_function_supply live_at s fn = (fn',s') ==>
   all_reachable fn'
 Proof
@@ -173,7 +203,7 @@ QED
 
 Theorem branch_opt_preserves_wf_ssa:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\
-  EVERY label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ir_supply_covers_fn s fn /\
   branch_opt_function_supply live_at s fn = (fn',s') ==>
   wf_ssa fn'
 Proof
@@ -183,7 +213,7 @@ Proof
   `def_dominates_uses fn` by fs[wf_ssa_def] >>
   `!v prev. dfg_get_def (dfg_build_function fn) v = SOME prev /\
     prev.inst_opcode = ISZERO ==> ?op. prev.inst_operands = [op]` by
-    metis_tac[iszero_def_operand] >>
+    metis_tac[branch_opt_o2_iszero_operand] >>
   simp[wf_ssa_def] >> irule block_transport_def_dominates_uses >>
   qexists_tac `fn` >> simp[] >>
   qpat_x_assum `branch_opt_function_supply _ _ _ = _` mp_tac >>

@@ -378,7 +378,7 @@ Proof
   simp[] >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem iszero_def_operand:
+Theorem iszero_def_operand[local]:
   fn_inst_wf fn /\ EVERY label_positions_ok (fn_insts fn) ==>
   !v prev. dfg_get_def (dfg_build_function fn) v = SOME prev /\
            prev.inst_opcode = ISZERO ==>
