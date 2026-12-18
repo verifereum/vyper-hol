@@ -1033,7 +1033,9 @@ Proof
      disj2_tac >>
      rename1 `step_inst_base c sr = OK successor` >>
      `ev_step orc p d 0 C c sr = OK successor` by
-       (fs[MEM] >> gvs[ev_step_ordinary, step_inst_non_invoke]) >>
+       (qpat_assum `MEM c.inst_opcode [CREATE; CREATE2]`
+          (mp_tac o REWRITE_RULE [MEM]) >>
+        strip_tac >> simp[ev_step_ordinary, step_inst_non_invoke]) >>
      `LENGTH sr.vs_requests = k` by (fs[Abbr `n`] >> decide_tac) >>
      simp[] >>
      drule_all inv_ev_create_request_step >> strip_tac >> fs[Abbr `n`] >> decide_tac)) >>
