@@ -2,6 +2,7 @@ Theory extendRestoreOperandScope
 Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
   compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
+  loweringShapeProps[qualified]
   list rich_list venomInst finite_map vyperAST
   exprSimHypsDefs[qualified] exprCallBounds[qualified]
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
@@ -2615,3 +2616,27 @@ Resume emit_avoids_operand_stmts[assign]:
 QED
 
 Finalise emit_avoids_operand_stmts
+
+Theorem cenv_shape_mode_avoids_operand:
+  loweringShapeProps$cenv_shape_mode_ok static a ce /\ ~not_fresh_at a v ==>
+  cenv_avoids_operand v ce
+Proof
+  simp[cenv_avoids_operand_def, loweringShapePropsTheory.cenv_shape_mode_ok_def] >>
+  rpt strip_tac >>
+  fs[loweringShapePropsTheory.loc_shape_ok_def,
+     plain_operand_def, retpc_operand_def] >>
+  res_tac >>
+  fs[loweringShapePropsTheory.loc_shape_ok_def, plain_operand_def]
+QED
+
+Theorem compile_stmts_avoids_scoped_operand:
+  compile_stmts ce lc ty stmts b = (x,c) /\
+  loweringShapeProps$cenv_shape_mode_ok static a ce /\
+  ~not_fresh_at a v /\ not_fresh_at b v ==>
+  EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts b c)
+Proof
+  strip_tac >> drule_all cenv_shape_mode_avoids_operand >> strip_tac >>
+  drule (cj 2 emit_avoids_operand_stmts) >>
+  disch_then (qspecl_then [`lc`,`ty`,`stmts`] mp_tac) >>
+  simp[emit_avoids_operand_def] >> metis_tac[]
+QED

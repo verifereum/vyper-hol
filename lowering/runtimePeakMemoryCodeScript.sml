@@ -2734,7 +2734,7 @@ Proof
   simp[peak_extend_size_shape, shape_step_return_mode]
 QED
 
-Theorem peak_compile_extend_array_emission:
+Theorem peak_compile_extend_array_emission[local]:
   compile_state_ok st /\
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
     (extend_window_targets i)) (state_insts st) /\
@@ -2744,7 +2744,8 @@ Theorem peak_compile_extend_array_emission:
     ?opening a mids root ready. peak_restore_region st c opening a mids closing r /\
       peak_new_position st c opening a /\
       (EL a opening.bb_instructions).inst_outputs = [root] /\
-      cs_extends st ready /\ opening.bb_label = ready.cs_current_bb /\
+      cs_extends st ready /\ st.cs_next_var <= ready.cs_next_var /\
+      opening.bb_label = ready.cs_current_bb /\
       TAKE a opening.bb_instructions = ready.cs_current_insts /\
       (shape_base_state st /\ loweringShapeProps$cenv_shape_mode_ok F st ce /\
        loweringShapeProps$value_shape_ok st vv ==>
@@ -2797,7 +2798,8 @@ Proof
   drule_all peak_restore_append >> strip_tac >>
   `extend_copy_output_frame [] st a /\ extend_copy_output_frame [] a1 b` by
     (fs[extend_copy_outputs_def] >> metis_tac[pairTheory.SND]) >>
-  `cs_extends st a /\ cs_extends a1 b` by fs[extend_copy_output_frame_def, ci_mono_def] >>
+  `cs_extends st a /\ st.cs_next_var <= a.cs_next_var /\ cs_extends a1 b` by
+    fs[extend_copy_output_frame_def, ci_mono_def] >>
   drule_all peak_scratch_window_frame >> strip_tac >>
   `extend_pointer_output_frame [] st a` by
     (`extend_pointer_outputs [] prefix` by metis_tac[extend_pointer_outputs_from_copy] >>
@@ -4333,6 +4335,191 @@ Proof
   simp[peak_decode_region_step_def] >> strip_tac >>
   `cs_extends a b /\ compile_state_ok b` by fs[peak_target_emit_step_def] >>
   rpt strip_tac >> drule_all peak_new_position_added >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Definition peak_scoped_restore_def:
+  peak_scoped_restore a b opening j mids closing r root <=>
+    peak_restore_region a b opening j mids closing r /\
+    peak_new_position a b opening j /\
+    (EL j opening.bb_instructions).inst_outputs = [root] /\
+    (!P. extend_copy_reads P (inl_restore_interior opening j mids closing r) ==>
+      EVERY (extend_copy_asserts P) (extend_copy_window_slices opening j mids closing r)) /\
+    ?ready restored.
+      cs_extends a ready /\ a.cs_next_var <= ready.cs_next_var /\
+      opening.bb_label = ready.cs_current_bb /\
+      TAKE j opening.bb_instructions = ready.cs_current_insts /\
+      shape_base_state ready /\
+      (!w. MEM (Var w) (EL j opening.bb_instructions).inst_operands ==>
+           not_fresh_at ready w) /\
+      added_insts ready restored =
+        [EL j opening.bb_instructions] ++ inl_restore_interior opening j mids closing r ++
+        [EL r closing.bb_instructions] /\
+      extend_copy_output_frame [] ready restored /\
+      cs_extends restored b /\ restored.cs_next_var <= b.cs_next_var /\
+      (!v. ~not_fresh_at ready v /\ not_fresh_at restored v ==>
+        EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts restored b))
+End
+
+Definition peak_scope_step_def:
+  peak_scope_step allowed a b <=>
+    peak_target_emit_step allowed a b /\ a.cs_next_var <= b.cs_next_var /\
+    (EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
+       (extend_window_targets i)) (state_insts a) /\
+     (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) ==>
+     !closing r. peak_new_position a b closing r /\
+       (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+       ?opening j mids root. peak_scoped_restore a b opening j mids closing r root)
+End
+
+Theorem peak_scope_step_no_restore:
+  peak_target_emit_step allowed a b /\ a.cs_next_var <= b.cs_next_var /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) ==>
+  peak_scope_step allowed a b
+Proof
+  simp[peak_scope_step_def] >> strip_tac >>
+  `cs_extends a b /\ compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  rpt strip_tac >> drule_all peak_new_position_added >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem peak_scope_step_extend_array:
+  compile_state_ok a /\ shape_base_state a /\
+  loweringShapeProps$cenv_shape_mode_ok F a ce /\
+  loweringShapeProps$value_shape_ok a vv ==>
+  peak_scope_step {} a (SND (compile_extend_array ce dst loc el cap sty vv a))
+Proof
+  strip_tac >> Cases_on `compile_extend_array ce dst loc el cap sty vv a` >>
+  rename1 `compile_extend_array ce dst loc el cap sty vv a = (x,b)` >>
+  drule_all peak_compile_extend_array_step >> strip_tac >>
+  `peak_target_emit_step {} a b` by fs[peak_region_step_def, peak_target_emit_from_strong] >>
+  `a.cs_next_var <= b.cs_next_var` by
+    (`extend_copy_outputs [] (compile_extend_array ce dst loc el cap sty vv)` by
+       simp[peak_extend_array_outputs] >>
+     fs[extend_copy_outputs_def] >>
+     first_x_assum (qspec_then `a` mp_tac) >> simp[] >>
+     simp[extend_copy_output_frame_def, ci_mono_def]) >>
+  simp[peak_scope_step_def] >> rpt strip_tac >>
+  drule_all peak_compile_extend_array_emission >> strip_tac >>
+  rename1 `peak_restore_region a b opening j mids closing r` >>
+  qexistsl_tac [`opening`,`j`,`mids`,`root`] >>
+  simp[peak_scoped_restore_def] >>
+  conj_tac >-
+   (fs[extend_copy_window_frame_def, extend_copy_window_slices_flat]) >>
+  qexistsl_tac [`ready`,`b`] >>
+  simp[cs_extends_refl, added_insts_def, DROP_LENGTH_NIL] >>
+  fs[extend_copy_output_frame_def, ci_mono_def]
+QED
+
+Triviality peak_scoped_restore_prepend:
+  peak_scoped_restore b c opening j mids closing r root /\
+  cs_extends a b /\ cs_extends b c /\ compile_state_ok c /\
+  a.cs_next_var <= b.cs_next_var /\ a.cs_next_label <= b.cs_next_label ==>
+  peak_scoped_restore a c opening j mids closing r root
+Proof
+  simp[peak_scoped_restore_def] >> strip_tac >>
+  conj_tac >- metis_tac[peak_restore_region_weaken_input] >>
+  conj_tac >- metis_tac[peak_new_position_lift_later] >>
+  qexistsl_tac [`ready`,`restored`] >>
+  simp[] >> metis_tac[cs_extends_trans, LESS_EQ_TRANS]
+QED
+
+Triviality peak_scoped_restore_append:
+  peak_scoped_restore a b opening j mids closing r root /\
+  compile_state_ok b /\ cs_extends a b /\ peak_target_emit_step allowed b c /\
+  b.cs_next_var <= c.cs_next_var /\
+  (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) /\
+  (!v. ~not_fresh_at a v /\ not_fresh_at b v ==>
+    EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts b c)) ==>
+  ?opening' closing'. peak_scoped_restore a c opening' j mids closing' r root /\
+    closing'.bb_label = closing.bb_label /\ MEM closing' (all_blocks c)
+Proof
+  simp[peak_scoped_restore_def] >> strip_tac >>
+  drule_all peak_target_restore_transport >> strip_tac >>
+  `cs_extends b c /\ compile_state_ok c` by fs[peak_target_emit_step_def] >>
+  `MEM opening (all_blocks b) /\ MEM closing (all_blocks b) /\
+    j < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by
+    fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  `(opening = closing <=> b0' = bk') /\ (opening <> closing ==> p = [])` by
+    (conj_tac >- metis_tac[peak_blocks_same_label] >>
+     strip_tac >>
+     `MEM opening b.cs_blocks` by fs[peak_restore_region_def] >>
+     `MEM opening (all_blocks c)` by
+       metis_tac[peak_finished_blocks_extend, peak_finished_block_in_stream] >>
+     `b0' = opening` by metis_tac[peak_blocks_same_label] >> fs[]) >>
+  `r <= LENGTH closing.bb_instructions` by decide_tac >>
+  drule_all extend_copy_window_slices_append >> strip_tac >>
+  `inl_restore_interior b0' j mids bk' r = inl_restore_interior opening j mids closing r` by
+    metis_tac[extend_copy_window_slices_flat] >>
+  `peak_new_position a c b0' j` by metis_tac[peak_new_position_lift_old] >>
+  qexistsl_tac [`b0'`,`bk'`] >> simp[EL_APPEND_EQN, TAKE_APPEND1] >>
+  qexistsl_tac [`ready`,`restored`] >> simp[EL_APPEND_EQN, TAKE_APPEND1] >>
+  `cs_extends restored c /\ restored.cs_next_var <= c.cs_next_var` by
+    metis_tac[cs_extends_trans, LESS_EQ_TRANS] >>
+  simp[] >> rpt strip_tac >>
+  `added_insts restored c = added_insts restored b ++ added_insts b c` by
+    (irule added_insts_append >> simp[]) >>
+  simp[EVERY_APPEND] >>
+  `~not_fresh_at a v /\ not_fresh_at b v` by metis_tac[not_fresh_at_mono] >>
+  res_tac
+QED
+
+Theorem peak_scope_step_compose:
+  peak_scope_step allowed a b /\ peak_scope_step allowed b c /\
+  (!closing r v. peak_new_position a b closing r /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP /\
+    ~not_fresh_at a v /\ not_fresh_at b v ==>
+    EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts b c)) ==>
+  peak_scope_step allowed a c
+Proof
+  simp[peak_scope_step_def] >> strip_tac >>
+  conj_tac >- metis_tac[peak_target_emit_compose] >>
+  strip_tac >> drule_all peak_target_guard >> strip_tac >>
+  `cs_extends a b /\ cs_extends b c /\ compile_state_ok b /\ compile_state_ok c /\
+    a.cs_next_label <= b.cs_next_label` by fs[peak_target_emit_step_def] >>
+  fs[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `peak_new_position b c closing r`
+  >- (qpat_x_assum `!closing r. peak_new_position b c closing r /\ _ ==> _`
+        drule_all >> strip_tac >>
+      metis_tac[peak_scoped_restore_prepend]) >>
+  drule_all peak_new_position_split >> strip_tac >>
+  `(EL r old.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
+  qpat_x_assum `!closing r. peak_new_position a b closing r /\ _ ==> _`
+    drule_all >> strip_tac >>
+  `!v. ~not_fresh_at a v /\ not_fresh_at b v ==>
+      EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts b c)` by
+    (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
+  drule_all peak_scoped_restore_append >> strip_tac >>
+  `closing = closing'` by metis_tac[peak_new_position_data, peak_blocks_same_label] >>
+  metis_tac[]
+QED
+
+Theorem peak_scope_step_prepend_no_restore:
+  peak_target_emit_step allowed a b /\ a.cs_next_var <= b.cs_next_var /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) /\
+  peak_scope_step allowed b c ==>
+  peak_scope_step allowed a c
+Proof
+  strip_tac >>
+  `cs_extends a b /\ compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  irule peak_scope_step_compose >> qexists_tac `b` >>
+  simp[peak_scope_step_no_restore] >> rpt strip_tac >>
+  drule_all peak_new_position_added >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem peak_scope_step_append_avoiding:
+  peak_scope_step allowed a b /\ peak_scope_step allowed b c /\
+  (!v. ~not_fresh_at a v /\ not_fresh_at b v ==>
+    EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts b c)) ==>
+  peak_scope_step allowed a c
+Proof
+  strip_tac >> irule peak_scope_step_compose >> qexists_tac `b` >> simp[]
+QED
+
+Theorem peak_scope_step_widen:
+  allowed SUBSET larger /\ peak_scope_step allowed a b ==>
+  peak_scope_step larger a b
+Proof
+  simp[peak_scope_step_def] >>
+  metis_tac[peak_target_emit_mono, SUBSET_DEF]
 QED
 
 Theorem peak_decode_region_step_extend_array:
