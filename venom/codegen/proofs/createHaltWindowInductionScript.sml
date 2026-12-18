@@ -317,7 +317,7 @@ Proof
   fs[sym_frame_inv_own_def, asm_sym_rel_own_def]
 QED
 
-Triviality window_gas_empty_protected_step:
+Theorem window_gas_empty_protected_step:
   ss.sym_base.as_pc < LENGTH p /\ EL ss.sym_base.as_pc p = AsmOp "GAS" /\
   ss.sym_base.as_gas_readings = [] ==>
   ?next.
@@ -986,28 +986,6 @@ Resume window_entry_next_block[step]:
 QED
 Finalise window_entry_next_block
 
-Triviality window_entry_next:
-  entry_frame_symbolic_plan_own lo env own rp unit cpl p fn entry s a
-    ra pc_ret rest mem0 ret srest labs ss /\
-  s.vs_inst_idx < LENGTH (get_params (HD fn.fn_blocks).bb_instructions) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  EVERY inst_wf bb.bb_instructions /\
-  create_halt_run M fn bb j tv (window_state n pad s) ==>
-  ?s' tv'.
-    s'.vs_inst_idx = SUC s.vs_inst_idx /\ s.vs_inst_idx < j /\
-    lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb /\
-    s'.vs_outcomes = s.vs_outcomes /\ s'.vs_gas_readings = s.vs_gas_readings /\
-    window_gas_count bb j s' = window_gas_count bb j s /\
-    create_halt_run M fn bb j tv' (window_state n pad s') /\
-    entry_frame_symbolic_plan_own lo env own rp unit cpl p fn entry s' a
-      ra pc_ret rest mem0 ret srest labs ss
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all window_entry_next_block >>
-  disch_then (qx_choosel_then [`s'`, `tv'`, `inst`] (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`s'`, `tv'`] >> asm_rewrite_tac[]
-QED
-
 Overload window_pred[local] =
   ``\cpl fn inst s. decode_read_at fn inst s \/ source_memory_reads_disjoint cpl inst s``
 
@@ -1264,19 +1242,6 @@ Proof
   gvs[] >> Cases_on `s.vs_outcomes` >> gs[]
 QED
 
-Triviality window_create_step_back:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  block_step bb (window_state n pad s) = (OK u,F) /\
-  (inst.inst_opcode = CREATE \/ inst.inst_opcode = CREATE2) /\
-  n < LENGTH s.vs_outcomes ==>
-  ?m post. n = SUC m /\ step_inst_base inst s = OK post /\
-     u = window_state m pad (next_inst post) /\ m < LENGTH post.vs_outcomes
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `n <= LENGTH s.vs_outcomes` by decide_tac >>
-  drule_all window_create_step_back_le >> metis_tac[]
-QED
-
 Triviality window_other_counted:
   active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
     ret srest labs ss /\
@@ -1347,38 +1312,6 @@ Proof
   drule_all window_gas_count_step >> strip_tac >>
   qexistsl_tac [`steps`, `a'`, `ss'`, `next_inst post`, `m`, `ts`] >>
   fs[block_step_def, next_inst_def, ADD1] >> first_assum ACCEPT_TAC
-QED
-
-Triviality window_other_step:
-  active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
-    ret srest labs ss /\
-  focus_s7_symbolic_context_own T unit p /\
-  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\ s.vs_inst_idx < j /\
-  EVERY inst_wf bb.bb_instructions /\
-  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; GAS; ASSERT; ASSERT_UNREACHABLE] /\
-  n < LENGTH s.vs_outcomes /\
-  create_halt_run (window_pin (window_pred cpl) j RQ SZ rq RD)
-    fn bb j tv (window_state n pad s) ==>
-  ?steps a' ss' s' m ts.
-    s'.vs_inst_idx = SUC s.vs_inst_idx /\
-    lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb /\
-    s'.vs_gas_readings = s.vs_gas_readings /\
-    window_gas_count bb j s' = window_gas_count bb j s /\
-    m < LENGTH s'.vs_outcomes /\
-    create_halt_run (window_pin (window_pred cpl) j RQ SZ rq RD)
-      fn bb j ts (window_state m pad s') /\
-    sym_steps_own p env own steps ss = SymOK ss' /\
-    active_frame_symbolic_plan_own lo env own rp unit cpl p fn s' a'
-      ra rest mem0 ret srest labs ss'
-Proof
-  strip_tac >>
-  `n <= LENGTH s.vs_outcomes` by decide_tac >>
-  drule_all window_other_counted >>
-  disch_then (qx_choosel_then [`steps`, `a'`, `ss'`, `s'`, `m`, `ts`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`steps`, `a'`, `ss'`, `s'`, `m`, `ts`] >> simp[]
 QED
 
 Triviality window_terminal_within:
@@ -1573,31 +1506,6 @@ Proof
   fs[next_inst_def, venom_state_fupdcanon, ADD1] >>
   qpat_assum `inst_create_size_ok inst s ==> _` (fn th =>
     first_assum (ACCEPT_TAC o MATCH_MP th))
-QED
-
-Triviality window_assert_step:
-  active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
-    ret srest labs ss /\
-  code_labels_agree p lo /\ focus_s7_symbolic_context_own T unit p /\
-  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\ s.vs_inst_idx < j /\
-  inst_wf inst /\ MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
-  create_halt_run M fn bb j tv (window_state n pad s) /\ s.vs_requests <<= RQ ==>
-  (?steps. window_exit env own RQ SZ rq RD p (sym_steps_own p env own steps ss)) \/
-  (?steps a' ss'.
-    create_halt_run M fn bb j tv (window_state n pad (next_inst s)) /\
-    sym_steps_own p env own steps ss = SymOK ss' /\
-    active_frame_symbolic_plan_own lo env own rp unit cpl p fn (next_inst s) a'
-      ra rest mem0 ret srest labs ss')
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all window_assert_counted >>
-  disch_then (qspecl_then [`rq`, `SZ`, `RD`]
-    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 (qx_choose_then `steps` assume_tac) assume_tac)
-      strip_assume_tac))
-  >- (disj1_tac >> qexists_tac `steps` >> simp[]) >>
-  disj2_tac >> qexistsl_tac [`steps`, `a'`, `ss'`] >> asm_rewrite_tac[]
 QED
 
 Triviality window_create_full_abort:
@@ -1814,7 +1722,18 @@ Proof
   `arranged.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
    arranged.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset /\
    PERM (compute_operands inst) selected /\
-   LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack` by gvs[] >>
+   LENGTH (compute_operands inst) <= LENGTH prepared.ps_stack` by
+    (qpat_assum `emitted.ps_alloc = arranged.ps_alloc` (fn eq =>
+       qpat_assum `emitted.ps_alloc.sa_spill_base = _`
+         (assume_tac o REWRITE_RULE [eq]) >>
+       qpat_assum `emitted.ps_alloc.sa_next_offset <= _`
+         (assume_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `emit_input_plan _ _ _ _ = (_,prepared)` (fn emit =>
+       qpat_assum `LENGTH (compute_operands inst) <= LENGTH (SND _).ps_stack` (fn len =>
+         qpat_assum `liveness = liveness_analyze fn` (fn live =>
+           qpat_assum `bb'.bb_label = s.vs_current_bb` (fn label =>
+             assume_tac (SIMP_RULE (srw_ss()) [emit,live,label] len))))) >>
+     simp[PERM_REFL]) >>
   `(!n a sa sa'. asm_sym_rel_own lo p env own a sa /\
     sym_steps_own p env own n sa = SymOK sa' ==>
     ?a'. asm_steps lo (build_offset_to_pc p) p n a = AsmOK a' /\
@@ -2644,71 +2563,6 @@ Proof
   impl_tac >- decide_tac >>
   fs[]
 QED
-
-Theorem window_active_trace[local]:
-  EVERY inst_wf bb.bb_instructions /\
-  code_labels_agree p lo /\ focus_s7_symbolic_context_own T unit p /\
-  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
-  active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
-    ret srest labs ss /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  n < LENGTH s.vs_outcomes /\
-  create_halt_run (window_pin (window_pred cpl) j RQ SZ0 rq0 RD0)
-    fn bb j tv (window_state n pad s) /\
-  window_fields bb j s SZ rq RD SZ0 rq0 ==>
-  asm_own_read_trace (window_exit env own RQ SZ rq RD) (\a. T) p env own
-    (SUC (j - s.vs_inst_idx)) ss
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `n <= LENGTH s.vs_outcomes` by decide_tac >>
-  drule_all window_active_general >>
-  disch_then (qspecl_then [`rq`,`SZ`,`RD`] (mp_tac o CONJUNCT1)) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  simp[NoAsms]
-QED
-
-Triviality window_entry_trace:
-  EVERY inst_wf bb.bb_instructions /\
-  code_labels_agree p lo /\ focus_s7_symbolic_context_own T unit p /\
-  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
-  entry_frame_symbolic_plan_own lo env own rp unit cpl p fn entry s a
-    ra pc_ret rest mem0 ret srest labs ss /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  n < LENGTH s.vs_outcomes /\
-  create_halt_run (window_pin (window_pred cpl) j RQ SZ0 rq0 RD0)
-    fn bb j tv (window_state n pad s) /\
-  window_fields bb j s SZ rq RD SZ0 rq0 ==>
-  asm_own_read_trace (window_exit env own RQ SZ rq RD) (\a. T) p env own
-    (SUC (j - s.vs_inst_idx)) ss
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `n <= LENGTH s.vs_outcomes` by decide_tac >>
-  drule_all window_entry_general >>
-  disch_then (qspecl_then [`rq`,`SZ`,`RD`] (mp_tac o CONJUNCT1)) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  simp[NoAsms]
-QED
-
-Triviality window_normal_trace:
-  EVERY inst_wf bb.bb_instructions /\
-  code_labels_agree p lo /\ focus_s7_symbolic_context_own T unit p /\
-  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
-  normal_frame_symbolic_plan_own T lo env own rp unit cpl p vs0 es0
-    (JointConfig stk PG G tn fn inst s oms om hs h) a ss /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  n < LENGTH s.vs_outcomes /\
-  create_halt_run (window_pin (window_pred cpl) j RQ SZ0 rq0 RD0)
-    fn bb j tv (window_state n pad s) /\
-  window_fields bb j s SZ rq RD SZ0 rq0 ==>
-  asm_own_read_trace (window_exit env own RQ SZ rq RD) (\a. T) p env own
-    (SUC (j - s.vs_inst_idx)) ss
-Proof
-  strip_tac >> fs[normal_frame_symbolic_plan_own_def]
-  >- (drule_all (SIMP_RULE (srw_ss()) [] window_active_trace) >> simp[]) >>
-  drule_all (SIMP_RULE (srw_ss()) [] window_entry_trace) >> simp[]
-QED
-
-
 
 Triviality window_context_budget:
   MEM fn unit.cu_context.ctx_functions /\
