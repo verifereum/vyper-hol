@@ -68,3 +68,30 @@ End
 Definition dse_arm_all_def:
   dse_arm_all fn = dse_arm_rounds (SUC (LENGTH (fn_insts fn))) fn
 End
+
+(* Per PHI with a tracked result and an untracked operand (the shape
+   bp_phis_closed excludes): "phi-open", plus "phi-open-dyn" when the
+   result's pointers include a dynamic allocation. *)
+Definition dse_phi_tag_def:
+  dse_phi_tag dfg bp inst =
+    if inst.inst_opcode <> PHI then [] else
+    case inst.inst_outputs of
+      [out] =>
+        if bp_get_ptrs bp out <> [] /\
+           EXISTS (\v. bp_get_ptrs bp v = [])
+             (MAP SND (phi_pairs inst.inst_operands))
+        then "phi-open" ::
+             (if EXISTS (\p. allocation_is_dynamic dfg (ptr_base p))
+                        (bp_get_ptrs bp out)
+              then ["phi-open-dyn"] else [])
+        else []
+    | _ => []
+End
+
+Definition dse_phi_tags_def:
+  dse_phi_tags fn =
+    let bp = bp_analyze (cfg_analyze fn) fn in
+    let dfg = dfg_build_function fn in
+    FLAT (MAP (\bb. FLAT (MAP (dse_phi_tag dfg bp) bb.bb_instructions))
+              fn.fn_blocks)
+End
