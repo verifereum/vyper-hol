@@ -438,7 +438,9 @@ Resume make_ssa_order_frame_reachable[ret]:
   rename1 `step_inst fuel (ordered_ctx C) rinst _ = IntRet ret _` >>
   `is_raw_return_opcode rinst.inst_opcode` by metis_tac[step_inst_IntRet_opcode] >>
   `~is_param_opcode rinst.inst_opcode` by
-    (fs[is_raw_return_opcode_def] >> gvs[is_param_opcode_iff]) >>
+    (qpat_x_assum `is_raw_return_opcode rinst.inst_opcode`
+       (strip_assume_tac o REWRITE_RULE [is_raw_return_opcode_def]) >>
+     asm_simp_tac (srw_ss()) [is_param_opcode_iff]) >>
   drule_all make_ssa_order_cut_align >>
   disch_then (qx_choosel_then [`u`, `G0`, `tn0`, `rest`] strip_assume_tac) >>
   `active_inst fnS rinst u` by metis_tac[scfg_frame_reachable_active] >>
