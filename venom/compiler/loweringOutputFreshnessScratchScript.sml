@@ -1997,3 +1997,116 @@ Proof
   preserve_outputs_tac (output_state_unwrap :: output_state_stage_extend ::
     output_state_word_copy_loop :: context_outputs)
 QED
+
+Triviality output_state_log_topics:
+  !rows ce. ^preserves_operands_outputs reserved (compile_log_saved_topics ce rows)
+Proof
+  BETA_TAC >> Induct
+  >- (PURE_REWRITE_TAC [compile_log_saved_topics_def] >> preserve_outputs_tac []) >>
+  gen_tac >> PairCases_on `h` >> PURE_ONCE_REWRITE_TAC [compile_log_saved_topics_def] >>
+  preserve_outputs_tac (output_state_unwrap :: CONJUNCTS output_state_statement_primitives)
+QED
+
+Triviality output_state_revert_reason_message:
+  ^preserves_vv_outputs reserved (compile_reason_message ce e)
+Proof
+  BETA_TAC >> Cases_on `e` >>
+  PURE_REWRITE_TAC [compile_reason_message_def] >>
+  TRY (qmatch_goalsub_rename_tac `compile_reason_message _ (Literal lty lit)` >>
+       Cases_on `lty` >> TRY (Cases_on `b:base_type`) >> Cases_on `lit` >>
+       PURE_REWRITE_TAC [compile_reason_message_def]) >>
+  preserve_outputs_tac [output_state_bytelike_literal, BETA_RULE output_state_expr_callback]
+QED
+
+Triviality output_state_reverts:
+  (!ce vv ty n. ^preserves_unit_outputs reserved (compile_revert_with_reason ce vv ty n)) /\
+  (!ce er. ^preserves_unit_outputs reserved (compile_revert_with_custom_error ce er))
+Proof
+  BETA_TAC >> rpt conj_tac
+  >- (PURE_REWRITE_TAC [compile_revert_with_reason_def] >>
+      preserve_outputs_tac (output_state_unwrap :: context_outputs)) >>
+  gen_tac >> Cases >> PURE_REWRITE_TAC [compile_revert_with_custom_error_def] >>
+  preserve_outputs_tac (lowered_external_args :: output_state_external_arg_encoding :: context_outputs)
+QED
+
+Triviality output_state_jump_if_open:
+  ^preserves_unit_outputs reserved (emit_jmp_if_not_terminated name)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [emit_jmp_if_not_terminated_def] >> preserve_outputs_tac []
+QED
+
+val local_ready = ``\ce id reserved st.
+  !v size. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var v) size) ==>
+    not_fresh_at st v /\ v NOTIN reserved /\
+    !i. MEM i (state_insts st) ==> ~MEM v i.inst_outputs``;
+
+val stmt_local_ready = ``\ce stmt reserved st.
+  !id ty e. stmt = AnnAssign id ty e ==> ^local_ready ce id reserved st``;
+
+Triviality output_state_emit_local_alloca:
+  ^output_state_ok reserved st /\ ^local_ready ce id reserved st ==>
+  ^output_state_ok reserved (SND (emit_local_alloca ce id st))
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_REWRITE_TAC [emit_local_alloca_def] >>
+  namedCases_on `FLOOKUP ce.ce_vars id` ["", "binding"] >>
+  simp[NoAsms, comp_return_def]
+  >- first_assum ACCEPT_TAC >>
+  Cases_on `binding` >> simp[NoAsms, comp_return_def] >> TRY (first_assum ACCEPT_TAC) >>
+  rename1 `FLOOKUP ce.ce_vars id = SOME (PtrVar opnd sz)` >>
+  Cases_on `opnd` >> simp[NoAsms, comp_return_def] >> TRY (first_assum ACCEPT_TAC) >>
+  rename1 `FLOOKUP ce.ce_vars id = SOME (PtrVar (Var v) sz)` >>
+  first_x_assum (qspecl_then [`v`, `sz`] mp_tac) >> simp[] >> strip_tac >>
+  PURE_REWRITE_TAC [emit_inst_eq, SND] >>
+  match_mp_tac (BETA_RULE (Q.INST [`st` |-> `st`,
+    `inst` |-> `mk_inst st.cs_next_id ALLOCA [Lit (n2w sz)] [v]`]
+    output_state_append_instruction)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[NoAsms, mk_inst_def, state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
+  rpt conj_tac
+  >- (qpat_assum `not_fresh_at st v` mp_tac >> simp[NoAsms, not_fresh_at_def])
+  >- first_assum ACCEPT_TAC >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!i. MEM i (state_insts st) ==> ~MEM v i.inst_outputs` match_mp_tac >>
+  simp[state_insts_def, all_blocks_def, FLAT_APPEND]
+QED
+
+Triviality output_state_fresh_name_pending:
+  ^output_state_ok reserved st /\ fresh_var st = (v, st') ==>
+  ^output_state_ok reserved st' /\ not_fresh_at st' v /\ v NOTIN reserved /\
+  (!i. MEM i (state_insts st') ==> ~MEM v i.inst_outputs)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  conj_tac
+  >- (qpat_x_assum `fresh_var st = _` (mp_tac o AP_TERM ``SND:string # compile_state -> compile_state``) >>
+      simp[] >> disch_then (SUBST1_TAC o SYM) >>
+      match_mp_tac (el 5 (CONJUNCTS (BETA_RULE output_state_primitives))) >>
+      first_assum ACCEPT_TAC) >>
+  qpat_x_assum `fresh_var st = _` mp_tac >> PURE_REWRITE_TAC [fresh_var_def] >>
+  simp[] >> disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
+  mp_tac (BETA_RULE (Q.INST [`n` |-> `st.cs_next_var`] fresh_name_free)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  simp[state_insts_def, all_blocks_def, generated_name_below_supply] >>
+  disch_then (ACCEPT_TAC o CONJUNCT2)
+QED
+
+Triviality output_state_declare_local:
+  ^output_state_ok reserved st /\ ce.ce_alloca_locals /\
+  declare_local ce id ty st = (ce', st') ==>
+  ^output_state_ok reserved st' /\ ce'.ce_alloca_locals /\ ^local_ready ce' id reserved st'
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  qpat_x_assum `declare_local _ _ _ _ = _` mp_tac >>
+  ASM_SIMP_TAC bool_ss [declare_local_def, LET_THM, comp_bind_def, comp_return_def] >>
+  Cases_on `fresh_var st` >> rename1 `fresh_var st = (v,mid)` >>
+  PURE_REWRITE_TAC [pairTheory.UNCURRY_DEF] >> BETA_TAC >>
+  PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >>
+  disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
+  mp_tac (BETA_RULE (Q.INST [`st` |-> `st`, `st'` |-> `mid`, `v` |-> `v`]
+    output_state_fresh_name_pending)) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[finite_mapTheory.FLOOKUP_UPDATE]
+QED
