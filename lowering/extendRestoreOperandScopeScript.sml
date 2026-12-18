@@ -4,7 +4,7 @@ Ancestors
   compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
   list rich_list venomInst finite_map vyperAST
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
-  builtinMisc[qualified] builtinBytes[qualified]
+  builtinMisc[qualified] builtinBytes[qualified] builtinStrings[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -1158,4 +1158,58 @@ Theorem emit_avoids_operand_extract32_load[simp]:
 Proof
   simp[builtinBytesTheory.compile_extract32_load_def] >>
   avoid_emit_tac [avoid_bind emit_avoids_operand_slice_bounds]
+QED
+
+Theorem emit_avoids_operand_zero_words[simp]:
+  !n. dst <> Var v ==>
+      emit_avoids_operand v (K T) (builtinSimple$compile_zero_words dst n)
+Proof
+  Induct >> simp[builtinSimpleTheory.compile_zero_words_def] >> strip_tac >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl)) (asl,w))
+QED
+
+Theorem emit_avoids_operand_empty_complex[simp]:
+  emit_avoids_operand v (\buf. buf.buf_operand <> Var v)
+    (builtinSimple$compile_builtin_empty_complex buf_size bytestring)
+Proof
+  simp[builtinSimpleTheory.compile_builtin_empty_complex_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer, avoid_bind emit_avoids_operand_zero_words]
+QED
+
+Theorem emit_avoids_operand_uint2str[simp]:
+  op <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (builtinStrings$compile_uint2str op digits buf_size)
+Proof
+  simp[builtinStringsTheory.compile_uint2str_def] >> strip_tac >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Triviality emit_avoids_operand_convert_helpers:
+  op <> Var v ==>
+  emit_avoids_operand v (operand_pair_avoids v) (load_bytestring_as_word op opc) /\
+  emit_avoids_operand v (\x. x <> Var v) (compile_int_clamp signed bits op) /\
+  emit_avoids_operand v (\x. x <> Var v) (compile_bytestring_widen_copy dst_sz op src_sz)
+Proof
+  simp[load_bytestring_as_word_def, compile_int_clamp_def,
+       compile_bytestring_widen_copy_def] >> strip_tac >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer, avoid_bind emit_avoids_operand_copy_memory]
+QED
+
+Theorem emit_avoids_operand_type_convert[simp]:
+  op <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_type_convert op conv)
+Proof
+  Cases_on `conv` >> simp[compile_type_convert_def] >> strip_tac >>
+  (let val rules = map DISCH_ALL (CONJUNCTS (UNDISCH emit_avoids_operand_convert_helpers))
+   in avoid_emit_tac (map avoid_bind rules @ rules) end) >>
+  rename1 `operand_pair_avoids v pair` >> PairCases_on `pair` >>
+  fs[] >> avoid_emit_tac [] >> metis_tac[emit_avoids_operand_convert_helpers]
+QED
+
+Theorem emit_avoids_operand_clamp_basetype[simp]:
+  op <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_clamp_basetype op ty)
+Proof
+  simp[oneline compile_clamp_basetype_def] >>
+  strip_tac >> BasicProvers.every_case_tac >> simp[] >> avoid_emit_tac []
 QED
