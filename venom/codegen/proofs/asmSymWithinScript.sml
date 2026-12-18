@@ -261,6 +261,47 @@ Proof
   simp[sym_gas_ok_def] >> irule gas_ok_ranges >> simp[]
 QED
 
+Theorem sym_gas_prefix:
+  !lo p env own n a ss H.
+    asm_static_wf p /\ code_labels_agree p lo /\
+    asm_sym_rel_own lo p env own a (sym_init a) /\
+    sym_steps_own p env own n (sym_init a) = SymOK ss /\
+    (!m b. m < n /\ asm_steps lo (build_offset_to_pc p) p m a = AsmOK b ==>
+       asm_inst_gas_ok H (EL b.as_pc p) b.as_stack) ==>
+    !m t. m < n /\ sym_steps_own p env own m (sym_init a) = SymOK t ==>
+      t.sym_base.as_pc < LENGTH p /\
+      sym_gas_ok H (EL t.sym_base.as_pc p) t.sym_stack
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `?d. n = m + SUC d` by (qexists_tac `n - m - 1` >> decide_tac) >>
+  `sym_steps_own p env own (SUC d) t = SymOK ss` by
+    (qpat_assum `sym_steps_own p env own n _ = _` mp_tac >>
+     qpat_assum `n = m + SUC d` (fn th => REWRITE_TAC [th]) >>
+     PURE_ONCE_REWRITE_TAC [sym_steps_own_add] >> simp[]) >>
+  `t.sym_base.as_pc < LENGTH p` by
+    (CCONTR_TAC >> qpat_assum `sym_steps_own p env own (SUC d) t = _` mp_tac >>
+     REWRITE_TAC [sym_steps_own_def] >> simp[]) >>
+  `?u. sym_step_own p env own (EL t.sym_base.as_pc p) t = SymOK u` by
+    (qpat_assum `sym_steps_own p env own (SUC d) t = _` mp_tac >>
+     REWRITE_TAC [sym_steps_own_def] >>
+     Cases_on `sym_step_own p env own (EL t.sym_base.as_pc p) t` >> simp[]) >>
+  drule_all
+    (SIMP_RULE bool_ss [sym_steps_mode_def]
+      (Q.INST [`allow_own` |-> `T`] asm_sym_steps_mode_sim)) >>
+  disch_then (qx_choose_then `b` strip_assume_tac) >>
+  `t.sym_base.as_pc = b.as_pc` by
+    (qpat_assum `asm_sym_rel_own lo p env own b t`
+       (strip_assume_tac o REWRITE_RULE [asm_sym_rel_own_def]) >>
+     qpat_assum `t.sym_base = _` (fn th => simp[th])) >>
+  `sym_gas_ok H (EL t.sym_base.as_pc p) t.sym_stack <=>
+   asm_inst_gas_ok H (EL t.sym_base.as_pc p) b.as_stack` by
+    (match_mp_tac (SIMP_RULE bool_ss [] (Q.INST
+       [`allow_own` |-> `T`, `env` |-> `env`, `lo` |-> `lo`,
+        `own` |-> `own`, `p` |-> `p`] sym_gas_ok_conc_mode)) >>
+     simp[]) >>
+  qpat_assum `!m b. _` (qspecl_then [`m`, `b`] mp_tac) >> simp[]
+QED
+
 (* ===== Runs ===== *)
 
 (* These abbreviations keep the chosen instruction step and recursive run
