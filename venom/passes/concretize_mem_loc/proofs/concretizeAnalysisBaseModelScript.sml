@@ -18,9 +18,12 @@ Definition bp_descriptor_def:
       | ADD => (case inst.inst_operands of
           [Var x; Lit n] => SOME (out,{},{x})
         | [Lit n; Var x] => SOME (out,{},{x})
+        | [Var x; Label _] => SOME (out,{},{x})
+        | [Label _; Var x] => SOME (out,{},{x})
         | [Var x; Var y] => SOME (out,{},{x;y}) | _ => NONE)
       | SUB => (case inst.inst_operands of
           [Var x; Lit n] => SOME (out,{},{x})
+        | [Var x; Label _] => SOME (out,{},{x})
         | [Var x; Var y] => SOME (out,{},{x}) | _ => NONE)
       | PHI => SOME (out,{},out INSERT set (MAP SND (phi_pairs inst.inst_operands)))
       | _ => NONE
@@ -70,7 +73,10 @@ Theorem bp_literal_base_transfer:
   inst_output inst = SOME out /\
   ((inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Lit n]) \/
    (inst.inst_opcode = ADD /\ inst.inst_operands = [Lit n; Var x]) \/
-   (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Lit n])) /\
+   (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Lit n]) \/
+   (inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Label l]) \/
+   (inst.inst_opcode = ADD /\ inst.inst_operands = [Label l; Var x]) \/
+   (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Label l])) /\
   bp_get_ptrs r x <> [] ==>
   bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r x
 Proof
@@ -168,7 +174,10 @@ Theorem bp_literal_descriptor_refines:
   inst_output inst = SOME out /\
   ((inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Lit n]) \/
    (inst.inst_opcode = ADD /\ inst.inst_operands = [Lit n; Var x]) \/
-   (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Lit n])) /\
+   (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Lit n]) \/
+   (inst.inst_opcode = ADD /\ inst.inst_operands = [Var x; Label l]) \/
+   (inst.inst_opcode = ADD /\ inst.inst_operands = [Label l; Var x]) \/
+   (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Label l])) /\
   MEM (out,{},{x}) ds /\ sw_admissible ds (bp_bases r) ==>
   bp_bases (SND (bp_handle_inst r inst)) = bp_descriptor_step inst (bp_bases r)
 Proof
