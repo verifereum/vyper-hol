@@ -471,19 +471,6 @@ Proof
   PURE_REWRITE_TAC [GSYM APPEND_ASSOC, TAKE_LENGTH_APPEND] >> simp[]
 QED
 
-Theorem frame_read_free_block_run:
-  gas_count_block k C b s = 0 /\
-  (!u. exec_block k C b s = OK u /\ ~u.vs_halted ==> gas_count_blocks k C fn u = 0) ==>
-  block_run k C fn b (s with vs_gas_readings := zs) =
-  exec_result_map (\u. u with vs_gas_readings := zs) (block_run k C fn b s)
-Proof
-  strip_tac >>
-  drule (cj 2 frame_read_free_replay) >> disch_then (qspec_then `zs` assume_tac) >>
-  Cases_on `exec_block k C b s` >> gvs[block_run_def, exec_result_map_def] >>
-  Cases_on `v.vs_halted` >> fs[exec_result_map_def] >>
-  drule (cj 3 frame_read_free_replay) >> simp[]
-QED
-
 Theorem frame_continue_target_prefix:
   fmp_target_run k C g.fn_name s n t /\
   lookup_function g.fn_name C.ctx_functions = SOME g /\

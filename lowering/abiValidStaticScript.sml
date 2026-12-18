@@ -1,7 +1,7 @@
 Theory abiValidStatic
 Ancestors
   contractABI venomMemProofs vfmTypes byte words integer_word list rich_list arithmetic
-  abiCanonicalHeadSize vyperABI
+  abiCanonicalHeadSize vyperABI contractABIProps[qualified,ignore_grammar]
 
 (* ===== Scalar ===== *)
 
@@ -25,18 +25,12 @@ Proof
   simp[LENGTH_TAKE_EQ, dividesTheory.divides_def]
 QED
 
-Theorem abi_zero_bytes_replicate:
-  !bs:word8 list. EVERY ((=) 0w) bs ==> bs = REPLICATE (LENGTH bs) 0w
-Proof
-  Induct >> simp[] >> rpt strip_tac >> gvs[]
-QED
-
 Theorem abi_valid_fixed_bytes_prefix:
   valid_enc (Bytes (SOME n)) bs /\ 32 <= LENGTH bs ==>
   enc (Bytes (SOME n)) (dec (Bytes (SOME n)) bs) = TAKE 32 bs
 Proof
   simp_tac bool_ss [valid_enc_def, valid_bytes_bound_def] >> strip_tac >>
-  drule abi_zero_bytes_replicate >>
+  drule contractABIPropsTheory.abi_zero_bytes_replicate >>
   simp[LENGTH_DROP, LENGTH_TAKE_EQ] >> strip_tac >>
   `TAKE n bs ++ DROP n (TAKE 32 bs) = TAKE 32 bs` by
     (qspecl_then [`n`, `TAKE 32 bs`] mp_tac TAKE_DROP >>

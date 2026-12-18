@@ -4,14 +4,54 @@ Ancestors
   phiTransform phiOrigins phiCopyRegion phiDefs venomWf o1PassContract unitShapeDefs
   sorting list
 
+Triviality phi_cfg_reachable:
+  wf_function fn /\ fn_reachable fn lbl ==>
+  cfg_reachable_of (cfg_analyze fn) lbl
+Proof
+  strip_tac >>
+  `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[venomWfPropsTheory.fn_reachable_in_cfg_dfs_pre] >>
+  drule cfgAnalysisPropsTheory.cfg_analyze_reachable_sets >>
+  simp[pred_setTheory.EXTENSION] >> metis_tac[]
+QED
+
+Triviality phi_transform_reachable_block_mem:
+  wf_function fn /\ MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label ==>
+  MEM (transform_block (dfg_build_function fn) bb) (transform_function fn).fn_blocks
+Proof
+  strip_tac >> simp[transform_function_def, MEM_MAP] >>
+  qexists_tac `bb` >> simp[phi_cfg_reachable]
+QED
+
+Theorem phi_transform_function_wf_ssa:
+  wf_function fn /\ wf_ssa fn ==>
+  transform_function fn =
+    fn with fn_blocks := MAP (transform_block (dfg_build_function fn)) fn.fn_blocks
+Proof
+  strip_tac >> simp[transform_function_def, venomInstTheory.ir_function_component_equality] >>
+  irule MAP_CONG >> simp[] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  Cases_on `cfg_reachable_of (cfg_analyze fn) bb.bb_label` >>
+  simp[transform_block_def, transform_insts_def] >>
+  `MAP (transform_inst (dfg_build_function fn)) bb.bb_instructions = bb.bb_instructions` by
+    (`MAP (transform_inst (dfg_build_function fn)) bb.bb_instructions =
+      MAP I bb.bb_instructions` suffices_by simp[] >>
+     irule MAP_CONG >> simp[] >> rpt strip_tac >>
+     rename1 `MEM inst bb.bb_instructions` >>
+     Cases_on `phi_single_origin (dfg_build_function fn) inst` >>
+     simp[transform_inst_def] >>
+     metis_tac[phi_single_origin_reachable, phi_cfg_reachable]) >>
+  simp[]
+QED
+
 Theorem phi_transform_cfg_edge:
   !fn a b. wf_function fn ==>
     (fn_cfg_edge (transform_function fn) a b <=> fn_cfg_edge fn a b)
 Proof
   rpt strip_tac >>
   simp[fn_cfg_edge_def, transform_function_def, MEM_MAP,
-       transform_block_label] >>
-  metis_tac[transform_block_succs, transform_block_label,
+       phi_guarded_block_label, PULL_EXISTS] >>
+  metis_tac[phi_guarded_block_succs,
             venomExecProofsTheory.wf_function_bb_well_formed]
 QED
 
@@ -20,7 +60,7 @@ Theorem phi_transform_entry_label:
 Proof
   simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
        transform_function_def] >>
-  gen_tac >> Cases_on `fn.fn_blocks` >> simp[transform_block_label]
+  gen_tac >> Cases_on `fn.fn_blocks` >> simp[phi_guarded_block_label]
 QED
 
 Theorem phi_transform_reachable:
@@ -59,8 +99,8 @@ Proof
     gvs[wf_function_def, fn_has_entry_def] >>
   Cases_on `fn.fn_blocks` >> gvs[] >>
   gvs[first_block_no_preds_def, transform_function_def, EVERY_MAP,
-      transform_block_label, EVERY_MEM, MEM_MAP] >>
-  metis_tac[transform_block_succs,
+      phi_guarded_block_label, EVERY_MEM, MEM_MAP] >>
+  metis_tac[phi_guarded_block_succs,
             venomExecProofsTheory.wf_function_bb_well_formed, MEM]
 QED
 
@@ -72,8 +112,10 @@ Proof
   `fn.fn_blocks <> []` by
     gvs[wf_function_def, fn_has_entry_def] >>
   Cases_on `fn.fn_blocks` >> gvs[] >>
-  gvs[first_block_no_phi_def, transform_function_def, transform_block_def,
-      EVERY_MEM, transform_insts_def, MEM_APPEND, MEM_FILTER, MEM_MAP] >>
+  gvs[first_block_no_phi_def, transform_function_def] >>
+  Cases_on `cfg_reachable_of (cfg_analyze fn) h.bb_label` >>
+  gvs[transform_block_def, EVERY_MEM, transform_insts_def,
+      phi_partition_insts_def, MEM_APPEND, MEM_FILTER, MEM_MAP] >>
   metis_tac[transform_inst_phi_iff]
 QED
 
@@ -86,11 +128,10 @@ Proof
   gvs[def_available_at_def] >>
   qexistsl [`transform_block (dfg_build_function fn) def_bb`,
             `transform_inst (dfg_build_function fn) def_inst`] >>
-  simp[transform_function_def, MEM_MAP, transform_inst_preserves_outputs,
-       MEM_transform_inst_transform_block, transform_block_label,
-       phi_transform_dominates] >>
-  metis_tac[MEM_transform_inst_transform_block, phi_transform_dominates,
-            transform_block_label, transform_function_def]
+  simp[transform_inst_preserves_outputs, MEM_transform_inst_transform_block,
+       transform_block_label, phi_transform_dominates] >>
+  metis_tac[phi_transform_reachable_block_mem,
+            venomExecProofsTheory.fn_dominates_dom_reachable]
 QED
 
 Theorem phi_transform_phi_edges:
@@ -105,9 +146,11 @@ Proof
   rpt strip_tac >>
   first_x_assum drule >> strip_tac >>
   qexists `transform_block (dfg_build_function fn) pred_bb` >>
-  simp[transform_function_def, MEM_MAP, transform_block_label,
-       phi_transform_cfg_edge, phi_transform_available_end] >>
-  metis_tac[]
+  simp[transform_block_label, phi_transform_cfg_edge,
+       phi_transform_available_end] >>
+  `fn_reachable fn pred_bb.bb_label` by
+    fs[def_available_at_def, fn_dominates_def] >>
+  metis_tac[phi_transform_reachable_block_mem]
 QED
 
 Theorem phi_transform_available_ordinary:
@@ -128,10 +171,10 @@ Proof
   gvs[def_available_at_def] >>
   qexistsl [`transform_block (dfg_build_function fn) def_bb`,
             `transform_inst (dfg_build_function fn) def_inst`] >>
-  simp[transform_function_def, MEM_MAP, transform_inst_preserves_outputs,
-       MEM_transform_inst_transform_block, transform_block_label,
-       phi_transform_dominates] >>
-  conj_tac >- metis_tac[] >>
+  simp[transform_inst_preserves_outputs, MEM_transform_inst_transform_block,
+       transform_block_label, phi_transform_dominates] >>
+  conj_tac >- metis_tac[phi_transform_reachable_block_mem,
+                       venomExecProofsTheory.fn_dominates_dom_reachable] >>
   strip_tac >>
   `def_bb.bb_label = bb.bb_label` by metis_tac[transform_block_label] >>
   `def_bb = bb` by metis_tac[venomExecProofsTheory.same_label_same_block] >>
@@ -161,7 +204,7 @@ Proof
   simp[def_available_at_def] >>
   qexistsl [`transform_block (dfg_build_function fn) db`,
             `transform_inst (dfg_build_function fn) di`] >>
-  simp[transform_function_def, MEM_MAP, transform_inst_preserves_outputs,
+  simp[phi_transform_function_wf_ssa, MEM_MAP, transform_inst_preserves_outputs,
        MEM_transform_inst_transform_block, transform_block_label,
        phi_transform_dominates] >>
   metis_tac[transform_block_label]
@@ -185,7 +228,7 @@ Proof
   >- metis_tac[phi_transform_first_no_preds, phi_transform_first_no_phi] >>
   simp[wf_ssa_def] >>
   conj_tac >- metis_tac[wf_ssa_def, phi_elim_preserves_ssa_form] >>
-  simp[def_dominates_uses_def, transform_function_def, MEM_MAP] >>
+  simp[def_dominates_uses_def, phi_transform_function_wf_ssa, MEM_MAP] >>
   rpt strip_tac >>
   gvs[transform_block_def] >>
   rename1 `MEM bb func.fn_blocks` >>
@@ -202,13 +245,13 @@ Proof
   Cases_on `phi_single_origin (dfg_build_function func) src`
   >- (simp[transform_inst_identity] >>
       Cases_on `src.inst_opcode = PHI` >> gvs[]
-      >- metis_tac[phi_transform_phi_edges, transform_function_def] >>
+      >- metis_tac[phi_transform_phi_edges, phi_transform_function_wf_ssa] >>
       rpt strip_tac >>
       `def_available_at func bb (SOME src) v` by metis_tac[] >>
       drule_all phi_transform_available_ordinary >>
-      simp[transform_inst_identity, transform_function_def]) >>
+      simp[transform_inst_identity, phi_transform_function_wf_ssa]) >>
   drule transform_inst_phi_to_assign >> strip_tac >>
   simp[] >>
   drule_all phi_transform_replacement_available >>
-  simp[transform_function_def]
+  simp[phi_transform_function_wf_ssa]
 QED

@@ -2,7 +2,7 @@ Theory fmpStageOpFrameForwardFetch
 Ancestors
   venomPassDispatcher
   fmpStageCoverForwardInterval fmpRestoreErase
-  fmpStageControl fmpStageOpBase fmpStageRel fmpStepReclaim
+  fmpStageControl fmpStageOpBase fmpStageRel fmpStageFocus fmpStepReclaim
   lowerDloadPtrForward o1PassContract contextCodegenRel venomExecSemantics
   venomExecProofs venomInst venomWf list
 
@@ -81,28 +81,20 @@ Proof
   simp[arithmeticTheory.ADD_COMM, get_instruction_def]
 QED
 
-Theorem fmp_forward_fetch:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+Theorem fmp_frame_forward_fetch_at:
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   revert_forward_pair bb s.vs_inst_idx j ==>
-  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
     (!h. h <= j-s.vs_inst_idx ==>
       get_instruction bb (s.vs_inst_idx+h) =
       get_instruction bb' (t.vs_inst_idx+h))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[Once fmp_stage_rel_def] >> strip_tac >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_frame_rel_def] >> strip_tac >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
-    (rpt strip_tac >> drule_all fmp_stage_witness_pin >> strip_tac >> gvs[o1_fn_shape_def]) >>
+  strip_tac >>
+  qpat_x_assum `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_frame_rel_at_def] >> strip_tac >>
   drule_all fmp_forward_fetch_static >> strip_tac >>
   `t.vs_inst_idx = tp` by
     (qabbrev_tac `lbl = s.vs_current_bb` >> qabbrev_tac `p = s.vs_inst_idx` >>
@@ -153,4 +145,28 @@ Proof
         drule phi_prefix_length_el_phi >> gvs[]) >>
      Cases_on `fn_entry_label fn = SOME lbl` >> fs[fmp_stage_tidx_def]) >>
   qexists `bb'` >> metis_tac[arithmeticTheory.ADD_COMM]
+QED
+
+Theorem fmp_forward_fetch:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx j ==>
+  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    (!h. h <= j-s.vs_inst_idx ==>
+      get_instruction bb (s.vs_inst_idx+h) =
+      get_instruction bb' (t.vs_inst_idx+h))
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_focus_iff, fmp_focus_rel_at_def]) >>
+  `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
+  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
+    (rpt strip_tac >> drule_all fmp_stage_witness_pin >> strip_tac >> gvs[o1_fn_shape_def]) >>
+  drule_all fmp_frame_forward_fetch_at >> metis_tac[]
 QED

@@ -25,12 +25,11 @@ Theorem mm_dfg_add_defs_fields[local]:
     (dfg_add_defs dfg vs i).dfg_uses = dfg.dfg_uses /\
     (dfg_add_defs dfg vs i).dfg_ids = dfg.dfg_ids /\
     dfg_get_def (dfg_add_defs dfg vs i) v =
-      if MEM v vs then SOME i else dfg_get_def dfg v
+      if MEM v vs /\ dfg_get_def dfg v = NONE then SOME i else dfg_get_def dfg v
 Proof
-  Induct >> simp[dfg_add_defs_def] >> rpt strip_tac >>
-  first_x_assum (qspec_then `dfg with dfg_defs := dfg.dfg_defs |+ (h,i)`
-    strip_assume_tac) >> simp[dfg_get_def_def, FLOOKUP_UPDATE] >>
-  Cases_on `h = v` >> gvs[]
+  Induct >> rw[dfg_add_defs_def] >>
+  Cases_on `h IN FDOM dfg.dfg_defs` >> Cases_on `h = v` >>
+  fs[dfg_get_def_def, FLOOKUP_UPDATE] >> fs[FLOOKUP_DEF]
 QED
 
 Theorem mm_dfg_add_uses_ids[local]:
@@ -41,7 +40,8 @@ QED
 
 Theorem mm_dfg_add_inst_queries[local]:
   (dfg_get_def (dfg_add_inst dfg j) v =
-     if MEM v j.inst_outputs then SOME j else dfg_get_def dfg v) /\
+     if MEM v j.inst_outputs /\ dfg_get_def dfg v = NONE then SOME j
+     else dfg_get_def dfg v) /\
   (MEM i (dfg_get_uses (dfg_add_inst dfg j) v) <=>
      MEM i (dfg_get_uses dfg v) \/
      (MEM v (operand_vars j.inst_operands) /\ i = j)) /\
@@ -127,8 +127,8 @@ QED
 Theorem mm_dfg_add_insts_queries[local]:
   !xs dfg.
     (dfg_get_def (FOLDL dfg_add_inst dfg xs) v =
-       case FIND (\j. MEM v j.inst_outputs) (REVERSE xs) of
-         NONE => dfg_get_def dfg v | SOME j => SOME j) /\
+       case dfg_get_def dfg v of
+         NONE => FIND (\j. MEM v j.inst_outputs) xs | SOME j => SOME j) /\
     (MEM i (dfg_get_uses (FOLDL dfg_add_inst dfg xs) v) <=>
        MEM i (dfg_get_uses dfg v) \/
        (MEM i xs /\ MEM v (operand_vars i.inst_operands))) /\
@@ -136,9 +136,10 @@ Theorem mm_dfg_add_insts_queries[local]:
        case FIND (\j. j.inst_id = id) (REVERSE xs) of
          NONE => dfg_get_inst_by_id dfg id | SOME j => SOME j)
 Proof
-  Induct >> simp[FIND_APPEND_CASE, FIND_thm, mm_dfg_add_inst_queries] >>
+  Induct >> simp[FIND_APPEND_CASE, FIND_thm, mm_dfg_add_inst_queries]
+  >- (gen_tac >> Cases_on `dfg_get_def dfg v` >> simp[]) >>
   rpt gen_tac >> rpt conj_tac
-  >- (Cases_on `FIND (\j. MEM v j.inst_outputs) (REVERSE xs)` >> simp[] >>
+  >- (Cases_on `dfg_get_def dfg v` >> simp[] >>
       Cases_on `MEM v h.inst_outputs` >> simp[])
   >- metis_tac[] >>
   Cases_on `FIND (\j. j.inst_id = id) (REVERSE xs)` >> simp[] >>
@@ -173,15 +174,24 @@ Theorem mm_dfg_replace_def[local]:
 Proof
   strip_tac >>
   simp[mm_replace_dfg_insts_def, mm_dfg_add_insts_queries, mm_dfg_remove_queries] >>
-  `!j. FIND (\k. MEM v k.inst_outputs) (REVERSE new) = SOME j <=>
+  `!j. FIND (\k. MEM v k.inst_outputs) new = SOME j <=>
        MEM j new /\ MEM v j.inst_outputs` by
     (gen_tac >> mp_tac (Q.ISPECL
-       [`REVERSE (new:instruction list)`, `\k:instruction. MEM v k.inst_outputs`,
+       [`new:instruction list`, `\k:instruction. MEM v k.inst_outputs`,
         `j:instruction`] mm_dfg_find_some) >> simp[] >> metis_tac[]) >>
-  Cases_on `FIND (\k. MEM v k.inst_outputs) (REVERSE new)`
-  >- (fs[mm_dfg_find_none, EXISTS_MEM, mm_dfg_matches_def, MEM_APPEND] >>
-      metis_tac[]) >>
-  gvs[mm_dfg_matches_def, MEM_APPEND] >> metis_tac[]
+  `!j. (if EXISTS (\k. MEM v k.inst_outputs) old then NONE
+        else dfg_get_def dfg v) = SOME j <=>
+       MEM j rest /\ MEM v j.inst_outputs` by
+    (gen_tac >> IF_CASES_TAC >>
+     fs[EXISTS_MEM, mm_dfg_matches_def, MEM_APPEND, EVERY_MEM, combinTheory.o_DEF]
+     >- (rename1 `MEM old_prod old` >>
+         qpat_x_assum `!a b w. MEM a old /\ MEM b rest /\ MEM w a.inst_outputs ==> _`
+           (qspecl_then [`old_prod`, `j`, `v`] mp_tac) >>
+         simp[] >> tautLib.TAUT_TAC) >>
+     qpat_x_assum `!a. MEM a old ==> ~MEM v a.inst_outputs`
+       (qspec_then `j` mp_tac) >> tautLib.TAUT_TAC) >>
+  Cases_on `if EXISTS (\k. MEM v k.inst_outputs) old then NONE
+            else dfg_get_def dfg v` >> gvs[] >> metis_tac[]
 QED
 
 Theorem mm_dfg_replace_use[local]:

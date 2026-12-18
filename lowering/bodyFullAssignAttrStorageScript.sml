@@ -1,7 +1,7 @@
 (* Direct joint execution of a word-field assignment. *)
 Theory bodyFullAssignAttrStorage
 Ancestors
-  bodyFullShared bodyFullAssignAttrStorageAddress bodyFullAssignAttrStorageStore augAssignFullStore
+  bodyFullShared bodyFullAssignAttrStorageAddress bodyFullAssignAttrStorageStore augAssignFullStore staticWriteExit
   bodyFullUnwrapWord bodyFullHashKeccakFixed bodySimFull gasOutcomeFullCompose gasOutcomeFull
   stmtSimAssignAttrStorage stmtSimAssignStorage stmtSimForced assignTuplePtrStorage
   stmtSimProps stmtSimDefs bodyMemoryDefs bodyPtrDefs
@@ -271,6 +271,22 @@ Resume compile_assign_attr_storage_full[static]:
     (irule storage_emit_static_origin_ptr >> simp[] >>
      qexistsl [`n2w slot + n2w off`, `dst`, `su`, `sb`, `tr`, `op`,
        `typed_val_to_w256 ftv v`] >> simp[]) >>
+  `static_write_result_ok ctx (INR (Error (RuntimeError "write in static context")) : unit + exception)
+     (Abort ExHalt_abort (halt_state (set_returndata [] z)))` by
+    (irule storage_emit_static_result_ok >>
+     qexistsl_tac [`dst`, `func`, `su`, `sb`, `tr`, `op`] >> simp[]) >>
+  `static_write_request_agreement H cx.txn.target ctx ff.requests
+     (Abort ExHalt_abort (halt_state (set_returndata [] z)))` by
+    (irule static_write_request_agreement_abort >>
+     `ff.requests = mid.requests` by
+       (qpat_assum `write_storage_slot _ _ _ _ _ _ = _` mp_tac >>
+        qpat_assum `cx.txn.is_static` (fn th =>
+          simp_tac bool_ss [th, write_storage_slot_eq, pairTheory.PAIR_EQ]) >>
+        disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+       gas_origin_ptr_path _ _ _ (OK z,Gu,tu) /\ _`
+       (drule_then strip_assume_tac) >>
+     fs[halt_state_def, set_returndata_def, expr_post_def, stmt_state_rel_def, state_rel_def]) >>
   conj_tac
   >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
         (qspec_then `DF H` assume_tac) >>
@@ -282,8 +298,8 @@ Resume compile_assign_attr_storage_full[static]:
       qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
       rpt (pop_assum kall_tac) >> rpt strip_tac >>
       metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-  simp[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
-       halt_exit_def, create_size_exit_ok_static]
+  gs[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
+     halt_exit_def, create_size_exit_ok_static]
 QED
 
 Resume compile_assign_attr_storage_full[store]:

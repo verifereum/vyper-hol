@@ -9,7 +9,7 @@ Ancestors
   abiDecoderLoop abiDecoderExecution abiDecoderContract abiDecoderReentry
   abiDecoderArrayBackedge ctorDeployLoweringEntryArrayOps
   abiDecoderRecursiveLoopContext abiDecoderTypedContract abiCanonicalHeadSize
-  ctorDeployLoweringEntryArrayFrame relation
+  ctorDeployLoweringEntryArrayFrame relation contractABIProps[qualified,ignore_grammar]
   ctorDeployMemoryRunPtrPrefixLoopElement ctorDeployMemoryRunPtrPrefixLoopClose
   ctorDeployMemoryRunMemEntryArrayBody ctorDeployMemoryRunMemEntryArraySteps
   ctorDeployMemoryRunMemEntryCompositeSetup ctorDeployMemoryRunMemEntryCompositeEdges rich_list
@@ -233,7 +233,7 @@ Proof
      `has_type (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
        fs[abi_decoder_metadata_def,vyperABITheory.vyper_to_abi_type_def,Excl "enc_def"] >>
      `32 <= LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs))` by
-       (irule canonical_dynamic_array_head_min >> simp[contractABITheory.is_dynamic_def]) >>
+       (irule contractABIPropsTheory.canonical_dynamic_array_head_min >> simp[contractABITheory.is_dynamic_def]) >>
      `sb < dimword(:256)` by decide_tac >>
      fs[w2n_n2w,Excl "enc_def"] >> decide_tac) >>
   `abi_decode_loop_cfg func hdr st.cs_current_bb exit_lbl hid (Var slot_var) src DLOAD

@@ -2,7 +2,7 @@
 Theory bodyFullSendPost
 Ancestors
   bodyFullSendTail bodyFullShared allocaHistory sendSourceFrame
-  gasOutcomeFullCompose gasOutcomeFull fragGasOriginPtr fragGasEmitCtrl
+  gasOutcomeFullCompose gasOutcomeFull staticWriteExit fragGasOriginPtr fragGasEmitCtrl
   exprSendPtr exprSimSend bodyPtrDefs exprLoweringProps loweringPosts
   loweringStateRelDefs localPtrsProps compileEnv venomMemProofs ghostPcTransportPtr
   venomExecProofs venomExecSemantics venomState venomInst list
@@ -49,6 +49,8 @@ Theorem send_tail_path_full[local]:
       (ctx_has_dalloca ctx ==> allocas_below_fmp z)) \/
      (exit_result r /\ expr_exit res r /\ halt_exit H cx es' res r /\
       create_size_exit_ok ctx res r /\
+      static_write_result_ok ctx res r /\
+      static_write_request_agreement H cx.txn.target ctx es'.requests r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)))
 Proof
   strip_tac >>
@@ -90,29 +92,61 @@ Proof
 QED
 
 Resume send_tail_path_full[halt]:
-  qexistsl_tac [`G`,`tn`,
-    `Abort ExHalt_abort (halt_state (set_returndata [] s))`] >>
-  qpat_x_assum `res = _ \/ res = _` strip_assume_tac >>
-  rpt strip_tac >> res_tac >>
-  gvs[fragExecTheory.exit_result_def,exprSimDefsTheory.expr_exit_def,
-       exprSimDefsTheory.halt_exit_def] >>
-  simp[createSizeExitTheory.create_size_exit_ok_def] >>
-  Cases_on `ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions))` >> simp[] >>
+  qabbrev_tac `stop = Abort ExHalt_abort (halt_state (set_returndata [] s))` >>
+  qexistsl_tac [`G`,`tn`,`stop`] >>
+  qx_gen_tac `H` >> strip_tac >>
+  `stmt_state_rel H ctx fn cenv cx es1 s` by metis_tac[] >>
   `MEM fn ctx.ctx_functions` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
-       (qspec_then `H0` mp_tac) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-     drule stateRelProjTheory.stmt_state_rel_alloca_room >>
-     fs[alloca_room_def] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2` by
-    simp[Abbr `inst`,mk_inst_def] >>
-  `lookup_block (halt_state (set_returndata [] s)).vs_current_bb fn.fn_blocks = SOME bb` by
-    (simp[halt_state_def,set_returndata_def] >>
-     qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` ACCEPT_TAC) >>
-  `get_instruction bb (halt_state (set_returndata [] s)).vs_inst_idx = SOME inst` by
-    (simp[halt_state_def,set_returndata_def] >>
-     qpat_assum `get_instruction bb s.vs_inst_idx = SOME inst` ACCEPT_TAC) >>
-  metis_tac[createSizeExitTheory.oversized_create_abort_non_create_cursor]
+    (drule stateRelProjTheory.stmt_state_rel_alloca_room >>
+     simp[alloca_room_def] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  conj_tac >- (res_tac >> fs[Abbr `stop`]) >>
+  disj2_tac >>
+  `create_size_exit_ok ctx res stop` by
+    (simp[createSizeExitTheory.create_size_exit_ok_def,Abbr `stop`] >>
+     rpt strip_tac >>
+     `lookup_block (halt_state (set_returndata [] s)).vs_current_bb fn.fn_blocks =
+       SOME bb /\
+       get_instruction bb (halt_state (set_returndata [] s)).vs_inst_idx =
+       SOME inst` by simp[halt_state_def,set_returndata_def] >>
+     `inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2` by simp[] >>
+     metis_tac[createSizeExitTheory.oversized_create_abort_non_create_cursor]) >>
+  `!here reached.
+     ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) /\
+     static_write_abort_at ctx stop here reached ==>
+     res = INR (Error (RuntimeError "write in static context")) /\
+     inst_create_size_ok here reached /\ es' = es1 /\
+     reached.vs_requests = s.vs_requests` by
+    (qx_genl_tac [`here`,`reached`] >> strip_tac >>
+     `here = inst /\ s.vs_call_ctx.cc_static /\
+      reached.vs_requests = s.vs_requests /\
+      (!op. eval_operand op reached = eval_operand op s)` by
+        (irule static_write_abort_at_cursor >>
+         qexistsl_tac [`bb`,`ctx`,`fn`] >> fs[Abbr `stop`]) >>
+     qpat_x_assum `here = inst` SUBST_ALL_TAC >>
+     `cx.txn.is_static` by
+       (drule stateRelProjTheory.stmt_state_rel_state_rel >>
+        disch_then (strip_assume_tac o
+          REWRITE_RULE [call_ctx_rel_def] o MATCH_MP stateRelProjTheory.state_rel_call_ctx_rel) >>
+        fs[]) >>
+     `vw <> 0w` by
+       (qpat_assum `static_write_abort_at ctx stop inst reached`
+          (mp_tac o REWRITE_RULE [static_write_abort_at_def]) >>
+        simp[static_write_instruction_def,eval_operands_def,eval_operand_def]) >>
+     qpat_x_assum `(do tv <- eval_send _ _ _; _ od) es1 = _` mp_tac >>
+     simp[vyperInterpreterTheory.eval_send_def,vyperInterpreterTheory.frame_call_value_def,
+          vyperStateTheory.bind_def,
+          vyperStateTheory.ignore_bind_def,vyperStateTheory.type_check_def,
+          vyperStateTheory.check_def,vyperStateTheory.assert_def,
+          vyperStateTheory.lift_option_type_def,vyperStateTheory.return_def,
+          wordsTheory.w2n_eq_0,venomRunBoundedTheory.inst_create_size_ok_def]) >>
+  `static_write_result_ok ctx res stop` by
+    (simp[static_write_result_ok_def] >> rpt strip_tac >> res_tac >> simp[]) >>
+  `static_write_request_agreement H cx.txn.target ctx es'.requests stop` by
+    (simp[static_write_request_agreement_def] >> rpt strip_tac >>
+     res_tac >> fs[stmt_state_rel_def,state_rel_def]) >>
+  qpat_x_assum `res = _ \/ res = _` strip_assume_tac >>
+  simp[Abbr `stop`,fragExecTheory.exit_result_def,exprSimDefsTheory.expr_exit_def,
+       exprSimDefsTheory.halt_exit_def]
 QED
 
 Resume send_tail_path_full[failed]:

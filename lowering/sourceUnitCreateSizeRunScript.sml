@@ -2,6 +2,7 @@
    terminating context run, not merely at a block-local execution. *)
 Theory sourceUnitCreateSizeRun
 Ancestors
+  e2eModsSourceBoundary
   sourceUnitExecutionMods sourceUnitExecution e2eModsDefs vyperInterpreter fragGasOrigin fragGasMode fragGasPathMem
   fragExec
 

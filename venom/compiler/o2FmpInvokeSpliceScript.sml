@@ -1,7 +1,7 @@
 Theory o2FmpInvokeSplice
 Ancestors
   fmpStageFocus o2FmpSplice o2FmpCallEntry o2FmpInvokeMatch o2FmpInvokeFrontier o2FmpLoweringHandoffDefs
-  o2MiddleStretchDefs o1PassLift passSimulationDefs
+  o2MiddleStretchDefs o1PassLift passSimulationDefs frameContinuationReplay
   o1LowerDloadShared fmpStageRel fmpStageRunnerFacts
   fmpLowerSequenceExec fmpWfDefs o2FmpLoweringHandoffProps contextActiveInstProps
   fmpStageFmpStepsCallArgs fmpStageFmpStepsCallMatch fcgBridge fcgDefs callLayoutDefs
@@ -338,9 +338,7 @@ Proof
   `eval_operands (ops ++ extra) t = SOME (ys ++ argv)` by
     simp[eval_operands_append] >>
   `MEM nm (fn_invoke_targets fn)` by
-    (fs[fn_invoke_targets_def, fcg_scan_function_def, mem_get_invoke_targets,
-        decode_invoke_def, AllCaseEqs()] >>
-     metis_tac[active_inst_mem_fn_insts]) >>
+    metis_tac[fmp_invoke_targets_member, active_inst_mem_fn_insts] >>
   drule_all fmp_lowering_view_callee_blocks >> strip_tac >>
   `?cs ct. setup_callee g args s = SOME cs /\
            setup_callee g' (ys ++ argv) t = SOME ct` by
@@ -451,12 +449,6 @@ Proof
 QED
 
 
-Theorem fmp_runs_rel_project[local]:
-  runs_rel R f g /\ (!r r'. R r r' ==> R' r r') ==> runs_rel R' f g
-Proof
-  simp[runs_rel_def] >> metis_tac[]
-QED
-
 Theorem fmp_stretch_invoke_splice:
   lookup_function fn.fn_name X.ctx_functions = SOME fn /\
   lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
@@ -535,9 +527,11 @@ Proof
   drule_all fmp_stretch_invoke_splice_sites >> strip_tac >>
   qexists_tac `rs` >> simp[] >>
   qx_gen_tac `D1` >> strip_tac >>
-  irule fmp_runs_rel_project >>
+  irule runs_rel_strengthen >>
   qpat_assum `!D. _ ==> runs_rel _ _ _` (qspec_then `D1` mp_tac) >>
   impl_tac >- simp[] >>
   disch_then (irule_at Any) >>
-  Cases >> Cases >> simp[] >> metis_tac[]
+  qx_genl_tac [`ks`, `kt`] >> BETA_TAC >>
+  Cases_on `step_inst ks X ivk (s with vs_gas_readings := rs)` >>
+  Cases_on `step_inst kt X' ivk' t` >> simp[] >> metis_tac[]
 QED

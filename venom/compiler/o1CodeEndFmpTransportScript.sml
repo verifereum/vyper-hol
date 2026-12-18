@@ -645,7 +645,7 @@ Proof
   metis_tac[code_end_var_rules]
 QED
 
-Theorem fmp_lowered_protected_lifetime[local]:
+Theorem fmp_lowered_protected_lifetime:
   fmp_stage_lowered infos ctx runner f g /\
   (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
   wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
