@@ -1356,17 +1356,8 @@ Proof
 QED
 
 Triviality inl_first_cut_ordinary_access:
-  joint_initial vs C start /\
-  joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
-  (!k. k < LENGTH pre ==>
-    case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
-      ~cut_safe_decode_stop K kt kfn st) /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-  inliner_uncut_rfp_checked lo C vs /\
-  ~cut_safe_decode_stop G tn fn s /\
+  access_ok lo G fn i s /\ taint_ok fn tn i s /\
+  (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
   ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ ~is_terminator i.inst_opcode /\
   inl_frame_projection discarded f s G H tn.t_var /\
@@ -1375,8 +1366,6 @@ Triviality inl_first_cut_ordinary_access:
   taint_ok fn (tn with t_var := f.if_tvar) i f.if_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (SPEC_ALL inl_first_cut_source_access) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   `access_ok lo G (fn with fn_blocks := []) i s` by
     (Cases_on `in_revert_forward fn s`
      >- (spose_not_then assume_tac >>
@@ -7738,27 +7727,17 @@ QED
 Triviality inl_boundary_prefix_ordinary:
   inl_boundary_prefix opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) dst /\
-  joint_initial vs C start /\
-  joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
-  (!k. k < LENGTH pre ==>
-    case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
-      ~cut_safe_decode_stop K kt kfn st) /\
-  ~cut_safe_decode_stop G tn fn s /\
   ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
-  inliner_uncut_rfp_checked lo C vs /\
-  (!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
-    allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
+  access_ok lo G fn i s /\ taint_ok fn tn i s /\
+  (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s) /\
+  inl_boundary_saved_taint stk /\
+  (ctx_has_dalloca C ==> allocas_below_fmp s) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
   lo <= vs.vs_alloca_next /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
-  (frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
-     vs C stk PG G tn fn i s ==>
-   inl_effect_request_scope D tn s (OK post)) /\
+  inl_effect_request_scope D tn s (OK post) /\
   (!troot tmarks point j.
     lower_budget_entry_point vs C' troot /\
     lower_budget_path F (D,lo,explicit,C') troot dst tmarks point /\
@@ -7779,21 +7758,6 @@ Proof
       `suspended`,`sites`,`dyn`,`root`,`troot`,`src`,`marks`,`tmarks`,`tp`,`links`,`snapshots`]
       (MAP_EVERY assume_tac o CONJUNCTS))
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
-  drule_all inl_boundary_stopped_segment >> simp_tac (srw_ss()) [] >> strip_tac >>
-  `inl_effect_request_scope D tn s (OK post)` by simp[] >>
-  `!ks KP K kt kfn ki st.
-    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
-      vs C ks KP K kt kfn ki st ==>
-    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st` by
-    (rpt gen_tac >> disch_tac >>
-     qpat_assum `!ks KP K kt kfn ki st. frame_reachable_while _ vs C ks KP K kt kfn ki st ==> _`
-       drule >> simp[]) >>
-  `ctx_has_dalloca C ==> allocas_below_fmp s` by
-    (qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ _`
-       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
-  mp_tac (SPEC_ALL inl_first_cut_source_access) >>
-  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   drule_all inl_boundary_source_shape >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   mp_tac (INST [mk_var ("discarded", ``:string set``) |->
@@ -7815,14 +7779,6 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS o
     PURE_REWRITE_RULE [ASSUME ``tp.bp_state = a.ia_state``]) >>
-  `inl_boundary_saved_taint stk` by
-    (mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
-       (SPEC_ALL inl_first_cut_saved_call_taint)) >>
-     BETA_TAC >> impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
-       qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok lo K kt kfn ki st \/ _`
-         (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
-       fs[ptr_state_ok_def]) >>
-     disch_then ACCEPT_TAC) >>
   mp_tac (BETA_RULE (Q.INST [`row_ok` |-> `inl_boundary_saved_point snapshots`]
       (SPEC_ALL inl_boundary_ordinary_packet))) >>
   impl_tac >- (asm_rewrite_tac[] >>
@@ -7861,8 +7817,6 @@ Proof
        qpat_assum `tq.bp_prov = _` (fn g_eq =>
        qpat_assum `tq.bp_taint = _` (fn ta_eq =>
          simp_tac (srw_ss()) [p_eq,g_eq,ta_eq])))) >>
-  `frame_reachable vs C stk PG G tn fn i s` by
-    drule_then ACCEPT_TAC decodeStopReachTheory.frame_reachable_while_unrestricted >>
   `i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp` by
     (disch_tac >>
      `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
@@ -8617,9 +8571,8 @@ Proof
     (rpt gen_tac >> disch_tac >>
      qpat_assum `!ks KP K kt kfn ki st. frame_reachable_while _ vs C ks KP K kt kfn ki st ==> _`
        drule >> simp[]) >>
-  `taint_ok fn tn i s` by
-    (mp_tac (SPEC_ALL inl_first_cut_source_access) >>
-     impl_tac >- asm_rewrite_tac[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (SPEC_ALL inl_first_cut_source_access) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `ev = NONE \/ (?fuel post. ev = SOME (OriginOrdinary fuel post)) \/
     (?fuel post. ev = SOME (OriginBlock fuel post)) \/
@@ -8633,10 +8586,22 @@ Proof
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC)
   >- (rename1 `ev = SOME (OriginOrdinary fuel post)` >>
       qpat_x_assum `ev = SOME (OriginOrdinary fuel post)` SUBST_ALL_TAC >>
-      `frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
-        vs C stk PG G tn fn i s ==> inl_effect_request_scope D tn s (OK post)` by
-        (strip_tac >>
-         drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
+      drule_then (assume_tac o BETA_RULE) inl_boundary_stopped_initial >>
+      drule_all_then (assume_tac o SIMP_RULE bool_ss [joint_config_case_def])
+        inl_boundary_stopped_segment >>
+      `ctx_has_dalloca C ==> allocas_below_fmp s` by
+        (qpat_assum `!ks KP K kt kfn ki st. _ ==> _ /\ _`
+           (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`] mp_tac) >> simp[]) >>
+      `inl_boundary_saved_taint stk` by
+        (mp_tac (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+           (SPEC_ALL inl_first_cut_saved_call_taint)) >>
+         BETA_TAC >> impl_tac >- (simp[] >> rpt gen_tac >> disch_tac >>
+           qpat_assum `!ks KP K kt kfn ki st. _ ==> ptr_state_ok lo K kt kfn ki st \/ _`
+             (qspecl_then [`ks`,`KP`,`K`,`kt`,`kfn`,`ki`,`st`] mp_tac) >>
+           fs[ptr_state_ok_def]) >>
+         disch_then ACCEPT_TAC) >>
+      `inl_effect_request_scope D tn s (OK post)` by
+        (drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
          qpat_assum `joint_transition C _ (SOME (OriginOrdinary fuel post)) q'`
            (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
          qpat_assum `taint_within D C vs`
