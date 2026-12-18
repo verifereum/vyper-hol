@@ -2,7 +2,7 @@ Theory loadElimStaticPointClosure
 Ancestors
   loadElimStaticPhiClosure loadElimRoundStructure loadElimRoundUniqueness loadElimDefs
   loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
-  loadElimOperationalHistory loadElimTargetWrites loadElimPhiCapture
+  loadElimOperationalHistory loadElimTargetWrites loadElimPhiCapture loadElimOccurrenceCoverage
   passSimulationProps passTransform indexedLists venomWf venomInst
   venomExecProofs list rich_list arithmetic
 
@@ -434,4 +434,29 @@ Proof
   `?i. i < LENGTH prefix /\ EL i prefix = phi` by metis_tac[MEM_EL] >>
   fs[LIST_REL_EL_EQN] >>
   qexistsl [`i`, `LENGTH prefix + n`] >> simp[EL_APPEND_EQN] >> decide_tac
+QED
+
+Theorem le_round_phi_offset:
+  le_configured_context ctx /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl (FST (load_elim_one su ctx g result original fn)).fn_blocks = SOME tb ==>
+  LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions /\
+  phi_prefix_length tb.bb_instructions = LENGTH tb.bb_instructions -
+    LENGTH bb.bb_instructions + phi_prefix_length bb.bb_instructions
+Proof
+  strip_tac >>
+  qabbrev_tac `actions = FST (collect_phi_actions su (MAX (fn_max_inst_id fn)
+    (PRE su.irs_next_inst)) ctx g result original fn)` >>
+  `le_phi_prefix tb.bb_instructions = phis_for_block actions lbl ++ le_phi_prefix bb.bb_instructions` by
+    (irule le_round_phi_prefix >> simp[Abbr `actions`] >>
+     qexistsl [`ctx`, `fn`, `g`, `original`, `result`, `su`] >> simp[]) >>
+  qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb`
+    (strip_assume_tac o MATCH_MP (Q.INST [`su` |-> `su`, `ctx` |-> `ctx`,
+      `g` |-> `g`, `result` |-> `result`, `original` |-> `original`]
+      le_round_block_coordinates)) >>
+  `tb = tb'` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `tb = tb'` SUBST_ALL_TAC >>
+  `LENGTH tail = LENGTH bb.bb_instructions` by metis_tac[LIST_REL_LENGTH] >>
+  qpat_x_assum `le_phi_prefix tb'.bb_instructions = _` (mp_tac o AP_TERM ``LENGTH : instruction list -> num``) >>
+  simp[le_phi_prefix_take, LENGTH_TAKE_EQ, phi_prefix_length_le, Abbr `actions`] >>
+  decide_tac
 QED

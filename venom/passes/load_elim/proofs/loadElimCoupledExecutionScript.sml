@@ -3,7 +3,7 @@ Ancestors
   loadElimCaptureEntry loadElimCaptureSteps loadElimCaptureInvariant loadElimPrependIndex
   loadElimReachedLoad loadElimReachedStore loadElimKeyReadOperational
   loadElimPaddedCalls loadElimPaddedNoncall loadElimMemoryRel
-  loadElimActionSelection loadElimLatestJoin loadElimOccurrence loadElimDefs
+  loadElimActionSelection loadElimLatestJoin loadElimOccurrence loadElimDefs loadElimRoundStructure loadElimOccurrenceInvariants
   loadElimSentinelHelpers loadElimKeyShapeInvariant cfgAnalysisProps
   instIdxIndep analysisSimProofsBase venomInstProps contextCodegenRel opcodeClass
   cfgDefs finite_map dfAnalyzeProps memAliasDefs memAliasProps
@@ -83,17 +83,6 @@ Definition le_round_ready_names_def:
     EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts fn) /\
     EVERY (\f. EVERY (\j. j.inst_opcode <> MEMTOP) (fn_insts f)) C.ctx_functions
 End
-
-Theorem le_occ_prefix_call_ctx:
-  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
-    s.vs_call_ctx = s0.vs_call_ctx
-Proof
-  ho_match_mp_tac le_occ_prefix_ind >> rpt strip_tac >> simp[]
-  >- (drule eval_phis_only_updates_vs_vars >> disch_then SUBST1_TAC >> simp[])
-  >- (drule_all step_preserves_call_ctx >> simp[]) >>
-  drule eval_phis_only_updates_vs_vars >> disch_then SUBST1_TAC >> simp[] >>
-  drule_all le_terminator_readonly_fields >> simp[]
-QED
 
 Definition le_round_ready_disjoint_def:
   le_round_ready_disjoint G m C fn ctx s0 <=>
@@ -351,28 +340,6 @@ Proof
   RULE_L_ASSUM_TAC CONJUNCTS >>
   rpt (goal_assum (drule_at Any) >> simp[Excl "isPREFIX"]) >>
   metis_tac[]
-QED
-
-Theorem le_configured_terminator_unchanged:
-  le_configured_context ctx /\ is_terminator i.inst_opcode ==>
-  load_elim_inst ctx actions ll i = i
-Proof
-  strip_tac >> irule loadElimOriginHelpersTheory.load_elim_inst_unchanged >>
-  gvs[le_configured_context_def, memory_config_def, storage_config_def,
-      transient_config_def, dload_config_def, calldataload_config_def] >>
-  Cases_on `i.inst_opcode` >> fs[is_terminator_def]
-QED
-
-Theorem le_transformed_nonterm:
-  ~is_terminator i.inst_opcode ==>
-  ~is_terminator (load_elim_inst ctx actions ll i).inst_opcode
-Proof
-  strip_tac >> Cases_on `load_elim_inst ctx actions ll i = i` >- simp[] >>
-  drule_at (Pat `transformed <> inst`) loadElimOriginHelpersTheory.load_elim_inst_changed >>
-  disch_then (qspecl_then [`ll`, `ctx`, `actions`] mp_tac) >>
-  simp[] >> strip_tac >>
-  gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def,
-      is_terminator_def]
 QED
 
 (* Successful block exits retain the final source instruction occurrence.

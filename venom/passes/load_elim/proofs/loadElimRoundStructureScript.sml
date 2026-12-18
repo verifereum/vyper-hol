@@ -352,3 +352,25 @@ Proof
   drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
   metis_tac[le_inst_no_memtop]
 QED
+
+Theorem le_configured_terminator_unchanged:
+  le_configured_context ctx /\ is_terminator i.inst_opcode ==>
+  load_elim_inst ctx actions ll i = i
+Proof
+  strip_tac >> irule loadElimOriginHelpersTheory.load_elim_inst_unchanged >>
+  gvs[le_configured_context_def, memory_config_def, storage_config_def,
+      transient_config_def, dload_config_def, calldataload_config_def] >>
+  Cases_on `i.inst_opcode` >> fs[is_terminator_def]
+QED
+
+Theorem le_transformed_nonterm:
+  ~is_terminator i.inst_opcode ==>
+  ~is_terminator (load_elim_inst ctx actions ll i).inst_opcode
+Proof
+  strip_tac >> Cases_on `load_elim_inst ctx actions ll i = i` >- simp[] >>
+  drule_at (Pat `transformed <> inst`) loadElimOriginHelpersTheory.load_elim_inst_changed >>
+  disch_then (qspecl_then [`ll`, `ctx`, `actions`] mp_tac) >>
+  simp[] >> strip_tac >>
+  gvs[passSharedDefsTheory.mk_assign_inst_def, passSharedDefsTheory.mk_nop_inst_def,
+      is_terminator_def]
+QED

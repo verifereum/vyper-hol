@@ -4,7 +4,7 @@ Ancestors
   codegenReadyCompute cfgAnalysisProps instIdxIndep pred_set list
   venomExecProofs venomMemDefs memLocDefs venomState basePtrDefs
   dfgCorrectnessProof memoryCopyElisionSound loadElimSingletonSuffix
-  loadElimOccurrence loadElimSingletonCurrentness
+  loadElimOccurrence loadElimSingletonCurrentness loadElimKeyReadOperational venomInstProps
 
 Theorem le_ptr_matches_inst_idx[local,simp]:
   ptr_matches_var p v (s with vs_inst_idx := n) = ptr_matches_var p v s
@@ -180,4 +180,15 @@ Proof
   strip_tac >> drule_all le_occ_prefix_frozen_invariants >> strip_tac >>
   conj_tac >- fs[le_step_invariants_def] >>
   drule le_occ_invariants_step_dfg >> simp[]
+QED
+
+Theorem le_occ_prefix_call_ctx:
+  !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
+    s.vs_call_ctx = s0.vs_call_ctx
+Proof
+  ho_match_mp_tac le_occ_prefix_ind >> rpt strip_tac >> simp[]
+  >- (drule eval_phis_only_updates_vs_vars >> disch_then SUBST1_TAC >> simp[])
+  >- (drule_all step_preserves_call_ctx >> simp[]) >>
+  drule eval_phis_only_updates_vs_vars >> disch_then SUBST1_TAC >> simp[] >>
+  drule_all le_terminator_readonly_fields >> simp[]
 QED
