@@ -339,3 +339,30 @@ Proof
  qexists_tac `bb` >> simp[] >> rpt strip_tac >> simp[] >>
  qpat_x_assum `∀src pred. _` (qspecl_then [`src`, `pred`] mp_tac) >> simp[]
 QED
+
+Theorem avail_block_input_trace_source:
+ wf_function fn ∧ avail_cse_inv fn cr st ∧
+ FLOOKUP (avail_block_input (cfg_analyze fn) (fn_entry_label fn) st lbl) key = SOME xs ∧
+ MEM src xs ∧ cse_static_trace fn ps ∧ LAST ps = (lbl,k) ⇒
+ ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id
+Proof
+ strip_tac >> drule_all avail_block_input_sources >> strip_tac >>
+ drule_all cse_static_trace_incoming_exit >> strip_tac >>
+ `pre ≠ []` by metis_tac[cse_static_trace_nonempty] >>
+ `MEM pred (cfg_analyze fn).cfg_dfs_pre` by
+   (`MEM (pred,LENGTH bb.bb_instructions) pre` by
+      metis_tac[rich_listTheory.MEM_LAST, listTheory.list_CASES] >>
+    mp_tac (Q.SPECL [`fn`, `pre`] cse_static_trace_reachable) >>
+    simp[] >> disch_then (qspecl_then [`pred`, `LENGTH bb.bb_instructions`] mp_tac) >>
+    simp[]) >>
+ `MEM pred (cfg_preds_of (cfg_analyze fn) lbl)` by
+   (rewrite_tac[GSYM cfg_edge_symmetry_uncond] >>
+    fs[venomWfTheory.fn_cfg_edge_def] >>
+    mp_tac (Q.SPECL [`fn`, `bb'`, `lbl`] cfgHelpersTheory.bb_succs_in_cfg_succs) >>
+    fs[venomWfTheory.wf_function_def]) >>
+ qpat_x_assum `∀pred. _` (qspec_then `pred` mp_tac) >> simp[] >> strip_tac >>
+ `∃q. MEM q (FRONT pre) ∧ cse_point_has_id fn q src.inst_id` by
+   (fs[avail_table_ok_def] >> metis_tac[optionTheory.SOME_11]) >>
+ gvs[rich_listTheory.FRONT_APPEND_NOT_NIL, listTheory.MEM_APPEND] >>
+ metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL]
+QED
