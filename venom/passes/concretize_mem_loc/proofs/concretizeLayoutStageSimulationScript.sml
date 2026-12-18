@@ -75,7 +75,8 @@ Proof
         (back g) i' s1` suffices_by simp[] >>
       irule frame_reachable_while_block >> simp[] >> metis_tac[])
   >- (rpt strip_tac >> gvs[] >>
-      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+      irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
+      simp[] >> metis_tac[]) >>
   rpt strip_tac >> gvs[] >>
   drule frame_reachable_while_ret >> simp[] >> disch_then irule >> metis_tac[]
 QED
@@ -563,7 +564,8 @@ Proof
             (unlift g) i' s1` suffices_by simp[] >>
          irule frame_reachable_block >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_call >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+         metis_tac[])
      >> rpt strip_tac >> gvs[] >>
         drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
   `!vs0 X g i s. raw_reachable vs0 X g i s ==>
@@ -1252,7 +1254,8 @@ Proof
                (unlift g) i' s1` suffices_by simp[] >>
             irule frame_reachable_block >> metis_tac[])
         >- (rpt strip_tac >> gvs[] >>
-            irule frame_reachable_call >> metis_tac[])
+            irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+            metis_tac[])
         >> rpt strip_tac >> gvs[] >>
            drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
      `fn_entry_label f = SOME lbl` by
@@ -2314,7 +2317,8 @@ Proof
             (unlift g) i' s1` suffices_by simp[] >>
          irule frame_reachable_block >> metis_tac[])
      >- (rpt strip_tac >> gvs[] >>
-         irule frame_reachable_call >> metis_tac[])
+         irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
+         metis_tac[])
      >> rpt strip_tac >> gvs[] >>
         drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
   `!vs0 X g i s. raw_reachable vs0 X g i s ==>
