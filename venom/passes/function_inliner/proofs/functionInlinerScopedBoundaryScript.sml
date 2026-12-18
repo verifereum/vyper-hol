@@ -3263,9 +3263,11 @@ Triviality inl_first_cut_replay_call:
       b.ia_state.vs_fmp = a.ia_state.vs_fmp /\
       a.ia_inst.inst_opcode = JMP /\ step_inst 0 C' a.ia_inst a.ia_state = OK b.ia_state /\
       enters_block a.ia_fn b.ia_state b.ia_state /\ ~b.ia_state.vs_halted /\
-      (!tG tt. inl_boundary_live_frames omitted_frames sites dyn f fs a.ia_state tG tt.t_var ==>
-        inl_boundary_live_frames (\serial. if serial = n then {} else omitted_frames serial)
-          sites dyn g fs' b.ia_state tG tt.t_var)) \/
+      (!tPG tG tt.
+        inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+        inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
+          lo sites dyn g fs' cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+          (tn with t_var := FEMPTY) tPG tG tt)) \/
      (fs' = [] /\ suspended' = (f,fs,a)::suspended /\ inl_target_call C' a b /\
       a.ia_inst.inst_outputs = MAP f.if_var ci.inst_outputs /\
       enters_block b.ia_fn b.ia_entry b.ia_state /\ b.ia_state = b.ia_entry /\
@@ -3273,14 +3275,12 @@ Triviality inl_first_cut_replay_call:
         f.if_state.vs_current_bb = site.site_block.bb_label /\
         f.if_state.vs_inst_idx = site.site_index) /\
       (?nm. decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops)) /\
-      (!tG tt. inl_boundary_live_frames omitted_frames sites dyn f fs a.ia_state tG tt.t_var ==>
-        inl_reach_param_ghost sites dyn (MAP (op_prov H) ops) (MAP (op_prov G) ops)
-          (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops)) /\
-        inl_reach_zero_param_offsets (MAP (op_prov H) ops) (MAP (op_prov G) ops)
-          (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
-          cs.vs_params b.ia_state.vs_params) /\
-      inl_boundary_live_frames (\serial. if serial = n then {} else omitted_frames serial)
-        sites dyn g fs' b.ia_state FEMPTY FEMPTY))
+      (!tPG tG tt.
+        inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+        inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
+          lo sites dyn g [] cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+          (tn with t_var := FEMPTY) (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
+          FEMPTY (tt with t_var := FEMPTY))))
 Proof
   PURE_REWRITE_TAC [joint_transition_call_iff, LET_THM] >>
   BETA_TAC >> rpt strip_tac >>
@@ -3359,6 +3359,15 @@ Resume inl_first_cut_replay_call[splice]:
      simp_tac (srw_ss()) [Abbr `g`, inl_reach_live_ghost_def, inl_reach_zero_offsets_def,
        lookup_var_def, ASSUME ``cs.vs_vars = FEMPTY``, ASSUME ``(owner:num) <> n``,
        ASSUME ``b.ia_state.vs_vars = a.ia_state.vs_vars``]) >>
+  `!tPG tG tt.
+    inl_boundary_active_ghosts omitted_frames lo sites dyn f [] s a.ia_state HP PG tn tPG tG tt ==>
+    inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
+      lo sites dyn g [f] cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+      (tn with t_var := FEMPTY) tPG tG tt` by
+    (qpat_assum `!tG tt. _ ==> inl_boundary_live_frames _ _ _ g _ _ _ _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     BETA_TAC >> simp[inl_reach_shared_taint_def, inl_reach_mem_taint_def] >>
+     metis_tac[]) >>
   `ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (n::MAP (\u. u.of_owner) (ofr::U)) /\
    inl_dynamic_geometry (dyn_floor C vs) dyn cs b.ia_state` by
     (qunabbrev_tac `ofr` >> metis_tac[inl_fit_call_geometry]) >>
@@ -3445,6 +3454,31 @@ Resume inl_first_cut_replay_call[retain]:
     sites dyn g [] b.ia_state FEMPTY FEMPTY` by
     (BETA_TAC >> simp[Abbr `g`, inl_reach_live_ghost_def, inl_reach_zero_offsets_def,
                       lookup_var_def, FLOOKUP_DEF]) >>
+  `LENGTH (MAP (op_prov G) ops) <= LENGTH cs.vs_params` by
+    (`cs.vs_params = args` by fs[setup_callee_def, AllCaseEqs()] >>
+     qpat_assum `eval_operands ops f.if_state = SOME args`
+       (mp_tac o MATCH_MP logEmitSimTheory.eval_operands_length) >>
+     simp[]) >>
+  `!tPG tG tt.
+    inl_boundary_active_ghosts omitted_frames lo sites dyn f fs s a.ia_state HP PG tn tPG tG tt ==>
+    inl_boundary_active_ghosts (\serial. if serial = n then {} else omitted_frames serial)
+      lo sites dyn g [] cs b.ia_state (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+      (tn with t_var := FEMPTY) (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
+      FEMPTY (tt with t_var := FEMPTY)` by
+    (BETA_TAC >> qx_genl_tac [`tPG`,`tG`,`tt`] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     qpat_assum `!tG tt. _ ==> inl_reach_param_ghost _ _ _ _ _ /\ _`
+       (qspecl_then [`tG`,`tt`] mp_tac) >>
+     impl_tac >- first_assum (ACCEPT_TAC o BETA_RULE) >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     conj_tac >- (simp_tac bool_ss [taint_accfupds, combinTheory.K_THM] >>
+       first_assum (ACCEPT_TAC o BETA_RULE)) >>
+     conj_tac >- (simp_tac bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `inl_reach_shared_taint tn tt` mp_tac >>
+     qpat_assum `inl_reach_mem_taint lo sites dyn tn tt` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     simp[inl_reach_shared_taint_def, inl_reach_mem_taint_def] >>
+     rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   `inl_saved_activations_projected new_discarded vs C' lo D site sites dyn b
       (cf::stk) (ofr::U) ((f,fs,a)::suspended)` by
     (drule_all inl_first_cut_save_call >> simp[Abbr`cf`, Abbr`ofr`]) >>
