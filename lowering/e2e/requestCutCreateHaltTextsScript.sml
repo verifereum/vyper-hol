@@ -4004,3 +4004,69 @@ val () = List.app (fn (l, t) =>
    ("R62 focus_finalizer_select_replay_own, wave-form link, #15 unconditional", select_replay_own_named_text),
    ("R62 focus_finalizer_selected_request_replay_own, #15 unconditional", selected_replay_unconditional_text),
    ("R62 focus_producer_finalizer_static_own, #15 unconditional", static_own_unconditional_text)];
+
+(* R63: the size clause in the excuse's predicate (ruling S1/S4).  The
+   window's predicate lowered_mem_fact eom ctx becomes
+     \fn i u. lowered_mem_fact eom ctx fn i u /\ (X \/ inst_create_size_ok i u)
+   with X one fixed proposition: a stage-7 reachable create whose size is
+   over the limit, in the form oversized_create_walk takes. *)
+fun strengthen_excuse X t =
+  let
+    fun is_old u =
+      is_comb u andalso
+      (case strip_comb u of
+         (c, [M, _, _]) => same_const c ``create_halt_exempt`` andalso
+                           is_comb M andalso same_const (fst (strip_comb M)) ``lowered_mem_fact``
+       | _ => false)
+    fun new_M M =
+      let val [f, i, u] = map (fn (n, ty) => mk_var (n, ty))
+            (zip ["fn'", "i", "u"] (fst (strip_fun (type_of M))))
+      in list_mk_abs ([f, i, u],
+           mk_conj (list_mk_comb (M, [f, i, u]),
+                    mk_disj (X, ``inst_create_size_ok ^i ^u``))) end
+    fun walk u =
+      if is_old u then
+        let val (c, [M, fnv, s]) = strip_comb u in list_mk_comb (c, [new_M M, fnv, s]) end
+      else if is_comb u then mk_comb (walk (rator u), walk (rand u))
+      else if is_abs u then let val (v, b) = dest_abs u in mk_abs (v, walk b) end
+      else u
+  in changed t (walk t) end;
+
+val X_dft = ``?f j u. raw_reachable (vs' with vs_gas_readings := rds) C f j u /\
+                      MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u``;
+val wave_witness_size_text =
+  strengthen_excuse X_dft (concl dftWaveStaticGasContractTheory.dft_ctx_replay_gas_wave_witness);
+val X_pipeline = ``
+  ?pre supply entry stage gs f j u.
+    run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+      (init_ir_supply unit) = SOME (pre,supply) /\ pre.cu_context.ctx_entry = SOME entry /\
+    stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+    (!k. k < LENGTH o1_fn_passes ==>
+      ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k) (stage k) (stage (SUC k))) /\
+    (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+    (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+    stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
+    raw_reachable (vs_out with vs_gas_readings := gs) (stage 7) f j u /\
+    MEM j.inst_opcode [CREATE; CREATE2] /\ ~inst_create_size_ok j u``;
+val pipeline_root_size_text = strengthen_excuse X_pipeline pipeline_root_free_text;
+val pipeline_plain_size_text = strengthen_excuse X_pipeline pipeline_plain_free_text;
+(* At the tops X is refuted (oversized_create_walk, then the tops' source
+   size facts), so the gas site takes the predicate with X dropped. *)
+val site_mem_inv_size_text = ``
+  mem_inv (\ctx fn inst s.
+     create_halt_exempt (\fn' i u. lowered_mem_fact eom ctx fn' i u /\ inst_create_size_ok i u) fn s \/
+     lowered_mem_fact eom ctx fn inst s) unit.cu_context vs0``;
+val () = List.app (uncurry print_text)
+  [("R63 X at DFT (free in the wave witness's C vs' rds)", X_dft),
+   ("R63 dft_ctx_replay_gas_wave_witness, size clause in the excuse predicate", wave_witness_size_text),
+   ("R63 X at the pipeline (free in rpolicy unit out vs_out)", X_pipeline),
+   ("R63 pipeline root, third case with X", pipeline_root_size_text),
+   ("R63 plain pipeline theorem, third case with X", pipeline_plain_size_text),
+   ("R63 gas site's mem_inv hypothesis, X weakened at the top", site_mem_inv_size_text)];
+
+(* R64: the exit lemma beside the producer chain, with the label-flow
+   hypothesis unconditional as on focus_finalizer_select_replay_own. *)
+val own_exit_unconditional_text =
+  close_tm (unconditional_label_flow (concl focus_producer_finalizer_own_exit));
+val () = print_text "R64 focus_producer_finalizer_own_exit, #15 unconditional"
+  own_exit_unconditional_text;
