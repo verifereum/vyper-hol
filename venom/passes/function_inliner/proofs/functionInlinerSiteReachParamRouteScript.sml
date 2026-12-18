@@ -3,7 +3,8 @@ Ancestors
   callLayoutDefs fnPlanLineageDemand fnFrameBoundaryEntryParams contextActiveInstProps
   contextCodegenRel venomInst venomWf venomExecSemantics venomExecProofs stackPlanGen
   functionInlinerDefs functionInlinerSiteRun functionInlinerSiteGuard
-  functionInlinerContract lowerDloadPtrRawReachable fnEntryStep allocaFrontierBound
+  functionInlinerContract o2FunctionInlinerContract o2UnitShapeDefs
+  lowerDloadPtrRawReachable fnEntryStep allocaFrontierBound
   symFrameBoundaryNumeric[qualified,ignore_grammar]
   words list rich_list arithmetic
 
@@ -131,9 +132,9 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_reach_param_layout_fetch_shape:
+Theorem inl_reach_param_layout_fetch_at:
   inl_site_layout C C' id ist ist' site /\
-  inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  inliner_shape_ok_at shape C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   active_inst site.site_caller call saved /\
   saved.vs_current_bb = site.site_block.bb_label /\
   saved.vs_inst_idx = site.site_index /\
@@ -167,20 +168,17 @@ Proof
     metis_tac[active_inst_block_lookup, wf_function_def] >>
   `is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
   `canonical_param_prefix site.site_callee /\ retpc_shape_ok site.site_callee` by
-    (qpat_x_assum `inliner_shape_ok C` mp_tac >>
-     simp[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
-     disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-     qpat_x_assum `!fn. _ ==> canonical_param_prefix fn /\ _`
-       (qspec_then `site.site_callee` mp_tac) >> simp[]) >>
+    (Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+     metis_tac[]) >>
   `IS_SOME (fn_retpc_param site.site_callee) /\
    LENGTH (get_params (fn_entry_insts site.site_callee)) = SUC (LENGTH ops)` by
     (`MEM call (fn_insts site.site_caller)` by metis_tac[active_inst_mem_fn_insts] >>
-     qpat_x_assum `inliner_shape_ok C` mp_tac >>
-     simp[inliner_shape_ok_def, LET_THM] >>
-     disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+     Cases_on `shape` >>
+     fs[inliner_shape_ok_at_def, inliner_shape_ok_def, LET_THM] >>
      qpat_x_assum `!caller inst callee args. _ ==> IS_SOME _ /\ _`
        (qspecl_then [`site.site_caller`,`call`,`site.site_callee`,`ops`] mp_tac) >>
-     simp[rotate_invoke_ops_def] >> metis_tac[]) >>
+     simp[rotate_invoke_ops_def]) >>
   drule_all inl_reach_param_source_fetch >> strip_tac >>
   `s.vs_inst_idx < LENGTH (fn_entry_insts site.site_callee)` by metis_tac[get_params_el] >>
   `j.inst_opcode = ASSIGN /\ j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
@@ -194,6 +192,29 @@ Proof
      drule_all symFrameBoundaryNumericTheory.param_output_retpc_kind >> simp[]) >>
   qexistsl_tac [`ops`, `v`] >> gvs[] >>
   Cases_on `fn_retpc_param site.site_callee` >> gvs[] >> decide_tac
+QED
+
+Theorem inl_reach_param_layout_fetch_shape:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
+  active_inst site.site_caller call saved /\
+  saved.vs_current_bb = site.site_block.bb_label /\
+  saved.vs_inst_idx = site.site_index /\
+  active_inst site.site_callee i s /\
+  MEM i.inst_opcode [PARAM;RETPC_PARAM] /\
+  active_inst site.site_target j t /\ inl_clone_pc site.site_prefix s t ==>
+  ?ops v. call.inst_opcode = INVOKE /\
+    call.inst_operands = Label site.site_callee.fn_name::ops /\
+    s.vs_inst_idx < dimword (:256) /\
+    i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\ i.inst_outputs = [v] /\
+    (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH ops) /\
+    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH ops /\ retpc_var site.site_callee v) /\
+    j.inst_opcode = ASSIGN /\
+    j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
+    j.inst_outputs = [STRCAT site.site_prefix v]
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_param_layout_fetch_at))
 QED
 
 Theorem inl_reach_param_layout_fetch:

@@ -2,7 +2,8 @@ Theory functionInlinerSiteReachCallOrigin
 Ancestors
   o1LowerDloadOccurrence ptrDiscipline lowerDloadPtrRawReachable contextCodegenRel
   functionInlinerSiteGuard functionInlinerSiteShape functionInlinerContract contextActiveInstProps
-  allocaFrontierBound unitShapeDefs stackPlanTypes list
+  allocaFrontierBound unitShapeDefs o2UnitShapeDefs o2UnitShapeProps
+  o2PassContract o2FunctionInlinerContract o1PassContract stackPlanTypes list
   venomExecSemantics venomExecProofs venomInstProofs o1LowerDloadJointRestore venomState
 
 (* Recover the actual invocation for each live activation, including the
@@ -68,8 +69,8 @@ Proof
   >> first_x_assum (qspecl_then [`f::before`, `cf`, `after`] mp_tac) >> simp[]
 QED
 
-Theorem inl_call_operand_clean:
-  inliner_shape_ok C /\ taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\
+Theorem inl_call_operand_clean_at:
+  inliner_shape_ok_at shape C /\ taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\
   ta.t_var = cf.cf_tvar /\
   MEM cf.cf_fn (reachable_ctx C).ctx_functions /\
   active_inst cf.cf_fn cf.cf_inst cf.cf_state /\ cf.cf_inst.inst_opcode = INVOKE /\
@@ -79,8 +80,15 @@ Theorem inl_call_operand_clean:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `label_positions_ok cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
-    metis_tac[inliner_reachable_inst_labels] >>
+  drule_all inliner_reachable_fn_shape_at >> strip_tac >>
+  `inst_shape_ok_at shape cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
+    (Cases_on `shape` >>
+     fs[o1_fn_shape_at_def, o1_fn_shape_def, fn_shape_ok_at_components, fn_shape_ok_def,
+        EVERY_MEM] >> metis_tac[]) >>
+  `label_positions_ok cf.cf_inst` by
+    (mp_tac (Q.INST [`inst` |-> `cf.cf_inst`, `shape` |-> `shape`]
+       (SPEC_ALL inst_shape_ok_at_regular_opcode)) >>
+     simp[inst_shape_ok_def]) >>
   `MEM op cf.cf_inst.inst_operands` by simp[] >>
   conj_tac
   >- (qpat_x_assum `label_positions_ok cf.cf_inst` mp_tac >>
@@ -92,6 +100,19 @@ Proof
       drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
   drule_all taint_ok_invoke_operand >> strip_tac >>
   Cases_on `op` >> gvs[op_taint_def]
+QED
+
+Theorem inl_call_operand_clean:
+  inliner_shape_ok C /\ taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\
+  ta.t_var = cf.cf_tvar /\
+  MEM cf.cf_fn (reachable_ctx C).ctx_functions /\
+  active_inst cf.cf_fn cf.cf_inst cf.cf_state /\ cf.cf_inst.inst_opcode = INVOKE /\
+  cf.cf_inst.inst_operands = Label nm::ops /\ MEM op ops ==>
+  ~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var cf.cf_fn u) /\
+  op_taint (entry_taint with t_var := cf.cf_tvar) op = {}
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_call_operand_clean_at))
 QED
 
 Theorem inl_saved_call_operand_clean:
