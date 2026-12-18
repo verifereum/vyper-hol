@@ -2212,6 +2212,39 @@ Proof
  metis_tac[]
 QED
 
+Theorem cse_last_run_dominator_value:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ cse_prefix ctx fn fuel0 s0 events ph ∧ cse_table_point events ph p ∧
+ cse_last_run ctx fn fuel0 s0 events pre m db src u v post ∧
+ (∀ps. cse_static_trace fn ps ∧ LAST ps = p ⇒
+    ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id) ∧
+ MEM src (fn_insts fn) ∧ MEM a (fn_insts fn) ∧
+ cse_path_preorder fn a.inst_id src.inst_id ∧ a.inst_id ≠ src.inst_id ∧
+ MEM x a.inst_outputs ⇒
+ lookup_var x (cse_phase_state ph) = lookup_var x u
+Proof
+ strip_tac >> drule_all cse_dominated_no_rewrite >> strip_tac >>
+ fs[cse_last_run_def] >>
+ `cse_prefix ctx fn fuel0 s0 events ph ∧ MEM (CseStep m db src u v) events` by
+   simp[MEM_APPEND] >>
+ `step_inst m ctx src u = OK v` by
+   (drule cse_prefix_event_provenance >> simp[] >>
+    disch_then (qspec_then `CseStep m db src u v` mp_tac) >> simp[]) >>
+ `ssa_form fn` by fs[cse_reachable_wf_ssa_def] >>
+ `¬MEM x src.inst_outputs` by
+   (strip_tac >> `a = src` by
+      (irule ssa_outputs_same_inst >> fs[fn_insts_def] >> metis_tac[]) >>
+    gvs[]) >>
+ `lookup_var x v = lookup_var x u` by
+   (Cases_on `is_terminator src.inst_opcode`
+    >- (drule_all step_terminator_preserves_vars >> simp[]) >>
+    drule_all step_preserves_non_output_vars >> simp[]) >>
+ qpat_assum `cse_prefix _ _ _ _ events ph`
+   (mp_then Any mp_tac cse_prefix_suffix_binding) >>
+ disch_then (qspecl_then [`pre`, `CseStep m db src u v`, `post`, `x`] mp_tac) >>
+ simp[cse_event_output_def]
+QED
+
 Theorem cse_prefix_ordinary_suffix_crossing:
  wf_function fn /\ fn_inst_wf fn /\
  cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
