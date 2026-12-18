@@ -7,18 +7,19 @@ Ancestors
   loadElimLatestRead loadElimKeyRead loadElimKeyShapeInvariant loadElimConfiguredGeneration
   loadElimAbsoluteKey loadElimGenerationSound loadElimOccurrenceRead dfgCorrectnessProof venomExecProps words pred_set
   loadElimReachableSSA loadElimOperandValidity loadElimNormalizeHelpers
-  dfAnalyzeDefs cfgDefs cfgAnalysisProps venomWf venomExecProofs venomInstProps
+  loadElimCopyGraph loadElimReachedNormalize loadElimSingletonAvailability
+  dfAnalyzeDefs cfgDefs cfgAnalysisProps venomWf venomExecProofs venomInstProps venomState
   sccpCorrectnessProofs simplifyCfgPhiSemantics simplifyCfgPhiRepair
   simplifyCfgStruct finite_map list rich_list
 
 Definition le_homogeneous_retained_occ_def:
-  (le_homogeneous_retained_occ ctx fn key r (StepOcc bb n fuel u t) <=>
-    ?vs. vs <> [] /\ EVERY (\op. normalize_operand ctx.lctx_dfg [] op = r) vs /\
+  (le_homogeneous_retained_occ ctx fn graph key r (StepOcc bb n fuel u t) <=>
+    ?vs. vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs /\
     FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label n)) key = SOME vs /\
     FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label (SUC n))) key = SOME vs /\
     (!op. ~le_transfer_generates ctx (EL n bb.bb_instructions) key op)) /\
-  (le_homogeneous_retained_occ ctx fn key r (PhiOcc bb u t) <=>
-    ?vs. vs <> [] /\ EVERY (\op. normalize_operand ctx.lctx_dfg [] op = r) vs /\
+  (le_homogeneous_retained_occ ctx fn graph key r (PhiOcc bb u t) <=>
+    ?vs. vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs /\
     FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) bb.bb_label 0)) key = SOME vs)
 End
 
@@ -42,7 +43,7 @@ QED
 
 Theorem le_occ_prefix_homogeneous_suffix:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
-  !ctx key vs r.
+  !ctx graph key vs r.
   wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
   ctx.lctx_dfg = dfg_build_function fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
@@ -52,14 +53,14 @@ Theorem le_occ_prefix_homogeneous_suffix:
     (load_analyze ctx fn) /\
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
-  vs <> [] /\ EVERY (\op. normalize_operand ctx.lctx_dfg [] op = r) vs ==>
+  vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
   ?pre bb n fuel u t suffix op.
     es = pre ++ StepOcc bb n fuel u t :: suffix /\
     le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
-    normalize_operand ctx.lctx_dfg [] op = r /\
+    normalize_operand graph [] op = r /\
     FLOOKUP (unwrap_load_lattice
       (df_at NONE (load_analyze ctx fn) bb.bb_label (SUC n))) key = SOME [op] /\
-    EVERY (le_homogeneous_retained_occ ctx fn key r) suffix
+    EVERY (le_homogeneous_retained_occ ctx fn graph key r) suffix
 Proof
   ho_match_mp_tac le_occ_prefix_strongind >> rpt conj_tac
   >- suspend "start"
@@ -99,7 +100,7 @@ Resume le_occ_prefix_homogeneous_suffix[next]:
   `FLOOKUP (unwrap_load_lattice
      (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs` by
     (drule_at (Pat `FLOOKUP _ _ = SOME _`) le_analyze_list_step >> simp[] >> metis_tac[]) >>
-  first_x_assum (qspecl_then [`ctx`, `key`, `vs`, `r`] mp_tac) >>
+  first_x_assum (qspecl_then [`ctx`, `graph`, `key`, `vs`, `r`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >>
   qexistsl [`pre`, `bb'`, `n`, `fuel`, `u'`, `t`,
     `suffix ++ [StepOcc bb s.vs_inst_idx k s u]`, `op`] >>
@@ -144,7 +145,7 @@ Resume le_occ_prefix_homogeneous_suffix[block]:
      s.vs_current_bb (LENGTH bb.bb_instructions))) key = SOME zs` by
     simp[unwrap_load_lattice_def] >>
   `zs <> []` by metis_tac[le_analyze_point_lookup_nonempty] >>
-  `EVERY (\op. normalize_operand ctx.lctx_dfg [] op = r) zs` by
+  `EVERY (\op. normalize_operand graph [] op = r) zs` by
     (gvs[EVERY_MEM] >> metis_tac[]) >>
   `SUC s.vs_inst_idx = LENGTH bb.bb_instructions` by
     (`bb_well_formed bb` by metis_tac[wf_function_bb_well_formed, lookup_block_MEM] >>
@@ -156,7 +157,7 @@ Resume le_occ_prefix_homogeneous_suffix[block]:
   `FLOOKUP (unwrap_load_lattice
      (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME zs` by
     (drule_at (Pat `FLOOKUP _ _ = SOME _`) le_analyze_list_step >> simp[] >> metis_tac[]) >>
-  first_x_assum (qspecl_then [`ctx`, `key`, `zs`, `r`] mp_tac) >>
+  first_x_assum (qspecl_then [`ctx`, `graph`, `key`, `zs`, `r`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >>
   qexistsl [`pre`, `bb'`, `n`, `fuel`, `u'`, `t`,
     `suffix ++ [StepOcc bb s.vs_inst_idx k s u; PhiOcc next u p]`, `op`] >>
@@ -167,7 +168,7 @@ QED
 Finalise le_occ_prefix_homogeneous_suffix
 
 Theorem le_homogeneous_step_presence:
-  le_homogeneous_retained_occ ctx fn key r (StepOcc bb n fuel u t) ==>
+  le_homogeneous_retained_occ ctx fn graph key r (StepOcc bb n fuel u t) ==>
   ?vs. FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) bb.bb_label n)) key = SOME vs /\
     FLOOKUP (unwrap_load_lattice
@@ -178,7 +179,7 @@ Proof
 QED
 
 Theorem le_homogeneous_phi_presence:
-  le_homogeneous_retained_occ ctx fn key r (PhiOcc bb u t) ==>
+  le_homogeneous_retained_occ ctx fn graph key r (PhiOcc bb u t) ==>
   ?vs. FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) bb.bb_label 0)) key = SOME vs
 Proof
@@ -194,7 +195,7 @@ Theorem le_homogeneous_occ_value_no_write:
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn) /\
   le_occ_prefix C fn s0 es i s /\ MEM e es /\
-  le_homogeneous_retained_occ ctx fn key (Var v) e ==>
+  le_homogeneous_retained_occ ctx fn ctx.lctx_dfg key (Var v) e ==>
   v NOTIN le_occ_writes e
 Proof
   strip_tac >>
@@ -213,6 +214,116 @@ Proof
   metis_tac[le_phi_definition_normalized_cut]
 QED
 
+Definition le_frozen_occ_coordinates_def:
+  le_frozen_occ_coordinates original fn e live <=>
+    case (e,live) of
+     (StepOcc ob n _ _ _, StepOcc bb k _ _ _) =>
+       MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label /\
+       fn_reachable original ob.bb_label /\ n < LENGTH ob.bb_instructions /\
+       k = LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n
+   | (PhiOcc ob _ _, PhiOcc bb _ _) =>
+       MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label /\
+       fn_reachable original ob.bb_label
+   | _ => F
+End
+
+Theorem le_frozen_homogeneous_occ_value_no_write:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  fn_entry_label original = fn_entry_label fn /\ fn_cfg_edge original = fn_cfg_edge fn /\
+  fn_labels original = fn_labels fn /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !k. k < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+        bb.bb_instructions).inst_outputs = (EL k ob.bb_instructions).inst_outputs /\
+      !u. def_available_at original ob (SOME (EL k ob.bb_instructions)) u ==>
+          def_available_at fn bb
+            (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k)
+              bb.bb_instructions)) u) /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label original))
+    (cfg_analyze original) original.fn_blocks) (cfg_analyze original).cfg_dfs_pre
+    (load_analyze ctx original) /\
+  le_homogeneous_retained_occ ctx original graph key (Var v) e /\
+  le_frozen_occ_coordinates original fn e live ==>
+  v NOTIN le_occ_writes live
+Proof
+  strip_tac >>
+  namedCases_on `e` ["ob n fuel u t", "ob u t"] >>
+  namedCases_on `live` ["bb k fuel' p q", "bb p q"] >>
+  gvs[le_frozen_occ_coordinates_def, le_homogeneous_retained_occ_def,
+      le_occ_writes_def, EVERY_MEM] >>
+  strip_tac
+  >- suspend "ordinary"
+  >> suspend "phi"
+QED
+
+Resume le_frozen_homogeneous_occ_value_no_write[ordinary]:
+  `LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions` by metis_tac[] >>
+  `n <= LENGTH ob.bb_instructions` by decide_tac >>
+  `LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n <
+    LENGTH bb.bb_instructions` by decide_tac >>
+  `!k. k < n ==> LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + k <
+      LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n` by simp[] >>
+  mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `fn`, `ob` |-> `ob`,
+    `db` |-> `bb`, `ctx` |-> `ctx`, `graph` |-> `graph`, `key` |-> `key`,
+    `n` |-> `n`, `v` |-> `v`, `vs` |-> `vs`,
+    `d` |-> `LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n`]
+    le_frozen_definition_normalized_cut) >>
+  simp[] >> metis_tac[]
+QED
+
+Resume le_frozen_homogeneous_occ_value_no_write[phi]:
+  fs[le_phi_outputs_def, MEM_FLAT, MEM_MAP] >>
+  `MEM i bb.bb_instructions` by
+    (fs[le_phi_prefix_take] >> metis_tac[MEM_TAKE]) >>
+  `?d. d < LENGTH bb.bb_instructions /\ EL d bb.bb_instructions = i` by metis_tac[MEM_EL] >>
+  mp_tac (Q.INST [`original` |-> `original`, `fn` |-> `fn`, `ob` |-> `ob`,
+    `db` |-> `bb`, `ctx` |-> `ctx`, `graph` |-> `graph`, `key` |-> `key`,
+    `n` |-> `0`, `v` |-> `v`, `vs` |-> `vs`, `d` |-> `d`]
+    le_frozen_definition_normalized_cut) >>
+  simp[] >> metis_tac[]
+QED
+Finalise le_frozen_homogeneous_occ_value_no_write
+
+Theorem le_frozen_generator_copy_normalize_post:
+  le_reachable_ssa original /\ wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_occ_prefix C fn s0 es i s /\ MEM (StepOcc bb k fuel u t) es /\
+  le_copy_graph_sound graph es /\
+  MEM ob original.fn_blocks /\ fn_reachable original ob.bb_label /\
+  n < LENGTH ob.bb_instructions /\
+  (EL k bb.bb_instructions).inst_outputs = (EL n ob.bb_instructions).inst_outputs /\
+  (!v. def_available_at original ob (SOME (EL n ob.bb_instructions)) v ==>
+    def_available_at fn bb (SOME (EL k bb.bb_instructions)) v) /\
+  le_transfer_generates ctx (EL n ob.bb_instructions) key op ==>
+  eval_operand (normalize_operand graph [] op) t = eval_operand op t
+Proof
+  strip_tac >>
+  drule_all le_occ_prefix_step_before >> strip_tac >>
+  drule_all le_occ_step_static >> strip_tac >>
+  `le_occ_valid C fn (StepOcc bb k fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  `le_copy_graph_sound graph (before ++ [StepOcc bb k fuel u t])` by
+    (irule le_copy_graph_sound_subset >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `le_transfer_generates _ _ _ _` mp_tac >>
+  simp[le_transfer_generates_def] >> strip_tac
+  >- (gvs[eval_operand_def] >>
+      irule le_occ_output_copy_normalize_post >>
+      fs[le_occ_valid_def] >> metis_tac[MEM]) >>
+  `(EL n ob.bb_instructions).inst_opcode <> PHI` by
+    gvs[le_configured_context_def, memory_config_def, storage_config_def,
+      transient_config_def, dload_config_def, calldataload_config_def] >>
+  `!v. op = Var v ==> def_available_at fn bb (SOME (EL k bb.bb_instructions)) v` by
+    (rpt strip_tac >> first_x_assum irule >>
+     irule le_reachable_ssa_ordinary_available >> metis_tac[EL_MEM, MEM]) >>
+  `le_copy_graph_sound graph before` by metis_tac[le_copy_graph_sound_subset] >>
+  irule le_occ_available_copy_normalize_post >>
+  fs[le_occ_valid_def] >> metis_tac[]
+QED
+
 Theorem le_homogeneous_occ_read_local:
   wf_function fn /\ fn_inst_wf fn /\
   le_configured_context ctx /\ (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -225,7 +336,7 @@ Theorem le_homogeneous_occ_read_local:
   le_occ_prefix C fn s0 es i s /\ MEM e es /\
   (!b n fuel x y. MEM (StepOcc b n fuel x y) es ==>
     le_inst_operands_valid ctx.lctx_dfg (EL n b.bb_instructions) x) /\
-  le_homogeneous_retained_occ ctx fn key r e /\
+  le_homogeneous_retained_occ ctx fn graph key r e /\
   le_absolute_key ctx.lctx_addr_space key /\
   le_key_address ctx.lctx_addr_space key (le_occ_pre e) = SOME a /\
   a < dimword (:256) ==>
@@ -251,6 +362,87 @@ Proof
 QED
 
 
+Theorem le_occ_prefix_homogeneous_generator_read:
+  le_occ_prefix C fn s0 es i s /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
+  wf_alias_sets ctx.lctx_aliases /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  (!bb n fuel u t. MEM (StepOcc bb n fuel u t) es ==>
+    le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u) /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
+  vs <> [] /\ EVERY (\op. normalize_operand graph [] op = r) vs ==>
+  ?pre bb n fuel u t suffix op.
+    es = pre ++ StepOcc bb n fuel u t :: suffix /\
+    le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
+    normalize_operand graph [] op = r /\
+    le_key_read ctx.lctx_addr_space key s = eval_operand op t /\
+    EVERY (le_homogeneous_retained_occ ctx fn graph key r) suffix
+Proof
+  strip_tac >> drule_all le_occ_prefix_homogeneous_suffix >> strip_tac >>
+  qpat_x_assum `es = _` SUBST_ALL_TAC >>
+  `MEM (StepOcc bb n fuel u t) (pre ++ StepOcc bb n fuel u t::suffix)` by simp[] >>
+  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
+  `MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+   n < LENGTH bb.bb_instructions /\
+   (EL n bb.bb_instructions).inst_opcode <> PHI` by
+    (irule le_occ_step_static >> simp[] >> metis_tac[MEM_APPEND, MEM]) >>
+  `(!v. key = LK_Op (Var v) ==> ~MEM v (EL n bb.bb_instructions).inst_outputs)` by
+    (rpt strip_tac >> gvs[] >> drule_all le_generator_key_output_separate >> simp[]) >>
+  `le_absolute_key ctx.lctx_addr_space key` by metis_tac[le_generated_key_absolute] >>
+  `step_inst fuel C (EL n bb.bb_instructions) u = OK t` by fs[le_occ_valid_def] >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by metis_tac[] >>
+  `le_key_read ctx.lctx_addr_space key t = eval_operand op t` by
+    (irule le_configured_generation_read_local >> simp[] >> metis_tac[]) >>
+  drule_all le_configured_generation_address_local >> strip_tac >>
+  `!v. key = LK_Op (Var v) ==> EVERY (\q. v NOTIN le_occ_writes q) suffix` by
+    suspend "key" >>
+  `le_key_address ctx.lctx_addr_space key s = le_key_address ctx.lctx_addr_space key t` by
+    (drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]) >>
+  `le_read_address ctx.lctx_addr_space a s = le_read_address ctx.lctx_addr_space a t` by
+    suspend "read" >>
+  qexistsl [`pre`, `bb`, `n`, `fuel`, `u`, `t`, `suffix`, `op`] >>
+  simp[] >> gvs[le_key_read_def]
+QED
+
+Resume le_occ_prefix_homogeneous_generator_read[key]:
+  rpt gen_tac >> disch_tac >> simp[EVERY_MEM] >> gen_tac >> disch_tac >>
+  irule le_present_occ_key_no_write >>
+  qexistsl [`C`, `ctx`, `pre ++ StepOcc bb n fuel u t::suffix`, `fn`, `i`, `s`, `s0`] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_step_presence]) >>
+  rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_phi_presence]
+QED
+
+Resume le_occ_prefix_homogeneous_generator_read[read]:
+  `le_occ_chain (le_occ_after (StepOcc bb n fuel u t)) suffix s` by
+    (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def] >> metis_tac[]) >>
+  `EVERY (le_occ_valid C fn) suffix` by
+    (drule le_occ_prefix_valid >> simp[]) >>
+  `EVERY (\q. !a. le_key_address ctx.lctx_addr_space key (le_occ_pre q) = SOME a /\
+    a < dimword (:256) ==>
+    le_read_address ctx.lctx_addr_space a (le_occ_after q) =
+    le_read_address ctx.lctx_addr_space a (le_occ_pre q)) suffix` by
+    (simp[EVERY_MEM] >> rpt strip_tac >> irule le_homogeneous_occ_read_local >>
+     simp[] >> qexistsl [`C`, `pre ++ StepOcc bb n fuel u t::suffix`, `fn`,
+       `graph`, `i`, `key`, `r`, `s`, `s0`] >>
+     simp[] >> reverse conj_tac
+     >- (qpat_x_assum `EVERY (le_homogeneous_retained_occ _ _ _ _ _) _` mp_tac >>
+         simp[EVERY_MEM]) >>
+     gvs[MEM_APPEND, MEM] >> metis_tac[]) >>
+  `le_key_address ctx.lctx_addr_space key (le_occ_after (StepOcc bb n fuel u t)) = SOME a` by
+    simp[le_absolute_key_after_post, le_occ_post_def] >>
+  drule_all le_occ_chain_retained_read >> simp[le_read_address_occ_after, le_occ_post_def]
+QED
+
+Finalise le_occ_prefix_homogeneous_generator_read
+
 Theorem le_occ_prefix_homogeneous_current_local:
   le_occ_prefix C fn s0 es i s /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
@@ -272,61 +464,12 @@ Theorem le_occ_prefix_homogeneous_current_local:
   vs <> [] /\ EVERY (\op. normalize_operand ctx.lctx_dfg [] op = r) vs ==>
   le_key_read ctx.lctx_addr_space key s = eval_operand r s
 Proof
-  strip_tac >> drule_all le_occ_prefix_homogeneous_suffix >> strip_tac >>
+  strip_tac >> drule_all le_occ_prefix_homogeneous_generator_read >> strip_tac >>
   qpat_x_assum `es = _` SUBST_ALL_TAC >>
-  `MEM (StepOcc bb n fuel u t) (pre ++ StepOcc bb n fuel u t::suffix)` by simp[] >>
-  `le_occ_valid C fn (StepOcc bb n fuel u t)` by metis_tac[le_occ_prefix_member] >>
-  `MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-   n < LENGTH bb.bb_instructions /\
-   (EL n bb.bb_instructions).inst_opcode <> PHI` by
-    (irule le_occ_step_static >> simp[] >> metis_tac[MEM_APPEND, MEM]) >>
-  `(!v. key = LK_Op (Var v) ==> ~MEM v (EL n bb.bb_instructions).inst_outputs)` by
-    (rpt strip_tac >> gvs[] >> drule_all le_generator_key_output_separate >> simp[]) >>
-  `le_absolute_key ctx.lctx_addr_space key` by metis_tac[le_generated_key_absolute] >>
-  `step_inst fuel C (EL n bb.bb_instructions) u = OK t` by fs[le_occ_valid_def] >>
-  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by metis_tac[] >>
-  `le_chain_valid ctx.lctx_dfg [] op t` by metis_tac[] >>
-  `le_key_read ctx.lctx_addr_space key t = eval_operand op t` by
-    (irule le_configured_generation_read_local >> simp[] >> metis_tac[]) >>
+  `le_chain_valid ctx.lctx_dfg [] op t` by metis_tac[MEM_APPEND, MEM] >>
   `eval_operand op t = eval_operand r t` by metis_tac[le_chain_valid_eval] >>
-  drule_all le_configured_generation_address_local >> strip_tac >>
-  `!v. key = LK_Op (Var v) ==> EVERY (\q. v NOTIN le_occ_writes q) suffix` by
-    suspend "key" >>
-  `le_key_address ctx.lctx_addr_space key s = le_key_address ctx.lctx_addr_space key t` by
-    (drule_all le_prefix_suffix_key_address >> simp[le_occ_post_def]) >>
-  `le_read_address ctx.lctx_addr_space a s = le_read_address ctx.lctx_addr_space a t` by
-    suspend "read" >>
   `eval_operand r s = eval_operand r t` by suspend "operand" >>
-  gvs[le_key_read_def]
-QED
-
-Resume le_occ_prefix_homogeneous_current_local[key]:
-  rpt gen_tac >> disch_tac >> simp[EVERY_MEM] >> gen_tac >> disch_tac >>
-  irule le_present_occ_key_no_write >>
-  qexistsl [`C`, `ctx`, `pre ++ StepOcc bb n fuel u t::suffix`, `fn`, `i`, `s`, `s0`] >>
-  simp[] >> conj_tac
-  >- (rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_step_presence]) >>
-  rpt strip_tac >> gvs[] >> metis_tac[EVERY_MEM, le_homogeneous_phi_presence]
-QED
-
-Resume le_occ_prefix_homogeneous_current_local[read]:
-  `le_occ_chain (le_occ_after (StepOcc bb n fuel u t)) suffix s` by
-    (drule le_occ_prefix_chain >> simp[le_occ_chain_append, le_occ_chain_def] >> metis_tac[]) >>
-  `EVERY (le_occ_valid C fn) suffix` by
-    (drule le_occ_prefix_valid >> simp[]) >>
-  `EVERY (\q. !a. le_key_address ctx.lctx_addr_space key (le_occ_pre q) = SOME a /\
-    a < dimword (:256) ==>
-    le_read_address ctx.lctx_addr_space a (le_occ_after q) =
-    le_read_address ctx.lctx_addr_space a (le_occ_pre q)) suffix` by
-    (simp[EVERY_MEM] >> rpt strip_tac >> irule le_homogeneous_occ_read_local >>
-     simp[] >> qexistsl [`C`, `pre ++ StepOcc bb n fuel u t::suffix`, `fn`, `i`, `key`, `r`, `s`, `s0`] >>
-     simp[] >> reverse conj_tac
-     >- (qpat_x_assum `EVERY (le_homogeneous_retained_occ _ _ _ _) _` mp_tac >>
-         simp[EVERY_MEM]) >>
-     gvs[MEM_APPEND, MEM] >> metis_tac[]) >>
-  `le_key_address ctx.lctx_addr_space key (le_occ_after (StepOcc bb n fuel u t)) = SOME a` by
-    simp[le_absolute_key_after_post, le_occ_post_def] >>
-  drule_all le_occ_chain_retained_read >> simp[le_read_address_occ_after, le_occ_post_def]
+  simp[]
 QED
 
 Resume le_occ_prefix_homogeneous_current_local[operand]:
@@ -352,7 +495,7 @@ Theorem le_homogeneous_occ_read:
     (load_analyze ctx fn) /\
   le_occ_prefix C fn s0 es i s /\ MEM e es /\
   (!b n fuel x y. MEM (StepOcc b n fuel x y) es ==> dfg_assigns_sound ctx.lctx_dfg x) /\
-  le_homogeneous_retained_occ ctx fn key r e /\
+  le_homogeneous_retained_occ ctx fn graph key r e /\
   le_absolute_key ctx.lctx_addr_space key /\
   le_key_address ctx.lctx_addr_space key (le_occ_pre e) = SOME a /\
   a < dimword (:256) ==>
@@ -360,7 +503,7 @@ Theorem le_homogeneous_occ_read:
   le_read_address ctx.lctx_addr_space a (le_occ_pre e)
 Proof
   strip_tac >> irule le_homogeneous_occ_read_local >> simp[] >>
-  qexistsl [`C`, `es`, `fn`, `i`, `key`, `r`, `s`, `s0`] >> simp[] >>
+  qexistsl [`C`, `es`, `fn`, `graph`, `i`, `key`, `r`, `s`, `s0`] >> simp[] >>
   metis_tac[le_dfg_sound_inst_operands_valid]
 QED
 

@@ -1,6 +1,6 @@
 Theory loadElimStaticPointClosure
 Ancestors
-  loadElimStaticPhiClosure loadElimRoundStructure loadElimDefs
+  loadElimStaticPhiClosure loadElimRoundStructure loadElimRoundUniqueness loadElimDefs
   loadElimKeyShapeInvariant loadElimOriginHelpers branchOptCheckProofs
   passSimulationProps passTransform indexedLists venomWf venomInst
   venomExecProofs list rich_list arithmetic
@@ -259,6 +259,52 @@ Proof
   qpat_x_assum `LENGTH tb.bb_instructions - LENGTH orig.bb_instructions + n = _`
     SUBST1_TAC >>
   irule le_round_point_available >> simp[]
+QED
+
+Theorem le_round_preserves_original_points:
+  wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
+  le_configured_context ctx /\ fn_labels original = fn_labels fn /\
+  out = FST (load_elim_one su ctx g result original fn) /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions /\
+    !n. n < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n)
+        bb.bb_instructions).inst_outputs = (EL n ob.bb_instructions).inst_outputs /\
+      !v. def_available_at original ob (SOME (EL n ob.bb_instructions)) v ==>
+        def_available_at fn bb
+          (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n)
+            bb.bb_instructions)) v) ==>
+  !ob tb. MEM ob original.fn_blocks /\ MEM tb out.fn_blocks /\ ob.bb_label = tb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH tb.bb_instructions /\
+    !n. n < LENGTH ob.bb_instructions ==>
+      (EL (LENGTH tb.bb_instructions - LENGTH ob.bb_instructions + n)
+        tb.bb_instructions).inst_outputs = (EL n ob.bb_instructions).inst_outputs /\
+      !v. def_available_at original ob (SOME (EL n ob.bb_instructions)) v ==>
+        def_available_at out tb
+          (SOME (EL (LENGTH tb.bb_instructions - LENGTH ob.bb_instructions + n)
+            tb.bb_instructions)) v
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+  qabbrev_tac `out = FST (load_elim_one su ctx g result original fn)` >>
+  `wf_function out` by metis_tac[le_round_preserves_wf_function] >>
+  `fn_labels out = fn_labels fn` by simp[Abbr `out`] >>
+  `?bb. lookup_block tb.bb_label fn.fn_blocks = SOME bb` by
+    (irule le_round_current_label_lookup >> simp[] >> qexists `out` >> simp[]) >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = tb.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `lookup_block tb.bb_label original.fn_blocks = SOME ob /\
+    lookup_block tb.bb_label out.fn_blocks = SOME tb` by
+    metis_tac[MEM_lookup_block, wf_function_def, fn_labels_def] >>
+  first_x_assum (qspecl_then [`ob`, `bb`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by
+    (simp[Abbr `out`] >> irule le_round_block_length >> metis_tac[]) >>
+  conj_tac >- decide_tac >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `n` mp_tac) >> impl_tac >- simp[] >> strip_tac >>
+  conj_tac >- (unabbrev_all_tac >> metis_tac[le_round_original_point_outputs]) >>
+  rpt strip_tac >> unabbrev_all_tac >> irule le_round_original_point_available >>
+  metis_tac[]
 QED
 
 Theorem le_round_generated_output_available:

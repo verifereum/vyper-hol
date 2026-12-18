@@ -238,3 +238,99 @@ Proof
   >- simp[le_chain_valid_def]
   >- simp[le_chain_valid_def]
 QED
+
+Triviality le_step_available_operand:
+  wf_function fn /\ le_reachable_ssa fn /\ MEM bb fn.fn_blocks /\
+  MEM i bb.bb_instructions /\ step_inst fuel C i s = OK t /\
+  (!v. op = Var v ==> def_available_at fn bb (SOME i) v) ==>
+  eval_operand op t = eval_operand op s
+Proof
+  Cases_on `op` >> simp[eval_operand_def] >> strip_tac
+  >- metis_tac[le_available_not_output, le_reachable_ssa_unique, step_inst_preserves_lookup] >>
+  metis_tac[step_inst_preserves_labels_always]
+QED
+
+Theorem le_occ_available_copy_normalize_post:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ i.inst_opcode <> PHI /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph es /\ step_inst fuel C i s = OK t /\
+  (!v. op = Var v ==> def_available_at fn bb (SOME i) v) ==>
+  eval_operand (normalize_operand graph visited op) t = eval_operand op t
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (drule le_occ_prefix_active >> strip_tac >>
+     drule_all le_active_inst_lookup >> metis_tac[lookup_block_MEM, EL_MEM, optionTheory.SOME_11]) >>
+  `le_chain_valid graph visited op s` by
+    (irule le_occ_available_copy_chain_valid >> metis_tac[]) >>
+  `!v. normalize_operand graph visited op = Var v ==> def_available_at fn bb (SOME i) v` by
+    (rpt strip_tac >> irule le_copy_graph_normalize_available >> metis_tac[]) >>
+  `eval_operand (normalize_operand graph visited op) t =
+    eval_operand (normalize_operand graph visited op) s` by
+    (irule le_step_available_operand >> metis_tac[]) >>
+  `eval_operand op t = eval_operand op s` by
+    (irule le_step_available_operand >> metis_tac[]) >>
+  metis_tac[le_chain_valid_eval]
+QED
+
+Theorem le_occ_output_copy_normalize_post:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 es i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  n < LENGTH bb.bb_instructions /\ EL n bb.bb_instructions = i /\
+  i.inst_opcode <> PHI /\ MEM v i.inst_outputs /\
+  le_configured_context ctx /\ le_load_copy_graph ctx fn graph /\
+  le_copy_graph_sound graph (es ++ [StepOcc bb n fuel s t]) /\
+  step_inst fuel C i s = OK t ==>
+  eval_operand (normalize_operand graph [] (Var v)) t = lookup_var v t
+Proof
+  strip_tac >>
+  Cases_on `FLOOKUP graph.dfg_defs v` >- simp[Once normalize_operand_def, eval_operand_def] >>
+  rename1 `FLOOKUP graph.dfg_defs v = SOME copied` >>
+  reverse (Cases_on `copied.inst_opcode = ASSIGN`)
+  >- simp[Once normalize_operand_def, eval_operand_def] >>
+  Cases_on `copied.inst_operands` >- simp[Once normalize_operand_def, eval_operand_def] >>
+  Cases_on `t'` >> simp[Once normalize_operand_def, eval_operand_def] >>
+  rename1 `copied.inst_operands = [src]` >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ fn_reachable fn bb.bb_label` by
+    metis_tac[lookup_block_MEM, EL_MEM, le_occ_prefix_reachable] >>
+  `!w. src = Var w ==> def_available_at fn bb (SOME i) w` by
+    (rpt strip_tac >> irule le_copy_graph_output_source_available >> metis_tac[]) >>
+  `copied = mk_assign_inst i src /\ i.inst_outputs = [v]` by suspend "copied" >>
+  `lookup_var v t = eval_operand src s` by
+    (qpat_x_assum `le_copy_graph_sound _ _` mp_tac >>
+     simp[le_copy_graph_sound_def] >> strip_tac >>
+     first_x_assum (qspecl_then [`bb`, `n`, `fuel`, `s`, `t`, `v`, `src`] mp_tac) >>
+     simp[]) >>
+  `le_copy_graph_sound graph es` by
+    (fs[le_copy_graph_sound_def] >> metis_tac[]) >>
+  `eval_operand src t = eval_operand src s` by
+    (irule le_step_available_operand >> metis_tac[]) >>
+  `eval_operand (normalize_operand graph [v] src) t = eval_operand src t` by
+    (irule le_occ_available_copy_normalize_post >> metis_tac[]) >>
+  gvs[]
+QED
+
+Resume le_occ_output_copy_normalize_post[copied]:
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  qpat_x_assum `le_load_copy_graph _ _ _` mp_tac >>
+  simp[le_load_copy_graph_def] >> strip_tac >>
+  first_x_assum drule >> strip_tac
+  >- (`dfg_get_def (dfg_build_function fn) v = SOME copied` by simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      `?db. MEM db fn.fn_blocks /\ MEM copied db.bb_instructions` by
+        (fs[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
+      `copied = i` by metis_tac[ssa_form_output_unique] >>
+      `inst_wf i` by metis_tac[fn_inst_wf_def] >>
+      `i.inst_outputs = [v]` by
+        (fs[inst_wf_def] >> Cases_on `i.inst_outputs` >> gvs[] >>
+         Cases_on `t'` >> gvs[]) >>
+      gvs[mk_assign_inst_def, instruction_component_equality]) >>
+  `EL n' bb'.bb_instructions = i` by metis_tac[EL_MEM, ssa_form_output_unique, MEM] >>
+  gvs[mk_assign_inst_def]
+QED
+Finalise le_occ_output_copy_normalize_post

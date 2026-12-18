@@ -27,6 +27,13 @@ Definition le_copy_graph_sound_def:
       lookup_var v t = eval_operand op u
 End
 
+Theorem le_copy_graph_sound_subset:
+  le_copy_graph_sound graph es /\ (!e. MEM e sub ==> MEM e es) ==>
+  le_copy_graph_sound graph sub
+Proof
+  simp[le_copy_graph_sound_def] >> metis_tac[]
+QED
+
 Theorem le_copy_graph_source_available:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_load_copy_graph ctx fn graph /\
@@ -76,6 +83,29 @@ Proof
   simp[normalize_operand_def]
 QED
 
+Theorem le_copy_graph_output_source_available:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_load_copy_graph ctx fn graph /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ fn_reachable fn bb.bb_label /\
+  MEM v i.inst_outputs /\ FLOOKUP graph.dfg_defs v = SOME copied /\
+  copied.inst_opcode = ASSIGN /\ copied.inst_operands = [Var w] ==>
+  def_available_at fn bb (SOME i) w
+Proof
+  strip_tac >>
+  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
+  fs[le_load_copy_graph_def] >> first_x_assum drule >> strip_tac
+  >- (`dfg_get_def (dfg_build_function fn) v = SOME copied` by simp[dfg_get_def_def] >>
+      drule dfg_build_function_correct >> strip_tac >>
+      `?db. MEM db fn.fn_blocks /\ MEM copied db.bb_instructions` by
+        (fs[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
+      `copied = i` by metis_tac[ssa_form_output_unique] >>
+      irule le_reachable_ssa_ordinary_available >> gvs[]) >>
+  `MEM (EL n bb'.bb_instructions) bb'.bb_instructions` by simp[EL_MEM] >>
+  `EL n bb'.bb_instructions = i` by metis_tac[ssa_form_output_unique, MEM] >>
+  `bb' = bb` by metis_tac[wf_function_instruction_block] >>
+  gvs[mk_assign_inst_def]
+QED
+
 Theorem le_copy_graph_normalize_output_available:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_load_copy_graph ctx fn graph /\
@@ -92,16 +122,5 @@ Proof
   disj2_tac >> irule le_copy_graph_normalize_available >> simp[] >>
   qexistsl [`ctx`, `graph`, `src`, `[v]`] >> simp[] >>
   rpt strip_tac >> gvs[] >>
-  `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
-  fs[le_load_copy_graph_def] >> first_x_assum drule >> strip_tac
-  >- (`dfg_get_def (dfg_build_function fn) v = SOME copied` by simp[dfg_get_def_def] >>
-      drule dfg_build_function_correct >> strip_tac >>
-      `?db. MEM db fn.fn_blocks /\ MEM copied db.bb_instructions` by
-        (fs[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
-      `copied = i` by metis_tac[ssa_form_output_unique] >>
-      irule le_reachable_ssa_ordinary_available >> gvs[]) >>
-  `MEM (EL n bb'.bb_instructions) bb'.bb_instructions` by simp[EL_MEM] >>
-  `EL n bb'.bb_instructions = i` by metis_tac[ssa_form_output_unique, MEM] >>
-  `bb' = bb` by metis_tac[wf_function_instruction_block] >>
-  gvs[mk_assign_inst_def]
+  irule le_copy_graph_output_source_available >> metis_tac[]
 QED
