@@ -767,6 +767,69 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
+val write_step = ``\last (pre:string set -> compile_state -> bool) (m:'a compiler) post.
+  (!st. ci_mono st (SND (m st))) /\
+  !issued st v next. pre issued st /\ m st = (v,next) /\ ci_mono next last ==>
+    ?issued'. issued SUBSET issued' /\ post v issued' next``;
+
+Triviality write_step_bind:
+  ^write_step last pre m post /\
+  (!v. ^(inst [alpha |-> beta] write_step) last (post v) (k v) final) ==>
+  ^(inst [alpha |-> beta] write_step) last pre (comp_bind m k) final
+Proof
+  BETA_TAC >> strip_tac >> conj_tac
+  >- (gen_tac >> Cases_on `m st` >> rename1 `m st = (v,mid)` >>
+      simp[comp_bind_def] >> irule ci_mono_trans >> qexists_tac `mid` >>
+      qpat_assum `!u. (!st. ci_mono st (SND (k u st))) /\ _`
+        (qspec_then `v` strip_assume_tac) >>
+      conj_tac >> metis_tac[pairTheory.SND]) >>
+  rpt gen_tac >> Cases_on `m st` >> rename1 `m st = (u,mid)` >>
+  qpat_assum `m st = (u,mid)` (fn th =>
+    simp_tac (srw_ss()) [NoAsms, comp_bind_def, pairTheory.UNCURRY, LET_THM, th]) >>
+  strip_tac >>
+  qpat_assum `!u. (!st. ci_mono st (SND (k u st))) /\ _`
+    (qspec_then `u` strip_assume_tac) >>
+  `ci_mono mid next` by metis_tac[pairTheory.SND] >>
+  qpat_x_assum `!xs st v next. pre xs st /\ _ ==> _`
+    (qspecl_then [`issued`, `st`, `u`, `mid`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[ci_mono_trans]) >>
+  strip_tac >>
+  qpat_x_assum `!xs st v next. post u xs st /\ _ ==> _`
+    (qspecl_then [`issued'`, `mid`, `v`, `next`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[SUBSET_TRANS]
+QED
+
+Triviality write_step_ignore_bind:
+  ^write_step last pre m (\v. midpost) /\
+  ^(inst [alpha |-> beta] write_step) last midpost tail final ==>
+  ^(inst [alpha |-> beta] write_step) last pre (comp_ignore_bind m tail) final
+Proof
+  simp_tac (srw_ss()) [comp_ignore_bind_def] >>
+  ACCEPT_TAC (BETA_RULE (Q.INST [`k` |-> `\v. tail`, `post` |-> `\v. midpost`]
+    write_step_bind) |> SIMP_RULE (srw_ss()) [])
+QED
+
+Triviality write_step_return:
+  ^write_step last pre (comp_return v) (\w issued st. w = v /\ pre issued st)
+Proof
+  simp[comp_return_def, ci_mono_refl] >> rpt strip_tac >>
+  qexists_tac `issued` >> simp[]
+QED
+
+Triviality write_step_consequence:
+  (!issued st. pre issued st ==> pre' issued st) /\
+  ^write_step last pre' m post' /\
+  (!v issued st. post' v issued st ==> post v issued st) ==>
+  ^write_step last pre m post
+Proof
+  BETA_TAC >> strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!xs st v next. pre' xs st /\ _ ==> _`
+    (qspecl_then [`issued`, `st`, `v`, `next`] mp_tac) >>
+  impl_tac >- (simp[] >> first_assum irule >> simp[]) >>
+  strip_tac >> qexists_tac `issued'` >> simp[] >> first_assum irule >> simp[]
+QED
+
 Triviality drop_instruction_prefix:
   DROP (LENGTH xs + LENGTH ys) (xs ++ (ys ++ zs)) = zs
 Proof
