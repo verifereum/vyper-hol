@@ -8012,8 +8012,8 @@ Proof
   (* Close the child row and resume the parent, keeping historical cuts. *)
   mp_tac
     (dftPacketReturnEdgeAssemblyTheory.dft_packet_return_edge_clauses_readings_at
-     |> Q.INST_TYPE [`:'a` |-> `:execution_state`]
-     |> Q.INST [`readings_of` |-> `callTrace$gas_readings`, `shape` |-> `shape`]
+     |> Q.INST [`readings_of` |-> `(gas_readings : 'a -> bytes32 list)`,
+                `shape` |-> `shape`]
      |> Q.SPECL [`N`,`C7`,`C8`,`root_sf`,`root_tf`,`root_entry`,`j`,`obs`,
           `acts`,`blocks`,`calls`,`ms_tab`,`es_tab`,`ks_tab`]
      |> Q.INST [`b` |-> `(e,cid)::a`, `stk` |-> `f'::rest`, `f` |-> `f'`,
