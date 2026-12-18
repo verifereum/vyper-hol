@@ -87,7 +87,7 @@
  *     raw run's, up to the dead bytes.  ctx_rq_upto is the cut version of
  *     ctx_abort_rq; it is what the consumer composes with the source/raw
  *     alignment, and is the new S4 obligation of the route through
- *     focus_producer_finalizer.  The codegen request prefix (EVM call trace
+ *     focus_finalizer_selected_request_replay_own.  The codegen request prefix (EVM call trace
  *     against the optimized Venom run up to the cut) belongs to the
  *     consumer, not this header.  Scope: GATED, as (A).
  *     The header is the Definition call_guard_gas_link_stmt, the statement
