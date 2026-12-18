@@ -14,7 +14,7 @@ Ancestors
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
-  vyperTypeContractContext constSubstMods
+  vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -1271,6 +1271,32 @@ Proof
   fs[check_function_body_def, consts_env_mods_singleton, subst_consts_mods_singleton,
      whitelistCheckerDeclsTheory.function_entry_env_fn_sigs, vyperTypeSystemTheory.defaults_env_def] >>
   gvs[]
+QED
+
+Triviality typed_internal_call_occurrence:
+  (!env e. well_typed_expr env e /\
+     supported_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) e ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt)) /\
+  (!env e. IS_SOME (type_place_expr env e) /\
+     supported_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) e ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt)) /\
+  (!env tgt. IS_SOME (type_place_target env tgt) /\
+     supported_target_exists ($= (Call ty (IntCall ann callee) args dflt)) tgt ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt)) /\
+  (!env es. well_typed_exprs env es /\
+     supported_exprs_exists ($= (Call ty (IntCall ann callee) args dflt)) es ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt)) /\
+  (!env opt. well_typed_opt env opt /\
+     supported_opt_exists ($= (Call ty (IntCall ann callee) args dflt)) opt ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt)) /\
+  (!env fields. well_typed_named_exprs env fields /\
+     supported_fields_exists ($= (Call ty (IntCall ann callee) args dflt)) fields ==>
+     well_typed_expr env (Call ty (IntCall ann callee) args dflt))
+Proof
+  ho_match_mp_tac well_typed_expr_ind >> rpt conj_tac >>
+  rpt strip_tac >>
+  gvs[well_typed_expr_def, supported_expr_exists_def, IS_SOME_EXISTS, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 Triviality checked_internal_package_call_layout:
