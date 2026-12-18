@@ -4850,3 +4850,54 @@ Theorem wave_witness_covered_gives_old:
 Proof
   mono_tac
 QED
+
+(* Endpoint (b): window_exit_request_agrees pins the stage-9 run's readings
+   at RD ++ pad, a term its proof uses only whole.  Restated with a free RD,
+   the endpoint's own stage-9 run (canonical pad) supplies it through
+   create_halt_run_pin and stage 9's instruction well-formedness. *)
+val wera_old_tm = concl createWindowExitRequestTheory.window_exit_request_agrees;
+val (wera_rd_old, wera_rd_new, window_exit_request_free_rd_text) =
+  let
+    val (vs, body) = strip_forall wera_old_tm
+    val rd = valOf (List.find (fn v => fst (dest_var v) = "RD") vs)
+    val pad = valOf (List.find (fn v => fst (dest_var v) = "pad") vs)
+    val old = ``^rd ++ ^pad``
+    val n = length (find_terms (aconv old) body)
+    val () = if n = 1 then () else raise Fail ("RD ++ pad found " ^ Int.toString n ^ " times")
+  in (old, rd, list_mk_forall (vs, subst [old |-> rd] body)) end;
+
+val () = print_text "endpoint (b): window_exit_request_agrees with the pinned readings free"
+  window_exit_request_free_rd_text;
+
+Theorem window_exit_request_free_rd_gives_old:
+  ^(mk_imp (window_exit_request_free_rd_text, wera_old_tm))
+Proof
+  disch_then (fn th => rpt gen_tac >>
+    ACCEPT_TAC (INST [wera_rd_new |-> wera_rd_old] (SPEC_ALL th)))
+QED
+
+val endpoint_pin_supply_text =
+  let
+    val (_, body) = strip_forall window_exit_request_free_rd_text
+    val run = hd (find_terms (fn u => is_app_of ``create_halt_run`` u andalso
+                                      length (snd (strip_comb u)) = 6) (fst (dest_imp body)))
+    val [pred, fnv, bbv, jv, tv, st] = snd (strip_comb run)
+    val M = valOf (List.find (fn v => fst (dest_var v) = "M") (free_vars pred))
+    val pinned = filter (fn v => mem (fst (dest_var v)) ["RQ", "SZ", "rq", "RD"]) (free_vars pred)
+    val () = if length pinned = 4 then () else raise Fail "pin variables not as read"
+  in
+    close_tm (mk_imp (``EVERY inst_wf ^bbv.bb_instructions /\
+                         create_halt_run ^M ^fnv ^bbv ^jv ^tv ^st``,
+                      list_mk_exists (pinned, run)))
+  end;
+
+val () = print_text "endpoint (b): the stage-9 run gives the free-readings pin" endpoint_pin_supply_text;
+
+Theorem endpoint_pin_supply:
+  ^endpoint_pin_supply_text
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all createHaltRunPinTheory.create_halt_run_pin >> strip_tac >>
+  (fn (asl, w) => MAP_EVERY EXISTS_TAC (fst (strip_exists w)) (asl, w)) >>
+  first_assum ACCEPT_TAC
+QED
