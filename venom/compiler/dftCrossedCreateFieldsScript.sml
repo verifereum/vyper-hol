@@ -61,7 +61,9 @@ Theorem crossed_create_prefix_comparison:
   inv_ev_ftrace orc p d C (FILTER keep tp) s0 ry ==>
   ry.vs_call_ctx = sy.vs_call_ctx /\
   (!op. MEM op y.inst_operands ==> eval_operand op ry = eval_operand op sy) /\
-  ry.vs_requests = sy.vs_requests /\ ry.vs_outcomes = sy.vs_outcomes
+  ry.vs_requests = sy.vs_requests /\ ry.vs_outcomes = sy.vs_outcomes /\
+  ry.vs_memory = sy.vs_memory /\ ry.vs_accounts = sy.vs_accounts /\
+  ry.vs_transient = sy.vs_transient
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ALL_DISTINCT (tp ++ y::ts)` by metis_tac[ALL_DISTINCT_PERM] >>
@@ -98,7 +100,7 @@ Proof
   mp_tac (Q.INST [`c` |-> `y`, `xs` |-> `te`, `s` |-> `m'`, `t` |-> `ry`]
     create_swap_crossed_fields) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  metis_tac[inv_ftrace_call_ctx]
+  asm_rewrite_tac[] >> metis_tac[inv_ftrace_call_ctx]
 QED
 
 Resume crossed_create_prefix_comparison[source]:
@@ -241,7 +243,9 @@ Theorem crossed_create_fields:
     tOracle ry ==>
   ry.vs_call_ctx = sy.vs_call_ctx /\
   (!op. MEM op y.inst_operands ==> eval_operand op ry = eval_operand op sy) /\
-  ry.vs_requests = sy.vs_requests /\ ry.vs_outcomes = sy.vs_outcomes
+  ry.vs_requests = sy.vs_requests /\ ry.vs_outcomes = sy.vs_outcomes /\
+  ry.vs_accounts = sy.vs_accounts /\ ry.vs_transient = sy.vs_transient /\
+  (!off sz. read_memory off sz ry = read_memory off sz sy)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `source = srcpre ++ inst::srcpost` >>
@@ -288,7 +292,7 @@ Proof
     `ry` |-> `ry with vs_inst_idx := s0.vs_inst_idx + LENGTH (FILTER keep_nonassert (consumed ++ a))`]
     crossed_create_prefix_comparison) >>
   impl_tac >- suspend "prefix" >>
-  simp[eval_op_inst_idx, FILTER_APPEND_DISTRIB]
+  simp[eval_op_inst_idx, FILTER_APPEND_DISTRIB, read_memory_def]
 QED
 
 Resume crossed_create_fields[prefix]:
