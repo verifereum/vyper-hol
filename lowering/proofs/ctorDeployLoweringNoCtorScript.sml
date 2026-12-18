@@ -438,7 +438,7 @@ Theorem no_ctor_identity_mapped:
   unit.cu_context.ctx_functions = [fn] /\
   execute_configured_fn_pass rpolicy pass unit s fn =
     SOME <| fpo_function := fn; fpo_label_map := []; fpo_data_relabels := []; fpo_supply := s |> /\
-  run_mapped_functions rpolicy pass unit s = SOME (unit',s') ==>
+  run_mapped_functions rpolicy [pass] unit s = SOME (unit',s') ==>
   unit' = unit /\ s' = s
 Proof
   simp[run_mapped_functions_def, venomInstTheory.ctx_fn_names_def,
@@ -455,8 +455,8 @@ Theorem no_ctor_prewalk:
          mk_inst 2 RETURN [Var "%0"; Lit n] []] |>] /\
   unit.cu_context.ctx_functions = [fn] /\
   run_pipeline_stages rpolicy
-    [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
-     PS_MapFunctions (CFP_Simple VP_DretDesugar); PS_DiscardAnalyses]
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar]; PS_DiscardAnalyses]
     unit s = SOME (unit',s') ==>
   unit' = unit /\ s' = s
 Proof
@@ -1503,8 +1503,8 @@ Theorem no_ctor_pipeline_singleton_walk:
   run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit =
     SOME out /\
   run_pipeline_stages rpolicy
-    [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
-     PS_MapFunctions (CFP_Simple VP_DretDesugar); PS_DiscardAnalyses]
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar]; PS_DiscardAnalyses]
     unit (init_ir_supply unit) = SOME (unit,init_ir_supply unit) /\
   unit.cu_context.ctx_entry = SOME name /\
   fcg_postorder (fcg_analyze unit.cu_context) name = [name] /\
@@ -1549,8 +1549,8 @@ Proof
     simp[venomInstTheory.mk_venom_context_def] >>
   `raw.fn_name = "__deploy"` by simp[venomInstTheory.mk_raw_function_def] >>
   `?pre_unit pre_supply. run_pipeline_stages rpolicy
-    [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
-     PS_MapFunctions (CFP_Simple VP_DretDesugar); PS_DiscardAnalyses]
+    [PS_MapFunctions [CFP_Simple VP_SimplifyCFG];
+     PS_MapFunctions [CFP_Simple VP_DretDesugar]; PS_DiscardAnalyses]
     dunit (init_ir_supply dunit) = SOME (pre_unit,pre_supply)` by
     (qpat_x_assum `deploy_phases _ _ _ _` mp_tac >>
      simp[deploy_phases_def, o1PipelineCorrectTheory.o1_pipeline_def,

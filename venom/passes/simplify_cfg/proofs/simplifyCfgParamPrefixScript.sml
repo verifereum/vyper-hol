@@ -377,7 +377,7 @@ QED
 Theorem run_pre_walk_simplify_cfg_canonical_param_prefix:
   o1_ctx_shape unit.cu_context /\ ALL_DISTINCT (unit_label_namespace unit) /\
   EVERY canonical_param_prefix unit.cu_context.ctx_functions /\
-  run_pipeline_stage rpolicy (PS_MapFunctions (CFP_Simple VP_SimplifyCFG))
+  run_pipeline_stage rpolicy (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
     unit (init_ir_supply unit) = SOME (out,supply) ==>
   EVERY canonical_param_prefix out.cu_context.ctx_functions
 Proof
