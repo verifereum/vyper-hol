@@ -140,7 +140,7 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inv_lookup_missing_predecessors_at))
 QED
 
-Triviality inv_lookup_missing_create_stop:
+Theorem inv_lookup_missing_create_stop:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
   lookup_block name fn'.fn_blocks = SOME bb' /\
