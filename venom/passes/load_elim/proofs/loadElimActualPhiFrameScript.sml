@@ -167,17 +167,6 @@ Proof
      simp[le_phi_prefix_def]) >> gvs[le_actual_prepend_phi_prefix]
 QED
 
-Theorem le_snapshot_batch_controls:
-  !xs r q. le_snapshot_batch read r xs = SOME q ==>
-    q.vs_current_bb = r.vs_current_bb /\
-    q.vs_inst_idx = r.vs_inst_idx /\ q.vs_prev_bb = r.vs_prev_bb /\
-    q.vs_labels = r.vs_labels
-Proof
-  Induct >> simp[le_snapshot_batch_def] >> rpt gen_tac >>
-  simp[AllCaseEqs()] >> strip_tac >> gvs[update_var_def] >>
-  first_x_assum drule >> simp[]
-QED
-
 Theorem le_occ_prefix_actual_phis_frame:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\

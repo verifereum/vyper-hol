@@ -769,7 +769,7 @@ Proof
   >- (drule loadElimOccurrenceInversionTheory.le_occ_prefix_phi_semantics >> strip_tac >>
       qpat_x_assum `eval_phis u _ = OK p` mp_tac >>
       rewrite_tac[loadElimOperationalHistoryTheory.le_eval_phis_snapshot] >> strip_tac >>
-      drule loadElimActualPhiFrameTheory.le_snapshot_batch_controls >> strip_tac >>
+      drule loadElimPhiTransportTheory.le_snapshot_batch_controls >> strip_tac >>
       fs[le_padded_control_def, Excl "isPREFIX"]) >>
   first_assum ACCEPT_TAC
 QED
@@ -829,7 +829,7 @@ Proof
   `p.vs_current_bb = u.vs_current_bb` by
     (qpat_x_assum `eval_phis u _ = OK p` mp_tac >>
      rewrite_tac[loadElimOperationalHistoryTheory.le_eval_phis_snapshot] >>
-     strip_tac >> drule loadElimActualPhiFrameTheory.le_snapshot_batch_controls >> simp[]) >>
+     strip_tac >> drule loadElimPhiTransportTheory.le_snapshot_batch_controls >> simp[]) >>
   `t.vs_current_bb = u.vs_current_bb` by fs[le_padded_control_def] >>
   `le_configured_context ctx` by fs[le_round_ready_disjoint_def, le_round_ready_names_def] >>
   qmatch_asmsub_abbrev_tac `eval_phis t bt.bb_instructions` >>
@@ -868,7 +868,7 @@ Resume le_coupled_run[exit]:
      fs[get_instruction_def, Excl "isPREFIX"] >>
      qpat_x_assum `eval_phis v _ = OK pp` mp_tac >>
      rewrite_tac[loadElimOperationalHistoryTheory.le_eval_phis_snapshot] >>
-     strip_tac >> drule loadElimActualPhiFrameTheory.le_snapshot_batch_controls >>
+     strip_tac >> drule loadElimPhiTransportTheory.le_snapshot_batch_controls >>
      simp[Excl "isPREFIX"] >> strip_tac >>
      qexists_tac `nb` >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
   `~v'.vs_halted` by
@@ -930,7 +930,7 @@ Proof
   irule (cj 1 le_occ_prefix_rules) >> simp[active_inst_def] >>
   qpat_x_assum `eval_phis s0 _ = OK p` mp_tac >>
   rewrite_tac[loadElimOperationalHistoryTheory.le_eval_phis_snapshot] >>
-  strip_tac >> drule loadElimActualPhiFrameTheory.le_snapshot_batch_controls >>
+  strip_tac >> drule loadElimPhiTransportTheory.le_snapshot_batch_controls >>
   simp[Excl "isPREFIX"] >> strip_tac >>
   fs[get_instruction_def, Excl "isPREFIX"] >>
   qexists_tac `bb` >> metis_tac[lookup_block_MEM, lookup_block_label]

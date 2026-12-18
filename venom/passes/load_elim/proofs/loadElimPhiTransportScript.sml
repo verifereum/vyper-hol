@@ -115,3 +115,14 @@ Proof
   conj_tac >- simp[] >> qexists_tac `s` >> simp[] >>
   rpt strip_tac >> irule le_eval_one_phi_agreement >> simp[] >> metis_tac[]
 QED
+
+Theorem le_snapshot_batch_controls:
+  !xs r q. le_snapshot_batch read r xs = SOME q ==>
+    q.vs_current_bb = r.vs_current_bb /\
+    q.vs_inst_idx = r.vs_inst_idx /\ q.vs_prev_bb = r.vs_prev_bb /\
+    q.vs_labels = r.vs_labels
+Proof
+  Induct >> simp[le_snapshot_batch_def] >> rpt gen_tac >>
+  simp[AllCaseEqs()] >> strip_tac >> gvs[update_var_def] >>
+  first_x_assum drule >> simp[]
+QED
