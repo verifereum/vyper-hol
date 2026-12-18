@@ -232,7 +232,8 @@ Definition icf_auth_ok_def:
               (ctx_fns : ir_function list)
               (rma : (string, bool list) fmap) : bool <=>
     (?inst. icf_invoke_has_ret_buf fn_meta ctx_fns inst) \/
-    (?inst pos. inst.inst_opcode = INVOKE /\ icf_is_readonly_op rma inst pos)
+    (?inst pos. inst.inst_opcode = INVOKE /\
+                icf_is_readonly_user_op ctx_fns rma inst pos)
 End
 
 (* Original header before the scratch arity adaptation.

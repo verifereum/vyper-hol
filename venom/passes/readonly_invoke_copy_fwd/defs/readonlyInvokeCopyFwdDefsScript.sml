@@ -61,7 +61,8 @@ Definition ricf_has_mutable_sibling_def:
     EXISTS (\(invoke_inst, rewritten_pos).
       EXISTS (\(pos, op).
         if pos = (0 : num) \/ pos = rewritten_pos then F
-        else if icf_is_readonly_op ctx.icf_rma invoke_inst pos then F
+        else if icf_is_readonly_user_op ctx.icf_functions ctx.icf_rma
+                  invoke_inst pos then F
         else
           case icf_assign_root_op ctx.icf_multi_defined ctx.icf_dfg op of
             NONE => T
@@ -125,7 +126,7 @@ Definition ricf_try_forward_def:
                        if inst.inst_id = copy_inst.inst_id then SOME sites
                        else NONE  (* other mcopy dst use *)
                      else if inst.inst_opcode = INVOKE /\
-                             icf_is_readonly_op ctx.icf_rma inst pos
+                             icf_is_readonly_user_op ctx.icf_functions ctx.icf_rma inst pos
                      then SOME ((inst, pos) :: sites)
                      else NONE)  (* invalid use *)
                  (SOME []) use_positions in
