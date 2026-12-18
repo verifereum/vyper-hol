@@ -44,3 +44,4 @@ A fate marked (read) rests on a statement read. One marked (proposal) rests on t
 - Case B walk, R44 texts (requestCutCreateHaltTexts): six per-pass statements (MakeSSA for passes 0 and 4, LowerDload, ConcretizeMemLoc, FmpLowering, SimplifyCFG, SingleUseExpansion) under oversized_create_walk_text, each with the request-recording hypothesis; the count comes from the reach invariant. (texts, sol proves)
 - raw_reachable_oracle_length NEW (R45): raw form of frame_reachable_oracle_length through ptr_raw_reachable_frame. (text, sol proves)
 - o1_pre_walk_reached_external_operands (o1CreateSizeTransport:673, Triviality): conclusion gains s.vs_outcomes = t.vs_outcomes (R45 text); its last step already has it. (restated triviality, sol)
+- no_outcome_create_fails NEW (R46, text beside asm_frame_create_failure_starved): non-static CREATE/CREATE2 with no outcome left makes step_create fail. (text, sol proves)
