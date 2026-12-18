@@ -1,8 +1,7 @@
 (*
  * NOT FOR LANDING. Scratch trial draft: a concrete executable memory
- * dead-store analysis for the DSE pass at AddrSp_Memory, following the
- * pinned dead_store_elimination.py rule by rule, and a copy of the pass
- * without its NOP-clearing calls.
+ * dead-store analysis for the DSE pass at AddrSp_Memory, and a copy of
+ * the pass without its NOP-clearing calls.
  *)
 Theory dseConcreteDraft
 Ancestors
@@ -125,8 +124,7 @@ Definition dse_function_keep_nops_def:
     dse_function_space_keep_nops analysis_fn AddrSp_Transient fn2
 End
 
-(* Liveness that ignores the store's own reads, as the pin's alias-set
-   short cuts do. *)
+(* Liveness that ignores the store's own reads. *)
 Definition block_has_unclobbered_read_except_def:
   block_has_unclobbered_read_except id (aliases : alias_sets) bp space
                                     store_loc fn lbl <=>
@@ -168,9 +166,8 @@ Definition dse_mem_def_live_except_def:
          target_lbl)
 End
 
-(* The dead-store contract widened to what the pin deletes: abstract
-   stores with unknown offset or size, empty writes, and stores whose
-   only reader is the store itself. *)
+(* Widened dead-store contract: abstract stores with unknown offset or
+   size, empty writes, and stores read only by themselves. *)
 Definition all_dead_stores_pin_def:
   all_dead_stores_pin dead_ids cfg aliases bp (space : addr_space) fn <=>
     let dfg = dfg_build_function fn in
