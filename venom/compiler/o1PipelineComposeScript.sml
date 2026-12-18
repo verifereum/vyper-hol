@@ -1197,36 +1197,6 @@ Proof
   qexists_tac `vs_in` >> simp[] >> strip_tac >> first_x_assum drule >> simp[]
 QED
 
-Theorem o1_pipeline_sim_revert_empty:
-  run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit =
-    SOME out /\
-  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
-  o1_ctx_shape out.po_unit.cu_context /\
-  entry_fn_first out.po_unit.cu_context /\
-  !D fmp vs_out. dead_wf D /\ o1_run_state_ok vs_out ==>
-    ?vs_in. raw_variant fmp vs_in vs_out /\
-      (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
-       ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
-         unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       o1_lowered_inv out.po_unit.cu_context vs_out /\
-       (!fuel post. run_context fuel unit.cu_context vs_in = Abort Revert_abort post /\
-                    post.vs_returndata = [] ==>
-         ?tpost. run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
-                   out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
-                 tpost.vs_returndata = []))
-Proof
-  strip_tac >> drule_all o1_pipeline_sim_revert_payload >>
-  strip_tac >> asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!D fmp vs_out. _` (qspecl_then [`D`, `fmp`, `vs_out`] mp_tac) >>
-  asm_rewrite_tac[] >>
-  disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
-  qexists_tac `vs_in` >> asm_rewrite_tac[] >> strip_tac >>
-  first_x_assum drule >> simp[] >> strip_tac >> simp[] >>
-  rpt strip_tac >> first_x_assum drule >> simp[]
-QED
-
 Theorem o1_ctx_shape_unit_shape_ok:
   o1_ctx_shape unit.cu_context /\ entry_fn_first unit.cu_context ==>
   unit_shape_ok unit
