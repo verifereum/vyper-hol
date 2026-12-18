@@ -55,28 +55,6 @@ Proof
       passSharedDefsTheory.mk_nop_inst_def]
 QED
 
-Theorem le_prepend_definition_retained:
-  le_configured_context ctx /\ EVERY inst_wf bb.bb_instructions /\
-  MEM i bb.bb_instructions /\ MEM v i.inst_outputs ==>
-  ?j. MEM j (analysis_block_transform_prepend NONE result
-      (load_phi_prepend actions) (\ll inst. [load_elim_inst ctx actions ll inst])
-      bb).bb_instructions /\ MEM v j.inst_outputs
-Proof
-  strip_tac >>
-  `?n. n < LENGTH bb.bb_instructions /\ EL n bb.bb_instructions = i` by
-    metis_tac[MEM_EL] >>
-  qexists `load_elim_inst ctx actions (df_at NONE result bb.bb_label n) i` >>
-  reverse conj_tac
-  >- metis_tac[le_configured_outputs_retained, EVERY_MEM] >>
-  simp[analysis_block_transform_prepend_def, load_phi_prepend_def,
-    flat_mapi_singleton, MEM_APPEND] >>
-  `MEM (load_elim_inst ctx actions (df_at NONE result bb.bb_label n) i)
-    (MAPi (\idx inst. load_elim_inst ctx actions
-      (df_at NONE result bb.bb_label idx) inst) bb.bb_instructions)` by
-    (simp[indexedListsTheory.MEM_MAPi] >> qexists `n` >> simp[]) >>
-  metis_tac[TAKE_DROP, MEM_APPEND]
-QED
-
 Theorem le_round_endpoint_available:
   fn_inst_wf fn /\ le_configured_context ctx /\
   MEM pb fn.fn_blocks /\ def_available_at fn pb NONE v ==>
