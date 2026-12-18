@@ -39,33 +39,35 @@ Proof
  qpat_x_assum `s.vs_immutables = _` (fn th => rewrite_tac[GSYM th]) >> simp[]
 QED
 
+Theorem cse_sstore_slot_replay:
+ sload key s = sload key (sstore key value u) ==> sstore key value s = s
+Proof
+ simp[sload_def, contract_storage_def, sstore_def, vfmStateTheory.lookup_account_def,
+      vfmStateTheory.lookup_storage_def, vfmStateTheory.update_storage_def,
+      combinTheory.APPLY_UPDATE_THM] >> disch_then (SUBST1_TAC o SYM) >>
+ simp[combinTheory.APPLY_UPDATE_ID]
+QED
+
+Theorem cse_tstore_slot_replay:
+ tload key s = tload key (tstore key value u) ==> tstore key value s = s
+Proof
+ simp[tload_def, contract_transient_def, tstore_def, vfmStateTheory.lookup_storage_def,
+      vfmStateTheory.update_storage_def, combinTheory.APPLY_UPDATE_THM] >>
+ disch_then (SUBST1_TAC o SYM) >> simp[combinTheory.APPLY_UPDATE_ID]
+QED
+
 Theorem cse_sstore_replay:
  contract_storage s = contract_storage (sstore key value u) ==>
  sstore key value s = s
 Proof
- rewrite_tac[contract_storage_def, sstore_def,
-      vfmStateTheory.lookup_account_def, combinTheory.APPLY_UPDATE_THM] >>
- strip_tac >>
- `update_storage key value
-    (lookup_account s.vs_call_ctx.cc_address s.vs_accounts).storage =
-    (lookup_account s.vs_call_ctx.cc_address s.vs_accounts).storage` by
-   (gvs[vfmStateTheory.lookup_account_def, vfmStateTheory.update_storage_def,
-        combinTheory.UPDATE_EQ]) >>
- qpat_x_assum `update_storage _ _ _ = _`
-   (mp_tac o REWRITE_RULE [vfmStateTheory.lookup_account_def]) >>
- qpat_x_assum `(s.vs_accounts _).storage = _` kall_tac >>
- strip_tac >> simp[] >>
- simp[combinTheory.APPLY_UPDATE_ID]
+ strip_tac >> irule cse_sstore_slot_replay >> qexists_tac `u` >> simp[sload_def]
 QED
 
 Theorem cse_tstore_replay:
  contract_transient s = contract_transient (tstore key value u) ==>
  tstore key value s = s
 Proof
- simp[contract_transient_def, tstore_def, combinTheory.APPLY_UPDATE_THM,
-      vfmStateTheory.update_storage_def] >> strip_tac >>
- qpat_x_assum `s.vs_transient _ = _`
-   (fn th => rewrite_tac[GSYM th]) >> simp[combinTheory.APPLY_UPDATE_ID]
+ strip_tac >> irule cse_tstore_slot_replay >> qexists_tac `u` >> simp[tload_def]
 QED
 
 Theorem cse_exec_write2_replay:
@@ -150,6 +152,32 @@ Proof
    (mp_then Any mp_tac (Q.INST [`R` |->
       `\v s. contract_transient s = contract_transient v`] cse_exec_write2_replay)) >>
  disch_then irule >> simp[] >> metis_tac[cse_tstore_replay]
+QED
+
+Theorem cse_selected_SSTORE_slot_replay:
+ src.inst_opcode = SSTORE /\ inst.inst_opcode = SSTORE /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!key value. MAP (\op. eval_operand op u) src.inst_operands =
+    [SOME key; SOME value] ==> sload key s = sload key v) ==> t = s
+Proof
+ strip_tac >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ irule cse_sstore_slot_replay >> metis_tac[]
+QED
+
+Theorem cse_selected_TSTORE_slot_replay:
+ src.inst_opcode = TSTORE /\ inst.inst_opcode = TSTORE /\
+ step_inst_base src u = OK v /\ step_inst_base inst s = OK t /\
+ MAP (\op. eval_operand op u) src.inst_operands =
+ MAP (\op. eval_operand op s) inst.inst_operands /\
+ (!key value. MAP (\op. eval_operand op u) src.inst_operands =
+    [SOME key; SOME value] ==> tload key s = tload key v) ==> t = s
+Proof
+ strip_tac >> cseReplayLib.selected_base_tac >>
+ gvs[AllCaseEqs(), exec_write2_def] >>
+ irule cse_tstore_slot_replay >> metis_tac[]
 QED
 
 Theorem cse_selected_copy_replay:
