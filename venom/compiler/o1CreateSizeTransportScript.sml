@@ -956,11 +956,13 @@ Proof
     simplify_cfg_reached_external_operands) >> metis_tac[]
 QED
 
-Triviality create_size_pre_walk_clip:
+Theorem create_size_pre_walk_clip:
   o1_ctx_shape C /\ o1_pre_walk_inv D C v /\
   mem_inv (\ctx fn i s. inst_dload_in_section i s /\
     s.vs_code = v.vs_code /\ s.vs_data_section = v.vs_data_section) C v /\
   v.vs_outcomes = short ++ tail ==>
+  (?lo. fixed_region_reserved lo C /\
+        raw_safe_rq_upto D lo (LENGTH short + LENGTH v.vs_requests) C v) /\
   o1_pre_walk_inv D C (v with vs_outcomes := short)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -978,6 +980,7 @@ Proof
      >- (fs[taint_within_rq_upto_def, taint_within_def, final_taint_def] >>
          metis_tac[]) >>
      fs[mem_inv_raw_reachable] >> metis_tac[]) >>
+  conj_tac >- (qexists_tac `lo` >> simp[]) >>
   mp_tac (Q.INST [`vs` |-> `v`, `C` |-> `C`, `D` |-> `D`, `lo` |-> `lo`,
     `entry` |-> `entry`, `f` |-> `fn`, `lbl` |-> `lbl`,
     `k` |-> `LENGTH short + LENGTH v.vs_requests`, `n` |-> `0`,
