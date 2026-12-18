@@ -395,8 +395,8 @@ Theorem compile_internal_fixed_region_joint:
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     !D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s G' tn' /\
-      !explicit.
-        gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s,G,tn) []
+      !explicit retaint.
+        gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s,G,tn) []
           (OK (t with vs_inst_idx :=
                  s.vs_inst_idx + LENGTH (emitted_insts sa sb)), G', tn')
 Proof

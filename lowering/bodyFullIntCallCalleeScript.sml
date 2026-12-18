@@ -776,8 +776,8 @@ Theorem intcall_callee_reserve[local]:
      else imm = NONE) /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-                   (OK u,G',tn')
+    !D explicit retaint. gas_origin_ptr_path retaint
+      (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
 Proof
   reverse (Cases_on `reserve`)
   >- (simp[comp_return_def] >> strip_tac >> gvs[] >>
@@ -4328,8 +4328,8 @@ Proof
   drule_all intcall_callee_reserve >>
   disch_then (qspecl_then [`tncap`, `MAP (op_prov G) arg_ops`, `Gcap`] strip_assume_tac) >>
   rename1 `at_reserve = at_capture with <|vs_vars := at_reserve.vs_vars; vs_inst_idx := _|>` >>
-  rename1 `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,_) (at_capture,Gcap,tncap) []
-                       (OK at_reserve,Gres,tnres)` >>
+  rename1 `!D explicit retaint. gas_origin_ptr_path retaint
+     (D,lo,explicit,ctx,callee,_) (at_capture,Gcap,tncap) [] (OK at_reserve,Gres,tnres)` >>
   `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,MAP (op_prov G) arg_ops)
       (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_reserve,Gres,tnres)` by
     (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
