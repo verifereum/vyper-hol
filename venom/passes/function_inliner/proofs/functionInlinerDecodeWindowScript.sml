@@ -3,7 +3,7 @@ Ancestors
   functionInlinerRestoreContract functionInlinerDecodeHeadroom
   extendRestoreGeometry loweringCallBudgetHistory venomInst venomWf
   arithmetic list pred_set
-  simplifyCfgDefs
+  simplifyCfgDefs venomInstIdsProps venomFnInstsProofs rich_list relation pointerConfinedProps
 
 Triviality restore_window_endpoints_outside_mids:
   extend_restore_ok fn.fn_blocks opening a mids closing r ==>
@@ -332,6 +332,81 @@ Proof
   rpt strip_tac >> `p < LENGTH src` by decide_tac >> metis_tac[]
 QED
 
+Triviality distinct_block_instruction_positions:
+  !bbs. ALL_DISTINCT (FLAT (MAP (\b. b.bb_instructions) bbs)) ==>
+    !bb cb i j. MEM bb bbs /\ MEM cb bbs /\
+      i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
+      EL i bb.bb_instructions = EL j cb.bb_instructions ==> bb = cb /\ i = j
+Proof
+  Induct >> simp[ALL_DISTINCT_APPEND] >> rpt strip_tac >> gvs[] >>
+  fs[MEM_FLAT, MEM_MAP] >> metis_tac[ALL_DISTINCT_EL_IMP, EL_MEM]
+QED
+
+Theorem inl_restore_same_position:
+  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
+  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
+  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
+  bb = cb /\ i = j
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_insts fn)` by
+    metis_tac[wf_function_def, fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
+  fs[fn_insts_def, fn_insts_blocks_flat] >>
+  metis_tac[distinct_block_instruction_positions]
+QED
+
+Theorem inl_restore_interior_as_positions:
+  MEM i (inl_restore_interior opening a mids closing r) <=>
+  ?bb k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = i /\
+    inl_restore_inside opening a mids closing r bb k
+Proof
+  `!xs n. MEM i (TAKE n xs) <=>
+    ?k. k < LENGTH xs /\ EL k xs = i /\ k < n` by
+    (gen_tac >> gen_tac >> simp[Once MEM_EL, LENGTH_TAKE_EQ] >>
+     `!k. k < (if n <= LENGTH xs then n else LENGTH xs) <=> k < LENGTH xs /\ k < n` by
+       (gen_tac >> IF_CASES_TAC >> decide_tac) >>
+     metis_tac[EL_TAKE]) >>
+  `!xs lo. MEM i (DROP lo xs) <=>
+    ?k. k < LENGTH xs /\ EL k xs = i /\ lo <= k` by
+    (simp[MEM_DROP] >> rpt gen_tac >> eq_tac >> rpt strip_tac
+     >- (qexists_tac `m + lo` >> simp[]) >>
+     qexists_tac `k - lo` >>
+     `k - lo + lo = k` by decide_tac >> simp[]) >>
+  Cases_on `opening = closing` >>
+  simp[inl_restore_interior_def, inl_restore_inside_def, MEM_APPEND, MEM_FLAT,
+       MEM_MAP, PULL_EXISTS] >>
+  eq_tac >> rpt strip_tac
+  >- (`k + SUC a < LENGTH closing.bb_instructions` by decide_tac >>
+      qexists_tac `k + SUC a` >>
+      fs[EL_DROP] >> decide_tac)
+  >- (qexists_tac `k - SUC a` >>
+      `k - SUC a + SUC a = k` by decide_tac >> simp[EL_DROP] >> decide_tac)
+  >- (qexistsl_tac [`opening`, `k`] >> simp[] >> decide_tac)
+  >- metis_tac[MEM_EL]
+  >- metis_tac[]
+  >- (disj1_tac >> disj1_tac >> qexists_tac `k` >> fs[])
+  >- metis_tac[MEM_EL]
+  >- metis_tac[]
+QED
+
+Theorem inl_restore_interior_position:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\b. MEM b fn.fn_blocks) mids /\
+  MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions ==>
+  (MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r) <=>
+   inl_restore_inside opening a mids closing r bb k)
+Proof
+  simp[inl_restore_interior_as_positions] >> strip_tac >> eq_tac
+  >- (rpt strip_tac >>
+      `MEM bb' fn.fn_blocks` by
+        (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
+         Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >>
+         metis_tac[]) >>
+      metis_tac[inl_restore_same_position]) >>
+  metis_tac[]
+QED
+
+
 Overload extend_window_cursor =
   ``\fn opening a mids closing r (lbl,k).
     ?bb. lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -346,7 +421,7 @@ Theorem extend_window_cursor_entry:
   (!v p q. ~extend_window_cursor fn opening a mids closing r p /\
            extend_window_cursor fn opening a mids closing r q /\
            inl_restore_unwritten_edge fn v p q ==>
-           q = (opening.bb_label,SUC a))
+           p = (opening.bb_label,a) /\ q = (opening.bb_label,SUC a))
 Proof
   strip_tac >>
   drule restore_window_endpoints_outside_mids >> strip_tac >>
@@ -389,4 +464,50 @@ Proof
   fs[extend_restore_ok_def, LET_THM, EVERY_MEM, MEM_MAP, inl_restore_inside_def] >>
   rpt (qpat_x_assum `_ / _` strip_assume_tac) >>
   gvs[] >> decide_tac)
+QED
+
+(* A repeat visit to any use of the allocation result crosses the same
+   DALLOCA again. This part does not require reachability from fn's entry. *)
+Theorem extend_window_root_redefined:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [root] /\
+  inl_restore_confined fn opening a mids closing r ==>
+  inl_restore_redefined_before_use fn closing r {root}
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all extend_window_cursor_entry >> strip_tac >>
+  `MEM opening fn.fn_blocks /\ a < LENGTH opening.bb_instructions` by
+    fs[extend_restore_ok_def] >>
+  `lookup_block opening.bb_label fn.fn_blocks = SOME opening` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block, fn_labels_def] >>
+  `!p q. ~extend_window_cursor fn opening a mids closing r p /\
+     inl_restore_unwritten_edge fn root p q ==>
+     ~extend_window_cursor fn opening a mids closing r q` by
+    (rpt strip_tac >>
+     qpat_x_assum `!v p q. _ ==> _` (qspecl_then [`root`, `p`, `q`] mp_tac) >>
+     asm_rewrite_tac[] >> strip_tac >>
+     qpat_x_assum `inl_restore_unwritten_edge _ _ p q` mp_tac >>
+     simp[inl_restore_unwritten_edge_def, get_instruction_def]) >>
+  `!q. RTC (inl_restore_unwritten_edge fn root) (closing.bb_label,SUC r) q ==>
+     ~extend_window_cursor fn opening a mids closing r q` by
+    (ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> metis_tac[]) >>
+  qpat_x_assum `!p q. _ ==> _` kall_tac >>
+  qpat_x_assum `!v p q. _ ==> _` kall_tac >>
+  simp_tac (srw_ss()) [inl_restore_redefined_before_use_def] >> rpt strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[lookup_block_member_label] >>
+  `root IN pointer_derived_vars fn {root}` by simp[roots_in_pointer_derived_vars] >>
+  `MEM inst (fn_insts fn)` by
+    (fs[get_instruction_def, AllCaseEqs(), fn_insts_def,
+        fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
+     metis_tac[EL_MEM]) >>
+  `inst = EL r closing.bb_instructions \/
+   MEM inst (inl_restore_interior opening a mids closing r)` by
+    (gvs[inl_restore_confined_def] >> metis_tac[]) >>
+  `MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+   EVERY (\b. MEM b fn.fn_blocks) mids` by fs[extend_restore_ok_def] >>
+  qpat_x_assum `!q. RTC _ _ q ==> _` (qspec_then `(lbl,k)` mp_tac) >>
+  simp[] >> fs[get_instruction_def, AllCaseEqs()] >>
+  metis_tac[inl_restore_same_position, inl_restore_interior_position]
 QED

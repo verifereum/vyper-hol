@@ -2847,23 +2847,6 @@ Proof
     (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_callee_confined_at))
 QED
 
-Theorem inl_restore_same_position[local]:
-  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
-  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
-  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
-  bb = cb /\ i = j
-Proof
-  strip_tac >>
-  Cases_on `bb = cb`
-  >- (`ALL_DISTINCT (fn_insts_blocks [cb])` by
-        (irule inl_restore_source_blocks_distinct >> simp[] >> metis_tac[]) >>
-      fs[fn_insts_blocks_def] >> metis_tac[ALL_DISTINCT_EL_IMP]) >>
-  `ALL_DISTINCT (fn_insts_blocks [bb;cb])` by
-    (irule inl_restore_source_blocks_distinct >> simp[] >> metis_tac[]) >>
-  fs[fn_insts_blocks_def, ALL_DISTINCT_APPEND] >>
-  metis_tac[EL_MEM]
-QED
-
 Theorem inl_restore_unique_confined_restore[local]:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   inl_restore_confined fn opening a mids closing r /\
@@ -4963,58 +4946,6 @@ Proof
   impl_tac >- (simp[] >> metis_tac[optionTheory.SOME_11]) >>
   simp[]
 QED
-
-Theorem inl_restore_interior_as_positions[local]:
-  MEM i (inl_restore_interior opening a mids closing r) <=>
-  ?bb k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = i /\
-    inl_restore_inside opening a mids closing r bb k
-Proof
-  `!xs n. MEM i (TAKE n xs) <=>
-    ?k. k < LENGTH xs /\ EL k xs = i /\ k < n` by
-    (gen_tac >> gen_tac >> simp[Once MEM_EL, LENGTH_TAKE_EQ] >>
-     `!k. k < (if n <= LENGTH xs then n else LENGTH xs) <=> k < LENGTH xs /\ k < n` by
-       (gen_tac >> IF_CASES_TAC >> decide_tac) >>
-     metis_tac[EL_TAKE]) >>
-  `!xs lo. MEM i (DROP lo xs) <=>
-    ?k. k < LENGTH xs /\ EL k xs = i /\ lo <= k` by
-    (simp[MEM_DROP] >> rpt gen_tac >> eq_tac >> rpt strip_tac
-     >- (qexists_tac `m + lo` >> simp[]) >>
-     qexists_tac `k - lo` >>
-     `k - lo + lo = k` by decide_tac >> simp[]) >>
-  Cases_on `opening = closing` >>
-  simp[inl_restore_interior_def, inl_restore_inside_def, MEM_APPEND, MEM_FLAT,
-       MEM_MAP, PULL_EXISTS] >>
-  eq_tac >> rpt strip_tac
-  >- (`k + SUC a < LENGTH closing.bb_instructions` by decide_tac >>
-      qexists_tac `k + SUC a` >>
-      fs[EL_DROP] >> decide_tac)
-  >- (qexists_tac `k - SUC a` >>
-      `k - SUC a + SUC a = k` by decide_tac >> simp[EL_DROP] >> decide_tac)
-  >- (qexistsl_tac [`opening`, `k`] >> simp[] >> decide_tac)
-  >- metis_tac[MEM_EL]
-  >- metis_tac[]
-  >- (disj1_tac >> disj1_tac >> qexists_tac `k` >> fs[])
-  >- metis_tac[MEM_EL]
-  >- metis_tac[]
-QED
-
-Theorem inl_restore_interior_position[local]:
-  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
-  EVERY (\b. MEM b fn.fn_blocks) mids /\
-  MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions ==>
-  (MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r) <=>
-   inl_restore_inside opening a mids closing r bb k)
-Proof
-  simp[inl_restore_interior_as_positions] >> strip_tac >> eq_tac
-  >- (rpt strip_tac >>
-      `MEM bb' fn.fn_blocks` by
-        (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
-         Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >>
-         metis_tac[]) >>
-      metis_tac[inl_restore_same_position]) >>
-  metis_tac[]
-QED
-
 
 Theorem inl_restore_bypass_members[local]:
   scfg_bypass_hyp fn a b out /\ MEM bb fn.fn_blocks /\ bb.bb_label <> b.bb_label ==>
