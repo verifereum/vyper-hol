@@ -5307,6 +5307,18 @@ Proof
   simp[]
 QED
 
+Triviality inl_boundary_live_owners:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn ==>
+  f.if_owner = owner /\
+  EVERY (\g. MEM g.if_owner (MAP (\u. u.of_owner) U)) fs
+Proof
+  simp[inl_site_boundary_projected_def] >>
+  Cases_on `fs` >> simp[] >> Cases_on `t` >>
+  simp[inl_saved_frame_projected_def] >> strip_tac >> simp[]
+QED
+
 (* One snapshot per source call. A cloned callee uses a coframe; a retained
    callee uses a target stack entry. Both kinds keep the pre-call maps. *)
 Definition inl_boundary_saved_with_def[local]:
@@ -5323,7 +5335,8 @@ Definition inl_boundary_saved_with_def[local]:
         (discarded u.of_owner) /\
       sites0 = DRESTRICT sites {key | MEM (FST key) (MAP (\w. w.of_owner) U)} /\
       dyn0 SUBMAP dyn /\
-      row_ok (LENGTH stk) cf u g gs a0 sites0 dyn0 /\
+      row_ok (LENGTH stk) (fs = []) cf u g gs a0 sites0 dyn0
+        (discarded g.if_owner) (MAP (\w. discarded w.if_owner) gs) /\
       inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U' gs a0 saved sites0 dyn0 /\
       (if fs = [] then
          suspended = (g,gs,a0)::saved /\ inl_target_call C' a0 a /\
@@ -5337,17 +5350,18 @@ Definition inl_boundary_saved_with_def[local]:
 End
 
 Overload inl_boundary_saved[local] =
-  ``inl_boundary_saved_with (\depth cf u g gs a0 sites dyn. T)``
+  ``inl_boundary_saved_with (\depth retained cf u g gs a0 sites dyn mask masks. T)``
 
 val inl_boundary_saved_def = BETA_RULE
-  (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`] inl_boundary_saved_with_def)
+  (Q.INST [`row_ok` |-> `\depth retained cf u g gs a0 sites dyn mask masks. T`] inl_boundary_saved_with_def)
 
 Triviality inl_boundary_saved_with_cong:
   !stk U fs a suspended sites dyn.
     inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
     (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
-    (!d cf u g gs a0 sites0 dyn0. d < LENGTH stk /\
-      row_ok d cf u g gs a0 sites0 dyn0 ==> row_ok' d cf u g gs a0 sites0 dyn0) ==>
+    (!d retained cf u g gs a0 sites0 dyn0 mask masks. d < LENGTH stk /\
+      row_ok d retained cf u g gs a0 sites0 dyn0 mask masks ==>
+      row_ok' d retained cf u g gs a0 sites0 dyn0 mask masks) ==>
     inl_boundary_saved_with row_ok' discarded' vs C C' lo D site stk U fs a suspended sites dyn
 Proof
   Induct >- simp[inl_boundary_saved_with_def] >>
@@ -5367,7 +5381,20 @@ Proof
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       rpt gen_tac >> strip_tac >> first_x_assum irule >> simp[]) >>
   strip_tac >>
-  `row_ok' (LENGTH stk) h u g gs a0 sites0 dyn0` by (first_x_assum irule >> simp[]) >>
+  drule_then strip_assume_tac inl_boundary_live_owners >>
+  `MAP (\w. discarded' w.if_owner) gs = MAP (\w. discarded w.if_owner) gs` by
+    (irule MAP_CONG >> simp[] >>
+     fs[EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+  `row_ok' (LENGTH stk) (fs = []) h u g gs a0 sites0 dyn0
+     (discarded' g.if_owner) (MAP (\w. discarded' w.if_owner) gs)` by
+    (qpat_assum `MAP (\w. discarded' w.if_owner) gs = _`
+       (PURE_ONCE_REWRITE_TAC o single) >>
+     PURE_ONCE_REWRITE_TAC [ASSUME ``g.if_owner = u.of_owner``] >>
+     qpat_assum `discarded' u.of_owner = discarded u.of_owner`
+       (PURE_ONCE_REWRITE_TAC o single) >>
+     first_assum irule >> conj_tac >- simp[] >>
+     qpat_assum `row_ok (LENGTH stk) _ _ _ _ _ _ _ _ _ _`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [ASSUME ``g.if_owner = u.of_owner``])) >>
   drule_all inl_boundary_mask_cong >> strip_tac >>
   qexistsl_tac [`u`,`U'`,`g`,`gs`,`a0`,`saved`,`sites0`,`dyn0`,`prior`,
     `n0`,`B0`,`oms`,`om`,`hs`,`hist`] >> simp[]
@@ -5377,11 +5404,11 @@ val inl_boundary_saved_with_mask_cong = SIMP_RULE (srw_ss()) []
   (Q.INST [`row_ok'` |-> `row_ok`] inl_boundary_saved_with_cong)
 
 fun inl_boundary_without_rows th = BETA_RULE
-  (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`] th)
+  (Q.INST [`row_ok` |-> `\depth retained cf u g gs a0 sites dyn mask masks. T`] th)
 
 val inl_boundary_saved_mask_cong = SIMP_RULE (srw_ss()) [] (BETA_RULE
-  (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`,
-           `row_ok'` |-> `\depth cf u g gs a0 sites dyn. T`] inl_boundary_saved_with_cong))
+  (Q.INST [`row_ok` |-> `\depth retained cf u g gs a0 sites dyn mask masks. T`,
+           `row_ok'` |-> `\depth retained cf u g gs a0 sites dyn mask masks. T`] inl_boundary_saved_with_cong))
 
 Triviality inl_boundary_saved_with_advance_maps:
   inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
@@ -5408,7 +5435,7 @@ Proof
 QED
 
 val inl_boundary_saved_advance_maps = BETA_RULE
-  (Q.INST [`row_ok` |-> `\depth cf u g gs a0 sites dyn. T`] inl_boundary_saved_with_advance_maps)
+  (Q.INST [`row_ok` |-> `\depth retained cf u g gs a0 sites dyn mask masks. T`] inl_boundary_saved_with_advance_maps)
 
 Overload inl_boundary_pending_with[local] =
   ``\row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs suspended sites dyn f a ob k mids cb r.
@@ -5432,7 +5459,7 @@ Overload inl_boundary_pending_with[local] =
       DRESTRICT sites {key | MEM (FST key) (MAP (\u. u.of_owner) U)}``
 
 Overload inl_boundary_pending[local] =
-  ``inl_boundary_pending_with (\depth cf u g gs a0 sites dyn. T)``
+  ``inl_boundary_pending_with (\depth retained cf u g gs a0 sites dyn mask masks. T)``
 
 Triviality inl_boundary_pending_advance:
   inl_boundary_pending_with row_ok discarded vs C C' lo D site stk PG fn n owner U HP fs
@@ -5526,7 +5553,7 @@ Overload inl_boundary_windows_with[local] =
         suspended sites dyn f a ob k mids cb r``
 
 Overload inl_boundary_windows[local] =
-  ``inl_boundary_windows_with (\depth cf u g gs a0 sites dyn. T)``
+  ``inl_boundary_windows_with (\depth retained cf u g gs a0 sites dyn mask masks. T)``
 
 Triviality inl_boundary_window_decoder:
   inl_site_boundary_projected discarded vs C C' lo D site
