@@ -693,7 +693,7 @@ Proof
   simp[]
 QED
 
-Theorem fmp_stretch_memory_step[local]:
+Theorem fmp_stretch_memory_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
@@ -944,7 +944,7 @@ Proof
   drule_all fmp_focus_effects_ok >> disch_then (qspec_then `X'` ACCEPT_TAC)
 QED
 
-Theorem fmp_stretch_shared_step[local]:
+Theorem fmp_stretch_shared_step:
   fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
   (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
      frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn

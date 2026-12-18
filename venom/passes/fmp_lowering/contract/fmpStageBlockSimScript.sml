@@ -164,7 +164,7 @@ Proof
   simp[]
 QED
 
-Theorem fmp_payload_alias_run[local]:
+Theorem fmp_payload_alias_run:
   fmp_target_run k C' name t n u /\
   lookup_function name C'.ctx_functions = SOME fn' /\
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
@@ -184,7 +184,7 @@ Proof
     mp_tac (Q.INST [`C` |-> `C'`, `t` |-> `t1`] fmp_payload_alias_insts) >> simp[]
 QED
 
-Theorem fmp_payload_corridor_position[local]:
+Theorem fmp_payload_corridor_position:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) ==>
@@ -243,7 +243,7 @@ Proof
   simp[]
 QED
 
-Theorem fmp_forward_position_next[local]:
+Theorem fmp_forward_position_next:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ ~in_revert_forward fn s /\
   (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) ==>
   !p j. revert_forward_pair bb p j ==>

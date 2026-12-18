@@ -397,7 +397,7 @@ Proof
   qexistsl_tac [`bb`, `idx`] >> simp[fmp_stage_root_at_def, fmp_stage_roots_def]
 QED
 
-Theorem fmp_stage_invoke_lowered_at[local]:
+Theorem fmp_stage_invoke_lowered_at:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
   (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
