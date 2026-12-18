@@ -917,6 +917,43 @@ Proof
   simp[PULL_EXISTS] >> metis_tac[venomInstTheory.lookup_function_MEM]
 QED
 
+Theorem inl_splice_recorded_copy_cut:
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
+  lower_budget_path F (D',lo',explicit',C') troot actual amarks u /\
+  troot.bp_stack = [] /\ MEM troot.bp_fn C'.ctx_functions /\
+  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  LENGTH actual < LENGTH th /\ active_inst u.bp_fn i u.bp_state /\
+  EL (LENGTH actual) th = BudgetStep m v j fuel res w /\
+  MEM j.inst_opcode [ASSIGN; JMP] ==>
+  MEM i.inst_opcode [ASSIGN; JMP]
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `EL (LENGTH actual) th = BudgetStep m v j fuel res w` >>
+  qpat_assum `lower_budget_path F _ troot th _ _`
+    (mp_tac o MATCH_MP (SPEC_ALL inl_splice_recorded_steps)) >>
+  disch_then (qspecl_then [`LENGTH (actual:lower_budget_event list)`,`m`,`v`,`j`,
+    `fuel`,`res`,`w`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then strip_assume_tac >>
+  rename1 `res = OK post` >>
+  `EL (LENGTH actual) th = BudgetStep (LENGTH actual) v j fuel (OK post) w` by metis_tac[] >>
+  drule_all lower_budget_path_at_base_step >> strip_tac >>
+  `LENGTH (TAKE (LENGTH (actual:lower_budget_event list)) th) = LENGTH actual` by
+    simp[LENGTH_TAKE] >>
+  `v = u` by
+    (rename1 `lower_budget_path F (D,lo,explicit,C') troot (TAKE _ th) mk v` >>
+     mp_tac (Q.SPECL [`F`,`F`,`D`,`lo`,`explicit`,`D'`,`lo'`,`explicit'`,
+       `C'`,`troot`,`TAKE (LENGTH (actual:lower_budget_event list)) th`,
+       `mk`,`v`,`actual`,`amarks`,`u`]
+       lower_budget_path_cursor_sync) >>
+     asm_rewrite_tac[] >> simp[]) >>
+  `MEM u.bp_fn C'.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+  `i = j` by
+    (fs[] >> metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
+                       optionTheory.SOME_11]) >>
+  fs[]
+QED
+
 Theorem inl_splice_align_recorded_cut:
   inl_splice_recorded_path C C' site root troot h th q tq links /\
   lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
@@ -954,30 +991,7 @@ Proof
          asm_rewrite_tac[] >> simp[]) >>
       qexistsl_tac [`h0`,`th0`,`p`,`ls`] >> fs[]) >>
   disj2_tac >>
-  rename1 `EL (LENGTH actual) th = BudgetStep m v j fuel res w` >>
-  qpat_assum `lower_budget_path F _ troot th _ _`
-    (mp_tac o MATCH_MP (SPEC_ALL inl_splice_recorded_steps)) >>
-  disch_then (qspecl_then [`LENGTH (actual:lower_budget_event list)`,`m`,`v`,`j`,
-    `fuel`,`res`,`w`] mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then strip_assume_tac >>
-  rename1 `res = OK post` >>
-  `EL (LENGTH actual) th = BudgetStep (LENGTH actual) v j fuel (OK post) w` by metis_tac[] >>
-  drule_all lower_budget_path_at_base_step >> strip_tac >>
-  `LENGTH (TAKE (LENGTH (actual:lower_budget_event list)) th) = LENGTH actual` by
-    simp[LENGTH_TAKE] >>
-  `v = u` by
-    (rename1 `lower_budget_path F (D,lo,explicit,C') troot (TAKE _ th) mk v` >>
-     mp_tac (Q.SPECL [`F`,`F`,`D`,`lo`,`explicit`,`D'`,`lo'`,`explicit'`,
-       `C'`,`troot`,`TAKE (LENGTH (actual:lower_budget_event list)) th`,
-       `mk`,`v`,`actual`,`amarks`,`u`]
-       lower_budget_path_cursor_sync) >>
-     asm_rewrite_tac[] >> simp[]) >>
-  `MEM u.bp_fn C'.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-  `i = j` by
-    (fs[] >> metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
-                       optionTheory.SOME_11]) >>
-  fs[]
+  drule_all_then ACCEPT_TAC inl_splice_recorded_copy_cut
 QED
 
 Triviality inl_splice_cursor_wf:

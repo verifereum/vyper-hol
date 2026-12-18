@@ -8516,6 +8516,14 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Overload inl_boundary_covers[local] =
+  ``\vs C C' lo D explicit site start pre dst.
+    !k. k <= LENGTH dst ==>
+      (?prefix q cut. IS_PREFIX pre prefix /\ IS_PREFIX dst cut /\
+         LENGTH cut = k /\ joint_segment C start prefix q /\
+         inl_boundary_prefix vs C C' lo D explicit site prefix q cut) \/
+      (k < LENGTH dst /\ inl_return_copy_event (EL k dst))``
+
 Triviality inl_boundary_prefix_before_cut:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
@@ -8547,11 +8555,7 @@ Triviality inl_boundary_prefix_before_cut:
   taint_within D C vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
   ?dst. inl_boundary_prefix vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) dst /\
-    !k. k <= LENGTH dst ==>
-      (?prefix q cut. IS_PREFIX pre prefix /\ IS_PREFIX dst cut /\
-         LENGTH cut = k /\ joint_segment C start prefix q /\
-         inl_boundary_prefix vs C C' lo D explicit site prefix q cut) \/
-      (k < LENGTH dst /\ inl_return_copy_event (EL k dst))
+    inl_boundary_covers vs C C' lo D explicit site start pre dst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   first_x_assum (qx_choosel_then [`pol`,`foot`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
@@ -8666,6 +8670,205 @@ Proof
         (SPEC_ALL inl_boundary_discarded_reads))) >> simp[]) >>
   rpt strip_tac >> irule inl_boundary_discarded_decode >>
   qexistsl_tac [`fn`, `s.vs_current_bb`] >> simp[]
+QED
+
+Overload inl_boundary_actual_row[local] =
+  ``\vs C C' lo D explicit site pre cfg target point.
+    case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
+    ?discarded n owner U B HP H f fs a suspended sites dyn root troot source marks tmarks links.
+    inl_site_boundary_projected discarded vs C C' lo D site
+      cfg n owner U B HP H f fs a suspended sites dyn /\
+    occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+    inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+    lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C' troot /\
+    lower_budget_path F (D,lo,explicit,C) root source marks (inl_source_point cfg) /\
+    lower_budget_path F (D,lo,explicit,C') troot target tmarks point /\
+    inl_splice_recorded_path C C' site root troot source target (inl_source_point cfg) point links /\
+    LENGTH source = LENGTH pre /\
+    point.bp_fn = a.ia_fn /\ point.bp_state = a.ia_state /\
+    inl_boundary_active_ghosts discarded lo sites dyn f fs s a.ia_state
+      HP PG tn point.bp_params point.bp_prov point.bp_taint``
+
+Triviality inl_boundary_prefix_actual_cursor:
+  inl_boundary_prefix vs C C' lo D explicit site pre cfg target /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  LENGTH target = LENGTH actual ==>
+  inl_boundary_actual_row vs C C' lo D explicit site pre cfg target point
+Proof
+  Cases_on `cfg` >>
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  disch_then (CONJUNCTS_THEN2
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th)))))
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `actual_root = troot` by
+    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C'`,`vs`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
+  `tq = point` by
+    (qpat_assum `lower_budget_entry_point vs C' troot`
+       (mp_then Any strip_assume_tac lower_budget_entry_point_members) >>
+     drule_all_then (ACCEPT_TAC o CONJUNCT1) lower_budget_path_cursor_sync) >>
+  qpat_x_assum `tq = point` SUBST_ALL_TAC >>
+  qexistsl_tac [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,`sites`,
+    `dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`links`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality inl_boundary_match_recorded_cut:
+  inl_boundary_prefix vs C C' lo D explicit site pre cfg target /\
+  inl_boundary_covers vs C C' lo D explicit site start pre target /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  LENGTH actual <= LENGTH target /\ active_inst point.bp_fn i point.bp_state ==>
+  (?pre0 q cut. IS_PREFIX pre pre0 /\ LENGTH cut = LENGTH actual /\
+    joint_segment C start pre0 q /\
+    inl_boundary_actual_row vs C C' lo D explicit site pre0 q cut point) \/
+  MEM i.inst_opcode [ASSIGN; JMP]
+Proof
+  BETA_TAC >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `!k. k <= LENGTH target ==> _`
+    (qspec_then `LENGTH (actual:lower_budget_event list)` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then strip_assume_tac
+  >- (disj1_tac >> qexistsl_tac [`prefix`,`q`,`cut`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      drule_all_then ACCEPT_TAC (BETA_RULE inl_boundary_prefix_actual_cursor)) >>
+  disj2_tac >>
+  qpat_x_assum `lower_budget_event_CASE (EL (LENGTH actual) target) _ _ _` mp_tac >>
+  Cases_on `EL (LENGTH actual) target` >> simp_tac (srw_ss()) [] >> disch_tac >>
+  rename1 `EL (LENGTH actual) target = BudgetStep ord0 bpoint inst0 fuel0 res0 post0` >>
+  Cases_on `cfg` >>
+  qpat_x_assum `case JointConfig _ _ _ _ _ _ _ _ _ _ _ of _ => _`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
+      o SIMP_RULE bool_ss [joint_config_case_def]) >>
+  `actual_root = troot` by
+    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C'`,`vs`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
+  qpat_assum `lower_budget_entry_point vs C' troot`
+    (mp_then Any strip_assume_tac lower_budget_entry_point_members) >>
+  `MEM inst0.inst_opcode [ASSIGN; JMP]` by simp[] >>
+  drule_all inl_splice_recorded_copy_cut >> simp[]
+QED
+
+Theorem inl_projected_guarded_cut:
+  joint_initial vs C start /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  EVERY (lower_event_obeys Q) actual /\ active_inst point.bp_fn active point.bp_state /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  (?P W. (!nm. W nm SUBSET P nm) /\
+         EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f)) C.ctx_functions /\
+         inline_ptr_ok P W (reachable_ctx C)) /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  (!ks KP K kt kfn ki st.
+      frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+        vs C ks KP K kt kfn ki st ==>
+      (ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+      allocas_from lo st /\ (ctx_has_dalloca C ==> allocas_below_fmp st)) /\
+  mem_inv raw_mem_ok C vs /\ mem_inv dload_offset_ok C vs /\
+  mem_inv (\ctx f j t. inst_mem_below_frontiers j t \/ in_revert_forward f t \/
+                      cut_safe_decode_read_at f j t) C vs /\
+  taint_within D C vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+  (?pre q cut. LENGTH cut = LENGTH actual /\ joint_segment C start pre q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     inl_boundary_actual_row vs C C' lo D explicit site pre q cut point) \/
+  MEM active.inst_opcode [ASSIGN; JMP] \/
+  (?pre q target cq ev marks next inst.
+     joint_segment C start pre q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     (~inl_before_first_cut q \/ !e dst. ~joint_transition C q e dst) /\
+     inl_boundary_actual_row vs C C' lo D explicit site pre q target cq /\
+     lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
+     active_inst cq.bp_fn inst cq.bp_state /\
+     Q cq.bp_prov cq.bp_taint cq.bp_fn inst cq.bp_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)` by
+    (`EVERY wf_function C.ctx_functions` by
+       (drule_then (ACCEPT_TAC o CONJUNCT1) inliner_shape_context_functions) >>
+     `(!nm. lookup_function nm C'.ctx_functions =
+          if nm = site.site_caller.fn_name then SOME site.site_target
+          else lookup_function nm C.ctx_functions) /\ wf_function site.site_target` by
+       fs[inl_site_layout_def, LET_THM] >>
+     qx_gen_tac `f` >> strip_tac >>
+     `lookup_function f.fn_name C'.ctx_functions = SOME f` by
+       (irule lookup_function_self >>
+        fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     qpat_assum `!nm. lookup_function nm C'.ctx_functions = _`
+       (qspec_then `f.fn_name` mp_tac) >>
+     simp_tac bool_ss [ASSUME ``lookup_function f.fn_name C'.ctx_functions = SOME f``] >>
+     IF_CASES_TAC
+     >- (simp[] >> disch_then SUBST1_TAC >> fs[wf_function_def]) >>
+     disch_then (strip_assume_tac o GSYM) >>
+     drule venomInstTheory.lookup_function_MEM >>
+     fs[EVERY_MEM, wf_function_def]) >>
+  mp_tac (Q.SPEC `LENGTH (actual:lower_budget_event list)`
+    (BETA_RULE (Q.INST [`guard` |-> `inl_before_first_cut`] inl_joint_prefix_cover))) >>
+  disch_then (qx_choosel_then [`pre`,`stop`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  namedCases_on `stop` ["stk PG G tn fn i s oms om hs h"] >>
+  mp_tac (SPEC_ALL inl_boundary_prefix_before_cut) >>
+  impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `target` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  Cases_on `LENGTH actual <= LENGTH target`
+  >- (mp_tac (Q.INST [`i` |-> `active`,
+        `cfg` |-> `JointConfig stk PG G tn fn i s oms om hs h`]
+        (SPEC_ALL inl_boundary_match_recorded_cut)) >>
+      impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then strip_assume_tac
+      >- (disj1_tac >>
+          qexistsl_tac [`pre0`,`q`,`cut`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+          rpt strip_tac >>
+          qpat_assum `IS_PREFIX pre pre0`
+            (qx_choose_then `suffix` SUBST_ALL_TAC o PURE_REWRITE_RULE [IS_PREFIX_APPEND]) >>
+          qpat_assum `!j. j < LENGTH (pre0 ++ suffix) ==> _` (qspec_then `k` mp_tac) >>
+          impl_tac >- simp[LENGTH_APPEND] >>
+          Cases_on `k` >> fs[MAP_APPEND, LENGTH_APPEND, EL_APPEND_EQN, EL]) >>
+      simp[]) >>
+  qpat_assum `inl_boundary_prefix vs C C' lo D explicit site pre _ target`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
+      o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  drule_then assume_tac inl_splice_recorded_length >>
+  `LENGTH target < LENGTH actual /\ LENGTH pre <> LENGTH actual` by decide_tac >>
+  `actual_root = troot` by
+    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C'`,`vs`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
+  drule_all lower_budget_replay_next >>
+  disch_then (qx_choosel_then [`ev`,`tmarks'`,`next`,`inst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  disj2_tac >> disj2_tac >>
+  qexistsl_tac [`pre`,`JointConfig stk PG G tn fn i s oms om hs h`,`target`,`tq`,
+    `ev`,`tmarks'`,`next`,`inst`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (qpat_assum `LENGTH pre <> LENGTH actual` (fn short =>
+        qpat_assum `LENGTH pre = LENGTH actual \/ _` (mp_tac o SIMP_RULE bool_ss [short])) >>
+      BETA_TAC >> simp_tac (srw_ss()) [joint_config_case_def]) >>
+  mp_tac (Q.INST [`actual` |-> `target`,`actual_marks` |-> `tmarks`,
+    `actual_root` |-> `troot`,`point` |-> `tq`,
+    `cfg` |-> `JointConfig stk PG G tn fn i s oms om hs h`]
+    (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
+      inl_boundary_prefix_actual_cursor))) >>
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `inl_boundary_prefix vs C C' lo D explicit site pre _ target`
+      (ACCEPT_TAC o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE)) >>
+  disch_then (ACCEPT_TAC o BETA_RULE)
 QED
 
 Triviality inl_boundary_decoder_not_setfmp:
