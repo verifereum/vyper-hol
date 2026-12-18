@@ -105,6 +105,22 @@ Proof
   simp[gas_shadow_compiles_emit_void]
 QED
 
+Theorem gas_shadow_compiles_abi_decode_ptr_bound[local]:
+  gas_shadow_compiles (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+    (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_ignore_bind_def,
+       gas_shadow_compiles_bind, gas_shadow_compiles_emit_void]
+QED
+
+Theorem gas_shadow_compiles_abi_decode_end_check[local]:
+  gas_shadow_compiles (compile_abi_decode_end_check end_op hi)
+    (compile_abi_decode_end_check end_op hi)
+Proof
+  simp[compile_abi_decode_end_check_def, comp_ignore_bind_def,
+       gas_shadow_compiles_bind, gas_shadow_compiles_emit_void]
+QED
+
 Theorem gas_shadow_compiles_getelemptr_abi:
   gas_shadow_compiles (compile_getelemptr_abi src dyn off opc base_op hi)
     (compile_getelemptr_abi src dyn off opc base_op hi)
@@ -113,6 +129,7 @@ Proof
   simp[compile_getelemptr_abi_def, comp_ignore_bind_def] >>
   rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_bind, gas_shadow_compiles_abi_dec_addr,
+               gas_shadow_compiles_abi_decode_ptr_bound,
                gas_shadow_compiles_emit_void,
                gas_shadow_compiles_return]
        >> gen_tac >> BETA_TAC) >> simp[gas_shadow_compiles_return]
@@ -122,11 +139,12 @@ Theorem gas_shadow_compiles_abi_decode_dyn_elem_ptr:
   gas_shadow_compiles (compile_abi_decode_dyn_elem_ptr opc base_op src data_op hi sz)
     (compile_abi_decode_dyn_elem_ptr opc base_op src data_op hi sz)
 Proof
-  Cases_on `hi = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
   simp[compile_abi_decode_dyn_elem_ptr_def, comp_ignore_bind_def] >>
   rpt (pure_rewrite_tac[comp_bind_assoc] >> BETA_TAC >>
        match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_bind, gas_shadow_compiles_abi_dec_addr,
+               gas_shadow_compiles_abi_decode_ptr_bound,
                gas_shadow_compiles_abi_decode_range_check, gas_shadow_compiles_emit_void,
                gas_shadow_compiles_return]
        >> gen_tac >> BETA_TAC) >> simp[gas_shadow_compiles_return]
@@ -274,13 +292,14 @@ Proof
 QED
 
 Resume gas_shadow_compiles_abi_decode_mutual[bytes]:
-  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp[LET_THM, comp_ignore_bind_def] >>
   rpt (pure_rewrite_tac[comp_bind_assoc] >> BETA_TAC >>
        match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_emit_void, gas_shadow_compiles_return,
                gas_shadow_compiles_abi_dec_addr,
+               gas_shadow_compiles_abi_decode_end_check,
                gas_shadow_compiles_abi_decode_range_check]
        >> gen_tac >> BETA_TAC) >>
   simp[gas_shadow_compiles_return, gas_shadow_compiles_emit_void] >>
@@ -288,7 +307,7 @@ Resume gas_shadow_compiles_abi_decode_mutual[bytes]:
 QED
 
 Resume gas_shadow_compiles_abi_decode_mutual[array]:
-  strip_tac >> Cases_on `hi = Lit 0w` >>
+  strip_tac >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
   Cases_on `~elem_is_dyn /\ ~dec_info_needs_clamp info` >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >> asm_rewrite_tac[] >>
@@ -297,6 +316,7 @@ Resume gas_shadow_compiles_abi_decode_mutual[array]:
        match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_emit_void, gas_shadow_compiles_return,
                gas_shadow_compiles_abi_dec_addr,
+               gas_shadow_compiles_abi_decode_end_check,
                gas_shadow_compiles_abi_decode_range_check,
                gas_shadow_compiles_alloc_buffer]
        >> gen_tac >> BETA_TAC) >>
@@ -305,11 +325,12 @@ Resume gas_shadow_compiles_abi_decode_mutual[array]:
 QED
 
 Resume gas_shadow_compiles_abi_decode_mutual[complex]:
-  strip_tac >> Cases_on `hi = Lit 0w` >> gvs[] >>
+  strip_tac >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >> gvs[] >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp[LET_THM, comp_ignore_bind_def] >>
   rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
        >- simp[gas_shadow_compiles_emit_void,
+               gas_shadow_compiles_abi_decode_end_check,
                gas_shadow_compiles_abi_decode_range_check]
        >> gen_tac >> BETA_TAC) >> simp[]
 QED

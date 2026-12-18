@@ -28,7 +28,7 @@ Ancestors
   staticShadowDefs staticShadowRun staticShadowO1State o1PipelineCompose
   venomExecSemantics unitMemInv ctorDeployRunBounded unitShapeDefs
   vyperArith contextPlanLayoutProps contextCodegenRel ctorDeployMemoryFrontier
-  ptrSafeRun fragGasPathMem fragExec fragGasPathPtr
+  ptrSafeRun fragGasPathMem fragExec fragGasPathPtr gasOriginGhostSitePlacement
   linkedRuntimeCalldataReject
   vyperTypeContractSoundness e2eDeployFrame accountsRelProps vfmState
   linkedEmptyDeploySource linkedEmptyDeployTarget o1SafeUpto[qualified]
@@ -4229,6 +4229,9 @@ fun linked_entry_machine_frame_tac frame =
   pop_assum strip_assume_tac;
 
 val linked_entry_machine_alloca_tac =
+  `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context < 2 ** 254` by
+    (qpat_assum `imm_len_mods mods + _ + _ <= w2n fmp` mp_tac >>
+     qpat_assum `w2n fmp < 2 ** 254` mp_tac >> decide_tac) >>
   irule allocaFrontierRoomTheory.deploy_ctor_frontier_alloca_room >>
   qexistsl_tac [`imm_len_mods mods`,`mk_inst 0 STOP [] []`] >>
   rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
@@ -5068,6 +5071,10 @@ val linked_deploy_registration_inputs_tac =
     (qpat_assum `imm_len_mods mods + _ + _ <= w2n fmp` mp_tac >>
      qpat_assum `w2n fmp < 2 ** 254` mp_tac >>
      simp[NoAsms, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context < 2 ** 254` by
+    (qpat_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME deploy_unit`
+       (mp_tac o MATCH_MP run_deploy_lowering_static_headroom) >>
+     decide_tac) >>
   `sfields_tenv_consistent (make_struct_fields_map_mods mods) (type_env_all_modules mods)` by
     (irule make_struct_fields_map_mods_consistent >> qexists_tac `T` >> first_assum ACCEPT_TAC) >>
   `LENGTH args_bytes < 2 ** 128` by
@@ -8218,6 +8225,15 @@ val linked_registered_body_static_tac =
        (ACCEPT_TAC o PURE_REWRITE_RULE [block_is_terminated_def]));
 
 val linked_registered_body_apply_tac =
+  `ghost_sites_placed deploy_unit.cu_context Gbody actual` by
+    (`vi.vs_allocas = FEMPTY` by
+       (qpat_assum `raw_variant fmp vi vs`
+          (mp_tac o PURE_REWRITE_RULE [raw_variant_def, gas_variant_def]) >>
+        disch_then (mp_tac o Q.AP_TERM `\x. x.vs_allocas`) >>
+        simp[NoAsms, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_fresh]) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ [] (OK actual,Gbody,tnbody)`
+       (qspecl_then [`ARB`, `ARB`] (mp_then Any irule gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+     simp[venomMemPropsTheory.alloca_inv_empty]) >>
   asm "linked_ctor_body_frag" (qspec_then `[]` mp_tac) >>
   pure_rewrite_tac[bodyFullPostsModsTheory.stmt_frag_full_mods_def] >>
   disch_then (qspecl_then [`initial_state am []`,`sa`,`sb`,`sa`,`shadow_sb`,

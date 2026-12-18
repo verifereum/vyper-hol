@@ -26,5 +26,5 @@ Proof
       `fcg_is_reachable (fcg_analyze ctx) g` by
         metis_tac[reachable_fcg_acyclic_tc_rank] >>
       metis_tac[reachable_fcg_acyclic_no_reachable_cycle]) >>
-  metis_tac[lowering_context_ok_alloca_budget]
+  drule allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >> simp[]
 QED

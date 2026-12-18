@@ -3,7 +3,29 @@ Theory s1PrefixIntCallArgsSource
 Ancestors
   s1PrefixDefs s1PrefixFrame vyperFiniteStoragePreservation
   vyperStorageFootprint vyperInterpreter vyperState
-  vyperStorageTrace bodyFullIntCallArgs exprBodyPreProps
+  vyperStorageTrace bodyFullIntCallArgs exprBodyPreProps bodyGhostSiteFragment
+  loweringShapeDefs compilerInstructionSuffix venomInst rich_list
+
+Theorem intcall_args_preallocation_placement:
+  gas_origin_ptr_path (DF,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+  contract_inv mods exps ctx cenv cx /\ MEM func ctx.ctx_functions /\
+  alloca_inv s /\ ghost_sites_placed ctx G s /\
+  cs_extends sa sb /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+  (sb = sa \/ ?n buf. compile_alloc_buffer n sa = (buf,sb)) ==>
+  ghost_sites_placed ctx G1 t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule ghost_sites_placed_compiled_fragment >>
+  qpat_assum `gas_origin_ptr_path _ _ [] _` (irule_at Any) >>
+  qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
+  qpat_assum `fn_has_code sa sb func` (irule_at Any) >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `sb = sa \/ _` strip_assume_tac
+  >- simp[added_insts_def, DROP_LENGTH_NIL] >>
+  drule_then strip_assume_tac added_insts_allocate >> simp[mk_inst_def]
+QED
 
 Theorem intcall_args_aggregate_physical_type:
   body_inv tops ctx cenv cx /\

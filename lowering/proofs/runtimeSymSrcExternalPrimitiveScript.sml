@@ -3,6 +3,7 @@ Ancestors
   listZipProps
   runtimeSymSrcBlockEmission
   runtimeSymSrcCallStaging runtimeSymSrcContextComplete runtimeSymSrcContextCopy
+  runtimeSymSrcAbiDecode
   runtimeSymSrcContext runtimeSymSrcContextTyped abiEncodeValuesCode abiEncoderChildCode
   runtimeSymSrcEmission runtimeSymSrcInterfaces exprLowering compileEnv emitHelper
   loweringShapeDefs venomInst list stackPlanTypes
@@ -22,8 +23,9 @@ Theorem runtime_sym_external_return_cond[local]:
           compile_default_return_path ce rt dt buf result.buf_operand def addr skip mn ra dec od
      else
        do result <- compile_alloc_buffer rm;
-          hi <- compile_return_value_decode mn ra;
-          u <- compile_abi_decode_to_buf result.buf_operand (Lit 0w) MLOAD buf hi dec;
+          bound <- compile_return_value_decode mn ra;
+          hi <- emit_op ADD [buf;bound];
+          u <- compile_abi_decode_to_buf result.buf_operand buf MLOAD (Lit 0w) hi dec;
           comp_return result.buf_operand od) s = (v,s') ==>
     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
 Proof
@@ -35,10 +37,14 @@ Proof
       qpat_assum `compile_default_return_path _ _ _ _ _ _ _ _ _ _ _ _ = _`
         (mp_then Any mp_tac runtime_sym_default_return_path_cond) >>
       disch_then (qspec_then `tops` mp_tac) >> impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum drule_all >> simp[]) >> simp[]) >>
-  ntac 3 (pairarg_tac >> simp[]) >> strip_tac >>
+  ntac 4 (pairarg_tac >> simp[]) >> strip_tac >>
   drule_all runtime_sym_alloc_buffer >> strip_tac >>
   drule_all runtime_sym_return_value_decode >> strip_tac >>
-  gvs[] >> first_x_assum drule_all >> simp[]
+  gvs[] >>
+  qpat_assum `emit_op ADD [buf;_] _ = _`
+        (mp_then Any mp_tac runtime_sym_emit_op_result) >> simp[] >> strip_tac >>
+  qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
+        (mp_then Any mp_tac runtime_sym_abi_decode_to_buf) >> simp[is_label_operand_def]
 QED
 
 Theorem runtime_sym_abi_encode_child_prefix[local]:

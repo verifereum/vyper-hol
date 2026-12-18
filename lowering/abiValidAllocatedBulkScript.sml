@@ -158,21 +158,28 @@ Proof
   `compile_abi_decode_to_buf dst src MLOAD base_op hi
     (DecDynArray ei abi_sz mem_sz F maxn) st = ((),en)` by metis_tac[] >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  `L < dimword (:256)` by decide_tac >>
+  `eval_operand base_op s = SOME 0w` by simp[eval_operand_def] >>
+  `B+p+32+LENGTH vs * abi_sz <= B+L` by
+    (`abi_sz = mem_sz` by simp[] >> pop_assum SUBST1_TAC >>
+     qpat_assum `p+32+LENGTH vs * mem_sz <= L` mp_tac >> decide_tac) >>
   qhdtm_assum `EVERY` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [EVERY_DEF]) >>
+  `abi_decode_load MLOAD (n2w (B+p):bytes32)
+      (abi_decoder_prune_vars st.cs_next_var s) = n2w (LENGTH vs)` by
+    (qpat_assum `abi_decode_load MLOAD _ s = _` mp_tac >>
+     simp_tac (srw_ss()) [abi_decoder_prune_vars_def, abi_decode_load_def, mload_def]) >>
   mp_tac (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var s`,
-    `sb` |-> `p`, `src_base` |-> `B`, `n` |-> `LENGTH (vs:vyperValue$value list)`,
+    `sb` |-> `B+p`, `src_base` |-> `0`, `n` |-> `LENGTH (vs:vyperValue$value list)`,
     `st'` |-> `en`, `opc` |-> `MLOAD`] abi_decode_bulk_sequence) >>
-  (impl_tac >- (asm_simp_tac bool_ss [abi_decoder_prune_fresh, abi_decoder_prune_eval] >>
-    simp_tac bool_ss [abi_decoder_prune_vars_def, abi_decode_load_def, mload_def] >>
-    simp[w2n_n2w, LET_THM] >>
-    conj_tac >- (qpat_x_assum `mem_word_at (B+p) _ = _` mp_tac >>
-        simp[mem_word_at_def, mem_bytes_at_def]) >>
-    qexists_tac `L` >> asm_simp_tac bool_ss [] >>
-    conj_tac >- (irule EQ_SYM >> irule LESS_MOD >> simp[]) >>
-    qpat_assum `p+32+LENGTH vs * mem_sz <= L` mp_tac >>
-    qpat_assum `mem_sz = type_memory_size tv` (fn th => pure_rewrite_tac [GSYM th]) >>
-    POP_ASSUM_LIST (K all_tac) >> decide_tac)) >> strip_tac >>
+  (impl_tac >-
+    (asm_simp_tac bool_ss
+       [ADD_CLAUSES, abi_decoder_prune_fresh, abi_decoder_prune_eval,
+        abi_decoder_operand_live_def, eval_operand_def] >>
+     rpt conj_tac
+     >>~- ([`?h. _`],
+           qexists_tac `B+L` >> simp_tac bool_ss [optionTheory.SOME_11] >>
+           conj_tac >- metis_tac[] >> first_assum ACCEPT_TAC)
+     >> metis_tac[])) >>
+  simp_tac bool_ss [ADD_CLAUSES] >> strip_tac >>
   rename1 `run_inst_seq _ (abi_decoder_prune_vars st.cs_next_var s) = OK clean` >>
   `val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV vs)) d clean.vs_memory` by
     (qpat_assum `mem_bytes_at (d+32) _ clean.vs_memory = _`

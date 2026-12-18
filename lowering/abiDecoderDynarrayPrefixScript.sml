@@ -116,6 +116,15 @@ Definition abi_decode_dynarray_position_prefix_def:
     od
 End
 
+Definition abi_decode_dynarray_memory_prefix_def:
+  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz =
+    do addr <- compile_abi_dec_addr base_op src;
+       cnt <- abi_decode_count_guard MLOAD addr maxn;
+       abi_decode_dynarray_memory_end_guard src cnt abi_sz hi;
+       return addr
+    od
+End
+
 Theorem abi_decode_dynarray_position_prefix_trace:
   abi_decode_dynarray_position_prefix src opc base_op hi maxn abi_sz st = (addr,st') <=>
   ?head cnt head_st addr_st count_st.

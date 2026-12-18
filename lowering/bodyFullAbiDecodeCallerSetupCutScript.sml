@@ -268,7 +268,7 @@ Proof
       (qx_choose_then `t` (map_every assume_tac o CONJUNCTS)))
   >- (disj2_tac >> first_assum ACCEPT_TAC) >>
   disj1_tac >> qexists `t` >>
-  qpat_x_assum `?output input. ~t.vs_halted /\ _`
+  qpat_x_assum `?output input. op_prov _ (Var input) = _ /\ _`
     (qx_choose_then `output` (qx_choose_then `input` (map_every assume_tac o CONJUNCTS))) >>
   simp[]
 QED

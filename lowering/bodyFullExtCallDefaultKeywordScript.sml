@@ -70,7 +70,8 @@ Theorem default_store_dispatch[local]:
        (i IN tm.t_mem <=> i IN tn.t_mem)) /\
     tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
     u.vs_current_bb = b.cs_current_bb /\ u.vs_current_bb = s.vs_current_bb /\
-    u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted
+    u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `is_bytestring_type ty`
   >- (`type_memory_size tv <> 0` by
@@ -121,6 +122,7 @@ Theorem extcall_operand_materialized_full:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -142,6 +144,7 @@ Theorem extcall_operand_materialized_full:
       (!x. op = Var x ==> not_fresh_at sb x) /\
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
+      ghost_sites_placed ctx G t /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
@@ -392,6 +395,9 @@ Resume extcall_operand_materialized_full[store]:
   (impl_tac >- (rpt conj_tac >> simp[])) >>
   disch_then (foldr (uncurry qx_choose_then) (map_every assume_tac o CONJUNCTS)
     [`u`,`Gf`,`tm`]) >>
+  `ghost_sites_placed ctx Gf u` by
+    (qpat_assum `ghost_sites_placed ctx G' z ==> ghost_sites_placed ctx Gf u` irule >>
+     qpat_assum `ghost_sites_placed ctx G1 s ==> ghost_sites_placed ctx G' z` irule >> first_assum ACCEPT_TAC) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gf`,`ee`,`INL v`,`u`,`tm`] >>
@@ -644,6 +650,7 @@ Theorem extcall_kwarg_default_owned_lookup_full:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -667,6 +674,7 @@ Theorem extcall_kwarg_default_owned_lookup_full:
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
@@ -741,6 +749,7 @@ Theorem extcall_kwarg_default_lookup_full:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -764,6 +773,7 @@ Theorem extcall_kwarg_default_lookup_full:
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~t.vs_halted /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
