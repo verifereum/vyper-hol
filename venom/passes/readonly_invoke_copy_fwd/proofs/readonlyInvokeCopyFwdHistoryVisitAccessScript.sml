@@ -1,6 +1,7 @@
 (* Actual current-owner visits cannot execute their activating copy again. *)
 Theory readonlyInvokeCopyFwdHistoryVisitAccess
 Ancestors
+  invokeCopyFwdTransport invokeCopyFwdCommonDefs option
   readonlyInvokeCopyFwdHistoryOrigin readonlyInvokeCopyFwdHistoryExclusion
   readonlyInvokeCopyFwdHistoryOwnerAccess venomInstProps ptrDisciplineControl
   venomWfProps list finite_map readonlyInvokeCopyFwdProtection
@@ -87,13 +88,15 @@ Theorem ricf_history_origin_original_allocas:
   ssa_form p.rpe_fn /\ fn_inst_wf p.rpe_fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts p.rpe_fn)) /\
   ricf_full_alloca_copies p.rpe_fn /\ ricf_src_alloca p.rpe_fn ==>
-  ?dst sv sz da sa di.
+  ?dst sv sz da sa di root.
     (ricf_event_copy p.rpe_event p.rpe_block).inst_operands = [Var dst;Var sv;Lit sz] /\
-    dfg_get_def (dfg_build_function p.rpe_fn)
-      (icf_assign_root (dfg_build_function p.rpe_fn) {} dst) = SOME di /\
+    icf_assign_root (icf_multi_defined_vars p.rpe_fn)
+      (dfg_build_function p.rpe_fn) {} dst = SOME root /\
+    icf_assign_root {} (dfg_build_function p.rpe_fn) {} dst = SOME root /\
+    dfg_get_def (dfg_build_function p.rpe_fn) root = SOME di /\
     icf_is_alloca di /\
     MEM da (fn_insts p.rpe_fn) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function p.rpe_fn) {} dst] /\
+    da.inst_outputs = [root] /\
     MEM sa (fn_insts p.rpe_fn) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\
     p.rpe_dst = (p.rpe_owner,da.inst_id) /\
@@ -113,6 +116,12 @@ Proof
      drule ricf_event_copy_shape >> metis_tac[]) >>
   qpat_assum `p.rpe_block = _` (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
   rule_assum_tac (PURE_REWRITE_RULE [ricf_event_copy_def]) >>
+  `icf_multi_defined_vars p.rpe_fn = {}` by simp[icf_multi_defined_vars_ssa] >>
+  `icf_assign_root (icf_multi_defined_vars p.rpe_fn) (dfg_build_function p.rpe_fn)
+     {} dst = SOME root` by simp[] >>
+  `IS_SOME (icf_assign_root_op (icf_multi_defined_vars p.rpe_fn)
+     (dfg_build_function p.rpe_fn) src)` by
+    (simp[] >> metis_tac[IS_SOME_DEF]) >>
   drule_all ricf_source_alloca_witnesses >> strip_tac >>
   fs[ricf_source_copy_payload_def] >>
   `FLOOKUP H dst = SOME (p.rpe_owner,da.inst_id)` by
