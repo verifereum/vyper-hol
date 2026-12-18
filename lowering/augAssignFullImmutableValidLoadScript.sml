@@ -5,7 +5,8 @@ Ancestors
   augAssignFullLoadMemoryStep augAssignFullLoadFrame bodyImmutableAugAssignFacts
   bodyFullTargetDefs vyperTypeCallStackSoundness bodyPtrDefs exprSimHypsDefs
   stmtSimAugAssignPlace gasOutcomeFull emitHelperProps exprLoweringProps
-  freshWrites ptrDiscipline venomExecSemantics venomInst venomState
+  freshWrites ptrDiscipline ghostSitePlacement gasOriginGhostSitePlacement
+  venomExecSemantics venomInst venomState
   stateFrame compileEnv finite_map words list arithmetic loweringShapeRules
   context exprPtrCtorCodeLoad exprSimCopy immutableWordExecution immutableCopyExecution
   exprSimBopRestWordLoadSafety bodyFullUnwrapRun fragGasOriginPtrDead rich_list
@@ -180,6 +181,7 @@ Theorem augassign_ctor_word_load_at:
   ?u G1 tn1.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 u) /\
     eval_operand op u = SOME (mload (w2n a) s) /\
     op_taint tn1 op = {} /\ op_prov G1 op = NONE /\
     (!x. op = Var x ==> not_fresh_at sb x) /\
@@ -203,7 +205,7 @@ Proof
                ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
     EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb) /\
     EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sa sb)` by
-    (qpat_x_assum `EVERY _ (emitted_insts sa sb)`
+    (qpat_assum `EVERY _ (emitted_insts sa sb)`
        (assume_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
      simp[EVERY_MEM] >> rpt strip_tac >>
      qpat_assum `!i. MEM i (emitted_insts sa sb) ==> _` drule >>
@@ -231,6 +233,13 @@ Proof
   simp[IgnAsm `sb.cs_current_insts = _`] >> conj_tac
   >- (gen_tac >> irule gas_origin_ptr_path_from_no_dead >>
       fs[Abbr `emptyDead`, IgnAsm `sb.cs_current_insts = _`]) >>
+  conj_tac
+  >- (disch_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+      qpat_assum `inst_seq_ptr emptyDead lo ctx func PG G tn _ s Gf tnf` (irule_at Any) >>
+      simp[EVERY_CONJ] >>
+      drule copy_ctor_load_shape >> disch_then (mp_tac o List.last o CONJUNCTS) >>
+      POP_ASSUM_LIST (K all_tac) >> simp[EVERY_MEM] >>
+      rpt strip_tac >> res_tac >> gvs[is_terminator_def]) >>
   `state_frame (raw with vs_inst_idx := LENGTH sb.cs_current_insts) =
    state_frame (s with vs_inst_idx := LENGTH sb.cs_current_insts) /\
    ~raw.vs_halted /\ raw.vs_current_bb = sb.cs_current_bb` by
@@ -264,6 +273,7 @@ Theorem augassign_ctor_word_load:
   ?u G1 tn1.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G1,tn1)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 u) /\
     eval_operand op u = SOME (mload (w2n a) s) /\
     op_taint tn1 op = {} /\ op_prov G1 op = NONE /\
     (!x. op = Var x ==> not_fresh_at sb x) /\

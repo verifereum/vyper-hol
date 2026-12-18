@@ -63,6 +63,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned_bundled:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -82,7 +83,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned_bundled:
     storage_trace_domain cx st0 ee.storage_trace /\
     LENGTH svs = LENGTH xs /\
     EVERY (\sv. !x. vv_operand sv = Var x ==> not_fresh_at sb x) svs /\
-    return_buf_frame d cenv sb u /\ ~u.vs_halted /\
+    ghost_sites_placed ctx G2 u /\ return_buf_frame d cenv sb u /\ ~u.vs_halted /\
     expr_sim_full_endpoint func sb s0 u /\
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z) /\
     wb_frame cenv mid ee sm t u /\
@@ -316,6 +317,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
@@ -335,7 +337,7 @@ Theorem extcall_request_guarded_operand_prefix_address_owned:
     storage_trace_domain cx st0 ee.storage_trace /\
     LENGTH svs = LENGTH xs /\
     EVERY (\sv. !x. vv_operand sv = Var x ==> not_fresh_at sb x) svs /\
-    return_buf_frame d cenv sb u /\ alloca_history func u /\
+    ghost_sites_placed ctx G2 u /\ return_buf_frame d cenv sb u /\ alloca_history func u /\
     s0.vs_alloca_next <= u.vs_alloca_next /\
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
