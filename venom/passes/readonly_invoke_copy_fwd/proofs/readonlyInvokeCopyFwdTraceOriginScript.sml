@@ -5,6 +5,7 @@ Ancestors
   readonlyInvokeCopyFwdPlan readonlyInvokeCopyFwdProtectionOrigin
   readonlyInvokeCopyFwdProtectionSelected list
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs internalReturnCopyFwdPlan
+  invokeCopyFwdTransport option
 
 Theorem ricf_two_event_source_copy:
   ricf_event_ok e bb /\ ricf_event_ok f (ricf_event_apply e bb) /\
@@ -47,26 +48,25 @@ Theorem ricf_later_round_source_descriptor:
   ricf_event_ok e current /\
   e.rfe_ctx.icf_dfg = dfg_build_function round ==>
   ricf_event_copy e current = ricf_event_copy e original /\
-  ?dst src sz.
+  ?dst src sz d s.
     (ricf_event_copy e original).inst_operands = [Var dst;src;sz] /\
-    ricf_event_roots e current =
-      SOME (icf_assign_root (dfg_build_function fn) {} dst,
-            icf_assign_root_op (dfg_build_function fn) src, sz) /\
-    icf_collect_aliases (dfg_build_function round)
-      (icf_assign_root (dfg_build_function round) {} dst) =
-    icf_collect_aliases (dfg_build_function fn)
-      (icf_assign_root (dfg_build_function fn) {} dst)
+    ricf_event_roots e current = SOME (d,s,sz) /\
+    icf_assign_root {} (dfg_build_function fn) {} dst = SOME d /\
+    icf_assign_root_op {} (dfg_build_function fn) src = SOME s /\
+    !md. icf_collect_aliases md (dfg_build_function round) d =
+         icf_collect_aliases md (dfg_build_function fn) d
 Proof
   strip_tac >>
   drule ricf_block_edit_EL >> strip_tac >>
   drule ricf_event_copy_shape >> strip_tac >>
   `ricf_event_copy e current = ricf_event_copy e original` by
     (fs[ricf_event_copy_def] >> metis_tac[ricf_inst_edit_def]) >>
-  simp[] >> qexistsl_tac [`dst`,`src`,`sz`] >>
+  drule_all ricf_event_root_checks >> strip_tac >>
+  simp[] >> qexistsl_tac [`dst`,`src`] >>
   drule_all ricf_function_trace_assign_root >> strip_tac >>
   drule_all ricf_function_trace_assign_root_op >> strip_tac >>
   drule_all ricf_function_trace_collect_aliases >> strip_tac >>
-  simp[ricf_event_roots_def] >> metis_tac[]
+  metis_tac[icf_assign_root_some_empty, icf_assign_root_op_some_empty]
 QED
 
 (* Only destination validation is transported from the round.  Full sizes
@@ -95,28 +95,21 @@ Proof
   drule ricf_block_edit_EL >> strip_tac >>
   `e.rfe_index < LENGTH bb.bb_instructions /\
    (ricf_event_copy e bb).inst_opcode = MCOPY` by metis_tac[] >>
-  `?di. dfg_get_def (dfg_build_function round)
-    (icf_assign_root (dfg_build_function round) {} dst) = SOME di /\
-    icf_is_alloca di` by
-    (qpat_x_assum `ricf_event_ok _ _` mp_tac >>
-     simp[ricf_event_ok_def, ricf_try_forward_def] >>
-     gvs[AllCaseEqs(), ricf_event_copy_def, icf_is_alloca_def] >> metis_tac[]) >>
-  drule_all ricf_function_trace_assign_root >> strip_tac >>
-  drule ricf_function_trace_alloca_defs >> simp[] >>
-  disch_then (qspec_then `di` mp_tac) >> simp[GSYM icf_is_alloca_def] >> strip_tac >>
-  `dfg_get_def (dfg_build_function original)
-     (icf_assign_root (dfg_build_function original) {} dst) = SOME di` by
-    metis_tac[icf_is_alloca_def] >>
+  `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
+  drule_all ricf_event_root_checks >> strip_tac >> gvs[] >>
+  `dfg_get_def (dfg_build_function original) d = SOME di` by
+    metis_tac[ricf_function_trace_alloca_defs, icf_is_alloca_def] >>
+  `icf_multi_defined_vars original = {}` by simp[icf_multi_defined_vars_ssa] >>
   `?sv z da sa.
     src = Var sv /\ sz = Lit z /\
     MEM da (fn_insts original) /\ da.inst_opcode = ALLOCA /\
-    da.inst_outputs = [icf_assign_root (dfg_build_function original) {} dst] /\
-    da.inst_operands = [Lit z] /\
+    da.inst_outputs = [d] /\ da.inst_operands = [Lit z] /\
     MEM sa (fn_insts original) /\ sa.inst_opcode = ALLOCA /\
     sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit z] /\
-    ircf_alias original (icf_assign_root (dfg_build_function original) {} dst) dst /\
-    icf_assign_root (dfg_build_function original) {} sv = sv` by
+    ircf_alias original d dst /\
+    icf_assign_root (icf_multi_defined_vars original)
+      (dfg_build_function original) {} sv = SOME sv` by
     (irule ricf_source_alloca_witnesses >> simp[] >>
      qexistsl_tac [`bb`,`e.rfe_index`] >> gvs[ricf_event_copy_def]) >>
-  gvs[icf_assign_root_op_def] >> metis_tac[ircf_alias_refl, icf_is_alloca_def]
+  gvs[icf_assign_root_op_def, ircf_alias_refl] >> metis_tac[]
 QED
