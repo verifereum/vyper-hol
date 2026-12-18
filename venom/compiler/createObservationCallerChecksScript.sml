@@ -1,0 +1,200 @@
+Theory createObservationCallerChecks
+Ancestors
+  requestCutObservationLift requestCutStaticObservation requestCutAbortObservation
+  requestCutFrontierObservation requestCutFrontierCover requestCutRetainedCodeEnd
+  requestCutCfgCodeEnd requestCutReplaySuffix
+  dftGasInvForwardActive dftGasToListReachBoundary dftGasFromListTraceDefs
+  dftGasOracleDefs dftGasInvCrossingProbe dftRunRel dftDefs o1LabelFlowLateDft
+  o1PassContract staticAbortDefs unitShapeDefs codegenSymRel codegenEntrySim
+  contextCodegenRel frameJointTransition stateFrame venomEffects
+  venomInst venomState venomWf finite_map list words arithmetic
+
+fun var_named t n =
+  case List.find (fn v => fst (dest_var v) = n) (free_vars t) of
+      SOME v => v
+    | NONE => raise Fail ("no free variable " ^ n);
+
+fun subst_sub old new t =
+  if aconv t old then new
+  else if is_comb t then mk_comb (subst_sub old new (rator t), subst_sub old new (rand t))
+  else if is_abs t then let val (v, b) = dest_abs t in mk_abs (v, subst_sub old new b) end
+  else t;
+
+fun changed old new = if aconv old new then raise Fail "text unchanged" else new;
+
+(* The source visit u and the scheduled visit t differ by the creates the
+   read crossed, either way. *)
+val extra = ``extra:call_request list``;
+fun moves u t = ``
+  (^u.vs_requests = ^t.vs_requests ++ ^extra /\
+   ^u.vs_outcomes = DROP (LENGTH ^extra) ^t.vs_outcomes) \/
+  (^t.vs_requests = ^u.vs_requests ++ ^extra /\
+   ^t.vs_outcomes = DROP (LENGTH ^extra) ^u.vs_outcomes)``;
+
+(* The input run halts at an earlier create of the read's block. *)
+fun halted base t =
+  let
+    val (initial, fn8, inst, orc, C7, p, d) =
+      (var_named base "initial", var_named base "fn8", var_named base "inst",
+       var_named base "orc", var_named base "C7", var_named base "p", var_named base "d")
+  in ``
+    ~^initial.vs_call_ctx.cc_static /\
+    ?fn7 bb create s n.
+      ^fn8 = dft_fn fn7 /\ s.vs_current_bb = ^t.vs_current_bb /\
+      lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+      get_instruction bb (SUC s.vs_inst_idx + n) = SOME ^inst /\
+      ev_reachable ^orc ^initial ^C7 ^p ^d fn7 create s /\
+      MEM create.inst_opcode [CREATE; CREATE2] /\
+      ev_step ^orc ^p ^d 0 ^C7 create s =
+        Abort ExHalt_abort (halt_state (set_returndata [] s))``
+  end;
+
+val observation_or_static_write_text =
+  let
+    val base = concl request_cut_observation_or_static_write
+    val (hyps, c) = dest_imp base
+    val (arm1, arm2) = dest_disj c
+    val t = var_named base "t"
+    val u = mk_var ("u", type_of t)
+    val arm1' = subst_sub ``^u.vs_requests = ^t.vs_requests``
+                  (mk_exists (extra, moves u t)) arm1
+  in
+    mk_imp (hyps, list_mk_disj [changed arm1 arm1', arm2, halted base t])
+  end;
+
+val native_observation_or_static_write_text =
+  let
+    val base = concl request_cut_native_observation_or_static_write
+    val (hyps, c) = dest_imp base
+  in
+    mk_imp (hyps, mk_disj (c, halted base (var_named base "t")))
+  end;
+
+fun retained_text th =
+  let
+    val base = concl th
+    val (u, t, inst) = (var_named base "u", var_named base "t", var_named base "inst")
+    (* A memory writer crosses no create. *)
+    val writer = ``Eff_MEMORY IN write_effects ^inst.inst_opcode ==> ^extra = []``
+  in
+    changed base (subst_sub ``^u.vs_requests = ^t.vs_requests``
+                    (mk_exists (extra, mk_conj (writer, moves u t))) base)
+  end;
+
+val retained_observation_decode_text =
+  retained_text request_cut_retained_observation_decode;
+val retained_abort_observation_text =
+  retained_text request_cut_retained_abort_observation;
+
+val frontier_observation_text =
+  let
+    val (hyps, goal) = dest_imp (concl request_cut_frontier_observation)
+    val halted = ``
+      ~initial.vs_call_ctx.cc_static /\
+      ?fn7 bb create s n ws.
+        fn8 = dft_fn fn7 /\ s.vs_current_bb = t.vs_current_bb /\
+        lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+        get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+        raw_reachable v7 C7 fn7 create (s with vs_gas_readings := ws) /\
+        ev_reachable orc initial C7 p d fn7 create s /\
+        MEM create.inst_opcode [CREATE; CREATE2] /\
+        ev_step orc p d 0 C7 create s =
+          Abort ExHalt_abort (halt_state (set_returndata [] s))``
+  in mk_imp (hyps, mk_disj (goal, halted)) end;
+
+
+Theorem native_observation_caller:
+  ^(mk_imp (list_mk_forall (var_named observation_or_static_write_text "C7" :: List.filter (fn v => fst (dest_var v) <> "C7") (free_vars observation_or_static_write_text), observation_or_static_write_text), native_observation_or_static_write_text))
+Proof
+  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `!C7 a b c e g h j l. _` (fn th => mp_tac (Q.INST [`t` |-> `t with vs_gas_readings := initial.vs_gas_readings`]
+    (SPEC_ALL th))) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[eval_operand_def, in_static_abort_prefix_def, static_abort_at_def] >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choosel_then [`fn7`, `u`] strip_assume_tac)
+    (DISJ_CASES_THEN2
+      (fn th => disj1_tac >> disj2_tac >> ACCEPT_TAC th)
+      (fn th => disj2_tac >> ACCEPT_TAC th))) >>
+  `MEM fn7 C7.ctx_functions` by metis_tac[ev_reachable_function_member] >>
+  `dft_fn_rel fn7 (dft_fn fn7)` by
+    (fs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
+  `active_inst fn7 inst u /\
+   active_inst fn8 inst (t with vs_gas_readings := initial.vs_gas_readings)` by
+    metis_tac[ev_reachable_cases] >>
+  `~in_revert_forward fn7 u` by
+    (strip_tac >>
+     mp_tac (Q.INST [`C` |-> `C7`, `fn` |-> `fn7`, `a` |-> `u`,
+       `b` |-> `t with vs_gas_readings := initial.vs_gas_readings`] inv_forward_active) >>
+     gvs[in_revert_forward_def]) >>
+  qpat_x_assum `!fn7 u. ev_reachable orc initial C7 p d fn7 inst u ==> _`
+    (drule_then strip_assume_tac) >>
+  disj1_tac >> disj1_tac >> qexistsl_tac [`fn7`, `u`, `ws`] >> simp[]
+QED
+
+Theorem frontier_observation_caller:
+  ^(mk_imp (list_mk_forall (var_named native_observation_or_static_write_text "C7" :: List.filter (fn v => fst (dest_var v) <> "C7") (free_vars native_observation_or_static_write_text), native_observation_or_static_write_text), frontier_observation_text))
+Proof
+  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `v7 = _` SUBST_ALL_TAC >>
+  qpat_x_assum `(?fn7 s7. _) \/ _` (DISJ_CASES_THEN strip_assume_tac)
+  >- (disj1_tac >> disj1_tac >> qexistsl_tac [`fn7`, `s7 with vs_gas_readings := initial.vs_gas_readings`,
+                              `s7.vs_gas_readings`] >>
+      gvs[in_revert_forward_def, venom_state_component_equality]) >>
+  `!p d fn i s. ev_reachable orc initial C7 p d fn i s ==>
+    ?ws. raw_reachable (initial with vs_gas_readings := filling) C7 fn i
+      (s with vs_gas_readings := ws)` by
+    (qx_genl_tac [`a`,`e`,`g`,`i`,`s`] >> strip_tac >>
+     mp_tac (Q.INST [`success` |-> `F`, `v` |-> `initial`, `C` |-> `C7`,
+       `readings` |-> `filling`, `p` |-> `a`, `d` |-> `e`, `fn` |-> `g`,
+       `inst` |-> `i`, `t` |-> `s`] request_cut_native_frontier_visit) >>
+     simp[]) >>
+  qpat_x_assum `!C7 a b c e g h j l. _` (fn th =>
+    mp_tac (Q.INST [`v7` |-> `initial with vs_gas_readings := filling`] (SPEC_ALL th))) >>
+  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
+  disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+  >- (disj1_tac >> metis_tac[]) >>
+  disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `!p d fn i s. ev_reachable orc initial C7 p d fn i s ==> _`
+    (drule_then strip_assume_tac) >>
+  rename1 `get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst` >>
+  rename1 `ev_reachable orc initial C7 p d fn7 create s` >>
+  qexistsl_tac [`fn7`, `bb`, `create`, `s`, `n`, `ws`] >> simp[]
+QED
+
+Theorem retained_code_end_caller:
+  ^(mk_imp (list_mk_forall (var_named retained_abort_observation_text "C7" :: List.filter (fn v => fst (dest_var v) <> "C7") (free_vars retained_abort_observation_text), retained_abort_observation_text), (concl request_cut_retained_code_end_at)))
+Proof
+  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM (Var x) inst9.inst_operands` by simp[] >>
+  drule_all_then strip_assume_tac request_cut_cfg_codecopy >>
+  qpat_x_assum `inst8 = inst9` SUBST_ALL_TAC >>
+  `MEM fn7 C7.ctx_functions` by metis_tac[ev_reachable_function_member] >>
+  `o1_fn_shape C7 fn7` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
+  `EVERY label_positions_ok (fn_insts fn7)` by
+    fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >>
+  `code_end_var fn7 x` by metis_tac[dft_code_end_var_reflect] >>
+  `u.vs_requests = s8.vs_requests /\ eval_operand (Var x) u = eval_operand (Var x) s8` by
+    (qpat_x_assum `!C7 a b c e g h j l. _` (fn th => mp_tac (Q.INST [`src` |-> `fn7`, `dst` |-> `fn8`,
+      `u` |-> `u`,
+      `t` |-> `s8 with vs_gas_readings := initial.vs_gas_readings`,
+      `inst` |-> `inst9`] (SPEC_ALL th))) >>
+     impl_tac >- (simp[inv_memory_observation_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     `Eff_MEMORY IN write_effects inst9.inst_opcode` by simp[write_effects_def] >>
+     simp[eval_operand_def] >> metis_tac[eval_operand_def]) >>
+  `s8.vs_requests = s9.vs_requests` by
+    (drule cfg_norm_joint_cursor_execution_frame >>
+     disch_then (mp_tac o Q.AP_TERM `\s. s.vs_requests`) >> simp[execution_frame_def]) >>
+  `u.vs_labels = initial.vs_labels` by
+    (qpat_assum `ev_reachable orc initial C7 _ _ _ _ _`
+       (mp_tac o MATCH_MP ev_reachable_labels) >> simp[]) >>
+  `FLOOKUP u.vs_labels "code_end" = SOME (n2w off)` by simp[] >>
+  qpat_x_assum `code_end_offset_ok _ C7` mp_tac >>
+  simp[code_end_offset_ok_def] >>
+  disch_then (qspecl_then [`fn7`, `inst9`, `u with vs_gas_readings := ws`,
+    `dst`, `x`, `sz`, `src`, `n2w off`] mp_tac) >>
+  gvs[eval_operand_def, lookup_var_def]
+QED
