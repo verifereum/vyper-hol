@@ -34,18 +34,18 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality scoped_site_request_scope:
+Triviality scoped_site_request_scope_at:
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
-  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv lo D C vs ist /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
   ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' /\
   i.inst_opcode <> INVOKE /\ step_inst fuel C' i s = OK t ==>
   inl_effect_request_scope D tn s (OK t)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   simp[inl_effect_request_scope_def] >> disch_tac >>
-  mp_tac (SPEC_ALL inl_scoped_site_checked_request) >>
+  mp_tac (SPEC_ALL inl_scoped_site_checked_request_at) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`src`,`st`,`post`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_assum `inl_effect_request_scope D st src (OK post)`
@@ -57,11 +57,11 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Triviality scoped_site_halt_taint:
+Triviality scoped_site_halt_taint_at:
   inl_scoped_checked_reachable inl_restore_interior_at vs C' stk PG G tn fn i s /\
   inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s /\
   ~cut_safe_decode_stop G tn fn s /\
-  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv lo D C vs ist /\
+  inl_site_layout C C' id ist ist' site /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
   ctx_wf C' /\ o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C' ==>
   inl_halt_taint_at D tn i s
 Proof
@@ -73,7 +73,7 @@ Proof
   `step_inst 0 C' i s = Halt t` by
     (drule step_inst_non_invoke >> disch_then (PURE_ONCE_REWRITE_TAC o single) >>
      first_assum ACCEPT_TAC) >>
-  mp_tac (Q.INST [`fuel` |-> `0`] (SPEC_ALL inl_scoped_site_checked_final)) >>
+  mp_tac (Q.INST [`fuel` |-> `0`] (SPEC_ALL inl_scoped_site_checked_final_at)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`sh`,`st`,`R`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_assum `inl_reach_shared_taint _ _`
@@ -88,6 +88,47 @@ Proof
   fs[SUBSET_DEF] >> metis_tac[]
 QED
 
+Theorem inl_scoped_site_inv_preserved_at:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at shape lo D C vs ist ==>
+  inliner_scoped_site_inv_at shape lo D (C with ctx_functions := fns) vs ist'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions_at >>
+  drule_all inl_site_layout_from_context_functions >>
+  disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS)
+    (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
+  >- gvs[] >>
+  drule_all_then strip_assume_tac inline_at_site_inv_static_at >>
+  rename1 `lookup_function _ fns = SOME entry_fn` >>
+  qabbrev_tac `C' = C with ctx_functions := fns` >>
+  `C'.ctx_functions = fns /\ C'.ctx_global_reserved = C.ctx_global_reserved` by simp[Abbr `C'`] >>
+  `ctx_wf C'` by drule_then ACCEPT_TAC functionInlinerOriginTheory.inliner_shape_ctx_wf_at >>
+  `fixed_region_reserved lo C'` by fs[fixed_region_reserved_def] >>
+  PURE_REWRITE_TAC [inliner_scoped_site_inv_at_def] >> BETA_TAC >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- simp[]
+  >- simp[]
+  >- (qexistsl_tac [`P`,`W'`] >> simp[]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (mp_tac (SPEC_ALL inl_scoped_site_prefix_state_at) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (CONJUNCTS_THEN2 assume_tac
+        (fn th => mp_tac (Q.SPEC `fn` th) >> mp_tac (Q.SPEC `fn with fn_blocks := []` th))) >>
+      simp[in_revert_forward_def] >> rpt strip_tac >>
+      mp_tac (Q.INST [`t` |-> `post`] (SPEC_ALL scoped_site_request_scope_at)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+  conj_tac
+  >- (mp_tac (SPEC_ALL inl_scoped_site_checked_dload_at) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+  mp_tac (SPEC_ALL scoped_site_halt_taint_at) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
+QED
+
 Theorem inl_scoped_site_inv_preserved:
   inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
   MEM callee (reachable_ctx C).ctx_functions /\
@@ -95,37 +136,58 @@ Theorem inl_scoped_site_inv_preserved:
   o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv lo D C vs ist ==>
   inliner_scoped_site_inv lo D (C with ctx_functions := fns) vs ist'
 Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_inv_preserved_at))
+QED
+
+Theorem inl_scoped_site_fit_back_at:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+  inlined_frames_fit vs (C with ctx_functions := fns) /\
+  inlined_dallocas_fit vs (C with ctx_functions := fns) /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+    (C with ctx_functions := fns) vs ==>
+  inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C vs
+Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `inliner_scoped_site_inv lo D C vs ist`
-    (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [inliner_scoped_site_inv_def]) >>
-  drule_all inl_site_layout >>
+  qpat_assum `inliner_scoped_site_inv_at shape lo D C vs ist`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_at_def]) >>
+  drule_then (MAP_EVERY assume_tac o CONJUNCTS) inliner_shape_context_functions_at >>
+  drule_all inl_site_layout_from_context_functions >>
   disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS)
     (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
   >- gvs[] >>
-  drule_all_then strip_assume_tac inline_at_site_inv_static >>
+  drule_all_then strip_assume_tac inline_at_site_inv_static_at >>
   rename1 `lookup_function _ fns = SOME entry_fn` >>
   qabbrev_tac `C' = C with ctx_functions := fns` >>
-  `C'.ctx_functions = fns /\ C'.ctx_global_reserved = C.ctx_global_reserved` by simp[Abbr `C'`] >>
-  `ctx_wf C'` by drule_then ACCEPT_TAC inliner_shape_ctx_wf >>
-  `fixed_region_reserved lo C'` by fs[fixed_region_reserved_def] >>
-  PURE_REWRITE_TAC [inliner_scoped_site_inv_def] >> BETA_TAC >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- simp[]
-  >- simp[]
-  >- (qexistsl_tac [`P`,`W'`] >> simp[]) >>
-  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
-  >- (mp_tac (SPEC_ALL inl_scoped_site_prefix_state) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then (CONJUNCTS_THEN2 assume_tac
-        (fn th => mp_tac (Q.SPEC `fn` th) >> mp_tac (Q.SPEC `fn with fn_blocks := []` th))) >>
-      simp[in_revert_forward_def] >> rpt strip_tac >>
-      mp_tac (Q.INST [`t` |-> `post`] (SPEC_ALL scoped_site_request_scope)) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  conj_tac
-  >- (mp_tac (SPEC_ALL inl_scoped_site_checked_dload) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  mp_tac (SPEC_ALL scoped_site_halt_taint) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
+  `ctx_wf C'` by drule_then ACCEPT_TAC functionInlinerOriginTheory.inliner_shape_ctx_wf_at >>
+  `!ef ei es. raw_reachable vs C ef ei es ==>
+     inliner_allocation_fits vs C ei es /\
+     inl_scoped_headroom_at (inl_restore_interior_at ef es) C ef ei es` by
+    (rpt gen_tac >> disch_tac >>
+     mp_tac (SPEC_ALL inl_scoped_site_source_fit_at) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
+  `(?ef ei es. raw_reachable vs C ef ei es) ==>
+   vs.vs_alloca_next < dimword (:256) /\
+   (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+    (disch_then (qx_choosel_then [`ef`,`ei`,`es`] assume_tac) >>
+     drule_then (strip_assume_tac o PURE_REWRITE_RULE [frameJointTraceTheory.joint_trace_def])
+       jointRequestCutTheory.raw_reachable_joint_trace >>
+     drule_all inl_fit_target_entry >> strip_tac >>
+     `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
+     qpat_assum `inlined_frames_fit vs C'`
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inlined_frames_fit_def]) >>
+     impl_tac >- metis_tac[] >> metis_tac[]) >>
+  qpat_x_assum `!ef ei es. raw_reachable vs C ef ei es ==> _` mp_tac >>
+  qpat_x_assum `(?ef ei es. raw_reachable vs C ef ei es) ==> _` mp_tac >>
+  qpat_assum `inliner_shape_ok_at shape C` (mp_tac o MATCH_MP inliner_shape_entry_witness_at) >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  simp[inlined_frames_fit_def, inlined_dallocas_fit_def, mem_inv_raw_reachable,
+       inliner_allocation_fits_def] >>
+  metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem inl_scoped_site_fit_back:
@@ -140,44 +202,8 @@ Theorem inl_scoped_site_fit_back:
   inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
   mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s) C vs
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `inliner_scoped_site_inv lo D C vs ist`
-    (strip_assume_tac o PURE_REWRITE_RULE [inliner_scoped_site_inv_def]) >>
-  drule_all inl_site_layout >>
-  disch_then (DISJ_CASES_THEN2 (MAP_EVERY assume_tac o CONJUNCTS)
-    (qx_choose_then `site` (MAP_EVERY assume_tac o CONJUNCTS)))
-  >- gvs[] >>
-  drule_all_then strip_assume_tac inline_at_site_inv_static >>
-  rename1 `lookup_function _ fns = SOME entry_fn` >>
-  qabbrev_tac `C' = C with ctx_functions := fns` >>
-  `ctx_wf C'` by drule_then ACCEPT_TAC inliner_shape_ctx_wf >>
-  `EVERY wf_function C.ctx_functions` by
-    (qpat_assum `inliner_shape_ok C`
-      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP inliner_shape_context_functions)) >>
-  `!ef ei es. raw_reachable vs C ef ei es ==>
-     inliner_allocation_fits vs C ei es /\
-     inl_scoped_headroom_at (inl_restore_interior_at ef es) C ef ei es` by
-    (rpt gen_tac >> disch_tac >>
-     mp_tac (SPEC_ALL inl_scoped_site_source_fit) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC) >>
-  `(?ef ei es. raw_reachable vs C ef ei es) ==>
-   vs.vs_alloca_next < dimword (:256) /\
-   (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
-    (disch_then (qx_choosel_then [`ef`,`ei`,`es`] assume_tac) >>
-     drule_then (strip_assume_tac o PURE_REWRITE_RULE [frameJointTraceTheory.joint_trace_def])
-       jointRequestCutTheory.raw_reachable_joint_trace >>
-     drule_all inl_fit_target_entry >> strip_tac >>
-     `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
-     qpat_assum `inlined_frames_fit vs C'`
-       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inlined_frames_fit_def]) >>
-     impl_tac >- metis_tac[] >> metis_tac[]) >>
-  qpat_x_assum `!ef ei es. raw_reachable vs C ef ei es ==> _` mp_tac >>
-  qpat_x_assum `(?ef ei es. raw_reachable vs C ef ei es) ==> _` mp_tac >>
-  qpat_assum `inliner_shape_ok C` (mp_tac o MATCH_MP inliner_shape_entry_witness) >>
-  POP_ASSUM_LIST (K ALL_TAC) >>
-  simp[inlined_frames_fit_def, inlined_dallocas_fit_def, mem_inv_raw_reachable,
-       inliner_allocation_fits_def] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
+  ACCEPT_TAC (REWRITE_RULE [inliner_scoped_site_inv_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_scoped_site_fit_back_at))
 QED
 
 Theorem inliner_scoped_site_inv_full:
@@ -336,6 +362,54 @@ Proof
   drule_then (qx_choose_then `lo` assume_tac) inliner_site_inv_scoped >>
   drule_all_then assume_tac inl_scoped_site_inv_preserved >>
   drule_all_then ACCEPT_TAC inliner_scoped_site_inv_full
+QED
+
+Theorem inl_scoped_site_correct_at:
+  !shape lo D C vs reach callee site_id ist fns ist'.
+    inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_scoped_site_inv_at shape lo D C vs ist /\
+    inlined_frames_fit vs (C with ctx_functions := fns) /\
+    inlined_dallocas_fit vs (C with ctx_functions := fns) /\
+    mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+      (C with ctx_functions := fns) vs ==>
+    ctx_sim D C (C with ctx_functions := fns) vs vs /\
+    inliner_scoped_site_inv_at shape lo D (C with ctx_functions := fns) vs ist' /\
+    !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+      ?fuel' t.
+        run_context fuel' (C with ctx_functions := fns) vs =
+          Abort Revert_abort t /\
+        t.vs_returndata = s.vs_returndata
+Proof
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_scoped_site_inv_preserved_at >>
+  `inliner_shape_ok_at shape C /\ inliner_site_fresh C ist` by
+    fs[inliner_scoped_site_inv_at_def] >>
+  `inliner_shape_ok_at shape (C with ctx_functions := fns) /\
+   fmp_free_ctx (C with ctx_functions := fns)` by fs[inliner_scoped_site_inv_at_def] >>
+  drule_then assume_tac functionInlinerOriginTheory.inliner_shape_ctx_wf_at >>
+  qpat_assum `inliner_shape_ok_at shape C`
+    (MAP_EVERY assume_tac o CONJUNCTS o MATCH_MP inliner_shape_context_functions_at) >>
+  `!fuel. terminates (run_context fuel C vs) ==>
+     inl_target_result D (C with ctx_functions := fns) vs (run_context fuel C vs)` by
+    (gen_tac >> disch_tac >> drule_all inl_site_layout_from_context_functions >> strip_tac
+     >- (gvs[inl_target_result_def] >> qexists_tac `fuel` >> conj_tac
+         >- (`(?post. run_context fuel C vs = Halt post) \/
+               (?tag post. run_context fuel C vs = Abort tag post)` by
+               (mp_tac (Q.INST [`r` |-> `run_context fuel C vs`]
+                 (SPEC_ALL inl_context_result_cases_at)) >> simp[]) >>
+             irule unit_result_rel_dead_result_rel >>
+             simp[unit_result_rel_def, observable_equiv_def]) >>
+         metis_tac[]) >>
+     mp_tac (Q.INST [`C'` |-> `C with ctx_functions := fns`, `id` |-> `site_id`,
+       `r` |-> `run_context fuel C vs`] (SPEC_ALL inl_scoped_splice_result_at)) >>
+     simp[]) >>
+  simp[ctx_sim_def] >> conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> simp[inl_target_result_def] >> metis_tac[]) >>
+  rpt gen_tac >> disch_tac >>
+  first_x_assum (qspec_then `fuel` mp_tac) >>
+  simp[terminates_def, inl_target_result_def] >> metis_tac[]
 QED
 
 Theorem inl_scoped_site_correct:
