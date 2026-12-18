@@ -327,7 +327,7 @@ Theorem make_ssa_order_frame_reachable_while:
   !Q vs C' stk' PG G' tn' fn' i' t.
     frame_reachable_while Q vs C' stk' PG G' tn' fn' i' t ==>
     !C. C' = ordered_ctx C /\ EVERY (\f. wf_function f /\ fn_inst_wf f /\ wf_ssa f) C.ctx_functions /\
-    (!G tn f i s. is_param_opcode i.inst_opcode ==> Q G tn f i s) /\
+    (!G tn f i s. active_inst f i s /\ is_param_opcode i.inst_opcode ==> Q G tn f i s) /\
     (!PG G tn f i s t ps.
       wf_function f /\ fn_inst_wf f /\ wf_ssa f /\
       make_ssa_order_cut f s t ps /\ active_inst f i s /\ active_inst (ordered_fn f) i t /\

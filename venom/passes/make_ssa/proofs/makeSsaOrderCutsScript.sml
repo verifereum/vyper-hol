@@ -378,7 +378,7 @@ Proof
 QED
 
 Theorem make_ssa_order_replay_param_prefix[local]:
-  (!G tn fn i s. is_param_opcode i.inst_opcode ==> Q G tn fn i s) ==>
+  (!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s) ==>
   !ps s G tn i.
     ALL_DISTINCT (fn_labels fn) /\
     frame_reachable_while Q vs C stk PG G tn fn i s /\
@@ -502,7 +502,7 @@ Proof
 QED
 
 Theorem make_ssa_order_cut_align_while:
-  (!G tn fn i s. is_param_opcode i.inst_opcode ==> Q G tn fn i s) /\
+  (!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s) /\
   wf_function fn /\ wf_ssa fn /\
   frame_reachable_while Q vs C stk PG G tn fn j s /\
   active_inst (ordered_fn fn) i t /\ ~is_param_opcode i.inst_opcode /\
@@ -528,7 +528,7 @@ Proof
   drule_all make_ssa_order_tail_ordinary >> strip_tac >>
   `make_ssa_params_ready prefix s /\ make_ssa_params_ready (order_params tail) s` by
     fs[make_ssa_params_ready_def, EVERY_APPEND] >>
-  qpat_assum `!G tn fn i s. is_param_opcode i.inst_opcode ==> Q G tn fn i s`
+  qpat_assum `!G tn fn i s. active_inst fn i s /\ is_param_opcode i.inst_opcode ==> Q G tn fn i s`
     (mp_tac o MP (Q.INST [`C` |-> `C`, `j` |-> `i`]
       make_ssa_order_replay_param_prefix)) >>
   disch_then drule_all >> strip_tac >>
