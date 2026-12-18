@@ -396,7 +396,8 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs0 C (saved::stk) (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee i cs` by
-    (simp[Abbr `saved`] >> irule frame_reachable_while_call >>
+    (simp[Abbr `saved`] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >>
      goal_assum (drule_at Any) >> simp[] >>
      `frame_reachable F vs0 C stk PG G tn fn inst s /\ active_inst fn inst s`
        by metis_tac[ld_sync_source] >>
@@ -423,7 +424,7 @@ QED
 
 Resume ld_invoke_active_push_static[reach]:
   simp[Abbr `saved`] >>
-  irule frame_reachable_call >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_call)) >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[ld_sync_source, ld_sync_ghosts]
 QED

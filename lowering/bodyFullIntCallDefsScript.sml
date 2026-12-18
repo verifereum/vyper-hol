@@ -239,8 +239,8 @@ Definition intcall_entry_full_mods_def:
            FLOOKUP t.vs_allocas aid = SOME (b,bsz) /\
            aid = sa.cs_next_id /\ aid < sb.cs_next_id /\
            lo <= b /\ b + bsz <= t.vs_alloca_next /\
-           b <= w2n (HD argv) /\
-           w2n (HD argv) + type_memory_size rtv <= b + bsz)
+           w2n (HD argv) = b /\
+           type_memory_size rtv = bsz)
 End
 
 Definition intcall_entry_full_def:
@@ -444,8 +444,8 @@ Definition intcall_entry_full_def:
            FLOOKUP t.vs_allocas aid = SOME (b,bsz) /\
            aid = sa.cs_next_id /\ aid < sb.cs_next_id /\
            lo <= b /\ b + bsz <= t.vs_alloca_next /\
-           b <= w2n (HD argv) /\
-           w2n (HD argv) + type_memory_size rtv <= b + bsz)
+           w2n (HD argv) = b /\
+           type_memory_size rtv = bsz)
 End
 
 Theorem intcall_entry_full_mods_singleton:

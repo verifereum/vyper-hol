@@ -211,7 +211,7 @@ Resume dload_joint_call_closed_static[push]:
       (<|cf_fn := f; cf_inst := callinst; cf_state := s;
          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: cs)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i u'` by
-    (irule frame_reachable_while_call >> simp[] >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_call)) >> simp[] >>
      rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[dload_control_match_boundary]) >>
   simp[dload_prefix_zero] >> gnvs[] >> metis_tac[]
 QED

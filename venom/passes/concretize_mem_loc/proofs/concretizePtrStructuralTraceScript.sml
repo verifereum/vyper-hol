@@ -350,7 +350,9 @@ Proof
     metis_tac[] >>
   qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
   simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
-  strip_tac >> gvs[] >> metis_tac[ptrDisciplineTheory.frame_reachable_while_rules]
+  strip_tac >> gvs[] >>
+  metis_tac[SIMP_RULE (srw_ss()) []
+    (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_rules)]
 QED
 
 Theorem ptr_structural_trace_source_while:

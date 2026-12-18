@@ -3,10 +3,13 @@ Ancestors frameRelocationCopyTaint frameRelocationLoadSteps frameRelocationMemor
   frameRelocationTaintBounds ptrDiscipline
   codegenRel venomState venomExecSemantics finite_map pred_set words list
 
-Definition relocation_taint_le_def:
+Definition relocation_taint_order_def:
   relocation_taint_le R tn un <=>
     taint_le (\N M. demand_taint R M N) un tn
 End
+
+Theorem relocation_taint_le_def =
+  REWRITE_RULE [taint_le_def] relocation_taint_order_def
 
 Theorem set_var_taint_subset:
   (!v. (case FLOOKUP uv v of NONE => {} | SOME m => m) SUBSET
