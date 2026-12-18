@@ -851,18 +851,6 @@ Proof
   strip_tac >> drule_all inl_first_cut_projected_names_wf >> simp[inl_effect_outputs_def]
 QED
 
-Triviality inl_first_cut_projected_outputs:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
-  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs ==>
-  inl_effect_outputs f fs i a.ia_inst
-Proof
-  metis_tac[inl_first_cut_projected_outputs_wf, inliner_shape_context_functions]
-QED
-
 Triviality inl_first_cut_mapped_value_inst_at:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -2262,42 +2250,6 @@ Proof
   simp_tac bool_ss []
 QED
 
-Triviality inl_first_cut_replay_mapped_value:
-  inl_site_boundary_projected discarded vs C C' lo D site
-    (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  inl_effect_request_scope D tn s (OK post) /\
-  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
-  access_ok lo G fn i s /\ taint_ok fn tn i s /\
-  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
-  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
-  ~MEM i.inst_opcode [ALLOCA;DALLOCA;SETFMP;DRET] /\ ~is_param_opcode i.inst_opcode /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?f' a' tp.
-    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-    a.ia_inst.inst_opcode = i.inst_opcode /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    (inl_boundary_memory_opcode i.inst_opcode ==>
-     inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
-     inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
-    (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
-     inl_effect_outputs f fs i a.ia_inst /\
-     inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post)) /\
-    inl_site_boundary_projected
-      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
-      vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
-      f' fs a' suspended sites dyn
-Proof
-  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_first_cut_replay_mapped_value_at)))
-QED
-
 Overload inl_boundary_saved_taint[local] =
   ``\stk. EVERY (\cf. ?ta. taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\
                             ta.t_var = cf.cf_tvar) stk``
@@ -2335,7 +2287,7 @@ Triviality inl_first_cut_cloned_param_effect:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f [g] a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   inl_boundary_saved_taint stk /\
@@ -2391,12 +2343,13 @@ Proof
     a.ia_inst.inst_outputs = [STRCAT site.site_prefix v]` by
     (mp_tac (Q.INST [`saved` |-> `caller.cf_state`, `call` |-> `caller.cf_inst`,
                       `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`]
-               (SPEC_ALL inl_reach_param_layout_fetch_shape)) >> simp[]) >>
+               (SPEC_ALL inl_reach_param_layout_fetch_at)) >> simp[]) >>
   `xs = ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   qpat_x_assum `xs = ops` SUBST_ALL_TAC >>
   `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by simp[] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   `inl_effect_outputs f [g] i a.ia_inst` by
-    (mp_tac (Q.INST [`fs` |-> `[g]`] (SPEC_ALL inl_first_cut_projected_outputs)) >> simp[]) >>
+    (mp_tac (Q.INST [`fs` |-> `[g]`] (SPEC_ALL inl_first_cut_projected_outputs_wf)) >> simp[]) >>
   `inst_wf a.ia_inst` by simp[inst_wf_def] >>
   simp[] >>
   Cases_on `i.inst_opcode = PARAM`
@@ -2424,7 +2377,7 @@ Resume inl_first_cut_cloned_param_effect[parameter]:
   `~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var caller.cf_fn u) /\
     op_taint (entry_taint with t_var := caller.cf_tvar) op = {}` by
     (mp_tac (Q.INST [`cf` |-> `caller`, `nm` |-> `site.site_callee.fn_name`]
-               (SPEC_ALL inl_call_operand_clean)) >> simp[]) >>
+               (SPEC_ALL inl_call_operand_clean_at)) >> simp[]) >>
   `op_prov g.if_occ op = op_prov saved_occ.of_prov op /\
     op_prov g.if_prov op = op_prov caller.cf_prov op /\
     op_taint (entry_taint with t_var := g.if_tvar) op = {}` by
@@ -2498,7 +2451,7 @@ Triviality inl_first_cut_replay_param:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
@@ -2531,10 +2484,10 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by fs[is_param_opcode_iff, MEM] >>
-  drule_all inl_fit_ordinary_source_syntax >> strip_tac >>
+  drule_all inl_fit_ordinary_source_syntax_at >> strip_tac >>
   `active_inst fn i s` by metis_tac[raw_reachable_active] >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
   `MEM i.inst_opcode [PARAM;RETPC_PARAM]` by
@@ -2630,7 +2583,7 @@ Triviality inl_first_cut_replay_dalloca:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ vs.vs_vars = FEMPTY /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
@@ -2667,14 +2620,14 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   `i.inst_opcode <> SETFMP` by simp[] >>
-  drule_all inl_fit_ordinary_source_syntax >> strip_tac >>
+  drule_all inl_fit_ordinary_source_syntax_at >> strip_tac >>
   `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode i.inst_opcode` by
     simp[is_param_opcode_def] >>
-  drule_all inl_first_cut_mapped_value_inst >> strip_tac >>
+  drule_all inl_first_cut_mapped_value_inst_at >> strip_tac >>
   `?op v sz. i.inst_operands = [op] /\ i.inst_outputs = [v] /\ eval_operand op s = SOME sz` by
     (qpat_assum `i.inst_opcode = DALLOCA` (fn th =>
        drule_then strip_assume_tac
@@ -2775,7 +2728,7 @@ Triviality inl_first_cut_static_credit:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
   vs.vs_allocas = FEMPTY /\ MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
   a.ia_inst.inst_opcode = ALLOCA /\ alloca_size a.ia_inst = alloca_size i /\
   a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
@@ -2807,7 +2760,6 @@ Proof
     (rpt strip_tac >> drule_all inl_fit_static_cache_size >> simp[]) >>
   `inl_frontier (f::fs) s a.ia_state` by fs[inl_R_def,LET_THM] >>
   `s.vs_alloca_next <= a.ia_state.vs_alloca_next` by metis_tac[inl_R_alloca_next] >>
-  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
   asm_rewrite_tac[] >>
   `?m. s.vs_alloca_next + alloca_size i <= m /\ m < dimword (:256) /\
        (ctx_has_dalloca C' ==> m <= w2n vs.vs_initial_fmp)` suffices_by
@@ -2832,7 +2784,7 @@ Triviality inl_first_cut_replay_alloca:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
   (a.ia_inst.inst_opcode = ALLOCA /\
@@ -2876,13 +2828,13 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
   `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all inliner_raw_prefix_shape >> strip_tac >>
+  drule_all inliner_raw_prefix_shape_at >> strip_tac >>
   `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
   `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode i.inst_opcode` by
     simp[is_param_opcode_def] >>
-  drule_all inl_first_cut_mapped_value_inst >> strip_tac >>
+  drule_all inl_first_cut_mapped_value_inst_at >> strip_tac >>
   drule_all inl_alloca_success_shape >> strip_tac >>
   `a.ia_inst.inst_opcode = ALLOCA /\ a.ia_inst.inst_operands = [Lit sz] /\
     a.ia_inst.inst_outputs = [f.if_var v] /\
@@ -2895,6 +2847,8 @@ Proof
   `alloca_size a.ia_inst = w2n sz /\ alloca_size i = w2n sz` by simp[alloca_size_def] >>
   `alloca_size a.ia_inst = alloca_size i` by simp[] >>
   `occurrence_allocas_ok B owner s` by fs[occurrence_annotation_ok_def] >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by
+    metis_tac[inl_site_layout_has_dalloca_distinct, inliner_shape_context_functions_at] >>
   `FLOOKUP s.vs_allocas i.inst_id = NONE ==>
      a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
      s.vs_alloca_next + alloca_size i < dimword (:256) /\
@@ -2905,7 +2859,6 @@ Proof
      disch_then ACCEPT_TAC) >>
   `FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE` by
     metis_tac[inl_fit_alloca_site_fresh] >>
-  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
   mp_tac (Q.INST [`j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `sp` |-> `post`,
       `tn` |-> `tn with t_var := f.if_tvar`, `ids` |-> `inl_site_clone_ids site`]
       (SPEC_ALL inl_fit_alloca_replay)) >>
@@ -6196,13 +6149,13 @@ QED
 
 Triviality inl_boundary_saved_reads:
   inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inliner_shape_ok C ==>
+  inliner_shape_ok_at shape C ==>
   !cf stk' ofr U' v.
     stk = cf::stk' /\ U = ofr::U' /\ v IN discarded ofr.of_owner ==>
     ~MEM (Var v) cf.cf_inst.inst_operands
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >> gvs[inl_boundary_saved_with_def] >>
-  drule_all inl_boundary_source_shape >> strip_tac >>
+  drule_all inl_boundary_source_shape_at >> strip_tac >>
   drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
   drule_all inl_boundary_discarded_reads >> simp[]
 QED
@@ -6212,7 +6165,7 @@ Triviality inl_boundary_param_zero_write:
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ inst_wf i /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   inl_boundary_saved_taint stk /\
@@ -6227,7 +6180,7 @@ Proof
   `i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
    i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP` by
     fs[MEM] >>
-  drule_all inl_boundary_source_shape >> strip_tac >>
+  drule_all inl_boundary_source_shape_at >> strip_tac >>
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
@@ -6264,7 +6217,7 @@ Triviality inl_boundary_replay_nonrestore:
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   inl_boundary_saved_with row_ok discarded vs C C' lo D site stk U fs a suspended sites dyn /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
   lo <= vs.vs_alloca_next /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
@@ -6335,10 +6288,10 @@ Triviality inl_boundary_replay_nonrestore:
       (occurrence_step owner HP H i post) g fs na suspended sites' dyn'
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_boundary_source_shape >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  drule_all inl_boundary_source_shape_at >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all inl_fit_ordinary_source_syntax >> strip_tac >>
+  drule_all inl_fit_ordinary_source_syntax_at >> strip_tac >>
   `i.inst_opcode <> DRET` by fs[pre_fmp_opcode_def] >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
@@ -6411,7 +6364,7 @@ Proof
          disch_then (qx_choosel_then [`g`,`na`,`tp`]
            (MAP_EVERY assume_tac o CONJUNCTS)) >>
          qexistsl_tac [`g`,`na`,`tp`] >> fs[MEM] >> metis_tac[]) >>
-     mp_tac (SPEC_ALL inl_first_cut_replay_mapped_value) >> impl_tac
+     mp_tac (SPEC_ALL inl_first_cut_replay_mapped_value_at) >> impl_tac
      >- (rpt conj_tac >> fs[MEM]) >>
      disch_then (qx_choosel_then [`g`,`na`,`tp`]
        (MAP_EVERY assume_tac o CONJUNCTS)) >>
@@ -6664,7 +6617,8 @@ Proof
       (SPEC_ALL inl_first_cut_discarded_next)))) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (SPEC_ALL inl_boundary_replay_nonrestore) >>
+  mp_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_boundary_replay_nonrestore))) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`g`,`na`,`tp`,`sites'`,`dyn'`]
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
@@ -6776,7 +6730,8 @@ Proof
                metis_tac[]) >>
             `LENGTH HP = LENGTH PG` by fs[occurrence_annotation_ok_def, LIST_REL_EL_EQN] >>
             `EVERY (\cf. inl_reach_zero_offsets cf tG a.ia_state) fs` by fs[] >>
-            mp_tac (SPEC_ALL inl_boundary_param_zero_write) >>
+            mp_tac (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] (SPEC_ALL inl_boundary_param_zero_write))) >>
             impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
             disch_then (ACCEPT_TAC o BETA_RULE)) >>
         `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
@@ -8926,6 +8881,7 @@ Proof
     fs[inl_operands_mapped_def, inl_map_operand_def, alloca_size_def] >>
   qpat_assum `inliner_allocation_fits _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inliner_allocation_fits_def]) >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
   mp_tac (SPEC_ALL inl_first_cut_static_credit) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
   simp[]
@@ -10625,11 +10581,17 @@ Proof
   qhdtm_assum `inl_site_boundary_projected`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
   `f.if_state = s` by fs[inl_frame_projection_def] >>
-  `fs = []` by metis_tac[inl_site_djmp_retained] >>
+  `fs = []` by
+    (mp_tac (SPEC_ALL inl_site_djmp_retained) >>
+     impl_tac >- (simp[] >> irule active_inst_mem_fn_insts >> qexists_tac `s` >> simp[]) >>
+     disch_then ACCEPT_TAC) >>
   qpat_x_assum `fs = []` SUBST_ALL_TAC >>
   `f.if_var = I` by fs[inl_site_frame_position_def] >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
-  `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+  `wf_function a.ia_fn` by
+    (mp_tac (Q.INST [`fs` |-> `[]:inl_frame list`] (SPEC_ALL inl_site_position_wf)) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   `i = a.ia_inst` by
     (mp_tac (SPEC_ALL inl_site_replay_retained_code) >> simp[]) >>
   `active_inst point.bp_fn a.ia_inst point.bp_state /\ ALL_DISTINCT (fn_labels point.bp_fn)` by
@@ -10657,7 +10619,9 @@ Proof
          drule inl_R_vars_labels >> strip_tac >>
          mp_tac (Q.INST [`op` |-> `Var v`, `omitted` |-> `discarded owner`, `t` |-> `a.ia_state`]
            (SPEC_ALL inl_first_cut_clean_control_eval)) >>
-         simp[inl_map_operand_id, eval_operand_def] >> impl_tac >- metis_tac[] >>
+         simp[inl_map_operand_id, eval_operand_def] >>
+         impl_tac >- (qpat_assum `f.if_state.vs_labels = a.ia_state.vs_labels`
+           (ACCEPT_TAC o SUBS [ASSUME ``f.if_state = s``])) >>
          simp[eval_operand_def]) >>
      drule inl_R_vars_labels >> simp[]) >>
   mp_tac (Q.INST [`fuel` |-> `0`, `ids` |-> `inl_site_clone_ids site`]
