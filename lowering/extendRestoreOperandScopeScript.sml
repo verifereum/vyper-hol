@@ -1786,3 +1786,102 @@ Proof
         BasicProvers.TOP_CASE_TAC] >> fs[SF ETA_ss]) (asl,w)) >>
   fs[emit_avoids_operand_raw_create]
 QED
+
+Overload optional_buffer_avoids = ``\v opt. !buf. opt = SOME buf ==> buf.buf_operand <> Var v``
+
+Triviality emit_avoids_operand_intcall_buffer:
+  emit_avoids_operand v (optional_buffer_avoids v)
+    (if 0 < n then
+       do buf <- compile_alloc_buffer (32 * n); comp_return (SOME buf) od
+     else if 0 < sz then
+       do buf <- compile_alloc_buffer sz; comp_return (SOME buf) od
+     else comp_return NONE)
+Proof
+  Cases_on `0 < n` >> Cases_on `0 < sz` >> simp[] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer]
+QED
+
+Triviality cenv_avoids_operand_without_defaults[simp]:
+  cenv_avoids_operand v (cenv_without_defaults ce name) <=> cenv_avoids_operand v ce
+Proof
+  simp[cenv_avoids_operand_def, cenv_without_defaults_def]
+QED
+
+Triviality emit_avoids_operand_ext_gas:
+  optional_operand_avoids v opt ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (option_CASE opt (emit_op GAS []) comp_return)
+Proof
+  Cases_on `opt` >> simp[SF ETA_ss]
+QED
+
+Triviality compiler_option_app:
+  (case opt of NONE => (f:'a compiler) st | SOME x => g x st) =
+  (case opt of NONE => f | SOME x => g x) st
+Proof
+  Cases_on `opt` >> simp[]
+QED
+
+val call_avoid_binds = map avoid_bind (List.concat (map avoid_rules
+  [emit_avoids_operand_intcall_buffer, emit_avoids_operand_intcall_args,
+   emit_avoids_operand_multi, emit_avoids_operand_multi_exprs,
+   emit_avoids_operand_ext_positional, emit_avoids_operand_ext_keywords,
+   emit_avoids_operand_ext_gas, emit_avoids_operand_external_call,
+   emit_avoids_operand_raw_call_buffers, emit_avoids_operand_raw_call_finish,
+   emit_avoids_operand_raw_revert, emit_avoids_operand_selfdestruct,
+   emit_avoids_operand_create_call, emit_avoids_operand_alloc_buffer,
+   emit_avoids_operand_store_results]));
+
+fun avoid_call_tac (asl,w) =
+  (simp[LET_THM, state_pair_let_bind, rich_listTheory.EVERY_REVERSE] >>
+   PURE_REWRITE_TAC [state_pair_let_bind, pair_comp_return, value_wrapper_bind,
+     compiler_cond_app, compiler_option_app] >>
+   CONV_TAC (DEPTH_CONV ETA_CONV) >>
+   simp[SF ETA_ss] >>
+   avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @ call_avoid_binds)) (asl,w);
+
+Triviality no_var_mem:
+  ~MEM (Var v) ops <=> EVERY (\x. x <> Var v) ops
+Proof
+  Induct_on `ops` >> simp[EQ_SYM_EQ]
+QED
+
+Theorem emit_avoids_operand_call:
+  cenv_avoids_operand v ce /\
+  (!env ty e. cenv_avoids_operand v env ==>
+    emit_avoids_operand v (vv_avoids_operand v) (cfn env ty e)) ==>
+  emit_avoids_operand v (vv_avoids_operand v) (compile_call cfn ce rt ty target args d)
+Proof
+  strip_tac >>
+  `!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)` by simp[] >>
+  `!ty e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ty e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  Cases_on `target` >>
+  TRY (rename1 `compile_call _ _ _ _ (ExtCall _ _ sigdata _) _ _` >>
+       PairCases_on `sigdata`) >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  PURE_REWRITE_TAC [compile_call_def] >>
+  simp[LET_THM] >>
+  TRY (rename1 `ce.ce_func_info (nsid_to_string fid)` >>
+       qabbrev_tac `triple = ce.ce_func_info (nsid_to_string fid)` >>
+       PairCases_on `triple` >> simp[]) >>
+  avoid_call_tac >>
+  TRY (BasicProvers.TOP_CASE_TAC >> fs[SF ETA_ss]) >>
+  avoid_call_tac >> simp[rich_listTheory.EVERY_REVERSE] >> fs[GSYM no_var_mem] >>
+  TRY (BasicProvers.TOP_CASE_TAC >> fs[SF ETA_ss]) >>
+  avoid_call_tac >> simp[rich_listTheory.EVERY_REVERSE] >> fs[GSYM no_var_mem] >>
+  TRY (rename1 `keyword_operands_avoid v kws` >> PairCases_on `kws` >> fs[]) >>
+  TRY (rename1 `!ty. dopt <> SOME (Var v,ty)` >>
+       Cases_on `dopt` >> fs[] >>
+       TRY (rename1 `!ty. dpair <> (Var v,ty)` >> PairCases_on `dpair` >> fs[])) >>
+  TRY (rename1 `case value of NONE => Lit 0w | SOME x => x` >> Cases_on `value` >> fs[]) >>
+  avoid_call_tac >>
+  TRY (rename1 `operand_pair_avoids v ops` >> PairCases_on `ops` >> fs[]) >>
+  avoid_call_tac >> fs[GSYM no_var_mem] >>
+  fs[listTheory.LENGTH_EQ_1] >>
+  TRY (rename1 `list_CASE es _ _` >> Cases_on `es` >> fs[SF ETA_ss]) >>
+  avoid_call_tac >>
+  TRY (rename1 `operand_pair_avoids v ops` >> PairCases_on `ops` >> fs[]) >>
+  avoid_call_tac >> fs[GSYM no_var_mem, emit_avoids_operand_create_call]
+QED
