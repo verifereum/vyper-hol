@@ -4,6 +4,7 @@ Ancestors
   gasShadowModuleOps gasShadowModuleDefs gasShadowCompileStmt
   gasShadowCompileStmtBase gasShadowCompileStmtOps gasShadowCompileContext
   gasShadowCompileBase gasShadowState moduleLowering compileEnv
+  gasShadowPrologue
 
 Theorem gas_shadow_compiles_env_materialize_internal_params:
   !ps ce. gas_shadow_compiles_env sd (materialize_internal_params ce ps)
@@ -28,28 +29,6 @@ Proof
   rw[gas_shadow_env_def, compile_env_component_equality]
 QED
 
-Triviality gas_shadow_internal_prologue_args:
-  !ps ce idx s t. gas_shadow_state s t ==>
-    FST (compile_internal_prologue_args (gas_shadow_env sd ce) ps idx t) =
-      (\p. (gas_shadow_env sd (FST p), SND p))
-        (FST (compile_internal_prologue_args ce ps idx s)) /\
-    gas_shadow_state (SND (compile_internal_prologue_args ce ps idx s))
-      (SND (compile_internal_prologue_args (gas_shadow_env sd ce) ps idx t))
-Proof
-  rewrite_tac[GSYM gas_shadow_compiles_mapped_result_iff] >>
-  Induct >> rpt gen_tac
-  >- simp[compile_internal_prologue_args_def, gas_shadow_compiles_def,
-          comp_return_def, comp_bind_def] >>
-  PairCases_on `h` >>
-  simp[compile_internal_prologue_args_def, comp_bind_assoc] >>
-  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-  >- simp[gas_shadow_compiles_emit_op] >>
-  gen_tac >> BETA_TAC >> rewrite_tac[comp_bind_assoc] >>
-  ho_match_mp_tac gas_shadow_compiles_env_bind >>
-  simp[gas_shadow_compiles_env_materialize_internal_params] >>
-  gen_tac >> first_x_assum (qspecl_then [`cenv'`, `idx + 1`] (ACCEPT_TAC o BETA_RULE))
-QED
-
 Theorem gas_shadow_compile_internal_function:
   !ce ps rb nr key trans view ctor imm body ret.
     gas_shadow_compiles
@@ -66,7 +45,8 @@ Proof
              gas_shadow_compiles_fixed_region_with_id]) >> gen_tac) >>
   irule gas_shadow_compiles_bind_mapped >>
   qexists_tac `\p. (gas_shadow_env sd (FST p), SND p)` >>
-  reverse conj_tac >- simp[gas_shadow_internal_prologue_args] >>
+  reverse conj_tac >- simp[gas_shadow_internal_prologue_args,
+                         gas_shadow_compiles_env_materialize_internal_params] >>
   gen_tac >> BETA_TAC >> simp[] >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- simp[gas_shadow_compiles_return] >>
