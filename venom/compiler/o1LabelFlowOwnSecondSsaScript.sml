@@ -2,8 +2,8 @@ Theory o1LabelFlowOwnSecondSsa
 Ancestors
   codegenSymOwnRel o1LabelFlowMiddle o1LabelFlowMiddleSsa
   o1LabelFlowMiddleInsertion o1LabelFlowMiddleTraversal
-  o1LabelFlowMiddleCleanupFlow o1ContractMakeSsaReplay
-  o1ContractMakeSsaStep o1PassContract makeSsaDefs
+  o1LabelFlowMiddleCleanupFlow o1LabelFlowRetention o1ContractMakeSsaReplay
+  o1ContractMakeSsaStep o1PassContract makeSsaDefs makeSsaOrder
   unitShapeDefs venomFnScheduleRunnerProps venomPassSchedule
   venomPassDispatcher venomInst list
 
@@ -184,9 +184,17 @@ Proof
        prepared_renaming_code_end_use >>
      simp[current_dom_tree_def, current_succ_map_def] >>
      metis_tac[]) >>
-  drule cleanup_code_end_use >> simp[] >>
+  drule cleanup_code_end_use >> simp[] >> strip_tac >>
   qpat_x_assum `_ = out.fpo_function` (SUBST1_TAC o SYM) >>
-  simp[] >> metis_tac[]
+  rpt strip_tac >>
+  rename1 `MEM (Var v) inst.inst_operands` >>
+  qabbrev_tac `clean =
+    simplify_current_phis_if (blocks_have_leading_phi f.fn_blocks) bbs2` >>
+  `!k. MEM k (fn_insts (f with fn_blocks := MAP make_ssa_order_block clean)) <=>
+       MEM k (fn_insts (f with fn_blocks := clean))` by simp[fn_insts_def] >>
+  `code_end_var (f with fn_blocks := clean) v` by
+    metis_tac[code_end_var_instruction_subset] >>
+  metis_tac[]
 QED
 
 Theorem compose_second_ssa_own:
