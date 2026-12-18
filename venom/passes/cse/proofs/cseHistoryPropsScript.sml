@@ -893,6 +893,23 @@ Definition cse_live_run_def:
    ∃pre m db t post. cse_last_run ctx fn fuel0 s0 events pre m db d u t post
 End
 
+Theorem cse_live_run_step:
+ ssa_form fn ∧ MEM src (fn_insts fn) ∧ MEM inst (fn_insts fn) ∧
+ cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+ get_instruction bb s.vs_inst_idx = SOME inst ∧
+ (∃u. cse_live_run ctx fn fuel0 s0 events src u) ⇒
+ ∃u. cse_live_run ctx fn fuel0 s0 (events ++ [CseStep n bb inst s t]) src u
+Proof
+ strip_tac >> Cases_on `src = inst`
+ >- (qexists_tac `s` >> simp[cse_live_run_def, cse_last_run_def] >>
+     qexistsl [`events`, `n`, `bb`, `t`, `[]`] >> simp[]) >>
+ fs[cse_live_run_def, cse_last_run_def] >>
+ rename1 `events = pre ++ [CseStep m db src u v] ++ post` >>
+ qexistsl [`u`, `pre`, `m`, `db`, `v`, `post ++ [CseStep n bb inst s t]`] >>
+ simp[EVERY_APPEND, cse_event_writes_def, APPEND_ASSOC] >>
+ fs[fn_insts_def] >> metis_tac[ssa_outputs_same_inst]
+QED
+
 Definition cse_table_point_def:
  (cse_table_point events (CseExec n bb s) p ⇔
     p = (bb.bb_label, s.vs_inst_idx)) ∧
