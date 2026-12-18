@@ -1,7 +1,9 @@
 Theory cseAvailabilityProps
 Ancestors cseHistoryProps cseExecutionProps cseCanonProps availExprDefs
   availOverwriteProofs dfgDefs cfgDefs basePtrDefs venomExecSemantics
-  cseReplayProps venomWf venomInstIdsProps venomFnInstsProofs venomExecProps
+  cseReplayProps cseObservationProps cseSsaProps dfgAnalysisProps
+  cfgAnalysisProps cfgCorrectnessProof cfgHelpers
+  venomWf venomInstIdsProps venomFnInstsProofs venomExecProps
   venomInst venomState venomEffects finite_map
 
 Definition avail_ref_opt_def:
@@ -246,4 +248,94 @@ Proof
  disch_then (qspecl_then [`key`, `xs`] mp_tac) >> simp[] >>
  strip_tac >> first_x_assum drule >> strip_tac >>
  Cases_on `inst.inst_outputs` >> gvs[] >> metis_tac[]
+QED
+
+Theorem avail_key_last_run_values:
+ wf_function fn ∧ fn_inst_wf fn ∧ cse_reachable_wf_ssa fn ∧
+ cse_prefix ctx fn fuel0 s0 events ph ∧ cse_table_point events ph p ∧
+ cse_last_run ctx fn fuel0 s0 events pre m db src u v post ∧
+ (∀ps. cse_static_trace fn ps ∧ LAST ps = p ⇒
+    ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id) ∧
+ MEM src (fn_insts fn) ∧ avail_key_before fn cr (ExprOp opc args) src.inst_id ⇒
+ MAP (avail_ref_opt cr (cse_phase_state ph)) args = MAP (avail_ref_opt cr u) args
+Proof
+ strip_tac >>
+ `cse_prefix ctx fn fuel0 s0 pre (CseExec m db u) ∧
+  events = pre ++ ([CseStep m db src u v] ++ post)` by fs[cse_last_run_def] >>
+ simp[listTheory.MAP_EQ_f] >> Cases >> simp[avail_ref_opt_def] >> rpt strip_tac
+ >- (rename1 `MEM (ExprVar x) args` >>
+     Cases_on `FLOOKUP (dfg_build_function fn).dfg_defs x`
+     >- (`∀ev. MEM ev events ⇒ ¬cse_event_writes ev x` by
+          (rpt strip_tac >> drule_all cse_prefix_writing_occurrence >> strip_tac >>
+           `MEM inst (fn_insts fn)` by
+             (fs[get_instruction_def, AllCaseEqs()] >>
+              metis_tac[MEM_fn_insts, listTheory.EL_MEM]) >>
+           drule_all dfg_build_function_defs_complete >> simp[dfg_get_def_def]) >>
+         `∀ev. MEM ev pre ⇒ ¬cse_event_writes ev x` by metis_tac[listTheory.MEM_APPEND] >>
+         qpat_assum `cse_prefix _ _ _ _ events ph`
+           (mp_then Any mp_tac (Q.INST [`v` |-> `x`] cse_prefix_initial_binding)) >>
+         qpat_assum `cse_prefix _ _ _ _ pre (CseExec m db u)`
+           (mp_then Any mp_tac (Q.INST [`v` |-> `x`] cse_prefix_initial_binding)) >>
+         simp[listTheory.EVERY_MEM, cse_phase_state_def]) >>
+     rename1 `FLOOKUP (dfg_build_function fn).dfg_defs x = SOME definer` >>
+     `MEM x definer.inst_outputs ∧ MEM definer (fn_insts fn)` by
+        metis_tac[dfg_get_def_def, dfg_build_function_correct] >>
+     fs[avail_key_before_def] >> metis_tac[cse_last_run_dominator_value])
+ >- (`cse_prefix ctx fn fuel0 s0 (pre ++ ([CseStep m db src u v] ++ post)) ph` by
+       metis_tac[] >>
+     drule_all (Q.INST [`ph0` |-> `CseExec m db u`, `ph1` |-> `ph`,
+            `post` |-> `[CseStep m db src u v] ++ post`]
+           cse_prefix_interval_fixed_observation) >>
+     simp[cse_fixed_observation_def, cse_phase_state_def]) >>
+ rename1 `MEM (ExprRef tok) args` >>
+ Cases_on `(cr tok).inst_outputs` >> simp[] >>
+ rename1 `(cr tok).inst_outputs = out::tail` >> Cases_on `tail` >> simp[] >>
+ fs[avail_key_before_def] >> metis_tac[cse_last_run_dominator_value, listTheory.MEM]
+QED
+
+Theorem avail_predecessor_table_ok:
+ wf_function fn ∧ avail_cse_inv fn cr st ∧ MEM pred (cfg_preds_of (cfg_analyze fn) lbl) ∧
+ FLOOKUP st.aw_outputs pred = SOME tbl ⇒
+ ∃bb. lookup_block pred fn.fn_blocks = SOME bb ∧
+      (∀key. key ∈ FDOM tbl ⇒ avail_refs_below st.aw_next key) ∧
+      avail_table_ok fn cr tbl (pred,LENGTH bb.bb_instructions)
+Proof
+ strip_tac >> drule_all cfg_analyze_pred_labels >> strip_tac >>
+ `∃bb. lookup_block pred fn.fn_blocks = SOME bb` by
+   (fs[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
+ qexists_tac `bb` >> fs[avail_cse_inv_def] >> metis_tac[]
+QED
+
+Theorem avail_block_input_sources:
+ wf_function fn ∧ avail_cse_inv fn cr st ∧
+ FLOOKUP (avail_block_input (cfg_analyze fn) (fn_entry_label fn) st lbl) key = SOME xs ⇒
+   xs ≠ [] ∧ fn_entry_label fn ≠ SOME lbl ∧ cfg_preds_of (cfg_analyze fn) lbl ≠ [] ∧
+   ∀pred. MEM pred (cfg_preds_of (cfg_analyze fn) lbl) ⇒
+      ∃tbl ys bb. FLOOKUP st.aw_outputs pred = SOME tbl ∧ FLOOKUP tbl key = SOME ys ∧
+        (∀src. MEM src xs ⇒ MEM src ys) ∧
+        lookup_block pred fn.fn_blocks = SOME bb ∧
+        (∀key. key ∈ FDOM tbl ⇒ avail_refs_below st.aw_next key) ∧
+        avail_table_ok fn cr tbl (pred,LENGTH bb.bb_instructions)
+Proof
+ strip_tac >>
+ `xs ≠ []` by
+   (strip_tac >>
+    `∀pred tbl. MEM pred (cfg_preds_of (cfg_analyze fn) lbl) ∧
+       FLOOKUP st.aw_outputs pred = SOME tbl ⇒ FLOOKUP tbl key ≠ SOME []` by
+      metis_tac[avail_predecessor_table_ok, avail_table_ok_def] >>
+    drule avail_block_input_nonempty >>
+    disch_then (qspecl_then [`fn_entry_label fn`] mp_tac) >> simp[]) >>
+ Cases_on `xs` >> gvs[] >>
+ `fn_entry_label fn ≠ SOME lbl ∧ cfg_preds_of (cfg_analyze fn) lbl ≠ [] ∧
+  ∀src pred. MEM src (h::t) ∧ MEM pred (cfg_preds_of (cfg_analyze fn) lbl) ⇒
+     ∃ys. FLOOKUP (avail_block_output st pred) key = SOME ys ∧ MEM src ys` by
+   metis_tac[avail_block_input_source, listTheory.MEM] >>
+ simp[] >> rpt strip_tac >>
+ `∃ys. FLOOKUP (avail_block_output st pred) key = SOME ys ∧ MEM h ys` by
+   metis_tac[listTheory.MEM] >>
+ Cases_on `FLOOKUP st.aw_outputs pred` >>
+ gvs[avail_block_output_def, avail_empty_def] >>
+ drule_all avail_predecessor_table_ok >> strip_tac >>
+ qexists_tac `bb` >> simp[] >> rpt strip_tac >> simp[] >>
+ qpat_x_assum `∀src pred. _` (qspecl_then [`src`, `pred`] mp_tac) >> simp[]
 QED
