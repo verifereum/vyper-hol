@@ -2769,6 +2769,65 @@ Proof
   runtime_decode_tac [] [irule runtime_decode_materialize_bind >> BETA_TAC >> simp[]]
 QED
 
+Theorem runtime_internal_scope_certificates:
+  !ints.
+  EVERY (internal_fn_shape_mode_ok F) ints /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(_,ce,_,_,_,_,_,_,_,_,_,_). ce.ce_ctor_exit_label = NONE) ints ==>
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt).
+    !a. compile_state_ok a /\ shape_state a /\ a.cs_current_bb = lbl ==>
+      peak_target_region_step (\chunk k. T) {} {} a
+        (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt a)) /\
+      peak_scope_step {} a
+        (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt a)) /\
+      shape_state (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt a))) ints
+Proof
+  Induct >- simp[internal_fn_descriptors_def] >>
+  qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+  simp[internal_fn_descriptors_def, internal_fn_shape_mode_ok_def] >>
+  rpt strip_tac >>
+  qabbrev_tac `m = compile_internal_function pkg1 pkg2 pkg3 pkg4 pkg5
+                     pkg6 pkg7 pkg8 pkg9 pkg10 pkg11`
+  >- (`peak_stmt_decode [] {} {} m` by
+        simp[Abbr `m`, runtime_decode_internal_body] >>
+      fs[peak_stmt_decode_closed])
+  >- (qunabbrev_tac `m` >> irule peak_compile_internal_body_scope >>
+      fs[shape_state_def, peak_stmt_targets_def]) >>
+  `shape_mode_step F T compiler_label (\st. internal_label_ok st.cs_current_bb)
+      m (\x st. T)` by simp[Abbr `m`, compile_internal_function_shape_mode] >>
+  Cases_on `m a` >> fs[shape_mode_step_def] >> metis_tac[]
+QED
+
+Theorem runtime_scope_initial_slice:
+  lbl NOTIN compiler_labels_future 0 /\
+  peak_scope_step t (initial_compile_state lbl) mid /\
+  (!k. k IN t ==> k NOTIN compiler_labels_future 0) /\
+  fn.fn_blocks = all_blocks mid /\
+  MEM closing fn.fn_blocks /\ r < LENGTH closing.bb_instructions /\
+  (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+  ?opening j mids root ready.
+    extend_restore_ok fn.fn_blocks opening j mids closing r /\
+    extend_decode_window_ok fn opening j mids closing r /\
+    inl_restore_confined fn opening j mids closing r /\
+    (EL j opening.bb_instructions).inst_outputs = [root] /\
+    cs_extends (initial_compile_state lbl) ready /\ opening.bb_label = ready.cs_current_bb /\
+    TAKE j opening.bb_instructions = ready.cs_current_insts /\
+    shape_base_state ready /\
+    (!v. v IN pointer_derived_vars fn {root} ==> ~not_fresh_at ready v)
+Proof
+  strip_tac >>
+  `cs_extends (initial_compile_state lbl) mid` by
+    fs[peak_scope_step_def, peak_target_emit_step_def] >>
+  drule cs_extends_block_stream >> strip_tac >>
+  irule runtime_scope_region_slice >>
+  asm_rewrite_tac [] >>
+  simp[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
+       DISJOINT_ALT, state_insts_def, all_blocks_def] >>
+  qexistsl_tac [`t`,`mid`] >>
+  fs[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
+     DISJOINT_ALT, state_insts_def, all_blocks_def]
+QED
+
 Theorem runtime_decode_selector_checks[local,simp]:
   !sels t p. EVERY (\row. SND row IN t) sels ==>
     peak_stmt_decode reserved t p (compile_selector_checks method sels)
