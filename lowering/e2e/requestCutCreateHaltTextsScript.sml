@@ -3201,3 +3201,30 @@ val () =
   then print_text "R41 S3, new (callback H1, H2; conclusion H7, H8)" r41_s3_new
   else raise Fail "R41 S3 texts: free variables";
 
+
+(* R42: CFG normalization's memory-invariant transport with the padded,
+   clipped create-halt exemption beside the lowered fact.  A second lemma
+   beside cfg_norm_stage_mem_inv_lowered_abort_under_requests: that one moves
+   a per-state fact along mem_corr, which does not carry a block walk. *)
+val cfg_norm_mem_inv_create_halt_text = ``
+  !rpolicy view C C' vs eom k P.
+    ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
+    o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+    vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+    mem_inv (\ctx fn inst s.
+      (in_static_abort_prefix fn s \/ ~P s.vs_requests) \/
+      lowered_mem_fact eom ctx fn inst s \/
+      ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+              (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                        vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) C vs ==>
+    mem_inv (\ctx fn inst s.
+      (in_static_abort_prefix fn s \/ ~P s.vs_requests) \/
+      lowered_mem_fact eom ctx fn inst s \/
+      ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+              (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                        vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>)) C' vs``;
+val () =
+  if null (free_vars cfg_norm_mem_inv_create_halt_text)
+  then print_text "R42 CFG normalization mem_inv transport with the exemption"
+         cfg_norm_mem_inv_create_halt_text
+  else raise Fail "free variable in R42 text";
