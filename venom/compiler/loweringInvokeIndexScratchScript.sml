@@ -15,7 +15,7 @@ Ancestors
   symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
-  supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits
+  supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -846,6 +846,40 @@ Proof
   fs[compile_call_def, LET_THM, pairTheory.UNCURRY, fixed_emit_no_invoke] >>
   gen_tac >> IF_CASES_TAC >> simp[] >>
   rpt (invoke_join_last_tac >> simp[fixed_emit_no_invoke])
+QED
+
+Triviality raw_call_fixed_steps_no_invoke:
+  (!opt st. ci_mono st (SND (case opt of NONE => emit_op GAS [] st
+                         | SOME gas => (gas,st))) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (case opt of NONE => emit_op GAS [] st
+                         | SOME gas => (gas,st))))) /\
+  (!n st. ci_mono st (SND (compile_raw_call_outbuf n st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_raw_call_outbuf n st)))) /\
+  (!st. ci_mono st (SND (compile_msg_data_to_memory st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_msg_data_to_memory st)))) /\
+  (!to ptr len gas value ct n rof result result_ptr st.
+    ci_mono st (SND (compile_raw_call_finish to ptr len gas value ct n rof result result_ptr st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st
+      (SND (compile_raw_call_finish to ptr len gas value ct n rof result result_ptr st))))
+Proof
+  rpt conj_tac >> rpt gen_tac
+  >- (Cases_on `opt` >> simp[fixed_emit_no_invoke] >> simp[ci_mono_refl, added_insts_def])
+  >- (Cases_on `n > 0` >> simp[compile_raw_call_outbuf_def, LET_THM] >>
+      rpt (FIRST [irule added_insts_bind_every >> conj_tac,
+                  gen_tac, CHANGED_TAC (simp[fixed_emit_no_invoke, added_insts_return_every])]))
+  >- (simp[compile_msg_data_to_memory_def, contextTheory.compile_alloc_dynamic_def] >>
+      rpt (FIRST [irule added_insts_bind_every >> conj_tac,
+                  irule added_insts_ignore_every >> conj_tac, gen_tac,
+                  CHANGED_TAC (simp[fixed_emit_no_invoke, added_insts_return_every])])) >>
+  Cases_on `ct` >> Cases_on `rof` >> Cases_on `n > 0` >>
+  simp[compile_raw_call_finish_def, compile_select_def, LET_THM] >>
+  rpt (FIRST [irule added_insts_bind_every >> conj_tac,
+              irule added_insts_ignore_every >> conj_tac, gen_tac,
+              CHANGED_TAC (simp[fixed_emit_no_invoke, added_insts_return_every,
+                               added_insts_fresh_label_every, added_insts_new_block_every])])
 QED
 
 Triviality contained_intcall_invoke_origin:
