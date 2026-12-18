@@ -8,6 +8,7 @@ Ancestors
   e2eComposition sourceUnitExecution vyperInterpreter runtimeLabelReadiness
   gasMaskProjection gasSummary gasEvents gasExplicitSites o1SafeUpto
   codegenSymRel asmFrameRel oracleExecProps venomExecSemantics venomInst
+  callTrace createHaltDefs
   words arithmetic list sorting
 
 val _ = Parse.hide "tops";
@@ -136,32 +137,49 @@ Theorem guard_request_cut_pair[local]:
      raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
      LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
      k < LENGTH s'.vs_requests ==>
-     (?fn' inst' t fuel' t'.
+     ((?fn' inst' t fuel' t'.
         raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
         LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
         k < LENGTH t'.vs_requests /\
         request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
-        t.vs_outcomes = s.vs_outcomes) /\
+        t.vs_outcomes = s.vs_outcomes) \/
+      k < LENGTH (call_requests es0) /\
+      request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
+      s.vs_outcomes <> [] /\
+      MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
      ctx_rq_upto D k C C' vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
         mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
+          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
+          ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                  (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
+                            vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
+          C' vs0) /\
      code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
        request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
-  (?fn inst s fuel s' fn' inst' t fuel' t'.
+  (?fn inst s fuel s'.
      raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
      LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
      k < LENGTH s'.vs_requests /\ request_agree H addr rq (EL k s'.vs_requests) /\
      outcome = (if s.vs_outcomes = [] then failed_outcome rq else HD s.vs_outcomes) /\
-     raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
-     LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
-     k < LENGTH t'.vs_requests /\
-     request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
-     t.vs_outcomes = s.vs_outcomes) /\
+     ((?fn' inst' t fuel' t'.
+        raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+        LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
+        k < LENGTH t'.vs_requests /\
+        request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
+        t.vs_outcomes = s.vs_outcomes) \/
+      k < LENGTH (call_requests es0) /\
+      request_agree_except D (EL k s'.vs_requests) (EL k (call_requests es0)) /\
+      s.vs_outcomes <> [] /\
+      MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0))) /\
   ctx_rq_upto D k C C' vs vs0 /\
   (?eom. max_live_eom C' = SOME eom /\
      mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-       lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
+       lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
+       ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+               (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
+                         vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
+       C' vs0) /\
   code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
     request_cut k t /\ ~in_static_abort_prefix fn t) C'
 Proof
@@ -170,14 +188,10 @@ Proof
       (qx_choosel_then [`fn`, `inst`, `s`, `fuel`, `s'`] strip_assume_tac)
       (qspecl_then [`fn`, `inst`, `s`, `fuel`, `s'`] mp_tac))) >>
   impl_tac >- asm_rewrite_tac[] >>
-  disch_then (CONJUNCTS_THEN2
-    (qx_choosel_then [`fn'`, `inst'`, `t`, `fuel'`, `t'`] strip_assume_tac)
-    strip_assume_tac) >>
-  conj_tac >- (qexistsl_tac [`fn`, `inst`, `s`, `fuel`, `s'`,
-                             `fn'`, `inst'`, `t`, `fuel'`, `t'`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- (qexistsl_tac [`fn`, `inst`, `s`, `fuel`, `s'`] >>
                asm_rewrite_tac[]) >>
-  asm_rewrite_tac[] >>
-  qexists_tac `eom` >> asm_rewrite_tac[]
+  asm_rewrite_tac[]
 QED
 
 Theorem guard_selected_request_replay:
@@ -212,16 +226,25 @@ Theorem guard_selected_request_replay:
      raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
      LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
      k < LENGTH s'.vs_requests /\ s.vs_outcomes <> [] ==>
-     (?fn' inst' t fuel' t'.
+     ((?fn' inst' t fuel' t'.
         raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
         LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
         k < LENGTH t'.vs_requests /\
         request_agree_except (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) (EL k s'.vs_requests) (EL k t'.vs_requests) /\
-        t.vs_outcomes = s.vs_outcomes) /\
+        t.vs_outcomes = s.vs_outcomes) \/
+      k < LENGTH (call_requests es0) /\
+      request_agree_except (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+        (EL k s'.vs_requests) (EL k (call_requests es0)) /\
+      s.vs_outcomes <> [] /\
+      MEM (EL k (call_requests es0), HD s.vs_outcomes) (call_trace es0)) /\
      ctx_rq_upto (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE)) k C C' vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
         mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
-          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
+          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t \/
+          ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                  (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
+                            vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>))
+          C' vs0) /\
      code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
        request_cut k t /\ ~in_static_abort_prefix fn t) C') ==>
   !tail res am' rqs obs obs_pre rq outcome sfx H.
@@ -242,7 +265,7 @@ Theorem guard_selected_request_replay:
      raw_safe_rq_upto
        (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
        0 (recorded_outcomes_count obs_pre) C vs /\
-     (?fn inst s fuel s' fn' inst' t fuel' t'.
+     (?fn inst s fuel s'.
         raw_reachable vs C fn inst s /\
         inst.inst_opcode <> INVOKE /\
         LENGTH s.vs_requests = recorded_outcomes_count obs_pre /\
@@ -253,17 +276,26 @@ Theorem guard_selected_request_replay:
         outcome =
           (if s.vs_outcomes = [] then failed_outcome rq
            else HD s.vs_outcomes) /\
-        raw_reachable vs0
-          C' fn' inst' t /\
-        inst'.inst_opcode <> INVOKE /\
-        LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
-        step_inst fuel' C' inst' t = OK t' /\
-        recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
-        request_agree_except
-          (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
-          (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
-          (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
-        t.vs_outcomes = s.vs_outcomes) /\
+        ((?fn' inst' t fuel' t'.
+           raw_reachable vs0
+             C' fn' inst' t /\
+           inst'.inst_opcode <> INVOKE /\
+           LENGTH t.vs_requests = recorded_outcomes_count obs_pre /\
+           step_inst fuel' C' inst' t = OK t' /\
+           recorded_outcomes_count obs_pre < LENGTH t'.vs_requests /\
+           request_agree_except
+             (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+             (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+             (EL (recorded_outcomes_count obs_pre) t'.vs_requests) /\
+           t.vs_outcomes = s.vs_outcomes) \/
+         recorded_outcomes_count obs_pre < LENGTH (call_requests es0) /\
+         request_agree_except
+           (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
+           (EL (recorded_outcomes_count obs_pre) s'.vs_requests)
+           (EL (recorded_outcomes_count obs_pre) (call_requests es0)) /\
+         s.vs_outcomes <> [] /\
+         MEM (EL (recorded_outcomes_count obs_pre) (call_requests es0), HD s.vs_outcomes)
+           (call_trace es0))) /\
      ctx_rq_upto
        (cx_dead H (initial_evaluation_context am.sources am.layouts tx NONE))
        (recorded_outcomes_count obs_pre)
@@ -271,7 +303,11 @@ Theorem guard_selected_request_replay:
        vs vs0 /\
      (?eom. max_live_eom C' = SOME eom /\
        mem_inv (\ctx fn inst s. (request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) ==>
-         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s) C' vs0) /\
+         lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s \/
+         ?pad. create_halt_exempt (lowered_mem_fact eom ctx) fn
+                 (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                           vs_outcomes := TAKE (recorded_outcomes_count obs_pre - LENGTH s.vs_requests) s.vs_outcomes|>))
+         C' vs0) /\
      code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
        request_cut (recorded_outcomes_count obs_pre) s /\ ~in_static_abort_prefix fn s) C')
 Proof
