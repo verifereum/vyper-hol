@@ -344,20 +344,6 @@ Proof
   gvs[]
 QED
 
-(* ===== inst_transform_structural for SCCP ===== *)
-
-(* sccp_inst preserves terminators, INVOKE, and non-terminator structure.
-   Reproved here because sccp_inst_structural is LOCAL in sccpSoundTheory. *)
-Triviality sccp_inst_structural[local]:
-  inst_transform_structural (\lat inst. [sccp_inst lat.sl_vals inst])
-Proof
-  simp[inst_transform_structural_def] >> rpt conj_tac >> rpt gen_tac >>
-  strip_tac >> simp[sccp_inst_def, LET_THM] >>
-  IF_CASES_TAC >> simp[] >>
-  BasicProvers.every_case_tac >> simp[] >>
-  gvs[is_terminator_def, mk_nop_inst_def]
-QED
-
 Theorem sccp_inst_is_terminator:
   !st inst. is_terminator (sccp_inst st inst).inst_opcode =
             is_terminator inst.inst_opcode
