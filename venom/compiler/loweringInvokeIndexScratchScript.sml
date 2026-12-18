@@ -16,6 +16,7 @@ Ancestors
   symbolicSourceCompilerCallFrame loweringExtCallOpcodes
   vyperTypeContractContext constSubstMods supportedExprTraverse vyperTypeSystem option
   supportedStmtTraverse vyperTypeEnvExtension vyperTypeArgFits builtinSimple builtinCreate
+  ctorCallFreeABIEncode ctorCallFreeStmtStorage
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -963,6 +964,66 @@ Proof
   Cases_on `salt` >> Cases_on `len = Lit 0w` >>
   simp[compile_create_blueprint_append_def, contextTheory.compile_alloc_dynamic_def] >>
   invoke_free_steps_tac [contextTheory.compile_copy_memory_dynamic_def]
+QED
+
+Triviality opcode_preservation_invoke_suffix:
+  symbolic_frame ^code_prefix_frame m /\
+  (!st. EVERY (\i. i.inst_opcode <> INVOKE) (state_insts st) ==>
+        EVERY (\i. i.inst_opcode <> INVOKE) (state_insts (SND (m st)))) ==>
+  EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st (SND (m st)))
+Proof
+  strip_tac >>
+  `EVERY (\i. i.inst_opcode <> INVOKE) (added_insts st (SND (m st)))` by
+    (irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+     simp[]) >>
+  fs[EVERY_MEM]
+QED
+
+Triviality create_operand_copies_no_invoke:
+  (!ce dst rows st. ci_mono st (SND (compile_abi_encode_values_to_buf ce dst rows st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_abi_encode_values_to_buf ce dst rows st)))) /\
+  (!src dst n loc st. ci_mono st (SND (compile_slot_to_memory src dst n loc st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_slot_to_memory src dst n loc st)))) /\
+  (!ctor imm src dst n off st.
+    ci_mono st (SND (compile_imm_copy_to_memory ctor imm src dst n off st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_imm_copy_to_memory ctor imm src dst n off st))))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  strip_assume_tac code_prefix_frame_abi_steps >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_op opc ops) /\
+             symbolic_frame ^code_prefix_frame (emit_void opc ops)` by
+    simp[symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  `!opc ops outs. symbolic_frame ^code_prefix_frame (emit_inst opc ops outs)` by
+    simp[symbolic_frame_emit_inst] >>
+  `!n. symbolic_frame ^code_prefix_frame (compile_alloc_buffer n)` by
+    simp[symbolic_frame_alloc_buffer] >>
+  `!a b n l k c. symbolic_frame ^code_prefix_frame
+      (compile_word_copy_loop a b n l k c)` by
+    simp[symbolic_frame_word_copy, symbolic_frame_word_copy_base,
+         symbolic_frame_ptr_load, symbolic_frame_ptr_store] >>
+  simp[ci_mono_compile_abi_encode_values_to_buf, ci_mono_compile_imm_copy_to_memory] >>
+  `!src dst n loc st. ci_mono st (SND (compile_slot_to_memory src dst n loc st))` by
+    simp[contextTheory.compile_slot_to_memory_def, ci_mono_compile_word_copy_loop] >>
+  simp[] >> rpt conj_tac >> rpt gen_tac >> irule opcode_preservation_invoke_suffix >>
+  simp([symbolic_frame_abi_encode_values_to_buf, symbolic_frame_slot_to_memory,
+        symbolic_frame_imm_copy] @
+    map (SIMP_RULE (srw_ss()) [] o Q.INST [`P` |-> `\opc. opc <> INVOKE`])
+      [outcomes_free_abi_encode_values_to_buf, outcomes_free_slot_to_memory,
+       opcode_every_imm_copy_to_memory])
+QED
+
+Triviality create_snapshot_no_invoke:
+  !ce vv ty st. ci_mono st (SND (compile_create_snapshot ce vv ty st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_create_snapshot ce vv ty st)))
+Proof
+  rpt gen_tac >> Cases_on `vv_location vv` >> TRY (Cases_on `x`) >>
+  simp[compile_create_snapshot_def, LET_THM, contextTheory.compile_copy_memory_dynamic_def] >>
+  invoke_free_steps_tac [create_operand_copies_no_invoke]
 QED
 
 Triviality contained_intcall_invoke_origin:
