@@ -2168,7 +2168,7 @@ Triviality checked_package_param_bindings:
   check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
   MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
   package_internal_fn tops use_trans key_map deploy imm_extent
-    (mut,nr,raw,name,fargs,defaults,ret,stmts) =
+    (mut,nr,raw,name,fargs,packaged_defaults,ret,packaged_body) =
     (label,ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,compiled_stmts,ret_ty) ==>
   LENGTH params = LENGTH fargs /\
   ALL_DISTINCT (MAP FST params) /\
@@ -2629,6 +2629,7 @@ Triviality checked_internal_package_call_layout:
     (label,callee_ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,packaged_stmts,ret_ty) ==>
   label = internal_fn_label (ce.ce_func_ids name) name (ce.ce_func_param_types name) deploy /\
   ce.ce_func_param_types name = MAP SND fargs /\
+  lookup_callable_function deploy name tops = SOME (mut,nr,fargs,defaults,ret,stmts) /\
   ?rc rb flags.
     ce.ce_func_info name = (rc,rb,flags) /\
     rc = callee_ce.ce_returns_count /\
@@ -2707,6 +2708,46 @@ Proof
   qpat_x_assum `ce.ce_func_info name = (returns_count,rb,flags)` mp_tac >>
   Cases_on `ret` >> simp[compute_func_info_def] >> strip_tac >>
   Cases_on `returns_count = 0` >> gvs[]
+QED
+
+Triviality checked_packaged_callee_layout:
+  check_contract deploy layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl Internal mut nr raw name fargs defaults ret stmts) tops /\
+  ce.ce_func_ids = build_func_ids 0 tops /\
+  ce.ce_func_param_types = build_func_param_types tops /\
+  ce.ce_func_info = build_func_info (get_struct_fields (make_struct_fields_map tops)) tops /\
+  ce.ce_is_ctor = deploy /\
+  package_internal_fn tops use_trans key_map deploy imm_extent
+    (mut,nr,raw,name,fargs,compiled_defaults,ret,compiled_stmts) =
+    (nm,callee_ce,params,has_buf,lock,key,trans,view,ctor,ctor_extent,packaged_stmts,ret_ty) /\
+  lowering_context_ok ctx /\ lookup_function nm ctx.ctx_functions = SOME callee /\
+  compile_internal_function callee_ce params has_buf lock key trans view ctor ctor_extent
+    packaged_stmts ret_ty entry = ((),after) /\
+  fn_has_code entry after callee /\ entry.cs_current_insts = [] /\
+  entry_block callee = SOME bb /\ bb.bb_label = entry.cs_current_bb /\
+  canonical_param_prefix callee ==>
+  ?rc rb flags nret.
+    ce.ce_func_info name = (rc,rb,flags) /\
+    LENGTH flags = LENGTH (ce.ce_func_param_types name) /\
+    nret = (if rc = 0 /\ 0 < rb then 1 else 0) /\
+    LENGTH (fn_user_param_insts callee) = nret + LENGTH flags /\
+    (!k. k < LENGTH (fn_user_param_insts callee) ==>
+       param_inst_at k (EL k (fn_user_param_insts callee))) /\
+    !j. j < LENGTH flags /\ EL j flags ==>
+      nret + j NOTIN set (ctx_ptr_param_list ctx nm)
+Proof
+  strip_tac >> drule_all checked_internal_package_call_layout >> strip_tac >>
+  drule_all checked_internal_return_buffer_position >> strip_tac >>
+  drule_all internal_function_ordered_user_params >> strip_tac >>
+  rename1 `ce.ce_func_info name = (returns_count,rb,flags)` >>
+  qexistsl_tac [`returns_count`, `rb`, `flags`, `if has_buf then 1 else 0`] >>
+  `LENGTH params = LENGTH flags` by simp[LENGTH_ZIP_MIN] >>
+  rpt conj_tac >> TRY (simp[] >> NO_TAC) >>
+  rpt strip_tac >>
+  `SND (EL j params)` by simp[EL_ZIP] >>
+  drule_all checked_package_param_bindings >> strip_tac >>
+  `j < LENGTH params` by simp[] >>
+  drule_all checked_internal_scalar_position >> simp[]
 QED
 
 Triviality packaged_segment_instruction_cut:
