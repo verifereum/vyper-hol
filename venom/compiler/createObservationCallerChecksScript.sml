@@ -52,7 +52,22 @@ fun halted base t =
 
 val observation_or_static_write_text =
   let
-    val base = concl request_cut_observation_or_static_write
+    val base = (``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C8 p d fn8 inst t /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
+  (?fn7 u. ev_reachable orc initial C7 p d fn7 inst u /\ fn8 = dft_fn fn7 /\
+    u.vs_current_bb = t.vs_current_bb /\ u.vs_initial_fmp = t.vs_initial_fmp /\
+    u.vs_requests = t.vs_requests /\
+    (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t)) \/
+  (in_static_abort_prefix fn8 t /\ ?fn7 op s.
+    ev_reachable orc initial C7 p d fn7 op s /\
+    static_abort_terminal_opcode op.inst_opcode /\ s.vs_call_ctx.cc_static /\
+    IS_SOME (eval_operands op.inst_operands s))``)
     val (hyps, c) = dest_imp base
     val (arm1, arm2) = dest_disj c
     val t = var_named base "t"
@@ -65,7 +80,26 @@ val observation_or_static_write_text =
 
 val native_observation_or_static_write_text =
   let
-    val base = concl request_cut_native_observation_or_static_write
+    val base = (``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C8 p d fn8 inst
+    (t with vs_gas_readings := initial.vs_gas_readings) /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET /\
+  ~in_revert_forward fn8 t /\
+  (!fn7 u. ev_reachable orc initial C7 p d fn7 inst u ==>
+    ?ws. raw_reachable v7 C7 fn7 inst (u with vs_gas_readings := ws)) ==>
+  (?fn7 u ws. raw_reachable v7 C7 fn7 inst (u with vs_gas_readings := ws) /\
+    ~in_revert_forward fn7 u /\
+    fn8 = dft_fn fn7 /\ u.vs_current_bb = t.vs_current_bb /\
+    ev_reachable orc initial C7 p d fn7 inst u) \/
+  (in_static_abort_prefix fn8 t /\ ?fn7 op s.
+    ev_reachable orc initial C7 p d fn7 op s /\
+    static_abort_terminal_opcode op.inst_opcode /\ s.vs_call_ctx.cc_static /\
+    IS_SOME (eval_operands op.inst_operands s))``)
     val (hyps, c) = dest_imp base
   in
     mk_imp (hyps, mk_disj (c, halted base (var_named base "t")))
@@ -89,7 +123,28 @@ val retained_abort_observation_text =
 
 val frontier_observation_text =
   let
-    val (hyps, goal) = dest_imp (concl request_cut_frontier_observation)
+    val (hyps, goal) = dest_imp ((``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\ EVERY wf_function C7.ctx_functions /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  v7 = (initial with vs_gas_readings := filling) /\
+  ev_reachable orc initial C8 p d fn8 inst
+    (t with vs_gas_readings := initial.vs_gas_readings) /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET /\
+  ~in_revert_forward fn8 t /\
+  ((?fn7 s7. raw_reachable v7 C7 fn7 inst s7 /\ ev_reachable orc initial C7 p d fn7 inst
+      (s7 with vs_gas_readings := initial.vs_gas_readings) /\
+     ~in_revert_forward fn7 s7 /\ fn8 = dft_fn fn7 /\
+     s7.vs_current_bb = t.vs_current_bb) \/
+   (!fuel. N <= fuel ==> trace_agrees orc (trace_context fuel C7 v7))) ==>
+  (?fn7 u ws. raw_reachable v7 C7 fn7 inst (u with vs_gas_readings := ws) /\
+    ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
+    u.vs_current_bb = t.vs_current_bb /\ ev_reachable orc initial C7 p d fn7 inst u) \/
+  (in_static_abort_prefix fn8 t /\
+   !p d fn i s. ev_reachable orc initial C7 p d fn i s ==>
+     ?ws. raw_reachable v7 C7 fn i (s with vs_gas_readings := ws))``))
     val halted = ``
       ~initial.vs_call_ctx.cc_static /\
       ?fn7 bb create s n ws.
@@ -103,6 +158,13 @@ val frontier_observation_text =
           Abort ExHalt_abort (halt_state (set_returndata [] s))``
   in mk_imp (hyps, mk_disj (goal, halted)) end;
 
+
+val () = if aconv (concl request_cut_observation_or_static_write) observation_or_static_write_text
+  then () else raise Fail "request_cut_observation_or_static_write differs from its frozen text";
+val () = if aconv (concl request_cut_native_observation_or_static_write) native_observation_or_static_write_text
+  then () else raise Fail "request_cut_native_observation_or_static_write differs from its frozen text";
+val () = if aconv (concl request_cut_frontier_observation) frontier_observation_text
+  then () else raise Fail "request_cut_frontier_observation differs from its frozen text";
 
 Theorem native_observation_caller:
   ^(mk_imp (list_mk_forall (var_named observation_or_static_write_text "C7" :: List.filter (fn v => fst (dest_var v) <> "C7") (free_vars observation_or_static_write_text), observation_or_static_write_text), native_observation_or_static_write_text))

@@ -18,14 +18,22 @@ Theorem request_cut_native_observation_or_static_write:
   ~in_revert_forward fn8 t /\
   (!fn7 u. ev_reachable orc initial C7 p d fn7 inst u ==>
     ?ws. raw_reachable v7 C7 fn7 inst (u with vs_gas_readings := ws)) ==>
-  (?fn7 u ws. raw_reachable v7 C7 fn7 inst (u with vs_gas_readings := ws) /\
+  ((?fn7 u ws. raw_reachable v7 C7 fn7 inst (u with vs_gas_readings := ws) /\
     ~in_revert_forward fn7 u /\
     fn8 = dft_fn fn7 /\ u.vs_current_bb = t.vs_current_bb /\
     ev_reachable orc initial C7 p d fn7 inst u) \/
   (in_static_abort_prefix fn8 t /\ ?fn7 op s.
     ev_reachable orc initial C7 p d fn7 op s /\
     static_abort_terminal_opcode op.inst_opcode /\ s.vs_call_ctx.cc_static /\
-    IS_SOME (eval_operands op.inst_operands s))
+    IS_SOME (eval_operands op.inst_operands s))) \/
+  (~initial.vs_call_ctx.cc_static /\ ?fn7 bb create s n.
+    fn8 = dft_fn fn7 /\ s.vs_current_bb = t.vs_current_bb /\
+    lookup_block s.vs_current_bb fn7.fn_blocks = SOME bb /\
+    get_instruction bb (SUC s.vs_inst_idx + n) = SOME inst /\
+    ev_reachable orc initial C7 p d fn7 create s /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 C7 create s =
+      Abort ExHalt_abort (halt_state (set_returndata [] s)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`t` |-> `t with vs_gas_readings := initial.vs_gas_readings`]
@@ -34,7 +42,9 @@ Proof
   simp[eval_operand_def, in_static_abort_prefix_def, static_abort_at_def] >>
   disch_then (DISJ_CASES_THEN2
     (qx_choosel_then [`fn7`, `u`] strip_assume_tac)
-    (fn th => disj2_tac >> ACCEPT_TAC th)) >>
+    (DISJ_CASES_THEN2
+      (fn th => disj1_tac >> disj2_tac >> ACCEPT_TAC th)
+      (fn th => disj2_tac >> ACCEPT_TAC th))) >>
   `MEM fn7 C7.ctx_functions` by metis_tac[ev_reachable_function_member] >>
   `dft_fn_rel fn7 (dft_fn fn7)` by
     (fs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
@@ -48,5 +58,5 @@ Proof
      gvs[in_revert_forward_def]) >>
   qpat_x_assum `!fn7 u. ev_reachable orc initial C7 p d fn7 inst u ==> _`
     (drule_then strip_assume_tac) >>
-  disj1_tac >> qexistsl_tac [`fn7`, `u`, `ws`] >> simp[]
+  disj1_tac >> disj1_tac >> qexistsl_tac [`fn7`, `u`, `ws`] >> simp[]
 QED
