@@ -18,7 +18,7 @@ Proof
   >- (gvs[asm_terminal_op_def] >> rpt strip_tac >> gvs[asm_reachable_marker_def]) >>
   qexistsl_tac [`1`, `1`] >> simp[] >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
-      gvs[sym_steps_own_def, EL_APPEND_EQN, asm_terminal_op_def]) >>
+      gvs[sym_steps_own_def, EL_APPEND_EQN, asm_terminal_op_def, asm_own_protected_mark_def]) >>
   rpt gen_tac >> strip_tac >>
   mp_tac (Q.INST [`env` |-> `env`, `own` |-> `own`, `u` |-> `u`] terminal_delete_window_results) >>
   simp[]

@@ -1,8 +1,17 @@
-(* A splice chunk may end at a selected memory fetch, but may not skip one. *)
+(* A splice chunk may end at a marked opcode and cannot skip one. *)
 Theory asmOwnProtectedWindow
 Ancestors
   asmOptOwnPeephole asmSymOwnStraightPc asmSpliceOwn asmSplice asmSymPc
   asmSpliceWithinOwn asmSpliceWithin asmSymSemWithin asmSymSem asmSem asmWf asmOptimizer symbolResolve arithmetic list
+
+Definition asm_own_protected_mark_def:
+  asm_own_protected_mark i <=>
+    i = AsmOp "MLOAD" \/
+    i = AsmOp "MCOPY" \/
+    i = AsmOp "SHA3" \/
+    i = AsmOp "CREATE" \/
+    i = AsmOp "CREATE2"
+End
 
 Definition asm_own_protected_window_def:
   asm_own_protected_window pre pat repl post <=>
@@ -19,9 +28,7 @@ Definition asm_own_protected_window_def:
         ?d. 0 < d /\
             (!i a. i < d /\ sym_steps_own p env own i u = SymOK a /\
                    a.sym_base.as_pc < LENGTH p ==>
-                   EL a.sym_base.as_pc p <> AsmOp "MLOAD" /\
-                   EL a.sym_base.as_pc p <> AsmOp "MCOPY" /\
-                   EL a.sym_base.as_pc p <> AsmOp "SHA3") /\
+                   ~asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
             (!a. sym_steps_own p env own d u = SymOK a ==>
                  (a.sym_base.as_pc <= L \/ L + LENGTH pat <= a.sym_base.as_pc) /\
                  ?e. sym_steps_own q env own e (shift u) = SymOK (shift a)) /\
@@ -30,7 +37,7 @@ Definition asm_own_protected_window_def:
                    (sym_steps_own q env own e (shift u)))
 End
 
-(* Existing exact window outcomes suffice once the common cut excludes reads. *)
+(* Existing exact window outcomes suffice once the common cut excludes marked opcodes. *)
 Theorem asm_own_protected_window_from_results:
   asm_splice_ok pat repl /\ asm_static_wf (pre ++ pat ++ post) /\
   (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
@@ -40,9 +47,7 @@ Theorem asm_own_protected_window_from_results:
      sym_state_labels_in (asm_label_refs (pre ++ pat ++ post)) u /\ i < d /\
      sym_steps_own (pre ++ pat ++ post) env own i u = SymOK a /\
      a.sym_base.as_pc < LENGTH (pre ++ pat ++ post) ==>
-     EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MLOAD" /\
-     EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MCOPY" /\
-     EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "SHA3") /\
+     ~asm_own_protected_mark (EL a.sym_base.as_pc (pre ++ pat ++ post))) /\
   (!env own u. u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] /\
      sym_state_labels_in (asm_label_refs (pre ++ pat ++ post)) u ==>
      own_window_results pre pat repl post env own u d e) ==>
@@ -118,7 +123,7 @@ Proof
       qpat_assum `sym_prefix_all _ _ _ _ _ _` (mp_tac o BETA_RULE) >>
       disch_then (qspecl_then [`i`, `a`] mp_tac) >>
       impl_tac >- asm_rewrite_tac[] >>
-      simp[asm_plain_inst_def] >> metis_tac[]) >>
+      simp[asm_plain_inst_def, asm_own_protected_mark_def] >> metis_tac[]) >>
   `sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
                  (LENGTH pre)) u = u` by
     (simp[splice_pc_def, sym_with_pc_def] >>

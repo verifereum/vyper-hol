@@ -1,22 +1,10 @@
 (* Full-state transport at a protected symbolic splice. *)
 Theory asmOwnProtectedSplice
 Ancestors
-  asmOwnProtectedWindow asmOwnDecodeReadSplice
+  asmOwnProtectedSpliceSite asmOwnProtectedWindow asmOwnDecodeReadSplice
   asmOwnDecodeReadValue asmOwnSpliceStep asmOptOwnPruneUnreachable
   asmSpliceOwn asmSplice asmSymPc asmSymSem
   asmSem asmWf list arithmetic
-
-Definition asm_own_protected_splice_rel_def:
-  asm_own_protected_splice_rel pre pat repl post u v <=>
-    u.sym_base.as_stack = [] /\
-    sym_state_labels_in (asm_label_refs (pre ++ pat ++ post)) u /\
-    (u.sym_base.as_pc = LENGTH pre \/
-     u.sym_base.as_pc < LENGTH pre \/
-     LENGTH pre + LENGTH pat <= u.sym_base.as_pc) /\
-    v = sym_with_pc
-      (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
-        u.sym_base.as_pc) u
-End
 
 Theorem asm_own_protected_splice_init:
   start.as_pc = 0 ==>
@@ -48,25 +36,8 @@ Theorem asm_own_protected_splice_head:
           (sym_steps_own (pre ++ pat ++ post) env own d u)
           (sym_steps_own (pre ++ repl ++ post) env own e v))
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `asm_own_protected_splice_rel _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [asm_own_protected_splice_rel_def]) >>
-  qpat_x_assum `asm_own_protected_window _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o SIMP_RULE bool_ss [asm_own_protected_window_def, LET_THM]) >>
-  qpat_x_assum `!env own u. _ ==> ?d. _`
-    (qspecl_then [`env`,`own`,`u`] mp_tac) >>
-  (impl_tac >- simp[]) >>
-  disch_then (qx_choose_then `d` (map_every assume_tac o CONJUNCTS)) >>
-  qexists_tac `d` >> asm_rewrite_tac[] >>
-  gen_tac >> disch_tac >>
-  drule_all sym_steps_own_preserves_splice_invariant >> strip_tac >>
-  qpat_x_assum `!a. sym_steps_own _ _ _ d u = SymOK a ==> _` drule >>
-  disch_then (fn th => assume_tac (CONJUNCT1 th) >>
-                       qx_choose_then `e` assume_tac (CONJUNCT2 th)) >>
-  qexistsl_tac [`e`, `sym_with_pc
-    (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) a.sym_base.as_pc) a`] >>
-  simp[asm_own_protected_splice_rel_def] >>
-  decide_tac
+  rw[] >> drule_all asm_own_protected_splice_head_marked >>
+  simp[asm_own_protected_mark_def] >> metis_tac[]
 QED
 
 Theorem protected_splice_outside_one:
@@ -170,11 +141,7 @@ Theorem asm_own_protected_splice_chunks:
     ?d. 0 < d /\
       (!n a. n < d /\ sym_steps_own (pre ++ pat ++ post) env own n u = SymOK a /\
         a.sym_base.as_pc < LENGTH (pre ++ pat ++ post) /\
-        (EL a.sym_base.as_pc (pre ++ pat ++ post) =
-         AsmOp "MLOAD" \/
-         EL a.sym_base.as_pc (pre ++ pat ++ post) =
-         AsmOp "MCOPY" \/
-         EL a.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "SHA3") ==>
+        asm_own_protected_mark (EL a.sym_base.as_pc (pre ++ pat ++ post)) ==>
         ?m b. sym_steps_own (pre ++ repl ++ post) env own m v = SymOK b /\
           b.sym_base.as_pc < LENGTH (pre ++ repl ++ post) /\
           EL b.sym_base.as_pc (pre ++ repl ++ post) = EL a.sym_base.as_pc (pre ++ pat ++ post) /\
@@ -188,7 +155,7 @@ Theorem asm_own_protected_splice_chunks:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `u.sym_base.as_pc = LENGTH pre`
-  >- (drule_all asm_own_protected_splice_head >>
+  >- (drule_all asm_own_protected_splice_head_marked >>
       disch_then (qspecl_then [`env`, `own`]
         (qx_choose_then `d` (map_every assume_tac o CONJUNCTS))) >>
       qexists_tac `d` >> asm_rewrite_tac[] >> metis_tac[]) >>
