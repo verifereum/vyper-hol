@@ -926,8 +926,8 @@ QED
 Triviality write_step_add:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   ^(inst [alpha |-> ``:operand``] write_step) last
-    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
-                 ^write_base P func issued base_var /\ ^write_scalar P func issued offset)
+    (\issued st. (^write_root_invariant P first last func ce issued reserved st /\
+                  ^write_scalar P func issued offset) /\ ^write_base P func issued base_var)
     (emit_op ADD [Var base_var; offset])
     (\opnd issued st. ^write_root_invariant P first last func ce issued reserved st /\
                       ?v. opnd = Var v /\ ^write_base P func issued v)
@@ -935,7 +935,7 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   conj_tac >- simp[ci_mono_emit_op] >>
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2
-    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 STRIP_ASSUME_TAC ASSUME_TAC))
+    (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) STRIP_ASSUME_TAC)
     STRIP_ASSUME_TAC) >>
   mp_tac (full_beta (Q.INST [`before_emit` |-> `st`, `result` |-> `v`,
     `after_emit` |-> `next`] write_root_invariant_emit_add)) >>
@@ -964,6 +964,59 @@ Proof
   >- (strip_tac >> gvs[]) >>
   rename1 `LENGTH suffix = 1` >>
   Cases_on `suffix` >> gvs[mk_inst_def, mem_write_ops_def] >> strip_tac >> gvs[]
+QED
+
+Triviality write_step_concat_cursor:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ((opc = MSTORE /\ LENGTH args = 1) \/ (opc = MCOPY /\ LENGTH args = 2)) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (\issued st. ^write_root_invariant P first last func ce issued reserved st /\
+                 ^write_base P func issued base_var)
+    (do offset_op <- emit_op MLOAD [off_ptr];
+        dst <- emit_op ADD [Var base_var; offset_op];
+        emit_void opc (dst::args)
+     od)
+    (\u issued st. ^write_root_invariant P first last func ce issued reserved st)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  qabbrev_tac
+    `frame_ok = \issued st. ^write_root_invariant P first last func ce issued reserved st` >>
+  `!issued st. frame_ok issued st <=>
+      ^write_root_invariant P first last func ce issued reserved st` by simp[Abbr `frame_ok`] >>
+  pop_assum (fn th => PURE_REWRITE_TAC [GSYM (full_beta th)]) >>
+  ho_match_mp_tac (full_beta (Q.INST [`post` |->
+    `\opnd issued st. (frame_ok issued st /\ ^write_scalar P func issued opnd) /\
+                     ^write_base P func issued base_var`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind))) >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST
+        [`frame` |-> `\issued. ^write_base P func issued base_var`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+      conj_tac
+      >- (qunabbrev_tac `frame_ok` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+          match_mp_tac (full_beta write_step_mload) >> simp[]) >>
+      simp[SUBSET_DEF] >> metis_tac[]) >>
+  gen_tac >> ho_match_mp_tac (full_beta (Q.INST [`post` |->
+    `\opnd issued st. frame_ok issued st /\
+                     ?v. opnd = Var v /\ ^write_base P func issued v`]
+    (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:unit``] write_step_bind))) >>
+  conj_tac
+  >- (qunabbrev_tac `frame_ok` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+      match_mp_tac (full_beta write_step_add) >> simp[]) >>
+  qx_gen_tac `dst` >>
+  ho_match_mp_tac (full_beta (Q.INST [`pre'` |->
+    `\issued st. frame_ok issued st /\ ?v. dst = Var v /\ ^usable_write_address P func issued v`,
+    `post'` |-> `\u issued st. frame_ok issued st /\
+                   ?v. dst = Var v /\ ^usable_write_address P func issued v`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> conj_tac
+  >- (rpt strip_tac >> rename1 `dst = Var output` >>
+      simp[] >> qexists_tac `output` >> simp[]) >>
+  conj_tac
+  >- (qunabbrev_tac `frame_ok` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+      match_mp_tac (full_beta write_step_store_or_copy) >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 Triviality drop_instruction_prefix:
