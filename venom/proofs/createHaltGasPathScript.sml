@@ -244,7 +244,8 @@ Proof
     (mp_tac o ONCE_REWRITE_RULE[create_halt_run_def]) >>
   BETA_TAC >> simp[] >>
   Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,done)` >>
-  Cases_on `res` >> simp[] >>
+  Cases_on `res` >>
+  simp_tac bool_ss [pair_case_thm, exec_result_case_def, exec_result_distinct] >>
   Cases_on `s.vs_inst_idx = j` >> simp[] >>
   `s.vs_inst_idx < j` by decide_tac >>
   Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE` >> fs[]
