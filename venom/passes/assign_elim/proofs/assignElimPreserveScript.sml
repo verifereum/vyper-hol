@@ -70,19 +70,14 @@ Proof
   simp[assign_elim_function_def, function_map_transform_def, fn_insts_def, pin_project_blocks]
 QED
 
-Triviality pin_project_ids:
-  !xs. FLAT (MAP (\i:instruction. [i.inst_id]) xs) = MAP (\i. i.inst_id) xs
-Proof
-  Induct >> simp[]
-QED
-
 Theorem pin_inst_ids:
   fn_inst_ids_distinct fn ==> fn_inst_ids_distinct (assign_elim_function fn)
 Proof
   strip_tac >>
   `sublist (MAP (\i. i.inst_id) (fn_insts (assign_elim_function fn))) (MAP (\i. i.inst_id) (fn_insts fn))` by
-    (mp_tac (Q.ISPEC `\i:instruction. [i.inst_id]` (Q.GEN `f` pin_project_fn)) >>
-     simp[subst_operands_map_def, pin_project_ids]) >>
+    (mp_tac (Q.ISPEC `SINGL o (\i:instruction. i.inst_id)` (Q.GEN `f` pin_project_fn)) >>
+     PURE_REWRITE_TAC[GSYM LIST_BIND_def, GSYM LIST_BIND_MAP] >>
+     simp[subst_operands_map_def, SINGL_LIST_APPLY_R]) >>
   fs[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o,
      combinTheory.o_DEF] >> metis_tac[sublist_ALL_DISTINCT]
 QED
