@@ -197,7 +197,7 @@ Theorem raw_call_prefix_prepared_full:
  (!x sz. cenv.ce_return_buf=SOME(PtrVar(Var x) sz) ==> not_fresh_at sa x) /\
  (!x sz. cenv.ce_return_pc=SOME(PtrVar(Var x) sz) ==> not_fresh_at sa x) /\
  return_buf_frame dframe cenv sa s0 /\ alloca_history func s0 /\
- (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+ (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\ ghost_sites_placed ctx G0 s0 /\
  (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
  (!H. valid_horizon cx st0 H es.storage_trace ==>
    stmt_state_rel H ctx func cenv cx es s0 /\
@@ -322,6 +322,12 @@ Proof
   qx_genl_tac [`gsA`,`av`,`esA`,`tA`,`GA`,`tnA`,`gsD`,`bs`,`esD`,`tD`,`GD`,`tnD`] >>
   strip_tac >>
   rename1 `expr_type d = BaseT (BytesT (Dynamic cap))` >>
+  `ghost_sites_placed ctx GD tD` by
+    (`valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
+       fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+     qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
+       (drule_then strip_assume_tac) >>
+     first_assum ACCEPT_TAC) >>
   irule raw_call_forced_data_kwargs_full_from_action_kept >>
   first_assum (irule_at (Pat `emit_op MLOAD _ _ = _`)) >>
   first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
@@ -335,8 +341,8 @@ Proof
   qexistsl_tac [`tA`,`s1`,`h5`,`h4`,`esA`,`bs`,`av`,`addr`] >>
   reverse (rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[NoAsms])
   >- (rpt gen_tac >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _` drule >> simp[])
-  >> suspend "keyword_entry"
+      qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _` drule >> simp[]) >>
+  suspend "keyword_entry"
 QED
 
 Resume raw_call_prefix_prepared_full[keyword_entry]:
