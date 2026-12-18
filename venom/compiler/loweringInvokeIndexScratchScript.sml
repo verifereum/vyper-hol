@@ -12,6 +12,8 @@ Ancestors
   whitelistCheckerProgram loweringShapeSource supportedNames builtinSystem externalEntryShape
   ctxLookupAgreeHelpers bodyFullShadowInternalCode internalBlockPackagingProps
   bodyInternalFunctionIntervalProps loweringPackageInsts sorting
+  symbolicSourceCompilerAbiFrame symbolicSourceCompilerBuiltinFrame
+  symbolicSourceCompilerCallFrame loweringExtCallOpcodes
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -503,6 +505,74 @@ QED
 val invoke_bind_tac = ho_match_mp_tac
   (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode = INVOKE ==> Q i`]
     added_insts_contained_bind)) >> conj_tac;
+
+Triviality code_prefix_frame_abi_steps:
+  (!dst src info. symbolic_frame ^code_prefix_frame (compile_abi_encode_to_buf dst src info)) /\
+  (!dst src opc bop hi info.
+    symbolic_frame ^code_prefix_frame (compile_abi_decode_to_buf dst src opc bop hi info))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_op opc ops)` by
+    simp[symbolic_frame_emit_op] >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_void opc ops)` by
+    simp[symbolic_frame_emit_void] >>
+  `!opc ops outs. symbolic_frame ^code_prefix_frame (emit_inst opc ops outs)` by
+    simp[symbolic_frame_emit_inst] >>
+  `!n. symbolic_frame ^code_prefix_frame (compile_alloc_buffer n)` by
+    simp[symbolic_frame_alloc_buffer] >>
+  conj_tac >-
+    (mp_tac (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` symbolic_frame_abi_encode)) >>
+     simp[symbolic_frame_abi_encode_dyn_static_loop] >> metis_tac[]) >>
+  mp_tac (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` symbolic_frame_abi_decode)) >>
+  simp[symbolic_frame_abi_decode_static] >> metis_tac[]
+QED
+
+Triviality ext_call_finish_no_invoke:
+  !st.
+    ci_mono st (SND (compile_external_call_kwargs ce addr vals tys abi mid rabi lo rmem
+      static value gas skip has_default dop rt dt dinfo st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st
+      (SND (compile_external_call_kwargs ce addr vals tys abi mid rabi lo rmem
+        static value gas skip has_default dop rt dt dinfo st)))
+Proof
+  gen_tac >> conj_tac
+  >- (simp[compile_external_call_kwargs_def] >>
+      rpt (FIRST [ho_match_mp_tac ci_mono_bind >> conj_tac,
+        ho_match_mp_tac ci_mono_ignore_bind >> conj_tac,
+        gen_tac, IF_CASES_TAC, CHANGED_TAC (simp[ci_mono_comp_return,
+          ci_mono_compile_alloc_buffer, ci_mono_emit_op, ci_mono_emit_void,
+          ci_mono_emit_inst, ci_mono_fresh_label, ci_mono_new_block,
+          ci_mono_compile_abi_encode_values_to_buf, ci_mono_compile_return_value_decode,
+          ci_mono_compile_default_return_path, ci_mono_compile_abi_decode,
+          compile_extcodesize_check_def])])) >>
+  `!l. EVERY (\i. i.inst_opcode <> INVOKE) l ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i) l` by
+    (simp[EVERY_MEM] >> metis_tac[]) >>
+  first_x_assum irule >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+  conj_tac >-
+    simp[SIMP_RULE (srw_ss()) [] (Q.INST [`P` |-> `\opc. opc <> INVOKE`]
+         opcode_every_external_call_kwargs)] >>
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  strip_assume_tac code_prefix_frame_abi_steps >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_op opc ops)` by
+    simp[symbolic_frame_emit_op] >>
+  `!opc ops. symbolic_frame ^code_prefix_frame (emit_void opc ops)` by
+    simp[symbolic_frame_emit_void] >>
+  `!opc ops outs. symbolic_frame ^code_prefix_frame (emit_inst opc ops outs)` by
+    simp[symbolic_frame_emit_inst] >>
+  `!n. symbolic_frame ^code_prefix_frame (compile_alloc_buffer n)` by
+    simp[symbolic_frame_alloc_buffer] >>
+  `!ce dst rows. symbolic_frame ^code_prefix_frame (compile_abi_encode_values_to_buf ce dst rows)` by
+    simp[symbolic_frame_abi_encode_values_to_buf] >>
+  `!lo hi. symbolic_frame ^code_prefix_frame (compile_return_value_decode lo hi)` by
+    simp[symbolic_frame_return_value_decode] >>
+  `!ce rt dt buf res dop addr skip lo hi info. symbolic_frame ^code_prefix_frame
+      (compile_default_return_path ce rt dt buf res dop addr skip lo hi info)` by
+    simp[symbolic_frame_default_return_path] >>
+  simp[symbolic_frame_external_call_kwargs]
+QED
 
 Triviality contained_ext_call_args_invokes:
   !es tys cfn ce kws func Q.
