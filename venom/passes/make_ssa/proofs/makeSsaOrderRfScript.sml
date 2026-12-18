@@ -59,11 +59,57 @@ Proof
   simp[FILTER_APPEND_DISTRIB, is_pseudo_def, is_terminator_def]
 QED
 
+Triviality ordered_revert_prefix_length:
+  bb_well_formed bb /\ bb.bb_instructions = pre ++ a::mid ++ b::post /\
+  b.inst_opcode = REVERT /\
+  (make_ssa_order_block bb).bb_instructions = prefix ++ a::mid ++ [b] ==>
+  LENGTH prefix = LENGTH pre
+Proof
+  strip_tac >>
+  `LENGTH pre + SUC (LENGTH mid) = PRE (LENGTH bb.bb_instructions)` by
+    (qpat_assum `bb_well_formed bb`
+       (qspec_then `LENGTH pre + SUC (LENGTH mid)` mp_tac o
+        cj 3 o PURE_REWRITE_RULE [bb_well_formed_def]) >>
+     simp[EL_APPEND, is_terminator_def]) >>
+  mp_tac (Q.INST [`bb` |-> `bb`] make_ssa_order_block_insts_perm) >>
+  disch_then (assume_tac o MATCH_MP PERM_LENGTH) >>
+  qpat_x_assum `LENGTH pre + SUC (LENGTH mid) = PRE _` mp_tac >>
+  qpat_assum `(make_ssa_order_block bb).bb_instructions = _`
+    (rewrite_tac o single) >>
+  simp[] >> decide_tac
+QED
+
 Triviality get_instruction_unique:
   ALL_DISTINCT bb.bb_instructions /\
   get_instruction bb j = SOME i /\ get_instruction bb k = SOME i ==> j = k
 Proof
   fs[get_instruction_def, AllCaseEqs()] >> metis_tac[ALL_DISTINCT_EL_IMP]
+QED
+
+Theorem make_ssa_order_revert_forward_at:
+  bb_well_formed bb /\ revert_forward_at bb k ==>
+  revert_forward_at (make_ssa_order_block bb) k
+Proof
+  strip_tac >>
+  qpat_x_assum `revert_forward_at _ _`
+    (strip_assume_tac o REWRITE_RULE [revert_forward_at_def]) >>
+  drule revert_forward_pair_split >> strip_tac >>
+  qabbrev_tac `prefix = FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions ++
+    FILTER (\i. ~is_pseudo i.inst_opcode) pre` >>
+  `(make_ssa_order_block bb).bb_instructions = prefix ++ a::mid ++ [b]` by
+    metis_tac[ordered_rf_segment] >>
+  `!x y. same_after_assigns (REVERSE pre) x y ==>
+      same_after_assigns (REVERSE prefix) x y` by
+    (simp[Abbr `prefix`, REVERSE_APPEND, GSYM FILTER_REVERSE] >>
+     rpt strip_tac >> irule rf_same_after_assigns_append >>
+     irule same_after_assigns_filter >> simp[EVERY_MEM, is_pseudo_def]) >>
+  `revert_forward_pair (make_ssa_order_block bb) (LENGTH prefix)
+     (LENGTH prefix + SUC (LENGTH mid))` by
+    (irule revert_forward_pair_segment >> simp[] >>
+     qexistsl [`a`, `b`, `p`, `p'`, `[]`, `rds`, `rds'`, `src`] >>
+     simp[] >> metis_tac[]) >>
+  `LENGTH prefix = LENGTH pre` by metis_tac[ordered_revert_prefix_length] >>
+  simp[revert_forward_at_def] >> metis_tac[]
 QED
 
 Theorem make_ssa_order_revert_forward:
@@ -91,29 +137,23 @@ Proof
     metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
   qexists_tac `make_ssa_order_block bb` >>
   simp[lookup_block_map, make_ssa_order_block_label] >>
-  rewrite_tac[revert_forward_at_def] >>
-  qpat_x_assum `revert_forward_at _ _`
+  `revert_forward_at (make_ssa_order_block bb) s.vs_inst_idx` by
+    metis_tac[make_ssa_order_revert_forward_at] >>
+  qpat_x_assum `revert_forward_at bb _`
     (strip_assume_tac o REWRITE_RULE [revert_forward_at_def]) >>
   drule revert_forward_pair_split >> strip_tac >>
   qabbrev_tac `prefix = FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions ++
     FILTER (\i. ~is_pseudo i.inst_opcode) pre` >>
   `(make_ssa_order_block bb).bb_instructions = prefix ++ a::mid ++ [b]` by
     metis_tac[ordered_rf_segment] >>
-  `!x y. same_after_assigns (REVERSE pre) x y ==>
-      same_after_assigns (REVERSE prefix) x y` by
-    (simp[Abbr `prefix`, REVERSE_APPEND, GSYM FILTER_REVERSE] >>
-     rpt strip_tac >> irule rf_same_after_assigns_append >>
-     irule same_after_assigns_filter >> simp[EVERY_MEM, is_pseudo_def]) >>
-  `revert_forward_pair (make_ssa_order_block bb) (LENGTH prefix)
-     (LENGTH prefix + SUC (LENGTH mid))` by
-    (irule revert_forward_pair_segment >> simp[] >>
-     qexistsl [`a`, `b`, `p`, `p'`, `[]`, `rds`, `rds'`, `src`] >>
-     simp[] >> metis_tac[]) >>
+  `LENGTH prefix = LENGTH pre` by metis_tac[ordered_revert_prefix_length] >>
   `get_instruction (make_ssa_order_block bb) (LENGTH prefix) = SOME a /\
     get_instruction (make_ssa_order_block bb) (LENGTH prefix + SUC (LENGTH mid)) = SOME b` by
     simp[get_instruction_def, EL_APPEND] >>
   `get_instruction bb (LENGTH pre) = SOME a /\
     get_instruction bb (LENGTH pre + SUC (LENGTH mid)) = SOME b` by
     simp[get_instruction_def, EL_APPEND] >>
-  metis_tac[get_instruction_unique, optionTheory.SOME_11]
+  `t.vs_inst_idx = s.vs_inst_idx` by
+    (fs[] >> metis_tac[get_instruction_unique, optionTheory.SOME_11]) >>
+  gvs[]
 QED
