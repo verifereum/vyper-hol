@@ -4,13 +4,7 @@ Ancestors
   lowerDloadConfiguredOrigins contextCodegenRel dftGasToListReachBoundary
   dftWf simplifyCfgStruct makeSsaDefs makeSsaCurrentProps passSimulationProps
   venomWf venomInst venomExecProofs list rich_list sorting arithmetic
-
-Triviality back_nonassign:
-  i.inst_opcode <> ASSIGN /\ step_back_assign i a = SOME b ==> b = a
-Proof
-  Cases_on `a` >> simp[step_back_assign_def, AllCaseEqs()] >>
-  metis_tac[]
-QED
+  simplifyCfgFrameRf[qualified,ignore_grammar]
 
 Triviality same_after_assigns_filter:
   !xs a b. EVERY (\i. i.inst_opcode = ASSIGN ==> keep i) xs /\
@@ -24,7 +18,7 @@ Proof
   Cases_on `keep h`
   >- (simp[same_after_assigns_def] >> metis_tac[]) >>
   `h.inst_opcode <> ASSIGN` by metis_tac[] >>
-  metis_tac[back_nonassign]
+  metis_tac[simplifyCfgFrameRfTheory.scfg_step_back_nonassign]
 QED
 
 Triviality ordered_rf_segment:

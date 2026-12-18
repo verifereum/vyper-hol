@@ -43,7 +43,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem head_room_vars_idx[local]:
+Theorem internal_prologue_room_vars_idx:
   (alloca_room ctx func (s with <|vs_vars := vars; vs_inst_idx := k|>) <=>
    alloca_room ctx func s) /\
   (fmp_room ctx func (s with <|vs_vars := vars; vs_inst_idx := k|>) <=>
@@ -122,7 +122,7 @@ Proof
   `v.vs_params = s.vs_params /\ ~v.vs_halted /\
    v.vs_inst_idx = LENGTH reserved.cs_current_insts /\
    (ctx_has_dalloca ctx ==> allocas_below_fmp v)` by
-    (qpat_assum `v = _` (once_rewrite_tac o single) >> simp[head_room_vars_idx]) >>
+    (qpat_assum `v = _` (once_rewrite_tac o single) >> simp[internal_prologue_room_vars_idx]) >>
   `(has_rb ==> 0 < LENGTH v.vs_params)` by simp[] >>
   drule_all internal_prologue_retbuf_capture_full >>
   disch_then (qspecl_then [`tv`,`PG`,`Gv`]
@@ -149,7 +149,7 @@ Proof
   `alloca_room ctx func u /\ fmp_room ctx func u /\ allocas_from lo u /\
    (ctx_has_dalloca ctx ==> allocas_below_fmp u)` by
     (qpat_assum `u = _` (once_rewrite_tac o single) >>
-     simp[head_room_vars_idx]) >>
+     simp[internal_prologue_room_vars_idx]) >>
   `th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
    th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm` by simp[] >>
   qexistsl_tac [`u`,`Gh`,`th`] >>

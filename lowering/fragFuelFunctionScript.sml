@@ -97,7 +97,7 @@ Proof
   simp[is_terminator_def]
 QED
 
-Triviality internal_prologue_args_ptrs:
+Triviality fuel_prologue_args_ptr_bounds:
   !params cenv idx st pr st'.
     compile_internal_prologue_args cenv params idx st = (pr, st') /\
     cenv_ptrs_below st.cs_next_var cenv ==>
@@ -150,7 +150,7 @@ Proof
   rpt conj_tac
   >- (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_internal_prologue_args)
   >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
-      drule internal_prologue_args_ptrs >> simp[]) >>
+      drule fuel_prologue_args_ptr_bounds >> simp[]) >>
   simp[pairTheory.FORALL_PROD] >> qx_genl_tac [`c`, `idx`] >>
   ho_match_mp_tac fuel_okS_pre_conj >> strip_tac >>
   match_mp_tac fuel_okS_bind_keep >> rpt conj_tac

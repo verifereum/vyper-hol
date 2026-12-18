@@ -230,14 +230,6 @@ Proof
   Cases_on `rest` >> simp[make_ssa_order_tail_def]
 QED
 
-Theorem make_ssa_order_phi_length[local]:
-  !phis. EVERY (\i. i.inst_opcode = PHI) phis ==>
-    phi_prefix_length phis = LENGTH phis
-Proof
-  Induct >> simp[phi_prefix_length_def] >> rpt strip_tac >>
-  Cases_on `phis` >> gvs[phi_prefix_length_def]
-QED
-
 Theorem make_ssa_order_enter_tail:
   EVERY bb_well_formed fn.fn_blocks /\ enters_block (ordered_fn fn) x s ==>
   enters_block fn x s /\
@@ -257,7 +249,7 @@ Proof
   drule make_ssa_order_block_parts >> strip_tac >>
   `s_phi.vs_current_bb = x.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
   `phi_prefix_length source_bb.bb_instructions = LENGTH phis` by
-    simp[dft_phi_prefix_append, make_ssa_order_phi_length] >>
+    simp[dft_phi_prefix_append, simplifyCfgAvailabilityTheory.scfg_phi_prefix_length] >>
   simp[make_ssa_order_tail_def, DROP_APPEND] >>
   `LENGTH phis - (LENGTH phis + LENGTH (order_params rest)) = 0` by decide_tac >>
   simp[]
@@ -346,7 +338,7 @@ Proof
   simp[Abbr `v`, make_ssa_params_ready_def, update_var_def]
 QED
 
-Theorem make_ssa_order_drop_active[local]:
+Theorem make_ssa_order_drop_active:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   DROP s.vs_inst_idx bb.bb_instructions = i::rest ==>
   active_inst fn i s

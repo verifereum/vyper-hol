@@ -125,16 +125,6 @@ Proof
   gvs[venom_state_component_equality] >> metis_tac[LESS_EQ_TRANS]
 QED
 
-Theorem joint_stack_size_lookup[local]:
-  !params ce ce'.
-    (!nm. MEM nm (MAP FST params) ==>
-       FLOOKUP ce.ce_vars nm = FLOOKUP ce'.ce_vars nm) ==>
-    internal_stack_size ce params = internal_stack_size ce' params
-Proof
-  Induct >- simp[internal_stack_size_def] >>
-  Cases >> simp[internal_stack_size_def] >> metis_tac[]
-QED
-
 Theorem joint_param_raw[local]:
   emit_op PARAM [Lit (n2w idx)] st = (Var x,mid) /\
   idx < LENGTH s.vs_params /\ idx < dimword (:256) /\
@@ -822,7 +812,11 @@ Proof
     (irule joint_head_run >> simp[] >> suspend "head") >>
   `joint_append st mid` by metis_tac[joint_append_compose] >>
   `internal_stack_size ce' params = internal_stack_size ce params` by
-    (irule joint_stack_size_lookup >> metis_tac[]) >>
+    (`!ps ce1 ce2.
+       (!n. MEM n (MAP FST ps) ==> FLOOKUP ce1.ce_vars n = FLOOKUP ce2.ce_vars n) ==>
+       internal_stack_size ce1 ps = internal_stack_size ce2 ps` suffices_by metis_tac[] >>
+     Induct >- simp[internal_stack_size_def] >>
+     Cases >> simp[internal_stack_size_def] >> metis_tac[]) >>
   `!i. i < LENGTH params ==>
      joint_slot ce' env f0 mr PG u qt (idx+1+i) (FST (EL i params)) (SND (EL i params))` by
     suspend "tail_slots" >>

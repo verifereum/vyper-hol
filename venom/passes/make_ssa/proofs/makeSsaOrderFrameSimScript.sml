@@ -229,21 +229,6 @@ Proof
 QED
 
 (* Replay a ready prefix in the active frame, without changing its entry. *)
-Theorem make_ssa_order_reach_drop_active[local]:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  DROP s.vs_inst_idx bb.bb_instructions = i::rest ==>
-  active_inst fn i s
-Proof
-  strip_tac >> simp[active_inst_def] >> qexists_tac `bb` >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (qpat_assum `DROP _ _ = _`
-       (mp_tac o Q.AP_TERM `LENGTH:instruction list -> num`) >>
-     simp[LENGTH_DROP] >> decide_tac) >>
-  drule_then strip_assume_tac lookup_block_MEM >>
-  drule_then strip_assume_tac lookup_block_label >>
-  qspecl_then [`s.vs_inst_idx`, `bb.bb_instructions`] mp_tac HD_DROP >> simp[]
-QED
-
 Theorem make_ssa_order_reach_drop_head[local]:
   ALL_DISTINCT (fn_labels fn) /\ frame_reach C fn s0 j s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -283,7 +268,7 @@ Proof
   rename1 `DROP (SUC s.vs_inst_idx) bb.bb_instructions = k::rest` >>
   qabbrev_tac `t = st with vs_inst_idx := SUC s.vs_inst_idx` >>
   `active_inst fn k t` by
-    (irule make_ssa_order_reach_drop_active >>
+    (irule make_ssa_order_drop_active >>
      simp[Abbr `t`, Abbr `st`, update_var_def] >> metis_tac[]) >>
   `frame_reach C fn s0 k t` by
     (simp[Abbr `t`] >> irule frame_reach_next >> metis_tac[]) >>
@@ -365,25 +350,6 @@ Proof
   metis_tac[make_ssa_order_reach_tail_disjoint]
 QED
 
-(* Pending PARAM writes commute with an INVOKE's return processing when
-   the call does not bind any of their outputs. *)
-Theorem make_ssa_order_invoke_bind_updates[local]:
-  !ws s. (!x w. MEM (x,w) ws ==> ~MEM x outs) ==>
-    bind_outputs outs ret.iret_values
-      (adopt_return_fmp ret (merge_callee_state (make_ssa_param_updates ws s) e)) =
-    OPTION_MAP (make_ssa_param_updates ws)
-      (bind_outputs outs ret.iret_values (adopt_return_fmp ret (merge_callee_state s e)))
-Proof
-  Induct >> simp[] >> rpt gen_tac >> PairCases_on `h` >> simp[] >> strip_tac >>
-  qpat_x_assum `!s. _ ==> _` (qspec_then `update_var h0 h1 s` mp_tac) >>
-  simp[dftCommutationTheory.merge_callee_update_var] >>
-  `!u. adopt_return_fmp ret (update_var h0 h1 u) =
-       update_var h0 h1 (adopt_return_fmp ret u)` by
-    (gen_tac >> Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, update_var_def]) >>
-  simp[dftCommutationTheory.bind_outputs_update_var, optionTheory.OPTION_MAP_COMPOSE,
-       combinTheory.o_DEF] >> metis_tac[]
-QED
-
 Theorem make_ssa_order_invoke_bind_fields[local]:
   bind_outputs outs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state a e)) = SOME b ==>
@@ -398,59 +364,6 @@ Proof
     `adopt_return_fmp ret (merge_callee_state a e)`, `b`] mp_tac) >>
   Cases_on `ret.iret_adopt_fmp` >>
   simp[adopt_return_fmp_def, merge_callee_state_def]
-QED
-
-Theorem make_ssa_order_cut_invoke_resume[local]:
-  wf_function fn /\ make_ssa_order_cut fn s t ps /\
-  active_inst fn i s /\ active_inst (ordered_fn fn) i t /\
-  i.inst_opcode = INVOKE /\
-  (!p x. MEM p ps /\ MEM x p.inst_outputs ==> ~MEM x i.inst_outputs) /\
-  bind_outputs i.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state t e)) = SOME t1 /\
-  active_inst (ordered_fn fn) j (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ?s1 k. bind_outputs i.inst_outputs ret.iret_values
-           (adopt_return_fmp ret (merge_callee_state s e)) = SOME s1 /\
-    active_inst fn k (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    make_ssa_order_cut fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t1 with vs_inst_idx := SUC t.vs_inst_idx) ps
-Proof
-  strip_tac >>
-  `make_ssa_params_ready ps s /\ t =
-    make_ssa_param_updates (make_ssa_param_reads ps s) s with vs_inst_idx := t.vs_inst_idx` by
-    fs[make_ssa_order_cut_def] >>
-  `!x w. MEM (x,w) (make_ssa_param_reads ps s) ==> ~MEM x i.inst_outputs` by
-    (simp[MEM_MAP] >> rpt strip_tac >> rename1 `MEM p ps` >>
-     `inst_wf p /\ is_param_opcode p.inst_opcode` by
-       fs[make_ssa_params_ready_def, EVERY_MEM] >>
-     drule_all make_ssa_order_param_shape >> strip_tac >> gvs[] >>
-     qpat_assum `!p x. MEM p ps /\ MEM x p.inst_outputs ==> _`
-       (qspecl_then [`p`, `out`] mp_tac) >> simp[]) >>
-  qabbrev_tac `ws = make_ssa_param_reads ps s` >>
-  `?s1. bind_outputs i.inst_outputs ret.iret_values
-         (adopt_return_fmp ret (merge_callee_state s e)) = SOME s1 /\
-        t1 = make_ssa_param_updates ws s1 with vs_inst_idx := t.vs_inst_idx` by
-    (`bind_outputs i.inst_outputs ret.iret_values
-         (adopt_return_fmp ret (merge_callee_state (make_ssa_param_updates ws s) e)) =
-       OPTION_MAP (make_ssa_param_updates ws)
-         (bind_outputs i.inst_outputs ret.iret_values
-            (adopt_return_fmp ret (merge_callee_state s e)))` by
-       (irule make_ssa_order_invoke_bind_updates >> first_assum ACCEPT_TAC) >>
-     `merge_callee_state t e = merge_callee_state (make_ssa_param_updates ws s) e
-                               with vs_inst_idx := t.vs_inst_idx` by
-       (qpat_assum `t = _ with vs_inst_idx := t.vs_inst_idx`
-          (fn th => CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [th]))) >>
-        simp[merge_callee_state_def, venom_state_accfupds, combinTheory.o_DEF]) >>
-     qpat_x_assum `bind_outputs _ _ (adopt_return_fmp _ (merge_callee_state t _)) = SOME t1` mp_tac >>
-     simp[adopt_return_fmp_idx, bind_outputs_idx] >>
-     Cases_on `bind_outputs i.inst_outputs ret.iret_values
-                 (adopt_return_fmp ret (merge_callee_state s e))` >> gvs[]) >>
-  imp_res_tac make_ssa_order_invoke_bind_fields >>
-  `make_ssa_params_ready ps s1 /\ make_ssa_param_reads ps s1 = ws` by
-    fs[Abbr `ws`, make_ssa_params_ready_def] >>
-  `~is_param_opcode i.inst_opcode` by simp[is_param_opcode_iff] >>
-  `t1 = make_ssa_param_updates (make_ssa_param_reads ps s1) s1 with vs_inst_idx := t1.vs_inst_idx` by
-    simp[] >>
-  drule_all make_ssa_order_cut_next >> strip_tac >> metis_tac[]
 QED
 
 (* Both callers set up the same callee state, so replay uses the exact
@@ -478,7 +391,7 @@ Proof
     (irule setup_callee_execution_frame >> drule make_ssa_order_cut_control >> simp[]) >>
   `eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs` by metis_tac[] >>
   `!p x. MEM p ps /\ MEM x p.inst_outputs ==> ~MEM x i.inst_outputs` by metis_tac[] >>
-  drule_all make_ssa_order_cut_invoke_resume >>
+  drule_all make_ssa_order_resume >>
   disch_then (qx_choosel_then [`s1`,`k`] strip_assume_tac) >>
   qexistsl_tac [`s1`,`k`] >> simp[Once step_inst_def]
 QED
@@ -486,14 +399,6 @@ QED
 (* Non-pseudos are kept in source order, including the final terminator. *)
 (* These steps either leave the state alone or install the same output;
    no agreement outside the indicated variables is needed. *)
-Theorem make_ssa_decode_eval_same[local]:
-  s.vs_labels = t.vs_labels /\
-  (!x. op = Var x ==> lookup_var x s = lookup_var x t) ==>
-  eval_operand op s = eval_operand op t
-Proof
-  Cases_on `op` >> simp[eval_operand_def]
-QED
-
 Theorem make_ssa_decode_step_same[local]:
   (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
   s.vs_labels = t.vs_labels /\ s.vs_memory = t.vs_memory /\
@@ -510,7 +415,7 @@ Proof
     (simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
      rename1 `j < LENGTH i.inst_operands` >>
      `eval_operand (EL j i.inst_operands) s = eval_operand (EL j i.inst_operands) t` by
-       (irule make_ssa_decode_eval_same >> metis_tac[EL_MEM]) >> fs[]) >>
+       (irule passSharedFrameTheory.eval_operand_agree >> simp[] >> metis_tac[EL_MEM]) >> fs[]) >>
   mp_tac (Q.INST [`i'` |-> `i`, `u` |-> `s`, `u1` |-> `u`]
     decode_window_step_operand_values) >>
   simp[] >> strip_tac
@@ -534,7 +439,7 @@ Proof
   >- (disj1_tac >> fs[decode_fault_at_def] >>
       rename1 `i.inst_operands = [c]` >>
       `eval_operand c s = eval_operand c t` by
-        (irule make_ssa_decode_eval_same >> simp[] >> metis_tac[MEM]) >>
+        (irule passSharedFrameTheory.eval_operand_agree >> simp[] >> metis_tac[MEM]) >>
       fs[]) >>
   pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `s'` strip_assume_tac)) >>
   disj2_tac >> simp[] >>
@@ -744,18 +649,6 @@ Proof
   disch_then (ACCEPT_TAC o cj 2)
 QED
 
-Theorem make_ssa_order_cut_active_wf[local]:
-  wf_function fn /\ fn_inst_wf fn /\ make_ssa_order_cut fn s t ps /\
-  active_inst (ordered_fn fn) i t ==> inst_wf i
-Proof
-  strip_tac >> drule_all make_ssa_order_cut_sorted_location >> strip_tac >>
-  `MEM i (make_ssa_order_block bb).bb_instructions` by
-    metis_tac[MEM_DROP_IMP, MEM] >>
-  `MEM i bb.bb_instructions` by
-    fs[makeSsaDefsTheory.make_ssa_order_block_def, MEM_FILTER] >>
-  fs[fn_inst_wf_def] >> metis_tac[lookup_block_MEM]
-QED
-
 Theorem make_ssa_order_reach_cut_next[local]:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
   frame_reach C fn s0 k s /\ make_ssa_order_cut fn s t ps /\
@@ -766,7 +659,7 @@ Theorem make_ssa_order_reach_cut_next[local]:
     make_ssa_order_cut fn u (t1 with vs_inst_idx := SUC t.vs_inst_idx) pending
 Proof
   strip_tac >> Cases_on `is_param_opcode i.inst_opcode`
-  >- (`inst_wf i` by metis_tac[make_ssa_order_cut_active_wf] >>
+  >- (`inst_wf i` by metis_tac[make_ssa_order_active_wf] >>
       drule_all make_ssa_order_cut_param_step >> strip_tac >>
       qexistsl [`k`, `s`, `ps ++ [i]`] >> simp[]) >>
   drule_all make_ssa_order_reach_cut_align >>
@@ -857,7 +750,7 @@ Proof
   simp[mem_corr_def, unitTransformDefsTheory.dalloca_no_wrap_def] >>
   rpt strip_tac >>
   `eval_operand sz_op s = eval_operand sz_op t` by
-    (irule make_ssa_decode_eval_same >> simp[] >> metis_tac[MEM]) >>
+    (irule passSharedFrameTheory.eval_operand_agree >> simp[] >> metis_tac[MEM]) >>
   metis_tac[]
 QED
 
@@ -902,7 +795,7 @@ Proof
   >- (qexistsl [`j`, `s`] >> simp[] >>
       drule_all make_ssa_order_cut_param_observe >>
       simp[make_ssa_order_param_ranges]) >>
-  `inst_wf i` by metis_tac[make_ssa_order_cut_active_wf] >>
+  `inst_wf i` by metis_tac[make_ssa_order_active_wf] >>
   drule_all make_ssa_order_reach_cut_align >>
   disch_then (qx_choosel_then [`u`, `pending`] strip_assume_tac) >>
   `active_inst fn i u` by metis_tac[frame_reach_active] >>

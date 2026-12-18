@@ -152,7 +152,7 @@ Proof
   simp[bind_outputs_update_var, optionTheory.OPTION_MAP_COMPOSE, combinTheory.o_DEF] >> metis_tac[]
 QED
 
-Theorem make_ssa_order_resume[local]:
+Theorem make_ssa_order_resume:
   wf_function fn /\ make_ssa_order_cut fn s t ps /\
   active_inst fn call s /\ active_inst (ordered_fn fn) call t /\
   call.inst_opcode = INVOKE /\
@@ -311,7 +311,7 @@ Proof
   simp[] >> metis_tac[lookup_function_MEM]
 QED
 
-Theorem make_ssa_order_active_wf[local]:
+Theorem make_ssa_order_active_wf:
   wf_function fn /\ fn_inst_wf fn /\ make_ssa_order_cut fn s t ps /\
   active_inst (ordered_fn fn) i t ==> inst_wf i
 Proof

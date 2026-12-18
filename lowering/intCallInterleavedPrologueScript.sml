@@ -33,20 +33,6 @@ Proof
   simp[mat_frame_def, lookup_var_def]
 QED
 
-Theorem interleaved_rooms_vars_idx[local]:
-  (alloca_room ctx func (v with <|vs_vars := vars; vs_inst_idx := k|>) <=>
-     alloca_room ctx func v) /\
-  (fmp_room ctx func (v with <|vs_vars := vars; vs_inst_idx := k|>) <=>
-     fmp_room ctx func v) /\
-  (allocas_below_fmp (v with <|vs_vars := vars; vs_inst_idx := k|>) <=>
-     allocas_below_fmp v) /\
-  (allocas_from lo (v with <|vs_vars := vars; vs_inst_idx := k|>) <=>
-     allocas_from lo v)
-Proof
-  simp[alloca_room_def, fmp_room_def, pending_alloca_size_def,
-       allocas_below_fmp_def, allocas_from_def]
-QED
-
 Theorem intcall_interleaved_prologue:
   compile_internal_function_entry ce params has_rb ctor ilen rt entry =
     ((ce2,pc,imm),after) /\ cs_extends after final /\
@@ -166,7 +152,7 @@ Resume intcall_interleaved_prologue[join]:
   `alloca_room ctx func t /\ fmp_room ctx func t /\ allocas_from lo t /\
    (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
    t.vs_alloca_next = v.vs_alloca_next` by
-    (qpat_assum `t = _` (once_rewrite_tac o single) >> simp[interleaved_rooms_vars_idx]) >>
+    (qpat_assum `t = _` (once_rewrite_tac o single) >> simp[internal_prologue_room_vars_idx]) >>
   qexistsl_tac [`pc_end`,`t`,`G'`,`tn'`,`mr`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> simp[] >>
   conj_tac >- metis_tac[] >>

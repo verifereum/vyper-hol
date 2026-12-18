@@ -1,7 +1,7 @@
 Theory o1MakeSsaFrontier
 Ancestors
   unitShapeDefs finite_map dominatorDefs cfgDefs cfgHelpers list
-  makeSsaDefs venomInst venomWf makeSsaCurrentFrontier makeSsaPredListDistinct makeSsaCurrentTraceCertificate
+  makeSsaDefs venomInst venomWf makeSsaCurrentFrontier cfgPredListDistinct makeSsaCurrentTraceCertificate
 
 (* Weak frontier support: no definite assignment or all_reachable premise.
    Adapted from the proved makeSsaCurrentFrontier reference theory. *)

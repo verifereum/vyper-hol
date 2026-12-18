@@ -95,23 +95,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem concretize_positions_forward_member[local]:
-  MEM i (fn_insts f) /\ i.inst_opcode <> ALLOCA /\ i.inst_opcode <> NOP ==>
-  MEM i (fn_insts (concretize_function_with_positions p f))
-Proof
-  simp[fn_insts_def, MEM_fn_insts_blocks_iff, concretize_function_with_positions_def,
-       clear_nops_function_def, clear_nops_block_def, function_map_transform_def,
-       block_map_transform_def, MAP_MAP_o, combinTheory.o_DEF,
-       MEM_MAP, MEM_FILTER] >>
-  rpt strip_tac >>
-  `concretize_inst_with_positions p i = i` by
-    simp[concretize_inst_with_positions_def] >>
-  qexists_tac `bb with bb_instructions :=
-    FILTER (\i. i.inst_opcode <> NOP)
-      (MAP (concretize_inst_with_positions p) bb.bb_instructions)` >>
-  simp[MEM_MAP, MEM_FILTER] >> metis_tac[]
-QED
-
 Theorem concretize_pass_step_arity_sites[local]:
   fn_pass_step rp (CFP_Simple VP_ConcretizeMemLoc) obs sp f out /\
   MEM i (fn_insts f) /\ i.inst_opcode <> ALLOCA /\ i.inst_opcode <> NOP ==>
@@ -121,7 +104,7 @@ Proof
   rpt strip_tac >> gvs[] >>
   Cases_on `f.fn_eom`
   >- (drule_all concretize_function_fresh_positions >> strip_tac >>
-      drule_all concretize_positions_forward_member >>
+      drule_all concretizeStepRetpcTheory.concretize_positions_retained_member >>
       disch_then (qspec_then `layout.cl_positions` mp_tac) >>
       Cases_on `obs.cu_context.ctx_entry = SOME f.fn_name` >>
       gvs[fn_insts_def, apply_context_concretize_layout_def, apply_concretize_layout_def]) >>

@@ -1,4 +1,4 @@
-Theory makeSsaPredListDistinct
+Theory cfgPredListDistinct
 Ancestors
   cfgDefs venomInst list finite_map
 
