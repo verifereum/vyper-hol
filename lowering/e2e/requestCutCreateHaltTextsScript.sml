@@ -14,6 +14,7 @@ Ancestors
   linkedDeployEntry vyperTypeContract immSectionDead
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
+  e2eGasSufficient
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
@@ -3516,64 +3517,6 @@ fun e_var n =
     SOME v => v | NONE => raise Fail ("no E variable " ^ n);
 val [e_rp, e_unit, e_cpl, e_prog, e_fuel, e_env, e_vs0, e_es0, e_lo] =
   map e_var ["rpolicy", "unit", "cpl", "prog", "fuel", "env", "vs0", "es0", "lo"];
-val e_prog' = mk_var ("prog'", type_of e_prog);
-val e_fin_hyp = ``fin IN accepted_finalizers /\ fin ^e_rp ^e_prog = SOME ^e_prog'``;
-val e_fin = valOf (List.find (fn v => fst (dest_var v) = "fin") (free_vars e_fin_hyp));
-val [sv_s, sv_op, sv_r, sv_s'] =
-  List.drop (fst (strip_forall (snd (dest_exists (snd (strip_forall (concl asm_frame_gas_surplus)))))), 5);
-val E_prot_text =
-  list_mk_forall (E_outer_vs, mk_imp (E_outer, mk_exists (E_N, list_mk_forall (E_in_vs,
-    mk_imp (E_hyps, ``?h. sym_protected_within (sym_gas_ok (2 * dimword (:256))) ^e_prog ^e_env
-                           ^e_vs0.vs_code h ^E_N (sym_init (entry_asm_state ^e_vs0 ^e_es0))``)))));
-val E_fin_hyps = mk_conj (subst [e_lo |-> ``lo_reloc ^e_prog ^e_prog'``] E_hyps,
-                          ``^e_env = asm_data_env ^e_prog' ^e_vs0.vs_code``);
-val E_fin_in_vs = filter (fn v => not (aconv v e_lo)) E_in_vs;
-val E_fin_text =
-  list_mk_forall ([e_fin] @ E_outer_vs @ [e_prog'], mk_imp (mk_conj (E_outer, e_fin_hyp),
-    mk_exists (E_N, list_mk_forall (E_fin_in_vs, mk_imp (E_fin_hyps,
-      ``asm_frame_prog_ok ^e_prog' /\
-        asm_run_bounded (SND (compute_label_offsets ^e_prog')) (build_offset_to_pc ^e_prog')
-          ^e_prog' (2 * dimword (:256)) ^E_N (entry_asm_state ^e_vs0 ^e_es0)``)))));
-val e_es = mk_var ("es", type_of e_es0);
-val e_add = ``add_frame_gas g' ^e_es``;
-val surplus_body =
-  list_mk_forall ([``g':num``, e_es] @ filter (fn v => not (aconv v e_es0)) E_fin_in_vs @
-                  [sv_s, sv_op, sv_r, sv_s'],
-    mk_imp (list_mk_conj [``g <= g'``, ``wf_state ^e_add``, ``g' <= frame_gas_left ^e_add``,
-                          subst [e_es0 |-> e_add] E_fin_hyps,
-                          ``asm_frame_rel ^e_prog' ^e_vs0.vs_data_section ^e_add
-                              (entry_asm_state ^e_vs0 ^e_add) ^e_add``,
-                          ``frame_inst_at ^e_add ^sv_s ^sv_op``,
-                          ``step_inst ^sv_op ^sv_s = (^sv_r, ^sv_s')``,
-                          ``LENGTH (^sv_s').contexts = LENGTH (^sv_s).contexts``],
-            ``^sv_r <> INR (SOME OutOfGas) /\ D <= frame_gas_left ^sv_s'``));
-val excuse_surplus_text =
-  list_mk_forall ([e_fin] @ E_outer_vs @ [e_prog', ``D:num``],
-    mk_imp (mk_conj (E_outer, e_fin_hyp), mk_exists (``g:num``, surplus_body)));
-val () = List.app (fn (l, t) =>
-  if type_of t = bool andalso null (free_vars t) then print_text l t
-  else raise Fail ("not a closed proposition: " ^ l))
-  [("R49 E_prot, the excuse bound in protected-window form", E_prot_text),
-   ("R49 E_fin, the excuse bound on the running program, both finalisers", E_fin_text),
-   ("R49 excuse surplus, codegen_gas_surplus_finalized_own's shape", excuse_surplus_text)];
-
-Theorem excuse_surplus_from_supplier:
-  ^(mk_imp (E_fin_text, excuse_surplus_text))
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum (qspecl_then [`fin`, `rpolicy`, `unit`, `cpl`, `prog`, `fuel`, `prog'`] mp_tac) >>
-  (impl_tac >- simp[]) >>
-  disch_then (qx_choose_then `N` assume_tac) >>
-  qspecl_then [`2 * dimword (:256)`, `N`, `D`] (qx_choose_then `g` assume_tac)
-    asm_frame_gas_surplus >>
-  qexists_tac `g` >> rpt gen_tac >> strip_tac >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  `g <= frame_gas_left (add_frame_gas g' es)` by decide_tac >>
-  first_x_assum (qspecl_then [`prog'`, `vs0.vs_data_section`, `add_frame_gas g' es`,
-    `entry_asm_state vs0 (add_frame_gas g' es)`, `add_frame_gas g' es`,
-    `s`, `op`, `r`, `s'`] mp_tac) >>
-  simp[]
-QED
 
 (* R50: P's gas prefix on the symbolic steps, the form
    sym_protected_within_prepend asks, from the concrete prefix P states.
@@ -3820,6 +3763,178 @@ val E_hyps_new = list_mk_conj (List.concat (map (fn h =>
   if aconv h E_size_walk then [E_window_walk, E_pinned] else [h]) (strip_conj E_hyps)));
 val E_new_text = list_mk_forall (E_outer_vs, mk_imp (E_outer, mk_exists (E_N,
   list_mk_forall (E_in_vs, mk_imp (E_hyps_new, snd (dest_imp E_imp)))))) ;
+
+(* R66: the gas-side proof list over the pinned-size form.  The window
+   supplier and its derivation restated over window_general_new_text; the
+   excuse run, its bound form, E_prot, E_fin and the excuse surplus over
+   E_hyps_new.  Proof scripts are the R49/W ones. *)
+val supplier_old = snd (dest_imp (concl window_gas_from_general));
+val (W_vars, sup_body) = strip_forall supplier_old;
+val (sup_h, sup_c) = dest_imp sup_body;
+val supplier_new_text = list_mk_forall (W_vars, mk_imp (list_mk_conj (List.concat (map (fn h =>
+  if aconv h E_size_walk then [E_window_walk, E_pinned] else [h]) (strip_conj sup_h))), sup_c));
+val () = if aconv supplier_new_text supplier_old then raise Fail "supplier unchanged"
+         else if null (free_vars supplier_new_text) then ()
+         else raise Fail "free variable in the new supplier";
+fun cg n = valOf (List.find (fn v => fst (dest_var v) = n) cwg_vs);
+val [cg_bb, cg_fn0, cg_s0, cg_n, cg_pad] = map cg ["bb", "fn0", "s0", "n", "pad"];
+
+Theorem window_gas_from_general_pinned:
+  ^(mk_imp (window_general_new_text, supplier_new_text))
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `EVERY inst_wf ^cg_bb.bb_instructions` by
+    (drule venomExecProofsTheory.lookup_block_MEM >> strip_tac >>
+     `codegen_ready_fn ^cg_fn0` by
+       (fs[fnFrameSymbolicPrefixTheory.normal_frame_symbolic_plan_own_def]
+        >- (fs[fnFrameSymbolicPrefixTheory.active_frame_symbolic_plan_own_def] >>
+            drule fnBlockBodyStepsTheory.body_plan_inv_facts_reloc >> simp[]) >>
+        fs[fnFrameSymbolicPrefixTheory.entry_frame_symbolic_plan_own_def,
+           fnFramePrefixEntryTheory.entry_frame_plan_reloc_def] >>
+        metis_tac[fnBlockBodyHelpersTheory.body_fn_shape]) >>
+     fs[stackPlanGenTheory.codegen_ready_fn_def] >>
+     metis_tac[venomExecProofsTheory.fn_inst_wf_every_bb]) >>
+  first_x_assum (mp_tac o SPECL (map (subst [cg_n |-> ``LENGTH ^cg_s0.vs_outcomes``,
+                                             cg_pad |-> ``[]:bytes32 list``]) cwg_vs)) >>
+  simp[venomStateTheory.venom_state_fupdcanon] >>
+  disch_then (irule o CONJUNCT2) >>
+  qexistsl_tac [`RQ`, `SZ`, `rq`, `RD`] >>
+  fs[venomStateTheory.venom_state_fupdcanon]
+QED
+
+val P_text = fst (dest_imp (concl excuse_run_from_prefix_window_bound));
+val nf_inner_vars = fst (strip_forall (snd (dest_exists (snd (dest_imp (snd (strip_forall P_text)))))));
+fun nfv n = valOf (List.find (fn v => fst (dest_var v) = n) nf_inner_vars);
+val [nf_j, nf_allow_own, nf_own] = map nfv ["j", "allow_own", "own"];
+fun wv n = valOf (List.find (fn v => fst (dest_var v) = n) W_vars);
+val [vs0, ss0] = map wv ["vs0", "ss0"];
+val ast0 = mk_var ("ast0", ``:asm_state``);
+val j0 = ``j0:num``;
+val J_text = List.nth (fst (strip_imp_only (concl excuse_run_from_prefix_window)), 2);
+
+Theorem excuse_run_from_prefix_window_pinned:
+  ^(list_mk_imp ([P_text, supplier_new_text, J_text], E_new_text))
+Proof
+  ntac 3 strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!rpolicy unit cpl prog. _ ==> ?c. _`
+    (qspecl_then [`rpolicy`, `unit`, `cpl`, `prog`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `c` assume_tac) >>
+  reverse (Cases_on `codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl`)
+  >- (qexists_tac `0` >> rpt strip_tac >> fs[]) >>
+  `EVERY (\fn. ALL_DISTINCT (fn_labels fn)) unit.cu_context.ctx_functions` by
+    fs[contextCodegenRelTheory.codegen_context_obligations_def,
+       stackPlanGenTheory.codegen_ready_def, stackPlanGenTheory.codegen_ready_fn_def,
+       venomWfTheory.wf_function_def, listTheory.EVERY_MEM] >>
+  qpat_x_assum `!unit fuel. _ ==> ?B. _` (qspecl_then [`unit`, `fuel`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choose_then `B` assume_tac) >>
+  qexists_tac `SUC B * c + SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) * (LENGTH prog + 8))` >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum (mp_tac o SPECL (map (subst [nf_j |-> j0, nf_allow_own |-> T,
+                                             nf_own |-> ``^vs0.vs_code``]) nf_inner_vars)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  strip_tac >>
+  `joint_config_reachable vs0 unit.cu_context
+     (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0)` by
+    (qpat_x_assum `EL j0 _ = _` (SUBST1_TAC o SYM) >>
+     irule frameJointTraceTheory.joint_trace_reachable_at >> metis_tac[]) >>
+  qpat_x_assum `EL j0 _ = _` (fn th => fs[th]) >>
+  first_x_assum (mp_tac o SPECL (map (subst [ss0 |-> ``ss:sym_state``, ast0 |-> ``ast:asm_state``]) W_vars)) >>
+  impl_tac >- (rpt conj_tac >>
+               FIRST [first_assum ACCEPT_TAC,
+                      qexistsl_tac [`RQ`, `SZ`, `rq`, `RD`] >> conj_tac >> first_assum ACCEPT_TAC,
+                      simp[]]) >>
+  strip_tac >>
+  `asm_sym_rel_own lo prog env vs0.vs_code ast ss` by
+    fs[fnFrameSymbolicPrefixTheory.normal_frame_symbolic_plan_own_def,
+       fnFrameSymbolicPrefixTheory.active_frame_symbolic_plan_own_def,
+       fnFrameSymbolicPrefixTheory.entry_frame_symbolic_plan_own_def,
+       codegenSymRelTheory.sym_frame_inv_own_def] >>
+  `asm_static_wf prog` by
+    fs[fnFrameSymbolicPrefixTheory.focus_s7_symbolic_context_own_def] >>
+  drule_all asmOwnProtectedReplayTheory.asm_protected_within_run_bounded >>
+  strip_tac >>
+  qpat_x_assum `_ ==> !m b. _` mp_tac >>
+  impl_tac >- (first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  `asm_run_bounded lo (build_offset_to_pc prog) prog (2 * dimword (:256))
+     (n + SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) * (LENGTH prog + 8)))
+     (entry_asm_state vs0 es0)` by
+    (irule asmRunBoundedTheory.asm_run_bounded_prepend >>
+     conj_tac >- (first_assum ACCEPT_TAC) >>
+     qexists_tac `ast` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `LENGTH evs <= B` by metis_tac[] >>
+  `SUC j0 * c <= SUC B * c` by simp[arithmeticTheory.LE_MULT_RCANCEL] >>
+  irule asmRunBoundedTheory.asm_run_bounded_mono >>
+  first_assum (irule_at Any) >> decide_tac
+QED
+
+Theorem excuse_run_from_prefix_window_bound_pinned:
+  ^(list_mk_imp ([P_text, supplier_new_text], E_new_text))
+Proof
+  ntac 2 DISCH_TAC >>
+  ACCEPT_TAC (MATCH_MP (UNDISCH (UNDISCH excuse_run_from_prefix_window_pinned))
+                frameJointTraceBoundTheory.joint_trace_length_bound)
+QED
+val e_prog' = mk_var ("prog'", type_of e_prog);
+val e_fin_hyp = ``fin IN accepted_finalizers /\ fin ^e_rp ^e_prog = SOME ^e_prog'``;
+val e_fin = valOf (List.find (fn v => fst (dest_var v) = "fin") (free_vars e_fin_hyp));
+val [sv_s, sv_op, sv_r, sv_s'] =
+  List.drop (fst (strip_forall (snd (dest_exists (snd (strip_forall (concl asm_frame_gas_surplus)))))), 5);
+val E_prot_text =
+  list_mk_forall (E_outer_vs, mk_imp (E_outer, mk_exists (E_N, list_mk_forall (E_in_vs,
+    mk_imp (E_hyps_new, ``?h. sym_protected_within (sym_gas_ok (2 * dimword (:256))) ^e_prog ^e_env
+                           ^e_vs0.vs_code h ^E_N (sym_init (entry_asm_state ^e_vs0 ^e_es0))``)))));
+val E_fin_hyps = mk_conj (subst [e_lo |-> ``lo_reloc ^e_prog ^e_prog'``] E_hyps_new,
+                          ``^e_env = asm_data_env ^e_prog' ^e_vs0.vs_code``);
+val E_fin_in_vs = filter (fn v => not (aconv v e_lo)) E_in_vs;
+val E_fin_text =
+  list_mk_forall ([e_fin] @ E_outer_vs @ [e_prog'], mk_imp (mk_conj (E_outer, e_fin_hyp),
+    mk_exists (E_N, list_mk_forall (E_fin_in_vs, mk_imp (E_fin_hyps,
+      ``asm_frame_prog_ok ^e_prog' /\
+        asm_run_bounded (SND (compute_label_offsets ^e_prog')) (build_offset_to_pc ^e_prog')
+          ^e_prog' (2 * dimword (:256)) ^E_N (entry_asm_state ^e_vs0 ^e_es0)``)))));
+val e_es = mk_var ("es", type_of e_es0);
+val e_add = ``add_frame_gas g' ^e_es``;
+val surplus_body =
+  list_mk_forall ([``g':num``, e_es] @ filter (fn v => not (aconv v e_es0)) E_fin_in_vs @
+                  [sv_s, sv_op, sv_r, sv_s'],
+    mk_imp (list_mk_conj [``g <= g'``, ``wf_state ^e_add``, ``g' <= frame_gas_left ^e_add``,
+                          subst [e_es0 |-> e_add] E_fin_hyps,
+                          ``asm_frame_rel ^e_prog' ^e_vs0.vs_data_section ^e_add
+                              (entry_asm_state ^e_vs0 ^e_add) ^e_add``,
+                          ``frame_inst_at ^e_add ^sv_s ^sv_op``,
+                          ``step_inst ^sv_op ^sv_s = (^sv_r, ^sv_s')``,
+                          ``LENGTH (^sv_s').contexts = LENGTH (^sv_s).contexts``],
+            ``^sv_r <> INR (SOME OutOfGas) /\ D <= frame_gas_left ^sv_s'``));
+val excuse_surplus_text =
+  list_mk_forall ([e_fin] @ E_outer_vs @ [e_prog', ``D:num``],
+    mk_imp (mk_conj (E_outer, e_fin_hyp), mk_exists (``g:num``, surplus_body)));
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R66 E_prot, the excuse bound in protected-window form", E_prot_text),
+   ("R66 E_fin, the excuse bound on the running program, both finalisers", E_fin_text),
+   ("R66 excuse surplus, codegen_gas_surplus_finalized_own's shape", excuse_surplus_text)];
+
+Theorem excuse_surplus_from_supplier:
+  ^(mk_imp (E_fin_text, excuse_surplus_text))
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`fin`, `rpolicy`, `unit`, `cpl`, `prog`, `fuel`, `prog'`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `N` assume_tac) >>
+  qspecl_then [`2 * dimword (:256)`, `N`, `D`] (qx_choose_then `g` assume_tac)
+    asm_frame_gas_surplus >>
+  qexists_tac `g` >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `g <= frame_gas_left (add_frame_gas g' es)` by decide_tac >>
+  first_x_assum (qspecl_then [`prog'`, `vs0.vs_data_section`, `add_frame_gas g' es`,
+    `entry_asm_state vs0 (add_frame_gas g' es)`, `add_frame_gas g' es`,
+    `s`, `op`, `r`, `s'`] mp_tac) >>
+  simp[]
+QED
 
 (* R60: the size link with the matched stage-7 create as a hypothesis.
    window_exit_request_agrees's own hypotheses without the OK step at y
@@ -4099,3 +4214,124 @@ val () = List.app (uncurry print_text)
   [("R65 dft_create_halt_core restated: size clause, scheduled-above create exported", core_size_text),
    ("R65 lowered_inv_under_requests restated the same way", under_requests_size_text),
    ("R65 create_halt_exempt_mono (missing; the frozen core follows by it)", exempt_mono_text)];
+
+(* R67: step A, the top-side drop of X (rulings 41e70353, 2ad8ea69), and
+   the facts under it.  Fact 1 sits beside create_halt_exempt's lemmas; the
+   no-create branch consumes it at the output context. *)
+val exempt_has_create_text = ``
+  !M fn s. create_halt_exempt M fn s ==>
+    ?i. MEM i (fn_insts fn) /\ MEM i.inst_opcode [CREATE; CREATE2]``;
+val no_create_drop_text = ``
+  !M1 M2 L ctx vs.
+    (!fn inst. MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) ==>
+       inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2) /\
+    mem_inv (\ctx fn inst s. create_halt_exempt (M1 ctx) fn s \/ L ctx fn inst s) ctx vs ==>
+    mem_inv (\ctx fn inst s. create_halt_exempt (M2 ctx) fn s \/ L ctx fn inst s) ctx vs``;
+val pre_walk_clip_text = ``
+  o1_ctx_shape C /\ o1_pre_walk_inv D C v /\
+  mem_inv (\ctx fn i s. inst_dload_in_section i s /\
+    s.vs_code = v.vs_code /\ s.vs_data_section = v.vs_data_section) C v /\
+  v.vs_outcomes = short ++ tail ==>
+  raw_safe_rq_upto D lo (LENGTH short + LENGTH v.vs_requests) C v /\
+  o1_pre_walk_inv D C (v with vs_outcomes := short)``;
+local
+  val vs_out = valOf (List.find (fn v => fst (dest_var v) = "vs_out") (free_vars X_pipeline))
+  val unit_v = valOf (List.find (fn v => fst (dest_var v) = "unit") (free_vars X_pipeline))
+  val out_v = valOf (List.find (fn v => fst (dest_var v) = "out") (free_vars X_pipeline))
+  val third_old = ``
+    mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                             lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out``
+  val third_X = strengthen_excuse X_pipeline third_old
+  val site_vs0 = valOf (List.find (fn v => fst (dest_var v) = "vs0") (free_vars site_mem_inv_size_text))
+  fun at u o' vs t = subst [unit_v |-> u, out_v |-> o', vs_out |-> vs, site_vs0 |-> vs] t
+  val vs = ``vs:venom_state``
+  (* a constant named tops is in scope here; the tops' own variable name is kept *)
+  fun rename_tops t = subst [mk_var ("tops_v", ``:toplevel list``) |-> mk_var ("tops", ``:toplevel list``)] t
+  val call_hyps = rename_tops ``
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    (own <=> fin = asm_opt_finalizer) /\
+    supported_program tops_v /\ source_typing_ok tops_v am tx /\
+    (?es0 g. call_state_rel tops_v (assemble prog') am tx es0 /\
+             es = add_frame_gas g es0) /\
+    lower_vyper_runtime_unit tops_v rpolicy = SOME unit /\
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    vs = (if own then opt_entry_state_own prog prog' cplan es
+          else opt_entry_state prog prog' cplan es) /\
+    (!f vals. calldata_dispatch tops_v tx.calldata = SOME (f,vals) ==>
+      (!obs. call_storage_ok am (tx with <|function_name := f; args := vals|>)
+        (MAP SND (call_trace es)) obs) /\
+      (!obs. ~gas_source_exempt tops_v (tx with <|function_name := f; args := vals|>)
+        (call_external (SOME (MAP SND (call_trace es))) obs am
+          (tx with <|function_name := f; args := vals|>))) /\
+      LENGTH (call_trace es) < 2 ** 64)``
+  val deploy_hyps = rename_tops ``
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    deploy_phases policy tops_v (assemble prog, runtime_bc)
+      (rpolicy, dunit, dout, prog, cplan) /\
+    deploy_source_ok tops_v am tx /\
+    deploy_state_rel tops_v (assemble prog') am tx es /\
+    vs = opt_deploy_entry_state_own prog prog' cplan tops_v es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    (!obs. deploy_storage_ok tops_v am tx (MAP SND (call_trace es)) obs) /\
+    (!obs. ~deploy_gas_source_exempt tops_v
+      (load_contract (SOME (MAP SND (call_trace es))) obs am tx [(NONE,tops_v)] []))``
+  val site_out = subst [``unit:compilation_unit`` |-> ``out.po_unit``] site_mem_inv_size_text
+  val site_dout = subst [``unit:compilation_unit`` |-> ``dout.po_unit``] site_mem_inv_size_text
+in
+  val call_step_a_text = close_tm (mk_imp (mk_conj (call_hyps, at unit_v out_v vs third_X),
+                                           at unit_v out_v vs site_out))
+  val deploy_step_a_text = close_tm (mk_imp (mk_conj (deploy_hyps,
+                                       at ``dunit:compilation_unit`` ``dout:pipeline_output`` vs third_X),
+                                     at ``dunit:compilation_unit`` ``dout:pipeline_output`` vs site_dout))
+end;
+val () = List.app (fn (l, t) =>
+  if type_of t = bool andalso null (free_vars t) then print_text l t
+  else raise Fail ("not a closed proposition: " ^ l))
+  [("R67 fact 1 create_halt_exempt_has_create (createHaltRun, beside the definition's lemmas)",
+    close_tm exempt_has_create_text),
+   ("R67 its consumer: the no-create branch drops any excuse predicate", no_create_drop_text),
+   ("R67 create_size_pre_walk_clip restated in place (exports raw_safe_rq_upto, no longer local)",
+    close_tm pre_walk_clip_text),
+   ("R67 step A, call top: third case with X gives the site hypothesis", call_step_a_text),
+   ("R67 step A, deploy top: third case with X gives the site hypothesis", deploy_step_a_text)];
+
+Theorem no_create_drop_from_fact:
+  ^(mk_imp (exempt_has_create_text, no_create_drop_text))
+Proof
+  rpt strip_tac >> fs[mem_inv_raw_reachable] >> rpt strip_tac >>
+  `MEM fn' ctx.ctx_functions` by metis_tac[contextRawReachableTheory.raw_reachable_members] >>
+  `~create_halt_exempt (M1 ctx) fn' s` by
+    (strip_tac >> qpat_x_assum `!M fn s. create_halt_exempt M fn s ==> _` drule >>
+     strip_tac >> fs[] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+(* R67: the gas site's pinned size line.  From a halting run whose
+   predicate carries inst_create_size_ok, the pinned run of
+   create_halt_run_pin with its size bounded: the supplier's pinned_size
+   conjunct at M := the window predicate and pad = [] (E's form, by APPEND_NIL). *)
+val pin_size_text =
+  let
+    val pad_v = valOf (List.find (fn v => fst (dest_var v) = "pad") (free_vars pinned_size))
+    val pinned0 = rhs (concl (PURE_REWRITE_CONV [listTheory.APPEND_NIL]
+                    (subst [pad_v |-> ``[]:bytes32 list``] pinned_size)))
+    val (qs, body) = strip_exists pinned0
+    val (run, szb) = dest_conj body
+    val (c, [P, f0, bb0, j0, tv0, st0]) = strip_comb run
+    val (pvs, pb) = strip_abs P
+    val (Mb, pin) = dest_conj pb
+    val M = mk_var ("M", type_of (list_mk_abs (pvs, Mb)))
+    val tv = mk_var ("tv", type_of tv0)
+    val s = mk_var ("s", type_of st0)
+    val P' = list_mk_abs (pvs, mk_conj (list_mk_comb (M, pvs), pin))
+    val Mok = list_mk_abs (pvs, mk_conj (list_mk_comb (M, pvs),
+                ``inst_create_size_ok ^(el 2 pvs) ^(el 3 pvs)``))
+    val concl' = list_mk_exists (qs, mk_conj (list_mk_comb (c, [P', f0, bb0, j0, tv, s]), szb))
+    val t = close_tm (mk_imp (mk_conj (``EVERY inst_wf ^bb0.bb_instructions``,
+                                       list_mk_comb (c, [Mok, f0, bb0, j0, tv, s])), concl'))
+    val back = beta_norm (subst [M |-> list_mk_abs (pvs, Mb), tv |-> tv0, s |-> st0] concl')
+  in if aconv back pinned0 then t else raise Fail "pin size line does not give pinned_size" end;
+val () = print_text "R67 create_halt_run_pin_size (new, createHaltRunPin beside create_halt_run_pin)"
+  pin_size_text;
