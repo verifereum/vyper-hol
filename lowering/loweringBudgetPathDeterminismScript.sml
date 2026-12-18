@@ -257,17 +257,18 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem lower_budget_replay_cut_bounds_guarded_path:
+Theorem lower_budget_replay_next:
   lower_budget_entry_point vs C root /\
   (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
   lower_budget_path F (D,lo,explicit,C) root replay rmarks q /\
   lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
   EVERY (lower_event_obeys Q) actual /\
-  (!i. active_inst q.bp_fn i q.bp_state ==> ~Q q.bp_prov q.bp_taint q.bp_fn i q.bp_state) ==>
-  LENGTH actual <= LENGTH replay
+  LENGTH replay < LENGTH actual ==>
+  ?ev marks next i.
+    lower_budget_path F (D,lo,explicit,C) root (replay ++ [ev]) marks next /\
+    active_inst q.bp_fn i q.bp_state /\ Q q.bp_prov q.bp_taint q.bp_fn i q.bp_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  CCONTR_TAC >> fs[arithmeticTheory.NOT_LESS_EQUAL] >>
   drule_then strip_assume_tac lower_budget_entry_point_members >>
   qabbrev_tac `n = LENGTH (replay:lower_budget_event list)` >>
   qpat_assum `lower_budget_path F _ root actual _ _`
@@ -291,6 +292,27 @@ Proof
   gvs[] >>
   qpat_assum `_ = EL n actual` (fn eq =>
     qpat_assum `lower_budget_event_CASE (EL n actual) _ _ _`
-      (mp_tac o PURE_ONCE_REWRITE_RULE [GSYM eq])) >>
-  simp[] >> metis_tac[]
+      (assume_tac o SIMP_RULE (srw_ss()) [] o PURE_ONCE_REWRITE_RULE [GSYM eq])) >>
+  qexists_tac `EL n actual` >>
+  qpat_assum `_ = EL n actual` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+  qpat_assum `Abbrev (n = _)`
+    (fn th => PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th])
+  >- (irule_at (Pos hd) lower_budget_path_next >> simp[] >> metis_tac[])
+  >- (irule_at (Pos hd) lower_budget_path_block >> simp[] >> metis_tac[])
+  >- (irule_at (Pos hd) lower_budget_path_call >> simp[] >> metis_tac[])
+  >- (irule_at (Pos hd) lower_budget_path_ret >> simp[] >> metis_tac[])
+QED
+
+Theorem lower_budget_replay_cut_bounds_guarded_path:
+  lower_budget_entry_point vs C root /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_path F (D,lo,explicit,C) root replay rmarks q /\
+  lower_budget_path F (D,lo,explicit,C) root actual amarks last_point /\
+  EVERY (lower_event_obeys Q) actual /\
+  (!i. active_inst q.bp_fn i q.bp_state ==> ~Q q.bp_prov q.bp_taint q.bp_fn i q.bp_state) ==>
+  LENGTH actual <= LENGTH replay
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  CCONTR_TAC >> fs[arithmeticTheory.NOT_LESS_EQUAL] >>
+  drule_all_then strip_assume_tac lower_budget_replay_next >> res_tac
 QED

@@ -90,6 +90,23 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
+Theorem inl_splice_recorded_last_suffix:
+  inl_splice_recorded_path C C' site root troot (h ++ [e]) (th ++ tail)
+    q tq (links ++ [(LENGTH h,LENGTH th)]) ==>
+  tail <> [] /\
+  EVERY (\event. case event of
+    BudgetStep k pre j fuel res post => MEM j.inst_opcode [ASSIGN; JMP]
+  | _ => F) (TL tail)
+Proof
+  PURE_ONCE_REWRITE_TAC [inl_splice_recorded_path_cases] >>
+  simp[GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] >>
+  rpt (disch_then (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC)) >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [SNOC_APPEND, GSYM APPEND_ASSOC, APPEND]) >>
+  rename1 `th ++ tail = target ++ first::extra` >>
+  `tail = first::extra` by metis_tac[APPEND_11_LENGTH] >>
+  Cases_on `e` >> Cases_on `first` >> gvs[]
+QED
+
 Theorem inl_splice_recorded_cut:
   !C C' site root troot h th q tq links.
     inl_splice_recorded_path C C' site root troot h th q tq links ==>
