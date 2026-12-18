@@ -14,6 +14,11 @@ Ancestors
   functionInlinerContract o1PassContract contextRawReachable contextCodegenRel
   o1LowerDloadSourceEntry o1LowerDloadEntryFetch allocaFrontierBound
   simplifyCfgAvailability unitShapeDefs ptrDisciplineCallCtx
+  frameJointTransition o1LowerDloadJointInternalEffects ctxLookupAgreeHelpers
+  functionInlinerSiteReachParamRoute functionInlinerSiteReplayReturnFrames
+  venomInstProofs arithmetic words callLayoutDefs frameOriginHistory
+  o1LowerDloadReadiness fnBlockBodyHelpers functionInlinerDefs
+  frameOriginReachable o1LowerDloadJointRestore
 
 Definition inl_reach_call_frame_def:
   inl_reach_call_frame c =
@@ -185,6 +190,188 @@ Proof
   Cases_on `callee = site.site_caller` >> gvs[]
 QED
 
+Triviality inl_reach_source_call_entry:
+  o1_fn_shape (reachable_ctx C) fn ==>
+  ?cs i. setup_callee fn args s = SOME cs /\
+        enters_block fn cs cs /\ active_inst fn i cs
+Proof
+  strip_tac >> fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `?cs. setup_callee fn args s = SOME cs` by
+    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def, setup_callee_def]) >>
+  `enters_block fn cs cs` by metis_tac[dload_setup_no_phi_entry] >>
+  `?i. active_inst fn i cs` by metis_tac[ld_wf_enters_block_fetch] >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_plain_operands:
+  EVERY (\op. ~is_label_operand op) ops /\
+  (!v. MEM (Var v) ops ==> IS_SOME (lookup_var v s)) ==>
+  EVERY (\op. IS_SOME (eval_operand op s)) ops
+Proof
+  simp[EVERY_MEM] >> strip_tac >> Cases >> simp[eval_operand_def] >>
+  strip_tac >> qpat_assum `!op. MEM op ops ==> ~is_label_operand op` drule >>
+  simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem inl_reach_invoke_progress:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s /\ i.inst_opcode = INVOKE ==>
+  ?dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) NONE dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_source_shape >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor >>
+  drule_then assume_tac scfg_frame_reachable_active >>
+  drule_all_then strip_assume_tac inliner_root_invoke >>
+  `lookup_function callee.fn_name C.ctx_functions = SOME callee` by
+    metis_tac[inliner_reachable_fn_lookup_self] >>
+  `o1_fn_shape (reachable_ctx C) callee` by
+    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
+  `EVERY (\op. ~is_label_operand op) args` by
+    (qpat_x_assum `label_positions_ok i` mp_tac >>
+     simp[label_positions_ok_def]) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) args` by
+    (irule inl_reach_plain_operands >> simp[]) >>
+  `?vals. eval_operands args s = SOME vals` by
+    fs[GSYM ld_eval_operands_defined, optionTheory.IS_SOME_EXISTS] >>
+  `?cs j. setup_callee callee vals s = SOME cs /\
+          enters_block callee cs cs /\ active_inst callee j cs` by
+    metis_tac[inl_reach_source_call_entry] >>
+  simp[joint_transition_call_iff] >>
+  qexistsl_tac [`callee.fn_name`,`args`,`callee`,`vals`,`cs`,`cs`,`j`] >>
+  simp[decode_invoke_def]
+QED
+
+Theorem inl_reach_entry_frame:
+  !vs C stk PG G tn fn i s.
+    frame_reachable vs C stk PG G tn fn i s ==>
+    C.ctx_entry = SOME (if stk = [] then fn.fn_name else (LAST stk).cf_fn.fn_name)
+Proof
+  ho_match_mp_tac frame_reachable_ind >> simp[] >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[lookup_function_selected_name]
+  >> Cases_on `stk` >> gvs[]
+QED
+
+Triviality inl_reach_prefix_parameters:
+  !C fn entry i s. execution_prefix C fn entry i s ==> s.vs_params = entry.vs_params
+Proof
+  ho_match_mp_tac execution_prefix_ind >> simp[] >>
+  metis_tac[inl_replay_enter_fields, inl_replay_term_fields, step_preserves_params]
+QED
+
+Theorem inl_reach_source_call_layout:
+  inliner_shape_ok C /\
+  frame_reachable vs C (f::stk) PG G tn fn i s ==>
+  active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
+  wf_function f.cf_fn /\
+  IS_SOME (fn_retpc_param fn) /\
+  SUC (LENGTH s.vs_params) = LENGTH (get_params (fn_entry_insts fn)) /\
+  EVERY (\r. raw_return_user_arity r = SOME (LENGTH f.cf_inst.inst_outputs))
+    (fn_return_insts fn)
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac inl_reach_source_shape >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  drule_all frame_reachable_prefix_stack >>
+  simp[matched_prefix_stack_def] >> strip_tac >>
+  `MEM f.cf_fn (reachable_ctx C).ctx_functions` by
+    metis_tac[raw_prefix_in_reachable_ctx, inliner_shape_ctx_wf] >>
+  `MEM f.cf_inst (fn_insts f.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `f.cf_inst.inst_operands = Label fn.fn_name :: ops` by
+    (drule_then assume_tac lookup_function_selected_name >>
+     gvs[decode_invoke_def, AllCaseEqs()]) >>
+  `s.vs_params = args` by
+    metis_tac[inl_reach_prefix_parameters, setup_callee_frame] >>
+  `LENGTH args = LENGTH ops` by metis_tac[eval_operands_some_length] >>
+  qpat_x_assum `inliner_shape_ok C` mp_tac >>
+  simp[inliner_shape_ok_def, LET_THM] >> strip_tac >>
+  qpat_assum `!caller inst callee args. _ ==> IS_SOME (fn_retpc_param callee) /\ _`
+    (qspecl_then [`f.cf_fn`,`f.cf_inst`,`fn`,`ops`] mp_tac) >>
+  simp[rotate_invoke_ops_def]
+QED
+
+Theorem inl_reach_param_source_step:
+  inliner_shape_ok C /\ frame_reachable vs C stk PG G tn fn i s /\
+  i.inst_opcode = PARAM ==>
+  ?post. step_inst_base i s = OK post
+Proof
+  strip_tac >> drule_all_then strip_assume_tac inl_reach_source_shape >>
+  Cases_on `stk`
+  >- (drule_then assume_tac inl_reach_entry_frame >>
+      `(reachable_ctx C).ctx_entry = SOME fn.fn_name` by fs[reachable_ctx_def] >>
+      fs[o1_fn_shape_def, entry_fn_no_params_def, EVERY_MEM] >>
+      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> ~is_param_opcode inst.inst_opcode`
+        (qspec_then `i` mp_tac) >> simp[is_param_opcode_def]) >>
+  drule_all_then strip_assume_tac inl_reach_source_call_layout >>
+  `canonical_param_prefix fn` by fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_then assume_tac scfg_frame_reachable_active >>
+  drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  `is_param_opcode i.inst_opcode` by simp[is_param_opcode_def] >>
+  drule_all_then strip_assume_tac inl_reach_param_source_fetch >>
+  `s.vs_inst_idx < LENGTH s.vs_params` by
+    (qpat_x_assum `i.inst_opcode = PARAM ==> _` mp_tac >>
+     fs[GSYM arithmeticTheory.ADD1, optionTheory.IS_SOME_EXISTS]) >>
+  `w2n ((n2w s.vs_inst_idx):256 word) < LENGTH s.vs_params` by
+    (simp[w2n_n2w] >> irule LESS_EQ_LESS_TRANS >>
+     qexists_tac `s.vs_inst_idx` >> simp[MOD_LESS_EQ]) >>
+  simp[step_inst_base_opcode_eqs, LET_THM]
+QED
+
+Theorem inl_reach_return_progress:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  joint_config_reachable vs C (JointConfig stk PG G tn fn i s oms om hs h) /\
+  MEM i.inst_opcode [RET; RETFMP] ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `joint_config_reachable _ _ _`
+    (assume_tac o REWRITE_RULE [joint_config_reachable_def]) >>
+  `frame_reachable vs C stk PG G tn fn i s` by
+    metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
+  drule_all_then strip_assume_tac inl_reach_source_shape >>
+  Cases_on `stk`
+  >- (drule_then assume_tac inl_reach_entry_frame >>
+      `(reachable_ctx C).ctx_entry = SOME fn.fn_name` by fs[reachable_ctx_def] >>
+      fs[o1_fn_shape_def, entry_fn_no_return_def, EVERY_MEM] >>
+      qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> ~MEM inst.inst_opcode _`
+        (qspec_then `i` mp_tac) >> simp[MEM] >> fs[MEM]) >>
+  rename1 `frame_reachable _ _ (f::stk) _ _ _ _ _ _` >>
+  drule_all_then strip_assume_tac inl_reach_source_call_layout >>
+  `MEM i (fn_return_insts fn)` by
+    fs[fn_return_insts_def, fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FILTER, is_raw_return_opcode_def] >>
+  `raw_return_user_arity i = SOME (LENGTH f.cf_inst.inst_outputs)` by
+    fs[EVERY_MEM] >>
+  `~NULL i.inst_operands /\ LENGTH i.inst_operands - 1 = LENGTH f.cf_inst.inst_outputs` by
+    gvs[MEM, raw_return_user_arity_def, AllCaseEqs()] >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor >>
+  `EVERY (\op. ~is_label_operand op) i.inst_operands` by
+    (irule label_positions_ok_other >> fs[MEM]) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands` by
+    (irule inl_reach_plain_operands >> simp[]) >>
+  `?vals. eval_operands i.inst_operands s = SOME vals` by
+    fs[GSYM ld_eval_operands_defined, optionTheory.IS_SOME_EXISTS] >>
+  `LENGTH vals = LENGTH i.inst_operands` by metis_tac[eval_operands_some_length] >>
+  `vals <> []` by (Cases_on `vals` >> gvs[]) >>
+  `?ret. step_inst 0 C i s = IntRet ret s /\ ret.iret_values = FRONT vals` by
+    (Cases_on `vals` >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, MEM]) >>
+  `?post. bind_outputs f.cf_inst.inst_outputs ret.iret_values
+     (adopt_return_fmp ret (merge_callee_state f.cf_state s)) = SOME post` by
+    simp[bind_outputs_def, rich_listTheory.LENGTH_FRONT] >>
+  `post.vs_current_bb = f.cf_state.vs_current_bb` by
+    (drule ld_bind_outputs_vars_only >> disch_then (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+  `?j. active_inst f.cf_fn j (post with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (irule ld_nonterminator_successor >> simp[] >>
+     qexists_tac `f.cf_inst` >> simp[is_terminator_def]) >>
+  drule_then strip_assume_tac joint_origin_history_endpoints >>
+  Cases_on `oms` >> Cases_on `hs` >> gvs[] >>
+  qexists_tac `SOME (OriginResume 0 fn i s ret s post)` >>
+  simp[joint_transition_return] >> metis_tac[scfg_frame_reachable_active]
+QED
+
 Theorem inl_reach_call_entry[local]:
   inl_site_layout C C' id ist ist' site /\
   o1_fn_shape (reachable_ctx C) fn /\
@@ -194,11 +381,11 @@ Theorem inl_reach_call_entry[local]:
   ?cs i. setup_callee fn args s = SOME cs /\
         enters_block fn cs cs /\ active_inst fn i cs
 Proof
-  strip_tac >> fs[o1_fn_shape_def, fn_shape_ok_def] >>
-  `?cs. setup_callee fn args s = SOME cs` by
-    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def, setup_callee_def]) >>
-  `enters_block fn cs cs` by metis_tac[dload_setup_no_phi_entry] >>
-  `?i. active_inst fn i cs` by metis_tac[ld_wf_enters_block_fetch] >>
+  strip_tac >>
+  `?cs i. setup_callee fn args s = SOME cs /\
+          enters_block fn cs cs /\ active_inst fn i cs` by
+    metis_tac[inl_reach_source_call_entry] >>
+  fs[o1_fn_shape_def, fn_shape_ok_def] >>
   `ct.vs_prev_bb = NONE` by
     metis_tac[frameOriginHistoryCompletedWritesTheory.setup_callee_no_predecessor] >>
   `cs.vs_current_bb = fn.fn_name /\ cs.vs_prev_bb = NONE` by
