@@ -63,6 +63,7 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
           (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
           (INL rv,em with gas_obs := tail)) /\
      storage_trace_domain cx st0 em.storage_trace /\
+     ghost_sites_placed ctx G u /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
           (es,sa,s0,G0,tn0) (vv,se) H rv em G tn u) /\
@@ -196,7 +197,8 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
      tops cx st0 (eval_expr cx e) (es,s0,G0,tn0)
      (\H res ee G tn u. ?rv. res = INL rv /\
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
-          (es,sa,s0,G0,tn0) (vv,se) H rv ee G tn u) R1` by
+          (es,sa,s0,G0,tn0) (vv,se) H rv ee G tn u /\
+        ghost_sites_placed ctx G u) R1` by
     (irule gas_outcome_full_post_source >>
      goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
      simp[Abbr `Q1`,for_array_expr_endpoint_def] >>
@@ -221,6 +223,9 @@ QED
 Resume for_array_prepared_expr_cut_frag_prefix[normal]:
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
+  `ghost_sites_placed ctx G u` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _ /\ ghost_sites_placed ctx G u`
+       (qspec_then `H0` (drule_then (ACCEPT_TAC o cj 3)))) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>

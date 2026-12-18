@@ -33,6 +33,7 @@ Theorem subscript_copied_children_prefix:
        compile_expr ce ty obj sa = (bvv,sm) /\
        compile_snapshot_vv ce T bvv sm = (cvv,sc) /\ gas_shadow_state sm shm /\
        fn_has_code sm sc func /\ fn_inst_ids_distinct func /\ local_ptrs_reserved ce sa /\
+       MEM func ctx.ctx_functions /\
        (!H. dead_lo_ok H (DF H) lo ce cx) /\
        (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
        (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -56,6 +57,7 @@ Theorem subscript_copied_children_prefix:
        bodyPtrDefs$ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
          ce cx s0 tn0 s tn1 /\
        alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+       ghost_sites_placed ctx G1 s /\
        ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
        s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
        ?u Gc tnc q w atv.
