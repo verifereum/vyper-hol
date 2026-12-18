@@ -10493,15 +10493,20 @@ Proof
   PairCases_on `slot` >> simp[]
 QED
 
-Triviality inl_boundary_defined_progress:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\
+Triviality inl_boundary_defined_progress_at:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s /\
   inl_boundary_defined_opcode i.inst_opcode ==>
   ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_reach_nonphi_source >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   drule_then assume_tac o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active >>
+  `label_positions_ok i` by
+    (mp_tac (Q.INST [`shape` |-> `shape`, `inst` |-> `i`]
+       (SPEC_ALL inst_shape_ok_at_regular_opcode)) >>
+     fs[MEM, inst_shape_ok_def]) >>
   `EVERY (\op. ~is_label_operand op) i.inst_operands` by
     (irule fnBlockBodyHelpersTheory.label_positions_ok_other >>
      fs[MEM]) >>
@@ -10513,6 +10518,16 @@ Proof
   `step_inst 0 C i s = OK post` by simp[step_inst_non_invoke] >>
   irule inl_boundary_ordinary_progress >> simp[] >> qexistsl_tac [`0`,`post`] >>
   asm_rewrite_tac[]
+QED
+
+Triviality inl_boundary_defined_progress:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  inl_boundary_defined_opcode i.inst_opcode ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_boundary_defined_progress_at))
 QED
 
 Overload inl_boundary_observed_opcode[local] =
@@ -10718,7 +10733,7 @@ Triviality inl_boundary_effect_opcode_facts:
   ~MEM op [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode op /\
   ~MEM op [INVOKE; RET; RETFMP; DRET] /\
   (~inl_boundary_terminal_opcode op ==> ~is_terminator op) /\
-  (op <> CODECOPY ==> ~MEM op [JMP; JNZ; PHI; INVOKE; ADD; CODECOPY])
+  (op <> CODECOPY ==> ~MEM op [DJMP; OFFSET; ADD; CODECOPY; JMP; JNZ; PHI; INVOKE])
 Proof
   Cases_on `op` >> EVAL_TAC
 QED
@@ -10830,10 +10845,10 @@ Proof
   drule_all_then ACCEPT_TAC inl_projected_actual_scalar_progress_at
 QED
 
-Triviality inl_projected_actual_effect_progress_at:
+Triviality inl_projected_actual_effect_progress_at_shape:
   inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) target point /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
   inliner_site_fresh C ist /\ o1_run_state_ok vs /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn i s /\
   lower_budget_entry_point vs C' actual_root /\
@@ -10847,11 +10862,12 @@ Proof
       `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
       (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
       o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_all_then strip_assume_tac inl_boundary_source_shape >>
-  drule_all_then strip_assume_tac inl_reach_nonphi_source >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
   drule_all_then strip_assume_tac inl_boundary_effect_opcode_facts >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def,o1_initial_state_ok_def] >>
-  drule_all_then strip_assume_tac inl_first_cut_mapped_value_inst >>
+  drule_all_then strip_assume_tac inl_first_cut_mapped_value_inst_at >>
   `inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
    f.if_fn = fn /\ f.if_state = s` by fs[inl_site_boundary_projected_def,inl_frame_projection_def] >>
   `wf_function a.ia_fn` by
@@ -10878,9 +10894,13 @@ Proof
            (fs[inl_site_boundary_projected_def] >> drule inl_R_vars_labels >> simp[]) >>
          irule inl_boundary_codecopy_step >> simp[] >>
          qexistsl_tac [`a.ia_inst`,`f.if_var`,`a.ia_state`,`tp`] >> simp[]) >>
+     `label_positions_ok i` by
+       (mp_tac (Q.INST [`shape` |-> `shape`, `inst` |-> `i`]
+          (SPEC_ALL inst_shape_ok_at_regular_opcode)) >>
+        fs[MEM, inst_shape_ok_def]) >>
      `EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands` by
        (irule inl_reach_plain_operands >> simp[] >>
-        irule fnBlockBodyHelpersTheory.label_positions_ok_other >> simp[]) >>
+        irule fnBlockBodyHelpersTheory.label_positions_ok_other >> fs[MEM]) >>
      Cases_on `inl_boundary_storage_opcode i.inst_opcode`
      >- (`~s.vs_call_ctx.cc_static` by
            (drule inl_replay_reachable_env >> fs[inl_replay_env_def,o1_run_state_ok_def]) >>
@@ -10898,7 +10918,7 @@ Proof
      `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
        fs[occurrence_annotation_ok_def] >>
      mp_tac (Q.INST [`r` |-> `Abort ExHalt_abort sr`]
-       (SPEC_ALL inl_site_replay_projected_exit_pair_at)) >>
+       (SPEC_ALL inl_site_replay_projected_exit_pair_at_shape)) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
        >- simp[inl_halt_taint_at_def]
        >- (qexists_tac `fn` >> fs[MEM]) >>
@@ -10916,6 +10936,21 @@ Proof
   `step_inst 0 C i s = OK sp` by simp[step_inst_non_invoke] >>
   irule inl_boundary_ordinary_progress >> simp[] >>
   qexistsl_tac [`0`,`sp`] >> simp[]
+QED
+
+Triviality inl_projected_actual_effect_progress_at:
+  inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ o1_run_state_ok vs /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn i s /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) next_marks next /\
+  inl_boundary_effect_opcode i.inst_opcode ==>
+  ?e dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) e dst
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_projected_actual_effect_progress_at_shape))
 QED
 
 Triviality inl_projected_actual_effect_progress:
