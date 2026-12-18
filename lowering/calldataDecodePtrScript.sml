@@ -573,7 +573,7 @@ Resume calldata_bytestring_overwrite_endpoint_core_uniform_origin_sequence[bytes
   `run_inst_seq_mem_ok [i0;i1;i2;i3;i4] s` by
     (simp[run_inst_seq_mem_ok_def] >> suspend "bytes_mem") >>
   rpt gen_tac >>
-  mp_tac run_inst_seq_gas_origin_ptr_path >>
+  mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   disch_then (qspecl_then [`[i0;i1;i2;i3;i4]`, `s`, `copied`, `G`, `tn`,
     `G5`, `tn5`, `ctx`, `fn`, `bb`] mp_tac) >>
   simp[Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`, Abbr `i4`,

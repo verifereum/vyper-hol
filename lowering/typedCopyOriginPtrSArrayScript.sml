@@ -148,7 +148,7 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
     (`inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
        inst.inst_opcode <> GAS` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-     drule_all straight_line_origin_ptr_edge_mem_safe >>
+     drule_all (Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mem_safe) >>
      disch_then (qspecl_then [`explicit`, `PG`] mp_tac) >> simp[Abbr `tf`]) >>
   `~sc.vs_halted` by
     simp[Abbr `sc`, venomExecSemanticsTheory.mcopy_def,

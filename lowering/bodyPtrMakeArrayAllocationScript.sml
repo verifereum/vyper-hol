@@ -16,6 +16,6 @@ Theorem literal_alloca_ptr_edge:
 Proof
   strip_tac >>
   mp_tac (Q.INST [`i` |-> `mk_inst id ALLOCA [Lit n] [out]`,
-                  `lo` |-> `0`] straight_line_ptr_edge) >>
+                  `lo` |-> `0`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def, ptr_inst_ok_alloca]
 QED

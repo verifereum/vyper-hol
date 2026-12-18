@@ -93,7 +93,7 @@ Proof
    (mk_inst id EQ [Var cv; Lit (n2w n)] [tv]).inst_opcode <> INVOKE` by
     simp[mk_inst_def, is_terminator_def] >>
   first_x_assum (qspecl_then [`tv`, `id`] assume_tac) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def] >>
   simp[GSYM mk_inst_def, copy_loop_eq_ghost] >> strip_tac >>
   `~(update_var tv (bool_to_word (k = n)) s with
@@ -214,7 +214,7 @@ Proof
    step_taint (mk_inst id ASSIGN [a] [cv]) s (update_var cv w s) tn =
      tn with t_var := tn.t_var |+ (cv,{})` by
     (irule copy_loop_scalar_assign_ghost >> simp[]) >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[mk_inst_def, is_terminator_def] >>
   simp[GSYM mk_inst_def] >> strip_tac >>

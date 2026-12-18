@@ -24,7 +24,7 @@ Proof
     (irule ptr_inst_ok_mstore >> simp[]) >>
   mp_tac (Q.INST
     [`i` |-> `mk_inst id MSTORE [Var dst; src] []`,
-     `lo` |-> `0`] straight_line_ptr_edge) >>
+     `lo` |-> `0`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   simp[mk_inst_def, is_terminator_def]
 QED
 
@@ -67,7 +67,7 @@ Proof
     (irule assign_base_ptr_inst_ok_storage_word >> simp[]) >>
   mp_tac (Q.INST
     [`i` |-> `mk_inst id opc [addr; src] []`,
-     `lo` |-> `0`] straight_line_ptr_edge) >>
+     `lo` |-> `0`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
   gvs[mk_inst_def, is_terminator_def]
 QED
 

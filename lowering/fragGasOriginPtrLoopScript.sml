@@ -1,7 +1,7 @@
 (* Zero-mark joint gas-origin pointer paths across control flow: a plain
    JMP edge, and a well-founded loop that reaches its exit through
    zero-mark iterations.  Straight-line runs use
-   run_inst_seq_gas_origin_ptr_path; paths chain by
+   (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path); paths chain by
    gas_origin_ptr_path_append. *)
 Theory fragGasOriginPtrLoop
 Ancestors
@@ -45,7 +45,7 @@ Proof
     (qspecl_then [`0`, `ctx`, `PG`, `G`, `tn`, `i`, `s`, `u`] mp_tac
        (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >> simp[]) >>
   `ptr_inst_ok D lo 0 ctx func G tn i s` by metis_tac[ptr_safe_step_inst_ok] >>
-  mp_tac straight_line_origin_ptr_edge_mem_safe >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mem_safe) >> simp[] >> strip_tac >>
   `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
      (u with vs_inst_idx := SUC s.vs_inst_idx, step_prov PG G i u,
       step_taint i s u tn) []
@@ -305,7 +305,7 @@ Proof
     fs[EVERY_MEM] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   mp_tac (Q.SPECL [`code`, `s`, `t`, `G`, `tn`, `H`, `qt`, `ctx`, `func`, `bb`]
-    run_inst_seq_gas_origin_ptr_path) >>
+    (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path)) >>
   simp[] >> metis_tac[]
 QED
 

@@ -114,7 +114,7 @@ Proof
     simp[Abbr `A`, ptr_inst_ok_alloca] >>
   `!D. gas_path_ptr_edge F D 0 ctx func PG G tn s 0 Gu tu (OK u)` by
     (gen_tac >> mp_tac (Q.INST [`i` |-> `A`, `fn` |-> `func`,
-        `u` |-> `raw`, `lo` |-> `0`] straight_line_ptr_edge) >>
+        `u` |-> `raw`, `lo` |-> `0`] (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      simp[Abbr `u`, Abbr `Gu`, Abbr `tu`, is_terminator_def]) >>
   `eval_operand (Var p) u = SOME w /\ op_taint tu (Var p) = {}` by
     (conj_tac >- fs[Abbr `u`, eval_operand_def, lookup_var_def] >>

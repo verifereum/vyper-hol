@@ -29,7 +29,7 @@ Proof
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
      step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)` by
-    (mp_tac (straight_line_origin_ptr_edge_mem_safe |> Q.INST
+    (mp_tac ((Q.INST [`retaint` |-> `F`] straight_line_origin_ptr_edge_mem_safe) |> Q.INST
        [`i` |-> `mk_inst sa.cs_next_id opc args outs`]) >>
      simp[venomInstTheory.mk_inst_def] >>
      disch_then irule >> simp[]) >>
@@ -276,7 +276,7 @@ Proof
           qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _`
             (mp_tac o PURE_REWRITE_RULE [split])) >>
         simp[listTheory.EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-     drule_all run_inst_seq_gas_origin_ptr_path >>
+     drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
      simp[Abbr `i1`, Abbr `i2`, Abbr `i3`, venomInstTheory.mk_inst_def]) >>
   qexistsl [`u with vs_inst_idx := s.vs_inst_idx + 3`, `Gf`, `tnf`] >>
   simp[Abbr `u`, Abbr `Gf`, Abbr `tnf`, venomStateTheory.update_var_def] >>
@@ -970,7 +970,7 @@ Resume typed_copy_origin_ptr_dynarray_fast_data_path[path]:
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) [i1;i2]` by
     simp[Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def,
       venomInstTheory.is_terminator_def] >>
-  drule_all run_inst_seq_gas_origin_ptr_path_mem_safe >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path_mem_safe) >>
   simp[Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
   `(ctx_has_dalloca ctx ==>
     !pre i post v. [i1;i2] = pre ++ i::post /\
@@ -980,7 +980,7 @@ Resume typed_copy_origin_ptr_dynarray_fast_data_path[path]:
        qpat_x_assum `EVERY (\j. j.inst_opcode <> DALLOCA) _`
          (mp_tac o PURE_REWRITE_RULE [split])) >>
      simp[listTheory.EVERY_APPEND, memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   simp[Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def]
 QED
 Resume typed_copy_origin_ptr_dynarray_fast_data_path[transport]:

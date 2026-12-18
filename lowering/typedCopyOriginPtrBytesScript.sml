@@ -459,7 +459,7 @@ Proof
           fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
      strip_tac >> gvs[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1,
                      venomInstTheory.mk_inst_def]) >>
-  drule_all run_inst_seq_gas_origin_ptr_path_mem_safe >> strip_tac >>
+  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path_mem_safe) >> strip_tac >>
   qexistsl_tac [`t with vs_inst_idx := state.vs_inst_idx + LENGTH (emitted_insts sa sb)`,
                 `Gf`, `tnf`] >>
   simp[] >>

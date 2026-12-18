@@ -26,7 +26,7 @@ Proof
   `(mk_inst id ALLOCA [Lit (n2w n)] [out]).inst_opcode <> INVOKE /\
    ~is_terminator (mk_inst id ALLOCA [Lit (n2w n)] [out]).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def] >> strip_tac >>
   first_x_assum (qspec_then `PG` assume_tac) >>
   drule (cj 2 gas_path_ptr_rules) >>

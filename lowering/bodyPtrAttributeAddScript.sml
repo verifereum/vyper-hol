@@ -39,7 +39,7 @@ Proof
   `gas_path_ptr_edge F D lo ctx func PG G tn s 0
      (step_prov PG G inst u) (step_taint inst s u tn)
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (mp_tac (straight_line_ptr_edge |> Q.INST [`i` |-> `inst`, `fn` |-> `func`]) >>
+    (mp_tac ((Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) |> Q.INST [`i` |-> `inst`, `fn` |-> `func`]) >>
      simp[Abbr `inst`, Abbr `u`, mk_inst_def] >>
      disch_then irule >> simp[]) >>
   unabbrev_all_tac >>

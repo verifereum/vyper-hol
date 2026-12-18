@@ -37,7 +37,7 @@ Proof
   `(mk_inst id ASSIGN [Lit w] [dst]).inst_opcode <> INVOKE /\
     ~is_terminator (mk_inst id ASSIGN [Lit w] [dst]).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   disch_then (qspec_then `PG` mp_tac) >>
   simp[mk_inst_def, step_prov_def, set_prov_def, out_prov_def,
        first_prov_def, op_prov_def, step_taint_def,

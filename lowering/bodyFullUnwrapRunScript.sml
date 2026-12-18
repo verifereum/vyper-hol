@@ -38,7 +38,7 @@ Proof
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
     fs[EVERY_MEM] >>
   qspecl_then [`code`, `s`, `t`, `G`, `tn`, `G'`, `tn'`, `ctx`, `func`, `bb`]
-    mp_tac run_inst_seq_gas_origin_ptr_path >>
+    mp_tac (Q.INST [`retaint` |-> `F`] run_inst_seq_gas_origin_ptr_path) >>
   simp[] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
   asm_rewrite_tac[]

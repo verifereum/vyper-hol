@@ -27,7 +27,7 @@ Proof
     (OK ((mstore (w2n a) w s) with vs_inst_idx := SUC s.vs_inst_idx))` by
     (mp_tac (Q.INST [`i` |-> `mk_inst id MSTORE [Var dst; value] []`,
                      `lo` |-> `0`, `u` |-> `mstore (w2n (a:256 word)) w s`]
-                    straight_line_ptr_edge) >>
+                    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      gvs[] >> simp[mk_inst_def, is_terminator_def, wordLoadStorePtrTheory.ifexp_materialize_mstore_check,
                   Once step_inst_base_def, exec_write2_def, eval_operand_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
@@ -70,7 +70,7 @@ Proof
     (step_taint (mk_inst id opc [src] [tmp]) s u tn)
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx))` by
     (mp_tac (Q.INST [`i` |-> `mk_inst id opc [src] [tmp]`, `lo` |-> `0`]
-                    straight_line_ptr_edge) >>
+                    (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge)) >>
      simp[ptr_inst_ok_external_load] >> gvs[mk_inst_def, is_terminator_def]) >>
   drule (cj 2 gas_path_ptr_rules) >>
   disch_then (qspec_then `0` mp_tac) >>
