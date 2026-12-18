@@ -20,8 +20,7 @@ Theorem focus_producer_finalizer_static_own:
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-  (fin = asm_opt_finalizer ==>
-     label_flow_own_ok unit.cu_context /\
+  (label_flow_own_ok unit.cu_context /\
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                 ~MEM (Label "code_end") inst.inst_operands) /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
@@ -111,7 +110,9 @@ Proof
     (qspecl_then [`pre`, `t`, `t'`, `stage`] mp_tac) >>
   (impl_tac >- (rpt conj_tac
     >~ [`vs0.vs_call_ctx.cc_static ==> _`]
-    >- (disch_tac >> first_assum ACCEPT_TAC) >>
+    >- (disch_tac >> first_assum ACCEPT_TAC)
+    >~ [`fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`]
+    >- (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
     first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`raw_slots`, `sites`, `unused`] strip_assume_tac) >>
   map_every qexists_tac [`raw_slots`, `sites`, `unused`] >>
@@ -131,10 +132,7 @@ Proof
          (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                     ~MEM (Label "code_end") inst.inst_operands) /\
          LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-       (disch_tac >>
-        qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-          (drule_then strip_assume_tac) >>
-        conj_tac >> first_assum ACCEPT_TAC) >>
+       (disch_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
       mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `pre` |-> `pre`, `t` |-> `t`,
         `nm` |-> `nm`, `stage` |-> `stage`, `cpl` |-> `cpl`,
         `orc` |-> `orc`] focus_static_replay_exit_for) >>

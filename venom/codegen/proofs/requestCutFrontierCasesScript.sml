@@ -27,7 +27,7 @@ fun prove_request_cut_frontier_cases forward_tac gas_tac primitive_tac =
   qpat_x_assum `(inst9.inst_opcode <> INVOKE /\ ~is_terminator _ /\ _) \/ _`
     (DISJ_CASES_THEN assume_tac)
   >- (disj2_tac >> disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `(fin = asm_opt_finalizer /\ _) \/ _`
+  qpat_x_assum `(?dst x sz src off. inst9.inst_opcode = CODECOPY /\ _) \/ _`
     (DISJ_CASES_THEN assume_tac)
   >- (disj2_tac >> disj2_tac >> disj2_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `(inst8.inst_opcode = GAS /\ _) \/ _`
@@ -84,8 +84,7 @@ Theorem request_cut_frontier_cases_own:
    (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
     (~source_memory_reads_disjoint cpl inst9 s9 \/
      ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
-   (fin = asm_opt_finalizer /\
-    ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+   (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
       inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
       eval_operand (Var x) s9 = SOME src /\
       FLOOKUP (lo_reloc prog prog') "code_end" = SOME off /\
@@ -104,8 +103,7 @@ Theorem request_cut_frontier_cases_own:
     (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode /\
      (~source_memory_reads_disjoint cpl inst9 s9 \/
       ~context_source_memory_writes_disjoint cpl inst9 s9)) \/
-    (fin = asm_opt_finalizer /\
-     ?dst x sz src off. inst9.inst_opcode = CODECOPY /\
+    (?dst x sz src off. inst9.inst_opcode = CODECOPY /\
        inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
        eval_operand (Var x) s9 = SOME src /\
        FLOOKUP (lo_reloc prog prog') "code_end" = SOME off /\

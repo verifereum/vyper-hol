@@ -456,8 +456,8 @@ fun prove_selected_replay select replay =
         val witnesses = fst (strip_exists (concl selected))
         fun use_selection th =
           let
-            val facts = CONJUNCTS th
-            val prefix = List.take (witnesses, 3)
+            val facts = CONJUNCTS (CONJUNCT1 th)
+            val prefix = List.take (List.drop (witnesses, 3), 3)
           in
             map_every EXISTS_TAC prefix >> conj_tac >- first_assum ACCEPT_TAC >>
             conj_tac >- first_assum ACCEPT_TAC >> finish facts
@@ -670,23 +670,31 @@ Proof
   `fin = asm_opt_finalizer ==>
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                 ~MEM (Label "code_end") inst.inst_operands) /\
-     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                       ds.ds_items) unit.cu_data_segment /\
-     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                 MEM inst (fn_insts fn) /\
-                 MEM (Label "runtime_begin") inst.inst_operands) ==>
-      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
      LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+    (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+       mp_tac >> metis_tac[]) >>
+  qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+    (fn th =>
+      let
+        val opt = lhand (concl th)
+        val facts = UNDISCH th
+        val data_facts = CONJUNCT2 (CONJUNCT2 facts)
+        val data = CONJ (CONJUNCT1 data_facts) (CONJUNCT1 (CONJUNCT2 data_facts))
+        val label = CONJUNCT1 facts
+      in
+        assume_tac (DISCH opt data) >>
+        assume_tac (DISCH opt (CONJ label data))
+      end) >>
   let
-    val replay = BETA_RULE (Q.INST
+    fun unguarded th =
+      PURE_REWRITE_RULE [OR_CLAUSES]
+        (Q.INST [`guarded` |-> `F`] th)
+    val replay = unguarded (BETA_RULE (Q.INST
       [`asm_lo` |-> `lo_reloc prog prog'`,
        `symbolic` |-> `sym_steps_own prog (asm_data_env prog' vs0.vs_code) vs0.vs_code`,
        `frame` |-> `normal_frame_symbolic_plan_own T (lo_reloc prog prog')
          (asm_data_env prog' vs0.vs_code) vs0.vs_code rpolicy out.po_unit cpl prog vs0 es0`]
-      gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for)
+      gasFocusWalkInventoryReplayTheory.focus_stopped_filling_replay_for))
     val frame_projection = valOf (List.find (fn tm =>
       let val (arguments, implication) = strip_forall tm in
         length arguments = 13 andalso is_imp_only implication andalso
@@ -695,8 +703,22 @@ Proof
   in
     SUBGOAL_THEN frame_projection assume_tac
       >- (rpt gen_tac >> strip_tac >> drule_all_then ACCEPT_TAC focus_own_frame_projection) >>
-    prove_selected_replay gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own replay
+    prove_selected_replay
+      (unguarded gasFocusWalkInventoryReplayTheory.focus_walk_stopped_selection_own) replay
   end
+QED
+
+Triviality focus_replay_cover:
+  (!fn inst s. raw_reachable vs0 C fn inst s ==>
+    ?p d. ev_reachable orc vs0 C p d fn inst
+      (s with vs_gas_readings := vs0.vs_gas_readings) /\ agree p d fn s) ==>
+  !fn inst s. raw_reachable vs0 C fn inst s ==>
+    ?p d. ev_reachable orc vs0 C p d fn inst
+      (s with vs_gas_readings := vs0.vs_gas_readings)
+Proof
+  disch_tac >> rpt gen_tac >> disch_tac >>
+  first_x_assum (qspecl_then [`fn`, `inst`, `s`] (drule_then strip_assume_tac)) >>
+  qexistsl [`p`, `d`] >> first_assum ACCEPT_TAC
 QED
 
 (* Generic finalizers and the unchanged identity boundary share one run. *)
@@ -720,7 +742,7 @@ fun prove_focus_producer select exit exit_setup =
                 then CONJUNCTS (MP th (ASSUME guard))
                 else []
             in
-              DISCH guard (premise (List.concat (map under_guard facts)) body)
+              DISCH guard (premise (List.concat (map under_guard facts) @ facts) body)
             end
           else raise mk_HOL_ERR "prove_focus_producer" "premise"
             (term_to_string tm)
@@ -745,8 +767,14 @@ fun prove_focus_producer select exit exit_setup =
                  fun exit_from_oracle th =
                    exit_setup >>
                    (fn (asl, goal) =>
-                     ACCEPT_TAC (apply_rule (CONJUNCTS th @ map ASSUME asl)
-                       (normalize exit)) (asl, goal))
+                     let
+                       val replay_facts = CONJUNCTS th
+                       val covers = List.mapPartial
+                         (total (MATCH_MP focus_replay_cover)) replay_facts
+                     in
+                       ACCEPT_TAC (apply_rule (replay_facts @ covers @ map ASSUME asl)
+                         (normalize exit)) (asl, goal)
+                     end)
                  fun exclude_static th =
                    let val is_static = CONJUNCT1 th in
                      CONTR_TAC (MP (NOT_ELIM (premise facts
@@ -778,8 +806,7 @@ Theorem focus_producer_finalizer_own_exit:
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_assembly rpolicy out.po_unit = SOME prog /\
   fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-  (fin = asm_opt_finalizer ==>
-     label_flow_own_ok unit.cu_context /\
+  (label_flow_own_ok unit.cu_context /\
      (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                 ~MEM (Label "code_end") inst.inst_operands) /\
      EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)

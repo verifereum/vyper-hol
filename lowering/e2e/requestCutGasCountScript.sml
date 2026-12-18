@@ -446,29 +446,6 @@ Proof
   qexistsl_tac [`m + 1`, `cb'`] >> simp[]
 QED
 
-Theorem request_cut_recorded_requests_unique[local]:
-  asm_steps lo o2pc prog n E = AsmOK a /\
-  asm_steps lo o2pc prog m E = AsmOK b /\
-  a.as_requests = RQ ++ [rq1] /\ b.as_requests = RQ ++ [rq2] ==>
-  rq1 = rq2
-Proof
-  strip_tac >>
-  `!i j x y.
-      asm_steps lo o2pc prog i E = AsmOK x /\
-      asm_steps lo o2pc prog j E = AsmOK y /\ i <= j ==>
-      x.as_requests <<= y.as_requests` by
-    (rpt strip_tac >>
-     qspecl_then [`lo`, `o2pc`, `prog`, `i`, `j - i`, `E`, `x`] mp_tac
-       asm_steps_add_ok >>
-     `i + (j - i) = j` by decide_tac >>
-     simp[] >> metis_tac[asm_steps_requests]) >>
-  `a.as_requests <<= b.as_requests \/ b.as_requests <<= a.as_requests` by
-    metis_tac[LESS_EQ_CASES] >>
-  `LENGTH a.as_requests = LENGTH b.as_requests` by simp[] >>
-  `a.as_requests = b.as_requests` by metis_tac[IS_PREFIX_LENGTH_ANTI] >>
-  fs[]
-QED
-
 Theorem request_cut_window_entry[local]:
   EVERY wf_function ctx.ctx_functions /\
   joint_trace vs0 ctx q0 evs qs qlast /\

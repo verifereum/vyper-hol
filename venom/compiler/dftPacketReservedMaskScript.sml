@@ -38,6 +38,18 @@ Proof
   simp[] >> fs[EVERY_MEM] >> first_x_assum (qspec_then ‘(p_1,p_2)’ mp_tac) >> simp[]
 QED
 
+Theorem reserved_fill_packet_fill:
+  !obs resv keys raw.
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (MAP (ALOOKUP (obs ++ resv)) keys) raw ==>
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (MAP (ALOOKUP obs) keys) raw
+Proof
+  rpt gen_tac >> simp[LIST_REL_EL_EQN, EL_MAP] >> strip_tac >>
+  rpt strip_tac >> first_x_assum (qspec_then `n` mp_tac) >>
+  simp[ALOOKUP_APPEND] >> Cases_on `ALOOKUP obs (EL n keys)` >> simp[]
+QED
+
 Theorem reserved_mask:
   ALL_DISTINCT keys /\ ALL_DISTINCT (MAP FST obs) /\
   raw_slots = MAP (ALOOKUP obs) keys /\
@@ -99,13 +111,12 @@ Proof
       PURE_REWRITE_TAC [GSYM APPEND_ASSOC, TAKE_DROP, PERM_APPEND_IFF] >>
       ONCE_REWRITE_TAC [PERM_SYM] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum ‘resv = _’ kall_tac >>
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >> conj_tac
+  >- (map_every (fn pat => qpat_x_assum pat SUBST_ALL_TAC) [‘raw_slots = _’, ‘slots = _’] >>
+      qpat_assum ‘LIST_REL _ (MAP (ALOOKUP (obs ++ resv)) keys) raw’
+        (ACCEPT_TAC o MATCH_MP reserved_fill_packet_fill)) >>
   qpat_x_assum ‘LIST_REL _ slots raw’ mp_tac >>
   simp[LIST_REL_EL_EQN, EL_MAP] >> strip_tac >>
-  conj_tac
-  >- (simp[LIST_REL_EL_EQN, EL_MAP] >> rw[] >>
-      first_x_assum (qspec_then ‘n'’ mp_tac) >>
-      simp[ALOOKUP_APPEND] >> Cases_on ‘ALOOKUP obs (EL n' keys)’ >> simp[]) >>
   gen_tac >> simp[ALOOKUP_APPEND] >>
   Cases_on ‘ALOOKUP obs key’ >> simp[] >>
   Cases_on ‘ALOOKUP resv key’ >> simp[] >>

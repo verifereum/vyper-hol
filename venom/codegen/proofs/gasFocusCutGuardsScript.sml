@@ -383,7 +383,7 @@ Theorem focus_current_witness_guard_for[local]:
     raw_reachable (root_entry with vs_gas_readings :=
       TAKE (LENGTH Mcut) raw ++ (DROP (LENGTH Mcut) raw ++ [0w])) C7 sf src_inst u /\
     lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
     (inv_memory_observation inst8.inst_opcode ==>
@@ -395,7 +395,7 @@ Theorem focus_current_witness_guard_for[local]:
   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
    (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
    context_source_memory_writes_disjoint cpl inst9 s9) /\
-  (fin = asm_opt_finalizer ==>
+  ((guarded \/ fin = asm_opt_finalizer) ==>
    !dst x sz src off.
      inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
      code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
@@ -479,16 +479,17 @@ Theorem focus_cut_guard_or_stop_for:
     generate_context_plan out.po_unit.cu_context = SOME cpl /\
     codegen_assembly rpolicy out.po_unit = SOME prog /\
     fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                   ~MEM (Label "code_end") inst.inst_operands) /\
+       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+    (fin = asm_opt_finalizer ==>
        EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
                          ds.ds_items) unit.cu_data_segment /\
        ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
                    MEM inst (fn_insts fn) /\
                    MEM (Label "runtime_begin") inst.inst_operands) ==>
-        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)) /\
     (vs0.vs_call_ctx.cc_static ==>
        !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
                  ~MEM (Label "runtime_begin") inst.inst_operands) /\
@@ -502,7 +503,7 @@ Theorem focus_cut_guard_or_stop_for:
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
       dead_wf D /\
-      (fin = asm_opt_finalizer ==>
+      ((guarded \/ fin = asm_opt_finalizer) ==>
          !fn inst s.
            raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
              unit.cu_context fn inst s /\
@@ -683,7 +684,7 @@ Theorem focus_cut_guard_or_stop_for:
       [0w])) u /\
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
     u.vs_gas_readings = (DROP (LENGTH Mcut) raw ++ [0w]) /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
@@ -697,7 +698,7 @@ Theorem focus_cut_guard_or_stop_for:
       (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
        (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
        context_source_memory_writes_disjoint cpl inst9 s9) /\
-      (fin = asm_opt_finalizer ==>
+      ((guarded \/ fin = asm_opt_finalizer) ==>
        !dst x sz src off.
          inst9.inst_opcode = CODECOPY /\ inst9.inst_operands = [dst; Var x; sz] /\
          code_end_var fn9 x /\ eval_operand (Var x) s9 = SOME src /\
@@ -851,7 +852,7 @@ Theorem focus_cut_guard_or_stop_for:
       [0w])) u /\
     lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf src_inst u /\
     u.vs_gas_readings = (DROP (LENGTH Mcut) raw ++ [0w]) /\
-    (fin = asm_opt_finalizer ==>
+    ((guarded \/ fin = asm_opt_finalizer) ==>
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward tf visit_state ==> ~in_revert_forward sf u) /\

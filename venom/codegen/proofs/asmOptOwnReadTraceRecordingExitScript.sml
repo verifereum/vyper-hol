@@ -3,6 +3,7 @@ Ancestors
   asmOptOwnReadTrace asmOwnReadTraceClosure asmOwnReadTraceRecordingExit
   asmFinalizerPrefixStatic asmOwnReadTrace asmFrameRel asmSymBridge asmSymSem
   asmOptimizer asmWf asmSem asmIR callTrace frameOutcome rich_list list words
+  codegenRequestPrefix stackOpSim
 
 Theorem accepted_finalizer_read_trace_general_exit:
   ∀final r0 h rq RD SZ RQ es0 data env E prog' prog rp fin.
@@ -113,4 +114,27 @@ Proof
     `data`, `env`, `E`, `prog'`, `prog`, `rp`, `fin`]
     accepted_finalizer_read_trace_general_exit) >>
   simp[]
+QED
+
+Theorem request_cut_recorded_requests_unique:
+  asm_steps lo o2pc prog n E = AsmOK a /\
+  asm_steps lo o2pc prog m E = AsmOK b /\
+  a.as_requests = RQ ++ [rq1] /\ b.as_requests = RQ ++ [rq2] ==>
+  rq1 = rq2
+Proof
+  strip_tac >>
+  `!i j x y.
+      asm_steps lo o2pc prog i E = AsmOK x /\
+      asm_steps lo o2pc prog j E = AsmOK y /\ i <= j ==>
+      x.as_requests <<= y.as_requests` by
+    (rpt strip_tac >>
+     qspecl_then [`lo`, `o2pc`, `prog`, `i`, `j - i`, `E`, `x`] mp_tac
+       asm_steps_add_ok >>
+     `i + (j - i) = j` by decide_tac >>
+     simp[] >> metis_tac[asm_steps_requests]) >>
+  `a.as_requests <<= b.as_requests \/ b.as_requests <<= a.as_requests` by
+    metis_tac[arithmeticTheory.LESS_EQ_CASES] >>
+  `LENGTH a.as_requests = LENGTH b.as_requests` by simp[] >>
+  `a.as_requests = b.as_requests` by metis_tac[IS_PREFIX_LENGTH_ANTI] >>
+  fs[]
 QED

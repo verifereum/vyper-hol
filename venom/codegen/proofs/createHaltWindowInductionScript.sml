@@ -945,7 +945,7 @@ Proof
   first_x_assum drule_all >> simp[]
 QED
 
-Triviality window_pin_observations:
+Theorem window_pin_observations:
   EVERY inst_wf bb.bb_instructions /\
   create_halt_run (window_pin M j RQ SZ rq RD) (fn:ir_function) bb j tv s ==>
   s.vs_requests <<= RQ /\
