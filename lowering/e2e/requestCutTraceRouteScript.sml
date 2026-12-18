@@ -219,7 +219,9 @@ Resume cfg_norm_create_exempt_join[transport]:
   `create_halt_exempt
      (\fn' i u. lowered_mem_fact eom C9 fn' i u /\ (X \/ inst_create_size_ok i u)) fn0 s0` by
     (irule create_halt_exempt_full_outcomes >> qexists_tac `k` >> simp[] >>
-     drule_all_then mp_tac request_cut_window_evidence_cfg_norm >>
+     drule_all_then mp_tac
+       (SIMP_RULE (srw_ss()) [venom_state_fupdcanon]
+          (Q.INST [`pad` |-> `[]`] request_cut_window_evidence_cfg_norm)) >>
      simp[GSYM lowered_mem_fact_def]) >>
   suspend "assemble"
 QED
