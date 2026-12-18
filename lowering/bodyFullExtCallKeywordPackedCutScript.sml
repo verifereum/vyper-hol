@@ -3,6 +3,10 @@ Ancestors
   bodyFullExtCallRequestPostGasPacking bodyFullExtCallKeywordPackingRows
   bodyFullExtCallPackingReady bodyFullExtCallPacking bodyFullRawCallGas
   bodyFullExtCallKeywordList bodyFullExtCallAddressOwnedPrefix
+  bodyFullForArrayRound[qualified,ignore_grammar]
+  bodyPtrMakeArrayEmission[qualified,ignore_grammar] ptrDiscipline
+  venomInst[qualified,ignore_grammar] context[qualified,ignore_grammar]
+  compileEnv[qualified,ignore_grammar]
   exprSimExtCallCase gasShadowCompile exprLowering
   gasShadowCompileHelpers gasShadowCompileStmtHelpers
   entryReachBodyFirstEmissionExprSupport entryReachBodyFirstEmissionExpr
@@ -126,6 +130,7 @@ Theorem extcall_request_keyword_packed_cut:
     stmt_state_rel H ctx func cenv cx ke z /\ storage_well_formed_on cx ke (FST H) /\
     z.vs_current_bb = s3.cs_current_bb /\ z.vs_inst_idx = LENGTH s3.cs_current_insts /\
     ~z.vs_halted /\ alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
+    ghost_sites_placed ctx G3 z /\
     ghost_inv_at (DF H) lo d cenv cx ke G3 tn3 z /\
     ghost_kept_at lo cenv ee s2 G2 tn2 u G3 tn3 /\
     return_buf_frame d cenv s3 z /\ wb_frame cenv ee ke s2 u z /\
@@ -216,6 +221,7 @@ Theorem extcall_request_keyword_packed_cut:
           FLOOKUP t.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\ aid < sp.cs_next_id) /\
       (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (zg,Gg,tng) [] (OK t,Gf,tf)) /\
+      ghost_sites_placed ctx Gf t /\
       alloca_history func t /\ allocas_from lo t /\
       lo <= t.vs_alloca_next /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       (!H. valid_horizon cx st0 H ke.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ke Gf tf t) /\
@@ -569,6 +575,58 @@ Resume extcall_request_keyword_packed_cut[packed]:
          MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
      strip_tac >> simp[vyperTypeExtCallSoundnessTheory.ext_call_kwarg_not_mem])) >>
   disch_then (mk_asm "packed") >>
+  `?bb inst. lookup_block z.vs_current_bb func.fn_blocks = SOME bb /\
+     get_instruction bb z.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PARAM` by
+    (`z.vs_current_bb = s3.cs_current_bb /\
+      z.vs_inst_idx = LENGTH s3.cs_current_insts` by
+       (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> expr_sim_inv_mods _ _ _ _ ke /\ _`
+          (drule_then (map_every assume_tac o CONJUNCTS)) >>
+        conj_tac >> first_assum ACCEPT_TAC) >>
+     Cases_on `go`
+     >- (qpat_assum `(case NONE of NONE => _ | SOME _ => _) = (gas,s5)`
+           (mp_then Any mp_tac bodyPtrMakeArrayEmissionTheory.emit_op_fetch_boundary o
+            SIMP_RULE std_ss []) >>
+         disch_then (qspecl_then [`z`,`func`] mp_tac) >>
+         impl_tac >- asm_rewrite_tac[] >>
+         disch_then (qx_choosel_then [`out`,`bb`] (map_every assume_tac o CONJUNCTS)) >>
+         qexistsl_tac [`bb`,`mk_inst s3.cs_next_id GAS [] [out]`] >>
+         asm_rewrite_tac[] >> simp[NoAsms,venomInstTheory.mk_inst_def]) >>
+     `s5 = s3` by
+       (qpat_assum `(case SOME _ of NONE => _ | SOME _ => _) = (gas,s5)` mp_tac >>
+        simp[NoAsms]) >>
+     `?sz. emit_op ALLOCA [Lit (n2w sz)] s5 = (ba.buf_operand,sb1)` by
+       (qpat_assum `compile_alloc_buffer _ s5 = (ba,sb1)` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[contextTheory.compile_alloc_buffer_def, compileEnvTheory.comp_bind_def,
+             compileEnvTheory.comp_return_def] >>
+        pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
+        goal_assum (drule_at Any)) >>
+     qpat_assum `emit_op ALLOCA _ s5 = _`
+       (mp_then Any mp_tac bodyPtrMakeArrayEmissionTheory.emit_op_fetch_boundary) >>
+     disch_then (qspecl_then [`z`,`func`] mp_tac) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qx_choosel_then [`out`,`bb`] (map_every assume_tac o CONJUNCTS)) >>
+     qexistsl_tac [`bb`,`mk_inst s5.cs_next_id ALLOCA [Lit (n2w sz)] [out]`] >>
+     asm_rewrite_tac[] >> simp[NoAsms,venomInstTheory.mk_inst_def]) >>
+  `!t_pack Gf tf. gas_origin_ptr_path (DF pack_h,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (zg,Gg,tng) [] (OK t_pack,Gf,tf) ==> ghost_sites_placed ctx Gf t_pack` by
+    (qx_genl_tac [`t_pack`,`Gf`,`tf`] >> disch_tac >>
+     `alloca_inv z /\ ghost_sites_placed ctx G3 z` by
+       (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> expr_sim_inv_mods _ _ _ _ ke /\ _`
+          (drule_then (map_every assume_tac o CONJUNCTS)) >>
+        reverse conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `stmt_state_rel _ ctx func cenv cx ke z`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+     `gas_origin_ptr_path (DF pack_h,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (z,G3,tn3) (REPLICATE n F) (OK t_pack,Gf,tf)` by
+       (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==>
+         gas_origin_ptr_path _ (z,G3,tn3) _ _ /\ _`
+          (qspec_then `pack_h` mp_tac) >>
+        impl_tac >- simp[Abbr `pack_h`] >>
+        disch_then (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append o CONJUNCT1) >>
+        disch_then (qspecl_then [`zg`,`Gg`,`tng`,`[]`,`OK t_pack`,`Gf`,`tf`] mp_tac) >>
+        simp[NoAsms] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+     drule_all_then ACCEPT_TAC bodyFullForArrayRoundTheory.ghost_sites_placed_path_at_nonparam) >>
   qexistsl [`sp`,`sr`,`u_ret`,`value_op`,`ba.buf_operand`,`off`,`len`,
             `has_def`,`def_op`,`def_ty`,`w2w (aw:256 word) : 160 word`,
             `value_opt`,`n`,`zg`,`Gg`,`tng`,`gw`] >>
@@ -581,7 +639,14 @@ Resume extcall_request_keyword_packed_cut[packed]:
   qpat_assum `zg.vs_memory = z.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
   qpat_assum `tng.t_mem = tn3.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
   simp[Abbr `value_op`, Abbr `value_opt`, Abbr `has_def`, Abbr `def_op`,
-       Abbr `def_ty`, Abbr `cap`, Abbr `rty`, Abbr `source_gas`]
+       Abbr `def_ty`, Abbr `cap`, Abbr `rty`, Abbr `source_gas`] >>
+  disch_then (qx_choosel_then [`calldata`,`t_pack`,`Gf`,`tf`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `ghost_sites_placed ctx Gf t_pack` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (zg,Gg,tng) [] (OK t_pack,Gf,tf)`
+       (qspec_then `DF pack_h` assume_tac) >>
+     first_assum (drule_then ACCEPT_TAC)) >>
+  qexistsl_tac [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]
 QED
 
 Finalise extcall_request_keyword_packed_cut

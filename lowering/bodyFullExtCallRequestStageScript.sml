@@ -1,5 +1,6 @@
 Theory bodyFullExtCallRequestStage
 Ancestors
+  ptrDiscipline
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullIntCallReturnHalt[qualified,ignore_grammar]
   bodyFullShadowBodyInv
@@ -370,6 +371,7 @@ Theorem extcall_request_full_kept:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
       cenv cx s0 tn0 t tn /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
@@ -606,7 +608,7 @@ Resume extcall_request_full_kept[dispatch]:
   conj_tac >- (gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
   simp[NoAsms, SF boolSimps.ETA_ss] >>
   qpat_assum `!sp sr u result. _` irule >>
-  ntac 8 (conj_tac >- first_assum ACCEPT_TAC) >>
+  ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (qpat_assum `ctor_immutable_kept lo (FLAT (MAP _ (addr::tail))) cenv cx s0 tn0 _ _`
         (ACCEPT_TAC o REWRITE_RULE [listTheory.MAP, listTheory.FLAT])) >>
@@ -725,6 +727,7 @@ Theorem extcall_request_full:
         aid < sp.cs_next_id) /\
     alloca_history func t /\ allocas_from lo t /\ lo <= t.vs_alloca_next /\
     s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_sites_placed ctx G t /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn t) /\
     (!gw g. eval_operand gas t = SOME gw /\
       OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
