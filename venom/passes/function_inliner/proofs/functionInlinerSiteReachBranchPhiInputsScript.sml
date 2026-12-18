@@ -10,7 +10,7 @@ Ancestors
   o1PassContract contextRawReachable contextCodegenRelProps venomExecProofs ctxLookupAgreeHelpers
   functionInlinerSiteReachSync functionInlinerSiteRel functionInlinerContract
   functionInlinerSiteLayout functionInlinerDefs contextCodegenRel o1LowerDloadJointRelation
-  unitTransformDefs unitShapeDefs venomInst venomWf venomState venomExecSemantics
+  unitTransformDefs unitShapeDefs o2UnitShapeProps o2FunctionInlinerContract venomInst venomWf venomState venomExecSemantics
   finite_map list rich_list option pair arithmetic string
 
 (* Establish source readiness before any of the destination PHIs write. *)
@@ -104,21 +104,19 @@ Proof
   Cases_on `eval_operand selector s` >> gvs[] >> IF_CASES_TAC >> metis_tac[]
 QED
 
-Theorem inl_reach_branch_progress:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\
+Theorem inl_reach_branch_progress_from_step:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s /\
-  MEM i.inst_opcode [JMP;JNZ] ==>
+  is_terminator i.inst_opcode /\ step_inst_base i s = OK (jump_to l s) ==>
   ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac inl_reach_source_shape >>
-  drule_all_then strip_assume_tac inl_reach_source_cursor >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
   drule_then assume_tac scfg_frame_reachable_active >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions_at] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `~s.vs_halted` by metis_tac[frame_reachable_not_halted] >>
-  `is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by fs[MEM,is_terminator_def] >>
-  drule_all_then (qx_choose_then `l` assume_tac) inl_reach_source_jump >>
+  `i.inst_opcode <> INVOKE` by (Cases_on `i.inst_opcode` >> fs[is_terminator_def]) >>
   drule_all_then strip_assume_tac source_branch_successor >>
   drule_all source_phi_path >>
   disch_then (qx_choosel_then [`from_bb`,`path`] strip_assume_tac) >>
@@ -158,6 +156,34 @@ Proof
   asm_simp_tac bool_ss [joint_transition_block_iff] >>
   qexistsl_tac [`sp with vs_inst_idx := phi_prefix_length sb.bb_instructions`,`inst`] >>
   asm_rewrite_tac[]
+QED
+
+Theorem inl_reach_branch_progress_at:
+  inliner_shape_ok_at shape C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  MEM i.inst_opcode [JMP;JNZ] ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
+  `inst_shape_ok i` by
+    (mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL inst_shape_ok_at_regular_opcode)) >>
+     fs[MEM]) >>
+  `label_positions_ok i` by fs[inst_shape_ok_def] >>
+  drule_all_then (qx_choose_then `l` assume_tac) inl_reach_source_jump >>
+  `is_terminator i.inst_opcode` by fs[MEM,is_terminator_def] >>
+  metis_tac[inl_reach_branch_progress_from_step]
+QED
+
+Theorem inl_reach_branch_progress:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  frame_reachable vs C stk PG G tn fn i s /\
+  MEM i.inst_opcode [JMP;JNZ] ==>
+  ?ev dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev dst
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_reach_branch_progress_at))
 QED
 
 (* Unlike the forward clone simulation, this equation also reflects NONE. *)

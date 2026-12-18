@@ -10548,6 +10548,84 @@ Proof
   drule opcodeClassTheory.step_inst_base_intret_opcodes >> simp[]
 QED
 
+Theorem inl_projected_djmp_progress:
+  inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre
+    (JointConfig stk PG G tn fn i s oms om hs h) target point /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok_at shape C /\
+  o1_run_state_ok vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\ taint_ok fn tn i s /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) next_marks next /\
+  i.inst_opcode = DJMP ==>
+  ?e dst. joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) e dst
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inl_boundary_actual_row opening_ok _ _ _ _ _ _ _ _ _ _ _`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`src_marks`,`tmarks`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
+      o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  drule_all_then strip_assume_tac inl_boundary_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_shape_at >>
+  drule_all_then strip_assume_tac inl_reach_source_cursor_at >>
+  drule_all_then strip_assume_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by
+    (mp_tac (INST [mk_var ("discarded", ``:string set``) |-> ``(discarded:num -> string set) owner``]
+       (Q.INST [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
+        (SPEC_ALL inl_boundary_discarded_reads))) >> simp[]) >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `fs = []` by metis_tac[inl_site_djmp_retained] >>
+  qpat_x_assum `fs = []` SUBST_ALL_TAC >>
+  `f.if_var = I` by fs[inl_site_frame_position_def] >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
+  `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+  `i = a.ia_inst` by
+    (mp_tac (SPEC_ALL inl_site_replay_retained_code) >> simp[]) >>
+  `active_inst point.bp_fn a.ia_inst point.bp_state /\ ALL_DISTINCT (fn_labels point.bp_fn)` by
+    (simp[] >> conj_tac
+     >- (qpat_assum `inl_at_activation vs C' a`
+           (ACCEPT_TAC o MATCH_MP execution_prefix_active o CONJUNCT2 o
+            PURE_REWRITE_RULE [inl_at_activation_def])) >>
+     fs[wf_function_def]) >>
+  `~MEM a.ia_inst.inst_opcode [INVOKE;RET;RETFMP;DRET]` by fs[MEM] >>
+  `a.ia_inst.inst_opcode <> INVOKE` by fs[MEM] >>
+  `?tp. step_inst 0 C' a.ia_inst a.ia_state = OK tp` by
+    (mp_tac (Q.INST [`C` |-> `C'`, `p` |-> `point`, `root` |-> `troot`,
+       `root'` |-> `actual_root`, `hist` |-> `target`, `marks` |-> `tmarks`,
+       `marks'` |-> `next_marks`, `q` |-> `next`, `i` |-> `a.ia_inst`]
+       (SPEC_ALL inl_boundary_recorded_value_step)) >>
+     simp[step_inst_non_invoke]) >>
+  `~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `~f.if_state.vs_halted` by (simp[] >> drule_all_then ACCEPT_TAC frame_reachable_not_halted) >>
+  `!sc labels. i.inst_operands = sc::labels ==>
+     eval_operand sc f.if_state = eval_operand sc a.ia_state` by
+    (rpt gen_tac >> disch_tac >>
+     Cases_on `sc` >> simp[eval_operand_def]
+     >- (rename1 `i.inst_operands = Var v :: labels` >>
+         `?x. lookup_var v s = SOME x` by fs[MEM, optionTheory.IS_SOME_EXISTS] >>
+         drule inl_R_vars_labels >> strip_tac >>
+         mp_tac (Q.INST [`op` |-> `Var v`, `omitted` |-> `discarded owner`, `t` |-> `a.ia_state`]
+           (SPEC_ALL inl_first_cut_clean_control_eval)) >>
+         simp[inl_map_operand_id, eval_operand_def] >> impl_tac >- metis_tac[] >>
+         simp[eval_operand_def]) >>
+     drule inl_R_vars_labels >> simp[]) >>
+  mp_tac (Q.INST [`fuel` |-> `0`, `ids` |-> `inl_site_clone_ids site`]
+    (SPEC_ALL inl_fit_match_retained_djmp_selector)) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    disj2_tac >> qexists_tac `tp` >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `l` strip_assume_tac) >>
+  `i.inst_opcode <> INVOKE` by simp[] >>
+  `is_terminator i.inst_opcode /\ step_inst_base i s = OK (jump_to l s)` by
+    (conj_tac >- simp_tac (srw_ss()) [ASSUME ``i.inst_opcode = DJMP``, is_terminator_def] >>
+     qpat_assum `step_inst 0 C i f.if_state = _`
+       (ACCEPT_TAC o SIMP_RULE bool_ss [ASSUME ``f.if_state = s``,
+         ASSUME ``i.inst_opcode <> INVOKE``, step_inst_non_invoke])) >>
+  mp_tac (SPEC_ALL inl_reach_branch_progress_from_step) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
+
 Triviality inl_boundary_codecopy_step:
   i.inst_opcode = CODECOPY /\ j.inst_opcode = CODECOPY /\ inst_wf i /\
   inl_operands_mapped ren i j /\ s.vs_labels = t.vs_labels /\
