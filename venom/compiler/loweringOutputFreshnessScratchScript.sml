@@ -292,8 +292,11 @@ fun preserving_action concl =
   end;
 
 fun split_action_tac (goal as (_, concl)) =
-  let val action = preserving_action concl in
-    if is_cond action then IF_CASES_TAC goal
+  let
+    val action = preserving_action concl
+    fun conditional t = is_cond t orelse (is_comb t andalso conditional (rator t))
+  in
+    if conditional action then IF_CASES_TAC goal
     else
       let val (_, scrutinee, _) = TypeBase.dest_case action in
         (Cases_on `^scrutinee` >>
@@ -492,4 +495,58 @@ Proof
   pop_assum (fn th => assume_tac th >> PURE_REWRITE_TAC [th, pairTheory.UNCURRY_DEF]) >>
   BETA_TAC >>
   preserve_outputs_tac memory_outputs
+QED
+
+Triviality output_state_store_memory:
+  ^preserves_unit_outputs reserved (compile_store_memory ce src dst dt sty)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_store_memory_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_typed_memory @ memory_outputs)
+QED
+
+Triviality comp_bind_return_value:
+  comp_bind (comp_return x) k = k x
+Proof
+  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
+QED
+
+val slot_loop_expansions = [begin_slot_loop_def, comp_ignore_bind_def,
+  comp_bind_assoc, comp_bind_return_value, end_slot_loop_def,
+  pairTheory.FST, pairTheory.UNCURRY_DEF, LET_THM];
+
+Triviality output_state_clear_slot_words:
+  !n slot off reserved.
+    ^preserves_unit_outputs reserved (clear_slot_words store_op slot off n)
+Proof
+  BETA_TAC >> Induct >> PURE_REWRITE_TAC [clear_slot_words_def] >>
+  preserve_outputs_tac []
+QED
+
+Triviality output_state_clear_slots:
+  (!ce slot ty store_op reserved.
+    ^preserves_unit_outputs reserved (compile_store_empty_slots ce slot ty store_op)) /\
+  (!ce slot tys off store_op reserved.
+    ^preserves_unit_outputs reserved (compile_clear_slot_members ce slot tys off store_op))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_empty_slots_def] >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC slot_loop_expansions >> BETA_TAC)) >>
+  preserve_outputs_tac [output_state_clear_slot_words]
+QED
+
+Triviality output_state_store_slots:
+  (!ce src slot ty transient reserved.
+    ^preserves_unit_outputs reserved (compile_store_slots ce src slot ty transient)) /\
+  (!ce src slot members mo so transient reserved.
+    ^preserves_unit_outputs reserved (compile_store_slots_members ce src slot members mo so transient)) /\
+  (!ce src slot elem n transient reserved.
+    ^preserves_unit_outputs reserved (compile_copy_elements_to_slots ce src slot elem n transient))
+Proof
+  BETA_TAC >> ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac >>
+  REPEAT strip_compiler_args_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_store_slots_def] >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC ([compile_bytestring_word_count_def,
+    compile_word_copy_loop_op_def] @ slot_loop_expansions) >> BETA_TAC)) >>
+  preserve_outputs_tac (output_state_word_copy_loop :: CONJUNCTS output_state_word_copy @ memory_outputs)
 QED
