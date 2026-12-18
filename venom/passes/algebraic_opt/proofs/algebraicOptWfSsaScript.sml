@@ -7,7 +7,7 @@ Ancestors
   algebraicOptWfProofs algebraicOptSsaProofs passSimulationProps passTransform
   algebraicOptCmpCoherenceProofs algebraicOptCmpLayoutProofs
   algebraicOptCmpScanProofs dfgAnalysisProps passSharedDefs
-  venomWf venomInst venomFnInstsProofs list rich_list stackPlanTypes
+  algebraicOptOffsetProofs venomWf venomInst venomFnInstsProofs list rich_list stackPlanTypes
 
 Triviality ao_chain_available:
   !chn.
@@ -175,7 +175,9 @@ Triviality ao_inst_supply_chunks:
         ?fr. fr "xor" = fr "not" /\
           EL i chunks = ao_transform_inst dfg ra lbl (idx+i) targets fr (EL i insts)
 Proof
-  Induct >> simp[ao_transform_insts_supply_def] >>
+  Induct_on `insts` >- simp[ao_transform_insts_supply_def] >>
+  qx_gen_tac `inst` >>
+  simp[ao_transform_insts_supply_def] >>
   rpt gen_tac >>
   Cases_on `ao_alloc_fresh supply` >>
   rename1 `ao_alloc_fresh supply = (fr,sup1)` >>
@@ -184,7 +186,7 @@ Proof
   strip_tac >> gvs[] >>
   first_x_assum drule >> strip_tac >>
   rename1 `LENGTH segs = LENGTH insts` >>
-  qexists_tac `ao_transform_inst dfg ra lbl idx targets fr h :: segs` >>
+  qexists_tac `ao_transform_inst dfg ra lbl idx targets fr inst :: segs` >>
   simp[] >> rpt strip_tac >> Cases_on `i` >> simp[]
   >- (qexists_tac `fr` >> drule ao_alloc_fresh_tags >>
       disch_then (fn th => simp[Q.SPEC `"xor"` th, Q.SPEC `"not"` th])) >>
@@ -204,20 +206,23 @@ Triviality ao_block_supply_chunks:
             EL i (chunkf bb) =
               ao_transform_inst dfg ra bb.bb_label i targets fr (EL i bb.bb_instructions)
 Proof
-  Induct >> simp[ao_transform_blocks_supply_def] >>
+  Induct_on `bbs` >- simp[ao_transform_blocks_supply_def] >>
+  qx_gen_tac `bb` >>
+  simp[ao_transform_blocks_supply_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `ao_transform_insts_supply dfg ra h.bb_label targets supply 0 h.bb_instructions` >>
-  rename1 `ao_transform_insts_supply dfg ra h.bb_label targets supply 0 h.bb_instructions =
+  Cases_on `ao_transform_insts_supply dfg ra bb.bb_label targets supply 0 bb.bb_instructions` >>
+  rename1 `ao_transform_insts_supply dfg ra bb.bb_label targets supply 0 bb.bb_instructions =
     (insts,sup1)` >>
   Cases_on `ao_transform_blocks_supply dfg ra targets sup1 bbs` >>
   gvs[ao_transform_blocks_supply_def, ao_transform_block_supply_def] >>
   first_x_assum drule >> strip_tac >>
   drule ao_inst_supply_chunks >> strip_tac >>
-  rename1 `LENGTH segs = LENGTH h.bb_instructions` >>
-  qexists_tac `\bb. if bb = h then segs else chunkf bb` >>
+  rename1 `LENGTH segs = LENGTH bb.bb_instructions` >>
+  qexists_tac `\block. if block = bb then segs else chunkf block` >>
   simp[] >> conj_tac
   >- (irule LIST_EQ >> simp[EL_MAP] >>
-      rpt strip_tac >> `EL x bbs <> h` by metis_tac[EL_MEM] >> simp[]) >>
+      rpt strip_tac >> rename1 `index < LENGTH bbs` >>
+      `EL index bbs <> bb` by metis_tac[EL_MEM] >> simp[]) >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
@@ -286,28 +291,15 @@ Proof
      Cases_on `rest` >> gvs[] >>
      rename1 `i.inst_operands = a::b::rest` >> Cases_on `b` >> gvs[] >>
      Cases_on `rest` >> gvs[]) >>
-  `fn0 = function_map_transform (block_map_transform ao_handle_offset_inst) fn` by
-    simp[function_map_transform_def, block_map_transform_def, ir_function_component_equality, MAP_EQ_f] >>
+  `wf_function fn0 /\ wf_ssa fn0` by
+    metis_tac[ao_offset_function_well_formed, ao_offset_function_ssa] >>
+  `fn_cfg_edge fn0 = fn_cfg_edge fn` by simp[FUN_EQ_THM, ao_offset_cfg_edge] >>
+  `all_reachable fn0` by
+    (fs[all_reachable_def, fn_reachable_def, ao_offset_entry_label, MEM_MAP,
+        PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
+     qpat_x_assum `!bb. MEM bb fn.fn_blocks ==> _` drule >> simp[]) >>
   imp_res_tac ao_offset_function_insts >>
-  `wf_function fn0` by
-    (qpat_x_assum `fn0 = function_map_transform _ _` (fn th => REWRITE_TAC[th]) >>
-     irule map_transform_preserves_wf >>
-     simp[ao_handle_offset_inst_shape] >> metis_tac[is_terminator_def]) >>
-  `ssa_form fn0` by
-    (qpat_x_assum `fn0 = function_map_transform _ _` (fn th => REWRITE_TAC[th]) >>
-     irule map_transform_preserves_ssa >> simp[ao_handle_offset_inst_shape] >>
-     fs[wf_ssa_def]) >>
-  `def_dominates_uses fn0 /\ all_reachable fn0` by
-    (mp_tac (Q.INST [`g` |-> `ao_handle_offset_inst`,
-       `fn'` |-> `fn0`] instruction_map_dominance) >>
-     simp[ao_handle_offset_inst_shape, wf_ssa_def] >>
-     fs[wf_ssa_def] >>
-     impl_tac >- (rpt strip_tac >>
-       `MEM v (inst_uses (ao_handle_offset_inst i))` by
-         simp[inst_uses_def, MEM_operand_vars_eq_Var] >>
-       fs[ao_handle_offset_inst_shape, inst_uses_def, MEM_operand_vars_eq_Var]) >>
-     simp[]) >>
-  simp[wf_ssa_def, EVERY_MAP] >> fs[EVERY_MEM] >> metis_tac[]
+  simp[EVERY_MAP] >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Triviality ao_post_flip_dominance:
@@ -388,7 +380,8 @@ Proof
   >- (Cases_on `MEM inst.inst_id removes`
       >- gvs[ao_cmp_flip_apply_inst_def] >>
       Cases_on `ALOOKUP named inst.inst_id` >- gvs[ao_cmp_flip_apply_inst_def] >>
-      PairCases_on `x` >>
+      rename1 `ALOOKUP named inst.inst_id = SOME insertion` >>
+      PairCases_on `insertion` >>
       rename1 `ALOOKUP named inst.inst_id = SOME (out,id,z)` >>
       drule_all ao_cmp_named_lookup >> strip_tac >>
       drule_all ao_cmp_insert_lookup_cert >> strip_tac >>
@@ -399,7 +392,8 @@ Proof
       fs[ao_cmp_flip_apply_inst_def] >>
       `j = 0 \/ j = 1` by decide_tac >> gvs[] >>
       qexists_tac `0` >> simp[]) >>
-  PairCases_on `x` >> drule_all ao_cmp_producer_apply >>
+  rename1 `ALOOKUP flips inst.inst_id = SOME flip_result` >>
+  PairCases_on `flip_result` >> drule_all ao_cmp_producer_apply >>
   simp[ao_cmp_flip_cert_def, ao_cmp_source_def] >>
   disch_then (qspec_then `named` strip_assume_tac) >> gvs[]
 QED
@@ -412,10 +406,12 @@ Proof
   simp[ao_cmp_flip_apply_inst_def]
   >- (Cases_on `MEM inst.inst_id removes` >> simp[] >>
       Cases_on `ALOOKUP named inst.inst_id` >> simp[] >>
-      PairCases_on `x` >> simp[] >>
+      rename1 `ALOOKUP named inst.inst_id = SOME insertion` >>
+      PairCases_on `insertion` >> simp[] >>
       rename1 `ALOOKUP named inst.inst_id = SOME (out,id,z)` >>
       qexists_tac `inst with inst_operands := [Var z]` >> simp[]) >>
-  PairCases_on `x` >> simp[]
+  rename1 `ALOOKUP flips inst.inst_id = SOME flip_result` >>
+  PairCases_on `flip_result` >> simp[]
 QED
 
 Triviality ao_cmp_apply_dominance:
@@ -473,7 +469,8 @@ Triviality ao_cmp_supply_dominance:
 Proof
   strip_tac >>
   Cases_on `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn)` >>
-  PairCases_on `r` >>
+  rename1 `ao_cmp_flip_scan _ _ = scan_result` >>
+  PairCases_on `scan_result` >>
   rename1 `ao_cmp_flip_scan (dfg_build_function fn) (fn_insts fn) =
     (flips,removes,inserts)` >>
   Cases_on `NULL flips` >> gvs[ao_cmp_flip_function_supply_def] >>
