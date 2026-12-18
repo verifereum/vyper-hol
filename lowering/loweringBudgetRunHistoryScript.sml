@@ -152,11 +152,11 @@ Proof
     (qpat_x_assum `mem_safe_blocks _ _ callee cs` mp_tac >>
      simp[Once mem_safe_blocks_def, mem_safe_run_def, Abbr`entered`]) >>
   qspecl_then [`ctx`, `callee`, `MAP (op_prov p.bp_prov) ops`, `FEMPTY`,
-    `p.bp_taint with t_var := FEMPTY`, `cs`, `entered`, `child_fuel`]
+    `p.bp_taint with t_var := FEMPTY`, `cs`, `entered`, `child_fuel`, `F`]
     assume_tac frame_run_enters_block >>
   qspecl_then [`SUC child_fuel`, `ctx`, `p.bp_params`, `p.bp_prov`,
     `p.bp_taint`, `inst`, `s`, `name`, `ops`, `callee`, `args`, `cs`]
-    assume_tac ghost_step_invoke >>
+    assume_tac (Q.INST [`retaint` |-> `F`] ghost_step_invoke) >>
   qspecl_then [`child_fuel`, `ctx`, `callee`, `cs`, `entry_bb`, `phi`,
     `inner_ret`, `inner_end`] assume_tac gas_events_blocks_frame_return >>
   qexistsl_tac [`child_fuel`, `callee`, `entry_bb`, `entered`,

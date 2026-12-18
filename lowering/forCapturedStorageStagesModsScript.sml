@@ -151,7 +151,7 @@ Resume for_captured_storage_cons_from_stages_mods_kept[entry_inputs]:
      strip_tac >> rename1 `Entry H _ v' k t G1 tn1` >>
      qpat_assum `read_result cx a es = (INL v',es)` mp_tac >>
      qpat_assum `read_result cx a es = (INL v,es)` (fn th => simp[NoAsms,th]) >>
-     disch_then SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `!f inst u. frag_reachable ctx func t f inst u ==> dalloca_fmp_headroom inst u` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path F _ _ _ _`
        (qspec_then `Hm` (drule_then assume_tac)) >>

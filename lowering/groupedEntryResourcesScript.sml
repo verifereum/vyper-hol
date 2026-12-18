@@ -143,7 +143,8 @@ Proof
   >- (strip_tac >>
       `!fuel. ptr_safe_run F D 0 fuel ctx fn [] FEMPTY entry_taint s` by
         (mp_tac (Q.SPECL [`D`,`0`,`ctx`,`fn`,`[]`,`FEMPTY`,`entry_taint`,
-           `s`,`LENGTH (marks:bool list)`,`G`,`tn`,`t`] gas_path_ptr_safe_run) >>
+           `s`,`LENGTH (marks:bool list)`,`G`,`tn`,`t`]
+           (Q.INST [`retaint` |-> `F`] gas_path_ptr_safe_run)) >>
          asm_rewrite_tac[] >> metis_tac[]) >>
       irule ptr_safe_blocks_from_phi_free_run >> asm_rewrite_tac[] >>
       qexists_tac `bb` >> metis_tac[]) >>

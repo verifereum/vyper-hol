@@ -116,7 +116,8 @@ Proof
         (drule calleeTransportTheory.setup_callee_oracle >>
          simp[setup_callee_outcome_update]) >>
       imp_res_tac enters_block_outcome_suffix >>
-      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+      irule (SRULE [callee_entry_taint_false] (Q.SPEC `F` frame_reachable_while_call)) >>
+      simp[] >> metis_tac[]) >>
   rename1 `step_inst fuel C i s = IntRet ret t` >>
   `i.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
   `step_inst fuel C i (s with vs_outcomes := s.vs_outcomes ++ tail) =

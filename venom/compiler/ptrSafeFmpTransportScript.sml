@@ -266,7 +266,8 @@ Theorem ghost_defs_fmp_update_under_execution:
       ghost_blocks F fuel ctx fn PG G tn s)
 Proof
   qabbrev_tac `retaint = F` >> pop_assum kall_tac >> qid_spec_tac `retaint` >>
-  pure_rewrite_tac [LET_THM, FORALL_AND_THM] >> BETA_TAC >>
+  Ho_Rewrite.PURE_REWRITE_TAC [FORALL_AND_THM] >>
+  pure_rewrite_tac [LET_THM] >> BETA_TAC >>
   ho_match_mp_tac ghost_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
       fs[] >>

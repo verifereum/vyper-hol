@@ -807,8 +807,9 @@ Proof
         (tn with t_var := FEMPTY) callee si1 scs` by
     (qpat_x_assum `root3 = _` SUBST_ALL_TAC >>
      simp[Abbr `f`] >>
-     irule (Q.INST [`nm` |-> `snm`, `args` |-> `sargs`, `cs` |-> `scs`]
-       (SPEC_ALL frame_reachable_while_call)) >> gvs[]) >>
+     irule (SRULE [callee_entry_taint_false]
+       (Q.INST [`retaint` |-> `F`, `nm` |-> `snm`, `args` |-> `sargs`,
+         `cs` |-> `scs`] (SPEC_ALL frame_reachable_while_call))) >> gvs[]) >>
   `~scs.vs_halted /\ scs.vs_gas_readings = s.vs_gas_readings /\
    t'.vs_gas_readings = t.vs_gas_readings` by
     metis_tac[ld_setup_callee_not_halted, o1LowerDloadSharedTheory.ld_setup_callee_gas_readings,

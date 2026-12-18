@@ -129,8 +129,9 @@ Resume compile_bytestring_src_counted[compose]:
   `gas_path_ptr F D 0 ctx fn PG G' tn' u 0 G2 tn2 (OK t)` by
     (`gas_path_ptr F D 0 ctx fn PG G2 tn2 t 0 G2 tn2 (OK t)` by
        simp[gas_path_ptr_rules] >>
-     drule_at (Pat `gas_path_ptr_edge F _ _ _ _ _ G' _ _ _ _ _ _`)
-       (cj 2 gas_path_ptr_rules) >> disch_then drule >> simp[]) >>
+     irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`]
+       (SPEC_ALL (cj 2 gas_path_ptr_rules)))) >>
+     qexistsl [`G2`, `t`, `tn2`] >> simp[]) >>
   `gas_path_ptr F D 0 ctx fn PG G tn s 0 G2 tn2 (OK t)` by
     metis_tac[gas_path_ptr_then, arithmeticTheory.ADD_0] >>
   suspend "frame"

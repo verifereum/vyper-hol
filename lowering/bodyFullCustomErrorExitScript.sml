@@ -113,7 +113,7 @@ Proof
   `!D. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK t,G',tn')` by
     (gen_tac >> irule (SIMP_RULE bool_ss [APPEND_NIL]
-       (Q.SPECL [`D`, `lo`, `explicit`, `ctx`, `func`, `PG`, `s`, `G`, `tn`,
+       (Q.SPECL [`F`, `D`, `lo`, `explicit`, `ctx`, `func`, `PG`, `s`, `G`, `tn`,
          `[]`, `t`, `G'`, `tn'`, `[]`] (cj 2 gas_origin_ptr_path_rules))) >> simp[] >>
      qexistsl_tac [`G'`,`t`,`tn'`] >> simp[] >>
      irule (cj 1 gas_origin_ptr_path_rules) >> simp[Abbr `t`, Abbr `u`, update_var_def]) >>

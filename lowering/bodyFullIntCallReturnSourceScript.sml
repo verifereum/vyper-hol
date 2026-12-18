@@ -552,5 +552,6 @@ Proof
   qexistsl_tac [`err`,`out`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
   simp[] >> qexists_tac `H'` >> simp[] >>
   irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_focus_rules) >>
-  first_assum (irule_at Any) >> metis_tac[]
+  first_assum (irule_at Any) >> simp[ptrDisciplineTheory.callee_entry_taint_false] >>
+  metis_tac[]
 QED
