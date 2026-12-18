@@ -9349,13 +9349,13 @@ QED
 
 Triviality inl_boundary_match_recorded_cut:
   inl_boundary_prefix opening_ok vs C C' lo D explicit site pre cfg target /\
-  inl_boundary_covers (combin$K T) opening_ok vs C C' lo D explicit site start pre target /\
+  inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start pre target /\
   lower_budget_entry_point vs C' actual_root /\
   lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
   (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
   LENGTH actual <= LENGTH target /\ active_inst point.bp_fn i point.bp_state ==>
   (?pre0 q cut. IS_PREFIX pre pre0 /\ LENGTH cut = LENGTH actual /\
-    joint_segment C start pre0 q /\
+    joint_segment C start pre0 q /\ source_ok q /\
     inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre0 q cut point) \/
   MEM i.inst_opcode [ASSIGN; JMP]
 Proof
@@ -9429,6 +9429,93 @@ Proof
   rename1 `SUC n < LENGTH pre` >>
   `n < LENGTH pre` by decide_tac >>
   simp[EL, MAP_APPEND, EL_APPEND1]
+QED
+
+Triviality inl_projected_guarded_cut_from_prefix:
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  EVERY (lower_event_obeys Q) actual /\ active_inst point.bp_fn active point.bp_state /\
+  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  (!k. k < LENGTH full_pre ==> inl_before_first_cut (EL k (start::MAP SND full_pre))) /\
+  (LENGTH full_pre = LENGTH actual \/ ~inl_before_first_cut stop \/
+    (!ev dst. ~joint_transition C stop ev dst)) /\
+  IS_PREFIX full_pre pre /\ joint_segment C start pre prefix_point /\
+  (pre = full_pre /\ prefix_point = stop \/ LENGTH actual <= LENGTH target) /\
+  source_ok prefix_point /\
+  inl_boundary_prefix opening_ok vs C C' lo D explicit site pre prefix_point target /\
+  inl_boundary_covers source_ok opening_ok vs C C' lo D explicit site start pre target ==>
+  (?pre q cut. LENGTH cut = LENGTH actual /\ joint_segment C start pre q /\ source_ok q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre q cut point) \/
+  MEM active.inst_opcode [ASSIGN; JMP] \/
+  (?pre q target cq ev marks next inst.
+     joint_segment C start pre q /\ source_ok q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     (~inl_before_first_cut q \/ !e dst. ~joint_transition C q e dst) /\
+     inl_boundary_actual_row opening_ok vs C C' lo D explicit site pre q target cq /\
+     LENGTH target < LENGTH actual /\
+     lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
+     active_inst cq.bp_fn inst cq.bp_state /\
+     Q cq.bp_prov cq.bp_taint cq.bp_fn inst cq.bp_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  namedCases_on `prefix_point` ["stk PG G tn fn i s oms om0 hs0 h"] >>
+  `!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))` by
+    (mp_tac (BETA_RULE (Q.INST [`guard` |-> `inl_before_first_cut`,
+       `full` |-> `full_pre`] (SPEC_ALL inl_boundary_guard_prefix))) >> simp[]) >>
+  Cases_on `LENGTH actual <= LENGTH target`
+  >- (mp_tac (Q.INST [`i` |-> `active`,
+        `cfg` |-> `JointConfig stk PG G tn fn i s oms om0 hs0 h`]
+        (SPEC_ALL inl_boundary_match_recorded_cut)) >>
+      impl_tac >- (BETA_TAC >> rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+      disch_then strip_assume_tac
+      >- (disj1_tac >>
+          `!k. k < LENGTH pre0 ==> inl_before_first_cut (EL k (start::MAP SND pre0))` by
+            (mp_tac (BETA_RULE (Q.INST [`guard` |-> `inl_before_first_cut`,
+              `full` |-> `pre`, `pre` |-> `pre0`] (SPEC_ALL inl_boundary_guard_prefix))) >>
+             BETA_TAC >> impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+             disch_then ACCEPT_TAC) >>
+          qexistsl_tac [`pre0`,`q`,`cut`] >> BETA_TAC >> rpt conj_tac >>
+          TRY (first_assum ACCEPT_TAC) >>
+          first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o BETA_RULE)) >>
+      simp[]) >>
+  `pre = full_pre /\ JointConfig stk PG G tn fn i s oms om0 hs0 h = stop` by
+    metis_tac[arithmeticTheory.NOT_LE] >>
+  qpat_assum `case JointConfig stk PG G tn fn i s oms om0 hs0 h of _ => _`
+    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,
+      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
+      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
+      o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
+  drule_then assume_tac inl_splice_recorded_length >>
+  `LENGTH target < LENGTH actual /\ LENGTH pre <> LENGTH actual` by decide_tac >>
+  `actual_root = troot` by
+    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C'`,`vs`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
+  drule_all lower_budget_replay_next >>
+  disch_then (qx_choosel_then [`ev`,`tmarks'`,`next`,`matched_inst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  disj2_tac >> disj2_tac >>
+  qexistsl_tac [`pre`,`JointConfig stk PG G tn fn i s oms om0 hs0 h`,`target`,`tq`,
+    `ev`,`tmarks'`,`next`,`matched_inst`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  TRY (first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o BETA_RULE))
+  >- (`LENGTH full_pre <> LENGTH actual` by
+        (qpat_assum `pre = full_pre`
+           (assume_tac o Q.AP_TERM `LENGTH`) >> decide_tac) >>
+      qpat_assum `JointConfig stk PG G tn fn i s oms om0 hs0 h = _` (fn eq =>
+        qpat_assum `LENGTH full_pre <> LENGTH actual` (fn short =>
+          qpat_assum `LENGTH full_pre = LENGTH actual \/ _`
+            (mp_tac o SIMP_RULE bool_ss [short] o PURE_REWRITE_RULE [GSYM eq]))) >>
+      simp_tac (srw_ss()) [joint_config_case_def]) >>
+  mp_tac (Q.INST [`actual` |-> `target`,`actual_marks` |-> `tmarks`,
+    `actual_root` |-> `troot`,`point` |-> `tq`,
+    `cfg` |-> `JointConfig stk PG G tn fn i s oms om0 hs0 h`]
+    (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
+      inl_boundary_prefix_actual_cursor))) >>
+  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE)) >>
+  disch_then (ACCEPT_TAC o BETA_RULE)
 QED
 
 Theorem inl_projected_guarded_cut:
@@ -9527,62 +9614,14 @@ Proof
   BETA_TAC >> simp_tac bool_ss [combinTheory.K_THM] >>
   disch_then (qx_choosel_then [`pre`,`prefix_point`,`target`]
     (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  namedCases_on `prefix_point` ["stk PG G tn fn i s oms om0 hs0 h"] >>
-  `!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))` by
-    (mp_tac (BETA_RULE (Q.INST [`guard` |-> `inl_before_first_cut`,
-       `full` |-> `full_pre`] (SPEC_ALL inl_boundary_guard_prefix))) >> simp[]) >>
-  Cases_on `LENGTH actual <= LENGTH target`
-  >- (mp_tac (Q.INST [`i` |-> `active`,
-        `cfg` |-> `JointConfig stk PG G tn fn i s oms om0 hs0 h`]
-        (SPEC_ALL inl_boundary_match_recorded_cut)) >>
-      impl_tac >- (BETA_TAC >> simp_tac bool_ss [combinTheory.K_THM] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then strip_assume_tac
-      >- (disj1_tac >>
-          `!k. k < LENGTH pre0 ==> inl_before_first_cut (EL k (start::MAP SND pre0))` by
-            (mp_tac (BETA_RULE (Q.INST [`guard` |-> `inl_before_first_cut`,
-              `full` |-> `pre`, `pre` |-> `pre0`] (SPEC_ALL inl_boundary_guard_prefix))) >>
-             BETA_TAC >> impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
-             disch_then ACCEPT_TAC) >>
-          qexistsl_tac [`pre0`,`q`,`cut`] >> BETA_TAC >> rpt conj_tac >>
-          first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o BETA_RULE)) >>
-      simp[]) >>
-  `pre = full_pre /\ JointConfig stk PG G tn fn i s oms om0 hs0 h =
-     JointConfig sk pa pg tt code stop_inst st os om hs hist` by metis_tac[arithmeticTheory.NOT_LE] >>
-  qpat_assum `case JointConfig stk PG G tn fn i s oms om0 hs0 h of _ => _`
-    (qx_choosel_then [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`frame`,`fs`,`a`,`suspended`,
-      `sites`,`dyn`,`root`,`troot`,`source`,`marks`,`tmarks`,`tq`,`links`,`snapshots`]
-      (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))
-      o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE) >>
-  drule_then assume_tac inl_splice_recorded_length >>
-  `LENGTH target < LENGTH actual /\ LENGTH pre <> LENGTH actual` by decide_tac >>
-  `actual_root = troot` by
-    (irule lower_budget_entry_point_unique >> qexistsl_tac [`C'`,`vs`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `actual_root = troot` SUBST_ALL_TAC >>
-  drule_all lower_budget_replay_next >>
-  disch_then (qx_choosel_then [`ev`,`tmarks'`,`next`,`matched_inst`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  disj2_tac >> disj2_tac >>
-  qexistsl_tac [`pre`,`JointConfig stk PG G tn fn i s oms om0 hs0 h`,`target`,`tq`,
-    `ev`,`tmarks'`,`next`,`matched_inst`] >>
-  rpt conj_tac >> TRY (first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [] o BETA_RULE))
-  >- (`LENGTH full_pre <> LENGTH actual` by
-        (qpat_assum `pre = full_pre`
-           (assume_tac o Q.AP_TERM `LENGTH`) >> decide_tac) >>
-      qpat_assum `JointConfig stk PG G tn fn i s oms om0 hs0 h = _` (fn eq =>
-        qpat_assum `LENGTH full_pre <> LENGTH actual` (fn short =>
-          qpat_assum `LENGTH full_pre = LENGTH actual \/ _`
-            (mp_tac o SIMP_RULE bool_ss [short] o PURE_REWRITE_RULE [GSYM eq]))) >>
-      simp_tac (srw_ss()) [joint_config_case_def]) >>
-  mp_tac (Q.INST [`actual` |-> `target`,`actual_marks` |-> `tmarks`,
-    `actual_root` |-> `troot`,`point` |-> `tq`,
-    `cfg` |-> `JointConfig stk PG G tn fn i s oms om0 hs0 h`]
-    (SPEC_ALL (INST_TYPE [alpha |-> ``:origin_event option # joint_config``]
-      inl_boundary_prefix_actual_cursor))) >>
-  BETA_TAC >> simp_tac bool_ss [joint_config_case_def] >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [joint_config_case_def] o BETA_RULE)) >>
-  disch_then (ACCEPT_TAC o BETA_RULE)
+  mp_tac (Q.INST [`source_ok` |-> `combin$K T : joint_config -> bool`,
+    `stop` |-> `JointConfig sk pa pg tt code stop_inst st os om hs hist`]
+    (SPEC_ALL inl_projected_guarded_cut_from_prefix)) >>
+  BETA_TAC >> simp_tac bool_ss [combinTheory.K_THM] >>
+  impl_tac >- (asm_rewrite_tac[] >>
+    rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [combinTheory.K_THM] o BETA_RULE)) >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality inl_boundary_live_decode_paired_room:
@@ -10620,6 +10659,36 @@ Overload inl_reverse_target_room[local] =
      EVERY (lower_event_obeys (\G tn fn i s.
        inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s)) actual)``
 
+Triviality inl_reverse_cursor_room:
+  inl_reverse_target_room vs C actual /\
+  (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  lower_budget_entry_point vs C actual_root /\
+  lower_budget_path F (D,lo,explicit,C) actual_root actual amarks last_point /\
+  LENGTH history < LENGTH actual /\ lower_budget_entry_point vs C root /\
+  lower_budget_path F (D,lo,explicit,C) root history marks point /\
+  raw_reachable vs C point.bp_fn j point.bp_state ==>
+  inl_scoped_headroom_at (inl_restore_interior_at point.bp_fn point.bp_state)
+    C point.bp_fn j point.bp_state /\
+  inliner_allocation_fits vs C j point.bp_state /\
+  point.bp_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> point.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)
+Proof
+  BETA_TAC >> disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN
+    (MAP_EVERY assume_tac o CONJUNCTS)) (MAP_EVERY assume_tac o CONJUNCTS))
+  >- (conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+      drule_all_then ACCEPT_TAC inl_boundary_allocation_fit) >>
+  `root = actual_root` by metis_tac[lower_budget_entry_point_unique] >>
+  qpat_x_assum `root = actual_root` SUBST_ALL_TAC >>
+  drule_then assume_tac raw_reachable_active >>
+  conj_tac >- (mp_tac (Q.INST [`Q` |-> `\G tn fn i s.
+    inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s`,
+    `root` |-> `actual_root`, `replay` |-> `history`, `rmarks` |-> `marks`, `i` |-> `j`]
+    (SPEC_ALL inl_budget_replay_guard)) >>
+    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    BETA_TAC >> disch_then ACCEPT_TAC) >>
+  drule_all_then ACCEPT_TAC inl_budget_replay_allocation_fit
+QED
+
 Triviality inl_reverse_opening_room:
   inl_reverse_target_room vs C actual /\
   (!f. MEM f C.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
@@ -10630,20 +10699,88 @@ Triviality inl_reverse_opening_room:
   raw_reachable vs C point.bp_fn j point.bp_state ==>
   inl_opening_room C j point.bp_state
 Proof
-  BETA_TAC >> disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN
-    (MAP_EVERY assume_tac o CONJUNCTS)) (MAP_EVERY assume_tac o CONJUNCTS))
-  >- (irule inl_opening_room_scoped >>
-      qexistsl_tac [`point.bp_fn`,`inl_restore_interior_at point.bp_fn point.bp_state`] >>
-      first_assum irule >> first_assum ACCEPT_TAC) >>
-  `root = actual_root` by metis_tac[lower_budget_entry_point_unique] >>
-  qpat_x_assum `root = actual_root` SUBST_ALL_TAC >>
-  drule_then assume_tac raw_reachable_active >>
-  mp_tac (Q.INST [`Q` |-> `\G tn fn i s.
-    inl_scoped_headroom_at (inl_restore_interior_at fn s) C fn i s`,
-    `root` |-> `actual_root`, `replay` |-> `history`, `rmarks` |-> `marks`, `i` |-> `j`]
-    (SPEC_ALL inl_budget_replay_guard)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  BETA_TAC >> disch_then (ACCEPT_TAC o MATCH_MP (SPEC_ALL inl_opening_room_scoped))
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then (ACCEPT_TAC o MATCH_MP (SPEC_ALL inl_opening_room_scoped) o CONJUNCT1)
+    inl_reverse_cursor_room
+QED
+
+Theorem inl_projected_scoped_cut:
+  joint_initial vs C start /\
+  lower_budget_entry_point vs C' actual_root /\
+  lower_budget_path F (D,lo,explicit,C') actual_root actual actual_marks point /\
+  EVERY (lower_event_obeys Q) actual /\ active_inst point.bp_fn active point.bp_state /\
+  inl_site_layout C C' id ist ist' site /\
+  inliner_shape_ok C /\ ctx_wf C' /\ inliner_site_fresh C ist /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
+  EVERY (\f. LENGTH (fn_entry_insts f) < dimword (:256))
+    (reachable_ctx C).ctx_functions /\
+  (?P W. (!nm. W nm SUBSET P nm) /\
+         EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f)) C.ctx_functions /\
+         inline_ptr_ok P W (reachable_ctx C)) /\
+  o1_run_state_ok vs /\ dead_wf D /\ fmp_free_ctx C /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
+  reserved_intervals_wf C.ctx_global_reserved /\ fixed_region_reserved lo C /\
+  lo <= vs.vs_alloca_next /\ fmp_free_ctx C' /\ inl_boundary_scoped_access vs C lo D /\
+  inl_reverse_target_room vs C' actual ==>
+  (?pre q cut. LENGTH cut = LENGTH actual /\ joint_segment C start pre q /\ inl_boundary_scoped_source vs C q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site pre q cut point) \/
+  MEM active.inst_opcode [ASSIGN; JMP] \/
+  (?pre q target cq ev marks next inst.
+     joint_segment C start pre q /\ inl_boundary_scoped_source vs C q /\
+     (!k. k < LENGTH pre ==> inl_before_first_cut (EL k (start::MAP SND pre))) /\
+     (~inl_before_first_cut q \/ !e dst. ~joint_transition C q e dst) /\
+     inl_boundary_actual_row (inl_opening_room C') vs C C' lo D explicit site pre q target cq /\
+     LENGTH target < LENGTH actual /\
+     lower_budget_path F (D,lo,explicit,C') actual_root (target ++ [ev]) marks next /\
+     active_inst cq.bp_fn inst cq.bp_state /\
+     Q cq.bp_prov cq.bp_taint cq.bp_fn inst cq.bp_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_boundary_target_functions >>
+  `!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)` by
+    fs[EVERY_MEM, wf_function_def] >>
+  mp_tac (Q.SPEC `LENGTH (actual:lower_budget_event list)`
+    (BETA_RULE (Q.INST [`guard` |-> `inl_before_first_cut`] inl_joint_prefix_cover))) >>
+  disch_then (qx_choosel_then [`full_pre`,`stop`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  namedCases_on `stop` ["sk pa pg tt code stop_inst st os om hs hist"] >>
+  `vs.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+    (qpat_assum `inl_reverse_target_room vs C' actual`
+       (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS) o BETA_RULE)
+     >- (drule_all inl_fit_target_entry >> strip_tac >>
+         fs[inlined_frames_fit_def] >> metis_tac[]) >>
+     asm_rewrite_tac[]) >>
+  `!history root marks cursor j.
+    LENGTH history < LENGTH actual /\ lower_budget_entry_point vs C' root /\
+    lower_budget_path F (D,lo,explicit,C') root history marks cursor /\
+    raw_reachable vs C' cursor.bp_fn j cursor.bp_state ==>
+    inl_opening_room C' j cursor.bp_state /\
+    inl_scoped_headroom_at (inl_restore_interior_at cursor.bp_fn cursor.bp_state)
+      C' cursor.bp_fn j cursor.bp_state /\
+    inliner_allocation_fits vs C' j cursor.bp_state /\
+    cursor.bp_state.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca C' ==> cursor.bp_state.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     drule_all_then assume_tac inl_reverse_cursor_room >>
+     conj_tac >- metis_tac[inl_opening_room_scoped] >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`pre` |-> `full_pre`,`stk` |-> `sk`,`PG` |-> `pa`,
+     `G` |-> `pg`,`tn` |-> `tt`,`fn` |-> `code`,`i` |-> `stop_inst`,`s` |-> `st`,
+     `oms` |-> `os`,`om` |-> `om`,`hs` |-> `hs`,`h` |-> `hist`,
+     `opening_ok` |-> `inl_opening_room C'`,
+     `limit` |-> `\history. LENGTH (actual:lower_budget_event list) <= LENGTH history`]
+    (SPEC_ALL inl_boundary_prefix_until_scoped)) >>
+  BETA_TAC >> PURE_REWRITE_TAC [arithmeticTheory.NOT_LE] >>
+  impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+  disch_then (qx_choosel_then [`pre`,`prefix_point`,`target`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  mp_tac (Q.INST [`source_ok` |-> `inl_boundary_scoped_source vs C`,
+    `stop` |-> `JointConfig sk pa pg tt code stop_inst st os om hs hist`,
+    `opening_ok` |-> `inl_opening_room C'`]
+    (SPEC_ALL inl_projected_guarded_cut_from_prefix)) >>
+  BETA_TAC >>
+  impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE)) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem inl_projected_reverse_boundary:
