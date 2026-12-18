@@ -1598,3 +1598,69 @@ Proof
     ho_match_mp_tac (BETA_RULE output_state_abi_encode_builtin) >> gen_tac >>
     MATCH_ACCEPT_TAC (BETA_RULE output_state_abi_encode_payload)]
 QED
+
+Triviality output_state_external_arg_encoding:
+  ^preserves_operand_outputs reserved (compile_abi_encode_values_to_buf ce dst rows)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_abi_encode_values_to_buf_def] >>
+  preserve_outputs_tac (output_state_abi_encode_rows :: context_outputs)
+QED
+
+Triviality output_state_external_return_helpers:
+  (!addr. ^preserves_unit_outputs reserved (compile_extcodesize_check addr)) /\
+  (!minsz maxsz. ^preserves_operand_outputs reserved (compile_return_value_decode minsz maxsz))
+Proof
+  BETA_TAC >> conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_extcodesize_check_def, compile_return_value_decode_def] >>
+  preserve_outputs_tac arithmetic_checks
+QED
+
+Triviality output_state_default_return:
+  ^preserves_operand_outputs reserved
+    (compile_default_return_path ce retty default_ty buf dst v addr skip minsz maxsz info)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_default_return_path_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_external_return_helpers @
+    CONJUNCTS output_state_abi_decode @ context_outputs)
+QED
+
+Triviality output_state_external_call_finish:
+  ^preserves_operand_outputs reserved
+    (compile_external_call_kwargs ce addr vals tys asz mid rsz minsz msz static
+      value gas skip dflt default_v retty default_ty info)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [compile_external_call_kwargs_def] >>
+  preserve_outputs_tac (output_state_external_arg_encoding :: output_state_default_return ::
+    CONJUNCTS output_state_external_return_helpers @ CONJUNCTS output_state_abi_decode @ context_outputs)
+QED
+
+Triviality output_state_external_kwarg:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ce ty k e. ^(inst [alpha |-> ``:operand # type``] preserves_outputs) reserved
+    (compile_ext_call_kwarg cfn ce ty k e)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_lower_value >>
+  PURE_REWRITE_TAC [compile_ext_call_kwarg_def] >>
+  preserve_outputs_tac (CONJUNCTS output_state_value_conversions)
+QED
+
+Triviality output_state_external_kwargs:
+  ^compiler_callback_outputs reserved cfn ==>
+  !ks ce ty es. ^(inst [alpha |-> ``:operand option # operand option # (operand # type) option``]
+    preserves_outputs) reserved (compile_ext_call_kwargs cfn ce ty ks es)
+Proof
+  REPEAT (CHANGED_TAC BETA_TAC) >> strip_tac >> derive_outputs output_state_external_kwarg >>
+  Induct >- (PURE_REWRITE_TAC [compile_ext_call_kwargs_def] >> preserve_outputs_tac []) >>
+  ntac 4 gen_tac >> Cases_on `es` >>
+  PURE_ONCE_REWRITE_TAC [compile_ext_call_kwargs_def] >> body_outputs_tac []
+QED
+
+Triviality output_state_raw_call_finish:
+  (!n. ^preserves_pair_outputs reserved (compile_raw_call_outbuf n)) /\
+  (!addr p len gas value ct n rof out ptr. ^preserves_operand_outputs reserved
+    (compile_raw_call_finish addr p len gas value ct n rof out ptr))
+Proof
+  BETA_TAC >> conj_tac >> REPEAT strip_compiler_args_tac >>
+  PURE_REWRITE_TAC [compile_raw_call_outbuf_def, compile_raw_call_finish_def] >>
+  preserve_outputs_tac (arithmetic_checks @ context_outputs)
+QED
