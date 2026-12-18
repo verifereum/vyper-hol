@@ -18,7 +18,7 @@ Ancestors
   exprSimIfExpCompat logArgumentTypeEval vyperTypeEvalCaseProofs
   vyperTypeArgFits valueTypingMemoryProps
   bodyFullReturnBufAllocas gasOutcomeInitialDomainMods gasOutcomeFullZeroPrefixMods
-  gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods stateRelProj[qualified]
 
 (* Classify the physical type with the linked expression invariant, then
    use the same type to describe each successful read. *)
@@ -422,6 +422,21 @@ Resume annassign_widened_full_execution[pure]:
        `<|assignable := T; type := tyv; value := x|>`,`cx`,`ctx`] >>
      simp[Abbr `out`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (`alloca_inv t` by
+        (qpat_assum `stmt_state_rel (storage_trace_horizon mid.storage_trace)
+            ctx func ce cx mid t`
+           (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >>
+      qpat_assum `compile_assign_value ce _ _ _ _ _ _ _ _ b = ((),sf)`
+        (mp_then Any mp_tac ghost_sites_placed_compile_assign_value) >>
+      disch_then (fn th =>
+        qpat_assum `!D. gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,Gu,tu)`
+          (qspec_then `DF H` (mp_then Any mp_tac th))) >>
+      disch_then (fn th => qpat_assum `contract_inv mods exps ctx old cx`
+        (mp_then Any mp_tac th)) >>
+      disch_then (fn th => qpat_assum `stmt_lands lctx sf (INL ()) u`
+        (mp_then Any mp_tac th)) >>
+      asm_rewrite_tac[]) >>
   conj_tac
   >- (qpat_assum `!aid off len i. FLOOKUP s0.vs_allocas _ = _ /\ _ /\ _ /\ _ /\ _ /\
          i IN tu.t_mem ==> i IN tn0.t_mem` mp_tac >>
