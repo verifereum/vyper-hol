@@ -3,6 +3,7 @@ Ancestors
   createHaltDefs venomExecSemantics venomEffects venomInst venomState venomWf
   venomExecProofs venomInstProofs1 finite_map list arithmetic rich_list
   requestCutOracleReplay oracleExecProps instIdxIndep venomCallOracleDefs
+  venomFnInstsProofs
 
 Triviality halt_fetch_bound:
   get_instruction bb s.vs_inst_idx = SOME i ==>
@@ -153,6 +154,60 @@ Proof
   qexists_tac `if ?x. MEM (Var x) i.inst_operands /\ x IN tv1 then
                   tv1 UNION set i.inst_outputs else tv1` >>
   fs[halt_taint_outputs_subset]
+QED
+
+Triviality create_halt_run_create_at_end:
+  !tv s. create_halt_run M fn bb j tv s ==>
+    ?i. get_instruction bb j = SOME i /\ MEM i.inst_opcode [CREATE; CREATE2]
+Proof
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >>
+  qpat_x_assum `create_halt_run M _ _ _ _ s`
+    (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >> simp[] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  drule halt_fetch_bound >> strip_tac >>
+  Cases_on `s.vs_inst_idx = j` >- (strip_tac >> metis_tac[]) >>
+  `!u ts. u.vs_inst_idx = SUC s.vs_inst_idx /\
+          create_halt_run M fn bb j ts u ==>
+          ?i. get_instruction bb j = SOME i /\ MEM i.inst_opcode [CREATE; CREATE2]` by
+    (rpt strip_tac >>
+     qpat_x_assum `!y:num. _` (qspec_then `u.vs_inst_idx` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (qspec_then `u` mp_tac) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `!y:num. _` kall_tac >>
+  Cases_on `MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]` >-
+    (fs[MEM] >> Cases_on `block_step bb s` >>
+     rename1 `block_step bb s = (res,finished)` >> Cases_on `res` >>
+     simp[] >> strip_tac >>
+     first_x_assum (qspecl_then [`next_inst s`, `tv`] mp_tac) >>
+     simp[next_inst_def, arithmeticTheory.ADD1]) >>
+  fs[MEM] >> Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,finished)` >>
+  Cases_on `res` >> Cases_on `finished` >> simp[] >>
+  rename1 `block_step bb s = (OK u,F)` >>
+  drule_then assume_tac block_step_increments_idx >>
+  Cases_on `MEM i.inst_opcode [CREATE; CREATE2]` >-
+    (fs[MEM] >> strip_tac >> metis_tac[]) >>
+  fs[MEM] >> strip_tac >>
+  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> fs[] >-
+    (Cases_on `i.inst_outputs` >> fs[] >>
+     rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >>
+     first_x_assum (qspecl_then [`update_var out 0w u`, `out INSERT tv`] mp_tac) >>
+     simp[update_var_inst_idx]) >>
+  metis_tac[]
+QED
+
+Theorem create_halt_exempt_has_create:
+  !M fn s. create_halt_exempt M fn s ==>
+    ?i. MEM i (fn_insts fn) /\ MEM i.inst_opcode [CREATE; CREATE2]
+Proof
+  rpt gen_tac >> simp[create_halt_exempt_def] >> strip_tac >>
+  drule_then strip_assume_tac create_halt_run_create_at_end >>
+  drule_then assume_tac lookup_block_MEM >>
+  qexists_tac `i` >> conj_tac >-
+    (irule MEM_fn_insts >> qexists_tac `bb` >>
+     fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  fs[MEM]
 QED
 
 Theorem create_halt_exempt_static:
