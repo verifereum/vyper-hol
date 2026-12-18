@@ -1,6 +1,7 @@
 Theory functionInlinerSiteAccessTransport
 Ancestors
   functionInlinerSiteReach functionInlinerSiteReachSync contextActiveInstProps
+  functionInlinerSiteReachOperands
   functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteAccessShape functionInlinerSiteShape functionInlinerContract
   o1LowerDloadJointScalar o1LowerDloadGhost o1PassContract
@@ -81,34 +82,6 @@ QED
 
 (* The full operand map is used only for opcodes with unchanged operand
    positions.  Its scalar-evaluation clause is needed only for MUL. *)
-Theorem mapped_operand_taint_ok[local]:
-  taint_ok fn tn inst s ==>
-  ti.inst_operands = MAP (ren : operand -> operand) inst.inst_operands ==>
-  inst.inst_opcode = ti.inst_opcode /\
-  (!op. MEM op inst.inst_operands ==> op_taint ttn (ren op) SUBSET op_taint tn op) /\
-  (!b. inst.inst_opcode = MUL /\ MEM b inst.inst_operands /\ op_taint tn b = {} ==>
-       eval_operand (ren b) t = eval_operand b s) /\
-  MEM top ti.inst_operands /\ op_taint ttn top <> {} ==>
-  ti.inst_opcode = ASSIGN \/
-  (ti.inst_opcode = MUL /\
-   ?b. (ti.inst_operands = [top; b] \/ ti.inst_operands = [b; top]) /\
-       op_taint ttn b = {} /\
-       (eval_operand b t = SOME 0w \/ eval_operand b t = SOME 1w)) \/
-  ((ti.inst_opcode = SHL \/ ti.inst_opcode = SHR \/ ti.inst_opcode = SAR) /\
-   ?n. ti.inst_operands = [n; top] /\ op_taint ttn n = {}) \/
-  ((ti.inst_opcode = MSTORE \/ ti.inst_opcode = SSTORE \/
-    ti.inst_opcode = TSTORE \/ ti.inst_opcode = ISTORE) /\
-   ?a. ti.inst_operands = [a; top] /\ op_taint ttn a = {})
-Proof
-  ntac 2 disch_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  gvs[MEM_MAP, taint_ok_def] >>
-  rename1 `MEM op inst.inst_operands` >>
-  `op_taint tn op <> {}` by metis_tac[SUBSET_EMPTY] >>
-  qpat_x_assum `!a. MEM a inst.inst_operands /\ op_taint tn a <> {} ==> _`
-    (qspec_then `op` mp_tac) >> simp[] >>
-  strip_tac >> gvs[SUBSET_EMPTY] >> metis_tac[SUBSET_EMPTY]
-QED
-
 Theorem taint_read_range_back[local]:
   taint_ok fn tn inst s ==>
   MEM (base_off,len) (source_memory_read_ranges inst s) ==>
@@ -129,23 +102,6 @@ Proof
   disch_then (mp_tac o CONJUNCT2) >>
   disch_then (qspecl_then [`base_off`,`len`,`base_off + (i - off)`] mp_tac) >>
   fs[]
-QED
-
-Theorem raw_prefix_non_phi[local]:
-  wf_function fn /\ raw_reachable vs C fn inst s ==> inst.inst_opcode <> PHI
-Proof
-  simp[Once raw_reachable_cases] >>
-  disch_then strip_assume_tac
-  >- metis_tac[entered_active_non_phi]
-  >- (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-      imp_res_tac active_inst_block_lookup >>
-      drule_all step_preserves_control_flow >> strip_tac >>
-      drule_then assume_tac step_inst_ok_imp_not_phi >>
-      gvs[get_instruction_def, AllCaseEqs()] >>
-      `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
-      fs[bb_well_formed_def] >> metis_tac[prim_recTheory.LESS_SUC_REFL])
-  >- metis_tac[entered_active_non_phi] >>
-  metis_tac[entered_active_non_phi]
 QED
 
 Theorem guarded_source_mul_scalar[local]:
@@ -186,23 +142,6 @@ Proof
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   conj_tac >- metis_tac[raw_prefix_non_phi] >>
   strip_tac >> fs[inst_wf_def] >> metis_tac[]
-QED
-
-Theorem branch_operand_untainted[local]:
-  taint_ok fn tn inst s ==> inst.inst_opcode = ti.inst_opcode ==>
-  MEM ti.inst_opcode [JNZ; DJMP] /\
-  (!u. MEM (Var u) ti.inst_operands ==>
-       ?v. MEM (Var v) inst.inst_operands /\ op_taint ttn (Var u) SUBSET op_taint tn (Var v)) /\
-  MEM top ti.inst_operands ==> op_taint ttn top = {}
-Proof
-  ntac 2 disch_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `top` >> simp[op_taint_def] >>
-  rename1 `MEM (Var u) ti.inst_operands` >>
-  qpat_assum `!u. MEM (Var u) ti.inst_operands ==> _` drule >> strip_tac >>
-  `op_taint tn (Var v) = {}` by
-    (qpat_x_assum `taint_ok fn tn inst s` mp_tac >>
-     Cases_on `ti.inst_opcode = JNZ` >> fs[taint_ok_def, MEM] >> metis_tac[]) >>
-  fs[SUBSET_EMPTY, op_taint_def]
 QED
 
 Theorem inline_site_taint_outside_window:
