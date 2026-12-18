@@ -1064,7 +1064,8 @@ Resume intcall_return_normal_owned_kept[intret]:
        intcall_callee_exit_mods_def, expr_exit_def] >>
      strip_tac >> simp[]) >>
   `LENGTH inst.inst_outputs = LENGTH ir.iret_values` by simp[] >>
-  drule_all gas_origin_ptr_invoke_intret >>
+  drule_all (SRULE [ptrDisciplineTheory.callee_entry_taint_false]
+    (Q.INST [`retaint` |-> `F`] gas_origin_ptr_invoke_intret)) >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   rename1 `bind_outputs _ _ _ = SOME returned` >>
   `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
@@ -1079,7 +1080,8 @@ Resume intcall_return_normal_owned_kept[intret]:
        (qspec_then `H'` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      `ptr_inst_ok (DF H') lo 0 ctx func G tn inst t` by simp[] >>
-     drule_all gas_origin_ptr_invoke_intret >>
+     drule_all (SRULE [ptrDisciplineTheory.callee_entry_taint_false]
+       (Q.INST [`retaint` |-> `F`] gas_origin_ptr_invoke_intret)) >>
      disch_then (qspec_then `PG` strip_assume_tac) >> gvs[]) >>
   qhdtm_assum `intcall_entry_full_mods` (fn entry =>
     let val th = PURE_REWRITE_RULE [intcall_entry_full_mods_def] entry

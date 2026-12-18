@@ -434,7 +434,7 @@ Proof
       simp[NoAsms, internal_immutable_regions_def]) >>
   gvs[internal_args_rel_def] >> rpt strip_tac
   >- (qpat_assum `!i off sz. _ ==> ?b bsz aid. op_prov _ _ = _ /\ _`
-        (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any) >> simp[])
+        (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any) >> simp[]) >>
   qpat_assum `!i off sz. _ ==> ?aid b cap. FLOOKUP _ aid = _ /\ _`
     (drule_all_then strip_assume_tac) >>
   map_every (fn p => qpat_x_assum p mp_tac)
