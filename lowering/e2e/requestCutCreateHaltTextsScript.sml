@@ -3976,7 +3976,7 @@ fun unconditional_label_flow t =
     mk_imp (list_mk_conj (map (fn h => if is_fin_label_hyp h then snd (dest_imp h) else h) hs_l), c)
   end;
 fun focus_oracle obs kroot raw =
-  ``\key. case ALOOKUP (^obs ++ ZIP (^kroot, ^raw)) key of NONE => 0w | SOME w => w``;
+  ``\key. case ALOOKUP (^obs ++ ZIP (^kroot, ^raw)) key of NONE => (0w:bytes32) | SOME w => w``;
 fun kroot_of acts ks_tab =
   ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
        (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``;
@@ -4901,3 +4901,32 @@ Proof
   (fn (asl, w) => MAP_EVERY EXISTS_TAC (fst (strip_exists w)) (asl, w)) >>
   first_assum ACCEPT_TAC
 QED
+
+(* The stage-8 link at the per-k oracle: the request-cut replay builds its
+   oracle from the root keys and the filling; at the selected stage-8 stop
+   that oracle agrees with the stop's tape on the GAS reads its block still
+   covers before the next INVOKE. *)
+val per_k_link_text =
+  let
+    val trace8 = ``dftGasFromListTraceDefs$trace_blocks [] 0 N C8 root_tf root_entry``
+    val hyp = ``
+      dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+        acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+        (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8)
+        raw_slots sites unused /\
+      obs = dftGasFromListTraceDefs$trace_gas (TAKE j ^trace8) /\
+      j < LENGTH ^trace8 /\
+      EL j ^trace8 = ((p,d,inst8.inst_id),fn8,inst8,s8) /\
+      LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw``
+    fun var n = valOf (List.find (fn v => fst (dest_var v) = n) (free_vars hyp))
+    val (acts, ks_tab, obs, raw) = (var "acts", var "ks_tab", var "obs", var "raw")
+    val keys = ``FLAT (MAP (\e. FLAT (THE (FLOOKUP ^ks_tab ([],e))))
+                  (FST (SND (SND (SND (SND (THE (FLOOKUP ^acts []))))))))``
+    val orc = ``\key. case ALOOKUP (^obs ++ ZIP (^keys, ^raw)) key of
+                         NONE => 0w | SOME w => w``
+    val t = close_tm (mk_imp (hyp,
+      covered_agree orc (var "p") (var "d") (var "fn8") (var "s8")))
+    val () = if length (fst (strip_forall t)) = length (free_vars hyp) then ()
+             else raise Fail "per-k link: a variable split"
+  in t end;
+val () = print_text "per-k link: the request-cut oracle agrees with the stop's tape" per_k_link_text;
