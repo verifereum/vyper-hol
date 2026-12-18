@@ -2,7 +2,7 @@ Theory cseHistoryProps
 Ancestors cseExecutionProps cseSsaProps passSharedProps venomExecSemantics venomState stateEquiv execEquivProofs
   cfgAnalysisProps analysisSimProps venomInstIdsProps venomInstProps venomExecProps
   venomWf venomWfProps venomInst venomExecProofs list cfgDefs cseCanonProps instIdxIndep
-  cfgCorrectnessProof cfgHelpers availExprDefs availOverwriteProofs availExprProofs
+  cfgCorrectnessProof cfgHelpers availExprDefs availOverwriteProofs availExprProofs venomFnInstsProofs dfgAnalysisProps dfgDefs
 
 Definition cse_event_survives_def:
  (cse_event_survives e (CsePhi n bb s t) <=> T) /\
@@ -2575,6 +2575,76 @@ Proof
    (gvs[cse_point_has_id_def] >> metis_tac[]) >>
  `i' = j'` by metis_tac[cse_point_has_id_injective, pairTheory.PAIR_EQ] >>
  decide_tac
+QED
+
+Theorem cse_trace_def_use_order[local]:
+ wf_function fn /\ cse_reachable_wf_ssa fn /\ cse_static_trace fn ps /\ cse_point_has_id fn (LAST ps) use.inst_id /\ MEM use (fn_insts fn) /\ use.inst_opcode <> PHI /\ MEM (Var y) use.inst_operands /\ MEM d (fn_insts fn) /\ MEM y d.inst_outputs ==>
+ cse_path_preorder fn d.inst_id use.inst_id /\ d.inst_id <> use.inst_id
+Proof
+ strip_tac >> Cases_on `LAST ps` >> fs[cse_point_has_id_def] >>
+ rename1 `LAST ps = (lbl,idx)` >>
+ `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by
+   (drule cse_static_trace_reachable >> simp[] >>
+    disch_then (qspecl_then [`lbl`, `idx`] irule) >>
+    `ps <> []` by metis_tac[cse_static_trace_nonempty] >>
+    qexists_tac `idx` >> metis_tac[rich_listTheory.MEM_LAST_NOT_NIL]) >>
+ `EL idx bb.bb_instructions = use` by
+   (irule fn_inst_ids_distinct_inj >> fs[wf_function_def] >>
+    metis_tac[lookup_block_MEM, MEM_fn_insts, listTheory.EL_MEM]) >>
+ irule cse_reachable_def_use_order >>
+ simp[] >>
+ metis_tac[lookup_block_MEM, lookup_block_label, listTheory.EL_MEM]
+QED
+
+Theorem cse_static_operand_producer_order_aux[local]:
+ !dfg seen op. !fn ps use k.
+ dfg = dfg_build_function fn /\ wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\ cse_static_trace fn ps /\ cse_point_has_id fn (LAST ps) use.inst_id /\ MEM use (fn_insts fn) /\ use.inst_opcode <> PHI /\ MEM op use.inst_operands /\ operand_producer dfg seen op = SOME k ==>
+ ?d. MEM d (fn_insts fn) /\ d.inst_id = k /\     cse_path_preorder fn k use.inst_id /\ k <> use.inst_id
+Proof
+ recInduct operand_producer_ind >> rpt strip_tac >>
+ gvs[Once operand_producer_def, AllCaseEqs()]
+ >- (drule_all cse_dfg_assign_shape >> gvs[])
+ >- suspend "copy"
+ >- (drule_all cse_dfg_assign_shape >> gvs[]) >>
+ `MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs` by
+   metis_tac[dfg_build_function_correct, dfg_get_def_def] >>
+ qexists_tac `inst` >> simp[] >>
+ drule_all cse_trace_def_use_order >> simp[]
+QED
+
+Resume cse_static_operand_producer_order_aux[copy]:
+ drule_all cse_dfg_assign_shape >> strip_tac >> gvs[] >>
+ `MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs` by
+   metis_tac[dfg_build_function_correct, dfg_get_def_def] >>
+ drule_all cse_trace_def_use_order >> strip_tac >>
+ drule_all cse_path_preorder_occurrence >> strip_tac >>
+ `cse_point_has_id fn (LAST pre) inst.inst_id` by
+   simp[cse_point_has_id_def] >>
+ `inst.inst_opcode <> PHI /\ MEM arg inst.inst_operands` by simp[] >>
+ first_x_assum (qspec_then `fn` (mp_tac o SRULE [])) >>
+ disch_then drule_all >> strip_tac >>
+ qexists_tac `d` >> simp[] >>
+ irule cse_path_preorder_reachable_strict_chain >> metis_tac[]
+QED
+Finalise cse_static_operand_producer_order_aux[local]
+
+Theorem cse_static_operand_producer_order:
+ wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\ MEM bb fn.fn_blocks /\ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\ get_instruction bb idx = SOME use /\ use.inst_opcode <> PHI /\ MEM op use.inst_operands /\ operand_producer (dfg_build_function fn) seen op = SOME k ==>
+ ?d. MEM d (fn_insts fn) /\ d.inst_id = k /\     cse_path_preorder fn k use.inst_id /\ k <> use.inst_id
+Proof
+ strip_tac >>
+ `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+   (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+ fs[get_instruction_def, AllCaseEqs()] >>
+ `MEM (EL idx bb.bb_instructions) (fn_insts fn)` by
+   metis_tac[MEM_fn_insts, listTheory.EL_MEM] >>
+ `fn_reachable fn bb.bb_label` by metis_tac[cfg_dfs_pre_imp_fn_reachable] >>
+ `idx <= LENGTH bb.bb_instructions` by decide_tac >>
+ drule_all cse_static_trace_at >> strip_tac >>
+ `cse_point_has_id fn (LAST ps) (EL idx bb.bb_instructions).inst_id` by
+   simp[cse_point_has_id_def] >>
+ drule_at (Pos hd) (SRULE [] cse_static_operand_producer_order_aux) >>
+ rpt strip_tac >> first_x_assum (qspecl_then [`seen`, `op`, `ps`, `EL idx bb.bb_instructions`, `k`] mp_tac) >> simp[]
 QED
 
 Theorem cse_prefix_def_use_order_aux[local]:

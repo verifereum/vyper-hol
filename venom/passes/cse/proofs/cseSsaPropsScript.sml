@@ -112,7 +112,7 @@ QED
 
 (* ===== Preservation of cse_reachable_wf_ssa ===== *)
 
-Theorem cfg_dfs_pre_imp_fn_reachable[local]:
+Theorem cfg_dfs_pre_imp_fn_reachable:
   !fn lbl.
     wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre ==>
     fn_reachable fn lbl

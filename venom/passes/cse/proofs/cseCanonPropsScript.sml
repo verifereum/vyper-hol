@@ -103,6 +103,48 @@ Definition cse_path_preorder_def:
         ?q. MEM q ps /\ cse_point_has_id fn q a
 End
 
+Theorem cse_static_trace_advance[local]:
+ !k lbl bb ps. cse_static_trace fn ps /\ LAST ps = (lbl,0) /\ lookup_block lbl fn.fn_blocks = SOME bb /\ k <= LENGTH bb.bb_instructions ==>
+ ?qs. cse_static_trace fn qs /\ LAST qs = (lbl,k)
+Proof
+ Induct >> simp[] >> rpt strip_tac >- metis_tac[] >>
+ `k <= LENGTH bb.bb_instructions` by decide_tac >>
+ first_x_assum drule_all >> strip_tac >>
+ qexists_tac `qs ++ [(lbl,SUC k)]` >>
+ simp[rich_listTheory.LAST_APPEND_NOT_NIL] >>
+ irule (el 2 (CONJUNCTS (SPEC_ALL cse_static_trace_rules))) >>
+ metis_tac[arithmeticTheory.LESS_EQ]
+QED
+
+Theorem cse_static_trace_at:
+ wf_function fn /\ fn_reachable fn lbl /\ lookup_block lbl fn.fn_blocks = SOME bb /\ k <= LENGTH bb.bb_instructions ==>
+ ?ps. cse_static_trace fn ps /\ LAST ps = (lbl,k)
+Proof
+ strip_tac >>
+ `?ps. cse_static_trace fn ps /\ LAST ps = (lbl,0)` suffices_by
+   metis_tac[cse_static_trace_advance] >>
+ fs[venomWfTheory.fn_reachable_def] >>
+ qabbrev_tac `reaches = λlabel. ?ps. cse_static_trace fn ps /\ LAST ps = (label,0)` >>
+ `reaches lbl` suffices_by fs[Abbr `reaches`] >>
+ irule (Q.ISPECL [`venomWf$fn_cfg_edge fn`, `reaches:string -> bool`, `entry:string`]
+    relationTheory.RTC_ALT_RIGHT_INDUCT) >>
+ qexistsl [`entry`, `fn`] >> simp[Abbr `reaches`] >> conj_tac
+ >- (`?eb. lookup_block entry fn.fn_blocks = SOME eb` by
+       (irule venomWfPropsTheory.fn_reachable_has_block >>
+        simp[venomWfTheory.fn_reachable_def] >> metis_tac[relationTheory.RTC_REFL]) >>
+     qexists_tac `[(entry,0)]` >> simp[] >>
+     metis_tac[cse_static_trace_rules]) >>
+ rpt strip_tac >>
+ drule_all venomWfPropsTheory.fn_cfg_edge_target_block >> strip_tac >>
+ `?ab. lookup_block y fn.fn_blocks = SOME ab` by
+   (fs[venomWfTheory.fn_cfg_edge_def] >>
+    metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
+ `?qs. cse_static_trace fn qs /\ LAST qs = (y,LENGTH ab.bb_instructions)` by
+   metis_tac[cse_static_trace_advance, arithmeticTheory.LESS_EQ_REFL] >>
+ qexists_tac `qs ++ [(z,0)]` >>
+ simp[rich_listTheory.LAST_APPEND_NOT_NIL] >> metis_tac[cse_static_trace_rules]
+QED
+
 Theorem cse_static_trace_nonempty:
  !fn ps. cse_static_trace fn ps ==> ps <> []
 Proof
