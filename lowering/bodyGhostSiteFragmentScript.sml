@@ -4,6 +4,30 @@ Ancestors
   fragGasOriginPtr fragExec loweringShapeDefs ptrDiscipline ptrSafeRun venomState venomInst list
   ctorCallFreeValues ctorCallFreeRules exprLowering
 
+Theorem ghost_sites_placed_path_at_nonparam:
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
+  contract_inv mods exps ctx c cx /\ MEM func ctx.ctx_functions /\
+  alloca_inv s /\ ghost_sites_placed ctx G s /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PARAM ==>
+  ghost_sites_placed ctx G' t
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac bodyInvParamPrefixTheory.contract_inv_function_param_prefix >>
+  drule gasOriginGhostSitePlacementTheory.gas_origin_ptr_path_after_params_ghost_sites_placed >>
+  simp[NoAsms] >>
+  impl_tac >-
+    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     disch_tac >>
+     `bb = HD func.fn_blocks` by
+       (qpat_assum `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` mp_tac >>
+        qpat_assum `s.vs_current_bb = _` (once_rewrite_tac o single) >>
+        Cases_on `func.fn_blocks` >>
+        simp[venomInstTheory.lookup_block_def, FIND_thm]) >>
+     qexists `inst` >> gvs[]) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem ghost_sites_placed_compiled_fragment:
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions /\

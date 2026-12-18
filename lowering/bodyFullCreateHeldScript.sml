@@ -13,7 +13,7 @@ Ancestors
   exprSimCapturedIndexRefs[qualified]
   bodySingletonCallSupport
   blueprintLiteralOffsetProps[qualified,ignore_grammar]
-  bodyFullForArrayRound[qualified,ignore_grammar]
+  bodyFullForArrayRound[qualified,ignore_grammar] bodyGhostSiteFragment[qualified,ignore_grammar]
   abiDecodeValidFiniteLoop[qualified,ignore_grammar]
   bodyFullExtCallPosAggregate[qualified,ignore_grammar]
   bodyFullAssign[qualified,ignore_grammar]
@@ -1290,7 +1290,7 @@ Resume proxy_buf_origin_window_kept[pack]:
        (qspec_then `ARB` (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
            (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-             bodyFullForArrayRoundTheory.ghost_sites_placed_path_at_nonparam) path)))) >>
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) path)))) >>
      qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
      qpat_assum `s.vs_current_bb = sa.cs_current_bb` (pure_rewrite_tac o single) >>
      qpat_assum `m1.cs_current_bb = sa.cs_current_bb` (pure_rewrite_tac o single o SYM) >>
@@ -6402,7 +6402,7 @@ Resume create_copy_prepared_path_no_phi[pack]:
        (qspecl_then [`ARB`,`ARB`] (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
            (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-             bodyFullForArrayRoundTheory.ghost_sites_placed_path_at_nonparam) path)))) >>
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) path)))) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac
      >- (qexistsl_tac [`bb0`,`mk_inst sm.cs_next_id EXTCODESIZE [target] [size_var]`] >>
@@ -11121,7 +11121,7 @@ Proof
   drule_all_then strip_assume_tac bodyPtrMakeArrayEmissionTheory.emit_op_fetch_boundary >>
   `(mk_inst a.cs_next_id opc args [tmp]).inst_opcode <> PARAM` by
     simp[mk_inst_def] >>
-  drule_all_then ACCEPT_TAC bodyFullForArrayRoundTheory.ghost_sites_placed_path_at_nonparam
+  drule_all_then ACCEPT_TAC bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam
 QED
 
 (* The raw argument is read before any scalar, even when its snapshot

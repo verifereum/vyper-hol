@@ -33,7 +33,7 @@ Ancestors
   vyperTypeContract[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] vyperSubscriptOverlap[qualified]
-  bodyInvParamPrefix[qualified,ignore_grammar] gasOriginGhostSitePlacement[qualified,ignore_grammar]
+  bodyGhostSiteFragment[qualified,ignore_grammar] gasOriginGhostSitePlacement[qualified,ignore_grammar]
   ghostSitePlacement[qualified,ignore_grammar]
 Libs
   monadsyntax
@@ -1750,30 +1750,6 @@ Proof
   asm_rewrite_tac[] >> simp[read_result_def,return_def]
 QED
 
-Theorem ghost_sites_placed_path_at_nonparam:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK t,G',tn') /\
-  contract_inv mods exps ctx c cx /\ MEM func ctx.ctx_functions /\
-  alloca_inv s /\ ghost_sites_placed ctx G s /\
-  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PARAM ==>
-  ghost_sites_placed ctx G' t
-Proof
-  strip_tac >>
-  drule_all_then strip_assume_tac bodyInvParamPrefixTheory.contract_inv_function_param_prefix >>
-  drule gasOriginGhostSitePlacementTheory.gas_origin_ptr_path_after_params_ghost_sites_placed >>
-  simp[NoAsms] >>
-  impl_tac >-
-    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     disch_tac >>
-     `bb = HD func.fn_blocks` by
-       (qpat_assum `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` mp_tac >>
-        qpat_assum `s.vs_current_bb = _` (once_rewrite_tac o single) >>
-        Cases_on `func.fn_blocks` >>
-        simp[venomInstTheory.lookup_block_def, FIND_thm]) >>
-     qexists `inst` >> gvs[]) >>
-  disch_then ACCEPT_TAC
-QED
-
 (* Place the chosen iterator capture at the condition label before the first round. *)
 Theorem nonslot_stage_run[local]:
   sp = SND (nonslot_iter_stage c loc sty fty saA) /\
@@ -2127,7 +2103,8 @@ Resume for_nonslot_array_entry_full_kept[control_transport]:
      qpat_assum `!D. gas_origin_ptr_path _ (b,Gb,tb) [] (OK s,G,tn)`
        (qspec_then `DF (storage_trace_horizon em.storage_trace)` (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
-           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_path_at_nonparam) path)))) >>
+           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) path)))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
      qexistsl [`mk_inst sp.cs_next_id JMP [Label entry] []`,
        `<|bb_label := sp.cs_current_bb;
@@ -5138,7 +5115,8 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[round_packets]:
             simp[NoAsms,th,guard,get_instruction_def,mk_inst_def,iter_condition_insts_def]))) >>
      qpat_assum `gas_origin_ptr_path _ (z,J,tz) [] (OK t,G1,tn1)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO]
-         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_path_at_nonparam) path))) >>
+         (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) path))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
      qexistsl [`inst`,`bb`] >> simp[]) >>
   qabbrev_tac `Live = \H k rs es J tz z.

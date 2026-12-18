@@ -6,6 +6,7 @@ Ancestors
   bodyInvExecutionProps bodyInvSplit bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
   contractInvContextProps[qualified] exprBodyPreProps[qualified]
   bodyFullForExprCut bodyFullForArrayRound[qualified] bodyFullForFacts
+  bodyGhostSiteFragment[qualified,ignore_grammar]
   bodyFullForArrayComposeMods bodyAugGuardedPrefixMods
   gasOutcomeInitialDomainMods gasOutcomeFullBindMods
   forCapturedStorageCode forCapturedStorageEntry forCapturedStorageHead forCapturedStorageRound
@@ -462,7 +463,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[rounds]:
     (rpt gen_tac >> strip_tac >>
      qpat_assum `gas_origin_ptr_path _ (s,GG,tt) marks (OK t,G1,tn1)` (fn path =>
        irule (REWRITE_RULE [AND_IMP_INTRO] (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-         bodyFullForArrayRoundTheory.ghost_sites_placed_path_at_nonparam) path))) >>
+         bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) path))) >>
      qpat_assum `contract_inv mods exps ctx c cx` (irule_at Any) >>
      qpat_assum `s.vs_current_bb = cond` (pure_rewrite_tac o single) >>
      qpat_assum `lookup_block cond func.fn_blocks = SOME cb` (irule_at Any) >>

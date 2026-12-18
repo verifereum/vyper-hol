@@ -3,7 +3,7 @@ Ancestors
   bodyFullExtCallRequestPostGasPacking bodyFullExtCallKeywordPackingRows
   bodyFullExtCallPackingReady bodyFullExtCallPacking bodyFullRawCallGas
   bodyFullExtCallKeywordList bodyFullExtCallAddressOwnedPrefix
-  bodyFullForArrayRound[qualified,ignore_grammar]
+  bodyGhostSiteFragment[qualified,ignore_grammar]
   bodyPtrMakeArrayEmission[qualified,ignore_grammar] ptrDiscipline
   venomInst[qualified,ignore_grammar] context[qualified,ignore_grammar]
   compileEnv[qualified,ignore_grammar]
@@ -626,7 +626,7 @@ Resume extcall_request_keyword_packed_cut[packed]:
         disch_then (mp_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_append o CONJUNCT1) >>
         disch_then (qspecl_then [`zg`,`Gg`,`tng`,`[]`,`OK t_pack`,`Gf`,`tf`] mp_tac) >>
         simp[NoAsms] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-     drule_all_then ACCEPT_TAC bodyFullForArrayRoundTheory.ghost_sites_placed_path_at_nonparam) >>
+     drule_all_then ACCEPT_TAC bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) >>
   qexistsl [`sp`,`sr`,`u_ret`,`value_op`,`ba.buf_operand`,`off`,`len`,
             `has_def`,`def_op`,`def_ty`,`w2w (aw:256 word) : 160 word`,
             `value_opt`,`n`,`zg`,`Gg`,`tng`,`gw`] >>

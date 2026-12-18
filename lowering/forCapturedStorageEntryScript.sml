@@ -1,6 +1,7 @@
 Theory forCapturedStorageEntry
 Ancestors
   forCapturedStorageLive forIterCondition bodyFullForStorageCapture bodyFullForArrayRound bodyFullAllocaFresh
+  bodyGhostSiteFragment[qualified,ignore_grammar]
   bodyFullGhostFrame bodyFullShared bodyMemoryDefs stmtSimProps
   bodyFullHashKeccakFixed exprSimCopy bodyPtrSignedConvertSourceFrame
   augAssignFullLoadFrame exprLoweringProps exprSimOperands loweringPosts loweringStateRelDefs
@@ -406,7 +407,8 @@ Resume for_captured_storage_initial_full_kept[packet]:
      qpat_assum `!D. gas_origin_ptr_path _ (a,Ga,ta) [] (OK t,G1,tn1)`
        (qspec_then `DF H0` (fn path =>
          irule (REWRITE_RULE [AND_IMP_INTRO]
-           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] ghost_sites_placed_path_at_nonparam) path)))) >>
+           (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+             bodyGhostSiteFragmentTheory.ghost_sites_placed_path_at_nonparam) path)))) >>
      qpat_assum `contract_inv c.ce_modules exps ctx c cx` (irule_at Any) >>
      qpat_assum `lookup_block a.vs_current_bb func.fn_blocks = SOME bb` (irule_at Any) >>
      qpat_assum `get_instruction bb a.vs_inst_idx = SOME _` (irule_at Any) >>
