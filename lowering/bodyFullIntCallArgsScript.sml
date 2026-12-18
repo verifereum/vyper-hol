@@ -7053,14 +7053,11 @@ QED
 
 Theorem args_invoke_reach[local]:
   contract_inv mods exps ctx cenv cx /\ MEM fn ctx.ctx_functions /\
-  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
-    (s0,G0,tn0) [] (OK entry,Ga,tna) /\
+  gas_path ctx fn s0 0 (OK entry) /\
   gas_path ctx fn entry n (OK t) /\ gas_path ctx fn t m (OK u) ==>
   !inst. active_inst fn inst u ==> frag_reachable ctx fn s0 fn inst u
 Proof
   strip_tac >>
-  `gas_path ctx fn s0 0 (OK entry)` by
-    (drule bodyFullIfExpReachTheory.gas_origin_ptr_path_erase >> simp[]) >>
   `gas_path ctx fn entry (n + m) (OK u)` by
     (irule gas_path_then >> qexists_tac `t` >> simp[]) >>
   `gas_path ctx fn s0 (n + m) (OK u)` by
@@ -8947,8 +8944,7 @@ Theorem intcall_args_after_defaults_data:
   (rc' = 0 /\ rbs = 0 ==> ?ignored. st2 = sa /\
      emit_void INVOKE (Label ilabel::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
      vv = StackValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (Lit 0w)) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-       (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
+  gas_path ctx func s0 0 (OK entry) /\
   (0 < rc' \/ 0 < rbs ==> ?rb q (w:bytes32).
      compile_alloc_buffer (if 0 < rc' then 32 * rc' else rbs) sa = (rb,st2) /\
      rb.buf_operand = Var q /\ rb.buf_size = (if 0 < rc' then 32 * rc' else rbs) /\
@@ -9146,11 +9142,9 @@ Proof
        (fn th => pure_once_rewrite_tac[GSYM th]) >>
      first_assum ACCEPT_TAC) >>
   `!inst. active_inst func inst u ==> frag_reachable ctx func s0 func inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
-       (qspec_then `DF (storage_trace_horizon ed.storage_trace)` assume_tac) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
+    (map_every (fn pat => qpat_assum pat mp_tac)
        [`contract_inv mods exps ctx cenv cx`, `MEM func ctx.ctx_functions`,
-        `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`,
+        `gas_path ctx func s0 0 (OK entry)`,
         `gas_path ctx func entry (LENGTH marks) (OK t)`,
         `gas_path ctx func t (LENGTH dm) (OK u)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[args_invoke_reach]) >>
@@ -11050,11 +11044,15 @@ Proof
        intcall_args_accesses_subset) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   (* Return to the caller context for the entry and lock outcomes. *)
+  `gas_path ctx func s0 0 (OK entry)` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+       (qspec_then `DF (storage_trace_horizon ed.storage_trace)` mp_tac) >>
+     disch_then (mp_tac o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_erase) >>
+     simp[]) >>
   mp_tac (intcall_args_after_defaults_data
     |> Q.INST_TYPE [`:'a` |-> `:'b`, `:'b` |-> `:'a`]
     |> PURE_REWRITE_RULE [listTheory.APPEND]
     |> Q.INST [`tops` |-> `callee_tops`,`rtv` |-> `ret_tv`,
-         `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
          `ilabel` |-> `internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
              (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
              cenv.ce_is_ctor`]) >>
