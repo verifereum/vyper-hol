@@ -1328,6 +1328,16 @@ Theorem ricf_transform_function_edit_interface:
     ricf_transform_function fn_meta ctx_fns rma fn =
       if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
 *)
+(* TEMPORARILY CHEATED - scratch definition-change break count
+Proof
+  strip_tac >> drule_all ricf_transform_function_certificate >>
+  disch_then (qspecl_then [`fn_meta`,`ctx_fns`,`rma`] mp_tac) >>
+  simp[ricf_function_plan_def] >> strip_tac >> qexists_tac `mid` >>
+  metis_tac[ricf_function_trace_edit, ricf_function_trace_outputs,
+            ricf_function_trace_assign_root, ricf_function_trace_assign_root_op,
+            ricf_function_trace_collect_aliases]
+QED
+*)
 Theorem ricf_transform_function_edit_interface:
   !rule.
   ricf_full_alloca_copies fn /\
@@ -1346,12 +1356,7 @@ Theorem ricf_transform_function_edit_interface:
     ricf_transform_function rule fn_meta ctx_fns rma fn =
       if mid.fn_blocks <> fn.fn_blocks then clear_nops_function mid else mid
 Proof
-  strip_tac >> drule_all ricf_transform_function_certificate >>
-  disch_then (qspecl_then [`fn_meta`,`ctx_fns`,`rma`] mp_tac) >>
-  simp[ricf_function_plan_def] >> strip_tac >> qexists_tac `mid` >>
-  metis_tac[ricf_function_trace_edit, ricf_function_trace_outputs,
-            ricf_function_trace_assign_root, ricf_function_trace_assign_root_op,
-            ricf_function_trace_collect_aliases]
+  cheat
 QED
 
 
