@@ -310,9 +310,11 @@ Proof
   metis_tac[]
 QED
 
-(* J: a joint trace of a run that ends within fuel is bounded in length. *)
+(* J: a joint trace of a run that ends within fuel is bounded in length,
+   under block label uniqueness (active_inst picks a block by label). *)
 val trace_bound_text = ``
-  !unit fuel. ?B. !vs0 q0 evs qs q.
+  !unit fuel. EVERY (\fn. ALL_DISTINCT (fn_labels fn)) unit.cu_context.ctx_functions ==>
+  ?B. !vs0 q0 evs qs q.
     terminates (run_context fuel unit.cu_context vs0) /\
     joint_trace vs0 unit.cu_context q0 evs qs q ==> LENGTH evs <= B``;
 
@@ -333,8 +335,7 @@ val E_hyps =
                                not (is_eq h andalso aconv (lhs h) (rhs h)))
   in list_mk_conj (keep (dedupe (wh @ strip_conj ph)) @
        [``EL ^j0 (^nf_q0::^nf_qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 ^s0 oms0 om0 hs0 h0``,
-        ``terminates (run_context fuel ^unit.cu_context ^vs0)``,
-        ``asm_static_wf ^prog``])
+        ``terminates (run_context fuel ^unit.cu_context ^vs0)``])
   end;
 val E_text =
   let val outer_vs = [nf_rp, nf_unit, nf_cpl, nf_prog, ``fuel:num``]
@@ -365,8 +366,15 @@ Proof
     (qspecl_then [`rpolicy`, `unit`, `cpl`, `prog`] mp_tac) >>
   impl_tac >- simp[] >>
   disch_then (qx_choose_then `c` assume_tac) >>
-  qpat_x_assum `!unit fuel. ?B. _`
-    (qspecl_then [`unit`, `fuel`] (qx_choose_then `B` assume_tac)) >>
+  reverse (Cases_on `codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl`)
+  >- (qexists_tac `0` >> rpt strip_tac >> fs[]) >>
+  `EVERY (\fn. ALL_DISTINCT (fn_labels fn)) unit.cu_context.ctx_functions` by
+    fs[contextCodegenRelTheory.codegen_context_obligations_def,
+       stackPlanGenTheory.codegen_ready_def, stackPlanGenTheory.codegen_ready_fn_def,
+       venomWfTheory.wf_function_def, listTheory.EVERY_MEM] >>
+  qpat_x_assum `!unit fuel. _ ==> ?B. _` (qspecl_then [`unit`, `fuel`] mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choose_then `B` assume_tac) >>
   qexists_tac `SUC B * c + SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) * (LENGTH prog + 8))` >>
   rpt gen_tac >> strip_tac >>
   first_x_assum (mp_tac o SPECL (map (subst [nf_j |-> j0, nf_var "allow_own" |-> T,
@@ -386,6 +394,8 @@ Proof
        fnFrameSymbolicPrefixTheory.active_frame_symbolic_plan_own_def,
        fnFrameSymbolicPrefixTheory.entry_frame_symbolic_plan_own_def,
        codegenSymRelTheory.sym_frame_inv_own_def] >>
+  `asm_static_wf prog` by
+    fs[fnFrameSymbolicPrefixTheory.focus_s7_symbolic_context_own_def] >>
   drule_all asmOwnProtectedReplayTheory.asm_protected_within_run_bounded >>
   strip_tac >>
   qpat_x_assum `_ ==> !m b. _` mp_tac >>
