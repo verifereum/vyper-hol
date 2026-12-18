@@ -39,6 +39,7 @@ Theorem raw_call_forced_args_full:
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   return_buf_frame dframe cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -64,6 +65,7 @@ Theorem raw_call_forced_args_full:
       expr_store_bound cx (post_value_type cenv a) av addr tA /\
       tA.vs_current_bb = s1.cs_current_bb /\
       tA.vs_inst_idx = LENGTH s1.cs_current_insts /\ alloca_history func tA /\
+      ghost_sites_placed ctx GA tA /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp tA) /\
       s0.vs_alloca_next <= tA.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx esA GA tnA tA /\
@@ -75,6 +77,7 @@ Theorem raw_call_forced_args_full:
       expr_store_bound cx (post_value_type cenv d) (BytesV bs) data tD /\
       tD.vs_current_bb = s2.cs_current_bb /\
       tD.vs_inst_idx = LENGTH s2.cs_current_insts /\ alloca_history func tD /\
+      ghost_sites_placed ctx GD tD /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp tD) /\
       tA.vs_alloca_next <= tD.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD /\

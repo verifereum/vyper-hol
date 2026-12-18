@@ -7,7 +7,7 @@ Ancestors
   exprSimRawCall exprSimSource wordArgsPtr gasShadowCompileStmtHelpers
   gasShadowState representationCleanPtr gasExemptCert bodyMemoryDefs
   exprLoweringProps exprSimWordArgs fragExec list gasShadow vyperStorageTrace
-  loweringPosts bodyPtrDefs
+  loweringPosts bodyPtrDefs ptrDiscipline finite_map
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyRawRequestInputsMods bodyAugGuardedPrefixMods
   gasOutcomeFullBindMods gasExemptCertMods bodyFullBopRestWordSource
@@ -35,7 +35,7 @@ Theorem raw_call_forced_data_kwargs_full_from_action_kept:
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   return_buf_frame dframe cenv sa s0 /\
-  storage_trace_domain cx st0 esD.storage_trace /\
+  storage_trace_domain cx st0 esD.storage_trace /\ ghost_sites_placed ctx GD tD /\
   (!fn inst u. frag_reachable ctx func tD fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H esD.storage_trace ==>
     expr_post H ctx func cenv cx a es sa s1 s0 esA av addr tA /\
@@ -87,6 +87,7 @@ Theorem raw_call_forced_data_kwargs_full_from_action_kept:
       ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
     ~tk.vs_halted /\ tk.vs_current_bb = s5.cs_current_bb /\
     tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
+    ghost_sites_placed ctx GK tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs /\
     t4.vs_memory = tD.vs_memory /\ tn4.t_mem = tnD.t_mem /\
@@ -183,6 +184,16 @@ Resume raw_call_forced_data_kwargs_full_from_action_kept[entry]:
      qpat_assum `!H D d. stmt_state_rel _ _ _ _ _ _ tD /\ _ ==> _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> first_x_assum drule >>
      simp[expr_post_def] >> metis_tac[]) >>
+  `t4.vs_initial_fmp = tD.vs_initial_fmp` by
+    (qpat_assum `(t4 with <|vs_vars := tD.vs_vars; vs_inst_idx := tD.vs_inst_idx|>) = tD`
+       mp_tac >> simp[venomStateTheory.venom_state_component_equality]) >>
+  `ghost_sites_placed ctx G4 t4` by
+    (qpat_assum `G4 = DRESTRICT GD (COMPL {l}) |+ (p,(base',cap'))`
+       (fn eq => simp[eq,ghost_sites_placed_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]) >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >>
+     qpat_assum `ghost_sites_placed ctx GD tD`
+       (mp_tac o REWRITE_RULE [ghost_sites_placed_def]) >>
+     metis_tac[]) >>
   `return_buf_frame dframe cenv s4 t4` by
     (qpat_assum `!sa d. _ ==> _ /\ return_buf_frame _ _ _ t4`
        (qspecl_then [`s2`,`dframe`] mp_tac) >> simp[]) >>
@@ -288,7 +299,7 @@ Theorem raw_call_forced_data_kwargs_full_from_action:
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
   return_buf_frame dframe cenv sa s0 /\
-  storage_trace_domain cx st0 esD.storage_trace /\
+  storage_trace_domain cx st0 esD.storage_trace /\ ghost_sites_placed ctx GD tD /\
   (!fn inst u. frag_reachable ctx func tD fn inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H esD.storage_trace ==>
     expr_post H ctx func cenv cx a es sa s1 s0 esA av addr tA /\
@@ -340,6 +351,7 @@ Theorem raw_call_forced_data_kwargs_full_from_action:
       ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
     ~tk.vs_halted /\ tk.vs_current_bb = s5.cs_current_bb /\
     tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
+    ghost_sites_placed ctx GK tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
