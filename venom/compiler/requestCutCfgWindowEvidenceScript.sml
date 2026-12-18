@@ -6,6 +6,7 @@ Ancestors
   createHaltDefs decodeAbortDefs contextCodegenRel venomEffects venomWf
   venomExecSemantics venomExecProofs venomInstProofs1 venomInst venomState
   venomWfProps unitShapeDefs venomPassSchedule dftGasToListReachBoundary
+  dftCreateHaltWindow
   stateFrame stateEquiv finite_map pred_set list rich_list arithmetic pair words
 
 Triviality create_halt_window_instruction:
@@ -230,14 +231,28 @@ Theorem supply_window_create_halt_run[local]:
   s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
   phi_prefix_length bb.bb_instructions <= s.vs_inst_idx /\
   supply_state_agree fn s t /\
-  create_halt_run (lowered_mem_fact eom C) fn bb j tv s ==>
-  create_halt_run (lowered_mem_fact eom C') fn'
+  create_halt_run
+    (\fn' i u. lowered_mem_fact eom C fn' i u /\ (X \/ inst_create_size_ok i u))
+    fn bb j tv s ==>
+  create_halt_run
+    (\fn' i u. lowered_mem_fact eom C' fn' i u /\ (X \/ inst_create_size_ok i u)) fn'
     (supply_block_image pred target split repls bb) j tv t
 Proof
   strip_tac >>
   irule supply_window_create_halt_run_by >> simp[] >>
-  qexistsl_tac [`lowered_mem_fact eom C`, `fn`, `s`] >>
-  simp[] >> metis_tac[supply_window_fact]
+  qexistsl_tac
+    [`\fn' i u. lowered_mem_fact eom C fn' i u /\ (X \/ inst_create_size_ok i u)`,
+     `fn`, `s`] >>
+  BETA_TAC >> simp[] >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `lowered_mem_fact eom C' fn' i b` by metis_tac[supply_window_fact] >>
+  `MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
+    (conj_tac >- metis_tac[lookup_block_MEM] >>
+     gvs[get_instruction_def, AllCaseEqs(), EL_MEM]) >>
+  `!op. MEM op i.inst_operands ==> eval_operand op a = eval_operand op b` by
+    (rpt strip_tac >> irule supply_eval_operand_agree >>
+     simp[] >> metis_tac[supply_operand_in_fn]) >>
+  drule create_size_ok_agree >> metis_tac[]
 QED
 
 Triviality supply_window_pin:
@@ -278,11 +293,11 @@ QED
 
 Theorem cfg_cursors_create_halt_exempt:
   !C rounds cells. cfg_norm_cursors C rounds cells ==>
-  create_halt_exempt (lowered_mem_fact eom C8) (FST (SND (HD rounds)))
+  create_halt_exempt (\fn' i u. lowered_mem_fact eom C8 fn' i u /\ (X \/ inst_create_size_ok i u)) (FST (SND (HD rounds)))
     (SND (FST (HD cells)) with vs_outcomes :=
        TAKE (k - LENGTH (SND (FST (HD cells))).vs_requests)
          (SND (FST (HD cells))).vs_outcomes) ==>
-  create_halt_exempt (lowered_mem_fact eom C8) (FST (SND (LAST rounds)))
+  create_halt_exempt (\fn' i u. lowered_mem_fact eom C8 fn' i u /\ (X \/ inst_create_size_ok i u)) (FST (SND (LAST rounds)))
     (SND (FST (LAST cells)) with vs_outcomes :=
        TAKE (k - LENGTH (SND (FST (LAST cells))).vs_requests)
          (SND (FST (LAST cells))).vs_outcomes)
@@ -345,11 +360,11 @@ Theorem request_cut_window_evidence_cfg_norm:
   LENGTH s8.vs_requests <= k /\
   (~in_static_abort_prefix fn8 s8 ==>
    lowered_mem_fact eom C8 fn8 inst8 s8 \/
-   create_halt_exempt (lowered_mem_fact eom C8) fn8
+   create_halt_exempt (\fn' i u. lowered_mem_fact eom C8 fn' i u /\ (X \/ inst_create_size_ok i u)) fn8
      (s8 with vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes)) ==>
   ~in_static_abort_prefix fn9 s9 ==>
   lowered_mem_ok eom (w2n s9.vs_initial_fmp) C9 fn9 inst9 s9 \/
-  create_halt_exempt (lowered_mem_fact eom C9) fn9
+  create_halt_exempt (\fn' i u. lowered_mem_fact eom C9 fn' i u /\ (X \/ inst_create_size_ok i u)) fn9
     (s9 with vs_outcomes := TAKE (k - LENGTH s9.vs_requests) s9.vs_outcomes)
 Proof
   PairCases_on `current` >>
