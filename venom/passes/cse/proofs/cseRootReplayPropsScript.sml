@@ -1,6 +1,41 @@
 Theory cseRootReplayProps
-Ancestors cseReplayProps cseObservationProps availExprDefs venomWf venomInst venomEffects venomExecSemantics venomInstProps venomState
+Ancestors cseReplayProps cseWrapperProps cseObservationProps availExprDefs venomWf venomInst venomEffects venomExecSemantics venomInstProps venomState
 Libs cseReplayLib
+
+(* Eligible singleton instructions change only their declared result.  The
+   result-shape conclusion also excludes Abort/Halt/IntRet without assuming OK. *)
+Theorem cse_singleton_result_shape:
+ inst_wf inst /\ inst.inst_outputs = [x] /\
+ ~is_pseudo inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
+ ~is_terminator inst.inst_opcode /\ ~avail_nonidempotent inst.inst_opcode /\
+ ~is_alloca_op inst.inst_opcode ==>
+ (?e. step_inst n ctx inst s = Error e) \/
+ (?v. step_inst n ctx inst s = OK (update_var x v s))
+Proof
+ strip_tac >>
+ `inst.inst_opcode <> INVOKE` by
+   (strip_tac >> gvs[availExprDefsTheory.avail_nonidempotent_def,
+                    venomEffectsTheory.is_nonidempotent_def]) >>
+ simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
+ Cases_on `inst.inst_opcode` >>
+ gvs[venomInstTheory.is_pseudo_def, venomInstTheory.is_terminator_def,
+     availExprDefsTheory.avail_nonidempotent_def,
+     venomEffectsTheory.is_nonidempotent_def, venomInstTheory.is_alloca_op_def] >>
+ cseReplayLib.selected_base_tac >>
+ FIRST [irule exec_pure1_singleton_shape, irule exec_pure2_singleton_shape,
+        irule exec_pure3_singleton_shape, irule exec_read0_singleton_shape,
+        irule exec_read1_singleton_shape, all_tac] >> simp[] >>
+ gvs[venomWfTheory.inst_wf_def]
+ >- (qexists `s.vs_fmp` >> simp[])
+ >- metis_tac[] >>
+ `?off sz. inst.inst_operands = [off; sz]` by
+   (qpat_x_assum `LENGTH inst.inst_operands = 2` mp_tac >>
+    simp[listTheory.LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
+ rename1 `inst.inst_operands = [off; sz]` >>
+ Cases_on `eval_operand off s`
+ >- simp[] >>
+ Cases_on `eval_operand sz s` >> simp[] >> metis_tac[]
+QED
 
 Theorem exec_pure1_output_replay:
  src.inst_outputs = [y] /\ inst.inst_outputs = [x] /\

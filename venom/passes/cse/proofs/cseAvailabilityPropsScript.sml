@@ -417,7 +417,9 @@ Proof
  Cases_on `i.inst_opcode` >>
  simp[venomInstTheory.is_pseudo_def, venomInstTheory.is_terminator_def,
       avail_nonidempotent_def, is_nonidempotent_def] >>
- simp[venomWfTheory.inst_wf_def, subst_op_map_def] >>
+ PURE_REWRITE_TAC[inst_wf_def] >>
+ qpat_assum `i.inst_opcode = _` (fn th => PURE_REWRITE_TAC
+   [th, instruction_accfupds, opcode_case_def, listTheory.LENGTH_MAP]) >>
  strip_tac >> simp[subst_op_map_def]
 QED
 
@@ -622,6 +624,35 @@ Proof
  metis_tac[step_preserves_non_output_vars]
 QED
 
+
+Theorem cse_query_wrapper_success[local]:
+ (∀f i s t v.
+    MAP (λop. eval_operand op s) i.inst_operands =
+    MAP (λop. eval_operand op t) i.inst_operands ∧
+    exec_pure1 f i t = OK v ⇒ ∃u. exec_pure1 f i s = OK u) ∧
+ (∀f i s t v.
+    MAP (λop. eval_operand op s) i.inst_operands =
+    MAP (λop. eval_operand op t) i.inst_operands ∧
+    exec_pure2 f i t = OK v ⇒ ∃u. exec_pure2 f i s = OK u) ∧
+ (∀f i s t v.
+    MAP (λop. eval_operand op s) i.inst_operands =
+    MAP (λop. eval_operand op t) i.inst_operands ∧
+    exec_pure3 f i t = OK v ⇒ ∃u. exec_pure3 f i s = OK u) ∧
+ (∀f i s t v. exec_read0 f i t = OK v ⇒ ∃u. exec_read0 f i s = OK u) ∧
+ (∀f i s t v.
+    MAP (λop. eval_operand op s) i.inst_operands =
+    MAP (λop. eval_operand op t) i.inst_operands ∧
+    exec_read1 f i t = OK v ⇒ ∃u. exec_read1 f i s = OK u) ∧
+ ∀f i s t v.
+    MAP (λop. eval_operand op s) i.inst_operands =
+    MAP (λop. eval_operand op t) i.inst_operands ∧
+    exec_write2 f i t = OK v ⇒ ∃u. exec_write2 f i s = OK u
+Proof
+ simp[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read0_def,
+      exec_read1_def, exec_write2_def, AllCaseEqs()] >>
+ rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
 Theorem cse_query_base_success[local]:
  ¬is_pseudo i.inst_opcode ∧ ¬is_terminator i.inst_opcode ∧
  ¬avail_nonidempotent i.inst_opcode ∧ ¬is_alloca_op i.inst_opcode ∧
@@ -637,9 +668,12 @@ Proof
  gvs[is_pseudo_def, is_terminator_def, avail_nonidempotent_def,
      is_nonidempotent_def, is_alloca_op_def] >>
  cseReplayLib.selected_base_tac >>
- gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read0_def,
-     exec_read1_def, exec_write2_def, eval_operands_def, AllCaseEqs()] >>
- metis_tac[]
+ FIRST (map (fn th => irule th >> qexistsl_tac [`t`, `v`] >> simp[])
+     (CONJUNCTS cse_query_wrapper_success) @ [ALL_TAC]) >>
+ gvs[eval_operands_def, AllCaseEqs()] >>
+ FIRST (map (fn th => irule th >> qexistsl_tac [`t`, `v`] >> simp[])
+     (CONJUNCTS cse_query_wrapper_success) @ [ALL_TAC]) >>
+ gvs[exec_write2_def, eval_operands_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 Theorem cse_nonlocation_writes[local]:
