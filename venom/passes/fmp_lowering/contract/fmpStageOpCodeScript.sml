@@ -1,6 +1,6 @@
 Theory fmpStageOpCode
 Ancestors
-  fmpStageTermSimJump fmpStageControl fmpStageOpBase fmpStageRel
+  fmpStageTermSimJump fmpStageControl fmpStageOpBase fmpStageRel fmpStageFocus
   ptrStaticDiscipline ptrDiscipline o1PassContract contextCodegenRel
   venomWf fmpReclaimDefs fmpAnalysisDefs venomExecProofs
   venomExecSemantics venomState venomInst list rich_list fmpLowerDefs
@@ -134,12 +134,12 @@ QED
 (* Why: a kept instruction runs at the control map's index on the target,
    past its point's restore when that has run; an unrestored point is no
    reclaim point (fmp_stage_plan_point), so it has no restore. *)
-Theorem fmp_stage_target_inst_from_layout:
+Theorem fmp_frame_target_inst_at:
   wf_function fn /\ pre_fmp_opcode inst.inst_opcode /\ active_inst fn inst s /\
   ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
   (~restored ==> ~is_terminator inst.inst_opcode) /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tv s t ==>
   active_inst fn' inst t
 Proof
   strip_tac >>
@@ -150,7 +150,7 @@ Proof
      irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
   `bb_well_formed bb` by
     (drule lookup_block_MEM >> fs[wf_function_def, EVERY_MEM]) >>
-  gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+  gvs[fmp_frame_rel_at_def] >>
   drule_all fmp_stage_kept_inst_at >> strip_tac >>
   simp[active_inst_def] >> qexists_tac `bb'` >>
   imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
@@ -161,6 +161,18 @@ Proof
   gvs[fmp_is_reclaim_point_def, fmp_callee_info_def,
       fmp_invoke_target_def] >>
   rpt strip_tac >> gvs[is_terminator_def]
+QED
+
+Theorem fmp_stage_target_inst_from_layout:
+  wf_function fn /\ pre_fmp_opcode inst.inst_opcode /\ active_inst fn inst s /\
+  ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
+  (~restored ==> ~is_terminator inst.inst_opcode) /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
+  active_inst fn' inst t
+Proof
+  strip_tac >> fs[fmp_stage_rel_focus_iff, fmp_focus_rel_at_def] >>
+  drule_all (SRULE [MEM] fmp_frame_target_inst_at) >> simp[]
 QED
 
 Theorem fmp_stage_target_inst:
