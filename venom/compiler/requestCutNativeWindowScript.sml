@@ -5,7 +5,8 @@ Ancestors
   frameJointTrace frameJointTransition opcodeClass venomEffects
   venomExecSemantics venomExecProofs venomInst venomState venomWf
   createHaltGasPath jointRequestCut frameRawProjection contextRawReachable
-  venomInstProofs1 contextCodegenRel decodeAbortDefs relation list rich_list arithmetic
+  venomInstProofs1 venomCallOracleDefs extCallOracle contextCodegenRel decodeAbortDefs
+  relation list rich_list arithmetic
 
 Triviality native_window_ordinary:
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -64,11 +65,11 @@ Triviality native_window_clip_step:
   EVERY inst_wf bb.bb_instructions /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   s.vs_inst_idx < j /\ LENGTH s.vs_requests <= k /\
-  create_halt_run (\_ _ _. T) (fn:ir_function) bb j tv
+  create_halt_run M (fn:ir_function) bb j tv
     (s with vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes) /\
   step_inst_base inst s = OK post /\ ~is_terminator inst.inst_opcode ==>
   LENGTH post.vs_requests <= k /\
-  ?ts. create_halt_run (\_ _ _. T) (fn:ir_function) bb j ts
+  ?ts. create_halt_run M (fn:ir_function) bb j ts
     (next_inst post with vs_outcomes :=
       TAKE (k - LENGTH post.vs_requests) post.vs_outcomes)
 Proof
@@ -223,7 +224,7 @@ Resume native_window_chain[endpoint]:
   `get_instruction bb (t with vs_outcomes := []).vs_inst_idx = SOME inst'` by simp[] >>
   drule_all_then strip_assume_tac native_window_opcode >>
   mp_tac (Q.INST [`s` |-> `t`, `post` |-> `t'`, `inst` |-> `inst'`,
-    `fn` |-> `current_fn`, `k` |-> `LENGTH t.vs_requests`] native_window_clip_step) >>
+    `fn` |-> `current_fn`, `M` |-> `\_ _ _. T`, `k` |-> `LENGTH t.vs_requests`] native_window_clip_step) >>
   impl_tac >- simp[] >> fs[NOT_LESS_EQUAL]
 QED
 
@@ -316,4 +317,122 @@ Proof
              `oms'` |-> `oms`, `om'` |-> `om`, `hs'` |-> `hs`, `h'` |-> `h`]
       native_window_chain)) >>
   fs[]
+QED
+
+Triviality native_window_rtc_clip:
+  EVERY inst_wf bb.bb_instructions ==>
+  !s t. RTC (\x y. block_step bb x = (OK y,F)) s t ==>
+    !tv. LENGTH s.vs_requests <= k /\ t.vs_inst_idx = j /\
+      create_halt_run M (fn:ir_function) bb j tv
+        (s with vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes) ==>
+    ?ts. create_halt_run M fn bb j ts
+      (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)
+Proof
+  strip_tac >> ho_match_mp_tac RTC_STRONG_INDUCT >> BETA_TAC >> conj_tac >- metis_tac[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qx_gen_tac `tv` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `block_step bb s = (OK u,F)` >>
+  `?i. get_instruction bb s.vs_inst_idx = SOME i` by
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) pin_run_fetch >> simp[]) >>
+  drule_all_then strip_assume_tac halt_step_ok >>
+  rename1 `step_inst_base i s = OK post` >>
+  Cases_on `s.vs_inst_idx = j` >- suspend "terminal" >>
+  `s.vs_inst_idx < j` by
+    (drule_then (mp_tac o SIMP_RULE (srw_ss()) []) create_halt_run_index_le >> decide_tac) >>
+  drule_all_then strip_assume_tac native_window_clip_step >>
+  first_x_assum irule >> fs[next_inst_def] >> qexists_tac `ts` >> simp[next_inst_def]
+QED
+
+Resume native_window_rtc_clip[terminal]:
+  `!a b. RTC (\x y. block_step bb x = (OK y,F)) a b ==> a.vs_inst_idx <= b.vs_inst_idx` by
+    (ho_match_mp_tac RTC_INDUCT >> BETA_TAC >> conj_tac >- simp[] >>
+     rpt strip_tac >> drule_then assume_tac block_step_continue_inst_idx >> decide_tac) >>
+  `u.vs_inst_idx = s.vs_inst_idx + 1` by
+    (drule_then mp_tac block_step_continue_inst_idx >> simp[]) >>
+  first_x_assum drule >> simp[]
+QED
+
+Finalise native_window_rtc_clip
+
+Triviality native_create_request_record:
+  MEM inst.inst_opcode [CREATE; CREATE2] /\
+  eval_operand (EL 0 inst.inst_operands) s = SOME value /\
+  eval_operand (EL 1 inst.inst_operands) s = SOME off /\
+  eval_operand (EL 2 inst.inst_operands) s = SOME sz /\
+  step_inst_base inst s = OK post ==>
+  post.vs_requests = s.vs_requests ++
+    [venom_create_request s value off sz
+       (if inst.inst_opcode = CREATE then NONE
+        else eval_operand (EL 3 inst.inst_operands) s)]
+Proof
+  simp[MEM] >> rpt strip_tac >>
+  gvs[step_inst_base_opcode_eqs, AllCaseEqs(), eval_operands_def,
+      exec_create_def, consume_create_outcome_eq, record_request_def,
+      update_var_def, take_outcome_rest]
+QED
+
+Theorem request_cut_native_window_recorded:
+  EVERY inst_wf bb.bb_instructions /\
+  LENGTH s.vs_requests <= k /\
+  LENGTH (FILTER (\i. i.inst_opcode = GAS)
+    (TAKE (j - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions)))
+       <= LENGTH s.vs_gas_readings /\
+  create_halt_run
+    (\fn i st.
+      M fn i st /\
+      (st.vs_inst_idx = j ==>
+        st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+        st.vs_gas_readings = RD ++ pad /\
+        ?value off.
+          eval_operand (EL 0 i.inst_operands) st = SOME value /\
+          eval_operand (EL 1 i.inst_operands) st = SOME off /\
+          venom_create_request st value off SZ
+            (if i.inst_opcode = CREATE then NONE
+             else eval_operand (EL 3 i.inst_operands) st) = rq))
+    (fn:ir_function) bb j {} (s with <|vs_gas_readings := s.vs_gas_readings ++ pad;
+                                      vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes|>) /\
+  RTC (\x y. block_step bb x = (OK y,F)) s t /\
+  t.vs_inst_idx = j /\ get_instruction bb j = SOME inst /\
+  LENGTH t.vs_requests = k /\ step_inst fuel ctx inst t = OK post ==>
+  LENGTH RQ = k /\ post.vs_requests = RQ ++ [rq]
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `P = \(fn:ir_function) i st.
+    st.vs_inst_idx = j ==>
+    st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ /\
+    ?value off.
+      eval_operand (EL 0 i.inst_operands) st = SOME value /\
+      eval_operand (EL 1 i.inst_operands) st = SOME off /\
+      venom_create_request st value off SZ
+        (if i.inst_opcode = CREATE then NONE
+         else eval_operand (EL 3 i.inst_operands) st) = rq` >>
+  qabbrev_tac `clipped = s with vs_outcomes := TAKE (k - LENGTH s.vs_requests) s.vs_outcomes` >>
+  `create_halt_run P fn bb j {}
+    (clipped with vs_gas_readings := clipped.vs_gas_readings ++ pad)` by
+    (irule create_halt_run_mono >> simp[] >>
+     qpat_assum `create_halt_run _ fn bb j {} _` (fn th =>
+       let val M0 = hd (snd (strip_comb (concl th))) in qexistsl_tac [`^M0`, `{}`] end) >>
+     fs[Abbr `P`, Abbr `clipped`, venom_state_fupdcanon]) >>
+  `create_halt_run P fn bb j {} clipped` by
+    (irule create_halt_run_unpad >> conj_tac >- simp[Abbr `clipped`] >>
+     qexists_tac `pad` >>
+     simp[Abbr `P`, eval_operand_def, lookup_var_def, venom_create_request_def,
+       read_memory_def]) >>
+  `?ts. create_halt_run P fn bb j ts (t with vs_outcomes := [])` by
+    (qpat_assum `RTC _ s t` (fn th =>
+       qpat_assum `EVERY inst_wf bb.bb_instructions` (fn wf =>
+         mp_tac (MATCH_MP (SPEC_ALL (MATCH_MP
+           (Q.INST [`M` |-> `P`] native_window_rtc_clip) wf)) th))) >>
+     disch_then (qspec_then `{}:string set` mp_tac) >>
+     simp[Abbr `clipped`]) >>
+  `(t with vs_outcomes := []).vs_inst_idx = j /\
+   get_instruction bb (t with vs_outcomes := []).vs_inst_idx = SOME inst` by simp[] >>
+  drule_all_then strip_assume_tac pin_run_terminal >>
+  qpat_x_assum `P fn inst _` mp_tac >>
+  simp[Abbr `P`, eval_operand_def, lookup_var_def, venom_create_request_def, read_memory_def] >>
+  strip_tac >>
+  `step_inst_base inst t = OK post` by
+    (mp_tac (Q.SPECL [`fuel`, `ctx`, `inst`, `t`] step_inst_non_invoke) >> fs[MEM]) >>
+  mp_tac (Q.INST [`s` |-> `t`, `sz` |-> `SZ`] native_create_request_record) >>
+  gvs[eval_operand_def, lookup_var_def, venom_create_request_def, read_memory_def]
 QED

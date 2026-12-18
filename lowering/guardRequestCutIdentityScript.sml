@@ -6,7 +6,7 @@
  *)
 Theory guardRequestCutIdentity
 Ancestors
-  fnFrameRequestPrefix jointRequestCut e2eRequestCutDefs
+  fnFrameRequestPrefix jointRequestCut e2eRequestCutDefs requestCutNativeWindow
   createHaltDefs createHaltRun createHaltWindowInduction createHaltRunPin fnFrameSymbolicPrefix finite_map
   stackOpSim venomExecProofs venomEffects venomInst asmWf asmSem asmIR combin pred_set o1PassContract extCallOracle
   e2eOptEntry ownSymSrcUnit gasFocusOptLabelFlow asmOptimizer asmDataEnv asmSymOwnStep
@@ -526,6 +526,23 @@ Resume codegen_request_cut_outcome_identity[window_gas_available]:
        SND (EL (LENGTH t.vs_requests) (call_trace es))) =
        EL (LENGTH t.vs_requests) (call_trace es)` by simp[] >>
      gvs[EL_MEM]) >>
-  simp[] >>
-  suspend "identity_exact_request"
+  `RTC (\x y. block_step bb x = (OK y,F)) s0 t /\
+    t.vs_inst_idx = j /\ get_instruction bb j = SOME inst` by
+    (mp_tac (Q.SPECL [`vs0`, `out.po_unit.cu_context`, `q0`, `evs`, `qs`, `stk`,
+       `PG`, `G`, `tn`, `fn`, `inst`, `t`, `oms`, `om`, `hs`, `h`, `j0`, `stk0`,
+       `PG0`, `G0`, `tn0`, `fn0`, `inst0`, `s0`, `oms0`, `om0`, `hs0`, `h0`,
+       `bb`, `j`, `cplan`, `LENGTH t.vs_requests`, `n`, `pad`, `RQ`, `SZ`, `rq`,
+       `RD`, `fuel`, `t'`] request_cut_native_window_path) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `n`])) >>
+     disch_then ACCEPT_TAC) >>
+  `LENGTH RQ = LENGTH t.vs_requests /\ t'.vs_requests = RQ ++ [rq]` by
+    (mp_tac (BETA_RULE (Q.INST
+       [`M` |-> `\f i st. decode_read_at f i st \/ source_memory_reads_disjoint cplan i st`,
+        `s` |-> `s0`, `fn` |-> `fn0`, `ctx` |-> `out.po_unit.cu_context`,
+        `post` |-> `t'`, `k` |-> `LENGTH t.vs_requests`] request_cut_native_window_recorded)) >>
+     impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[Abbr `n`])) >>
+     disch_then ACCEPT_TAC) >>
+  fs[EL_APPEND_EQN]
 QED
+
+Finalise codegen_request_cut_outcome_identity
