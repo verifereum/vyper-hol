@@ -3,6 +3,7 @@ Theory boolChainFullFinish
 Ancestors
   boolChainFullControl boolChainWordPost exprSimWordArgs exprSimMemDefs
   vyperStorageFootprint vyperInterpreter vyperValue vyperState
+  ptrDiscipline ghostSitePlacement venomInst
   bodyPtrDefs bodyPtrIfExpAssignFrame[qualified] compileEnv venomExecSemantics venomState valueEncoding loweringSlice
 
 Theorem bool_chain_full_finish_kept:
@@ -27,6 +28,7 @@ Theorem bool_chain_full_finish_kept:
     expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
     z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
     alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+    (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Gz z) /\
     s0.vs_alloca_next <= z.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
     ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\
@@ -49,6 +51,18 @@ Proof
   `tf.t_mem = tn.t_mem` by
     (qpat_assum `tf = step_taint _ _ _ _` (fn eq => rewrite_tac[eq]) >>
      drule_then (fn eq => simp[NoAsms,eq]) bodyPtrIfExpAssignFrameTheory.assign_taint) >>
+  `ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Gz z` by
+    (strip_tac >>
+     `op_prov G src = NONE` by fs[ptr_val_ok_def] >>
+     `ghost_sites_placed ctx G z` by
+       (qpat_assum `z = jump_to _ _` SUBST1_TAC >>
+        fs[ghost_sites_placed_def, jump_to_def, update_var_def] >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `Gz = step_prov _ _ _ _` SUBST1_TAC >>
+     simp[step_prov_def, out_prov_def, mk_inst_def, first_prov_def] >>
+     irule ghost_sites_placed_set_prov >> simp[] >>
+     qpat_assum `z = _` (fn eq => qpat_assum `ghost_sites_placed ctx G z`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
   simp[] >> gvs[jump_to_def, update_var_def]
 QED
 
@@ -74,6 +88,7 @@ Theorem bool_chain_full_finish:
     expr_post H ctx func cenv cx root es0 sa0 exit s0 ee (BoolV b) (Var rv) z /\
     z.vs_current_bb = exit.cs_current_bb /\ z.vs_inst_idx = LENGTH exit.cs_current_insts /\
     alloca_history func z /\ (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+    (ghost_sites_placed ctx G u ==> ghost_sites_placed ctx Gz z) /\
     s0.vs_alloca_next <= z.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
     ptr_val_ok cx (BaseT BoolT) (BoolV b) (Var rv) Gz tf z /\

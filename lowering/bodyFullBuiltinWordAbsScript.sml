@@ -1,6 +1,7 @@
 (* Joint finite-horizon simulation of Abs. *)
 Theory bodyFullBuiltinWordAbs
 Ancestors
+  gasOriginGhostSitePlacement[qualified]
   exprSimAbsSource
   bodyFullPreds bodySimFull bodyFullGhostFrame gasOutcomeFullCompose
   exprSimWordBuiltins exprSimUnopProps fragGasSeqPtr builtinProps
@@ -135,6 +136,7 @@ Theorem abs_suffix_success_full:
     z.vs_immutables = s.vs_immutables /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK z,G',tn') /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn' z)
@@ -154,6 +156,20 @@ Proof
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!D. inst_seq_ptr D lo ctx fn PG G tn
       (emitted_insts sa sb) s G' tn')` by suspend "ghosts" >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
+    (disch_tac >>
+     qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+       (qspec_then `DF (storage_trace_horizon es.storage_trace)`
+         (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+           gasOriginGhostSitePlacementTheory.inst_seq_ptr_ghost_sites_placed))) >>
+     asm_rewrite_tac[] >>
+     drule abs_suffix_opcodes >> strip_tac >>
+     `EVERY (\opc. (~is_terminator opc /\ opc <> INVOKE /\
+                    opc <> PARAM /\ (opc = DALLOCA ==> ctx_has_dalloca ctx)) /\
+                   opc <> ALLOCA /\ opc <> DALLOCA)
+        (MAP (\i. i.inst_opcode) (emitted_insts sa sb))` by
+       (simp[is_terminator_def]) >>
+     fs[EVERY_MAP, EVERY_MEM] >> metis_tac[]) >>
   qexistsl_tac [`t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)`,
                 `G'`, `tn'`] >>
   simp[lookup_var_def] >>
