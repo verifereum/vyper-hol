@@ -3773,7 +3773,6 @@ val request_cut_frontier_cases_own_text = close_tm ``
    ((inst9 = inst8 /\ inst8.inst_opcode <> INVOKE /\
      (?post9. step_inst 0 unit.cu_context inst9 s9 = Halt post9 \/
              ?a. step_inst 0 unit.cu_context inst9 s9 = Abort a post9) /\
-     ~in_revert_forward fn9 s9 /\
      visit_memory_guard cpl inst9 s9 /\
      (!dst x sz src off. inst9.inst_opcode = CODECOPY /\
          inst9.inst_operands = [dst; Var x; sz] /\ code_end_var fn9 x /\
