@@ -107,7 +107,7 @@ Theorem bp_handle_inst_nop:
   inst.inst_opcode = NOP ==> bp_handle_inst r inst = (F,r)
 Proof
   strip_tac >> simp[bp_handle_inst_def] >>
-  Cases_on `inst_output inst` >> simp[]
+  Cases_on `inst_output inst` >> simp[bp_add_possible_ptrs_def]
 QED
 
 Theorem bp_analyze_clear_nops:
