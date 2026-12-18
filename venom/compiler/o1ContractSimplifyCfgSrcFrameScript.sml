@@ -17,6 +17,8 @@ Ancestors
   simplifyCfgStruct venomWf opcodeClass simplifyCfgBypassSemantics o1ComposeSupport
   simplifyCfgReadWindow
 
+fun at_plain_entry th = SIMP_RULE (srw_ss()) [] (Q.SPEC `F` th)
+
 Theorem scfg_phis_prov_no_phi:
   EVERY (\i. i.inst_opcode <> PHI) xs ==>
   phis_prov prev G xs = G
@@ -251,7 +253,7 @@ Theorem scfg_frame_reachable_reindex:
   !j. active_inst fn j s ==> frame_reachable F vs C stk PG G tn fn j s
 Proof
   simp[Once frame_reachable_cases] >> rpt strip_tac >>
-  metis_tac[frame_reachable_rules]
+  metis_tac[at_plain_entry frame_reachable_rules]
 QED
 
 Theorem scfg_enters_no_phi_agree:
@@ -475,7 +477,7 @@ Proof
     Q = (\G tn f i s. guard ==> ~decode_stop G tn f s) ==>
     P vs C stk PG G tn f i s` suffices_by
     (strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
-  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac >>
+  ho_match_mp_tac (at_plain_entry frame_reachable_while_ind) >> rpt conj_tac >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
@@ -553,7 +555,8 @@ Triviality scfg_reached_call:
 Proof
   strip_tac >>
   `~decode_stop G tn f s` by metis_tac[scfg_control_no_decode_stop] >>
-  rpt strip_tac >> irule frame_reachable_while_call >> simp[] >> metis_tac[]
+  rpt strip_tac >> irule (at_plain_entry frame_reachable_while_call) >>
+  simp[] >> metis_tac[]
 QED
 
 Triviality scfg_reached_ret:
@@ -841,7 +844,7 @@ Theorem scfg_frame_reachable_rooted:
   (!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f) /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==> scfg_rooted C stk fn inst s
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  ho_match_mp_tac (at_plain_entry frame_reachable_ind) >> rpt conj_tac >> rpt strip_tac
   >- (irule scfg_rooted_entry >> metis_tac[])
   >- (irule scfg_rooted_next >> metis_tac[])
   >- (irule scfg_rooted_block >> metis_tac[])
@@ -2618,7 +2621,7 @@ Proof
      cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: fs`, `f`, `nm`] >>
   simp[scfg_saved_stack_def, scfg_saved_call_def, scfg_saved_frame_def,
        scfg_restrict_pos_def, scfg_data_agree_refl] >>
-  conj_tac >- (irule frame_reachable_call >> metis_tac[]) >>
+  conj_tac >- (irule (at_plain_entry frame_reachable_call) >> metis_tac[]) >>
   fs[scfg_saved_stack_def]
 QED
 
@@ -2660,7 +2663,7 @@ Theorem scfg_restrict_frame_witness:
   !C. scfg_restrict_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted ==>
   scfg_restrict_witness vs C stk PG G tn g i s
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  ho_match_mp_tac (at_plain_entry frame_reachable_ind) >> rpt conj_tac >> rpt strip_tac
   >- (irule scfg_restrict_witness_entry >> metis_tac[])
   >- (irule scfg_restrict_witness_next >> metis_tac[])
   >- (irule scfg_restrict_witness_block >> metis_tac[])
@@ -3023,7 +3026,7 @@ Theorem scfg_frame_reachable_active:
   !vs C stk PG G tn f i s. frame_reachable F vs C stk PG G tn f i s ==>
     active_inst f i s
 Proof
-  ho_match_mp_tac frame_reachable_ind >> simp[]
+  ho_match_mp_tac (at_plain_entry frame_reachable_ind) >> simp[]
 QED
 
 Triviality scfg_bypass_witness_ret_while:
