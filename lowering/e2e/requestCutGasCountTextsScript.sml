@@ -271,3 +271,134 @@ val recording_exit_gas_text =
 val () = List.app (uncurry print_text)
   [("R29 (d) recording-exit lemma with the GAS exit", recording_exit_gas_text),
    ("R29 (d) window closure with the GAS exit", closure_gas_text)];
+
+(* Round 29 item 3: the window induction. One induction over the symbolic
+   run of prog from the frame's plan at the excused configuration. Its pair
+   of Venom states is the walk's with the pad stripped and the outcomes
+   unclipped; read steps take every word (read_selected_numeric_own), the
+   other steps the ordinary plan step. With the count, every GAS in the
+   window finds a reading and the run reaches the walk's create; without
+   it, every branch stops at a GAS with no reading left. *)
+fun var_named t n =
+  case List.find (fn v => fst (dest_var v) = n) (free_vars t) of
+      SOME v => v
+    | NONE => raise Fail ("no free variable " ^ n);
+
+fun codegen_pred cpl = ``
+  \(fn:ir_function) i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^cpl i u``;
+
+fun exit_gas_at env own RQ SZ rq RD =
+  let fun named n = var_named rec_exit_gas n
+  in Term.subst [named "env" |-> env, named "own" |-> own, named "RQ" |-> RQ,
+                 named "SZ" |-> SZ, named "rq" |-> rq, named "RD" |-> RD] rec_exit_gas end;
+
+val cpl_v = mk_var ("cpl", hd (fst (strip_fun (type_of ``source_memory_reads_disjoint``))));
+val bb_v = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))));
+val (RQ_v, SZ_v, rq_v) = (``RQ:call_request list``, ``SZ:bytes32``, ``rq:call_request``);
+
+fun trace_from env own st RQ SZ rq RD h =
+  ``asm_own_read_trace ^(exit_gas_at env own RQ SZ rq RD) (\a. T) prog ^env ^own ^h ^st``;
+
+fun window_conclusion clip s0 j st =
+  let
+    val (env, own) = (var_named rec_exit_gas "env", ``vs0.vs_code``)
+    val pin = beta_norm (pinned_ext (codegen_pred cpl_v) RQ_v SZ_v rq_v ``^RD_v ++ pad``)
+  in ``
+    (^(gas_count bb_v s0 j) ==>
+       ?ht RQ SZ rq ^RD_v. ^(trace_from env own st RQ_v SZ_v rq_v RD_v ``ht:num``) /\
+         create_halt_run ^pin fn0 ^bb_v ^j {} ^clip) /\
+    (~^(gas_count bb_v s0 j) ==>
+       ?ht. !RQ SZ rq ^RD_v. ^(trace_from env own st RQ_v SZ_v rq_v RD_v ``ht:num``))``
+  end;
+
+val induction_text =
+  let
+    val s0 = ``s0:venom_state``
+    val clip = ``^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ pad;
+                            vs_outcomes := TAKE n ^s0.vs_outcomes|>``
+  in ``
+    !rpolicy unit cpl prog lo env vs0 es0 stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0
+     ast0 ss0 ^bb_v j n pad.
+      generate_context_plan unit.cu_context = SOME cpl /\
+      codegen_assembly rpolicy unit = SOME prog /\ unit_shape_ok unit /\
+      codegen_context_obligations (\_ _ _ _. F) unit.cu_context cpl /\
+      codegen_asm_entry_rel_reloc lo cpl prog vs0 (entry_asm_state vs0 es0) /\
+      code_labels_agree prog lo /\
+      (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
+      asm_data_env_lo_ok lo prog env vs0.vs_code /\
+      focus_s7_symbolic_context_own T unit prog /\
+      joint_config_reachable vs0 unit.cu_context
+        (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0) /\
+      normal_frame_symbolic_plan_own T lo env vs0.vs_code rpolicy unit cpl prog vs0 es0
+        (JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0) ast0 ss0 /\
+      lookup_block s0.vs_current_bb fn0.fn_blocks = SOME ^bb_v /\
+      create_halt_run ^(codegen_pred cpl_v) fn0 ^bb_v j {} ^clip /\
+      n < LENGTH s0.vs_outcomes ==>
+      ^(window_conclusion clip s0 ``j:num`` ``ss0:sym_state``)``
+  end;
+
+(* The window texts on ruling A: the asm-readiness hypothesis of round 27
+   gives way to the count, with the excusing walk named. *)
+val window_hyps_A =
+  let
+    val (hyps, _) = dest_imp (concl fnFrameRequestPrefixOptTheory.codegen_request_source_window_own)
+    val (cpl, k) = (var_named hyps "cpl", var_named hyps "s")
+    fun is_imp_only t = is_imp t andalso not (is_neg t)
+    fun is_guard_row t =
+      is_forall t andalso is_imp_only (snd (strip_forall t)) andalso
+      can (find_term (same_const ``focus_s7_symbolic_guard_own``)) t
+    fun before_j0 row =
+      let
+        val (vs, body) = strip_forall row
+        val (ant, c) = dest_imp body
+        val ant' = list_mk_conj (map (fn x =>
+                     if numSyntax.is_leq x then ``^(fst (numSyntax.dest_leq x)) < (j0:num)`` else x)
+                     (strip_conj ant))
+      in list_mk_forall (vs, mk_imp (ant', c)) end
+    val hyps' = changed hyps (map_matching is_guard_row before_j0 hyps)
+    val (es, q0, qs) = (var_named hyps "es", var_named hyps "q0", var_named hyps "qs")
+    val s0 = ``s0:venom_state``
+    val clip = ``^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes|>``
+  in ``
+    ^hyps' /\ j0 <= LENGTH ^es /\
+    EL j0 (^q0::^qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 ^s0 oms0 om0 hs0 h0 /\
+    ~^s0.vs_call_ctx.cc_static /\
+    lookup_block ^s0.vs_current_bb fn0.fn_blocks = SOME ^bb_v /\
+    create_halt_run ^(codegen_pred cpl) fn0 ^bb_v j {} ^clip /\
+    ^(gas_count bb_v s0 ``j:num``)``
+  end;
+
+val window_trace_A_text =
+  let
+    val (k, s', s0) = (var_named window_hyps_A "s", var_named window_hyps_A "s'", ``s0:venom_state``)
+    val clip = ``^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes|>``
+    val pin = beta_norm (pinned_ext (codegen_pred cpl_v) RQ_v SZ_v rq_v ``^RD_v ++ pad``)
+    val E = ``sym_init (entry_asm_state vs0 es0)``
+  in ``
+    ^window_hyps_A ==>
+    ?ht RQ SZ rq ^RD_v.
+      j = ^k.vs_inst_idx /\ create_halt_run ^pin fn0 ^bb_v j {} ^clip /\
+      RQ = ^k.vs_requests /\ ^s'.vs_requests = RQ ++ [rq] /\
+      ^(trace_from (var_named rec_exit_gas "env") ``vs0.vs_code`` E RQ_v SZ_v rq_v RD_v ``ht:num``)``
+  end;
+
+val jc_v = ``jc:num``;
+val window_trace_A_text = Term.subst [``j:num`` |-> jc_v] window_trace_A_text;
+
+val window_request_A_text =
+  let
+    val (hyps, body) = dest_imp window_trace_A_text
+    val (vs, conj_) = strip_exists body
+    val keep = List.filter (fn c => not (is_eq c andalso is_var (lhs c) andalso fst (dest_var (lhs c)) = "jc")
+                                    andalso not (can (find_term (same_const ``create_halt_run``)) c))
+                 (strip_conj conj_)
+  in mk_imp (hyps, list_mk_exists (vs, list_mk_conj keep)) end;
+
+val () = if null (free_vars induction_text) then ()
+         else raise Fail "induction text has free variables";
+val () = List.app (uncurry print_text)
+  [("R29 item 3 window induction", induction_text),
+   ("R29 item 3 corollary: window trace, common part (ruling A)", window_trace_A_text),
+   ("R29 item 3 corollary: window trace, matching request (ruling A)", window_request_A_text)];
