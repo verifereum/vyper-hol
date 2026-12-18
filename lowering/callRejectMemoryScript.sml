@@ -27,14 +27,20 @@ Ancestors
   loweringStateRelDefs
   allocationLookup allocaBudgetProps allocaFrontierBound vyperCompiler fcgDefs unitShapeDefs venomInstIdsProps
   loweringShapeDefs compileEnv moduleLowering context pair
-  groupedEntryCounters groupedKeywordAllocas fmpStageBlockSimCode
+  groupedEntryCounters groupedKeywordAllocas fmpStageBlockSimCode entryDispatchPtr entryPrefixPtr
+  runtimeDefaultRejectExpr
+  groupedLegacyPairedCode runtimeBodyStartDefs entryDispatchRevert
   entryRejectAllocationIds groupedEntryPackage rejectPrefixSourceShape
   entryStateRel dispatchedValueSelection venomWf loweringShapeProps loweringShapeRules
   calldataRegistrationExec fragGasOriginPtr fragGasOriginPtrLoop fragGasOrigin fragGasPathPtr
   gasEvents gasCount memSafeRun codegenRel ptrSafeRun
   groupedDispatchPath groupedEntryResources groupedKeywordReject selectedAcceptedFold
   vyperLoweringCorrect supportedProgram e2eDefs ptrDiscipline words arithmetic list relation
+  stmtLowering stmtReasonMemory fragGasSeqPtr fragGasEmitCtrl fragExecPtr abiBuiltinAllocation entryDecodeStructure
   allocasBelowFmpUpdatesProps loweringBudgetFrameOracleTransport requestCutOracleReplay[qualified]
+Libs runtimeDefaultRejectSyntaxLib
+
+open runtimeDefaultRejectSyntaxLib
 
 val _ = Parse.hide "tops";
 val _ = Parse.hide "body";
@@ -333,8 +339,8 @@ Theorem selector_checks_no_invoke_or_restore[local]:
     (state_insts (SND (compile_selector_checks method_id sels st)))
 Proof
   Induct >> simp[compile_selector_checks_def, every_state_insts_return] >>
-  qx_gen_tac `sel` >> PairCases_on `sel` >>
-  simp[compile_selector_checks_def] >> reject_prefix_opcodes_tac []
+  qx_gen_tac `sel` >> PairCases_on `sel` >> rpt gen_tac >> qid_spec_tac `st` >>
+  simp[compile_selector_checks_def, compile_selector_case_def] >> reject_prefix_opcodes_tac []
 QED
 
 Theorem compiler_reject_prefix_opcodes[local]:
@@ -353,7 +359,7 @@ Proof
   >- (irule preserves_no_dalloca >> simp[dalloca_windows_dispatch])
   >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` kall_tac >>
       pop_assum mp_tac >> qid_spec_tac `st` >>
-      simp[compile_selector_dispatch_linear_def] >>
+      simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def] >>
       reject_prefix_opcodes_tac [selector_checks_no_invoke_or_restore])
   >- (irule preserves_no_dalloca >> simp[dalloca_windows_entry_checks])
   >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> DALLOCA) _` kall_tac >>
@@ -368,13 +374,11 @@ Proof
   qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
   Cases_on `FLOOKUP ce.ce_vars arg0` >> simp[compile_register_positional_args_def] >>
   Cases_on `var_location_memory_size x` >> simp[stmt_return_bind] >>
-  qid_spec_tac `st` >> reject_prefix_opcodes_tac
-    [SIMP_RULE (srw_ss()) []
-       (Q.INST [`P` |-> `\opc. opc <> INVOKE /\ opc <> SETFMP`]
-         ctorCallFreeValuesTheory.outcomes_free_alloc_buffer),
-     SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM]
-       (Q.INST [`P` |-> `\opc. opc <> INVOKE /\ opc <> SETFMP`]
-         loweringFunctionOpcodesTheory.outcomes_free_decode_args)]
+  qid_spec_tac `st` >> reject_prefix_opcodes_tac [] >>
+  rpt strip_tac >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE /\ opc <> SETFMP`]
+    loweringFunctionOpcodesTheory.outcomes_free_register_abi_arg)) >>
+  simp[DISJ_IMP_THM]
 QED
 
 Theorem decode_certificate_prefix_opcodes[local]:
@@ -437,7 +441,10 @@ Proof
     irule decode_certificate_ignore_bind >> conj_tac,
     CHANGED_TAC (simp[decode_certificate_bind, decode_certificate_ignore_bind,
       decode_certificate_return, decode_certificate_alloc_buffer,
-      reject_decode_args_certificate]),
+      reject_decode_args_certificate, compile_register_abi_arg_def,
+      compile_abi_arg_ptr_guard_def, decode_certificate_emit_op,
+      decode_certificate_emit_void, decode_certificate_to_buf,
+      decode_certificate_abi_clamp_basetype]),
     gen_tac, BasicProvers.TOP_CASE_TAC >> gvs[]])
 QED
 
@@ -486,18 +493,6 @@ Proof
   strip_tac >> simp[compile_abi_arg_ptr_guard_def] >> reject_decoder_framed_tac []
 QED
 
-Theorem reject_decode_singleton_framed[local]:
-  FLOOKUP ce.ce_vars name = SOME (PtrVar dst cap) /\ dst <> Label ex ==>
-  decode_framed ex
-    (compile_decode_args ce [(name,prim,dyn,sz,info)] off CALLDATALOAD (Lit 0w) 4)
-    (\v. T)
-Proof
-  strip_tac >>
-  Cases_on `prim` >> Cases_on `dyn` >>
-  simp[compile_decode_args_def, var_location_decode_operand_def] >>
-  reject_decoder_framed_tac [reject_decode_ptr_guard_framed]
-QED
-
 Theorem reject_positional_registration_framed[local]:
   !args ce off. decode_framed ex (compile_register_positional_args ce args off) (\v. T)
 Proof
@@ -508,10 +503,17 @@ Proof
   simp[compile_register_positional_args_def] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
   irule decode_framed_bind >>
-  qexists_tac `\b. b.buf_operand <> Label ex` >>
-  reverse conj_tac >- (irule decode_straight_framed >> simp[decode_straight_alloc_buffer]) >>
-  simp[comp_bind_return] >> rpt strip_tac >>
-  irule reject_decode_ignore >> simp[reject_decode_singleton_framed, FLOOKUP_UPDATE]
+  qexists_tac `\ce':compile_env. T` >> simp[] >>
+  simp[compile_register_abi_arg_def] >>
+  irule reject_decode_emit_bind >> simp[] >> rpt strip_tac >>
+  irule decode_framed_bind >> qexists_tac `\src. src <> Label ex` >>
+  conj_tac
+  >- (simp[] >> rpt strip_tac >>
+      irule decode_framed_bind >> qexists_tac `\b. b.buf_operand <> Label ex` >>
+      reverse conj_tac >- (irule decode_straight_framed >> simp[decode_straight_alloc_buffer]) >>
+      simp[comp_bind_return] >> reject_decoder_framed_tac []) >>
+  Cases_on `arg2 /\ ~arg1` >> simp[] >>
+  reject_decoder_framed_tac [reject_decode_ptr_guard_framed]
 QED
 
 Theorem registration_fragment_layout[local]:
@@ -923,29 +925,6 @@ Proof
   drule_all reject_prefix_step_counters >> metis_tac[]
 QED
 
-Theorem finalized_block_in_later_state[local]:
-  new_block label before = (prev,opened) /\ cs_extends opened after ==>
-  MEM <|bb_label := before.cs_current_bb; bb_instructions := before.cs_current_insts|>
-    (all_blocks after)
-Proof
-  strip_tac >> drule new_block_props >> strip_tac >>
-  fs[cs_extends_def, all_blocks_def, MEM_REVERSE]
-QED
-
-Theorem external_bodies_start_block[local]:
-  exts <> [] /\ compile_external_fn_bodies exts sd = ((),sx) ==>
-  ?label prev opened. new_block label sd = (prev,opened) /\ cs_extends opened sx
-Proof
-  Cases_on `exts` >> simp[] >> PairCases_on `h` >>
-  simp[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  goal_assum (drule_at Any) >>
-  drule (SRULE [cs_appends_def] cs_appends_entry_checks) >> strip_tac >>
-  drule (SRULE [cs_appends_def] cs_appends_external_function_body) >> strip_tac >>
-  drule (SRULE [cs_appends_def] cs_appends_external_fn_bodies) >> strip_tac >>
-  metis_tac[cs_extends_trans]
-QED
-
 Theorem reject_observer_code[local]:
   cs_extends sa sb /\ EVERY reject_prefix_opcode sa.cs_current_insts /\
   EVERY reject_prefix_opcode (frag_code sa sb) ==>
@@ -1051,7 +1030,8 @@ Theorem installed_kwarg_initializer_invariant[local]:
   cs_extends init mid /\ cs_extends mid dispatch_end /\ cs_extends dispatch_end final /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks final)) /\
   fn_has_code init mid fn /\ ALL_DISTINCT (fn_labels fn) /\ no_phi_fn fn /\
-  EVERY reject_prefix_opcode (state_insts dispatch_end) /\ at_point init start /\
+  EVERY reject_prefix_opcode init.cs_current_insts /\
+  EVERY reject_prefix_opcode (frag_code init mid) /\ at_point init start /\
   (!t. RTC (\v w. reject_prefix_step ctx fn v w /\
      ?i bb. active_inst fn i v /\
        lookup_block v.vs_current_bb (frag_observer init mid fn 0).fn_blocks = SOME bb /\
@@ -1067,19 +1047,6 @@ Proof
   `~MEM mid.cs_current_bb (MAP (\bb. bb.bb_label) (emitted_blocks init mid))` by
     (irule distinct_final_blocks_avoid_cut >> qexists_tac `final` >> simp[] >>
      metis_tac[cs_extends_trans]) >>
-  `EVERY reject_prefix_opcode (state_insts init) /\
-   EVERY reject_prefix_opcode (state_insts mid)` by
-    (qpat_assum `cs_extends mid dispatch_end` (strip_assume_tac o MATCH_MP (SPEC_ALL state_insts_cs_extends)) >>
-     qpat_assum `cs_extends init mid` (strip_assume_tac o MATCH_MP (SPEC_ALL state_insts_cs_extends)) >>
-     qpat_assum `state_insts dispatch_end = _` (fn eq =>
-       qpat_assum `EVERY _ (state_insts dispatch_end)`
-         (mp_tac o PURE_REWRITE_RULE [eq])) >>
-     qpat_assum `state_insts mid = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
-     simp[EVERY_APPEND]) >>
-  `EVERY reject_prefix_opcode init.cs_current_insts` by
-    fs[state_insts_def, all_blocks_def, EVERY_APPEND] >>
-  `EVERY reject_prefix_opcode (frag_code init mid)` by
-    (fs[EVERY_MEM] >> metis_tac[frag_code_in_state_insts]) >>
   mp_tac (Q.INST [`m` |-> `compile_init_kwargs ce vars off k (Lit 0w)`,
     `x` |-> `()`, `Wv` |-> `{}:string set`, `sa` |-> `init`, `sb` |-> `mid`]
     (Q.INST_TYPE [`:'a` |-> `:unit`] reject_fuel_prefix_invariant)) >> simp[]
@@ -1207,157 +1174,6 @@ Proof
   fs[frag_observer_cut_def]
 QED
 
-Theorem installed_legacy_selector_prefix[local]:
-  compile_selector_dispatch_linear sels fb sa = ((),sb) /\
-  new_block (linear_dispatch_target s.vs_call_ctx.cc_calldata sels fb) sb = (prev,sc) /\
-  fn_has_code sa sc fn /\
-  ~MEM sc.cs_current_bb (MAP (\bb. bb.bb_label) (emitted_blocks sa sc)) /\
-  (!bb. lookup_block sc.cs_current_bb fn.fn_blocks = SOME bb ==>
-    phi_prefix_length bb.bb_instructions = 0) /\
-  EVERY reject_prefix_opcode (state_insts sa) /\
-  EVERY (\(sel,lbl). sel < 2 ** 32) sels /\
-  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  fresh_vars_wrt sa s /\ ~s.vs_halted /\
-  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?t. RTC (reject_prefix_step ctx fn) s t /\ ~t.vs_halted /\
-      t.vs_call_ctx = s.vs_call_ctx /\ fresh_vars_wrt sb t /\
-      t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-      t.vs_current_bb = sc.cs_current_bb /\ t.vs_inst_idx = 0
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `cs_extends sa sb /\ cs_extends sb sc` by
-    metis_tac[cs_extends_new_block, cs_appends_selector_dispatch_linear, cs_appends_def] >>
-  `sc.cs_current_bb = linear_dispatch_target s.vs_call_ctx.cc_calldata sels fb /\
-   sc.cs_current_insts = [] /\ state_insts sc = state_insts sb` by
-    (qpat_x_assum `new_block _ _ = _` mp_tac >>
-     simp[NoAsms, new_block_def] >> strip_tac >>
-     gvs[state_insts_def, all_blocks_def, REVERSE_DEF]) >>
-  `EVERY reject_prefix_opcode (state_insts sc)` by
-    (qspec_then `sa` mp_tac (cj 1 compiler_reject_prefix_opcodes) >> simp[]) >>
-  `EVERY reject_prefix_opcode sa.cs_current_insts /\
-   EVERY reject_prefix_opcode (frag_code sa sc)` by
-    (conj_tac
-     >- (fs[state_insts_def, all_blocks_def, EVERY_APPEND] >> simp[]) >>
-     fs[EVERY_MEM] >> metis_tac[frag_code_in_state_insts]) >>
-  mp_tac (Q.INST [`P` |-> `\u. u.vs_call_ctx = s.vs_call_ctx /\ fresh_vars_wrt sb u /\
-                                     u.vs_allocas = s.vs_allocas /\
-                                     u.vs_alloca_next = s.vs_alloca_next /\
-                                     u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = 0`,
-                 `sb` |-> `sc`] reject_fragment_continues) >>
-  impl_tac
-  >- (simp[] >> conj_tac >- metis_tac[cs_extends_trans] >>
-      qx_gen_tac `observer` >> strip_tac >>
-      `fn_has_code sa sb observer` by metis_tac[fn_has_code_split] >>
-      drule_all compile_selector_dispatch_linear_correct >>
-      disch_then (qspec_then `ctx` strip_assume_tac) >>
-      drule vars_pc_only_fields >> strip_tac >> qexists_tac `tt` >>
-      fs[vars_pc_only_def, venom_state_component_equality]) >>
-  disch_then (qx_choosel_then [`t`,`u`] strip_assume_tac) >>
-  qexists_tac `u` >> simp[] >>
-  qpat_assum `u = t with vs_returndata := _` (fn th => ONCE_REWRITE_TAC [th]) >>
-  fs[fresh_vars_wrt_def]
-QED
-
-Theorem installed_dispatch_cut_code[local]:
-  cs_extends sa sb /\ fn_has_code sa sb fn /\
-  lookup_block sb.cs_current_bb fn.fn_blocks =
-    SOME <|bb_label := sb.cs_current_bb; bb_instructions := sb.cs_current_insts|> /\
-  lookup_block target fn.fn_blocks = SOME bb /\
-  new_block target sb = (prev,sc) ==>
-  fn_has_code sa sc fn
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule new_block_props >> strip_tac >>
-  `sb.cs_blocks = emitted_blocks sa sb ++ sa.cs_blocks` by
-    (fs[cs_extends_def] >> metis_tac[emitted_blocks_append]) >>
-  `emitted_blocks sa sc =
-   <|bb_label := sb.cs_current_bb; bb_instructions := sb.cs_current_insts|> ::
-     emitted_blocks sa sb` by
-    (irule emitted_blocks_append >> simp[]) >>
-  fs[fn_has_code_def] >> rpt strip_tac >> gvs[]
-QED
-
-Theorem installed_cut_unshadowed[local]:
-  fn_has_code sa sb fn /\
-  lookup_block sb.cs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb 0 = SOME i /\ EVERY P (state_insts sb) /\ ~P i ==>
-  ~MEM sb.cs_current_bb (MAP (\block. block.bb_label) (emitted_blocks sa sb))
-Proof
-  simp[MEM_MAP] >> rpt strip_tac >>
-  `MEM bb (emitted_blocks sa sb)` by
-    (fs[fn_has_code_def] >>
-     rename1 `MEM other (emitted_blocks sa sb)` >>
-     qpat_assum `!b. MEM b (emitted_blocks sa sb) ==> _`
-       (qspec_then `other` (drule_then assume_tac)) >>
-     gvs[]) >>
-  fs[EVERY_MEM] >>
-  `MEM i bb.bb_instructions` by
-    (Cases_on `bb.bb_instructions` >> gvs[get_instruction_def]) >>
-  `MEM bb sb.cs_blocks` by
-    (fs[emitted_blocks_def] >> metis_tac[MEM_TAKE]) >>
-  `MEM i (state_insts sb)` by
-    (simp[state_insts_def, all_blocks_def, MEM_FLAT, MEM_MAP, MEM_REVERSE] >>
-     metis_tac[]) >>
-  metis_tac[]
-QED
-
-Theorem installed_empty_revert_code[local]:
-  emit_inst REVERT [Lit 0w; Lit 0w] [] sa = ((),sb) /\
-  fn_has_code sa sb fn ==>
-  ?bb. lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb (LENGTH sa.cs_current_insts) =
-      SOME (mk_inst sa.cs_next_id REVERT [Lit 0w; Lit 0w] [])
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule emit_inst_extends >> strip_tac >>
-  drule_all fn_has_code_same_block >> strip_tac >>
-  qpat_x_assum `!i. _ ==> _` (qspec_then `0` mp_tac) >> simp[] >> strip_tac >>
-  metis_tac[]
-QED
-
-Theorem installed_empty_revert_origin[local]:
-  emit_inst REVERT [Lit 0w; Lit 0w] [] sa = ((),sb) /\
-  fn_has_code sa sb fn /\ ~s.vs_halted /\
-  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
-    (Abort Revert_abort (revert_state (set_returndata [] s)),G,tn)
-Proof
-  strip_tac >> drule_all installed_empty_revert_code >> strip_tac >>
-  rpt gen_tac >> irule (cj 3 gas_origin_ptr_path_rules) >>
-  simp[exit_result_def, gas_origin_ptr_edge_def] >>
-  conj_tac
-  >- (simp[gas_origin_edge_def] >> qexists_tac `0` >>
-      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
-           gas_events_step_def, mem_safe_step_non_invoke,
-           inst_mem_below_frontier_def, inst_dload_in_section_def,
-           source_memory_write_ranges_def, source_memory_read_ranges_def,
-           memory_range_of_operands_def, eval_operand_def, exit_result_def]) >>
-  simp[gas_path_ptr_edge_def] >> qexists_tac `0` >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
-       gas_count_step_def, ptr_safe_step_def, ptr_inst_ok_def,
-       access_ok_def, taint_ok_def, exit_result_def,
-       source_memory_read_ranges_def, source_memory_write_ranges_def,
-       memory_range_of_operands_def, eval_operand_def, op_taint_def]
-QED
-
-Theorem installed_empty_revert_terminal[local]:
-  emit_inst REVERT [Lit 0w; Lit 0w] [] sa = ((),sb) /\
-  fn_has_code sa sb fn /\ ~s.vs_halted /\
-  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  reject_prefix_terminal ctx fn s
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all installed_empty_revert_code >> strip_tac >>
-  `active_inst fn (mk_inst sa.cs_next_id REVERT [Lit 0w; Lit 0w] []) s` by
-    metis_tac[lookup_instruction_active] >>
-  simp[reject_prefix_terminal_def] >>
-  qexists_tac `mk_inst sa.cs_next_id REVERT [Lit 0w; Lit 0w] []` >>
-  simp[reject_prefix_opcode_def, step_inst_non_invoke,
-       step_inst_base_opcode_eqs, eval_operand_def, mk_inst_def] >>
-  fs[mk_inst_def]
-QED
-
 Theorem reject_prefix_jump[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
@@ -1391,6 +1207,33 @@ Proof
   simp[reject_prefix_step_def] >>
   qexistsl_tac [`inst`,`t`] >>
   metis_tac[lookup_instruction_active]
+QED
+
+Theorem installed_empty_revert_terminal[local]:
+  compile_empty_revert sa = ((),sb) /\ fn_has_code sa sb fn /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?t. reject_prefix_step ctx fn s t /\ reject_prefix_terminal ctx fn t
+Proof
+  strip_tac >> drule_all installed_empty_revert_code >> strip_tac >>
+  mp_tac (Q.INST [`id` |-> `sa.cs_next_id`, `p` |-> `p`, `s` |-> `s`, `lo` |-> `0`]
+    zero_alloca_step) >>
+  strip_tac >>
+  rename1 `step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]) s = OK raw` >>
+  rename1 `eval_operand (Var p) raw = SOME buf_address` >>
+  qabbrev_tac `t = raw with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qexists_tac `t` >> conj_tac
+  >- (irule reject_prefix_scalar >> conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`bb`,`mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]`,`raw`] >>
+      simp[Abbr `t`,reject_prefix_opcode_def,is_terminator_def,mk_inst_def,
+           step_inst_non_invoke]) >>
+  qabbrev_tac `inst = mk_inst (SUC sa.cs_next_id) REVERT [Var p; Lit 0w] []` >>
+  `active_inst fn inst t` by
+    (irule lookup_instruction_active >> qexists_tac `bb` >> simp[Abbr `t`,Abbr `inst`]) >>
+  `eval_operand (Var p) t = SOME buf_address` by fs[Abbr `t`,eval_operand_def,lookup_var_def] >>
+  simp[reject_prefix_terminal_def] >> qexists_tac `inst` >>
+  simp[Abbr `inst`,Abbr `t`,reject_prefix_opcode_def,step_inst_non_invoke,
+       step_revert_eq,mk_inst_def,eval_operand_def]
 QED
 
 Theorem reject_prefix_branch[local]:
@@ -1460,12 +1303,76 @@ Theorem grouped_fallback_dispatch_code[local]:
   lookup_function "__entry" u.cu_context.ctx_functions = SOME fn ==>
   ?fl sf jobs sd sn se.
     compile_group_dispatch_linear groups fl sf = (jobs,sd) /\
-    emit_inst REVERT [Lit 0w; Lit 0w] [] sn = ((),se) /\
+    compile_empty_revert sn = ((),se) /\
     sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
     sn.cs_current_bb = fl /\ sn.cs_current_insts = [] /\
     fn_has_code sf sd fn /\ fn_has_code sn se fn
 Proof
   strip_tac >> drule_all run_grouped_lowering_dispatch_code >> simp[] >> metis_tac[]
+QED
+
+Theorem short_dispatch_reject_prefix[local]:
+  LENGTH s.vs_call_ctx.cc_calldata < 4 /\ ~s.vs_halted /\
+  s.vs_current_bb = sf.cs_current_bb /\ s.vs_inst_idx = 0 /\
+  lookup_block sf.cs_current_bb fn.fn_blocks = SOME b0 /\
+  get_instruction b0 0 = SOME (mk_inst sf.cs_next_id CALLDATASIZE []
+    [STRING #"%" (toString sf.cs_next_var)]) /\
+  get_instruction b0 1 = SOME (mk_inst (sf.cs_next_id + 1) LT
+    [Var (STRING #"%" (toString sf.cs_next_var)); Lit 4w]
+    [STRING #"%" (toString (sf.cs_next_var + 1))]) /\
+  get_instruction b0 2 = SOME (mk_inst (sf.cs_next_id + 2) ISZERO
+    [Var (STRING #"%" (toString (sf.cs_next_var + 1)))]
+    [STRING #"%" (toString (sf.cs_next_var + 2))]) /\
+  get_instruction b0 3 = SOME (mk_inst (sf.cs_next_id + 3) JNZ
+    [Var (STRING #"%" (toString (sf.cs_next_var + 2))); Label d; Label fl] []) /\
+  lookup_block fl fn.fn_blocks = SOME fb /\ phi_prefix_length fb.bb_instructions = 0 ==>
+  ?t. RTC (reject_prefix_step ctx fn) s t /\ vars_pc_only s t /\
+    ~t.vs_halted /\ t.vs_current_bb = fl /\ t.vs_inst_idx = 0
+Proof
+  strip_tac >>
+  qabbrev_tac `size_var = STRING #"%" (toString sf.cs_next_var)` >>
+  qabbrev_tac `lt_var = STRING #"%" (toString (sf.cs_next_var + 1))` >>
+  qabbrev_tac `test_var = STRING #"%" (toString (sf.cs_next_var + 2))` >>
+  qabbrev_tac `s1 = (update_var size_var (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s)
+    with vs_inst_idx := 1` >>
+  qabbrev_tac `s2 = (update_var lt_var 1w s1) with vs_inst_idx := 2` >>
+  qabbrev_tac `s3 = (update_var test_var 0w s2) with vs_inst_idx := 3` >>
+  `LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)` by simp[dimword_def] >>
+  `reject_prefix_step ctx fn s s1` by
+    (qspecl_then [`ctx`,`fn`,`s`,`s1`,`b0`,
+        `mk_inst sf.cs_next_id CALLDATASIZE [] [size_var]`,
+        `update_var size_var (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s`] mp_tac
+        reject_prefix_scalar >>
+     gvs[Abbr `size_var`, reject_prefix_opcode_def, is_terminator_def, mk_inst_def,
+        step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read0_def, Abbr `s1`]) >>
+  `reject_prefix_step ctx fn s1 s2` by
+    (qspecl_then [`ctx`,`fn`,`s1`,`s2`,`b0`,
+        `mk_inst (sf.cs_next_id + 1) LT [Var size_var; Lit 4w] [lt_var]`,
+        `update_var lt_var 1w s1`] mp_tac reject_prefix_scalar >>
+     gvs[Abbr `s2`, Abbr `s1`, Abbr `size_var`, Abbr `lt_var`, reject_prefix_opcode_def,
+        is_terminator_def, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
+        exec_pure2_def, eval_operand_def, lookup_var_def, update_var_def, bool_to_word_def,
+        FLOOKUP_UPDATE, dimword_def]) >>
+  `reject_prefix_step ctx fn s2 s3` by
+    (qspecl_then [`ctx`,`fn`,`s2`,`s3`,`b0`,
+        `mk_inst (sf.cs_next_id + 2) ISZERO [Var lt_var] [test_var]`,
+        `update_var test_var 0w s2`] mp_tac reject_prefix_scalar >>
+     gvs[Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `lt_var`, Abbr `test_var`, reject_prefix_opcode_def,
+        is_terminator_def, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
+        exec_pure1_def, eval_operand_def, lookup_var_def, update_var_def, bool_to_word_def,
+        FLOOKUP_UPDATE]) >>
+  `reject_prefix_step ctx fn s3 (jump_to fl s3)` by
+    (qspecl_then [`ctx`,`fn`,`s3`,`fl`,`b0`,`sf.cs_next_id + 3`,
+        `Var test_var`,`d`,`fl`,`fb`,`0w`] mp_tac reject_prefix_branch >>
+     gvs[Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `test_var`, eval_operand_def, lookup_var_def,
+         update_var_def, FLOOKUP_UPDATE]) >>
+  qexists_tac `jump_to fl s3` >> conj_tac
+  >- (MAP_EVERY (fn next =>
+       pure_once_rewrite_tac[RTC_CASES1] >> disj2_tac >> qexists_tac next >>
+       conj_tac >- first_assum ACCEPT_TAC) [`s1`,`s2`,`s3`] >>
+     simp[RTC_SINGLE]) >>
+  simp[Abbr `s3`,Abbr `s2`,Abbr `s1`,vars_pc_only_def,
+    jump_to_def,update_var_def,venom_state_component_equality]
 QED
 
 Theorem installed_grouped_short_reject_prefix[local]:
@@ -1484,81 +1391,57 @@ Proof
   drule_all compile_group_dispatch_linear_layout >>
   disch_then (qx_choosel_then [`d`,`q`,`r`,`b0`,`bd`,`br`] strip_assume_tac) >>
   drule_all installed_empty_revert_code >>
-  disch_then (qx_choose_then `fb` strip_assume_tac) >>
+  disch_then (qx_choosel_then [`fb`,`bufptr`] strip_assume_tac) >>
   `phi_prefix_length fb.bb_instructions = 0` by
     (Cases_on `fb.bb_instructions` >>
      gvs[get_instruction_def, phi_prefix_length_def, mk_inst_def]) >>
-  qabbrev_tac `size_var = STRING #"%" (toString sf.cs_next_var)` >>
-  qabbrev_tac `lt_var = STRING #"%" (toString (sf.cs_next_var + 1))` >>
-  qabbrev_tac `test_var = STRING #"%" (toString (sf.cs_next_var + 2))` >>
-  qabbrev_tac `s1 = (update_var size_var (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s)
-    with vs_inst_idx := 1` >>
-  qabbrev_tac `s2 = (update_var lt_var 1w s1) with vs_inst_idx := 2` >>
-  qabbrev_tac `s3 = (update_var test_var 0w s2) with vs_inst_idx := 3` >>
-  `LENGTH s.vs_call_ctx.cc_calldata < dimword (:256)` by simp[dimword_def] >>
-  `reject_prefix_step u.cu_context fn s s1` by
-    (qspecl_then [`u.cu_context`,`fn`,`s`,`s1`,`b0`,
-        `mk_inst sf.cs_next_id CALLDATASIZE [] [size_var]`,
-        `update_var size_var (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s`] mp_tac
-        reject_prefix_scalar >>
-     gvs[Abbr `size_var`, reject_prefix_opcode_def, is_terminator_def, mk_inst_def,
-        step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read0_def, Abbr `s1`]) >>
-  `reject_prefix_step u.cu_context fn s1 s2` by
-    (qspecl_then [`u.cu_context`,`fn`,`s1`,`s2`,`b0`,
-        `mk_inst (sf.cs_next_id + 1) LT [Var size_var; Lit 4w] [lt_var]`,
-        `update_var lt_var 1w s1`] mp_tac reject_prefix_scalar >>
-     gvs[Abbr `s2`, Abbr `s1`, Abbr `size_var`, Abbr `lt_var`, reject_prefix_opcode_def,
-        is_terminator_def, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
-        exec_pure2_def, eval_operand_def, lookup_var_def, update_var_def, bool_to_word_def,
-        FLOOKUP_UPDATE, dimword_def]) >>
-  `reject_prefix_step u.cu_context fn s2 s3` by
-    (qspecl_then [`u.cu_context`,`fn`,`s2`,`s3`,`b0`,
-        `mk_inst (sf.cs_next_id + 2) ISZERO [Var lt_var] [test_var]`,
-        `update_var test_var 0w s2`] mp_tac reject_prefix_scalar >>
-     gvs[Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `lt_var`, Abbr `test_var`, reject_prefix_opcode_def,
-        is_terminator_def, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
-        exec_pure1_def, eval_operand_def, lookup_var_def, update_var_def, bool_to_word_def,
-        FLOOKUP_UPDATE]) >>
-  `reject_prefix_step u.cu_context fn s3 (jump_to fl s3)` by
-    (qspecl_then [`u.cu_context`,`fn`,`s3`,`fl`,`b0`,`sf.cs_next_id + 3`,
-        `Var test_var`,`d`,`fl`,`fb`,`0w`] mp_tac reject_prefix_branch >>
-     gvs[Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `test_var`, eval_operand_def, lookup_var_def,
-         update_var_def, FLOOKUP_UPDATE]) >>
-  qexists_tac `jump_to fl s3` >>
-  conj_tac >-
-    (MAP_EVERY (fn next =>
-       pure_once_rewrite_tac[RTC_CASES1] >> disj2_tac >> qexists_tac next >>
-       conj_tac >- first_assum ACCEPT_TAC) [`s1`,`s2`,`s3`] >>
-     irule RTC_SINGLE >> first_assum ACCEPT_TAC) >>
-  irule installed_empty_revert_terminal >>
-  conj_tac >- simp[Abbr `s3`, Abbr `s2`, Abbr `s1`, update_var_def, jump_to_def] >>
-  qexistsl_tac [`sn`,`se`] >>
-  gvs[jump_to_def]
+  `s.vs_current_bb = sf.cs_current_bb` by simp[] >>
+  mp_tac (Q.INST [`ctx` |-> `u.cu_context`] short_dispatch_reject_prefix) >>
+  impl_tac >- gvs[] >>
+  disch_then (qx_choose_then `v` strip_assume_tac) >>
+  mp_tac (Q.INST [`sa` |-> `sn`, `sb` |-> `se`, `s` |-> `v`,
+                  `ctx` |-> `u.cu_context`] installed_empty_revert_terminal) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  qexists_tac `t` >> simp[] >> metis_tac[RTC_TRANSITIVE,transitive_def,RTC_SINGLE]
 QED
 
-Theorem installed_grouped_long_dispatch_prefix[local]:
-  compile_group_dispatch_linear groups fl sf = (jobs,sd) /\
-  fn_has_code sf sd fn /\ EVERY group_entry_labels_ok groups /\
+Theorem long_dispatch_reject_prefix[local]:
   4 <= LENGTH s.vs_call_ctx.cc_calldata /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
   fresh_vars_wrt sf s /\ ~s.vs_halted /\
-  s.vs_current_bb = sf.cs_current_bb /\ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
-  ?q r t.
-    compile_external_groups (Var (STRING #"%" (toString (sf.cs_next_var + 4))))
-      groups q = (jobs,r) /\ fn_has_code q r fn /\ cs_extends r sd /\
-    r.cs_next_var <= sd.cs_next_var /\
-    RTC (reject_prefix_step u.cu_context fn) s t /\ vars_pc_only s t /\
-    t.vs_current_bb = q.cs_current_bb /\ t.vs_inst_idx = LENGTH q.cs_current_insts /\
-    fresh_vars_wrt q t /\
+  s.vs_current_bb = sf.cs_current_bb /\ s.vs_inst_idx = LENGTH sf.cs_current_insts /\
+    q.cs_current_bb = d /\ LENGTH q.cs_current_insts = 2 /\
+    q.cs_next_var = sf.cs_next_var + 5 /\
+    lookup_block sf.cs_current_bb fn.fn_blocks = SOME b0 /\
+    get_instruction b0 (LENGTH sf.cs_current_insts) =
+      SOME (mk_inst sf.cs_next_id CALLDATASIZE []
+        [STRING #"%" (toString sf.cs_next_var)]) /\
+    get_instruction b0 (SUC (LENGTH sf.cs_current_insts)) =
+      SOME (mk_inst (sf.cs_next_id + 1) LT
+        [Var (STRING #"%" (toString sf.cs_next_var)); Lit 4w]
+        [STRING #"%" (toString (sf.cs_next_var + 1))]) /\
+    get_instruction b0 (SUC (SUC (LENGTH sf.cs_current_insts))) =
+      SOME (mk_inst (sf.cs_next_id + 2) ISZERO
+        [Var (STRING #"%" (toString (sf.cs_next_var + 1)))]
+        [STRING #"%" (toString (sf.cs_next_var + 2))]) /\
+    get_instruction b0 (SUC (SUC (SUC (LENGTH sf.cs_current_insts)))) =
+      SOME (mk_inst (sf.cs_next_id + 3) JNZ
+        [Var (STRING #"%" (toString (sf.cs_next_var + 2))); Label d; Label fl] []) /\
+    lookup_block d fn.fn_blocks = SOME bd /\
+    get_instruction bd 0 = SOME (mk_inst (sf.cs_next_id + 4) CALLDATALOAD
+      [Lit 0w] [STRING #"%" (toString (sf.cs_next_var + 3))]) /\
+    get_instruction bd 1 = SOME (mk_inst (sf.cs_next_id + 5) SHR
+      [Lit 224w; Var (STRING #"%" (toString (sf.cs_next_var + 3)))]
+      [STRING #"%" (toString (sf.cs_next_var + 4))]) /\
+    phi_prefix_length bd.bb_instructions = 0 ==>
+  ?t. RTC (reject_prefix_step ctx fn) s t /\ vars_pc_only s t /\
+    ~t.vs_halted /\ t.vs_current_bb = q.cs_current_bb /\
+    t.vs_inst_idx = LENGTH q.cs_current_insts /\ fresh_vars_wrt q t /\
     eval_operand (Var (STRING #"%" (toString (sf.cs_next_var + 4)))) t =
-      SOME (calldata_method_id s.vs_call_ctx.cc_calldata) /\
-    (?br. lookup_block r.cs_current_bb fn.fn_blocks = SOME br /\
-      get_instruction br (LENGTH r.cs_current_insts) =
-        SOME (mk_inst r.cs_next_id JMP [Label fl] []))
+      SOME (calldata_method_id s.vs_call_ctx.cc_calldata)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all compile_group_dispatch_linear_layout >>
-  disch_then (qx_choosel_then [`d`,`q`,`r`,`b0`,`bd`,`br`] strip_assume_tac) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `size_var = STRING #"%" (toString sf.cs_next_var)` >>
   qabbrev_tac `lt_var = STRING #"%" (toString (sf.cs_next_var + 1))` >>
   qabbrev_tac `test_var = STRING #"%" (toString (sf.cs_next_var + 2))` >>
@@ -1568,23 +1451,23 @@ Proof
   qabbrev_tac `s3 = (update_var test_var 1w s2) with vs_inst_idx := SUC s2.vs_inst_idx` >>
   `LENGTH s.vs_call_ctx.cc_calldata MOD dimword (:256) = LENGTH s.vs_call_ctx.cc_calldata` by
     metis_tac[LESS_MOD] >>
-  `reject_prefix_step u.cu_context fn s s1` by
-    (qspecl_then [`u.cu_context`,`fn`,`s`,`s1`,`b0`,
+  `reject_prefix_step ctx fn s s1` by
+    (qspecl_then [`ctx`,`fn`,`s`,`s1`,`b0`,
         `mk_inst sf.cs_next_id CALLDATASIZE [] [size_var]`,
         `update_var size_var (n2w (LENGTH s.vs_call_ctx.cc_calldata)) s`] mp_tac
         reject_prefix_scalar >>
      gvs[Abbr `size_var`, reject_prefix_opcode_def, is_terminator_def, mk_inst_def,
         step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read0_def, Abbr `s1`]) >>
-  `reject_prefix_step u.cu_context fn s1 s2` by
-    (qspecl_then [`u.cu_context`,`fn`,`s1`,`s2`,`b0`,
+  `reject_prefix_step ctx fn s1 s2` by
+    (qspecl_then [`ctx`,`fn`,`s1`,`s2`,`b0`,
         `mk_inst (sf.cs_next_id + 1) LT [Var size_var; Lit 4w] [lt_var]`,
         `update_var lt_var 0w s1`] mp_tac reject_prefix_scalar >>
      gvs[Abbr `s2`, Abbr `s1`, Abbr `size_var`, Abbr `lt_var`, reject_prefix_opcode_def,
         is_terminator_def, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
         exec_pure2_def, eval_operand_def, lookup_var_def, update_var_def, bool_to_word_def,
         FLOOKUP_UPDATE, WORD_LO, w2n_n2w]) >>
-  `reject_prefix_step u.cu_context fn s2 s3` by
-    (qspecl_then [`u.cu_context`,`fn`,`s2`,`s3`,`b0`,
+  `reject_prefix_step ctx fn s2 s3` by
+    (qspecl_then [`ctx`,`fn`,`s2`,`s3`,`b0`,
         `mk_inst (sf.cs_next_id + 2) ISZERO [Var lt_var] [test_var]`,
         `update_var test_var 1w s2`] mp_tac reject_prefix_scalar >>
      gvs[Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `lt_var`, Abbr `test_var`, reject_prefix_opcode_def,
@@ -1592,8 +1475,8 @@ Proof
         exec_pure1_def, eval_operand_def, lookup_var_def, update_var_def, bool_to_word_def,
         FLOOKUP_UPDATE]) >>
   qabbrev_tac `s4 = jump_to d s3` >>
-  `reject_prefix_step u.cu_context fn s3 s4` by
-    (qspecl_then [`u.cu_context`,`fn`,`s3`,`d`,`b0`,`sf.cs_next_id + 3`,
+  `reject_prefix_step ctx fn s3 s4` by
+    (qspecl_then [`ctx`,`fn`,`s3`,`d`,`b0`,`sf.cs_next_id + 3`,
         `Var test_var`,`d`,`fl`,`bd`,`1w`] mp_tac reject_prefix_branch >>
      gvs[Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `test_var`,
           eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
@@ -1607,8 +1490,8 @@ Proof
   `s4.vs_current_bb = d /\ s4.vs_inst_idx = 0 /\ ~s4.vs_halted /\
    s4.vs_call_ctx = s.vs_call_ctx` by
     simp[Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`, jump_to_def, update_var_def] >>
-  `reject_prefix_step u.cu_context fn s4 s5` by
-    (qspecl_then [`u.cu_context`,`fn`,`s4`,`s5`,`bd`,
+  `reject_prefix_step ctx fn s4 s5` by
+    (qspecl_then [`ctx`,`fn`,`s4`,`s5`,`bd`,
         `mk_inst (sf.cs_next_id + 4) CALLDATALOAD [Lit 0w] [load_var]`,
         `update_var load_var w s4`] mp_tac reject_prefix_scalar >>
      gvs[Abbr `s5`, Abbr `w`, Abbr `load_var`, reject_prefix_opcode_def,
@@ -1616,8 +1499,8 @@ Proof
        exec_read1_def, eval_operand_def]) >>
   `w >>> 224 = calldata_method_id s.vs_call_ctx.cc_calldata` by
     simp[Abbr `w`, calldataload_0_shr_224] >>
-  `reject_prefix_step u.cu_context fn s5 s6` by
-    (qspecl_then [`u.cu_context`,`fn`,`s5`,`s6`,`bd`,
+  `reject_prefix_step ctx fn s5 s6` by
+    (qspecl_then [`ctx`,`fn`,`s5`,`s6`,`bd`,
         `mk_inst (sf.cs_next_id + 5) SHR [Lit 224w; Var load_var] [method_var]`,
         `update_var method_var (calldata_method_id s.vs_call_ctx.cc_calldata) s5`]
        mp_tac reject_prefix_scalar >>
@@ -1625,7 +1508,7 @@ Proof
        reject_prefix_opcode_def, is_terminator_def, mk_inst_def, step_inst_non_invoke,
        step_inst_base_opcode_eqs, exec_pure2_def, eval_operand_def, lookup_var_def,
        update_var_def, FLOOKUP_UPDATE, dimword_def]) >>
-  `RTC (reject_prefix_step u.cu_context fn) s s6` by
+  `RTC (reject_prefix_step ctx fn) s s6` by
     (MAP_EVERY (fn next =>
        pure_once_rewrite_tac[RTC_CASES1] >> disj2_tac >> qexists_tac next >>
        conj_tac >- first_assum ACCEPT_TAC) [`s1`,`s2`,`s3`,`s4`,`s5`] >>
@@ -1640,218 +1523,225 @@ Proof
        Abbr `method_var`, Abbr `load_var`, Abbr `test_var`, Abbr `lt_var`, Abbr `size_var`,
        fresh_vars_wrt_def, jump_to_def, update_var_def, FLOOKUP_UPDATE] >>
      rpt strip_tac >> simp[]) >>
-  qexistsl_tac [`q`,`r`,`s6`] >>
-  simp[Abbr `s6`, Abbr `method_var`, eval_operand_def, lookup_var_def,
+  qexists_tac `s6` >>
+  simp[Abbr `s6`, Abbr `s5`, Abbr `method_var`, eval_operand_def, lookup_var_def,
        update_var_def, FLOOKUP_UPDATE]
 QED
 
-fun preserve_dispatch_no_revert ths =
-  rpt (FIRST [
-    ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
-    gen_tac,
-    CHANGED_TAC (simp (ths @ [opcode_every_emit_inst, opcode_every_emit_op,
-      every_state_insts_return, every_state_insts_fresh_label, every_state_insts_new_block]))
-  ]);
-
-Theorem selector_checks_no_revert[local]:
-  !sels mid st. EVERY (\i. i.inst_opcode <> REVERT) (state_insts st) ==>
-    EVERY (\i. i.inst_opcode <> REVERT) (state_insts (SND (compile_selector_checks mid sels st)))
-Proof
-  Induct >> simp[compile_selector_checks_def, every_state_insts_return] >>
-  qx_gen_tac `sel` >> PairCases_on `sel` >>
-  simp[compile_selector_checks_def] >> preserve_dispatch_no_revert []
-QED
-
-Theorem selector_dispatch_no_revert[local]:
-  !st. EVERY (\i. i.inst_opcode <> REVERT) (state_insts st) ==>
-    EVERY (\i. i.inst_opcode <> REVERT)
-      (state_insts (SND (compile_selector_dispatch_linear sels fb st)))
-Proof
-  simp[compile_selector_dispatch_linear_def] >>
-  preserve_dispatch_no_revert [selector_checks_no_revert]
-QED
-
-Theorem legacy_fallback_dispatch_code[local]:
-  run_lowering sels exts ints NONE rp bc mb db ei "__entry" = SOME u /\
-  EVERY (\(lbl,ce,pa,mc,pay,nr,key,tr,view,ss,rt). jump_label_ok lbl) exts /\
-  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
-  lookup_function "__entry" u.cu_context.ctx_functions = SOME fn ==>
-  ?fl sf sd sn se.
-    fresh_label "fallback" (initial_compile_state "__entry") = (fl,sf) /\
-    compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl sf = ((),sd) /\
-    emit_inst REVERT [Lit 0w; Lit 0w] [] sn = ((),se) /\
-    sf.cs_blocks = [] /\ sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
-    sn.cs_current_bb = fl /\ sn.cs_current_insts = [] /\
-    fn_has_code sf sd fn /\ fn_has_code sn se fn /\
-    lookup_block sd.cs_current_bb fn.fn_blocks =
-      SOME <|bb_label := sd.cs_current_bb; bb_instructions := sd.cs_current_insts|>
-Proof
-  strip_tac >> drule_all run_lowering_retained_entry >>
-  disch_then (qx_choose_then `se` strip_assume_tac) >>
-  Cases_on `fresh_label "fallback" (initial_compile_state "__entry")` >>
-  rename1 `fresh_label "fallback" _ = (fl,sf)` >>
-  Cases_on `compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl sf` >>
-  rename1 `compile_selector_dispatch_linear _ fl sf = (_,sd)` >>
-  Cases_on `compile_external_fn_bodies exts sd` >>
-  rename1 `compile_external_fn_bodies exts sd = (_,sx)` >>
-  Cases_on `new_block fl sx` >>
-  rename1 `new_block fl sx = (prev,sn)` >>
-  Cases_on `emit_inst REVERT [Lit 0w; Lit 0w] [] sn` >>
-  qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[compile_generate_runtime_def, comp_bind_def, comp_ignore_bind_def,
-       compile_internal_fn_bodies_def, comp_return_def] >>
-  strip_tac >> gvs[oneTheory.one] >>
-  rename1 `emit_inst REVERT [Lit 0w; Lit 0w] [] sn = ((),se)` >>
-  `cs_extends sf sd /\ cs_extends sd sx /\ cs_extends sx sn /\ cs_extends sn se` by
-    (drule (SRULE [cs_appends_def] cs_appends_selector_dispatch_linear) >> strip_tac >>
-     drule (SRULE [cs_appends_def] cs_appends_external_fn_bodies) >> strip_tac >>
-     metis_tac[cs_extends_new_block, cs_extends_emit_inst]) >>
-  `MEM <|bb_label := sd.cs_current_bb; bb_instructions := sd.cs_current_insts|>
-     (all_blocks se)` by
-    (Cases_on `exts = []`
-     >- (gvs[compile_external_fn_bodies_def, comp_return_def] >>
-         metis_tac[finalized_block_in_later_state]) >>
-     drule_all external_bodies_start_block >>
-     metis_tac[finalized_block_in_later_state, cs_extends_trans]) >>
-  `sf.cs_blocks = [] /\ sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = []` by
-    (`sf = SND (fresh_label "fallback" (initial_compile_state "__entry"))` by
-       metis_tac[pairTheory.SND] >>
-     pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
-     simp[fresh_label_def, initial_compile_state_def]) >>
-  `sn.cs_current_bb = fl /\ sn.cs_current_insts = []` by
-    metis_tac[new_block_props] >>
-  `fn_has_code sf sd fn /\ fn_has_code sn se fn` by
-    metis_tac[fn_has_code_retained_interval, cs_extends_trans, cs_extends_refl] >>
-  qexistsl_tac [`sd`,`sn`,`se`] >>
-  simp[] >>
-  qpat_assum `!bb. MEM bb (all_blocks se) ==> _`
-    (qspec_then `<|bb_label := sd.cs_current_bb; bb_instructions := sd.cs_current_insts|>`
-      (fn th => qpat_assum `MEM _ (all_blocks se)`
-        (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o MATCH_MP th)))
-QED
-
-Theorem legacy_selected_dispatch_code[local]:
-  run_lowering sels exts ints fb rp bc mb db ei "__entry" = SOME u /\
-  EVERY (\(lbl,ce,pa,mc,pay,nr,key,tr,view,ss,rt). jump_label_ok lbl) exts /\
-  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
-  lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
-  exts <> [] ==>
-  ?fl sf sd.
-    fresh_label "fallback" (initial_compile_state "__entry") = (fl,sf) /\
-    compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl sf = ((),sd) /\
-    sf.cs_blocks = [] /\ sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
-    fn_has_code sf sd fn /\
-    lookup_block sd.cs_current_bb fn.fn_blocks =
-      SOME <|bb_label := sd.cs_current_bb; bb_instructions := sd.cs_current_insts|> /\
-    (!l. l IN bound_labels sd ==> ~isPREFIX "fn_" l)
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all run_lowering_retained_entry >>
-  disch_then (qx_choose_then `se` strip_assume_tac) >>
-  Cases_on `fresh_label "fallback" (initial_compile_state "__entry")` >>
-  rename1 `fresh_label "fallback" _ = (fl,sf)` >>
-  Cases_on `compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl sf` >>
-  rename1 `compile_selector_dispatch_linear _ fl sf = (_,sd)` >>
-  Cases_on `compile_external_fn_bodies exts sd` >>
-  rename1 `compile_external_fn_bodies exts sd = (_,sx)` >>
-  Cases_on `new_block fl sx` >>
-  rename1 `new_block fl sx = (prev,sn)` >>
-  qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[compile_generate_runtime_def, comp_bind_def, comp_ignore_bind_def,
-       compile_internal_fn_bodies_def, comp_return_def, Excl "isPREFIX"] >>
-  strip_tac >> gvs[oneTheory.one, Excl "isPREFIX"] >>
-  `cs_extends sx se` by
-    (mp_tac (Q.INST [`lbl` |-> `fl`] cs_appends_runtime_fallback_suffix) >>
-     simp[cs_appends_def] >>
-     disch_then (qspecl_then [`sx`,`se`] mp_tac) >>
-     simp[comp_ignore_bind_def, comp_bind_def] >>
-     Cases_on `(case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-       | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-         compile_fallback_body ce pay nr key tr view stmts rt) sn` >>
-     gvs[oneTheory.one]) >>
-  `cs_extends sf sd /\ cs_extends sd sx` by
-    metis_tac[cs_appends_selector_dispatch_linear, cs_appends_external_fn_bodies,
-      cs_appends_def] >>
-  drule_all external_bodies_start_block >> strip_tac >>
-  `MEM <|bb_label := sd.cs_current_bb; bb_instructions := sd.cs_current_insts|>
-       (all_blocks se)` by
-    metis_tac[finalized_block_in_later_state, cs_extends_trans] >>
-  `sf.cs_blocks = [] /\ sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = []` by
-    (`sf = SND (fresh_label "fallback" (initial_compile_state "__entry"))` by
-       metis_tac[pairTheory.SND] >>
-     pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
-     simp[fresh_label_def, initial_compile_state_def]) >>
-  `!l. l IN bound_labels sf ==> ~isPREFIX "fn_" l` by simp[bound_labels_def] >>
-  qpat_assum `compile_selector_dispatch_linear _ _ _ = _` (fn dispatch =>
-    qpat_assum `!l. l IN bound_labels sf ==> _` (fn labels =>
-      assume_tac (MATCH_MP (SPEC_ALL compile_selector_dispatch_linear_no_fn_labels)
-        (CONJ dispatch labels)))) >>
-  `fn_has_code sf sd fn` by
-    metis_tac[fn_has_code_retained_interval, cs_extends_trans] >>
-  asm_rewrite_tac[] >>
-  qpat_assum `!bb. MEM bb (all_blocks se) ==> _`
-    (qspec_then `<|bb_label := sd.cs_current_bb; bb_instructions := sd.cs_current_insts|>`
-      (fn th => qpat_assum `MEM _ (all_blocks se)`
-        (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o MATCH_MP th)))
-QED
-
-Theorem installed_legacy_named_selector_prefix[local]:
-  run_lowering sels exts ints fb rp bc mb db ei "__entry" = SOME u /\
-  EVERY (\(lbl,ce,pa,mc,pay,nr,key,tr,view,ss,rt). jump_label_ok lbl) exts /\
-  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
-  lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\ exts <> [] /\
-  EVERY (\(sel,lbl). sel < 2 ** 32) (MAP (\(sel,lbl,z). (sel,lbl)) sels) /\
+Theorem installed_grouped_long_dispatch_prefix[local]:
+  compile_group_dispatch_linear groups fl sf = (jobs,sd) /\
+  fn_has_code sf sd fn /\ EVERY group_entry_labels_ok groups /\
+  4 <= LENGTH s.vs_call_ctx.cc_calldata /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  (!st. fresh_vars_wrt st s) /\ ~s.vs_halted /\ s.vs_current_bb = "__entry" /\ s.vs_inst_idx = 0 /\
-  (!fl. linear_dispatch_target s.vs_call_ctx.cc_calldata
-    (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl = "fn_" ++ name) /\
-  lookup_block ("fn_" ++ name) fn.fn_blocks = SOME bb /\
-  phi_prefix_length bb.bb_instructions = 0 ==>
-  ?fl sf sd t.
-    fresh_label "fallback" (initial_compile_state "__entry") = (fl,sf) /\
-    compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl sf = ((),sd) /\
-    RTC (reject_prefix_step u.cu_context fn) s t /\ ~t.vs_halted /\
-    t.vs_call_ctx = s.vs_call_ctx /\ fresh_vars_wrt sd t /\
-    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    t.vs_current_bb = "fn_" ++ name /\ t.vs_inst_idx = 0
+  fresh_vars_wrt sf s /\ ~s.vs_halted /\
+  s.vs_current_bb = sf.cs_current_bb /\ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
+  ?q r t.
+    compile_external_groups (Var (STRING #"%" (toString (sf.cs_next_var + 4))))
+      groups q = (jobs,r) /\ fn_has_code q r fn /\ cs_extends r sd /\
+    r.cs_next_var <= sd.cs_next_var /\ r.cs_next_id <= sd.cs_next_id /\
+    RTC (reject_prefix_step u.cu_context fn) s t /\ vars_pc_only s t /\
+    t.vs_current_bb = q.cs_current_bb /\ t.vs_inst_idx = LENGTH q.cs_current_insts /\
+    fresh_vars_wrt q t /\
+    eval_operand (Var (STRING #"%" (toString (sf.cs_next_var + 4)))) t =
+      SOME (calldata_method_id s.vs_call_ctx.cc_calldata) /\
+    (?br. lookup_block r.cs_current_bb fn.fn_blocks = SOME br /\
+      get_instruction br (LENGTH r.cs_current_insts) =
+        SOME (mk_inst r.cs_next_id JMP [Label fl] []))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all legacy_selected_dispatch_code >>
-  disch_then (qx_choosel_then [`fl`,`sf`,`sd`] strip_assume_tac) >>
-  Cases_on `new_block ("fn_" ++ name) sd` >>
-  rename1 `new_block _ sd = (prev,cut)` >>
-  drule new_block_props >> strip_tac >>
-  `cs_extends sf sd` by metis_tac[cs_appends_selector_dispatch_linear, cs_appends_def] >>
-  `fn_has_code sf cut fn` by metis_tac[installed_dispatch_cut_code] >>
-  `~MEM cut.cs_current_bb (MAP (\bb. bb.bb_label) (emitted_blocks sf cut))` by
-    (`!b. MEM b cut.cs_blocks ==> b.bb_label IN bound_labels sd` by
-       (simp[bound_labels_def, MEM_MAP] >> gen_tac >> disch_then DISJ_CASES_TAC
-        >- gvs[] >>
-        disj2_tac >> qexists_tac `b` >> simp[]) >>
-     `!b. MEM b (emitted_blocks sf cut) ==> MEM b cut.cs_blocks` by
-       (simp_tac bool_ss [emitted_blocks_def] >> metis_tac[MEM_TAKE]) >>
-     `~("fn_" ++ name IN bound_labels sd)` by
-       (qpat_assum `!l. l IN bound_labels sd ==> _`
-          (qspec_then `"fn_" ++ name` mp_tac) >>
-        simp_tac bool_ss [rich_listTheory.IS_PREFIX_APPEND3]) >>
-     simp_tac bool_ss [MEM_MAP] >> qx_gen_tac `b` >> rpt strip_tac >>
-     `b.bb_label IN bound_labels sd` by metis_tac[] >>
+  drule_all compile_group_dispatch_linear_layout_with_frame >>
+  disch_then (qx_choosel_then [`d`,`q`,`r`,`b0`,`bd`,`br`] strip_assume_tac) >>
+  fs[ci_mono_def] >>
+  mp_tac (Q.INST [`ctx` |-> `u.cu_context`] long_dispatch_reject_prefix) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  qexistsl_tac [`q`,`r`,`t`] >> simp[]
+QED
+
+Theorem compile_linear_fn_checks_reject_prefix[local]:
+  !sels st fin.
+    compile_linear_fn_checks mid sels packages st = ((),fin) /\
+    EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) sels ==>
+    !s. fn_has_code st fin fn /\ eval_operand mid s = SOME m /\
+      fresh_vars_wrt st s /\ ~s.vs_halted /\
+      s.vs_current_bb = st.cs_current_bb /\
+      s.vs_inst_idx = LENGTH st.cs_current_insts /\
+      (!l b. lookup_block l fn.fn_blocks = SOME b ==>
+             phi_prefix_length b.bb_instructions = 0) ==>
+      ?t. RTC (reject_prefix_step ctx fn) s t /\
+        vars_pc_only s t /\ fresh_vars_wrt fin t /\ ~t.vs_halted /\
+        (case selector_hit m sels of
+           SOME lbl => t.vs_current_bb = lbl /\ t.vs_inst_idx = 0
+         | NONE => t.vs_current_bb = fin.cs_current_bb /\
+                   t.vs_inst_idx = LENGTH fin.cs_current_insts) /\
+        (!pkg opened. ALL_DISTINCT (MAP SND sels) /\
+          selector_hit m sels = SOME (FST pkg) /\
+          linear_runtime_selected_open sels packages mid st pkg opened ==>
+          fresh_vars_wrt opened t)
+Proof
+  Induct >-
+    (simp[compile_linear_fn_checks_def, comp_return_def, selector_hit_def] >>
+     rpt strip_tac >> qexists_tac `s` >> simp[RTC_REFL, vars_pc_only_refl]) >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  Cases_on `ALOOKUP packages h1` >> simp[] >>
+  rename1 `ALOOKUP packages h1 = SOME pkg` >>
+  simp[Once compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def] >>
+  Cases_on `compile_selector_case mid h0 h1 (compile_external_fn_body pkg) st` >>
+  rename1 `compile_selector_case _ _ _ _ _ = (ans,tail)` >> Cases_on `ans` >>
+  strip_tac >> gen_tac >> strip_tac >> fs[pairTheory.ELIM_UNCURRY] >>
+  `ci_mono st tail` by
+    (qspecl_then [`[(h0,h1)]`,`st`] mp_tac linear_fn_checks_ci_mono >>
+     simp[compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def, comp_return_def]) >>
+  `ci_mono tail fin` by
+    (qspecl_then [`sels`,`tail`] mp_tac linear_fn_checks_ci_mono >> simp[]) >>
+  `fn_has_code st tail fn /\ fn_has_code tail fin fn` by
+    metis_tac[ci_mono_def, fn_has_code_split] >>
+  mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg`,
+    `sel` |-> `h0`, `lbl` |-> `h1`] compile_selector_case_branch_layout) >>
+  simp[compile_external_fn_body_ci_mono] >> strip_tac >>
+  `?b. lookup_block h1 fn.fn_blocks = SOME b` by
+    (mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg`,
+       `sel` |-> `h0`, `lbl` |-> `h1`] compile_selector_case_body_interval) >>
+     simp[compile_external_fn_body_ci_mono] >>
+     strip_tac >>
+     `ci_mono checks done` by
+       (mp_tac (Q.INST [`st` |-> `checks`] compile_external_fn_body_ci_mono) >> simp[]) >>
+     mp_tac (Q.SPECL [`checks`,`done`,`fn`] fn_has_code_start) >> fs[ci_mono_def] >>
      metis_tac[]) >>
-  `!b. lookup_block cut.cs_current_bb fn.fn_blocks = SOME b ==>
-        phi_prefix_length b.bb_instructions = 0` by
-    (rpt strip_tac >> gvs[]) >>
-  `EVERY reject_prefix_opcode (state_insts sf)` by
-    simp[state_insts_def, all_blocks_def] >>
-  `new_block (linear_dispatch_target s.vs_call_ctx.cc_calldata
-       (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl) sd = (prev,cut)` by asm_rewrite_tac[] >>
-  `fresh_vars_wrt sf s /\ s.vs_current_bb = sf.cs_current_bb /\
-    s.vs_inst_idx = LENGTH sf.cs_current_insts` by simp[] >>
-  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`) installed_legacy_selector_prefix >>
-  disch_then (drule_at (Pat `new_block (linear_dispatch_target _ _ _) _ = _`)) >>
-  disch_then (qspecl_then [`fn`,`u.cu_context`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qexistsl_tac [`fl`,`sf`,`sd`,`t`] >> simp[]
+  `?b. lookup_block tail.cs_current_bb fn.fn_blocks = SOME b` by
+    metis_tac[ci_mono_def, fn_has_code_start] >>
+  qabbrev_tac `dst = if m = n2w h0 then h1 else tail.cs_current_bb` >>
+  `?b. lookup_block dst fn.fn_blocks = SOME b /\
+       phi_prefix_length b.bb_instructions = 0` by
+    (simp[Abbr `dst`] >> metis_tac[]) >>
+  qabbrev_tac `out = STRING #"%" (toString st.cs_next_var)` >>
+  `?u. RTC (reject_prefix_step ctx fn) s u /\
+       u.vs_current_bb = dst /\ u.vs_inst_idx = 0 /\ vars_pc_only s u /\
+       (!p. p <> out ==> lookup_var p u = lookup_var p s)` by
+    (irule reject_prefix_comparison >> simp[] >>
+     qexistsl_tac [`st.cs_next_id`, `m`, `mid`, `st.cs_next_id + 1`,
+                  `tail.cs_current_bb`, `h0`, `h1`] >>
+     fs[Abbr `out`, Abbr `dst`]) >>
+  `~u.vs_halted /\ u.vs_labels = s.vs_labels` by
+    fs[vars_pc_only_def, venom_state_component_equality] >>
+  `fresh_vars_wrt (st with cs_next_var := SUC st.cs_next_var) u` by
+    (fs[fresh_vars_wrt_def] >> qx_gen_tac `n` >> strip_tac >>
+     `STRING #"%" (toString n) <> out` by simp[Abbr `out`] >>
+     qpat_x_assum `!p. p <> out ==> _`
+       (qspec_then `STRING #"%" (toString n)` mp_tac) >>
+     simp[lookup_var_def, FLOOKUP_DEF]) >>
+  `fresh_vars_wrt tail u` by
+    (irule fresh_vars_wrt_mono >>
+     qexists_tac `st with cs_next_var := SUC st.cs_next_var` >>
+     simp[arithmeticTheory.ADD1]) >>
+  Cases_on `m = n2w h0`
+  >- (qexists_tac `u` >> simp[selector_hit_def, Abbr `dst`] >>
+      conj_tac
+      >- (irule fresh_vars_wrt_mono >> qexists_tac `tail` >> fs[ci_mono_def]) >>
+      rpt strip_tac >>
+      `opened.cs_next_var = SUC st.cs_next_var` by
+        (gvs[] >> drule linear_selected_open_head_counter >> simp[]) >>
+      irule fresh_vars_wrt_mono >>
+      qexists_tac `st with cs_next_var := SUC st.cs_next_var` >> simp[]) >>
+  `eval_operand mid u = SOME m` by
+    (Cases_on `mid` >> fs[eval_operand_def] >>
+     rename1 `lookup_var key s = SOME m` >>
+     `key <> out` by
+       (qspecl_then [`st`,`s`,`Var key`,`m`,`key`,`st.cs_next_var`]
+          mp_tac fresh_vars_wrt_eval_operand >> simp[Abbr `out`, eval_operand_def]) >>
+     qpat_assum `!p. p <> out ==> _` (qspec_then `key` mp_tac) >> simp[]) >>
+  qpat_x_assum `!st fin. compile_linear_fn_checks _ _ _ st = ((),fin) ==> _`
+    (qspecl_then [`tail`,`fin`] mp_tac) >>
+  simp[] >> disch_then (qspec_then `u` mp_tac) >>
+  impl_tac >- (fs[Abbr `dst`] >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  `RTC (reject_prefix_step ctx fn) s t /\ vars_pc_only s t` by
+    metis_tac[RTC_TRANSITIVE, transitive_def, vars_pc_only_trans] >>
+  qexists_tac `t` >> simp[selector_hit_def] >>
+  rpt strip_tac >>
+  `MEM (FST pkg') (MAP SND sels)` by metis_tac[selector_hit_label_mem] >>
+  `h1 <> FST pkg'` by metis_tac[] >>
+  `linear_runtime_selected_open sels packages mid tail pkg' opened` by
+    (irule linear_selected_open_tail >> metis_tac[]) >>
+  first_x_assum irule >> simp[] >> qexists_tac `pkg'` >> simp[]
+QED
+
+Theorem installed_linear_dispatch_reject_prefix[local]:
+  linear_runtime_dispatch_prefix fl sf mid sd /\
+  linear_runtime_fallback_open selectors packages fl mid sd opened_fb /\
+  fn_has_code sf opened_fb fn /\
+  EVERY (\(sel,lbl). sel < 2 ** 32) selectors /\
+  EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) selectors /\
+  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
+  fresh_vars_wrt sf s /\ ~s.vs_halted /\
+  s.vs_current_bb = "__entry" /\ s.vs_inst_idx = 0 /\
+  (!l b. lookup_block l fn.fn_blocks = SOME b ==>
+         phi_prefix_length b.bb_instructions = 0) ==>
+  ?t. RTC (reject_prefix_step ctx fn) s t /\ vars_pc_only s t /\
+      ~t.vs_halted /\ t.vs_inst_idx = 0 /\
+      t.vs_current_bb = linear_dispatch_target s.vs_call_ctx.cc_calldata selectors fl /\
+      (!pkg opened. 4 <= LENGTH s.vs_call_ctx.cc_calldata /\
+        ALL_DISTINCT (MAP SND selectors) /\
+        selector_hit (calldata_method_id s.vs_call_ctx.cc_calldata) selectors = SOME (FST pkg) /\
+        linear_runtime_selected_open selectors packages mid sd pkg opened ==>
+        fresh_vars_wrt opened t)
+Proof
+  strip_tac >> fs[linear_runtime_fallback_open_def, linear_runtime_dispatch_prefix_def] >>
+  `sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = []` by
+    (qpat_assum `(fl,sf) = fresh_label _ _`
+       (mp_tac o AP_TERM ``SND : string # compile_state -> compile_state``) >>
+     simp[fresh_label_def, initial_compile_state_def] >> strip_tac >> simp[]) >>
+  `cs_extends sf sd` by
+    (qspecl_then [`fl`,`sf`] mp_tac compile_linear_dispatch_prefix_labels >> simp[]) >>
+  `cs_extends sd last` by
+    (qspecl_then [`selectors`,`sd`] mp_tac linear_fn_checks_ci_mono >> simp[ci_mono_def]) >>
+  `cs_extends last jump /\ cs_extends jump opened_fb` by
+    metis_tac[cs_extends_emit_inst, cs_extends_new_block] >>
+  `fn_has_code sf sd fn /\ fn_has_code sd last fn` by
+    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  `?bb. lookup_block fl fn.fn_blocks = SOME bb /\
+        phi_prefix_length bb.bb_instructions = 0` by
+    (drule new_block_props >> strip_tac >>
+     mp_tac (Q.SPECL [`sf`,`opened_fb`,`fn`] fn_has_code_start) >>
+     simp[] >> metis_tac[fn_has_code_def]) >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
+  reverse (Cases_on `4 <= LENGTH s.vs_call_ctx.cc_calldata`)
+  >- (mp_tac (Q.INST [`fb` |-> `bb`] short_dispatch_reject_prefix) >>
+      impl_tac >-
+        (qpat_assum `sf.cs_current_insts = []` (fn th => fs[th, arithmeticTheory.ADD1])) >>
+      strip_tac >> qexists_tac `t` >> simp[linear_dispatch_target_short]) >>
+  mp_tac (Q.INST [`q` |-> `sd`] long_dispatch_reject_prefix) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `u` strip_assume_tac) >>
+  qspecl_then [`selectors`,`sd`,`last`] mp_tac
+    (Q.INST [`m` |-> `calldata_method_id s.vs_call_ctx.cc_calldata`]
+      compile_linear_fn_checks_reject_prefix) >>
+  impl_tac >- simp[] >>
+  disch_then (qspec_then `u` mp_tac) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `w` strip_assume_tac) >>
+  `linear_dispatch_target s.vs_call_ctx.cc_calldata selectors fl =
+     case selector_hit (calldata_method_id s.vs_call_ctx.cc_calldata) selectors of
+       SOME lbl => lbl | NONE => fl` by
+    (irule linear_dispatch_target_selector_hit >> simp[]) >>
+  `RTC (reject_prefix_step ctx fn) s w /\ vars_pc_only s w` by
+    metis_tac[RTC_TRANSITIVE, transitive_def, vars_pc_only_trans] >>
+  Cases_on `selector_hit (calldata_method_id s.vs_call_ctx.cc_calldata) selectors`
+  >- (fs[] >>
+      `?br. lookup_block last.cs_current_bb fn.fn_blocks = SOME br /\
+            get_instruction br (LENGTH last.cs_current_insts) =
+              SOME (mk_inst last.cs_next_id JMP [Label fl] [])` by
+        (irule fn_has_code_emit_new_block >>
+         qexistsl_tac [`fl`,`jump`,`opened_fb`,`sf`,`opened_fb`,`()`,`jump.cs_current_bb`] >>
+         simp[cs_extends_refl] >> metis_tac[cs_extends_trans]) >>
+      `reject_prefix_step ctx fn w (jump_to fl w)` by
+        (irule reject_prefix_jump >> metis_tac[]) >>
+      `RTC (reject_prefix_step ctx fn) s (jump_to fl w)` by
+        (irule (REWRITE_RULE [transitive_def] RTC_TRANSITIVE) >>
+         qexists_tac `w` >> simp[RTC_SINGLE]) >>
+      qexists_tac `jump_to fl w` >> simp[vars_pc_only_jump_to] >>
+      simp[jump_to_def]) >>
+  gvs[] >> qexists_tac `w` >> simp[] >> first_assum ACCEPT_TAC
 QED
 
 Theorem installed_legacy_fallback_reject_prefix[local]:
@@ -1860,67 +1750,28 @@ Theorem installed_legacy_fallback_reject_prefix[local]:
   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
   lookup_function "__entry" u.cu_context.ctx_functions = SOME fn /\
   EVERY (\(sel,lbl). sel < 2 ** 32) (MAP (\(sel,lbl,z). (sel,lbl)) sels) /\
+  EVERY (\p. IS_SOME (ALOOKUP exts (SND p))) (MAP (\(sel,lbl,z). (sel,lbl)) sels) /\
   LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
-  (!st. fresh_vars_wrt st s) /\ ~s.vs_halted /\
-  s.vs_current_bb = "__entry" /\ s.vs_inst_idx = 0 /\
+  (!st. fresh_vars_wrt st s) /\ ~s.vs_halted /\ s.vs_current_bb = "__entry" /\ s.vs_inst_idx = 0 /\
   (!fl. linear_dispatch_target s.vs_call_ctx.cc_calldata
-       (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl = fl) ==>
+       (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl = fl) /\
+  (!l b. lookup_block l fn.fn_blocks = SOME b ==>
+         phi_prefix_length b.bb_instructions = 0) ==>
   ?t. RTC (reject_prefix_step u.cu_context fn) s t /\
       reject_prefix_terminal u.cu_context fn t
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all legacy_fallback_dispatch_code >>
-  disch_then (qx_choosel_then [`fl`,`sf`,`sd`,`sn`,`se`] strip_assume_tac) >>
-  drule_all installed_empty_revert_code >> strip_tac >>
-  `lookup_block fl fn.fn_blocks = SOME bb /\
-   get_instruction bb 0 = SOME (mk_inst sn.cs_next_id REVERT [Lit 0w; Lit 0w] [])` by
-    (qpat_assum `lookup_block sn.cs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
-     qpat_assum `get_instruction bb (LENGTH sn.cs_current_insts) = _` mp_tac >>
-     qpat_assum `sn.cs_current_bb = fl` (fn lbl =>
-       qpat_assum `sn.cs_current_insts = []` (fn empty =>
-         simp[NoAsms, lbl, empty]))) >>
-  Cases_on `new_block fl sd` >>
-  rename1 `new_block fl sd = (prev,cut)` >>
-  drule new_block_props >> strip_tac >>
-  `cs_extends sf sd` by
-    metis_tac[cs_appends_selector_dispatch_linear, cs_appends_def] >>
-  `fn_has_code sf cut fn` by
-    metis_tac[installed_dispatch_cut_code] >>
-  `EVERY reject_prefix_opcode (state_insts sf)` by
-    simp[state_insts_def, all_blocks_def] >>
-  `EVERY (\i. i.inst_opcode <> REVERT) (state_insts sd)` by
-    (`EVERY (\i. i.inst_opcode <> REVERT) (state_insts sf)` by
-       simp[state_insts_def, all_blocks_def] >>
-     metis_tac[selector_dispatch_no_revert, pairTheory.SND]) >>
-  `state_insts cut = state_insts sd` by
-    simp[state_insts_def, all_blocks_def, REVERSE_DEF] >>
-  `EVERY (\i. i.inst_opcode <> REVERT) (state_insts cut)` by simp[] >>
-  `~MEM cut.cs_current_bb (MAP (\bb. bb.bb_label) (emitted_blocks sf cut))` by
-    (irule (Q.INST [`P` |-> `\i. i.inst_opcode <> REVERT`]
-              installed_cut_unshadowed) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`bb`,`fn`,`mk_inst sn.cs_next_id REVERT [Lit 0w; Lit 0w] []`] >>
-     simp[mk_inst_def]) >>
-  `!target. lookup_block cut.cs_current_bb fn.fn_blocks = SOME target ==>
-            phi_prefix_length target.bb_instructions = 0` by
-    (rpt strip_tac >> gvs[] >>
-     Cases_on `bb.bb_instructions` >>
-     gvs[get_instruction_def, phi_prefix_length_def, mk_inst_def]) >>
-  `new_block (linear_dispatch_target s.vs_call_ctx.cc_calldata
-       (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl) sd = (prev,cut)` by asm_rewrite_tac[] >>
-  `fresh_vars_wrt sf s` by simp[] >>
-  `s.vs_current_bb = sf.cs_current_bb /\ s.vs_inst_idx = LENGTH sf.cs_current_insts` by simp[] >>
-  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`) installed_legacy_selector_prefix >>
-  disch_then (drule_at (Pat `new_block (linear_dispatch_target _ _ _) _ = _`)) >>
-  disch_then (qspecl_then [`fn`,`u.cu_context`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qexists_tac `t` >> simp[] >>
-  irule installed_empty_revert_terminal >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`sn`,`se`] >>
-  qpat_assum `sn.cs_current_bb = fl` (fn lbl =>
-    qpat_assum `sn.cs_current_insts = []` (fn empty =>
-      asm_rewrite_tac [lbl, empty])) >> simp[]
+  strip_tac >> drule_all run_lowering_fallback_revert_code >>
+  disch_then (qx_choosel_then [`fl`,`sf`,`mid`,`sd`,`sn`,`se`] strip_assume_tac) >>
+  mp_tac (Q.INST [`selectors` |-> `MAP (\(sel,lbl,z). (sel,lbl)) (sels : (num # string # bool) list)`,
+    `packages` |-> `exts`, `opened_fb` |-> `sn`, `ctx` |-> `u.cu_context`]
+    installed_linear_dispatch_reject_prefix) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `v` strip_assume_tac) >>
+  mp_tac (Q.INST [`sa` |-> `sn`, `sb` |-> `se`, `s` |-> `v`,
+    `ctx` |-> `u.cu_context`] installed_empty_revert_terminal) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  qexists_tac `t` >> simp[] >> metis_tac[RTC_TRANSITIVE, transitive_def, RTC_SINGLE]
 QED
 
 Theorem safe_observer_reject_in_context[local]:
@@ -2290,27 +2141,34 @@ Proof
 QED
 
 Theorem observer_instructions_before_common_entry[local]:
+  checks.cs_current_insts = [] /\
+  emitted_blocks init mid = emitted_blocks checks mid /\
+  (!i. MEM i (frag_code checks mid) /\ i.inst_opcode = ALLOCA ==> i.inst_id < mid.cs_next_id) /\
   cs_extends mid dispatch_end /\
-  entry_alloca_ids sf dispatch_end /\ state_insts sf = [] /\
   shape_state dispatch_end /\
-  dispatch_end.cs_next_id <= entry.cs_next_id /\
+  mid.cs_next_id <= entry.cs_next_id /\
   dispatch_end.cs_next_var <= entry.cs_next_var /\
   MEM i (fn_insts (frag_observer init mid fn 0)) ==>
   (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
   EVERY (not_fresh_at entry) i.inst_outputs
 Proof
   strip_tac >>
-  `i = mk_inst 0 STOP [] [] \/ MEM i (state_insts mid)` by
+  `i = mk_inst 0 STOP [] [] \/ MEM i (frag_code checks mid)` by
     (qpat_x_assum `MEM _ (fn_insts _) ` mp_tac >>
      simp[frag_observer_def, fn_insts_def, fn_insts_blocks_def,
-       MEM_APPEND, MEM_fn_insts_blocks_iff, MEM_FILTER, state_insts_def,
-       all_blocks_def, MEM_FLAT, MEM_MAP, emitted_blocks_def] >>
-     metis_tac[MEM_TAKE])
+       MEM_APPEND, MEM_fn_insts_blocks_iff, MEM_FILTER,
+       runtime_default_fragment_from_empty_block] >>
+     metis_tac[])
   >- gvs[mk_inst_def] >>
   `MEM i (state_insts dispatch_end)` by
-    metis_tac[state_insts_cs_extends, MEM_APPEND] >>
-  fs[entry_alloca_ids_def, shape_state_def, shape_base_state_def, EVERY_MEM] >>
-  metis_tac[LESS_LESS_EQ_TRANS, not_fresh_at_mono]
+    metis_tac[frag_code_in_state_insts, state_insts_cs_extends, MEM_APPEND] >>
+  conj_tac
+  >- (strip_tac >> first_x_assum (drule_all_then assume_tac) >> decide_tac) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  irule not_fresh_at_mono >> qexists_tac `dispatch_end` >> simp[] >>
+  qpat_assum `shape_state dispatch_end`
+    (mp_tac o el 4 o CONJUNCTS o REWRITE_RULE [shape_state_def, shape_base_state_def]) >>
+  disch_then (drule_all_then ACCEPT_TAC)
 QED
 
 (* A positional failure can be established independently of the omitted
@@ -2322,7 +2180,8 @@ Theorem installed_positional_reject_after_kwargs[local]:
   cs_extends init mid /\ cs_extends mid dispatch_end /\ cs_extends dispatch_end final /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks final)) /\
   fn_has_code init mid fn /\ fn_has_code mid done fn /\
-  EVERY reject_prefix_opcode (state_insts dispatch_end) /\
+  EVERY reject_prefix_opcode init.cs_current_insts /\
+  EVERY reject_prefix_opcode (frag_code init mid) /\
   ALL_DISTINCT (fn_labels fn) /\ no_phi_fn fn /\
   (!i. MEM i (fn_insts (frag_observer init mid fn 0)) ==>
     (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
@@ -2432,13 +2291,15 @@ Theorem installed_entry_checks_continue[local]:
   ?t u. vars_pc_only s t /\ fresh_vars_wrt sb t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         RTC (reject_prefix_step ctx fn) s u /\ ~u.vs_halted /\
-        u = t with vs_returndata := u.vs_returndata
+        u = t with vs_returndata := u.vs_returndata /\
+        (!p. not_fresh_at sa p ==> lookup_var p u = lookup_var p s)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule entry_checks_reject_prefix_code >> strip_tac >>
   mp_tac (Q.INST [`P` |-> `\t. vars_pc_only s t /\ fresh_vars_wrt sb t /\
                                 t.vs_current_bb = sb.cs_current_bb /\
-                                t.vs_inst_idx = LENGTH sb.cs_current_insts`]
+                                t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+                                (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s)`]
     reject_fragment_continues) >>
   simp[emitted_blocks_def] >>
   impl_tac >- (
@@ -2447,7 +2308,12 @@ Proof
     disch_then (mp_tac o REWRITE_RULE [frag_exec_def, BETA_THM] o Q.SPEC `ctx`) >>
     disch_then (qspecl_then [`observer`, `s`] mp_tac) >>
     simp[] >> metis_tac[runs_through_def]) >>
-  simp[GSYM CONJ_ASSOC]
+  disch_then (qx_choosel_then [`t`,`u`] strip_assume_tac) >>
+  qexistsl_tac [`t`,`u`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qpat_assum `u = t with vs_returndata := _` (pure_once_rewrite_tac o single) >>
+  simp[lookup_var_def] >>
+  qpat_assum `!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s`
+    (ACCEPT_TAC o REWRITE_RULE [lookup_var_def])
 QED
 
 Theorem runtime_reject_prefix_excludes_fmp[local]:
@@ -2517,6 +2383,11 @@ Proof
        (MAP (\(sel,lbl,z). (sel,lbl)) sels) fl = fl` by
     (gen_tac >> simp[Abbr `start`] >> irule default_raw_fallback_target >> simp[]) >>
   `start.vs_current_bb = "__entry" /\ start.vs_inst_idx = 0` by simp[Abbr `start`] >>
+  `EVERY (\p. IS_SOME (ALOOKUP exts (SND p))) (MAP (\(sel,lbl,z). (sel,lbl)) sels)` by
+    simp[source_linear_selectors_have_packages] >>
+  `!l b. lookup_block l entry.fn_blocks = SOME b ==>
+        phi_prefix_length b.bb_instructions = 0` by
+    (rpt strip_tac >> irule lowering_context_ok_block_phi >> metis_tac[]) >>
   drule_all installed_legacy_fallback_reject_prefix >> strip_tac >>
   qpat_x_assum `Abbrev (start = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   drule_all runtime_reject_prefix_excludes_fmp >> simp[]
@@ -2638,17 +2509,27 @@ Proof
   qpat_x_assum `tys = _` SUBST_ALL_TAC >>
   drule_all none_selected_package_metadata >> strip_tac >>
   qpat_x_assum `pos = _` SUBST_ALL_TAC >>
-  `extpkgs <> []` by (strip_tac >> fs[]) >>
+  `MAP (FST o SND) sels = MAP FST extpkgs` by
+    (qpat_assum `sels = _` SUBST1_TAC >>
+     qpat_assum `extpkgs = _` SUBST1_TAC >>
+     MATCH_ACCEPT_TAC (CONJUNCT1 runtime_external_selector_labels)) >>
+  `ALL_DISTINCT (MAP FST extpkgs)` by
+    (qpat_assum `extpkgs = _` SUBST1_TAC >>
+     simp[runtime_external_selector_labels] >>
+     drule source_typing_ok_external_names_distinct >>
+     disch_then (mp_tac o MATCH_MP classified_external_labels_distinct) >> simp[]) >>
+  `ALOOKUP extpkgs ("fn_" ++ name) = SOME (ce,build_positional_args ce args,m,pay,nr',key,ut,iv,pbody,rt)` by
+    (simp[alistTheory.ALOOKUP_ALL_DISTINCT_MEM, stringTheory.STRCAT_EQNS] >>
+     fs[stringTheory.STRCAT_EQNS]) >>
+  `MEM ("fn_" ++ name) (MAP (FST o SND) sels)` by
+    (qpat_assum `MAP (FST o SND) sels = MAP FST extpkgs` SUBST1_TAC >>
+     PURE_REWRITE_TAC [MEM_MAP] >>
+     qexists_tac `("fn_" ++ name,ce,build_positional_args ce args,m,pay,nr',key,ut,iv,pbody,rt)` >>
+     simp[]) >>
   drule_all run_lowering_selected_entry_code >>
-  disch_then (qx_choosel_then [`fl`,`sf`,`sd`,`opened`,`checked`,`cef`,`last`,`bodyend`]
+  disch_then (qx_choosel_then [`fl`,`sf`,`mid`,`sd`,`opened`,`checked`,`cef`,`last`,`bodyend`]
     strip_assume_tac) >>
-  `?bb. lookup_block ("fn_" ++ name) entry.fn_blocks = SOME bb` by
-    (qpat_assum `cs_extends opened checked` (fn ext =>
-       qpat_assum `fn_has_code opened checked entry`
-         (qx_choose_then `b` strip_assume_tac o
-          MATCH_MP (Q.SPECL [`opened`,`checked`,`entry`] fn_has_code_start) o CONJ ext)) >>
-     qexists_tac `b` >> metis_tac[]) >>
-  `!bb lbl. lookup_block lbl entry.fn_blocks = SOME bb ==>
+  `!lbl bb. lookup_block lbl entry.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0` by
       (rpt strip_tac >> irule lowering_context_ok_block_phi >> metis_tac[]) >>
   qabbrev_tac `start = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
@@ -2665,14 +2546,44 @@ Proof
     (MAP (\(sel,lbl,z). (sel,lbl)) sels) fallback = "fn_" ++ name` by
     (gen_tac >> simp[Abbr `start`] >> drule_all default_raw_selected_target >> simp[]) >>
   `start.vs_current_bb = "__entry" /\ start.vs_inst_idx = 0` by simp[Abbr `start`] >>
-  `phi_prefix_length bb.bb_instructions = 0` by metis_tac[] >>
-  drule_all installed_legacy_named_selector_prefix >>
-  disch_then (qx_choosel_then [`fl'`,`sf'`,`sd'`,`t`] strip_assume_tac) >>
-  `fl' = fl /\ sf' = sf /\ sd' = sd` by metis_tac[pairTheory.PAIR_EQ] >>
+  `?fb. linear_runtime_fallback_open (MAP (\(sel,lbl,z). (sel,lbl)) sels)
+         extpkgs fl mid sd fb /\ fn_has_code sf fb entry` by
+    (drule_all source_runtime_linear_dispatch_code >> simp[]) >>
+  `EVERY (\p. IS_SOME (ALOOKUP extpkgs (SND p))) (MAP (\(sel,lbl,z). (sel,lbl)) sels)` by
+    simp[source_linear_selectors_have_packages] >>
+  mp_tac (Q.INST [`selectors` |-> `MAP (\(sel,lbl,z). (sel,lbl)) (sels : (num # string # bool) list)`,
+    `packages` |-> `extpkgs`, `opened_fb` |-> `fb`, `fn` |-> `entry`, `s` |-> `start`,
+    `ctx` |-> `unit.cu_context`] installed_linear_dispatch_reject_prefix) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  `4 <= LENGTH start.vs_call_ctx.cc_calldata` by simp[Abbr `start`] >>
+  `ALL_DISTINCT (MAP SND (MAP (\(sel,lbl,z). (sel,lbl)) sels))` by
+    (`MAP SND (MAP (\(sel,lbl,z). (sel,lbl)) sels) = MAP (FST o SND) sels` by
+       (PURE_REWRITE_TAC [MAP_MAP_o] >> AP_THM_TAC >> AP_TERM_TAC >>
+        simp[FUN_EQ_THM, pairTheory.FORALL_PROD]) >>
+     qpat_assum `MAP SND _ = MAP (FST o SND) sels` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `MAP (FST o SND) sels = MAP FST extpkgs`
+       (fn th => PURE_REWRITE_TAC [th]) >>
+     first_assum ACCEPT_TAC) >>
+  `selector_hit (calldata_method_id start.vs_call_ctx.cc_calldata)
+       (MAP (\(sel,lbl,z). (sel,lbl)) sels) = SOME ("fn_" ++ name)` by
+    (qspecl_then [`MAP (\(sel,lbl,z). (sel,lbl)) sels`, `start.vs_call_ctx.cc_calldata`, `""`]
+       mp_tac linear_dispatch_target_selector_hit >>
+     impl_tac >- simp[] >>
+     disch_then (fn th => qpat_assum `!fl. linear_dispatch_target _ _ fl = _`
+       (mp_tac o PURE_REWRITE_RULE [th] o Q.SPEC `""`)) >>
+     Cases_on `selector_hit (calldata_method_id start.vs_call_ctx.cc_calldata)
+       (MAP (\(sel,lbl,z). (sel,lbl)) sels)` >> simp[]) >>
   `fresh_vars_wrt opened t` by
-    (irule fresh_vars_wrt_mono >> qexists_tac `sd` >> fs[]) >>
+    (qpat_assum `!pkg opened. _ ==> fresh_vars_wrt opened t` irule >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `("fn_" ++ name,ce,build_positional_args ce args,m,pay,nr',key,ut,iv,pbody,rt)` >>
+     PURE_REWRITE_TAC [pairTheory.FST] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     first_assum ACCEPT_TAC) >>
   `t.vs_call_ctx = vs.vs_call_ctx /\ t.vs_allocas = FEMPTY /\ t.vs_alloca_next = 0` by
-    fs[Abbr `start`, initial_venom_state_rel_def] >>
+    fs[Abbr `start`, vars_pc_only_def, venom_state_component_equality, initial_venom_state_rel_def] >>
   `LIST_REL (\(n,ty) tv.
     abi_decoder_coherent ce (type_env tops) ce.ce_struct_fields ty tv /\
     (?loc. FLOOKUP ce.ce_vars n = SOME loc /\
@@ -2692,7 +2603,8 @@ Proof
        reject_prefix_terminal unit.cu_context entry z` by
     (mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `fn` |-> `entry`, `env` |-> `type_env tops`]
        legacy_checks_registration_reject_prefix) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> fs[Abbr `start`, FLOOKUP_DEF]) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> fs[Abbr `start`, FLOOKUP_DEF] >>
+                  metis_tac[]) >>
      disch_then ACCEPT_TAC) >>
   `RTC (reject_prefix_step unit.cu_context entry) start z` by
     metis_tac[RTC_TRANSITIVE, transitive_def] >>
@@ -3048,39 +2960,30 @@ QED
 Definition allocation_entries_from_code_def[local]:
   allocation_entries_from_code code s t <=>
     !id pair. FLOOKUP t.vs_allocas id = SOME pair ==>
-      FLOOKUP s.vs_allocas id = SOME pair \/
-      ?i. MEM i (state_insts code) /\ i.inst_opcode = ALLOCA /\ i.inst_id = id
+      FLOOKUP s.vs_allocas id = SOME pair \/ id < code.cs_next_id
 End
 
 Theorem allocation_entries_before[local]:
-  allocation_entries_from_code code s t /\ s.vs_allocas = FEMPTY /\
-  entry_alloca_ids first code /\ state_insts first = [] /\ code.cs_next_id <= limit ==>
+  allocation_entries_from_code code s t /\ s.vs_allocas = FEMPTY /\ code.cs_next_id <= limit ==>
   !id e. FLOOKUP t.vs_allocas id = SOME e ==> id < limit
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> rpt gen_tac >> strip_tac >>
-  qpat_assum `allocation_entries_from_code code s t`
-    (qspecl_then [`id`,`e`] mp_tac o REWRITE_RULE [allocation_entries_from_code_def]) >>
-  asm_rewrite_tac[FLOOKUP_EMPTY, optionTheory.NOT_NONE_SOME] >> strip_tac >>
-  qpat_assum `entry_alloca_ids first code`
-    (qspec_then `i` mp_tac o CONJUNCT2 o REWRITE_RULE [entry_alloca_ids_def]) >>
-  asm_rewrite_tac[MEM] >> strip_tac >>
-  irule LESS_LESS_EQ_TRANS >> qexists_tac `code.cs_next_id` >> simp[]
+  simp[allocation_entries_from_code_def] >>
+  strip_tac >> rpt strip_tac >>
+  first_x_assum (drule_then assume_tac) >> gvs[] >> decide_tac
 QED
 
 Theorem allocation_entries_from_code_compose[local]:
   allocation_entries_from_code mid s u /\ allocation_entries_from_code last u t /\
-  cs_extends mid last ==> allocation_entries_from_code last s t
+  mid.cs_next_id <= last.cs_next_id ==> allocation_entries_from_code last s t
 Proof
-  rw[allocation_entries_from_code_def] >>
-  metis_tac[state_insts_cs_extends, MEM_APPEND]
+  rw[allocation_entries_from_code_def] >> metis_tac[LESS_LESS_EQ_TRANS]
 QED
 
 Theorem allocation_entries_from_code_extend[local]:
-  allocation_entries_from_code mid s t /\ cs_extends mid last ==>
+  allocation_entries_from_code mid s t /\ mid.cs_next_id <= last.cs_next_id ==>
   allocation_entries_from_code last s t
 Proof
-  rw[allocation_entries_from_code_def] >>
-  metis_tac[state_insts_cs_extends, MEM_APPEND]
+  rw[allocation_entries_from_code_def] >> metis_tac[LESS_LESS_EQ_TRANS]
 QED
 
 Theorem checked_classified_defaults_length[local]:
@@ -3134,11 +3037,20 @@ Theorem installed_group_allocas[local]:
     fresh_vars_wrt sa s /\ ~s.vs_halted /\
     s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
     eval_operand mid s = SOME m ==>
-    ?t. RTC (reject_prefix_step ctx fn) s t /\
+    ?t G. RTC (reject_prefix_step ctx fn) s t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         fresh_vars_wrt sb t /\ eval_operand mid t = SOME m /\
         ~t.vs_halted /\ t.vs_call_ctx = s.vs_call_ctx /\
-        allocation_entries_from_code sb s t
+        allocation_entries_from_code sb s t /\
+        (!id v. FLOOKUP s.vs_allocas id = SOME v ==> FLOOKUP t.vs_allocas id = SOME v) /\
+        (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s) /\
+        ((!id entry. FLOOKUP s.vs_allocas id = SOME entry ==> id < sa.cs_next_id) ==>
+          !name op ty e. MEM (name,op,ty,e) vars ==>
+            ?p base id. op = Var p /\ ~not_fresh_at sa p /\ not_fresh_at sb p /\
+              lookup_var p t = SOME (n2w base) /\
+              FLOOKUP G p = SOME (base,w2n (n2w (type_memory_bytes ce ty):bytes32)) /\
+              FLOOKUP t.vs_allocas id = SOME
+                (base,w2n (n2w (type_memory_bytes ce ty):bytes32)))
 Proof
   Induct
   >- (simp[compile_create_kwarg_allocas_def, comp_return_def] >>
@@ -3165,7 +3077,7 @@ Proof
        [Lit (n2w (type_memory_bytes ce kw1))] [out]` >>
   `sc.cs_current_bb = sa.cs_current_bb /\
    sc.cs_current_insts = sa.cs_current_insts ++ [inst] /\
-   sc.cs_next_var = SUC sa.cs_next_var` by
+   sc.cs_next_var = SUC sa.cs_next_var /\ sc.cs_next_id = SUC sa.cs_next_id` by
     (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
      simp[Abbr `inst`, Abbr `out`, contextTheory.compile_alloc_buffer_def, emit_op_def,
           comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_id_def,
@@ -3181,10 +3093,16 @@ Proof
   `?a. step_inst 0 ctx inst s = OK a /\
        a.vs_halted = s.vs_halted /\ a.vs_call_ctx = s.vs_call_ctx /\
        a.vs_current_bb = s.vs_current_bb /\ a.vs_labels = s.vs_labels /\
-       !key. key <> out ==> lookup_var key a = lookup_var key s` by
+       (!key. key <> out ==> lookup_var key a = lookup_var key s) /\
+       (!id v. FLOOKUP s.vs_allocas id = SOME v ==> FLOOKUP a.vs_allocas id = SOME v) /\
+       (FLOOKUP s.vs_allocas sa.cs_next_id = NONE ==>
+          lookup_var out a = SOME (n2w s.vs_alloca_next) /\
+          FLOOKUP a.vs_allocas sa.cs_next_id =
+            SOME (s.vs_alloca_next,w2n (n2w (type_memory_bytes ce kw1):bytes32)))` by
     (Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id` >> TRY (PairCases_on `x`) >>
      simp[Abbr `inst`, mk_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
-          exec_alloca_def, eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE]) >>
+          exec_alloca_def, eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+     rpt strip_tac >> IF_CASES_TAC >> gvs[]) >>
   qabbrev_tac `u = a with vs_inst_idx := SUC s.vs_inst_idx` >>
   `reject_prefix_step ctx fn s u` by
     (qspecl_then [`ctx`,`fn`,`s`,`u`,`bb`,`inst`,`a`] mp_tac reject_prefix_scalar >>
@@ -3207,19 +3125,69 @@ Proof
        (qspecl_then [`sa`,`s`,`Var key`,`m`,`key`,`sa.cs_next_var`]
           mp_tac fresh_vars_wrt_eval_operand >> simp[Abbr `out`, eval_operand_def]) >>
      qpat_assum `!key. key <> out ==> _` (drule_then mp_tac) >> fs[lookup_var_def]) >>
-  `cs_extends sc sb` by
+  `sc.cs_next_id <= sb.cs_next_id` by
     metis_tac[compile_create_kwarg_allocas_mono, ci_mono_def, SND] >>
-  `MEM inst (state_insts sc)` by
-    simp[state_insts_def, all_blocks_def, MEM_FLAT, MEM_MAP] >>
   `allocation_entries_from_code sc s u` by
     (simp[allocation_entries_from_code_def, Abbr `u`] >> gen_tac >> PairCases >> strip_tac >>
      `inst.inst_opcode <> INVOKE` by simp[Abbr `inst`, mk_inst_def] >>
-     drule_all step_inst_alloca_lookup_origin >> strip_tac >> simp[] >>
-     disj2_tac >> qexists_tac `inst` >> simp[]) >>
+     drule_all step_inst_alloca_lookup_origin >> strip_tac >> gvs[Abbr `inst`, mk_inst_def]) >>
   first_x_assum (qspecl_then [`ce`,`sc`,`sb`,`rest`,`ctx`,`fn`,`mid`,`m`,`u`] mp_tac) >>
   impl_tac >- simp[] >>
-  disch_then (qx_choose_then `t` strip_assume_tac) >>
-  qexists_tac `t` >> simp[] >> metis_tac[RTC_RULES, allocation_entries_from_code_compose]
+  disch_then (qx_choosel_then [`t`,`G`] strip_assume_tac) >>
+  `!p. not_fresh_at sa p ==> p <> out /\ not_fresh_at sc p` by
+    (simp[not_fresh_at_def, Abbr `out`] >> metis_tac[LESS_EQ_TRANS, LESS_EQ_SUC_REFL]) >>
+  `not_fresh_at sc out /\ ~not_fresh_at sa out` by
+    simp[not_fresh_at_def, Abbr `out`] >>
+  qexistsl_tac [`t`,`G |+ (out,(s.vs_alloca_next,
+    w2n (n2w (type_memory_bytes ce kw1):bytes32)))`] >>
+  asm_simp_tac bool_ss [] >> rpt conj_tac
+  >- metis_tac[RTC_RULES]
+  >- metis_tac[allocation_entries_from_code_compose]
+  >- (simp[Abbr `u`] >> metis_tac[])
+  >- (rpt strip_tac >>
+      qpat_assum `!p. not_fresh_at sa p ==> _` (drule_then strip_assume_tac) >>
+      qpat_assum `!p. not_fresh_at sc p ==> _` (drule_then SUBST1_TAC) >>
+      qpat_assum `!key. key <> out ==> _` (drule_then (mp_tac o REWRITE_RULE [lookup_var_def])) >>
+      simp[lookup_var_def, Abbr `u`]) >>
+  strip_tac >>
+  `FLOOKUP s.vs_allocas sa.cs_next_id = NONE` by
+    (Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id` >> simp[] >>
+     `sa.cs_next_id < sa.cs_next_id` by
+       (qpat_assum `!id entry. FLOOKUP s.vs_allocas id = SOME entry ==> id < sa.cs_next_id`
+          (qspecl_then [`sa.cs_next_id`,`x`] mp_tac) >> fs[]) >>
+     fs[]) >>
+  `!id v. FLOOKUP u.vs_allocas id = SOME v ==> id < sc.cs_next_id` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `allocation_entries_from_code sc s u`
+       (mp_tac o Q.SPECL [`id`,`v`] o REWRITE_RULE [allocation_entries_from_code_def]) >>
+     asm_rewrite_tac[] >> disch_then (DISJ_CASES_THEN assume_tac) >>
+     TRY (first_assum ACCEPT_TAC) >>
+     `id < sa.cs_next_id` by
+       (qpat_assum `!id entry. FLOOKUP s.vs_allocas id = SOME entry ==> id < sa.cs_next_id`
+          (qspecl_then [`id`,`v`] irule) >> qexists_tac `v` >> first_assum ACCEPT_TAC) >>
+     simp[] >> decide_tac) >>
+  qpat_x_assum `(!id v. FLOOKUP u.vs_allocas id = SOME v ==> id < sc.cs_next_id) ==> _`
+    (drule_then assume_tac) >>
+  `sc.cs_next_var <= sb.cs_next_var` by
+    metis_tac[compile_create_kwarg_allocas_mono, ci_mono_def, SND] >>
+  `buf.buf_operand = Var out` by
+    (drule abi_builtin_alloc_buffer_shape >> disch_then (mp_tac o CONJUNCT2) >>
+     simp[Abbr `out`, emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       fresh_id_def, fresh_var_def, emit_def]) >>
+  `vars = (kw0,Var out,kw1,kw2)::rest` by
+    (qpat_x_assum `_ = (vars,sb)` mp_tac >> simp[]) >>
+  gvs[MEM] >> rpt gen_tac >> disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (gvs[] >> qexistsl_tac [`s.vs_alloca_next`,`sa.cs_next_id`] >>
+      simp[FLOOKUP_UPDATE] >>
+      conj_tac >- metis_tac[not_fresh_at_mono] >>
+      fs[Abbr `u`, lookup_var_def]) >>
+  qpat_assum `!n oper tp exp. MEM (n,oper,tp,exp) rest ==> _`
+    (qspecl_then [`name`,`op`,`ty`,`e`] (mp_tac)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`p`,`addr`,`id`] strip_assume_tac) >>
+  qexistsl_tac [`p`,`addr`,`id`] >>
+  `p <> out /\ ~not_fresh_at sa p` by metis_tac[] >>
+  simp[FLOOKUP_UPDATE]
 QED
 
 Theorem installed_group_entries_start[local]:
@@ -3291,7 +3259,7 @@ Proof
 QED
 
 Theorem installed_single_selector_miss[local]:
-  compile_selector_checks mid [(sel,lbl)] sa = ((),sb) /\ fn_has_code sa sb fn /\
+  compile_selector_case mid sel lbl (compile_external_fn_body pkg) sa = ((),sb) /\ fn_has_code sa sb fn /\
   (!name bb. lookup_block name fn.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0) /\
   fresh_vars_wrt sa s /\ ~s.vs_halted /\
@@ -3302,23 +3270,23 @@ Theorem installed_single_selector_miss[local]:
       fresh_vars_wrt sb t /\ eval_operand mid t = SOME m
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all entryDispatchPtrTheory.compile_selector_checks_cons_layout >>
-  disch_then (qx_choosel_then [`tail`,`match`,`next`,`bb`,`mb`] strip_assume_tac) >>
-  `tail = sb` by fs[compile_selector_checks_def, comp_return_def] >>
-  pop_assum SUBST_ALL_TAC >>
-  `?target. lookup_block next fn.fn_blocks = SOME target` by
+  mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg`,
+    `st` |-> `sa`, `tail` |-> `sb`] compile_selector_case_branch_layout) >>
+  simp[compile_external_fn_body_ci_mono] >> strip_tac >>
+  `?target. lookup_block sb.cs_current_bb fn.fn_blocks = SOME target` by
     fs[fn_has_code_def] >>
   `phi_prefix_length target.bb_instructions = 0` by metis_tac[] >>
   qabbrev_tac `out = STRING #"%" (toString sa.cs_next_var)` >>
   mp_tac (Q.INST [`id` |-> `sa.cs_next_id`, `next_id` |-> `sa.cs_next_id + 1`,
-    `sel` |-> `sel`, `yes` |-> `match`, `no` |-> `next`, `lbl` |-> `next`]
+    `yes` |-> `lbl`, `no` |-> `sb.cs_current_bb`, `lbl` |-> `sb.cs_current_bb`]
     reject_prefix_comparison) >>
   impl_tac >- fs[Abbr `out`] >>
   disch_then (qx_choose_then `t` strip_assume_tac) >>
   qexists_tac `t` >> simp[] >>
   conj_tac >-
     (fs[fresh_vars_wrt_def] >> qx_gen_tac `n` >> strip_tac >>
-     `STRING #"%" (toString n) <> out` by simp[Abbr `out`] >>
+     `STRING #"%" (toString n) <> out` by
+       (simp[Abbr `out`] >> decide_tac) >>
      qpat_x_assum `!key. key <> out ==> _`
        (qspec_then `STRING #"%" (toString n)` mp_tac) >>
      simp[lookup_var_def, FLOOKUP_DEF]) >>
@@ -3332,49 +3300,38 @@ Proof
 QED
 
 Theorem installed_single_selector_hit[local]:
-  compile_selector_checks mid [(sel,target.cs_current_bb)] sa = ((),sb) /\
+  compile_selector_case mid sel opened.cs_current_bb (compile_external_fn_body pkg) sa = ((),sb) /\
   fn_has_code sa sb fn /\
-  target.cs_current_insts = [] /\ sa.cs_next_var < target.cs_next_var /\
-  (?bb. lookup_block target.cs_current_bb fn.fn_blocks = SOME bb) /\
+  opened.cs_current_insts = [] /\ opened.cs_next_var = SUC sa.cs_next_var /\
+  (?bb. lookup_block opened.cs_current_bb fn.fn_blocks = SOME bb) /\
   (!name bb. lookup_block name fn.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0) /\
-  fresh_vars_wrt target s /\ ~s.vs_halted /\ at_point sa s /\
+  fresh_vars_wrt sa s /\ ~s.vs_halted /\ at_point sa s /\
   eval_operand mid s = SOME (n2w sel) ==>
   ?t. RTC (reject_prefix_step ctx fn) s t /\ vars_pc_only s t /\
-      fresh_vars_wrt target t /\ at_point target t
+      fresh_vars_wrt opened t /\ at_point opened t
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qpat_x_assum `?b. lookup_block target.cs_current_bb fn.fn_blocks = SOME b`
-    (qx_choose_then `bb` assume_tac) >>
-  qpat_x_assum `at_point sa s` (strip_assume_tac o REWRITE_RULE [at_point_def]) >>
-  drule_all entryDispatchPtrTheory.compile_selector_checks_cons_layout >>
-  disch_then (qx_choosel_then [`tail`,`hit`,`next`,`b`,`mb`] strip_assume_tac) >>
-  `phi_prefix_length mb.bb_instructions = 0 /\
-   phi_prefix_length bb.bb_instructions = 0` by metis_tac[] >>
+  strip_tac >> fs[at_point_def] >>
+  rename1 `lookup_block opened.cs_current_bb fn.fn_blocks = SOME entry_bb` >>
+  mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg`, `st` |-> `sa`,
+    `tail` |-> `sb`, `lbl` |-> `opened.cs_current_bb`] compile_selector_case_branch_layout) >>
+  simp[compile_external_fn_body_ci_mono] >> strip_tac >>
+  rename1 `lookup_block sa.cs_current_bb fn.fn_blocks = SOME cmp_bb` >>
+  `phi_prefix_length entry_bb.bb_instructions = 0` by metis_tac[] >>
   qabbrev_tac `out = STRING #"%" (toString sa.cs_next_var)` >>
   mp_tac (Q.INST [`id` |-> `sa.cs_next_id`, `next_id` |-> `sa.cs_next_id + 1`,
-    `ctx` |-> `ctx`, `s` |-> `s`, `mid` |-> `mid`,
-    `sel` |-> `sel`, `yes` |-> `hit`, `no` |-> `next`, `lbl` |-> `hit`,
-    `target` |-> `mb`, `bb` |-> `b`, `m` |-> `n2w sel:bytes32`]
+    `yes` |-> `opened.cs_current_bb`, `no` |-> `sb.cs_current_bb`,
+    `lbl` |-> `opened.cs_current_bb`, `m` |-> `n2w sel:bytes32`,
+    `bb` |-> `cmp_bb`, `target` |-> `entry_bb`]
     reject_prefix_comparison) >>
-  impl_tac >- (once_asm_rewrite_tac[] >> simp[]) >>
-  disch_then (qx_choose_then `u` strip_assume_tac) >>
-  `~u.vs_halted` by fs[vars_pc_only_def, venom_state_component_equality] >>
-  `reject_prefix_step ctx fn u (jump_to target.cs_current_bb u)` by
-    (irule reject_prefix_jump >> simp[get_instruction_def] >>
-     qexists_tac `sa.cs_next_id + 2` >> simp[]) >>
-  `fresh_vars_wrt target u` by
-    (fs[fresh_vars_wrt_def] >> qx_gen_tac `n` >> strip_tac >>
-     `STRING #"%" (toString n) <> out` by simp[Abbr `out`] >>
-     qpat_assum `!p. p <> out ==> _`
-       (qspec_then `STRING #"%" (toString n)` (mp_tac o REWRITE_RULE [lookup_var_def])) >>
-     simp[FLOOKUP_DEF]) >>
-  qexists_tac `jump_to target.cs_current_bb u` >>
-  conj_tac >-
-    (irule (REWRITE_RULE [transitive_def] RTC_TRANSITIVE) >>
-     qexists_tac `u` >> simp[RTC_SINGLE]) >>
-  simp[jump_to_def, at_point_def, fresh_vars_wrt_def] >>
-  fs[vars_pc_only_def, venom_state_component_equality]
+  impl_tac >- fs[Abbr `out`] >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  qexists_tac `t` >> simp[at_point_def, fresh_vars_wrt_def] >>
+  qx_gen_tac `n` >> strip_tac >>
+  `STRING #"%" (toString n) <> out` by simp[Abbr `out`] >>
+  qpat_assum `!p. p <> out ==> _`
+    (qspec_then `STRING #"%" (toString n)` (mp_tac o REWRITE_RULE [lookup_var_def])) >>
+  fs[fresh_vars_wrt_def, FLOOKUP_DEF]
 QED
 
 Theorem installed_group_entries_selected[local]:
@@ -3394,14 +3351,16 @@ Theorem installed_group_entries_selected[local]:
       fn_has_code checks init fn /\
       compile_entry_point_kwargs common.ec_env vars off k common.ec_common_label init =
         ((),done) /\ fn_has_code init done fn /\ cs_extends done sb /\
-      init.cs_next_var <= sb.cs_next_var /\
+      init.cs_next_var <= sb.cs_next_var /\ done.cs_next_id <= sb.cs_next_id /\
       RTC (reject_prefix_step ctx fn) s t /\ vars_pc_only s t /\
-      t.vs_current_bb = lbl /\ t.vs_inst_idx = 0 /\ fresh_vars_wrt checks t
+      t.vs_current_bb = lbl /\ t.vs_inst_idx = 0 /\ fresh_vars_wrt checks t /\
+      sa.cs_next_var <= checks.cs_next_var /\ sa.cs_next_id <= checks.cs_next_id /\
+      (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s)
 Proof
   Induct >- simp[FIND_thm] >>
   qx_gen_tac `ge` >> PairCases_on `ge` >>
   rpt gen_tac >> simp[FIND_thm] >> strip_tac >>
-  drule_all compile_group_entries_cons_layout >>
+  drule_all compile_group_entries_cons_layout_with_frame >>
   disch_then (qx_choosel_then [`next`,`next_state`,`checks`,`init`,`done`,`bb`]
     strip_assume_tac) >>
   qabbrev_tac `target_label = if m = n2w ge0 then ge1 else next` >>
@@ -3429,10 +3388,13 @@ Proof
      qpat_assum `!p. p <> out ==> _`
        (qspec_then `STRING #"%" (toString n)` (mp_tac o REWRITE_RULE [lookup_var_def])) >>
      asm_rewrite_tac[]) >>
+  `!p. not_fresh_at sa p ==> lookup_var p u = lookup_var p s` by
+    (rpt strip_tac >> first_x_assum irule >> fs[Abbr `out`, not_fresh_at_def]) >>
   Cases_on `m = n2w ge0`
   >- (`next_state.cs_next_var <= sb.cs_next_var` by
         metis_tac[compile_group_entries_ci_mono, ci_mono_def, SND] >>
-      gvs[Abbr `target_label`] >> qexistsl_tac [`checks`,`init`,`done`,`u`] >> simp[]) >>
+      gvs[Abbr `target_label`, ci_mono_def] >>
+      qexistsl_tac [`checks`,`init`,`done`,`u`] >> simp[]) >>
   `~u.vs_halted /\ u.vs_labels = s.vs_labels` by
     fs[vars_pc_only_def, venom_state_component_equality] >>
   `eval_operand mid u = SOME m` by
@@ -3447,7 +3409,13 @@ Proof
   impl_tac >- (fs[Abbr `target_label`] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`checked`,`initialized`,`finished`,`t`] strip_assume_tac) >>
   qexistsl_tac [`checked`,`initialized`,`finished`,`t`] >> simp[] >>
-  metis_tac[RTC_TRANSITIVE, transitive_def, vars_pc_only_trans]
+  rpt conj_tac
+  >- metis_tac[RTC_TRANSITIVE, transitive_def]
+  >- metis_tac[vars_pc_only_trans] >>
+  rpt strip_tac >>
+  `not_fresh_at next_state p` by
+    (irule not_fresh_at_mono >> qexists_tac `sa` >> fs[ci_mono_def]) >>
+  metis_tac[]
 QED
 
 Theorem installed_external_groups_miss[local]:
@@ -3470,17 +3438,18 @@ Proof
     (simp[compile_external_groups_def, comp_return_def] >>
      rpt strip_tac >> qexists_tac `s` >> simp[RTC_REFL, allocation_entries_from_code_def]) >>
   qx_gen_tac `group` >> Cases_on `group`
-  >- (PairCases_on `p` >>
+  >- (rename1 `ExternalSingle selector package` >>
+      PairCases_on `selector` >> PairCases_on `package` >>
       simp[grouped_selectors_def, external_group_selectors_def] >>
       rpt gen_tac >> strip_tac >>
       drule_all compile_external_single_cons_layout >>
-      disch_then (qx_choosel_then [`sc`,`rest`] strip_assume_tac) >>
+      disch_then (qx_choose_then `sc` strip_assume_tac) >>
       drule_all installed_single_selector_miss >>
       disch_then (qspec_then `ctx` (qx_choose_then `u` strip_assume_tac)) >>
       `~u.vs_halted /\ u.vs_call_ctx = s.vs_call_ctx /\ u.vs_allocas = s.vs_allocas` by
         fs[vars_pc_only_def, venom_state_component_equality] >>
       qpat_x_assum `!mid sa sb jobs ctx fn m s. _`
-        (qspecl_then [`mid`,`sc`,`sb`,`rest`,`ctx`,`fn`,`m`,`u`] mp_tac) >>
+        (qspecl_then [`mid`,`sc`,`sb`,`jobs`,`ctx`,`fn`,`m`,`u`] mp_tac) >>
       impl_tac >- (simp[grouped_selectors_def] >> first_assum ACCEPT_TAC) >>
       disch_then (qx_choose_then `t` strip_assume_tac) >>
       qexists_tac `t` >> simp[] >>
@@ -3498,7 +3467,7 @@ Proof
      simp[mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, EVERY_MAP,
        EVERY_MEM, combinTheory.o_DEF, pairTheory.FORALL_PROD]) >>
   drule_all installed_group_allocas >>
-  disch_then (qspec_then `ctx` (qx_choose_then `u` strip_assume_tac)) >>
+  disch_then (qspec_then `ctx` (qx_choosel_then [`u`,`G`] strip_assume_tac)) >>
   `?v. RTC (reject_prefix_step ctx fn) u v /\ vars_pc_only u v /\
        v.vs_current_bb = sd.cs_current_bb /\ v.vs_inst_idx = LENGTH sd.cs_current_insts /\
        fresh_vars_wrt sd v /\ eval_operand mid v = SOME m` by
@@ -3510,12 +3479,10 @@ Proof
     (qspecl_then [`mid`,`sd`,`sb`,`rest`,`ctx`,`fn`,`m`,`v`] mp_tac) >>
   impl_tac >- (simp[grouped_selectors_def] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `t` strip_assume_tac) >>
-  `cs_extends sc sd /\ cs_extends sd sb` by
-    (fs[] >> metis_tac[compile_group_entries_extends, compile_external_groups_extends]) >>
-  `allocation_entries_from_code sd s v` by
-    (qpat_assum `allocation_entries_from_code sc s u`
-       (mp_tac o REWRITE_RULE [allocation_entries_from_code_def]) >>
-     simp[allocation_entries_from_code_def] >> metis_tac[state_insts_cs_extends, MEM_APPEND]) >>
+  `sc.cs_next_id <= sd.cs_next_id /\ sd.cs_next_id <= sb.cs_next_id` by
+    metis_tac[compile_group_entries_ci_mono, compile_external_groups_ci_mono, ci_mono_def, SND] >>
+  `allocation_entries_from_code sc s v` by fs[allocation_entries_from_code_def] >>
+  `allocation_entries_from_code sd s v` by metis_tac[allocation_entries_from_code_extend] >>
   qexists_tac `t` >> simp[] >>
   metis_tac[RTC_TRANSITIVE, transitive_def, allocation_entries_from_code_compose]
 QED
@@ -3560,22 +3527,30 @@ Theorem installed_defaults_group_selected[local]:
   fresh_vars_wrt sa s /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   eval_operand mid s = SOME m ==>
-  ?vars rest checks init done t.
+  ?vars rest checks init done t G.
     jobs = ExternalCommonJob common vars::rest /\
     checks.cs_current_bb = lbl /\ checks.cs_current_insts = [] /\
     compile_entry_checks mincd common.ec_payable checks = ((),init) /\
     fn_has_code checks init fn /\
     compile_entry_point_kwargs common.ec_env vars off k common.ec_common_label init = ((),done) /\
     fn_has_code init done fn /\ cs_extends done sb /\ init.cs_next_var <= sb.cs_next_var /\
+    done.cs_next_id <= sb.cs_next_id /\
     RTC (reject_prefix_step ctx fn) s t /\ t.vs_call_ctx = s.vs_call_ctx /\
     t.vs_current_bb = lbl /\ t.vs_inst_idx = 0 /\ fresh_vars_wrt checks t /\ ~t.vs_halted /\
     allocation_entries_from_code sb s t /\
-    MAP (\(n,_,ty,e). (n,ty,e)) vars = specs
+    MAP (\(n,_,ty,e). (n,ty,e)) vars = specs /\
+    ((!id entry. FLOOKUP s.vs_allocas id = SOME entry ==> id < sa.cs_next_id) ==>
+      (!id entry. FLOOKUP t.vs_allocas id = SOME entry ==> id < init.cs_next_id) /\
+      !name op ty e. MEM (name,op,ty,e) vars ==>
+        ?p base id. op = Var p /\ not_fresh_at checks p /\ lookup_var p t = SOME (n2w base) /\
+          FLOOKUP G p = SOME (base,w2n (n2w (type_memory_bytes common.ec_env ty):bytes32)) /\
+          FLOOKUP t.vs_allocas id = SOME
+            (base,w2n (n2w (type_memory_bytes common.ec_env ty):bytes32)))
 Proof
   strip_tac >> drule_all compile_external_defaults_cons_layout >>
   disch_then (qx_choosel_then [`vars`,`sc`,`sd`,`rest`] strip_assume_tac) >>
   drule_all installed_group_allocas >>
-  disch_then (qspec_then `ctx` (qx_choose_then `u` strip_assume_tac)) >>
+  disch_then (qspec_then `ctx` (qx_choosel_then [`u`,`G`] strip_assume_tac)) >>
   `EVERY (\(_,name,_,_). ~internal_label_ok name) entries` by fs[group_entry_labels_ok_def] >>
   mp_tac (Q.SPECL [`entries`,`mid`,`common`,`vars`,`off`,`sc`,`sd`,`ctx`,`fn`,
     `m`,`u`,`sel`,`lbl`,`mincd`,`k`] installed_group_entries_selected) >>
@@ -3583,16 +3558,44 @@ Proof
   disch_then (qx_choosel_then [`checks`,`init`,`done`,`t`] strip_assume_tac) >>
   `t.vs_call_ctx = u.vs_call_ctx /\ ~t.vs_halted /\ t.vs_allocas = u.vs_allocas` by
     fs[vars_pc_only_def, venom_state_component_equality] >>
-  `cs_extends sd sb /\ sd.cs_next_var <= sb.cs_next_var` by
+  `cs_extends sd sb /\ sd.cs_next_var <= sb.cs_next_var /\ sd.cs_next_id <= sb.cs_next_id` by
     metis_tac[compile_external_groups_ci_mono, ci_mono_def, SND] >>
   `init.cs_next_var <= sb.cs_next_var` by decide_tac >>
-  `cs_extends sc sd` by (fs[group_entry_labels_ok_def] >> metis_tac[compile_group_entries_extends]) >>
+  `done.cs_next_id <= sb.cs_next_id` by decide_tac >>
+  `sc.cs_next_id <= sd.cs_next_id` by
+    metis_tac[compile_group_entries_ci_mono, ci_mono_def, SND] >>
   `allocation_entries_from_code sc s t` by fs[allocation_entries_from_code_def] >>
   `MAP (\(n,_,ty,e). (n,ty,e)) vars = specs` by
     metis_tac[groupedKeywordDecodeTheory.compile_create_kwarg_allocas_preserves_specs] >>
-  qexistsl_tac [`vars`,`rest`,`checks`,`init`,`done`,`t`] >> simp[] >>
-  metis_tac[RTC_TRANSITIVE, transitive_def, cs_extends_trans,
-    allocation_entries_from_code_extend]
+  qexistsl_tac [`vars`,`rest`,`checks`,`init`,`done`,`t`,`G`] >> simp[] >>
+  rpt conj_tac
+  >- metis_tac[cs_extends_trans]
+  >- (irule (REWRITE_RULE [transitive_def] RTC_TRANSITIVE) >>
+      qexists_tac `u` >> simp[])
+  >- (irule allocation_entries_from_code_extend >>
+      qexists_tac `sc` >> simp[] >> decide_tac) >>
+  strip_tac >>
+  `sa.cs_next_id <= sc.cs_next_id` by
+    metis_tac[compile_create_kwarg_allocas_mono, ci_mono_def, SND] >>
+  `sc.cs_next_id <= init.cs_next_id` by
+    metis_tac[compile_entry_checks_ci_mono, ci_mono_def, SND, LESS_EQ_TRANS] >>
+  conj_tac
+  >- (qx_genl_tac [`id`,`owner`] >> strip_tac >>
+      qpat_assum `allocation_entries_from_code sc s u`
+        (mp_tac o Q.SPECL [`id`,`owner`] o REWRITE_RULE [allocation_entries_from_code_def]) >>
+      asm_rewrite_tac[] >> disch_then (DISJ_CASES_THEN assume_tac)
+      >- (`id < sa.cs_next_id` by metis_tac[] >> decide_tac) >>
+      decide_tac) >>
+  qx_genl_tac [`arg_name`,`arg_op`,`arg_ty`,`arg_expr`] >> strip_tac >>
+  qpat_assum `(!id owner. FLOOKUP s.vs_allocas id = SOME owner ==> id < sa.cs_next_id) ==> _`
+    (fn th => qpat_assum `!id owner. FLOOKUP s.vs_allocas id = SOME owner ==> id < sa.cs_next_id`
+       (mp_tac o Q.SPECL [`arg_name`,`arg_op`,`arg_ty`,`arg_expr`] o MATCH_MP th)) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choosel_then [`p`,`addr`,`id`] strip_assume_tac) >>
+  qexistsl_tac [`p`,`addr`,`id`] >> simp[] >>
+  rpt conj_tac
+  >- (irule not_fresh_at_mono >> qexists_tac `sc` >> simp[]) >>
+  metis_tac[]
 QED
 
 Theorem selected_group_dispatch_prefix[local]:
@@ -3610,9 +3613,10 @@ Theorem selected_group_dispatch_prefix[local]:
     jobs = pre_jobs ++ rest /\
     compile_external_groups mid (group::post) cut = (rest,r) /\
     fn_has_code cut r fn /\ cs_extends r sd /\ r.cs_next_var <= sd.cs_next_var /\
+    r.cs_next_id <= sd.cs_next_id /\
     RTC (reject_prefix_step u.cu_context fn) s t /\ t.vs_call_ctx = s.vs_call_ctx /\
     fresh_vars_wrt cut t /\ ~t.vs_halted /\ at_point cut t /\
-    allocation_entries_from_code sd s t /\
+    allocation_entries_from_code cut s t /\
     eval_operand mid t = SOME (calldata_method_id s.vs_call_ctx.cc_calldata)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -3630,14 +3634,15 @@ Proof
     installed_external_groups_prefix) >>
   simp[] >> asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`pre_jobs`,`rest`,`cut`,`t`] strip_assume_tac) >>
+  `cut.cs_next_id <= r.cs_next_id` by
+    metis_tac[compile_external_groups_ci_mono, ci_mono_def, SND] >>
+  `r.cs_next_id <= sd.cs_next_id` by fs[ci_mono_def] >>
   qexistsl_tac [`Var (STRING #"%" (toString (sf.cs_next_var + 4)))`,
     `cut`,`r`,`pre_jobs`,`rest`,`t`] >>
   simp[at_point_def] >>
   conj_tac
   >- (irule (REWRITE_RULE [transitive_def] RTC_TRANSITIVE) >>
       qexists_tac `v` >> simp[]) >>
-  irule allocation_entries_from_code_extend >> qexists_tac `cut` >>
-  conj_tac >- metis_tac[cs_extends_trans] >>
   rewrite_tac[allocation_entries_from_code_def] >>
   qpat_assum `v.vs_allocas = s.vs_allocas` (fn eq =>
     qpat_assum `allocation_entries_from_code cut v t`
@@ -3675,7 +3680,7 @@ Proof
     `m` |-> `calldata_method_id s.vs_call_ctx.cc_calldata`]
     installed_defaults_group_selected) >>
   asm_rewrite_tac[] >>
-  disch_then (qx_choosel_then [`vars`,`tail`,`checks`,`init`,`done`,`v`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`vars`,`tail`,`checks`,`init`,`done`,`v`,`G`] strip_assume_tac) >>
   mp_tac (Q.INST [`m` |-> `mincd`,`pay` |-> `common.ec_payable`,
     `sa` |-> `checks`,`sb` |-> `init`,`s` |-> `v`,`ctx` |-> `u.cu_context`]
     installed_entry_checks_reject_prefix) >>
@@ -3731,7 +3736,7 @@ Theorem grouped_runtime_reject_dispatch_inputs[local]:
     LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) /\
     ALL_DISTINCT (fn_labels fn) /\ no_phi_fn fn /\ fn_inst_ids_distinct fn /\
     cs_extends sf sd /\ cs_extends sd final /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks final)) /\
-    shape_state sd /\ EVERY reject_prefix_opcode (state_insts sd) /\
+    shape_state sd /\
     MEM fn u.cu_context.ctx_functions /\ unit_alloca_budget u.cu_context < 2 ** 254 /\
     alloca_inv s /\
     s.vs_alloca_next + remaining_alloca_budget (fn_insts fn) s <= unit_alloca_budget u.cu_context
@@ -3781,14 +3786,6 @@ Proof
           label_sfx_def] >>
      metis_tac[fresh_label_output_inj, EVAL ``"fallback" <> "dispatch"`` |> EQT_ELIM]) >>
   `shape_state sd` by metis_tac[checked_group_dispatch_shape] >>
-  `EVERY reject_prefix_opcode (state_insts sd)` by
-    (drule_all checked_group_dispatch_safe_opcodes >> strip_tac >>
-     drule_all checked_group_dispatch_shape >> strip_tac >>
-     fs[shape_extends_def] >>
-     `state_insts sd = added_insts sf sd` by
-       (qspecl_then [`sf`,`sd`] mp_tac state_insts_cs_extends >> simp[]) >>
-     fs[EVERY_MEM, reject_prefix_opcode_def, lowered_inst_ok_def, raw_opcode_ok_def] >>
-     metis_tac[]) >>
   `fresh_vars_wrt sf start /\ ~start.vs_halted /\ LENGTH start.vs_call_ctx.cc_calldata < dimword (:256)` by
     (drule_all initial_entry_dispatch_scalars >>
      disch_then (qspecl_then [`0`,`"__entry"`,`sf`] mp_tac) >> simp[Abbr `start`]) >>
@@ -3839,65 +3836,38 @@ Proof
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`mid`,`cut`,`r`,`pre_jobs`,`rest`,`t`] strip_assume_tac) >>
   `EVERY group_entry_labels_ok post` by fs[EVERY_APPEND] >>
+  qunabbrev_tac `pk` >>
   drule_all compile_external_single_cons_layout >>
-  disch_then (qx_choosel_then [`cmpend`,`tail`] strip_assume_tac) >>
-  `MEM (ExternalLegacyJob pk) jobs` by
-    (qpat_assum `jobs = _` SUBST1_TAC >> simp[MEM_APPEND, Abbr `pk`]) >>
-  drule_all compile_external_legacy_job_interval >>
-  disch_then (qx_choosel_then [`legacy_begin`,`legacy_end`,`jobs_pre`,`jobs_post`] strip_assume_tac) >>
-  `sd.cs_next_id <= legacy_begin.cs_next_id /\ sd.cs_next_var <= legacy_begin.cs_next_var` by
-    metis_tac[compile_external_jobs_ci_mono, ci_mono_def, SND] >>
-  `MEM ("fn_" ++ name,ce,build_positional_args ce args,m,pay,nr,key,tr,view,stmts,rt) [pk]` by
-    simp[Abbr `pk`] >>
-  drule_all external_fn_selected_check_intervals >>
-  disch_then (qx_choosel_then [`opened`,`checked`,`cef`,`last`,`bodyend`] strip_assume_tac) >>
-  `cs_extends checked last` by metis_tac[registration_compile_ci_mono, ci_mono_def, SND] >>
-  `fn_has_code opened checked fn /\ fn_has_code checked last fn` by
-    metis_tac[fn_has_code_mid, cs_extends_trans] >>
+  disch_then (qx_choose_then `cmpend` strip_assume_tac) >>
+  mp_tac (Q.INST [`action` |->
+    `compile_external_fn_body (ce,build_positional_args ce args,m,pay,nr,key,tr,view,stmts,rt)`,
+    `lbl` |-> `"fn_" ++ name`, `st` |-> `cut`, `tail` |-> `cmpend`]
+    compile_selector_case_body_interval) >>
+  simp[compile_external_fn_body_ci_mono] >>
+  disch_then (qx_choosel_then [`matched`,`cmp`,`next`,`named`,`branch`,`opened`,`bodyend`]
+    strip_assume_tac) >>
+  drule_all external_fn_body_arg_intervals >>
+  disch_then (qx_choosel_then [`checked`,`cef`,`last`] strip_assume_tac) >>
+  `cs_extends checked last /\ cs_extends opened checked /\
+   cut.cs_next_id <= checked.cs_next_id` by
+    fs[ci_mono_def] >>
   `?bb. lookup_block opened.cs_current_bb fn.fn_blocks = SOME bb` by
     metis_tac[fn_has_code_start] >>
-  `cmpend.cs_next_var <= r.cs_next_var` by
-    metis_tac[compile_external_groups_ci_mono, ci_mono_def, SND] >>
-  `cut.cs_next_var < cmpend.cs_next_var` by
-    (drule entryDispatchCountersTheory.compile_selector_checks_next_var_exact >>
-     simp[]) >>
-  `cut.cs_next_var < opened.cs_next_var /\ fresh_vars_wrt opened t` by
-    (conj_tac >- decide_tac >>
-     irule fresh_vars_wrt_mono >> qexists_tac `cut` >> simp[] >> decide_tac) >>
-  `opened.cs_next_id <= checked.cs_next_id /\ legacy_begin.cs_next_id <= opened.cs_next_id` by
-    (conj_tac
-     >- metis_tac[compile_entry_checks_ci_mono, ci_mono_def, SND] >>
-     `pre' = []` by
-       (qpat_assum `[pk] = _` mp_tac >> Cases_on `pre'` >> simp[]) >>
-     qpat_x_assum `pre' = []` SUBST_ALL_TAC >>
-     qpat_x_assum `compile_external_fn_bodies [] legacy_begin = _`
-       (strip_assume_tac o SIMP_RULE (srw_ss()) [compile_external_fn_bodies_def, comp_return_def]) >>
-     drule new_block_props >> simp[]) >>
-  `compile_selector_checks mid [(sel,opened.cs_current_bb)] cut = ((),cmpend) /\
-   eval_operand mid t = SOME (n2w sel)` by
-    (conj_tac
-     >- (qpat_assum `opened.cs_current_bb = _` (pure_once_rewrite_tac o single) >>
-         first_assum ACCEPT_TAC) >>
-     qpat_assum `calldata_method_id s.vs_call_ctx.cc_calldata = n2w sel`
-       (pure_once_rewrite_tac o single o SYM) >>
-     first_assum ACCEPT_TAC) >>
-  pop_assum strip_assume_tac >>
-  mp_tac (Q.INST [`target` |-> `opened`,`sa` |-> `cut`,`sb` |-> `cmpend`,
-    `s` |-> `t`,`ctx` |-> `u.cu_context`] installed_single_selector_hit) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+  `eval_operand mid t = SOME (n2w sel)` by simp[] >>
+  mp_tac (Q.INST [`pkg` |->
+    `(ce,build_positional_args ce args,m,pay,nr,key,tr,view,stmts,rt)`,
+    `sa` |-> `cut`, `sb` |-> `cmpend`, `s` |-> `t`, `ctx` |-> `u.cu_context`]
+    installed_single_selector_hit) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> gvs[] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `v` strip_assume_tac) >>
-  `RTC (reject_prefix_step u.cu_context fn) s v` by metis_tac[RTC_TRANSITIVE, transitive_def] >>
+  `RTC (reject_prefix_step u.cu_context fn) s v` by
+    metis_tac[RTC_TRANSITIVE, transitive_def] >>
   `v.vs_allocas = t.vs_allocas` by
-    (qpat_assum `vars_pc_only t v`
-      (mp_tac o AP_TERM ``\w:venom_state. w.vs_allocas`` o REWRITE_RULE [vars_pc_only_def]) >>
-     simp[venom_state_accfupds]) >>
-  `entry_alloca_ids sf sd` by metis_tac[entry_ids_group_dispatch] >>
+    fs[vars_pc_only_def, venom_state_component_equality] >>
   `!id e. FLOOKUP v.vs_allocas id = SOME e ==> id < checked.cs_next_id` by
     (qpat_assum `v.vs_allocas = t.vs_allocas` (pure_once_rewrite_tac o single) >>
-     mp_tac (Q.INST [`code` |-> `sd`,`first` |-> `sf`,`limit` |-> `checked.cs_next_id`]
-       allocation_entries_before) >>
-     impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
-     disch_then ACCEPT_TAC) >>
+     mp_tac (Q.INST [`code` |-> `cut`, `limit` |-> `checked.cs_next_id`]
+       allocation_entries_before) >> simp[]) >>
   drule_at (Pat `RTC _ s v`) reject_prefix_allocation_frame >> simp[] >> strip_tac >>
   `v.vs_alloca_next <= unit_alloca_budget u.cu_context` by decide_tac >>
   qpat_assum `at_point opened v` (strip_assume_tac o REWRITE_RULE [at_point_def]) >>
@@ -3908,9 +3878,29 @@ Proof
        `opened` |-> `opened`,`pay` |-> `pay`,`args` |-> `args`,`tvs` |-> `tvs`,
        `fn` |-> `fn`,`ctx` |-> `u.cu_context`,`t` |-> `v`]
        (SPEC_ALL legacy_checks_registration_reject_prefix)) >>
-     impl_tac >- (asm_simp_tac bool_ss [LENGTH] >> metis_tac[]) >>
+     impl_tac >-
+       (`4 + SUM (MAP tv_abi_size tvs) = SUM (MAP tv_abi_size tvs) + 4` by decide_tac >>
+        asm_simp_tac (srw_ss()) [] >> gvs[] >> metis_tac[]) >>
      disch_then ACCEPT_TAC) >>
   qexists_tac `z` >> simp[] >> metis_tac[RTC_TRANSITIVE, transitive_def]
+QED
+
+Theorem checked_initializer_prefix_opcodes[local]:
+  checks.cs_current_insts = [] /\ compile_entry_checks mincd pay checks = ((),init) /\
+  compile_init_kwargs ce vars off k hi init = ((),mid) /\ cs_extends init mid /\
+  EVERY (\(_,_,_,e). runtime_constant_expr mods e /\
+    ~supported_expr_exists (^checked_default_expr ce) e) vars /\
+  acyclic_struct_metadata ce.ce_struct_fields ==>
+  EVERY reject_prefix_opcode init.cs_current_insts /\
+  EVERY reject_prefix_opcode (frag_code init mid)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `EVERY (\i. ^default_opcode i.inst_opcode) init.cs_current_insts` by
+    (drule runtime_default_entry_checks_opcodes >> simp[]) >>
+  rule_assum_tac BETA_RULE >>
+  drule_all (BETA_RULE runtime_default_init_fragment_opcodes) >>
+  simp[EVERY_MEM, reject_prefix_opcode_def] >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem grouped_positional_reject_invariant[local]:
@@ -3943,7 +3933,10 @@ Theorem grouped_positional_reject_invariant[local]:
   calldata_decode_args s.vs_call_ctx.cc_calldata (TAKE n tvs) 0 = NONE /\
   ALL_DISTINCT (fn_labels fn) /\ no_phi_fn fn /\ fn_inst_ids_distinct fn /\
   cs_extends sd final /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks final)) /\
-  shape_state sd /\ EVERY reject_prefix_opcode (state_insts sd) /\
+  shape_state sd /\
+  EVERY (\(_,_,e). runtime_constant_expr mods e /\
+    ~supported_expr_exists (^checked_default_expr common.ec_env) e) specs /\
+  acyclic_struct_metadata common.ec_env.ce_struct_fields /\
   MEM fn u.cu_context.ctx_functions /\ unit_alloca_budget u.cu_context < 2 ** 254 /\
   alloca_inv s /\
   s.vs_alloca_next + remaining_alloca_budget (fn_insts fn) s <= unit_alloca_budget u.cu_context ==>
@@ -3967,17 +3960,15 @@ Proof
     `m` |-> `calldata_method_id s.vs_call_ctx.cc_calldata`]
     installed_defaults_group_selected) >>
   asm_rewrite_tac[] >>
-  disch_then (qx_choosel_then [`vars`,`tail`,`checks`,`init`,`done`,`v`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`vars`,`tail`,`checks`,`init`,`done`,`v`,`G`] strip_assume_tac) >>
   `RTC (reject_prefix_step u.cu_context fn) s v` by
     metis_tac[RTC_TRANSITIVE, transitive_def] >>
   `init.cs_next_var <= sd.cs_next_var` by decide_tac >>
   `cs_extends done sd` by metis_tac[cs_extends_trans] >>
-  `allocation_entries_from_code sd v v` by simp[allocation_entries_from_code_def] >>
-  `allocation_entries_from_code sd t v` by
-    (irule allocation_entries_from_code_compose >> qexistsl_tac [`r`,`v`] >> simp[]) >>
-  `allocation_entries_from_code sd s v` by
-    (irule allocation_entries_from_code_compose >> qexistsl_tac [`sd`,`t`] >>
-     simp[cs_extends_refl]) >>
+  `cut.cs_next_id <= r.cs_next_id` by
+    metis_tac[compile_external_groups_ci_mono, ci_mono_def, SND] >>
+  `allocation_entries_from_code r s v` by
+    (irule allocation_entries_from_code_compose >> qexistsl_tac [`cut`,`t`] >> simp[]) >>
   qpat_x_assum `jobs = pre_jobs ++ rest` SUBST_ALL_TAC >>
   qpat_x_assum `rest = ExternalCommonJob common vars::tail` SUBST_ALL_TAC >>
   drule_all compile_external_common_job_interval >> strip_tac >>
@@ -4003,12 +3994,31 @@ Proof
   `cs_extends init kwend /\ cs_extends kwend sd` by
     (conj_tac >- metis_tac[compile_init_kwargs_ci_mono, ci_mono_def, SND] >>
      metis_tac[ci_mono_emit_inst, ci_mono_def, SND, cs_extends_trans]) >>
-  `entry_alloca_ids sf sd` by metis_tac[entry_ids_group_dispatch] >>
+  `emitted_blocks init kwend = emitted_blocks checks kwend` by
+    (drule compile_entry_checks_same_blocks >> simp[same_blocks_def, emitted_blocks_def]) >>
+  qpat_assum `checks.cs_current_insts = []` (fn open_th =>
+    qpat_assum `compile_entry_checks _ _ checks = ((),init)` (fn checks_th =>
+      qpat_assum `compile_init_kwargs _ _ _ _ _ init = ((),kwend)` (fn init_th =>
+        assume_tac (MATCH_MP runtime_default_initializer_alloca_ids
+          (CONJ open_th (CONJ checks_th init_th)))))) >>
+  `kwend.cs_next_id <= entry.cs_next_id` by
+    (`kwend.cs_next_id <= done.cs_next_id` by metis_tac[ci_mono_emit_inst, ci_mono_def, SND] >>
+     decide_tac) >>
   `!i. MEM i (fn_insts (frag_observer init kwend fn 0)) ==>
    (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
    EVERY (not_fresh_at entry) i.inst_outputs` by
     (gen_tac >> strip_tac >> irule observer_instructions_before_common_entry >>
-     qexistsl_tac [`sd`,`fn`,`init`,`kwend`,`sf`] >> asm_rewrite_tac[]) >>
+     qexistsl_tac [`checks`,`sd`,`fn`,`init`,`kwend`] >> asm_rewrite_tac[]) >>
+  `MAP (\(n,_,ty,e). (n,ty,e)) vars = specs` by asm_rewrite_tac[] >>
+  `EVERY (\(_,_,_,e). runtime_constant_expr mods e /\
+      ~supported_expr_exists (^checked_default_expr common.ec_env) e) vars` by
+    (qpat_assum `EVERY _ specs` mp_tac >>
+     qpat_assum `MAP _ vars = specs` (SUBST1_TAC o SYM) >>
+     simp[EVERY_MAP] >> match_mp_tac EVERY_MONOTONIC >> simp[pairTheory.FORALL_PROD]) >>
+  qpat_x_assum `EVERY _ vars` (assume_tac o BETA_RULE) >>
+  drule_all (BETA_RULE checked_initializer_prefix_opcodes) >> strip_tac >>
+  `fn_has_code init kwend fn /\ fn_has_code kwend done fn` by
+    metis_tac[fn_has_code_split] >>
   `MAP (\(name,_,_,_). name) vars = MAP FST (DROP n args)` by
     (qpat_assum `n = LENGTH args - LENGTH defaults` SUBST1_TAC >>
      irule grouped_kwarg_names >> simp[] >> qexists_tac `specs` >> simp[]) >>
@@ -4021,14 +4031,18 @@ Proof
   `RTC (reject_prefix_step u.cu_context fn) s w` by
     metis_tac[RTC_TRANSITIVE, transitive_def] >>
   `w.vs_allocas = v.vs_allocas /\ fresh_vars_wrt init w /\ at_point init w` by
-    fs[vars_pc_only_def, venom_state_component_equality, fresh_vars_wrt_def, at_point_def] >>
+    (qpat_assum `w = v' with vs_returndata := _` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `vars_pc_only v v'`
+       (mp_tac o REWRITE_RULE [vars_pc_only_def, venom_state_component_equality]) >>
+     qpat_assum `fresh_vars_wrt init v'` (assume_tac o REWRITE_RULE [fresh_vars_wrt_def]) >>
+     simp[fresh_vars_wrt_def, at_point_def]) >>
   `fresh_vars_wrt entry w` by
     (irule fresh_vars_wrt_mono >> qexists_tac `init` >> simp[] >> decide_tac) >>
   `!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id` by
     (qpat_assum `w.vs_allocas = v.vs_allocas` (pure_once_rewrite_tac o single) >>
-     mp_tac (Q.INST [`code` |-> `sd`,`first` |-> `sf`,`t` |-> `v`,
-       `limit` |-> `entry.cs_next_id`]
-       allocation_entries_before) >> asm_rewrite_tac[]) >>
+     `r.cs_next_id <= entry.cs_next_id` by decide_tac >>
+     mp_tac (Q.INST [`code` |-> `r`, `t` |-> `v`, `limit` |-> `entry.cs_next_id`]
+       allocation_entries_before) >> simp[]) >>
   drule_at (Pat `RTC _ s w`) reject_prefix_allocation_frame >> simp[] >> strip_tac >>
   qabbrev_tac `reg_env = compile_register_kwarg_vars common.ec_env vars` >>
   qabbrev_tac `pos_args = TAKE n args` >>
@@ -4186,36 +4200,37 @@ Proof
   `~v.vs_halted` by fs[vars_pc_only_def, venom_state_component_equality] >>
   drule_all installed_external_groups_miss >>
   disch_then (qspec_then `u.cu_context` (qx_choose_then `w` strip_assume_tac)) >>
-  drule_all installed_empty_revert_code >>
-  disch_then (qx_choose_then `fb` strip_assume_tac) >>
-  `phi_prefix_length fb.bb_instructions = 0` by metis_tac[] >>
+  drule_all installed_empty_revert_code >> strip_tac >>
+  rename1 `lookup_block sn.cs_current_bb entry.fn_blocks = SOME fallback_bb` >>
+  `phi_prefix_length fallback_bb.bb_instructions = 0` by metis_tac[] >>
   `reject_prefix_step u.cu_context entry w (jump_to fl w)` by
     (irule reject_prefix_jump >> fs[] >> metis_tac[]) >>
-  `reject_prefix_terminal u.cu_context entry (jump_to fl w)` by
-    (irule installed_empty_revert_terminal >> simp[jump_to_def] >>
-     qexistsl_tac [`sn`,`se`] >> gvs[]) >>
   `RTC (reject_prefix_step u.cu_context entry) start (jump_to fl w)` by
+    metis_tac[RTC_TRANSITIVE, transitive_def, RTC_SINGLE] >>
+  mp_tac (Q.INST [`sa` |-> `sn`, `sb` |-> `se`, `s` |-> `jump_to fl w`,
+    `ctx` |-> `u.cu_context`, `fn` |-> `entry`] installed_empty_revert_terminal) >>
+  impl_tac >- simp[jump_to_def] >>
+  disch_then (qx_choose_then `t` strip_assume_tac) >>
+  `RTC (reject_prefix_step u.cu_context entry) start t` by
     metis_tac[RTC_TRANSITIVE, transitive_def, RTC_SINGLE] >>
   qpat_x_assum `Abbrev (start = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   drule_all runtime_reject_prefix_excludes_fmp >> simp[]
 QED
 
-(* Observe the complete dispatcher through a synthetic stop placed before
-   the function bodies. A revert in this observer is a real raw prefix. *)
-Theorem observe_grouped_dispatch_reject[local]:
+(* Observe only the selected initializer, after dispatch and entry checks. *)
+Theorem observe_keyword_initializer_reject[local]:
   cs_extends sf sd /\ cs_extends sd final /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks final)) /\
-  sf.cs_current_insts = [] /\ fn_has_code sf sd fn /\
-  EVERY reject_prefix_opcode (state_insts sd) /\
+  fn_has_code sf sd fn /\
+  EVERY reject_prefix_opcode sf.cs_current_insts /\ EVERY reject_prefix_opcode (frag_code sf sd) /\
   fn_inst_ids_distinct fn /\ no_phi_fn fn /\ MEM fn ctx.ctx_functions /\
-  unit_alloca_budget ctx < 2 ** 254 /\ alloca_inv s /\ s.vs_allocas = FEMPTY /\
-  s.vs_alloca_next <= unit_alloca_budget ctx /\
-  fresh_vars_wrt sf s /\ ~s.vs_halted /\ at_point sf s /\
+  unit_alloca_budget ctx < 2 ** 254 /\
+  s.vs_alloca_next <= unit_alloca_budget ctx /\ ~s.vs_halted /\
   (!obs local_ctx.
     fn_has_code sf sd obs /\ fn_inst_ids_distinct obs /\
     (!label bb. lookup_block label obs.fn_blocks = SOME bb ==>
       phi_prefix_length bb.bb_instructions = 0) /\
-    selected_registration_resources local_ctx obs site 0 sf s /\
+    alloca_frontier_inv local_ctx obs site s /\
     unit_alloca_budget local_ctx < dimword (:256) /\ ~ctx_has_dalloca local_ctx ==>
     ?z H u. gas_origin_ptr_path (D,0,explicit,local_ctx,obs,PG)
       (s,G,tn) [] (Abort Revert_abort z,H,u)) ==>
@@ -4224,11 +4239,6 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `~MEM sd.cs_current_bb (MAP (\bb. bb.bb_label) (emitted_blocks sf sd))` by
     (irule distinct_final_blocks_avoid_cut >> metis_tac[]) >>
-  `EVERY reject_prefix_opcode (frag_code sf sd)` by
-    (PURE_REWRITE_TAC [EVERY_MEM] >> rpt strip_tac >>
-     drule frag_code_in_state_insts >> strip_tac >>
-     qpat_assum `EVERY _ (state_insts sd)`
-       (drule_then ACCEPT_TAC o REWRITE_RULE [EVERY_MEM])) >>
   mp_tac (Q.INST [`fn` |-> `fn`] frag_observer_fresh_id) >> strip_tac >>
   drule_all frag_observer_ids_distinct_from_labels >> strip_tac >>
   qabbrev_tac `obs = frag_observer sf sd fn id` >>
@@ -4236,7 +4246,7 @@ Proof
    prefix_code_agrees obs fn (frag_observer_cut sd) /\ no_phi_fn obs` by
     (simp[Abbr `obs`] >> rpt conj_tac
      >- metis_tac[reject_observer_has_code]
-     >- metis_tac[reject_observer_code, EVERY_DEF]
+     >- metis_tac[reject_observer_code]
      >- (irule reject_observer_prefix_code >> simp[] >>
          fs[no_phi_fn_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
      metis_tac[fragObserverCodePropsTheory.abi_dyn_observer_no_phi]) >>
@@ -4258,9 +4268,6 @@ Proof
   `!label bb. lookup_block label obs.fn_blocks = SOME bb ==>
       phi_prefix_length bb.bb_instructions = 0` by
     (fs[no_phi_fn_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
-  `selected_registration_resources obs_ctx obs site 0 sf s` by
-    (qpat_x_assum `at_point sf s` (strip_assume_tac o REWRITE_RULE [at_point_def]) >>
-     simp[selected_registration_resources_def, allocas_from_def]) >>
   qpat_x_assum `!obs local_ctx. _` (qspecl_then [`obs`,`obs_ctx`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
@@ -4407,12 +4414,14 @@ Proof
      simp_tac bool_ss [TAKE_TAKE_T, LESS_EQ_ADD] >> decide_tac) >>
   `calldata_decode_args start.vs_call_ctx.cc_calldata (TAKE (n+k) all_tvs) 0 = NONE` by
     metis_tac[] >>
+  drule_all (BETA_RULE runtime_default_checked_runtime_package) >> strip_tac >>
   Cases_on `calldata_decode_args start.vs_call_ctx.cc_calldata pos_tvs 0`
   >- (qunabbrev_tac `pos_tvs` >> qunabbrev_tac `n` >>
       mp_tac (Q.INST [`s` |-> `start`,`fn` |-> `entry`,`env` |-> `type_env tops`,
         `tvs` |-> `all_tvs`,`sel` |-> `cd_selector vs.vs_call_ctx.cc_calldata`,
+        `mods` |-> `[(NONE:num option,tops)]`,
         `lbl` |-> `external_prefix_label name k`,`n` |-> `LENGTH args - LENGTH defaults`]
-        grouped_positional_reject_invariant) >>
+        (BETA_RULE grouped_positional_reject_invariant)) >>
       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
       strip_tac >>
       `start = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` by
@@ -4469,81 +4478,133 @@ Proof
        qpat_assum `EVERY (\g. case g of ExternalSingle _ _ => T | _ => _) groups`
          (mp_tac o PURE_ONCE_REWRITE_RULE [split])) >>
      simp[EVERY_APPEND]) >>
-  `!g e. MEM g pre /\ MEM e (external_group_selectors g) ==>
-    calldata_method_id start.vs_call_ctx.cc_calldata <> n2w (FST e)` by
-    (qx_genl_tac [`g`,`e`] >> disch_then (CONJUNCTS_THEN assume_tac) >>
-     `MEM e (grouped_selectors pre)` by
-       (simp[grouped_selectors_def, MEM_FLAT, MEM_MAP] >>
-        qexists_tac `external_group_selectors g` >> simp[] >>
-        qexists_tac `g` >> simp[]) >>
-     qpat_assum `EVERY _ (grouped_selectors pre)`
-       (qspec_then `e` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp_tac bool_ss [ASSUME ``MEM e (grouped_selectors pre)``] >>
-     qpat_assum `start.vs_call_ctx = _` SUBST1_TAC >>
-     simp[]) >>
-  `EVERY (\g. case g of ExternalSingle (sel,_,_) _ =>
-        calldata_method_id start.vs_call_ctx.cc_calldata <> n2w sel
-      | ExternalDefaults comp es sp _ =>
-        FIND (\(sel,_,_,_). calldata_method_id start.vs_call_ctx.cc_calldata = n2w sel) es = NONE /\
-        EVERY (\(_,ty,_). type_memory_bytes comp.ec_env ty < dimword (:256)) sp) pre` by
-    (simp_tac bool_ss [EVERY_MEM] >> Cases
-     >- (rename1 `ExternalSingle selector pkg` >> PairCases_on `selector` >> strip_tac >>
-         qpat_assum `!g e. MEM g pre /\ _ ==> _`
-           (qspecl_then [`ExternalSingle (selector0,selector1,selector2) pkg`,
-             `(selector0,selector1,selector2)`] mp_tac) >>
-         simp[external_group_selectors_def]) >>
-     rename1 `MEM (ExternalDefaults comp es sp offset) pre ==> _` >>
-     strip_tac >> simp_tac (srw_ss()) [] >> conj_tac
-     >- (simp[mem2varBlockSimHelpersTheory.FIND_NONE_EVERY, combinTheory.o_DEF,
-              EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
-         rename1 `MEM (sel,lbl,sz,k') es` >>
-         qpat_assum `!g e. MEM g pre /\ _ ==> _`
-           (qspecl_then [`ExternalDefaults comp es sp offset`,`(sel,lbl,sel MOD 256 = 0)`] mp_tac) >>
-         simp[external_group_selectors_def, MEM_MAP] >>
-         qexists_tac `(sel,lbl,sz,k')` >> simp[]) >>
-     qpat_assum `EVERY (\g. case g of ExternalSingle _ _ => T | _ => _) pre`
-       (qspec_then `ExternalDefaults comp es sp offset` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-     simp[]) >>
   `LENGTH kw_tvs = k` by
     (qpat_assum `OPT_MMAP _ (MAP SND args) = SOME all_tvs`
        (mp_tac o MATCH_MP OPT_MMAP_LENGTH) >>
      simp[Abbr `kw_tvs`, Abbr `n`, LENGTH_TAKE_EQ, LENGTH_DROP] >> decide_tac) >>
   `groups = pre ++ ExternalDefaults common entries specs (4+pos_size)::post` by
     (qpat_assum `off = 4 + pos_size` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `common.ec_payable \/ start.vs_call_ctx.cc_callvalue = 0w` by
-    (Cases_on `common.ec_payable` >> simp[]) >>
-  `?z. RTC (reject_prefix_step u.cu_context entry) start z /\
-      reject_prefix_terminal u.cu_context entry z` by
-    (mp_tac (Q.INST [`ctx` |-> `u.cu_context`,`s` |-> `start`,`fn` |-> `entry`,
-       `site` |-> `ARB`,`D` |-> `ARB`,`PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`,
-       `explicit` |-> `EMPTY`] (SPEC_ALL observe_grouped_dispatch_reject)) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-       >- decide_tac >>
-       qx_genl_tac [`obs`,`local_ctx`] >>
-       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-       mp_tac (Q.INST [`sa` |-> `sf`,`sb` |-> `sd`,`s` |-> `start`,
-          `ctx` |-> `local_ctx`,`fn` |-> `obs`,`site` |-> `ARB`,`lo` |-> `0`,
-          `fallback` |-> `fl`,
-          `sel` |-> `cd_selector vs.vs_call_ctx.cc_calldata`,
-          `lbl` |-> `external_prefix_label name k`,
-          `kw` |-> `kw_tvs`,`off` |-> `pos_size`,`env` |-> `type_env tops`,
-          `PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`]
-          (SPEC_ALL grouped_bad_supplied_origin)) >>
-       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-         >- simp[] >>
-         qx_genl_tac [`vars`,`st`,`t`,`H`,`ut`] >>
-         disch_then (CONJUNCTS_THEN assume_tac) >>
-         qunabbrev_tac `kw_tvs` >>
-         irule (DISCH_ALL (CONJUNCT2 (UNDISCH (SPEC_ALL grouped_supplied_owners)))) >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         qexistsl_tac [`args`,`defaults`] >>
-         asm_simp_tac bool_ss [Abbr `n`] >>
-         qpat_assum `specs = MAP _ _` (SUBST1_TAC o SYM) >>
-         first_assum ACCEPT_TAC) >>
-       disch_then (qx_choosel_then [`z`,`Hz`,`tz`] (CONJUNCTS_THEN2 assume_tac
-         (qspecl_then [`ARB`,`EMPTY`] assume_tac))) >>
-       qexistsl_tac [`z`,`Hz`,`tz`] >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+  SUBGOAL_THEN ``common.ec_payable \/ start.vs_call_ctx.cc_callvalue = 0w`` ASSUME_TAC
+  >- (Cases_on `common.ec_payable` >> simp[]) >>
+  qpat_x_assum `off = 4 + pos_size` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`group` |-> `ExternalDefaults common entries specs (4+pos_size)`,
+    `s` |-> `start`, `fn` |-> `entry`] selected_group_dispatch_prefix) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `start.vs_call_ctx = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`mid`,`cut`,`r`,`pre_jobs`,`rest`,`t`] strip_assume_tac) >>
+  `EVERY group_entry_labels_ok (ExternalDefaults common entries specs (4+pos_size)::post)` by
+    fs[EVERY_APPEND] >>
+  qpat_x_assum `at_point cut t` (strip_assume_tac o REWRITE_RULE [at_point_def]) >>
+  mp_tac (Q.INST [`groups` |-> `post`,`sa` |-> `cut`,`sb` |-> `r`,
+    `jobs` |-> `rest`,`ctx` |-> `u.cu_context`,`fn` |-> `entry`,`s` |-> `t`,
+    `off` |-> `4+pos_size`, `sel` |-> `cd_selector vs.vs_call_ctx.cc_calldata`,
+    `lbl` |-> `external_prefix_label name k`,
+    `m` |-> `calldata_method_id vs.vs_call_ctx.cc_calldata`] installed_defaults_group_selected) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `start.vs_call_ctx = _`
+      (fn eq => qpat_assum `eval_operand mid t = SOME _` (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
+  disch_then (qx_choosel_then [`vars`,`tail`,`checks`,`init`,`done`,`v`,`G`] strip_assume_tac) >>
+  `!id e. FLOOKUP t.vs_allocas id = SOME e ==> id < cut.cs_next_id` by
+    metis_tac[allocation_entries_before, LESS_EQ_REFL] >>
+  qpat_assum `(!id owner. FLOOKUP t.vs_allocas id = SOME owner ==> id < cut.cs_next_id) ==> _`
+    (fn th => qpat_assum `!id owner. FLOOKUP t.vs_allocas id = SOME owner ==> id < cut.cs_next_id`
+      (strip_assume_tac o MATCH_MP th)) >>
+  `EVERY (\(_,_,_,e). runtime_constant_expr [(NONE:num option,tops)] e /\
+    ~supported_expr_exists (^checked_default_expr common.ec_env) e) vars` by
+    (qpat_assum `EVERY (\(_,_,e). runtime_constant_expr _ e /\ _) specs` mp_tac >>
+     qpat_assum `MAP _ vars = specs` (SUBST1_TAC o SYM) >>
+     simp[EVERY_MAP] >> match_mp_tac EVERY_MONOTONIC >> simp[pairTheory.FORALL_PROD]) >>
+  drule_all compile_entry_point_kwargs_layout >>
+  disch_then (qx_choose_then `kwend` strip_assume_tac) >>
+  `cs_extends init kwend /\ cs_extends kwend done` by
+    (conj_tac >- metis_tac[compile_init_kwargs_ci_mono, ci_mono_def, SND] >>
+     metis_tac[ci_mono_emit_inst, ci_mono_def, SND]) >>
+  `fn_has_code init kwend entry /\ cs_extends kwend final` by
+    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  qpat_x_assum `EVERY _ vars` (assume_tac o BETA_RULE) >>
+  drule_all (BETA_RULE checked_initializer_prefix_opcodes) >> strip_tac >>
+  mp_tac (Q.INST [`sa` |-> `checks`,`sb` |-> `init`,`m` |-> `mincd`,
+    `pay` |-> `common.ec_payable`,`ctx` |-> `u.cu_context`,`fn` |-> `entry`,
+    `s` |-> `v`] installed_entry_checks_continue) >>
+  impl_tac >- (asm_simp_tac bool_ss [EVERY_DEF, LENGTH] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`v'`,`w`] strip_assume_tac) >>
+  `RTC (reject_prefix_step u.cu_context entry) start w` by
+    metis_tac[RTC_TRANSITIVE, transitive_def] >>
+  `w.vs_allocas = v.vs_allocas /\ fresh_vars_wrt init w /\ at_point init w` by
+    (qpat_assum `w = v' with vs_returndata := _` (pure_once_rewrite_tac o single) >>
+     qpat_assum `vars_pc_only v v'`
+       (mp_tac o REWRITE_RULE [vars_pc_only_def, venom_state_component_equality]) >>
+     qpat_assum `fresh_vars_wrt init v'` (assume_tac o REWRITE_RULE [fresh_vars_wrt_def]) >>
+     simp[fresh_vars_wrt_def, at_point_def]) >>
+  drule_at (Pat `RTC _ start w`) reject_prefix_allocation_frame >> simp[] >> strip_tac >>
+  `w.vs_alloca_next <= unit_alloca_budget u.cu_context` by decide_tac >>
+  `!id owner. FLOOKUP w.vs_allocas id = SOME owner ==> id < init.cs_next_id` by
+    metis_tac[] >>
+  `LIST_REL (supplied_keyword_owner common.ec_env (type_env tops) init w G entry_taint)
+      (TAKE k vars) kw_tvs` by
+    (qunabbrev_tac `kw_tvs` >>
+     irule (DISCH_ALL (CONJUNCT2 (UNDISCH (SPEC_ALL grouped_supplied_owners)))) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >- (qx_genl_tac [`arg_name`,`arg_op`,`ty`,`e`] >> strip_tac >>
+         qpat_assum `!nm oper ty e. MEM (nm,oper,ty,e) vars ==> _`
+           (qspecl_then [`arg_name`,`arg_op`,`ty`,`e`] mp_tac) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then (qx_choosel_then [`p`,`addr`,`id`] strip_assume_tac) >>
+         `type_memory_bytes common.ec_env ty < dimword (:256)` by
+           (qpat_assum `EVERY (\(_,ty,_). type_memory_bytes common.ec_env ty < dimword (:256)) specs`
+              (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+            disch_then (qspec_then `(arg_name,ty,e)` mp_tac) >>
+            qpat_assum `MAP _ vars = specs` (SUBST1_TAC o SYM) >>
+            simp[MEM_MAP] >>
+            impl_tac >- (qexists_tac `(arg_name,arg_op,ty,e)` >> simp[]) >>
+            simp[]) >>
+         `FLOOKUP w.vs_allocas id = SOME (addr,type_memory_bytes common.ec_env ty)` by
+           simp[LESS_MOD] >>
+         `addr + type_memory_bytes common.ec_env ty <= w.vs_alloca_next` by
+           (qpat_assum `alloca_inv w`
+              (mp_tac o Q.SPECL [`id`,`addr`,`type_memory_bytes common.ec_env ty`] o CONJUNCT2 o
+                REWRITE_RULE [alloca_inv_def, alloca_next_valid_def]) >>
+            impl_tac >- first_assum ACCEPT_TAC >>
+            disch_then ACCEPT_TAC) >>
+         `addr + type_memory_bytes common.ec_env ty < dimword (:256)` by
+           (fs[dimword_def] >> decide_tac) >>
+         qexistsl_tac [`p`,`addr`,`id`] >>
+         simp[bodyPtrDefsTheory.ptr_covers_def, entry_taint_def, op_taint_def, LESS_MOD] >>
+         irule not_fresh_at_mono >> qexists_tac `checks` >>
+         asm_simp_tac bool_ss [] >>
+         metis_tac[compile_entry_checks_ci_mono, ci_mono_def, SND]) >>
+     qexistsl_tac [`args`,`defaults`] >> asm_simp_tac bool_ss [Abbr `n`] >>
+     qpat_assum `specs = MAP _ _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `calldata_decode_args vs.vs_call_ctx.cc_calldata kw_tvs pos_size = NONE` by
+    (qpat_assum `start.vs_call_ctx = _`
+       (fn eq => qpat_assum `calldata_decode_args start.vs_call_ctx.cc_calldata kw_tvs _ = NONE`
+         (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
+  mp_tac (Q.INST [`sf` |-> `init`,`sd` |-> `kwend`,`ctx` |-> `u.cu_context`,
+      `s` |-> `w`,`fn` |-> `entry`,`site` |-> `ARB`,`D` |-> `ARB`,
+      `explicit` |-> `EMPTY`,`PG` |-> `[]`,`G` |-> `G`,`tn` |-> `entry_taint`]
+    (SPEC_ALL observe_keyword_initializer_reject)) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qx_genl_tac [`obs`,`local_ctx`] >> strip_tac >>
+    mp_tac (Q.INST [`sa` |-> `init`,`sb` |-> `kwend`,
+      `s` |-> `w`,`ctx` |-> `local_ctx`,`fn` |-> `obs`,`site` |-> `ARB`,
+      `lo` |-> `0`,`off` |-> `pos_size`,`tvs` |-> `kw_tvs`,
+      `ce` |-> `common.ec_env`,`env` |-> `type_env tops`,`G` |-> `G`,
+      `tn` |-> `entry_taint`,`vars` |-> `vars`,`hi` |-> `Lit 0w`,
+      `k` |-> `k`,`PG` |-> `[]`]
+      (SPEC_ALL (INST_TYPE [alpha |-> ``:string``, beta |-> ``:operand``]
+         grouped_supplied_keywords_reject))) >>
+    impl_tac >- (qpat_assum `at_point init w` (strip_assume_tac o REWRITE_RULE [at_point_def]) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- (qpat_assum `w.vs_call_ctx = _` SUBST1_TAC >> first_assum ACCEPT_TAC)
+      >- simp[allocas_from_def]
+      >- simp[] >>
+      qpat_assum `~ctx_has_dalloca local_ctx` (fn th => simp_tac bool_ss [th])) >>
+    strip_tac >>
+    qpat_assum `!D explicit. gas_origin_ptr_path _ (w,G,entry_taint) [] _`
+      (qspecl_then [`ARB`,`{}`] (fn th => metis_tac[th]))) >>
+  disch_then (qx_choose_then `z` strip_assume_tac) >>
+  `RTC (reject_prefix_step u.cu_context entry) start z` by
+    metis_tac[RTC_TRANSITIVE, transitive_def] >>
   qunabbrev_tac `start` >>
   drule_all runtime_reject_prefix_excludes_fmp >> simp[]
 QED
@@ -4761,7 +4822,7 @@ Proof
      simp[]
 QED
 
-Theorem grouped_selected_legacy_job_origin[local]:
+Theorem grouped_selected_legacy_job_origin:
   compile_group_dispatch_linear groups fl sf = (jobs,sd) /\
   compile_external_jobs jobs sd = ((),sx) /\ EVERY group_job_label_ok jobs /\
   fn_has_code sf sd fn /\ fn_has_code sd sx fn /\ EVERY group_entry_labels_ok groups /\
@@ -4802,60 +4863,42 @@ Proof
   rename1 `selected_registration_frame s tn before tb` >>
   rename1 `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
     (s,G,tn) [] (OK before,Gb,tb)` >>
-  qabbrev_tac `pk = ("fn_" ++ name,ce,build_positional_args ce args,m,pay,nr,key,tr,view,stmts,rt)` >>
   qpat_x_assum `groups = pre ++ _` SUBST_ALL_TAC >>
   drule_all compile_external_groups_selected_single_origin >>
   disch_then (qspecl_then [`[]`,`Gb`] strip_assume_tac) >>
-  rename1 `compile_selector_checks (Var mid) [(sel,"fn_" ++ name)] cmp = ((),cmpend)` >>
+  rename1 `compile_selector_case (Var method_var) sel ("fn_" ++ name)
+    (compile_external_fn_body _) cmp = ((),cmpend)` >>
   rename1 `selected_registration_frame before tb hit th` >>
   rename1 `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[])
     (before,Gb,tb) [] (OK hit,Gh,th)` >>
   `hit.vs_call_ctx = s.vs_call_ctx` by fs[selected_registration_frame_def] >>
-  drule_all compile_external_legacy_job_interval >>
-  disch_then (qx_choosel_then [`legacy_begin`,`legacy_end`,`jobs_pre`,`jobs_post`] strip_assume_tac) >>
-  `sd.cs_next_id <= legacy_begin.cs_next_id /\ sd.cs_next_var <= legacy_begin.cs_next_var` by
-    metis_tac[compile_external_jobs_ci_mono, ci_mono_def, SND] >>
-  `MEM ("fn_" ++ name,ce,build_positional_args ce args,m,pay,nr,key,tr,view,stmts,rt) [pk]` by
-    simp[Abbr `pk`] >>
-  drule_all external_fn_selected_check_intervals >>
-  disch_then (qx_choosel_then [`opened`,`checked`,`cef`,`last`,`bodyend`] strip_assume_tac) >>
-  `cs_extends checked last` by metis_tac[registration_compile_ci_mono, ci_mono_def, SND] >>
-  `fn_has_code opened checked fn /\ fn_has_code checked last fn` by
-    metis_tac[fn_has_code_mid, cs_extends_trans] >>
-  `EVERY group_entry_labels_ok post` by
-    (qpat_assum `EVERY group_entry_labels_ok (pre ++ _::post)`
-       (mp_tac o REWRITE_RULE [EVERY_APPEND, EVERY_DEF]) >>
-     disch_then (ACCEPT_TAC o CONJUNCT2 o CONJUNCT2)) >>
-  drule_all compile_external_groups_append_layout >>
-  disch_then (qx_choosel_then [`earlier`,`tail_jobs`,`split_at`] strip_assume_tac) >>
-  `split_at = cmp` by metis_tac[pairTheory.PAIR_EQ] >>
-  pop_assum SUBST_ALL_TAC >>
-  drule_all compile_external_single_cons_layout >>
-  disch_then (qx_choosel_then [`later`,`remaining`] strip_assume_tac) >>
-  `later = cmpend` by metis_tac[pairTheory.PAIR_EQ] >>
-  pop_assum SUBST_ALL_TAC >>
-  `cmpend.cs_next_var <= cut.cs_next_var /\ cmpend.cs_next_id <= cut.cs_next_id` by
-    metis_tac[groupedEntryCountersTheory.compile_external_groups_ci_mono, ci_mono_def, SND] >>
-  `cmp.cs_next_id <= cmpend.cs_next_id` by
-    metis_tac[groupedEntryCountersTheory.compile_selector_checks_ci_mono, ci_mono_def, SND] >>
-  `legacy_begin.cs_next_id <= opened.cs_next_id /\
-    legacy_begin.cs_next_var <= opened.cs_next_var` by
-    (`pre' = []` by
-       (qpat_assum `[pk] = _` mp_tac >> Cases_on `pre'` >> simp[]) >>
-     qpat_x_assum `pre' = []` SUBST_ALL_TAC >>
-     qpat_x_assum `compile_external_fn_bodies [] legacy_begin = _`
-       (strip_assume_tac o SIMP_RULE (srw_ss()) [compile_external_fn_bodies_def, comp_return_def]) >>
-     drule new_block_props >> simp[]) >>
+  mp_tac (Q.INST [`action` |->
+    `compile_external_fn_body (ce,build_positional_args ce args,m,pay,nr,key,tr,view,stmts,rt)`,
+    `mid` |-> `Var method_var`, `lbl` |-> `"fn_" ++ name`, `st` |-> `cmp`, `tail` |-> `cmpend`]
+    compile_selector_case_body_interval) >>
+  simp[compile_external_fn_body_ci_mono] >>
+  disch_then (qx_choosel_then [`matched`,`compared`,`next`,`named`,`branch`,`opened`,`bodyend`]
+    strip_assume_tac) >>
+  drule_all external_fn_body_arg_intervals >>
+  disch_then (qx_choosel_then [`checked`,`cef`,`last`] strip_assume_tac) >>
+  `cs_extends checked last /\ cs_extends opened checked /\
+   cmp.cs_next_id <= opened.cs_next_id` by fs[ci_mono_def] >>
   `selected_registration_resources ctx fn site 0 opened hit` by
     (simp[selected_registration_resources_def] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
      >- (rpt strip_tac >>
        qpat_assum `!id e. FLOOKUP hit.vs_allocas id = SOME e ==> _`
          (drule_then assume_tac) >> decide_tac) >>
-     irule fresh_vars_wrt_mono >> qexists_tac `cmpend` >> simp[] >> decide_tac) >>
+     irule fresh_vars_wrt_mono >>
+     qexists_tac `cmp with cs_next_var := SUC cmp.cs_next_var` >> simp[]) >>
   mp_tac (Q.INST [`s` |-> `hit`,`G` |-> `Gh`,`tn` |-> `th`]
     (SPEC_ALL legacy_checks_registration_reject_origin)) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+  impl_tac >- (asm_rewrite_tac[] >> conj_tac
+    >- (PURE_ONCE_REWRITE_TAC [Q.SPECL [`4`,`SUM (MAP tv_abi_size tvs)`] ADD_COMM] >>
+        first_assum ACCEPT_TAC) >>
+    qpat_assum `m = 4 + _`
+      (fn eq => qpat_assum `LENGTH s.vs_call_ctx.cc_calldata < m \/ _`
+        (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
   disch_then (qx_choosel_then [`z`,`Hz`,`tz'`] strip_assume_tac) >>
   qexistsl_tac [`z`,`Hz`,`tz'`] >> simp[] >>
   rpt gen_tac >>
@@ -5267,7 +5310,8 @@ Proof
   `?bb. lookup_block fl fn.fn_blocks = SOME bb` by
     (drule_all installed_empty_revert_code >> strip_tac >> metis_tac[]) >>
   `?t ghost_after tt. ~t.vs_halted /\ t.vs_current_bb = fl /\ t.vs_inst_idx = 0 /\
-    allocas_from 0 t /\ (ctx_has_dalloca u.cu_context ==> allocas_below_fmp t) /\
+    allocas_from 0 t /\ (ctx_has_dalloca u.cu_context ==>
+      allocas_below_fmp t /\ t.vs_alloca_next <= w2n t.vs_initial_fmp) /\
     !D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
       (start,FEMPTY,entry_taint) [] (OK t,ghost_after,tt)` by
     (Cases_on `LENGTH start.vs_call_ctx.cc_calldata < 4`
@@ -5281,7 +5325,11 @@ Proof
          `allocas_below_fmp t <=> allocas_below_fmp start` by
            (irule allocas_below_fmp_fields >>
             fs[vars_pc_only_def, venom_state_component_equality]) >>
-         metis_tac[]) >>
+         `t.vs_alloca_next = start.vs_alloca_next /\ t.vs_initial_fmp = start.vs_initial_fmp` by
+           fs[vars_pc_only_def, venom_state_component_equality] >>
+         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         qpat_assum `ctx_has_dalloca _ ==> _ /\ _ <= _` (drule_then strip_assume_tac) >>
+         fs[] >> decide_tac) >>
      `4 <= LENGTH start.vs_call_ctx.cc_calldata` by decide_tac >>
      `start.vs_call_ctx = vs.vs_call_ctx` by simp[Abbr `start`] >>
      `FIND (\(name,tys). abi_method_id (type_env tops) name tys =
@@ -5316,22 +5364,18 @@ Proof
         `PG` |-> `[]`,`G` |-> `FEMPTY`,`tn` |-> `entry_taint`]
         (SPEC_ALL grouped_dispatch_missed_fallback_origin)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     strip_tac >> qexistsl_tac [`t`,`G'`,`tn'`] >> simp[]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,u.cu_context,fn,[])
-      (t,ghost_after,tt) [] (Abort Revert_abort (revert_state (set_returndata [] t)),ghost_after,tt)` by
-    (irule installed_empty_revert_origin >> simp[] >> qexistsl_tac [`sn`,`se`] >> simp[]) >>
-  qexistsl_tac [`fn`,`revert_state (set_returndata [] t)`,`ghost_after`,`tt`] >>
-  simp[Abbr `start`, revert_state_def, set_returndata_def] >>
-  rpt gen_tac >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (start,FEMPTY,entry_taint) _ _`
-    (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `!D explicit. gas_origin_ptr_path _ (t,ghost_after,tt) _ _`
-    (qspecl_then [`D`,`explicit`] assume_tac) >>
-  qpat_assum `gas_origin_ptr_path _ (start,FEMPTY,entry_taint) _ _`
-    (mp_tac o MATCH_MP gas_origin_ptr_path_append) >>
-  disch_then (qspecl_then [`t`,`ghost_after`,`tt`,`[]`,
-    `Abort Revert_abort (revert_state (set_returndata [] t))`,`ghost_after`,`tt`] mp_tac) >>
-  simp[revert_state_def, set_returndata_def]
+     strip_tac >> qexistsl_tac [`t`,`G'`,`tn'`] >> simp[] >>
+     strip_tac >>
+     qpat_assum `ctx_has_dalloca _ ==> _ /\ _ <= _` (drule_then strip_assume_tac) >>
+     simp[] >> decide_tac) >>
+  mp_tac (Q.INST [`s` |-> `t`,`ctx` |-> `u.cu_context`,`sa` |-> `sn`,`sb` |-> `se`,
+    `lo` |-> `0`,`PG` |-> `[]`,`G` |-> `ghost_after`,`tn` |-> `tt`]
+    installed_empty_revert_entry) >>
+  impl_tac >- asm_rewrite_tac[ZERO_LESS_EQ] >>
+  disch_then (qx_choosel_then [`z`,`H`,`tz`] strip_assume_tac) >>
+  qexistsl_tac [`fn`,`z`,`H`,`tz`] >> simp[Abbr `start`] >>
+  rpt gen_tac >> irule gas_origin_ptr_path_trans >>
+  qexistsl_tac [`ghost_after`,`t`,`tt`] >> simp[]
 QED
 
 Theorem grouped_runtime_unit_reject_dispatch_origin:

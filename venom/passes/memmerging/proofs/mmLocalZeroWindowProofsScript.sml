@@ -27,31 +27,6 @@ Proof
   simp[apply_memzero_inst_supply_def]
 QED
 
-Triviality mm_zero_window_source_endpoint:
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  static_mem_ok eom ctx fn i s /\ eom < dimword (:256) /\
-  (i.inst_opcode = MSTORE /\ i.inst_operands = [Lit dst; Lit 0w] /\ len = 32 \/
-   i.inst_opcode = CALLDATACOPY /\
-   ?v w. i.inst_operands = [Lit dst; Var v; Lit w] /\
-         IS_SOME (lookup_var v s) /\ len = w2n w) ==>
-  w2n dst + len < dimword (:256)
-Proof
-  strip_tac >>
-  `i.inst_opcode IN {MSTORE; CALLDATACOPY}` by fs[] >>
-  `~in_revert_forward fn s` by
-    (simp[contextCodegenRelTheory.in_revert_forward_def] >> strip_tac >>
-     drule_all memSafeRunTheory.revert_forward_at_opcode >> gvs[]) >>
-  qpat_x_assum `static_mem_ok _ _ _ _ _` mp_tac >>
-  simp[mm_static_mem_ok_def, unitMemInvTheory.inst_mem_ranges_def, EVERY_APPEND] >>
-  Cases_on `i.inst_opcode = MSTORE` >>
-  gvs[codegenRelTheory.source_memory_write_ranges_def,
-    codegenRelTheory.fixed_source_write_range_def,
-    codegenRelTheory.sized_source_write_range_def, eval_operand_def] >>
-  rpt (CASE_TAC >> gvs[]) >> rw[] >>
-  mp_tac (Q.ISPEC `dst:256 word` w2n_lt) >> simp[] >> decide_tac
-QED
-
 Triviality mm_zero_window_emit_store:
   P (mk_zero_store_inst i d) s ==>
   mm_local_safe_exec_prefix P fuel ctx [mk_zero_store_inst i d] s
@@ -642,33 +617,6 @@ Proof
   simp[MEM_MAP, MEM_FILTER] >> metis_tac[optionTheory.IS_SOME_EXISTS, optionTheory.THE_DEF]
 QED
 
-Triviality mm_zero_window_complete:
-  gs = (scan_block_memzero dfg bb).mz_flushed /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  memzero_group_edits gs = (ns,rs) /\
-  EVERY (mm_zero_group_geometry addr width) gs /\
-  MEM cg gs /\
-  (!id. MEM id cg.cg_inst_ids ==>
-    MEM id (MAP (\i. i.inst_id) middle)) /\
-  (!i. MEM i middle /\ mm_zero_candidate dfg i ==>
-    addr i.inst_id + width i.inst_id < dimword (:256)) /\
-  (!i. MEM i middle ==> MEM i bb.bb_instructions) ==>
-  cg.cg_dst < dimword (:256) /\ cg.cg_length < dimword (:256)
-Proof
-  strip_tac >> gvs[] >>
-  `!id. MEM id cg.cg_inst_ids ==> addr id + width id < dimword (:256)` by
-    (rpt strip_tac >>
-     `?i. MEM i middle /\ i.inst_id = id` by (fs[MEM_MAP] >> metis_tac[]) >>
-     drule_all mm_local_memzero_group_roles >>
-     disch_then (qx_choose_then `j` (EVERY o map ASSUME_TAC o CONJUNCTS)) >>
-     `i = j` by metis_tac[all_distinct_map_inv] >> fs[] >> metis_tac[]) >>
-  `cg.cg_dst + cg.cg_length = MAX_LIST (MAP (\id. addr id + width id) cg.cg_inst_ids)` by
-    (fs[EVERY_MEM] >> res_tac) >>
-  `MAX_LIST (MAP (\id. addr id + width id) cg.cg_inst_ids) <= dimword (:256) - 1` by
-    (simp[mm_zero_window_max_bound] >> rpt strip_tac >> res_tac >> fs[] >> decide_tac) >>
-  fs[] >> decide_tac
-QED
-
 Triviality mm_zero_scan_candidate:
   MEM i bb.bb_instructions /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) ==>
@@ -722,8 +670,6 @@ Triviality mm_zero_window_write_logs:
    ?pre b. left = pre ++ [b] /\ is_volatile_memory b /\ ~mm_zero_candidate dfg b) /\
   ((!j. MEM j right ==> ~mm_zero_candidate dfg j) \/
    ?b post. right = b::post /\ is_volatile_memory b /\ ~mm_zero_candidate dfg b) /\
-  (!i. MEM i middle /\ mm_zero_candidate dfg i ==>
-    addr i.inst_id + width i.inst_id < dimword (:256)) /\
   s.vs_memory = t.vs_memory ==>
   (FOLDL (\st i. case mm_zero_source_write addr width dfg i of
      NONE => st | SOME (d,bs) => write_memory_with_expansion d bs st) s middle).vs_memory =
@@ -740,8 +686,8 @@ Proof
      drule_all mm_zero_window_partition >> simp[]) >>
   `!g. MEM g groups ==> g.cg_dst < dimword (:256) /\ g.cg_length < dimword (:256)` by
     (rpt strip_tac >>
-     qpat_x_assum `!g. MEM g groups ==> _` drule >> strip_tac >>
-     drule_all mm_zero_window_complete >> simp[]) >>
+     `MEM g (scan_block_memzero dfg bb).mz_flushed` by metis_tac[] >>
+     drule mm_local_zero_group_word_fields >> simp[]) >>
   pure_rewrite_tac[
     BETA_RULE (Q.INST [`cap` |-> `mm_zero_source_write addr width dfg`]
       (INST_TYPE [alpha |-> ``:instruction``] capture_fold)),
@@ -1245,8 +1191,6 @@ Triviality mm_zero_window_close_at:
   ALL_DISTINCT (mm_local_group_ids (scan_block_memzero dfg bb).mz_flushed) /\
   memzero_group_edits (scan_block_memzero dfg bb).mz_flushed = (ns,rs) /\
   EVERY (mm_zero_group_geometry addr width) (scan_block_memzero dfg bb).mz_flushed /\
-  (!i. MEM i middle /\ mm_zero_candidate dfg i ==>
-    addr i.inst_id + width i.inst_id < dimword (:256)) /\
   sl.vs_memory = tl.vs_memory /\
   s.vs_memory = mm_zero_window_memory (mm_zero_source_write addr width dfg) sl middle /\
   t.vs_memory = mm_zero_window_memory (mm_zero_target_write rs) tl middle ==>
@@ -1261,9 +1205,7 @@ Proof
     `right` |-> `DROP k bb.bb_instructions`,
     `gs` |-> `(scan_block_memzero dfg bb).mz_flushed`,`ns` |-> `ns`,`rs` |-> `rs`,
     `dfg` |-> `dfg`,`addr` |-> `addr`,`width` |-> `width`,`s` |-> `sl`,`t` |-> `tl`]
-    mm_zero_window_write_logs) >> simp[] >> strip_tac >>
-  first_x_assum irule >>
-  qpat_x_assum `!i. MEM i middle /\ _ ==> _` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])
+    mm_zero_window_write_logs) >> simp[]
 QED
 
 Triviality mm_zero_window_prefix:
@@ -1289,8 +1231,7 @@ Triviality mm_zero_window_prefix:
     ?u. step_inst fuel ctx (EL k is) (H k) = OK u /\
         H (SUC k) = u with vs_inst_idx := SUC k /\
         (mm_zero_candidate dfg (EL k is) ==>
-          u = mm_zero_apply_write (H k) (mm_zero_source_write addr width dfg (EL k is)) /\
-          addr (EL k is).inst_id + width (EL k is).inst_id < dimword (:256))) /\
+          u = mm_zero_apply_write (H k) (mm_zero_source_write addr width dfg (EL k is)))) /\
   (!k out es t. h <= k /\ k <= n /\
     mm_flat_map_supply f supply (TAKE k is) = (pre ++ out,es) /\
     mm_zero_masked excluded (H k) t /\ t.vs_inst_idx = LENGTH (pre ++ out) /\
@@ -1311,8 +1252,6 @@ Proof
        t.vs_inst_idx = LENGTH (pre ++ out) /\
        mm_zero_masked excluded (H (h + m)) t /\
        TAKE (h + m) is = left ++ middle /\ mm_zero_left_cut dfg left /\
-       (!i. MEM i middle /\ mm_zero_candidate dfg i ==>
-         addr i.inst_id + width i.inst_id < dimword (:256)) /\
        sl.vs_memory = tl.vs_memory /\
        (H (h + m)).vs_memory =
          mm_zero_window_memory (mm_zero_source_write addr width dfg) sl middle /\
@@ -1385,8 +1324,7 @@ Proof
        metis_tac[] >>
      `mm_zero_candidate dfg i ==>
         u = mm_zero_apply_write (H k) (mm_zero_source_write addr width dfg i)` by
-       (qpat_assum `mm_zero_candidate dfg i ==> u = _ /\ _` mp_tac >>
-        simp[NoAsms] >> metis_tac[]) >>
+       (qpat_assum `mm_zero_candidate dfg i ==> u = _` mp_tac >> simp[NoAsms]) >>
      drule_all mm_zero_window_step >>
      disch_then (qx_choose_then `t'` (EVERY o map ASSUME_TAC o CONJUNCTS)) >>
      `mm_local_safe_exec_prefix (mm_mem_ok L eom ctx fn') fuel ctx (out ++ chunk) t0 t'` by
@@ -1430,16 +1368,9 @@ Proof
         irule mm_zero_window_extend_log >> qexists `t` >>
         qpat_x_assum `t.vs_memory = _` (assume_tac o BETA_RULE) >>
         BETA_TAC >> asm_rewrite_tac[]) >>
-     `!j. MEM j (middle ++ [i]) /\ mm_zero_candidate dfg j ==>
-        addr j.inst_id + width j.inst_id < dimword (:256)` by
-       (simp[NoAsms, MEM_APPEND] >> rpt strip_tac >>
-         qpat_assum `!j. MEM j middle /\ _ ==> _` mp_tac >>
-         qpat_assum `mm_zero_candidate dfg i ==> u = _ /\ _` mp_tac >>
-         simp[NoAsms] >> metis_tac[]) >>
      asm_rewrite_tac[APPEND_ASSOC] >>
      qpat_assum `u.vs_memory = mm_zero_window_memory _ sl _` mp_tac >>
      qpat_assum `mm_zero_left_cut dfg left` mp_tac >>
-     qpat_assum `!j. MEM j (middle ++ [i]) /\ _ ==> _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[NoAsms] >> metis_tac[]) >>
   `h + (n - h) = n` by decide_tac >>
   `n <= LENGTH is` by decide_tac >>
@@ -1478,35 +1409,6 @@ Proof
           case EL 2 (at id).inst_operands of Lit w => w2n w | _ => 0`] >>
   conj_tac >> rpt strip_tac >> res_tac >>
   fs[is_zero_store_def, is_calldatasize_copy_def]
-QED
-
-Triviality mm_zero_window_candidate_endpoint:
-  mm_zero_candidate dfg i /\
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  static_mem_ok eom ctx fn i s /\ eom < dimword (:256) /\
-  (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
-    addr i.inst_id = w2n dst /\ width i.inst_id = 32) /\
-  (!dst v len. is_calldatasize_copy dfg i /\
-    i.inst_operands = [Lit dst; Var v; Lit len] ==>
-    addr i.inst_id = w2n dst /\ width i.inst_id = w2n len /\
-    IS_SOME (lookup_var v s)) ==>
-  addr i.inst_id + width i.inst_id < dimword (:256)
-Proof
-  disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
-  Cases_on `is_zero_store i`
-  >- (drule mm_zero_window_store_operands >> strip_tac >> res_tac >>
-      qpat_assum `addr i.inst_id = _` SUBST1_TAC >>
-      qpat_assum `width i.inst_id = _` SUBST1_TAC >>
-      irule mm_zero_window_source_endpoint >>
-      qexistsl [`bb`,`ctx`,`eom`,`fn`,`i`,`s`] >> asm_rewrite_tac[]) >>
-  `is_calldatasize_copy dfg i` by fs[] >>
-  drule mm_zero_window_copy_operands >> strip_tac >> res_tac >>
-  qpat_assum `addr i.inst_id = _` SUBST1_TAC >>
-  qpat_assum `width i.inst_id = _` SUBST1_TAC >>
-  irule mm_zero_window_source_endpoint >>
-  qexistsl [`bb`,`ctx`,`eom`,`fn`,`i`,`s`] >>
-  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Triviality mm_zero_window_phi_prefix:
@@ -1555,7 +1457,6 @@ Theorem mm_local_zero_early_post_phi:
   t0.vs_inst_idx = h /\ state_equiv excluded s t0 /\
   (!v. v NOTIN excluded ==> MEM v supply.irs_used_vars) /\
   (!i v. MEM i is /\ MEM (Var v) i.inst_operands ==> v NOTIN excluded) /\
-  eom < dimword (:256) /\
   EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t)
     (trace_block [] d fuel ctx fn0 bb s) /\
   ~(?err. exec_block fuel ctx bb s = Error err) /\
@@ -1653,8 +1554,7 @@ Proof
     ?u. step_inst fuel ctx (EL k is) (H k) = OK u /\
       H (SUC k) = u with vs_inst_idx := SUC k /\
       (mm_zero_candidate dfg (EL k is) ==>
-       u = mm_zero_apply_write (H k) (mm_zero_source_write addr width dfg (EL k is)) /\
-       addr (EL k is).inst_id + width (EL k is).inst_id < dimword (:256))` by
+       u = mm_zero_apply_write (H k) (mm_zero_source_write addr width dfg (EL k is)))` by
     (qx_gen_tac `k` >> strip_tac >>
      qpat_assum `!q. h <= q /\ q < n ==> _` (qspec_then `k` mp_tac) >>
      impl_tac >- asm_rewrite_tac[] >>
@@ -1672,28 +1572,7 @@ Proof
         lookup_var v (H k) = SOME (n2w (LENGTH (H k).vs_call_ctx.cc_calldata)) /\
         LENGTH (H k).vs_call_ctx.cc_calldata < dimword (:256)` by
        (rpt strip_tac >> res_tac >> fs[]) >>
-     conj_tac
-     >- (irule mm_zero_window_source_write_step >> asm_rewrite_tac[] >> metis_tac[]) >>
-     `get_instruction bb (H k).vs_inst_idx = SOME (EL k is)` by
-       (simp[venomInstTheory.get_instruction_def] >> metis_tac[]) >>
-     `lookup_block (H k).vs_current_bb fn0.fn_blocks = SOME bb /\
-      static_mem_ok eom ctx fn0 (EL k is) (H k)` by metis_tac[] >>
-     mp_tac (Q.INST [`bb` |-> `bb`,`ctx` |-> `ctx`,`dfg` |-> `dfg`,`eom` |-> `eom`,
-       `fn` |-> `fn0`,`i` |-> `EL k is`,`s` |-> `H (k:num)`,
-       `addr` |-> `addr`,`width` |-> `width`] mm_zero_window_candidate_endpoint) >>
-     impl_tac
-     >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-         conj_tac
-         >- (qx_gen_tac `dst` >> strip_tac >>
-             qpat_assum `!i dst. _ ==> addr i.inst_id = _ /\ width i.inst_id = 32`
-               (qspecl_then [`EL k is`,`dst`] MATCH_MP_TAC) >>
-             rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         map_every qx_gen_tac [`dst`,`v`,`len`] >> strip_tac >>
-         qpat_assum `!dst v len. _ ==> _ /\ _ /\ lookup_var v (H k) = _ /\ _`
-           (qspecl_then [`dst`,`v`,`len`] mp_tac) >>
-         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         simp[NoAsms]) >>
-     asm_rewrite_tac[]) >>
+     irule mm_zero_window_source_write_step >> asm_rewrite_tac[] >> metis_tac[]) >>
   `!k out es t. h <= k /\ k <= n /\
     mm_flat_map_supply f supply (TAKE k is) = (pre ++ out,es) /\
     mm_zero_masked excluded (H k) t /\ t.vs_inst_idx = LENGTH (pre ++ out) /\
@@ -1807,7 +1686,6 @@ Theorem mm_local_zero_run_block_pair:
   lookup_block s.vs_current_bb fn0.fn_blocks = SOME bb /\
   (!v. v NOTIN excluded ==> MEM v supply.irs_used_vars) /\
   (!i v. MEM i is /\ MEM (Var v) i.inst_operands ==> v NOTIN excluded) /\
-  eom < dimword (:256) /\
   (!sp. eval_phis s is = OK sp ==> EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t) (trace_block [] (SUC d) fuel ctx fn0 bb (sp with vs_inst_idx := h))) /\
   ~(?err. run_block fuel ctx bb s = Error err) /\
   (!sp n H. eval_phis s is = OK sp /\

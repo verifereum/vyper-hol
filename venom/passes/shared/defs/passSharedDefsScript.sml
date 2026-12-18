@@ -189,7 +189,7 @@ End
 (* ===== Copy propagation helpers ===== *)
 
 (* An ASSIGN instruction is "forwardable" if:
-   1. Source variable doesn't feed a PHI (literals always pass)
+   1. Source variable doesn't feed a PHI (literals and labels always pass)
    2. Output variable doesn't feed a PHI
    Used by copy propagation (assign_elim) transfer, transform,
    and eliminated_vars computation.
@@ -202,7 +202,7 @@ Definition is_forwardable_assign_def:
          (case src_op of
             Var v => v NOTIN phi_vars
           | Lit _ => T
-          | Label _ => F) /\
+          | Label _ => T) /\
          out NOTIN phi_vars
      | _ => F)
 End

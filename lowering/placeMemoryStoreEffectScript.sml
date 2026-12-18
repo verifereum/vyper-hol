@@ -2,8 +2,8 @@ Theory placeMemoryStoreEffect
 Ancestors
   placeMemoryPrimitiveForward placeMemoryTypedPrimitive placeMemoryChildForward
   placeMemoryCopyEffect context memoryLocalRhsProps vyperTypeSystem
-  venomState compileEnv memoryLayoutDefs memoryLayoutSource memoryLayoutRel
-  memoryValueEncoding
+  venomState compileEnv memoryLayoutDefs
+  aggregateEvaluatedLayout
 
 Theorem compile_store_memory_nonword_effect:
   ~is_word_type dty /\ ~is_word_type sty /\
@@ -34,7 +34,7 @@ Proof
   >- suspend "same" >>
   Cases_on `is_bytestring_type dty`
   >- suspend "bytes" >>
-  Cases_on `tuple_memory_layout_eq dty sty`
+  Cases_on `same_memory_layout cenv sty dty`
   >- suspend "layout" >>
   `compile_store_memory_typed cenv dp dty sp sty a = ((),b)` by
     gvs[compile_store_memory_def] >>
@@ -61,18 +61,12 @@ Resume compile_store_memory_nonword_effect[same]:
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
-(* Tuples with equal layouts are copied in bulk, as the same type is. *)
 Resume compile_store_memory_nonword_effect[layout]:
   `compile_store_memory cenv sp dp dty dty a = ((),b)` by
-    gvs[compile_store_memory_def] >>
-  `memory_layout_key dty = memory_layout_key sty` by
-    (Cases_on `dty` >> Cases_on `sty` >>
-     gvs[tuple_memory_layout_eq_def, memory_layout_key_tuple]) >>
-  `memory_layout_rel dtv stv` by metis_tac[memory_layout_key_evaluated] >>
+    gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
+  `type_memory_size stv = type_memory_size dtv` by fs[same_memory_layout_def] >>
   `val_in_memory dtv v (w2n sw) u.vs_memory` by
-    (irule memory_value_rel_val_in_memory >> simp[] >>
-     irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>
-     irule val_in_memory_memory_value_rel >> simp[]) >>
+    metis_tac[widening_equal_size_val_in_memory] >>
   drule compile_store_memory_same_type_forward >>
   disch_then (qspec_then `v` mp_tac) >>
   disch_then (drule_at (Pat `eval_operand sp _ = _`)) >>

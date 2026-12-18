@@ -3,7 +3,7 @@ Theory runtimeLabelBuiltins
 Ancestors
   listZipProps
   runtimeLabelExprCallbacks runtimeLabelExprPrimitives runtimeLabelBuiltinCore runtimeLabelBuiltinSystem runtimeLabelBuiltinArithmetic
-  runtimeLabelPrimitives runtimeLabelValues runtimeLabelInvariant builtinBytes context compileEnv
+  runtimeLabelPrimitives runtimeLabelABI runtimeLabelValues runtimeLabelInvariant builtinBytes context compileEnv
   emitHelper venomInst list builtinSimple builtinSystem builtinMath builtinHashing
   builtinStrings builtinMisc builtinAbi builtinCreate exprLowering exprCallbackContracts
 
@@ -294,18 +294,20 @@ Resume rb_compile_call_send_for[valid]:
     (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
   conj_tac >- suspend "gas" >>
   gen_tac >> strip_tac >>
-  ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-    (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
-  conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
-    irule rb_emit_op_for >> simp[]) >>
-  gen_tac >> strip_tac >>
-  ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
-    (Q.INST [`P` |-> `K T`] (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV comp_bind_def)))) rb_step_bind_for))) >> BETA_TAC >>
-  conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
-    irule rb_emit_void_for >> simp[]) >>
-  gen_tac >> pure_rewrite_tac[GSYM comp_return_def] >>
-  CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
-  irule rb_step_return_for >> simp[rb_value_ok_for_def]
+  `(\st. (\(_,st'). (StackValue ret_ty (Lit 0w),st'))
+       (compile_send addr_op val_op gas_op st)) =
+    comp_ignore_bind (compile_send addr_op val_op gas_op)
+      (comp_return (StackValue ret_ty (Lit 0w)))` by
+    (simp[FUN_EQ_THM, comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+     gen_tac >> Cases_on `compile_send addr_op val_op gas_op st` >> simp[]) >>
+  asm_rewrite_tac[] >>
+  irule rb_step_ignore_bind_for >> reverse conj_tac
+  >- simp[rb_step_return_for, rb_value_ok_for_def] >>
+  qexists_tac `K T` >> simp[compile_send_def] >>
+  irule rb_bind_alloc_buffer_for >> BETA_TAC >> gen_tac >> strip_tac >>
+  irule rb_bind_alloc_buffer_for >> BETA_TAC >> gen_tac >> strip_tac >>
+  irule rb_bind_emit_op_for >>
+  fs[rb_buffer_ok_for_def, source_codecopy_arity_ok_def, rb_emit_void_for]
 QED
 Resume rb_compile_call_send_for[gas]:
   Cases_on `t'` >> simp[]

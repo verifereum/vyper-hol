@@ -4,6 +4,7 @@ Ancestors
   groupedRuntimeBodyCode groupedEntryPackage groupedEntryResources groupedSelectedDefault
   groupedDefaultValueRejection groupedDefaultPassingExecution groupedDefaultBoundEntry
   groupedDefaultGuardedStart groupedDefaultCutTransport groupedEntryCut entryRejectCode
+  runtimeDefaultRejectExpr fragObserverCodeProps
   fragGasPathPtr fragGasPath fragFuelRuntimeBody fragFuelRuntimePackage fragFuelCtx fragFuel fragFuelUnit
   loweringShapeDefs entryCodeOwnership emitHelperProps exprLoweringProps
   groupedDefaultArguments groupedDefaultSource groupedDefaultState groupedDefaultSyntax
@@ -25,7 +26,9 @@ Ancestors
   dispatchedDecodeDomain dispatchedDecodeCast vyperTyping constSubst
   venomInst venomState words arithmetic list rich_list pair finite_map
 Libs
-  groupedDefaultLoweringGuardLib
+  groupedDefaultLoweringGuardLib runtimeDefaultRejectSyntaxLib
+
+open runtimeDefaultRejectSyntaxLib
 
 val shadow_group = ``\group. case group of
   ExternalSingle selector package =>
@@ -61,6 +64,18 @@ fun package defaults = ``set_external_package_target rpolicy.rpol_target
       (mut,nr,^rr,tx.function_name,args,^defaults,ret,^ss))``;
 val no_defaults_pkg = package ``[]:expr list``;
 val defaults_pkg = package ds;
+
+Theorem grouped_initializer_fragment_no_invoke[local]:
+  checks.cs_current_insts = [] /\
+  EVERY (\i. ^default_opcode i.inst_opcode) cut.cs_current_insts /\
+  EVERY (\b. EVERY (\i. ^default_opcode i.inst_opcode) b.bb_instructions)
+    (emitted_blocks checks cut) /\
+  MEM i (frag_code checks cut) ==> i.inst_opcode <> INVOKE
+Proof
+  strip_tac >>
+  drule runtime_default_fragment_from_empty_block >>
+  disch_then (fn th => fs[th, EVERY_MEM]) >> metis_tac[]
+QED
 
 Theorem grouped_default_call_route:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -582,9 +597,7 @@ Resume grouped_default_call_route[cut_bounds]:
      first_assum ACCEPT_TAC) >>
   `fresh_label "fallback" (initial_compile_state "__entry") = (sn.cs_current_bb,sf)` by
     (sym_tac >> first_assum ACCEPT_TAC) >>
-  `!i. MEM i (state_insts sb) ==>
-    i.inst_opcode <> INVOKE /\ (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
-    EVERY (not_fresh_at entry) i.inst_outputs` by
+  `!i. MEM i (state_insts sb) ==> EVERY (not_fresh_at entry) i.inst_outputs` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`fresh_label "fallback" _ = (sn.cs_current_bb,sf)`,
         `groups = MAP _ (FST (classify_functions tops))`,
@@ -593,6 +606,30 @@ Resume grouped_default_call_route[cut_bounds]:
         `cs_extends sb sd`, `sd.cs_next_var <= entry.cs_next_var`,
         `sd.cs_next_id <= entry.cs_next_id`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[grouped_cut_instruction_bounds]) >>
+  `EXISTS external_has_defaults (FST (classify_functions tops))` by
+    (qpat_assum `classify_functions tops = _`
+       (fn eq => simp_tac bool_ss [eq,FST]) >> first_assum ACCEPT_TAC) >>
+  drule_all (BETA_RULE runtime_default_checked_initializer) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cs_extends si sb /\ sb.cs_next_id <= entry.cs_next_id` by
+    (conj_tac
+     >- (qpat_assum `ci_mono si sb` (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def])) >>
+     qpat_assum `ci_mono sb entry` (ACCEPT_TAC o cj 3 o PURE_REWRITE_RULE [ci_mono_def])) >>
+  drule_all (BETA_RULE runtime_default_initializer_opcodes) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `checks.cs_current_insts = []` (fn open_th =>
+    qpat_assum `compile_entry_checks _ _ checks = ((),si)` (fn checks_th =>
+      qpat_assum `compile_init_kwargs _ _ _ _ _ si = ((),sb)` (fn init_th =>
+        assume_tac (MATCH_MP runtime_default_initializer_alloca_ids
+          (CONJ open_th (CONJ checks_th init_th)))))) >>
+  `!i. MEM i (frag_code checks sb) ==>
+    i.inst_opcode <> INVOKE /\ (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
+    EVERY (not_fresh_at entry) i.inst_outputs` by
+    (rpt gen_tac >> strip_tac >> rpt conj_tac
+     >- (irule (BETA_RULE grouped_initializer_fragment_no_invoke) >>
+         qexistsl_tac [`checks`,`sb`] >> simp[])
+     >- (strip_tac >> metis_tac[LESS_LESS_EQ_TRANS]) >>
+     metis_tac[frag_code_in_state_insts]) >>
   `?G. callees_stable G ^ctx fn` by
     (irule ctx_entry_callees_stable >> conj_tac
      >- (qspecl_then [`tops`,`rpolicy`,`unit`] mp_tac lower_vyper_runtime_unit_fns_stable >>
@@ -645,7 +682,7 @@ Resume grouped_default_call_route[bounds_finish]:
         `cs_extends sb done`, `ALL_DISTINCT (MAP _ (all_blocks done))`, `no_phi_fn fn`,
         `callees_stable G ^ctx fn`, `fresh_vars_wrt entry hit`,
         `!id pair. FLOOKUP hit.vs_allocas id = SOME pair ==> id < entry.cs_next_id`,
-        `!i. MEM i (state_insts sb) ==> _`] >>
+        `!i. MEM i (frag_code checks sb) ==> _`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
      drule_all_then ACCEPT_TAC
        (Q.INST [`limit` |-> `entry`] (SPEC_ALL grouped_initializer_before_common_bounds))) >>

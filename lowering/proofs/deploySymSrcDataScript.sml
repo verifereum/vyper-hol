@@ -15,9 +15,8 @@ Proof
   Cases_on `FLOOKUP cenv.ce_vars name` >> simp[] >>
   rename1 `FLOOKUP cenv.ce_vars name = SOME loc` >>
   Cases_on `var_location_memory_size loc` >> simp[comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- simp[] >>
-       gen_tac >> BETA_TAC) >>
-  simp[runtime_data_frame_decode_args, runtime_data_frame_abi_decode_to_buf]
+  match_mp_tac runtime_data_frame_bind >>
+  simp[runtime_data_frame_register_abi_arg, runtime_data_frame_abi_decode_to_buf]
 QED
 
 Theorem runtime_data_frame_constructor_epilogue[simp]:

@@ -1569,7 +1569,7 @@ Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
                    code := runtime_bc ⧺ section) post.vs_accounts))))
 Proof
   rpt disch_tac >>
-  simp[NoAsms, vfmProgTheory.lookup_account_update_account_same,
+  simp[NoAsms, vfmExecutionPropTheory.lookup_account_update_account_same,
        installed_code_rel_mods_def] >>
   conj_tac
   >- (FIRST_ASSUM ACCEPT_TAC) >>
@@ -2632,7 +2632,9 @@ val linked_ctor_registration_fields_tac =
      Cases_on `var_location_memory_size loc` >> simp[]
      >- (strip_tac >> first_x_assum drule >> simp[]) >>
      simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
-     rpt (pairarg_tac >> gvs[]) >> strip_tac >> first_x_assum drule >> simp[]);
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+     drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[] >>
+     first_x_assum drule >> simp[]);
 
 val linked_ctor_package_fields_tac =
   `cpkg0 = ce_base with <|ce_is_ctor := T; ce_raw_return := F;
@@ -2996,6 +2998,7 @@ val linked_ctor_register_domain_tac =
      Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
      simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
      rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
+     drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[] >>
      first_x_assum drule_all >> simp[finite_mapTheory.FLOOKUP_UPDATE] >> rw[] >> gvs[]);
 
 val linked_ctor_formal_domain_tac =
@@ -8778,7 +8781,7 @@ val linked_raw_post_install_accounts_tac =
   qpat_assum `~MEM tx.target ee.pending_deletions` (fn mem =>
     qpat_assum `(lookup_account tx.target before.vs_accounts).code = _` (fn code =>
       qpat_assum `!A a. update_account a (lookup_account a A) A = A` (fn upd =>
-        simp[NoAsms, MATCH_MP vfmProgTheory.lookup_account_process_deletions_other mem,
+        simp[NoAsms, MATCH_MP vfmExecutionPropTheory.lookup_account_process_deletions_other mem,
              GSYM code, upd]))) >>
   FIRST_ASSUM ACCEPT_TAC;
 
@@ -10758,7 +10761,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_post]:
   simp[Abbr `deploy_post`, load_contract_def, transient_agree_def] >>
   Cases_on `MEM tx.target am.pending_deletions`
   >- simp[process_deletions_update_mem, accounts_agree_def] >>
-  simp[vfmProgTheory.lookup_account_process_deletions_other, accounts_agree_def]
+  simp[vfmExecutionPropTheory.lookup_account_process_deletions_other, accounts_agree_def]
 QED
 
 Resume e2e_deploy_correctness_mods[linked_deploy_ctor_raw_prefix]:

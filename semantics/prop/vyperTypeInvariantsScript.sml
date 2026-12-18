@@ -429,9 +429,7 @@ Definition functions_well_typed_def:
              ?id. MEM (id,ty) args /\ n = id) /\
           (!n b. FLOOKUP env_body.var_assignable n = SOME b ==>
              ?id typ. MEM (id,typ) args /\ n = id) /\
-          LIST_REL
-            (\t u. t = u \/
-                   (is_bytes_or_string_type u /\ type_widens_to (get_tenv cx) t u))
+          LIST_REL (type_widens_to (get_tenv cx))
             (MAP expr_type dflts)
             (MAP SND (DROP (LENGTH args - LENGTH dflts) args))
 End

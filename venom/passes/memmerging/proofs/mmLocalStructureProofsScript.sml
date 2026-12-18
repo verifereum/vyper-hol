@@ -1705,6 +1705,34 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
+Theorem mm_local_merge_adjacent_ordered_every:
+  (!a b. copy_can_merge a b /\ a.cg_dst <= b.cg_dst /\ P a /\ P b ==> P (copy_merge a b)) ==>
+  !cs. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\ EVERY P cs ==>
+    EVERY P (merge_adjacent cs)
+Proof
+  strip_tac >> recInduct merge_adjacent_ind >> simp[merge_adjacent_def] >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on `copy_can_merge c1 c2`
+  >- (gvs[] >> first_x_assum irule >>
+      gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def, copy_merge_def] >>
+      metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  gvs[] >> first_x_assum irule >> gvs[sortingTheory.SORTED_DEF]
+QED
+
+Theorem mm_local_copy_merge_word_fields:
+  copy_can_merge a b /\
+  a.cg_dst < dimword (:256) /\ a.cg_src < dimword (:256) /\
+  a.cg_length < dimword (:256) ==>
+  (copy_merge a b).cg_dst < dimword (:256) /\
+  (copy_merge a b).cg_src < dimword (:256) /\
+  (copy_merge a b).cg_length < dimword (:256)
+Proof
+  simp[copy_can_merge_def, copy_merge_def, arithmeticTheory.MAX_LT,
+       arithmeticTheory.SUB_RIGHT_LESS,
+       wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
+QED
+
 Theorem mm_local_add_copy_order:
   SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
   SORTED (\a b. a.cg_dst <= b.cg_dst) (add_copy cs c)
@@ -1763,6 +1791,32 @@ Proof
   pure_rewrite_tac[FOLDL, EVERY_DEF] >> rpt gen_tac >> strip_tac >>
   first_x_assum irule >>
   metis_tac[mm_local_zero_inst_certificate]
+QED
+
+Theorem mm_local_zero_group_word_fields:
+  MEM g (scan_block_memzero dfg bb).mz_flushed ==>
+  g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
+  g.cg_length < dimword (:256)
+Proof
+  `32 < dimword (:256)` by
+    simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  `EVERY (\g. g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
+      g.cg_length < dimword (:256)) (scan_block_memzero dfg bb).mz_flushed` by
+    (simp[scan_block_memzero_def, memzero_barrier_def] >>
+     mp_tac (Q.SPECL [`bb.bb_instructions`, `empty_memzero_state`]
+       (Q.INST [`P` |-> `\g. g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
+         g.cg_length < dimword (:256)`] mm_local_zero_fold_certificate)) >>
+     simp[empty_memzero_state_def] >> impl_tac
+     >- (conj_tac
+         >- (rpt strip_tac >> simp[add_copy_def] >>
+             irule mm_local_merge_adjacent_ordered_every >>
+             simp[mm_local_insert_sorted_order, mm_local_insert_every] >>
+             rpt strip_tac >>
+             drule_all (SRULE [] mm_local_copy_merge_word_fields) >> simp[]) >>
+         simp[copy_memzero_def,
+              SRULE [] (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)]) >>
+     simp[]) >>
+  fs[EVERY_MEM]
 QED
 
 Theorem mm_local_zero_producer_emit:

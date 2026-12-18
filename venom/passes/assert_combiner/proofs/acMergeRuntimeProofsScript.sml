@@ -103,7 +103,8 @@ QED
 Theorem ac_merge_runtime_safe_total:
   wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
   ac_merge_runtime_cert fn bb offset n s /\ n+offset < LENGTH bb.bb_instructions /\
-  ac_is_safe_between (EL (n+offset) bb.bb_instructions) ==>
+  ac_is_safe_between (EL (n+offset) bb.bb_instructions) /\
+  (EL (n+offset) bb.bb_instructions).inst_opcode <> PHI ==>
   ?t. step_inst fuel ctx (EL (n+offset) bb.bb_instructions) s = OK t
 Proof
   rpt strip_tac >> fs[ac_merge_runtime_cert_def] >>
@@ -111,8 +112,7 @@ Proof
   irule safe_between_wf_step_ok >> simp[] >> reverse conj_tac
   >- metis_tac[fn_inst_wf_def, EL_MEM] >>
   Cases >> simp[eval_operand_def]
-  >- (strip_tac >> irule ac_merge_runtime_use_defined >>
-      fs[ac_is_safe_between_def] >> metis_tac[]) >>
+  >- (strip_tac >> irule ac_merge_runtime_use_defined >> metis_tac[]) >>
   `MEM (EL (n+offset) bb.bb_instructions) (fn_insts fn)` by
     (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
      metis_tac[EL_MEM]) >>
@@ -178,9 +178,12 @@ Proof
   >- (rpt strip_tac >> fs[LENGTH_DROP] >>
       `n+offset < LENGTH bb.bb_instructions` by decide_tac >>
       fs[listTheory.EL_DROP] >> metis_tac[ac_merge_runtime_cert_skip_assert])
-  >- (rpt strip_tac >> fs[LENGTH_DROP] >>
+  >- (rpt strip_tac >> fs[LENGTH_DROP, EVERY_EL] >>
       `n+offset < LENGTH bb.bb_instructions` by decide_tac >>
-      fs[listTheory.EL_DROP] >> metis_tac[ac_merge_runtime_safe_total])
+      fs[listTheory.EL_DROP] >>
+      `(EL (n+offset) bb.bb_instructions).inst_opcode <> PHI` by
+        (first_x_assum (qspec_then `n` mp_tac) >> simp[]) >>
+      drule_all ac_merge_runtime_safe_total >> simp[])
   >- (rpt strip_tac >> fs[LENGTH_DROP, ac_merge_runtime_cert_def] >>
       `n+offset < LENGTH bb.bb_instructions` by decide_tac >>
       fs[listTheory.EL_DROP] >> metis_tac[ac_merge_runtime_query]) >>

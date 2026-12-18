@@ -42,10 +42,11 @@ QED
 Definition bytestring_encoder_insts_def:
   bytestring_encoder_insts id names dst src =
     [mk_inst id MLOAD [src] [EL 0 names];
-     mk_inst (id + 1) ADD [Lit 31w; Var (EL 0 names)] [EL 1 names];
+     mk_inst (id + 1) ADD [Var (EL 0 names); Lit 31w] [EL 1 names];
      mk_inst (id + 2) AND
-       [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;
-        Var (EL 1 names)] [EL 2 names];
+       [Var (EL 1 names);
+        Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w]
+       [EL 2 names];
      mk_inst (id + 3) ADD [dst; Var (EL 2 names)] [EL 3 names];
      mk_inst (id + 4) MSTORE [Var (EL 3 names); Lit 0w] [];
      mk_inst (id + 5) ADD [Lit 32w; Var (EL 0 names)] [EL 4 names];

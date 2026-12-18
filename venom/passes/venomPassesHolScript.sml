@@ -18,6 +18,7 @@ Ancestors
   fmpStageOpSteps
   fmpStageFmpSteps
   fmpStageBlockSim
+  o2FmpLoweringContext o2FmpInvokeSplice
   (* FmpPrune (O2/O3/Os) *)
   fmpPruneSim
   (* lower dload/dloadbytes *)
@@ -51,6 +52,7 @@ Ancestors
   o2FunctionInlinerContract o2PassDataRefs
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
+  o2FrameRunner
   (* memory passes *)
   loadElim
   deadStoreElim

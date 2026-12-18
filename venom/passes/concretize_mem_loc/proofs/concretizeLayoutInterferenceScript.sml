@@ -168,12 +168,14 @@ Theorem context_layout_interference_extension:
 Proof
   strip_tac >>
   qmatch_goalsub_abbrev_tac `FLOOKUP ls` >>
-  qabbrev_tac `raw = ml_ordered_keys fuel (bp_analyze_fuel fuel (cfg_analyze fn) fn)
+  qabbrev_tac `bpr = ml_static_ptrs (dfg_build_function fn)
+    (bp_analyze_fuel fuel (cfg_analyze fn) fn)` >>
+  qabbrev_tac `raw = ml_ordered_keys fuel bpr
     (\name. MAP FST (callee_mems_used ctx name))
     (\a. let sz = context_alloca_size fn (imported_mems_used ctx fn) a in
          if sz = 0 then NONE else SOME sz) [] (cfg_analyze fn) fn` >>
   qabbrev_tac `key = o1_alloc_order_key fn
-    (ml_escaped_allocas (bp_analyze_fuel fuel (cfg_analyze fn) fn) fn)` >>
+    (ml_escaped_allocas bpr fn)` >>
   `!a l. MEM (a,l) (alloc_liveset_items_ordered raw fn ls) ==>
     !p s. ~MEM (a,p,s) (imported_mems_used ctx fn)` by
     (simp[alloc_liveset_items_ordered_def, MEM_MAP, ml_complete_order_mem,
@@ -199,7 +201,7 @@ Proof
      simp[] >>
      simp[compute_alloc_map_fuel_in_context_def, FILTER_pair_constant] >>
      qpat_x_assum `!a l p s. MEM (a,l,p,s) E ==> FLOOKUP _ a = SOME p` drule >>
-     simp[Abbr `raw`, Abbr `ls`, Abbr `key`, LAMBDA_PROD]) >>
+     simp[Abbr `raw`, Abbr `ls`, Abbr `key`, Abbr `bpr`, LAMBDA_PROD]) >>
   conj_tac >> first_assum ACCEPT_TAC
 QED
 

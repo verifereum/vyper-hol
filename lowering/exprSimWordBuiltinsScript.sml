@@ -38,7 +38,7 @@ Ancestors
   exprSimSource
   exprSimHypsDefs
   exprSimStack
-  list words integer_word vfmExecution valueEncoding loweringSlice
+  list words integer_word expMod vfmExecution valueEncoding loweringSlice
   vyperEvalExprPreservesScopesDom
    exprSimHyps exprSimOperators exprSimWordArgs exprLowering
   vyperTypeSystem vyperTyping vyperInterpreter vyperState vyperContext
@@ -371,9 +371,9 @@ QED
 
 Theorem word_exp_modexp:
   !a b : bytes32.
-    word_exp a b = n2w (modexp (w2n a) (w2n b) (dimword (:256)) 1)
+    word_exp a b = n2w (exp_mod_binary (w2n a) (w2n b) (dimword (:256)))
 Proof
-  simp[word_exp_def, modexp_exp]
+  simp[word_exp_def, exp_mod_binary_eqn]
 QED
 
 Theorem compile_modular_word_frag:

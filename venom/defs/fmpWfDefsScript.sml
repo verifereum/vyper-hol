@@ -488,6 +488,55 @@ Proof
   Cases_on `t'` >> simp[]
 QED
 
+(* Materialize each positive-fuel round once. The first round still treats
+ * every operand as rooted, including operands outside the defined values. *)
+Definition fmp_rooted_values_exec_def:
+  fmp_rooted_values_exec ctx sig fn 0 =
+    FLAT (MAP (\inst. FILTER (\v. fmp_inst_roots ctx sig fn (\_. T) v inst)
+                             (inst_defs inst)) (fn_insts fn)) /\
+  fmp_rooted_values_exec ctx sig fn (SUC fuel) =
+    let roots = fmp_rooted_values_exec ctx sig fn fuel in
+    FLAT (MAP (\inst. FILTER (\v. fmp_inst_roots ctx sig fn (\u. MEM u roots) v inst)
+                             (inst_defs inst)) (fn_insts fn))
+End
+
+Triviality fmp_inst_roots_defines:
+  fmp_inst_roots ctx sig fn rooted v inst ==> MEM v (inst_defs inst)
+Proof
+  rw[fmp_inst_roots_def, venomInstTheory.inst_defs_def] >>
+  simp[rich_listTheory.MEM_LAST_NOT_NIL]
+QED
+
+Triviality fmp_rooted_filter_MEM:
+  MEM v (FLAT (MAP (\inst. FILTER (\u. fmp_inst_roots ctx sig fn rooted u inst)
+                                  (inst_defs inst)) (fn_insts fn))) <=>
+  EXISTS (fmp_inst_roots ctx sig fn rooted v) (fn_insts fn)
+Proof
+  simp[listTheory.MEM_FLAT, listTheory.MEM_MAP, listTheory.MEM_FILTER,
+       listTheory.EXISTS_MEM, PULL_EXISTS] >>
+  metis_tac[fmp_inst_roots_defines]
+QED
+
+Triviality fmp_rooted_values_exec_eq:
+  !fuel. (\v. MEM v (fmp_rooted_values_exec ctx sig fn fuel)) =
+         fmp_value_rooted_fuel ctx sig fn (SUC fuel)
+Proof
+  `fmp_value_rooted_fuel ctx sig fn 0 = (\_. T)` by
+    simp[FUN_EQ_THM, fmp_value_rooted_fuel_def] >>
+  Induct >-
+    simp[FUN_EQ_THM, fmp_rooted_values_exec_def, fmp_rooted_filter_MEM,
+         fmp_value_rooted_fuel_def] >>
+  simp[FUN_EQ_THM, fmp_rooted_values_exec_def, fmp_rooted_filter_MEM] >>
+  asm_rewrite_tac[Once fmp_value_rooted_fuel_def]
+QED
+
+Theorem fmp_value_rooted_compute[compute]:
+  fmp_value_rooted ctx sig fn v <=>
+  MEM v (fmp_rooted_values_exec ctx sig fn (LENGTH (fn_defined_values fn)))
+Proof
+  simp[fmp_value_rooted_def, GSYM fmp_rooted_values_exec_eq]
+QED
+
 Definition fmp_bump_consumer_wf_exec_def:
   fmp_bump_consumer_wf_exec ctx sig fn inst =
     if inst.inst_opcode <> BUMP then T

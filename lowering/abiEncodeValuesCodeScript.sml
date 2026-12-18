@@ -120,7 +120,8 @@ Theorem abi_encode_static_value_empty:
   compile_store_memory ce src dst ty ty = comp_return ()
 Proof
   strip_tac >> drule abi_static_value_not_bytestring >>
-  simp[compile_store_memory_def, compile_copy_memory_def]
+  simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+       compile_copy_memory_def]
 QED
 
 (* A static aggregate with a nonempty memory layout emits the same copy as
@@ -135,7 +136,8 @@ Theorem abi_encode_static_value_copy:
 Proof
   strip_tac >> drule abi_static_value_not_bytestring >> strip_tac >>
   Cases_on `type_memory_bytes ce ty` >>
-  gvs[compile_store_memory_def, compile_copy_memory_def,
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+       compile_copy_memory_def,
       Once compile_abi_encode_child_def, FUN_EQ_THM,
       comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
   gen_tac >> Cases_on `emit_void MCOPY [dst; src; Lit (n2w (SUC n))] x` >> simp[]

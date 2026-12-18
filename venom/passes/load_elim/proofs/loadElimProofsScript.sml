@@ -107,6 +107,7 @@ Theorem load_elim_function_correct_proof:
     wf_ssa fn /\
     EVERY (\v. ~isPREFIX "$le_phi_" v) (fn_all_vars fn) /\
     (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP) /\
+    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) /\
     EVERY (\f. !inst. MEM inst (fn_insts f) ==> inst.inst_opcode <> MEMTOP)
       ctx.ctx_functions /\
     s.vs_inst_idx = 0 /\

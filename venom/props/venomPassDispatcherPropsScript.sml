@@ -423,7 +423,7 @@ Triviality ac_merge_inst_invoke:
   assertCombinerDefs$ac_merge_inst candidates merged s i = (merged',out,s') /\
   MEM j out /\ j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==> j = i
 Proof
-  simp[assertCombinerDefsTheory.ac_merge_inst_def, AllCaseEqs()] >>
+  simp[assertCombinerDefsTheory.ac_merge_inst_def, mk_inst_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[MEM] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[]
 QED
@@ -1047,19 +1047,19 @@ Proof
 QED
 
 Triviality assign_elim_inst_invoke_origin:
+  venomWf$inst_wf i /\
   j = assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
     (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx) i /\
   j.inst_opcode = INVOKE /\ j.inst_operands = Label name :: args ==>
   i.inst_opcode = INVOKE /\ ?original. i.inst_operands = Label name :: original
 Proof
   strip_tac >>
-  drule assignElimCorrectnessTheory.assign_elim_inst_label_operands >>
-  simp[] >> Cases_on `i.inst_operands` >> gvs[venomStateTheory.get_label_def] >>
-  Cases_on `h` >> gvs[venomStateTheory.get_label_def,
-       assignElimDefsTheory.assign_elim_inst_def] >>
-  Cases_on `i.inst_opcode = PHI` >> gvs[] >>
+  qpat_x_assum `j = _` SUBST_ALL_TAC >>
+  Cases_on `i.inst_opcode = PHI` >>
+  fs[assignElimDefsTheory.assign_elim_inst_def] >>
   Cases_on `passSharedDefs$is_forwardable_assign (passSharedDefs$phi_used_vars fn) i` >>
-  gvs[passSharedDefsTheory.mk_nop_inst_def]
+  gvs[passSharedDefsTheory.mk_nop_inst_def] >>
+  gvs[venomWfTheory.inst_wf_def, passSharedDefsTheory.subst_op_map_def]
 QED
 
 Triviality cse_inst_origin:
@@ -1176,6 +1176,7 @@ Proof
 QED
 
 Theorem execute_configured_fn_pass_introduces_no_invoke_edges:
+  venomWf$fn_inst_wf fn /\
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   introduces_no_invoke_edges fn out.fpo_function
 Proof
@@ -1301,7 +1302,7 @@ Proof
            passTransformTheory.analysis_block_transform_def,
            passTransformTheory.function_map_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      rpt strip_tac >> gvs[] >>
+      rpt strip_tac >> gvs[venomWfTheory.fn_inst_wf_def] >>
       metis_tac[assign_elim_inst_invoke_origin, EL_MEM])
   >~ [`mmTransformSupply$transform_function_supply _ _ = _`]
   >- (rw[] >>

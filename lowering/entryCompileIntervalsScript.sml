@@ -2,7 +2,7 @@
 Theory entryCompileIntervals
 Ancestors
   moduleLowering compileEnv context fragExec stmtLoweringMono abiDecoderAppend
-  abiDecoderCounters exprLoweringProps
+  abiDecoderCounters exprLoweringProps moduleLoweringProps
 
 Theorem cs_appends_decode_args:
   !xs ce off opc hi adj. cs_appends (compile_decode_args ce xs off opc hi adj)
@@ -31,9 +31,7 @@ Proof
   simp[compile_register_positional_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   rename1 `SOME loc` >> Cases_on `var_location_memory_size loc` >> simp[] >>
-  rpt (FIRST [CHANGED_TAC (simp[cs_appends_abi_alloc_buffer,
-    cs_appends_decode_args, cs_appends_return]), gen_tac,
-    irule cs_appends_bind, irule cs_appends_ignore_bind, conj_tac])
+  irule cs_appends_bind >> simp[moduleLoweringPropsTheory.cs_appends_register_abi_arg]
 QED
 
 Theorem cs_appends_nonreentrant:
@@ -97,30 +95,11 @@ Theorem cs_appends_external_fn_bodies:
   !xs. cs_appends (compile_external_fn_bodies xs)
 Proof
   Induct >> simp[compile_external_fn_bodies_def, cs_appends_return] >>
-  gen_tac >> PairCases_on `h` >> simp[compile_external_fn_bodies_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def] >>
   rpt (FIRST [CHANGED_TAC (simp[cs_appends_prims, cs_appends_entry_checks,
     cs_appends_external_function_body]), gen_tac, irule cs_appends_bind,
     irule cs_appends_ignore_bind, conj_tac])
-QED
-
-Theorem vars_mono_decode_args[local]:
-  !xs ce off opc hi adj. abi_decoder_vars_mono (compile_decode_args ce xs off opc hi adj)
-Proof
-  Induct >> simp[compile_decode_args_def, abi_decoder_vars_mono_return] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[compile_decode_args_def] >>
-  rpt (FIRST [CHANGED_TAC (simp[abi_decoder_vars_mono_prims,
-    abi_decoder_vars_mono_abi_clamp, cj 1 abi_decoder_vars_mono_mutual,
-    abi_decoder_vars_mono_return]),
-    gen_tac, irule abi_decoder_vars_mono_bind,
-    irule abi_decoder_vars_mono_ignore_bind, conj_tac, IF_CASES_TAC]) >>
-  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[abi_decoder_vars_mono_return] >>
-  rename1 `SOME loc` >> Cases_on `var_location_decode_operand loc` >>
-  simp[abi_decoder_vars_mono_return, abi_decoder_vars_mono_prims] >>
-  rpt (FIRST [CHANGED_TAC (simp[abi_decoder_vars_mono_prims,
-    cj 1 abi_decoder_vars_mono_mutual, compile_abi_arg_ptr_guard_def,
-    abi_decoder_vars_mono_return]), gen_tac,
-    irule abi_decoder_vars_mono_bind, irule abi_decoder_vars_mono_ignore_bind, conj_tac])
 QED
 
 Theorem vars_mono_register_positional_args[local]:
@@ -131,9 +110,12 @@ Proof
   simp[compile_register_positional_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   rename1 `SOME loc` >> Cases_on `var_location_memory_size loc` >> simp[] >>
-  rpt (FIRST [CHANGED_TAC (simp[abi_decoder_vars_mono_abi_alloc_buffer,
-    vars_mono_decode_args, abi_decoder_vars_mono_return]), gen_tac,
-    irule abi_decoder_vars_mono_bind, irule abi_decoder_vars_mono_ignore_bind, conj_tac])
+  rpt (FIRST [first_assum MATCH_ACCEPT_TAC,
+    CHANGED_TAC (simp [compile_register_abi_arg_def, abi_decoder_vars_mono_prims,
+      compile_abi_arg_ptr_guard_def, cj 1 abi_decoder_vars_mono_mutual,
+      abi_decoder_vars_mono_abi_alloc_buffer, abi_decoder_vars_mono_return]),
+    irule abi_decoder_vars_mono_bind, irule abi_decoder_vars_mono_ignore_bind,
+    gen_tac, conj_tac, IF_CASES_TAC])
 QED
 
 Theorem vars_mono_nonreentrant[local]:
@@ -217,8 +199,15 @@ Theorem external_fn_selected_check_intervals:
 Proof
   Induct >> simp[compile_external_fn_bodies_def] >>
   gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  Cases_on `new_block h0 sa` >> rename1 `new_block h0 sa = (old,opened)` >>
+  Cases_on `compile_entry_checks h3 h4 opened` >>
+  rename1 `compile_entry_checks h3 h4 opened = (u,checked)` >> Cases_on `u` >>
+  Cases_on `compile_external_function_body h1 h2 h5 h6 h7 h8 h9 h10 checked` >>
+  rename1 `compile_external_function_body _ _ _ _ _ _ _ _ _ = (u,after)` >>
+  Cases_on `u` >>
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def,
+       comp_ignore_bind_def, comp_bind_def, pairTheory.UNCURRY] >>
+  strip_tac >>
   imp_res_tac external_prefix_counter_growth >>
   drule (SRULE [cs_appends_def] (cj 2 cs_appends_prims)) >> strip_tac >>
   drule (SRULE [cs_appends_def] cs_appends_entry_checks) >> strip_tac >>
@@ -229,7 +218,7 @@ Proof
       simp[compile_external_function_body_def, comp_bind_def] >>
       rpt (pairarg_tac >> gvs[]) >> strip_tac >>
       drule (SRULE [cs_appends_def] cs_appends_guarded_body) >> strip_tac >>
-      qexistsl_tac [`cs'`, `cs''`] >> simp[] >>
+      qexistsl_tac [`opened`, `checked`] >> simp[] >>
       rpt (goal_assum (drule_at Any)) >>
       gvs[new_block_def] >>
       reverse (rpt conj_tac)
@@ -242,8 +231,8 @@ Proof
   >- (rename1 `compile_external_fn_bodies pre _ = ((),before)` >>
       qexistsl_tac [`(h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10)::pre`,
                     `post`, `before`] >>
-      simp[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
-      rpt (pairarg_tac >> gvs[])) >>
+      simp[compile_external_fn_bodies_def, compile_external_fn_body_def,
+           comp_ignore_bind_def, comp_bind_def, pairTheory.UNCURRY]) >>
   metis_tac[cs_extends_trans, arithmeticTheory.LESS_EQ_TRANS]
 QED
 

@@ -20,9 +20,10 @@ Ancestors
   defaultDispatchPlacement defaultDispatchRouting defaultConcreteRegistrationDefs
   entryStateRel abiAllocationHistory
   exprLoweringProps loweringPosts
-  vyperLoweringCorrect vyperCompiler fragExec loweringStateRelDefs bodyPtrDefs
+  vyperLoweringCorrect fragExec loweringStateRelDefs bodyPtrDefs
   compileVyper compileEnv moduleLowering loweringShapeProps loweringShapeDefs
-  entryReachBodyFmp acceptedContextPhi venomWf venomInst
+  entryReachBodyFmp entryRejectCode acceptedContextPhi venomWf venomInst
+  moduleLoweringProps entryDispatchProps emitHelper vyperCompiler
   runtimeBodyStartDefs runtimeFallbackPackageEnvironment
 
 Theorem dispatched_entry_endpoint_default:
@@ -52,31 +53,58 @@ Theorem dispatched_entry_endpoint_default:
 Proof
   rpt gen_tac >> strip_tac >>
   drule vyperLoweringCorrectTheory.lower_vyper_runtime_unit_context_entry >> strip_tac >>
-  `?elbl. fn_entry_label fn = SOME elbl` by
-    (drule vyperCompilerTheory.lowering_context_ok_bridge >>
-     simp[listTheory.EVERY_MEM] >> strip_tac >>
-     `fn_has_entry fn` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-     Cases_on `fn.fn_blocks` >>
-     gvs[venomWfTheory.fn_has_entry_def, venomInstTheory.fn_entry_label_def,
-         venomInstTheory.entry_block_def]) >>
-  drule_all default_dispatch_cases >> strip_tac >>
-  `elbl = "__entry"` by
-    (drule emitHelperPropsTheory.fresh_label_props >>
-     simp[vyperCompilerTheory.initial_compile_state_def] >> metis_tac[]) >>
+  `fn_entry_label fn = SOME "__entry"` by
+    (irule lower_vyper_runtime_unit_entry_label >>
+     qexistsl_tac [`rpolicy`,`tops`,`unit`] >> simp[]) >>
+  drule_all default_dispatch_cases >>
+  disch_then (qx_choosel_then
+    [`lbl`,`ce_ext`,`ce`,`pa`,`mc`,`pay`,`key`,`ut`,`iv`,`rt`,
+     `fallback`,`label_st`,`mid`,`dispatch_st`,`checks`,`st`,`ce'`,`body_st`,`st'`]
+    (map_every assume_tac o CONJUNCTS)) >>
   `pay = (mut = Payable)` by
     (qpat_assum `set_external_package_target _ _ = _` mp_tac >>
      simp_tac (srw_ss()) [package_external_fn_def,
           set_external_package_target_def, LET_THM]) >>
-  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`)
-    default_entry_prefix_resources >>
-  disch_then (drule_at (Pat `new_block _ _ = _`)) >>
-  disch_then (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
-  disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `compile_entry_checks _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `venomInst$lookup_function _ _ = _`)) >>
-  simp[] >>
-  disch_then (drule_at (Pat `lower_vyper_runtime_unit _ _ = _`)) >>
-  simp[] >> disch_then (qspec_then `ARB` strip_assume_tac) >>
+  `lbl = "fn___default__"` by
+    (qpat_assum `set_external_package_target _ _ = _` mp_tac >>
+     Cases_on `ret = NoneT` >>
+     gvs[package_external_fn_def,set_external_package_target_def,LET_THM]) >>
+  `fallback <> lbl` by
+    (qpat_assum `linear_runtime_dispatch_prefix _ _ _ _` mp_tac >>
+     gvs[linear_runtime_dispatch_prefix_def,fresh_label_def,fresh_label_output_def,initial_compile_state_def]) >>
+  qabbrev_tac `sels = MAP (\(sel,l,z). (sel,l))
+    (build_selectors (type_env tops) (FST (classify_functions tops)))` >>
+  qabbrev_tac `packages = MAP (set_external_package_target rpolicy.rpol_target o
+    package_external_fn tops T (K global_nonreentrant_slot))
+    (FST (classify_functions tops))` >>
+  qabbrev_tac `pkg =
+    (lbl,ce,pa,mc,pay,F,key,ut,iv,subst_consts_stmts (module_consts_env tops []) fbody,rt)` >>
+  (Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
+    `(linear_runtime_selected_open sels packages mid dispatch_st pkg checks /\
+       (!fl. linear_dispatch_target vs.vs_call_ctx.cc_calldata sels fl = FST pkg)) \/
+      (linear_runtime_fallback_open sels packages fallback mid dispatch_st checks /\
+       linear_dispatch_target vs.vs_call_ctx.cc_calldata sels fallback = fallback)`
+   >- (qpat_assum `(_ /\ runtime_selected_body_start _ _ _ _ /\ _) \/ _`
+       (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+       >- (disj1_tac >> simp[Abbr `pkg`] >>
+           `4 <= LENGTH vs.vs_call_ctx.cc_calldata` by
+             (CCONTR_TAC >> `LENGTH vs.vs_call_ctx.cc_calldata < 4` by decide_tac >>
+              fs[linear_dispatch_target_short]) >>
+           `EVERY (\(sel,l). sel < 2 ** 32) sels` by simp[Abbr `sels`,linear_selectors_lt] >>
+           `selector_hit (calldata_method_id vs.vs_call_ctx.cc_calldata) sels = SOME lbl` by
+             (qpat_x_assum `linear_dispatch_target _ sels fallback = lbl` mp_tac >>
+              simp[linear_dispatch_target_selector_hit] >>
+              Cases_on `selector_hit (calldata_method_id vs.vs_call_ctx.cc_calldata) sels` >> gvs[]) >>
+           simp[linear_dispatch_target_selector_hit]) >>
+       disj2_tac >> simp[])) >>
+  (Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC) `mc <= 4 \/ mc <= LENGTH vs.vs_call_ctx.cc_calldata`
+   >- (qpat_assum `(_ /\ runtime_selected_body_start _ _ _ _ /\ _) \/ _`
+       (DISJ_CASES_THEN strip_assume_tac) >> simp[])) >>
+  mp_tac (Q.INST [`site` |-> `ARB`, `opened` |-> `checks`, `ds` |-> `label_st`,
+    `de` |-> `dispatch_st`, `elbl` |-> `"__entry"`] default_runtime_entry_prefix_resources) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `sels`,Abbr `packages`])) >>
+  strip_tac >>
+  qpat_x_assum `(_ /\ runtime_selected_body_start _ _ _ _ /\ _) \/ _` strip_assume_tac >>
   `?types. OPT_MMAP (evaluate_type (type_env tops)) (MAP SND args) = SOME types /\
     calldata_decode_args vs.vs_call_ctx.cc_calldata types 0 = SOME tx.args` by
     metis_tac[vyperCalldataTheory.calldata_decode_args_def,
@@ -170,7 +198,9 @@ Proof
                               default_registration_resources_def]) >>
      simp_tac (srw_ss()) []) >>
   `~block_is_terminated checks` by
-    (drule emitHelperPropsTheory.new_block_props >>
+    (qpat_assum `(linear_runtime_selected_open _ _ _ _ _ _ /\ _) \/ _` mp_tac >>
+     rewrite_tac[linear_runtime_selected_open_def,linear_runtime_fallback_open_def] >>
+     strip_tac >> imp_res_tac emitHelperPropsTheory.new_block_props >>
      simp[compileEnvTheory.block_is_terminated_def]) >>
   `~block_is_terminated body_st` by
     metis_tac[selectedEntryPrefixCodeTheory.compile_entry_checks_open,
@@ -355,32 +385,23 @@ Proof
   drule lower_vyper_runtime_unit_context_entry >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (qx_choose_then `fn` assume_tac))) >>
-  `?elbl. fn_entry_label fn = SOME elbl` by
-    (drule lowering_context_ok_bridge >>
-     simp[listTheory.EVERY_MEM] >> strip_tac >>
-     `fn_has_entry fn` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-     Cases_on `fn.fn_blocks` >> gvs[fn_has_entry_def, fn_entry_label_def, entry_block_def]) >>
-  rename1 `fn_entry_label fn = SOME elbl` >>
+  `fn_entry_label fn = SOME "__entry"` by
+    (irule lower_vyper_runtime_unit_entry_label >>
+     qexistsl_tac [`rpolicy`,`tops`,`unit`] >> simp[]) >>
   drule_all (SIMP_RULE std_ss [listTheory.NOT_EXISTS]
     (INST_TYPE [alpha |-> ``:string``] default_fallback_compile_placement)) >>
   disch_then (qspec_then `"fn___default__"` (qx_choosel_then
-    [`fallback`,`label_st`,`dispatch_st`,`opened`,`checks`,`st`,`st'`] strip_assume_tac)) >>
-  gvs[] >>
-  `new_block (linear_dispatch_target vs.vs_call_ctx.cc_calldata
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops)))) fallback)
-    opened = (opened.cs_current_bb,checks)` by simp[] >>
-  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`)
-    default_entry_prefix_resources >>
-  disch_then (drule_at (Pat `new_block _ _ = _`)) >>
-  disch_then (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
-  disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `compile_entry_checks _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `venomInst$lookup_function _ _ = _`)) >>
-  simp[] >>
-  disch_then (drule_at (Pat `lower_vyper_runtime_unit _ _ = _`)) >>
-  simp[] >>
-  disch_then (qspec_then `ARB` (qx_choosel_then [`s0`,`G0`,`tn0`] strip_assume_tac)) >>
+    [`fallback`,`label_st`,`mid`,`dispatch_st`,`checks`,`st`,`st'`] strip_assume_tac)) >>
+  mp_tac (Q.INST [`site` |-> `ARB`, `opened` |-> `checks`, `ds` |-> `label_st`,
+    `de` |-> `dispatch_st`, `elbl` |-> `"__entry"`, `mc` |-> `4`,
+    `pay` |-> `mut = Payable`, `pkg` |-> `ARB`,
+    `sels` |-> `MAP (\(sel,l,z). (sel,l))
+      (build_selectors (type_env tops) (FST (classify_functions tops)))`,
+    `packages` |-> `MAP (set_external_package_target rpolicy.rpol_target o
+      package_external_fn tops T (K global_nonreentrant_slot))
+      (FST (classify_functions tops))`] default_runtime_entry_prefix_resources) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
+  disch_then (qx_choosel_then [`s0`,`G0`,`tn0`] strip_assume_tac) >>
   `fn_inst_ids_distinct fn` by
     metis_tac[lowered_runtime_function_inst_ids_distinct, venomInstTheory.lookup_function_MEM] >>
   `?bb. lookup_block "__entry" fn.fn_blocks = SOME bb /\
@@ -389,6 +410,9 @@ Proof
        (Cases_on `fn.fn_blocks` >>
         gvs[fn_entry_label_def, entry_block_def, lookup_block_def, listTheory.FIND_thm]) >>
      metis_tac[lower_vyper_runtime_unit_block_phi]) >>
+  qpat_assum `FST (SND (SND (classify_functions tops))) = SOME _` (fn eq =>
+    qpat_assum `set_fallback_package_target _ _ = SOME _`
+      (assume_tac o REWRITE_RULE [eq])) >>
   drule_all fallback_empty_environment >> strip_tac >>
   `ce.ce_modules = [(NONE,tops)]` by
     (qpat_assum `set_fallback_package_target _ (package_fallback_fn _ _ _ (SOME _)) = _` mp_tac >>

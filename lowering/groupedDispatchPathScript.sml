@@ -6,6 +6,7 @@ Ancestors pair[qualified,ignore_grammar]
   exprLoweringProps ptrDiscipline fragGasOriginPtr moduleLoweringProps
   selectedAcceptedFold loweringShapeDefs venomState words list entryPrefixPtr
   entryDispatchPtr fragExec compileEnv moduleLowering bodyPtrDefs exprSimWordBuiltins
+  emitHelperProps
   defaultEntryPrefix fragGasOriginPtrLoop allocaFrontierBound allocaBudgetProps
   venomMemDefs loweringStateRelDefs venomInst venomExecSemantics
   gasShadowState gasShadow gasShadowRuntimeDispatch gasShadowModuleArgs gasShadowModuleDefs
@@ -86,20 +87,20 @@ Proof
 QED
 
 Theorem grouped_single_group_missed_origin[local]:
-  compile_selector_checks (Var mid) [(sel,lbl)] sa = ((),sb) /\
+  compile_selector_case (Var method_var) sel lbl (compile_external_fn_body pkg_body) sa = ((),sb) /\
   fn_has_code sa sb fn /\
   (!name bb. lookup_block name fn.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0) /\
   m <> n2w sel /\ selected_registration_resources ctx fn site lo sa s /\
-  not_fresh_at sa mid /\ eval_operand (Var mid) s = SOME m /\
-  op_taint tn (Var mid) = {} /\
+  not_fresh_at sa method_var /\ eval_operand (Var method_var) s = SOME m /\
+  op_taint tn (Var method_var) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>
   ?t G' tn'.
     selected_registration_resources ctx fn site lo sb t /\
     selected_registration_frame s tn t tn' /\ t.vs_memory = s.vs_memory /\
-    not_fresh_at sb mid /\ eval_operand (Var mid) t = SOME m /\
-    op_taint tn' (Var mid) = {} /\
+    not_fresh_at sb method_var /\ eval_operand (Var method_var) t = SOME m /\
+    op_taint tn' (Var method_var) = {} /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
@@ -108,30 +109,39 @@ Theorem grouped_single_group_missed_origin[local]:
       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
 Proof
   strip_tac >>
-  `ci_mono sa sb` by metis_tac[compile_selector_checks_ci_mono, pairTheory.SND] >>
+  `ci_mono sa sb` by
+    (qpat_assum `compile_selector_case _ _ _ _ sa = _` (fn eq =>
+       mp_tac (Q.INST [`mid` |-> `Var method_var`, `st` |-> `sa`,
+         `action` |-> `compile_external_fn_body pkg_body`] compile_selector_case_ci_mono) >>
+       simp[eq, compile_external_fn_body_ci_mono])) >>
   `fresh_vars_wrt sa s /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
    s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s` by
     fs[selected_registration_resources_def] >>
-  `?bb. lookup_block sb.cs_current_bb fn.fn_blocks = SOME bb /\
-        phi_prefix_length bb.bb_instructions = 0` by
-    (fs[fn_has_code_def] >> metis_tac[]) >>
-  qpat_assum `compile_selector_checks _ _ _ = _`
-    (mp_tac o MATCH_MP (Q.SPECL [`[(sel,lbl)]`,`Var mid`,`sa`,`sb`]
-      compile_selector_checks_ptr_endpoint_frame)) >>
-  disch_then (qspecl_then [`ctx`,`fn`,`s`,`m`,`lo`,`PG`,`G`,`tn`] mp_tac) >>
-  impl_tac >- (asm_simp_tac (srw_ss()) [selector_hit_def] >> strip_tac >> res_tac) >>
-  asm_simp_tac (srw_ss()) [selector_hit_def] >> disch_then strip_assume_tac >>
-  rename1 `vars_pc_only s miss` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
-    (s,G,tn) [] (OK miss,Gmiss,tnmiss)` >>
+  mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg_body`,
+    `mid` |-> `Var method_var`, `st` |-> `sa`, `tail` |-> `sb`]
+    compile_selector_case_branch_layout) >>
+  simp[compile_external_fn_body_ci_mono] >> strip_tac >>
+  mp_tac (Q.INST [`st` |-> `sa`, `next` |-> `sb.cs_current_bb`,
+    `mid` |-> `Var method_var`] selector_case_branch_ptr_endpoint) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  simp[] >> disch_then (qx_choosel_then [`miss`,`Gmiss`,`tnmiss`] strip_assume_tac) >>
+  `fresh_vars_wrt sb miss` by
+    (irule fresh_vars_wrt_mono >> qexists_tac `sa with cs_next_var := SUC sa.cs_next_var` >>
+     simp[arithmeticTheory.ADD1]) >>
   `selected_registration_resources ctx fn site lo sb miss` by
-    (irule grouped_entry_resources_vars_pc >> asm_rewrite_tac[] >>
+    (irule grouped_entry_resources_vars_pc >> simp[] >>
      qexistsl_tac [`s`,`sa`] >> fs[ci_mono_def]) >>
   qexistsl_tac [`miss`,`Gmiss`,`tnmiss`] >> asm_rewrite_tac[] >>
   conj_tac >- metis_tac[grouped_entry_frame_vars_pc] >>
   conj_tac >- metis_tac[grouped_entry_frame_vars_pc] >>
   conj_tac >- metis_tac[ci_mono_def, not_fresh_at_mono] >>
-  metis_tac[grouped_registration_vars_pc]
+  conj_tac >- metis_tac[grouped_registration_vars_pc] >>
+  rpt strip_tac >>
+  qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G tn s` (qspec_then `D` irule) >>
+  `?bb. lookup_block sb.cs_current_bb fn.fn_blocks = SOME bb /\
+    phi_prefix_length bb.bb_instructions = 0` by
+    (fs[fn_has_code_def] >> metis_tac[]) >>
+  irule ptr_safe_blocks_from_phi_free_run >> simp[] >> metis_tac[]
 QED
 
 Theorem compile_external_groups_missed_origin:
@@ -172,6 +182,7 @@ Proof
       asm_rewrite_tac[] >> simp[selected_registration_frame_def, gas_origin_ptr_path_rules]) >>
   (Cases >|
    [rename1 `ExternalSingle selector package` >> PairCases_on `selector` >>
+      PairCases_on `package` >>
       rpt gen_tac >> simp_tac (srw_ss()) [EVERY_DEF] >> strip_tac >>
       drule_all compile_external_single_cons_layout >> strip_tac >>
       drule_all grouped_single_group_missed_origin >>
@@ -417,8 +428,8 @@ Resume compile_external_groups_selected_default_origin_with_frame[shadow_entry]:
   disch_then (qx_choosel_then [`shpref`,`shtail`,`shsc`]
     (map_every assume_tac o CONJUNCTS)) >>
   `gas_shadow_state sc shsc` by
-    (drule (Q.INST [`sd` |-> `T`] gas_shadow_compile_external_groups) >>
-     disch_then (qspecl_then [`gas_shadow_external_package`,`pref`,`Var mid`] mp_tac) >>
+    (mp_tac (Q.SPECL [`pref`,`Var mid`,`sa`,`sha`]
+       (Q.INST [`sd` |-> `T`] gas_shadow_compile_external_groups)) >>
      asm_rewrite_tac[pairTheory.SND] >> simp[]) >>
   drule_at (Pat `compile_external_groups _ _ shsc = (shtail,shb)`)
     compile_external_defaults_cons_layout >>
@@ -752,10 +763,10 @@ Proof
 QED
 
 Theorem compile_external_groups_selected_single_origin:
-  compile_external_groups (Var mid)
-    (pref ++ ExternalSingle (sel,lbl,mincd) pkg::rest) sa = (jobs,sb) /\
+  compile_external_groups (Var method_var)
+    (pref ++ ExternalSingle (sel,lbl,mincd) (entry_lbl,pkg_body)::rest) sa = (jobs,sb) /\
   fn_has_code sa sb fn /\
-  EVERY group_entry_labels_ok (pref ++ ExternalSingle (sel,lbl,mincd) pkg::rest) /\
+  EVERY group_entry_labels_ok (pref ++ ExternalSingle (sel,lbl,mincd) (entry_lbl,pkg_body)::rest) /\
   EVERY (\group. case group of
     ExternalSingle (n,_,_) pack => m <> n2w n
   | ExternalDefaults common entries specs _ =>
@@ -766,21 +777,21 @@ Theorem compile_external_groups_selected_single_origin:
     phi_prefix_length bb.bb_instructions = 0) /\
   selected_registration_resources ctx fn site lo sa s /\
   fn_inst_ids_distinct fn /\ unit_alloca_budget ctx < dimword (:256) /\
-  not_fresh_at sa mid /\ eval_operand (Var mid) s = SOME m /\
-  op_taint tn (Var mid) = {} /\
+  not_fresh_at sa method_var /\ eval_operand (Var method_var) s = SOME m /\
+  op_taint tn (Var method_var) = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) ==>
   ?prefix_jobs sc sd t G' tn'.
-    MEM (ExternalLegacyJob pkg) jobs /\
-    compile_external_groups (Var mid) pref sa = (prefix_jobs,sc) /\
-    compile_selector_checks (Var mid) [(sel,lbl)] sc = ((),sd) /\
+    compile_external_groups (Var method_var) pref sa = (prefix_jobs,sc) /\
+    compile_selector_case (Var method_var) sel lbl (compile_external_fn_body pkg_body) sc = ((),sd) /\
+    fn_has_code sc sd fn /\
     t.vs_current_bb = lbl /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
     (!id entry. FLOOKUP t.vs_allocas id = SOME entry ==> id < sc.cs_next_id) /\
     (!inst w b n. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_operands = [Lit w] /\
       FLOOKUP t.vs_allocas inst.inst_id = SOME (b,n) ==> n = w2n w) /\
     alloca_inv t /\ alloca_frontier_inv ctx fn site t /\
-    allocas_from lo t /\ lo <= t.vs_alloca_next /\ fresh_vars_wrt sd t /\
+    allocas_from lo t /\ lo <= t.vs_alloca_next /\ fresh_vars_wrt (sc with cs_next_var := SUC sc.cs_next_var) t /\
     selected_registration_frame s tn t tn' /\ t.vs_memory = s.vs_memory /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t /\
       t.vs_alloca_next + pending_alloca_size fn t <= w2n t.vs_initial_fmp) /\
@@ -791,30 +802,27 @@ Theorem compile_external_groups_selected_single_origin:
 Proof
   strip_tac >> drule_all compile_external_groups_append_layout >> strip_tac >>
   full_simp_tac bool_ss [EVERY_APPEND, EVERY_DEF] >>
-  qmatch_asmsub_rename_tac `compile_external_groups (Var mid) pref sa = (prefix_jobs,sc)` >>
+  qmatch_asmsub_rename_tac `compile_external_groups (Var method_var) pref sa = (prefix_jobs,sc)` >>
   mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `site` |-> `site`,
                  `lo` |-> `lo`, `PG` |-> `PG`]
-    (Q.SPECL [`pref`,`m`,`mid`,`sa`,`sc`,`prefix_jobs`,`s`,`G`,`tn`]
+    (Q.SPECL [`pref`,`m`,`method_var`,`sa`,`sc`,`prefix_jobs`,`s`,`G`,`tn`]
       compile_external_groups_missed_origin)) >>
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tnu`] strip_assume_tac) >>
   drule_all compile_external_single_cons_layout >> strip_tac >>
-  rename1 `compile_selector_checks (Var mid) [(sel,lbl)] sc = ((),sd)` >>
   `fresh_vars_wrt sc u /\ ~u.vs_halted /\ u.vs_current_bb = sc.cs_current_bb /\
    u.vs_inst_idx = LENGTH sc.cs_current_insts /\ allocas_from lo u` by
     fs[selected_registration_resources_def] >>
-  `?bb. lookup_block sd.cs_current_bb fn.fn_blocks = SOME bb /\
-        phi_prefix_length bb.bb_instructions = 0` by
-    (fs[fn_has_code_def] >> metis_tac[]) >>
-  qpat_assum `compile_selector_checks (Var mid) [(sel,lbl)] sc = ((),sd)`
-    (mp_tac o MATCH_MP (Q.SPECL [`[(sel,lbl)]`,`Var mid`,`sc`,`sd`]
-      compile_selector_checks_ptr_endpoint_frame)) >>
-  disch_then (qspecl_then [`ctx`,`fn`,`u`,`m`,`lo`,`PG`,`Gu`,`tnu`] mp_tac) >>
-  impl_tac >- (asm_simp_tac (srw_ss()) [selector_hit_def] >> metis_tac[]) >>
-  asm_simp_tac (srw_ss()) [selector_hit_def] >> disch_then strip_assume_tac >>
-  rename1 `vars_pc_only u t` >>
-  rename1 `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
-    (u,Gu,tnu) [] (OK t,G',tn')` >>
+  rename1 `compile_selector_case (Var method_var) sel lbl (compile_external_fn_body pkg_body) sc = ((),sd)` >>
+  mp_tac (Q.INST [`action` |-> `compile_external_fn_body pkg_body`,
+    `mid` |-> `Var method_var`, `st` |-> `sc`, `tail` |-> `sd`]
+    compile_selector_case_branch_layout) >>
+  simp[compile_external_fn_body_ci_mono] >> strip_tac >>
+  mp_tac (Q.INST [`st` |-> `sc`, `next` |-> `sd.cs_current_bb`,
+    `mid` |-> `Var method_var`, `s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tnu`]
+    selector_case_branch_ptr_endpoint) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+  simp[] >> disch_then (qx_choosel_then [`t`,`G'`,`tn'`] strip_assume_tac) >>
   `selected_registration_frame u tnu t tn' /\ t.vs_memory = u.vs_memory` by
     metis_tac[grouped_entry_frame_vars_pc] >>
   `selected_registration_frame s tn t tn'` by
@@ -832,7 +840,7 @@ Proof
   `!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' t) ==>
       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by metis_tac[] >>
   qexistsl_tac [`t`,`G'`,`tn'`] >>
-  asm_rewrite_tac[MEM_APPEND, MEM] >>
+  asm_rewrite_tac[] >>
   `t.vs_allocas = u.vs_allocas /\ t.vs_alloca_next = u.vs_alloca_next` by
     fs[vars_pc_only_def, venom_state_component_equality] >>
   fs[selected_registration_resources_def, alloca_inv_def,
