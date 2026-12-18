@@ -309,6 +309,18 @@ Proof
   Cases_on `m a` >> simp[comp_bind_def]
 QED
 
+Theorem pair_comp_return:
+  !v. ($, v : compile_state -> 'a # compile_state) = comp_return v
+Proof
+  rw[FUN_EQ_THM, comp_return_def]
+QED
+
+Theorem compiler_cond_app:
+  !b (f:'a compiler) g st. (if b then f st else g st) = (if b then f else g) st
+Proof
+  rw[]
+QED
+
 Theorem first_emission_pair_let:
   (!a v b. m a = (v,b) ==>
     cs_extends a b /\

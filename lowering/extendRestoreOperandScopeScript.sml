@@ -5,6 +5,7 @@ Ancestors
   list rich_list venomInst finite_map vyperAST
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
   builtinMisc[qualified] builtinBytes[qualified] builtinStrings[qualified]
+  abiEncoder builtinAbi[qualified]
 
 (* Once v has been allocated, subsequent compilation can mention it only
    through explicit arguments. The result predicate describes which
@@ -125,9 +126,9 @@ fun avoid_emit_tac extra =
   rpt (FIRST [CHANGED_TAC (simp[LET_THM, comp_bind_assoc, fragFuelTheory.comp_bind_return,
                                  Once comp_ignore_bind_def] >>
                                  simp extra),
-             FIRST (map irule (extra @ avoid_emit_binds)),
-             irule emit_avoids_operand_return,
-             gen_tac, disch_tac, conj_tac, IF_CASES_TAC] >> BETA_TAC);
+              FIRST (map irule (extra @ avoid_emit_binds)),
+              irule emit_avoids_operand_return,
+              gen_tac, disch_tac, conj_tac, IF_CASES_TAC] >> BETA_TAC);
 
 Theorem emit_avoids_operand_copy_memory[simp]:
   dst <> Var v /\ src <> Var v ==>
@@ -1212,4 +1213,242 @@ Theorem emit_avoids_operand_clamp_basetype[simp]:
 Proof
   simp[oneline compile_clamp_basetype_def] >>
   strip_tac >> BasicProvers.every_case_tac >> simp[] >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_abi_encode_static[simp]:
+  dst <> Var v /\ src <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_static dst src) /\
+  emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_static_info dst src info)
+Proof
+  Cases_on `info` >> simp[compile_abi_encode_static_def, compile_abi_encode_static_info_def] >>
+  strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_abi_encode_dyn_static[simp]:
+  dst <> Var v /\ src <> Var v /\ len <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (compile_abi_encode_dyn_static_loop dst src info asz msz len)
+Proof
+  simp[compile_abi_encode_dyn_static_loop_def] >> strip_tac >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer,
+    avoid_bind (DISCH_ALL (cj 2 (UNDISCH emit_avoids_operand_abi_encode_static)))]
+QED
+
+Theorem emit_avoids_operand_abi_encode:
+  (!dst cp ci dyn off dp. dst <> Var v /\ cp <> Var v /\ dp <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_child dst cp ci dyn off dp)) /\
+  (!dst src info. dst <> Var v /\ src <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_to_buf dst src info)) /\
+  (!dst src elems so ho dp. dst <> Var v /\ src <> Var v /\ dp <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v)
+      (compile_abi_encode_complex_elems dst src elems so ho dp)) /\
+  (!dst src ei asz msz len. dst <> Var v /\ src <> Var v /\ len <> Var v ==>
+    emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_dyn_loop dst src ei asz msz len))
+Proof
+  ho_match_mp_tac compile_abi_encode_child_ind >> rpt strip_tac >>
+  simp[Once compile_abi_encode_child_def] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_alloc_buffer] >>
+  fs[] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_abi_encode_dyn_static])
+    (asl,w))
+QED
+
+Triviality emit_avoids_operand_abi_clamp[simp]:
+  op <> Var v ==>
+  emit_avoids_operand v (K T) (compile_abi_clamp_basetype op clamp)
+Proof
+  Cases_on `clamp` >>
+  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def, compile_abi_bytes_clamp_def] >>
+  strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_abi_dec_addr[simp]:
+  bop <> Var v /\ pos <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_abi_dec_addr bop pos)
+Proof
+  simp[compile_abi_dec_addr_def] >> strip_tac >> IF_CASES_TAC >> simp[]
+QED
+
+Triviality emit_avoids_operand_abi_range[simp]:
+  lo <> Var v /\ upper <> Var v /\ hi <> Var v ==>
+  emit_avoids_operand v (K T) (compile_abi_decode_range_check lo upper hi)
+Proof
+  simp[compile_abi_decode_range_check_def] >> strip_tac >> avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_getelemptr_abi[simp]:
+  src <> Var v /\ bop <> Var v /\ hi <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_getelemptr_abi src dyn off opc bop hi)
+Proof
+  simp[compile_getelemptr_abi_def] >> strip_tac >>
+  Cases_on `hi = Lit 0w` >> simp[] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_abi_dec_addr]
+QED
+
+Triviality emit_avoids_operand_abi_dyn_elem_ptr[simp]:
+  bop <> Var v /\ src <> Var v /\ pos <> Var v /\ hi <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_abi_decode_dyn_elem_ptr opc bop src pos hi sz)
+Proof
+  simp[compile_abi_decode_dyn_elem_ptr_def] >> strip_tac >>
+  Cases_on `hi = Lit 0w` >> simp[] >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_abi_dec_addr, emit_avoids_operand_abi_range])
+QED
+
+Triviality abi_decode_copy_opcode:
+  (case opc of CALLDATALOAD => emit_void CALLDATACOPY ops
+     | DLOAD => emit_void DLOADBYTES ops | _ => emit_void MCOPY ops) =
+  emit_void (if opc = CALLDATALOAD then CALLDATACOPY
+             else if opc = DLOAD then DLOADBYTES else MCOPY) ops
+Proof
+  Cases_on `opc` >> simp[]
+QED
+
+Theorem emit_avoids_operand_abi_decode:
+  (!dst src opc bop hi info. dst <> Var v /\ src <> Var v /\ bop <> Var v /\ hi <> Var v ==>
+    emit_avoids_operand v (K T) (compile_abi_decode_to_buf dst src opc bop hi info)) /\
+  (!dst src opc bop hi elems ao vo. dst <> Var v /\ src <> Var v /\ bop <> Var v /\ hi <> Var v ==>
+    emit_avoids_operand v (K T) (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo)) /\
+  (!dst src opc bop hi ei asz msz ip cnt.
+    dst <> Var v /\ src <> Var v /\ bop <> Var v /\ hi <> Var v /\ ip <> Var v /\ cnt <> Var v ==>
+    emit_avoids_operand v (K T) (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt))
+Proof
+  ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_abi_decode_to_buf_def] >>
+  PURE_REWRITE_TAC [abi_decode_copy_opcode] >>
+  simp[compile_abi_decode_static_def] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_alloc_buffer, emit_avoids_operand_abi_dec_addr,
+      emit_avoids_operand_abi_range, emit_avoids_operand_abi_clamp,
+      emit_avoids_operand_getelemptr_abi, emit_avoids_operand_abi_dyn_elem_ptr]) (asl,w)) >>
+  fs[]
+QED
+
+Triviality emit_avoids_operand_abi_encode_rows:
+  !rows dst cursor off.
+    dst <> Var v /\ cursor <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) /\
+    EVERY (vv_avoids_operand v o FST) rows ==>
+    emit_avoids_operand v (K T) (compile_abi_encode_value_rows ce dst cursor off rows)
+Proof
+  Induct >> simp[compile_abi_encode_value_rows_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_abi_encode_value_rows_def] >>
+  rpt strip_tac >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_unwrap, cj 2 emit_avoids_operand_abi_encode, emit_avoids_operand_store_memory]) >>
+  fs[vv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_abi_encode_values[simp]:
+  dst <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) /\
+  EVERY (vv_avoids_operand v) vals /\ LENGTH vals = LENGTH tys ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (compile_abi_encode_values_to_buf ce dst (ZIP (vals,tys)))
+Proof
+  strip_tac >>
+  `EVERY (vv_avoids_operand v o FST) (ZIP (vals,tys))` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`ps` |-> `(vals,tys)`] MEM_ZIP_MEM_MAP)) >>
+     fs[EVERY_MEM]) >>
+  simp[compile_abi_encode_values_to_buf_def] >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_alloc_buffer, emit_avoids_operand_abi_encode_rows])
+QED
+
+Triviality emit_avoids_operand_abi_payload:
+  dst <> Var v /\ ce.ce_imm_alloca <> SOME (Var v) /\
+  EVERY (vv_avoids_operand v) vals /\ LENGTH vals = LENGTH tys /\
+  (single ==> vals <> []) ==>
+  emit_avoids_operand v (\x. x <> Var v) (compile_abi_encode_payload ce single vals tys dst)
+Proof
+  Cases_on `single` >> simp[compile_abi_encode_payload_def] >>
+  Cases_on `vals` >> simp[] >> strip_tac >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_unwrap, cj 2 emit_avoids_operand_abi_encode] >>
+  fs[vv_avoids_operand_def]
+QED
+
+Theorem emit_avoids_operand_abi_lower[simp]:
+  (!dst. dst <> Var v ==> emit_avoids_operand v (\x. x <> Var v) (encode dst)) ==>
+  emit_avoids_operand v (\x. x <> Var v) (builtinAbi$lower_abi_encode mid maxlen encode)
+Proof
+  Cases_on `mid` >> simp[builtinAbiTheory.lower_abi_encode_def] >> strip_tac >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    [avoid_bind emit_avoids_operand_alloc_buffer]) (asl,w))
+QED
+
+Theorem emit_avoids_operand_abi_lower_decode[simp]:
+  src <> Var v ==>
+  emit_avoids_operand v (\x. x <> Var v)
+    (builtinAbi$lower_abi_decode src info lo hi n)
+Proof
+  Cases_on `lo = hi` >> simp[builtinAbiTheory.lower_abi_decode_def] >> strip_tac >>
+  avoid_emit_tac (map avoid_bind [emit_avoids_operand_alloc_buffer, cj 1 emit_avoids_operand_abi_decode])
+QED
+
+Theorem emit_avoids_operand_ext_positional:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  !es tys. emit_avoids_operand v
+    (\vs. EVERY (vv_avoids_operand v) vs /\ LENGTH vs = MIN (LENGTH es) (LENGTH tys))
+    (compile_ext_call_args cfn ce kws tys es)
+Proof
+  strip_tac >>
+  `!ty vv. vv_avoids_operand v (ext_call_arg_value ty vv) <=> vv_avoids_operand v vv` by
+    (gen_tac >> Cases >> simp[ext_call_arg_value_def, vv_avoids_operand_def, vv_operand_def, vv_refs_def]) >>
+  Induct >> Cases_on `tys` >> simp[compile_ext_call_args_def, arithmeticTheory.MIN_DEF] >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    [avoid_bind emit_avoids_operand_snapshot]) (asl,w)) >>
+  fs[arithmeticTheory.MIN_DEF]
+QED
+
+Triviality value_wrapper_bind:
+  as_stack_val ty (m st) = comp_bind m (\x. comp_return (StackValue ty x)) st /\
+  as_ptr_val ty loc (m st) =
+    comp_bind m (\x. comp_return (LocatedValue ty (mk_ptr x loc))) st
+Proof
+  Cases_on `m st` >> simp[as_stack_val_def, as_ptr_val_def, comp_bind_def, comp_return_def]
+QED
+
+Triviality emit_avoids_operand_ext_abi_args:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (\vs. EVERY (vv_avoids_operand v) vs /\ LENGTH vs = LENGTH args)
+    (compile_abi_encode_args cfn ce args)
+Proof
+  strip_tac >> simp[compile_abi_encode_args_def] >>
+  drule_all emit_avoids_operand_ext_positional >>
+  disch_then (qspecl_then [`[]`, `args`, `MAP (lowered_value_type ce) args`] mp_tac) >> simp[]
+QED
+
+Theorem emit_avoids_operand_type_builtin:
+  cenv_avoids_operand v ce /\
+  (!ty e. emit_avoids_operand v (vv_avoids_operand v) (cfn ce ty e)) ==>
+  emit_avoids_operand v (vv_avoids_operand v)
+    (compile_type_builtin_dispatch_body cfn ce vv_ty ty tb ret_ty args)
+Proof
+  strip_tac >>
+  `!ety e. emit_avoids_operand v (\x. x <> Var v) (lower_value cfn ce ety e)` by
+    simp[emit_avoids_operand_lower_value] >>
+  Cases_on `tb` >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  PURE_REWRITE_TAC [compile_type_builtin_dispatch_body_def] >>
+  simp[LET_THM, state_pair_let_bind, pairTheory.ELIM_UNCURRY] >>
+  PURE_REWRITE_TAC [pair_comp_return, value_wrapper_bind, compiler_cond_app] >>
+  CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_unwrap,
+      emit_avoids_operand_ext_abi_args, emit_avoids_operand_type_convert,
+      emit_avoids_operand_bytestring_src, emit_avoids_operand_extract32_load,
+      emit_avoids_operand_empty_complex, emit_avoids_operand_clamp_basetype,
+      emit_avoids_operand_abi_lower_decode,
+      DISCH_ALL (cj 3 (UNDISCH emit_avoids_operand_convert_helpers))]) (asl,w)) >>
+  fs[SF ETA_ss, cenv_avoids_operand_def, vv_avoids_operand_def, memory_refs_def] >>
+  rpt (CHANGED_TAC (BasicProvers.CASE_TAC >> fs[SF ETA_ss])) >>
+  avoid_emit_tac (map avoid_bind
+    [emit_avoids_operand_type_convert, emit_avoids_operand_abi_lower,
+     DISCH_ALL (cj 3 (UNDISCH emit_avoids_operand_convert_helpers))]) >>
+  fs[cenv_avoids_operand_def, vv_avoids_operand_def, memory_refs_def,
+     emit_avoids_operand_abi_payload] >>
+  TRY (rename1 `operand_pair_avoids v pair` >> PairCases_on `pair` >> fs[]) >>
+  rename1 `compile_abi_encode_payload ce T vals _ dst` >> Cases_on `vals` >>
+  fs[emit_avoids_operand_abi_payload]
 QED

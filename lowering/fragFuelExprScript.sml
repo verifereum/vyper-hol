@@ -19,7 +19,7 @@ Ancestors
   fragFuelExprHelpers fragFuelBuiltins fragFuelAbi fragFuelExprCfn fragFuelBoolChain
   fragFuelIfExpMerge
   exprLowering exprCallBounds
-  compileEnv emitHelper context venomInst pair
+  compileEnv emitHelper context venomInst pair compilerFirstEmission
 Libs
   fragFuelLib
 
@@ -100,28 +100,8 @@ fun pair_step (g as (_, w)) =
 fun eta_step (g as (_, w)) =
   (CONV_TAC (RAND_CONV ETA_CONV)) g
 
-(* The bodies are written in state-passing style (let (x, st') = m st in
-   ...); these put them back into comp_bind/comp_return form. *)
-Theorem uncurry_comp_bind[local]:
-  !f m s. UNCURRY f (m s) = comp_bind m f s
-Proof
-  rw[comp_bind_def] >> Cases_on `m s` >> simp[]
-QED
-
-Theorem pair_comp_return[local]:
-  !v. ($, v : compile_state -> 'a # compile_state) = comp_return v
-Proof
-  rw[FUN_EQ_THM, comp_return_def]
-QED
-
-Theorem cond_app[local]:
-  !b (f:'a compiler) g s. (if b then f s else g s) = (if b then f else g) s
-Proof
-  rw[]
-QED
-
 val to_monadic =
-  PURE_REWRITE_CONV [uncurry_comp_bind, pair_comp_return, cond_app] THENC
+  PURE_REWRITE_CONV [state_pair_let_bind, pair_comp_return, compiler_cond_app] THENC
   DEPTH_CONV ETA_CONV
 
 fun mon_step (g as (_, w)) =
