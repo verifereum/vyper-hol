@@ -816,6 +816,38 @@ Proof
   gen_tac >> invoke_join_last_tac >> simp[fixed_emit_no_invoke]
 QED
 
+Triviality contained_raw_log_invokes:
+  (!e ety st. MEM e (es ++ FLAT (MAP raw_log_topic_exprs es)) ==>
+     ci_mono st (SND (cfn ce ety e st)) /\
+     (fn_has_code st (SND (cfn ce ety e st)) func ==>
+      EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+        (added_insts st (SND (cfn ce ety e st))))) ==>
+  !st. ci_mono st (SND (compile_call cfn ce rt ty RawLog es d st)) /\
+    (fn_has_code st (SND (compile_call cfn ce rt ty RawLog es d st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_call cfn ce rt ty RawLog es d st))))
+Proof
+  strip_tac >>
+  `!e ety. MEM e es ==> !st.
+    ci_mono st (SND (lower_value cfn ce ety e st)) /\
+    (fn_has_code st (SND (lower_value cfn ce ety e st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (lower_value cfn ce ety e st))))` by
+    (rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >> simp[]) >>
+  `!e. MEM e es ==> !st. ci_mono st
+      (SND (compile_multi_exprs cfn ce (raw_log_topic_exprs e) st)) /\
+    (fn_has_code st (SND (compile_multi_exprs cfn ce (raw_log_topic_exprs e) st)) func ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+       (added_insts st (SND (compile_multi_exprs cfn ce (raw_log_topic_exprs e) st))))` by
+    (gen_tac >> strip_tac >> irule contained_multi_exprs_invokes >>
+     rpt gen_tac >> strip_tac >> first_x_assum irule >>
+     simp[MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+  Cases_on `es` >> TRY (Cases_on `t`) >> TRY (Cases_on `t'`) >>
+  fs[compile_call_def, LET_THM, pairTheory.UNCURRY, fixed_emit_no_invoke] >>
+  gen_tac >> IF_CASES_TAC >> simp[] >>
+  rpt (invoke_join_last_tac >> simp[fixed_emit_no_invoke])
+QED
+
 Triviality contained_intcall_invoke_origin:
   compile_call compile_expr ce rt ty (IntCall ann id) es default_ret start =
     (call_vv,end_call) /\
