@@ -3,6 +3,7 @@ Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper
   compilerInstructionSuffix compilerFirstEmission loweringShapeDefs loweringStateRelDefs context stmtLowering
   list rich_list venomInst finite_map vyperAST
+  exprSimHypsDefs[qualified] exprCallBounds[qualified]
   builtinSimple[qualified] builtinHashing[qualified] builtinMath[qualified]
   builtinMisc[qualified] builtinBytes[qualified] builtinStrings[qualified]
   abiEncoder builtinAbi[qualified] builtinSystem[qualified] builtinCreate[qualified]
@@ -1884,4 +1885,113 @@ Proof
   avoid_call_tac >>
   TRY (rename1 `operand_pair_avoids v ops` >> PairCases_on `ops` >> fs[]) >>
   avoid_call_tac >> fs[GSYM no_var_mem, emit_avoids_operand_create_call]
+QED
+
+Triviality emit_avoids_operand_expr_body:
+  cenv_avoids_operand v ce /\
+  (!env aty x. cenv_avoids_operand v env ==>
+     emit_avoids_operand v (vv_avoids_operand v) (cfn env aty x)) /\
+  (!rt bi args. e = Builtin rt bi args ==>
+     emit_avoids_operand v (vv_avoids_operand v) (bfn ce rt ty bi args)) /\
+  (!vt tb rt args. e = TypeBuiltin vt tb rt args ==>
+     emit_avoids_operand v (vv_avoids_operand v) (tfn ce vt ty tb rt args)) ==>
+  emit_avoids_operand v (vv_avoids_operand v) (compile_expr_body cfn bfn tfn ce ty e)
+Proof
+  Cases_on `e` >> simp[] >> strip_tac >>
+  `!aty x. emit_avoids_operand v (vv_avoids_operand v) (cfn ce aty x)` by simp[] >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    simp[emit_avoids_operand_ifexp] >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (Builtin _ bi args)`] >-
+    (Cases_on `exprSimHypsDefs$names_builtin bi args`
+     >- (qpat_x_assum `exprSimHypsDefs$names_builtin _ _` mp_tac >>
+         map_every qid_spec_tac [`args`, `bi`] >>
+         recInduct exprSimHypsDefsTheory.names_builtin_ind >>
+         simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         rpt strip_tac >> CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+         PURE_REWRITE_TAC [compile_expr_body_def] >> simp[SF ETA_ss]) >>
+     rename1 `Builtin rt bi args` >>
+     `compile_expr_body cfn bfn tfn ce ty (Builtin rt bi args) = bfn ce rt ty bi args` by
+       simp[FUN_EQ_THM, exprSimHypsDefsTheory.compile_expr_body_builtin_dispatch] >>
+     simp[]) >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  PURE_REWRITE_TAC [compile_expr_body_def] >>
+  simp[SF ETA_ss, expr_type_def, emit_avoids_operand_attribute, emit_avoids_operand_subscript,
+       emit_avoids_operand_call] >>
+  `ce.ce_imm_alloca <> SOME (Var v)` by fs[cenv_avoids_operand_def] >>
+  avoid_call_tac >>
+  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  (fn (asl,w) => avoid_emit_tac (mapfilter avoid_bind (map ASSUME asl) @
+    map avoid_bind [emit_avoids_operand_make_struct, emit_avoids_operand_alloc_buffer,
+      emit_avoids_operand_get_target, emit_avoids_operand_dynarray_pop]) (asl,w)) >>
+  TRY (rename1 `FST result <> Var v` >> PairCases_on `result` >> fs[]) >>
+  simp[SF ETA_ss] >>
+  avoid_emit_tac [avoid_bind emit_avoids_operand_dynarray_pop]
+QED
+
+Triviality emit_avoids_operand_at:
+  emit_avoids_operand v P m <=>
+  !a. not_fresh_at a v ==>
+    ci_mono a (SND (m a)) /\ P (FST (m a)) /\
+    EVERY (\i. ~MEM (Var v) i.inst_operands) (added_insts a (SND (m a)))
+Proof
+  simp[emit_avoids_operand_def] >> eq_tac >> strip_tac >>
+  gen_tac >> first_x_assum (qspec_then `a` mp_tac) >>
+  Cases_on `m a` >> simp[]
+QED
+
+Triviality emit_avoids_operand_invalid_expr:
+  emit_avoids_operand v (vv_avoids_operand v) (exprCallBounds$invalid_expr_call ty)
+Proof
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  simp[exprCallBoundsTheory.invalid_expr_call_def, state_pair_let_bind] >>
+  PURE_REWRITE_TAC [pair_comp_return] >> simp[SF ETA_ss] >>
+  avoid_emit_tac []
+QED
+
+Triviality emit_avoids_operand_compile_expr_at:
+  (!ce ty e st. cenv_avoids_operand v ce /\ not_fresh_at st v ==>
+     ci_mono st (SND (compile_expr ce ty e st)) /\
+     vv_avoids_operand v (FST (compile_expr ce ty e st)) /\
+     EVERY (\i. ~MEM (Var v) i.inst_operands)
+       (added_insts st (SND (compile_expr ce ty e st)))) /\
+  (!ce rt ty bi args st. cenv_avoids_operand v ce /\ not_fresh_at st v ==>
+     ci_mono st (SND (compile_builtin_dispatch ce rt ty bi args st)) /\
+     vv_avoids_operand v (FST (compile_builtin_dispatch ce rt ty bi args st)) /\
+     EVERY (\i. ~MEM (Var v) i.inst_operands)
+       (added_insts st (SND (compile_builtin_dispatch ce rt ty bi args st)))) /\
+  (!ce vt ty tb rt args st. cenv_avoids_operand v ce /\ not_fresh_at st v ==>
+     ci_mono st (SND (compile_type_builtin_dispatch ce vt ty tb rt args st)) /\
+     vv_avoids_operand v (FST (compile_type_builtin_dispatch ce vt ty tb rt args st)) /\
+     EVERY (\i. ~MEM (Var v) i.inst_operands)
+       (added_insts st (SND (compile_type_builtin_dispatch ce vt ty tb rt args st))))
+Proof
+  ho_match_mp_tac compile_expr_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_expr_raw_def] >>
+  PURE_REWRITE_TAC [COND_CLAUSES] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  FIRST (map (irule o REWRITE_RULE [emit_avoids_operand_at])
+    [emit_avoids_operand_expr_body, emit_avoids_operand_builtin, emit_avoids_operand_type_builtin]) >>
+  simp[] >> rpt strip_tac >>
+  PURE_REWRITE_TAC [exprCallBoundsTheory.expr_child_callback_def,
+                    exprCallBoundsTheory.builtin_child_callback_def,
+                    exprCallBoundsTheory.type_child_callback_def] >>
+  IF_CASES_TAC >>
+  fs[arithmeticTheory.ADD_COMM] >>
+  FIRST (map irule (avoid_rules
+    (REWRITE_RULE [emit_avoids_operand_at] emit_avoids_operand_invalid_expr))) >>
+  simp[] >> qexists_tac `v` >> simp[]
+QED
+
+Theorem emit_avoids_operand_compile_expr:
+  (!ce ty e. cenv_avoids_operand v ce ==>
+     emit_avoids_operand v (vv_avoids_operand v) (compile_expr ce ty e)) /\
+  (!ce rt ty bi args. cenv_avoids_operand v ce ==>
+     emit_avoids_operand v (vv_avoids_operand v) (compile_builtin_dispatch ce rt ty bi args)) /\
+  (!ce vt ty tb rt args. cenv_avoids_operand v ce ==>
+     emit_avoids_operand v (vv_avoids_operand v)
+       (compile_type_builtin_dispatch ce vt ty tb rt args))
+Proof
+  simp[emit_avoids_operand_at, emit_avoids_operand_compile_expr_at, compile_expr_ci_mono]
 QED
