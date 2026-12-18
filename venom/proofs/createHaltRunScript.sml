@@ -210,6 +210,19 @@ Proof
   fs[MEM]
 QED
 
+Theorem create_halt_exempt_mono:
+  !M1 M2 fn s.
+    (!bb. MEM bb fn.fn_blocks ==> EVERY inst_wf bb.bb_instructions) /\
+    (!f i u. M1 f i u ==> M2 f i u) /\ create_halt_exempt M1 fn s ==>
+    create_halt_exempt M2 fn s
+Proof
+  rpt gen_tac >> simp[create_halt_exempt_def] >> strip_tac >>
+  qexistsl_tac [`bb`, `j`] >> asm_rewrite_tac[] >>
+  irule create_halt_run_mono >> conj_tac >- metis_tac[lookup_block_MEM] >>
+  qexistsl_tac [`M1`, `{}`] >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem create_halt_exempt_static:
   s.vs_call_ctx.cc_static ==> ~create_halt_exempt M fn s
 Proof
