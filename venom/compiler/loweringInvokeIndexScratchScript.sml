@@ -1989,6 +1989,37 @@ Proof
   metis_tac[rich_listTheory.IS_PREFIX_APPEND, APPEND_ASSOC]
 QED
 
+Triviality captured_user_parameters_in_order:
+  compile_internal_entry_prefix ce params has_buf start =
+    ((captured_ce,caps,rpc),after_prefix) /\
+  fn_has_code start after_prefix func /\
+  start.cs_current_insts = [] /\
+  entry_block func = SOME bb /\ bb.bb_label = start.cs_current_bb ==>
+  (if has_buf then 1 else 0) + LENGTH params <= LENGTH (fn_user_param_insts func) /\
+  !k. k < (if has_buf then 1 else 0) + LENGTH params ==>
+    param_inst_at k (EL k (fn_user_param_insts func))
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac internal_entry_prefix_captures >>
+  drule_then strip_assume_tac compile_internal_entry_prefix_shape >>
+  `lookup_block start.cs_current_bb func.fn_blocks = SOME bb` by
+    (Cases_on `func.fn_blocks` >> fs[entry_block_def, lookup_block_def, FIND_thm] >> gvs[]) >>
+  `after_prefix.cs_current_insts <<= bb.bb_instructions` by
+    fs[fn_has_code_def, same_blocks_def] >>
+  `?body_code. bb.bb_instructions = emitted_insts start after_prefix ++ body_code` by
+    (qpat_assum `start.cs_current_insts = []` (fn eq =>
+       simp_tac (srw_ss()) [NoAsms, emitted_insts_def, eq, GSYM IS_PREFIX_APPEND]) >>
+     first_assum ACCEPT_TAC) >>
+  qabbrev_tac `n = (if has_buf then 1 else 0) + LENGTH params` >>
+  qmatch_asmsub_abbrev_tac `emitted_insts start after_prefix = GENLIST gen n ++ _` >>
+  `FILTER (\i. i.inst_opcode = PARAM) (GENLIST gen n) = GENLIST gen n` by
+    simp[FILTER_EQ_ID, EVERY_GENLIST, Abbr `gen`, mk_inst_def] >>
+  `fn_user_param_insts func = GENLIST gen n ++ FILTER (\i. i.inst_opcode = PARAM) body_code` by
+    simp[fn_user_param_insts_def, callLayoutDefsTheory.fn_entry_insts_def, FILTER_APPEND, mk_inst_def] >>
+  simp[LENGTH_APPEND, EL_APPEND_EQN, EL_GENLIST, Abbr `gen`,
+       param_inst_at_def, is_param_opcode_def, mk_inst_def]
+QED
+
 Triviality captured_stack_param_spill:
   compile_internal_entry_prefix ce params has_buf start =
     ((captured_ce,caps,rpc),after_prefix) /\
