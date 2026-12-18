@@ -22,7 +22,7 @@ Proof
   strip_tac >> conj_tac >- metis_tac[ptr_safe_step_inst_ok] >>
   `step_inst 0 ctx inst s = OK t` by simp[step_inst_non_invoke] >>
   qspecl_then [`0`,`ctx`,`PG`,`G`,`tn`,`inst`,`s`,`t`] mp_tac
-    ghost_step_non_invoke >>
+    (Q.INST [`retaint` |-> `F`] ghost_step_non_invoke) >>
   simp[]
 QED
 
