@@ -1,6 +1,6 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
-  fcgReachableContext
+  fcgReachableContext o2FunctionInlinerContract o2UnitShapeDefs o2UnitShapeProps o2PassContract
   extendRestoreGeometry functionInlinerRestoreContract functionInlinerDecodeWindow
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
@@ -1478,7 +1478,7 @@ Proof
 QED
 
 Theorem inl_restore_window_block_shape[local]:
-  wf_function fn /\ fn_inst_wf fn /\ EVERY inst_shape_ok (fn_insts fn) ==>
+  wf_function fn /\ fn_inst_wf fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn) ==>
   EVERY (\bb. bb_well_formed bb /\
     extend_window_targets (LAST bb.bb_instructions) =
     get_successors (LAST bb.bb_instructions)) fn.fn_blocks
@@ -1489,12 +1489,35 @@ Proof
     metis_tac[bb_well_formed_def, LAST_MEM] >>
   `MEM (LAST bb.bb_instructions) (fn_insts fn)` by
     metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  qabbrev_tac `i = LAST bb.bb_instructions` >>
+  `inst_wf i /\ inst_shape_ok_at shape i` by metis_tac[] >>
+  `is_terminator i.inst_opcode` by fs[bb_well_formed_def, Abbr `i`] >>
+  Cases_on `i.inst_opcode = DJMP`
+  >- (Cases_on `shape` >- fs[inst_shape_ok_at_def, inst_shape_ok_def] >>
+      `?sel ls. i.inst_operands = sel::ls /\ ~is_label_operand sel` by
+        (qpat_assum `inst_shape_ok_at ShapeO2 i`
+           (mp_tac o PURE_REWRITE_RULE [inst_shape_ok_at_def]) >>
+         simp_tac (srw_ss()) [o2_label_positions_ok_def] >>
+         Cases_on `i.inst_operands` >> simp[]) >>
+      simp[extend_window_targets_def, get_successors_def, is_terminator_def,
+           scfg_nonlabel_get_label]) >>
+  `~MEM i.inst_opcode [DJMP; OFFSET; CODECOPY; ADD]` by
+    (strip_tac >> gvs[MEM, is_terminator_def]) >>
   irule inl_restore_targets_label_positions >>
-  fs[inst_shape_ok_def] >> metis_tac[label_positions_ok_scfg_label_positions]
+  fs[inst_shape_ok_at_regular_opcode, inst_shape_ok_def] >>
+  metis_tac[label_positions_ok_scfg_label_positions]
+QED
+
+Triviality inl_restore_source_param:
+  inliner_shape_ok_at shape C /\ MEM f (reachable_ctx C).ctx_functions ==>
+  canonical_param_prefix f
+Proof
+  Cases_on `shape` >>
+  simp[inliner_shape_ok_at_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem inl_restore_splice_cfg[local]:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') ==>
@@ -1523,9 +1546,9 @@ Theorem inl_restore_splice_cfg[local]:
         ist.is_next_inst_id caller callee b i))
 Proof
   strip_tac >>
-  drule_all inline_one_site_cfg_transport >> strip_tac >>
+  drule_all inline_one_site_cfg_transport_at >> strip_tac >>
   `wf_function caller /\ wf_function callee` by
-    (fs[inliner_shape_ok_def, reachable_ctx_def, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+    (fs[reachable_ctx_def, MEM_FILTER] >> metis_tac[inliner_shape_context_functions_at, EVERY_MEM]) >>
   `!fn. MEM fn (reachable_ctx C).ctx_functions ==>
     EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
       ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) fn.fn_blocks` by
@@ -1541,7 +1564,7 @@ Proof
 QED
 
 Theorem inl_restore_clone_splice_layout[local]:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') ==>
@@ -1587,8 +1610,8 @@ Proof
   simp[]
 QED
 
-Theorem inl_restore_splice_callee_window:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_splice_callee_window_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -1611,12 +1634,11 @@ Theorem inl_restore_splice_callee_window:
 Proof
   strip_tac >>
   drule_all inl_restore_clone_splice_layout >> strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee /\
-    wf_function caller` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
-  `wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee)` by
-    fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`f` |-> `callee`] inline_source_instruction_shape_at) >>
+  `wf_function caller` by metis_tac[inline_source_instruction_shape_at] >>
+  `canonical_param_prefix callee` by metis_tac[inl_restore_source_param] >>
   `MEM opening callee.fn_blocks /\ MEM closing callee.fn_blocks /\
     EVERY (\bb. MEM bb callee.fn_blocks) mids /\
     a < LENGTH opening.bb_instructions /\ r < LENGTH closing.bb_instructions` by
@@ -1671,6 +1693,32 @@ Proof
       bb (dest bb)` by metis_tac[] >>
   drule_all inl_restore_clone_multiblock_window >> strip_tac >>
   qexistsl_tac [`dest opening`, `ta`, `MAP dest mids`, `dest closing`, `r`] >> simp[]
+QED
+
+Theorem inl_restore_splice_callee_window:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r ==>
+  ?topening ta tmids tclosing tr.
+    extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+    topening.bb_label = STRCAT (inline_prefix ist.is_inline_count) opening.bb_label /\
+    tclosing.bb_label = STRCAT (inline_prefix ist.is_inline_count) closing.bb_label /\
+    MAP (\bb. bb.bb_label) tmids =
+      MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) mids
+    /\ inline_inst_fields (EL ta topening.bb_instructions) =
+         inline_inst_fields (clone_instruction (inline_prefix ist.is_inline_count)
+           (fn_labels callee) (EL a opening.bb_instructions))
+    /\ inline_inst_fields (EL tr tclosing.bb_instructions) =
+         inline_inst_fields (clone_instruction (inline_prefix ist.is_inline_count)
+           (fn_labels callee) (EL r closing.bb_instructions))
+    /\ MAP inline_inst_fields (inl_restore_interior topening ta tmids tclosing tr) =
+         MAP inline_inst_fields (MAP (clone_instruction (inline_prefix ist.is_inline_count) (fn_labels callee))
+           (inl_restore_interior opening a mids closing r))
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_callee_window_at))
 QED
 
 Theorem inl_restore_invoke_outside_window:
@@ -1893,8 +1941,8 @@ Proof
   simp[] >> metis_tac[inl_restore_caller_slice_segment]
 QED
 
-Theorem inl_restore_splice_caller_slice:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_splice_caller_slice_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -1922,6 +1970,27 @@ Proof
   qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
   `i < LENGTH split.bb_instructions` by decide_tac >>
   drule_all inl_restore_caller_transfer_slice >> simp[]
+QED
+
+Theorem inl_restore_splice_caller_slice:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  MEM bb caller.fn_blocks /\ lo + n <= LENGTH bb.bb_instructions /\
+  (bb = EL b caller.fn_blocks ==> lo + n <= i \/ i < lo) /\
+  EVERY (\inst. inst.inst_opcode <> PHI) (TAKE n (DROP lo bb.bb_instructions)) ==>
+  ?tb k. MEM tb out.fn_blocks /\
+    k + n <= LENGTH tb.bb_instructions /\
+    TAKE n (DROP k tb.bb_instructions) = TAKE n (DROP lo bb.bb_instructions) /\
+    tb.bb_label = (if bb = EL b caller.fn_blocks /\ i < lo then
+       return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter else bb.bb_label) /\
+    (lo = 0 ==> k = 0) /\
+    (lo + n = LENGTH bb.bb_instructions ==> k + n = LENGTH tb.bb_instructions)
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_caller_slice_at))
 QED
 
 Theorem inl_restore_caller_multiblock_region:
@@ -2007,8 +2076,8 @@ Proof
   simp[Once rich_listTheory.TAKE_SUC_BY_TAKE, EL_DROP, SNOC_APPEND]
 QED
 
-Theorem inl_restore_caller_same_block:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_caller_same_block_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2020,7 +2089,7 @@ Theorem inl_restore_caller_same_block:
 Proof
   strip_tac >>
   drule_all inl_restore_splice_cfg >> strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
   `MEM bb caller.fn_blocks /\ a < r /\ r < LENGTH bb.bb_instructions /\
      (EL a bb.bb_instructions).inst_opcode = DALLOCA /\
      (EL r bb.bb_instructions).inst_opcode = SETFMP /\
@@ -2037,7 +2106,7 @@ Proof
   `a + (SUC r - a) <= LENGTH bb.bb_instructions` by decide_tac >>
   qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
   mp_tac (Q.INST [`lo` |-> `a:num`, `n` |-> `SUC r - a`]
-    inl_restore_splice_caller_slice) >>
+    inl_restore_splice_caller_slice_at) >>
   impl_tac >- (simp[] >> decide_tac) >>
   strip_tac >>
   qabbrev_tac `tr = k + (r - a)` >>
@@ -2059,8 +2128,23 @@ Proof
   simp[inl_restore_interior_def]
 QED
 
-Theorem inl_restore_caller_splice_mids[local]:
+Theorem inl_restore_caller_same_block:
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok caller.fn_blocks bb a [] bb r ==>
+  ?tb ta tr. extend_restore_ok out.fn_blocks tb ta [] tb tr /\
+    EL ta tb.bb_instructions = EL a bb.bb_instructions /\
+    EL tr tb.bb_instructions = EL r bb.bb_instructions /\
+    inl_restore_interior tb ta [] tb tr = inl_restore_interior bb a [] bb r
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_caller_same_block_at))
+QED
+
+Theorem inl_restore_caller_splice_mids[local]:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2078,7 +2162,7 @@ Proof
      `bb <> EL b caller.fn_blocks /\ MEM bb caller.fn_blocks /\
         EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by (fs[EVERY_MEM] >> metis_tac[]) >>
      mp_tac (Q.INST [`lo` |-> `0:num`, `n` |-> `LENGTH bb.bb_instructions`]
-       inl_restore_splice_caller_slice) >>
+       inl_restore_splice_caller_slice_at) >>
      simp[DROP_LENGTH_TOO_LONG] >> strip_tac >>
      qexists_tac `tb` >> gvs[]) >>
   pop_assum (strip_assume_tac o SIMP_RULE bool_ss [GSYM RIGHT_EXISTS_IMP_THM, SKOLEM_THM]) >>
@@ -2087,7 +2171,7 @@ Proof
 QED
 
 Theorem inl_restore_caller_splice_anchors[local]:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2113,7 +2197,7 @@ Proof
   `TAKE (LENGTH opening.bb_instructions - a) (DROP a opening.bb_instructions) =
     DROP a opening.bb_instructions` by metis_tac[LENGTH_DROP, TAKE_LENGTH_ID_rwt] >>
   mp_tac (Q.INST [`bb` |-> `opening:basic_block`, `lo` |-> `a:num`,
-    `n` |-> `LENGTH opening.bb_instructions - a`] inl_restore_splice_caller_slice) >>
+    `n` |-> `LENGTH opening.bb_instructions - a`] inl_restore_splice_caller_slice_at) >>
   impl_tac >- (simp[] >> decide_tac) >>
   simp[] >> strip_tac >>
   `k < LENGTH tb.bb_instructions /\ LENGTH opening.bb_instructions - a =
@@ -2126,7 +2210,7 @@ Proof
       DROP a opening.bb_instructions = EL a opening.bb_instructions :: DROP (SUC a) opening.bb_instructions` by
        metis_tac[DROP_BY_DROP_SUC] >> metis_tac[CONS_11]) >>
   mp_tac (Q.INST [`bb` |-> `closing:basic_block`, `lo` |-> `0:num`, `n` |-> `SUC r`]
-    inl_restore_splice_caller_slice) >>
+    inl_restore_splice_caller_slice_at) >>
   impl_tac >- (simp[] >> strip_tac >> fs[]) >>
   simp[] >> strip_tac >>
   rename1 `TAKE (SUC r) tclose.bb_instructions = TAKE (SUC r) closing.bb_instructions` >>
@@ -2138,8 +2222,8 @@ Proof
   qexistsl_tac [`tb`, `k`, `tclose`] >> Cases_on `opening = EL b caller.fn_blocks` >> fs[]
 QED
 
-Theorem inl_restore_splice_caller_window:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_splice_caller_window_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2154,10 +2238,10 @@ Proof
   strip_tac >>
   Cases_on `opening = closing`
   >- (`mids = []` by fs[extend_restore_ok_def, LET_THM] >> gvs[] >>
-      drule_all inl_restore_caller_same_block >> strip_tac >>
+      drule_all inl_restore_caller_same_block_at >> strip_tac >>
       qexistsl_tac [`tb`, `ta`, `[]`, `tb`, `tr`] >> simp[]) >>
   drule_all inl_restore_splice_cfg >> strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
   qpat_x_assum `out = fix_inline_phis _ _ _ _` kall_tac >>
   `MEM opening caller.fn_blocks /\ MEM closing caller.fn_blocks /\
     EVERY (\bb. MEM bb caller.fn_blocks) mids /\
@@ -2197,9 +2281,7 @@ Proof
      metis_tac[inline_da_block_label, makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
   `EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
       get_successors (LAST bb.bb_instructions)) caller.fn_blocks` by
-    (`o1_fn_shape (reachable_ctx C) caller` by
-      (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-     fs[o1_fn_shape_def, fn_shape_ok_def] >> metis_tac[inl_restore_window_block_shape]) >>
+    metis_tac[inline_source_instruction_shape_at, inl_restore_window_block_shape] >>
   `inl_restore_cfg_region caller.fn_blocks opening mids closing` by
     (mp_tac (Q.INST [`bbs` |-> `caller.fn_blocks`] inl_restore_window_cfg) >>
      simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
@@ -2218,6 +2300,23 @@ Proof
   mp_tac (Q.INST [`bbs` |-> `caller.fn_blocks`, `tbs` |-> `out.fn_blocks`, `tr` |-> `r:num`]
     inl_restore_window_same_code) >>
   simp[inl_restore_interior_def]
+QED
+
+Theorem inl_restore_splice_caller_window:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok caller.fn_blocks opening a mids closing r ==>
+  ?topening ta tmids tclosing tr.
+    extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+    EL ta topening.bb_instructions = EL a opening.bb_instructions /\
+    EL tr tclosing.bb_instructions = EL r closing.bb_instructions /\
+    inl_restore_interior topening ta tmids tclosing tr =
+      inl_restore_interior opening a mids closing r
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_caller_window_at))
 QED
 
 Theorem inl_restore_rewrite_use_origin[local]:
@@ -2640,8 +2739,8 @@ Proof
   fs[SUBSET_DEF, MEM_FILTER] >> metis_tac[]
 QED
 
-Theorem inl_restore_splice_callee_confined:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_splice_callee_confined_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -2663,10 +2762,10 @@ Theorem inl_restore_splice_callee_confined:
   inl_restore_confined out topening ta tmids tclosing tr
 Proof
   strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
-  `wf_function callee` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`f` |-> `callee`] inline_source_instruction_shape_at) >>
+  `canonical_param_prefix callee` by metis_tac[inl_restore_source_param] >>
   `ALL_DISTINCT (fn_insts callee) /\ ALL_DISTINCT (fn_insts out)` by
     metis_tac[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
   qpat_assum `inl_restore_confined callee _ _ _ _ _`
@@ -2720,6 +2819,32 @@ Proof
     fs[inline_inst_fields_def, clone_instruction_def] >>
   fs[inl_restore_confined_def, EXTENSION, MEM_FILTER, SUBSET_DEF, IN_IMAGE] >>
   metis_tac[]
+QED
+
+Theorem inl_restore_splice_callee_confined:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,k) /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r /\
+  inl_restore_confined callee opening a mids closing r /\
+  ALL_DISTINCT mids /\
+  extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+  ALL_DISTINCT tmids /\
+  inline_inst_fields (EL ta topening.bb_instructions) =
+    inline_inst_fields (clone_instruction (inline_prefix ist.is_inline_count)
+      (fn_labels callee) (EL a opening.bb_instructions)) /\
+  inline_inst_fields (EL tr tclosing.bb_instructions) =
+    inline_inst_fields (clone_instruction (inline_prefix ist.is_inline_count)
+      (fn_labels callee) (EL r closing.bb_instructions)) /\
+  MAP inline_inst_fields (inl_restore_interior topening ta tmids tclosing tr) =
+    MAP inline_inst_fields (MAP (clone_instruction (inline_prefix ist.is_inline_count) (fn_labels callee))
+      (inl_restore_interior opening a mids closing r)) ==>
+  inl_restore_confined out topening ta tmids tclosing tr
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_callee_confined_at))
 QED
 
 Theorem inl_restore_same_position[local]:
@@ -3465,8 +3590,8 @@ Proof
   metis_tac[functionInlinerSiteFitFreshVarsTheory.inl_fit_reachable_var_fresh, MEM]
 QED
 
-Theorem inl_restore_splice_callee_redefined:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_splice_callee_redefined_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -3488,14 +3613,14 @@ Proof
   strip_tac >>
   drule_all inl_restore_clone_splice_layout >> strip_tac >>
   drule_all find_invoke_site_indices >> simp[] >> strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) callee /\ canonical_param_prefix callee /\
-    fn_defs_reach_uses callee` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
-  `wf_function callee /\ fn_inst_wf callee /\ EVERY inst_shape_ok (fn_insts callee) /\
-    fn_entry_label callee = SOME (HD callee.fn_blocks).bb_label` by
-    fs[o1_fn_shape_def, fn_shape_ok_def, wf_function_def, fn_has_entry_def,
-       fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`f` |-> `callee`] inline_source_instruction_shape_at) >>
+  `canonical_param_prefix callee` by metis_tac[inl_restore_source_param] >>
+  `fn_defs_reach_uses callee` by metis_tac[inliner_reachable_fn_shape_at] >>
+  `fn_entry_label callee = SOME (HD callee.fn_blocks).bb_label` by
+    (Cases_on `callee.fn_blocks` >>
+     fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def]) >>
   `EVERY (\bb. bb_well_formed bb /\
     extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
       callee.fn_blocks /\
@@ -3570,6 +3695,30 @@ Proof
     `roots` |-> `pointer_derived_vars callee {v}`, `lbl` |-> `src:string`,
     `tb` |-> `bb:basic_block`, `args` |-> `call_args:operand list`] inl_restore_callee_read_after_restore) >>
   simp[] >> metis_tac[]
+QED
+
+Theorem inl_restore_splice_callee_redefined:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok callee.fn_blocks opening a mids closing r /\
+  inl_restore_confined callee opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use callee closing r (pointer_derived_vars callee {v}) /\
+  extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+  inl_restore_confined out topening ta tmids tclosing tr /\
+  (EL ta topening.bb_instructions).inst_outputs =
+    [STRCAT (inline_prefix ist.is_inline_count) v] /\
+  topening.bb_label = STRCAT (inline_prefix ist.is_inline_count) opening.bb_label /\
+  tclosing.bb_label = STRCAT (inline_prefix ist.is_inline_count) closing.bb_label /\
+  MAP (\bb. bb.bb_label) tmids =
+    MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) mids ==>
+  inl_restore_redefined_before_use out tclosing tr
+    (pointer_derived_vars out {STRCAT (inline_prefix ist.is_inline_count) v})
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_callee_redefined_at))
 QED
 
 Definition inl_restore_caller_pos_def:
@@ -3950,7 +4099,7 @@ QED
 
 
 Theorem inl_restore_splice_caller_nonphi_position[local]:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -3970,7 +4119,7 @@ Proof
   rename1 `find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (jb,ji)` >>
   `jb = b /\ ji = i` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
   qpat_x_assum `jb = b` SUBST_ALL_TAC >> qpat_x_assum `ji = i` SUBST_ALL_TAC >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
   qabbrev_tac `split = EL b caller.fn_blocks` >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `ret = return_block_label p ist.is_label_counter` >>
@@ -3996,8 +4145,8 @@ Proof
   rpt strip_tac >> metis_tac[EL_MEM, MEM_TAKE, MEM_DROP_IMP]
 QED
 
-Theorem inl_restore_splice_caller_redefined:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_splice_caller_redefined_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
@@ -4014,11 +4163,10 @@ Theorem inl_restore_splice_caller_redefined:
   inl_restore_redefined_before_use out tclosing tr (pointer_derived_vars out {v})
 Proof
   strip_tac >> drule_all inl_restore_splice_cfg >> strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
   drule_all inl_restore_splice_caller_derived >> strip_tac >>
-  `fn_inst_wf caller /\ EVERY inst_shape_ok (fn_insts caller)` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM,
-        o1_fn_shape_def, fn_shape_ok_def] >> metis_tac[]) >>
+  `fn_inst_wf caller /\ EVERY (inst_shape_ok_at shape) (fn_insts caller)` by
+    metis_tac[inline_source_instruction_shape_at] >>
   `EVERY (\bb. bb_well_formed bb /\
     extend_window_targets (LAST bb.bb_instructions) = get_successors (LAST bb.bb_instructions))
        caller.fn_blocks /\
@@ -4089,7 +4237,7 @@ Proof
   `!ri. MEM ri (fn_insts callee) /\ (ri.inst_opcode = RET \/ ri.inst_opcode = RETFMP) ==>
     raw_return_user_arity ri = SOME (LENGTH (EL i split.bb_instructions).inst_outputs) /\
     label_positions_ok ri` by
-      (mp_tac (Q.INST [`b` |-> `b:num`, `i` |-> `i:num`] inline_da_selected_return_layout) >>
+      (mp_tac (Q.INST [`b` |-> `b:num`, `i` |-> `i:num`] inline_da_selected_return_layout_at) >>
        simp[GSYM markerTheory.Abbrev_def]) >>
   `!l tb. lookup_block l out.fn_blocks = SOME tb /\
     ~MEM l (fn_labels caller) /\ l <> ret /\ fn_cfg_edge out l ret /\
@@ -4136,6 +4284,27 @@ Proof
   fs[inl_restore_redefined_before_use_def] >> metis_tac[]
 QED
 
+Theorem inl_restore_splice_caller_redefined:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  extend_restore_ok caller.fn_blocks opening a mids closing r /\
+  inl_restore_confined caller opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  inl_restore_redefined_before_use caller closing r (pointer_derived_vars caller {v}) /\
+  extend_restore_ok out.fn_blocks topening ta tmids tclosing tr /\
+  inl_restore_confined out topening ta tmids tclosing tr /\
+  EL ta topening.bb_instructions = EL a opening.bb_instructions /\
+  EL tr tclosing.bb_instructions = EL r closing.bb_instructions /\
+  inl_restore_interior topening ta tmids tclosing tr =
+    inl_restore_interior opening a mids closing r ==>
+  inl_restore_redefined_before_use out tclosing tr (pointer_derived_vars out {v})
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_splice_caller_redefined_at))
+QED
+
 
 Triviality inl_restore_decode_window_nub:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
@@ -4167,8 +4336,8 @@ Proof
   fs[inline_da_clone_operand_var, SUBSET_DEF, IN_IMAGE] >> metis_tac[stringTheory.STRCAT_11]
 QED
 
-Theorem inl_restore_discipline_inline_one_site:
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+Theorem inl_restore_discipline_inline_one_site_at:
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inl_restore_discipline caller /\ inl_restore_discipline callee /\
@@ -4176,9 +4345,9 @@ Theorem inl_restore_discipline_inline_one_site:
   inl_restore_discipline out
 Proof
   strip_tac >>
-  drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  drule_all inline_one_site_syntax_from_context_at >> strip_tac >>
   `wf_function caller /\ wf_function callee` by
-    (fs[inliner_shape_ok_def, reachable_ctx_def, EVERY_MEM, MEM_FILTER, LET_THM] >> metis_tac[]) >>
+    (fs[reachable_ctx_def, MEM_FILTER] >> metis_tac[inliner_shape_context_functions_at, EVERY_MEM]) >>
   `?b i. find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i)` by
     (drule inline_one_site_cases >> metis_tac[]) >>
   simp[inl_restore_discipline_def] >> rpt strip_tac >>
@@ -4194,9 +4363,9 @@ Proof
         extend_decode_window_ok caller so sa sm sc sr /\
         inl_restore_confined caller so sa sm sc sr /\ (EL sa so.bb_instructions).inst_outputs = [v] /\
         inl_restore_redefined_before_use caller sc sr (pointer_derived_vars caller {v})` by metis_tac[] >>
-       drule_all inl_restore_splice_caller_window >> strip_tac >>
+       drule_all inl_restore_splice_caller_window_at >> strip_tac >>
        drule_all inl_restore_splice_caller_confined >> strip_tac >>
-       drule_all inl_restore_splice_caller_redefined >> strip_tac >>
+       drule_all inl_restore_splice_caller_redefined_at >> strip_tac >>
        `extend_decode_window_ok out topening ta tmids tclosing tr` by
          (simp[inl_decode_window_interior] >>
           `inl_decode_window_code_ok (pointer_derived_vars caller {v})
@@ -4226,21 +4395,19 @@ Proof
   `ALL_DISTINCT (MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) (nub sm))` by
     (`ALL_DISTINCT (fn_labels callee) /\ EVERY (\bb. MEM bb callee.fn_blocks) (nub sm)` by
        (fs[extend_restore_ok_def, LET_THM] >>
-        `o1_fn_shape (reachable_ctx C) callee` by
-          (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-        fs[o1_fn_shape_def, fn_shape_ok_def, wf_function_def]) >>
+        metis_tac[inliner_shape_context_functions_at, EVERY_MEM, reachable_ctx_def, MEM_FILTER, wf_function_def]) >>
      irule ALL_DISTINCT_MAP_INJ >> fs[EVERY_MEM, stringTheory.STRCAT_11] >>
      metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block]) >>
   qpat_x_assum `extend_restore_ok callee.fn_blocks so sa sm sc sr` kall_tac >>
   qpat_x_assum `inl_restore_confined callee so sa sm sc sr` kall_tac >>
-  drule_all inl_restore_splice_callee_window >> strip_tac >>
+  drule_all inl_restore_splice_callee_window_at >> strip_tac >>
   `ALL_DISTINCT tmids` by metis_tac[ALL_DISTINCT_MAP] >>
   `ALL_DISTINCT (nub sm)` by simp[] >>
-  drule_all inl_restore_splice_callee_confined >> strip_tac >>
+  drule_all inl_restore_splice_callee_confined_at >> strip_tac >>
   `(EL ta topening.bb_instructions).inst_outputs =
     [STRCAT (inline_prefix ist.is_inline_count) v]` by
     fs[inline_inst_fields_def, clone_instruction_def] >>
-  drule_all inl_restore_splice_callee_redefined >> strip_tac >>
+  drule_all inl_restore_splice_callee_redefined_at >> strip_tac >>
   `extend_decode_window_ok out topening ta tmids tclosing tr` by
     (simp[inl_decode_window_interior] >>
      `inl_decode_window_code_ok (pointer_derived_vars callee {v})
@@ -4262,6 +4429,31 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_restore_discipline_inline_one_site:
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inl_restore_discipline caller /\ inl_restore_discipline callee /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  inl_restore_discipline out
+Proof
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inl_restore_discipline_inline_one_site_at))
+QED
+
+Theorem inline_at_site_reachable_restore_discipline_at:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok_at shape C /\ inliner_site_fresh C ist /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
+  EVERY inl_restore_discipline (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  drule_all (SIMP_RULE bool_ss [EVERY_MEM] inline_at_site_reachable_origin_at) >>
+  strip_tac >> metis_tac[inl_restore_discipline_inline_one_site_at]
+QED
+
 Theorem inline_at_site_reachable_restore_discipline:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -4270,9 +4462,8 @@ Theorem inline_at_site_reachable_restore_discipline:
   EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
   EVERY inl_restore_discipline (reachable_ctx (C with ctx_functions := fns)).ctx_functions
 Proof
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  drule_all (SIMP_RULE bool_ss [EVERY_MEM] inline_at_site_reachable_origin) >>
-  strip_tac >> metis_tac[inl_restore_discipline_inline_one_site]
+  ACCEPT_TAC (REWRITE_RULE [inliner_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inline_at_site_reachable_restore_discipline_at))
 QED
 
 Theorem inl_restore_cfg_region_entry[local]:

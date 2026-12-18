@@ -4136,7 +4136,7 @@ Proof
   metis_tac[inline_prefix_not_reserved]
 QED
 
-Theorem inline_source_instruction_shape_at[local]:
+Theorem inline_source_instruction_shape_at:
   inliner_shape_ok_at shape C /\ MEM f (reachable_ctx C).ctx_functions ==>
   wf_function f /\ fn_inst_wf f /\ EVERY (inst_shape_ok_at shape) (fn_insts f) /\
   no_dret f /\ inliner_phi_labels_closed f /\
