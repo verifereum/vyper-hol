@@ -89,27 +89,6 @@ Proof
   drule icf_assign_root_cong >> simp[]
 QED
 
-Theorem icf_collect_aliases_no_assign:
-  !md dfg root.
-    EVERY (\inst. inst.inst_opcode <> ASSIGN) (dfg_get_uses dfg root) ==>
-    icf_collect_aliases md dfg root = SOME {root}
-Proof
-  rw[icf_collect_aliases_def] >>
-  `icf_aliases_step dfg {root} = (F, {root})` by
-    (simp[icf_aliases_step_def] >>
-     `BIGUNION (IMAGE (\inst. if inst.inst_opcode = ASSIGN then
-                      case inst.inst_outputs of [out] => {out} | _ => {}
-                    else {}) (set (dfg_get_uses dfg root))) DIFF {root} = {}` by
-       (fs[EXTENSION, EVERY_MEM, PULL_EXISTS] >> rw[] >>
-        metis_tac[]) >>
-     `!U r:string. U DIFF {r} = {} ==> {r} UNION U = {r}` by
-       (pure_rewrite_tac[EXTENSION, IN_DIFF, NOT_IN_EMPTY, IN_UNION, IN_SING] >>
-        metis_tac[]) >>
-     simp[] >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
-  ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >> simp[] >>
-  ONCE_REWRITE_TAC [WhileTheory.OWHILE_THM] >> simp[]
-QED
-
 Theorem icf_assign_root_some_subset:
   !md dfg visited v smaller r.
     smaller SUBSET md /\ icf_assign_root md dfg visited v = SOME r ==>

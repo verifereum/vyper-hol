@@ -192,8 +192,7 @@ Definition icf_get_callee_name_def:
     | _ => NONE
 End
 
-(* Check if invoke has a return buffer (first arg is memory return buffer).
-   Matches Python _invoke_has_return_buffer. *)
+(* Check if invoke has a return buffer using the user operand count. *)
 Definition icf_invoke_has_ret_buf_def:
   icf_invoke_has_ret_buf (fn_meta : (string, invoke_fn_meta) fmap)
                          (functions : ir_function list)
@@ -201,14 +200,16 @@ Definition icf_invoke_has_ret_buf_def:
     case icf_get_callee_name inst of
       NONE => F
     | SOME name =>
-        if ~EXISTS (\fn. fn.fn_name = name) functions then F
-        else
-        case FLOOKUP fn_meta name of
+        case FIND (\fn. fn.fn_name = name) functions of
           NONE => F
-        | SOME meta =>
-            let invoke_arg_count = LENGTH inst.inst_operands - 1 in
-            if invoke_arg_count <> meta.ifm_invoke_param_count then F
-            else meta.ifm_has_memory_return_buffer
+        | SOME callee =>
+            case FLOOKUP fn_meta name of
+              NONE => F
+            | SOME meta =>
+                let user_arg_count = LENGTH inst.inst_operands -
+                  (if IS_SOME (fn_hidden_fmp_param callee) then 2 else 1) in
+                if user_arg_count <> meta.ifm_invoke_param_count then F
+                else meta.ifm_has_memory_return_buffer
 End
 
 (* Check if an invoke operand at position pos is readonly.
