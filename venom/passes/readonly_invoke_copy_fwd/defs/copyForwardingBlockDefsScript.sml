@@ -16,9 +16,9 @@
  * Departure from the pinned code: where it raises, this blocks.  That is
  * reading an ALLOCA size (Allocation.alloca_size, memory_location.py:35-37;
  * copy_forwarding.py:359-361): the destination's only where
- * should_block_forwarding reads it (copy_forwarding.py:98 for a
+ * should_block_forwarding reads it (copy_forwarding.py:96 for a
  * non-literal copy size, :305 when the destination expansion is counted),
- * a source's at :125, a callee's in the frame walk.
+ * a source's at :129, a callee's in the frame walk.
  *)
 Theory copyForwardingBlockDefs
 Ancestors
