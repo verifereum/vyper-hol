@@ -5,7 +5,7 @@ Ancestors
   codegenRel passSimulationProps dftCommutation dftBlockSim dftScheduleOrder dftSsaPreserve stateFrame
   finite_map list rich_list pred_set
   o1ContractSimplifyCfgSrcFrame dftGasToListReachBoundary o1FrameLockstep
-  makeSsaCurrentRuntime instIdxIndep venomInstProofs1 runInstsExecBlockProps
+  makeSsaCurrentRuntime instIdxIndep venomInstProofs1 runInstsExecBlockProps decodeStopReach
 
 Theorem make_ssa_order_phi_actions[local]:
   EVERY (\i. i.inst_opcode <> PHI) tail ==>
@@ -371,28 +371,35 @@ Proof
   gvs[get_instruction_def, AllCaseEqs()] >> simp[DROP_CONS_EL]
 QED
 
-Theorem make_ssa_order_replay_param_prefix:
+Theorem make_ssa_order_while_active[local]:
+  frame_reachable_while Q vs C stk PG G tn fn i s ==> active_inst fn i s
+Proof
+  metis_tac[frame_reachable_while_unrestricted, scfg_frame_reachable_active]
+QED
+
+Theorem make_ssa_order_replay_param_prefix[local]:
+  (!G tn fn i s. is_param_opcode i.inst_opcode ==> Q G tn fn i s) ==>
   !ps s G tn i.
     ALL_DISTINCT (fn_labels fn) /\
-    frame_reachable vs C stk PG G tn fn i s /\
+    frame_reachable_while Q vs C stk PG G tn fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     DROP s.vs_inst_idx bb.bb_instructions = ps ++ j::tail /\
     make_ssa_params_ready ps s ==>
-    frame_reachable vs C stk PG (make_ssa_param_provenance ps PG G)
+    frame_reachable_while Q vs C stk PG (make_ssa_param_provenance ps PG G)
       (make_ssa_param_taint ps tn) fn j
       (make_ssa_param_updates (make_ssa_param_reads ps s) s with
         vs_inst_idx := s.vs_inst_idx + LENGTH ps)
 Proof
-  Induct >- (
+  strip_tac >> Induct >- (
     simp[make_ssa_params_ready_def] >> rpt strip_tac >>
     `i = j` suffices_by (strip_tac >> gvs[]) >>
     `active_inst fn j s` by metis_tac[make_ssa_order_drop_active] >>
-    metis_tac[scfg_frame_reachable_active, active_inst_lookup_distinct, optionTheory.SOME_11]) >>
+    metis_tac[make_ssa_order_while_active, active_inst_lookup_distinct, optionTheory.SOME_11]) >>
   rpt gen_tac >> simp[make_ssa_params_ready_def] >> strip_tac >>
   rename1 `is_param_opcode p.inst_opcode` >>
   `i = p` by
     (imp_res_tac make_ssa_order_drop_active >>
-     metis_tac[scfg_frame_reachable_active, active_inst_lookup_distinct, optionTheory.SOME_11]) >>
+     metis_tac[make_ssa_order_while_active, active_inst_lookup_distinct, optionTheory.SOME_11]) >>
   qpat_x_assum `i = p` SUBST_ALL_TAC >>
   `?idx out. p.inst_operands = [Lit idx] /\ p.inst_outputs = [out]` by
     metis_tac[make_ssa_order_param_shape] >>
@@ -411,9 +418,9 @@ Proof
   `active_inst fn i' t` by
     (irule make_ssa_order_drop_active >> simp[Abbr `t`, Abbr `st`, update_var_def] >>
      metis_tac[]) >>
-  `frame_reachable vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t` by
-    (simp[Abbr `t`] >> irule frame_reachable_next >>
-     simp[] >> metis_tac[scfg_frame_reachable_active]) >>
+  `frame_reachable_while Q vs C stk PG (step_prov PG G p st) (step_taint p s st tn) fn i' t` by
+    (simp[Abbr `t`] >> irule frame_reachable_while_next >>
+     simp[] >> metis_tac[make_ssa_order_while_active]) >>
   `make_ssa_params_ready ps t` by simp[make_ssa_params_ready_def, Abbr `t`, Abbr `st`, update_var_def] >>
   `step_prov PG G p st = step_prov PG G p ARB` by
     (drule_all make_ssa_order_param_ghost >> simp[]) >>
@@ -494,13 +501,14 @@ Proof
      lookup_block_map, makeSsaOrderTheory.make_ssa_order_block_label]
 QED
 
-Theorem make_ssa_order_cut_align:
+Theorem make_ssa_order_cut_align_while:
+  (!G tn fn i s. is_param_opcode i.inst_opcode ==> Q G tn fn i s) /\
   wf_function fn /\ wf_ssa fn /\
-  frame_reachable vs C stk PG G tn fn j s /\
+  frame_reachable_while Q vs C stk PG G tn fn j s /\
   active_inst (ordered_fn fn) i t /\ ~is_param_opcode i.inst_opcode /\
   make_ssa_order_cut fn s t ps ==>
   ?u G0 tn0 rest.
-    frame_reachable vs C stk PG G0 tn0 fn i u /\
+    frame_reachable_while Q vs C stk PG G0 tn0 fn i u /\
     make_ssa_order_cut fn u t rest /\
     make_ssa_param_provenance ps PG G = make_ssa_param_provenance rest PG G0 /\
     make_ssa_param_taint ps tn = make_ssa_param_taint rest tn0 /\
@@ -520,7 +528,10 @@ Proof
   drule_all make_ssa_order_tail_ordinary >> strip_tac >>
   `make_ssa_params_ready prefix s /\ make_ssa_params_ready (order_params tail) s` by
     fs[make_ssa_params_ready_def, EVERY_APPEND] >>
-  drule_all make_ssa_order_replay_param_prefix >> strip_tac >>
+  qpat_assum `!G tn fn i s. is_param_opcode i.inst_opcode ==> Q G tn fn i s`
+    (mp_tac o MP (Q.INST [`C` |-> `C`, `j` |-> `i`]
+      make_ssa_order_replay_param_prefix)) >>
+  disch_then drule_all >> strip_tac >>
   qabbrev_tac `u = make_ssa_param_updates (make_ssa_param_reads prefix s) s with
                     vs_inst_idx := s.vs_inst_idx + LENGTH prefix` >>
   `u.vs_params = s.vs_params /\ u.vs_return_pc_token = s.vs_return_pc_token /\
@@ -559,6 +570,23 @@ Proof
         (mp_tac o REWRITE_RULE [th] o SYM) TAKE_DROP) >>
     simp_tac pure_ss [APPEND_ASSOC, APPEND] >> DISCH_THEN ACCEPT_TAC) >>
   simp[]
+QED
+
+Theorem make_ssa_order_cut_align:
+  wf_function fn /\ wf_ssa fn /\
+  frame_reachable vs C stk PG G tn fn j s /\
+  active_inst (ordered_fn fn) i t /\ ~is_param_opcode i.inst_opcode /\
+  make_ssa_order_cut fn s t ps ==>
+  ?u G0 tn0 rest.
+    frame_reachable vs C stk PG G0 tn0 fn i u /\
+    make_ssa_order_cut fn u t rest /\
+    make_ssa_param_provenance ps PG G = make_ssa_param_provenance rest PG G0 /\
+    make_ssa_param_taint ps tn = make_ssa_param_taint rest tn0 /\
+    (!p x. MEM p rest /\ MEM x p.inst_outputs ==>
+      ~MEM (Var x) i.inst_operands /\ ~MEM x i.inst_outputs)
+Proof
+  mp_tac (Q.INST [`Q` |-> `\G tn fn i s. T`] make_ssa_order_cut_align_while) >>
+  simp[frame_reachable_unguarded]
 QED
 
 Theorem make_ssa_order_tail_skip_ordinary[local]:
