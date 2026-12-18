@@ -270,8 +270,7 @@ Theorem trace_abort_last:
     MEM (TraceVisit p d fn c t) (trace_context orc fuel ctx s) /\
     MEM (TraceVisit p d fn i u) (trace_context orc fuel ctx s) /\
     c.inst_opcode <> GAS /\ c.inst_opcode <> INVOKE /\
-    step_inst_base c t = Abort a w /\
-    u.vs_current_bb = t.vs_current_bb ==>
+    step_inst_base c t = Abort a w ==>
     u.vs_inst_idx <= t.vs_inst_idx
 Proof
   rpt gen_tac >>
