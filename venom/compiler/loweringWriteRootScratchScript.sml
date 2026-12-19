@@ -6575,9 +6575,17 @@ Proof
     comp_ignore_bind_def] >> BETA_TAC >> rpt no_write_abi_basic_tac
 QED
 
+Triviality no_write_abi_end_check:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_abi_decode_end_check end_op hi)
+Proof
+  BETA_TAC >> PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_end_check_def, comp_ignore_bind_def] >>
+  BETA_TAC >> rpt no_write_abi_basic_tac
+QED
+
 val no_write_abi_read_tac = FIRST [
   MATCH_ACCEPT_TAC (full_beta no_write_abi_dec_addr),
   MATCH_ACCEPT_TAC (full_beta no_write_abi_range_check),
+  MATCH_ACCEPT_TAC (full_beta no_write_abi_end_check),
   no_write_abi_basic_tac];
 
 Triviality no_write_abi_getelemptr:
@@ -6586,7 +6594,8 @@ Triviality no_write_abi_getelemptr:
     (compile_getelemptr_abi src dyn off opc bop hi)
 Proof
   BETA_TAC >> disch_tac >>
-  PURE_REWRITE_TAC [abiEncoderTheory.compile_getelemptr_abi_def, comp_ignore_bind_def] >>
+  PURE_REWRITE_TAC [abiEncoderTheory.compile_getelemptr_abi_def,
+    abiEncoderTheory.compile_abi_decode_ptr_bound_def, comp_ignore_bind_def] >>
   BETA_TAC >> rpt no_write_abi_read_tac
 QED
 
@@ -6597,7 +6606,7 @@ Triviality no_write_abi_dyn_elem_ptr:
 Proof
   BETA_TAC >> disch_tac >>
   PURE_REWRITE_TAC [abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
-    comp_ignore_bind_def] >> BETA_TAC >>
+    abiEncoderTheory.compile_abi_decode_ptr_bound_def, comp_ignore_bind_def] >> BETA_TAC >>
   rpt no_write_abi_read_tac
 QED
 
@@ -6659,14 +6668,13 @@ Proof
   PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
   ntac 7 (no_write_abi_decode_tac []) >>
   IF_CASES_TAC
-  >- (match_mp_tac (full_beta write_step_abi_decode_copy) >> simp[]) >>
-  ntac 2 write_no_write_bind_tac >>
-  abi_scalar_tac ``[dst]:operand list`` `data_sz` >>
-  abi_add_offset_tac ``[dst]:operand list`` `last_word` >>
-  abi_store_tac ``[last_word; dst]:operand list`` >>
-  write_no_write_bind_tac >>
-  abi_consequence_tac ``:unit`` `^abi_pre [dst]` `\u. ^abi_pre [dst]` >>
-  abi_emit_tac ``[dst]:operand list``
+  >- (ntac 4 write_no_write_bind_tac >>
+      abi_scalar_tac ``[dst]:operand list`` `data_sz` >>
+      abi_add_offset_tac ``[dst]:operand list`` `last_word` >>
+      abi_store_tac ``[last_word; dst]:operand list`` >>
+      abi_consequence_tac ``:unit`` `^abi_pre [dst]` `\u. ^abi_pre [dst]` >>
+      abi_emit_tac ``[dst]:operand list``) >>
+  match_mp_tac (full_beta write_step_abi_decode_copy) >> simp[]
 QED
 
 Triviality write_step_abi_dec_array:
@@ -6898,7 +6906,7 @@ Proof
   PURE_REWRITE_TAC [builtinAbiTheory.lower_abi_decode_def, comp_ignore_bind_def,
     comp_bind_assoc] >> BETA_TAC >>
   PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
-  ntac 3 (no_write_abi_decode_tac []) >>
+  ntac 4 (no_write_abi_decode_tac []) >>
   abi_allocate_tac ``[]:operand list`` `buf` >>
   abi_bind_tac ``:unit`` ``[buf.buf_operand]:operand list`` >>
   conj_tac
@@ -7021,6 +7029,7 @@ Proof
   no_write_abi_decode_tac [no_write_extcodesize_check] >>
   ntac 2 write_no_write_bind_tac >>
   no_write_abi_decode_tac [no_write_ext_return_bound] >>
+  write_no_write_bind_tac >>
   abi_bind_tac ``:unit`` ``[dst]:operand list`` >>
   conj_tac >- (match_mp_tac write_step_abi_from_buf >> simp[]) >>
   gen_tac >> ntac 2 write_no_write_bind_tac >>
@@ -7085,6 +7094,7 @@ Proof
         `\v. ^abi_pre [result.buf_operand]` >>
       match_mp_tac (full_beta write_step_default_return) >> simp[]) >>
   no_write_abi_decode_tac [no_write_ext_return_bound] >>
+  write_no_write_bind_tac >>
   abi_bind_tac ``:unit`` ``[result.buf_operand]:operand list`` >>
   conj_tac
   >- (abi_consequence_tac ``:unit`` `^abi_pre [result.buf_operand]` `\u. ^abi_pre [result.buf_operand]` >>
