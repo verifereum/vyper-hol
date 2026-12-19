@@ -4095,3 +4095,82 @@ Proof
   invoke_contained_steps_tac [added_insts_comp_get_every] >>
   IF_CASES_TAC >> invoke_contained_steps_tac []
 QED
+
+Triviality return_emit_steps_invokes:
+  (!ce dst dt src sty st.
+    ci_mono st (SND (compile_store_memory_typed ce dst dt src sty st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_store_memory_typed ce dst dt src sty st)))) /\
+  (!key tr view st.
+    ci_mono st (SND (compile_nonreentrant_unlock key tr view st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_nonreentrant_unlock key tr view st)))) /\
+  (!ce ty sty value pc st.
+    ci_mono st (SND (compile_internal_return_from_env ce ty sty value pc st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_internal_return_from_env ce ty sty value pc st)))) /\
+  (!v p r ei m n k t w st.
+    ci_mono st (SND (compile_external_return v p r ei m n k t w st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_external_return v p r ei m n k t w st))))
+Proof
+  strip_assume_tac code_prefix_frame_primitives >>
+  strip_assume_tac code_prefix_frame_staging_steps >>
+  strip_assume_tac code_prefix_frame_abi_steps >>
+  `!op args. symbolic_frame ^code_prefix_frame (emit_op op args) /\
+             symbolic_frame ^code_prefix_frame (emit_void op args)` by
+    simp[symbolic_frame_emit_op, symbolic_frame_emit_void] >>
+  `!op args outs. symbolic_frame ^code_prefix_frame (emit_inst op args outs)` by
+    simp[symbolic_frame_emit_inst] >>
+  `!n. symbolic_frame ^code_prefix_frame (compile_alloc_buffer n)` by
+    simp[symbolic_frame_alloc_buffer] >>
+  `!k t w. symbolic_frame ^code_prefix_frame (compile_nonreentrant_unlock k t w)` by
+    simp[symbolic_frame_nonreentrant_unlock] >>
+  `!ce. symbolic_frame ^code_prefix_frame (compile_return_unlock ce)` by
+    simp[symbolic_frame_return_unlock] >>
+  `!a b n l k c. symbolic_frame ^code_prefix_frame (compile_word_copy_loop a b n l k c)` by
+    simp[symbolic_frame_word_copy, symbolic_frame_word_copy_base,
+         symbolic_frame_ptr_load, symbolic_frame_ptr_store] >>
+  `!ce dst dt src sty. symbolic_frame ^code_prefix_frame
+     (compile_store_memory_typed ce dst dt src sty)` by
+    (mp_tac (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` symbolic_frame_typed_copy_mutual)) >>
+     simp[symbolic_frame_byte_offset, symbolic_frame_copy_dynamic,
+          symbolic_frame_store_bytestring, symbolic_frame_copy_memory]) >>
+  `!ce ty sty v pc. symbolic_frame ^code_prefix_frame
+     (compile_internal_return_from_env ce ty sty v pc)` by
+    (rpt gen_tac >> simp[compile_internal_return_from_env_def, comp_ignore_bind_def] >>
+     rpt (FIRST [ho_match_mp_tac symbolic_frame_bind >> conj_tac, gen_tac,
+                 CHANGED_TAC (fs[compile_state_component_equality, symbolic_frame_internal_return]),
+                 BasicProvers.TOP_CASE_TAC])) >>
+  `!v p r ei m n k t w. symbolic_frame ^code_prefix_frame
+     (compile_external_return v p r ei m n k t w)` by
+    (rpt gen_tac >> simp[compile_external_return_def, comp_ignore_bind_def] >>
+     rpt (FIRST [ho_match_mp_tac symbolic_frame_bind >> conj_tac, gen_tac,
+                 CHANGED_TAC (fs[compile_state_component_equality]),
+                 BasicProvers.TOP_CASE_TAC, IF_CASES_TAC])) >>
+  simp[ci_mono_return_helpers, ci_mono_context_helpers, ci_mono_typed_memory_family] >>
+  rpt conj_tac >> rpt gen_tac >> irule opcode_preservation_invoke_suffix >>
+  simp(map no_invoke_opcode_rule [opcode_every_typed_copy, opcode_every_nonreentrant_unlock,
+    opcode_every_internal_return_from_env, opcode_every_external_return])
+QED
+
+Triviality contained_return_stmt_invokes:
+  (!e. eo = SOME e ==> ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
+  ^contained_unit_invokes func Q (compile_stmt ce lc ty (Return eo))
+Proof
+  Cases_on `eo` >> BETA_TAC >> simp[] >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def]
+  >- (Cases_on `ce.ce_return_pc` >> simp[] >>
+      TRY (rename1 `ce.ce_return_pc = SOME place` >> Cases_on `place` >> simp[]) >>
+      invoke_contained_steps_tac [] >>
+      Cases_on `ce.ce_ctor_exit_label` >> simp[fixed_emit_no_invoke] >>
+      Cases_on `ce.ce_nonreentrant` >> rename1 `(nr,rest)` >> PairCases_on `rest` >>
+      simp[] >> Cases_on `nr` >> invoke_contained_steps_tac [return_emit_steps_invokes]) >>
+  strip_tac >> drule contained_lower_value_invokes >> strip_tac >>
+  invoke_contained_steps_tac [] >>
+  Cases_on `ce.ce_return_pc` >> simp[LET_THM] >>
+  TRY (rename1 `ce.ce_return_pc = SOME place` >> Cases_on `place` >> simp[]) >>
+  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [return_emit_steps_invokes]),
+    IF_CASES_TAC])
+QED
