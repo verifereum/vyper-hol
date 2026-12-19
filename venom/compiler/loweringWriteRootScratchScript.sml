@@ -9949,3 +9949,230 @@ Proof
   Cases_on `type_bounds out` >>
   PURE_ASM_REWRITE_TAC [pairTheory.UNCURRY] >> BETA_TAC >> write_base_return_tac
 QED
+
+Triviality no_write_array_membership_loop:
+  (!v. ^(inst [alpha |-> ``:operand``] no_write_step) (load_element v)) ==>
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (compile_array_membership_loop v arr len elem_size off load_element cap inside)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Cases_on `cap` >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_array_membership_loop_def,
+    comp_ignore_bind_def, optionTheory.option_case_def] >> BETA_TAC
+  >- rpt (FIRST_ASSUM MATCH_ACCEPT_TAC ORELSE no_write_abi_basic_tac) >>
+  rpt (FIRST_ASSUM MATCH_ACCEPT_TAC ORELSE no_write_abi_basic_tac)
+QED
+
+Triviality no_write_var_array_membership:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_var_array_membership ce v vv ty inside)
+Proof
+  BETA_TAC >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_var_array_membership_def, LET_THM] >> BETA_TAC >>
+  match_mp_tac (full_beta no_write_bind) >> conj_tac
+  >- (IF_CASES_TAC >- MATCH_ACCEPT_TAC (full_beta no_write_ptr_load) >>
+      Cases_on `ty` >>
+      TRY (rename1 `ArrayT ety bound` >> Cases_on `bound`) >>
+      PURE_REWRITE_TAC [TypeBase.case_def_of ``:type``, TypeBase.case_def_of ``:bound``] >> BETA_TAC >>
+      simp[comp_return_def, ci_mono_refl, added_insts_def]) >>
+  gen_tac >> BETA_TAC >> match_mp_tac (full_beta no_write_array_membership_loop) >>
+  gen_tac >> MATCH_ACCEPT_TAC (full_beta no_write_ptr_load)
+QED
+
+Triviality write_step_bool_chain:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!ty e. ^write_child_step P first last func ce reserved (cfn ce ty e)) ==>
+  ^(inst [alpha |-> ``:unit``] write_base_step) P first last func ce reserved
+    (compile_bool_chain_ops cfn ce is_and result exit_lbl ops)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Induct_on `ops`
+  >- (PURE_REWRITE_TAC [exprLoweringTheory.compile_bool_chain_ops_def] >> write_base_return_tac) >>
+  gen_tac >> Cases_on `ops` >>
+  PURE_ONCE_REWRITE_TAC [exprLoweringTheory.compile_bool_chain_ops_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+  write_base_program_tac [] [close_write_tac (write_lower_child_tac REFL_CLAUSE)]
+QED
+
+Triviality write_step_concat_from_children:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!ty e. ^write_child_step P first last func ce reserved (cfn ce ty e)) ==>
+  ^write_child_step P first last func ce reserved
+    (compile_builtin_dispatch_body cfn ce rt ty (Concat max_len) args)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  abi_consequence_tac ``:vyper_value`` `^write_base_invariant P first last func ce reserved`
+    `\vv issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      ?buf. vv = LocatedValue rt (base_ptr buf) /\ ^usable_write_operand P func issued buf.buf_operand` >>
+  match_mp_tac (full_beta write_step_concat_builtin) >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> disch_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_base_invariant P first last func ce reserved`,
+    `post` |-> `\v. ^write_base_invariant P first last func ce reserved`,
+    `frame` |-> `\issued. ^cursor_frame P func data_ptr off_ptr issued`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_keep_issued))) >>
+  conj_tac >- write_lower_child_tac REFL_CLAUSE >>
+  MATCH_ACCEPT_TAC (GEN_ALL (full_beta cursor_frame_mono))
+QED
+
+
+val write_builtin_leaf_rules =
+  map (close_write_tac o write_base_nonwrite_rule_tac o SPEC_ALL)
+    ([no_write_binop, no_write_bytestring_hash, no_write_var_array_membership, no_write_keccak_bytes,
+      no_write_bytestring_src] @
+     List.concat (map CONJUNCTS [no_write_list_membership, no_write_small_builtins, no_write_builtin_math])) @
+  map (close_write_tac o write_base_rule_tac)
+    ([write_step_sha_bytes, write_step_address_accessor, write_step_method_id_runtime, write_step_bool_chain] @
+     List.concat (map (fn th => map DISCH_ALL (CONJUNCTS (UNDISCH th)))
+       [write_step_sha_words, write_step_keccak_words, write_step_ec_precompile_buffers, write_step_slice_sources])) @
+  [close_write_tac (write_base_rule_tac write_step_slice_data),
+   close_write_tac (write_base_rule_tac write_step_unwrap_value),
+   close_write_tac (write_lower_child_tac REFL_CLAUSE),
+   close_write_tac (abi_consequence_tac ``:vyper_value`` `^write_base_invariant P first last func ce reserved`
+     `^write_literal_post P first last func ce reserved` >>
+     write_base_rule_tac write_step_literal_vv)];
+
+val write_slice_tmp_tac =
+  write_on_bind ``compile_alloc_buffer``
+    (allocate_write_buffer_tac `tmp` >>
+     write_bind_tac ``:unit`` `\u. ^write_at P first last func ce reserved tmp.buf_operand` >>
+     conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+     gen_tac >> forget_write_address_tac ``:vyper_value``);
+
+Triviality write_step_builtin_slice:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!ty e. ^write_child_step P first last func ce reserved (cfn ce ty e)) ==>
+  ^write_child_step P first last func ce reserved
+    (compile_builtin_dispatch_body cfn ce rt ty (Slice max_len) args)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_builtin_dispatch_body_def,
+    vyperASTTheory.builtin_case_def, LET_THM] >> BETA_TAC >>
+  write_base_program_tac [write_slice_tmp_tac] write_builtin_leaf_rules
+QED
+
+
+Triviality write_ptr_result_as_bind:
+  as_ptr_val rt loc (m st) =
+    comp_bind m (\v. comp_return (LocatedValue rt (mk_ptr v loc))) st
+Proof
+  simp[exprBopLoweringTheory.as_ptr_val_pair, comp_bind_def, comp_return_def] >>
+  pairarg_tac >> simp[]
+QED
+
+Triviality write_step_builtin_make_array:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  (!ty e. ^write_child_step P first last func ce reserved (cfn ce ty e)) ==>
+  ^write_child_step P first last func ce reserved
+    (compile_builtin_dispatch_body cfn ce rt ty (MakeArray elem_ty_opt bound) args)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  Cases_on `elem_ty_opt` >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_builtin_dispatch_body_def] >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [LET_THM, vyperASTTheory.builtin_case_def,
+    optionTheory.option_case_def] >> BETA_TAC)) >>
+  normalize_write_action_tac >> allocate_write_buffer_tac `allocated` >>
+  PURE_REWRITE_TAC [write_ptr_result_as_bind] >>
+  write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved allocated.buf_operand` >>
+  conj_tac
+  >- (mp_tac (write_call_in_context (Q.INST [`buf` |-> `allocated.buf_operand`] write_step_make_tuple)) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qspecl_then [`args`,`tuple_literal_types rt args`,`0`] match_mp_tac) >>
+      gen_tac >> disch_tac >> first_assum (MATCH_ACCEPT_TAC o SPEC_ALL))
+  >- (gen_tac >> forget_write_address_tac ``:vyper_value`` >> write_base_return_tac)
+  >- (match_mp_tac (full_beta write_step_make_array) >>
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      gen_tac >> disch_tac >> first_assum (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
+  gen_tac >> forget_write_address_tac ``:vyper_value`` >> write_base_return_tac
+QED
+
+
+val write_digit_callback = ``\P first last func ce reserved.
+  !v digits bytes. ^(inst [alpha |-> ``:operand``] write_base_step) P first last func ce reserved
+    (compile_uint2str v digits bytes)``;
+
+val write_builtin_program_tac = write_base_program_tac [] write_builtin_leaf_rules;
+
+Triviality write_builtin_membership_case:
+  ((!es. ^write_child_step P first last func ce reserved (literal_arm es)) /\
+   ^write_child_step P first last func ce reserved array_arm) ==>
+  ^write_child_step P first last func ce reserved
+    (\st. case e of Builtin _ (MakeArray _ _) es => literal_arm es st | _ => array_arm st)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `(\st. case e of Builtin _ (MakeArray _ _) es => literal_arm es st | _ => array_arm st) =
+     array_arm \/
+     ?es. (\st. case e of Builtin _ (MakeArray _ _) es => literal_arm es st | _ => array_arm st) =
+       literal_arm es` by
+    (Cases_on `e` >>
+     TRY (rename1 `Builtin ann bi es` >> Cases_on `bi`) >>
+     simp[FUN_EQ_THM] >>
+     DISJ2_TAC >> qexists_tac `es` >> simp[]) >>
+  let
+    fun rewrite_arm th = PURE_REWRITE_TAC [GEN ``st:compile_state``
+      (full_beta (AP_THM th ``st:compile_state``))]
+  in pop_assum rewrite_arm end >>
+  FIRST [first_assum (MATCH_ACCEPT_TAC o SPEC_ALL), conj_tac >> first_assum ACCEPT_TAC]
+QED
+
+val write_builtin_bop_tac =
+  write_split_result_tac
+  >- (normalize_write_action_tac >>
+      write_base_bind_tac ``:operand`` >>
+      conj_tac >- write_lower_child_tac REFL_CLAUSE >>
+      gen_tac >>
+      ho_match_mp_tac (full_beta write_builtin_membership_case) >>
+      conj_tac >> write_builtin_program_tac) >>
+  write_builtin_program_tac;
+
+Triviality write_step_builtin_body_with_digits:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^write_expr_callback P first last func reserved cfn /\
+  ^write_digit_callback P first last func ce reserved ==>
+  ^write_child_step P first last func ce reserved
+    (compile_builtin_dispatch_body cfn ce rt ty bi args)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  qpat_assum `!cenv ty e. (!st. ci_mono st (SND (cfn cenv ty e st))) /\ _`
+    (qspec_then `ce` assume_tac) >>
+  mp_tac (write_call_in_context write_step_call_children) >>
+  impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 kall_tac ASSUME_TAC)) >>
+  Cases_on `bi` >>
+  TRY (close_write_tac (write_base_rule_tac write_step_concat_from_children)) >>
+  TRY (close_write_tac (write_base_rule_tac write_step_builtin_slice)) >>
+  TRY (close_write_tac (write_base_rule_tac write_step_builtin_make_array)) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_builtin_dispatch_body_def,
+    vyperASTTheory.builtin_case_def, LET_THM] >> BETA_TAC
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_bop_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac
+  >- write_builtin_program_tac >>
+  write_builtin_program_tac
+QED
