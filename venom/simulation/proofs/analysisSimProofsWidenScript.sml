@@ -125,24 +125,22 @@ Proof
   simp_tac std_ss [LET_THM, aft_widen_eq_aft, df_widen_at_eq_df_at] >>
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `cfg = cfg_analyze fn` >>
-  qabbrev_tac `wresult = df_analyze_widen Forward bottom join widen threshold
-    transfer edge_transfer ctx entry_val fn` >>
-  qabbrev_tac `result = widen_to_df wresult` >>
-  qabbrev_tac `bt = analysis_block_transform bottom result f` >>
+  qabbrev_tac `dresult = widen_to_df result` >>
+  qabbrev_tac `bt = analysis_block_transform bottom dresult f` >>
   `!b. (bt b).bb_label = b.bb_label` by
     simp[Abbr `bt`, analysisSimProofsBaseTheory.abt_label] >>
   qsuff_tac
     `!fuel run_ctx s1 s2.
        R_ok s1 s2 /\ s1.vs_inst_idx = 0 /\
        MEM s1.vs_current_bb cfg.cfg_dfs_pre /\
-       sound (df_at bottom result s1.vs_current_bb 0) s1 /\
+       sound (df_at bottom dresult s1.vs_current_bb 0) s1 /\
        state_inv s1 ==>
        (?e. run_blocks fuel run_ctx fn s1 = Error e) \/
        lift_result R_ok R_term R_term (run_blocks fuel run_ctx fn s1)
          (run_blocks fuel run_ctx (function_map_transform bt fn) s2)`
   >- (
     rpt strip_tac >>
-    first_x_assum (qspecl_then [`fuel`, `ctx'`, `s`, `s`] mp_tac) >>
+    first_x_assum (qspecl_then [`fuel`, `ctx`, `s`, `s`] mp_tac) >>
     impl_tac
     >- (rpt conj_tac
         >- (irule vsr_R_ok_refl >> metis_tac[])
@@ -178,11 +176,11 @@ Proof
         gvs[AllCaseEqs()] >> metis_tac[])) >> gvs[]) >>
   (* Normalize sound assumption: s1.vs_current_bb → s2.vs_current_bb
      (can't use gvs[] in widen context — times out with Abbrev) *)
-  qpat_x_assum `sound (df_at bottom result s1.vs_current_bb 0) s1`
+  qpat_x_assum `sound (df_at bottom dresult s1.vs_current_bb 0) s1`
     (fn th =>
       qpat_assum `s1.vs_current_bb = s2.vs_current_bb`
         (fn eq => assume_tac (REWRITE_RULE [eq] th))) >>
-  sg `sound (df_at bottom result bb.bb_label 0) s2`
+  sg `sound (df_at bottom dresult bb.bb_label 0) s2`
   >- (qpat_x_assum `!v a b. R_ok a b /\ sound v a ==> sound v b`
       (fn th => irule th) >>
     qexists_tac `s1` >> simp[]) >>
@@ -197,7 +195,7 @@ Proof
      (run_block fuel run_ctx (bt bb) s2)` by (
     qpat_x_assum `!bb fuel run_ctx s. MEM bb fn.fn_blocks /\ _ ==> _`
       (qspecl_then [`bb`, `fuel`, `run_ctx`, `s2`] mp_tac) >>
-    simp_tac std_ss [Abbr `bt`, Abbr `result`, Abbr `wresult`, Abbr `cfg`] >>
+    simp_tac std_ss [Abbr `bt`, Abbr `dresult`, Abbr `cfg`] >>
     impl_tac >- gvs[] >> simp[]) >>
   Cases_on `?e. run_block fuel run_ctx bb s2 = Error e`
   >- (fs[] >> imp_res_tac lift_result_error_left >> gvs[])
@@ -237,7 +235,7 @@ Proof
        metis_tac[vsr_R_ok_fields])) >>
   (ALL_TAC THEN_LT TRYALL
     (`MEM v1.vs_current_bb cfg.cfg_dfs_pre /\
-      sound (df_at bottom result v1.vs_current_bb 0) v1 /\
+      sound (df_at bottom dresult v1.vs_current_bb 0) v1 /\
       state_inv v1` by metis_tac[])) >>
   (ALL_TAC THEN_LT TRYALL
     (qpat_x_assum `run_block fuel run_ctx bb s2 = Error e`
