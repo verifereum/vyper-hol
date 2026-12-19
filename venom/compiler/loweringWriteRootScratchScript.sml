@@ -7656,3 +7656,181 @@ Proof
      `\u. ^write_base_invariant P first last func ce reserved` >> write_revert_tac)) >>
   gen_tac >> no_write_abi_decode_tac [] >> abi_return_tac ``[]:operand list``
 QED
+
+Triviality no_write_log_topic:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_encode_log_topic src bs)
+Proof
+  BETA_TAC >>
+  PURE_REWRITE_TAC [compile_encode_log_topic_def] >>
+  rpt no_write_abi_read_tac
+QED
+
+Triviality write_step_log_topics:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !rows. ^(inst [alpha |-> ``:operand list``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (compile_log_saved_topics cenv rows)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [stmtLoweringTheory.compile_log_saved_topics_def] >> write_base_return_tac) >>
+  Cases >> PURE_REWRITE_TAC [stmtLoweringTheory.compile_log_saved_topics_def] >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  gen_tac >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- (match_mp_tac (full_beta write_base_nonwriting) >>
+    MATCH_ACCEPT_TAC (full_beta no_write_log_topic)) >>
+  gen_tac >>
+  write_bind_tac ``:operand list`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> write_base_return_tac
+QED
+
+Triviality write_step_log_stmt:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^write_expr_callback P first last func ce reserved args ==>
+  ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+    (compile_stmt ce lctx ret_ty (Log id args))
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def, LET_THM, comp_ignore_bind_def,
+    comp_bind_assoc] >> BETA_TAC >>
+  write_action_cases_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+  rename1 `ce.ce_event_info _ = SOME ev` >> PairCases_on `ev` >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [pairTheory.UNCURRY, LET_THM,
+    TypeBase.case_def_of ``:'a # 'b``, comp_ignore_bind_def, comp_bind_assoc,
+    fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  write_bind_tac ``:vyper_value list`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (REWRITE_RULE [AND_IMP_INTRO]
+        (DISCH_ALL (SPEC_ALL (UNDISCH (full_beta write_step_external_arg_snapshots))))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >>
+  write_bind_tac ``:operand list`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (DISCH_ALL (SPEC_ALL (UNDISCH (full_beta write_step_log_topics)))) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >> abi_base_tac ``:unit`` >> IF_CASES_TAC
+  >- (abi_allocate_tac ``[]:operand list`` `buf` >>
+      abi_consequence_tac ``:unit`` `^abi_pre []` `\u. ^abi_pre []` >>
+      ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
+  abi_allocate_tac ``[]:operand list`` `buf` >>
+  abi_bind_tac ``:operand`` ``[buf.buf_operand]:operand list`` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_abi_encode_values) >> simp[]) >>
+  gen_tac >>
+  abi_consequence_tac ``:unit`` `^abi_pre []` `\u. ^abi_pre []` >>
+  ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac
+QED
+
+Triviality no_write_tuple_load_all:
+  !tys ofs. ^(inst [alpha |-> ``:operand list``] no_write_step)
+    (compile_tuple_load_all cenv src tys ofs)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Induct >>
+  PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_tuple_load_all_def] >>
+  PURE_REWRITE_TAC [compile_load_memory_def, LET_THM] >> BETA_TAC >>
+  rpt (FIRST [
+    FIRST_ASSUM MATCH_ACCEPT_TAC, prove_nonwrite_tac, no_write_arithmetic_bind_tac,
+    IF_CASES_TAC, gen_tac])
+QED
+
+val tuple_target_callback = ``\P first last func ce reserved targets.
+  !target. MEM (BaseTarget target) targets ==>
+    ^write_expr_callback P first last func ce reserved (target_indices target)``;
+
+Triviality write_step_tuple_store_all:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  !ce tys targets vals.
+    ^tuple_target_callback P first last func ce reserved targets ==>
+    ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+      (compile_tuple_store_all ce tys targets vals)
+      (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac stmtLoweringTheory.compile_tuple_store_all_ind >>
+  rpt conj_tac >> rpt introduce_write_step_tac >>
+  PURE_ONCE_REWRITE_TAC [stmtLoweringTheory.compile_tuple_store_all_def] >>
+  PURE_REWRITE_TAC [comp_ignore_bind_def, fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  TRY write_base_return_tac
+  >~ [`compile_get_target_ptr _ _ _`] >-
+    (write_bind_tac write_desc_type `^write_desc_post P first last func ce reserved` >>
+     conj_tac
+     >- (match_mp_tac (full_beta write_step_compile_get_target_ptr) >>
+         ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+         first_assum match_mp_tac >> simp[MEM]) >>
+     qx_gen_tac `desc` >> PairCases_on `desc` >>
+     rpt (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return,
+       pairTheory.FST, pairTheory.SND] >> BETA_TAC)) >>
+     write_bind_tac ``:unit`` `\u. ^write_base_invariant P first last func ce reserved` >>
+     conj_tac
+     >- (abi_consequence_tac ``:unit`` `^write_at P first last func ce reserved desc0`
+           `\u. ^write_at P first last func ce reserved desc0` >>
+         IF_CASES_TAC
+         >- (IF_CASES_TAC
+             >- (match_mp_tac (full_beta write_step_store_at_loc) >> first_assum ACCEPT_TAC) >>
+             ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
+         match_mp_tac (full_beta write_step_assign_value) >> simp[]) >>
+     gen_tac >> first_assum match_mp_tac >>
+     rpt gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM]) >>
+  (write_bind_tac ``:unit`` `\v. ^write_base_invariant P first last func ce reserved` >>
+   conj_tac >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+   gen_tac >> first_assum match_mp_tac >>
+   rpt gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM])
+QED
+
+Triviality write_step_tuple_unpack:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^tuple_target_callback P first last func ce reserved targets ==>
+  ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+    (compile_tuple_unpack ce ty stage targets src)
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 3 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_tuple_unpack_def, LET_THM,
+    comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+  PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  IF_CASES_TAC
+  >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (IF_CASES_TAC >| [ALL_TAC, write_base_return_tac] >>
+      abi_base_tac ``:operand`` >>
+      abi_allocate_tac ``[]:operand list`` `buf` >>
+      abi_store_tac ``[buf.buf_operand]:operand list`` >>
+      abi_consequence_tac ``:operand`` `^abi_pre []` `\v. ^abi_pre []` >>
+      abi_return_tac ``[]:operand list``) >>
+  gen_tac >>
+  write_bind_tac ``:operand list`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_tuple_load_all)) >>
+  gen_tac >>
+  mp_tac (full_beta write_step_tuple_store_all) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (match_mp_tac o SPEC_ALL) >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_tuple_assign:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^tuple_target_callback P first last func ce reserved targets /\
+  ^write_expr_step P first last func ce reserved e (expr_type e) ==>
+  ^abi_decode_step last (^write_base_invariant P first last func ce reserved)
+    (compile_stmt ce lctx ret_ty (Assign (TupleTarget targets) e))
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def, LET_THM] >> BETA_TAC >>
+  write_bind_tac ``:vyper_value`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  gen_tac >>
+  match_mp_tac (full_beta write_step_tuple_unpack) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
+QED
