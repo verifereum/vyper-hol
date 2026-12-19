@@ -7996,7 +7996,28 @@ Proof
   drule_all check_contract_supported_declaration_names_mods >> simp[]
 QED
 
-Triviality module_callee_physical_parameter_count:
+Triviality checked_module_body_invoke_sizes:
+  check_contract deploy layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr raw name formals defaults ret stmts) tops /\
+  function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+  check_function_body_in_mode deploy vis ==>
+  !ce lc rt. ^module_index_env mods deploy ce ==>
+    ^contained_unit_invokes func (^module_arity_at deploy mods layouts addr)
+      (compile_stmts ce lc rt (subst_consts_stmts_mods (consts_env_mods mods) stmts))
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all check_contract_function_body_MEM >>
+  simp_tac (srw_ss()) [check_function_body_def, LET_THM, IS_SOME_EXISTS] >> strip_tac >>
+  rename1 `type_stmts _ ret (subst_consts_stmts_mods _ stmts) = SOME next` >>
+  rpt gen_tac >> strip_tac >>
+  match_mp_tac (full_beta (Q.INST [`art` |-> `art`,
+    `env` |-> `function_entry_env art mods src vis formals`,
+    `src_ret` |-> `ret`, `next` |-> `next`] checked_module_stmts_invoke_sizes)) >>
+  simp[whitelistCheckerDeclsTheory.function_entry_env_fn_sigs]
+QED
+
+Triviality module_callee_count_and_invokes:
   check_contract deploy layouts addr mods = SOME art /\
   classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
   (!row. MEM row sources ==> MEM row (ints ++ imp_ctors)) /\
@@ -8019,9 +8040,13 @@ Triviality module_callee_physical_parameter_count:
     LENGTH formals +
     (if returns_stack_count
        (\s. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) s))
-       ret = 0 /\ ret <> NoneT then 1 else 0) + 1
+       ret = 0 /\ ret <> NoneT then 1 else 0) + 1 /\
+  (function_live layouts addr mods (live_functions layouts addr mods) (src,name) /\
+   check_function_body_in_mode deploy vis ==>
+   EVERY (\i. i.inst_opcode = INVOKE ==> ^module_arity_at deploy mods layouts addr i)
+     (fn_insts callee))
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   drule_then assume_tac lookup_function_selected_name >>
   drule_then assume_tac lookup_function_MEM >>
   `callee.fn_name <> entry_name` by
@@ -8061,8 +8086,39 @@ Proof
     mp_tac >>
   simp[package_internal_fn_unit_def, set_internal_package_target_def, LET_THM] >>
   strip_tac >>
-  qpat_assum `LENGTH (FILTER _ (fn_entry_insts callee)) = _`
-    (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-  simp[LENGTH_ZIP, LENGTH_compute_pass_via_stack, combinTheory.o_DEF] >>
-  decide_tac
+  conj_tac
+  >- (qpat_assum `LENGTH (FILTER _ (fn_entry_insts callee)) = _`
+        (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+      simp[LENGTH_ZIP, LENGTH_compute_pass_via_stack, combinTheory.o_DEF] >>
+      decide_tac) >>
+  strip_tac >>
+  mp_tac (full_beta (Q.INST [`func` |-> `callee`, `art` |-> `art`,
+    `src` |-> `src`, `tops` |-> `tops`, `name` |-> `name`, `vis` |-> `vis`,
+    `mut` |-> `mut`, `nr` |-> `nr`, `raw` |-> `raw`, `ret` |-> `ret`,
+    `formals` |-> `formals`, `defaults` |-> `defaults`, `stmts` |-> `stmts`,
+    `deploy` |-> `deploy`, `mods` |-> `mods`, `layouts` |-> `layouts`, `addr` |-> `addr`]
+      checked_module_body_invoke_sizes)) >>
+  impl_tac >- asm_rewrite_tac [] >>
+  disch_tac >>
+  `EVERY (\i. i.inst_opcode = INVOKE ==> ^module_arity_at deploy mods layouts addr i)
+     (added_insts entry after)` by
+    (BETA_TAC >>
+     mp_tac (full_beta (Q.INST [
+       `E` |-> `^module_index_env mods deploy`,
+       `Q` |-> `^module_arity_at deploy mods layouts addr`,
+       `func` |-> `callee`, `has_rb` |-> `has_buf`, `cap` |-> `ilen`, `rt` |-> `ret'`,
+       `nr` |-> `nr'`, `ctor` |-> `ctor'`]
+       index_internal_generator_with_env)) >>
+     impl_tac
+     >- (conj_tac
+         >- (rpt gen_tac >>
+             simp[update_cenv_nonreentrant_def, build_compile_env_unit_def, LET_THM] >>
+             rpt (pairarg_tac >> simp[])) >>
+         conj_tac
+         >- (gen_tac >> strip_tac >>
+             qpat_assum `ss = _` SUBST1_TAC >>
+             qpat_assum `!ce lc rt. _` (match_mp_tac o SPEC_ALL) >> asm_rewrite_tac []) >>
+         asm_rewrite_tac []) >>
+     simp_tac bool_ss []) >>
+  rule_assum_tac BETA_RULE >> fs[EVERY_MEM, combinTheory.o_DEF]
 QED
