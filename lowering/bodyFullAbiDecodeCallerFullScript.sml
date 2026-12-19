@@ -408,7 +408,8 @@ Proof
       (qx_choose_then `ready_state` (CONJUNCTS_THEN2 assume_tac assume_tac)))
   >- (qexistsl [`r0`, `Gs`, `ts`, `r0`, `Gs`, `ts`] >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac >- (disj1_tac >> qexists `a` >> simp[]) >>
+      conj_tac >- (disj1_tac >> qexists `a` >>
+        qpat_assum `r0 = Abort Revert_abort a` (fn th => simp_tac bool_ss [th])) >>
       qexistsl [`L`, `ids`, `id`] >>
       rpt (conj_tac >- first_assum ACCEPT_TAC) >> disj2_tac >>
       qpat_x_assum `(?t u. r0 = OK t /\ _) \/ _` mp_tac >>
@@ -425,7 +426,8 @@ Proof
   disch_then (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) >>
   drule abiBuiltinDecodeSetupTheory.abi_builtin_decode_setup_shape >> strip_tac >>
   `cs_extends start ready` by
-    (irule abiEncoderChildContextTheory.abi_encoder_straight_extends >> simp[]) >>
+    (irule abiEncoderChildContextTheory.abi_encoder_straight_extends >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `(?output input. op_prov Gs (Var input) = _ /\ _) /\ _`
     (assume_tac o CONJUNCT1) >>
   asm "guarded_entry" (fn th =>
@@ -612,10 +614,10 @@ Proof
                        start.cs_current_bb = final.cs_current_bb`
             (CONJUNCTS_THEN assume_tac) >>
           rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-          conj_tac >- (qexists_tac `out` >> simp[]) >>
+          conj_tac >- (qexists_tac `out` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
           rpt (conj_tac >- first_assum ACCEPT_TAC) >>
           conj_tac >- (qexists_tac `exps` >> first_assum ACCEPT_TAC) >>
-          conj_tac >- (qexists_tac `data_var` >> simp[]) >>
+          conj_tac >- (qexists_tac `data_var` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
           qexistsl [`ann`,`e`,`env`,`n`] >>
           rpt conj_tac >> first_assum ACCEPT_TAC)
           >- (qx_gen_tac `r` >>
