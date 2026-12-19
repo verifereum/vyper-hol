@@ -1,7 +1,7 @@
 Theory loadElimRootDominance
 Ancestors
   basePtrConvergence basePtrConvergenceOrbit basePtrConvergenceOrder
-  basePtrConvergenceTransfer basePtrDefs basePtrProofs
+  basePtrConvergenceTransfer basePtrDefs basePtrProofs loadElimBPWriteHistory
   concretizeAnalysisScan dfgDefs dfgAnalysisProps allocaRemapSSA
   loadElimReachableSSA loadElimTemporalDominance loadElimTemporalStability
   loadElimOccurrence loadElimOccurrenceCoverage
@@ -11,15 +11,6 @@ Ancestors
   arithmetic combin venomFnInstsProofs rich_list venomWfProps venomInstIdsProps loadElimNormalizeAvailability
   simplifyCfgWfssa venomExecProofs loadElimOccurrenceIntervals mem2varBlockSimHelpers loadElimActionPlacement
   loadElimNormalizedCuts
-
-Theorem le_bp_analyze_history:
-  ssa_form fn ==>
-  bp_history (fn_insts fn) (bp_analyze cfg fn)
-Proof
-  strip_tac >>
-  `bp_inv (fn_insts fn) (bp_analyze cfg fn)` suffices_by simp[bp_inv_def] >>
-  irule bp_analyze_invariant >> simp[bp_one_pass_inv]
-QED
 
 Theorem le_bp_add_write_singleton:
   i.inst_opcode = ADD /\ i.inst_operands = [Var x; Var y] /\
@@ -62,16 +53,26 @@ Proof
   fs[SUBSET_DEF, bp_vars_def, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 
+Triviality le_bp_handle_flag[local]:
+  SND (bp_handle_inst r i) = r ==> FST (bp_handle_inst r i) = F
+Proof
+  Cases_on `bp_inst_output i` >> simp[bp_handle_inst_def] >>
+  qmatch_goalsub_abbrev_tac `bp_add_possible_ptrs r out ps` >>
+  simp[bp_add_possible_ptrs_def] >> rpt IF_CASES_TAC >> simp[] >>
+  disch_then (mp_tac o AP_TERM ``\m. bp_get_ptrs m (out:string)``) >>
+  simp[bp_get_ptrs_update]
+QED
+
 Triviality le_bp_block_stable[local]:
   !scan r.
-    bp_inv all r /\ bp_unique_writers all /\ EVERY (\i. MEM i all) scan /\
+    bp_map_wf (bp_vars all) (bp_allocs all) r /\ bp_unique_writers all /\ EVERY (\i. MEM i all) scan /\
     SND (bp_process_block r scan) = r ==>
     !i. MEM i scan ==> FST (bp_handle_inst r i) = F
 Proof
   Induct >- simp[] >>
   rpt gen_tac >> simp[] >> strip_tac >>
   qabbrev_tac `r1 = SND (bp_handle_inst r h)` >>
-  `bp_inv all r1 /\ bp_map_le r r1` by
+  `bp_map_wf (bp_vars all) (bp_allocs all) r1 /\ bp_map_le r r1` by
     (simp[Abbr`r1`] >> irule bp_inv_handle >> simp[]) >>
   `SND (bp_process_block r1 scan) = r` by
     (qpat_x_assum `SND (bp_process_block r (h::scan)) = r` mp_tac >>
@@ -82,9 +83,9 @@ Proof
   `bp_map_le r1 r` by metis_tac[bp_inv_block] >>
   `r1 = r` by metis_tac[bp_map_rank_mono, bp_map_rank_eq,
                         arithmeticTheory.LESS_EQUAL_ANTISYM] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `bp_inst_output h` >>
-  gvs[bp_handle_inst_def]
+  `FST (bp_handle_inst r h) = F` by
+    (irule le_bp_handle_flag >> metis_tac[markerTheory.Abbrev_def]) >>
+  rpt strip_tac >> gvs[]
 QED
 
 Theorem le_bp_analyze_handle_stable:
@@ -200,7 +201,7 @@ QED
 Triviality le_bp_process_ambiguous[local]:
   !xs r.
     ssa_form fn /\ EVERY (\j. MEM j (fn_insts fn)) xs /\
-    MEM i (fn_insts fn) /\ bp_inv (fn_insts fn) r /\
+    MEM i (fn_insts fn) /\ bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) r /\
     bp_inst_output i = SOME v /\
     (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
     i.inst_operands = [Var x; Var y] /\
@@ -210,10 +211,10 @@ Proof
   Induct >- simp[bp_process_block_def] >>
   rpt gen_tac >> simp[] >> strip_tac >>
   qabbrev_tac `r1 = SND (bp_handle_inst r h)` >>
-  `bp_inv (fn_insts fn) r1 /\ bp_map_le r r1` by
+  `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) r1 /\ bp_map_le r r1` by
     (simp[Abbr`r1`] >> irule bp_inv_handle >> simp[ssa_unique_writers]) >>
   `bp_get_ptrs r1 v = bp_get_ptrs r v` by
-    (Cases_on `h = i` >- gvs[Abbr`r1`, bp_handle_inst_def] >>
+    (Cases_on `h = i` >- gvs[Abbr`r1`, bp_handle_inst_def, bp_add_possible_ptrs_def] >>
      `bp_inst_output h <> SOME v` by
        metis_tac[ssa_unique_writers, bp_unique_writers_def] >>
      Cases_on `bp_handle_inst r h` >> gvs[Abbr`r1`] >>
@@ -228,7 +229,7 @@ QED
 
 Triviality le_bp_funpow_preserves_empty[local]:
   !n r.
-    ssa_form fn /\ bp_inv (fn_insts fn) r /\
+    ssa_form fn /\ bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) r /\
     MEM i (fn_insts fn) /\ bp_inst_output i = SOME v /\
     (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
     i.inst_operands = [Var x; Var y] /\
@@ -239,7 +240,7 @@ Proof
   rpt gen_tac >> strip_tac >> simp[FUNPOW] >>
   first_x_assum irule >>
   qabbrev_tac `r1 = SND (bp_one_pass fn order r)` >>
-  `bp_inv (fn_insts fn) r1 /\ bp_map_le r r1` by
+  `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) r1 /\ bp_map_le r r1` by
     simp[Abbr`r1`, bp_one_pass_inv, bp_one_pass_growth] >>
   `bp_get_ptrs r1 v = bp_get_ptrs r v` by
     (simp_tac bool_ss [Abbr`r1`, bp_one_pass_scan] >>
@@ -251,7 +252,7 @@ QED
 
 Triviality le_bp_process_scan_prefix[local]:
   ssa_form fn /\ xs ++ ys = bp_scan_insts fn order ==>
-  bp_inv (fn_insts fn) (SND (bp_process_block FEMPTY xs)) /\
+  bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) (SND (bp_process_block FEMPTY xs)) /\
   bp_map_le (SND (bp_process_block FEMPTY xs))
             (SND (bp_one_pass fn order FEMPTY))
 Proof
@@ -259,8 +260,8 @@ Proof
   `EVERY (\i. MEM i (fn_insts fn)) xs /\ EVERY (\i. MEM i (fn_insts fn)) ys` by
     (simp[EVERY_MEM] >> metis_tac[bp_scan_insts_member, MEM_APPEND]) >>
   `bp_unique_writers (fn_insts fn)` by simp[ssa_unique_writers] >>
-  `bp_inv (fn_insts fn) (SND (bp_process_block FEMPTY xs))` by
-    metis_tac[bp_inv_block, bp_inv_empty] >>
+  `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) (SND (bp_process_block FEMPTY xs))` by
+    metis_tac[bp_inv_block, bp_map_wf_empty] >>
   PURE_REWRITE_TAC [bp_one_pass_scan] >>
   qpat_x_assum `xs ++ ys = _` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
   simp[bp_process_block_append] >>
@@ -293,7 +294,7 @@ Proof
   qabbrev_tac `r0 = SND (bp_process_block FEMPTY (TAKE k scan))` >>
   `bp_get_ptrs r0 v = []` by
     (simp[Abbr`r0`, le_bp_process_other_var, bp_get_ptrs_def]) >>
-  `bp_inv (fn_insts fn) r0 /\
+  `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) r0 /\
    bp_map_le r0 (SND (bp_one_pass fn cfg.cfg_dfs_pre FEMPTY))` by
     (simp[Abbr`r0`] >> irule le_bp_process_scan_prefix >> simp[] >>
      qexists_tac `DROP k scan` >> simp[]) >>
@@ -528,7 +529,7 @@ Proof
   `EVERY (\i. MEM i (fn_insts fn)) (TAKE (n - m) (DROP m scan))` by
     (simp[EVERY_MEM] >> metis_tac[rich_listTheory.MEM_TAKE,
                                 rich_listTheory.MEM_DROP_IMP, bp_scan_insts_member]) >>
-  `bp_inv (fn_insts fn) (SND (bp_process_block FEMPTY (TAKE m scan)))` by
+  `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) (SND (bp_process_block FEMPTY (TAKE m scan)))` by
     (mp_tac (Q.INST [`xs` |-> `TAKE m scan`, `ys` |-> `DROP m scan`]
        le_bp_process_scan_prefix) >> simp[]) >>
   qpat_x_assum `TAKE n scan = _` (fn th => PURE_REWRITE_TAC [th]) >>
@@ -579,6 +580,14 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs(), EXISTS_MEM, MEM_MAP] >> metis_tac[pairTheory.SND]
 QED
 
+Triviality le_bp_join_nonempty[local]:
+  ps <> [] ==> bp_get_ptrs (SND (bp_add_possible_ptrs r out ps)) out <> []
+Proof
+  strip_tac >> simp[bp_add_possible_ptrs_def] >>
+  IF_CASES_TAC >> gvs[bp_get_ptrs_update, bp_normalize_eq_nil] >>
+  strip_tac >> fs[bp_normalize_eq_nil]
+QED
+
 Triviality le_bp_phi_write_nonempty[local]:
   bp_inst_output i = SOME w /\ i.inst_opcode = PHI /\
   MEM (pred,u) (phi_pairs i.inst_operands) /\ bp_get_ptrs r u <> [] ==>
@@ -590,7 +599,7 @@ Proof
      `MEM h (FLAT (MAP (bp_get_ptrs r) (MAP SND (phi_pairs i.inst_operands))))` by
        (simp[MEM_FLAT, MEM_MAP] >> metis_tac[pairTheory.SND, MEM]) >>
      metis_tac[MEM]) >>
-  gvs[bp_handle_inst_def, bp_normalize_eq_nil, bp_get_ptrs_update]
+  gvs[bp_handle_inst_def] >> irule le_bp_join_nonempty >> simp[]
 QED
 
 Theorem le_bp_tracked_first_pass:
@@ -624,11 +633,10 @@ Proof
   qpat_x_assum `TAKE (SUC k) scan = _`
     (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
   simp_tac bool_ss [Once bp_process_block_append, pairTheory.SND] >>
-  Cases_on `bp_handle_inst r i` >>
   `bp_get_ptrs (SND (bp_handle_inst r i)) w <> []` suffices_by
-    gvs[bp_process_block_def, Abbr`r`] >>
+    (Cases_on `bp_handle_inst r i` >> gvs[bp_process_block_def, Abbr`r`]) >>
   Cases_on `MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP]`
-  >- gvs[bp_handle_inst_def, bp_get_ptrs_update] >>
+  >- (gvs[bp_handle_inst_def] >> irule le_bp_join_nonempty >> simp[]) >>
   `!m u j. m < k /\ dfg_get_def dfg u = SOME j /\ INDEX_OF j scan = SOME m /\
            ~bp_may_include_untracked_root dfg bp (w::visited) u ==>
            bp_get_ptrs r u <> []` by
@@ -677,7 +685,8 @@ Proof
         gvs[Abbr`r`]) >>
      fs[]) >>
   drule_all le_bp_write_replay >> strip_tac >>
-  drule_all bp_write_transfer >> simp[bp_get_ptrs_update]
+  drule_all le_bp_write_step >> disch_then SUBST1_TAC >>
+  irule le_bp_join_nonempty >> simp[]
 QED
 
 Triviality le_bp_unambiguous_operands[local]:
@@ -754,7 +763,7 @@ Proof
   Cases_on `MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP]`
   >- (`bp_write i bp [ptr_from_alloca i]` by metis_tac[bp_write_rules] >>
       `bp_get_ptrs bp w = [ptr_from_alloca i]` by
-        metis_tac[bp_write_transfer, bp_get_ptrs_update, bp_handle_inst_stable_ptrs] >>
+        metis_tac[le_bp_analyze_write_absorbs, bp_handle_inst_stable_ptrs] >>
       gvs[]) >>
   `!x y. i.inst_operands = [Var x; Var y] ==>
         bp_get_ptrs bp x = [] \/ bp_get_ptrs bp y = []` by
@@ -767,7 +776,7 @@ Proof
                  `i` |-> `i`, `ps` |-> `bp_get_ptrs bp w`] le_bp_write_replay) >>
   simp[] >> strip_tac >>
   `bp_get_ptrs bp w = qs` by
-    metis_tac[bp_write_transfer, bp_get_ptrs_update, bp_handle_inst_stable_ptrs] >>
+    metis_tac[le_bp_analyze_write_absorbs, bp_handle_inst_stable_ptrs] >>
   gvs[]
 QED
 
@@ -856,9 +865,8 @@ Proof
         metis_tac[le_bp_guard_phi] >>
       simp[] >>
       `FST (bp_handle_inst bp i) = F` by metis_tac[le_bp_analyze_handle_stable] >>
-      `bp_inv (fn_insts fn) bp` by
+      `bp_map_wf (bp_vars (fn_insts fn)) (bp_allocs (fn_insts fn)) bp` by
         (simp[] >> irule bp_analyze_invariant >> simp[bp_one_pass_inv]) >>
-      fs[bp_inv_def] >>
       `bp_inst_output i = SOME w /\ bp_get_ptrs bp src <> []` by
         (simp[] >> metis_tac[le_bp_guard_nonempty]) >>
       mp_tac (Q.INST [`V` |-> `bp_vars (fn_insts fn)`,
