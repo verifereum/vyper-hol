@@ -1350,21 +1350,26 @@ Proof
   fs[makeSsaCurrentWfSsaTheory.cfg_analyze_preds_distinct, padded_exec_equiv_def] >> metis_tac[]
 QED
 
-Theorem le_frozen_entry_phi_batch:
+Triviality le_entry_phi_batch:
   wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
   cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
   fn_entry_label original = SOME s0.vs_current_bb /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   le_configured_context ctx /\ result = load_analyze snapshot original /\
-  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
-    ctx.lctx_addr_space result s0 /\
   m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
   actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
   lookup_block bb.bb_label
     (FST (load_elim_one su ctx (cfg_analyze original) result original fn)).fn_blocks = SOME tb /\
   padded_exec_equiv G u r /\ u.vs_prev_bb = r.vs_prev_bb /\ u.vs_labels = r.vs_labels /\
   DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
-  (!pa. MEM pa actions ==> pa.pa_phi_out IN G) ==>
+  (!pa. MEM pa actions ==> pa.pa_phi_out IN G) /\
+  (!pa key lbl inst vs vs'.
+      MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+      compute_phi_action vs m (cfg_analyze original) result key lbl inst = SOME (pa,vs') ==>
+      ?pred pairs v w. r.vs_prev_bb = SOME pred /\
+        pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
+        ALL_DISTINCT (MAP FST pairs) /\ MEM (pred,v) pairs /\
+        lookup_var v r = SOME w /\ reads key w) ==>
   ?q. eval_phis r tb.bb_instructions = OK q /\ padded_exec_equiv G p q /\
     q.vs_current_bb = r.vs_current_bb /\ q.vs_inst_idx = r.vs_inst_idx /\
     q.vs_prev_bb = r.vs_prev_bb /\ q.vs_labels = r.vs_labels /\
@@ -1372,7 +1377,7 @@ Theorem le_frozen_entry_phi_batch:
       MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
       compute_phi_action visit_supply m (cfg_analyze original) result key lbl inst =
         SOME (pa,visit_supply') ==>
-      ?w. le_key_read ctx.lctx_addr_space key u = SOME w /\
+      ?w. reads key w /\
           lookup_var pa.pa_phi_out q = SOME w) /\
     (!pa. MEM pa actions /\ bb.bb_label <> pa.pa_join_lbl ==>
       lookup_var pa.pa_phi_out q = lookup_var pa.pa_phi_out r)
@@ -1384,15 +1389,6 @@ Proof
   `le_phi_prefix tb.bb_instructions =
     phis_for_block actions bb.bb_label ++ le_phi_prefix bb.bb_instructions` by
     metis_tac[le_round_phi_prefix] >>
-  `!pa key lbl inst vs vs'.
-      MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
-      compute_phi_action vs m (cfg_analyze original) result key lbl inst = SOME (pa,vs') ==>
-      ?pred pairs v w. r.vs_prev_bb = SOME pred /\
-        pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
-        ALL_DISTINCT (MAP FST pairs) /\ MEM (pred,v) pairs /\
-        lookup_var v r = SOME w /\ le_key_read ctx.lctx_addr_space key u = SOME w` by
-    (rpt strip_tac >>
-     drule_all le_frozen_entry_phi_selected >> simp[]) >>
   `!j. MEM j (le_phi_prefix bb.bb_instructions) ==> MEM j bb.bb_instructions` by
     (simp[loadElimOccurrenceCoverageTheory.le_phi_prefix_take] >> metis_tac[MEM_TAKE]) >>
   `!j. MEM j (le_phi_prefix bb.bb_instructions) ==>
@@ -1451,6 +1447,100 @@ Proof
   qpat_assum `eval_phis r (phis_for_block _ _ ++ _) = OK q`
     (mp_tac o MATCH_MP le_eval_phis_event) >>
   simp[loadElimHistoryHelpersTheory.le_framed_history_def] >> metis_tac[]
+QED
+
+Theorem le_frozen_entry_phi_batch:
+  wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  fn_entry_label original = SOME s0.vs_current_bb /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
+  le_configured_context ctx /\ result = load_analyze snapshot original /\
+  le_frozen_lattice_sound C original fn (\h s aid. FLOOKUP s.vs_allocas aid) (\_ _ _. T)
+    ctx.lctx_addr_space result s0 /\
+  m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
+  actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
+  lookup_block bb.bb_label
+    (FST (load_elim_one su ctx (cfg_analyze original) result original fn)).fn_blocks = SOME tb /\
+  padded_exec_equiv G u r /\ u.vs_prev_bb = r.vs_prev_bb /\ u.vs_labels = r.vs_labels /\
+  DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
+  (!pa. MEM pa actions ==> pa.pa_phi_out IN G) ==>
+  ?q. eval_phis r tb.bb_instructions = OK q /\ padded_exec_equiv G p q /\
+    q.vs_current_bb = r.vs_current_bb /\ q.vs_inst_idx = r.vs_inst_idx /\
+    q.vs_prev_bb = r.vs_prev_bb /\ q.vs_labels = r.vs_labels /\
+    (!pa key lbl inst visit_supply visit_supply'.
+      MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+      compute_phi_action visit_supply m (cfg_analyze original) result key lbl inst =
+        SOME (pa,visit_supply') ==>
+      ?w. le_key_read ctx.lctx_addr_space key u = SOME w /\
+          lookup_var pa.pa_phi_out q = SOME w) /\
+    (!pa. MEM pa actions /\ bb.bb_label <> pa.pa_join_lbl ==>
+      lookup_var pa.pa_phi_out q = lookup_var pa.pa_phi_out r)
+Proof
+  strip_tac >>
+  `!pa key lbl inst vs vs'.
+      MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+      compute_phi_action vs m (cfg_analyze original) result key lbl inst = SOME (pa,vs') ==>
+      ?pred pairs v w. r.vs_prev_bb = SOME pred /\
+        pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
+        ALL_DISTINCT (MAP FST pairs) /\ MEM (pred,v) pairs /\
+        lookup_var v r = SOME w /\ le_key_read ctx.lctx_addr_space key u = SOME w` by
+    (rpt strip_tac >>
+     drule_all le_frozen_entry_phi_selected >> simp[]) >>
+  mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV)
+    (Q.INST [`reads` |-> `\key w. le_key_read ctx.lctx_addr_space key u = SOME w`]
+      le_entry_phi_batch)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
+QED
+
+Theorem le_frozen_entry_phi_batch_guarded:
+  wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
+  wf_function fn /\ fn_inst_wf fn /\
+  cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
+  fn_entry_label original = SOME s0.vs_current_bb /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  (!pb v. MEM pb original.fn_blocks /\ def_available_at original pb NONE v ==>
+    ?pb'. MEM pb' fn.fn_blocks /\ pb'.bb_label = pb.bb_label /\
+          def_available_at fn pb' NONE v) /\
+  le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
+  le_configured_context ctx /\ le_configured_context snapshot /\
+  result = load_analyze snapshot original /\
+  le_frozen_lattice_sound C original fn sites demanded
+    ctx.lctx_addr_space result s0 /\
+  m = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) /\
+  actions = FST (collect_phi_actions su m ctx (cfg_analyze original) result original fn) /\
+  lookup_block bb.bb_label
+    (FST (load_elim_one su ctx (cfg_analyze original) result original fn)).fn_blocks = SOME tb /\
+  padded_exec_equiv G u r /\ u.vs_prev_bb = r.vs_prev_bb /\ u.vs_labels = r.vs_labels /\
+  DISJOINT G (set (fn_all_vars original)) /\ DISJOINT G (set (fn_all_vars fn)) /\
+  (!pa. MEM pa actions ==> pa.pa_phi_out IN G) ==>
+  ?q. eval_phis r tb.bb_instructions = OK q /\ padded_exec_equiv G p q /\
+    q.vs_current_bb = r.vs_current_bb /\ q.vs_inst_idx = r.vs_inst_idx /\
+    q.vs_prev_bb = r.vs_prev_bb /\ q.vs_labels = r.vs_labels /\
+    (!pa key lbl inst visit_supply visit_supply'.
+      MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+      compute_phi_action visit_supply m (cfg_analyze original) result key lbl inst =
+        SOME (pa,visit_supply') ==>
+      ?w. lookup_var pa.pa_phi_out q = SOME w /\
+          (demanded pre u key ==> le_key_read_at (sites pre u) ctx.lctx_addr_space key u = SOME w)) /\
+    (!pa. MEM pa actions /\ bb.bb_label <> pa.pa_join_lbl ==>
+      lookup_var pa.pa_phi_out q = lookup_var pa.pa_phi_out r)
+Proof
+  strip_tac >>
+  `!pa key lbl inst vs vs'.
+      MEM pa actions /\ bb.bb_label = pa.pa_join_lbl /\
+      compute_phi_action vs m (cfg_analyze original) result key lbl inst = SOME (pa,vs') ==>
+      ?pred pairs v w. r.vs_prev_bb = SOME pred /\
+        pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
+        ALL_DISTINCT (MAP FST pairs) /\ MEM (pred,v) pairs /\
+        lookup_var v r = SOME w /\
+        (demanded pre u key ==> le_key_read_at (sites pre u) ctx.lctx_addr_space key u = SOME w)` by
+    (rpt strip_tac >> drule_all le_frozen_entry_phi_guarded >> simp[]) >>
+  mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) (Q.INST [`reads` |->
+    `\key w. demanded pre u key ==> le_key_read_at (sites pre u) ctx.lctx_addr_space key u = SOME w`]
+    le_entry_phi_batch)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem le_frozen_round_source_phis:
