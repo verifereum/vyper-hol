@@ -5915,8 +5915,20 @@ Resume for_nonslot_array_round_contracts_at_with_prefix_kept[nil]:
   qpat_assum `~array_iter_rereads_length c bd loc loop_body` (fn guard =>
     qpat_x_assum `lookup_block cond func.fn_blocks = SOME _`
       (assume_tac o SIMP_RULE (srw_ss()) [guard, iter_condition_insts_def])) >>
-  drule_all for_nonslot_array_nil_separated >>
-  disch_then (qspecl_then [`lctx`,`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
+  qspecl_then [`DF`,`lo`,`d`,`ctx`,`func`,`cx`,`c`,`id`,`env`,`loop_body`,
+    `es0`,`sa0`,`s0`,`G0`,`tn0`,
+    `(e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)`,
+    `len_op`,`idx`,`bw`,
+    `(nonslot_iter_stage c loc sty fty saA,saA.cs_next_id,
+      type_memory_bytes c sty MOD dimword (:256))`,
+    `(xd,dw,capacity,aidItem)`,`lctx`,`sb`,`gas_explicit_sites ctx shadow_ctx`,
+    `PG`,`st0`,`dtv`,`stmt_res_ok lctx`,`cond`,`bod`,`exit`,
+    `sa.cs_next_id - 2`,`sa.cs_next_id - 1`,`done_var`] mp_tac
+    for_nonslot_array_nil_separated >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`es`,`z`,`J`,`tz`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
   rename1 `gas_origin_ptr_path _ _ _ (OK t,G1,tn1) /\ _` >>
   qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (z,J,tz) _ _ /\ _`
