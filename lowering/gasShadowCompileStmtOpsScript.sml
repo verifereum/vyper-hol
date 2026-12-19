@@ -4,6 +4,13 @@ Ancestors
   gasShadowCompileStmtBase gasShadowCompileContext gasShadowCompileBase
   gasShadowState gasShadowCompileConvert gasShadowCompileAbi stmtLowering compileEnv context list
 
+Theorem gas_shadow_compiles_empty_revert:
+  gas_shadow_compiles compile_empty_revert compile_empty_revert
+Proof
+  simp[compile_empty_revert_def, gas_shadow_compiles_bind,
+       gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_emit_inst]
+QED
+
 Theorem gas_shadow_compiles_recheck_target:
   !ancestors.
     gas_shadow_compiles (compile_recheck_target cenv ancestors)

@@ -2,18 +2,19 @@
 Theory bodyFullSendPost
 Ancestors
   bodyFullSendTail bodyFullShared allocaHistory sendSourceFrame
-  gasOutcomeFullCompose gasOutcomeFull fragGasOriginPtr fragGasEmitCtrl
+  gasOutcomeFullCompose gasOutcomeFull staticWriteExit fragGasOriginPtr fragGasEmitCtrl
   exprSendPtr exprSimSend bodyPtrDefs exprLoweringProps loweringPosts
   loweringStateRelDefs localPtrsProps compileEnv venomMemProofs ghostPcTransportPtr
   venomExecProofs venomExecSemantics venomState venomInst list
-  ptrDiscipline
+  ptrDiscipline gasOriginGhostSitePlacement ghostSitePlacement
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem send_tail_path_full[local]:
   expr_has_effect e /\
-  emit_op CALL [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] sm = (success,s3) /\
+  emit_op CALL [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (void,sb) /\ fn_has_code sm sb fn /\
   fn_inst_ids_distinct fn /\ alloca_history fn s /\
+  ghost_sites_placed ctx G s /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
   (!H. valid_horizon cx st0 H es'.storage_trace ==>
      stmt_state_rel H ctx fn cenv cx es1 s /\
@@ -25,7 +26,9 @@ Theorem send_tail_path_full[local]:
   ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   outcomes_accounts_typed es1.outcomes /\ accounts_runtime_well_typed es1.accounts /\
+  op_taint tn args_buf = {} /\ op_taint tn ret_buf = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -44,9 +47,12 @@ Theorem send_tail_path_full[local]:
       ctor_immutable_kept lo [] cenv cx s tn z tn' /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history fn z /\ z.vs_alloca_next = s.vs_alloca_next /\
+      ghost_sites_placed ctx G' z /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z)) \/
      (exit_result r /\ expr_exit res r /\ halt_exit H cx es' res r /\
       create_size_exit_ok ctx res r /\
+      static_write_result_ok ctx res r /\
+      static_write_request_agreement H cx.txn.target ctx es'.requests r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)))
 Proof
   strip_tac >>
@@ -58,9 +64,9 @@ Proof
   `~not_fresh_at sm out /\ ~not_fresh_at sa out` by
     (gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   qabbrev_tac `inst = mk_inst sm.cs_next_id CALL
-    [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] [out]` >>
+    [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] [out]` >>
   `inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-   inst.inst_operands = [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] /\
+   inst.inst_operands = [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] /\
    get_instruction bb s.vs_inst_idx = SOME inst /\
    get_instruction bb (SUC s.vs_inst_idx) =
      SOME (mk_inst (sm.cs_next_id + 1) ASSERT [Var out] []) /\
@@ -88,29 +94,61 @@ Proof
 QED
 
 Resume send_tail_path_full[halt]:
-  qexistsl_tac [`G`,`tn`,
-    `Abort ExHalt_abort (halt_state (set_returndata [] s))`] >>
-  qpat_x_assum `res = _ \/ res = _` strip_assume_tac >>
-  rpt strip_tac >> res_tac >>
-  gvs[fragExecTheory.exit_result_def,exprSimDefsTheory.expr_exit_def,
-       exprSimDefsTheory.halt_exit_def] >>
-  simp[createSizeExitTheory.create_size_exit_ok_def] >>
-  Cases_on `ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions))` >> simp[] >>
+  qabbrev_tac `stop = Abort ExHalt_abort (halt_state (set_returndata [] s))` >>
+  qexistsl_tac [`G`,`tn`,`stop`] >>
+  qx_gen_tac `H` >> strip_tac >>
+  `stmt_state_rel H ctx fn cenv cx es1 s` by metis_tac[] >>
   `MEM fn ctx.ctx_functions` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
-       (qspec_then `H0` mp_tac) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-     drule stateRelProjTheory.stmt_state_rel_alloca_room >>
-     fs[alloca_room_def] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2` by
-    simp[Abbr `inst`,mk_inst_def] >>
-  `lookup_block (halt_state (set_returndata [] s)).vs_current_bb fn.fn_blocks = SOME bb` by
-    (simp[halt_state_def,set_returndata_def] >>
-     qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` ACCEPT_TAC) >>
-  `get_instruction bb (halt_state (set_returndata [] s)).vs_inst_idx = SOME inst` by
-    (simp[halt_state_def,set_returndata_def] >>
-     qpat_assum `get_instruction bb s.vs_inst_idx = SOME inst` ACCEPT_TAC) >>
-  metis_tac[createSizeExitTheory.oversized_create_abort_non_create_cursor]
+    (drule stateRelProjTheory.stmt_state_rel_alloca_room >>
+     simp[alloca_room_def] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  conj_tac >- (res_tac >> fs[Abbr `stop`]) >>
+  disj2_tac >>
+  `create_size_exit_ok ctx res stop` by
+    (simp[createSizeExitTheory.create_size_exit_ok_def,Abbr `stop`] >>
+     rpt strip_tac >>
+     `lookup_block (halt_state (set_returndata [] s)).vs_current_bb fn.fn_blocks =
+       SOME bb /\
+       get_instruction bb (halt_state (set_returndata [] s)).vs_inst_idx =
+       SOME inst` by simp[halt_state_def,set_returndata_def] >>
+     `inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2` by simp[] >>
+     metis_tac[createSizeExitTheory.oversized_create_abort_non_create_cursor]) >>
+  `!here reached.
+     ALL_DISTINCT (FLAT (MAP fn_labels ctx.ctx_functions)) /\
+     static_write_abort_at ctx stop here reached ==>
+     res = INR (Error (RuntimeError "write in static context")) /\
+     inst_create_size_ok here reached /\ es' = es1 /\
+     reached.vs_requests = s.vs_requests` by
+    (qx_genl_tac [`here`,`reached`] >> strip_tac >>
+     `here = inst /\ s.vs_call_ctx.cc_static /\
+      reached.vs_requests = s.vs_requests /\
+      (!op. eval_operand op reached = eval_operand op s)` by
+        (irule static_write_abort_at_cursor >>
+         qexistsl_tac [`bb`,`ctx`,`fn`] >> fs[Abbr `stop`]) >>
+     qpat_x_assum `here = inst` SUBST_ALL_TAC >>
+     `cx.txn.is_static` by
+       (drule stateRelProjTheory.stmt_state_rel_state_rel >>
+        disch_then (strip_assume_tac o
+          REWRITE_RULE [call_ctx_rel_def] o MATCH_MP stateRelProjTheory.state_rel_call_ctx_rel) >>
+        fs[]) >>
+     `vw <> 0w` by
+       (qpat_assum `static_write_abort_at ctx stop inst reached`
+          (mp_tac o REWRITE_RULE [static_write_abort_at_def]) >>
+        simp[static_write_instruction_def,eval_operands_def,eval_operand_def]) >>
+     qpat_x_assum `(do tv <- eval_send _ _ _; _ od) es1 = _` mp_tac >>
+     simp[vyperInterpreterTheory.eval_send_def,vyperInterpreterTheory.frame_call_value_def,
+          vyperStateTheory.bind_def,
+          vyperStateTheory.ignore_bind_def,vyperStateTheory.type_check_def,
+          vyperStateTheory.check_def,vyperStateTheory.assert_def,
+          vyperStateTheory.lift_option_type_def,vyperStateTheory.return_def,
+          wordsTheory.w2n_eq_0,venomRunBoundedTheory.inst_create_size_ok_def]) >>
+  `static_write_result_ok ctx res stop` by
+    (simp[static_write_result_ok_def] >> rpt strip_tac >> res_tac >> simp[]) >>
+  `static_write_request_agreement H cx.txn.target ctx es'.requests stop` by
+    (simp[static_write_request_agreement_def] >> rpt strip_tac >>
+     res_tac >> fs[stmt_state_rel_def,state_rel_def]) >>
+  qpat_x_assum `res = _ \/ res = _` strip_assume_tac >>
+  simp[Abbr `stop`,fragExecTheory.exit_result_def,exprSimDefsTheory.expr_exit_def,
+       exprSimDefsTheory.halt_exit_def]
 QED
 
 Resume send_tail_path_full[failed]:
@@ -127,10 +165,12 @@ QED
 Resume send_tail_path_full[normal]:
   qmatch_asmsub_abbrev_tac `step_inst_base inst s = OK u` >>
   `stmt_state_rel H0 ctx fn cenv cx es1 s` by metis_tac[] >>
+  drule_all send_call_runtime_frame_buffers >> strip_tac >>
+  `?n. t.vs_memory = s.vs_memory ++ REPLICATE n 0w` by
+    (fs[Abbr `u`, update_var_def] >> metis_tac[]) >>
   `ghost_kept_at lo cenv es1 sm G tn s (step_prov PG G inst u)
      (step_taint inst s u tn)` by
-    (drule_all send_call_runtime_frame >> strip_tac >>
-     irule callStepPtrTheory.call_ghost_kept_at >> metis_tac[]) >>
+    (irule callStepPtrTheory.call_ghost_kept_at >> metis_tac[]) >>
   `u.vs_current_bb = s.vs_current_bb /\ u.vs_alloca_next = s.vs_alloca_next /\
    u.vs_allocas = s.vs_allocas` by
     (simp[Abbr `u`,update_var_def] >>
@@ -153,7 +193,10 @@ Resume send_tail_path_full[normal]:
   `expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z` by
     (simp[Abbr `z`,Abbr `u`] >> irule send_tail_none_post >> simp[] >>
      conj_tac >- (qexists_tac `sm` >> simp[]) >>
-     qexistsl_tac [`es1`,`s`] >> simp[]) >>
+     qexistsl_tac [`es1`,`s`] >>
+     simp[] >> conj_tac >- (qexists_tac `n` >> simp[]) >>
+     qpat_assum `t.vs_memory = _` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp z` by
     (qpat_assum `expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z`
        (ACCEPT_TAC o MATCH_MP
@@ -163,19 +206,16 @@ Resume send_tail_path_full[normal]:
       (step_taint inst s u tn) z` by
     (`ghost_inv_at (DF H) lo d cenv cx es' (step_prov PG G inst u)
         (step_taint inst s u tn) u` by
-       (irule send_call_ghost_inv_at >> simp[] >>
+       (irule send_call_ghost_inv_buffers_at >> simp[] >>
         fs[local_ptrs_reserved_def] >> metis_tac[]) >>
      simp[Abbr `z`,ghostPcTransportPtrTheory.ghost_inv_at_inst_idx]) >>
+  `ghost_sites_placed ctx (step_prov PG G inst u) z` by
+    (simp[Abbr `z`] >> irule ghost_sites_placed_step_base_no_alloca >>
+     qpat_assum `step_inst_base inst s = OK u` (irule_at Any) >> simp[]) >>
   `ctor_immutable_kept lo [] cenv cx s tn z (step_taint inst s u tn)` by
-    (drule_all send_call_runtime_frame >> strip_tac >>
-     qpat_assum `inst.inst_opcode = CALL` (fn opc =>
-       qpat_assum `inst.inst_operands = _` (fn ops =>
-         simp[ctor_immutable_kept_def, Abbr `z`, opc, ops,
-              step_taint_def, out_taint_def, mem_taint_def, new_site_bytes_def,
-              step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-              written_taint_def, range_bytes_def, eval_operand_def,
-              set_var_taint_def, finite_mapTheory.FLOOKUP_DEF])) >>
-     rpt strip_tac >> fs[]) >>
+    (`(step_taint inst s u tn).t_mem = tn.t_mem` by
+       (irule callStepPtrTheory.call_zero_region_memory_taint >> metis_tac[]) >>
+     simp[ctor_immutable_kept_def, Abbr `z`, valueEncodingProofsTheory.mem_bytes_at_append_zero]) >>
   qexists_tac `z` >> simp[] >> fs[Abbr `z`]
 QED
 
@@ -203,9 +243,10 @@ Finalise send_tail_path_full[local]
 
 Theorem send_tail_outcome_full:
   expr_has_effect e /\
-  emit_op CALL [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] sm = (success,s3) /\
+  emit_op CALL [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (void,sb) /\ fn_has_code sm sb fn /\
   fn_inst_ids_distinct fn /\ alloca_history fn s /\
+  ghost_sites_placed ctx G s /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
     stmt_state_rel H ctx fn cenv cx es1 s /\
@@ -217,7 +258,9 @@ Theorem send_tail_outcome_full:
   ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   outcomes_accounts_typed es1.outcomes /\ accounts_runtime_well_typed es1.accounts /\
+  op_taint tn args_buf = {} /\ op_taint tn ret_buf = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -235,6 +278,7 @@ Theorem send_tail_outcome_full:
       ctor_immutable_kept lo [] cenv cx s tn z tn' /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history fn z /\ z.vs_alloca_next = s.vs_alloca_next /\
+      ghost_sites_placed ctx G' z /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z))
     (\H res ee gt r. exprSimDefs$expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))

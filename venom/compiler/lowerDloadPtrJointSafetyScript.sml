@@ -525,7 +525,8 @@ Resume dload_normal_dloadbytes_safety[temporary_clean]:
   simp[Abbr `un1`, Abbr `a`, op_taint_def, step_taint_def,
        out_taint_def, mem_taint_def, imm_taint_def, adopt_reset_def,
        set_var_taint_def, FLOOKUP_UPDATE] >>
-  Cases_on `eval_operand off t0` >> simp[]
+  Cases_on `eval_operand off t0` >>
+  Cases_on `eval_operand (Label "code_end") t0` >> simp[]
 QED
 
 Resume dload_normal_dloadbytes_safety[offset_defined]:

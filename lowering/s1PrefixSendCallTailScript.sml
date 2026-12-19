@@ -66,7 +66,7 @@ Proof
 QED
 
 Theorem send_call_tail_prefix:
-  emit_op CALL [gas_op;addr_op;val_op;Lit 0w;Lit 0w;Lit 0w;Lit 0w] sm = (success,s3) /\
+  emit_op CALL [gas_op;addr_op;val_op;arg_op;Lit 0w;ret_op;Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (u,sb) /\ fn_has_code sm sb func /\
   ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
   t.vs_inst_idx = LENGTH sm.cs_current_insts /\
@@ -76,6 +76,8 @@ Theorem send_call_tail_prefix:
   eval_operand addr_op t = SOME aw /\ dest_AddressV to_v = SOME (w2w aw) /\
   eval_operand val_op t = SOME vw /\ dest_NumV amount_v = SOME (w2n vw) /\
   LENGTH gas_vs = (if has_gas then 1 else 0) /\
+  eval_operand arg_op t = SOME arg_off /\ eval_operand ret_op t = SOME ret_off /\
+  op_taint tn arg_op = {} /\ op_taint tn ret_op = {} /\
   op_taint tn gas_op = {} /\ op_taint tn addr_op = {} /\ op_taint tn val_op = {} /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ allocas_from lo t /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -118,7 +120,7 @@ Proof
   `obs_pre = mid.storage_trace` by simp[] >>
   qpat_x_assum `obs_pre = (mid with gas_obs := tail).storage_trace` kall_tac >>
   pop_assum SUBST_ALL_TAC >>
-  qabbrev_tac `rq' = venom_call_request t aw vw 0w 0w cx.txn.is_static
+  qabbrev_tac `rq' = venom_call_request t aw vw arg_off 0w cx.txn.is_static
                              with cr_gas := SOME (w2n gw)` >>
   `request_agree H cx.txn.target rq rq'` by
     (qpat_x_assum `rq = _` mp_tac >>
@@ -130,7 +132,7 @@ Proof
      qpat_x_assum `call_outcome_request _ _ _ _ = _`
        (fn th => disch_then (SUBST1_TAC o PURE_REWRITE_RULE[th])) >>
      simp[NoAsms, Abbr `rq'`] >>
-     `read_memory (w2n (0w:bytes32)) (w2n (0w:bytes32)) t = []` by simp[read_memory_def] >>
+     `read_memory (w2n (arg_off:bytes32)) (w2n (0w:bytes32)) t = []` by simp[read_memory_def] >>
      pop_assum (fn th => PURE_REWRITE_TAC[GSYM th]) >>
      irule venom_call_request_source >> Cases_on `cx.txn.is_static` >> simp[]) >>
   `~computed_precompile rq'` by
@@ -142,10 +144,10 @@ Proof
   `active_inst func inst t` by
     (irule lookup_instruction_active >> qexists_tac `bb` >> simp[]) >>
   `inst.inst_opcode = CALL /\
-   inst.inst_operands = [gas_op;addr_op;val_op;Lit 0w;Lit 0w;Lit 0w;Lit 0w] /\
+   inst.inst_operands = [gas_op;addr_op;val_op;arg_op;Lit 0w;ret_op;Lit 0w] /\
    inst.inst_outputs = [out]` by simp[Abbr `inst`, mk_inst_def] >>
   `ptr_inst_ok (DF H) lo 0 ctx func G tn inst t` by
-    (irule ptr_inst_ok_send_call_at >> metis_tac[]) >>
+    (irule ptr_inst_ok_send_buffers_at >> metis_tac[]) >>
   `mem_safe_step 0 ctx inst t` by
     simp[mem_safe_step_non_invoke, inst_mem_below_frontier_def, inst_dload_in_section_def,
          source_memory_read_ranges_def, source_memory_write_ranges_def,

@@ -7,9 +7,9 @@ Libs monadsyntax
 
 Definition abi_encode_round_def:
   abi_encode_round len =
-    do arg <- emit_op ADD [Lit 31w;len];
+    do arg <- emit_op ADD [len;Lit 31w];
        emit_op AND
-         [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;arg]
+         [arg;Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w]
     od
 End
 

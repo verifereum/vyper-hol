@@ -393,7 +393,8 @@ Theorem compile_store_memory_run_size_bound_capacity[local]:
       LENGTH s.vs_memory <= LENGTH t.vs_memory
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `is_word_type ty` >> gvs[compile_store_memory_def]
+  Cases_on `is_word_type ty` >>
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
   >- (drule_all emit_mstore_run >> strip_tac >> simp[] >>
       drule_all word_tv_memory_size >> strip_tac >>
       drule_all val_in_memory_word >> strip_tac >>
@@ -524,7 +525,8 @@ Theorem compile_store_memory_run_frame_with_capacity:
       LENGTH s.vs_memory <= LENGTH t.vs_memory
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `is_word_type ty` >> gvs[compile_store_memory_def]
+  Cases_on `is_word_type ty` >>
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
   >- (`~is_bytestring_type ty` by metis_tac[is_bytestring_word_type] >>
       gvs[] >> drule_all emit_mstore_run >> strip_tac >> simp[] >>
       drule_all word_tv_memory_size >> strip_tac >>

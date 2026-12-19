@@ -60,7 +60,8 @@ Proof
        mk_venom_context_def] >>
   rpt strip_tac >> gvs[] >>
   gvs[lookup_function_def, listTheory.FIND_thm, mk_raw_function_def,
-      fn_entry_label_def, entry_block_def, imm_len_def]
+      fn_entry_label_def, entry_block_def, imm_len_def,
+      order_abi_encode_blocks_def, abi_encode_exit_placement_def, mk_inst_def]
 QED
 
 Theorem simple_deploy_entry_mem_safe:

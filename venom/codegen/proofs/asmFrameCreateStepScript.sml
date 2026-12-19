@@ -226,7 +226,7 @@ Proof
   drule_at (Pat `step _ = _`) asm_call_step_drop_raw_view >>
   simp[] >> strip_tac >>
   `~vfm_abort ex` by
-    (drule_at (Pat `step_inner _ = _`) asm_call_step_inner_noabort >> simp[]) >>
+    (Cases_on `vfm_abort ex` >> gvs[handle_step_def, reraise_def]) >>
   qpat_x_assum `same_frame_rel _ _` mp_tac >>
   simp[vfmSameFrameTheory.same_frame_rel_def] >> strip_tac >>
   `u.contexts <> []` by (Cases_on `u.contexts` >> gvs[]) >>

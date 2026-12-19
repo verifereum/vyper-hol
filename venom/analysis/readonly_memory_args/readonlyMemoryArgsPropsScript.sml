@@ -12,28 +12,6 @@ Ancestors
   arithmetic pair option relation words
 
 (* ==========================================================================
-   1. Canonical Function Metadata and Readonly Analysis Builders
-   ========================================================================== *)
-
-Definition icf_fn_meta_of_fn_def:
-  icf_fn_meta_of_fn (fn : ir_function) : invoke_fn_meta =
-    <| ifm_invoke_param_count := LENGTH (fn_user_param_insts fn);
-       ifm_has_memory_return_buffer :=
-         (fn.fn_call_abi.ica_has_memory_return_buffer = SOME T) |>
-End
-
-Definition icf_fn_meta_of_def:
-  icf_fn_meta_of (ctx : venom_context) : (string, invoke_fn_meta) fmap =
-    FOLDL (\fm fn. fm |+ (fn.fn_name, icf_fn_meta_of_fn fn))
-      FEMPTY ctx.ctx_functions
-End
-
-Definition readonly_mem_analyze_def:
-  readonly_mem_analyze (ctx : venom_context) : (string, bool list) fmap =
-    rma_analyze (icf_fn_meta_of ctx) ctx
-End
-
-(* ==========================================================================
    2. Structural Compatibility of Copy-Forwarded Instructions
    ========================================================================== *)
 
@@ -311,9 +289,9 @@ QED
    ========================================================================== *)
 
 Theorem icf_collect_aliases_no_assign:
-  !dfg root.
+  !md dfg root.
     EVERY (\inst. inst.inst_opcode <> ASSIGN) (dfg_get_uses dfg root) ==>
-    icf_collect_aliases dfg root = {root}
+    icf_collect_aliases md dfg root = SOME {root}
 Proof
   rw[icf_collect_aliases_def] >>
   `icf_aliases_step dfg {root} = (F, {root})` by

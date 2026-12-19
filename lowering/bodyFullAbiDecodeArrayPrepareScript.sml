@@ -1,119 +1,59 @@
 Theory bodyFullAbiDecodeArrayPrepare
-Ancestors bodyPtrDefs[qualified,ignore_grammar]
+Ancestors
+  abiDecodeValidBytesPruned abiDecodeRejectArrayCountLoad abiDecoderDynarrayMemoryPrefix
+  abiDecoderArrayHeader abiDecoderRange abiDecoderReentry abiDecodePtrMemberFrame
+  abiDecoderPrimitiveArrayMemoryInit externalEntryShape
   bodyFullAbiDecodeOwnedStateProps[qualified,ignore_grammar]
-  abiEncoderAddressReach[qualified,ignore_grammar]
-  abiDecoderDynarrayBound[qualified,ignore_grammar]
-  abiDecoderBytesBound[qualified,ignore_grammar]
-  bodyFullAbiDecodeGuardReadJoint bodyFullAbiDecodeFiniteObserved
-  bodyFullAbiDecodeInputOrigin abiDecoderDynarrayPrefix abiDecoderArrayHeader
-  abiDecoderGuards abiDecoderGuard abiDecoderArrayLoopInit
-  exprLoweringProps emitHelperProps compileEnv fragExec emitHelper rich_list abiEncoder
-  bodyFullAbiDecodeGuardReadObserved bodyFullAbiDecodeArrayPrepareSuffix
-  abiDecoderReentry abiDecodePtrMemberFrame loweringStateRelDefs
-  venomState venomExecSemantics words finite_map ptrDiscipline freshWrites
-  fragGasOriginPtr fragGasOriginPtrLoop fragGasPath forPtrAllocationFrame
-  valueEncodingProps venomMemProps loweringShapeRules
-  abiCanonicalHeadSize[qualified,ignore_grammar]
-  abiStaticAggregateProps[qualified,ignore_grammar]
-  exprSimAbiDecodeWidthBoundary[qualified] arithmetic[qualified]
-
-Theorem array_prepare_count_extends[local]:
-  abi_decode_le_guard cnt bound sa = ((),sb) ==> cs_extends sa sb
-Proof
-  `abi_decode_le_guard cnt bound sa = ((),sb) ==>
-   sb.cs_blocks = sa.cs_blocks /\ sb.cs_current_bb = sa.cs_current_bb` by
-    (simp[abi_decode_le_guard_def, emit_op_def, emit_void_def, fresh_var_def,
-          fresh_id_def, emit_def, comp_bind_def, comp_ignore_bind_def,
-          comp_return_def] >> strip_tac >> gvs[]) >>
-  strip_tac >> drule abi_decode_le_guard_shape >>
-  simp[inst_extends_def] >> strip_tac >> irule cs_extends_same_block >>
-  simp[IS_PREFIX_APPEND]
-QED
-
-Theorem array_prepare_payload_extends[local]:
-  abi_decode_dynarray_payload_guard head cnt stride hi sa = ((),sb) ==>
-  cs_extends sa sb
-Proof
-  `abi_decode_dynarray_payload_guard head cnt stride hi sa = ((),sb) ==>
-   sb.cs_blocks = sa.cs_blocks /\ sb.cs_current_bb = sa.cs_current_bb` by
-    (simp[abiDecoderDynarrayBoundTheory.abi_decode_dynarray_payload_guard_def,
-          compile_abi_decode_range_check_def, emit_op_def, emit_void_def,
-          fresh_var_def, fresh_id_def, emit_def, comp_bind_def,
-          comp_ignore_bind_def, comp_return_def] >>
-     Cases_on `hi = Lit 0w` >> simp[comp_return_def] >> strip_tac >>
-     gvs[comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_def,
-         fresh_var_def, fresh_id_def]) >>
-  strip_tac >> drule abiDecoderDynarrayBoundTheory.abi_decode_dynarray_payload_guard_shape >>
-  simp[inst_extends_def] >> strip_tac >> irule cs_extends_same_block >>
-  simp[IS_PREFIX_APPEND]
-QED
+  bodyFullAbiDecodeLoopHeaderExact bodyFullAbiDecodeOwnedWordStoreObserved
+  bodyFullAbiDecodeRelativeLoadExact[qualified,ignore_grammar]
+  bodyFullAbiDecodeInputOrigin bodyFullAbiDecodeFiniteObserved
+  abiEncoderChildContext abiDecodeStaticProps allocaSiteResource
+  decoderGhostFramePtr reasonCopySourcePtr fragGasOriginPtrLoop
+  bodyPtrDefs fragExec fragGasOriginPtr fragGasPath exprLoweringProps
+  emitHelperProps compileEnv emitHelper abiEncoder venomInst venomState
+  words finite_map ptrDiscipline freshWrites stateFrame loweringShapeRules
+  valueEncodingProps venomMemProps loweringStateRelDefs list rich_list arithmetic
 
 Theorem array_prepare_trace[local]:
-  abi_decode_dynarray_position_prefix src MLOAD (Var input) hi maxn stride
+  abi_decode_dynarray_memory_prefix src (Lit 0w) hi maxn stride
     start = (addr,guard_st) /\
   abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) ==>
-  ?head head_st addr_st read_st check_st first reload_st.
-    abi_decode_bytes_head src hi start = (head,head_st) /\
-    compile_abi_dec_addr (Var input) src head_st = (addr,addr_st) /\
-    emit_op MLOAD [addr] addr_st = (first,read_st) /\
-    abi_decode_le_guard first (Lit (n2w maxn)) read_st = ((),check_st) /\
-    abi_decode_dynarray_payload_guard head first stride hi check_st = ((),guard_st) /\
-    emit_op MLOAD [addr] guard_st = (cnt,reload_st) /\
+  ?reload_st.
+    addr = src /\
+    emit_op MLOAD [src] guard_st = (cnt,reload_st) /\
     emit_void MSTORE [dst;cnt] reload_st = ((),header_st) /\
-    cs_extends start head_st /\ cs_extends head_st addr_st /\
-    cs_extends addr_st read_st /\ cs_extends read_st check_st /\
-    cs_extends check_st guard_st /\ cs_extends guard_st reload_st /\
-    cs_extends reload_st header_st /\
-    (!finish obs. cs_extends header_st finish /\ fn_has_code start finish obs ==>
-      fn_has_code start head_st obs /\ fn_has_code head_st read_st obs /\
-      fn_has_code read_st check_st obs /\ fn_has_code check_st guard_st obs /\
-      fn_has_code guard_st reload_st obs /\ fn_has_code reload_st header_st obs)
+    cs_extends start guard_st /\
+    cs_extends guard_st reload_st /\ cs_extends reload_st header_st /\
+    (!obs. fn_has_code start header_st obs ==>
+      fn_has_code start guard_st obs /\ fn_has_code guard_st reload_st obs /\
+      fn_has_code reload_st header_st obs)
 Proof
-  simp[abi_decode_dynarray_position_prefix_trace] >> strip_tac >>
-  qpat_x_assum `abi_decode_count_guard _ _ _ _ = _` mp_tac >>
-  simp[abi_decode_count_guard_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def] >> pairarg_tac >> strip_tac >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  qpat_x_assum `abi_decode_array_header _ _ _ _ = _` mp_tac >>
-  simp[abi_decode_array_header_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def] >> pairarg_tac >> strip_tac >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rename1 `abi_decode_bytes_head src hi start = (head,head_st)` >>
-  rename1 `compile_abi_dec_addr (Var input) src head_st = (addr,addr_st)` >>
-  rename1 `emit_op MLOAD [addr] addr_st = (first,read_st)` >>
-  rename1 `emit_op MLOAD [addr] guard_st = (cnt,reload_st)` >>
+  disch_then (CONJUNCTS_THEN2 assume_tac mp_tac) >>
+  `addr = src` by
+    (qpat_assum `abi_decode_dynarray_memory_prefix _ _ _ _ _ _ = _` mp_tac >>
+     simp[abi_decode_dynarray_memory_prefix_trace, compile_abi_dec_addr_zero] >>
+     strip_tac >> simp[]) >>
+  qpat_x_assum `addr = src` SUBST_ALL_TAC >>
+  simp[abi_decode_array_header_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  rename1 `emit_op MLOAD [src] guard_st = (cnt,reload_st)` >>
   rename1 `emit_void MSTORE [dst;cnt] reload_st = ((),header_st)` >>
-  `abi_decode_le_guard first (Lit (n2w maxn)) read_st = ((),count_st)` by
-    simp[abi_decode_le_guard_def, comp_bind_def, comp_ignore_bind_def,
-         comp_return_def] >>
-  qexists_tac `count_st` >> asm_rewrite_tac[] >>
-  `cs_extends start head_st` by
-    (drule abiDecoderBytesBoundTheory.abi_decode_bytes_head_fragment_shape >>
-     simp[inst_extends_def] >> strip_tac >> irule cs_extends_same_block >>
-     simp[IS_PREFIX_APPEND]) >>
-  `emit_op ADD [Var input;src] head_st = (addr,addr_st)` by
-    fs[compile_abi_dec_addr_def] >>
-  `cs_extends head_st addr_st /\ cs_extends addr_st read_st /\
-   cs_extends guard_st reload_st` by
-    metis_tac[abiEncoderAddressReachTheory.abi_encoder_emit_address_shape] >>
-  drule array_prepare_count_extends >> strip_tac >>
-  drule array_prepare_payload_extends >> strip_tac >>
-  `cs_extends reload_st header_st` by
-    (qspecl_then [`MSTORE`, `[dst;cnt]`, `reload_st`, `K T`]
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  `cs_extends start guard_st` by (irule abi_encoder_straight_extends >> simp[]) >>
+  `cs_extends guard_st reload_st /\ cs_extends reload_st header_st` by
+    (conj_tac >-
+       (qspecl_then [`MLOAD`, `[src]`, `guard_st`, `K T`]
+         mp_tac externalEntryShapeTheory.emit_op_labels >> simp[]) >>
+     qspecl_then [`MSTORE`, `[dst;cnt]`, `reload_st`, `K T`]
        mp_tac externalEntryShapeTheory.emit_void_labels >> simp[]) >>
-  asm_rewrite_tac[] >> qx_gen_tac `end_st` >> qx_gen_tac `obs` >> strip_tac >>
-  `cs_extends head_st read_st` by metis_tac[cs_extends_trans] >>
-  MAP_EVERY (fn (a,b) =>
-    qspecl_then [a,b,`end_st`] (fn th => mp_tac th >> simp[] >> strip_tac)
-      cs_extends_trans)
-    [(`reload_st`,`header_st`), (`guard_st`,`reload_st`),
-     (`count_st`,`guard_st`), (`read_st`,`count_st`), (`head_st`,`read_st`)] >>
-  MAP_EVERY (fn (a,b) =>
-    qspecl_then [a,b,`end_st`,`obs`] (fn th => mp_tac th >> simp[] >> strip_tac)
-      fn_has_code_split)
-    [(`start`,`head_st`), (`head_st`,`read_st`), (`read_st`,`count_st`),
-     (`count_st`,`guard_st`), (`guard_st`,`reload_st`), (`reload_st`,`header_st`)] >>
-  asm_rewrite_tac[]
+  asm_simp_tac bool_ss [] >>
+  qx_gen_tac `obs` >> strip_tac >>
+  `cs_extends guard_st header_st` by
+    (irule cs_extends_trans >> qexists_tac `reload_st` >> simp[]) >>
+  mp_tac (Q.SPECL [`start`, `guard_st`, `header_st`, `obs`] fn_has_code_split) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.SPECL [`guard_st`, `reload_st`, `header_st`, `obs`] fn_has_code_split) >>
+  simp[]
 QED
 
 val owned_decoder_state = ``\st s G tn.
@@ -160,21 +100,65 @@ val prepare_resources = ``\st s G tn.
   lookup_var dst s = SOME (n2w d) /\
   ptr_covers G tn dst s (type_memory_size (ArrayTV tv (Dynamic maxn))) /\
   FLOOKUP G dst = SOME (output_base,output_cap) /\
-  eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
-  op_taint tn src = {} /\ op_taint tn hi = {} /\
+  eval_operand src s = SOME (n2w (w2n (input_word:256 word)+off)) /\
+  eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
+  (?sp hp b cap. src = Var sp /\ hi = Var hp /\
+    ~retpc_var fn sp /\ ~retpc_var fn hp /\
+    FLOOKUP G input = SOME (b,cap) /\ FLOOKUP G sp = SOME (b,cap) /\
+    0 < cap /\ b+cap < 2 ** 254 /\
+    b <= w2n input_word+off /\ w2n input_word+off <= b+cap /\
+    b <= w2n input_word+h /\ w2n input_word+h <= b+cap) /\
+  abi_decode_end_operand G tn src hi /\ op_taint tn src = {} /\
   op_taint tn (Var dst) = {} /\ op_taint tn (Var input) = {} /\
   abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var hi /\
   not_fresh_at st dst /\ not_fresh_at st input``;
 
+Theorem array_prepare_observe_revert[local]:
+  abi_decode_dynarray_memory_prefix (Var sp) (Lit 0w) (Var hp) maxn stride
+    start = (addr,guard_st) /\
+  abi_decoder_operand_live start.cs_next_var (Var sp) /\
+  abi_decoder_operand_live start.cs_next_var (Var hp) /\
+  ~s.vs_halted /\ s.vs_current_bb = start.cs_current_bb /\
+  s.vs_inst_idx = LENGTH start.cs_current_insts /\
+  lookup_var sp s = SOME (n2w p) /\ lookup_var hp s = SOME (n2w e) /\
+  e < dimword (:256) /\ maxn < dimword (:256) /\ p+32+maxn*stride < dimword (:256) /\
+  (maxn < w2n (mload p s) \/ e < p+32+w2n (mload p s)*stride) /\
+  (!obs. fn_has_code start header_st obs ==> fn_has_code start guard_st obs) /\
+  fn_has_code start header_st fn /\
+  (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (s,G,tn) [] (Abort Revert_abort post,Gf,tnf)) ==>
+  !obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_has_code start guard_st fn` by simp[] >>
+  qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+    (qspecl_then [`ARB`,`ARB`] assume_tac) >>
+  mp_tac (Q.INST [`src` |-> `sp`, `hi` |-> `hp`, `sa` |-> `start`,
+    `sb` |-> `guard_st`, `max_count` |-> `maxn`, `h` |-> `e`,
+    `func` |-> `fn`, `D` |-> `ARB`, `explicit` |-> `ARB`,
+    `H` |-> `Gf`, `z` |-> `tnf`] abi_decode_dynarray_memory_prefix_revert_observed) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (fn th => gen_tac >> strip_tac >> irule th) >> simp[]
+QED
+
+val array_prepare_revert_tac =
+  mp_tac (Q.INST [`addr` |-> `Var sp`, `p` |-> `B+off`, `e` |-> `B+h`]
+    array_prepare_observe_revert) >>
+  impl_tac >- asm_simp_tac bool_ss [] >> disch_then ACCEPT_TAC
+
 Theorem abi_decode_array_prepare_width_joint:
-  abi_decode_dynarray_position_prefix src MLOAD (Var input) hi maxn stride
+  abi_decode_dynarray_memory_prefix src (Lit 0w) hi maxn stride
     start = (addr,guard_st) /\
   abi_decode_array_header (Var dst) addr MLOAD guard_st = (cnt,header_st) /\
   fn_has_code start header_st fn /\ fn_inst_ids_distinct fn /\
-  (!c. c <= maxn ==> c * stride < dimword (:256)) /\
-  (?H. V H) /\ hi <> Lit 0w /\ off < dimword (:256) /\ h <= LENGTH input_bytes /\
+  maxn < dimword (:256) /\ maxn*stride < 2 ** 254 /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
+  (!bb v. h < off+32 /\ hi = Var v /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) v) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (?H. V H) /\ h <= LENGTH input_bytes /\
   w2n input_word + LENGTH input_bytes < dimword (:256) /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
@@ -216,405 +200,352 @@ Theorem abi_decode_array_prepare_width_joint:
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all array_prepare_trace >>
-  disch_then (qx_choose_then `head` (qx_choose_then `head_st`
-    (qx_choose_then `addr_st` (qx_choose_then `read_st`
-    (qx_choose_then `count_st` (qx_choose_then `first`
-    (qx_choose_then `reload_st` (map_every assume_tac o CONJUNCTS)))))))) >>
-  `!obs. fn_has_code start header_st obs ==>
-       fn_has_code start head_st obs /\ fn_has_code head_st read_st obs /\
-       fn_has_code read_st count_st obs /\ fn_has_code count_st guard_st obs /\
-       fn_has_code guard_st reload_st obs /\ fn_has_code reload_st header_st obs` by
-    (gen_tac >> disch_tac >> qpat_assum `!finish obs. _` (qspecl_then [`header_st`,`obs`] mp_tac) >>
-     simp[cs_extends_refl]) >>
-  `fn_has_code start head_st fn` by simp[] >>
-  `h < dimword(:256)` by simp[] >>
-  `allocas_from lo s /\
-   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at start x) /\
-   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at start x)` by
-    (conj_tac
-     >- ((qpat_x_assum `?H. V H` (qx_choose_then `H0` assume_tac) >>
-         qpat_assum `!H. V H ==> _` (qspec_then `H0` mp_tac) >>
-         simp[bodyPtrDefsTheory.ghost_inv_at_def] >> (metis_tac[bodyPtrDefsTheory.ghost_inv_at_def]))) >>
-     conj_tac >> rpt strip_tac >> irule not_fresh_at_mono >>
-     qexists_tac `origin` >> simp[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    (strip_tac >>
-     irule bodyFullAbiDecodeOwnedStatePropsTheory.owned_decoder_allocas_below_fmp >>
-     qexistsl [`V`,`ce`,`ctx`,`cx`,`es`,`fn`] >> simp[] >> rpt strip_tac >>
+  disch_then (qx_choose_then `reload_st` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `addr = src` SUBST_ALL_TAC >>
+  qpat_x_assum `?sp hp b cap. src = Var sp /\ _`
+    (qx_choosel_then [`sp`,`hp`,`ib`,`isz`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `src = Var sp` SUBST_ALL_TAC >>
+  qpat_x_assum `hi = Var hp` SUBST_ALL_TAC >>
+  qabbrev_tac `B = w2n (input_word:256 word)` >>
+  `B+off < dimword (:256) /\ B+h < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `lookup_var sp s = SOME (n2w (B+off)) /\ lookup_var hp s = SOME (n2w (B+h))` by
+    fs[eval_operand_def] >>
+  `FLOOKUP G hp = SOME (ib,isz) /\ op_taint tn (Var hp) = {}` by
+    fs[abi_decode_end_operand_def, op_prov_def] >>
+  `allocas_from lo s` by
+    (qpat_assum `?H. V H` (qx_choose_then `H0` assume_tac) >>
      qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es s /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  mp_tac (abi_decode_bytes_head_joint_observed |> SPEC_ALL |> BETA_RULE |>
-          Q.INST [`sa` |-> `start`, `sb` |-> `head_st`]) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (DISJ_CASES_THEN
-    (qx_choose_then `sh` (qx_choose_then `Gh` (qx_choose_then `tnh`
-      (map_every assume_tac o CONJUNCTS)))))
-  >- suspend "load" >>
-  qexistsl_tac [`Abort Revert_abort sh`,`Gh`,`tnh`] >> simp[]
+       (qspec_then `H0` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (mp_tac o CONJUNCT1 o CONJUNCT2) >>
+     rewrite_tac[ghost_inv_at_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  `alloca_inv s` by
+    (qpat_assum `?H. V H` (qx_choose_then `H0` assume_tac) >>
+     qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es s /\ _`
+       (qspec_then `H0` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (ACCEPT_TAC o CONJUNCT2 o
+       MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o CONJUNCT1)) >>
+  `fn_has_code start guard_st fn /\ fn_has_code guard_st reload_st fn /\
+    fn_has_code reload_st header_st fn` by simp[] >>
+  `B+off+32+maxn*stride < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  qabbrev_tac `p = B+off-ib` >>
+  qabbrev_tac `e = B+h-ib` >>
+  `ib+p = B+off /\ ib+e = B+h /\ p <= isz /\ e <= isz` by
+    (simp[Abbr `p`, Abbr `e`] >> decide_tac) >>
+  `!obs. fn_has_code start header_st obs ==> fn_has_code start guard_st obs` by simp[] >>
+  Cases_on `h < off+32` >- suspend "short" >>
+  `B+off+(h-off) = B+h` by decide_tac >>
+  `abi_decode_ptr_window G tn s sp (n2w (B+off)) (h-off)` by
+    (qpat_assum `abi_decode_ptr_window G tn s input _ _`
+       (mp_tac o REWRITE_RULE [abi_decode_ptr_window_def]) >>
+     simp[abi_decode_ptr_window_def, ptr_covers_def, w2n_n2w] >>
+     strip_tac >> rpt strip_tac >>
+     qpat_assum `!i. B <= i /\ _ ==> _` irule >> decide_tac) >>
+  qabbrev_tac `n = w2n (mload (B+off) s)` >>
+  Cases_on `maxn < n \/ h < off+32+n*stride` >- suspend "revert" >>
+  `n <= maxn /\ off+32+n*stride <= h /\ B+h <= s.vs_alloca_next` by decide_tac >>
+  `not_fresh_at start sp /\ not_fresh_at start hp` by
+    fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
+  `?b sz. FLOOKUP G sp = SOME (b,sz) /\ 0 < sz` by
+    (qexistsl_tac [`ib`,`isz`] >> simp[]) >>
+  mp_tac (Q.INST [`sa` |-> `start`, `sb` |-> `guard_st`,
+                  `func` |-> `fn`, `source` |-> `sp`, `hi` |-> `Var hp`,
+                  `addr` |-> `Var sp`, `p` |-> `off`, `L` |-> `h`]
+           abi_decode_dynarray_absolute_prefix_run) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> simp[Abbr `n`]) >>
+  disch_then (qx_choosel_then [`g`,`Gg`,`tng`] (map_every assume_tac o CONJUNCTS)) >>
+  suspend "reload"
 QED
 
-Resume abi_decode_array_prepare_width_joint[load]:
-  `start.cs_next_var <= head_st.cs_next_var /\
-   abi_decoder_operand_live head_st.cs_next_var head` by
-    (qpat_assum `abi_decode_bytes_head _ _ _ = _` mp_tac >>
-     qpat_assum `hi <> Lit 0w` mp_tac >>
-     rpt (pop_assum kall_tac) >> strip_tac >>
-     simp[abiDecoderBytesBoundTheory.abi_decode_bytes_head_def,
-          compile_abi_decode_range_check_def, emit_op_def, emit_void_def,
-          fresh_var_def, fresh_id_def, emit_def, comp_bind_def,
-          comp_ignore_bind_def, comp_return_def] >>
-     strip_tac >> gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
-     rpt strip_tac >> irule fresh_var_distinct >> decide_tac) >>
-  `sh.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK sh,_,_)`
-       (qspec_then `ARB` (mp_then Any ACCEPT_TAC
-          gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
-  `eval_operand src sh = SOME (n2w off) /\ op_taint tnh src = {}` by
-    (qpat_assum `!x. _ ==> lookup_var x sh = _ /\ _` mp_tac >>
-     qpat_assum `abi_decoder_operand_live start.cs_next_var src` mp_tac >>
-     qpat_assum `eval_operand src s = _` mp_tac >>
-     qpat_assum `op_taint tn src = _` mp_tac >>
-     qpat_assum `sh.vs_labels = s.vs_labels` mp_tac >>
-     rpt (pop_assum kall_tac) >> Cases_on `src` >>
-     simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
-          not_fresh_at_def, eval_operand_def, op_taint_def] >> metis_tac[]) >>
-  `not_fresh_at head_st input /\ local_ptrs_reserved ce head_st /\
-   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at head_st x) /\
-   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at head_st x)` by
-    (conj_tac >- (irule not_fresh_at_mono >> qexists_tac `start` >> simp[]) >>
-     conj_tac >- (irule local_ptrs_reserved_next_var >> qexists_tac `start` >> simp[]) >>
-     conj_tac >> rpt strip_tac >> irule not_fresh_at_mono >>
-     qexists_tac `origin` >> simp[]) >>
-  `off + 32 <= LENGTH input_bytes` by (simp[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp sh` by
-    (strip_tac >>
-     irule bodyFullAbiDecodeOwnedStatePropsTheory.owned_decoder_allocas_below_fmp >>
-     qexistsl [`V`,`ce`,`ctx`,`cx`,`es`,`fn`] >> simp[] >> rpt strip_tac >>
-     qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es sh /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  mp_tac (abi_decode_bytes_owned_load_frame_joint_observed |> SPEC_ALL |> BETA_RULE |>
-          Q.INST [`sa` |-> `head_st`, `sb` |-> `addr_st`, `sc` |-> `read_st`,
-                  `pos` |-> `src`, `v` |-> `first`, `p` |-> `off`,
-                  `s` |-> `sh`, `G` |-> `Gh`, `tn` |-> `tnh`]) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qx_choose_then `first_var` (qx_choose_then `ar`
-    (qx_choose_then `sl` (qx_choose_then `Gl` (qx_choose_then `tnl`
-      (map_every assume_tac o CONJUNCTS)))))) >>
-  suspend "count"
+Resume abi_decode_array_prepare_width_joint[short]:
+  `e < p+32` by decide_tac >>
+  `!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hp` by
+    (rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  mp_tac (Q.INST [`sa` |-> `start`, `sb` |-> `guard_st`, `func` |-> `fn`,
+    `src` |-> `sp`, `hi` |-> `hp`, `src_off` |-> `p`, `hi_off` |-> `e`,
+    `b` |-> `ib`, `cap` |-> `isz`, `max_count` |-> `maxn`,
+    `addr` |-> `Var sp`] malformed_dynarray_short_head_outcome) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (CONJUNCTS_THEN2 kall_tac
+    (qx_choosel_then [`post`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS))) >>
+  Q.SUBGOAL_THEN
+    `maxn < w2n (mload (B+off) s) \/ B+h < B+off+32+w2n (mload (B+off) s)*stride`
+    assume_tac >- decide_tac >>
+  `!obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)` by
+    array_prepare_revert_tac >>
+  qexistsl_tac [`Abort Revert_abort post`,`Gf`,`tnf`] >>
+  conj_tac >- (gen_tac >> first_assum (irule o SPEC_ALL)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj1_tac >> qexists_tac `post` >> REFL_TAC
 QED
 
-Resume abi_decode_array_prepare_width_joint[count]:
-  `head_st.cs_next_var <= read_st.cs_next_var` by
-    (qpat_assum `compile_abi_dec_addr _ _ _ = _` mp_tac >>
-     qpat_assum `emit_op MLOAD [_] addr_st = _` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     simp[compile_abi_dec_addr_def, emit_op_def, fresh_var_def,
-          fresh_id_def, emit_def, comp_bind_def, comp_return_def,
-          comp_ignore_bind_def] >> rpt strip_tac >> gvs[]) >>
-  `not_fresh_at read_st input /\ local_ptrs_reserved ce read_st /\
-   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at read_st x) /\
-   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at read_st x)` by
-    (conj_tac >- (irule not_fresh_at_mono >> qexists_tac `head_st` >> simp[]) >>
-     conj_tac >- (irule local_ptrs_reserved_next_var >> qexists_tac `head_st` >> simp[]) >>
-     conj_tac >> rpt strip_tac >> irule not_fresh_at_mono >>
-     qexists_tac `head_st` >> simp[] >> first_assum irule >> simp[]) >>
-  `abi_decoder_operand_live read_st.cs_next_var first` by
-    (qpat_assum `first = Var first_var` SUBST1_TAC >>
-     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
-  qabbrev_tac `c = w2n (mload (w2n input_word + off) sh)` >>
-  `eval_operand first sl = SOME (n2w c) /\ c < dimword (:256)` by
-    simp[Abbr `c`, w2n_lt] >>
-  `fn_has_code read_st count_st fn /\ maxn MOD dimword (:256) < dimword (:256)` by
-    simp[arithmeticTheory.MOD_LESS] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp sl` by
-    (strip_tac >>
-     irule bodyFullAbiDecodeOwnedStatePropsTheory.owned_decoder_allocas_below_fmp >>
-     qexistsl [`V`,`ce`,`ctx`,`cx`,`es`,`fn`] >> simp[] >> rpt strip_tac >>
-     qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es sl /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  mp_tac (abi_decode_bytes_count_joint_observed |> SPEC_ALL |> BETA_RULE |>
-          Q.INST [`sa` |-> `read_st`, `sb` |-> `count_st`, `cnt` |-> `first`,
-                  `s` |-> `sl`, `G` |-> `Gl`, `tn` |-> `tnl`,
-                  `n` |-> `maxn MOD dimword (:256)`]) >>
-  (impl_tac >-
-    (rewrite_tac[n2w_mod] >> conj_tac >- first_assum ACCEPT_TAC >>
-     asm_rewrite_tac[] >> simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (DISJ_CASES_THEN
-    (qx_choose_then `u` (qx_choose_then `Gu` (qx_choose_then `tnu`
-      (map_every assume_tac o CONJUNCTS)))))
-  >- suspend "prepared"
-  >> suspend "count_revert"
+Resume abi_decode_array_prepare_width_joint[revert]:
+  `p+32 <= e /\ ib+p+32 <= s.vs_alloca_next /\ e-p = h-off` by decide_tac >>
+  Q.SUBGOAL_THEN `maxn < n \/ e < p+32+n*stride` assume_tac >- decide_tac >>
+  mp_tac (Q.INST [`sa` |-> `start`, `sb` |-> `guard_st`, `func` |-> `fn`,
+    `src` |-> `sp`, `hi` |-> `hp`, `src_off` |-> `p`, `hi_off` |-> `e`,
+    `b` |-> `ib`, `cap` |-> `isz`, `max_count` |-> `maxn`,
+    `addr` |-> `Var sp`] malformed_dynarray_readable_head_revert) >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> simp[Abbr `n`]) >>
+  disch_then (qx_choosel_then [`post`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS)) >>
+  Q.SUBGOAL_THEN
+    `maxn < w2n (mload (B+off) s) \/ B+h < B+off+32+w2n (mload (B+off) s)*stride`
+    assume_tac >-
+    (qunabbrev_tac `n` >> decide_tac) >>
+  `!obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)` by
+    array_prepare_revert_tac >>
+  qexistsl_tac [`Abort Revert_abort post`,`Gf`,`tnf`] >>
+  conj_tac >- (gen_tac >> first_assum (irule o SPEC_ALL)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj1_tac >> qexists_tac `post` >> REFL_TAC
 QED
 
-Resume abi_decode_array_prepare_width_joint[count_revert]:
-  qexistsl_tac [`Abort Revert_abort u`,`Gu`,`tnu`] >>
-  conj_tac
-  >- (gen_tac >> irule gas_origin_ptr_path_trans >>
-      qexistsl_tac [`Gl`,`sl`,`tnl`] >>
-      conj_tac
-      >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gh`,`sh`,`tnh`] >> simp[]) >>
-      simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
-      irule (REWRITE_RULE [arithmeticTheory.ADD_CLAUSES]
-        (Q.INST [`n` |-> `0`, `m` |-> `0`] (SPEC_ALL gas_path_then))) >>
-      qexists_tac `sl` >> reverse conj_tac >- simp[] >>
-      irule (REWRITE_RULE [arithmeticTheory.ADD_CLAUSES]
-        (Q.INST [`n` |-> `0`, `m` |-> `0`] (SPEC_ALL gas_path_then))) >>
-      qexists_tac `sh` >> simp[]) >>
-  simp[]
-QED
-
-Resume abi_decode_array_prepare_width_joint[prepared]:
-  `read_st.cs_next_var <= count_st.cs_next_var` by
-    (qpat_assum `abi_decode_le_guard _ _ _ = _` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     simp[abi_decode_le_guard_def, emit_op_def, emit_void_def, fresh_var_def,
-          fresh_id_def, emit_def, comp_bind_def, comp_ignore_bind_def,
-          comp_return_def] >> strip_tac >> gvs[]) >>
-  `(!x. not_fresh_at start x ==> not_fresh_at head_st x) /\
-   (!x. not_fresh_at head_st x ==> not_fresh_at read_st x) /\
-   (!x. not_fresh_at read_st x ==> not_fresh_at count_st x)` by
-    (conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `start` >> simp[]) >>
-     conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `head_st` >> simp[]) >>
-     rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `read_st` >> simp[]) >>
+Resume abi_decode_array_prepare_width_joint[reload]:
+  qabbrev_tac `u = g with vs_inst_idx := LENGTH guard_st.cs_current_insts` >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  drule abi_decode_memory_prefix_shape >> strip_tac >>
+  qpat_assum `abi_decode_dynarray_memory_prefix _ _ _ _ _ _ = _`
+    (mp_tac o MATCH_MP allocated_dynarray_prefix_opcodes) >>
+  simp_tac bool_ss [EVERY_CONJ] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\
+   ~u.vs_halted /\ u.vs_current_bb = guard_st.cs_current_bb /\
+   u.vs_inst_idx = LENGTH guard_st.cs_current_insts /\
+   u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
+   u.vs_memory = s.vs_memory /\ allocas_from lo u` by
+    (simp[Abbr `u`] >>
+     qpat_assum `g = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
+     fs[state_frame_def, allocas_from_def]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
+    (qunabbrev_tac `u` >>
+     qpat_assum `g = s with vs_vars := _` (fn th => pure_once_rewrite_tac [th]) >>
+     pure_rewrite_tac [allocas_below_fmp_def, venom_state_accfupds] >>
+     qpat_assum `ctx_has_dalloca _ ==> allocas_below_fmp _`
+       (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
+  qpat_x_assum `g = s with vs_vars := _` (K ALL_TAC) >>
   `!x. not_fresh_at start x ==> lookup_var x u = lookup_var x s /\
-    FLOOKUP Gu x = FLOOKUP G x /\ op_taint tnu (Var x) = op_taint tn (Var x)` by
-    (rpt strip_tac >> simp[]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)` by
-    (gen_tac >> irule gas_origin_ptr_path_trans >>
-     qexistsl_tac [`Gl`,`sl`,`tnl`] >> conj_tac
-     >- (irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gh`,`sh`,`tnh`] >> simp[]) >>
-     simp[]) >>
-  Q_TAC (fn tm => SUBGOAL_THEN (rhs (concl (BETA_CONV tm))) ASSUME_TAC)
-    `(^prepare_origin) u` >-
-    (irule abi_decode_input_origin_transport >> qexistsl_tac [`s`,`start`] >>
-     asm_rewrite_tac[] >> conj_tac >- simp[] >>
-     qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK u,_,_)`
-       (qspec_then `ARB` (mp_then Any mp_tac gas_origin_ptr_path_projections)) >>
-     strip_tac >> drule gas_path_ptr_old_allocations >> simp[]) >>
-  `u.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ (OK u,_,_)`
-       (qspec_then `ARB` (mp_then Any ACCEPT_TAC
-          gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels))) >>
-  `u.vs_labels = sh.vs_labels` by simp[] >>
-  `!x. not_fresh_at head_st x ==> lookup_var x u = lookup_var x sh /\
-    FLOOKUP Gu x = FLOOKUP Gh x /\ op_taint tnu (Var x) = op_taint tnh (Var x)` by
-    (rpt strip_tac >> simp[]) >>
-  `eval_operand head u = SOME (n2w (off+32)) /\ op_prov Gu head = NONE /\
-   op_taint tnu head = {}` by
-    (Cases_on `head` >>
-     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
-        GSYM not_fresh_at_def, eval_operand_def, op_prov_def, op_taint_def]) >>
-  `eval_operand hi u = SOME (n2w h) /\ op_prov Gu hi = NONE /\ op_taint tnu hi = {}` by
-    (Cases_on `hi` >>
-     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
-        GSYM not_fresh_at_def, eval_operand_def, op_prov_def, op_taint_def]) >>
-  `eval_operand first u = SOME (n2w c) /\ op_prov Gu first = NONE /\
-   op_taint tnu first = {}` by
-    (qpat_assum `first = Var first_var` mp_tac >>
-     qpat_assum `eval_operand first sl = SOME (n2w c)` mp_tac >>
-     qpat_assum `op_prov Gl first = NONE` mp_tac >>
-     qpat_assum `op_taint tnl first = {}` mp_tac >>
-     qpat_assum `!x. not_fresh_at read_st x ==> lookup_var x u = _ /\ _`
-       (qspec_then `first_var` mp_tac) >>
-     qpat_assum `not_fresh_at read_st first_var` mp_tac >>
-     rpt (pop_assum kall_tac) >> strip_tac >> simp[] >>
-     rpt strip_tac >> gvs[eval_operand_def, op_prov_def]) >>
-  `c <= maxn` by
-    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `maxn MOD dimword(:256)` >>
-     simp[arithmeticTheory.MOD_LESS_EQ]) >>
-  `cs_extends guard_st header_st /\ cs_extends count_st header_st` by
-    (conj_asm1_tac
-     >- (irule cs_extends_trans >> qexists_tac `reload_st` >> simp[]) >>
-     irule cs_extends_trans >> qexists_tac `guard_st` >> simp[]) >>
-  `cs_extends start count_st` by
-    (irule cs_extends_trans >> qexists_tac `head_st` >> simp[] >>
-     irule cs_extends_trans >> qexists_tac `read_st` >> simp[] >>
-     irule cs_extends_trans >> qexists_tac `addr_st` >> simp[]) >>
-  `!obs. fn_has_code start header_st obs ==> fn_has_code count_st header_st obs` by
-    (rpt strip_tac >> qspecl_then [`start`,`count_st`,`header_st`,`obs`] mp_tac fn_has_code_split >> simp[]) >>
-  `!obs. fn_has_code count_st header_st obs ==>
-    fn_has_code count_st guard_st obs /\ fn_has_code guard_st reload_st obs /\
-    fn_has_code reload_st header_st obs` by
-    (rpt strip_tac >>
-     qspecl_then [`count_st`,`guard_st`,`header_st`,`obs`] mp_tac fn_has_code_split >>
-     simp[] >> strip_tac >>
-     qspecl_then [`guard_st`,`reload_st`,`header_st`,`obs`] mp_tac fn_has_code_split >> simp[]) >>
-  `start.cs_next_var <= count_st.cs_next_var /\
-   head_st.cs_next_var <= count_st.cs_next_var /\
-   off+32 < dimword(:256)` by simp[] >>
-  `abi_decoder_operand_live count_st.cs_next_var head /\
-   abi_decoder_operand_live count_st.cs_next_var hi` by
-    (conj_tac >> irule abi_decoder_operand_live_mono
-     >- (qexists_tac `head_st.cs_next_var` >> simp[]) >>
-     qexists_tac `start.cs_next_var` >> simp[]) >>
-  `not_fresh_at count_st input /\ not_fresh_at count_st dst /\
-   not_fresh_at count_st ar /\ local_ptrs_reserved ce count_st /\
-   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at count_st x) /\
-   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at count_st x)` by
-    (simp[] >> irule local_ptrs_reserved_next_var >> qexists_tac `read_st` >> simp[]) >>
-  suspend "suffix"
-QED
-
-Resume abi_decode_array_prepare_width_joint[suffix]:
-  `w2n (input_word + n2w off) = w2n input_word + off` by
-    (irule abiDecodeStaticPropsTheory.w2n_add_n2w_lt >> simp[]) >>
-  `abi_decode_ptr_window Gu tnu u ar (input_word + n2w off) (LENGTH input_bytes-off)` by
-    (irule abi_decode_ptr_window_frame >> qexistsl_tac [`Gl`,`sl`,`tnl`] >> simp[]) >>
-  `abi_decode_ptr_window Gu tnu u ar (input_word + n2w off) 32` by
-    (qpat_assum `abi_decode_ptr_window Gu tnu u ar _ _` mp_tac >>
-     rewrite_tac[abi_decode_ptr_window_def] >> strip_tac >>
+       FLOOKUP Gg x = FLOOKUP G x /\ op_taint tng (Var x) = op_taint tn (Var x)` by
+    fs[Abbr `u`, lookup_var_def] >>
+  `alloca_history fn u` by
+    (irule bodyFullAbiDecodeRelativeLoadExactTheory.abi_decode_no_alloca_endpoint_history_lower >>
+     qexistsl_tac [`s`,`start`,`guard_st`] >> simp[] >>
+     fs[inst_extends_def, IS_PREFIX_APPEND]) >>
+  `(!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at start x) /\
+   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at start x)` by
+    (conj_tac >> rpt strip_tac >> irule not_fresh_at_mono >>
+     qexists_tac `origin` >> simp[]) >>
+  Q_TAC (fn tm => SUBGOAL_THEN (rhs (concl (DEPTH_CONV BETA_CONV tm))) assume_tac)
+    `(^owned_decoder_state) guard_st u Gg tng` >-
+    (mp_tac (BETA_RULE (Q.INST [`sa` |-> `start`,`sb` |-> `guard_st`,
+      `t` |-> `u`,`G'` |-> `Gg`,`tn'` |-> `tng`]
+      bodyFullAbiDecodeRelativeLoadExactTheory.abi_decode_owned_scalar_frame_with_history_lower)) >>
+     impl_tac >- (qunabbrev_tac `B` >> asm_simp_tac bool_ss [] >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `!obs. fn_has_code start guard_st obs ==> gas_path ctx obs s 0 (OK u)` by
+    (rpt strip_tac >> simp[Abbr `u`] >>
+     irule abi_decode_finite_success_observed >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac
-     >- (irule reasonCopySourcePtrTheory.ptr_covers_mono >> qexists_tac `LENGTH input_bytes-off` >> simp[]) >>
-     qx_gen_tac `i` >> strip_tac >>
-     qpat_assum `!j. w2n (input_word + n2w off) <= j /\ j < _ ==> j NOTIN tnu.t_mem`
-       (qspec_then `i` irule) >> simp[]) >>
-  `w2n (input_word + n2w off) + 32 <= u.vs_alloca_next` by simp[] >>
-  `mem_word_at (w2n (input_word + n2w off)) u.vs_memory = n2w c` by
-    simp[Abbr `c`, mem_word_at_eq_mload, mload_def] >>
-  suspend "destination"
+     qexistsl_tac [`emitted_insts start guard_st`,`start`] >>
+     fs[EVERY_CONJ, LENGTH_NIL, FILTER_EQ_NIL, inst_extends_def]) >>
+  `abi_decode_ptr_window Gg tng u sp (n2w (B+off)) 32` by
+    (Q.UNDISCH_TAC `abi_decode_ptr_window Gg tng g sp (n2w (B+off)) (h-off)` >>
+     simp[abi_decode_ptr_window_def, Abbr `u`, lookup_var_def] >>
+     strip_tac >-
+       (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
+        qexists_tac `h-off` >> asm_simp_tac bool_ss [] >> decide_tac) >>
+     rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  `(!x. not_fresh_at start x ==> not_fresh_at guard_st x) /\
+   local_ptrs_reserved ce guard_st` by
+    (conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `start` >> simp[]) >>
+     irule local_ptrs_reserved_next_var >> qexists_tac `start` >> simp[]) >>
+  `not_fresh_at guard_st input /\
+   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at guard_st x) /\
+   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at guard_st x)` by simp[] >>
+  `?cv. cnt = Var cv` by metis_tac[emitted_insts_emit_op] >>
+  qpat_x_assum `cnt = Var cv` SUBST_ALL_TAC >>
+  `B+off+32 <= u.vs_alloca_next` by (simp[] >> decide_tac) >>
+  qpat_assum `abi_decode_ptr_window Gg tng u sp _ 32`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [abi_decode_ptr_window_def]) >>
+  mp_tac (BETA_RULE (Q.INST [`sa` |-> `guard_st`, `sb` |-> `reload_st`,
+    `s` |-> `u`, `G` |-> `Gg`, `tn` |-> `tng`, `counter` |-> `sp`,
+    `out` |-> `cv`, `a` |-> `n2w (B+off)`] abi_decode_loop_counter_load_exact)) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[w2n_n2w]) >>
+  disch_then (qx_choosel_then [`loaded`,`Gw`,`tnw`] (map_every assume_tac o CONJUNCTS)) >>
+  suspend "store"
 QED
 
-Resume abi_decode_array_prepare_width_joint[destination]:
+val array_prepare_shrink_store_tac =
+  strip_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> irule LESS_EQ_TRANS >> qexists_tac `d+width` >>
+  asm_simp_tac bool_ss [LE_ADD_LCANCEL]
+
+Resume abi_decode_array_prepare_width_joint[store]:
+  qpat_assum `emit_op MLOAD [Var sp] guard_st = (Var cv,reload_st)`
+    (mp_then Any (qx_choose_then `out` (map_every assume_tac o CONJUNCTS)) emit_op_facts) >>
+  `out = cv` by fs[] >> qpat_x_assum `out = cv` SUBST_ALL_TAC >>
+  `(!x. not_fresh_at start x ==> not_fresh_at reload_st x) /\
+    local_ptrs_reserved ce reload_st` by
+    (conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `start` >> simp[]) >>
+     irule local_ptrs_reserved_next_var >> qexists_tac `start` >> simp[]) >>
+  `(!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at reload_st x) /\
+    (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at reload_st x)` by simp[] >>
+  `!x. not_fresh_at start x ==> lookup_var x loaded = lookup_var x s /\
+       FLOOKUP Gw x = FLOOKUP G x /\ op_taint tnw (Var x) = op_taint tn (Var x)` by
+    (rpt strip_tac >> simp[]) >>
+  `output_base+output_cap <= s.vs_alloca_next` by
+    (irule allocaSiteResourceTheory.alloca_site_registered_below >>
+     conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `output_id` >> simp[]) >>
   `32 <= type_memory_size (ArrayTV tv (Dynamic maxn))` by
     simp[valueEncodingTheory.type_memory_size_def] >>
-  `d < dimword (:256) /\ d+32 <= output_base+output_cap` by simp[] >>
-  `alloca_inv u` by
-    (qpat_assum `?H. V H` (qx_choose_then `H0` assume_tac) >>
-     qpat_assum `!H. V H ==> stmt_state_rel _ _ _ _ _ _ u /\ _`
-       (qspec_then `H0` mp_tac) >> (impl_tac >- simp[]) >>
-     disch_then (mp_then Any ACCEPT_TAC
-       (cj 2 stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) o CONJUNCT1)) >>
-  `d+32 <= u.vs_alloca_next` by
-    (qpat_assum `FLOOKUP u.vs_allocas output_id = SOME (output_base,output_cap)`
-       (mp_then Any irule abiCallerAllocationTheory.abi_caller_allocation_end) >> simp[]) >>
-  `ptr_covers Gu tnu dst u (type_memory_size (ArrayTV tv (Dynamic maxn)))` by
-    (irule decoderGhostFramePtrTheory.ptr_covers_frame >> qexistsl_tac [`G`,`s`,`tn`] >> simp[]) >>
-  `ptr_covers Gu tnu dst u 32` by
-    (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
-     qexists_tac `type_memory_size (ArrayTV tv (Dynamic maxn))` >> simp[]) >>
-  `EVERY (\(aid,q,b,k,bytes). b+k <= d \/ d+32 <= b) live` by
-    (irule listTheory.EVERY_MONOTONIC >>
-     qexists_tac `\(aid,q,b,k,bytes). b+k <= d \/
-       d+type_memory_size (ArrayTV tv (Dynamic maxn)) <= b` >>
-     simp[] >> qx_gen_tac `row` >> PairCases_on `row` >> simp[] >> decide_tac) >>
-  `EVERY (\(b,bytes). b+LENGTH bytes <= d \/ d+32 <= b) protected` by
-    (irule listTheory.EVERY_MONOTONIC >>
-     qexists_tac `\(b,bytes). b+LENGTH bytes <= d \/
-       d+type_memory_size (ArrayTV tv (Dynamic maxn)) <= b` >>
-     simp[pairTheory.FORALL_PROD] >> decide_tac) >>
-  qpat_assum `emit_op MLOAD [addr] guard_st = (cnt,reload_st)`
-    (mp_then Any (qx_choose_then `reload_var` (strip_assume_tac o CONJUNCT1))
-       loweringShapeRulesTheory.emit_op_facts) >>
-  qpat_x_assum `cnt = Var reload_var` SUBST_ALL_TAC >>
-  qpat_x_assum `addr = Var ar` SUBST_ALL_TAC >>
-  suspend "suffix_call"
-QED
-
-Resume abi_decode_array_prepare_width_joint[suffix_call]:
-  `c * stride < dimword (:256)` by simp[] >>
-  mp_tac (abi_decode_array_prepare_suffix_width_joint |> SPEC_ALL |> BETA_RULE |>
-    Q.INST [`addr` |-> `ar`, `cnt` |-> `reload_var`, `p` |-> `off+32`,
-            `a` |-> `input_word + n2w off`, `dw` |-> `n2w d`]) >>
-  (impl_tac >- (asm_rewrite_tac[] >> simp[w2n_n2w])) >>
-  disch_then (qx_choose_then `r` (qx_choose_then `Gp` (qx_choose_then `tnp`
-    (map_every assume_tac o CONJUNCTS)))) >>
-  qexistsl_tac [`r`,`Gp`,`tnp`] >>
-  conj_tac
-  >- (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gu`,`u`,`tnu`] >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
-      irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
-      qexists_tac `u` >> reverse conj_tac >- simp[] >>
-      irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
-      qexists_tac `sl` >> reverse conj_tac >- simp[] >>
-      irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
-      qexists_tac `sh` >> simp[]) >>
-  qpat_x_assum `(?t. r = Abort Revert_abort t) \/ (?t. r = OK t /\ _)`
-    (DISJ_CASES_THEN (qx_choose_then `t` (map_every assume_tac o CONJUNCTS)))
-  >- (disj1_tac >> qexists_tac `t` >> simp[]) >>
-  disj2_tac >> qexistsl_tac [`t`,`c`,`reload_var`] >>
+  `d+32 <= output_base+output_cap /\ d+32 <= loaded.vs_alloca_next /\
+   d < dimword (:256) /\ w2n (n2w d:256 word) = d` by (simp[] >> decide_tac) >>
+  `lookup_var dst loaded = SOME (n2w d) /\ ptr_covers Gw tnw dst loaded 32` by
+    (conj_tac >- simp[] >>
+     irule reasonCopySourcePtrTheory.ptr_covers_mono >>
+     qexists_tac `type_memory_size (ArrayTV tv (Dynamic maxn))` >> simp[] >>
+     irule decoderGhostFramePtrTheory.ptr_covers_frame >>
+     qexistsl_tac [`G`,`s`,`tn`] >> simp[]) >>
+  `eval_operand (Var cv) loaded = SOME (n2w n)` by
+    fs[Abbr `n`, GSYM mem_word_at_eq_mload, w2n_n2w] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp loaded` by
+    (Q.UNDISCH_TAC `ctx_has_dalloca ctx ==> allocas_below_fmp u` >>
+     asm_simp_tac bool_ss [allocas_below_fmp_def] >> tautLib.TAUT_TAC) >>
+  Q.SUBGOAL_THEN `(B + LENGTH input_bytes <= d \/ d+32 <= B) /\
+    EVERY (\(aid,p,b,k,bytes). b+k <= d \/ d+32 <= b) live /\
+    EVERY (\(b,bytes). b+LENGTH bytes <= d \/ d+32 <= b) protected`
+    (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >-
+    (qabbrev_tac `width = type_memory_size (ArrayTV tv (Dynamic maxn))` >>
+     conj_tac >-
+       (Q.UNDISCH_TAC `B+LENGTH input_bytes <= d \/
+          d+width <= B` >> array_prepare_shrink_store_tac) >>
+     conj_tac
+     >- (irule EVERY_MONOTONIC >>
+         qexists_tac `\(aid,q,b,k,bytes). b+k <= d \/ d+width <= b` >>
+         conj_tac >-
+           (qx_gen_tac `slot` >> PairCases_on `slot` >>
+            simp_tac bool_ss [pairTheory.UNCURRY] >> array_prepare_shrink_store_tac) >>
+         first_assum ACCEPT_TAC)
+     >> (irule EVERY_MONOTONIC >>
+         qexists_tac `\(b,bytes). b+LENGTH bytes <= d \/ d+width <= b` >>
+         conj_tac >-
+           (Cases >> simp_tac bool_ss [pairTheory.UNCURRY] >> array_prepare_shrink_store_tac) >>
+         first_assum ACCEPT_TAC)) >>
+  Q_TAC (fn tm => SUBGOAL_THEN (rhs (concl (DEPTH_CONV BETA_CONV tm))) assume_tac)
+    `(^prepare_origin) loaded` >-
+    (irule abi_decode_input_origin_transport >> qexistsl_tac [`s`,`start`] >>
+     simp[Abbr `B`]) >>
+  mp_tac (BETA_RULE (Q.INST [`sa` |-> `reload_st`, `sb` |-> `header_st`,
+    `s` |-> `loaded`, `G` |-> `Gw`, `tn` |-> `tnw`, `value` |-> `Var cv`,
+    `dw` |-> `n2w d`, `w` |-> `n2w n`] abi_decode_owned_word_store_observed_exact)) >>
+  impl_tac >-
+    (qunabbrev_tac `B` >>
+     Q.UNDISCH_TAC `w2n (n2w d:256 word) = d` >>
+     disch_then (fn th => PURE_REWRITE_TAC [th]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`OK t`,`Gf`,`tnf`] >>
+  conj_tac >-
+    (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gg`,`u`,`tng`] >>
+     conj_tac >- simp[Abbr `u`, IgnAsm `t = _`] >>
+     irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gw`,`loaded`,`tnw`] >>
+     simp[IgnAsm `t = _`]) >>
+  conj_tac >-
+    (qx_gen_tac `obs` >> strip_tac >>
+     `fn_has_code start guard_st obs /\ fn_has_code guard_st reload_st obs /\
+       fn_has_code reload_st header_st obs` by simp[] >>
+     irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
+     qexists_tac `u` >> conj_tac >- simp[] >>
+     irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
+     qexists_tac `loaded` >> simp[IgnAsm `t = _`]) >>
+  disj2_tac >> qexistsl_tac [`t`,`n`,`cv`] >>
   suspend "finish"
 QED
 
 Resume abi_decode_array_prepare_width_joint[finish]:
-  `!mem. mem_bytes_at (w2n input_word) (LENGTH input_bytes) mem = input_bytes ==>
-     mem_bytes_at (w2n input_word + off) 32 mem = TAKE 32 (DROP off input_bytes)` by
-    (gen_tac >> disch_tac >>
-     qspecl_then [`w2n input_word`,`off`,`32`,`LENGTH input_bytes`,`mem`] mp_tac
-       abiCanonicalHeadSizeTheory.mem_bytes_at_window >> simp[]) >>
-  `mem_bytes_at (w2n input_word + off) 32 t.vs_memory =
-   mem_bytes_at (w2n input_word + off) 32 u.vs_memory` by simp[] >>
-  `mem_word_at (w2n input_word + off) t.vs_memory = n2w c` by
-    (irule EQ_TRANS >> qexists_tac `mem_word_at (w2n input_word + off) u.vs_memory` >>
-     conj_tac
-     >- (qpat_assum `mem_bytes_at _ 32 t.vs_memory = mem_bytes_at _ 32 u.vs_memory`
-           (fn th => rewrite_tac [abiStaticAggregatePropsTheory.mem_word_at_bytes, th])) >>
-     qpat_assum `w2n (input_word + n2w off) = _` (fn addr_eq =>
-       qpat_assum `mem_word_at (w2n (input_word + n2w off)) u.vs_memory = _`
-         (ACCEPT_TAC o REWRITE_RULE [addr_eq]))) >>
-  `count_st.cs_next_var <= guard_st.cs_next_var` by
-    (qpat_assum `abi_decode_dynarray_payload_guard _ _ _ _ _ = _` mp_tac >>
-     qpat_assum `hi <> Lit 0w` mp_tac >>
-     rpt (pop_assum kall_tac) >> strip_tac >>
-     simp[abiDecoderDynarrayBoundTheory.abi_decode_dynarray_payload_guard_def,
-          compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
-          emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,
-          comp_return_def] >> strip_tac >> gvs[]) >>
-  `start.cs_next_var <= header_st.cs_next_var` by
-    (qpat_assum `emit_op MLOAD [Var ar] guard_st = _`
-       (mp_then Any (assume_tac o cj 4) emitted_insts_emit_op) >>
-     qpat_assum `emit_void MSTORE _ reload_st = _`
-       (mp_then Any (assume_tac o cj 3) emitted_insts_emit_void) >> simp[]) >>
+  `!x. not_fresh_at start x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)` by
+    (rpt strip_tac >> simp[IgnAsm `t = _`]) >>
+  `header_st.cs_next_var = reload_st.cs_next_var` by
+    (drule emitted_insts_emit_void >> simp[]) >>
+  `start.cs_next_var <= header_st.cs_next_var` by simp[] >>
   `(!x. not_fresh_at start x ==> not_fresh_at header_st x) /\
-   local_ptrs_reserved ce header_st` by
+    local_ptrs_reserved ce header_st` by
     (conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `start` >> simp[]) >>
      irule local_ptrs_reserved_next_var >> qexists_tac `start` >> simp[]) >>
-  `abi_decoder_operand_live header_st.cs_next_var src /\
-   abi_decoder_operand_live header_st.cs_next_var hi` by
+  `abi_decoder_operand_live header_st.cs_next_var (Var sp) /\
+    abi_decoder_operand_live header_st.cs_next_var (Var hp)` by
     (conj_tac >> irule abi_decoder_operand_live_mono >> qexists_tac `start.cs_next_var` >> simp[]) >>
-  `!x. not_fresh_at start x ==> lookup_var x t = lookup_var x s /\
-       FLOOKUP Gp x = FLOOKUP G x /\ op_taint tnp (Var x) = op_taint tn (Var x)` by
-    (rpt strip_tac >> simp[]) >>
-  `t.vs_labels = s.vs_labels` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tnu) _ (r,_,_)`
-       (qspec_then `ARB` mp_tac) >>
-     qpat_assum `r = OK t` (rewrite_tac o single) >>
-     disch_then (mp_then Any assume_tac gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels) >> simp[]) >>
-  `!opnd. abi_decoder_operand_live start.cs_next_var opnd ==>
-     eval_operand opnd t = eval_operand opnd s /\
-     op_prov Gp opnd = op_prov G opnd /\ op_taint tnp opnd = op_taint tn opnd` by
-    (rpt gen_tac >> disch_tac >>
-     MATCH_MP_TAC (abiDecodePtrScalarFrameTheory.abi_decode_scalar_protected_operand |>
-       Q.INST [`R` |-> `{x | not_fresh_at start x}`]) >>
-     simp[] >> qx_gen_tac `x` >> disch_then SUBST_ALL_TAC >>
-     qpat_assum `abi_decoder_operand_live start.cs_next_var (Var x)` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
-  `ptr_covers Gp tnp dst t (type_memory_size (ArrayTV tv (Dynamic maxn)))` by
-    (irule decoderGhostFramePtrTheory.ptr_covers_frame >> qexistsl_tac [`G`,`s`,`tn`] >> simp[]) >>
-  `w2n (n2w d : 256 word) = d` by simp[w2n_n2w] >>
-  qpat_assum `mem_word_at (w2n (n2w d : 256 word)) t.vs_memory = _`
-    (fn th => qpat_assum `w2n (n2w d : 256 word) = d`
-      (fn addr_eq => assume_tac (REWRITE_RULE [addr_eq] th))) >>
-  `tnu.t_mem = tn.t_mem` by simp[] >>
+  `not_fresh_at header_st cv` by
+    (irule not_fresh_at_mono >> qexists_tac `reload_st` >> simp[]) >>
+  `eval_operand (Var cv) t = SOME (n2w n) /\ op_prov Gf (Var cv) = NONE /\
+    op_taint tnf (Var cv) = {}` by
+    (qpat_assum `!x. not_fresh_at reload_st x ==> lookup_var x t = _ /\ _`
+       (qspec_then `cv` mp_tac) >>
+     Q.UNDISCH_TAC `eval_operand (Var cv) loaded = SOME (n2w n)` >>
+     Q.UNDISCH_TAC `op_prov Gw (Var cv) = NONE` >>
+     PURE_REWRITE_TAC [eval_operand_def, op_prov_def] >>
+     asm_simp_tac bool_ss [] >> tautLib.TAUT_TAC) >>
+  `ptr_covers Gf tnf dst t (type_memory_size (ArrayTV tv (Dynamic maxn)))` by
+    (irule decoderGhostFramePtrTheory.ptr_covers_frame >>
+     qexistsl_tac [`G`,`s`,`tn`] >> simp[IgnAsm `t = _`]) >>
+  `allocas_from lo t` by
+    (qpat_assum `_ = mstore _ _ _ with vs_inst_idx := _` SUBST1_TAC >>
+     Q.UNDISCH_TAC `allocas_from lo s` >>
+     asm_simp_tac bool_ss [allocas_from_def, mstore_def, LET_THM, venom_state_accfupds]) >>
+  `mem_word_at d t.vs_memory = n2w n` by
+    (qpat_assum `t = _` SUBST1_TAC >> simp[mstore_mem_word_at_same]) >>
+  `off+32 <= LENGTH input_bytes` by
+    (irule LESS_EQ_TRANS >> qexists_tac `h` >> asm_simp_tac bool_ss [] >>
+     irule LESS_EQ_TRANS >> qexists_tac `off+32+n*stride` >> simp[]) >>
+  `mem_word_at (B+off) t.vs_memory = n2w n` by
+    (qpat_assum `t = _` SUBST1_TAC >> PURE_REWRITE_TAC [venom_state_accfupds] >>
+     Q.UNDISCH_TAC `w2n (n2w d:256 word) = d` >>
+     disch_then (fn th => PURE_REWRITE_TAC [th]) >>
+     Q.SUBGOAL_THEN `B+off+32 <= d \/ d+32 <= B+off` assume_tac >-
+       (Q.UNDISCH_TAC `B+LENGTH input_bytes <= d \/ d+32 <= B` >>
+        strip_tac >-
+          (disj1_tac >> irule LESS_EQ_TRANS >> qexists_tac `B+LENGTH input_bytes` >>
+           asm_simp_tac bool_ss [GSYM ADD_ASSOC, LE_ADD_LCANCEL]) >>
+        disj2_tac >> irule LESS_EQ_TRANS >> qexists_tac `B` >> simp[]) >>
+     qspecl_then [`B+off`,`d`,`n2w n`,`loaded`] mp_tac mstore_mem_word_at_disjoint >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then SUBST1_TAC >> qunabbrev_tac `n` >>
+     PURE_REWRITE_TAC [GSYM mem_word_at_eq_mload, n2w_w2n] >> asm_simp_tac bool_ss []) >>
+  `tnf.t_mem SUBSET tn.t_mem` by fs[] >>
   `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
-       (i IN tnp.t_mem ==> i IN tn.t_mem)` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
-       mem_bytes_at i 1 u.vs_memory /\ _` (qspec_then `i` (mp_tac o UNDISCH)) >>
-     map_every (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
-       [`u.vs_memory = sl.vs_memory`,`sl.vs_memory = sh.vs_memory`,
-        `sh.vs_memory = s.vs_memory`,`tnu.t_mem = tn.t_mem`] >>
-     disch_then ACCEPT_TAC) >>
-  `!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnp.t_mem ==>
-       i IN tn.t_mem` by
-    (qpat_assum `!i. _ /\ _ /\ i IN tnp.t_mem ==> i IN tnu.t_mem`
-      (fn th => qpat_assum `tnu.t_mem = tn.t_mem`
-        (fn mem_eq => ACCEPT_TAC (REWRITE_RULE [mem_eq] th)))) >>
-  simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (rpt strip_tac
+     >- (`i+1 <= d` by
+           (irule LESS_EQ_TRANS >> qexists_tac `output_base` >>
+            asm_simp_tac bool_ss [] >>
+            irule LESS_EQ_TRANS >> qexists_tac `lo` >>
+            asm_simp_tac bool_ss [GSYM ADD1, GSYM LESS_EQ]) >>
+         qpat_assum `t = _` SUBST1_TAC >>
+         simp[mstore_mem_bytes_at_disjoint])
+     >> fs[pred_setTheory.SUBSET_DEF]) >>
+  `b = ib /\ sz = isz` by
+    (Q.UNDISCH_TAC `FLOOKUP G sp = SOME (b,sz)` >>
+     asm_simp_tac bool_ss [optionTheory.SOME_11, pairTheory.PAIR_EQ]) >>
+  `off+32+n*stride <= LENGTH input_bytes` by
+    (irule LESS_EQ_TRANS >> qexists_tac `h` >> asm_simp_tac bool_ss []) >>
+  BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >>
+  qpat_x_assum `t = mstore _ _ _ with vs_inst_idx := _`
+    (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th]) >> PURE_ONCE_REWRITE_TAC [th]) >>
+  Q.UNDISCH_TAC `w2n (n2w d:256 word) = d` >>
+  disch_then (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th, venom_state_accfupds]) >>
+    PURE_REWRITE_TAC [th]) >>
+  qunabbrev_tac `B` >>
+  qpat_x_assum `Gf = Gw` SUBST_ALL_TAC >>
+  asm_simp_tac bool_ss [venom_state_accfupds, eval_operand_def,
+    abi_decode_end_operand_def, op_prov_def, operand_case_def, pred_setTheory.IN_DIFF] >>
+  rpt strip_tac >> asm_simp_tac bool_ss []
+  >~ [`?x. P x`] >-
+    (qexistsl_tac [`sp`, `hp`, `ib`, `isz`] >> asm_simp_tac bool_ss [])
+  >> first_assum (fn th => drule_all th >> disch_then ACCEPT_TAC)
 QED
 
 Finalise abi_decode_array_prepare_width_joint

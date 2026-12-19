@@ -4,7 +4,7 @@
  * A tuple literal's element whose declared member type dty is an aggregate
  * wider than the element's own type (DynArray[String[5],2] at
  * DynArray[String[40],2], say) is stored by compile_store_memory at dty:
- * a typed recursive copy, or a bulk copy when the two tuple layouts agree.
+ * a typed recursive copy, or a bulk copy when the layouts agree.
  * Either way the zero-mark path ends with the value laid out at dty.
  *
  * TOP-LEVEL:
@@ -14,7 +14,7 @@
 Theory exprSimAggregateNestedStore
 Ancestors
   exprSimAggregateChildren exprSimHyps exprSimHypsDefs exprSimProps
-  exprSimSource placeTypedCopyRecursivePath aggregateStoreSizePath
+  exprSimSource placeTypedCopyRecursivePath aggregateStoreSizePath exprSimLayoutTransport
   typedMemoryCopy typedCopyCompatibility aggregateEvaluatedLayout
   memoryLayoutDefs memoryLayoutSource memoryLayoutRel memoryValueEncoding
   loweringPosts exprLowering exprLoweringProps compileEnv context
@@ -130,10 +130,8 @@ Proof
         metis_tac[expr_post_rebased_lookup]) >>
      first_x_assum drule >> simp[arithmeticTheory.ADD_COMM]) >>
   drule_all aggregate_child_physical_encoding >> strip_tac >>
-  Cases_on `dty = post_value_type ce e \/
-    tuple_memory_layout_eq dty (post_value_type ce e)`
+  Cases_on `same_memory_layout ce (post_value_type ce e) dty`
   >- suspend "same_layout" >>
-  pop_assum (strip_assume_tac o SRULE [DE_MORGAN_THM]) >>
   suspend "typed"
 QED
 
@@ -190,26 +188,17 @@ Resume aggregate_store_nested_path[typed]:
 QED
 
 Resume aggregate_store_nested_path[same_layout]:
-  (* The post type itself, or a tuple of equal member layouts: a bulk copy
-     of dty's bytes, which reads back at dty. *)
   `compile_store_memory ce op (Var x) dty dty su = ((),sb)` by
     (qpat_x_assum `_ su = ((),sb)` mp_tac >>
-     simp_tac bool_ss [compile_store_memory_def] >>
-     qpat_x_assum `_ \/ _` strip_assume_tac >>
-     asm_simp_tac bool_ss []) >>
-  `type_memory_size stv = type_memory_size tv` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >- gvs[] >>
-     drule tuple_memory_layout_eq_bytes >>
-     disch_then (qspec_then `ce` mp_tac) >>
-     metis_tac[expr_sim_inv_memory_size]) >>
+     simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]) >>
+  `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+    type_memory_bytes ce ty = type_memory_size tv` by
+    metis_tac[expr_sim_inv_memory_size] >>
+  `memory_layout_rel tv stv` by
+    (fs[type_widens_to_def] >> metis_tac[compatible_memory_layout_rel, arg_type_fits_refl]) >>
+  `type_memory_size stv = type_memory_size tv` by fs[memory_layout_rel_def] >>
   `val_in_memory tv v (w2n sw) s.vs_memory` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >- gvs[] >>
-     `memory_layout_key dty = memory_layout_key (post_value_type ce e)` by
-       (Cases_on `dty` >> fs[tuple_memory_layout_eq_def] >>
-        Cases_on `post_value_type ce e` >>
-        fs[tuple_memory_layout_eq_def] >> simp[memory_layout_key_tuple]) >>
-     drule_all memory_layout_key_evaluated >> strip_tac >>
-     irule memory_value_rel_val_in_memory >> simp[] >>
+    (irule memory_value_rel_val_in_memory >> simp[] >>
      irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>
      irule val_in_memory_memory_value_rel >> simp[]) >>
   `?etv. evaluate_type (get_tenv cx) (expr_type e) = SOME etv` by

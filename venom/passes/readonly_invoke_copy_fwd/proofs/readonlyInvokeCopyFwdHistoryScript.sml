@@ -3,7 +3,7 @@
 Theory readonlyInvokeCopyFwdHistory
 Ancestors
   readonlyInvokeCopyFwdTraceOrigin readonlyInvokeCopyFwdPlan
-  o1PassContract venomInst list
+  o1PassContract venomInst list internalReturnCopyFwdPlan
 
 Definition ricf_logged_round_def:
   ricf_logged_round base round logs mid <=>
@@ -237,21 +237,42 @@ Theorem ricf_located_event_source_descriptor:
   ssa_form original /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) ==>
   ricf_event_copy e current = ricf_event_copy e (EL b original.fn_blocks) /\
-  ?dst src sz.
+  ?dst src sz d s.
     (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
-    ricf_event_roots e current =
-      SOME (icf_assign_root (dfg_build_function original) {} dst,
-            icf_assign_root_op (dfg_build_function original) src, sz) /\
-    icf_collect_aliases (dfg_build_function round)
-      (icf_assign_root (dfg_build_function round) {} dst) =
-    icf_collect_aliases (dfg_build_function original)
-      (icf_assign_root (dfg_build_function original) {} dst)
+    ricf_event_roots e current = SOME (d,s,sz) /\
+    icf_assign_root {} (dfg_build_function original) {} dst = SOME d /\
+    icf_assign_root_op {} (dfg_build_function original) src = SOME s /\
+    !md. icf_collect_aliases md (dfg_build_function round) d =
+         icf_collect_aliases md (dfg_build_function original) d
 Proof
   rpt gen_tac >> strip_tac >>
   drule ricf_located_event_validation >> strip_tac >>
   drule_all ricf_located_event_source_block >> strip_tac >>
   irule ricf_later_round_source_descriptor >>
   goal_assum drule >> simp[] >> metis_tac[]
+QED
+
+Theorem ricf_located_event_destination_transport:
+  ricf_located_event ctx0 original log round b es prefix e current /\
+  ssa_form original /\
+  ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts original)) /\
+  (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root ==>
+  icf_assign_root {} (dfg_build_function round) {} dst = SOME root /\
+  (!v. ircf_alias original root v <=> ircf_alias round root v)
+Proof
+  strip_tac >>
+  drule ricf_located_event_validation >> strip_tac >>
+  drule_all ricf_located_event_source_descriptor >> strip_tac >>
+  drule_all ricf_function_trace_assign_root >> strip_tac >>
+  `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
+  drule_all ricf_event_root_checks >> strip_tac >>
+  `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
+  gvs[] >>
+  rename1 `icf_collect_aliases _ _ root = SOME aliases` >>
+  `{v | ircf_alias original root v} = {v | ircf_alias round root v}` by
+    metis_tac[icf_collect_aliases_ircf_alias] >>
+  fs[pred_setTheory.EXTENSION]
 QED
 
 Theorem ricf_located_event_operand_history:

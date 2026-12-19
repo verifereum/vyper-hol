@@ -44,21 +44,19 @@ Proof
   `step_inst_base (mk_inst id MLOAD [Var src] [v0]) a =
     OK (update_var v0 (n2w n) a)` by metis_tac[step_MLOAD] >>
   qabbrev_tac `a1 = update_var v0 (n2w n) a` >>
-  `step_inst_base (mk_inst (id+1) ADD [Lit 31w; Var v0] [v1]) a1 =
-    OK (update_var v1 (31w + n2w n) a1)` by
+  `step_inst_base (mk_inst (id+1) ADD [Var v0; Lit 31w] [v1]) a1 =
+    OK (update_var v1 (n2w n + 31w) a1)` by
     (irule step_ADD >> simp[Abbr `a1`, eval_operand_def, lookup_var_update_var]) >>
-  qabbrev_tac `a2 = update_var v1 (31w + n2w n) a1` >>
+  qabbrev_tac `a2 = update_var v1 (n2w n + 31w) a1` >>
   `step_inst_base (mk_inst (id+2) AND
-      [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;
-       Var v1] [v2]) a2 =
+      [Var v1; Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w] [v2]) a2 =
     OK (update_var v2 (n2w (contractABI$ceil32 n)) a2)` by
     (`step_inst_base (mk_inst (id+2) AND
-       [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;
-        Var v1] [v2]) a2 = OK (update_var v2
-        (0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w &&
-         (31w + n2w n)) a2)` by
+       [Var v1; Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w] [v2]) a2 = OK (update_var v2
+        ((n2w n + 31w) &&
+         0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w) a2)` by
        (irule step_AND >> simp[Abbr `a2`, eval_operand_def, lookup_var_update_var]) >>
-     gvs[abi_encoder_round_ceil32]) >>
+     drule abi_encoder_round_ceil32 >> simp[WORD_AND_COMM, WORD_ADD_COMM]) >>
   qabbrev_tac `a3 = update_var v2 (n2w (contractABI$ceil32 n)) a2` >>
   `step_inst_base (mk_inst (id+3) ADD [Var dst; Var v2] [v3]) a3 =
     OK (update_var v3 (q + n2w (contractABI$ceil32 n)) a3)` by
@@ -68,10 +66,9 @@ Proof
   qabbrev_tac `a4 = update_var v3 (q + n2w (contractABI$ceil32 n)) a3` >>
   `b = a4` by (gvs[run_inst_seq_def]) >>
   qabbrev_tac `i0 = mk_inst id MLOAD [Var src] [v0]` >>
-  qabbrev_tac `i1 = mk_inst (id+1) ADD [Lit 31w; Var v0] [v1]` >>
+  qabbrev_tac `i1 = mk_inst (id+1) ADD [Var v0; Lit 31w] [v1]` >>
   qabbrev_tac `i2 = mk_inst (id+2) AND
-    [Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w;
-     Var v1] [v2]` >>
+    [Var v1; Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w] [v2]` >>
   qabbrev_tac `i3 = mk_inst (id+3) ADD [Var dst; Var v2] [v3]` >>
   qabbrev_tac `G1 = step_prov PG G i0 a1` >>
   qabbrev_tac `G2 = step_prov PG G1 i1 a2` >>
@@ -92,14 +89,16 @@ Proof
        memLocDefsTheory.mem_write_ops_def, range_bytes_def, update_var_def, mk_inst_def,
        eval_operand_def, FLOOKUP_DEF, taint_component_equality, pred_setTheory.EXTENSION, SF CONJ_ss]) >>
   `tn2 = tn1 with t_var := tn1.t_var |+ (v1,{})` by
-    (simp[Abbr `tn2`, Abbr `i1`, Abbr `a2`,
+    (simp[Abbr `tn2`, Abbr `i1`, Abbr `a2`, Abbr `a1`,
+       lookup_var_def,
        step_taint_def, mem_taint_def, new_site_bytes_def, step_writes_def,
        written_taint_def, out_taint_def, set_var_taint_def, adopt_reset_def,
        store_taint_def, imm_taint_def, codegenRelTheory.source_memory_write_ranges_def,
        memLocDefsTheory.mem_write_ops_def, range_bytes_def, update_var_def, mk_inst_def,
        eval_operand_def, FLOOKUP_DEF, taint_component_equality, pred_setTheory.EXTENSION, SF CONJ_ss]) >>
   `tn3 = tn2 with t_var := tn2.t_var |+ (v2,{})` by
-    (simp[Abbr `tn3`, Abbr `i2`, Abbr `a3`,
+    (simp[Abbr `tn3`, Abbr `i2`, Abbr `a3`, Abbr `a2`,
+       lookup_var_def,
        step_taint_def, mem_taint_def, new_site_bytes_def, step_writes_def,
        written_taint_def, out_taint_def, set_var_taint_def, adopt_reset_def,
        store_taint_def, imm_taint_def, codegenRelTheory.source_memory_write_ranges_def,

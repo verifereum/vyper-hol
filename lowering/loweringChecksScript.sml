@@ -18,7 +18,8 @@ Ancestors
   evalAssignmentOrderChecks evalCompilerSourceShape evalCompilerPopSubscriptOverlap
   evalCompilerSiblingScopeTypes
   (* Linked runtime dispatch and entry proofs. *)
-  defaultDispatchMods dispatchedCallAssemblyMods
+  defaultDispatchModsSize dispatchedCallAssemblyMods
+  loweringParamPrefix[qualified]
   entryCreateNativeCut entryCreateReject loweringCreateSize
   (* exact Python parity for every retained raw-system and creation fixture *)
   evalCompilerRawSystem evalCompilerCreateBuiltins
@@ -51,7 +52,7 @@ Ancestors
   e2eBoundaryTest groupedDispatchProps rawReturnCopy
   (* compiled creation code and events *)
   vyperCreateMemoryTest vyperEventForwardStruct vyperEventArgumentLifetime
-  abiEmptyLogPath bodyFullLog
+  bodyFullLog
   (* ABI encode/decode edge cases and size boundaries *)
   abiDecodeBoundsTest abiDecodeAliasTest abiDecoderBytesEdges
   createSizeBoundaryTest
@@ -68,7 +69,6 @@ Ancestors
   s1PrefixBlueprintScalars[qualified]
   s1PrefixBodySimFullMain[qualified] s1RequestPrefix[qualified]
   s1PrefixBoolChainChangedContext[qualified]
-  s1PrefixBoolChainCompareStep[qualified]
   s1PrefixBoolChainDefaultChildConcat[qualified]
   s1PrefixBoolChainDefaultStagedReplay[qualified]
   s1PrefixBoolChainIndexedCut[qualified]
@@ -76,7 +76,6 @@ Ancestors
   s1PrefixBoolChainLiteralExtCall[qualified]
   s1PrefixBoolChainLoopRounds[qualified]
   s1PrefixBoolChainMinimalTip[qualified]
-  s1PrefixBoolChainOriginalSingleton[qualified]
   s1PrefixBoolChainProperHeadJointDomain[qualified]
   s1PrefixBoolChainProperHeadSourceAlignment[qualified]
   s1PrefixBoolChainSelectedFieldScalarAssign[qualified]
@@ -84,11 +83,9 @@ Ancestors
   s1PrefixBoolChainSelectedRange[qualified]
   s1PrefixBoolChainSelectedRight[qualified]
   s1PrefixBoolChainTwoTestLayout[qualified]
-  s1PrefixBopWordOperands[qualified]
   s1PrefixBuiltinSliceOperands[qualified]
   s1PrefixConvertScalarSuffix[qualified]
   s1PrefixCtorDeployBodySimulation[qualified]
-  s1PrefixRawCallCalldataWords[qualified]
   s1PrefixStructLitBind[qualified]
   s1PrefixSubscriptCopiedBind[qualified]
   s1PrefixSubscriptNoCopyBind[qualified]

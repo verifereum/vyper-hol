@@ -201,6 +201,7 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
   pflags = TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs /\
   storage_trace_domain cxd st0 ed.storage_trace /\
   gas_admissible (next vals) P ed /\
+  ghost_sites_placed ctx Gd u /\
   (!H. valid_horizon cxd st0 H ed.storage_trace ==>
     intcall_args_stage_post
       (DF,lo,d,ctx,func,dc,cxd,tenv with current_src := NONE,

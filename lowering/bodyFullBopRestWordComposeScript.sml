@@ -11,7 +11,8 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullBopRestWordSource bodyFullAssignAttrStorageSource
   bodyFullPostsMods bodySimFullMainWidenedFacts gasOutcomeFullBindMods
-  gasExemptCertMods gasOutcomeFullMods
+  gasExemptCertMods gasOutcomeFullMods bodyGhostSiteFragment
+  ctorCallFreeRules[qualified] ctorCallFreeMembership[qualified] stateRelProj
 
 Theorem compile_rest_word_membership_full:
   !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop e1 e2 bd es.
@@ -302,6 +303,29 @@ Resume compile_rest_word_membership_full[after_array]:
       qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+      `ghost_sites_placed ctx Gt' q` by
+        (`ghost_sites_placed ctx G1' t' /\ alloca_inv t' /\
+          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts` by
+           (qpat_assum `arrayQ (storage_trace_horizon _) (INL x') mid' G1' tn1' t'` mp_tac >>
+            simp_tac bool_ss [Abbr `arrayQ`, vv_post_def] >> strip_tac >>
+            asm_rewrite_tac[] >>
+            qpat_assum `stmt_state_rel _ ctx func cenv cx mid' t'`
+              (ACCEPT_TAC o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+         `EVERY (\i. i.inst_opcode <> PARAM) (added_insts sm sb)` by
+           (rewrite_tac[loweringShapeDefsTheory.added_insts_def,
+                        GSYM ctorCallFreeRulesTheory.state_inst_suffix_def] >>
+            mp_tac (Q.INST [`allow_params` |-> `F`, `P` |-> `\opc. opc <> PARAM`,
+              `prefix_len` |-> `LENGTH (state_insts sm)`, `st` |-> `sm`,
+              `ce` |-> `cenv`, `v` |-> `needle`, `vv` |-> `vv`,
+              `t` |-> `ArrayT (expr_type e1) bd`, `isin` |-> `bop = In`]
+              ctorCallFreeMembershipTheory.opcode_every_var_array_membership) >>
+            simp[ctorCallFreeRulesTheory.state_inst_suffix_def, rich_listTheory.DROP_LENGTH_NIL]) >>
+         qpat_assum `gas_origin_ptr_path _ (t',G1',tn1') [] (OK q,Gt',Tt)` (fn path =>
+           qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+             mp_tac (MATCH_MP (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+               (Q.INST [`sa` |-> `sm`, `sb` |-> `sb`]
+                 ghost_sites_placed_compiled_fragment)) path) inv))) >>
+         asm_rewrite_tac[]) >>
       `needleQ H (INL x) mid G1 tn1 t` by metis_tac[] >>
       qpat_x_assum `needleQ H _ _ _ _ _` mp_tac >>
       simp_tac bool_ss [Abbr `needleQ`] >> strip_tac >>

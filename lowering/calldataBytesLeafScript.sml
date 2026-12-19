@@ -42,7 +42,8 @@ Proof
   `eval_operand src s = SOME (n2w (w2n p)) /\ w2n p < dimword (:256) /\
    abi_decode_load CALLDATALOAD (n2w (w2n p) : bytes32) s =
      n2w (w2n (abi_decode_load CALLDATALOAD p s))` by simp[w2n_lt] >>
-  drule_all abi_decode_bytes_sentinel_sequence >> strip_tac >> qexists_tac `t` >> gvs[abi_decode_source_def]
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `CALLDATALOAD`] abi_decode_bytes_sentinel_sequence)) >> strip_tac >> qexists_tac `t` >> gvs[abi_decode_source_def]
 QED
 
 Theorem calldata_bytes_allocation_shape:
@@ -131,6 +132,7 @@ Theorem calldata_bytes_rejected_sequence:
 Proof
   strip_tac >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bytes_sentinel, compile_abi_dec_addr_zero, comp_bind_def,
     pairTheory.UNCURRY_DEF, LET_THM] >>
@@ -196,6 +198,7 @@ Theorem calldata_bytes_prefix_safe:
 Proof
   strip_tac >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bytes_sentinel, compile_abi_dec_addr_zero, comp_bind_def,
     pairTheory.UNCURRY_DEF, LET_THM] >>

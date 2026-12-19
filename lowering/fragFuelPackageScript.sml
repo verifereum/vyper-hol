@@ -17,7 +17,7 @@ Theory fragFuelPackage
 Ancestors
   fragFuel fragExec loweringShapeProps loweringShapeDefs vyperCompiler compileEnv
   moduleLowering externalEntryShape
-  venomExecSemantics venomInst list rich_list
+  venomExecSemantics venomInst list rich_list loweringPackageInsts sorting
 
 (* ===== Blocks ===== *)
 
@@ -64,11 +64,12 @@ QED
 (* A closed fragment from st (at the start of an empty block) to st',
    whose blocks are exactly fn's: fn is fuel-stable from Kb + 1 blocks past
    its callees' bound. *)
-Theorem fuel_stable_of_segment:
-  !Wv st st' Kb G ctx fn.
+Theorem fuel_stable_of_permuted_segment[local]:
+  !Wv st st' Kb G ctx fn blocks.
     frag_fuel Wv {} {} st st' Kb /\ cs_extends st st' /\
     st.cs_current_insts = [] /\
-    all_blocks st' = REVERSE st.cs_blocks ++ fn.fn_blocks /\
+    all_blocks st' = REVERSE st.cs_blocks ++ blocks /\
+    PERM fn.fn_blocks blocks /\ HD fn.fn_blocks = HD blocks /\
     ALL_DISTINCT (fn_labels fn) /\ no_phi_fn fn /\ callees_stable G ctx fn ==>
     fuel_stable (G + Kb + 1) ctx fn
 Proof
@@ -76,11 +77,14 @@ Proof
   fs[cs_extends_def] >>
   qabbrev_tac `cur = <| bb_label := st'.cs_current_bb;
                         bb_instructions := st'.cs_current_insts |>` >>
-  `fn.fn_blocks = REVERSE new ++ [cur]` by
+  `blocks = REVERSE new ++ [cur]` by
     (qpat_x_assum `all_blocks _ = _` mp_tac >>
      simp[all_blocks_def, REVERSE_APPEND, Abbr `cur`] >>
      metis_tac[APPEND_11, APPEND_ASSOC]) >>
+  `!bb. MEM bb fn.fn_blocks <=> MEM bb (REVERSE new ++ [cur])` by
+    metis_tac[PERM_MEM_EQ] >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by fs[fn_labels_def] >>
+  `fn.fn_blocks <> []` by (strip_tac >> fs[]) >>
   `lookup_block st'.cs_current_bb fn.fn_blocks = SOME cur` by
     (`st'.cs_current_bb = cur.bb_label` by simp[Abbr `cur`] >>
      pop_assum SUBST1_TAC >> irule lookup_block_distinct_MEM >> simp[]) >>
@@ -102,13 +106,22 @@ Proof
         gvs[REVERSE_SNOC, LAST_SNOC, Abbr `cur`])
     >- first_assum ACCEPT_TAC >>
     rpt strip_tac >> fs[at_point_def] >>
-    `lookup_block st'.cs_current_bb (REVERSE new ++ [cur]) = SOME cur` by
-      (qpat_x_assum `lookup_block _ fn.fn_blocks = _` mp_tac >>
-       asm_rewrite_tac[]) >>
     fs[run_from_def] >>
     ONCE_REWRITE_TAC [exec_block_def] >>
     simp[get_instruction_def, Abbr `cur`]) >>
   simp[]
+QED
+
+Theorem fuel_stable_of_segment:
+  !Wv st st' Kb G ctx fn.
+    frag_fuel Wv {} {} st st' Kb /\ cs_extends st st' /\
+    st.cs_current_insts = [] /\
+    all_blocks st' = REVERSE st.cs_blocks ++ fn.fn_blocks /\
+    ALL_DISTINCT (fn_labels fn) /\ no_phi_fn fn /\ callees_stable G ctx fn ==>
+    fuel_stable (G + Kb + 1) ctx fn
+Proof
+  rpt strip_tac >> irule fuel_stable_of_permuted_segment >> simp[] >>
+  qexistsl_tac [`Wv`, `fn.fn_blocks`, `st`, `st'`] >> simp[]
 QED
 
 (* ===== Internal functions ===== *)
@@ -159,7 +172,7 @@ Proof
   simp[]
 QED
 
-Theorem compile_internal_fn_bodies_fuel:
+Theorem compile_internal_fn_bodies_fuel_permuted[local]:
   !fns P st r st'.
     compile_internal_fn_bodies fns st = (r, st') /\
     next_stable P /\ P st /\
@@ -174,7 +187,7 @@ Theorem compile_internal_fn_bodies_fuel:
     ?segs. all_blocks st' = all_blocks st ++ FLAT segs /\
            LIST_REL internal_segment_labels (internal_fn_descriptors fns) segs /\
            EVERY (\seg. ?Kf. !G ctx fn.
-                    fn.fn_blocks = seg /\ ALL_DISTINCT (fn_labels fn) /\
+                    PERM fn.fn_blocks seg /\ HD fn.fn_blocks = HD seg /\ ALL_DISTINCT (fn_labels fn) /\
                     no_phi_fn fn /\ callees_stable G ctx fn ==>
                     fuel_stable (G + Kf) ctx fn) segs
 Proof
@@ -212,8 +225,33 @@ Proof
   simp[internal_fn_descriptors_def, APPEND_ASSOC] >>
   qexists_tac `Kb + 1` >> rpt strip_tac >>
   `G + (Kb + 1) = G + Kb + 1` by decide_tac >> pop_assum SUBST1_TAC >>
-  irule fuel_stable_of_segment >> simp[] >>
-  qexistsl_tac [`Wv`, `s`, `t`] >> simp[]
+  irule fuel_stable_of_permuted_segment >> simp[] >>
+  qexistsl_tac [`Wv`, `seg`, `s`, `t`] >> simp[]
+QED
+
+Theorem compile_internal_fn_bodies_fuel:
+  !fns P st r st'.
+    compile_internal_fn_bodies fns st = (r, st') /\
+    next_stable P /\ P st /\
+    EVERY (\(fn_lbl, cenv, params, has_ret_buf, is_nr, nkey, use_trans,
+             is_view, is_ctor, imm_len, body, ret_type).
+             ?Wv. fuel_okS P Wv {} {}
+                    (compile_internal_function cenv params has_ret_buf is_nr
+                       nkey use_trans is_view is_ctor imm_len body ret_type))
+      fns /\
+    cs_no_phi st ==>
+    cs_no_phi st' /\
+    ?segs. all_blocks st' = all_blocks st ++ FLAT segs /\
+           LIST_REL internal_segment_labels (internal_fn_descriptors fns) segs /\
+           EVERY (\seg. ?Kf. !G ctx fn.
+                    fn.fn_blocks = seg /\ ALL_DISTINCT (fn_labels fn) /\
+                    no_phi_fn fn /\ callees_stable G ctx fn ==>
+                    fuel_stable (G + Kf) ctx fn) segs
+Proof
+  rpt strip_tac >> drule_all compile_internal_fn_bodies_fuel_permuted >>
+  strip_tac >> qexists_tac `segs` >> fs[EVERY_MEM] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  qexists_tac `Kf` >> rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
 (* ===== The extracted context ===== *)
@@ -246,47 +284,43 @@ Proof
   `cs_extends (initial_compile_state lbl) mid /\ cs_no_phi mid /\
    ?Kb. frag_fuel Wv {} {} (initial_compile_state lbl) mid Kb` by
     metis_tac[fuel_okS_def] >>
-  qspecl_then [`ifns`, `P`, `mid`, `r`, `st1`] mp_tac compile_internal_fn_bodies_fuel >>
+  qspecl_then [`ifns`, `P`, `mid`, `r`, `st1`] mp_tac
+    compile_internal_fn_bodies_fuel_permuted >>
   impl_tac >- simp[] >> strip_tac >>
   drule_all package_internal_blocks_segment_labels >> strip_tac >>
   qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
   simp[extract_context_with_internals_def, GSYM all_blocks_def] >>
   strip_tac >> gvs[] >>
-  `EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-     (mk_venom_context
-        (mk_raw_function lbl (all_blocks mid) ::
-         MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
-                         (SND (SND d))) (internal_fn_descriptors ifns) segs)
-        (SOME lbl)).ctx_functions` by
-    fs[] >>
   drule cs_no_phi_all_blocks >> strip_tac >>
-  rpt strip_tac >> fs[EVERY_MEM] >>
-  first_x_assum drule >> strip_tac >>
-  fs[mk_venom_context_def]
-  >- (
-    (* the entry function *)
-    qexists_tac `Kb + 1` >> rpt strip_tac >>
-    `G + (Kb + 1) = G + Kb + 1` by decide_tac >> pop_assum SUBST1_TAC >>
-    qpat_x_assum `fn = _` SUBST_ALL_TAC >>
-    `no_phi_fn (mk_raw_function lbl (all_blocks mid))` by (
-      irule no_phi_fn_of_blocks >> qexists_tac `all_blocks st1` >>
-      gvs[mk_raw_function_def, EVERY_MEM] >> metis_tac[MEM_APPEND]) >>
-    `all_blocks mid = REVERSE (initial_compile_state lbl).cs_blocks ++
-                      (mk_raw_function lbl (all_blocks mid)).fn_blocks /\
-     (initial_compile_state lbl).cs_current_insts = []` by
-      simp[initial_compile_state_def, mk_raw_function_def] >>
-    irule fuel_stable_of_segment >> metis_tac[]) >>
-  (* an internal function *)
+  rpt strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM] >>
+  `no_phi_fn fn` by
+    (irule no_phi_fn_of_blocks >> qexists_tac `all_blocks st1` >>
+     qpat_x_assum `MEM fn _` mp_tac >>
+     simp[mk_venom_context_def, MEM_MAP, mk_raw_function_def,
+          order_abi_encode_blocks_mem] >>
+     rpt strip_tac >> gvs[order_abi_encode_blocks_mem] >>
+     drule package_internal_blocks_subset >> fs[GSYM all_blocks_def] >>
+     metis_tac[MEM_APPEND]) >>
+  qpat_x_assum `MEM fn _` mp_tac >> simp[mk_venom_context_def, MEM_MAP] >>
+  strip_tac
+  >- (qexists_tac `Kb + 1` >> rpt strip_tac >>
+      `G + (Kb + 1) = G + Kb + 1` by decide_tac >> pop_assum SUBST1_TAC >>
+      irule fuel_stable_of_permuted_segment >> simp[] >>
+      qexistsl_tac [`Wv`, `all_blocks mid`, `initial_compile_state lbl`, `mid`] >>
+      gvs[initial_compile_state_def, mk_raw_function_def,
+          order_abi_encode_blocks_perm, order_abi_encode_blocks_entry]) >>
+  rename1 `fn = original with fn_blocks := _` >>
   `LENGTH segs = LENGTH (internal_fn_descriptors ifns)` by
     metis_tac[LIST_REL_LENGTH] >>
-  qpat_x_assum `MEM fn (MAP2 _ _ _)` mp_tac >>
+  qpat_x_assum `MEM original (MAP2 _ _ _)` mp_tac >>
   simp[MEM_EL, LENGTH_MAP2] >> strip_tac >>
-  `fn.fn_blocks = EL n segs` by gvs[EL_MAP2, mk_internal_function_metadata] >>
+  `original.fn_blocks = EL n segs` by gvs[EL_MAP2, mk_internal_function_metadata] >>
   `MEM (EL n segs) segs` by metis_tac[MEM_EL] >>
-  qpat_x_assum `!seg. MEM seg segs ==> _` drule >> strip_tac >>
-  qexists_tac `Kf` >> rpt strip_tac >> first_x_assum irule >> fs[] >>
-  irule no_phi_fn_of_blocks >> qexists_tac `all_blocks st1` >>
-  gvs[EVERY_MEM, MEM_FLAT] >> metis_tac[MEM_EL]
+  qpat_x_assum `EVERY _ segs` (mp_tac o SIMP_RULE std_ss [EVERY_MEM]) >>
+  disch_then (qspec_then `EL n segs` mp_tac) >> simp[] >> strip_tac >>
+  qexists_tac `Kf` >> rpt strip_tac >> first_x_assum irule >>
+  fs[order_abi_encode_blocks_perm, order_abi_encode_blocks_entry]
 QED
 
 Theorem extract_context_fuel_stable:

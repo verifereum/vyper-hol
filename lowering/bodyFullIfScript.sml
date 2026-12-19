@@ -588,6 +588,7 @@ Resume compile_if_stmt_frag_full[selected]:
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx c es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\

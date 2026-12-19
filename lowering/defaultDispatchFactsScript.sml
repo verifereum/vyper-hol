@@ -429,28 +429,21 @@ Theorem default_dispatch_cases:
     SOME (mut,F,args,[],ret,fbody) /\
   venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
   fn_entry_label func = SOME elbl ==>
-  ?lbl ce_ext ce pa mc pay key ut iv rt fallback label_st dispatch_st before checks
+  ?lbl ce_ext ce pa mc pay key ut iv rt fallback label_st mid dispatch_st checks
      st ce' body_st st'.
     set_external_package_target rpolicy.rpol_target
       (package_external_fn tops T (K global_nonreentrant_slot)
         (mut,F,lookup_raw_return_or_F (NONE:num option) tx.function_name External tops,
          tx.function_name,args,([]:expr list),ret,subst_consts_stmts (module_consts_env tops []) fbody)) =
       (lbl,ce_ext,pa,mc,pay,F,key,ut,iv,subst_consts_stmts (module_consts_env tops []) fbody,rt) /\
-    fresh_label "fallback" (initial_compile_state "__entry") = (fallback,label_st) /\
-    compile_selector_dispatch_linear
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops))))
-      fallback label_st = ((),dispatch_st) /\
-    new_block (linear_dispatch_target cd
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops))))
-      fallback) before = (before.cs_current_bb,checks) /\
+    linear_runtime_dispatch_prefix fallback label_st mid dispatch_st /\
     compile_entry_checks mc pay checks = ((),st) /\
     compile_register_positional_args ce pa 4 st = (ce',body_st) /\
     compile_guarded_body ce' F key ut iv (subst_consts_stmts (module_consts_env tops []) fbody) rt body_st = ((),st') /\
     cs_extends label_st dispatch_st /\ cs_extends dispatch_st checks /\
     cs_extends checks st /\ cs_extends st body_st /\ cs_extends body_st st' /\
-    fn_has_code label_st dispatch_st func /\ fn_has_code checks st func /\
+    fn_has_code label_st dispatch_st func /\ fn_has_code dispatch_st checks func /\
+    fn_has_code checks st func /\
     fn_has_code st body_st func /\ fn_has_code body_st st' func /\
     label_st.cs_current_bb = elbl /\ label_st.cs_current_insts = [] /\
     label_st.cs_next_var = 0 /\
@@ -464,12 +457,12 @@ Theorem default_dispatch_cases:
       (?tvs. OPT_MMAP (evaluate_type (type_env tops)) (MAP SND args) = SOME tvs /\
         mc = 4 + SUM (MAP tv_abi_size tvs) /\ mc <= LENGTH cd /\
         calldata_decode_args cd tvs 0 = SOME vals) /\
-      ?pre post. MAP (set_external_package_target rpolicy.rpol_target o
-          package_external_fn tops T (K global_nonreentrant_slot))
-          (FST (classify_functions tops)) =
-        pre ++ (lbl,ce,pa,mc,pay,F,key,ut,iv,subst_consts_stmts (module_consts_env tops []) fbody,rt)::post /\
-        ~MEM lbl (MAP FST pre) /\
-        compile_external_fn_bodies pre dispatch_st = ((),before)) \/
+      linear_runtime_selected_open (MAP (\(sel,lbl,z). (sel,lbl))
+        (build_selectors (type_env tops) (FST (classify_functions tops))))
+        (MAP (set_external_package_target rpolicy.rpol_target o
+        package_external_fn tops T (K global_nonreentrant_slot))
+        (FST (classify_functions tops))) mid dispatch_st
+        (lbl,ce,pa,mc,pay,F,key,ut,iv,subst_consts_stmts (module_consts_env tops []) fbody,rt) checks) \/
      (ce_ext = (if ret <> NoneT then update_cenv_ret_abi ce ret else ce) /\
       (ce_ext with <|ce_ret_enc_info := ce.ce_ret_enc_info;
                     ce_ret_dec_info := ce.ce_ret_dec_info;
@@ -485,10 +478,12 @@ Theorem default_dispatch_cases:
         (MAP (\(sel,lbl,z). (sel,lbl))
           (build_selectors (type_env tops) (FST (classify_functions tops))))
         fallback = fallback /\
-      compile_external_fn_bodies
+      linear_runtime_fallback_open (MAP (\(sel,lbl,z). (sel,lbl))
+        (build_selectors (type_env tops) (FST (classify_functions tops))))
         (MAP (set_external_package_target rpolicy.rpol_target o
-          package_external_fn tops T (K global_nonreentrant_slot))
-          (FST (classify_functions tops))) dispatch_st = ((),before)))
+        package_external_fn tops T (K global_nonreentrant_slot))
+        (FST (classify_functions tops))) fallback mid dispatch_st checks))
+
 Proof
   strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (external_name_keys_toplevel (NONE:num option)) tops))` by
@@ -526,9 +521,9 @@ Proof
       drule_all default_raw_selected_target >>
       disch_then (qspec_then `fallback` assume_tac) >>
       qexistsl [`"fn_" ++ "__default__"`, `ce`, `ce`, `pa`, `mc`, `pay`, `key`,
-        `ut`, `iv`, `rt`, `fallback`, `label_st`, `dispatch_st`, `before`,
+        `ut`, `iv`, `rt`, `fallback`, `label_st`, `mid`, `dispatch_st`,
         `checks`, `st`, `ce'`, `body_st`, `st'`] >>
-      gvs[] >> disj1_tac >> qexistsl [`pre`, `post`] >> simp[]) >>
+      gvs[]) >>
   qpat_assum `tx.function_name = _` SUBST_ALL_TAC >>
   fs[] >>
   qpat_assum `set_external_package_target _ _ =
@@ -546,8 +541,8 @@ Proof
     (MAP (\(sel,lbl,z). (sel,lbl))
       (build_selectors (type_env tops) (FST (classify_functions tops))))
     fallback = fallback` by metis_tac[default_raw_fallback_target] >>
-  qexistsl [`ce_fb`, `fallback`, `label_st`, `dispatch_st`,
-    `opened`, `checks`, `st`, `ce_fb`, `st`, `st'`] >>
+  qexistsl [`ce_fb`, `fallback`, `label_st`, `mid`, `dispatch_st`,
+    `checks`, `st`, `ce_fb`, `st`, `st'`] >>
   gvs[compileEnvTheory.cs_extends_refl] >>
   fs[runtime_fallback_body_start_def] >> metis_tac[]
 QED

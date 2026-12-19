@@ -25,7 +25,7 @@ QED
 
 Theorem dload_replay_offset_defined:
   a.inst_opcode = ALLOCA /\ a.inst_outputs = [av] /\
-  b.inst_opcode = ADD /\ b.inst_operands = [off;Label "code_end"] /\
+  b.inst_opcode = ADD /\ b.inst_operands = [Label "code_end";off] /\
   off <> Var av /\ step_inst fuel C a t = OK v1 /\
   step_inst fuel C b (v1 with vs_inst_idx := SUC t.vs_inst_idx) = OK v2 ==>
   ?x. eval_operand off t = SOME x

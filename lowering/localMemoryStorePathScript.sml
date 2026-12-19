@@ -66,7 +66,7 @@ Proof
       simp[FILTER_APPEND, mk_inst_def]) >>
   `ty = sty` by metis_tac[] >> gvs[] >>
   qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-  simp[compile_store_memory_def] >>
+  simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `type_memory_bytes cenv sty`
   >- simp[compile_copy_memory_def, comp_return_def, emitted_insts_def] >>
   simp[compile_copy_memory_def] >> strip_tac >>

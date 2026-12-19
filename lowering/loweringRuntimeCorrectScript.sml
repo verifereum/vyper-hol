@@ -45,7 +45,7 @@ Ancestors
   externalCallSelected externalBodySourceOk bodySimFullMain bodySimFull bodyFullPreds bodyLoopCalls bodyCallLiveness
   entryStateRel entryReachBodyFmp entryReachBodyRuntimeResources
   bodyAbiDecodeTarget rawReturnHeader loweringHalt gasContext bodyPtrDefs
-  gasOutcomeFull fragGasOriginPtr loweringPosts stmtSimDefs exprSimDefs
+  gasOutcomeFull fragGasOriginPtr gasOriginGhostSitePlacement loweringPosts stmtSimDefs exprSimDefs
   exprLoweringProps vyperStorageTrace vyperStorageBackend vyperCall
   fragExec moduleLowering fragGasOrigin fragFuelUnit passSimulationDefs
   acceptedContextPhi vyperLoweringCorrect typedCopyProducer
@@ -60,164 +60,14 @@ Ancestors
   registrationRejectMetadata rejectPrefixSourceShape entryRejectAllocationIds
   defaultDispatchFacts groupedCanonicalCallRoute groupedDefaultCallRoute
   groupedFallbackCallRoute groupedLegacyCallRoute runtimeBodyComposeCreateSize
-  runtimeBoundLockDomain
+  runtimeBoundLockDomain staticWriteExit
 Libs
   runtimeBodyEndpointPrepareLib[qualified]
 
 val _ = Parse.hide "body";
 
-(* ===== The source's result ===== *)
-
-(* call_external_body without a lock, from es0 in the bound scope, where
-   the body ran to es'. *)
-Theorem call_external_body_run:
-  !am cx mut tenv env fbody ret es0 res es'.
-    es0.scopes = [env] /\
-    eval_stmts cx fbody es0 = (res, es') ==>
-    (res = INL () ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       (INL NoneV,
-        abstract_machine_from_state am.sources am.exports am.layouts es',
-        es'.requests)) /\
-    (!v. res = INR (ReturnException v) ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       case evaluate_type tenv ret of
-         NONE => (INR (Error (TypeError "eval ret")), am, es'.requests)
-       | SOME tv =>
-           case safe_cast tv v of
-             NONE => (INR (Error (TypeError "ext cast ret")), am,
-                      es'.requests)
-           | SOME v' =>
-               (INL v',
-                abstract_machine_from_state am.sources am.exports am.layouts
-                  es', es'.requests)) /\
-    (res = INR HaltException ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       (INR HaltException,
-        abstract_machine_from_state am.sources am.exports am.layouts es',
-        es'.requests)) /\
-    (!e. res = INR e /\ (!v. e <> ReturnException v) /\ e <> HaltException ==>
-     call_external_body am cx F mut tenv es0 env fbody ret =
-       (INR e, am, es'.requests))
-Proof
-  rpt gen_tac >> strip_tac >>
-  `es0 with scopes := [env] = es0` by
-    simp[vyperStateTheory.evaluation_state_component_equality] >>
-  simp[call_external_body_def, vyperStateTheory.bind_def,
-       vyperStateTheory.ignore_bind_def, vyperStateTheory.return_def,
-       vyperStateTheory.set_scopes_def] >>
-  rpt strip_tac >> gvs[]
-  >- (BasicProvers.EVERY_CASE_TAC >> gvs[])
-  >> Cases_on `e` >> gvs[]
-QED
-
 (* ===== The source call in terms of its body ===== *)
 
-(* The selected call at gas observations gx, from the body's run at gx:
-   its observations are the body's, and its result is the body's. *)
-Theorem selected_call_trace_body[local]:
-  !tops am tx ret mut args fbody env os gx es0 res ee.
-    source_deployment_rel tops am tx /\
-    lookup_function NONE tx.function_name External tops =
-      SOME (mut, F, args, [], ret, fbody) /\
-    bind_arguments (type_env tops) args tx.args = SOME env /\
-    send_call_value mut
-      (initial_evaluation_context am.sources am.layouts tx NONE)
-      (initial_state am [env] with
-         <| outcomes := SOME os; requests := [] |>) = (INL (), es0) /\
-    eval_stmts (initial_evaluation_context am.sources am.layouts tx NONE)
-      fbody (es0 with gas_obs := gx) = (res, ee) ==>
-    ?r am' rqs.
-      call_external_trace (SOME os) gx am tx =
-        (r, am', rqs, ee.storage_trace) /\
-      (res = INL () ==>
-         r = INL NoneV /\ rqs = ee.requests /\
-         am' = finalize_pending_deletions
-                 (abstract_machine_from_state am.sources am.exports
-                    am.layouts ee)) /\
-      (res = INR HaltException ==>
-         r = INR HaltException /\ rqs = ee.requests /\
-         am' = finalize_pending_deletions
-                 (abstract_machine_from_state am.sources am.exports
-                    am.layouts ee)) /\
-      (!v. res = INR (ReturnException v) ==>
-         rqs = ee.requests /\
-         (r, am') =
-           case evaluate_type (type_env tops) ret of
-             NONE => (INR (Error (TypeError "eval ret")), am)
-           | SOME tv =>
-               case safe_cast tv v of
-                 NONE => (INR (Error (TypeError "ext cast ret")), am)
-               | SOME v' =>
-                   (INL v', finalize_pending_deletions
-                              (abstract_machine_from_state am.sources
-                                 am.exports am.layouts ee))) /\
-      (!e. res = INR e /\ (!v. e <> ReturnException v) /\
-           e <> HaltException ==>
-         r = INR e /\ am' = am /\ rqs = ee.requests)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `LENGTH tx.args = LENGTH args` by
-    (drule bind_arguments_length >> simp[]) >>
-  `lock_if_nr (initial_evaluation_context am.sources am.layouts tx NONE)
-     F (is_view_mut mut) (es0 with gas_obs := gx) =
-     (INL (), es0 with gas_obs := gx)` by
-    simp[lock_if_nr_def, vyperStateTheory.return_def] >>
-  drule_all call_external_selected_body_trace >>
-  simp[unlock_if_nr_def, vyperStateTheory.return_def] >> strip_tac >>
-  qexistsl_tac [`r`, `am'`, `rqs`] >> simp[] >>
-  drule call_external_trace_result >> strip_tac >>
-  drule_all call_external_selected_body_gas >>
-  disch_then (qspec_then `gx` assume_tac) >>
-  `es0.scopes = [env]` by
-    (drule send_call_value_with_scopes >> simp[initial_state_def]) >>
-  `(es0 with gas_obs := gx).scopes = [env]` by simp[] >>
-  `res = INR HaltException ==>
-     call_external_body am
-       (initial_evaluation_context am.sources am.layouts tx NONE)
-       F mut (type_env tops) (es0 with gas_obs := gx) env fbody ret =
-       (INR HaltException,
-        abstract_machine_from_state am.sources am.exports am.layouts ee,
-        ee.requests)` by
-    (strip_tac >>
-     `(es0 with gas_obs := gx) with scopes := [env] =
-      es0 with gas_obs := gx` by
-       simp[vyperStateTheory.evaluation_state_component_equality] >>
-     simp[call_external_body_def, vyperStateTheory.bind_def,
-          vyperStateTheory.ignore_bind_def, vyperStateTheory.return_def,
-          vyperStateTheory.set_scopes_def]) >>
-  drule_all call_external_body_run >>
-  disch_then (qspecl_then [`am`, `mut`, `type_env tops`, `ret`]
-                strip_assume_tac) >>
-  rpt conj_tac
-  >- (strip_tac >> gvs[])
-  >- (strip_tac >> gvs[])
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `!v. res = INR (ReturnException v) ==> _`
-        (qspec_then `v` mp_tac) >>
-      gvs[] >> strip_tac >> gvs[] >> BasicProvers.every_case_tac >> gvs[]) >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!e. res = INR e /\ _ ==> _` (qspec_then `e` mp_tac) >>
-  simp[] >> strip_tac >> Cases_on `e` >> gvs[]
-QED
-
-(* The selected call is the same at two gas observations at which the body
-   runs alike. *)
-(* FAMILY TARGET: original failed proof retained for Alan; must be proved before delivery.
-Proof
-  rpt strip_tac >>
-  qspecl_then [`tops`, `am`, `tx`, `ret`, `mut`, `args`, `fbody`, `env`,
-               `os`, `g1`, `es0`, `res`, `ee with gas_obs := o1`] mp_tac
-    selected_call_trace_body >>
-  qspecl_then [`tops`, `am`, `tx`, `ret`, `mut`, `args`, `fbody`, `env`,
-               `os`, `g2`, `es0`, `res`, `ee with gas_obs := o2`] mp_tac
-    selected_call_trace_body >>
-  simp[] >> rpt strip_tac >> simp[] >>
-  qpat_x_assum `stmt_res_ok _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [stmt_res_ok_def]) >>
-  gvs[abstract_machine_from_state_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]
-QED
-*)
 Theorem call_external_trace_observations[local]:
   !os gobs am tx.
     SND (SND (SND (call_external_trace (SOME os) gobs am tx))) =
@@ -553,8 +403,8 @@ fun runtime_body_compose_from_tac compose readings relation marks =
                    vs_inst_idx := 0 |>`,
        readings,
        relation,
-       `source_exempt tops :
-          ((value + exception) # abstract_machine # call_request list) -> bool`,
+       `\c : (value + exception) # abstract_machine # call_request list.
+          ~tx.is_static /\ source_exempt tops c`,
        marks]
       (fn th => mp_tac (SIMP_RULE (srw_ss()) [] th))) compose;
 
@@ -563,20 +413,6 @@ fun runtime_body_compose_tac compose =
     `\g. call_external_trace (SOME vs.vs_outcomes) g am tx`
     `\(H : (bool # bytes32 # type_value) list # num list) c r.
        external_call_result_rel H tops ret tx c r` `[]:bool list`;
-
-val runtime_compose_exit_tac =
-  rpt gen_tac >> BETA_TAC >> strip_tac >>
-  `eval_stmts (initial_evaluation_context am.sources am.layouts tx NONE)
-     fbody (es0 with gas_obs := gx) = (res, ee with gas_obs := [])` by
-    (qpat_x_assum `!tail. eval_stmts _ compiled_body _ = (_,_)`
-       (qspec_then `[]` mp_tac) >>
-         qpat_assum `!gx. eval_stmts _ compiled_body _ = _` (fn th => simp[th])) >>
-  `stmt_res_ok NoLoop res` by
-    (drule_all external_body_source_ok >> simp[]) >>
-  drule_all selected_call_trace_body >> strip_tac >>
-  qpat_x_assum `!tail. stmt_exit_ptr _ _ _ _ _`
-    (qspec_then `[]` mp_tac) >>
-  simp[stmt_exit_ptr_def] >> strip_tac;
 
 val runtime_compose_abort_halt_cases_tac =
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
@@ -665,6 +501,12 @@ Theorem runtime_lock_abort_result_with:
   phi_prefix_length bb.bb_instructions = 0 /\
   expr_exit (INR exc : unit + exception) (Abort a t) /\
   create_size_exit_ok unit.cu_context (INR exc : unit + exception) (Abort a t) /\
+  static_write_result_ok unit.cu_context (INR exc : unit + exception) (Abort a t) /\
+  (!H. valid_horizon
+     (initial_evaluation_context am.sources am.layouts tx NONE)
+     (initial_state am []) H es_abort.storage_trace ==>
+     static_write_request_agreement H tx.target unit.cu_context
+       es_abort.requests (Abort a t)) /\
   (exc = Error (RuntimeError "nonreentrant lock") \/
    exc = Error (RuntimeError "write in static context")) /\
   (!D. gas_origin_ptr_path
@@ -723,6 +565,7 @@ Proof
   simp[exit_result_def] >>
   conj_tac >-
     (fs[createSizeExitTheory.create_size_exit_ok_inr]) >>
+  conj_tac >- fs[static_write_result_ok_inr] >>
   conj_tac >-
     (qpat_assum `!D. gas_origin_ptr_path _ (entry,_,_) _ (Abort _ _,_,_)`
        (mp_tac o CONJUNCT1 o MATCH_MP gas_origin_ptr_path_projections o Q.SPEC `ARB:dead`) >>
@@ -900,6 +743,11 @@ Proof
         expr_exit (INR exc : unit + exception) (Abort a s_abort) /\
         create_size_exit_ok unit.cu_context (INR exc : unit + exception)
           (Abort a s_abort) /\
+        static_write_result_ok unit.cu_context (INR exc : unit + exception)
+          (Abort a s_abort) /\
+        (!H : (bool # bytes32 # type_value) list # num list.
+           static_write_request_agreement H tx.target unit.cu_context
+             es_lock.requests (Abort a s_abort)) /\
         (exc = Error (RuntimeError "nonreentrant lock") \/
          exc = Error (RuntimeError "write in static context")) /\
         !D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
@@ -920,7 +768,8 @@ Proof
             pure_asm_rewrite_tac[]
             >- simp[createSizeExitTheory.create_size_exit_ok_non_exhalt] >>
             irule createSizeExitTheory.create_size_exit_ok_static >> simp[]) >>
-         qexistsl_tac [`a`,`s`,`G`,`tn`] >> simp[]) >>
+         qexistsl_tac [`a`,`s`,`G`,`tn`] >>
+         fs[Abbr `cx`, initial_evaluation_context_def]) >>
       pop_assum strip_assume_tac >>
       qexistsl_tac [`shadow_unit`,`marks0`] >>
       conj_tac >- first_assum ACCEPT_TAC >>
@@ -960,6 +809,18 @@ Proof
   qpat_x_assum `RetQ = _` SUBST_ALL_TAC >>
   `global_nonreentrant_slot < dimword (:256)` by
     simp[contextTheory.global_nonreentrant_slot_def, wordsTheory.dimword_def] >>
+  `ghost_sites_placed unit.cu_context G_b s_b` by
+    (qpat_assum `storage_trace_domain cx (initial_state am []) es_lock.storage_trace`
+       (assume_tac o REWRITE_RULE [storage_trace_domain_def]) >>
+     qpat_assum `!H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ==> _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     `alloca_inv entry` by
+       (irule venomMemPropsTheory.alloca_inv_empty >>
+        fs[Abbr `entry`, initial_venom_state_rel_def]) >>
+     qpat_assum `gas_origin_ptr_path _ (entry,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                             gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+     simp[]) >>
   runtime_selected_body_frag_tac `nr` `dflts` `prefix ++ es0.gas_obs` `es_lock` >>
   disch_then (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
   disch_then (qspecl_then [`initial_state am []`, `sl`, `sb`, `shadow_sl`,
@@ -977,7 +838,7 @@ Proof
   PURE_REWRITE_TAC [GSYM gas_outcome_full_singleton_def] >>
   strip_tac >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-    (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_create_size]) >>
+    (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_exit_facts]) >>
   runtime_body_compose_from_tac
     (Q.ISPEC `\(cr : value + exception).
        cr <> INR (Error (RuntimeError "msg.gas: no gas reading"))`
@@ -985,7 +846,9 @@ Proof
     `\g. call_external_trace (SOME vs.vs_outcomes) (prefix ++ g) am tx`
     `\(H : (bool # bytes32 # type_value) list # num list) c r.
        external_call_result_rel H tops ret tx c r /\
-       create_size_exit_ok unit.cu_context (FST c) r` `marks0` >>
+       create_size_exit_ok unit.cu_context (FST c) r /\
+       (static_write_result_ok unit.cu_context (FST c) r /\
+        static_write_request_agreement H tx.target unit.cu_context (SND (SND c)) r)` `marks0` >>
   impl_tac
   >- (rpt conj_tac
       >- simp[evaluate_storage_trace_frame]
@@ -1046,6 +909,9 @@ Proof
                      (PURE_REWRITE_RULE [eq] (REWRITE_RULE [APPEND_NIL] eval)))))) >>
              simp[Abbr `res`]) >>
           runtime_bound_unlock_tac `ret` `gx` `res` `ee with gas_obs := []` >>
+          `vs.vs_call_ctx.cc_static = tx.is_static` by
+            fs[initial_venom_state_rel_def, venom_env_rel_def,
+               loweringStateRelDefsTheory.call_ctx_rel_def] >>
           gvs[Abbr `res`, source_exempt_def])
       >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
           `res = INL () /\ ~block_is_terminated sb /\ ~t.vs_halted /\
@@ -1138,7 +1004,23 @@ Proof
           runtime_locked_eval_tac >>
           runtime_bound_unlock_tac `ret` `gx` `res` `ee with gas_obs := []` >>
           reverse conj_tac
-          >- (simp[createSizeExitTheory.create_size_exit_ok_def] >> strip_tac >>
+          >- (reverse conj_tac
+              >- (irule (INST_TYPE [alpha |-> ``:unit``] static_write_exit_facts_forward) >>
+                  qexistsl_tac [`ee.requests`,`res`] >>
+                  `cx.txn.target = tx.target` by simp[Abbr `cx`,initial_evaluation_context_def] >>
+                  qpat_assum `MEM func unit.cu_context.ctx_functions ==>
+                       static_write_result_ok _ res r /\ _`
+                    (drule_then (fn facts =>
+                      qpat_assum `cx.txn.target = tx.target`
+                        (fn target => simp[NoAsms, REWRITE_RULE [target] facts]))) >>
+                  gen_tac >> strip_tac >>
+                  qpat_assum `call_external_trace _ (prefix ++ gx) _ _ = (cr,_,_,_)`
+                    (fn trace => qpat_x_assum `call_external_trace _ (prefix ++ gx) _ _ = (_,_,_,_)`
+                      (strip_assume_tac o SIMP_RULE (srw_ss()) [trace])) >>
+                  qpat_assum `!e. res = INR e /\ _ ==> _`
+                    (qspec_then `Error err` mp_tac) >>
+                  simp[]) >>
+              simp[createSizeExitTheory.create_size_exit_ok_def] >> strip_tac >>
               `res = INR (Error (RuntimeError "create initcode too large"))` by
                 fs[createSizeExitTheory.create_size_exit_ok_def] >>
               qpat_x_assum `call_external_trace _ (prefix ++ gx) _ _ = (cr,_,_,_)`
@@ -1226,7 +1108,7 @@ Proof
   conj_tac
   >- (pure_rewrite_tac[source_unit_execution_correct_with_def] >>
       qexistsl_tac [`func`,`shadow_func`] >> simp[] >> disj2_tac >>
-      qpat_x_assum `(source_exempt _ _ /\ _) \/ (?r. _)`
+      qpat_x_assum `((~tx.is_static /\ source_exempt _ _) /\ _) \/ (?r. _)`
         (DISJ_CASES_THEN2 strip_assume_tac (qx_choose_then `r` strip_assume_tac))
       >- (disj1_tac >> simp[] >> metis_tac[]) >>
       disj2_tac >> qexists_tac `r` >> simp[] >>

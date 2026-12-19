@@ -17,7 +17,7 @@ Proof
 QED
 
 Theorem ricf_history_assign_suffix_abort:
-  ricf_block_edit bb bb' /\ ricf_frame_agree D X sites PG G tn s t /\
+  ricf_block_edit bb bb' /\ ricf_frame_agree (ctx_has_dalloca C) D X sites PG G tn s t /\
   s.vs_inst_idx = t.vs_inst_idx /\
   get_instruction bb (s.vs_inst_idx + d) = SOME ri /\
   ri.inst_opcode = REVERT /\

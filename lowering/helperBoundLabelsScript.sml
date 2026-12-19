@@ -713,7 +713,7 @@ Theorem bound_labels_getelemptr_abi:
   EVERY P (MAP (\bb. bb.bb_label)
     (all_blocks (SND (compile_getelemptr_abi src dyn off opc bop hi s))))
 Proof
-  strip_tac >> simp[compile_getelemptr_abi_def] >>
+  strip_tac >> simp[compile_getelemptr_abi_def, compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_emit_void,
     bound_labels_abi_dec_addr, comp_return_def]), gen_tac, strip_tac, irule bound_labels_bind,
     irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC])
@@ -724,7 +724,7 @@ Theorem bound_labels_abi_decode_dyn_elem_ptr:
   EVERY P (MAP (\bb. bb.bb_label)
     (all_blocks (SND (compile_abi_decode_dyn_elem_ptr opc bop es sd hi asz s))))
 Proof
-  strip_tac >> simp[compile_abi_decode_dyn_elem_ptr_def] >>
+  strip_tac >> simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_emit_void,
     bound_labels_abi_dec_addr, bound_labels_abi_decode_range_check,
     comp_return_def]), gen_tac, strip_tac, irule bound_labels_bind,
@@ -744,7 +744,7 @@ Proof
 QED
 
 val bound_labels_decode_case_tac =
-  simp[Once compile_abi_decode_to_buf_def] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def] >>
   rpt (FIRST [gen_tac, strip_tac, irule bound_labels_fresh_label_bind,
     irule bound_labels_bind, irule bound_labels_ignore_bind,
     conj_tac, IF_CASES_TAC,
@@ -940,9 +940,10 @@ QED
 Theorem bound_labels_shift:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label)
-    (all_blocks (SND (compile_shift op bits signed s))))
+    (all_blocks (SND (compile_shift op bits signed signed_amount s))))
 Proof
-  strip_tac >> simp[compile_shift_def] >>
+  strip_tac >> Cases_on `signed_amount` >>
+  simp[compile_shift_def, bound_labels_emit_op] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_select]),
     gen_tac, strip_tac, irule bound_labels_bind, conj_tac, IF_CASES_TAC])
 QED
@@ -1185,8 +1186,9 @@ Theorem bound_labels_send:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_send addr v gas_op s))))
 Proof
-  strip_tac >> simp[compile_send_def] >>
-  irule bound_labels_bind >> simp[bound_labels_emit_op, bound_labels_emit_void]
+  simp[compile_send_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  metis_tac[bound_labels_emit_op, bound_labels_emit_void, bound_labels_alloc_buffer, pairTheory.SND]
 QED
 
 Theorem bound_labels_raw_revert:

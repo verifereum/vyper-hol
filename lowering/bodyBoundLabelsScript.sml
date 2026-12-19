@@ -977,10 +977,7 @@ Proof
       >- (rpt CASE_TAC >> simp[] >> irule bound_labels_lower_value >>
           simp[] >> metis_tac[listTheory.MEM]) >>
       rpt strip_tac >> simp[] >>
-      irule pair_let_snd_preserves >> reverse conj_tac
-      >- simp[bound_labels_emit_op] >>
-      rpt strip_tac >> simp[] >> irule pair_let_snd_preserves >>
-      simp[bound_labels_emit_void]) >>
+      irule pair_let_snd_preserves >> simp[bound_labels_send]) >>
   irule pair_let_snd_preserves >> simp[bound_labels_emit_inst]
 QED
 
@@ -1669,7 +1666,7 @@ Theorem bound_labels_builtin_scalar[local]:
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
         bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
         (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-        bi = PowMod256) ==>
+        bi = PowMod256 \/ bi = Shift) ==>
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_builtin_dispatch_body f ce rt ty bi args s))))
 Proof
@@ -1681,7 +1678,7 @@ Proof
        bound_labels_neg, bound_labels_builtin_abs, bound_labels_blockhash,
        bound_labels_blobhash, bound_labels_ceil, bound_labels_floor,
        bound_labels_uint2str, bound_labels_slice_calldata,
-       bound_labels_addmod, bound_labels_mulmod, bound_labels_pow_mod256]
+       bound_labels_addmod, bound_labels_mulmod, bound_labels_pow_mod256, bound_labels_shift]
 QED
 
 Theorem bound_labels_builtin_environment[local]:
@@ -2467,6 +2464,16 @@ Proof
     irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC])
 QED
 
+Theorem bound_labels_empty_revert:
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label)
+    (all_blocks (SND (compile_empty_revert s))))
+Proof
+  strip_tac >> simp[compile_empty_revert_def] >>
+  irule bound_labels_bind >>
+  simp[bound_labels_alloc_buffer, bound_labels_emit_inst]
+QED
+
 Theorem bound_labels_stmt_assert[local]:
   (!l. compiler_label l ==> P l) /\
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
@@ -2476,6 +2483,7 @@ Proof
   strip_tac >> Cases_on `reason` >> simp[compile_stmt_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_inst, bound_labels_new_block,
     bound_labels_reason_message, bound_labels_revert_with_reason,
+    bound_labels_empty_revert,
     bound_labels_revert_with_custom_error, comp_return_def]),
     gen_tac, strip_tac, irule bound_labels_fresh_label_bind,
     irule bound_labels_bind, irule bound_labels_ignore_bind, conj_tac]) >>
@@ -2505,7 +2513,7 @@ Theorem bound_labels_stmt_raise[local]:
     (SND (compile_stmt ce lc rt (Raise reason) s))))
 Proof
   strip_tac >> Cases_on `reason` >>
-  simp[compile_stmt_def, bound_labels_emit_inst,
+  simp[compile_stmt_def, bound_labels_emit_inst, bound_labels_empty_revert,
        bound_labels_revert_with_custom_error]
   >- (irule bound_labels_bind >>
       simp[bound_labels_reason_message, bound_labels_revert_with_reason]) >>

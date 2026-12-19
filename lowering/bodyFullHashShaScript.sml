@@ -11,7 +11,7 @@ Ancestors
   list rich_list arithmetic venomExecSemantics
   bodyFullHashCleanFrame bodyMemBiSha256Compose bodyPtrHashBuiltinsShaSource
   bodyPtrHashBuiltinsCases exprOperandVar bodyPtrDefs ptrDiscipline venomState
-  bodySimFull bodyFullPreds gasOutcomeFullCompose fragExec
+  bodySimFull bodyFullPreds gasOutcomeFullCompose staticWriteExit fragExec
   exprSimHash exprSimHashBoundary exprSimHyps exprSimHypsDefs exprSimSource
   gasShadowCompile gasShadowCompileStmtHelpers gasShadowState gasShadow
   exprLoweringProps exprLowering loweringPosts compileEnv vyperTyping
@@ -19,11 +19,11 @@ Ancestors
   stmtSimProps gasExemptCert vyperStorageTrace vyperStorageFootprint
   bodyLiteralWordOperandPre bodyCreateOperandReplay exprBodyPreProps
   exprSimAbiDecodeCompose bodySimStmtFacts vyperTypeExprSoundness
-  gasOutcomeFullBindMods gasExemptCertMods gasOutcomeFullMods
+  gasOutcomeFullBindMods gasExemptCertMods gasOutcomeFullMods gasOriginGhostSitePlacement
 
 (* Both SHA buffer suffixes allocate only with static ALLOCA. *)
 fun sha_suffix_no_wrap_tac g = (
-  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts sm sn)` by
+  `EVERY (\i. i.inst_opcode <> DALLOCA /\ i.inst_opcode <> PARAM) (emitted_insts sm sn)` by
     (FIRST [qpat_assum `compile_sha256_bytes _ sm = (_,sn)` mp_tac,
             qpat_assum `compile_sha256_bytesm _ _ sm = (_,sn)` mp_tac] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -40,7 +40,7 @@ fun sha_suffix_no_wrap_tac g = (
      !pre i post u. emitted_insts sm sn = pre ++ i::post /\
        run_inst_seq pre s = OK u ==> unitTransformDefs$dalloca_no_wrap i u)` by
     (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM])
+     fs[EVERY_MEM, EVERY_CONJ] >> metis_tac[MEM_APPEND, MEM])
 ) g;
 
 fun sha_memory_prepare_tac1 g = (
@@ -119,16 +119,25 @@ fun sha_abort_origin_uniform_tac g = (
 ) g;
 
 fun sha_abort_size_tac g = (
-  `create_size_exit_ok ctx (INR (Error (RuntimeError "precompile failed")) : eval_result + exception)
-     (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
-       (t with vs_inst_idx := j))` by
+  `!res : eval_result + exception.
+    !(H : (bool # bytes32 # type_value) list # num list) target rqs.
+    create_size_exit_ok ctx res
+      (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
+        (t with vs_inst_idx := j)) /\
+    static_write_result_ok ctx res
+      (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
+        (t with vs_inst_idx := j)) /\
+    static_write_request_agreement H target ctx rqs
+      (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
+        (t with vs_inst_idx := j))` by
     (`?arg. compile_sha256_bytes arg sm = (op,sn) \/
        (?m. compile_sha256_bytesm arg m sm = (op,sn))` suffices_by
        (disch_then (qx_choose_then `arg` assume_tac) >>
         qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _`
           (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
-        drule_all (Q.INST_TYPE [`:'a` |-> `:eval_result`] sha_abort_path_exit_size) >>
-        disch_then (qspec_then `INR (Error (RuntimeError "precompile failed"))` ACCEPT_TAC)) >>
+        irule sha_abort_path_exit_size >>
+        qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+        metis_tac[]) >>
      FIRST [qexists_tac `v` >> disj2_tac >> goal_assum (drule_at Any),
             qexists_tac `Var p` >> disj1_tac >> first_assum ACCEPT_TAC])
 ) g;
@@ -208,13 +217,22 @@ fun sha_memory_abort_post_intro_tac g = (
 ) g;
 
 fun sha_memory_abort_post_finish_tac g = (
-  rpt strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rpt gen_tac >> disch_tac >>
+  rename1 `valid_horizon cx st0 H ef.storage_trace` >>
+  `valid_horizon cx st0 H mid.storage_trace` by
+    (qpat_assum `!H. valid_horizon cx st0 H ef.storage_trace <=> _`
+       (qspec_then `H` (drule_then ACCEPT_TAC o iffLR))) >>
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qspec_then `H` (drule_then assume_tac)) >>
+  qpat_assum `!res : eval_result + exception.
+    !(H : (bool # bytes32 # type_value) list # num list) target rqs.
+    create_size_exit_ok ctx res _ /\ static_write_result_ok ctx res _ /\
+    static_write_request_agreement H target ctx rqs _`
+    (qspecl_then [`INR (Error (RuntimeError "precompile failed")) : eval_result + exception`,
+       `H`, `cx.txn.target`, `ef.requests`] strip_assume_tac) >>
   simp[fragExecTheory.exit_result_def, exprSimDefsTheory.expr_exit_def,
-       exprSimDefsTheory.halt_exit_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _` mp_tac >>
-  qpat_assum `!H. valid_horizon cx st0 H ef.storage_trace <=> _` mp_tac >>
-  qpat_assum `valid_horizon cx st0 H ef.storage_trace` mp_tac >>
-  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
+       exprSimDefsTheory.halt_exit_def]
 ) g;
 
 fun sha_memory_success_setup_tac g = (
@@ -341,6 +359,15 @@ fun sha_success_post_tac build_post g = (
   `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf /\
    ghost_inv_at (DF H) lo d cenv cx (SND (take_call_outcome NONE 2w bs NONE mid)) Gf tf t` by
     metis_tac[] >>
+  `ghost_sites_placed ctx Gf t` by
+    (irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `inst_seq_ptr (DF H) lo ctx func PG G1 tn1 (emitted_insts sm sn) s Gf tf`
+       (irule_at Any) >>
+     simp[] >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) _` mp_tac >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> DALLOCA /\ i.inst_opcode <> PARAM) _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
   conj_tac
   >- (qpat_assum `MAP (\i. (func.fn_name,i.inst_id) IN gas_explicit_sites ctx shadow_ctx) _ = [F]`
         (fn th => once_rewrite_tac[GSYM th]) >>

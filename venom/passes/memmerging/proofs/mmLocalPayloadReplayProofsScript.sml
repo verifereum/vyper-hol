@@ -668,9 +668,8 @@ Theorem mm_local_payload_capture_finite[local]:
   mm_local_payload_capture mode is H n j = SOME (d,bs) /\
   lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
   (H j).vs_current_bb = bb.bb_label /\ (H j).vs_inst_idx = j /\
-  static_mem_ok eom ctx fn (EL j is) (H j) /\ eom < dimword (:256) ==>
-  d + LENGTH bs < dimword (:256) /\
-  (LENGTH bs = 0 \/ d + LENGTH bs <= eom)
+  static_mem_ok eom ctx fn (EL j is) (H j) ==>
+  LENGTH bs = 0 \/ d + LENGTH bs <= eom
 Proof
   strip_tac >>
   `j < LENGTH is /\
@@ -692,47 +691,17 @@ Proof
     codegenRelTheory.fixed_source_write_range_def,
     codegenRelTheory.sized_source_write_range_def,
     EVERY_APPEND, copyFwdEquivTheory.mcopy_data_length] >>
-  strip_tac >> gvs[] >>
-  mp_tac (Q.ISPEC `dst:256 word` wordsTheory.w2n_lt) >> simp[]
-QED
-
-Theorem mm_local_group_source_finite[local]:
-  MEM g (scan_block dfg mode bb).ss_flushed ==> g.cg_src < dimword (:256)
-Proof
-  strip_tac >>
-  `!n. n <= LENGTH bb.bb_instructions ==>
-    mm_local_scan_every (\g. g.cg_src < dimword (:256))
-      (FOLDL (scan_inst dfg mode) empty_scan_state (TAKE n bb.bb_instructions))` by
-    (Induct
-     >- simp[mm_local_scan_every_def, empty_scan_state_def] >>
-     strip_tac >>
-     `n < LENGTH bb.bb_instructions /\ n <= LENGTH bb.bb_instructions` by decide_tac >>
-     qpat_x_assum `n <= LENGTH bb.bb_instructions ==> _` mp_tac >>
-     simp[] >> strip_tac >>
-     simp[rich_listTheory.TAKE_SUC, FOLDL_APPEND] >>
-     irule mm_local_inst_birth_every >> simp[copy_merge_def] >> conj_tac
-     >- (rpt strip_tac >> drule mm_local_scan_lookup_origin >>
-         disch_then (qx_choose_then `q` (qx_choose_then `w` strip_assume_tac)) >>
-         gvs[] >> mp_tac (Q.ISPEC `w:256 word` wordsTheory.w2n_lt) >> simp[]) >>
-     rpt strip_tac >> mp_tac (Q.ISPEC `src:256 word` wordsTheory.w2n_lt) >> simp[]) >>
-  first_x_assum (qspec_then `LENGTH bb.bb_instructions` mp_tac) >>
-  gvs[scan_block_def, hard_barrier_def, mm_local_scan_every_def, EVERY_MEM] >>
-  metis_tac[]
+  strip_tac >> gvs[]
 QED
 
 Theorem mm_local_payload_group_finite[local]:
-  mm_local_group_coverage is n cap g /\ mm_local_group_endpoint is n cap g /\
+  mm_local_group_coverage is n cap g /\
   (!j d bs. j < n /\ j < LENGTH is /\
     MEM (EL j is).inst_id g.cg_inst_ids /\ cap j = SOME (d,bs) ==>
-    d + LENGTH bs < dimword (:256) /\
-    (LENGTH bs = 0 \/ d + LENGTH bs <= eom)) ==>
-  g.cg_dst < dimword (:256) /\ g.cg_length < dimword (:256) /\
-  (g.cg_length = 0 \/ g.cg_dst + g.cg_length <= eom)
+    LENGTH bs = 0 \/ d + LENGTH bs <= eom) ==>
+  g.cg_length = 0 \/ g.cg_dst + g.cg_length <= eom
 Proof
   strip_tac >>
-  `g.cg_dst + g.cg_length < dimword (:256)` by
-    (fs[mm_local_group_endpoint_def] >> metis_tac[]) >>
-  conj_tac >- decide_tac >> conj_tac >- decide_tac >>
   Cases_on `g.cg_length = 0` >- simp[] >> simp[] >>
   `?j d bs. j < n /\ j < LENGTH is /\
     MEM (EL j is).inst_id g.cg_inst_ids /\ cap j = SOME (d,bs) /\
@@ -1681,7 +1650,6 @@ Theorem mm_local_payload_representative_transition[local]:
   (!j d bs. j <= n /\ cap j = SOME (d,bs) ==>
     (H j).vs_current_bb = bb.bb_label /\ (H j).vs_inst_idx = j /\
     mm_mem_ok L eom ctx fn (EL j is) (H j)) /\
-  eom < dimword (:256) /\
   mm_local_payload_cut cap is gs H n excluded pc t /\
   (!v. v NOTIN excluded ==> MEM v es.irs_used_vars) /\
   apply_groups_inst_supply mode ns rs es (EL n is) = (chunk,es') ==>
@@ -1705,8 +1673,7 @@ Proof
      qpat_assum `cap = _` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
   `!j d bs. j < LENGTH is /\ MEM (EL j is).inst_id g.cg_inst_ids /\
       cap j = SOME (d,bs) ==>
-      d + LENGTH bs < dimword (:256) /\
-      (LENGTH bs = 0 \/ d + LENGTH bs <= eom)` by
+      LENGTH bs = 0 \/ d + LENGTH bs <= eom` by
     (rpt gen_tac >> strip_tac >>
      `j <= n` by
        (mp_tac (Q.INST [`cg` |-> `g`]
@@ -1737,16 +1704,16 @@ Proof
        (SPEC_ALL mm_local_payload_capture_finite)) >>
      qpat_assum `cap = _` (fn th => rewrite_tac[GSYM th]) >>
      impl_tac >- metis_tac[] >> simp[]) >>
-  SUBGOAL_THEN ``g.cg_dst < dimword (:256) /\ g.cg_length < dimword (:256) /\
-   (g.cg_length = 0 \/ g.cg_dst + g.cg_length <= eom)``
-    (map_every assume_tac o CONJUNCTS)
+  `g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
+    g.cg_length < dimword (:256)` by
+    metis_tac[mm_local_representative_finite_bounds] >>
+  SUBGOAL_THEN ``g.cg_length = 0 \/ g.cg_dst + g.cg_length <= eom`` ASSUME_TAC
   >-
     (mp_tac (Q.INST [`n` |-> `LENGTH is`]
        (SPEC_ALL (INST_TYPE [alpha |-> ``:word8``]
          mm_local_payload_group_finite))) >>
      impl_tac >- (pure_asm_rewrite_tac[] >> rpt strip_tac >> metis_tac[]) >>
      simp[]) >>
-  `g.cg_src < dimword (:256)` by metis_tac[mm_local_group_source_finite] >>
   qabbrev_tac `due = FILTER (\j. mm_local_rep_index is gs j = n)
     (mm_local_pending_indices is gs n)` >>
   `!j. MEM j (due ++ [n]) ==> IS_SOME (cap j)` by
@@ -1965,7 +1932,6 @@ Theorem mm_local_payload_actual_safe_transition_if_forward[local]:
   (!j d bs. j <= n /\ cap j = SOME (d,bs) ==>
     (H j).vs_current_bb = bb.bb_label /\ (H j).vs_inst_idx = j /\
     mm_mem_ok L eom ctx fn (EL j is) (H j)) /\
-  eom < dimword (:256) /\
   mm_local_payload_cut cap is gs H n excluded pc t /\
   mm_mem_ok L eom ctx fn (EL n is) (H n) /\
   (mm_zero_write fn (EL n is) ==> mm_zero_write fn' (EL n is)) /\
@@ -2249,7 +2215,6 @@ Theorem mm_local_payload_post_phi_pair_if_forward:
     v.vs_current_bb = bb.bb_label /\ v.vs_inst_idx = LENGTH (FLAT (MAP chunk (TAKE j is))) /\
     in_revert_forward fn u ==> in_revert_forward fn' v) /\
   (!i. mm_zero_write fn i ==> mm_zero_write fn' i) /\
-  eom < dimword (:256) /\
   EVERY (\((p,d',id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_block [] d fuel ctx fn bb s) /\
   ~(?err. exec_block fuel ctx bb s = Error err) ==>

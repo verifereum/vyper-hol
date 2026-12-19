@@ -85,7 +85,7 @@ Proof
   drule prefix_paired_members_floor >> disch_then (mk_asm "members") >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
     (assume_tac o PURE_REWRITE_RULE [abi_decoder_fixed_array_infos]) >>
-  drule abi_decoder_complex_trace >> strip_tac >>
+  drule abi_decoder_complex_trace >> simp[] >> strip_tac >>
   qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
     (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss())
       [abi_decode_complex_head_guard_def, comp_return_def]) >>

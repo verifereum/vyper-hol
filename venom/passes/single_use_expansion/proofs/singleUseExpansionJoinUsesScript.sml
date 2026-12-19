@@ -29,7 +29,7 @@ QED
 Theorem sue_dfg_add_defs_uses[local]:
   !ws g. dfg_get_uses (dfg_add_defs g ws i) v = dfg_get_uses g v
 Proof
-  Induct >> simp[dfg_add_defs_def] >> simp[dfg_get_uses_def]
+  Induct >> rw[dfg_add_defs_def] >> simp[dfg_get_uses_def]
 QED
 
 Theorem sue_dfg_ids_update_uses[local,simp]:
@@ -64,7 +64,8 @@ Proof
   simp[dfg_build_function_def,dfg_build_insts_def] >>
   `!is g. ALL_DISTINCT (dfg_get_uses g v) ==>
           ALL_DISTINCT (dfg_get_uses (dfg_build_insts_rev g is) v)` by
-    (Induct >> simp[dfg_build_insts_rev_def,sue_dfg_add_inst_uses]) >>
+    (Induct >> simp[dfg_build_insts_rev_def,dfg_set_inst_by_id_def,
+                   sue_dfg_add_defs_uses,sue_dfg_add_uses]) >>
   pop_assum irule >> simp[dfg_empty_def,dfg_get_uses_def]
 QED
 

@@ -7,7 +7,8 @@ Ancestors
   exprLowering stmtLowering moduleLowering vyperCompiler compileVyper
   abiEncoder supportedProgram supportedNames supportedStmtTraverse
   supportedExprTraverse supportedTargets unitShapeDefs venomInst vyperAST
-  venomExecBlockLookup cfgTransformProps[qualified] exprCallBounds
+  venomExecBlockLookup cfgTransformProps[qualified] exprCallBounds exprLoweringProps
+  intCallPrologueShape[qualified]
 Libs
   monadsyntax dep_rewrite wordsLib entryLabelTacticsLib
 
@@ -396,12 +397,13 @@ Proof
   >- (gen_tac >> BETA_TAC >>
       irule shape_step_ignore_bind >> qexists_tac `\u st. T` >> conj_tac
       >- (gen_tac >> BETA_TAC >>
-          irule shape_step_ignore_bind >> qexists_tac `\u st. T` >> conj_tac
-          >- (gen_tac >> BETA_TAC >>
-              irule shape_step_conseq >>
-              qexistsl_tac [`\l. compiler_label l \/ MEM l (MAP FST fns)`,
-                           `\st. T`, `\u st. T`] >>
-              simp[] >> metis_tac[]) >>
+          irule shape_step_conseq >>
+          qexistsl_tac [`\l. compiler_label l \/ MEM l (MAP FST fns)`,
+                       `\st. T`, `\u st. T`] >>
+          simp[] >> metis_tac[]) >>
+      simp[compile_external_fn_body_def] >>
+      irule shape_step_ignore_bind >> qexists_tac `\u st. T` >> conj_tac
+      >- (gen_tac >> BETA_TAC >>
           irule shape_step_conseq >>
           qexistsl_tac [`compiler_label`, `\st. T`, `\u st. T`] >>
           simp[] >> irule compile_external_function_body_shape >> gvs[]) >>
@@ -470,16 +472,9 @@ Theorem compile_generate_runtime_entry_shape:
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) ==>
     shape_state st1 /\
     ?entry_blocks segs entry_st.
-      (do fallback_lbl <- fresh_label "fallback";
-          compile_selector_dispatch_linear
-            (MAP (\(sel, lbl, z). (sel, lbl)) selectors) fallback_lbl;
-          compile_external_fn_bodies external_fns;
-          new_block fallback_lbl;
-          (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-           | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body, fb_ty) =>
-               compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans fb_view fb_body fb_ty)
-       od) (initial_compile_state "__entry") = ((),entry_st) /\
+      compile_generate_runtime selectors external_fns [] fallback_fn
+        Linear bucket_count fn_metadata_bytes dense_buckets entry_info
+        (initial_compile_state "__entry") = ((),entry_st) /\
       entry_blocks = all_blocks entry_st /\
       all_blocks st1 = entry_blocks ++ FLAT segs /\ 
       entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__entry" /\
@@ -489,16 +484,18 @@ Theorem compile_generate_runtime_entry_shape:
       LIST_REL internal_segment_ok (internal_fn_descriptors internal_fns) segs
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all runtime_entry_prefix_shape >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `shape_step F jump_label_ok (\st. T) prefix _` >>
+  qabbrev_tac `prefix = compile_generate_runtime selectors external_fns [] fallback_fn
+    Linear bucket_count fn_metadata_bytes dense_buckets entry_info` >>
+  `shape_step F jump_label_ok (\st. T) prefix (\u st. T)` by
+    (simp[Abbr `prefix`] >> irule compile_linear_runtime_entry_shape >> simp[]) >>
   `compile_generate_runtime selectors external_fns internal_fns fallback_fn
      Linear bucket_count fn_metadata_bytes dense_buckets entry_info =
    comp_ignore_bind prefix
      (comp_bind (compile_internal_fn_bodies internal_fns) (\x. comp_return ()))`
-    by simp[compile_generate_runtime_def, Abbr `prefix`,
-            comp_ignore_bind_def, comp_bind_assoc] >>
+    by (pure_rewrite_tac[Once loweringShapePropsTheory.compile_generate_runtime_linear_append_internals] >>
+        simp[Abbr `prefix`, comp_ignore_bind_def]) >>
   qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_rewrite_tac [] >>
+  asm_rewrite_tac[] >>
   Cases_on `prefix (initial_compile_state "__entry")` >>
   rename1 `prefix _ = (prefix_result, entry_st)` >>
   Cases_on `prefix_result` >>
@@ -572,9 +569,9 @@ Proof
   Induct >> rpt gen_tac >>
   simp[contextTheory.compile_imm_copy_to_memory_def, comp_return_labels] >>
   irule comp_bind_labels >> simp[compile_lit_byte_offset_labels] >>
+  rpt gen_tac >> irule comp_bind_labels >> simp[compile_lit_byte_offset_labels] >>
   rpt gen_tac >> irule comp_bind_labels >>
   simp[GSYM contextTheory.compile_ptr_load_def, compile_ptr_load_labels] >>
-  rpt gen_tac >> irule comp_bind_labels >> simp[compile_lit_byte_offset_labels] >>
   rpt gen_tac >> irule comp_ignore_bind_labels >> simp[emit_void_labels]
 QED
 
@@ -1939,7 +1936,8 @@ Theorem compile_getelemptr_abi_labels:
     EVERY P (added_labels s (SND (compile_getelemptr_abi src dyn off opc bop hi s)))
 Proof
   rpt gen_tac >> Cases_on `hi = Lit 0w` >> Cases_on `dyn` >>
-  simp[abiEncoderTheory.compile_getelemptr_abi_def] >> BETA_TAC >>
+  simp[abiEncoderTheory.compile_getelemptr_abi_def,
+       abiEncoderTheory.compile_abi_decode_ptr_bound_def] >> BETA_TAC >>
   rpt IF_CASES_TAC >> gvs[] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
@@ -1953,8 +1951,9 @@ Theorem compile_abi_decode_dyn_elem_ptr_labels:
     cs_extends s (SND (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s)) /\
     EVERY P (added_labels s (SND (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s)))
 Proof
-  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def] >>
-  BETA_TAC >> Cases_on `hi = Lit 0w` >> simp[] >>
+  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
+    abiEncoderTheory.compile_abi_decode_ptr_bound_def] >>
+  BETA_TAC >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >> simp[] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >>
@@ -2236,6 +2235,7 @@ val dec_labels_tac =
               irule comp_ignore_bind_labels >> conj_tac, IF_CASES_TAC] >>
        rpt gen_tac >> BETA_TAC >>
        simp[LET_THM, comp_return_labels, emit_op_labels, emit_void_labels,
+            abiEncoderTheory.compile_abi_decode_end_check_def,
             compile_abi_dec_addr_labels, compile_abi_decode_range_check_labels,
             compile_alloc_buffer_labels]);
 
@@ -2768,7 +2768,7 @@ Proof
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >> simp[compile_alloc_buffer_labels,
          compile_default_return_path_labels, compile_return_value_decode_labels,
-         compile_abi_decode_labels, comp_return_labels])
+         compile_abi_decode_labels, emit_op_labels, comp_return_labels])
 QED
 
 Theorem compile_msg_data_to_memory_labels:
@@ -2987,6 +2987,16 @@ Proof
    simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG])
 QED
 
+Theorem compile_send_action_labels[local]:
+  cs_extends st (SND (compile_send addr value gas st)) /\
+  EVERY P (added_labels st (SND (compile_send addr value gas st)))
+Proof
+  simp[builtinSystemTheory.compile_send_def] >>
+  irule comp_bind_labels >> simp[compile_alloc_buffer_labels] >>
+  rpt gen_tac >> irule comp_bind_labels >> simp[compile_alloc_buffer_labels] >>
+  rpt gen_tac >> irule comp_bind_labels >> simp[emit_op_labels, emit_void_labels]
+QED
+
 Theorem compile_send_labels:
   !cfn cenv ret_ty ty gas args default_ret s.
     (!ce ty e s. cs_extends s (SND (cfn ce ty e s)) /\
@@ -3007,7 +3017,7 @@ Proof
   >- (ho_match_mp_tac pair_case_labels >> simp[emit_inst_labels,
         cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]) >>
   rpt (ho_match_mp_tac pair_case_labels >> conj_tac >> rpt gen_tac >>
-       simp[lower_value_labels, emit_op_labels, emit_void_labels])
+       simp[lower_value_labels, emit_op_labels, emit_void_labels, compile_send_action_labels])
   >- (Cases_on `t'` >> simp[]
       >- simp[cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG] >>
       Cases_on `t` >> simp[]
@@ -3315,13 +3325,24 @@ Proof
        cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
 QED
 
+Theorem compile_shift_labels[local]:
+  !v n signed signed_amount s P.
+    cs_extends s (SND (compile_shift v n signed signed_amount s)) /\
+    EVERY P (added_labels s (SND (compile_shift v n signed signed_amount s)))
+Proof
+  rpt gen_tac >> Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, emit_op_labels] >>
+  rpt (irule comp_bind_labels >> simp[emit_op_labels] >> rpt gen_tac) >>
+  simp[compile_select_labels]
+QED
+
 Theorem builtin_scalar_labels:
   (!ce t e s. cs_extends s (SND (f ce t e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (f ce t e s)))) ==>
   !bi. (bi = Neg \/ bi = Abs \/ bi = BlockHash \/ bi = BlobHash \/
          bi = Ceil \/ bi = Floor \/ (?n. bi = Uint2Str n) \/
          (?n. bi = CalldataSlice n) \/ bi = AddMod \/ bi = MulMod \/
-         bi = PowMod256) ==>
+         bi = PowMod256 \/ bi = Shift) ==>
   cs_extends st (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)) /\
   EVERY (isPREFIX "@") (added_labels st
     (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st)))
@@ -3335,7 +3356,7 @@ Proof
        compile_builtin_abs_labels, compile_blockhash_labels, compile_blobhash_labels,
        compile_ceil_labels, compile_floor_labels, compile_uint2str_labels,
        compile_slice_calldata_labels, compile_addmod_labels, compile_mulmod_labels,
-       compile_pow_mod256_labels, emit_op_labels]
+       compile_pow_mod256_labels, compile_shift_labels, emit_op_labels]
 QED
 
 Theorem builtin_environment_labels:
@@ -3586,23 +3607,25 @@ Theorem builtin_membership_labels:
   cs_extends st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))) /\
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))) /\
   EVERY (isPREFIX "@") (added_labels st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))))
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))))
 Proof
   disch_tac >> Cases_on `e` >> simp[LET_THM] >>
   TRY (rename1 `Builtin ann tag elems` >> Cases_on `tag` >> simp[LET_THM]) >>
@@ -3641,7 +3664,7 @@ Proof
   IF_CASES_TAC
   >- (ho_match_mp_tac pair_case_labels >> conj_tac
       >- (irule lower_value_labels >> simp[]) >>
-      rpt gen_tac >> irule (SRULE [LET_THM] builtin_membership_labels) >> simp[]) >>
+      rpt gen_tac >> irule builtin_membership_labels >> simp[]) >>
   IF_CASES_TAC >>
   rpt (ho_match_mp_tac pair_case_labels >> conj_tac >>
        TRY (irule bytestring_operand_hash_labels >> simp[] >> NO_TAC) >>
@@ -4384,9 +4407,17 @@ Proof
     compile_word_copy_labels :: stmt_labels_rws)
 QED
 
+Theorem compile_empty_revert_labels:
+  !s P. cs_extends s (SND (compile_empty_revert s)) /\
+    EVERY P (added_labels s (SND (compile_empty_revert s)))
+Proof
+  rpt gen_tac >> simp[compile_empty_revert_def] >>
+  irule comp_bind_labels >> simp[compile_alloc_buffer_labels, emit_inst_labels]
+QED
+
 val full_stmt_labels_rws =
   [compile_target_reference_labels, compile_recheck_target_labels,
-   compile_extend_array_labels, compile_store_empty_slots_labels,
+   compile_extend_array_labels, compile_store_empty_slots_labels, compile_empty_revert_labels,
    pairTheory.ELIM_UNCURRY] @ stmt_labels_rws;
 
 Theorem compile_stmt_labels:
@@ -4461,6 +4492,18 @@ Proof
                      compile_abi_arg_ptr_guard_labels :: stmt_labels_rws)
 QED
 
+Theorem compile_register_abi_arg_labels:
+  !cenv name prim dyn info size off opc hi adj s.
+    cs_extends s (SND (compile_register_abi_arg cenv name prim dyn info size off opc hi adj s)) /\
+    EVERY (isPREFIX "@") (added_labels s
+      (SND (compile_register_abi_arg cenv name prim dyn info size off opc hi adj s)))
+Proof
+  rpt gen_tac >> Cases_on `dyn /\ ~prim` >>
+  simp[compile_register_abi_arg_def, LET_THM] >>
+  stmt_labels_chain (compile_abi_arg_ptr_guard_labels ::
+    cj 1 compile_abi_decode_labels :: stmt_labels_rws)
+QED
+
 Theorem compile_register_positional_args_labels:
   !cenv args off s.
     cs_extends s (SND (compile_register_positional_args cenv args off s)) /\
@@ -4470,7 +4513,7 @@ Proof
   Induct_on `args` >> rpt gen_tac
   >- simp[compile_register_positional_args_def, comp_return_labels] >>
   PairCases_on `h` >> once_rewrite_tac[compile_register_positional_args_def] >>
-  stmt_labels_chain (compile_decode_args_labels :: stmt_labels_rws)
+  stmt_labels_chain (compile_register_abi_arg_labels :: stmt_labels_rws)
 QED
 
 Theorem compile_nonreentrant_lock_labels:
@@ -4517,6 +4560,16 @@ Proof
   rpt strip_tac >> gvs[EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem compile_external_fn_body_labels:
+  !package s.
+    cs_extends s (SND (compile_external_fn_body package s)) /\
+    EVERY (isPREFIX "@") (added_labels s (SND (compile_external_fn_body package s)))
+Proof
+  rpt gen_tac >> PairCases_on `package` >> simp[compile_external_fn_body_def] >>
+  irule comp_ignore_bind_labels >>
+  simp[compile_entry_checks_labels, compile_external_function_body_labels]
+QED
+
 Theorem compile_external_fn_bodies_labels:
   !packages P.
     EVERY (\p. P (FST p)) packages /\
@@ -4532,10 +4585,7 @@ Proof
   >- (rpt gen_tac >> irule new_block_action_labels >> simp[]) >>
   rpt gen_tac >> irule comp_ignore_bind_labels >> conj_tac
   >- (rpt gen_tac >> irule fresh_namespace_labels_mono >>
-      simp[compile_entry_checks_labels]) >>
-  rpt gen_tac >> irule comp_ignore_bind_labels >> conj_tac
-  >- (rpt gen_tac >> irule fresh_namespace_labels_mono >>
-      simp[compile_external_function_body_labels]) >>
+      simp[compile_external_fn_body_labels]) >>
   first_x_assum irule >> simp[]
 QED
 
@@ -4600,6 +4650,204 @@ Proof
   simp[compile_fallback_body_labels]
 QED
 
+Theorem fresh_label_control_labels[local]:
+  !suffix k P.
+    (!lbl s. isPREFIX "@" lbl ==>
+      cs_extends s (SND (k lbl s)) /\
+      EVERY P (added_labels s (SND (k lbl s)))) ==>
+    !s. cs_extends s (SND (comp_bind (fresh_label suffix) k s)) /\
+      EVERY P (added_labels s (SND (comp_bind (fresh_label suffix) k s)))
+Proof
+  rpt gen_tac >> disch_tac >> gen_tac >> simp[comp_bind_def] >>
+  pairarg_tac >> gvs[] >>
+  drule fresh_label_prefix >> disch_tac >>
+  drule fresh_label_labels >>
+  disch_then (qspec_then `P` strip_assume_tac) >>
+  irule cs_extends_labels_trans >> goal_assum (drule_at Any) >> simp[] >>
+  first_x_assum (qspecl_then [`a`, `cs'`] mp_tac) >>
+  Cases_on `a` >> gvs[]
+QED
+
+Theorem compile_linear_dispatch_prefix_labels:
+  !fb s. cs_extends s (SND (compile_linear_dispatch_prefix fb s)) /\
+    EVERY (isPREFIX "@") (added_labels s (SND (compile_linear_dispatch_prefix fb s)))
+Proof
+  gen_tac >> rewrite_tac[compile_linear_dispatch_prefix_def] >>
+  stmt_labels_chain stmt_labels_rws
+QED
+
+Theorem compile_selector_case_labels:
+  P match_lbl /\ (!l. isPREFIX "@" l ==> P l) /\
+  (!s. cs_extends s (SND (action s)) /\
+       EVERY P (added_labels s (SND (action s)))) ==>
+  !s. cs_extends s (SND (compile_selector_case mid sel match_lbl action s)) /\
+      EVERY P (added_labels s (SND (compile_selector_case mid sel match_lbl action s)))
+Proof
+  strip_tac >> rewrite_tac[compile_selector_case_def] >>
+  irule comp_bind_labels >> simp[emit_op_labels] >>
+  gen_tac >> BETA_TAC >> irule fresh_label_control_labels >>
+  rpt gen_tac >> strip_tac >> BETA_TAC >>
+  irule comp_ignore_bind_labels >> simp[emit_inst_labels] >>
+  irule comp_ignore_bind_labels >> conj_tac
+  >- (irule new_block_action_labels >> simp[]) >>
+  irule comp_ignore_bind_labels >> simp[] >>
+  irule comp_ignore_bind_labels >> simp[comp_return_labels] >>
+  irule new_block_action_labels >> metis_tac[]
+QED
+
+Theorem compile_linear_fn_checks_labels:
+  !selectors packages mid P.
+    EVERY (\p. P (SND p)) selectors /\ (!l. isPREFIX "@" l ==> P l) ==>
+    !s. cs_extends s (SND (compile_linear_fn_checks mid selectors packages s)) /\
+      EVERY P (added_labels s (SND (compile_linear_fn_checks mid selectors packages s)))
+Proof
+  Induct >> simp[compile_linear_fn_checks_def, comp_return_labels] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
+  once_rewrite_tac[compile_linear_fn_checks_def] >>
+  irule comp_ignore_bind_labels >> conj_tac >| [
+    Cases_on `ALOOKUP packages h1` >> simp[comp_return_labels] >>
+    rename1 `ALOOKUP _ _ = SOME pkg` >>
+    irule compile_selector_case_labels >> fs[] >>
+    gen_tac >> irule fresh_namespace_labels_mono >>
+    simp[compile_external_fn_body_labels],
+    first_x_assum (qspecl_then [`packages`,`mid`,`P`] mp_tac) >>
+    impl_tac >- (simp[] >> Cases >> gvs[]) >> simp[]
+  ]
+QED
+
+Theorem compile_selector_case_phases:
+  compile_selector_case mid sel lbl action a = ((),b) ==>
+  ?pre start fin.
+    new_block lbl pre = (pre.cs_current_bb,start) /\
+    action start = ((),fin) /\ cs_extends a pre /\ ci_mono a start /\
+    ci_mono fin b
+Proof
+  simp[compile_selector_case_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> rw[oneTheory.one] >>
+  rename1 `emit_op EQ _ a = (_,s1)` >>
+  rename1 `fresh_label "next" s1 = (_,s2)` >>
+  rename1 `emit_inst JNZ _ [] s2 = ((),pre)` >>
+  rename1 `new_block lbl pre = (_,start)` >>
+  rename1 `action start = ((),fin)` >>
+  `cs_extends a s1 /\ cs_extends s1 s2 /\ cs_extends s2 pre` by
+    metis_tac[cs_appends_def, cs_appends_emit_helpers, cs_appends_prims, pairTheory.SND] >>
+  `FST (new_block lbl pre) = pre.cs_current_bb` by
+    (qpat_x_assum `new_block lbl pre = _` mp_tac >> simp[new_block_def, LET_THM]) >>
+  `ci_mono a s1 /\ ci_mono s1 s2 /\ ci_mono s2 pre /\ ci_mono pre start` by
+    metis_tac[ci_mono_emit_op, ci_mono_fresh_label, ci_mono_emit_inst,
+      ci_mono_new_block, pairTheory.SND] >>
+  `ci_mono a start` by metis_tac[ci_mono_trans] >>
+  metis_tac[ci_mono_new_block, cs_extends_trans, pairTheory.FST, pairTheory.SND]
+QED
+
+Theorem compile_linear_fn_checks_occurrences:
+  !sels packages mid a b.
+    EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) sels /\
+    compile_linear_fn_checks mid sels packages a = ((),b) ==>
+    rich_list$sublist (MAP SND sels) (added_labels a b)
+Proof
+  Induct >- simp[rich_listTheory.sublist_nil] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >> simp[] >>
+  Cases_on `ALOOKUP packages h1` >> simp[Once compile_linear_fn_checks_def] >>
+  simp[comp_ignore_bind_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  rename1 `compile_selector_case mid _ h1 (compile_external_fn_body pkg) a = ((),cut)` >>
+  drule compile_selector_case_phases >> strip_tac >>
+  `cs_extends fin cut` by fs[ci_mono_def] >>
+  `cs_extends pre start /\ cs_extends start fin` by
+    metis_tac[cs_extends_new_block, compile_external_fn_body_labels, pairTheory.SND] >>
+  `cs_extends start cut /\ cs_extends pre cut /\ cs_extends a cut` by
+    metis_tac[cs_extends_trans] >>
+  `h1 IN set (added_labels a cut)` by
+    (qpat_assum `new_block h1 _ = _` (assume_tac o MATCH_MP added_labels_new_block) >>
+     qspecl_then [`a`, `pre`, `cut`] mp_tac added_labels_trans >> simp[] >>
+     qspecl_then [`pre`, `start`, `cut`] mp_tac added_labels_trans >> simp[]) >>
+  `cs_extends cut b` by
+    (qspecl_then [`sels`, `packages`, `mid`, `K T`] mp_tac
+       compile_linear_fn_checks_labels >> simp[] >>
+     disch_then (qspec_then `cut` mp_tac) >> simp[]) >>
+  `rich_list$sublist (MAP SND sels) (added_labels cut b)` by metis_tac[] >>
+  qspecl_then [`a`, `cut`, `b`] mp_tac added_labels_trans >> simp[] >>
+  disch_then SUBST1_TAC >>
+  once_rewrite_tac[rich_listTheory.CONS_APPEND] >>
+  irule rich_listTheory.sublist_append_pair >>
+  simp[rich_listTheory.sublist_member_sing]
+QED
+
+Theorem compile_linear_runtime_phases:
+  compile_generate_runtime selectors packages [] fallback Linear bc mb db entry st =
+    ((),se) ==>
+  ?fb sa mid sd sx.
+    fresh_label "fallback" st = (fb,sa) /\
+    compile_linear_dispatch_prefix fb sa = (mid,sd) /\
+    compile_linear_fn_checks mid (MAP (\(sel,lbl,tag). (sel,lbl)) selectors)
+      packages sd = ((),sx) /\
+    cs_extends sa sd /\ cs_extends sx se
+Proof
+  simp[compile_generate_runtime_def, LET_THM, compile_internal_fn_bodies_def,
+       comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> rw[oneTheory.one] >>
+  rename1 `fresh_label "fallback" st = (fb,sa)` >>
+  rename1 `compile_linear_dispatch_prefix fb sa = (mid,sd)` >>
+  rename1 `compile_linear_fn_checks mid _ _ sd = ((),sx)` >>
+  rename1 `emit_inst JMP [Label fb] [] sx = ((),sj)` >>
+  rename1 `new_block fb sj = (_,sf)` >>
+  `cs_extends sa sd` by metis_tac[compile_linear_dispatch_prefix_labels, pairTheory.SND] >>
+  `cs_extends sx sj /\ cs_extends sj sf` by
+    metis_tac[emit_inst_labels, cs_extends_new_block, pairTheory.SND] >>
+  rename1 `_ sf = ((),final)` >>
+  `cs_extends sf final` by
+    (Cases_on `fallback` >> gvs[]
+     >- metis_tac[compile_empty_revert_labels, pairTheory.SND] >>
+     PairCases_on `x` >> gvs[] >>
+     metis_tac[compile_fallback_body_labels, pairTheory.SND]) >>
+  metis_tac[cs_extends_trans]
+QED
+
+Theorem compile_linear_runtime_entry_labels:
+  EVERY (\(sel,lbl,tag). isPREFIX "fn_" lbl) selectors /\
+  compile_generate_runtime selectors packages [] fallback Linear bc mb db entry
+    (initial_compile_state "__entry") = ((),st) ==>
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks st) /\
+  all_blocks st <> [] /\ (HD (all_blocks st)).bb_label = "__entry"
+Proof
+  strip_tac >>
+  qabbrev_tac `P = \l. ~internal_label_ok l` >>
+  `!l. isPREFIX "@" l ==> P l` by
+    (simp[Abbr `P`] >> Cases >> simp[internal_label_ok_def]) >>
+  `EVERY (\p. P (SND p)) (MAP (\(sel,lbl,tag). (sel,lbl)) selectors)` by
+    (gvs[Abbr `P`, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     rpt strip_tac >> rename1 `internal_label_ok lbl` >>
+     qpat_x_assum `!x y z. MEM (x,y,z) selectors ==> _` drule >>
+     Cases_on `lbl` >> gvs[internal_label_ok_def]) >>
+  `!s. cs_extends s (SND (compile_generate_runtime selectors packages [] fallback
+          Linear bc mb db entry s)) /\
+    EVERY P (added_labels s (SND (compile_generate_runtime selectors packages [] fallback
+          Linear bc mb db entry s)))` by
+    (simp[compile_generate_runtime_def, LET_THM, compile_internal_fn_bodies_def] >>
+     irule fresh_label_control_labels >> rpt gen_tac >> disch_tac >> BETA_TAC >>
+     irule comp_ignore_bind_labels >> conj_tac
+     >- (irule comp_bind_labels >> conj_tac
+         >- (qx_gen_tac `mid` >> BETA_TAC >>
+             irule comp_ignore_bind_labels >>
+             qspecl_then [`MAP (\(sel,lbl,tag). (sel,lbl)) selectors`,`packages`,`mid`,`P`]
+               mp_tac compile_linear_fn_checks_labels >>
+             asm_rewrite_tac [] >> simp[emit_inst_labels]) >>
+         gen_tac >> irule fresh_namespace_labels_mono >>
+         simp[compile_linear_dispatch_prefix_labels]) >>
+     irule comp_ignore_bind_labels >> conj_tac
+     >- (irule new_block_action_labels >> simp[]) >>
+     irule comp_ignore_bind_labels >> conj_tac
+     >- (Cases_on `fallback` >> simp[compile_empty_revert_labels] >>
+         PairCases_on `x` >> simp[] >> gen_tac >>
+         irule fresh_namespace_labels_mono >> simp[compile_fallback_body_labels]) >>
+     simp[fragFuelTheory.comp_bind_return, comp_return_labels]) >>
+  first_x_assum (qspec_then `initial_compile_state "__entry"` mp_tac) >> simp[] >>
+  strip_tac >> drule cs_extends_block_stream_labels >> strip_tac >>
+  qpat_assum `MAP _ tail = added_labels _ _` (fn th => fs[GSYM th, EVERY_MAP]) >>
+  gvs[initial_compile_state_def, Abbr `P`, internal_label_ok_def]
+QED
+
 Theorem compile_internal_param_decls_labels:
   !params idx s.
     cs_extends s (SND (compile_internal_param_decls params idx s)) /\
@@ -4635,6 +4883,19 @@ Proof
        DROP_LENGTH_TOO_LONG]
 QED
 
+Triviality compile_internal_prologue_args_labels:
+  !ce params idx s.
+    cs_extends s (SND (compile_internal_prologue_args ce params idx s)) /\
+    EVERY (isPREFIX "@") (added_labels s
+      (SND (compile_internal_prologue_args ce params idx s)))
+Proof
+  rpt gen_tac >>
+  Cases_on `compile_internal_prologue_args ce params idx s` >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  conj_tac >- (irule cs_extends_same_block >> simp[]) >>
+  simp[added_labels_def, all_blocks_def, DROP_LENGTH_TOO_LONG]
+QED
+
 Theorem compile_internal_function_labels:
   !cenv params hr nr k t v ctor il body rt s.
     cs_extends s (SND (compile_internal_function cenv params hr nr k t v ctor il body rt s)) /\
@@ -4643,15 +4904,10 @@ Theorem compile_internal_function_labels:
 Proof
   rpt gen_tac >> once_rewrite_tac[compile_internal_function_def] >>
   stmt_labels_chain
-    [compile_internal_param_decls_labels, materialize_internal_params_labels,
-     compile_fixed_region_with_id_labels, compile_alloc_buffer_labels,
-     compile_nonreentrant_lock_labels, stmt_context_helpers_labels,
-     compile_stmt_labels, comp_get_labels, emit_op_labels, emit_inst_labels] >>
-  simp[pairTheory.ELIM_UNCURRY] >>
-  stmt_labels_chain
-    [materialize_internal_params_labels, compile_alloc_buffer_labels,
-     compile_nonreentrant_lock_labels, stmt_context_helpers_labels,
-     compile_stmt_labels, comp_get_labels, emit_op_labels, emit_inst_labels]
+    [compile_internal_prologue_args_labels, compile_fixed_region_with_id_labels,
+     compile_alloc_buffer_labels, compile_nonreentrant_lock_labels,
+     stmt_context_helpers_labels, compile_stmt_labels, comp_get_labels,
+     emit_op_labels, emit_inst_labels]
 QED
 
 Theorem compile_internal_fn_bodies_labels:
@@ -4719,7 +4975,7 @@ Proof
   Induct_on `selectors`
   >- simp[compile_selector_checks_def, comp_return_def] >>
   qx_gen_tac `h` >> PairCases_on `h` >> rpt gen_tac >>
-  simp[Once compile_selector_checks_def, comp_return_def, comp_bind_def,
+  simp[Once compile_selector_checks_def, compile_selector_case_def, comp_return_def, comp_bind_def,
        comp_ignore_bind_def, emitHelperTheory.emit_op_def,
        emitHelperTheory.emit_inst_def, fresh_var_def,
        fresh_id_def, fresh_label_def, emit_def, new_block_def] >>
@@ -4738,7 +4994,7 @@ Proof
   Induct_on `selectors`
   >- simp[compile_selector_checks_def, comp_return_def] >>
   qx_gen_tac `h` >> PairCases_on `h` >> rpt gen_tac >>
-  simp[Once compile_selector_checks_def, comp_return_def, comp_bind_def,
+  simp[Once compile_selector_checks_def, compile_selector_case_def, comp_return_def, comp_bind_def,
        comp_ignore_bind_def, emitHelperTheory.emit_op_def,
        emitHelperTheory.emit_inst_def, fresh_var_def,
        fresh_id_def, fresh_label_def, emit_def, new_block_def] >>
@@ -4771,7 +5027,7 @@ Theorem compile_selector_dispatch_linear_state_ok:
     compile_state_ok sa ==> compile_state_ok sd
 Proof
   rpt gen_tac >>
-  simp[compile_selector_dispatch_linear_def, comp_bind_def,
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_inst_def,
        fresh_var_def, fresh_id_def, fresh_label_def, emit_def, new_block_def] >>
@@ -4799,7 +5055,7 @@ Theorem compile_selector_dispatch_linear_no_fn_labels:
     !l. l IN bound_labels sd ==> ~isPREFIX "fn_" l
 Proof
   rpt gen_tac >>
-  simp[compile_selector_dispatch_linear_def, comp_bind_def,
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def,
        emitHelperTheory.emit_op_def, emitHelperTheory.emit_inst_def,
        fresh_var_def, fresh_id_def, fresh_label_def, emit_def, new_block_def] >>

@@ -10,10 +10,12 @@
  *)
 Theory makeSsaCurrentLockstep
 Ancestors
+  makeSsaCurrentPlacementDefs
   o1FrameLockstep o1PassLift makeSsaDefs venomWf cfgWf venomInst
   irSupply unitShapeDefs o1PassContract venomState stateFrame venomExecSemantics
   venomExecProps venomExecProofs contextCodegenRel list rich_list
   makeSsaCurrentCutInv makeSsaCurrentWfSsa o1MakeSsaFormats
+  makeSsaCurrentPhiBatchRuntime frameCfgBoundary
   makeSsaCurrentLockstepShape analysisSimProofsBase rangeAnalysisProofs venomInstProofs venomInstProofs1
 
 Definition make_ssa_pos_def:
@@ -47,24 +49,6 @@ Theorem out_rename_ok_empty_restrict:
   !x' x. FLOOKUP sg1 x' = SOME x ==> FLOOKUP sg x' = SOME x
 Proof
   simp[out_rename_ok_def] >> metis_tac[]
-QED
-
-Theorem state_rel_copy:
-  state_rel sg st st' /\ copy_rename_ok sg inst' sg1 /\
-  (inst'.inst_opcode = ASSIGN \/ inst'.inst_opcode = NOP) /\
-  step_inst fuel C' inst' st' = OK t' ==>
-  state_rel sg1 st t'
-Proof
-  strip_tac >>
-  ` (inst'.inst_opcode = NOP /\ t' = st') \/
-    (?x' op v. inst'.inst_opcode = ASSIGN /\ inst'.inst_operands = [op] /\
-      inst'.inst_outputs = [x'] /\ eval_operand op st' = SOME v /\
-      t' = update_var x' v st') ` by metis_tac[step_inst_copy] >>
-  gvs[state_rel_def, vars_rel_def, copy_rename_ok_def,
-      update_var_def, lookup_var_def, execution_frame_def] >>
-  rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
-  gvs[eval_operand_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  first_x_assum drule >> simp[]
 QED
 
 Theorem state_rel_inst_idx[simp]:
@@ -139,27 +123,6 @@ Theorem make_ssa_pos_prefix:
   make_ssa_pos fn fn' l i = LENGTH pre + i
 Proof
   simp[make_ssa_pos_def]
-QED
-
-Theorem make_ssa_lockstep_phi_context:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
-  entry_block fn = SOME eb /\
-  first_block_no_preds fn /\ first_block_no_phi fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  ?renamed A H events.
-    current_wf_phi_context s fn renamed s' A H events /\
-    fn' = fn with fn_blocks :=
-      simplify_current_phis_if (blocks_have_leading_phi fn.fn_blocks) renamed
-Proof
-  strip_tac >>
-  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
-  drule_all current_wf_named_structural_certificate >> strip_tac >>
-  qpat_x_assum `current_structural_certificate _ _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[current_wf_precleanup_certificate_stages] >> strip_tac >>
-  qexistsl_tac [`renamed`, `A`, `H`, `events`] >> simp[] >>
-  irule current_wf_phi_context_intro >> fs[make_ssa_input_ok_def] >>
-  metis_tac[]
 QED
 
 Theorem current_phi_context_annotation:
@@ -277,11 +240,12 @@ Definition current_cleanup_tail_def:
     q <= end /\
     sgs end = current_cut_sg fn A renamed H events l i /\
     state_rel (sgs q) st st' /\
+    (!x y. phi_alias fn st x y ==> lookup_var x st = lookup_var y st) /\
     (!v. current_demand fn v l i ==> IS_SOME (lookup_var v st)) /\
     (!k. q <= k /\ k < end ==>
       ((EL k xs).inst_opcode = ASSIGN \/
        (EL k xs).inst_opcode = NOP /\ (EL k xs).inst_operands = []) /\
-      copy_rename_ok (sgs k) (EL k xs) (sgs (SUC k)))
+      copy_rename_ok fn st (sgs k) (EL k xs) (sgs (SUC k)))
 End
 
 Definition current_lockstep_rel_def:
@@ -317,12 +281,12 @@ Theorem current_cleanup_tail_step:
   current_cleanup_tail fn A renamed H events l i xs end q sgs st st' /\
   q < end /\ step_inst fuel C' (EL q xs) st' = OK t' ==>
   current_cleanup_tail fn A renamed H events l i xs end (SUC q) sgs st t' /\
-  copy_rename_ok (sgs q) (EL q xs) (sgs (SUC q))
+  copy_rename_ok fn st (sgs q) (EL q xs) (sgs (SUC q))
 Proof
   strip_tac >> fs[current_cleanup_tail_def] >>
   `((EL q xs).inst_opcode = ASSIGN \/
     (EL q xs).inst_opcode = NOP /\ (EL q xs).inst_operands = []) /\
-    copy_rename_ok (sgs q) (EL q xs) (sgs (SUC q))` by simp[] >>
+    copy_rename_ok fn st (sgs q) (EL q xs) (sgs (SUC q))` by simp[] >>
   `state_rel (sgs (SUC q)) st t'` by metis_tac[state_rel_copy] >>
   simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
@@ -435,7 +399,7 @@ Theorem current_cleanup_tail_inst_idx[simp]:
      st (st' with vs_inst_idx := n) <=>
    current_cleanup_tail fn A renamed H events l i xs end q sgs st st')
 Proof
-  simp[current_cleanup_tail_def, lookup_var_def]
+  simp[current_cleanup_tail_def, copy_rename_ok_def, phi_alias_def, lookup_var_def]
 QED
 
 Theorem current_lockstep_unpaired_step:
@@ -446,7 +410,7 @@ Theorem current_lockstep_unpaired_step:
   step_inst fuel C' inst' st' = OK t' /\
   active_inst fn' j' (t' with vs_inst_idx := SUC st'.vs_inst_idx) ==>
   ?p sg'. current_lockstep_rel fn fn' A renamed H events p (inst,st) sg'
-    (j',t' with vs_inst_idx := SUC st'.vs_inst_idx) /\ copy_rename_ok sg inst' sg'
+    (j',t' with vs_inst_idx := SUC st'.vs_inst_idx) /\ copy_rename_ok fn st sg inst' sg'
 Proof
   strip_tac >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
@@ -455,7 +419,7 @@ Proof
     (strip_assume_tac o SRULE[current_lockstep_rel_def]) >>
   `inst' = EL st'.vs_inst_idx bb'.bb_instructions` by
     metis_tac[active_inst_at_lookup] >>
-  `copy_rename_ok (sgs st'.vs_inst_idx)
+  `copy_rename_ok fn st (sgs st'.vs_inst_idx)
       (EL st'.vs_inst_idx bb'.bb_instructions) (sgs (SUC st'.vs_inst_idx))` by
     (fs[current_cleanup_tail_def] >> simp[]) >>
   `t'.vs_current_bb = st'.vs_current_bb` by
@@ -557,9 +521,15 @@ Proof
     (irule (iffRL active_inst_at_lookup) >>
      conj_tac >- fs[wf_function_def, fn_labels_def] >>
      qexists_tac `old_h` >> simp[] >> metis_tac[]) >>
+  `post.vs_prev_bb = SOME pred` by
+    (drule enters_block_control_labels >> simp[]) >>
   `current_cleanup_tail fn A renamed H events h post.vs_inst_idx bb'.bb_instructions
       (LENGTH pre + post.vs_inst_idx) post'.vs_inst_idx sgs post post'` by
-    (simp[current_cleanup_tail_def] >> metis_tac[]) >>
+    (fs[current_cleanup_tail_def] >> conj_tac
+     >- (rpt strip_tac >> irule enters_block_phi_alias_values >> metis_tac[]) >>
+     rpt strip_tac >>
+     qpat_x_assum `!k. _ ==> _ /\ copy_rename_ok fn t _ _ _` drule_all >>
+     simp[copy_rename_ok_def, phi_alias_def]) >>
   qexistsl_tac [`post'.vs_inst_idx = LENGTH pre + post.vs_inst_idx`,
     `EL post.vs_inst_idx old_h.bb_instructions`, `post`, `sgs post'.vs_inst_idx`] >>
   simp[] >> conj_tac
@@ -654,7 +624,7 @@ Theorem current_lockstep_paired_ok:
   ?t. step_inst fuel C inst st = OK t /\ execution_frame t' = execution_frame t /\
     (~is_terminator inst'.inst_opcode ==>
       !j'. active_inst fn' j' (t' with vs_inst_idx := SUC st'.vs_inst_idx) ==>
-      ?p j sg1. current_lockstep_rel fn fn' A renamed H events p
+      ?j sg1. current_lockstep_rel fn fn' A renamed H events T
         (j,t with vs_inst_idx := SUC st.vs_inst_idx) sg1
         (j',t' with vs_inst_idx := SUC st'.vs_inst_idx) /\
         out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg1) /\
@@ -684,7 +654,7 @@ Proof
       `t.vs_current_bb = st.vs_current_bb /\ t'.vs_current_bb = st.vs_current_bb` by
         metis_tac[step_preserves_control_flow] >>
       drule_all current_lockstep_paired_successor >> strip_tac >>
-      qexistsl_tac [`T`, `j`, `current_cut_sg fn A renamed H events st.vs_current_bb
+      qexistsl_tac [`j`, `current_cut_sg fn A renamed H events st.vs_current_bb
         (SUC st.vs_inst_idx)`] >> simp[]) >>
   strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
@@ -715,10 +685,10 @@ Theorem current_lockstep_invoke_return:
   bind_outputs inst'.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state st' e')) = SOME t' /\
   active_inst fn' j' (t' with vs_inst_idx := SUC st'.vs_inst_idx) ==>
-  ?p j t sg1.
+  ?j t sg1.
     bind_outputs inst.inst_outputs ret.iret_values
       (adopt_return_fmp ret (merge_callee_state st e)) = SOME t /\
-    current_lockstep_rel fn fn' A renamed H events p
+    current_lockstep_rel fn fn' A renamed H events T
       (j,t with vs_inst_idx := SUC st.vs_inst_idx) sg1
       (j',t' with vs_inst_idx := SUC st'.vs_inst_idx) /\
     out_rename_ok sg inst.inst_outputs inst'.inst_outputs sg1
@@ -741,7 +711,7 @@ Proof
   `t'.vs_current_bb = st.vs_current_bb` by
     (fs[current_cut_inv_def, state_rel_def]) >>
   drule_all current_lockstep_paired_successor >> strip_tac >>
-  qexistsl_tac [`T`, `j`, `t`,
+  qexistsl_tac [`j`, `t`,
     `current_cut_sg fn A renamed H events st.vs_current_bb (SUC st.vs_inst_idx)`] >>
   simp[]
 QED
@@ -769,22 +739,4 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       drule_all (cj 3 current_lockstep_paired_steps) >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >> irule current_lockstep_invoke_return >> metis_tac[]
-QED
-
-Theorem make_ssa_current_fn_frame_lockstep:
-  ctx_bisim C C' /\
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
-  first_block_no_preds fn /\ first_block_no_phi fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') ==>
-  frame_lockstep L C C' fn fn' (make_ssa_pos fn fn')
-Proof
-  strip_tac >>
-  `?eb. entry_block fn = SOME eb` by
-    (Cases_on `fn.fn_blocks` >>
-     fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
-  drule_all make_ssa_lockstep_phi_context >> strip_tac >>
-  rewrite_tac[frame_lockstep_def] >> conj_tac >- simp[] >>
-  qexists_tac `current_lockstep_rel fn fn' A renamed H events` >>
-  irule current_lockstep_sim >> metis_tac[]
 QED

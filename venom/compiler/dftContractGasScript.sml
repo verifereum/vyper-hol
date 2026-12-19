@@ -14,7 +14,7 @@
  *     (dft_ctx_sim_gas_oracle);
  *   - the schedule is SSA (dft_block_rel_wf_ssa), for row 8.
  * An instruction reading a label as a value (LowerDload's
- * ADD [_; Label "code_end"]) has it bound by code_layout_valid
+ * ADD [Label "code_end"; _]) has it bound by code_layout_valid
  * (dft_ctx_labels_bound), so it cannot error where the original did not.
  *)
 Theory dftContractGas
@@ -40,7 +40,7 @@ Proof
 QED
 
 (* label_positions_ok leaves one value use of a label outside jumps,
-   PHIs, INVOKE and CODECOPY: LowerDload's ADD [_; Label "code_end"],
+   PHIs, INVOKE and CODECOPY: LowerDload's ADD [Label "code_end"; _],
    which code_layout_valid binds. *)
 Triviality label_positions_value_label:
   label_positions_ok inst /\ MEM (Label l) inst.inst_operands /\
@@ -52,7 +52,7 @@ Proof
   Cases_on `inst.inst_opcode` >>
   gvs[is_terminator_def, is_pseudo_def, EVERY_MEM] >>
   res_tac >> fs[stackPlanTypesTheory.is_label_operand_def] >>
-  (* only ADD [op; Label "code_end"] is left *)
+  (* only ADD [Label "code_end"; op] is left *)
   Cases_on `inst.inst_operands` >> gvs[] >>
   Cases_on `t` >> gvs[stackPlanTypesTheory.is_label_operand_def] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[stackPlanTypesTheory.is_label_operand_def] >>

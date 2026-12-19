@@ -3,15 +3,19 @@ Theory fmpStageOpSimMemCreates
 Ancestors
   fmpStageOpSimMemCalls fmpStageOpSimMemReads fmpStageOpSimMemSupport
   lowerDloadPtrCreateInterfaces
-  fmpStageOpBase fmpStageRel o1LowerDloadExternalEffects o1LowerDloadShared
+  fmpStageOpBase fmpStageRel fmpStageFocus contextActiveInstProps o1LowerDloadExternalEffects o1LowerDloadShared
   o1LowerDloadConcreteExternal o1LowerDloadRelocationKernel
-  memLocDefs ptrDiscipline contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomCallOracleDefs
+  memLocDefs ptrDiscipline ptrStaticDiscipline venomWf contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomCallOracleDefs
   extCallOracle venomState venomInst words finite_map pred_set list
 
 Theorem fmp_mem_create_operands[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   ~in_revert_forward fn s /\
   ((inst.inst_opcode = CREATE /\ inst.inst_operands = [vop;offop;szop] /\ rest = []) \/
    (inst.inst_opcode = CREATE2 /\ ?salt sw.
@@ -26,25 +30,27 @@ Theorem fmp_mem_create_operands[local]:
 Proof
   strip_tac >> (
   conj_tac
-  >- (rpt strip_tac >> irule fmp_mem_external_scalar >>
-      goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
-      goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+  >- (rpt strip_tac >> irule fmp_focus_external_scalar >>
+      goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+      goal_assum (drule_at (Pat `ptr_use_static_ok P (fn_pv P fn) inst`)) >>
       gvs[Excl "FILTER", mem_read_ops_def, mem_write_ops_def] >>
       rpt strip_tac >> gvs[Excl "FILTER"] >>
       qpat_x_assum `FILTER _ _ = _` mp_tac >>
       simp_tac (srw_ss()) [FILTER] >> rpt IF_CASES_TAC >> simp[]) >>
-  irule fmp_mem_external_input >> conj_tac >- simp[] >>
-  goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
-  goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+  irule fmp_focus_external_input >> conj_tac >- simp[] >>
+  goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `access_ok ceiling G fn inst s`)) >>
   gvs[mem_read_ops_def, source_memory_read_ranges_def, memory_range_of_operands_def])
 QED
 
 Theorem fmp_mem_create_inputs[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [CREATE;CREATE2] /\
   step_inst k C inst s = OK s1 ==>
   ?vop offop szop value off off' sz salt rest.
@@ -79,18 +85,25 @@ Proof
    ?off'. eval_operand offop t = SOME off' /\
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t` by
     (irule fmp_mem_create_operands >> simp[] >>
-     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `ptr_use_static_ok P (fn_pv P fn) inst`)) >>
      simp[] >> metis_tac[]) >>
   qexistsl_tac [`vop`,`offop`,`szop`,`value`,`off`,`off'`,`sz`,`salt`,`rest`] >>
   gvs[] >> metis_tac[]
 QED
 
 Theorem fmp_mem_create_execute[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  (LENGTH s.vs_requests < LENGTH s1.vs_requests ==>
+    accounts_agree_except D s.vs_accounts t.vs_accounts /\
+    transient_agree_except D s.vs_transient t.vs_transient) /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [CREATE;CREATE2] /\
   step_inst k C inst s = OK s1 ==>
   ?out w r rq rq'. inst.inst_outputs = [out] /\ s1 = update_var out w r /\
@@ -100,7 +113,7 @@ Theorem fmp_mem_create_execute[local]:
       vs_pending_deletions := r.vs_pending_deletions;
       vs_returndata := r.vs_returndata;
       vs_requests := record_request rq s.vs_requests|> /\
-    step_inst k C' inst t = OK (update_var out w (t with <|
+    step_inst k X' inst t = OK (update_var out w (t with <|
       vs_accounts := r.vs_accounts; vs_transient := r.vs_transient;
       vs_logs := r.vs_logs; vs_outcomes := r.vs_outcomes;
       vs_pending_deletions := r.vs_pending_deletions;
@@ -108,15 +121,15 @@ Theorem fmp_mem_create_execute[local]:
       vs_requests := record_request rq' t.vs_requests|>))
 Proof
   strip_tac >> drule_all fmp_mem_create_inputs >> strip_tac >> (
-  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_frame_rel_at_def] >>
   `s.vs_outcomes = t.vs_outcomes /\ s.vs_logs = t.vs_logs /\
    s.vs_pending_deletions = t.vs_pending_deletions` by
-    fs[fmp_stage_rel_def, ld_shared_agree_def] >>
+    fs[ld_shared_agree_def] >>
   `inst.inst_opcode <> INVOKE /\ LENGTH s.vs_requests < LENGTH s1.vs_requests` by
     (conj_tac >- fs[MEM] >> drule_all ld_create_step_request_growth >> simp[]) >>
   `accounts_agree_except D s.vs_accounts t.vs_accounts /\
    transient_agree_except D s.vs_transient t.vs_transient` by
-    (drule_all fmp_mem_external_world >> simp[]) >>
+    simp[] >>
   `request_agree_except D (venom_create_request s value off sz salt)
      (venom_create_request t value off' sz salt)` by
     (irule ld_venom_create_request_masked >> simp[]) >>
@@ -131,14 +144,22 @@ Proof
   gvs[Excl "consume_create_outcome_eq"] >> metis_tac[])
 QED
 
-Theorem fmp_mem_creates_ok[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
+Theorem fmp_focus_creates_ok:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  (LENGTH s.vs_requests < LENGTH s1.vs_requests ==>
+    accounts_agree_except D s.vs_accounts t.vs_accounts /\
+    transient_agree_except D s.vs_transient t.vs_transient) /\
+  s.vs_halted = t.vs_halted /\ ~s.vs_halted /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CREATE;CREATE2] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   step_inst k C inst s = OK s1 ==>
-  ?t1. step_inst k C' inst t = OK t1 /\
+  ?t1. step_inst k X' inst t = OK t1 /\
     (!v. ~MEM v inst.inst_outputs ==>
       FLOOKUP s1.vs_vars v = FLOOKUP s.vs_vars v /\
       FLOOKUP t1.vs_vars v = FLOOKUP t.vs_vars v) /\
@@ -146,10 +167,8 @@ Theorem fmp_mem_creates_ok[local]:
       ?y. FLOOKUP t1.vs_vars v = SOME y /\
         (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
           (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-        (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
+    ld_memory_agree (fmp_ld_sites sm) ceiling
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
     ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
     s1.vs_returndata = t1.vs_returndata /\
     ~s1.vs_halted /\ ~t1.vs_halted /\
@@ -168,18 +187,17 @@ Theorem fmp_mem_creates_ok[local]:
     t1.vs_prev_hashes = t.vs_prev_hashes /\
     t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp
 Proof
-  strip_tac >> drule_all fmp_mem_create_execute >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `step_inst k C' inst t = OK target` >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-  `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) (step_taint inst s s1 tn).t_mem
+  strip_tac >> drule_all fmp_mem_create_execute >>
+  disch_then (qspec_then `X'` (REPEAT_TCL CHOOSE_THEN
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac))) >>
+  qmatch_asmsub_abbrev_tac `step_inst k X' inst t = OK target` >>
+  `ld_memory_agree (fmp_ld_sites sm) ceiling (step_taint inst s s1 tn).t_mem
       s1.vs_memory target.vs_memory` by suspend "memory" >>
   `ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn)
       s1 target` by suspend "shared" >>
   `out_taint tn inst s = {}` by
     (drule_all fmp_mem_create_inputs >> strip_tac >> gvs[out_taint_def]) >>
   qexists_tac `target` >> simp[] >>
-  `s.vs_halted = t.vs_halted` by fs[fmp_stage_rel_def] >>
   qpat_assum `s1 = _` (fn source =>
     qpat_assum `r = _` (fn result =>
       qpat_x_assum `ld_memory_agree _ _ _ s1.vs_memory _`
@@ -189,11 +207,10 @@ Proof
   simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
        op_taint_def, set_var_taint_def, fmp_value_rel_def, ld_value_agree_def,
        FLOOKUP_DRESTRICT, MEM] >>
-  gvs[MEM] >> simp[word_agree_except_def, FLOOKUP_DRESTRICT] >>
-  qexists_tac `floor` >> fs[step_taint_def, update_var_def]
+  gvs[MEM] >> simp[word_agree_except_def, FLOOKUP_DRESTRICT, update_var_def]
 QED
 
-Resume fmp_mem_creates_ok[memory]:
+Resume fmp_focus_creates_ok[memory]:
   drule_all fmp_mem_create_inputs >> strip_tac >> (
   `source_memory_write_ranges inst s = []` by
     gvs[MEM, source_memory_write_ranges_def] >>
@@ -207,11 +224,10 @@ Resume fmp_mem_creates_ok[memory]:
       vs_returndata := r.vs_returndata;
       vs_requests := record_request rq s.vs_requests|>) = {}` by
     (simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[MEM, written_taint_def, fmp_stage_rel_def])
+  gvs[MEM, written_taint_def])
 QED
 
-Resume fmp_mem_creates_ok[shared]:
-  `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by fs[fmp_stage_rel_def] >>
+Resume fmp_focus_creates_ok[shared]:
   simp[ld_shared_agree_def, step_taint_def, imm_taint_def,
        update_var_def, Abbr `target`, word_agree_except_def] >>
   qpat_x_assum `r = _` (fn th => once_rewrite_tac[th]) >>
@@ -219,16 +235,21 @@ Resume fmp_mem_creates_ok[shared]:
   irule concretizeLayoutExternalRequestsTheory.request_agree_record_request >> simp[]
 QED
 
-Finalise fmp_mem_creates_ok[local]
+Finalise fmp_focus_creates_ok
 
 Theorem fmp_mem_create_size_abort[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [CREATE;CREATE2] /\
   ~s.vs_call_ctx.cc_static /\ step_inst k C inst s = r /\
   terminates r /\ ~(?s1. r = OK s1) ==>
-  step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+  step_inst k X' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
   r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
   strip_tac >>
@@ -252,29 +273,28 @@ Proof
    ?off'. eval_operand offop t = SOME off' /\
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t` by
     (irule fmp_mem_create_operands >> simp[] >>
-     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `ptr_use_static_ok P (fn_pv P fn) inst`)) >>
      simp[] >> metis_tac[]) >>
-  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_frame_rel_at_def] >>
   `eval_operand vop t = SOME value /\ eval_operand szop t = SOME sz /\
    (!op x. MEM op rest /\ eval_operand op s = SOME x ==> eval_operand op t = SOME x)` by
     metis_tac[MEM] >>
   qpat_x_assum `!op x. MEM op (vop::szop::rest) /\ _ ==> _` kall_tac >>
   `s.vs_outcomes = t.vs_outcomes` by
-    fs[fmp_stage_rel_def, ld_shared_agree_def] >>
+    fs[ld_shared_agree_def] >>
   gvs[] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs,
                 exec_create_abort_iff] >>
   metis_tac[MEM]
 QED
 
 Theorem fmp_mem_create_static_abort[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
   MEM inst.inst_opcode [CREATE;CREATE2] /\ s.vs_call_ctx.cc_static /\
   step_inst k C inst s = r /\ terminates r ==>
-  step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+  step_inst k X' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
   r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
   strip_tac >>
@@ -289,10 +309,29 @@ Proof
      rename1 `MEM op inst.inst_operands` >>
      `?x. eval_operand op s = SOME x` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
      `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
-     `!v. op = Var v ==> ~retpc_var fn v` by metis_tac[fmp_mem_operand_non_retpc] >>
-     drule_all fmp_stage_operand >> strip_tac >> simp[]) >>
-  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+     `!v. op = Var v ==> ~retpc_var fn v` by metis_tac[opaque_use_ok_retpc_use, active_inst_mem_fn_insts] >>
+     drule_all fmp_frame_operand_at >> strip_tac >> simp[]) >>
+  `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_frame_rel_at_def] >>
   fs[] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
+QED
+
+Theorem fmp_focus_creates_dead:
+  wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
+    fn fn' PG G tn.t_var s t /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256) /\
+  access_ok ceiling G fn inst s /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [CREATE;CREATE2] /\
+  step_inst k C inst s = r /\ terminates r /\ ~(?s1. r = OK s1) ==>
+  step_inst k X' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+  r = Abort ExHalt_abort (halt_state (set_returndata [] s))
+Proof
+  strip_tac >> Cases_on `s.vs_call_ctx.cc_static`
+  >- (drule_all fmp_mem_create_static_abort >> disch_then (qspec_then `X'` ACCEPT_TAC)) >>
+  drule_all fmp_mem_create_size_abort >> disch_then (qspec_then `X'` ACCEPT_TAC)
 QED
 
 (* Creation part of the frozen call simulation. *)
@@ -343,18 +382,22 @@ Theorem fmp_mem_creates_sim:
     | Abort ab se => dead_result_rel D r r'
     | _ => F
 Proof
-  strip_tac >> Cases_on `?s1. r = OK s1`
+  strip_tac >>
+  `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[MEM] >>
+  drule_all fmp_o1_external_focus_facts >> strip_tac >>
+  Cases_on `?s1. r = OK s1`
   >- (qpat_x_assum `?s1. r = OK s1` (qx_choose_then `s1` SUBST_ALL_TAC) >>
-      drule_all fmp_mem_creates_ok >> strip_tac >>
+      `LENGTH s.vs_requests < LENGTH s1.vs_requests ==>
+        accounts_agree_except D s.vs_accounts t.vs_accounts /\
+        transient_agree_except D s.vs_transient t.vs_transient` by
+        (`inst.inst_opcode <> INVOKE` by fs[MEM] >>
+         strip_tac >> drule_all fmp_mem_external_world >> simp[]) >>
+      drule_all fmp_focus_creates_ok >>
+      disch_then (qspec_then `C'` strip_assume_tac) >>
       qexistsl_tac [`k`,`OK t1`] >> simp[] >>
-      qexists_tac `floor` >>
-      qpat_assum `fmp0 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-      qpat_assum `raw0 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> simp[]) >>
-  `step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
-   r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
-    (Cases_on `s.vs_call_ctx.cc_static`
-     >- (drule_all fmp_mem_create_static_abort >> simp[]) >>
-     drule_all fmp_mem_create_size_abort >> simp[]) >>
+      qexists_tac `floor` >> gvs[]) >>
+  drule_all fmp_focus_creates_dead >>
+  disch_then (qspec_then `C'` strip_assume_tac) >>
   qexistsl_tac [`k`,`Abort ExHalt_abort (halt_state (set_returndata [] t))`] >>
   gvs[dead_result_rel_def]
 QED

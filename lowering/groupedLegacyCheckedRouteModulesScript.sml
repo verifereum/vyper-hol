@@ -205,17 +205,20 @@ Resume grouped_legacy_checked_route_with_modules[job]:
   `eval_operand (Var mid) u = SOME (calldata_method_id cd)` by
     (qpat_x_assum `eval_operand (Var mid) u = _` mp_tac >>
      simp[]) >>
+  PairCases_on `pkg` >>
   drule_all compile_external_groups_selected_single_origin >>
   disch_then (qspecl_then [`[]`,`Gu`] mp_tac) >>
   strip_tac >>
-  rename1 `compile_selector_checks (Var mid) [_] skip_end = ((),sel_end)` >>
+  rename1 `compile_selector_case (Var mid) _ lbl _ skip_end = ((),sel_end)` >>
   rename1 `selected_registration_frame u tnu hit tnhit` >>
   suspend "installed"
 QED
 
 Resume grouped_legacy_checked_route_with_modules[installed]:
-  PairCases_on `pkg` >>
-  drule_all grouped_legacy_paired_code >>
+  qpat_assum `MAP pack q = _` (fn eq =>
+    qpat_assum `compile_group_dispatch_linear (MAP _ (MAP pack q)) _ _ = _`
+      (assume_tac o REWRITE_RULE [eq])) >>
+  drule_all grouped_inline_legacy_paired_code >>
   disch_then (qx_choosel_then [`checks`,`reg`,`cf`,`sa`,`done`,`sha`,`shdone`] strip_assume_tac) >>
   `MEM (mut,nr,lookup_raw_return_or_F (NONE:num option) tx.function_name External tops,
      tx.function_name,args,[],ret,subst_consts_stmts (module_consts_env tops []) fbody)
@@ -245,6 +248,10 @@ Resume grouped_legacy_checked_route_with_modules[installed]:
   `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
      (s,FEMPTY,entry_taint) [] (OK hit,G',tnhit)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    metis_tac[lower_vyper_runtime_unit_context_entry,
+              allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom] >>
+  pop_assum (assume_tac o REWRITE_RULE [numLib.REDUCE_CONV ``2 ** 254:num``]) >>
   drule_all (REWRITE_RULE [numLib.REDUCE_CONV ``2 ** 254:num``] grouped_legacy_check_seam) >>
   strip_tac >>
   suspend "value"

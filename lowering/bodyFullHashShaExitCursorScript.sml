@@ -2,7 +2,7 @@
 Theory bodyFullHashShaExitCursor
 Ancestors
   builtinHashing context emitHelper compileEnv exprLoweringProps
-  fragGasSeqAbort fragGasOriginPtrExec createSizeExit fragGasPath
+  fragGasSeqAbort fragGasOriginPtrExec createSizeExit staticWriteExit fragGasPath
   venomExecSemantics venomInstProofs venomState venomInst fragExec instIdxIndep
   arithmetic list rich_list
 
@@ -88,7 +88,11 @@ Theorem sha_exhalt_path_exit_size[local]:
   run_inst_seq (emitted_insts sa sb) s = Abort ExHalt_abort t /\
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks
     (Abort ExHalt_abort (t with vs_inst_idx := j),G',tn') ==>
-  create_size_exit_ok ctx res (Abort ExHalt_abort (t with vs_inst_idx := j))
+  !res H target rqs.
+    create_size_exit_ok ctx res (Abort ExHalt_abort (t with vs_inst_idx := j)) /\
+    static_write_result_ok ctx res (Abort ExHalt_abort (t with vs_inst_idx := j)) /\
+    static_write_request_agreement H target ctx rqs
+      (Abort ExHalt_abort (t with vs_inst_idx := j))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule sha_emitted_exit_opcodes >> strip_tac >>
@@ -105,11 +109,14 @@ Proof
        (fn th => rewrite_tac[th]) >> simp[] >>
      disch_then (mp_tac o Q.AP_TERM `\u. u.vs_inst_idx`) >> simp[]) >>
   qpat_x_assum `j = k` SUBST_ALL_TAC >>
-  simp[create_size_exit_ok_def] >> strip_tac >>
-  `~oversized_create_abort ctx (Abort ExHalt_abort (t with vs_inst_idx := k))` by
-    (irule oversized_create_abort_non_create_cursor >>
-     simp[] >> qexistsl_tac [`bb`,`fn`,`i`] >> simp[]) >>
-  fs[]
+  rpt gen_tac >> conj_tac
+  >- (simp[create_size_exit_ok_def] >> strip_tac >>
+      `~oversized_create_abort ctx (Abort ExHalt_abort (t with vs_inst_idx := k))` by
+        (irule oversized_create_abort_non_create_cursor >>
+         simp[] >> qexistsl_tac [`bb`,`fn`,`i`] >> simp[]) >>
+      fs[]) >>
+  irule static_write_exit_nonwriting_cursor >>
+  qexistsl_tac [`bb`,`fn`,`i`] >> simp[]
 QED
 
 Theorem sha_abort_path_exit_size:
@@ -123,9 +130,16 @@ Theorem sha_abort_path_exit_size:
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks
     (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
       (t with vs_inst_idx := j),G',tn') ==>
-  create_size_exit_ok ctx res
-    (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
-      (t with vs_inst_idx := j))
+  !res H target rqs.
+    create_size_exit_ok ctx res
+      (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
+        (t with vs_inst_idx := j)) /\
+    static_write_result_ok ctx res
+      (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
+        (t with vs_inst_idx := j)) /\
+    static_write_request_agreement H target ctx rqs
+      (Abort (if s.vs_outcomes = [] then ExHalt_abort else Revert_abort)
+        (t with vs_inst_idx := j))
 Proof
   Cases_on `s.vs_outcomes = []` >> simp[] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>

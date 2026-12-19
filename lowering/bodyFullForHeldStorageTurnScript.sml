@@ -6,7 +6,7 @@ Ancestors
   gasOutcomeFullMods gasExplicitSites gasShadowUnit
   vyperInterpreter vyperState vyperAST vyperStorageFootprint vyperTypeValues
   vyperTypeContract[qualified,ignore_grammar] vyperSubscriptOverlap[qualified]
-  supportedStmts compileEnv stmtLowering context alist finite_map
+  supportedStmts compileEnv stmtLowering context ptrDiscipline alist finite_map
 Libs monadsyntax
 
 (* A held storage subplace either produced a copied value or can run the
@@ -37,6 +37,7 @@ Theorem for_held_storage_turn_kept:
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
@@ -78,6 +79,7 @@ Theorem for_held_storage_turn_kept:
       (em,u,Gu,tu)
       (\H res ee GG tt t. for_array_loop_post (DF,lo,d,ctx,func) c cx lctx
         (es,sa,s0,G0,tn0) sb H res ee GG tt t /\
+        ghost_sites_placed ctx GG t /\
         ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
           c cx s0 tn0 t tt)
       (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
@@ -148,6 +150,7 @@ Theorem for_held_storage_turn:
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
+  ghost_sites_placed ctx Gu u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\

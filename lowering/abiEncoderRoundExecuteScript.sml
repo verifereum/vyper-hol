@@ -14,23 +14,28 @@ Theorem abi_encode_round_sequence:
 Proof
   simp_tac bool_ss [abi_encode_round_def, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `emit_op ADD [Lit 31w;len] st = (arg,c1)` >>
+  rename1 `emit_op ADD [len;Lit 31w] st = (arg,c1)` >>
   rename1 `emit_op AND _ c1 = (out,end_st)` >>
   imp_res_tac emitted_insts_emit_op >>
   `c1.cs_next_var <= limit_st.cs_next_var /\ st.cs_next_var <= c1.cs_next_var` by decide_tac >>
-  mp_tac (Q.INST [`lhs` |-> `Lit 31w`, `rhs` |-> `len`, `out` |-> `arg`, `st'` |-> `c1`,
-    `a` |-> `31w:bytes32`, `b` |-> `n2w cnt:bytes32`] abi_builtin_emit_add) >>
+  mp_tac (Q.INST [`lhs` |-> `len`, `rhs` |-> `Lit 31w`, `out` |-> `arg`, `st'` |-> `c1`,
+    `a` |-> `n2w cnt:bytes32`, `b` |-> `31w:bytes32`] abi_builtin_emit_add) >>
   impl_tac >- asm_simp_tac (srw_ss()) [eval_operand_def] >> strip_tac >>
   rename1 `abi_builtin_prefix st c1 limit_st s prepared` >>
   `fresh_vars_wrt limit_st prepared` by fs[abi_builtin_prefix_def] >>
   mp_tac (Q.INST [`opc` |-> `AND`,
-    `lhs` |-> `Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w`,
-    `rhs` |-> `arg`, `out` |-> `out`, `st` |-> `c1`, `st'` |-> `end_st`,
+    `lhs` |-> `arg`,
+    `rhs` |-> `Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w`, `out` |-> `out`, `st` |-> `c1`, `st'` |-> `end_st`,
     `s` |-> `prepared:venom_state`,
-    `a` |-> `0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w:bytes32`,
-    `b` |-> `31w+(n2w cnt:bytes32)`, `w` |-> `n2w (contractABI$ceil32 cnt):bytes32`]
+    `a` |-> `n2w cnt + 31w:bytes32`,
+    `b` |-> `0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w:bytes32`, `w` |-> `n2w (contractABI$ceil32 cnt):bytes32`]
     abi_builtin_emit_binary) >>
-  impl_tac >- asm_simp_tac (srw_ss()) [eval_operand_def, abi_encoder_round_ceil32] >> strip_tac >>
+  impl_tac >-
+    (`(n2w cnt + 31w:bytes32) && 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w =
+       n2w (contractABI$ceil32 cnt)` by
+       (ONCE_REWRITE_TAC [WORD_AND_COMM] >> ONCE_REWRITE_TAC [WORD_ADD_COMM] >>
+        irule abi_encoder_round_ceil32 >> simp[]) >>
+     asm_simp_tac (srw_ss()) [eval_operand_def]) >> strip_tac >>
   rename1 `abi_builtin_prefix c1 end_st limit_st prepared actual` >>
   qexists_tac `actual` >> asm_simp_tac bool_ss [] >>
   irule abi_builtin_prefix_chain >> qexistsl_tac [`c1`, `prepared`] >> asm_simp_tac bool_ss []

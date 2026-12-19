@@ -257,7 +257,7 @@ Proof
       irule compile_store_bytestring_body_mem_ok >>
       qexistsl_tac [`d`, `dst`, `len`, `Var p`, `w`] >>
       simp[] >> fs[] >> decide_tac) >>
-  gvs[compile_store_memory_def] >>
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   irule compile_copy_memory_body_mem_ok >>
   qexistsl_tac [`d`, `dst`, `type_memory_size entry.type`, `Var p`, `w`] >>
   simp[] >> decide_tac
@@ -519,7 +519,7 @@ Proof
          qexistsl_tac [`d`, `dst`, `len`, `buf.buf_operand`, `w`] >>
          simp[] >> rpt strip_tac >>
          qpat_x_assum `!x. buf.buf_operand = Var x \/ _ ==> _` irule >> simp[]) >>
-     gvs[compile_store_memory_def] >>
+     gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
      irule compile_copy_memory_body_mem_ok >>
      qexistsl_tac [`d`, `dst`, `type_memory_size entry.type`, `buf.buf_operand`, `w`] >>
      simp[]) >>
@@ -610,7 +610,8 @@ Proof
   Cases_on `is_word_type ann`
   >- (simp[compile_store_memory_def] >> strip_tac >>
       drule emitted_insts_emit_void >> simp[mk_inst_def, is_terminator_def]) >>
-  Cases_on `is_bytestring_type ann` >> simp[compile_store_memory_def]
+  Cases_on `is_bytestring_type ann` >>
+  simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
   >- metis_tac[store_bytestring_body_code] >>
   metis_tac[copy_memory_body_code, copy_memory_body_non_dalloca]
 QED

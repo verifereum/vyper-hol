@@ -68,6 +68,10 @@ val jok = ``\n:num j. case j of
       cenv_ptrs_below 0 cm.ec_env /\ cm.ec_env.ce_ctor_exit_label = NONE /\
       EVERY (\k. !x. FST (SND k) = Var x ==> var_below n x) kws``
 
+val deferred = bn ``\groups. MAP ^glabel
+  (FILTER (\g. case g of ExternalSingle _ _ => F
+                        | ExternalDefaults _ _ _ _ => T) groups)``
+
 val jobs_pre = bn ``\st:compile_state. EVERY (^jok st.cs_next_var) jobs``
 
 val ok_tac = match_mp_tac fuel_okS_of_ok
@@ -128,42 +132,45 @@ Proof
     by (rpt gen_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
   PURE_ONCE_REWRITE_TAC [compile_group_entries_def] >>
   PURE_REWRITE_TAC [compile_entry_point_kwargs_def] >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz, fuel_ok_emit_inst_jmp,
-             fuel_ok_compile_entry_checks,
-             UNDISCH fuel_ok_compile_init_kwargs] >>
-  simp[is_terminator_def]
+  irule fuel_ok_ignore_bind0 >> simp[] >>
+  irule fuel_ok_mono >> qexistsl_tac [`E`, `{h1}`, `Wv`] >> simp[] >>
+  irule fuel_ok_compile_selector_case >>
+  fuel_auto [fuel_ok_compile_entry_checks, UNDISCH fuel_ok_compile_init_kwargs,
+             fuel_ok_emit_inst_jmp]
 QED
 
-val ext_groups_st = bn ``^hexpr ==>
-  !groups mid Wv E.
-    EVERY (\g. ^gsel g IN E) groups ==>
-    fuel_ok Wv {} E (compile_external_groups mid groups)``
+val ext_groups_st = bn ``^hexpr /\ ^hstmts ==>
+  !groups mid E.
+    EVERY ^gstatic groups /\ set (^deferred groups) SUBSET E ==>
+    fuel_ok UNIV {} E (compile_external_groups mid groups)``
 
 Theorem fuel_ok_compile_external_groups:
   ^ext_groups_st
 Proof
   strip_tac >>
   Induct >- simp[compile_external_groups_def, fuel_ok_return] >>
-  rpt gen_tac >> simp_tac std_ss [EVERY_DEF] >> strip_tac >>
-  `!mid. fuel_ok Wv {} E (compile_external_groups mid groups)`
-    by (gen_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
-  Cases_on `h`
-  >- (rename1 `ExternalSingle sl pk` >> PairCases_on `sl` >> fs[] >>
+  Cases
+  >- (rename1 `ExternalSingle sl pk` >> PairCases_on `sl` >> Cases_on `pk` >>
+      rpt gen_tac >> simp[] >> strip_tac >>
       PURE_ONCE_REWRITE_TAC [compile_external_groups_def] >>
-      fuel_auto [fuel_ok_compile_selector_checks, fuel_ok_return] >>
-      simp[]) >>
-  rename1 `ExternalDefaults cm ents specs hoff` >> fs[] >>
+      irule fuel_ok_ignore_bind0 >> conj_tac
+      >- (irule fuel_ok_inline_external_entry >> simp[]) >>
+      first_x_assum irule >> simp[]) >>
+  rename1 `ExternalDefaults cm ents specs hoff` >>
+  rpt gen_tac >> simp[INSERT_SUBSET] >> strip_tac >>
+  `!mid. fuel_ok UNIV {} E (compile_external_groups mid groups)` by
+    (gen_tac >> first_x_assum irule >> simp[]) >>
   PURE_ONCE_REWRITE_TAC [compile_external_groups_def] >>
   fuel_auto [fuel_ok_compile_create_kwarg_allocas, fuel_ok_return,
              UNDISCH fuel_ok_compile_group_entries]
 QED
 
-val groups_result_st = bn ``^hexpr ==>
+val groups_result_st = bn ``^hexpr /\ ^hstmts ==>
   !groups mid st jobs st'.
     compile_external_groups mid groups st = (jobs, st') ==>
-    st.cs_next_var <= st'.cs_next_var /\
-    MAP ^jlabel jobs = MAP ^glabel groups /\
-    (EVERY ^gstatic groups ==> EVERY (^jok st'.cs_next_var) jobs)``
+    MAP ^jlabel jobs = ^deferred groups /\
+    (EVERY ^gstatic groups ==>
+     st.cs_next_var <= st'.cs_next_var /\ EVERY (^jok st'.cs_next_var) jobs)``
 
 Theorem compile_external_groups_result:
   ^groups_result_st
@@ -171,17 +178,16 @@ Proof
   strip_tac >>
   Induct >- simp[compile_external_groups_def, comp_return_def] >>
   Cases
-  >- (rename1 `ExternalSingle sl pk` >> PairCases_on `sl` >> rpt gen_tac >>
+  >- (rename1 `ExternalSingle sl pk` >> PairCases_on `sl` >> Cases_on `pk` >> rpt gen_tac >>
       simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
            comp_return_def] >>
       rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
-      rename1 `compile_selector_checks _ _ st = (_, s1)` >>
-      rename1 `compile_external_groups _ groups s1 = (jobs0, s2)` >>
-      `fuel_ok UNIV {} UNIV (compile_selector_checks mid [(sl0, sl1)])`
-        by (irule fuel_ok_compile_selector_checks >> simp[]) >>
-      drule_all fuel_ok_next >> strip_tac >>
-      first_x_assum drule >> strip_tac >>
-      simp[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+      rename1 `compile_selector_case mid sl0 sl1 (compile_external_fn_body pkg) st = (_, s1)` >>
+      first_x_assum drule >> strip_tac >> simp[] >> strip_tac >>
+      `fuel_ok UNIV {} UNIV
+          (compile_selector_case mid sl0 sl1 (compile_external_fn_body pkg))` by
+        (irule fuel_ok_inline_external_entry >> fs[]) >>
+      drule_all fuel_ok_next >> strip_tac >> fs[] >> decide_tac) >>
   rename1 `ExternalDefaults cm ents specs hoff` >> rpt gen_tac >>
   simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def] >>
@@ -194,33 +200,33 @@ Proof
     by (irule (UNDISCH fuel_ok_compile_group_entries) >> simp[]) >>
   drule_all fuel_ok_next >> strip_tac >>
   first_x_assum drule >> strip_tac >>
-  `st.cs_next_var <= s3.cs_next_var /\ s1.cs_next_var <= s3.cs_next_var`
-    by metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+  simp[] >> strip_tac >>
+  `s2.cs_next_var <= s3.cs_next_var` by fs[] >>
+  `st.cs_next_var <= s3.cs_next_var /\ s1.cs_next_var <= s3.cs_next_var` by decide_tac >>
   simp[] >> rpt strip_tac >> fs[EVERY_MEM] >> metis_tac[var_below_le]
 QED
 
-val disp_st = bn ``^hexpr ==>
-  !groups fb Wv E.
-    fb IN E /\ EVERY (\g. ^gsel g IN E) groups ==>
-    fuel_ok Wv {} E (compile_group_dispatch_linear groups fb)``
+val disp_st = bn ``^hexpr /\ ^hstmts ==>
+  !groups fb E.
+    fb IN E /\ EVERY ^gstatic groups /\ set (^deferred groups) SUBSET E ==>
+    fuel_ok UNIV {} E (compile_group_dispatch_linear groups fb)``
 
 Theorem fuel_ok_compile_group_dispatch_linear:
   ^disp_st
 Proof
   rpt strip_tac >>
-  `!mid. fuel_ok Wv {} E (compile_external_groups mid groups)`
-    by (gen_tac >> irule (UNDISCH fuel_ok_compile_external_groups) >>
-        first_assum ACCEPT_TAC) >>
+  `!mid. fuel_ok UNIV {} E (compile_external_groups mid groups)` by
+    (gen_tac >> irule fuel_ok_compile_external_groups >> simp[]) >>
   PURE_REWRITE_TAC [compile_group_dispatch_linear_def] >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz, fuel_ok_emit_inst_jmp,
+  fuel_auto [fuel_ok_compile_linear_dispatch_prefix, fuel_ok_emit_inst_jmp,
              fuel_ok_return] >>
   simp[is_terminator_def]
 QED
 
-val disp_result_st = bn ``^hexpr ==>
+val disp_result_st = bn ``^hexpr /\ ^hstmts ==>
   !groups fb st jobs st'.
     compile_group_dispatch_linear groups fb st = (jobs, st') ==>
-    MAP ^jlabel jobs = MAP ^glabel groups /\
+    MAP ^jlabel jobs = ^deferred groups /\
     (EVERY ^gstatic groups ==> EVERY (^jok st'.cs_next_var) jobs)``
 
 Theorem compile_group_dispatch_linear_result:
@@ -320,14 +326,14 @@ Theorem fuel_okS_fallback_case[local]:
            cenv_ptrs_below 0 (FST fbc) /\ (FST fbc).ce_ctor_exit_label = NONE) ==>
     fuel_okS (\st. T) UNIV {} {}
       (case fallback_fn of
-         NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+         NONE => compile_empty_revert
        | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                fb_ty) =>
            compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans fb_view
              fb_body fb_ty)
 Proof
   strip_tac >> Cases >> simp[]
-  >- (ok_tac >> irule fuel_ok_emit_inst_halt >> simp[]) >>
+  >- (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_empty_revert) >>
   PairCases_on `x` >> simp[] >> strip_tac >>
   match_mp_tac fuel_okS_mono >>
   qexistsl_tac [`\st. cenv_ptrs_below st.cs_next_var x0`, `UNIV`, `{}`, `{}`] >>
@@ -350,12 +356,14 @@ Theorem fuel_okS_runtime_entry_prefix:
            cenv_ptrs_below 0 (FST fbc) /\ (FST fbc).ce_ctor_exit_label = NONE) ==>
     fuel_okS (\st. T) UNIV {} {}
       (do fallback_lbl <- fresh_label "fallback";
-          compile_selector_dispatch_linear
-            (MAP (\(sel, lbl, z). (sel, lbl)) selectors) fallback_lbl;
-          compile_external_fn_bodies external_fns;
+          (do method_id <- compile_linear_dispatch_prefix fallback_lbl;
+              compile_linear_fn_checks method_id
+                (MAP (\(sel, lbl, z). (sel, lbl)) selectors) external_fns;
+              emit_inst JMP [Label fallback_lbl] []
+           od);
           new_block fallback_lbl;
           (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+             NONE => compile_empty_revert
            | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                    fb_ty) =>
                compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
@@ -367,16 +375,9 @@ Proof
   >- simp[next_stable_def]
   >- (ok_tac >> fuel_auto []) >>
   qx_gen_tac `fb` >> BETA_TAC >>
-  sq `{}` `fb INSERT set (MAP FST external_fns)`
-    (ok_tac >> match_mp_tac fuel_ok_compile_selector_dispatch_linear >>
-     fs[EVERY_MAP, EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
-  sq `set (MAP FST external_fns)` `{fb}`
-    (match_mp_tac fuel_okS_mono >>
-     qexistsl_tac [`\st. T`, `UNIV`, `set (MAP FST external_fns)`, `{}`] >>
-     rpt conj_tac
-     >- (match_mp_tac (UNDISCH fuel_okS_compile_external_fn_bodies) >>
-         first_assum ACCEPT_TAC) >>
-     simp[]) >>
+  sq `{}` `{fb}`
+    (ok_tac >> fuel_auto [fuel_ok_compile_linear_dispatch_prefix,
+       UNDISCH fuel_ok_compile_linear_fn_checks, fuel_ok_emit_inst_jmp] >> simp[]) >>
   sq `{fb}` `{}` nb_tac >>
   match_mp_tac (UNDISCH fuel_okS_fallback_case) >> first_assum ACCEPT_TAC
 QED
@@ -384,7 +385,7 @@ QED
 val grouped_post =
   bn ``\jobs:external_job list. \st:compile_state.
          EVERY (^jok st.cs_next_var) jobs /\
-         MAP ^jlabel jobs = MAP ^glabel groups``
+         MAP ^jlabel jobs = ^deferred groups``
 
 val grouped_st = bn ``^hexpr /\ ^hstmts ==>
   !groups fallback_fn.
@@ -397,7 +398,7 @@ val grouped_st = bn ``^hexpr /\ ^hstmts ==>
           compile_external_jobs jobs;
           new_block fallback_lbl;
           (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+             NONE => compile_empty_revert
            | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                    fb_ty) =>
                compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
@@ -414,18 +415,15 @@ Proof
   qx_gen_tac `fb` >> BETA_TAC >>
   match_mp_tac fuel_okS_mono >>
   qexistsl_tac [`\st. T`, `UNIV`,
-                `{} UNION (fb INSERT set (MAP ^glabel groups))`, `{}`] >>
+                `{} UNION (fb INSERT set (^deferred groups))`, `{}`] >>
   rpt conj_tac
   >- (match_mp_tac fuel_okS_bind >>
-      qexistsl_tac [`^grouped_post`, `fb INSERT set (MAP ^glabel groups)`,
+      qexistsl_tac [`^grouped_post`, `fb INSERT set (^deferred groups)`,
                     `{}`] >>
       rpt conj_tac
       (* the dispatch *)
-      >- (ok_tac >>
-          match_mp_tac (UNDISCH fuel_ok_compile_group_dispatch_linear) >>
-          simp_tac std_ss [IN_INSERT] >>
-          qpat_x_assum `EVERY (\g. _ = _) groups` mp_tac >>
-          simp[EVERY_MEM, MEM_MAP] >> metis_tac[])
+      >- (ok_tac >> match_mp_tac (UNDISCH fuel_ok_compile_group_dispatch_linear) >>
+          simp[SUBSET_DEF])
       (* what the dispatch establishes *)
       >- (rpt strip_tac >>
           drule (UNDISCH compile_group_dispatch_linear_result) >>
@@ -433,14 +431,14 @@ Proof
       (* the bodies and the fallback *)
       >- (qx_gen_tac `jobs` >> BETA_TAC >>
           match_mp_tac fuel_okS_assume >>
-          qexists_tac `MAP ^jlabel jobs = MAP ^glabel groups` >>
+          qexists_tac `MAP ^jlabel jobs = ^deferred groups` >>
           conj_tac >- simp[] >> strip_tac >>
           match_mp_tac fuel_okS_seqQ >>
           qexistsl_tac [`set (MAP ^jlabel jobs)`, `{fb}`, `\st. T`] >>
           rpt conj_tac
           >- simp[next_stable_def]
           >- simp[]
-          >- (pop_assum (SUBST1_TAC o SYM) >> simp[SUBSET_DEF])
+          >- (pop_assum (SUBST1_TAC o SYM o SIMP_RULE std_ss []) >> simp[SUBSET_DEF])
           >- (match_mp_tac fuel_okS_mono >>
               qexistsl_tac [`^jobs_pre`, `UNIV`, `set (MAP ^jlabel jobs)`,
                             `{}`] >>
@@ -462,12 +460,14 @@ Theorem compile_generate_runtime_linear_split:
       Linear bc fmb db ei =
     comp_ignore_bind
       (do fallback_lbl <- fresh_label "fallback";
-          compile_selector_dispatch_linear
-            (MAP (\(sel, lbl, z). (sel, lbl)) selectors) fallback_lbl;
-          compile_external_fn_bodies external_fns;
+          (do method_id <- compile_linear_dispatch_prefix fallback_lbl;
+              compile_linear_fn_checks method_id
+                (MAP (\(sel, lbl, z). (sel, lbl)) selectors) external_fns;
+              emit_inst JMP [Label fallback_lbl] []
+           od);
           new_block fallback_lbl;
           (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+             NONE => compile_empty_revert
            | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                    fb_ty) =>
                compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans
@@ -488,7 +488,7 @@ Theorem compile_generate_grouped_runtime_split:
           compile_external_jobs jobs;
           new_block fallback_lbl;
           (case fallback_fn of
-             NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+             NONE => compile_empty_revert
            | SOME (fb_cenv, fb_pay, fb_nr, fb_key, fb_trans, fb_view, fb_body,
                    fb_ty) =>
                compile_fallback_body fb_cenv fb_pay fb_nr fb_key fb_trans

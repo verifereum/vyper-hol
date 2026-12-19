@@ -123,6 +123,42 @@ Proof
   (impl_tac >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC)) >> simp[]
 QED
 
+Theorem runtime_sym_external_classified_body:
+  check_contract mode layouts addr [(NONE,tops)] = SOME art /\
+  constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
+  ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops)) /\
+  supported_program tops /\ ~program_reads_self_code tops /\
+  (!src. MEM src sources ==> MEM src (FST (classify_functions tops))) /\
+  packages = MAP (set_external_package_target target o package_external_fn tops trans keys) sources /\
+  (!bindings ce lc ty ss. runtime_sym_stmts_contract tops bindings compile_stmts ce lc ty ss) /\
+  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
+    compile_alloc_buffer n s = (b,s') ==> EVERY runtime_sym_inst (state_insts s') /\
+    ~is_label_operand b.buf_operand) /\
+  (!ce args off s u s'. runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_decode_args ce args off CALLDATALOAD (Lit 0w) 4 s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) ==>
+  !package s u s'. MEM package packages /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_external_fn_body (SND package) s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')
+Proof
+  strip_tac >> qx_gen_tac `package` >> Cases_on `package` >>
+  rename1 `MEM (entry_lbl,pkg) packages` >> PairCases_on `pkg` >>
+  rpt gen_tac >> strip_tac >> fs[] >>
+  gvs[MEM_MAP] >> PairCases_on `y` >> gvs[] >>
+  qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_) = _` (assume_tac o SYM) >>
+  qpat_x_assum `compile_external_fn_body _ _ = _` mp_tac >>
+  simp[compile_external_fn_body_def, comp_ignore_bind_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  drule_at (Pat `compile_entry_checks _ _ _ = _`) runtime_sym_entry_checks >>
+  simp[] >> strip_tac >>
+  drule_at (Pat `set_external_package_target _ _ = _`) runtime_sym_external_package_body >>
+  disch_then (qspecl_then [`u`, `s'`, `cs'`, `mode`, `layouts`, `imms`, `art`, `addr`, `A`]
+    mp_tac) >>
+  simp[] >> disch_then irule >> conj_tac
+  >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  first_assum MATCH_ACCEPT_TAC
+QED
+
 Theorem runtime_sym_external_classified_bodies:
   check_contract mode layouts addr [(NONE,tops)] = SOME art /\
   constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
@@ -141,19 +177,10 @@ Theorem runtime_sym_external_classified_bodies:
     compile_external_fn_bodies packages s = (u,s') ==>
     EVERY runtime_sym_inst (state_insts s')
 Proof
-  strip_tac >> match_mp_tac runtime_sym_external_fn_bodies >>
-  rewrite_tac[EVERY_MEM] >> gen_tac >> PairCases_on `e` >>
-  simp_tac bool_ss [pairTheory.pair_case_thm, GSYM EVERY_MEM] >> strip_tac >>
-  CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
-  conj_tac >- metis_tac[runtime_sym_entry_checks] >>
-  gvs[MEM_MAP] >> PairCases_on `y` >> gvs[] >>
-  qpat_x_assum `(_,_,_,_,_,_,_,_,_,_,_) = _` (assume_tac o SYM) >>
-  rpt strip_tac >>
-  drule_at (Pat `set_external_package_target _ _ = _`) runtime_sym_external_package_body >>
-  disch_then (qspecl_then [`()`, `s'`, `s`, `mode`, `layouts`, `imms`, `art`, `addr`, `A`] mp_tac) >>
-  simp[] >> disch_then irule >> conj_tac
-  >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
-  first_assum MATCH_ACCEPT_TAC
+  strip_tac >> match_mp_tac runtime_sym_external_fn_bodies_from_body >>
+  match_mp_tac runtime_sym_external_classified_body >> asm_rewrite_tac[] >>
+  qexistsl_tac [`A`, `addr`, `art`, `imms`, `keys`, `layouts`, `mode`,
+                `sources`, `target`, `tops`, `trans`] >> asm_rewrite_tac[]
 QED
 
 Theorem runtime_sym_internal_classified_bodies:

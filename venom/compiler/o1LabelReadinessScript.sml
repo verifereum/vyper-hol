@@ -7,11 +7,13 @@ Ancestors
   o1LabelReadinessCfgNorm o1LabelReadinessDload o1LabelReadinessSsa
   o1LabelReadinessSimplify singleUseExpansionSupplyLabels venomPassDispatcher
   assignElimCorrectness[qualified,ignore_grammar]
+  loadElimLabelOrigin[qualified,ignore_grammar]
   venomPassDispatcherProps[qualified,ignore_grammar]
   algebraicOptMainShapeProofs[qualified,ignore_grammar]
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
   branchOptSupplyProofs[qualified,ignore_grammar]
   rtaSupplyProofs[qualified,ignore_grammar]
+  copyFwdLabels
 Libs
   indexedListsTheory
 
@@ -60,31 +62,6 @@ Proof
   rpt strip_tac >> gvs[overflowElimDefsTheory.overflow_elim_inst_def,
                       passSharedDefsTheory.mk_nop_inst_def, AllCaseEqs()] >>
   metis_tac[]
-QED
-
-Triviality map_get_label_member:
-  !ops. MEM (SOME l) (MAP get_label ops) <=> MEM (Label l) ops
-Proof
-  Induct >> simp[] >> Cases_on `h` >> simp[venomStateTheory.get_label_def] >>
-  Cases_on `l = s` >> gvs[]
-QED
-
-Triviality assign_elim_label_origin:
-  MEM (Label l)
-    (assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-      (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx)
-      inst).inst_operands ==>
-  MEM (Label l) inst.inst_operands
-Proof
-  strip_tac >>
-  `(assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-     (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx)
-     inst).inst_operands = [] \/
-    MAP get_label (assignElimDefs$assign_elim_inst (passSharedDefs$phi_used_vars fn)
-     (dfAnalyzeDefs$df_at NONE (assignElimDefs$copy_prop_analyze fn) lbl idx)
-     inst).inst_operands = MAP get_label inst.inst_operands` by
-    (irule assignElimCorrectnessTheory.assign_elim_inst_label_operands >> qexistsl_tac [`fn`, `idx`, `lbl`] >> simp[]) >>
-  metis_tac[map_get_label_member, MEM]
 QED
 
 Triviality sccp_subst_label_origin:
@@ -213,7 +190,7 @@ QED
 
 Triviality ao_label_absent:
   algebraicOptDefs$ao_transform_function_supply s fn = (out,s') /\
-  EVERY label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
   EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts out)
 Proof
   simp[algebraicOptDefsTheory.ao_transform_function_supply_def, AllCaseEqs()] >>
@@ -239,6 +216,16 @@ Proof
   metis_tac[ao_post_flip_cmp_label]
 QED
 
+Triviality instruction_label_origin_of_subset:
+  set (FLAT (MAP inst_ir_labels (fn_insts new_fn))) SUBSET
+  set (FLAT (MAP inst_ir_labels (fn_insts old_fn))) /\
+  MEM inst (fn_insts new_fn) /\ MEM (Label l) inst.inst_operands ==>
+  ?original. MEM original (fn_insts old_fn) /\ MEM (Label l) original.inst_operands
+Proof
+  simp[pred_setTheory.SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS, irSupplyTheory.inst_ir_labels_def,
+       irSupplyTheory.MEM_operand_ir_labels] >> metis_tac[]
+QED
+
 Theorem fn_pass_step_no_runtime_begin:
   fn_pass_step rpolicy pass observed s fn out /\
   o1_fn_shape observed.cu_context fn /\
@@ -261,8 +248,10 @@ Proof
   >- (gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs()] >>
       metis_tac[sue_expand_function_supply_label_origin]) >>
   gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs(),
-      fn_pass_output_def] >>
-  fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+      fn_pass_output_def]
+  >~ [`assignElimDefs$assign_elim_function _`]
+  >- metis_tac[assignElimCorrectnessTheory.assign_elim_function_label_origin]
+  >> fs[venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
   >~ [`affineFoldingDefs$af_transform_function _`]
   >- (gvs[affineFoldingDefsTheory.af_transform_function_def,
           affineFoldingDefsTheory.af_transform_block_def, MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
@@ -276,20 +265,10 @@ Proof
            passTransformTheory.function_map_transform_def,
            indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
       metis_tac[assert_elim_label_origin, MEM_EL])
-  >~ [`assignElimDefs$assign_elim_function _`]
-  >- (gvs[assignElimDefsTheory.assign_elim_function_def,
-           passSharedDefsTheory.clear_nops_function_def,
-           passSharedDefsTheory.clear_nops_block_def,
-           passTransformTheory.analysis_function_transform_def,
-           passTransformTheory.analysis_block_transform_def,
-           passTransformTheory.function_map_transform_def,
-           indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      metis_tac[assign_elim_label_origin, MEM_EL])
   >~ [`phiTransform$transform_function _`]
-  >- (gvs[phiTransformTheory.transform_function_def,
-           phiTransformTheory.transform_block_def,
-           phiTransformTheory.transform_insts_def, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      metis_tac[phi_label_origin])
+  >- metis_tac[phi_label_origin,
+        SIMP_RULE (srw_ss()) [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+          phiTransformTheory.phi_transform_function_inst_mem]
   >~ [`literalsCodesizeDefs$lit_codesize_function _`]
   >- (gvs[literalsCodesizeDefsTheory.lit_codesize_function_def,
            passTransformTheory.function_map_transform_def,
@@ -329,9 +308,9 @@ Proof
         branchOptSupplyProofsTheory.branch_opt_function_supply_label_origin) >>
       metis_tac[])
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
-  >- (drule o1ContractCfgNormTheory.o1_fn_shape_label_positions_ok >>
-      strip_tac >>
-      gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+      `EVERY o2_label_positions_ok (fn_insts fn)` by
+        (fs[EVERY_MEM] >> metis_tac[o2UnitShapeDefsTheory.inst_shape_ok_o2_label_positions_ok]) >>
       `~MEM "runtime_begin" (fn_ir_labels fn)` by
         (Cases_on `fn.fn_blocks` >>
          gvs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
@@ -355,6 +334,16 @@ Proof
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         venomPassDispatcherPropsTheory.mm_transform_function_supply_label_origin) >>
       metis_tac[])
+  >~ [`loadElimDefs$load_elim_function_supplied _ _ = _`]
+  >- (`wf_function fn /\ ~MEM "runtime_begin" (fn_labels fn)` by
+        (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, fn_labels_def,
+             MEM_MAP, EVERY_MEM, unitShapeDefsTheory.reserved_label_def] >>
+         metis_tac[]) >>
+      mp_tac (Q.INST [`l` |-> `"runtime_begin"`, `su` |-> `s`]
+        loadElimLabelOriginTheory.le_supplied_label_absent) >>
+      simp[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF,
+           venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
+      metis_tac[])
   >~ [`rtaDefs$rta_transform_function_supply _ _ = _`]
   >- (gvs[rtaDefsTheory.rta_transform_function_supply_def,
            AllCaseEqs(), MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
@@ -367,7 +356,13 @@ Proof
            passTransformTheory.analysis_block_transform_def,
            passTransformTheory.function_map_transform_def,
            MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      metis_tac[sccp_label_origin, MEM_EL]) >>
+      metis_tac[sccp_label_origin, MEM_EL])
+  >~ [`internalReturnCopyFwdDefs$ircf_transform_function _ _ _ _`]
+  >- metis_tac[ircf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
+               venomWfPropsTheory.fn_insts_blocks_flat]
+  >~ [`readonlyInvokeCopyFwdDefs$ricf_transform_function _ _ _ _`]
+  >- metis_tac[ricf_preserves_labels, instruction_label_origin_of_subset, fn_insts_def,
+               venomWfPropsTheory.fn_insts_blocks_flat] >>
   imp_res_tac (SIMP_RULE (srw_ss())
     [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
     venomPassDispatcherPropsTheory.cse_function_operand_origin) >>

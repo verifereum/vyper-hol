@@ -62,10 +62,10 @@ Proof
      simp[]) >>
   qpat_x_assum `X = _` SUBST_ALL_TAC >>
   qabbrev_tac `a = <|inst_id := ai; inst_opcode := ADD;
-                     inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>` >>
+                     inst_operands := [Label "code_end";off]; inst_outputs := [z]|>` >>
   qabbrev_tac `c = <|inst_id := ci; inst_opcode := CODECOPY;
                      inst_operands := [dest;Var z;len]; inst_outputs := []|>` >>
-  `a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  `a.inst_opcode = ADD /\ a.inst_operands = [Label "code_end";off] /\
    a.inst_outputs = [z] /\ c.inst_opcode = CODECOPY /\ c.inst_operands = [dest;Var z;len]`
     by simp[Abbr `a`, Abbr `c`] >>
   `step_inst fuel C' c t1 = OK u` by
@@ -77,7 +77,7 @@ Proof
   `t1 = (update_var z (ow+basew) t0 with vs_inst_idx := p+1)` by
     (drule_all lowerDloadMacroBoundaryTheory.ld_macro_add_step >>
      disch_then (qspecl_then [`t0`,`0`,`C'`] mp_tac) >>
-     simp[arithmeticTheory.ADD1] >> disch_tac >> gvs[]) >>
+     simp[arithmeticTheory.ADD1] >> disch_tac >> gvs[wordsTheory.WORD_ADD_COMM]) >>
   `step_inst_base c t1 = OK u` by
     gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>
   drule_all ld_dloadbytes_codecopy_payload >>

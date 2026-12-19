@@ -17,12 +17,12 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_consume_create:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   s.vs_outcomes <> [] /\ request_agree_except D rq rq' /\
   (rq.cr_kind = CreateCall \/ ?salt. rq.cr_kind = Create2Call salt) /\ ~rq.cr_static /\
   consume_create_outcome rq s = (w,r) /\
   consume_create_outcome rq' t = (z,u) ==>
-  w = z /\ ricf_opaque_frame_agree fn D X sites PG G
+  w = z /\ ricf_opaque_frame_agree dyn fn D X sites PG G
     (tn with <|t_stor := {}; t_trans := {}|>) r u
 Proof
   strip_tac >>
@@ -34,13 +34,13 @@ Proof
    consume_create_outcome rq' tt = (z,uu)` by
     metis_tac[ricf_opaque_consume_create] >>
   `ss.vs_outcomes <> []` by simp[Abbr `ss`, ricf_opaque_view_def] >>
-  `ricf_frame_agree D X sites (ricf_visible_params PG) (ricf_visible_prov G) tn ss tt` by
+  `ricf_frame_agree dyn D X sites (ricf_visible_params PG) (ricf_visible_prov G) tn ss tt` by
     fs[ricf_opaque_frame_agree_def, Excl "consume_create_outcome_eq"] >>
   `consume_create_outcome rq'
      (tt with <|vs_vars := ss.vs_vars; vs_params := ss.vs_params|>) =
     (z,uu with <|vs_vars := ss.vs_vars; vs_params := ss.vs_params|>)` by
     simp[ricf_consume_create_locals, Excl "consume_create_outcome_eq"] >>
-  `w = z /\ taint_agree D X (tn with <|t_stor := {}; t_trans := {}|>) rr
+  `w = z /\ taint_agree dyn D X (tn with <|t_stor := {}; t_trans := {}|>) rr
      (uu with <|vs_vars := ss.vs_vars; vs_params := ss.vs_params|>)` by
     (irule taint_agree_consume_create_masked >>
      qexistsl [`rq`,`rq'`,`ss`,`tt with <|vs_vars := ss.vs_vars; vs_params := ss.vs_params|>`] >>
@@ -58,12 +58,12 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_consume_create[local]:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t /\
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t /\
   s.vs_outcomes <> [] /\ request_agree_except D rq rq' /\
   (rq.cr_kind = CreateCall \/ ?salt. rq.cr_kind = Create2Call salt) /\ ~rq.cr_static /\
   consume_create_outcome rq s = (w,r) /\
   consume_create_outcome rq' t = (z,u) ==>
-  ricf_opaque_live_stack_agree D ids (tn with <|t_stor := {}; t_trans := {}|>)
+  ricf_opaque_live_stack_agree dyn D ids (tn with <|t_stor := {}; t_trans := {}|>)
     maps stk targets r u
 Proof
   simp[ricf_opaque_live_stack_agree_def, Excl "consume_create_outcome_eq"] >> rpt strip_tac >>
@@ -110,9 +110,9 @@ Theorem ricf_execution_consume_create_next:
       ledger E sites maps targets (step_taint inst s (update_var out w r) tn)
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t /\
-   ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+   ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by
@@ -120,18 +120,20 @@ Proof
   Cases_on `consume_create_outcome rq' t` >>
   rename1 `consume_create_outcome rq' t = (target_result,target_state)` >>
   `w = target_result /\
-   ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+   ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
      sites (ricf_complete_params PG s.vs_params) G
        (tn with <|t_stor := {}; t_trans := {}|>) r target_state` by
-    (mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`,
        `z` |-> `target_result`, `u` |-> `target_state`]
        ricf_opaque_frame_consume_create) >>
      (impl_tac >- simp[Excl "consume_create_outcome_eq"]) >>
      simp[Excl "consume_create_outcome_eq"]) >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (tn with <|t_stor := {}; t_trans := {}|>) maps stk targets r target_state` by
-    (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`,
        `z` |-> `target_result`, `u` |-> `target_state`]
        ricf_opaque_live_stack_consume_create) >>
      (impl_tac >- simp[Excl "consume_create_outcome_eq"]) >>
@@ -142,11 +144,12 @@ Proof
     (qpat_assum `consume_create_outcome rq s = _` mp_tac >>
      qpat_assum `consume_create_outcome rq' t = _` mp_tac >>
      simp[consume_create_outcome_eq] >> rpt strip_tac >> gvs[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) (set_prov G [out] NONE)
     (tn with <|t_var := set_var_taint tn.t_var [out] {}; t_stor := {}; t_trans := {}|>)
     (update_var out w r) (update_var out w target_state)` by
-    (mp_tac (Q.INST [`s` |-> `r`, `t` |-> `target_state`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `s` |-> `r`, `t` |-> `target_state`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`,
        `tn` |-> `tn with <|t_stor := {}; t_trans := {}|>`,
@@ -156,10 +159,11 @@ Proof
        ricf_value_agree_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
        word_agree_except_def, Excl "consume_create_outcome_eq"]) >>
      simp[Excl "consume_create_outcome_eq"]) >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     (tn with <|t_var := set_var_taint tn.t_var [out] {}; t_stor := {}; t_trans := {}|>) maps stk targets
     (update_var out w r) (update_var out w target_state)` by
-    (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`,
        `s` |-> `r`, `t` |-> `target_state`,
        `tn` |-> `tn with <|t_stor := {}; t_trans := {}|>`,
        `tv` |-> `set_var_taint tn.t_var [out] {}`,

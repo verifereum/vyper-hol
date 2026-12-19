@@ -24,7 +24,7 @@ Theorem abi_encode_round_seq_ptr:
 Proof
   simp_tac bool_ss [abi_encode_round_def, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `emit_op ADD [Lit 31w;len] sa = (arg,sm)` >>
+  rename1 `emit_op ADD [len;Lit 31w] sa = (arg,sm)` >>
   `?tmp. arg = Var tmp` by (qpat_assum `emit_op ADD _ _ = _` (mp_then Any mp_tac emitted_insts_emit_op) >> metis_tac[]) >>
   `?res. out = Var res` by
     (qpat_assum `emit_op AND _ _ = _` (mp_then Any mp_tac emitted_insts_emit_op) >> metis_tac[]) >>
@@ -37,7 +37,7 @@ Proof
   disch_then (qspecl_then [`fn`, `PG`, `G`, `D`]
     (qx_choose_then `G1` (qx_choose_then `tn1` (qx_choose_then `t` strip_assume_tac)))) >>
   qabbrev_tac `u = t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sm)` >>
-  `eval_operand (Var tmp) u = SOME (31w+w) /\
+  `eval_operand (Var tmp) u = SOME (w+31w) /\
    eval_operand (Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w) u =
      SOME 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w /\
    op_taint tn1 (Lit 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w) = {}` by
@@ -83,6 +83,10 @@ Resume abi_encode_round_seq_ptr[checks]:
   qexistsl_tac [`G1`, `t`, `tn1`] >> gvs[Abbr `u`]
 QED
 Resume abi_encode_round_seq_ptr[frame]:
+  `(w + 31w:bytes32) && 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w =
+    0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w && (31w + w)` by
+    (CONV_TAC (LAND_CONV (REWR_CONV WORD_AND_COMM)) >>
+     AP_TERM_TAC >> MATCH_ACCEPT_TAC WORD_ADD_COMM) >>
   `!p. not_fresh_at sa p ==> not_fresh_at sm p` by
     (qpat_x_assum `emit_op ADD _ _ = _` mp_tac >>
      simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, fresh_var_def,

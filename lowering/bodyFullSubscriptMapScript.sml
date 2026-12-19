@@ -429,6 +429,7 @@ val mapping_suffix_tac =
     u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ allocas_from lo u /\ it.vs_alloca_next <= u.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx it tni u tnu /\
+    (ghost_sites_placed ctx Gi it ==> ghost_sites_placed ctx Gu u) /\
     (!H. valid_horizon cx st0 H fin.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (it,Gi,tni) [] (OK u,Gu,tnu) /\
@@ -436,7 +437,8 @@ val mapping_suffix_tac =
     (qspecl_then [`key`, `storage_trace_horizon fin.storage_trace`]
        ho_match_mp_tac (Q.GENL [`key`, `H0`]
          (Q.INST [`bop` |-> `p.ptr_operand`] mapping_suffix_full_run_kept)) >>
-     simp[] >> first_assum ACCEPT_TAC);
+     simp[] >> first_assum ACCEPT_TAC) >>
+  `ghost_sites_placed ctx Gu u` by res_tac;
 
 val mapping_ctor_selection_tac =
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2))
@@ -599,6 +601,7 @@ val mapping_literal_run_tac =
     u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ allocas_from lo u /\ s.vs_alloca_next <= u.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx s tn1 u tnu /\
+    (ghost_sites_placed ctx G1 s ==> ghost_sites_placed ctx Gu u) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G1,tn1) [] (OK u,Gu,tnu) /\
@@ -609,7 +612,8 @@ val mapping_literal_run_tac =
      simp[eval_operand_def, ptrDisciplineTheory.op_taint_def] >>
      qx_gen_tac `H` >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (stmt_state_rel _ _ _ _ _ _ _ /\ _) /\ _`
-       (qspec_then `H` mp_tac) >> simp[]);
+       (qspec_then `H` mp_tac) >> simp[]) >>
+  `ghost_sites_placed ctx Gu u` by res_tac;
 
 val mapping_literal_frames_tac =
   mapping_base_wb_tac >> mapping_base_entry_rel_tac >>

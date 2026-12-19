@@ -86,7 +86,8 @@ QED
 Theorem dalloca_windows_store_same_type[local]:
   preserves_dalloca_windows window (compile_store_memory cenv src dst ty ty)
 Proof
-  simp[compile_store_memory_def, compile_store_bytestring_def,
+  simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+       compile_store_bytestring_def,
        compile_bytestring_copy_len_def] >> windows_pure_tac >>
   Cases_on `type_memory_bytes cenv ty` >>
   simp[compile_copy_memory_def, dalloca_windows_emit_helpers, dalloca_windows_return]
@@ -348,6 +349,12 @@ fun finish_window_state thms =
     rpt (FIRST (CHANGED_TAC (simp[]) :: gen_tac :: strip_tac :: first_assum irule :: stages))
   end;
 
+Theorem dalloca_windows_send_buffers[local]:
+  preserves_dalloca_windows window (compile_send to_op value_op gas_op)
+Proof
+  PURE_REWRITE_TAC [compile_send_def] >> windows_tac []
+QED
+
 Theorem dalloca_windows_compile_send:
   (!ct e. MEM e args ==> preserves_dalloca_windows window (cfn cenv ct e)) ==>
   preserves_dalloca_windows window (compile_call cfn cenv ret_ty ty (Send has_gas) args d)
@@ -358,7 +365,7 @@ Proof
   simp[dalloca_windows_result_state, compile_call_def, LET_THM, pairTheory.UNCURRY] >>
   rpt strip_tac >>
   windows_tac [] >>
-  finish_window_state [dalloca_windows_lower_value]
+  finish_window_state [dalloca_windows_send_buffers, dalloca_windows_lower_value]
 QED
 
 Theorem dalloca_windows_raw_call_target:

@@ -10,6 +10,7 @@ Ancestors
   exprSimSource valueEncodingTyping vyperContext vyperAST vyperTypeContract
   vyperTypeInvariants loweringShapeDefs ptrDiscipline
   venomState venomMemDefs compileEnv finite_map arithmetic
+  internalReturnMemoryMem exprSimHypsDefs
 
 (* trial transplant: the copy run's gas_outcome_full_mods_zero_suffix, as the
    redo's gas_outcome_full_mods_zero_suffix_mono at R' = R. *)
@@ -20,8 +21,10 @@ val gas_outcome_full_mods_zero_suffix = let
 in SIMP_RULE bool_ss [] (INST [var "R'" |-> var "R"] th) end;
 
 Theorem grouped_keyword_omitted_expression_mods:
-  runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+  runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
   expr_body_pre_mods mods (ce with ce_vars := FEMPTY) cx env e es /\
+  acyclic_struct_metadata ce.ce_struct_fields /\
+  contract_inv mods exps ctx (ce with ce_vars := FEMPTY) cx /\ MEM fn ctx.ctx_functions /\
   lower_value compile_expr (ce with ce_vars := FEMPTY) ty e sa = (src,mid) /\
   local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\ fn_inst_ids_distinct fn /\
   gas_outcome_full_mods (DF,0,explicit,ctx,fn,PG) mods cx st0
@@ -34,7 +37,9 @@ Theorem grouped_keyword_omitted_expression_mods:
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
   (if is_word_type ty then emit_void MSTORE [Var dst;src]
    else if is_bytestring_type ty then compile_store_bytestring src (Var dst)
-   else emit_void MCOPY [Var dst;src;Lit (n2w (type_memory_bytes ce ty))])
+   else if same_memory_layout ce (lowered_value_type ce e) ty then
+     emit_void MCOPY [Var dst;src;Lit (n2w (type_memory_bytes ce ty))]
+   else compile_store_memory_typed ce (Var dst) ty src (lowered_value_type ce e))
     mid = ((),last) /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ env.type_defs = get_tenv cx /\
   type_memory_bytes ce ty = type_memory_size tv /\
@@ -42,7 +47,7 @@ Theorem grouped_keyword_omitted_expression_mods:
   fn_has_code mid last fn /\
   ~ce.ce_is_ctor /\ ce.ce_imm_alloca = NONE /\ ce.ce_return_pc = NONE /\
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
-  FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
+  oid < sa.cs_next_id /\ FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
   ptr_covers G tn dst s (type_memory_size tv) ==>
   gas_outcome_full_mods (DF,0,explicit,ctx,fn,PG) mods cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee J tz u.
@@ -71,12 +76,19 @@ Theorem grouped_keyword_omitted_expression_mods:
           ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J tz u /\
           ee.scopes = es.scopes /\ expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env ee /\
           alloca_history fn u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
+          ghost_sites_placed ctx J u /\
           u.vs_current_bb = last.cs_current_bb /\
           u.vs_inst_idx = LENGTH last.cs_current_insts /\ ~u.vs_halted)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
+  `type_memory_bytes (ce with ce_vars := FEMPTY) = type_memory_bytes ce` by
+    (irule type_memory_bytes_frame >> simp[]) >>
+  drule expr_sim_inv_mods_memory_layout >>
+  asm_rewrite_tac[compile_env_accfupds] >> strip_tac >>
   drule_all_then assume_tac runtime_default_expr_post_mods >>
   irule gas_outcome_full_mods_zero_suffix >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ _ _
@@ -92,12 +104,12 @@ Proof
     (qpat_assum `!vv. res = INL vv ==> _` (qspec_then `v` match_mp_tac) >>
      first_assum ACCEPT_TAC) >>
   qpat_assum `res = INL v` SUBST_ALL_TAC >>
-  mp_tac (Q.INST [`H` |-> `H0`, `v` |-> `v`, `G1` |-> `G1`, `tn1` |-> `tn1`,
+  mp_tac (Q.INST [`contract_mods` |-> `mods`,
+    `H` |-> `H0`, `v` |-> `v`, `G1` |-> `G1`, `tn1` |-> `tn1`,
     `explicit` |-> `explicit`]
     (INST_TYPE [alpha |-> ``:256``] (SPEC_ALL grouped_keyword_omitted_store))) >>
   impl_tac >-
-    (asm_rewrite_tac[] >> simp[expr_sim_full_post_def] >>
-     qexists_tac `v` >> asm_rewrite_tac[]) >>
+    (asm_rewrite_tac[] >> simp[expr_sim_full_post_def]) >>
   disch_then (qx_choosel_then [`u`,`J`,`tz`] strip_assume_tac) >>
   qexistsl_tac [`u`,`J`,`tz`] >> gen_tac >> strip_tac >>
   conj_tac

@@ -16,6 +16,7 @@ functor JsonASTDecodeFn (B : jsonImportTerm) : sig
 end = struct
 
 open B JSONDecode
+structure Bounds = JsonWildcardBoundsFn (B)
 
 infixr 0 $
 fun f $ x = f x
@@ -60,6 +61,7 @@ val JT_BytesUnbounded_tm = jastk "JT_BytesUnbounded"
 val JT_Bytes_tm = jastk "JT_Bytes"
 val JT_StaticArray_tm = jastk "JT_StaticArray"
 val JT_DynArray_tm = jastk "JT_DynArray"
+val JT_DynArrayWildcard_tm = jastk "JT_DynArrayWildcard"
 val JT_Struct_tm = jastk "JT_Struct"
 val JT_Flag_tm = jastk "JT_Flag"
 val JT_Interface_tm = jastk "JT_Interface"
@@ -415,6 +417,12 @@ fun d_json_type () : term decoder = let
   fun array_type ctor =
     JSONDecode.map ctor $
       tuple2 (field "value_type" (delay d_json_type), field "length" numtm)
+  val dynarray_type =
+    andThen (field "value_type" (delay d_json_type)) (fn element =>
+      field "length" $ orElse (
+        JSONDecode.map (fn n => mk_JT_DynArray (element, n)) numtm,
+        check string (fn s => s = "...") "not a wildcard length" $
+          succeed (mk_comb (JT_DynArrayWildcard_tm, element))))
 in achoose "json_type" [
   (* Integer: has typeclass "integer", bits and is_signed fields *)
   check (field "typeclass" string) (fn s => s = "integer") "not integer" $
@@ -447,10 +455,10 @@ in achoose "json_type" [
 
   (* Dynamic array: typeclass = "dynamic_array" or name = "DynArray" *)
   check (field "typeclass" string) (fn s => s = "dynamic_array") "not dynamic_array" $
-    array_type mk_JT_DynArray,
+    dynarray_type,
 
   check (field "name" string) (fn s => s = "DynArray") "not DynArray" $
-    array_type mk_JT_DynArray,
+    dynarray_type,
 
   (* Struct: typeclass = "struct" *)
   check (field "typeclass" string) (fn s => s = "struct") "not struct" $
@@ -544,34 +552,32 @@ val json_boolop : term decoder = achoose "boolop" [
    inconsistent signature rather than inventing a bound or dropping the type. *)
 fun is_unbounded_dynamic ty =
   aconv ty JT_BytesUnbounded_tm orelse aconv ty JT_StringUnbounded_tm
-fun contains_unbounded_dynamic ty =
-  is_unbounded_dynamic ty orelse
-  List.exists contains_unbounded_dynamic (snd (strip_comb ty))
-
-fun invalid_legacy_arguments (arg_types, args) =
-  List.exists (fn ty =>
-    contains_unbounded_dynamic ty andalso not (is_unbounded_dynamic ty))
-    arg_types orelse
-  (List.exists is_unbounded_dynamic arg_types andalso
-   List.length args > List.length arg_types)
-
-
 fun bounded_dynamic ctor ty =
   let val (head, args) = strip_comb ty
   in aconv head ctor andalso List.length args = 1 end
 
 fun normalize_interface_return (func_src, ret_ty, result_ty) =
-  if aconv ret_ty JT_BytesUnbounded_tm then
-    if bounded_dynamic JT_Bytes_tm result_ty then SOME result_ty else NONE
-  else if aconv ret_ty JT_StringUnbounded_tm then
-    if bounded_dynamic JT_String_tm result_ty then SOME result_ty else NONE
-  else if contains_unbounded_dynamic ret_ty then NONE
+  if Bounds.contains_wildcard ret_ty then Bounds.specialize_bounds ret_ty [result_ty]
   else if aconv func_src JMissingSource_tm andalso
           not (aconv ret_ty result_ty) andalso
           not (aconv result_ty JT_None_tm andalso
                aconv ret_ty (mk_JT_Named (mk_none int_ty, "(void)")))
           then NONE
   else SOME ret_ty
+
+(* An INF operand cannot supply a finite wildcard bound. Check the raw type
+   here because expression decoding permits missing inferred types. *)
+fun has_infinite_length (JSON.OBJECT fields) =
+      List.exists (fn ("length", JSON.STRING "INF") => true
+                    | (_, child) => has_infinite_length child) fields
+  | has_infinite_length (JSON.ARRAY items) = List.exists has_infinite_length items
+  | has_infinite_length _ = false
+
+fun finite_wildcard_operands (sig_ty, operand) =
+  not (Bounds.contains_wildcard sig_ty) orelse
+  (case JSONUtil.findField operand "type" of
+     SOME ty => not (has_infinite_length ty)
+   | NONE => true)
 
 fun d_json_expr () : term decoder = achoose "expr" [
   (* Int literal - type may be absent for array indices/sizes *)
@@ -742,11 +748,18 @@ and d_interface_call ctor : term decoder =
       (fn ((func_name, func_src, arg_types), (ret_ty, target, args),
            (keywords, result_ty)) =>
         case normalize_interface_return (func_src, ret_ty, result_ty) of
-          SOME effective_ret =>
-            if invalid_legacy_arguments (arg_types, args)
-            then fail "invalid legacy interface argument signature"
-            else succeed (ctor
+          SOME effective_ret => let
+            val call = succeed (ctor
               (func_name, func_src, arg_types, effective_ret, target, args, keywords))
+          in
+            if not (List.exists Bounds.contains_wildcard arg_types) then call
+            else if length args > length arg_types then
+              fail "invalid legacy interface argument signature"
+            else
+              check (field "value" $ field "args" (array raw))
+                (fn operands => ListPair.all finite_wildcard_operands (arg_types, operands))
+                "wildcard interface argument has an INF bound" $ call
+          end
         | NONE => fail "legacy interface return type disagrees with callsite")
 and d_json_keyword () : term decoder =
   JSONDecode.map (fn (arg, v) => mk_JKeyword(arg, v)) $
@@ -820,6 +833,9 @@ fun sized_annotation prefix ctor : term decoder =
     | NONE => fail "not a numeric type suffix")
 
 (* Type from AST node (for subscript/name patterns) *)
+val interface_count_expr =
+  orElse (check_ast_type "Ellipsis" $ succeed JE_Ellipsis_tm, count_expr)
+
 fun d_ast_type () : term decoder = achoose "ast_type" [
   (* Name node - check id for primitive types *)
   check_ast_type "Name" $
@@ -837,24 +853,17 @@ fun d_ast_type () : term decoder = achoose "ast_type" [
   (* Subscript node - for String[N], Bytes[N], DynArray[T, N], etc. *)
   check_ast_type "Subscript" $
   achoose "Subscript type" [
-    (* An interface stub's String[...] or Bytes[...] says no more than the
-       compiler's inferred type, an unbounded string or bytes, so it counts
-       as absent. *)
-    check (field "value" (check_ast_type "Name" $ field "id" string))
-          (fn s => s = "String" orelse s = "Bytes") "not String or Bytes" $
-    field "slice" (check_ast_type "Ellipsis" $ succeed JTA_None_tm),
-
     (* String[N] *)
     check (field "value" (check_ast_type "Name" $ field "id" string))
           (fn s => s = "String") "not String" $
     JSONDecode.map mk_JTA_String $
-      field "slice" count_expr,
+      field "slice" interface_count_expr,
 
     (* Bytes[N] *)
     check (field "value" (check_ast_type "Name" $ field "id" string))
           (fn s => s = "Bytes") "not Bytes" $
     JSONDecode.map mk_JTA_Bytes $
-      field "slice" count_expr,
+      field "slice" interface_count_expr,
 
     (* DynArray[T, N] *)
     check (field "value" (check_ast_type "Name" $ field "id" string))
@@ -862,7 +871,7 @@ fun d_ast_type () : term decoder = achoose "ast_type" [
     JSONDecode.map (fn (vt, len) => mk_JTA_DynArray(vt, len)) $
     field "slice" $ check_ast_type "Tuple" $ field "elements" $
       tuple2 (sub 0 (delay d_ast_type),
-              sub 1 count_expr),
+              sub 1 interface_count_expr),
 
     (* Static array T[N] *)
     JSONDecode.map (fn (vt, len) => mk_JTA_StaticArray(vt, len)) $
@@ -1142,7 +1151,8 @@ val function_decorator : (string * string option) decoder = achoose "decorator" 
 val json_interface_func : term decoder =
   check_ast_type "FunctionDef" $
   JSONDecode.map (fn (name, args, ret_ty, (decs, body_decs)) =>
-    mk_JInterfaceFunc(name, args, ret_ty, decs @ body_decs)) $
+    mk_JInterfaceFunc(name, List.map Bounds.interface_annotation args,
+      Bounds.interface_annotation ret_ty, decs @ body_decs)) $
   tuple4 (
     field "name" string,
     field "args" $ check_ast_type "arguments" $
@@ -1322,7 +1332,46 @@ fun decode_getter_base required =
       "getter_base on a declaration other than a public array constant" $
     succeed NONE
 
-val json_toplevel : term decoder =
+val event_identity = tuple2 (field "source_id" intInf, field "node_id" intInf)
+
+val log_operands =
+  tuple2 (field "type" $ field "type_decl_node" event_identity,
+    field "value" $ JSONDecode.map
+      (fn (keywords, args) => if List.null keywords then args else keywords) $
+      tuple2 (field "keywords" (array (field "value" raw)),
+              field "args" (array raw)))
+
+fun collect_log_operands node uses =
+  case JSONUtil.findField node "ast_type" of
+    SOME (JSON.STRING "Log") =>
+      (case decode (try log_operands) node of
+         SOME use => use :: uses
+       | NONE => uses)
+  | _ =>
+      let
+        fun visit name acc =
+          case JSONUtil.findField node name of
+            SOME (JSON.ARRAY nodes) =>
+              List.foldl (fn (child, rows) => collect_log_operands child rows) acc nodes
+          | _ => acc
+      in visit "orelse" (visit "body" uses) end
+
+fun event_definition (src_id, log_uses) (name, fields) =
+  if Bounds.event_has_wildcard fields then
+    andThen (field "node_id" intInf) (fn node_id =>
+      let
+        val uses = List.map snd
+          (List.filter (fn (key,_) => key = (src_id, node_id)) log_uses)
+        val type_of = decode (orElse (field "type" json_type, succeed JT_None_tm))
+        val actuals = List.map (List.map type_of) uses
+      in
+        case Bounds.specialize_event_fields fields actuals of
+          SOME resolved => succeed (mk_JTL_EventDef (name, resolved))
+        | NONE => fail "wildcard event requires bounded operands"
+      end)
+  else succeed (mk_JTL_EventDef (name, fields))
+
+fun json_toplevel module_logs : term decoder =
   check raw (fn node =>
     not (JSONUtil.hasField "getter_base" node) orelse
     JSONUtil.testField "ast_type" (fn JSON.STRING "VariableDecl" => true | _ => false) node)
@@ -1345,7 +1394,9 @@ val json_toplevel : term decoder =
         val decs = List.map #1 decorators
         val override_aliases = List.mapPartial #2 decorators
         val decoded =
-          mk_JTL_FunctionDef(n, decs, override_aliases, a, df, f, ret_ann, b)
+          mk_JTL_FunctionDef(n, decs, override_aliases,
+            if stub then List.map Bounds.interface_annotation a else a, df, f,
+            if stub then Bounds.interface_annotation ret_ann else ret_ann, b)
         fun valid_with decls = List.all (validate_legacy_calls decls) b
       in
         if valid_with [] then succeed decoded
@@ -1454,11 +1505,11 @@ val json_toplevel : term decoder =
     ]
   in
   check_ast_type "EventDef" $
-    JSONDecode.map (fn (name, args) => mk_JTL_EventDef(name, args)) $
-    tuple2 (field "name" string,
+    andThen (tuple2 (field "name" string,
             field "body" $ orElse(
               array json_event_arg,
-              sub 0 (check_ast_type "Pass" (succeed []))))
+              sub 0 (check_ast_type "Pass" (succeed [])))))
+      (event_definition module_logs)
   end,
 
   (* ErrorDef has the same annotated member shape as StructDef.  Vyper emits
@@ -1538,31 +1589,33 @@ val nonreentrancy_by_default : bool decoder =
   orElse (field "settings" $ field "nonreentrancy_by_default" bool,
           succeed false)
 
-val json_module : term decoder =
-  JSONDecode.map (fn (src_id, nr, body) => mk_JModule(src_id, nr, body)) $
-  tuple3 (orElse (field "source_id" inttm,
-                  succeed (integer ~1)),
-          nonreentrancy_by_default,
-          field "body" (array json_toplevel))
+fun json_module log_uses : term decoder =
+  andThen (orElse (field "source_id" intInf, succeed ~1)) (fn src_id =>
+    JSONDecode.map (fn (nr, body) => mk_JModule(integer src_id, nr, body)) $
+    tuple2 (nonreentrancy_by_default,
+            field "body" (array (json_toplevel (src_id, log_uses)))))
 
 (* ===== Imported Module Decoder ===== *)
-(* Decoder for imported modules from the imports array *)
 
-val json_imported_module : term decoder =
-  JSONDecode.map (fn ((src_id, path, resolved_path, nr), body) =>
-    mk_JImportedModule(src_id, path, resolved_path, nr, body)) $
-  tuple2 (tuple4 (field "source_id" inttm,
-                  field "path" string,
-                  field "resolved_path" string,
-                  nonreentrancy_by_default),
-          field "body" (array json_toplevel))
+fun json_imported_module log_uses : term decoder =
+  andThen (field "source_id" intInf) (fn src_id =>
+    JSONDecode.map (fn ((path, resolved_path, nr), body) =>
+      mk_JImportedModule(integer src_id, path, resolved_path, nr, body)) $
+    tuple2 (tuple3 (field "path" string, field "resolved_path" string,
+                    nonreentrancy_by_default),
+            field "body" (array (json_toplevel (src_id, log_uses)))))
 
 (* Parse raw Vyper `-f annotated_ast` output. *)
 (* Returns JAnnotatedAST with main module and list of imported modules. *)
 val annotated_ast : term decoder =
-  JSONDecode.map mk_JAnnotatedAST $
-  tuple2 (field "ast" json_module,
-          fieldD "imports" (array json_imported_module) [])
+  andThen (tuple2 (field "ast" raw, fieldD "imports" (array raw) []))
+    (fn (main, imports) =>
+      let val log_uses = List.foldl (fn (node, uses) => collect_log_operands node uses)
+                                   [] (main :: imports)
+      in JSONDecode.map mk_JAnnotatedAST $
+         tuple2 (field "ast" (json_module log_uses),
+                 fieldD "imports" (array (json_imported_module log_uses)) [])
+      end)
 
 (* Parse an object containing an annotated_ast field, as used by Vyper's
    exported deployment traces. *)

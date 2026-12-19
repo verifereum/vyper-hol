@@ -118,7 +118,7 @@ Proof
   `!name. op = Var name ==> ~retpc_var fn name` by
     (rpt gen_tac >> strip_tac >> irule ordinary_operand_not_retpc >> simp[] >>
      qexists_tac `inst` >> gvs[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all ricf_opaque_frame_operand >> strip_tac >>

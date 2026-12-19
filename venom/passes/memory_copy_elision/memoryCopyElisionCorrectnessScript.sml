@@ -25,6 +25,8 @@ Theorem copy_elision_function_correct:
     wf_function fn /\
     fn_inst_wf fn /\
     wf_ssa fn /\
+    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> DALLOCA /\
+       inst.inst_opcode <> BUMP) /\
     s.vs_inst_idx = 0 /\
     ~s.vs_call_ctx.cc_static /\
     fn_entry_label fn = SOME s.vs_current_bb /\

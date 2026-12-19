@@ -25,6 +25,7 @@ Ancestors
   gasOutcomeFullMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   forArrayIteratorSource linkedExprResultTyping[qualified]
+  logStoreDataOriginPtr[qualified]
   bodyFullAssignAttrStorageSource[qualified]
   vyperTypeInvariants[qualified] vyperTypeEvalCaseProofs[qualified]
 
@@ -415,6 +416,7 @@ Theorem for_array_expr_prefix_full_root:
   (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
   return_buf_frame d c sa s /\ alloca_history func s /\
+  ghost_sites_placed ctx G s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -432,6 +434,7 @@ Theorem for_array_expr_prefix_full_root:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G1 t /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
@@ -516,6 +519,7 @@ Theorem for_array_expr_prefix_full:
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
   return_buf_frame d c sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func c cx es s /\
@@ -532,6 +536,7 @@ Theorem for_array_expr_prefix_full:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G1 t /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
@@ -1348,11 +1353,15 @@ Theorem for_memory_relayout_element_joint_frame:
     lookup_var xd t = SOME dw /\ ptr_covers Gf tnf xd t capacity
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  `compile_store_memory_typed c (Var xd) dty (Var xs) sty sa = ((),sb)` by
-    fs[compile_iter_elem_copy_def, compile_store_memory_def] >>
+  `compile_store_memory c (Var xs) (Var xd) dty sty sa = ((),sb)` by
+    fs[compile_iter_elem_copy_def] >>
+  `type_memory_bytes c dty = type_memory_size dtv` by
+    (irule typed_copy_memory_size >> qexists_tac `tenv` >> simp[] >>
+     metis_tac[]) >>
   `ptr_covers G tn xd s (type_memory_size dtv)` by
     (irule ptr_covers_mono >> qexists_tac `capacity` >> asm_rewrite_tac[]) >>
-  drule_all compile_store_memory_typed_origin_ptr_path >>
+  `is_bytestring_type dty ==> is_bytestring_type sty` by simp[] >>
+  drule_all logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   qpat_assum `typed_copy_state_frame _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
@@ -1408,11 +1417,12 @@ Theorem for_memory_bulk_element_joint_frame:
     (n = 0 ==> sb = sa /\ t = s /\ Gf = G /\ tnf = tn)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `same_memory_layout c sty dty` by
+    (qpat_assum `dty = sty \/ tuple_memory_layout_eq dty sty` strip_assume_tac >>
+     simp[same_memory_layout_def, punnable_reflexive] >>
+     drule tuple_memory_layout_eq_same_layout >> simp[same_memory_layout_def]) >>
   `compile_copy_memory (Var xd) (Var xs) n sa = ((),sb)` by
-    (qpat_assum `n = type_memory_bytes c dty` SUBST1_TAC >>
-     qpat_x_assum `dty = sty \/ tuple_memory_layout_eq dty sty` DISJ_CASES_TAC >>
-     qpat_x_assum `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     simp[compile_iter_elem_copy_def, compile_store_memory_def]) >>
+    gvs[compile_iter_elem_copy_def, compile_store_memory_def] >>
   `memory_layout_rel dtv stv` by
     (irule memoryLayoutSourceTheory.memory_layout_key_evaluated >>
      qexistsl_tac [`sty`, `dty`, `tenv`] >>
@@ -1989,6 +1999,8 @@ Theorem for_nonslot_array_length_checked:
   ?G' tn'.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
        (OK (z with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    (ghost_sites_placed ctx G s ==>
+      ghost_sites_placed ctx G' (z with vs_inst_idx := LENGTH sb.cs_current_insts)) /\
     eval_operand len_op (z with vs_inst_idx := LENGTH sb.cs_current_insts) =
       SOME (n2w (LENGTH vs)) /\
     op_taint tn' len_op = {} /\ op_prov G' len_op = NONE /\
@@ -2013,6 +2025,8 @@ Proof
       op_taint tn' len_op = {} /\ op_prov G' len_op = NONE` suffices_by
     (strip_tac >> drule_all for_array_length_checked_packet >>
      disch_then (qspec_then `explicit` strip_assume_tac) >>
+     `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t` by
+       (disch_tac >> drule_all_then ACCEPT_TAC array_length_loader_ghost_sites_placed) >>
      qexistsl_tac [`G'`, `tn'`] >> gs[Abbr `t`]) >>
   qunabbrev_tac `t` >>
   qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac
@@ -2068,6 +2082,7 @@ Theorem for_nonslot_array_prefix_full:
   gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
   return_buf_frame d c sa s /\ alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func c cx es s /\
@@ -2105,6 +2120,7 @@ Theorem for_nonslot_array_prefix_full:
       t.vs_inst_idx = LENGTH sc.cs_current_insts /\
       stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
+      ghost_sites_placed ctx G' t /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       allocas_from lo t /\ return_buf_frame d c sc t /\
       s.vs_alloca_next <= t.vs_alloca_next /\ alloca_frame c es sa s c ee t /\
@@ -2152,6 +2168,7 @@ Proof
       vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      ghost_sites_placed ctx G1 t /\
       s.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d c cx ee G1 tn1 t /\
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
@@ -2501,6 +2518,9 @@ Resume for_nonslot_array_prefix_full[length]:
   disch_then (qspecl_then [`shadow_ctx`,`PG`]
     (qx_choose_then `G2` (qx_choose_then `tn2`
       (map_every assume_tac o CONJUNCTS)) o BETA_RULE)) >>
+  `ghost_sites_placed ctx G2 t0` by
+    (qpat_assum `ghost_sites_placed ctx G1 u ==> ghost_sites_placed ctx G2 t0`
+       (drule_then ACCEPT_TAC)) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- (qpat_assum `~u.vs_halted` ACCEPT_TAC) >>
   qexistsl_tac [`G2`, `mid`, `INL (NONE,MAP Value xs)`, `t0`, `tn2`] >>

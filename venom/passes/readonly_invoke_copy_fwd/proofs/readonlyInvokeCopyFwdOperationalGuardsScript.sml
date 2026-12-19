@@ -15,7 +15,7 @@ Definition ricf_operational_invariant_def:
   ricf_operational_invariant vs C ctx0 log D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets G0 tn0 <=>
   ricf_heterogeneous_source_ledger vs C stk PG G tn fn inst s n a U B HP H ledger /\
-  ricf_cert_core D (ricf_original_copy_ids C) stk PG G tn fn sites maps targets
+  ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) stk PG G tn fn sites maps targets
     G0 tn0 (ricf_phase_ranges 0 ledger) (ricf_phase_stack_ranges stk ledger) s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
   ricf_support_agree B E tn0 s t /\
@@ -36,7 +36,7 @@ Theorem ricf_operational_initial:
     1 0 [] FEMPTY [] FEMPTY [] {} FEMPTY [] [] FEMPTY entry_taint
 Proof
   strip_tac >>
-  `taint_agree D (ircf_dead (ricf_original_copy_ids C) s []) entry_taint s s` by
+  `taint_agree (ctx_has_dalloca C) D (ircf_dead (ricf_original_copy_ids C) s []) entry_taint s s` by
     simp[taint_agree_def, ld_shared_agree_refl, word_agree_except_def,
          venom_state_component_equality] >>
   drule_all ricf_operational_copy_ledger_initial >> strip_tac >>
@@ -180,7 +180,7 @@ Proof
     (u with vs_inst_idx := SUC s.vs_inst_idx) U B sites` by
     (irule ricf_map_origins_next >> metis_tac[]) >>
   ` (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn).t_mem = tn0.t_mem` by
-    (qpat_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ (u with vs_inst_idx := _) _`
+    (qpat_assum `ricf_cert_core (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _ _ _ _ _ _ (u with vs_inst_idx := _) _`
        mp_tac >>
      pure_rewrite_tac[ricf_cert_core_def, ricf_live_boundary_core_def] >>
      strip_tac >>

@@ -77,10 +77,10 @@ Proof
   (reverse conj_tac >- simp[rb_compile_lit_byte_offset_for]) >>
   BETA_TAC >> gen_tac >> disch_tac >>
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >>
-  (reverse conj_tac >- simp[rb_compile_imm_load_word_for]) >>
+  (reverse conj_tac >- simp[rb_compile_lit_byte_offset_for]) >>
   BETA_TAC >> gen_tac >> disch_tac >>
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >>
-  (reverse conj_tac >- simp[rb_compile_lit_byte_offset_for]) >>
+  (reverse conj_tac >- simp[rb_compile_imm_load_word_for]) >>
   BETA_TAC >> gen_tac >> disch_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> (conj_tac >- simp[rb_emit_void_for]) >>
   first_x_assum irule >> simp[]

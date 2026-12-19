@@ -1429,7 +1429,7 @@ QED
 
 Theorem numeric_add_label_free:
   label_positions_ok inst /\ inst.inst_opcode = ADD /\
-  ~(?op. inst.inst_operands = [op; Label "code_end"]) ==>
+  ~(?op. inst.inst_operands = [Label "code_end"; op]) ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands
 Proof
   strip_tac >> gvs[unitShapeDefsTheory.label_positions_ok_def] >>
@@ -1448,7 +1448,7 @@ Theorem named_numeric_source_no_labels:
   fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
   venom_to_evm_name inst.inst_opcode = SOME name /\
   inst.inst_opcode <> CODECOPY /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) ==>
+  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) ==>
   EVERY (\op. ~is_label_operand op) inst.inst_operands
 Proof
   strip_tac >>
@@ -1478,7 +1478,7 @@ Theorem named_numeric_selected_operands:
   fn_shape_ok fn /\ MEM inst (fn_insts fn) /\
   venom_to_evm_name inst.inst_opcode = SOME name /\
   inst.inst_opcode <> CODECOPY /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) /\
   (selected = compute_operands inst \/
    (is_commutative inst.inst_opcode /\ 2 <= LENGTH (compute_operands inst) /\
     selected = TAKE (LENGTH (compute_operands inst) - 2) (compute_operands inst) ++
@@ -1686,7 +1686,7 @@ Theorem sym_named_numeric_source_emit_core:
   ~is_pre_codegen_opcode inst.inst_opcode /\ inst.inst_opcode <> GAS /\
   inst.inst_opcode <> CODECOPY /\ inst.inst_opcode <> CODESIZE /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) /\
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
   MEM fn ctx.ctx_functions /\
@@ -1763,7 +1763,7 @@ Theorem sym_named_numeric_source_emit:
   ~is_pre_codegen_opcode inst.inst_opcode /\ inst.inst_opcode <> GAS /\
   inst.inst_opcode <> CODECOPY /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
-  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"]) /\
+  ~(?op. inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op]) /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   fn_shape_ok fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
   (selected = compute_operands inst \/
@@ -2899,7 +2899,7 @@ Theorem sym_code_end_add_prepared_layout_mode:
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
-  inst.inst_operands = [op; Label "code_end"] /\ label_positions_ok inst /\
+  inst.inst_operands = [Label "code_end"; op] /\ label_positions_ok inst /\
   sym_kinds_ok cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\
   (selected = [op; Label "code_end"] \/ selected = [Label "code_end"; op]) ==>
@@ -2921,7 +2921,7 @@ QED
 Theorem sym_code_end_add_prepared_layout:
   opaque_use_ok fn /\ label_flow_ok ctx /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = ADD /\
-  inst.inst_operands = [op; Label "code_end"] /\ label_positions_ok inst /\
+  inst.inst_operands = [Label "code_end"; op] /\ label_positions_ok inst /\
   sym_kinds_ok cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\
   (selected = [op; Label "code_end"] \/ selected = [Label "code_end"; op]) ==>
@@ -2963,7 +2963,7 @@ Proof
 QED
 
 Theorem sym_code_end_add_prepared_safe_mode:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -2982,7 +2982,7 @@ Proof
 QED
 
 Theorem sym_code_end_add_prepared_safe:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
   asm_sym_rel p env cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
@@ -3032,7 +3032,7 @@ QED
 
 Theorem sym_code_end_add_result_kinds:
   d < dimword (:256) /\ retpc_shape_ok fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\
   sym_kinds_ok cplan fn ret srest ps ss /\
   ps.ps_stack = residual ++ selected /\ LENGTH selected = 2 /\
@@ -3061,7 +3061,7 @@ Theorem sym_code_end_add_source_emit_core:
     sym_steps_mode allow_own p env own n ss = SymOK ss' /\
     asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' ==>
     R cs' ss') /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\ opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -3099,7 +3099,7 @@ QED
 Theorem sym_code_end_add_source_emit_mode_conditional:
   (!n cs ss ss'. R cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
     ?cs'. asm_steps slo (build_offset_to_pc p) p n cs = AsmOK cs' /\ R cs' ss') /\
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\
   opaque_use_ok fn /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\ fn_shape_ok fn /\
@@ -3131,7 +3131,7 @@ Proof
 QED
 
 Theorem sym_code_end_add_source_emit:
-  inst.inst_opcode = ADD /\ inst.inst_operands = [op; Label "code_end"] /\
+  inst.inst_opcode = ADD /\ inst.inst_operands = [Label "code_end"; op] /\
   inst.inst_outputs = [x] /\
   opaque_use_ok fn /\ label_flow_ok ctx /\ fn_shape_ok fn /\
   MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\

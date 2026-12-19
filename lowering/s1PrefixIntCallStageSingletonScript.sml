@@ -142,6 +142,7 @@ Theorem intcall_stage_singleton_prefix_at_cut:
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+  ghost_sites_placed ctx G s /\
   return_buf_frame d ce si s /\ alloca_history func s /\
   (!H. valid_horizon cx st0 H esi.storage_trace ==>
     stmt_state_rel H ctx func ce cx esi s /\
@@ -218,6 +219,7 @@ Theorem intcall_stage_singleton_prefix:
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
+  ghost_sites_placed ctx G s /\
   return_buf_frame d ce si s /\ alloca_history func s /\
   (!H. valid_horizon cx st0 H esi.storage_trace ==>
     stmt_state_rel H ctx func ce cx esi s /\

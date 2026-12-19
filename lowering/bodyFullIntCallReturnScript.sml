@@ -112,6 +112,7 @@ Theorem intcall_return_full_owned_kept:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -174,6 +175,7 @@ Theorem intcall_return_full_owned_kept:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -225,9 +227,14 @@ Proof
           qpat_assum `compile_expr cenv ty _ sa = _` (irule_at Any) >>
           qpat_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) _` (irule_at Any) >>
           qpat_assum `cenv.ce_func_info _ = _` (irule_at Any) >>
+          `MEM callee ctx.ctx_functions` by
+            (qpat_assum `gas_invoke_entry (ctx,func) t callee entered`
+                (strip_assume_tac o REWRITE_RULE [gas_invoke_entry_def]) >>
+             drule venomInstTheory.lookup_function_MEM >> simp[]) >>
           qhdtm_assum `gas_invoke_entry` (irule_at Any) >>
           simp[] >>
-          pop_assum (qx_choosel_then [`res`,`ee`,`r`,`Gc`,`tc`] strip_assume_tac o BETA_RULE) >>
+          qpat_x_assum `?res ee r Gc tc. _`
+            (qx_choosel_then [`res`,`ee`,`r`,`Gc`,`tc`] strip_assume_tac o BETA_RULE) >>
           qexistsl_tac [`tc`,`res`,`r`,`penv`,`marks`,`ee`,`H`,`Gc`] >>
           simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
           rpt strip_tac >>
@@ -335,6 +342,7 @@ Theorem intcall_return_full_owned:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -394,6 +402,7 @@ Theorem intcall_return_full_owned:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -496,6 +505,7 @@ Theorem intcall_return_full:
            ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\
          t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
+         ghost_sites_placed ctx G t' /\
          alloca_history func t' /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
          s0.vs_alloca_next <= t'.vs_alloca_next /\
@@ -546,6 +556,7 @@ Theorem intcall_return_full:
              (post_value_type cenv (Call ann (IntCall abstract (src,name)) es dflt)) v op t' /\
            t'.vs_current_bb = sb.cs_current_bb /\
            t'.vs_inst_idx = LENGTH sb.cs_current_insts /\
+           ghost_sites_placed ctx G t' /\
            alloca_history func t' /\
            (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
            s0.vs_alloca_next <= t'.vs_alloca_next /\

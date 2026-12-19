@@ -4099,6 +4099,8 @@ Proof
   gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
   ho_match_mp_tac cs_appends_bind >> conj_tac
   >- simp[cs_appends_emit_helpers] >>
+  gen_tac >> ho_match_mp_tac cs_appends_bind >> conj_tac
+  >- simp[cs_appends_emit_helpers] >>
   gen_tac >> ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >>
       rpt (ho_match_mp_tac cs_appends_bind >> conj_tac
@@ -4432,13 +4434,11 @@ Proof
           Cases_on `tail` >> simp[]
           >- (ho_match_mp_tac ctor_lower_value_first_emission >> metis_tac[listTheory.MEM]) >>
           simp[cs_extends_refl]) >>
-      gen_tac >> ho_match_mp_tac first_emission_strong >>
-      ho_match_mp_tac first_emission_strong_bind >> conj_tac
-      >- (rpt gen_tac >> strip_tac >> irule (cj 3 first_emission_emit_helpers) >>
-          goal_assum $ drule_at Any >> simp[]) >>
-      gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
-      ho_match_mp_tac cs_appends_bind >> simp[cs_appends_emit_helpers, cs_appends_return] >>
-      simp[cs_appends_def, cs_extends_refl]) >>
+      gen_tac >> ho_match_mp_tac first_emission_strong >> rpt gen_tac >>
+      Cases_on `compile_send addr_op val_op gas_op st2'` >>
+      simp[comp_bind_def, pairTheory.UNCURRY] >> strip_tac >> gvs[] >>
+      qpat_assum `compile_send _ _ _ _ = _`
+        (mp_then Any mp_tac first_emission_compile_send) >> simp[]) >>
   ho_match_mp_tac first_emission_strong >> metis_tac[ctor_invalid_stack_first_emission_strong]
 QED
 
@@ -4906,6 +4906,7 @@ Proof
   ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_alloc_buffer] >>
   rpt gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
   ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_return_value_decode] >>
+  rpt gen_tac >> ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_emit_op] >>
   rpt gen_tac >> ho_match_mp_tac ci_mono_ignore_bind >>
   simp[ci_mono_compile_abi_decode, ci_mono_comp_return]
 QED

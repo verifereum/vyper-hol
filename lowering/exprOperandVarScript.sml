@@ -729,9 +729,16 @@ Proof
   irule freshWritesTheory.not_fresh_at_mono >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
   qexists `sm` >> reverse conj_tac >- metis_tac[] >>
-  metis_tac[ci_mono_compile_return_value_decode,
-            cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND,
-            arithmeticTheory.LESS_EQ_TRANS]
+  rename1 `compile_return_value_decode _ _ sm = (_,decoded)` >>
+  rename1 `emit_op ADD _ decoded = (_,bounded)` >>
+  rename1 `compile_abi_decode_to_buf _ _ _ _ _ _ bounded = (_,finished)` >>
+  `sm.cs_next_var <= decoded.cs_next_var` by
+    metis_tac[ci_mono_compile_return_value_decode, ci_mono_def, pairTheory.SND] >>
+  `decoded.cs_next_var <= bounded.cs_next_var` by
+    metis_tac[cj 1 compiler_counter_emit, pairTheory.SND] >>
+  `bounded.cs_next_var <= finished.cs_next_var` by
+    metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND] >>
+  gvs[] >> decide_tac
 QED
 
 Theorem compiler_internal_call_var:
@@ -1260,6 +1267,9 @@ Proof
     (builtin_stack_var_tac >>
      metis_tac[exprSafeOperandBuiltinsTheory.compile_floor_safe_operand,
                exprSafeOperandTheory.safe_operand_def])
+  >~ [`compile_shift _ _ _ _ _`] >-
+    (builtin_stack_var_tac >>
+     metis_tac[compile_shift_safe_operand, exprSafeOperandTheory.safe_operand_def])
   >~ [`compile_pow_mod256 _ _ _`] >-
     (builtin_stack_var_tac >>
      metis_tac[exprSafeOperandTheory.compile_pow_mod256_safe_operand,
@@ -2608,6 +2618,7 @@ Resume compiler_expr_body_reserved_cong[builtin]:
   >~ [`PowMod256`] >- suspend "builtin_powmod"
   >~ [`NamedConst`] >- suspend "builtin_namedconst"
   >~ [`BoolChain _ _`] >- suspend "builtin_boolchain"
+  >~ [`Builtin _ Shift _`] >- simp[compile_expr_body_def, LET_THM]
 QED
 
 Resume compiler_expr_body_reserved_cong[builtin_namedconst]:

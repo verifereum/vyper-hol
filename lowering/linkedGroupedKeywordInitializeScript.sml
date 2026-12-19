@@ -43,7 +43,8 @@ Theorem grouped_omitted_initializers_mods:
       off 0 hi sha = ((),shb) /\
     fn_has_code sa sb fn /\ fn_has_code sha shb shfn /\ gas_shadow_state sa sha /\
     LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-      dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+      dst = Var p /\ runtime_constant_expr mods e /\
+      type_widens_to (get_tenv cx) (expr_type e) ty /\
       (!es'. expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env es' ==>
         expr_body_pre_mods mods (ce with ce_vars := FEMPTY) cx env e es') /\
       lower_value compile_expr (ce with ce_vars := FEMPTY) ty e =
@@ -78,6 +79,7 @@ Theorem grouped_omitted_initializers_mods:
       storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
     expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env es /\
+    ghost_sites_placed ctx G s /\
     alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
     ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
@@ -94,6 +96,7 @@ Theorem grouped_omitted_initializers_mods:
         storage_well_formed_on cx ee (FST H) /\
         ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx ee J tz u /\
         ee.scopes = es.scopes /\ alloca_history fn u /\
+        ghost_sites_placed ctx J u /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
         ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
         u.vs_inst_idx = LENGTH sb.cs_current_insts)
@@ -202,6 +205,8 @@ QED
 
 Resume grouped_omitted_initializers_mods[store]:
   `w2n (n2w h2':256 word) = h2'` by simp[wordsTheory.w2n_n2w] >>
+  `acyclic_struct_metadata ce.ce_struct_fields` by
+    (drule contract_inv_acyclic_struct_metadata >> simp[]) >>
   `local_ptrs_reserved (ce with ce_vars := FEMPTY) sa` by
     simp[local_ptrs_reserved_def, FLOOKUP_EMPTY] >>
   mp_tac (Q.INST [`dst` |-> `p`, `b` |-> `n2w h2':256 word`,

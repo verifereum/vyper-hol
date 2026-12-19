@@ -19,7 +19,7 @@ Theorem abi_valid_allocated_bytes_input:
     st en base_op hi src dst B L xs p d dstid live ceiling s ==>
   ?at payload.
     abi_decoder_valid_bytes_pre n at (DROP p xs) payload st src dst MLOAD
-      base_op hi B p d (abi_decoder_prune_vars st.cs_next_var s) /\
+      base_op hi 0 (B+p) d (abi_decoder_prune_vars st.cs_next_var s) /\
     type_to_abi_dec_info sf ce ty = DecBytestring n /\
     type_memory_bytes ce ty = abi_decode_bytes_copy_size n /\
     (!mem. val_in_memory (BaseTV (BytesT (Dynamic n))) (vyperValue$BytesV payload) d mem /\
@@ -64,12 +64,16 @@ Proof
   qexistsl_tac [`at`, `payload`] >>
   asm_simp_tac bool_ss [abi_decoder_valid_bytes_pre_def, abi_decoder_prune_fresh,
     abi_decoder_prune_eval, abi_decoder_prune_source, abi_decode_source_def,
-    abi_decode_source_opcode_def] >>
+    abi_decode_source_opcode_def, arithmeticTheory.ADD_CLAUSES] >>
   `B+p+LENGTH (DROP p xs) < dimword (:256)` by
     (simp[LENGTH_DROP] >> decide_tac) >>
   `p+LENGTH (DROP p xs) <= L` by simp[LENGTH_DROP] >>
-  (simp[] >> conj_tac >- gvs[] >>
-   qexists_tac `L` >> simp[] >> decide_tac)
+  `B+p+LENGTH (DROP p xs) <= B+L` by decide_tac >>
+  `eval_operand base_op s = SOME (0w:bytes32)` by simp[eval_operand_def] >>
+  `hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
+      B+p+LENGTH (DROP p xs) <= h /\ h < dimword (:256)` by
+    (disj2_tac >> qexists_tac `B+L` >> asm_rewrite_tac []) >>
+  gvs[] >> qexists_tac `B+L` >> simp[LESS_MOD]
 QED
 
 Theorem abi_valid_allocated_bytes_reach:
@@ -191,7 +195,11 @@ Proof
     enc (vyper_to_abi_type env ty) (dec (vyper_to_abi_type env ty) (DROP p xs))` by
     simp[abi_decode_source_def] >>
   qhdtm_assum `EVERY` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [EVERY_DEF]) >>
-  drule_all abi_decoder_primitive_memory_reentry >> strip_tac >>
+  `eval_operand base_op s = SOME (0w:bytes32)` by simp[eval_operand_def] >>
+  `B+p < dimword (:256) /\ d < dimword (:256)` by
+    (fs[abi_malformed_allocated_window_def] >> decide_tac) >>
+  drule_all (SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES]
+    (Q.INST [`B` |-> `0`] abi_decoder_primitive_memory_reentry)) >> strip_tac >>
   drule_all abi_decoder_word_reentry_code >> strip_tac >>
   drule_all abi_decoder_clamped_word_shape >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)

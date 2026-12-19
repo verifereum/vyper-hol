@@ -47,7 +47,7 @@ Proof
     (qx_gen_tac `v` >> strip_tac >>
      fs[opaque_use_ok_def, retpc_use_ok_def] >>
      qpat_x_assum `!inst' x. _` (qspecl_then [`inst`,`v`] mp_tac) >> simp[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   drule_all ricf_opaque_frame_operand >> strip_tac >>

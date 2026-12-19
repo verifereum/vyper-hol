@@ -61,12 +61,6 @@ Proof
   rpt (pairarg_tac >> fs[])
 QED
 
-Theorem erasure_store[simp,local]:
-  compile_store_memory (ce with ce_func_defaults := ds) = compile_store_memory ce
-Proof
-  simp[FUN_EQ_THM, compile_store_memory_def]
-QED
-
 Theorem erasure_unwrap[simp,local]:
   unwrap_value (ce with ce_func_defaults := ds) vv = unwrap_value ce vv
 Proof
@@ -88,6 +82,12 @@ Proof
   ho_match_mp_tac punnable_ind >>
   rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
   once_rewrite_tac[punnable_def] >> fs[]
+QED
+
+Theorem erasure_store[simp,local]:
+  compile_store_memory (ce with ce_func_defaults := ds) = compile_store_memory ce
+Proof
+  simp[FUN_EQ_THM, compile_store_memory_def, same_memory_layout_def]
 QED
 
 Theorem erasure_ifexp_arm[simp,local]:

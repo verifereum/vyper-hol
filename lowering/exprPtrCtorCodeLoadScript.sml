@@ -560,30 +560,97 @@ Theorem code_copy_ctor_one_ptr:
       ptr_covers Gf tnf p t n)
 Proof
   simp[immutable_copy_one_def, immutable_comp_bind_cases] >> strip_tac >>
-  drule_all code_copy_ctor_read_prefix >>
-  disch_then (strip_assume_tac o SPEC_ALL) >>
-  rename1 `copy_runtime_frame sa s sm t` >>
-  `not_fresh_at sm root` by
+  rename1 `compile_lit_byte_offset src off sa = (src_op,s1)` >>
+  rename1 `compile_lit_byte_offset (Var root) off s1 = (dst_op,s2)` >>
+  rename1 `compile_imm_load_word T imm src_op s2 = (value,s3)` >>
+  drule_all code_copy_ctor_source_offset >>
+  disch_then (qspecl_then [`fn`, `PG`, `D`]
+    (qx_choose_then `G1` (qx_choose_then `tn1` (qx_choose_then `t1` strip_assume_tac)))) >>
+  `not_fresh_at s1 root` by
     (fs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[LESS_EQ_TRANS]) >>
-  `lookup_var root t = SOME b` by fs[copy_runtime_frame_def] >>
-  `ptr_covers Gf tnf root t capacity` by metis_tac[] >>
-  `w2n b + off < dimword(:256)` by simp[] >>
-  drule_all code_copy_ctor_write_suffix >>
-  disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  qexistsl [`Gf'`, `tnf'`, `t'`] >> simp[] >>
-  `!p. not_fresh_at sa p ==> not_fresh_at sm p` by
-    (fs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[LESS_EQ_TRANS]) >>
+  `lookup_var root t1 = SOME b` by fs[copy_runtime_frame_def] >>
+  `ptr_covers G1 tn1 root t1 capacity` by metis_tac[] >>
+  `copy_old_operand s1 (Var root) /\ eval_operand (Var root) t1 = SOME b /\
+    op_taint tn1 (Var root) = {}` by (simp[copy_old_operand_def, eval_operand_def] >> fs[ptr_covers_def]) >>
+  drule_all (Q.INST [`src` |-> `Var root`, `sa` |-> `s1`]
+    code_copy_source_offset) >>
+  disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`]
+    (qx_choose_then `G2` (qx_choose_then `tn2` (qx_choose_then `t2` strip_assume_tac)))) >>
+  `inst_seq_ptr D lo ctx fn PG G1 tn1 (emitted_insts s1 s2) t1 G2 tn2` by
+    (qpat_x_assum `!k. inst_seq_ptr _ _ _ _ _ G1 tn1 _ _ _ _`
+      (qspec_then `t1.vs_inst_idx` mp_tac) >> simp[]) >>
+  `w2n b + off < dimword (:256)` by decide_tac >>
+  drule_all (Q.INST [`n` |-> `32`] code_copy_destination_coverage) >>
+  disch_then (qx_choose_then `p` strip_assume_tac) >>
+  `copy_old_operand s2 src_op /\ eval_operand src_op t2 = SOME (a + n2w off) /\
+    op_taint tn2 src_op = {}` by
+    (conj_tac >- (irule copy_old_operand_mono >> qexists_tac `s1` >> fs[copy_runtime_frame_def]) >>
+     conj_tac >- metis_tac[copy_runtime_frame_operand] >>
+     `op_taint tn2 src_op = op_taint tn1 src_op` by
+       (irule old_operand_taint_frame >> qexists_tac `s1` >> fs[copy_old_operand_def]) >>
+     simp[]) >>
+  `op_prov G2 src_op = NONE` by metis_tac[old_operand_prov_frame] >>
+  mp_tac (Q.INST [`sa` |-> `sa`, `s` |-> `s`, `sm` |-> `s1`,
+    `t` |-> `t1`, `Gf` |-> `G1`, `G` |-> `G`, `tnf` |-> `tn1`,
+    `tn` |-> `tn`, `imm` |-> `imm`] ctor_region_frame) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`sa` |-> `s1`, `s` |-> `t1`, `sm` |-> `s2`,
+    `t` |-> `t2`, `Gf` |-> `G2`, `G` |-> `G1`, `tnf` |-> `tn2`,
+    `tn` |-> `tn1`, `imm` |-> `imm`] ctor_region_frame) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  drule_all code_copy_ctor_load >>
+  disch_then (qspecl_then [`fn`, `PG`, `D`]
+    (qx_choose_then `G3` (qx_choose_then `tn3` (qx_choose_then `t3` strip_assume_tac)))) >>
+  suspend "store"
+QED
+
+Resume code_copy_ctor_one_ptr[store]:
+  `copy_old_operand s3 dst_op /\ eval_operand dst_op t3 = SOME (b + n2w off)` by
+    metis_tac[copy_old_operand_mono, copy_runtime_frame_def, copy_runtime_frame_operand] >>
+  `ptr_covers G3 tn3 p t3 32` by fs[copy_old_operand_def] >>
+  qpat_x_assum `dst_op = Var p` SUBST_ALL_TAC >>
+  drule_all code_copy_ctor_store >>
+  disch_then (qspecl_then [`fn`, `PG`, `D`]
+    (qx_choose_then `G4` (qx_choose_then `tn4` (qx_choose_then `t4` strip_assume_tac)))) >>
+  qexistsl [`G4`, `tn4`, `t4`] >> simp[] >>
   rpt conj_tac
   >- metis_tac[copy_runtime_frame_trans]
-  >- (irule emitted_inst_seq_ptr_uniform_compose >>
-      qexistsl [`Gf`, `sm`, `t`, `tnf`] >>
-      fs[copy_runtime_frame_def, inst_extends_def])
+  >- suspend "compose"
   >- (gen_tac >>
       mp_tac (Q.INST [`M` |-> `tn.t_mem`, `c` |-> `w2n (b + n2w off : bytes32)`,
                       `d` |-> `w2n (a + n2w off : bytes32)`] store_word_taint_pointwise) >>
       simp[])
-  >> metis_tac[]
+  >>
+  `!p. not_fresh_at sa p ==> not_fresh_at s1 p /\ not_fresh_at s2 p` by
+    (fs[copy_runtime_frame_def, not_fresh_at_def] >> metis_tac[LESS_EQ_TRANS]) >>
+  metis_tac[]
 QED
+
+Resume code_copy_ctor_one_ptr[compose]:
+  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s2 s3)` by
+    metis_tac[ctor_load_word_nonterminators] >>
+  `!op r x y. compile_lit_byte_offset op off x = (r,y) ==>
+    EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts x y)` by
+    (rpt strip_tac >> drule code_offset_insts >>
+     simp[EVERY_MEM] >> metis_tac[is_terminator_def]) >>
+  `!k. inst_seq_ptr D lo ctx fn PG G2 tn2 (emitted_insts s2 sb)
+      (t2 with vs_inst_idx := k) G4 tn4` by
+    (irule emitted_inst_seq_ptr_uniform_compose >>
+     qexistsl [`G3`, `s3`, `t3`, `tn3`] >>
+     fs[copy_runtime_frame_def, inst_extends_def]) >>
+  `copy_runtime_frame s2 t2 sb t4` by metis_tac[copy_runtime_frame_trans] >>
+  `!k. inst_seq_ptr D lo ctx fn PG G1 tn1 (emitted_insts s1 sb)
+      (t1 with vs_inst_idx := k) G4 tn4` by
+    (irule emitted_inst_seq_ptr_uniform_compose >>
+     qexistsl [`G2`, `s2`, `t2`, `tn2`] >>
+     fs[copy_runtime_frame_def, inst_extends_def] >> metis_tac[]) >>
+  `copy_runtime_frame s1 t1 sb t4` by metis_tac[copy_runtime_frame_trans] >>
+  irule emitted_inst_seq_ptr_uniform_compose >>
+  qexistsl [`G1`, `s1`, `t1`, `tn1`] >>
+  fs[copy_runtime_frame_def, inst_extends_def] >> metis_tac[]
+QED
+
+Finalise code_copy_ctor_one_ptr
 
 (* ===== compile_imm_copy_to_memory T: the whole copy ===== *)
 

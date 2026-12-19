@@ -33,7 +33,7 @@ Theorem ricf_operational_positive_copy:
   (ricf_event_copy e (EL b fn.fn_blocks)).inst_operands = [Var dst;Var sv;Lit z] /\
   0 < w2n z /\ occurrence_natural_geometry lo a U B stk s /\
   s.vs_alloca_next <= dimword (:256) /\
-  ricf_cert_core D (ricf_original_copy_ids C) stk PG G tn fn
+  ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) stk PG G tn fn
     sites maps targets G0 tn0 cur curs s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
   ricf_support_agree B E tn0 s t /\
@@ -59,10 +59,10 @@ Theorem ricf_operational_positive_copy:
     u = mcopy db sb (w2n z) s /\
     step_inst fuel C (ricf_event_copy e (EL b fn.fn_blocks)) s = OK u /\
     step_inst fuel Ct nop t = OK t /\
-    ricf_cert_core D (ricf_original_copy_ids C) stk PG G
+    ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) stk PG G
       (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
       fn sites maps targets G0 un (cur UNION {(db,sb,w2n z)}) curs u t /\
-    ricf_cert_core D (ricf_original_copy_ids C) stk PG
+    ricf_cert_core (ctx_has_dalloca C) D (ricf_original_copy_ids C) stk PG
       (step_prov PG G (ricf_event_copy e (EL b fn.fn_blocks)) u)
       (step_taint (ricf_event_copy e (EL b fn.fn_blocks)) s u tn)
       fn sites maps targets G0 un (cur UNION {(db,sb,w2n z)}) curs
@@ -99,7 +99,7 @@ Proof
   drule_at (Pat `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
     ricf_located_copy_cert_activate_ledger >>
   simp[] >>
-  disch_then (drule_at (Pat `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[] >>
   disch_then (drule_at (Pat `ricf_located_event _ _ _ _ _ _ _ _ _`)) >>
   simp[] >> strip_tac >>
@@ -134,7 +134,7 @@ Proof
     by metis_tac[] >>
   simp[] >>
   conj_tac >- simp[Once venomExecSemanticsTheory.step_inst_def] >>
-  drule_at (Pat `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+  drule_at (Pat `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
     ricf_cert_copy_successor >>
   simp[arithmeticTheory.ADD_COMM] >>
   metis_tac[]

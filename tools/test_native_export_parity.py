@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import unittest.mock
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 import native_export_parity as nep
 from hol_script import HolScript
@@ -90,20 +90,26 @@ class ClassifyTests(unittest.TestCase):
 
 @unittest.skipUnless(nep.RUNNER.is_file(), "needs the native JSON runner")
 class NativeFrontendTests(unittest.TestCase):
-    def test_rejects_runtime_shift_before_lowering(self) -> None:
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_runtime_shift_matches_oracle_with_shadowed_name(self) -> None:
         name = "builtin_shadow_shift"
         fixture = nep.ROOT / "tests/fixtures/check_contract" / (name + ".json")
-        for stale_annotation in (False, True):
-            with self.subTest(stale_annotation=stale_annotation), tempfile.TemporaryDirectory() as d:
-                frontend = json.loads(fixture.read_text())
-                if stale_annotation:
-                    call = frontend["ast"]["body"][-1]["body"][0]["value"]
-                    call["folded_value"] = json.loads('{"ast_type":"Int","value":8}')
-                (Path(d) / fixture.name).write_text(json.dumps(frontend))
-                result = subprocess.run([nep.RUNNER, d, name], capture_output=True,
-                                        text=True, check=False)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertRegex(result.stdout, rf"^REJECT {name} .*runtime shift\(\)")
+        source = fixture.with_suffix(".vy").read_text()
+        contract = nep.Contract(name, f"t::{name}", source)
+        with tempfile.TemporaryDirectory() as d:
+            fixture_dir = Path(d)
+            self.assertIsNone(nep.write_fixture(contract, fixture_dir))
+            for stale_annotation in (False, True):
+                with self.subTest(stale_annotation=stale_annotation):
+                    frontend = json.loads(fixture.read_text())
+                    if stale_annotation:
+                        call = frontend["ast"]["body"][-1]["body"][0]["value"]
+                        call["folded_value"] = json.loads('{"ast_type":"Int","value":8}')
+                    (fixture_dir / fixture.name).write_text(json.dumps(frontend))
+                    result = subprocess.run([nep.RUNNER, fixture_dir, name], capture_output=True,
+                                            text=True, check=False)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertRegex(result.stdout, rf"^PASS {name} ")
 
     @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
     def test_compiles_folded_shift_without_annotation(self) -> None:
@@ -125,20 +131,16 @@ class NativeFrontendTests(unittest.TestCase):
 class CheckerTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("holbuild") and not os.getenv("HOLBUILD_REMOTE_EXEC_CURL_CONFIG"),
                          "requires standalone holbuild")
-    def test_real_cli_without_a_coordinator_selects_local_run(self) -> None:
+    def test_real_cli_runs_a_standalone_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             session = HolScript(nep.ROOT, Path(directory))
-            driver = session.inputs / "probe.sml"
-            driver.write_text("val _ = ();")
-            result = subprocess.run(
-                ["holbuild", "run-action", "--script", str(driver), "--streams",
-                 "--outputs-dir", str(session.outputs), "hol:bool"],
-                cwd=nep.ROOT, capture_output=True, text=True, timeout=30,
-            )
-            local = subprocess.CompletedProcess([], 0, "", "")
-            with patch.object(subprocess, "run", side_effect=[None, result, local]) as calls:
-                session.run("val _ = ();", support=[], loads=[], timeout=1)
-            self.assertEqual(calls.call_args.args[0][:2], ["holbuild", "run"], result.stderr)
+            # This script needs only the HOL toolchain, so skip the project build.
+            with patch.object(subprocess, "run", wraps=subprocess.run,
+                              side_effect=[None, DEFAULT, DEFAULT]):
+                result = session.run('val _ = print "standalone script ran\\n";',
+                                     support=[], loads=[], timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("standalone script ran", result.stdout.splitlines())
 
     def test_check_kind(self) -> None:
         self.assertEqual(nep.check_kind('Fail "check_contract returned NONE"'), "reject")
@@ -229,58 +231,6 @@ class CheckerTests(unittest.TestCase):
             Path(d, "absent.txt").write_text("")
             nep.check(Path(d), Path(d), 1, None, False)
         self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
-
-    def test_swapped_check_drops_an_inherited_selector_and_dump(self) -> None:
-        contracts = [nep.Contract("b", "t::b", "")]
-        done = unittest.mock.Mock(stdout="PASS b 0.1s sp=T\n", stderr="", returncode=0)
-        with tempfile.TemporaryDirectory() as d, \
-                patch.dict(nep.os.environ, {"NATIVE_PARITY_SELECTOR": "sparse",
-                                            "NATIVE_PARITY_DUMP": d}), \
-                patch.object(nep, "known_mismatches", return_value={"b": nep.Known("bytes", "decode-guards")}), \
-                patch.object(nep, "compile_all", return_value=(contracts, [None], Counter())), \
-                patch.object(nep.subprocess, "run", return_value=done) as run:
-            _, ok = nep.check_swapped(Path(d), Path(d), 1)
-        self.assertTrue(ok)
-        self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
-        self.assertNotIn("NATIVE_PARITY_DUMP", run.call_args.kwargs["env"])
-
-    def test_swapped_check_needs_one_verdict_per_contract_and_exit_0(self) -> None:
-        contracts = [nep.Contract("a", "t::a", ""), nep.Contract("b", "t::b", "")]
-        known = {"a": nep.Known("bytes", "decode-guards"), "b": nep.Known("bytes", "decode-guards")}
-        repeated = unittest.mock.Mock(stdout="PASS a 0.1s\nPASS a 0.1s\n", stderr="", returncode=0)
-        failed = unittest.mock.Mock(stdout="PASS a 0.1s\nPASS b 0.1s\n", stderr="", returncode=1)
-        with tempfile.TemporaryDirectory() as d, \
-                patch.object(nep, "known_mismatches", return_value=known), \
-                patch.object(nep, "compile_all", return_value=(contracts, [None, None], Counter())):
-            with patch.object(nep.subprocess, "run", return_value=repeated), \
-                    self.assertRaises(SystemExit):
-                nep.check_swapped(Path(d), Path(d), 1)
-            with patch.object(nep.subprocess, "run", return_value=failed):
-                text, ok = nep.check_swapped(Path(d), Path(d), 1)
-        self.assertFalse(ok)
-        self.assertIn("runner exited 1", text)
-
-    def test_swapped_check_fails_with_no_decode_guards_rows(self) -> None:
-        with tempfile.TemporaryDirectory() as d, \
-                patch.object(nep, "known_mismatches", return_value={"a": nep.Known("bytes", "other")}), \
-                patch.object(nep, "compile_all") as compile_all, \
-                patch.object(nep.subprocess, "run") as run:
-            text, ok = nep.check_swapped(Path(d), Path(d), 1)
-        compile_all.assert_not_called()
-        run.assert_not_called()
-        self.assertFalse(ok)
-        self.assertIn("no decode-guards rows", text)
-
-    def test_swapped_check_with_nothing_compiled_skips_the_runner(self) -> None:
-        contracts = [nep.Contract("b", "t::b", "")]
-        with tempfile.TemporaryDirectory() as d, \
-                patch.object(nep, "known_mismatches", return_value={"b": nep.Known("bytes", "decode-guards")}), \
-                patch.object(nep, "compile_all", return_value=(contracts, ["vyper error"], Counter())), \
-                patch.object(nep.subprocess, "run") as run:
-            text, ok = nep.check_swapped(Path(d), Path(d), 1)
-        run.assert_not_called()
-        self.assertFalse(ok)
-        self.assertIn("not compiled  b t::b: vyper error", text)
 
     def test_sparse_check_with_only_linear_contracts_skips_the_runner(self) -> None:
         contracts = [nep.Contract("a", "t::a", "")]

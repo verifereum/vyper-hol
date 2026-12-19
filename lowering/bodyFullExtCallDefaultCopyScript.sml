@@ -39,11 +39,12 @@ Theorem extcall_default_copy_capacity_joint:
        (i IN tm.t_mem <=> i IN tn.t_mem)) /\
     tm.t_stor = tn.t_stor /\ tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
     u.vs_current_bb = b.cs_current_bb /\ u.vs_current_bb = s.vs_current_bb /\
-    u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted
+    u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `compile_copy_memory (Var dst) src (type_memory_size tv) a = ((),b)` by
-    fs[compile_store_memory_def] >>
+    fs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `type_memory_size tv = 0`
   >- (`b = a` by fs[compile_copy_memory_zero] >>
       drule_all return_zero_wf_memory >> strip_tac >>

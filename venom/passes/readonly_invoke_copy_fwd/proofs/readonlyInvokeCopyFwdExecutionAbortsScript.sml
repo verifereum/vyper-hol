@@ -16,12 +16,12 @@ Theorem ricf_execution_static_effect_abort:
     Abort ExHalt_abort (halt_state (set_returndata [] t))
 Proof
   strip_tac >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G rt s t` by
     fs[ricf_execution_invariant_def] >>
   `t.vs_call_ctx = s.vs_call_ctx /\
    (!op. IS_SOME (eval_operand op s) = IS_SOME (eval_operand op t))` by
-    (qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_call_ctx >> drule taint_agree_labels >>
      drule taint_agree_operand_defined >>

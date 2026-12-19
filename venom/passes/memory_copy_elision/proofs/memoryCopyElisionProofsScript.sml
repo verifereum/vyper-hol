@@ -627,8 +627,10 @@ Triviality bp_handle_inst_fst_eq[local]:
     FST (bp_handle_inst bp inst) =
       (bp_get_ptrs (SND (bp_handle_inst bp inst)) out <> bp_get_ptrs bp out)
 Proof
-  rpt strip_tac >>
-  simp[bp_handle_inst_def, LET_THM]
+  rpt strip_tac >> simp[bp_handle_inst_def] >>
+  qmatch_goalsub_abbrev_tac `bp_add_possible_ptrs bp out ps` >>
+  simp[bp_add_possible_ptrs_def] >>
+  rpt IF_CASES_TAC >> simp[bp_get_ptrs_update]
 QED
 
 Triviality bp_handle_inst_fst_ext[local]:
@@ -4417,6 +4419,8 @@ Theorem copy_elision_function_correct_proof:
     wf_function fn /\
     fn_inst_wf fn /\
     wf_ssa fn /\
+    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> DALLOCA /\
+       inst.inst_opcode <> BUMP) /\
     s.vs_inst_idx = 0 /\
     ~s.vs_call_ctx.cc_static /\
     fn_entry_label fn = SOME s.vs_current_bb /\

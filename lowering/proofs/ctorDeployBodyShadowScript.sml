@@ -234,7 +234,7 @@ Proof
   drule_all ctor_code_setup_extension >> strip_tac >>
   drule_all ctor_code_tail_extensions >> strip_tac >>
   `fn_has_code sa tb
-     (mk_raw_function "__deploy" (all_blocks t_final))` by
+     (mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks t_final)))` by
     (qspecl_then [`initial_compile_state "__deploy"`, `sa`, `tb`, `tj`,
        `t_exit`, `t_final`, `"__deploy"`] mp_tac ctor_code_intervals_contained >>
      simp[]) >>
@@ -245,7 +245,7 @@ Proof
     (fs[gas_shadow_function_def] >>
      qpat_x_assum `_ with fn_blocks := _ = func` (mp_tac o
        Q.AP_TERM `ir_function_fn_name`) >> simp[]) >>
-  `g = mk_raw_function "__deploy" (all_blocks t_final)` by
+  `g = mk_raw_function "__deploy" (order_abi_encode_blocks (all_blocks t_final))` by
     (irule deploy_body_shadow_name_unique >> simp[mk_raw_function_def] >>
      qexists_tac `su.cu_context.ctx_functions` >>
      fs[lowering_context_ok_def, ctx_fn_names_def, mk_raw_function_def]) >>

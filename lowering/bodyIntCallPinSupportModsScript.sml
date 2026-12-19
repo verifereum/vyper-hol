@@ -55,14 +55,6 @@ Proof
   rpt (pairarg_tac >> fs[])
 QED
 
-Theorem compile_store_memory_module_pin:
-  !ce src a b dt st_ty.
-    compile_store_memory (ce with ce_module := src) a b dt st_ty =
-    compile_store_memory ce a b dt st_ty
-Proof
-  simp[compile_store_memory_def, typed_copy_module_pin, type_memory_bytes_module_pin]
-QED
-
 Theorem same_memory_layout_module_pin:
   same_memory_layout (ce with ce_module := src) arm_ty ret_ty =
   same_memory_layout ce arm_ty ret_ty
@@ -74,6 +66,15 @@ Proof
      rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
      once_rewrite_tac[punnable_def] >> fs[type_memory_bytes_module_pin]) >>
   simp[same_memory_layout_def, type_memory_bytes_module_pin]
+QED
+
+Theorem compile_store_memory_module_pin:
+  !ce src a b dt st_ty.
+    compile_store_memory (ce with ce_module := src) a b dt st_ty =
+    compile_store_memory ce a b dt st_ty
+Proof
+  simp[compile_store_memory_def, typed_copy_module_pin, type_memory_bytes_module_pin,
+       same_memory_layout_module_pin]
 QED
 
 Theorem compile_ifexp_arm_module_pin:
