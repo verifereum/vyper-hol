@@ -4,7 +4,7 @@ Ancestors
   loadElimTraceOccurrences loadElimRootDominance loadElimReachedNormalize
   loadElimOccurrence loadElimLastWriter loadElimReachableSSA loadElimReachableNormalize
   loadElimExitCurrentness
-  basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs
+  basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs venomMemDefs
   venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic rich_list
   dftGasFromListTraceDefs list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
@@ -88,6 +88,23 @@ Definition le_static_access_ok_def:
       ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) ==>
       ?b z. FLOOKUP t.vs_allocas aid = SOME (b,z) /\ b <= off /\ off + len <= b + z
 End
+
+Theorem le_static_site_disjoint:
+  le_static_sites_ok fn vs k /\
+  aid IN le_static_ids fn /\ ~allocation_is_dynamic dfg (Allocation aid) /\
+  (bid IN le_static_ids fn \/ allocation_is_dynamic dfg (Allocation bid)) /\
+  aid <> bid /\
+  le_site_at dfg vs k aid = SOME (b,z) /\
+  le_site_at dfg vs k bid = SOME (b',z') ==>
+  regions_disjoint (b,z) (b',z')
+Proof
+  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  qabbrev_tac `visit = EL k vs` >> PairCases_on `visit` >>
+  gvs[markerTheory.Abbrev_def, le_static_sites_ok_def, le_site_at_def] >>
+  first_x_assum (qspecl_then [`aid`, `b`, `z`] mp_tac) >> simp[] >>
+  Cases_on `allocation_is_dynamic dfg (Allocation bid)` >>
+  gvs[AllCaseEqs(), regions_disjoint_def] >> metis_tac[]
+QED
 
 Theorem le_dynamic_site_value_at:
   le_dyn_rooted fn vs /\ k < LENGTH vs /\ EL k vs = (e,fn,inst,s) /\
