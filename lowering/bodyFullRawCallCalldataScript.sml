@@ -575,7 +575,8 @@ Resume raw_call_calldata_word_success_to_call_kept[call]:
     (qpat_assum `!D explicit. gas_origin_ptr_path F _ (tout,Gout,tnout) [] (OK t7,G7,tn7)`
        (mp_tac o Q.SPECL [`DF H0`,`gas_explicit_sites ctx shadow_ctx`]) >>
      disch_then
-       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac body_full_path_alloca_history) >>
+       (mp_then (Pat `gas_origin_ptr_path F _ _ _ _`) mp_tac
+          (Q.INST [`retaint` |-> `F`] body_full_path_alloca_history)) >>
      simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ t7 /\ _`
     (qspec_then `H0` (fn frame =>
@@ -1031,7 +1032,7 @@ Theorem raw_call_calldata_vv_full[local]:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Call ann (RawCallCalldataTarget flags) args dflt) es ==>
-  expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+  expr_vv_sim_full F (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Call ann (RawCallCalldataTarget flags) args dflt) es
 Proof
   strip_tac >> rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>

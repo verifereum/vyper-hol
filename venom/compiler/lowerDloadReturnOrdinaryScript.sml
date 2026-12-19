@@ -109,7 +109,8 @@ Proof
     vs0 C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn next g.lf_src` by
     (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC [th]) >>
-     irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` ptrDisciplineTheory.frame_reachable_while_next)) >>
+     metis_tac[]) >>
   simp[Abbr `Goal`] >>
   qexistsl_tac [`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `next`,`g.lf_src`,`g.lf_tgt`,`A`,`g::fs`,`N`,`Y`,`p+1`,`0`] >>

@@ -225,7 +225,8 @@ Resume fmp_cov_point_next[unrestored]:
   gvs[] >> drule_all fmp_cov_source_next >> strip_tac >>
   qexists_tac `inst2` >> simp[] >>
   reverse conj_tac >- fs[] >>
-  irule frame_reachable_while_next >> simp[] >> metis_tac[]
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+  simp[] >> metis_tac[]
 QED
 
 Finalise fmp_cov_point_next

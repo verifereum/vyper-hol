@@ -225,7 +225,8 @@ Proof
   `frame_reachable_while F (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
     f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule frame_reachable_while_next >> simp[is_terminator_def] >>
+    (irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+     simp[is_terminator_def] >>
      conj_tac >- metis_tac[] >>
      metis_tac[dload_control_match_boundary]) >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
@@ -274,7 +275,8 @@ Resume dload_joint_tracked_dloadbytes_complete_next_static[forward]:
 QED
 
 Resume dload_joint_tracked_dloadbytes_complete_next_static[reachable]:
-  rpt strip_tac >> irule frame_reachable_next >>
+  rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_next)) >>
   fs[dload_control_match_def, is_terminator_def] >> metis_tac[]
 QED
 

@@ -522,16 +522,16 @@ fun extend_rhs_tac success exit =
      qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` mp_tac >>
      POP_ASSUM_LIST kall_tac >>
      metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid` by
+  `expr_vv_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid` by
     (irule expr_vv_sim_full_mods_imp >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
      qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       _ ==> expr_sim_full_mods F _ _ _ _ _ _ /\ _`
        (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
                      `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`mid`] mp_tac) >>
      simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `expr_vv_sim_full F _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_vv_sim_full_def] >>
   disch_then (qspecl_then [`st0`,`sp`,`sm`,`shadow_sp`,`shadow_sm`,`vv`,
     `target_state`,`Gm`,`tm`] mp_tac) >>
@@ -1162,7 +1162,7 @@ val extend_stage_rhs_tac =
     dalloca_fmp_headroom inst state` by
     (mp_tac (Q.INST [`D` |-> `DF (H:(bool # 256 word # type_value) list # num list)`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
        `s0` |-> `target_state`, `G0` |-> `Gm`, `tn0` |-> `tm`,
-       `s1` |-> `u`, `G1` |-> `Gr`, `tn1` |-> `trhs`]
+       `s1` |-> `u`, `G1` |-> `Gr`, `tn1` |-> `trhs`, `retaint` |-> `F`]
        gas_origin_ptr_path_dalloca_fmp_headroom) >> asm_rewrite_tac[]) >>
   `!fn inst state. frag_reachable ctx func gu fn inst state ==>
     dalloca_fmp_headroom inst state` by
@@ -1170,7 +1170,7 @@ val extend_stage_rhs_tac =
        (assume_tac o Q.SPEC `DF (H:(bool # 256 word # type_value) list # num list)`) >>
      mp_tac (Q.INST [`D` |-> `DF (H:(bool # 256 word # type_value) list # num list)`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
        `s0` |-> `u`, `G0` |-> `Gr`, `tn0` |-> `trhs`, `marks` |-> `[]`,
-       `s1` |-> `gu`, `G1` |-> `Gg`, `tn1` |-> `tg`]
+       `s1` |-> `gu`, `G1` |-> `Gg`, `tn1` |-> `tg`, `retaint` |-> `F`]
        gas_origin_ptr_path_dalloca_fmp_headroom) >> asm_rewrite_tac[]) >>
   `alloca_inv u` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx rhs_state u`
