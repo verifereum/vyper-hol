@@ -301,7 +301,7 @@ Resume for_storage_array_nil_core_frame[nil_branch]:
     simp[Abbr `v`, Abbr `u`, update_var_def, eval_operand_def,
          lookup_var_def, allocas_from_def, allocas_below_fmp_def,
          op_taint_def, FLOOKUP_UPDATE] >>
-  drule_all decoderNavigationPtrTheory.jnz_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] decoderNavigationPtrTheory.jnz_origin_ptr_path) >>
   simp[Abbr `v`, jump_to_def]
 QED
 
@@ -486,7 +486,7 @@ Theorem for_storage_body_invoke_full_kept:
   !DF lo d ctx shadow_ctx PG func shadow_func cx RetQ tops bindings env id typ
       tyv v ei body env_b ret_ty bc bc1 sb0 sb1 shadow_sb0 shadow_sb1 st0 s G
       tn idx p lvo k dst len.
-    body_stmts_full_ok_mods mods exps cx body /\ (contract_inv mods exps ctx bc cx /\
+    body_stmts_full_ok_mods F mods exps cx body /\ (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env ei /\
     supported_stmts (main_module mods) bindings body /\
@@ -509,7 +509,7 @@ Theorem for_storage_body_invoke_full_kept:
            IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
            IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmts body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
       ret_ty /\ stmts_env bc (InLoop exit incr) ret_ty body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)
       shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\ gas_shadow_state sb0 shadow_sb0 /\
@@ -643,14 +643,14 @@ Proof
   strip_tac >>
   `body_const_cells_agree mods cx envb eb` by
     simp[Abbr `envb`, Abbr `eb`] >>
-  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  rename1 `body_stmts_full_ok_mods F mods exps cx stmts` >>
   `stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
     (InLoop exit incr) RetQ bc (stmts_accesses mods stmts)
     (stmts_env bc (InLoop exit incr) ret_ty stmts)
     (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
     (eval_stmts cx stmts) eb` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+     qpat_x_assum `body_stmts_full_ok_mods F _ _ _ _`
        (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
      disch_then irule >>
      asm_rewrite_tac[] >> conj_tac
@@ -688,7 +688,7 @@ Theorem for_storage_body_invoke_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cx RetQ tops bindings env id typ
       tyv v ei body env_b ret_ty bc bc1 sb0 sb1 shadow_sb0 shadow_sb1 st0 s G
       tn idx p lvo k dst len.
-    body_stmts_full_ok_mods mods exps cx body /\ (contract_inv mods exps ctx bc cx /\
+    body_stmts_full_ok_mods F mods exps cx body /\ (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env ei /\
     supported_stmts (main_module mods) bindings body /\
@@ -711,7 +711,7 @@ Theorem for_storage_body_invoke_full:
            IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
            IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmts body) /\
-    frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
+    frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
       ret_ty /\ stmts_env bc (InLoop exit incr) ret_ty body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)
       shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\ gas_shadow_state sb0 shadow_sb0 /\
@@ -835,7 +835,7 @@ Theorem for_storage_body_invoke_full:
           !u. r = Halt u \/ (?ir. r = IntRet ir u) ==> allocas_below_fmp u))
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  rename1 `body_stmts_full_ok_mods F mods exps cx stmts` >>
   qspecl_then [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
     `cx`,`RetQ`,`tops`,`bindings`,`env`,`id`,`typ`,`tyv`,`v`,`ei`,`stmts`,
     `env_b`,`ret_ty`,`bc`,`bc1`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,
@@ -2195,7 +2195,7 @@ Resume for_storage_array_head_prefix_at_prov[branch]:
           update_var_def, eval_operand_def, lookup_var_def, op_taint_def,
           FLOOKUP_UPDATE, allocas_from_def, allocas_below_fmp_def] >>
      gvs[allocas_from_def, allocas_below_fmp_def]) >>
-  drule_all decoderNavigationPtrTheory.jnz_origin_ptr_path >>
+  drule_all (Q.INST [`retaint` |-> `F`] decoderNavigationPtrTheory.jnz_origin_ptr_path) >>
   disch_then (qspecl_then [`explicit`,`PG`,`G1`,`D`] mp_tac) >>
   simp[Abbr `q`]
 QED
@@ -2262,7 +2262,7 @@ Theorem for_storage_observed_head_from_prefix_kept:
    vs len nb id env p idx lvo sd body st0 explicit PG ep exit incr sa st bc
    sb0 inst bop cur a rs k addr ei s G tn u Gu tnu sF tnF.
     (u.vs_memory = sF.vs_memory /\ tnu.t_mem = tnF.t_mem) /\
-    0 < type_slot_size tyv /\ body_for_full_ok_mods mods exps cx tyv id body vs /\
+    0 < type_slot_size tyv /\ body_for_full_ok_mods F mods exps cx tyv id body vs /\
     id NOTIN FDOM env.var_types /\
     declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
     type_memory_bytes c0 typ < 2 ** 64 /\
@@ -2296,7 +2296,7 @@ Theorem for_storage_observed_head_from_prefix_kept:
         slot_copy_body_insts sa (Var ep) (Var p) (if tr then TLOAD else SLOAD)|> /\
     a::rs = DROP k vs /\ k < LENGTH vs /\ a = PlaceR (StoragePlace tr addr tyv) /\
     ~s.vs_halted /\ storage_trace_domain cx st0 ei.storage_trace /\
-    (k <> 0 ==> body_stmts_full_ok_mods mods exps cx body) /\
+    (k <> 0 ==> body_stmts_full_ok_mods F mods exps cx body) /\
     evaluate_type (get_tenv cx) typ = SOME tyv /\ well_formed_type_value tyv /\
     expr_sim_inv_mods mods c0 cx env ei /\ ce_locals_declared c0 env /\ locals_alloc_ok c0 env /\
     lookup_scopes id ei.scopes = NONE /\
@@ -2411,7 +2411,7 @@ Theorem for_storage_observed_head_from_prefix_kept:
            !aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
                    FLOOKUP z.vs_allocas aid = SOME b) /\
           eval_operand bop z = SOME slot /\ op_taint tnf bop = {} /\ a::rs = DROP j vs /\
-          body_stmts_full_ok_mods mods exps cx body /\
+          body_stmts_full_ok_mods F mods exps cx body /\
           gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb /\
           ctor_immutable_kept lo [] c0 cx sF tnF z tnf)
       (\H res ee gt r. F)
@@ -2466,7 +2466,7 @@ QED
 
 Resume for_storage_observed_head_from_prefix_kept[entry]:
   strip_tac >>
-  rename1 `body_for_full_ok_mods mods exps cx tyv id stmts vs` >>
+  rename1 `body_for_full_ok_mods F mods exps cx tyv id stmts vs` >>
   qabbrev_tac `H0 = storage_trace_horizon ei.storage_trace` >>
   `valid_horizon cx st0 H0 ei.storage_trace` by
     fs[Abbr `H0`, storage_trace_domain_def] >>
@@ -2487,7 +2487,7 @@ Resume for_storage_observed_head_from_prefix_kept[entry]:
      disch_then (qspec_then `id` (qx_choose_then `v` strip_assume_tac)) >>
      qexists `v` >> simp[Abbr `EB`]) >>
   conj_tac >- (qexists `v` >> first_assum ACCEPT_TAC) >>
-  `body_stmts_full_ok_mods mods exps cx stmts` by suspend "activate" >>
+  `body_stmts_full_ok_mods F mods exps cx stmts` by suspend "activate" >>
   `gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit incr))
      (EB (ei with gas_obs:=[]) v)` by suspend "body_gas" >>
   suspend "execute"
@@ -2498,7 +2498,7 @@ Resume for_storage_observed_head_from_prefix_kept[activate]:
   >- (qpat_assum `k <> 0 ==> _` irule >> first_assum ACCEPT_TAC) >>
   `a::rs = vs` by
     (qpat_assum `a::rs = DROP k vs` mp_tac >> simp[]) >>
-  qpat_assum `body_for_full_ok_mods _ _ _ _ _ _ _`
+  qpat_assum `body_for_full_ok_mods F _ _ _ _ _ _ _`
     (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
   qpat_assum `a::rs = vs` (SUBST1_TAC o SYM) >>
   qexistsl [`ei`,`v`,`ei`] >> rewrite_tac [NOT_CONS_NIL, HD] >>
@@ -2695,7 +2695,7 @@ Theorem for_storage_observed_head_from_prefix:
   !DF lo d ctx func cx RetQ lctx c0 e0 sa0 s0 G0 tn0 tr slot dst tyv typ
    vs len nb id env p idx lvo sd body st0 explicit PG ep exit incr sa st bc
    sb0 inst bop cur a rs k addr ei s G tn u Gu tnu.
-    0 < type_slot_size tyv /\ body_for_full_ok_mods mods exps cx tyv id body vs /\
+    0 < type_slot_size tyv /\ body_for_full_ok_mods F mods exps cx tyv id body vs /\
     id NOTIN FDOM env.var_types /\
     declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
     type_memory_bytes c0 typ < 2 ** 64 /\
@@ -2729,7 +2729,7 @@ Theorem for_storage_observed_head_from_prefix:
         slot_copy_body_insts sa (Var ep) (Var p) (if tr then TLOAD else SLOAD)|> /\
     a::rs = DROP k vs /\ k < LENGTH vs /\ a = PlaceR (StoragePlace tr addr tyv) /\
     ~s.vs_halted /\ storage_trace_domain cx st0 ei.storage_trace /\
-    (k <> 0 ==> body_stmts_full_ok_mods mods exps cx body) /\
+    (k <> 0 ==> body_stmts_full_ok_mods F mods exps cx body) /\
     evaluate_type (get_tenv cx) typ = SOME tyv /\ well_formed_type_value tyv /\
     expr_sim_inv_mods mods c0 cx env ei /\ ce_locals_declared c0 env /\ locals_alloc_ok c0 env /\
     lookup_scopes id ei.scopes = NONE /\
@@ -2844,7 +2844,7 @@ Theorem for_storage_observed_head_from_prefix:
            !aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
                    FLOOKUP z.vs_allocas aid = SOME b) /\
           eval_operand bop z = SOME slot /\ op_taint tnf bop = {} /\ a::rs = DROP j vs /\
-          body_stmts_full_ok_mods mods exps cx body /\
+          body_stmts_full_ok_mods F mods exps cx body /\
           gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb)
       (\H res ee gt r. ?ex. res = INR ex /\
         (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) (INR ex) gt r) /\
@@ -2853,7 +2853,7 @@ Theorem for_storage_observed_head_from_prefix:
                                     allocas_below_fmp s))
 Proof
   rpt gen_tac >> strip_tac >>
-  rename1 `body_for_full_ok_mods mods exps cx tyv id stmts vs` >>
+  rename1 `body_for_full_ok_mods F mods exps cx tyv id stmts vs` >>
   qspecl_then [`DF`,`lo`,`d`,`ctx`,`func`,`cx`,`lctx`,`c0`,`e0`,
     `sa0`,`s0`,`G0`,`tn0`,`tr`,`slot`,`dst`,`tyv`,`typ`,`vs`,`len`,`nb`,`id`,
     `env`,`p`,`idx`,`lvo`,`sd`,`stmts`,`st0`,`explicit`,`PG`,`ep`,`exit`,`incr`,

@@ -255,7 +255,7 @@ Theorem for_captured_storage_increment_post[local]:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
     (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G,tn,s) /\
-  k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\
+  k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts /\
   local_ptrs_reserved c0 sa0 /\ ~not_fresh_at sa0 idx /\ ~not_fresh_at sa0 out /\
   (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
@@ -381,7 +381,7 @@ Theorem for_captured_storage_backedge[local]:
   (!x. lvo = Var x ==> x <> idx /\ x <> out) /\
   (!x. bop = Var x ==> x <> idx /\ x <> out) /\
   (keep_ctor ==> ctor_immutable_kept lo accs c0 cx sF tnF s tn) /\
-  k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\
+  k < len /\ body_stmts_full_ok_mods F c0.ce_modules exps cx stmts /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
@@ -457,7 +457,7 @@ Definition for_captured_storage_round_entry_def:
     op_taint tt (Var idx) = {} /\ lookup_var p z = SOME dst /\
     eval_operand lvo z = SOME (n2w len) /\ op_prov GG lvo = NONE /\ op_taint tt lvo = {} /\
     FLOOKUP z.vs_allocas inst.inst_id = SOME (w2n dst,nb) /\ ptr_covers GG tt p z nb /\
-    body_stmts_full_ok_mods c0.ce_modules exps cx stmts
+    body_stmts_full_ok_mods F c0.ce_modules exps cx stmts
 End
 
 (* Run one nonempty round. Cleanup and the backedge both use the actual
@@ -503,7 +503,7 @@ Theorem for_captured_storage_round_from_head_kept:
          IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts stmts) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = (bc1,sb1) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts) shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
   gas_shadow_state sb0 shadow_sb0 /\ gas_shadow_state sb1 shadow_sb1 /\
@@ -681,8 +681,8 @@ Resume for_captured_storage_round_from_head_kept[invoke]:
 QED
 
 Resume for_captured_storage_round_from_head_kept[invoke_body]:
-  qpat_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
-    (mp_then (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`) mp_tac (BETA_RULE for_storage_body_invoke_full_kept)) >>
+  qpat_assum `frame_ret_ok_full_mods F _ _ _ _ _ _`
+    (mp_then (Pat `frame_ret_ok_full_mods F _ _ _ _ _ _`) mp_tac (BETA_RULE for_storage_body_invoke_full_kept)) >>
   disch_then (fn th =>
     qpat_assum `expr_sim_inv_mods _ bc cx _ (_ with scopes := _)`
       (fn pre => qpat_assum `c0.ce_modules = mods` (fn eq =>
@@ -912,7 +912,7 @@ Theorem for_captured_storage_round_from_head:
          IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
          IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts stmts) /\
-  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = (bc1,sb1) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts) shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
   gas_shadow_state sb0 shadow_sb0 /\ gas_shadow_state sb1 shadow_sb1 /\
