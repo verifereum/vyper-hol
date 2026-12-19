@@ -55,10 +55,10 @@ QED
 Triviality folded_blocks:
   !bbs rewrite changed acc.
   SND (FOLDL (\(c, bs) bb.
-    let (c', bb') = rewrite bb in (c \/ c', bs ++ [bb']))
+    UNCURRY (\c' bb'. (c \/ c', bs ++ [bb'])) (rewrite bb))
       (changed, acc) bbs) = acc ++ MAP (SND o rewrite) bbs
 Proof
-  Induct >> fs[LET_THM, pairTheory.UNCURRY, combinTheory.o_DEF, APPEND_ASSOC]
+  Induct >> fs[pairTheory.UNCURRY, combinTheory.o_DEF, APPEND_ASSOC]
 QED
 
 Triviality mapped_blocks_labels:
@@ -148,7 +148,7 @@ Proof
   simp[ircf_transform_function_def] >> pairarg_tac >>
   rename1 `FOLDL _ _ fn.fn_blocks = (changed, blocks)` >>
   qpat_assum `FOLDL _ _ _ = _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [SIMP_RULE (srw_ss()) [LET_THM] folded_blocks] o
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [folded_blocks] o
      AP_TERM ``SND : bool # basic_block list -> basic_block list``) >> gvs[] >>
   mp_tac (Q.SPECL [`fn.fn_blocks`,
     `SND o ircf_transform_block (icf_build_ctx meta fns rma fn)`] mapped_blocks_labels) >>
@@ -227,7 +227,7 @@ Triviality ricf_step_labels:
 Proof
   simp[ricf_function_step_def] >> pairarg_tac >>
   qpat_assum `FOLDL _ _ _ = _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [SIMP_RULE (srw_ss()) [LET_THM] folded_blocks] o
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [folded_blocks] o
      AP_TERM ``SND : bool # basic_block list -> basic_block list``) >> gvs[] >>
   simp[fcg_scan_function_def, fn_insts_def] >>
   irule mapped_blocks_labels >> simp[combinTheory.o_DEF, ricf_block_labels]
