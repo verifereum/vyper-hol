@@ -451,7 +451,8 @@ Proof
   `?bb. lookup_block state.vs_current_bb func.fn_blocks = SOME bb /\
      isPREFIX (emitted_insts sa sb) (DROP state.vs_inst_idx bb.bb_instructions)` by
     (gvs[fn_has_code_def, exprLoweringPropsTheory.same_blocks_def, IS_PREFIX_APPEND] >> simp[DROP_APPEND]) >>
-  `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []` by
+  `FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = [] /\
+    EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
     (qpat_x_assum `compile_store_bytestring _ _ _ = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[compile_store_bytestring_def, compile_bytestring_copy_len_def,
@@ -459,6 +460,18 @@ Proof
           fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
      strip_tac >> gvs[exprLoweringPropsTheory.emitted_insts_def, DROP_APPEND1,
                      venomInstTheory.mk_inst_def]) >>
+  `inst_seq_ptr retaint
+     (<|d_stor := K (K {}); d_trans := K (K {});
+        d_imm := K {}; d_ret := K {}|>) lo ctx func PG G tn
+     (emitted_insts sa sb) state Gf tnf` by
+    (mp_tac (Q.INST
+      [`D` |-> `<|d_stor := K (K {}); d_trans := K (K {});
+                   d_imm := K {}; d_ret := K {}|>`, `fn` |-> `func`]
+      inst_seq_ptr_non_alloca) >>
+     disch_then (qspecl_then
+       [`emitted_insts sa sb`, `state`, `G`, `tn`, `Gf`, `tnf`] mp_tac) >>
+     simp[]) >>
+  qpat_x_assum `inst_seq_ptr F _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all run_inst_seq_gas_origin_ptr_path_mem_safe >>
   disch_then (assume_tac o SPEC_ALL) >>
   qexistsl_tac [`t with vs_inst_idx := state.vs_inst_idx + LENGTH (emitted_insts sa sb)`,
