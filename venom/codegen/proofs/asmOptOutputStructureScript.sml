@@ -322,7 +322,6 @@ Proof
   rpt conj_tac
   >- metis_tac[out_shell_labels_unique]
   >- metis_tac[]
-  >- metis_tac[]
   >- metis_tac[] >>
   fs[]
 QED
