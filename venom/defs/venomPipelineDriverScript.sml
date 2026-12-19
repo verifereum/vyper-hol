@@ -18,8 +18,10 @@ Ancestors
   venomTargetSafety
 Definition pipeline_stage_tags_def:
   (pipeline_stage_tags [] = []) /\
-  (pipeline_stage_tags (PS_MapFunctions pass::stages) =
-     fn_pass_tag pass::pipeline_stage_tags stages) /\
+  (pipeline_stage_tags (PS_MapFunctions passes::stages) =
+     MAP fn_pass_tag passes ++ pipeline_stage_tags stages) /\
+  (pipeline_stage_tags (PS_InlineFunctions threshold::stages) =
+     VP_FunctionInliner::pipeline_stage_tags stages) /\
   (pipeline_stage_tags (PS_DiscardAnalyses::stages) =
      pipeline_stage_tags stages)
 End
@@ -57,7 +59,8 @@ End
 Definition pipeline_stage_wf_def:
   pipeline_stage_wf stage <=>
     case stage of
-      PS_MapFunctions pass => configured_fn_pass_wf pass
+      PS_MapFunctions passes => EVERY configured_fn_pass_wf passes
+    | PS_InlineFunctions threshold => T
     | PS_DiscardAnalyses => T
 End
 

@@ -1440,34 +1440,6 @@ Proof
   gvs[is_bytestring_type_def]
 QED
 
-(* A child stored by main's tuple bulk copy: equal member layouts let the
-   value read at the lowered type be read at the source type. *)
-Theorem aggregate_child_tuple_layout_val_rel:
-  expr_body_pre ce cx env e es /\
-  (do res <- eval_expr cx e; read_result cx res od) es = (INL v,es') /\
-  expr_post H ctx func ce cx e ers sa sb r es' v op s /\
-  tuple_memory_layout_eq (expr_type e) (post_value_type ce e) /\
-  evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
-  value_has_type tv v ==>
-  expr_val_rel cx (expr_type e) v op s
-Proof
-  strip_tac >>
-  `?ds ss. expr_type e = TupleT ds /\ post_value_type ce e = TupleT ss /\
-     MAP memory_layout_key ds = MAP memory_layout_key ss` by
-    (qpat_x_assum `tuple_memory_layout_eq _ _` mp_tac >>
-     Cases_on `expr_type e` >> simp[tuple_memory_layout_eq_def] >>
-     Cases_on `post_value_type ce e` >> simp[tuple_memory_layout_eq_def]) >>
-  `~is_word_type (post_value_type ce e)` by simp[is_word_type_def] >>
-  drule_all aggregate_child_physical_encoding >> strip_tac >>
-  `memory_layout_key (expr_type e) = memory_layout_key (post_value_type ce e)`
-    by simp[memory_layout_key_tuple] >>
-  drule_all memory_layout_key_evaluated >> strip_tac >>
-  simp[expr_val_rel_def, is_word_type_def] >>
-  irule memory_value_rel_val_in_memory >> simp[] >>
-  irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>
-  irule val_in_memory_memory_value_rel >> simp[]
-QED
-
 Theorem aggregate_child_same_layout_val_rel:
   expr_body_pre ce cx env e es /\
   (do res <- eval_expr cx e; read_result cx res od) es = (INL v,es') /\

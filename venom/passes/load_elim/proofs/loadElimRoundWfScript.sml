@@ -1,7 +1,7 @@
 Theory loadElimRoundWf
 Ancestors
   loadElimDefs loadElimOriginHelpers loadElimPhiCapture loadElimActionFreshness
-  loadElimRoundStructure venomWf venomInst venomExecSemantics passSharedDefs passTransform list rich_list
+  loadElimRoundStructure loadElimTargetWrites venomWf venomInst venomExecSemantics passSharedDefs passTransform list rich_list
 
 Theorem le_phi_ops_well_formed:
   !pairs. phi_well_formed (mk_phi_ops_from_pairs pairs)
@@ -11,7 +11,7 @@ Proof
 QED
 
 Theorem le_computed_phi_inst_wf:
-  compute_phi_action m g r k lbl i = SOME pa ==>
+  compute_phi_action visit_supply m g r k lbl i = SOME (pa,visit_supply') ==>
   inst_wf <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
     inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>
 Proof
@@ -20,7 +20,7 @@ Proof
 QED
 
 Theorem le_collected_phi_inst_wf:
-  MEM pa (collect_phi_actions m ctx g r fn) ==>
+  MEM pa (FST (collect_phi_actions su m ctx g r original fn)) ==>
   inst_wf <| inst_id := pa.pa_phi_id; inst_opcode := PHI;
     inst_operands := pa.pa_phi_ops; inst_outputs := [pa.pa_phi_out] |>
 Proof
@@ -29,7 +29,7 @@ Proof
 QED
 
 Theorem le_phis_for_block_inst_wf:
-  EVERY inst_wf (phis_for_block (collect_phi_actions m ctx g r fn) lbl)
+  EVERY inst_wf (phis_for_block (FST (collect_phi_actions su m ctx g r original fn)) lbl)
 Proof
   simp[EVERY_MEM] >> rpt strip_tac >>
   drule phis_for_block_member >> strip_tac >>
@@ -48,25 +48,21 @@ Proof
 QED
 
 Theorem le_round_preserves_fn_inst_wf:
-  fn_inst_wf fn ==> fn_inst_wf (load_elim_one ctx g fn)
+  fn_inst_wf fn ==> fn_inst_wf (FST (load_elim_one su ctx g result original fn))
 Proof
-  simp[fn_inst_wf_def, load_elim_one_def,
-       passTransformTheory.analysis_function_transform_prepend_def,
-       passTransformTheory.function_map_transform_def] >>
-  rpt strip_tac >> gvs[MEM_MAP] >>
-  rename1 `MEM bb fn.fn_blocks` >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (simp[EVERY_MEM] >> metis_tac[]) >>
-  `EVERY inst_wf
-    (MAPi (\n i. load_elim_inst ctx
-      (collect_phi_actions (fn_max_inst_id fn) ctx g (load_analyze ctx fn) fn)
-      (df_at NONE (load_analyze ctx fn) bb.bb_label n) i) bb.bb_instructions)` by
-    (gvs[EVERY_EL, indexedListsTheory.LENGTH_MAPi, indexedListsTheory.EL_MAPi] >>
-     metis_tac[le_inst_preserves_inst_wf]) >>
-  qpat_x_assum `MEM inst _` mp_tac >>
-  simp[passTransformTheory.analysis_block_transform_prepend_def,
-       load_phi_prepend_def, passSimulationPropsTheory.flat_mapi_singleton, MEM_APPEND] >>
-  metis_tac[le_phis_for_block_inst_wf, EVERY_MEM, EVERY_TAKE, EVERY_DROP]
+  simp[fn_inst_wf_def] >> rpt strip_tac >>
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (fn th => assume_tac (SYM th) >> assume_tac (MATCH_MP le_round_blocks (SYM th))) >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[]
+  >- (drule phis_for_block_member >> strip_tac >>
+      `MEM pa (FST (collect_phi_actions su
+        (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn))
+      ` by simp[] >> metis_tac[le_collected_phi_inst_wf]) >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
+  metis_tac[le_inst_preserves_inst_wf]
 QED
 
 Theorem le_configured_terminator_classification:
@@ -165,13 +161,76 @@ Proof
   simp[phis_for_block_def, EVERY_MAP, EVERY_FILTER]
 QED
 
+Triviality le_round_body_bb_wf:
+  LIST_REL (\i j. (is_terminator i.inst_opcode <=> is_terminator j.inst_opcode) /\
+    (i.inst_opcode = PHI <=> j.inst_opcode = PHI)) bb.bb_instructions body_insts /\
+  bb_well_formed bb ==>
+  bb_well_formed (basic_block bb.bb_label body_insts)
+Proof
+  strip_tac >> fs[LIST_REL_EL_EQN, bb_well_formed_def] >>
+  `body_insts <> []` by (strip_tac >> Cases_on `bb.bb_instructions` >> gvs[]) >>
+  `PRE (LENGTH body_insts) < LENGTH body_insts` by
+    (Cases_on `body_insts` >> gvs[]) >>
+  `LAST bb.bb_instructions = EL (PRE (LENGTH body_insts)) bb.bb_instructions` by
+    simp[LAST_EL] >>
+  simp[LAST_EL] >> metis_tac[arithmeticTheory.LESS_TRANS]
+QED
+
+Triviality le_round_block_wf:
+  le_configured_context ctx /\
+  bb_well_formed bb /\
+  b.bb_instructions = prefix ++ body_insts /\
+  EVERY (\i. i.inst_opcode = PHI) prefix /\
+  LIST_REL (\i j. i = j \/ ?graph selected ll.
+    j = load_elim_inst (ctx with lctx_dfg := graph) selected ll i)
+    bb.bb_instructions body_insts ==>
+  bb_well_formed b
+Proof
+  strip_tac >>
+  `LIST_REL (\i j. (is_terminator i.inst_opcode <=> is_terminator j.inst_opcode) /\
+    (i.inst_opcode = PHI <=> j.inst_opcode = PHI)) bb.bb_instructions body_insts` by
+    (irule LIST_REL_mono >>
+     qpat_x_assum `LIST_REL _ _ _` (irule_at Any) >>
+     rpt gen_tac >> BETA_TAC >> strip_tac >> simp[] >>
+     `le_configured_context (ctx with lctx_dfg := graph)` by fs[loadElimKeyShapeInvariantTheory.le_configured_context_def] >>
+     simp[le_configured_terminator_classification, le_configured_phi_classification]) >>
+  drule_all le_round_body_bb_wf >> strip_tac >>
+  `bb_well_formed (basic_block bb.bb_label (prefix ++ body_insts))` by
+    metis_tac[le_phi_list_prepend_bb_well_formed] >>
+  qpat_x_assum `bb_well_formed (basic_block _ (_ ++ _))` mp_tac >>
+  simp[bb_well_formed_def] >> metis_tac[]
+QED
+
 Theorem le_round_wf_from_ids:
   le_configured_context ctx /\ wf_function fn /\
-  fn_inst_ids_distinct (load_elim_one ctx g fn) ==>
-  wf_function (load_elim_one ctx g fn)
+  fn_inst_ids_distinct (FST (load_elim_one su ctx g result original fn)) ==>
+  wf_function (FST (load_elim_one su ctx g result original fn))
 Proof
-  simp[load_elim_one_def, passTransformTheory.analysis_function_transform_prepend_def] >>
-  strip_tac >> irule passSimulationPropsTheory.fmt_preserves_wf_function >>
-  simp[passTransformTheory.analysis_block_transform_prepend_def,
-       le_prepend_bb_well_formed, le_prepend_bb_succs]
+  strip_tac >>
+  qabbrev_tac `target = FST (load_elim_one su ctx g result original fn)` >>
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP le_round_blocks o SYM) >>
+  qpat_x_assum `target = FST _`
+    (fn th => RULE_ASSUM_TAC (REWRITE_RULE [SYM th]) >> REWRITE_TAC [SYM th]) >>
+  strip_tac >>
+  `fn_labels target = fn_labels fn /\
+   LENGTH target.fn_blocks = LENGTH fn.fn_blocks` by
+    fs[fn_labels_def, LIST_EQ_REWRITE, EL_MAP, LIST_REL_EL_EQN] >>
+  fs[wf_function_def, fn_has_entry_def, fn_succs_closed_def] >>
+  `target.fn_blocks <> []` by
+    (strip_tac >> `LENGTH fn.fn_blocks = 0` by gvs[] >> gvs[]) >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
+      irule le_round_block_wf >>
+      qexistsl_tac [`x`, `tail`, `ctx`, `phis_for_block collected0 x.bb_label`] >>
+      simp[phis_for_block_def, EVERY_MAP, EVERY_FILTER]) >>
+  rpt strip_tac >> drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
+  `bb_succs bb = bb_succs x` by
+    (irule le_round_block_successors >>
+     qexistsl_tac [`ctx`, `phis_for_block collected0 x.bb_label`, `tail`] >>
+     simp[phis_for_block_def, EVERY_MAP, EVERY_FILTER]) >>
+  metis_tac[]
 QED

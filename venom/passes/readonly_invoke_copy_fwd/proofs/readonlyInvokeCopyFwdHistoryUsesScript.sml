@@ -128,7 +128,8 @@ Theorem ricf_located_event_original_alias_use:
   i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
   p < LENGTH old.inst_operands /\ EL p old.inst_operands = Var v /\
-  ircf_alias original (icf_assign_root (dfg_build_function original) {} dst) v ==>
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ircf_alias original root v ==>
   icf_is_assign_output_use old p \/
   (old.inst_opcode = MCOPY /\ p = 0 /\
     old.inst_id = (ricf_event_copy e (EL b original.fn_blocks)).inst_id) \/
@@ -138,6 +139,7 @@ Theorem ricf_located_event_original_alias_use:
 Proof
   strip_tac >>
   drule ricf_located_event_validation >> strip_tac >>
+  drule_all ricf_located_event_destination_transport >> strip_tac >>
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
   drule_all ricf_function_trace_readonly_edit >>
   simp[ricf_readonly_function_edit_def, LIST_REL_EL_EQN] >> strip_tac >>
@@ -159,9 +161,7 @@ Proof
     (simp[Abbr `ri`, fn_insts_def] >>
      irule fmp_fn_insts_blocks_intro >>
      qexists_tac `EL cb round.fn_blocks` >> simp[EL_MEM]) >>
-  drule_all ricf_function_trace_assign_root >> strip_tac >>
-  `ircf_alias round (icf_assign_root (dfg_build_function round) {} dst) v` by
-    (fs[icf_collect_aliases_ircf_alias, EXTENSION] >> metis_tac[]) >>
+  `ircf_alias round root v` by metis_tac[] >>
   `e.rfe_ctx.icf_dfg = dfg_build_function round` by simp[] >>
   `(ricf_event_copy e current).inst_operands = [Var dst;src;sz]` by metis_tac[] >>
   drule_all ricf_event_alias_use_accepted >>
@@ -177,7 +177,8 @@ Theorem ricf_located_event_original_occurrence_use:
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
   occurrence_syntax_origin original a H /\ MEM ai (fn_insts original) /\
   ai.inst_opcode = ALLOCA /\
-  ai.inst_outputs = [icf_assign_root (dfg_build_function original) {} dst] /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ai.inst_outputs = [root] /\
   cb < LENGTH original.fn_blocks /\
   i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
   old = EL i (EL cb original.fn_blocks).bb_instructions /\
@@ -206,7 +207,8 @@ Theorem ricf_located_event_original_address_use:
   (ricf_event_copy e (EL b original.fn_blocks)).inst_operands = [Var dst;src;sz] /\
   occurrence_syntax_origin original a H /\ MEM ai (fn_insts original) /\
   ai.inst_opcode = ALLOCA /\
-  ai.inst_outputs = [icf_assign_root (dfg_build_function original) {} dst] /\
+  icf_assign_root {} (dfg_build_function original) {} dst = SOME root /\
+  ai.inst_outputs = [root] /\
   cb < LENGTH original.fn_blocks /\
   i < LENGTH (EL cb original.fn_blocks).bb_instructions /\
   old = EL i (EL cb original.fn_blocks).bb_instructions ==>

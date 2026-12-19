@@ -6,6 +6,7 @@ Ancestors
   runtimePeakMemoryControl runtimePeakMemoryStmtOps
   loweringRuntimeOpcodes compileVyper moduleLowering stmtLowering
   compileEnv context emitHelper venomInst list finite_map alist
+  intCallPrologueShape[qualified] fragFuel[qualified]
 
 fun windows_tac thms =
   rpt (FIRST [
@@ -51,31 +52,37 @@ Proof
   windows_tac [dalloca_windows_guarded_body]
 QED
 
+Triviality dalloca_windows_internal_prologue_args:
+  preserves_dalloca_windows window (compile_internal_prologue_args ce params idx)
+Proof
+  rw[preserves_dalloca_windows_def] >>
+  drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >> strip_tac >>
+  fs[compiler_dalloca_windows_def] >>
+  irule dalloca_windows_append >> simp[] >>
+  irule dalloca_windows_without_dalloca >>
+  fs[EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >> simp[]
+QED
+
 Theorem dalloca_windows_internal_function:
   (!env lc rt. env.ce_func_defaults = ce.ce_func_defaults ==>
      preserves_dalloca_windows window (compile_stmts env lc rt fbody)) ==>
   preserves_dalloca_windows window
     (compile_internal_function ce params buf nr key tr view ctor imm_size fbody ret)
 Proof
-  strip_tac >> Cases_on `nr` >>
-  simp[compile_internal_function_def, comp_ignore_bind_def] >> (
-    irule dalloca_windows_bind >> reverse conj_tac
-    >- (COND_CASES_TAC >> windows_tac []) >>
-    rpt gen_tac >> BETA_TAC >>
-    NTAC 6 (irule dalloca_windows_bind >> reverse conj_tac
-      >- windows_tac [dalloca_windows_internal_param_decls,
-                      compile_fixed_region_with_id_def, dalloca_windows_emit, mk_inst_def] >>
-      rpt gen_tac >> BETA_TAC) >>
-    match_mp_tac (Q.ISPEC `\env. env.ce_func_defaults = ce.ce_func_defaults`
-      (Q.GEN `P` dalloca_windows_bind_result)) >>
-    conj_tac >- simp[dalloca_windows_return] >>
-    conj_tac >- simp[comp_return_def] >>
-    gen_tac >> strip_tac >> BETA_TAC >>
-    match_mp_tac (Q.ISPEC `\env. env.ce_func_defaults = ce.ce_func_defaults`
-      (Q.GEN `P` dalloca_windows_bind_result)) >>
-    conj_tac >- simp[dalloca_windows_materialize_internal_params] >>
-    conj_tac >- fs[materialize_internal_params_defaults] >>
-    rpt strip_tac >> BETA_TAC >> windows_tac [] >> first_assum irule >> fs[])
+  strip_tac >>
+  simp[compile_internal_function_def, comp_ignore_bind_def,
+       fragFuelTheory.comp_bind_return] >>
+  NTAC 2 (irule dalloca_windows_bind >> reverse conj_tac
+    >- windows_tac [compile_fixed_region_with_id_def, dalloca_windows_emit, mk_inst_def] >>
+    rpt gen_tac >> BETA_TAC) >>
+  match_mp_tac (Q.ISPEC `\pr. (FST pr).ce_func_defaults = ce.ce_func_defaults`
+    (Q.GEN `P` dalloca_windows_bind_result)) >>
+  simp[dalloca_windows_internal_prologue_args] >> conj_tac
+  >- (gen_tac >> Cases_on `compile_internal_prologue_args ce params
+         (if buf then 1 else 0) st` >>
+      drule intCallPrologueShapeTheory.compile_internal_prologue_args_shape >>
+      strip_tac >> gvs[]) >>
+  rpt strip_tac >> windows_tac [] >> first_assum irule >> simp[]
 QED
 
 Theorem dalloca_windows_external_fn_bodies:

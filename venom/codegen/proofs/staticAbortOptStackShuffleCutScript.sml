@@ -202,6 +202,9 @@ Proof
       simp[cut_pop_name_facts, static_abort_terminal_asm_opcode_def] >> strip_tac >> qexists `y` >> simp[] >>
       `height y + 1 - height x = 0` by decide_tac >> gvs[ADD_COMM]) >>
   simp[] >> strip_tac >> `n < 17` by decide_tac >>
+  `!i. i < 17 ==> swap_name i <> "CREATE" /\ swap_name i <> "CREATE2"` by
+    (CONV_TAC (TOP_DEPTH_CONV (numLib.BOUNDED_FORALL_CONV EVAL)) >> EVAL_TAC >> simp[]) >>
+  `swap_name n <> "CREATE" /\ swap_name n <> "CREATE2"` by simp[] >>
   drule_all cut_swap_name_facts >> simp[static_abort_terminal_asm_opcode_def] >> strip_tac >>
   asm "rows" (qspecl_then [`x`,`swap_name n`] mp_tac) >>
   simp[static_abort_terminal_asm_opcode_def] >> strip_tac >>

@@ -289,7 +289,7 @@ Theorem inv_abort_source_order_witness:
     (!x. MEM x (srcpre ++ obs::srcpost) /\
       MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
       id_before (srcpre ++ obs::srcpost) x obs \/
-      id_before (srcpre ++ obs::srcpost) w x)
+      id_before (srcpre ++ obs::srcpost) w x \/ x = w)
 Proof
   simp_tac pure_ss [static_abort_at_def, static_abort_pair_def] >>
   strip_tac >>
@@ -308,13 +308,14 @@ Proof
   Cases_on `k < LENGTH srcpre`
   >- (disj1_tac >> simp_tac pure_ss [id_before_def] >>
       qexistsl [`k`, `LENGTH srcpre`] >> simp[EL_APPEND_EQN]) >>
+  Cases_on `LENGTH pseudos + k = j`
+  >- (disj2_tac >> disj2_tac >>
+      `j - LENGTH pseudos = k` by decide_tac >> simp[]) >>
   Cases_on `j < LENGTH pseudos + k`
-  >- (disj2_tac >> simp_tac pure_ss [id_before_def] >>
+  >- (disj2_tac >> disj1_tac >> simp_tac pure_ss [id_before_def] >>
       qexistsl [`j - LENGTH pseudos`, `k`] >> simp[]) >>
   `LENGTH pseudos + LENGTH srcpre <= LENGTH pseudos + k /\
-   LENGTH pseudos + k < j` by
-    (Cases_on `LENGTH pseudos + k = j` >> gvs[EL_APPEND_EQN] >>
-     gvs[] >> decide_tac) >>
+   LENGTH pseudos + k < j` by decide_tac >>
   `EL (LENGTH pseudos + k) bb.bb_instructions = x` by
     (pure_asm_rewrite_tac[] >>
      CONV_TAC (LAND_CONV (REWR_CONV EL_APPEND_EQN)) >> simp[]) >>
@@ -359,6 +360,8 @@ Proof
   conj_tac
   >- (drule_all inv_abort_normalized_nonterminator >> simp[]) >>
   disch_tac >>
+  `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
+  `x <> w` by metis_tac[id_before_distinct_endpoints] >>
   `MEM x (srcpre ++ obs::srcpost)` by metis_tac[id_before_mem, PERM_MEM_EQ] >>
   `id_before (srcpre ++ obs::srcpost) x obs \/
    id_before (srcpre ++ obs::srcpost) w x` by metis_tac[] >>

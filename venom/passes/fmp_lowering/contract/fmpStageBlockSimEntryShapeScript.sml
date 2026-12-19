@@ -564,7 +564,7 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_IFF_LESS_SUC, arithmeticTheory.ADD1]
 QED
 
-Theorem fmp_run_installed_entry_root:
+Theorem fmp_run_installed_entry_root_floor:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
   fmp_stage_root_at infos ctx fn lbl = SOME (lbl,s.vs_inst_idx) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -582,8 +582,8 @@ Theorem fmp_run_installed_entry_root:
     (!k. fmp_target_run k C' fn.fn_name t 1 t1) /\
     lookup_var runner t1 = SOME (n2w seed) /\ fmp0 <= seed /\ seed <= w2n raw /\
     fmp_locked_floor C' fmp0 (w2n raw) fn s seed [] [] floor /\
-    (floor = SOME seed <=>
-      fmp_stage_entry_phase infos ctx fn lbl s.vs_inst_idx = FmpAfterUse) /\
+    floor = (if fmp_stage_entry_phase infos ctx fn lbl s.vs_inst_idx = FmpAfterUse
+             then SOME seed else NONE) /\
     (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
        ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= seed)
 Proof
@@ -622,6 +622,35 @@ Proof
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
   gvs[fmp_frontier_rel_def]
 QED
+Theorem fmp_run_installed_entry_root:
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
+  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,s.vs_inst_idx) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' /\
+  get_instruction bb' t.vs_inst_idx = SOME (mk_inst id INITIAL_FMP [Lit (n2w bound)] [runner]) /\
+  s.vs_current_bb = lbl /\ t.vs_current_bb = lbl /\ s.vs_inst_idx = t.vs_inst_idx /\
+  w2n t.vs_initial_fmp = fmp0 /\ bound <= eom /\
+  (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
+     ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= bound) /\
+  initial_fmp_value fmp0 eom <= w2n (raw : bytes32) /\
+  w2n raw <= w2n s.vs_fmp ==>
+  ?seed t1 floor.
+    t1 = (update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx /\
+    fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+    (!k. fmp_target_run k C' fn.fn_name t 1 t1) /\
+    lookup_var runner t1 = SOME (n2w seed) /\ fmp0 <= seed /\ seed <= w2n raw /\
+    fmp_locked_floor C' fmp0 (w2n raw) fn s seed [] [] floor /\
+    (floor = SOME seed <=>
+      fmp_stage_entry_phase infos ctx fn lbl s.vs_inst_idx = FmpAfterUse) /\
+    (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
+       ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= seed)
+Proof
+  strip_tac >>
+  drule_all fmp_run_installed_entry_root_floor >> strip_tac >>
+  qexistsl_tac [`seed`, `t1`, `floor`] >> gvs[] >>
+  IF_CASES_TAC >> simp[]
+QED
+
 Theorem fmp_run_entry_jump_root:
   fmp_stage_lowered infos ctx runner fn fn' /\ wf_function fn /\
   fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn = SOME (entry,rp) /\

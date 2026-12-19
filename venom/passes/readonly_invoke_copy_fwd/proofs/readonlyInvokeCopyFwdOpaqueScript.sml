@@ -50,16 +50,16 @@ Definition ricf_opaque_params_agree_def:
 End
 
 Definition ricf_opaque_frame_agree_def:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t <=>
-    ricf_frame_agree D X sites (ricf_visible_params PG) (ricf_visible_prov G) tn
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t <=>
+    ricf_frame_agree dyn D X sites (ricf_visible_params PG) (ricf_visible_prov G) tn
       (ricf_opaque_view fn PG G s) (ricf_opaque_view fn PG G t)
 End
 
 Definition ricf_opaque_live_stack_agree_def:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t <=>
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t <=>
     LENGTH maps = LENGTH stk /\ LENGTH targets = LENGTH stk /\
     (!j. j < LENGTH stk ==>
-      ricf_opaque_frame_agree (EL j stk).cf_fn D
+      ricf_opaque_frame_agree dyn (EL j stk).cf_fn D
         (ircf_dead ids (EL j stk).cf_state (DROP (SUC j) stk))
         (EL j maps)
         (ricf_complete_params (EL j stk).cf_params (EL j stk).cf_state.vs_params)
@@ -235,7 +235,7 @@ Definition ricf_retpc_operand_def:
 End
 
 Theorem ricf_opaque_frame_operand_masked:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\
     ricf_opaque_value_agree sites (op_prov G op) (op_taint tn op)
@@ -265,7 +265,7 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_operand:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\
@@ -276,7 +276,7 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_params:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
   ricf_opaque_params_agree sites PG s.vs_params t.vs_params
 Proof
   simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def,
@@ -288,8 +288,8 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_inst_idx:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t ==>
-  ricf_opaque_frame_agree fn D X sites PG G tn
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t ==>
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn
     (s with vs_inst_idx := k) (t with vs_inst_idx := k)
 Proof
   simp[ricf_opaque_frame_agree_def, ricf_opaque_view_index] >>
@@ -297,11 +297,11 @@ Proof
 QED
 
 Theorem ricf_opaque_frame_bind:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   ricf_opaque_value_agree sites p m
     (if retpc_var fn out then 0w else x)
     (if retpc_var fn out then 0w else y) ==>
-  ricf_opaque_frame_agree fn D X sites PG (set_prov G [out] p)
+  ricf_opaque_frame_agree dyn fn D X sites PG (set_prov G [out] p)
     (tn with t_var := set_var_taint tn.t_var [out] m)
     (update_var out x s) (update_var out y t)
 Proof
@@ -312,15 +312,15 @@ Proof
 QED
 
 Theorem ricf_opaque_live_stack_update_var:
-  ricf_opaque_live_stack_agree D ids tn maps stk targets s t ==>
-  ricf_opaque_live_stack_agree D ids (tn with t_var := tv) maps stk targets
+  ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t ==>
+  ricf_opaque_live_stack_agree dyn D ids (tn with t_var := tv) maps stk targets
     (update_var out x s) (update_var out y t)
 Proof
   simp[ricf_opaque_live_stack_agree_def, merge_callee_state_def, update_var_def]
 QED
 
 Theorem ricf_opaque_live_stack_empty[simp]:
-  ricf_opaque_live_stack_agree D ids tn [] [] [] s t
+  ricf_opaque_live_stack_agree dyn D ids tn [] [] [] s t
 Proof simp[ricf_opaque_live_stack_agree_def]
 QED
 
@@ -368,8 +368,8 @@ QED
 
 Theorem ricf_opaque_live_stack_kernel:
   LENGTH targets = LENGTH stk ==>
-  (ricf_opaque_live_stack_agree D ids tn maps stk targets s t <=>
-   ricf_live_stack_agree D ids tn maps
+  (ricf_opaque_live_stack_agree dyn D ids tn maps stk targets s t <=>
+   ricf_live_stack_agree dyn D ids tn maps
      (MAP (\f. f with <|
        cf_state := ricf_opaque_view f.cf_fn f.cf_params f.cf_prov f.cf_state;
        cf_prov := ricf_visible_prov f.cf_prov;
@@ -386,12 +386,12 @@ Proof
 QED
 
 Theorem ricf_opaque_setup_callee_frame:
-  ricf_opaque_frame_agree caller D X oldsites oldPG G tn s t /\
+  ricf_opaque_frame_agree dyn caller D X oldsites oldPG G tn s t /\
   ricf_opaque_params_agree sites PG args args' /\ ricf_sites_ok sites /\
   ircf_cross tn (ricf_site_triples sites) s t /\
   setup_callee fn args s = SOME cs /\
   setup_callee fn args' t = SOME ct ==>
-  ricf_opaque_frame_agree fn D X sites PG FEMPTY
+  ricf_opaque_frame_agree dyn fn D X sites PG FEMPTY
     (tn with t_var := FEMPTY) cs ct
 Proof
   Cases_on `NULL fn.fn_blocks` >> simp[setup_callee_def] >>

@@ -32,7 +32,7 @@ val G_def = ``\g:ir_function. remove_unused_single_pass_with preserve g <> g``;
 val f_def = ``remove_unused_single_pass_with preserve``;
 
 (* OWHILE iteration preserves wf, SSA, entry label; fn_all_outputs only shrinks *)
-Theorem owhile_preserves_bundle[local]:
+Theorem owhile_preserves_bundle:
   !x y.
     OWHILE ^G_def ^f_def x = SOME y ==>
     wf_function x /\ fn_inst_wf x /\ wf_ssa x /\

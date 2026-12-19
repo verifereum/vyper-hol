@@ -493,18 +493,6 @@ Proof
   strip_tac >> simp[compile_abi_arg_ptr_guard_def] >> reject_decoder_framed_tac []
 QED
 
-Theorem reject_decode_singleton_framed[local]:
-  FLOOKUP ce.ce_vars name = SOME (PtrVar dst cap) /\ dst <> Label ex ==>
-  decode_framed ex
-    (compile_decode_args ce [(name,prim,dyn,sz,info)] off CALLDATALOAD (Lit 0w) 4)
-    (\v. T)
-Proof
-  strip_tac >>
-  Cases_on `prim` >> Cases_on `dyn` >>
-  simp[compile_decode_args_def, var_location_decode_operand_def] >>
-  reject_decoder_framed_tac [reject_decode_ptr_guard_framed]
-QED
-
 Theorem reject_positional_registration_framed[local]:
   !args ce off. decode_framed ex (compile_register_positional_args ce args off) (\v. T)
 Proof

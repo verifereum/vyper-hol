@@ -12,7 +12,7 @@ Ancestors
   fragExec list finite_map
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
-  bodyLiteralWordOperandPre linkedDefaultOutcomeSource
+  bodyLiteralWordOperandPre gasOutcomeFullMapMods
   gasExemptCertMods[qualified]
 
 Theorem bop_in_literal_operands_clean_full_halt:
@@ -253,7 +253,7 @@ Proof
      simp[] >> metis_tac[listTheory.MEM]) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   irule_at Any (INST_TYPE [alpha |-> ``:value list``, beta |-> ``:value list``]
-    gas_outcome_full_source_map_mods) >>
+    gas_outcome_full_mods_source_map) >>
   qexistsl_tac [`eval_exprs cx args`,
                 `\r. case r of INL vs => INL (v::vs) | INR ex => INR ex`] >>
   goal_assum (drule_at Any) >> BETA_TAC >>

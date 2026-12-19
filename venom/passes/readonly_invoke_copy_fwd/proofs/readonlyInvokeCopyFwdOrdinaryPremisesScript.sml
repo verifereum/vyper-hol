@@ -7,7 +7,7 @@ Ancestors
 (* The raw/effective conversion changes variable taint only.  Observation
    cleanliness is supplied by source pointer discipline, not by agreement. *)
 Theorem ricf_cert_raw_memory_taint:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t ==>
   tn.t_mem = tn0.t_mem /\ tn.t_stor = tn0.t_stor /\
   tn.t_trans = tn0.t_trans
 Proof

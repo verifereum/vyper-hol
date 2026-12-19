@@ -222,9 +222,12 @@ Theorem build_ids_key:
     i.inst_id = id
 Proof
   Induct >> simp[dfgDefsTheory.dfg_build_insts_rev_def] >> rpt strip_tac >>
-  qpat_x_assum `!dfg. _` (qspec_then `dfg_add_inst dfg h` mp_tac) >>
+  qmatch_asmsub_abbrev_tac `dfg_build_insts_rev g xs` >>
+  qpat_x_assum `!dfg. _` (qspec_then `g` mp_tac) >>
   impl_tac
-  >- metis_tac[dfgCorrectnessProofTheory.dfg_add_inst_ids_sound] >>
+  >- (simp[Abbr`g`, dfg_get_inst_by_id_def, dfg_set_inst_by_id_def,
+           mm_dfg_add_defs_fields, mm_dfg_add_uses_ids, FLOOKUP_UPDATE,
+           AllCaseEqs()] >> metis_tac[dfg_get_inst_by_id_def]) >>
   disch_then drule >> simp[]
 QED
 

@@ -96,7 +96,7 @@ Theorem ircf_assign_prefix_abort_target:
     ii.inst_opcode = ASSIGN) /\
   get_instruction bb (s.vs_inst_idx + d) = SOME ri /\
   ri.inst_opcode = REVERT /\ exec_block fuel C bb s = Abort reason s1 /\
-  taint_agree D X tnA s t ==>
+  taint_agree (ctx_has_dalloca C) D X tnA s t ==>
   !fuel' C'. ?u. exec_block fuel' C' bb2 t = Abort Revert_abort u
 Proof
   strip_tac >>
@@ -117,7 +117,7 @@ Theorem ircf_revert_forward_copy_abort:
   EVERY fn_inst_wf C.ctx_functions /\
   EVERY ircf_no_dst_write_alias C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
   ircf_block_plan fn bb bb2 /\ revert_forward_pair bb s.vs_inst_idx j /\
-  taint_ok fn tn inst s /\ taint_agree D X tn s t /\
+  taint_ok fn tn inst s /\ taint_agree (ctx_has_dalloca C) D X tn s t /\
   exec_block fuel C bb s = Abort reason se ==>
   !fuel' C'. ?te. exec_block fuel' C' bb2 t = Abort reason te
 Proof

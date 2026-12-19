@@ -448,7 +448,11 @@ Definition well_typed_builtin_app_def:
     (ty = BaseT (IntT 256) /\ ts = [BaseT (IntT 256)]) /\
   well_typed_builtin_app ty NamedConst ts = (ts = [ty]) /\
   well_typed_builtin_app ty (BoolChain _ _) ts =
-    (ts = [BaseT BoolT] /\ ty = BaseT BoolT)
+    (ts = [BaseT BoolT] /\ ty = BaseT BoolT) /\
+  well_typed_builtin_app ty Shift ts =
+    (LENGTH ts = 2 /\ HD ts = ty /\
+     (ty = BaseT (UintT 256) \/ ty = BaseT (IntT 256)) /\
+     is_int_type (EL 1 ts))
 End
 
 Definition well_formed_type_def:

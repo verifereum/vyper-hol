@@ -88,7 +88,10 @@ Definition o1_stage_contract_at_shape_def:
     !C C' vs.
       ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
       o1_ctx_shape_at shape C /\ o1_run_state_ok vs /\ I C vs ==>
-      ctx_sim_fuel (pass_fuel pass C') D C C' vs vs /\ I' C' vs
+      ctx_sim_fuel (pass_fuel pass C') D C C' vs vs /\ I' C' vs /\
+      (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel pass C' fuel) C' vs = Abort Revert_abort t /\
+             t.vs_returndata = s.vs_returndata)
 End
 
 Definition o1_stage_contract_gas_at_shape_def:
@@ -98,7 +101,10 @@ Definition o1_stage_contract_gas_at_shape_def:
       o1_ctx_shape_at shape C /\ o1_run_state_ok vs' ==>
       ?vs. fmp_variant fo vs vs' /\
            (I C vs /\ fmp_variant_room fo C' vs' ==>
-            ctx_sim_fuel (pass_fuel pass C') D C C' vs vs' /\ I' C' vs')
+            ctx_sim_fuel (pass_fuel pass C') D C C' vs vs' /\ I' C' vs' /\
+            (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+               ?t. run_context (pass_fuel pass C' fuel) C' vs' = Abort Revert_abort t /\
+                   t.vs_returndata = s.vs_returndata))
 End
 
 Definition o1_walk_view_at_def:
@@ -155,22 +161,6 @@ Proof
        o1_fn_shape_at_def]
 QED
 
-Theorem o1_stage_contract_at_shape_o1[simp]:
-  o1_stage_contract_at_shape ShapeO1 rpolicy D pass view pre stage_inv stage_inv' <=>
-  o1_stage_contract rpolicy D pass view pre stage_inv stage_inv'
-Proof
-  simp[o1_stage_contract_at_shape_def, o1_stage_contract_def,
-       o1_ctx_shape_at_def]
-QED
-
-Theorem o1_stage_contract_gas_at_shape_o1[simp]:
-  o1_stage_contract_gas_at_shape ShapeO1 rpolicy D fo pass view pre stage_inv stage_inv' <=>
-  o1_stage_contract_gas rpolicy D fo pass view pre stage_inv stage_inv'
-Proof
-  simp[o1_stage_contract_gas_at_shape_def, o1_stage_contract_gas_def,
-       o1_ctx_shape_at_def]
-QED
-
 Theorem o1_step_contract_with_shape_o1[simp]:
   o1_step_contract_with_shape ShapeO1 rpolicy pass <=> o1_step_contract rpolicy pass
 Proof
@@ -199,17 +189,4 @@ Theorem o1_walk_view_at_o1[simp]:
   o1_walk_view_at ShapeO1 rpolicy k = o1_walk_view rpolicy k
 Proof
   simp[FUN_EQ_THM, o1_walk_view_at_def, o1_walk_view_def]
-QED
-
-Theorem o1_run_contract_at_shape_o1:
-  o1_run_contract_at_shape ShapeO1 rpolicy D k <=> o1_run_contract rpolicy D k
-Proof
-  simp[o1_run_contract_at_shape_def, o1_run_contract_def]
-QED
-
-Theorem o1_run_contract_gas_at_shape_o1:
-  o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp k <=>
-  o1_run_contract_gas rpolicy D fmp k
-Proof
-  simp[o1_run_contract_gas_at_shape_def, o1_run_contract_gas_def]
 QED

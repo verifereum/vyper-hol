@@ -64,7 +64,7 @@ Theorem ricf_located_copy_cert_activate_ledger:
   FLOOKUP H sv = SOME (a,sid) /\ did IN ids /\ did <> sid /\
   occurrence_natural_geometry lo a U B stk s /\
   s.vs_alloca_next <= dimword (:256) /\
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ricf_global_support_origins vs C ctx0 a fn U stk B E /\
   ricf_support_agree B E tn0 s t /\
   ricf_map_origins vs C ctx0 log stk PG G tn fn
@@ -88,7 +88,7 @@ Theorem ricf_located_copy_cert_activate_ledger:
     step_inst_base (ricf_event_copy e (EL b fn.fn_blocks)) s =
       OK (mcopy db sb (w2n z) s) /\
     step_inst_base nop t = OK t /\
-    ricf_cert_core D ids stk PG G
+    ricf_cert_core (ctx_has_dalloca C) D ids stk PG G
       (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
       fn sites maps targets G0 un (cur UNION {(db,sb,w2n z)}) curs
       (mcopy db sb (w2n z) s) t /\
@@ -111,7 +111,7 @@ Proof
   drule_at (Pat `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
     ricf_located_copy_cert_activate_phase_guarded >>
   simp[] >>
-  disch_then (drule_at (Pat `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[arithmeticTheory.ADD_COMM] >>
   disch_then (drule_at (Pat `ricf_located_event _ _ _ _ _ _ _ _ _`)) >>
   simp[arithmeticTheory.ADD_COMM] >> strip_tac >>

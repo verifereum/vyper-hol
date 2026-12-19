@@ -124,9 +124,16 @@ Proof
   drule_all_then strip_assume_tac table_slot_index >>
   drule_all_then assume_tac table_header_offset >>
   `MEM (AsmDataLabel l) p` by simp[MEM_APPEND] >>
-  `MEM (AsmLabel l) p` by metis_tac[asm_static_wf_tbl_def] >>
-  Cases_on `INDEX_OF (AsmLabel l) p` >- fs[INDEX_OF_eq_NONE] >>
-  drule_all_then strip_assume_tac asm_table_code_label >>
+  `MEM l (asmOptimizer$asm_label_refs p)` by
+    metis_tac[asmOwnSpliceStepO2Theory.asm_data_label_refs] >>
+  `l IN FDOM (SND (compute_label_offsets p))` by
+    (simp_tac bool_ss [asmRelocDataEnvTheory.compute_label_offsets_domain,
+                       GSPECIFICATION, pairTheory.PAIR_EQ] >>
+     metis_tac[asm_static_wf_tbl_def]) >>
+  `?off. FLOOKUP (SND (compute_label_offsets p)) l = SOME off` by
+    simp[FLOOKUP_DEF] >>
+  `asm_encoding_wf p` by fs[asm_static_wf_tbl_def] >>
+  `off < 65536` by metis_tac[asmSymBridgeTheory.asm_encoding_wf_offset_bound] >>
   qexistsl_tac [`SUM (MAP asm_inst_size pre)`, `off`] >>
   simp[MEM_APPEND, symbol_size_def] >>
   `p = (pre ++ AsmDataHeader h :: middle) ++ AsmDataLabel l :: post` by
@@ -138,7 +145,6 @@ Proof
        (fn th => pure_rewrite_tac [th]) >>
      simp[Abbr `i`, EL_APPEND2, asm_pc_to_offset_def,
           TAKE_LENGTH_APPEND, MAP_APPEND, SUM_APPEND, asm_inst_size_def]) >>
-  `asm_encoding_wf p` by fs[asm_static_wf_tbl_def] >>
   drule_all_then assume_tac ewi_encode_at >>
   `LENGTH (pad_bytes symbol_size (encode_num_bytes off)) = symbol_size` by
     (irule asmParseProofsTheory.pad_bytes_length >>

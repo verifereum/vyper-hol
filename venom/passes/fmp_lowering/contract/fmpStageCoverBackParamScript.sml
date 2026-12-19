@@ -6,6 +6,7 @@ Ancestors
   venomWf unitShapeDefs list rich_list words finite_map
   passSimulationDefs stackPlanTypes fmpAnalysisProps simplifyCfgMergeRuns
   fnFrameBoundaryInvoke fmpRestoreEraseShape fmpRestoreEraseProps
+  fmpCanonicalUserParam
 
 Theorem frame_param_bounds[local]:
   !vs C stk PG G tn fn inst s.
@@ -75,27 +76,25 @@ Proof
       fmpWfDefsTheory.fmp_signature_syntax_wf_def, AllCaseEqs()]
 QED
 
-Theorem canonical_user_param_index[local]:
-  canonical_param_prefix fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = PARAM ==>
-  ?j. inst.inst_operands = [Lit (n2w j)] /\
-      j < LENGTH (fn_user_param_insts fn) /\ LENGTH inst.inst_outputs = 1
+Theorem fmp_frame_back_param:
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = PARAM /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  LENGTH (fn_user_param_insts fn) <= LENGTH s.vs_params ==>
+  terminates (step_inst k C inst s)
 Proof
   strip_tac >>
-  drule (iffLR canonical_param_prefix_iff) >> strip_tac >>
-  `fn_user_param_insts fn = users` by
-    metis_tac[canonical_param_prefix_queries] >>
-  `MEM inst users` by
-    (gvs[venomInstTheory.fn_insts_def, fn_insts_blocks_MEM,
-         no_param_insts_def, EVERY_MEM, MEM_APPEND,
-         venomInstTheory.is_param_opcode_def] >>
-     metis_tac[venomInstTheory.is_param_opcode_def]) >>
-  fs[param_insts_from_append] >>
-  qpat_x_assum `MEM inst users` mp_tac >>
-  rewrite_tac[MEM_EL] >> strip_tac >>
-  drule_all fnFrameBoundaryEntryParamsTheory.param_insts_from_el >>
-  simp[param_inst_at_def] >> strip_tac >>
-  qexists_tac `n` >> simp[]
+  drule_then assume_tac stage_source_canonical >>
+  `MEM inst (fn_insts (strip_dalloca_restores fn))` by
+    simp[strip_dalloca_restores_insts, MEM_FILTER] >>
+  drule_all canonical_user_param_index >>
+  simp[fmp_strip_user_params] >> strip_tac >>
+  `w2n (n2w j : bytes32) < LENGTH s.vs_params` by
+    (mp_tac (Q.SPEC `j` (INST_TYPE [alpha |-> ``:256``] word_n2w_le2)) >> decide_tac) >>
+  `fnFrameBoundaryEntryParams$entry_param_shape s inst` by
+    (simp[fnFrameBoundaryEntryParamsTheory.entry_param_shape_def] >>
+     Cases_on `inst.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  drule fnFrameBoundaryEntryParamsTheory.entry_param_step >>
+  simp[terminates_def]
 QED
 
 (* PARAM progress uses the source arity bound, independent of target execution. *)
@@ -114,18 +113,7 @@ Proof
   strip_tac >>
   `LENGTH (fn_user_param_insts fn) <= LENGTH s.vs_params` by
     metis_tac[frame_param_bounds] >>
-  drule_then assume_tac stage_source_canonical >>
-  `MEM inst (fn_insts (strip_dalloca_restores fn))` by
-    simp[strip_dalloca_restores_insts, MEM_FILTER] >>
-  drule_all canonical_user_param_index >>
-  simp[fmp_strip_user_params] >> strip_tac >>
-  `w2n (n2w j : bytes32) < LENGTH s.vs_params` by
-    (mp_tac (Q.SPEC `j` (INST_TYPE [alpha |-> ``:256``] word_n2w_le2)) >> decide_tac) >>
-  `fnFrameBoundaryEntryParams$entry_param_shape s inst` by
-    (simp[fnFrameBoundaryEntryParamsTheory.entry_param_shape_def] >>
-     Cases_on `inst.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
-  drule fnFrameBoundaryEntryParamsTheory.entry_param_step >>
-  simp[terminates_def]
+  irule fmp_frame_back_param >> metis_tac[]
 QED
 
 Theorem fmp_stage_back_param_conditional:

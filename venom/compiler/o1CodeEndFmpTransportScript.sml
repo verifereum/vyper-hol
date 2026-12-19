@@ -11,7 +11,7 @@ Ancestors
   concretizePtrCoverageStaticMemReachability lowerDloadPtrRawReachable
   ptrStaticDiscipline venomWf venomState finite_map pred_set
   o1LowerDloadRelocationKernel
-  ptrDiscipline unitShapeDefs venomExecSemantics passSimulationDefs
+  ptrDiscipline unitShapeDefs o2UnitShapeDefs venomExecSemantics passSimulationDefs
   analysisSimDefs pointerConfinedDefs memLocDefs lowerDloadRevertSuffix
   o1ContractSimplifyCfgSrcFrame frameViewFacts o1ScheduleDecompHelpers
   lowerDloadReachability
@@ -575,12 +575,33 @@ Proof
   simp[TAKE_APPEND1, DROP_APPEND1, APPEND_ASSOC]
 QED
 
+Theorem fn_shape_ok_at_dalloca_label_free:
+  fn_shape_ok_at shape fn ==>
+  !i l. MEM i (fn_insts fn) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands
+Proof
+  rpt strip_tac >>
+  `inst_shape_ok_at shape i` by
+    (Cases_on `shape` >> fs[fn_shape_ok_at_def, fn_shape_ok_def, EVERY_MEM]) >>
+  `inst_shape_ok_at ShapeO2 i` by
+    (Cases_on `shape` >> metis_tac[inst_shape_ok_at_o2_from_o1]) >>
+  qpat_x_assum `inst_shape_ok_at ShapeO2 i` mp_tac >>
+  simp[inst_shape_ok_at_def, is_read0_opcode_def] >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[Once label_positions_ok_def] >>
+  rpt (CASE_TAC >> gvs[]) >>
+  simp[EXISTS_MEM, combinTheory.o_DEF] >>
+  qexists_tac `Label l` >> simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
 (* No inserted ADD seeds a code-end variable. A restore reads a DALLOCA
    output, which cannot have a code-end definition in the source SSA. *)
 Theorem fmp_code_end_inst_origin[local]:
   fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   MEM j (fn_insts g) /\
-  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"]) \/
+  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [Label "code_end"; op]) \/
    (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
   MEM j (fn_insts f)
 Proof
@@ -619,7 +640,7 @@ Proof
           (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
         `pre_fmp_opcode src_inst.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
         gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
-        metis_tac[]) >>
+        metis_tac[MEM]) >>
     gvs[mk_inst_def] >>
     rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist ef plan)` >>
     `FLOOKUP plan restore_point = SOME restore_base` by
@@ -631,7 +652,9 @@ QED
 
 Theorem fmp_code_end_var_backward:
   !g x. code_end_var g x ==> !infos ctx runner f.
-    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f ==>
+    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
+    (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+      ~MEM (Label l) i.inst_operands) ==>
     code_end_var f x
 Proof
   Induct_on `code_end_var` >> rpt strip_tac
@@ -645,13 +668,15 @@ Proof
   metis_tac[code_end_var_rules]
 QED
 
-Theorem fmp_lowered_protected_lifetime[local]:
+Theorem fmp_lowered_protected_lifetime:
   fmp_stage_lowered infos ctx runner f g /\
   (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
   wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
+  (!i l. MEM i (fn_insts f) /\ i.inst_opcode = DALLOCA ==>
+    ~MEM (Label l) i.inst_operands) /\
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -661,7 +686,7 @@ Theorem fmp_lowered_protected_lifetime[local]:
         ?pre post. bb.bb_instructions = pre ++ d::j::post)) ==>
   !x. code_end_var g x ==>
     ?d op. MEM d (fn_insts g) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts g) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb g.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -718,7 +743,7 @@ Theorem fmp_stage_protected_lifetime_static:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ o1_ctx_shape C' /\
   EVERY (\f. !x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -728,7 +753,7 @@ Theorem fmp_stage_protected_lifetime_static:
         ?pre post. bb.bb_instructions = pre ++ d::j::post)) C.ctx_functions ==>
   EVERY (\f. !x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -757,6 +782,8 @@ Proof
   `ssa_form f` by fs[o1_inv_def, EVERY_MEM] >>
   `(fn_is_context_entry ctx0 f ==> entry_fn_no_params f) /\
    wf_function f /\ fn_inst_ids_distinct g` by fs[o1_fn_shape_def, wf_function_def] >>
+  `fn_shape_ok_at ShapeO1 f` by fs[o1_fn_shape_def] >>
+  drule fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   mp_tac (Q.INST [`f` |-> `f`, `g` |-> `g`, `ctx` |-> `ctx0`,
     `infos` |-> `infos0`, `runner` |-> `runner0`] fmp_lowered_protected_lifetime) >>
   simp[] >>
@@ -783,6 +810,8 @@ Proof
           `ti = inst` by metis_tac[fmp_codecopy_point_inst] >> gvs[] >>
           drule_all fmp_stage_frame_facts >> strip_tac >>
           drule_all fmp_stage_actual_witness >> strip_tac >>
+          `fn_shape_ok_at ShapeO1 fn` by fs[o1_fn_shape_def] >>
+          drule fn_shape_ok_at_dalloca_label_free >> strip_tac >>
           `code_end_var fn x` by
             (drule fmp_code_end_var_backward >>
              disch_then (qspecl_then [`infos0`, `ctx0`, `runner0`, `fn`] mp_tac) >> simp[]) >>
