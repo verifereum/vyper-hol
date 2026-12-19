@@ -8,7 +8,7 @@ Ancestors
   contextCodegenRel venomExecSemantics venomExecProofs venomExecProps venomInstProps
   loadElimRoundNames loadElimKeyShapeInvariant loadElimDefs loadElimResultComposition
   loadElimSites loadElimConfiguredGeneration loadElimOccurrenceCoverage
-  loadElimSingletonAvailability o2DynRootsDefs cfgTransformProofs
+  loadElimSingletonAvailability o2DynRootsDefs o2HistoryTraceBridge cfgTransformProofs
   venomState stateEquiv stateFrame venomInst venomWf venomFnInstsProofs
   finite_map pred_set arithmetic list
 
@@ -384,6 +384,26 @@ Proof
       fs[IN_DISJOINT, Abbr `i`] >>
       metis_tac[inst_operand_var_in_fn_all_vars, EL_MEM]) >>
   gvs[dyn_alloc_site_def]
+QED
+
+Theorem le_round_occ_visits_length:
+  !h hs. LIST_REL (le_round_history_pair fn out G) h hs ==>
+    LENGTH (le_occ_visits h) = LENGTH (le_occ_visits hs)
+Proof
+  Induct >- (Cases >> simp[le_occ_visits_def]) >>
+  qx_genl_tac [`e`, `hs`] >> namedCases_on `hs` ["", "d ds"] >> simp[] >>
+  Cases_on `e` >> Cases_on `d` >>
+  simp[le_frozen_occ_coordinates_def, le_occ_visits_def] >> metis_tac[]
+QED
+
+Theorem le_round_occ_site_demand_agree:
+  le_round_preserves_allocations fn out /\ DISJOINT G (set (fn_all_vars fn)) /\
+  LIST_REL (le_round_history_pair fn out G) h hs /\ padded_exec_equiv G s t ==>
+  le_occ_site dfg fn h s = le_occ_site dfg out hs t /\
+  !key. demand_at (LENGTH (le_occ_visits hs)) key <=> demand_at (LENGTH (le_occ_visits h)) key
+Proof
+  strip_tac >> conj_tac >- metis_tac[le_round_occ_site_agree] >>
+  drule le_round_occ_visits_length >> simp[]
 QED
 
 Theorem le_round_occ_phi_site_agree:
