@@ -1,6 +1,7 @@
 Theory o2ForwardingPreSsa
 Ancestors
   o2RowCopyForwarding o2ForwardingMakeSsaInput o2ForwardingRetpc o2ForwardingPreFmp
+  o2ForwardingGasShape
   invokeCopyFwdDefiniteAssignment o1PassContract o2PassContract
   internalReturnCopyFwdDefs readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs
   venomWf venomInst list option pair
@@ -8,8 +9,9 @@ Ancestors
 val pre_ssa_facts = ``\f.
   make_ssa_input_ok f /\ pre_fmp_syntax_ok f /\ retpc_shape_ok f /\ opaque_use_ok f``
 
-val pre_ssa_extra = ``\f ctx.
-  ^pre_ssa_facts f /\ ctx.icf_multi_defined = icf_multi_defined_vars f``
+val pre_ssa_extra = ``\root f ctx.
+  ^pre_ssa_facts f /\ ctx.icf_multi_defined = icf_multi_defined_vars f /\
+  (!v. gas_var f v ==> gas_var root v)``
 
 val cfg_projection = ``\f. MAP (\bb. (bb.bb_label,bb_succs bb)) f.fn_blocks``
 
@@ -17,13 +19,13 @@ val edit_preserves = ``\edit.
   !ctx live pre bb post k xs.
     wf_function live /\ fn_inst_wf live /\
     ctx.icf_dfg = dfg_build_function live /\
-    live.fn_blocks = pre ++ [bb] ++ post /\ ^pre_ssa_extra live ctx /\
+    live.fn_blocks = pre ++ [bb] ++ post /\ ^pre_ssa_extra root live ctx /\
     edit ctx live bb (k : num) = SOME xs /\
     ^cfg_projection (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post) =
       ^cfg_projection live /\
     MAP (\i. i.inst_outputs) (fn_insts (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post)) =
       MAP (\i. i.inst_outputs) (fn_insts live) ==>
-    ^pre_ssa_extra (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post)
+    ^pre_ssa_extra root (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post)
       (ctx with icf_dfg := dfg_build_function (live with fn_blocks := pre ++ [bb with bb_instructions := xs] ++ post))``
 
 val retpc_edit = ``\f i j.
@@ -85,9 +87,13 @@ Proof
   drule_all_then assume_tac ircf_edit_preserves_phis >>
   drule_all_then assume_tac (BETA_RULE ircf_retpc_block_edit) >>
   drule_all_then assume_tac (BETA_RULE ircf_pre_fmp_block_edit) >>
+  drule_all_then assume_tac (BETA_RULE ircf_gas_block_edit) >>
+  `!v. gas_var g v ==> gas_var live v` by
+    (mp_tac (BETA_RULE (Q.INST [`f` |-> `live`] forwarding_replace_block_gas)) >>
+     simp[Abbr `g`]) >>
   mp_tac (BETA_RULE (Q.INST [`f` |-> `live`] pre_ssa_facts_replace_block)) >>
   impl_tac >- (markerLib.UNABBREV_TAC "g" >> simp[]) >>
-  markerLib.UNABBREV_TAC "g" >> simp[]
+  markerLib.UNABBREV_TAC "g" >> simp[] >> metis_tac[]
 QED
 
 Triviality ricf_pre_ssa_extra:
@@ -121,32 +127,55 @@ Proof
   drule_all_then assume_tac ricf_edit_preserves_phis >>
   drule_all_then assume_tac (BETA_RULE ricf_retpc_block_edit) >>
   drule_all_then assume_tac (BETA_RULE ricf_pre_fmp_block_edit) >>
+  drule_all_then assume_tac (BETA_RULE ricf_gas_block_edit) >>
+  `!v. gas_var g v ==> gas_var live v` by
+    (mp_tac (BETA_RULE (Q.INST [`f` |-> `live`,
+       `xs` |-> `(ricf_event_apply edit_event bb).bb_instructions`]
+       forwarding_replace_block_gas)) >> simp[Abbr `g`]) >>
   mp_tac (BETA_RULE (Q.INST [`f` |-> `live`, `xs` |-> `(ricf_event_apply edit_event bb).bb_instructions`]
       pre_ssa_facts_replace_block)) >>
   impl_tac >- (markerLib.UNABBREV_TAC "g" >> simp[]) >>
-  markerLib.UNABBREV_TAC "g" >> simp[]
+  markerLib.UNABBREV_TAC "g" >> simp[] >> metis_tac[]
+QED
+
+Theorem ircf_pre_ssa_facts_gas:
+  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
+  ^pre_ssa_facts (ircf_transform_function meta fns rma f) /\
+  (!v. gas_var (ircf_transform_function meta fns rma f) v ==> gas_var f v)
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`extra` |-> `^pre_ssa_extra f`,
+      `input_ctx` |-> `input_ctx`] ircf_transform_shape_with)) >>
+  impl_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`root` |-> `f`] ircf_pre_ssa_extra)) >>
+      simp[icf_build_ctx_def]) >>
+  strip_tac >> fs[]
+QED
+
+Theorem ricf_pre_ssa_facts_gas:
+  o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
+  ^pre_ssa_facts (ricf_transform_function rule meta fns rma f) /\
+  (!v. gas_var (ricf_transform_function rule meta fns rma f) v ==> gas_var f v)
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`extra` |-> `^pre_ssa_extra f`,
+      `input_ctx` |-> `input_ctx`] ricf_transform_shape_with)) >>
+  impl_tac
+  >- (mp_tac (BETA_RULE (Q.INST [`root` |-> `f`] ricf_pre_ssa_extra)) >>
+      simp[icf_build_ctx_def]) >>
+  strip_tac >> fs[]
 QED
 
 Theorem ircf_pre_ssa_facts:
   o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
   ^pre_ssa_facts (ircf_transform_function meta fns rma f)
 Proof
-  BETA_TAC >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`extra` |-> `^pre_ssa_extra`,
-      `input_ctx` |-> `input_ctx`] ircf_transform_shape_with)) >>
-  impl_tac
-  >- (mp_tac (BETA_RULE ircf_pre_ssa_extra) >> simp[icf_build_ctx_def]) >>
-  strip_tac >> fs[]
+  metis_tac[BETA_RULE ircf_pre_ssa_facts_gas]
 QED
 
 Theorem ricf_pre_ssa_facts:
   o1_fn_shape_at ShapeO2 input_ctx f /\ ^pre_ssa_facts f ==>
   ^pre_ssa_facts (ricf_transform_function rule meta fns rma f)
 Proof
-  BETA_TAC >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`extra` |-> `^pre_ssa_extra`,
-      `input_ctx` |-> `input_ctx`] ricf_transform_shape_with)) >>
-  impl_tac
-  >- (mp_tac (BETA_RULE ricf_pre_ssa_extra) >> simp[icf_build_ctx_def]) >>
-  strip_tac >> fs[]
+  metis_tac[BETA_RULE ricf_pre_ssa_facts_gas]
 QED
