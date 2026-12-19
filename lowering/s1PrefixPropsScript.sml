@@ -353,20 +353,25 @@ Proof
       drule_all path_at_checked_edge >> strip_tac >>
       qexists_tac `(focus0,focus1,focus2,focus3,focus4)` >>
       irule (cj 2 gas_origin_ptr_focus_rules) >>
-      qexistsl_tac [`G1`, `mid`, `tn1`] >> simp[]) >>
-  rpt gen_tac >> strip_tac >> drule gas_origin_ptr_edge_common_fuel >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (qx_choose_then `fuel` (qx_choose_then `bb` (qx_choose_then `inst`
-      (qx_choose_then `middle` (map_every assume_tac o CONJUNCTS)))))) >>
-  qpat_x_assum `(?t. middle = OK t /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
-  gvs[exit_result_def, is_terminator_def]
-  >>~- ([`is_terminator inst.inst_opcode`],
-        Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, gas_events_step_def] >>
-        metis_tac[gas_origin_ptr_focus_nil]) >>
-  `inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s` by
-    (strip_tac >> gvs[] >> metis_tac[invoke_step_checked]) >>
-  irule (cj 1 checked_run_focus) >> simp[] >>
-  qexists_tac `bb` >> simp[]
+      qexistsl_tac [`G1`, `mid`, `tn1`] >> simp[])
+  >- (rpt gen_tac >> strip_tac >> drule gas_origin_ptr_edge_common_fuel >>
+      disch_then (CONJUNCTS_THEN2 assume_tac
+        (qx_choose_then `fuel` (qx_choose_then `bb` (qx_choose_then `inst`
+          (qx_choose_then `middle` (map_every assume_tac o CONJUNCTS)))))) >>
+      qpat_x_assum `(?t. middle = OK t /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
+      gvs[exit_result_def, is_terminator_def]
+      >>~- ([`is_terminator inst.inst_opcode`],
+            Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, gas_events_step_def] >>
+            metis_tac[gas_origin_ptr_focus_nil]) >>
+      `inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s` by
+        (strip_tac >> gvs[] >> metis_tac[invoke_step_checked]) >>
+      irule (cj 1 checked_run_focus) >> simp[] >>
+      qexists_tac `bb` >> simp[]) >>
+  rpt strip_tac >>
+  `~s.vs_halted` by
+    (qpat_x_assum `gas_path _ _ _ _ _` mp_tac >>
+     simp[Once gas_path_cases, gas_path_edge_def] >> metis_tac[]) >>
+  metis_tac[gas_origin_ptr_focus_nil]
 QED
 
 (* The source records an oracle request and its StorageOutcome together. *)

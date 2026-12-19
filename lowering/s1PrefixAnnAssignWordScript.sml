@@ -33,6 +33,7 @@ Theorem annassign_word_prefix_execution_sep:
   ~block_is_terminated sa /\
   gas_admissible (eval_stmt cx (AnnAssign id (expr_type e) e)) (stmt_res_ok lctx) es /\
   return_buf_frame d cenv sa s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   alloca_history func s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -128,6 +129,8 @@ Resume annassign_word_prefix_execution_sep[entry]:
   drule_all annassign_full_alloc_entry >>
   disch_then (qspecl_then [`PG`, `gas_explicit_sites ctx shadow_ctx`]
     (qx_choosel_then [`w`, `t`, `G'`, `tn'`] strip_assume_tac)) >>
+  qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx G' t`
+    (drule_then assume_tac) >>
   `cenv'.ce_is_ctor = cenv.ce_is_ctor /\ cenv'.ce_modules = cenv.ce_modules` by
     (qpat_assum `cenv' with <|ce_vars := _; ce_var_type := _;
                               ce_dynarray_capacity := _|> = cenv` mp_tac >>
@@ -215,6 +218,7 @@ Theorem annassign_word_prefix_execution:
   ~block_is_terminated sa /\
   gas_admissible (eval_stmt cx (AnnAssign id (expr_type e) e)) (stmt_res_ok lctx) es /\
   return_buf_frame d cenv sa s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   alloca_history func s0 /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\

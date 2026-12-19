@@ -340,10 +340,11 @@ Theorem abi_malformed_bulk_body_resource:
     inst_extends st en
 Proof
   strip_tac >>
-  `eval_operand src s = SOME (n2w p) /\
-   eval_operand base_op s = SOME (n2w B) /\
-   eval_operand dst s = SOME (n2w d)` by fs[abi_malformed_entry_def] >>
-  drule_all abi_malformed_bulk_body_exact >> strip_tac >>
+  `eval_operand src s = SOME (n2w (B+p)) /\
+   eval_operand base_op s = SOME (n2w 0) /\
+   eval_operand dst s = SOME (n2w d)` by fs[abi_malformed_entry_def, eval_operand_def] >>
+  mp_tac (Q.INST [`B` |-> `0`, `p` |-> `B+p`] abi_malformed_bulk_body_exact) >>
+  impl_tac >- simp[] >> simp_tac bool_ss [ADD_CLAUSES] >> strip_tac >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s
      (mstore d (n2w n) s)` by
     (irule (SRULE [] (Q.INST [`vars` |-> `s.vs_vars`]
@@ -352,12 +353,12 @@ Proof
   `abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz (mstore d (n2w n) s)` by
     (irule abi_malformed_child_entry >>
-     `p < dimword (:256) /\ d+outsz < dimword (:256) /\
+     `p <= L /\ d+outsz < dimword (:256) /\
       eval_operand dst (mstore d (n2w n) s) = SOME (n2w d) /\
-      eval_operand src (mstore d (n2w n) s) = SOME (n2w p) /\
+      eval_operand src (mstore d (n2w n) s) = SOME (n2w (B+p)) /\
       EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst] /\
       local_ptrs_reserved cenv st` by
-       fs[abi_malformed_entry_def, abi_malformed_resource_post_def] >>
+       fs[abi_malformed_entry_def, abi_malformed_resource_post_def, eval_operand_mstore] >>
      simp[] >> goal_assum (drule_at Any) >> simp[] >> metis_tac[LESS_EQ_REFL]) >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid
      (mstore d (n2w n) s)
@@ -369,7 +370,8 @@ Proof
   irule abi_malformed_resource_register_update >>
   conj_tac >- fs[abi_malformed_entry_def] >>
   qexists_tac `mcopy (d+32) (B+p+32) (n*mem_sz) (mstore d (n2w n) s)` >>
-  reverse conj_tac >- simp[] >>
+  reverse conj_tac >-
+    full_simp_tac std_ss [AC ADD_ASSOC ADD_COMM, AC MULT_ASSOC MULT_COMM] >>
   simp_tac std_ss [lookup_var_def, mcopy_def, mstore_def,
                    write_memory_with_expansion_def, LET_THM,
                    venom_state_accfupds] >>

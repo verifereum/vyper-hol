@@ -58,6 +58,7 @@ Theorem raw_call_forced_data_kwargs_prefix_from_action:
     expr_store_bound cx (post_value_type cenv d) (BytesV bs) data tD /\
     tD.vs_current_bb = s2.cs_current_bb /\ tD.vs_inst_idx = LENGTH s2.cs_current_insts /\
     alloca_history func tD /\ tA.vs_alloca_next <= tD.vs_alloca_next /\
+    ghost_sites_placed ctx GD tD /\
     ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD /\
     ptr_val_ok cx (post_value_type cenv d) (BytesV bs) data GD tnD tD /\
     ghost_kept_at lo cenv esA s1 GA tnA tA GD tnD /\ ~tD.vs_halted) /\
@@ -105,6 +106,7 @@ Theorem raw_call_forced_data_kwargs_prefix_from_action:
       wb_frame cenv es esK sa s0 t7 /\ return_buf_frame dframe cenv sa t7 /\
       ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
       t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ alloca_history func t7 /\
+      ghost_sites_placed ctx G7 t7 /\
       s0.vs_alloca_next <= t7.vs_alloca_next /\ lo <= t7.vs_alloca_next /\ allocas_from lo t7 /\
       ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
@@ -214,6 +216,8 @@ Resume raw_call_forced_data_kwargs_prefix_from_action[keyword_success]:
   qx_genl_tac [`b`,`x`,`l`,`p`,`base_addr`,`extent`,`t4`,`G4`,`tn4`,
                 `marks`,`kvs`,`esK`,`tk`,`GK`,`tnK`] >>
   strip_tac >>
+  `contract_inv [(NONE,cx_tops cx)] [] ctx cenv cx` by
+    metis_tac[bodySimTheory.body_inv_contract,bodyInvCodePropsTheory.body_inv_main_code] >>
   `esK with gas_obs := [] = esK` by
     simp[vyperStateTheory.evaluation_state_component_equality] >>
   qpat_assum `!tail. eval_exprs cx kws _ = _`
@@ -235,6 +239,7 @@ Resume raw_call_forced_data_kwargs_prefix_from_action[keyword_success]:
      qpat_assum `EVERY _ kws` mp_tac >> simp[EVERY_MEM,compileEnvTheory.is_word_type_def] >>
      metis_tac[]) >>
   mp_tac (Q.INST [`ann` |-> `raw_call_return_type flags`, `mods` |-> `[(NONE,cx_tops cx)]`,
+    `exps` |-> `[]`,
     `base'` |-> `base_addr`, `cap'` |-> `extent`,
     `gsK` |-> `gasSummary$gas_explicit marks t4.vs_gas_readings`]
     raw_call_kwargs_prepared_entry) >>

@@ -1,8 +1,9 @@
-(* A reused output allocation can overlap and destroy an unread input payload. *)
+(* Compare the original preset allocation with a fresh decoder output. *)
 Theory abiDecodeAliasTest
 Ancestors
-  abiBuiltinValidBytes
-  compileEnv loweringStateRelDefs abiDecoderContract abiDecoderBytesTyped builtinAbi abiBuiltinDecodeSetup venomExecSemantics venomState context words finite_map
+  abiBuiltinValidBytes compileEnv loweringStateRelDefs abiDecoderContract
+  abiDecoderBytesTyped builtinAbi abiBuiltinDecodeSetup venomExecSemantics
+  venomState context words finite_map
   contractABI valueEncoding valueEncodingProps vyperABI
 Libs
   wordsLib
@@ -22,6 +23,11 @@ Definition alias_initial_def:
     (mstore 320 (n2w (2 ** 248))
       ((init_venom_state "entry") with
         vs_allocas := FEMPTY |+ (abi_builtin_decode_output_site alias_compile_state 64 64,(288,64)))))
+End
+
+Definition alias_fresh_initial_def:
+  alias_fresh_initial = alias_initial with
+    <| vs_allocas := FEMPTY; vs_alloca_next := 384 |>
 End
 
 Definition alias_code_def:
@@ -68,4 +74,33 @@ Proof
   qpat_x_assum `run_inst_seq _ _ = _` mp_tac >> EVAL_TAC >>
   disch_then (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `val_in_memory _ _ _ _` mp_tac >> EVAL_TAC
+QED
+
+Theorem alias_decode_preserves_input:
+  case run_inst_seq alias_code alias_fresh_initial of
+    OK actual => mload 256 actual = 64w /\
+      mem_bytes_at 288 (LENGTH alias_bytes) actual.vs_memory = alias_bytes
+  | _ => F
+Proof
+  EVAL_TAC
+QED
+
+Theorem alias_decode_returns_fresh_output:
+  case run_inst_seq alias_code alias_fresh_initial of
+    OK actual =>
+      eval_operand (FST (lower_abi_decode (Lit 256w) (DecBytestring 1)
+        64 64 64 alias_compile_state)) actual = SOME 384w
+  | _ => F
+Proof
+  EVAL_TAC
+QED
+
+Theorem alias_decode_copies_value:
+  case run_inst_seq alias_code alias_fresh_initial of
+    OK actual =>
+      val_in_memory (BaseTV (BytesT (Dynamic 1))) (vyperValue$BytesV [1w])
+        384 actual.vs_memory
+  | _ => F
+Proof
+  EVAL_TAC
 QED

@@ -136,6 +136,22 @@ Proof
   simp[abi_decoder_code_emit_void]
 QED
 
+Theorem abi_decoder_code_ptr_bound[local]:
+  !st. abi_decoder_code st (SND (compile_abi_decode_ptr_bound ptr_op parent_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (code_db abi_decoder_code_emit_op) >>
+  simp[abi_decoder_code_emit_void]
+QED
+
+Theorem abi_decoder_code_end_check[local]:
+  !st. abi_decoder_code st (SND (compile_abi_decode_end_check end_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 (code_db abi_decoder_code_emit_op) >>
+  simp[abi_decoder_code_emit_void]
+QED
+
 Theorem abi_decoder_code_clamp:
   !c v st. abi_decoder_code st (SND (compile_abi_clamp_basetype v c st))
 Proof
@@ -168,9 +184,7 @@ Proof
   code_db abi_decoder_code_addr >>
   ntac 2 (code_db abi_decoder_code_emit_op) >>
   ho_match_mp_tac abi_decoder_code_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp[abi_decoder_code_return] >>
-      ntac 2 (code_db abi_decoder_code_emit_op) >>
-      simp[abi_decoder_code_emit_void]) >>
+  >- (IF_CASES_TAC >> simp[abi_decoder_code_return, abi_decoder_code_ptr_bound]) >>
   simp[abi_decoder_code_return]
 QED
 
@@ -184,10 +198,9 @@ Proof
   ntac 2 (code_db abi_decoder_code_emit_op) >>
   ho_match_mp_tac abi_decoder_code_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decoder_code_return] >>
-      ntac 2 (code_db abi_decoder_code_emit_op) >>
-      code_dib abi_decoder_code_emit_void >>
-      code_db abi_decoder_code_emit_op >>
-      simp[abi_decoder_code_range]) >>
+      rpt gen_tac >> code_dib abi_decoder_code_ptr_bound >>
+      IF_CASES_TAC >> simp[abi_decoder_code_return] >>
+      code_db abi_decoder_code_emit_op >> simp[abi_decoder_code_range]) >>
   simp[abi_decoder_code_return]
 QED
 
@@ -232,12 +245,13 @@ Resume abi_decoder_code_mutual[bytes]:
   code_dib abi_decoder_code_emit_void >>
   ho_match_mp_tac abi_decoder_code_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decoder_code_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 2 (code_db abi_decoder_code_emit_op) >> simp[abi_decoder_code_end_check]) >>
       code_db abi_decoder_code_emit_op >> simp[abi_decoder_code_range]) >>
   rpt strip_tac >> IF_CASES_TAC
-  >- (Cases_on `opc` >> simp[abi_decoder_code_emit_void]) >>
-  ntac 4 (code_db abi_decoder_code_emit_op) >>
-  code_dib abi_decoder_code_emit_void >> code_db abi_decoder_code_emit_op >>
-  simp[abi_decoder_code_emit_void]
+  >- (ntac 6 (code_db abi_decoder_code_emit_op) >> code_dib abi_decoder_code_emit_void >>
+      simp[abi_decoder_code_emit_void]) >>
+  Cases_on `opc` >> simp[abi_decoder_code_emit_void]
 QED
 Resume abi_decoder_code_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
@@ -250,8 +264,9 @@ Resume abi_decoder_code_mutual[array]:
   code_dib abi_decoder_code_emit_void >>
   ho_match_mp_tac abi_decoder_code_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decoder_code_return] >>
-      ntac 2 (code_db abi_decoder_code_emit_op) >>
-      simp[abi_decoder_code_range]) >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 3 (code_db abi_decoder_code_emit_op) >> simp[abi_decoder_code_end_check]) >>
+      ntac 2 (code_db abi_decoder_code_emit_op) >> simp[abi_decoder_code_range]) >>
   rpt strip_tac >> code_db abi_decoder_code_emit_op >>
   code_dib abi_decoder_code_emit_void >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
@@ -266,7 +281,10 @@ Resume abi_decoder_code_mutual[complex]:
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
   >- (first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
       simp[]) >>
-  code_db abi_decoder_code_emit_op >> code_dib abi_decoder_code_range >>
+  code_db abi_decoder_code_emit_op >>
+  ho_match_mp_tac abi_decoder_code_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[abi_decoder_code_end_check, abi_decoder_code_range]) >>
+  rpt strip_tac >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED
@@ -424,6 +442,7 @@ Theorem abi_decoder_member_pointer_entry_floor:
 Proof
   Cases_on `dyn` >> Cases_on `base_op = Lit 0w` >> Cases_on `hi = Lit 0w` >>
   simp[compile_getelemptr_abi_def, compile_abi_dec_addr_def,
+       compile_abi_decode_ptr_bound_def,
        emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, fresh_var_def, fresh_id_def, emit_def] >>
   rpt strip_tac >> gvs[]

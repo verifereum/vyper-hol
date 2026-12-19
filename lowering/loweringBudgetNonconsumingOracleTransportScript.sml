@@ -3,7 +3,8 @@ Ancestors
   venomExecSemantics venomState oracleStateProps opcodeClass ptrSafeRun list
   loweringBudgetFrameOracleTransport dftCommutation memSafeRun ptrDiscipline
   fragExec fragGasOrigin fragGasPathPtr fragGasOriginPtr gasEvents
-  ctxLookupAgreeHelpers venomInst
+  ctxLookupAgreeHelpers venomInst fragGasPath fragGasPathMem fragGasMode decodeStopReach
+  decodeAbortBlock[qualified]
 
 Theorem pack_dret_dynamic_outcomes_update:
   !pairs cursor s ptrs fc t os.
@@ -442,6 +443,79 @@ Proof
   imp_res_tac EVERY_fn_lookup_block >> imp_res_tac EVERY_get_instruction >> fs[]
 QED
 
+Theorem decode_abort_block_outcomes_update[local]:
+  !remaining bb s G tn.
+    remaining = LENGTH bb.bb_instructions - s.vs_inst_idx /\
+    decode_abort_prefix_at bb s /\
+    EVERY (\i. ~MEM i.inst_opcode
+      [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) bb.bb_instructions ==>
+    exec_block fuel ctx bb (s with vs_outcomes := os) =
+      map_result_state (\t. t with vs_outcomes := os) (exec_block fuel ctx bb s) /\
+    ghost_block fuel ctx fn PG G tn bb (s with vs_outcomes := os) =
+      ghost_block fuel ctx fn PG G tn bb s
+Proof
+  completeInduct_on `remaining` >> rpt gen_tac >> strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >>
+  once_rewrite_tac[exec_block_def, ghost_block_def] >> simp[map_result_state_def] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
+    (drule_all EVERY_get_instruction >> simp[]) >>
+  drule_all decode_abort_prefix_step >> strip_tac >>
+  simp[step_inst_outcomes_update, ghost_step_outcomes_update] >>
+  Cases_on `step_inst fuel ctx inst s` >>
+  simp[map_result_state_def, venom_state_fupdcanon] >>
+  rename1 `step_inst fuel ctx inst s = OK mid` >>
+  `decode_abort_prefix_at bb (mid with vs_inst_idx := SUC s.vs_inst_idx)` by
+    metis_tac[] >>
+  `LENGTH bb.bb_instructions - SUC s.vs_inst_idx < remaining` by
+    (fs[get_instruction_def] >> decide_tac) >>
+  qpat_x_assum `!m. m < remaining ==> _`
+    (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
+  simp[] >> disch_then (qspecl_then [`bb`, `mid with vs_inst_idx := SUC s.vs_inst_idx`,
+    `FST (ghost_step fuel ctx PG G tn inst s)`, `SND (ghost_step fuel ctx PG G tn inst s)`]
+    mp_tac) >> fs[venom_state_fupdcanon]
+QED
+
+Theorem gas_origin_ptr_stop_outcomes_update[local]:
+  EVERY (\i. ~MEM i.inst_opcode
+    [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_stop G tn fn s /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  gas_path ctx fn s 0 (Abort Revert_abort post) /\
+  run_from fuel ctx fn s = Abort Revert_abort post /\
+  ghost_run fuel ctx fn PG G tn s = (G',tn') ==>
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (s with vs_outcomes := os,G,tn) [] (Abort Revert_abort (post with vs_outcomes := os),G',tn')
+Proof
+  strip_tac >> drule_all decode_stop_at_block >> strip_tac >>
+  `exec_block fuel ctx bb s = Abort Revert_abort post` by
+    (drule decodeAbortBlockTheory.decode_abort_prefix_exec_block >>
+     disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
+     qpat_x_assum `run_from fuel ctx fn s = _` mp_tac >> simp[run_from_def]) >>
+  `EVERY (\i. ~MEM i.inst_opcode
+    [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) bb.bb_instructions` by
+    (drule_all EVERY_fn_lookup_block >> simp[]) >>
+  qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `bb`, `s`, `G`, `tn`]
+    mp_tac decode_abort_block_outcomes_update >> simp[] >> strip_tac >>
+  drule_all gas_path_decode_abort_origin >>
+  disch_then (qspec_then `explicit` strip_assume_tac) >>
+  qpat_assum `EVERY _ (fn_insts fn)`
+    (mp_tac o MATCH_MP (Q.INST [`memory` |-> `T`, `explicit` |-> `explicit`,
+      `ctx` |-> `ctx`, `os` |-> `os`] gas_origin_path_outcomes_update)) >>
+  disch_then (qspecl_then [`s`, `[]`, `Abort Revert_abort post`] mp_tac) >>
+  simp[map_result_state_def] >> strip_tac >>
+  qpat_assum `gas_origin_path T explicit ctx fn (s with vs_outcomes := os) [] _`
+    (mp_tac o MATCH_MP gas_origin_path_erase) >> simp[gas_marked_path_def] >> strip_tac >>
+  `gas_path ctx fn (s with vs_outcomes := os) 0
+    (Abort Revert_abort (post with vs_outcomes := os))` by metis_tac[gas_path_mem_exec] >>
+  irule (cj 4 gas_origin_ptr_path_rules) >>
+  simp[decode_stop_outcomes_update, allocas_from_def, allocas_below_fmp_def] >>
+  qexists_tac `fuel` >>
+  simp[run_from_def, ghost_run_def, map_result_state_def] >>
+  qpat_x_assum `ghost_run fuel ctx fn PG G tn s = _` mp_tac >> simp[ghost_run_def]
+QED
+
 Theorem gas_origin_ptr_path_outcomes_update:
   EVERY (\i. ~MEM i.inst_opcode
     [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]) (fn_insts fn) ==>
@@ -463,9 +537,12 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[]
   >- (simp[map_result_state_def] >> irule (cj 1 gas_origin_ptr_path_rules) >> simp[])
   >- (drule_all (SRULE [] gas_origin_ptr_edge_outcomes_update) >>
-      simp[map_result_state_def] >> metis_tac[cj 2 gas_origin_ptr_path_rules]) >>
-  drule_all (SRULE [] gas_origin_ptr_edge_outcomes_update) >> strip_tac >>
-  metis_tac[cj 3 gas_origin_ptr_path_rules, exit_result_outcomes_update]
+      simp[map_result_state_def] >> metis_tac[cj 2 gas_origin_ptr_path_rules])
+  >- (drule_all (SRULE [] gas_origin_ptr_edge_outcomes_update) >> strip_tac >>
+      metis_tac[cj 3 gas_origin_ptr_path_rules, exit_result_outcomes_update]) >>
+  qpat_assum `Abort Revert_abort post = run_from _ _ _ _`
+    (fn th => pure_rewrite_tac [GSYM th]) >> simp[map_result_state_def] >>
+  irule (SRULE [] gas_origin_ptr_stop_outcomes_update) >> simp[] >> metis_tac[]
 QED
 
 Theorem gas_origin_ptr_focus_outcomes_update:
