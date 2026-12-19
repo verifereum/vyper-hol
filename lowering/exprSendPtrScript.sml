@@ -56,7 +56,7 @@ Proof
   `(mk_inst id ASSERT [op] []).inst_opcode <> INVOKE /\
    ~is_terminator (mk_inst id ASSERT [op] []).inst_opcode` by
     simp[mk_inst_def, is_terminator_def] >>
-  drule_all straight_line_ptr_edge >>
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
   simp[mk_inst_def, is_terminator_def, assert_ghost_unchanged] >>
   strip_tac >>
   `~(s with vs_inst_idx := SUC s.vs_inst_idx).vs_halted` by simp[] >>
