@@ -95,6 +95,7 @@ Resume dload_joint_reachable_if_next_static[next]:
   rpt gen_tac >> qabbrev_tac `J = ^joint` >>
   strip_tac >> strip_tac >>
   qpat_x_assum `_ ==> _` (drule_all_then assume_tac) >>
+  REWRITE_TAC[mode_step_taint_false] >>
   first_x_assum irule >> simp[] >>
   metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted]
 QED
