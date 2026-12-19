@@ -13242,3 +13242,91 @@ Proof
   disch_tac >> gvs[] >>
   simp[build_compile_env_unit_def, pairTheory.UNCURRY, built_unit_without_ptrvars]
 QED
+
+Triviality constructor_run_write_roots:
+  run_deploy_lowering T rp bc cap args data_sz packages ce stmts pay nr nk tr
+    "__deploy" = SOME unit /\
+  packages = MAP (set_internal_package_target rp.rpol_target o
+    package_internal_fn_unit mods T (K global_nonreentrant_slot) T cap)
+    (sources:(num option # function_mutability # bool # bool # string #
+                  (string # type) list # expr list # type # stmt list) list) /\
+  ce.ce_alloca_locals /\ ^empty_write_env ce /\
+  (!fn. MEM fn unit.cu_context.ctx_functions ==> ^unique_nonassign_definitions fn) ==>
+  EVERY (^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm)))
+    unit.cu_context.ctx_functions
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  drule bodyFullShadowInternalRunTheory.deploy_internal_run_labels >>
+  disch_then (qx_choosel_then [`start`,`final`,`raw`,`data`]
+    (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  `lowering_context_ok raw` by
+    (qpat_assum `unit.cu_context = _` (fn eq =>
+       qpat_assum `lowering_context_ok unit.cu_context`
+         (ACCEPT_TAC o REWRITE_RULE [eq, reserve_immutables_write_context]))) >>
+  `unit.cu_context.ctx_functions = raw.ctx_functions` by
+    fs[install_immutable_reservation_def] >>
+  `(λnm. set (ctx_ptr_param_list unit.cu_context nm)) = (λnm. set (ctx_ptr_param_list raw nm))` by
+    fs[reserve_immutables_ptr_params] >>
+  `!f. MEM f raw.ctx_functions ==> ^unique_nonassign_definitions f` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> simp[]) >>
+  qpat_assum `unit.cu_context.ctx_functions = raw.ctx_functions`
+    (fn fs_eq => qpat_assum `(λnm. set (ctx_ptr_param_list unit.cu_context nm)) = _`
+      (fn p_eq => PURE_REWRITE_TAC [fs_eq, p_eq, EVERY_MEM])) >>
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  qx_gen_tac `func` >> strip_tac >>
+  `EVERY (\p. internal_label_ok (FST p)) packages` by
+    (qpat_assum `packages = MAP _ _` (fn th => PURE_REWRITE_TAC [th]) >>
+     MATCH_ACCEPT_TAC unit_internal_packages_have_labels) >>
+  Cases_on `func.fn_name = "__deploy"`
+  >- (`func = HD raw.ctx_functions` by
+       metis_tac[extracted_named_entry_is_head] >>
+      mp_tac (Q.INST [`first` |-> `initial_compile_state "__deploy"`,
+        `entry` |-> `start:compile_state`, `label` |-> `"__deploy"`,
+        `ctx` |-> `raw:venom_context`] packaged_entry_write_cut) >>
+      impl_tac
+      >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+          conj_tac
+          >- (strip_tac >> match_mp_tac internal_packages_avoid_entry_blocks >>
+              ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+          conj_tac >- simp[initial_compile_state_insts] >> first_assum ACCEPT_TAC) >>
+      qpat_assum `func = HD raw.ctx_functions` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+      match_mp_tac (full_beta (PURE_REWRITE_RULE [EVERY_MEM] (full_beta (Q.INST [
+        `P` |-> `\nm. set (ctx_ptr_param_list raw nm)`,
+        `n` |-> `LENGTH (bc:byte list)`, `last` |-> `start:compile_state`]
+        constructor_entry_cut_write_roots)))) >>
+      ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (qpat_assum `!f. MEM f raw.ctx_functions ==> _` (match_mp_tac o full_beta) >> first_assum ACCEPT_TAC) >>
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`entry_name` |-> `"__deploy"`, `ctx` |-> `raw:venom_context`]
+    packaged_internal_write_cut) >>
+  impl_tac >- (ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [
+    `env`,`params`,`has_rb`,`int_nr`,`int_nk`,`int_tr`,`view`,`ctor`,`ilen`,`ss`,`rt`,
+    `entry`,`after`,`prefix`,`prior`,`old`] (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  qpat_assum `packages = MAP _ _`
+    (fn eq => qpat_assum `MEM (_,_,_,_,_,_,_,_,_,_,_,_) packages`
+      (mp_tac o MATCH_MP internal_member_write_env o PURE_REWRITE_RULE [eq])) >>
+  disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  mp_tac (full_beta (PURE_REWRITE_RULE [EVERY_MEM] (Q.INST [
+    `P` |-> `\nm. set (ctx_ptr_param_list raw nm)`,
+    `ce` |-> `env:compile_env`, `nr` |-> `int_nr:bool`, `nk` |-> `int_nk:num`,
+    `tr` |-> `int_tr:bool`, `cap` |-> `ilen:num`, `stmts` |-> `ss:stmt list`,
+    `first` |-> `entry:compile_state`, `last` |-> `after:compile_state`]
+    deploy_internal_cut_write_roots))) >>
+  impl_tac >| [ALL_TAC, DISCH_THEN ACCEPT_TAC] >>
+  ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qpat_assum `!f. MEM f raw.ctx_functions ==> _` (match_mp_tac o full_beta) >>
+    first_assum ACCEPT_TAC) >>
+  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+  match_mp_tac (full_beta (Q.INST [`st` |-> `start:compile_state`, `before` |-> `prior:compile_state`,
+    `label` |-> `func.fn_name`, `prefix` |-> `prefix`, `old` |-> `old`]
+    lowering_internal_entry_output_state)) >>
+  conj_tac
+  >- (mp_tac (full_beta (Q.INST [`has_ctor` |-> `T`, `imm` |-> `cap:num`, `sz` |-> `data_sz:num`, `n` |-> `LENGTH (bc:byte list)`]
+        lowering_deploy_entry_output_state)) >>
+      ASM_REWRITE_TAC [pairTheory.SND, IMP_CLAUSES]) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
