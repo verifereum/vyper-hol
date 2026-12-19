@@ -1366,6 +1366,32 @@ Proof
   gvs[] >> decide_tac
 QED
 
+Theorem le_round_history_cut_trans:
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
+  (!bb tb. MEM bb fn.fn_blocks /\ MEM tb out.fn_blocks /\ bb.bb_label = tb.bb_label ==>
+    LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions) /\
+  le_occ_prefix C fn s0 (pre ++ StepOcc bb n k r u :: tail) i s /\
+  le_occ_prefix C out t0 tes j t /\
+  LIST_REL (le_round_history_pair fn out G) (pre ++ StepOcc bb n k r u :: tail) tes /\
+  LIST_REL (le_round_history_pair original fn H) oes pre /\
+  le_round_position original fn H os r ==>
+  ?cut tb m fuel rt ut rest.
+    tes = cut ++ StepOcc tb m fuel rt ut :: rest /\
+    le_occ_prefix C out t0 cut (EL m tb.bb_instructions) rt /\
+    LIST_REL (le_round_history_pair original out (H UNION G)) oes cut /\
+    le_round_position original out (H UNION G) os rt
+Proof
+  strip_tac >> drule_all le_round_history_step_cut >>
+  disch_then (qx_choosel_then [`cut`, `target`, `m`, `fuel`, `rt`, `ut`, `rest`]
+    strip_assume_tac) >>
+  `le_round_position original out (H UNION G) os rt` by
+    (match_mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `r`]
+      le_round_position_trans) >> metis_tac[]) >>
+  qexistsl [`cut`, `target`, `m`, `fuel`, `rt`, `ut`, `rest`] >> simp[] >>
+  metis_tac[le_round_history_trans]
+QED
+
 Theorem le_round_alignment_trans:
   (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
     LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) /\
