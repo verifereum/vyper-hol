@@ -2,31 +2,16 @@
  * Base Pointer Analysis — Convergence
  *
  * bp_analyze iterates bp_one_pass from FEMPTY with df_iterate (WHILE).
- * WHILE only satisfies its recursion equation, so nothing is known about
- * bp_analyze unless the iteration reaches a fixpoint.  Under SSA it does.
+ * Each transfer joins its pointer candidates with those already recorded
+ * for the output. Each changing pass strictly increases a bounded rank.
+ * The orbit lemmas establish finite convergence from FEMPTY without SSA.
  *
- * TOP-LEVEL:
- *   bp_analyze_terminates — under ssa_form, bp_analyze is reached after
- *                           finitely many passes and is a fixpoint
+ * Under ssa_form, the theorems below show:
+ *   bp_analyze_terminates — finitely many passes reach bp_analyze,
+ *                           which is a fixpoint
  *   bp_analyze_fixpoint   — one more pass leaves bp_analyze unchanged
  *   bp_analyze_invariant  — a property of FEMPTY preserved by every pass
  *                           holds of bp_analyze
- *
- * Without SSA the iteration can diverge: in a block
- *   y = ALLOCA 32; y = ADD x 1; x = ASSIGN y
- * x's offset grows by one on every pass.
- *
- * Intuition (the prover may ignore it): under SSA every variable has one
- * writer.  Along the iteration from FEMPTY each variable's pointer list only
- * grows: its allocations are extended (PHI unions with the recorded set and
- * normalises; ADD/SUB/ASSIGN map their operands' lists, which only grow) and
- * an offset only changes from SOME n to NONE (bp_normalize merges differing
- * offsets of one allocation into NONE).  Allocations are ALLOCA inst_ids of
- * fn and tracked variables are outputs of fn's instructions, so a measure
- * such as the sum over tracked variables of (1 + list length + #NONE
- * offsets) is bounded and strictly increases on every changing pass.  The
- * ADD/SUB Var-Var case keeps the old value when both operands are tracked,
- * and the flips between its branches start from an untracked output.
  *)
 
 Theory basePtrConvergence

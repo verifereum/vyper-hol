@@ -119,7 +119,13 @@ Proof
       disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
       drule_all lower_value_binary_word_builtin >> strip_tac >>
       `cs_extends sa s1 /\ cs_extends s1 s2` by
-        metis_tac[CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows] >>
+        (conj_tac
+         >- qpat_assum `lower_value compile_expr _ _ _ sa = (_,s1)`
+              (ACCEPT_TAC o CONJUNCT1 o
+               MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows)) >>
+         qpat_assum `lower_value compile_expr _ _ _ s1 = (_,s2)`
+           (ACCEPT_TAC o CONJUNCT1 o
+            MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows))) >>
       `fn_has_code sa s1 func /\ fn_has_code s1 s2 func /\
        fn_has_code s2 sb func` by
         (`cs_extends s1 sb` by
@@ -158,7 +164,13 @@ Proof
       rename1 `lower_value compile_expr cenv _ x0 sa = (x,s1)` >>
       rename1 `lower_value compile_expr cenv _ x0' s1 = (y,s2)` >>
       `cs_extends shadow_sa shadow_s1 /\ cs_extends shadow_s1 shadow_s2` by
-        metis_tac[CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows] >>
+        (conj_tac
+         >- qpat_assum `lower_value compile_expr _ _ _ shadow_sa = (_,shadow_s1)`
+              (ACCEPT_TAC o CONJUNCT1 o
+               MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows)) >>
+         qpat_assum `lower_value compile_expr _ _ _ shadow_s1 = (_,shadow_s2)`
+           (ACCEPT_TAC o CONJUNCT1 o
+            MATCH_MP (CONJUNCT2 exprLoweringPropsTheory.compile_expr_grows))) >>
       `cs_extends shadow_s1 shadow_sb` by
         metis_tac[compileEnvTheory.cs_extends_trans] >>
       `fn_has_code shadow_sa shadow_s1 shadow_func /\
@@ -403,7 +415,11 @@ Resume binary_word_builtin_sim_full_from_suffix[parent]:
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
   `wb_frame cenv es mid sa s0 t /\ wb_frame cenv mid fin s1 t t2` by
-    metis_tac[expr_post_frame] >>
+    (conj_tac
+     >- qpat_assum `expr_post _ _ _ _ _ _ es sa s1 s0 mid _ _ t`
+          (ACCEPT_TAC o MATCH_MP expr_post_frame) >>
+     qpat_assum `expr_post _ _ _ _ _ _ mid s1 s2 t fin _ _ t2`
+       (ACCEPT_TAC o MATCH_MP expr_post_frame)) >>
   `wb_frame cenv es fin sa s0 t2` by
     (irule (INST_TYPE [alpha |-> ``:256``] wb_frame_trans) >> simp[] >> conj_tac
      >- (qexistsl [`mid`, `s1`, `t`] >> simp[]) >>

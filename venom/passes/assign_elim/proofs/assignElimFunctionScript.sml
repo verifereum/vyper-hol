@@ -105,12 +105,16 @@ Proof
   `!i rest. DROP u.vs_inst_idx bb.bb_instructions = i::rest ==> frame_reach C fn s0 i u` by
     (simp[Abbr`u`] >> rpt strip_tac >> metis_tac[assign_elim_entered_head]) >>
   mp_tac (Q.SPECL [`DROP u.vs_inst_idx bb.bb_instructions`,`fn`,`bb`,`out`,`u`,`v`,`C`,`fuel`,`s0`] assign_elim_exec_suffix) >>
-  impl_tac >- (simp[Abbr`u`, Abbr`v`] >> metis_tac[]) >> strip_tac >>
+  impl_tac >- (simp[Abbr`u`, Abbr`v`] >> metis_tac[]) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
   `run_block fuel C out t = exec_block fuel C out v` by simp[run_block_def, Abbr`v`] >>
   `run_block fuel C bb s = exec_block fuel C bb u` by simp[run_block_def, Abbr`u`] >>
   simp[] >>
-  Cases_on `exec_block fuel C bb u` >> Cases_on `exec_block fuel C out v` >>
-  gvs[lift_result_def, frame_result_rel_def, terminates_def, execution_equiv_def] >>
+  Cases_on `exec_block fuel C bb u` >>
+  FULL_SIMP_TAC bool_ss [exec_result_case_def, exec_result_distinct, exec_result_11] >>
+  Cases_on `exec_block fuel C out v` >>
+  FULL_SIMP_TAC bool_ss [exec_result_case_def, lift_result_def] >>
+  gvs[frame_result_rel_def, execution_equiv_def] >>
   rpt strip_tac >>
   rename1 `state_equiv _ post (post' with vs_inst_idx := post.vs_inst_idx)` >>
   `post.vs_inst_idx = 0 /\ post'.vs_inst_idx = 0 /\ ~post.vs_halted /\ ~post'.vs_halted` by metis_tac[exec_block_OK_inst_idx_0, exec_block_OK_not_halted] >>

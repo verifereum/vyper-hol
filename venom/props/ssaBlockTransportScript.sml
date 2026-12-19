@@ -1,6 +1,6 @@
 Theory ssaBlockTransport
 Ancestors
-  venomWf venomInst cfgWf makeSsaCurrentWfSsa singleUseExpansionSupplySim list
+  venomWf cfgWf list
 
 Theorem block_transport_def_dominates_uses:
   def_dominates_uses fn /\ all_reachable fn /\
@@ -21,8 +21,11 @@ Theorem block_transport_def_dominates_uses:
   def_dominates_uses fn'
 Proof
   strip_tac >>
+  `!path. is_fn_path fn' path <=> is_fn_path fn path` by
+    (Induct >> simp[is_fn_path_def] >>
+     Cases_on `path` >> simp[is_fn_path_def]) >>
   `!d n. fn_dominates fn' d n <=> fn_dominates fn d n` by
-    metis_tac[current_wf_cfg_dominance] >>
+    simp[fn_dominates_def, fn_reachable_def] >>
   `!db di v. MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\ MEM v di.inst_outputs ==>
     ?db' dj. MEM db' fn'.fn_blocks /\ db'.bb_label = db.bb_label /\
       MEM dj db'.bb_instructions /\ MEM v dj.inst_outputs` by
@@ -55,6 +58,8 @@ Proof
   conj_tac >- (simp[MEM_EL] >> qexists_tac `j` >> simp[]) >>
   conj_tac
   >- (`fn_reachable fn x.bb_label` by metis_tac[all_reachable_def] >>
-      metis_tac[sue_reachable_self_dominates]) >>
+      simp[fn_dominates_def] >> rpt strip_tac >>
+      qspec_then `path` strip_assume_tac SNOC_CASES >>
+      gvs[SNOC_APPEND]) >>
   qexistsl [`j`,`n`] >> simp[]
 QED
