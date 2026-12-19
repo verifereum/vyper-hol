@@ -473,20 +473,17 @@ Proof
   metis_tac[]
 QED
 
-Triviality write_root_invariant_alloc_buffer:
+Triviality write_root_invariant_added_alloca:
   ^write_root_invariant P first last func ce issued reserved before_emit /\
-  compile_alloc_buffer sz before_emit = (buf,after_emit) /\
-  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
-  ^unique_nonassign_definitions func ==>
-  ?v. buf.buf_operand = Var v /\ v IN fn_pv P func /\
-      ^one_origin P func v /\
-      ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
+  added_insts before_emit after_emit =
+    [mk_inst before_emit.cs_next_id ALLOCA [Lit (n2w sz)] [v]] /\
+  ci_mono before_emit after_emit /\ ci_mono after_emit last /\
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  v IN fn_pv P func /\ ^one_origin P func v /\
+  ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
 Proof
   BETA_TAC >> disch_then
     (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
-  drule added_insts_allocate >> strip_tac >>
-  rename1 `buf.buf_operand = Var v` >>
-  qexists_tac `v` >> conj_tac >- first_assum ACCEPT_TAC >>
   qabbrev_tac `alloc = mk_inst before_emit.cs_next_id ALLOCA [Lit (n2w sz)] [v]` >>
   `^write_root_invariant P first last func ce issued reserved after_emit` by
     (BETA_TAC >> match_mp_tac (BETA_RULE (Q.INST [`before_emit` |-> `before_emit`]
@@ -523,6 +520,25 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `~MEM alloc (added_insts after_emit last)` mp_tac >>
   simp[Abbr `alloc`, mk_inst_def, inst_output_def]
+QED
+
+Triviality write_root_invariant_alloc_buffer:
+  ^write_root_invariant P first last func ce issued reserved before_emit /\
+  compile_alloc_buffer sz before_emit = (buf,after_emit) /\
+  ci_mono after_emit last /\ ALL_DISTINCT (state_insts last) /\
+  ^unique_nonassign_definitions func ==>
+  ?v. buf.buf_operand = Var v /\ v IN fn_pv P func /\
+      ^one_origin P func v /\
+      ^write_root_invariant P first last func ce (v INSERT issued) reserved after_emit
+Proof
+  BETA_TAC >> disch_then
+    (CONJUNCTS_THEN2 ASSUME_TAC (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  drule added_insts_allocate >> strip_tac >>
+  rename1 `buf.buf_operand = Var v` >>
+  qexists_tac `v` >> conj_tac >- first_assum ACCEPT_TAC >>
+  match_mp_tac (BETA_RULE (Q.INST [
+    `before_emit` |-> `before_emit`, `sz` |-> `sz`] write_root_invariant_added_alloca)) >>
+  conj_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
 
 Triviality write_root_invariant_emit_nonwrite:
@@ -4283,6 +4299,50 @@ Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
   PURE_REWRITE_TAC [exprLoweringTheory.compile_materialize_vv_def] >>
   match_mp_tac (full_beta write_step_typed_member_fresh) >> simp[]
+QED
+
+Triviality write_step_named_alloca:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (emit_inst ALLOCA [Lit (n2w sz)] [v])
+    (\u. ^write_at P first last func ce reserved (Var v))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  conj_tac >- simp[ci_mono_emit_inst] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC STRIP_ASSUME_TAC) >>
+  drule added_insts_emit_inst >> strip_tac >>
+  mp_tac (full_beta (Q.INST [
+    `before_emit` |-> `st`, `after_emit` |-> `next`,
+    `sz` |-> `sz`, `v` |-> `v:string`] write_root_invariant_added_alloca)) >>
+  impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  qexists_tac `v INSERT issued` >> conj_tac >- simp[SUBSET_DEF] >>
+  conj_tac >- first_assum ACCEPT_TAC >> simp[]
+QED
+
+Triviality write_step_declared_local_alloca:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (emit_local_alloca (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) name)
+    (\u. ^write_base_invariant P first last func
+      (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `emit_local_alloca (ce with ce_vars := ce.ce_vars |+ (name,PtrVar (Var v) sz)) name =
+    emit_inst ALLOCA [Lit (n2w sz)] [v]` by
+    simp[stmtLoweringTheory.emit_local_alloca_def, FLOOKUP_UPDATE] >>
+  pop_assum SUBST1_TAC >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+    `post'` |-> `\u. ^write_at P first last func ce reserved (Var v)`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [] >> conj_tac
+  >- (match_mp_tac (full_beta write_step_named_alloca) >> simp[]) >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  match_mp_tac (full_beta write_root_invariant_rebind_usable) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality no_write_fresh_vars:
