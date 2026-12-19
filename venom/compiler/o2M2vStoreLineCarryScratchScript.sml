@@ -93,18 +93,6 @@ Proof
     mssa_write_offset_map) >> simp[optionTheory.OPTREL_def]
 QED
 
-(* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
-Theorem m2v_store_line_simplify_cfg_carry:
-  !fn.
-    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
-    scfg_jnz_condition_ok fn /\ fn_defs_reach_uses fn /\
-    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
-    m2v_store_line 0 fn ==>
-    m2v_store_line 1 (simplify_cfg_fn fn)
-Proof
-  cheat (* statement only *)
-QED
-
 Theorem m2v_mssa_lit_mem[local]:
   MEM (Lit w) ops ==>
   MEM (Lit w) (MAP (\op. case op of Var u => Var (orig u) | _ => op) ops)
@@ -694,15 +682,22 @@ Proof
   metis_tac[]
 QED
 
-Theorem m2v_addr_member_row_down[local]:
-  !v. m2v_addr_member 2 fn ao v ==> m2v_addr_member 1 fn ao v
+Theorem m2v_addr_member_row[local]:
+  (k <= 4 ==> l <= 4) ==>
+  !v. m2v_addr_member k fn ao v ==> m2v_addr_member l fn ao v
 Proof
-  ho_match_mp_tac m2v_addr_member_ind >>
+  strip_tac >> ho_match_mp_tac m2v_addr_member_ind >>
   rpt conj_tac >> rpt strip_tac
   >- simp[m2v_addr_member_rules]
   >- (irule (cj 2 m2v_addr_member_rules) >> metis_tac[])
   >- (irule (cj 3 m2v_addr_member_rules) >> metis_tac[]) >>
   irule (cj 4 m2v_addr_member_rules) >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_addr_member_row_down[local]:
+  !v. m2v_addr_member 2 fn ao v ==> m2v_addr_member 1 fn ao v
+Proof
+  mp_tac (Q.INST [`k` |-> `2`, `l` |-> `1`] m2v_addr_member_row) >> simp[]
 QED
 
 Theorem m2v_path_inst_member[local]:
@@ -1930,7 +1925,9 @@ Proof
   qho_match_abbrev_tac `!k v. FLOOKUP (FOLDL (\acc l. FUNION (m l) acc) st.ds_inst lbls)
                                 k = SOME v ==> P v` >>
   `!l k v. FLOOKUP (m l) k = SOME v ==> P v` by
-    (simp[Abbr `m`] >> metis_tac[m2v_sccp_fold_valid]) >>
+    (simp[Abbr `m`] >> qx_gen_tac `lbl` >>
+     mp_tac (Q.INST [`lbl` |-> `lbl`] m2v_sccp_fold_valid) >>
+     (impl_tac >- asm_rewrite_tac[]) >> strip_tac >> first_assum ACCEPT_TAC) >>
   qspecl_then [`lbls`, `\acc l. FUNION (m l) acc`, `st.ds_inst`,
                `\fm. !k v. FLOOKUP fm k = SOME v ==> P v`]
     mp_tac makeSsaCurrentPropsTheory.FOLDL_preserves >>
@@ -3426,6 +3423,273 @@ Proof
     (drule m2v_scfg_iter_predicate >>
      disch_then (qspecl_then [`LENGTH src.fn_blocks`, `src`] mp_tac) >> simp[]) >>
   fs[Abbr `Q`, simplify_cfg_fn_def, simplify_cfg_fn_with_labels_def]
+QED
+
+(* ===== SimplifyCFG: compose the observations at the selected read ===== *)
+
+Theorem m2v_scfg_iter_observations[local]:
+  (!i. P i \/ Q i ==> i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) /\
+  (!i. Q i ==> i.inst_opcode <> NOP /\ i.inst_opcode <> ASSIGN) /\
+  wf_function f /\ first_block_no_preds f /\ g = simplify_cfg_fn f ==>
+  (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
+       MEM i (fn_insts f)) /\
+  (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
+  (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
+       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))) /\
+  fn_entry_label f = fn_entry_label g /\
+  !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
+    MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+    ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+     (EL j bb.bb_instructions).inst_opcode = RETURN) ==>
+    ?bb0 j0 path0.
+      MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+      (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+      (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
+          ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
+      is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
+      (!i. Q i /\ (?q. fn_path_inst_before g path j q i) ==>
+           ?q. fn_path_inst_before f path0 j0 q i) /\
+      (!i. P i /\ (?q. fn_path_inst_before f path0 j0 q i) ==>
+           ?q. fn_path_inst_before g path j q i)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qabbrev_tac `Read = \i. i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN` >>
+  qabbrev_tac `Data = \f g.
+    (!i. MEM i (fn_insts g) /\ (i.inst_opcode = ALLOCA \/ i.inst_opcode = MSTORE) ==>
+         MEM i (fn_insts f)) /\
+    (!k ao v. m2v_addr_member k g ao v ==> m2v_addr_member k f ao v) /\
+    (!v. LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) <=
+         LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f)))` >>
+  qabbrev_tac `Site = \f g. fn_entry_label f = fn_entry_label g /\
+    !path bb j. is_fn_path g path /\ path <> [] /\ LAST path = bb.bb_label /\
+      MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\ Read (EL j bb.bb_instructions) ==>
+      ?bb0 j0 path0.
+        MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+        (EL j0 bb0.bb_instructions).inst_opcode = (EL j bb.bb_instructions).inst_opcode /\
+        (!v rest. (EL j bb.bb_instructions).inst_operands = Var v::rest ==>
+            ?rs. (EL j0 bb0.bb_instructions).inst_operands = Var v::rs) /\
+        is_fn_path f path0 /\ path0 <> [] /\ HD path0 = HD path /\ LAST path0 = bb0.bb_label /\
+        (!i. Q i /\ (?q. fn_path_inst_before g path j q i) ==>
+             ?q. fn_path_inst_before f path0 j0 q i) /\
+        (!i. P i /\ (?q. fn_path_inst_before f path0 j0 q i) ==>
+             ?q. fn_path_inst_before g path j q i)` >>
+  `(!f. Data f f) /\ (!f g h. Data f g /\ Data g h ==> Data f h)` by
+    (simp[Abbr `Data`] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `!f. Site f f` by
+    (simp[Abbr `Site`] >> rpt gen_tac >> strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[]) >>
+  `!f g h. Site f g /\ Site g h ==> Site f h` by
+    (map_every qx_gen_tac [`src`,`mid`,`dst`] >> simp[Abbr `Site`, Abbr `Read`] >>
+     strip_tac >> simp[] >> map_every qx_gen_tac [`path`,`bb`,`j`] >>
+     disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+     qpat_x_assum `!p b n. is_fn_path dst p /\ _ ==> _`
+       (qspecl_then [`path`,`bb`,`j`] mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choose_then `midbb` (qx_choose_then `midj` (qx_choose_then `midpath`
+       (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
+     qpat_x_assum `!p b n. is_fn_path mid p /\ _ ==> _`
+       (qspecl_then [`midpath`,`midbb`,`midj`] mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` (qx_choose_then `oldpath`
+       (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
+     qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[] >> metis_tac[]) >>
+  `Data f g /\ Site f g` suffices_by
+    (simp[Abbr `Data`, Abbr `Site`, Abbr `Read`] >>
+     disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> asm_rewrite_tac[]) >>
+  mp_tac (Q.SPECL [`\f g. Data f g /\ Site f g`, `\f. wf_function f /\ first_block_no_preds f`]
+    m2v_scfg_iter_lift) >> CONV_TAC (DEPTH_CONV BETA_CONV) >> (impl_tac >- (
+    rpt conj_tac
+    >- metis_tac[]
+    >- metis_tac[]
+    >- metis_tac[wf_function_def]
+    >- suspend "prune"
+    >- suspend "repair"
+    >- suspend "subst"
+    >- suspend "merge"
+    >> suspend "bypass")) >> simp[]
+QED
+
+Resume m2v_scfg_iter_observations[prune]:
+  qx_gen_tac `src` >> strip_tac >>
+  simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_first_block_no_preds] >>
+  conj_tac
+  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_restrict_data, wf_function_def]) >>
+  simp[Abbr `Site`, remove_unreachable_blocks_entry] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`f` |-> `src`, `g` |-> `remove_unreachable_blocks src`] m2v_scfg_prune_prefix) >>
+  simp[] >> disch_then (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+  strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[]
+QED
+
+Resume m2v_scfg_iter_observations[repair]:
+  qx_gen_tac `src` >> strip_tac >> simp[fix_all_phis_wf, fix_all_phis_first_block_no_preds] >>
+  conj_tac
+  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_fix_phis_data, wf_function_def]) >>
+  simp[Abbr `Site`, fix_all_phis_entry] >>
+  mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `g` |-> `fix_all_phis src`]
+    m2v_scfg_fix_all_phis_prefix) >>
+  simp[] >> (impl_tac >- (simp[Abbr `Read`] >> gen_tac >> strip_tac >> simp[] >> metis_tac[])) >>
+  disch_then (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
+  asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
+  qexistsl [`oldbb`,`oldj`,`path`] >> simp[]
+QED
+
+Resume m2v_scfg_iter_observations[subst]:
+  map_every qx_gen_tac [`src`,`lm`] >> strip_tac >> simp[subst_block_labels_fn_wf] >>
+  conj_tac
+  >- metis_tac[subst_block_labels_fn_first_block_no_preds, wf_function_def] >>
+  conj_tac
+  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_subst_data, wf_function_def]) >>
+  simp[Abbr `Site`] >> conj_tac
+  >- simp[scfg_entry_labels, fn_labels_def, subst_block_labels_fn_def,
+          subst_block_labels_block_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `lm` |-> `lm`,
+    `g` |-> `subst_block_labels_fn lm src`] m2v_scfg_subst_prefix) >>
+  simp[] >> (impl_tac >- (simp[Abbr `Read`] >> gen_tac >> strip_tac >> simp[] >> metis_tac[])) >>
+  disch_then (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
+  asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
+  qexistsl [`oldbb`,`oldj`,`path`] >> simp[]
+QED
+
+Resume m2v_scfg_iter_observations[merge]:
+  map_every qx_gen_tac [`src`,`a`,`b`,`dst`] >> strip_tac >>
+  conj_tac >- (conj_tac
+    >- (simp[] >> irule chain_merge_wf >> simp[])
+    >> simp[] >> irule chain_merge_first_block_no_preds >>
+       metis_tac[lookup_block_member_label]) >>
+  conj_tac
+  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_merge_data]) >>
+  simp[Abbr `Site`] >>
+  mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `a` |-> `a`, `b` |-> `b`, `g` |-> `dst`]
+    m2v_scfg_merge_prefix) >>
+  simp[] >> (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`, DISJ_IMP_THM])) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "prefix")) >> simp[] >> rpt gen_tac >> strip_tac >>
+  asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` (qx_choose_then `oldpath` strip_assume_tac))) >>
+  qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[]
+QED
+
+Resume m2v_scfg_iter_observations[bypass]:
+  rpt gen_tac >> strip_tac >>
+  conj_tac >- (conj_tac
+    >- (irule do_merge_jump_wf >> metis_tac[])
+    >> irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
+  conj_tac >- (simp[Abbr `Data`] >> drule_all m2v_scfg_bypass_data >> disch_then ACCEPT_TAC) >>
+  `!i. Read i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN` by simp[Abbr `Read`] >>
+  simp[Abbr `Site`] >> drule_all m2v_scfg_bypass_prefix >> disch_then ACCEPT_TAC
+QED
+
+Finalise m2v_scfg_iter_observations
+
+Theorem m2v_write_member_row[local]:
+  (k <= 4 ==> l <= 4) ==>
+  !v. m2v_write_member k f ao v ==> m2v_write_member l f ao v
+Proof
+  strip_tac >> ho_match_mp_tac m2v_write_member_ind >> rpt conj_tac
+  >- simp[m2v_write_member_rules]
+  >- (rpt strip_tac >> irule (cj 2 m2v_write_member_rules) >> metis_tac[]) >>
+  rpt strip_tac >> irule (cj 3 m2v_write_member_rules) >> simp[] >> metis_tac[]
+QED
+
+(* The driver needs only structural WF and no entry predecessors. Reachable
+   use availability is needed on the original prefix, not as an invariant
+   of the edits. Row 0 assumes this directly; row 6 has it by ssa_weak_def.
+   No PHI coverage or JNZ invariant is needed for these syntactic facts. *)
+Theorem m2v_scfg_line_interface[local]:
+  wf_function f /\ first_block_no_preds f /\ fn_defs_reach_uses f /\
+  (k <= 4 <=> l <= 4) /\ g = simplify_cfg_fn f ==>
+  !a ao.
+     MEM a (fn_insts g) /\ a.inst_opcode = ALLOCA /\
+     a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+     (?st v x. MEM st (fn_insts g) /\ st.inst_opcode = MSTORE /\
+               st.inst_operands = [Var v; x] /\ m2v_addr_member l g ao v) ==>
+     (MEM a (fn_insts f) /\ a.inst_opcode = ALLOCA /\
+      a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
+      (?st v x. MEM st (fn_insts f) /\ st.inst_opcode = MSTORE /\
+                st.inst_operands = [Var v; x] /\ m2v_addr_member k f ao v)) /\
+     (!bb j v rest path.
+        MEM bb g.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+        ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+         (EL j bb.bb_instructions).inst_opcode = RETURN) /\
+        (EL j bb.bb_instructions).inst_operands = Var v :: rest /\
+        m2v_addr_member l g ao v /\ is_fn_path g path /\ path <> [] /\
+        (?entry. fn_entry_label g = SOME entry /\ HD path = entry) /\
+        LAST path = bb.bb_label /\
+        (?p. fn_path_inst_before g path j p a) ==>
+        ?bb0 j0 v0 rest0 path0.
+          (MEM bb0 f.fn_blocks /\ j0 < LENGTH bb0.bb_instructions /\
+           ((EL j0 bb0.bb_instructions).inst_opcode = MLOAD \/
+            (EL j0 bb0.bb_instructions).inst_opcode = RETURN) /\
+           (EL j0 bb0.bb_instructions).inst_operands = Var v0 :: rest0 /\
+           m2v_addr_member k f ao v0 /\ is_fn_path f path0 /\ path0 <> [] /\
+           (?entry. fn_entry_label f = SOME entry /\ HD path0 = entry) /\
+           LAST path0 = bb0.bb_label /\
+           (?p. fn_path_inst_before f path0 j0 p a)) /\
+          (!q0 wi0 ops0 w0.
+             fn_path_inst_before f path0 j0 q0 wi0 /\
+             mem_write_ops wi0 = SOME ops0 /\ ops0.iao_ofst = Var w0 /\
+             m2v_write_member k f ao w0 ==>
+             ?q wi ops w.
+               fn_path_inst_before g path j q wi /\
+               mem_write_ops wi = SOME ops /\ ops.iao_ofst = Var w /\
+               m2v_write_member l g ao w))
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  mp_tac (Q.INST [`P` |-> `\i. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] \/ mem_write_ops i <> NONE`,
+      `Q` |-> `\i. i.inst_opcode = ALLOCA`] m2v_scfg_iter_observations) >>
+  (impl_tac >- (asm_rewrite_tac[] >> conj_tac
+    >- (simp[] >> metis_tac[m2v_scfg_protected_noncontrol, MEM])
+    >> simp[])) >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `g = simplify_cfg_fn f` kall_tac >>
+  `!ao v. m2v_addr_member l g ao v ==> m2v_addr_member k f ao v` by
+    (rpt gen_tac >> strip_tac >>
+     `m2v_addr_member l f ao v` by metis_tac[] >>
+     mp_tac (Q.INST [`k` |-> `l`, `l` |-> `k`, `fn` |-> `f`] m2v_addr_member_row) >>
+     metis_tac[]) >>
+  map_every qx_gen_tac [`a`,`ao`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `MEM a (fn_insts f)` by metis_tac[] >> conj_tac
+  >- (simp[] >> qpat_x_assum `?st v x. MEM st (fn_insts g) /\ _` strip_assume_tac >>
+      metis_tac[]) >>
+  map_every qx_gen_tac [`bb`,`j`,`v`,`rest`,`path`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `!path bb j. is_fn_path g path /\ _ ==> _`
+    (qspecl_then [`path`,`bb`,`j`] mp_tac) >> (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `bb0` (qx_choose_then `j0` (qx_choose_then `path0`
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
+  qpat_x_assum `!u xs. (EL j bb.bb_instructions).inst_operands = Var u::xs ==> _`
+    (qspecl_then [`v`,`rest`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `rs` assume_tac) >>
+  qexistsl [`bb0`,`j0`,`v`,`rs`,`path0`] >> conj_tac
+  >- (simp[] >> metis_tac[]) >>
+  map_every qx_gen_tac [`q0`,`wi0`,`ops0`,`w0`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `?q. fn_path_inst_before g path j q wi0` by metis_tac[optionTheory.NOT_NONE_SOME] >>
+  rename1 `fn_path_inst_before g path j q wi0` >>
+  qexistsl [`q`,`wi0`,`ops0`,`w0`] >> simp[] >>
+  `m2v_write_member k g ao w0` suffices_by
+    (mp_tac (Q.INST [`f` |-> `g`] m2v_write_member_row) >> metis_tac[]) >>
+  `fn_entry_label f = SOME (HD path0)` by metis_tac[] >>
+  `fn_inst_ids_distinct f` by fs[wf_function_def] >>
+  `wi0.inst_opcode <> PHI /\ MEM (Var w0) wi0.inst_operands` by
+    metis_tac[m2v_scfg_protected_noncontrol, m2v_write_offset_operand, optionTheory.NOT_NONE_SOME] >>
+  `!i q. MEM i.inst_opcode [ALLOCA; ASSIGN; ADD; SUB] /\
+         fn_path_inst_before f path0 j0 q i ==> MEM i (fn_insts g)` by
+    (rpt gen_tac >> strip_tac >> metis_tac[m2v_path_inst_member]) >>
+  drule_all m2v_scfg_write_from_prefix >> simp[]
+QED
+
+(* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
+Theorem m2v_store_line_simplify_cfg_carry:
+  !fn.
+    wf_function fn /\ fn_inst_wf fn /\ first_block_no_preds fn /\
+    scfg_jnz_condition_ok fn /\ fn_defs_reach_uses fn /\
+    EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) /\
+    m2v_store_line 0 fn ==>
+    m2v_store_line 1 (simplify_cfg_fn fn)
+Proof
+  cheat (* statement only *)
 QED
 
 (* AlgebraicOptimization, row 4 to 5: M loses the fold arm and W the
