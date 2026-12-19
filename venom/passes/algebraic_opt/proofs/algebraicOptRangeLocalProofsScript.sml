@@ -3,6 +3,21 @@ Ancestors
   algebraicOptDefs venomExecSemantics intBits vyperValueOperation
   passSimulationDefs dfgAnalysisProps rangeEvalProofs rangeSignExtendProofs
 
+Theorem ao_range_comparison_bounds:
+  !r w signed. ao_range_valid_for_cmp r signed /\ in_range r w ==>
+    vr_lo r <= ao_wrap_lit w signed /\ ao_wrap_lit w signed <= vr_hi r
+Proof
+  Cases_on `r` >> Cases_on `signed` >>
+  simp[ao_range_valid_for_cmp_def, ao_wrap_lit_def,
+       valueRangeDefsTheory.vr_is_top_def, valueRangeDefsTheory.vr_lo_def,
+       valueRangeDefsTheory.vr_hi_def, valueRangeProofsTheory.in_range_bottom,
+       integerTheory.INT_GE] >>
+  rpt strip_tac >>
+  imp_res_tac valueRangeProofsTheory.in_range_signed_bounds >>
+  imp_res_tac valueRangeProofsTheory.in_range_unsigned_bounds >>
+  simp[]
+QED
+
 Theorem ao_opt_cmp_range_value:
   !ra lbl idx inst gt signed op a b x y s.
     is_comparator inst.inst_opcode /\

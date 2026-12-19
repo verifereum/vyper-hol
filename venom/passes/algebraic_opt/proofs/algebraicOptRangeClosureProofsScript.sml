@@ -28,6 +28,29 @@ Proof
   simp[] >> fs[range_sound_def]
 QED
 
+Theorem range_refined_boundary_entry_sound:
+  !fn pred succ rs s.
+    wf_function fn /\
+    MEM succ (cfg_analyze fn).cfg_dfs_pre /\
+    MEM pred (cfg_preds_of (cfg_analyze fn) succ) /\
+    df_widen_boundary NONE (range_analyze fn) pred = SOME rs /\
+    in_range_state
+      (range_branch_refine (dfg_build_function fn) fn.fn_blocks pred succ rs)
+      s.vs_vars ==>
+    range_sound (df_widen_entry NONE (range_analyze fn) succ) s
+Proof
+  rpt strip_tac >>
+  `MEM succ (fn_labels fn)` by
+    metis_tac[dfAnalyzeProofsTheory.cfg_dfs_pre_subset_fn_labels] >>
+  `∃bb. lookup_block succ fn.fn_blocks = SOME bb ∧ bb.bb_label = succ` by
+    (fs[fn_labels_def] >> metis_tac[dfAnalyzeProofsTheory.lookup_block_exists]) >>
+  `df_widen_at NONE (range_analyze fn) succ 0 =
+     df_widen_entry NONE (range_analyze fn) succ` by metis_tac[range_entry_eq] >>
+  `in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+     (range_analyze fn) pred succ) s.vs_vars` by simp[range_edge_state_def] >>
+  metis_tac[range_edge_entry_sound]
+QED
+
 Theorem ao_source_prefix_index_bound:
   !ctx fn s0 n k phase s.
     ao_source_prefix ctx fn s0 n k phase s ==>

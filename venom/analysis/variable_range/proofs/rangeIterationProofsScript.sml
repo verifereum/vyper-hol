@@ -246,13 +246,17 @@ Triviality range_settled_visit:
   ∀fn lbl. wf_function fn ∧ MEM lbl (cfg_analyze fn).cfg_dfs_pre ⇒
     range_analyze fn = range_unknown fn ∨
     ∃before.
-      let after = range_visit (cfg_analyze fn) (dfg_build_function fn)
-                             fn.fn_blocks lbl before in
-        df_widen_entry NONE (range_analyze fn) lbl = df_widen_entry NONE after lbl ∧
-        df_widen_boundary NONE (range_analyze fn) lbl = df_widen_boundary NONE after lbl ∧
-        (∀i. df_widen_at NONE (range_analyze fn) lbl i = df_widen_at NONE after lbl i) ∧
-        (∀p. MEM p (cfg_preds_of (cfg_analyze fn) lbl) ⇒
-             df_widen_boundary NONE (range_analyze fn) p = df_widen_boundary NONE before p)
+      df_widen_entry NONE (range_analyze fn) lbl =
+        df_widen_entry NONE
+          (range_visit (cfg_analyze fn) (dfg_build_function fn) fn.fn_blocks lbl before) lbl ∧
+      df_widen_boundary NONE (range_analyze fn) lbl =
+        df_widen_boundary NONE
+          (range_visit (cfg_analyze fn) (dfg_build_function fn) fn.fn_blocks lbl before) lbl ∧
+      (∀i. df_widen_at NONE (range_analyze fn) lbl i =
+        df_widen_at NONE
+          (range_visit (cfg_analyze fn) (dfg_build_function fn) fn.fn_blocks lbl before) lbl i) ∧
+      (∀p. MEM p (cfg_preds_of (cfg_analyze fn) lbl) ⇒
+           df_widen_boundary NONE (range_analyze fn) p = df_widen_boundary NONE before p)
 Proof
   rpt strip_tac >> mp_tac (Q.SPEC `fn` range_iteration_final) >>
   strip_tac >> simp[] >>

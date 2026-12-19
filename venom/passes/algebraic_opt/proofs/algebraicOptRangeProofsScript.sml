@@ -347,18 +347,18 @@ Triviality ao_range_fold_cache_support:
     EVERY (λi. MEM i (fn_insts fn)) insts ∧
     ao_range_opt_support (ao_range_outputs fn) acc ∧
     (∀k v. FLOOKUP im k = SOME v ⇒ ao_range_opt_support (ao_range_outputs fn) v) ⇒
-    let (fv,im') = df_fold_forward (range_transfer_opt (dfg,bbs))
-      lbl insts idx acc im in
-      ao_range_opt_support (ao_range_outputs fn) fv ∧
-      (∀k v. FLOOKUP im' k = SOME v ⇒ ao_range_opt_support (ao_range_outputs fn) v)
+    ao_range_opt_support (ao_range_outputs fn)
+      (FST (df_fold_forward (range_transfer_opt (dfg,bbs)) lbl insts idx acc im)) ∧
+    (∀k v. FLOOKUP (SND (df_fold_forward (range_transfer_opt (dfg,bbs))
+      lbl insts idx acc im)) k = SOME v ⇒ ao_range_opt_support (ao_range_outputs fn) v)
 Proof
   Induct >- (simp[df_fold_forward_def, finite_mapTheory.FLOOKUP_UPDATE] >>
              rw[AllCaseEqs()] >> metis_tac[]) >>
   simp[df_fold_forward_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt strip_tac >>
+  rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`lbl`, `idx + 1`,
     `range_transfer_opt (dfg,bbs) h acc`, `im |+ ((lbl,idx),acc)`] mp_tac) >>
-  simp[LET_THM] >> impl_tac
+  simp[] >> impl_tac
   >- (conj_tac >- metis_tac[ao_range_transfer_support] >>
       rw[finite_mapTheory.FLOOKUP_UPDATE] >> metis_tac[]) >> simp[]
 QED

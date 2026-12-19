@@ -357,42 +357,41 @@ QED
 
 Theorem range_sound_at_successor:
   !fn bb fuel run_ctx s v.
-    let ra = range_analyze fn in
-      wf_function fn /\
-      fn_inst_wf fn /\
-      (!v i1 i2. MEM i1 (fn_insts fn) /\ MEM i2 (fn_insts fn) /\
-         MEM v i1.inst_outputs /\ MEM v i2.inst_outputs ==> (i1 = i2)) /\
-      ALL_DISTINCT (fn_labels fn) /\
-      dfg_block_local fn /\
-      (!bb. MEM bb fn.fn_blocks ==>
-        !i. i < LENGTH bb.bb_instructions - 1 ==>
-          ~is_terminator (EL i bb.bb_instructions).inst_opcode) /\
-      (!bb cond true_lbl false_lbl. MEM bb fn.fn_blocks /\
-        (LAST bb.bb_instructions).inst_opcode = JNZ /\
-        (LAST bb.bb_instructions).inst_operands =
-          [cond; Label true_lbl; Label false_lbl] ==>
-        true_lbl <> false_lbl) /\
-      MEM bb fn.fn_blocks /\
-      MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-      s.vs_inst_idx = 0 /\ s.vs_current_bb = bb.bb_label /\
-      range_sound (df_widen_at NONE ra bb.bb_label 0) s /\
-      (∀p. s.vs_prev_bb = SOME p ⇒
-         MEM p (cfg_preds_of (cfg_analyze fn) bb.bb_label) ∧
-         in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
-           ra p bb.bb_label) s.vs_vars) /\
-      dfg_sound (dfg_build_function fn) s.vs_vars /\
-      (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
-         vv IN FDOM s.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\
-         MEM (Var u) dinst.inst_operands ==>
-         u IN FDOM s.vs_vars) /\
-      run_block fuel run_ctx bb s = OK v /\
-      dfg_sound (dfg_build_function fn) v.vs_vars /\
-      MEM v.vs_current_bb (cfg_succs_of (cfg_analyze fn) bb.bb_label) ==>
-      range_sound (df_widen_at NONE ra v.vs_current_bb 0) v /\
-      (∀p. v.vs_prev_bb = SOME p ⇒
-         MEM p (cfg_preds_of (cfg_analyze fn) v.vs_current_bb) ∧
-         in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
-           ra p v.vs_current_bb) v.vs_vars)
+    wf_function fn /\
+    fn_inst_wf fn /\
+    (!v i1 i2. MEM i1 (fn_insts fn) /\ MEM i2 (fn_insts fn) /\
+       MEM v i1.inst_outputs /\ MEM v i2.inst_outputs ==> (i1 = i2)) /\
+    ALL_DISTINCT (fn_labels fn) /\
+    dfg_block_local fn /\
+    (!bb. MEM bb fn.fn_blocks ==>
+      !i. i < LENGTH bb.bb_instructions - 1 ==>
+        ~is_terminator (EL i bb.bb_instructions).inst_opcode) /\
+    (!bb cond true_lbl false_lbl. MEM bb fn.fn_blocks /\
+      (LAST bb.bb_instructions).inst_opcode = JNZ /\
+      (LAST bb.bb_instructions).inst_operands =
+        [cond; Label true_lbl; Label false_lbl] ==>
+      true_lbl <> false_lbl) /\
+    MEM bb fn.fn_blocks /\
+    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+    s.vs_inst_idx = 0 /\ s.vs_current_bb = bb.bb_label /\
+    range_sound (df_widen_at NONE (range_analyze fn) bb.bb_label 0) s /\
+    (∀p. s.vs_prev_bb = SOME p ⇒
+       MEM p (cfg_preds_of (cfg_analyze fn) bb.bb_label) ∧
+       in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+         (range_analyze fn) p bb.bb_label) s.vs_vars) /\
+    dfg_sound (dfg_build_function fn) s.vs_vars /\
+    (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
+       vv IN FDOM s.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\
+       MEM (Var u) dinst.inst_operands ==>
+       u IN FDOM s.vs_vars) /\
+    run_block fuel run_ctx bb s = OK v /\
+    dfg_sound (dfg_build_function fn) v.vs_vars /\
+    MEM v.vs_current_bb (cfg_succs_of (cfg_analyze fn) bb.bb_label) ==>
+    range_sound (df_widen_at NONE (range_analyze fn) v.vs_current_bb 0) v /\
+    (∀p. v.vs_prev_bb = SOME p ⇒
+       MEM p (cfg_preds_of (cfg_analyze fn) v.vs_current_bb) ∧
+       in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+         (range_analyze fn) p v.vs_current_bb) v.vs_vars)
 Proof
   rpt gen_tac >> simp_tac std_ss [LET_THM] >> strip_tac >>
   `bb_well_formed bb` by fs[wf_function_def] >>
@@ -437,46 +436,45 @@ QED
 
 Theorem range_successor_sound:
   !fn bb fuel run_ctx s v.
-    let ra = range_analyze fn in
-      wf_function fn /\
-      fn_inst_wf fn /\
-      (!v i1 i2. MEM i1 (fn_insts fn) /\ MEM i2 (fn_insts fn) /\
-         MEM v i1.inst_outputs /\ MEM v i2.inst_outputs ==> (i1 = i2)) /\
-      ALL_DISTINCT (fn_labels fn) /\
-      dfg_block_local fn /\
-      (!bb. MEM bb fn.fn_blocks ==>
-        !i. i < LENGTH bb.bb_instructions - 1 ==>
-          ~is_terminator (EL i bb.bb_instructions).inst_opcode) /\
-      (!bb cond true_lbl false_lbl. MEM bb fn.fn_blocks /\
-        (LAST bb.bb_instructions).inst_opcode = JNZ /\
-        (LAST bb.bb_instructions).inst_operands =
-          [cond; Label true_lbl; Label false_lbl] ==>
-        true_lbl <> false_lbl) /\
-      MEM bb fn.fn_blocks /\
-      MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-      s.vs_inst_idx = 0 /\ s.vs_current_bb = bb.bb_label /\
-      range_sound (df_widen_at NONE ra bb.bb_label 0) s /\
-      (∀p. s.vs_prev_bb = SOME p ⇒
-         MEM p (cfg_preds_of (cfg_analyze fn) bb.bb_label) ∧
-         in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
-           ra p bb.bb_label) s.vs_vars) /\
-      dfg_sound (dfg_build_function fn) s.vs_vars /\
-      (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
-         vv IN FDOM s.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\
-         MEM (Var u) dinst.inst_operands ==>
-         u IN FDOM s.vs_vars) /\
-      run_block fuel run_ctx bb s = OK v ==>
-      MEM v.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
-      range_sound (df_widen_at NONE ra v.vs_current_bb 0) v /\
-      (∀p. v.vs_prev_bb = SOME p ⇒
-         MEM p (cfg_preds_of (cfg_analyze fn) v.vs_current_bb) ∧
-         in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
-           ra p v.vs_current_bb) v.vs_vars) /\
-      dfg_sound (dfg_build_function fn) v.vs_vars /\
-      (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
-         vv IN FDOM v.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\
-         MEM (Var u) dinst.inst_operands ==>
-         u IN FDOM v.vs_vars)
+    wf_function fn /\
+    fn_inst_wf fn /\
+    (!v i1 i2. MEM i1 (fn_insts fn) /\ MEM i2 (fn_insts fn) /\
+       MEM v i1.inst_outputs /\ MEM v i2.inst_outputs ==> (i1 = i2)) /\
+    ALL_DISTINCT (fn_labels fn) /\
+    dfg_block_local fn /\
+    (!bb. MEM bb fn.fn_blocks ==>
+      !i. i < LENGTH bb.bb_instructions - 1 ==>
+        ~is_terminator (EL i bb.bb_instructions).inst_opcode) /\
+    (!bb cond true_lbl false_lbl. MEM bb fn.fn_blocks /\
+      (LAST bb.bb_instructions).inst_opcode = JNZ /\
+      (LAST bb.bb_instructions).inst_operands =
+        [cond; Label true_lbl; Label false_lbl] ==>
+      true_lbl <> false_lbl) /\
+    MEM bb fn.fn_blocks /\
+    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+    s.vs_inst_idx = 0 /\ s.vs_current_bb = bb.bb_label /\
+    range_sound (df_widen_at NONE (range_analyze fn) bb.bb_label 0) s /\
+    (∀p. s.vs_prev_bb = SOME p ⇒
+       MEM p (cfg_preds_of (cfg_analyze fn) bb.bb_label) ∧
+       in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+         (range_analyze fn) p bb.bb_label) s.vs_vars) /\
+    dfg_sound (dfg_build_function fn) s.vs_vars /\
+    (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
+       vv IN FDOM s.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\
+       MEM (Var u) dinst.inst_operands ==>
+       u IN FDOM s.vs_vars) /\
+    run_block fuel run_ctx bb s = OK v ==>
+    MEM v.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
+    range_sound (df_widen_at NONE (range_analyze fn) v.vs_current_bb 0) v /\
+    (∀p. v.vs_prev_bb = SOME p ⇒
+       MEM p (cfg_preds_of (cfg_analyze fn) v.vs_current_bb) ∧
+       in_range_state (range_edge_state (dfg_build_function fn) fn.fn_blocks
+         (range_analyze fn) p v.vs_current_bb) v.vs_vars) /\
+    dfg_sound (dfg_build_function fn) v.vs_vars /\
+    (!vv dinst u. dfg_get_def (dfg_build_function fn) vv = SOME dinst /\
+       vv IN FDOM v.vs_vars /\ dfg_tracked_opcode dinst.inst_opcode /\
+       MEM (Var u) dinst.inst_operands ==>
+       u IN FDOM v.vs_vars)
 Proof
   rpt gen_tac >> simp_tac std_ss [LET_THM] >> strip_tac >>
   (* Derive block well-formedness *)
