@@ -42,12 +42,13 @@ Theorem run_inst_seq_abort_origin_ptr_uniform:
         unitTransformDefs$dalloca_no_wrap i u) /\
     run_inst_seq code s = Abort a t ==>
     ?j. !D lo explicit PG G tn HG th.
-      inst_seq_ptr F D lo ctx func PG G tn code s HG th ==>
-      gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      inst_seq_ptr retaint D lo ctx func PG G tn code s HG th ==>
+      gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (Abort a (t with vs_inst_idx := j),HG,th)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all (Q.INST [`retaint` |-> `F`] run_inst_seq_abort_origin_ptr_cursor) >> strip_tac >>
+  drule_all run_inst_seq_abort_origin_ptr_cursor >>
+  disch_then (qspec_then `retaint` strip_assume_tac) >>
   qexists_tac `j` >> simp[]
 QED
 
@@ -65,8 +66,8 @@ Theorem run_inst_seq_origin_ptr_abort_lift:
   allocas_from lo s /\
   run_inst_seq code s = Abort a t ==>
   ?j. !D G tn G' tn'.
-    inst_seq_ptr F D 0 ctx func PG G tn code s G' tn' ==>
-    gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG)
+    inst_seq_ptr retaint D 0 ctx func PG G tn code s G' tn' ==>
+    gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort a (t with vs_inst_idx := j),G',tn')
 Proof
   strip_tac >>

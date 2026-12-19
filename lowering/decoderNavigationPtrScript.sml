@@ -425,11 +425,11 @@ Theorem jump_origin_ptr_path:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
   ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to lbl s),G,tn)
 Proof
   strip_tac >>
-  `ptr_safe_step F D lo 0 ctx fn PG G tn
+  `ptr_safe_step retaint D lo 0 ctx fn PG G tn
      (mk_inst id JMP [Label lbl] []) s` by
     simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
       mk_inst_def, step_inst_non_invoke, step_inst_base_def, jump_to_def,
@@ -447,7 +447,7 @@ Theorem jnz_origin_ptr_path:
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JNZ [op;Label yes;Label no] []) /\
   ~s.vs_halted /\ eval_operand op s = SOME v /\ op_taint tn op = {} /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  gas_origin_ptr_path F (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+  gas_origin_ptr_path retaint (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (OK (jump_to (if v <> 0w then yes else no) s),G,tn)
 Proof
   strip_tac >>
@@ -455,7 +455,7 @@ Proof
   qabbrev_tac `t = jump_to (if v <> 0w then yes else no) s` >>
   `step_inst_base i s = OK t` by
     (Cases_on `v = 0w` >> simp[Abbr `i`, Abbr `t`, step_inst_base_opcode_eqs, mk_inst_def]) >>
-  `ptr_safe_step F D lo 0 ctx fn PG G tn i s` by
+  `ptr_safe_step retaint D lo 0 ctx fn PG G tn i s` by
     (simp[Abbr `i`, ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        source_memory_write_ranges_def, source_memory_read_ranges_def,
        step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
