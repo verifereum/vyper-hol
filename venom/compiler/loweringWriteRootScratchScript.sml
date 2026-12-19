@@ -6305,7 +6305,7 @@ fun abi_emit_tac kept =
   simp[mk_inst_def, mem_write_ops_def];
 
 fun abi_allocate_tac kept name =
-  write_bind_tac ``:buffer`` `\buf. ^abi_pre (buf.buf_operand::^kept)` >>
+  write_bind_tac ``:buffer`` `\allocated. ^abi_pre (allocated.buf_operand::^kept)` >>
   conj_tac >- (match_mp_tac (full_beta write_step_abi_alloc) >> simp[]) >>
   qx_gen_tac name;
 
@@ -7033,4 +7033,71 @@ Proof
   conj_tac >- (match_mp_tac write_step_abi_from_buf >> simp[]) >>
   gen_tac >> ntac 2 write_no_write_bind_tac >>
   abi_return_tac ``[dst]:operand list``
+QED
+
+Triviality write_step_abi_emit_op:
+  (!id out ws v. mem_write_ops (mk_inst id opc operands [out]) = SOME ws /\
+                 ws.iao_ofst = Var v ==> MEM (Var v) kept) ==>
+  ^abi_slot_step last (^abi_pre kept) (emit_op opc operands) (\v. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `frame` |-> `\issued. ^abi_frame P func kept issued`] write_step_emit_op_frame)) >>
+  simp[EVERY_MEM] >> rpt gen_tac >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  `MEM (Var v) kept` by metis_tac[] >>
+  first_x_assum (qspec_then `Var v` mp_tac) >> simp[]
+QED
+
+Triviality write_step_external_call_kwargs:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^write_base_invariant P first last func ce reserved)
+    (compile_external_call_kwargs cenv addr vals tys argbytes mid retbytes minret
+      retmem static value gas skip deflt defop rt dty info)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  abi_base_tac ``:operand`` >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_external_call_kwargs_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc] >> BETA_TAC >>
+  abi_allocate_tac ``[]:operand list`` `buf` >>
+  abi_store_tac ``[buf.buf_operand]:operand list`` >>
+  abi_bind_tac ``:operand`` ``[buf.buf_operand]:operand list`` >>
+  conj_tac
+  >- (IF_CASES_TAC >- abi_return_tac ``[buf.buf_operand]:operand list`` >>
+      abi_add_lit_tac ``[buf.buf_operand]:operand list`` `arg_dst` >>
+      abi_bind_tac ``:operand`` ``[buf.buf_operand]:operand list`` >>
+      conj_tac
+      >- (abi_keep_tac ``:operand`` ``[arg_dst]:operand list``
+            ``[buf.buf_operand]:operand list`` >>
+          match_mp_tac (full_beta write_step_abi_encode_values) >> simp[]) >>
+      gen_tac >> ho_match_mp_tac (full_beta write_step_nonwriting) >> prove_nonwrite_tac) >>
+  gen_tac >> write_no_write_bind_tac >>
+  no_write_abi_decode_tac [no_write_extcodesize_check] >>
+  abi_bind_tac ``:operand`` ``[buf.buf_operand]:operand list`` >>
+  conj_tac
+  >- (IF_CASES_TAC >>
+      match_mp_tac (full_beta write_step_abi_emit_op) >> simp[mk_inst_def, mem_write_ops_def]) >>
+  gen_tac >> ntac 5 write_no_write_bind_tac >>
+  abi_allocate_tac ``[buf.buf_operand]:operand list`` `failure` >>
+  PURE_REWRITE_TAC [comp_bind_assoc] >> BETA_TAC >>
+  abi_store_tac ``[failure.buf_operand; buf.buf_operand]:operand list`` >>
+  ntac 2 write_no_write_bind_tac >>
+  abi_consequence_tac ``:operand`` `^abi_pre [buf.buf_operand]` `\v. ^abi_pre []` >>
+  IF_CASES_TAC
+  >- (abi_consequence_tac ``:operand`` `^abi_pre [buf.buf_operand]` `\v. ^abi_pre [buf.buf_operand]` >>
+      abi_return_tac ``[buf.buf_operand]:operand list``) >>
+  (IF_CASES_TAC >>
+   abi_allocate_tac ``[buf.buf_operand]:operand list`` `result`)
+  >- (abi_consequence_tac ``:operand`` `^abi_pre [result.buf_operand]`
+        `\v. ^abi_pre [result.buf_operand]` >>
+      match_mp_tac (full_beta write_step_default_return) >> simp[]) >>
+  no_write_abi_decode_tac [no_write_ext_return_bound] >>
+  abi_bind_tac ``:unit`` ``[result.buf_operand]:operand list`` >>
+  conj_tac
+  >- (abi_consequence_tac ``:unit`` `^abi_pre [result.buf_operand]` `\u. ^abi_pre [result.buf_operand]` >>
+      match_mp_tac write_step_abi_from_buf >> simp[]) >>
+  gen_tac >>
+  abi_consequence_tac ``:operand`` `^abi_pre []` `\v. ^abi_pre []` >>
+  abi_return_tac ``[]:operand list``
 QED
