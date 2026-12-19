@@ -396,6 +396,25 @@ Proof
   simp[le_frozen_occ_coordinates_def, le_occ_visits_def] >> metis_tac[]
 QED
 
+Theorem le_round_history_exempt_before_point:
+  le_occ_prefix C original s0 oes oi os /\ wf_function original /\
+  fn_entry_state original s0 /\ mem_check_exempt original oi os /\
+  LIST_REL (le_round_history_pair original fn G) oes pre /\
+  es = pre ++ StepOcc bb n k r u :: tail /\
+  vs = frame_visits [] (trace_function fuel C original s0) /\
+  LENGTH (le_occ_visits es) <= LENGTH vs ==>
+  ?j e. j < LENGTH (le_occ_visits es) /\ EL j vs = (e,original,oi,os)
+Proof
+  strip_tac >>
+  `LENGTH (le_occ_visits oes) = LENGTH (le_occ_visits pre)` by
+    metis_tac[le_round_occ_visits_length] >>
+  `LENGTH (le_occ_visits oes) < LENGTH (le_occ_visits es)` by
+    simp[le_occ_visits_append, le_occ_visits_def] >>
+  `LENGTH (le_occ_visits oes) < LENGTH vs` by decide_tac >>
+  drule_all le_occ_prefix_trace_visit_at >> strip_tac >>
+  qexistsl [`LENGTH (le_occ_visits oes)`, `e`] >> simp[]
+QED
+
 Theorem le_round_occ_site_demand_agree:
   le_round_preserves_allocations fn out /\ DISJOINT G (set (fn_all_vars fn)) /\
   LIST_REL (le_round_history_pair fn out G) h hs /\ padded_exec_equiv G s t ==>
