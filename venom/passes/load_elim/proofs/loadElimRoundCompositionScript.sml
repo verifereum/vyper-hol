@@ -98,7 +98,7 @@ Overload "le_round_points"[local] = “\original fn.
           (SOME (EL (LENGTH bb.bb_instructions - LENGTH ob.bb_instructions + n)
             bb.bb_instructions)) v”
 
-Overload "le_round_closure"[local] = “\original fn su.
+Overload "le_round_closure" = “\original fn su.
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_cfg_edge fn = fn_cfg_edge original /\ fn_labels fn = fn_labels original /\
   cfg_analyze fn = cfg_analyze original /\ fn_entry_label fn = fn_entry_label original /\
@@ -119,7 +119,7 @@ Proof
   `ob = bb` by metis_tac[same_label_same_block] >> gvs[]
 QED
 
-Triviality le_round_disjoint:
+Theorem le_round_disjoint:
   le_round_name_bound original fn su ==>
   DISJOINT (load_elim_one_fresh su visit g result original fn)
     (set (fn_all_vars original) UNION set (fn_all_vars fn))
@@ -210,7 +210,7 @@ Overload "le_round_result"[local] = “\C fuel original fn s H.
   lift_result (le_padded_control H) (padded_exec_equiv H) (padded_exec_equiv H)
     (run_blocks fuel C original s) (run_blocks fuel C fn s)”
 
-Overload "le_round_stage"[local] = “\C fuel original fn su s.
+Overload "le_round_stage" = “\C fuel original fn su s.
   le_round_closure original fn su /\
   ?H. DISJOINT H (set (fn_all_vars original)) /\
     H SUBSET set (fn_all_assignments fn) /\
@@ -304,7 +304,7 @@ Proof
   conj_tac >> metis_tac[le_padded_result_widen, SUBSET_UNION]
 QED
 
-Overload "le_frozen_visit"[local] = “\original (fn,su) ctx.
+Overload "le_frozen_visit" = “\original (fn,su) ctx.
   load_elim_one su (ctx with lctx_dfg := dfg_build_function fn)
     (cfg_analyze original) (load_analyze ctx original) original fn”
 
@@ -363,7 +363,7 @@ Proof
   simp[mk_load_context_def]
 QED
 
-Overload "le_function_contexts"[local] = “\fn bp.
+Overload "le_function_contexts" = “\fn bp.
   [mk_load_context bp (memory_alias_analyze bp fn) (dfg_build_function fn) memory_config;
    mk_load_context bp (transient_alias_analyze bp fn) (dfg_build_function fn) transient_config;
    mk_load_context bp (storage_alias_analyze bp fn) (dfg_build_function fn) storage_config;

@@ -250,7 +250,7 @@ Proof
   simp[padded_exec_equiv_def, lookup_var_def, read_memory_def, execution_frame_def]
 QED
 
-Triviality le_round_enter:
+Theorem le_round_enter:
   wf_function original /\ wf_function fn /\ fn_inst_wf fn /\
   cfg_analyze fn = cfg_analyze original /\ fn_labels fn = fn_labels original /\
   fn_entry_label original = SOME s0.vs_current_bb /\ fn_entry_label fn = fn_entry_label original /\
