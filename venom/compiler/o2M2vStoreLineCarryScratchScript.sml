@@ -2457,19 +2457,6 @@ QED
 
 (* ===== SCCP indexed source and target sites ===== *)
 
-Theorem m2v_sccp_block_site[local]:
-  (sccp_transform_block f bb).bb_label = bb.bb_label /\
-  LENGTH (sccp_transform_block f bb).bb_instructions = LENGTH bb.bb_instructions /\
-  (!n. n < LENGTH bb.bb_instructions ==>
-    EL n (sccp_transform_block f bb).bb_instructions =
-      if (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_executable then
-        sccp_inst (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals
-          (EL n bb.bb_instructions)
-      else EL n bb.bb_instructions)
-Proof
-  simp[scfg_sccp_block_image]
-QED
-
 Theorem m2v_sccp_site_transport[local]:
   wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g ==>
   g.fn_blocks = MAP (sccp_transform_block f) f.fn_blocks /\
@@ -2483,7 +2470,7 @@ Theorem m2v_sccp_site_transport[local]:
 Proof
   strip_tac >> drule scfg_sccp_blocks >> strip_tac >>
   simp[scfg_sccp_entry, fn_path_inst_before_def, MEM_MAP, PULL_EXISTS,
-       cj 1 m2v_sccp_block_site, cj 2 m2v_sccp_block_site] >>
+       scfg_sccp_block_image] >>
   `ALL_DISTINCT (fn_labels f) /\ ALL_DISTINCT (fn_labels g)` by
     metis_tac[wf_function_def, scfg_sccp_labels] >>
   `!a b. fn_cfg_edge g a b ==> fn_cfg_edge f a b` by
@@ -2501,7 +2488,7 @@ Proof
   strip_tac >> drule scfg_sccp_blocks >> strip_tac >>
   gen_tac >> pure_once_rewrite_tac[mssa_mem_fn_insts] >>
   simp[MEM_MAP, PULL_EXISTS] >>
-  simp_tac std_ss [MEM_EL, cj 2 m2v_sccp_block_site, PULL_EXISTS] >>
+  simp_tac std_ss [MEM_EL, scfg_sccp_block_image, indexedListsTheory.LENGTH_MAPi, PULL_EXISTS] >>
   metis_tac[]
 QED
 
@@ -2520,15 +2507,6 @@ Proof
   simp[scfg_sccp_block_image] >> strip_tac >>
   mp_tac (Q.INST [`b` |-> `bb.bb_label`] scfg_sccp_inst_form) >>
   simp[] >> strip_tac >> gvs[]
-QED
-
-Theorem m2v_sccp_var_preimage[local]:
-  const_subst_op vals op = Var v <=>
-  op = Var v /\ !w. const_lookup vals v <> CL_Const w
-Proof
-  Cases_on `op` >> simp[const_subst_op_def] >>
-  rename1 `const_lookup vals u` >>
-  Cases_on `u = v` >> gvs[] >> CASE_TAC >> simp[]
 QED
 
 Theorem m2v_sccp_inst_origin[local]:
@@ -2550,10 +2528,15 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac STRIP_ASSUME_TAC)
   >- fs[]
   >- (qpat_x_assum `ni = i with inst_operands := _` SUBST_ALL_TAC >>
+      `!vals op v. const_subst_op vals op = Var v <=>
+        op = Var v /\ !w. const_lookup vals v <> CL_Const w` by
+        (rpt gen_tac >> Cases_on `op` >> simp[const_subst_op_def] >>
+         rename1 `const_lookup vals u` >>
+         Cases_on `u = v` >> gvs[] >> CASE_TAC >> simp[]) >>
       simp[] >> rpt conj_tac
       >- (strip_tac >> gvs[inst_wf_def, const_subst_op_def, instruction_component_equality])
-      >- simp[MEM_MAP, m2v_sccp_var_preimage, PULL_EXISTS] >>
-      simp[MAP_EQ_CONS, m2v_sccp_var_preimage, PULL_EXISTS, EQ_SYM_EQ])
+      >- (simp[MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+      simp[MAP_EQ_CONS, PULL_EXISTS, EQ_SYM_EQ] >> metis_tac[])
   >> fs[passSharedDefsTheory.mk_nop_inst_def]
 QED
 
@@ -2601,12 +2584,12 @@ Proof
     (drule scfg_sccp_blocks >> strip_tac >>
      simp[fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
      AP_TERM_TAC >> irule MAP_CONG >> simp[] >> rpt strip_tac >>
-     simp[Once LIST_EQ_REWRITE, cj 2 m2v_sccp_block_site] >> rpt strip_tac >>
+     simp[Once LIST_EQ_REWRITE, scfg_sccp_block_image] >> rpt strip_tac >>
      rename1 `n < LENGTH bb.bb_instructions` >>
      mp_tac (Q.INST [`i` |-> `EL n bb.bb_instructions`,
                       `ni` |-> `EL n (sccp_transform_block f bb).bb_instructions`,
                       `vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals`]
-       m2v_sccp_inst_form) >> simp[EL_MAP, cj 2 m2v_sccp_block_site]) >>
+       m2v_sccp_inst_form) >> simp[EL_MAP, scfg_sccp_block_image]) >>
   pop_assum (mp_tac o Q.AP_TERM `\l. LENGTH (FILTER (MEM v) l)`) >>
   simp[FILTER_MAP, combinTheory.o_DEF]
 QED
@@ -2618,9 +2601,11 @@ Theorem m2v_sccp_assign_site[local]:
        CL_Const c) ==>
   EL n (sccp_transform_block f bb).bb_instructions = i
 Proof
-  strip_tac >> simp[cj 3 m2v_sccp_block_site] >>
+  strip_tac >> simp[scfg_sccp_block_image] >>
   qpat_x_assum `i = EL _ _` (SUBST_ALL_TAC o SYM) >>
-  IF_CASES_TAC >> simp[sccp_inst_def, m2v_sccp_var_preimage, instruction_component_equality]
+  IF_CASES_TAC >>
+  Cases_on `const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals u` >>
+  gvs[sccp_inst_def, const_subst_op_def, instruction_component_equality]
 QED
 
 Theorem m2v_sccp_write_forward[local]:
@@ -2658,7 +2643,8 @@ Proof
   disch_then (CONJUNCTS_THEN2 kall_tac STRIP_ASSUME_TAC)
   >- fs[]
   >- (qabbrev_tac `subst = const_subst_op (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals` >>
-      `subst (Var w) = Var w` by simp[Abbr `subst`, m2v_sccp_var_preimage] >>
+      `subst (Var w) = Var w` by
+        (simp[Abbr `subst`, const_subst_op_def] >> CASE_TAC >> gvs[]) >>
       `OPTREL (\a b. a.iao_ofst = subst b.iao_ofst /\ MEM b.iao_ofst i.inst_operands)
           (mem_write_ops ni) (mem_write_ops i)` by
         (irule mssa_write_offset_map >> fs[]) >>
@@ -2696,10 +2682,10 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> drule scfg_sccp_blocks >>
   strip_tac >> qpat_x_assum `MEM nb g.fn_blocks` mp_tac >> simp[MEM_MAP] >>
   disch_then (qx_choose_then `bb` (map_every assume_tac o CONJUNCTS)) >>
-  `j < LENGTH bb.bb_instructions` by fs[cj 2 m2v_sccp_block_site] >>
+  `j < LENGTH bb.bb_instructions` by fs[scfg_sccp_block_image] >>
   mp_tac (Q.INST [`i` |-> `EL j bb.bb_instructions`, `n` |-> `j`] m2v_sccp_inst_origin) >>
   (impl_tac >- fs[]) >> strip_tac >> qexists_tac `bb` >>
-  simp[cj 1 m2v_sccp_block_site] >> metis_tac[]
+  simp[cj 1 scfg_sccp_block_image] >> metis_tac[]
 QED
 
 Theorem m2v_sccp_alloca_before[local]:
@@ -2861,17 +2847,6 @@ Proof
   qexists `k` >> simp[] >> qexists `bb` >> gvs[EL_TAKE, GSYM MEM_EL]
 QED
 
-Theorem m2v_scfg_label_unique[local]:
-  ALL_DISTINCT (fn_labels f) /\ MEM a f.fn_blocks /\ MEM b f.fn_blocks /\
-  a.bb_label = b.bb_label ==> a = b
-Proof
-  simp[fn_labels_def] >> strip_tac >>
-  `lookup_block a.bb_label f.fn_blocks = SOME a` by
-    (irule venomExecPropsTheory.MEM_lookup_block >> simp[]) >>
-  `lookup_block a.bb_label f.fn_blocks = SOME b` by
-    (irule venomExecPropsTheory.MEM_lookup_block >> simp[]) >> gvs[]
-QED
-
 (* One-way restriction on edges with label-preserving block correspondences.
    The cut clause also covers stable reordering, e.g. fix_phis_in_block. *)
 Theorem m2v_scfg_restrict_prefix[local]:
@@ -2920,7 +2895,7 @@ Proof
       >- (disj1_tac >> qpat_assum `!bb. MEM bb g.fn_blocks ==> _` drule_all >>
           strip_tac >> goal_assum drule >> simp[]) >>
       disj2_tac >> rename1 `MEM i (TAKE j src.bb_instructions)` >>
-      `src = bb` by metis_tac[m2v_scfg_label_unique] >>
+      `src = bb` by metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block] >>
       gvs[] >> qexists `bb0` >> simp[]) >>
   rpt gen_tac >> strip_tac
   >- (disj1_tac >>
@@ -2931,10 +2906,10 @@ Proof
       disch_then (qx_choose_then `mid` strip_assume_tac) >>
       qpat_x_assum `!bb. MEM bb g.fn_blocks ==> _` (qspec_then `mid` mp_tac) >> simp[] >>
       disch_then (qx_choose_then `old` strip_assume_tac) >>
-      `old = src` by (irule m2v_scfg_label_unique >> simp[] >> qexists `f` >> simp[]) >>
+      `old = src` by (irule makeSsaCurrentCfgTheory.distinct_labels_same_block >> simp[] >> qexists `f` >> simp[]) >>
       qexists `mid` >> gvs[]) >>
   disj2_tac >> rename1 `MEM i (TAKE j0 src.bb_instructions)` >>
-  `src = bb0` by metis_tac[m2v_scfg_label_unique] >>
+  `src = bb0` by metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block] >>
   gvs[] >> qexists `bb` >> simp[]
 QED
 
@@ -3649,7 +3624,7 @@ Proof
   simp[] >> disch_then (qx_choose_then `out` strip_assume_tac) >>
   `MEM out f.fn_blocks` by metis_tac[remove_unreachable_blocks_member] >>
   `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
-  `old = out` by metis_tac[m2v_scfg_label_unique] >> metis_tac[]
+  `old = out` by metis_tac[makeSsaCurrentCfgTheory.distinct_labels_same_block] >> metis_tac[]
 QED
 
 Theorem m2v_scfg_fix_all_phis_prefix[local]:
@@ -4276,85 +4251,68 @@ Proof
     >- metis_tac[]
     >- metis_tac[]
     >- metis_tac[wf_function_def]
-    >- suspend "prune"
-    >- suspend "repair"
-    >- suspend "subst"
-    >- suspend "merge"
-    >> suspend "bypass")) >> simp[]
+    >- (
+      qx_gen_tac `src` >> strip_tac >>
+      simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_first_block_no_preds] >>
+      conj_tac
+      >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_restrict_data, wf_function_def]) >>
+      simp[Abbr `Site`, remove_unreachable_blocks_entry] >> rpt gen_tac >> strip_tac >>
+      mp_tac (Q.INST [`f` |-> `src`, `g` |-> `remove_unreachable_blocks src`] m2v_scfg_prune_prefix) >>
+      simp[] >> disch_then (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+      strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[])
+    >- (
+      qx_gen_tac `src` >> strip_tac >> simp[fix_all_phis_wf, fix_all_phis_first_block_no_preds] >>
+      conj_tac
+      >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_fix_phis_data, wf_function_def]) >>
+      simp[Abbr `Site`, fix_all_phis_entry] >>
+      mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `g` |-> `fix_all_phis src`]
+        m2v_scfg_fix_all_phis_prefix) >>
+      simp[] >> (impl_tac >- (simp[Abbr `Read`] >> gen_tac >> strip_tac >> simp[] >> metis_tac[])) >>
+      disch_then (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
+      asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+      disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
+      qexistsl [`oldbb`,`oldj`,`path`] >> simp[])
+    >- (
+      map_every qx_gen_tac [`src`,`lm`] >> strip_tac >> simp[subst_block_labels_fn_wf] >>
+      conj_tac
+      >- metis_tac[subst_block_labels_fn_first_block_no_preds, wf_function_def] >>
+      conj_tac
+      >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_subst_data, wf_function_def]) >>
+      simp[Abbr `Site`] >> conj_tac
+      >- simp[scfg_entry_labels, fn_labels_def, subst_block_labels_fn_def,
+              subst_block_labels_block_def, MAP_MAP_o, combinTheory.o_DEF] >>
+      mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `lm` |-> `lm`,
+        `g` |-> `subst_block_labels_fn lm src`] m2v_scfg_subst_prefix) >>
+      simp[] >> (impl_tac >- (simp[Abbr `Read`] >> gen_tac >> strip_tac >> simp[] >> metis_tac[])) >>
+      disch_then (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
+      asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+      disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
+      qexistsl [`oldbb`,`oldj`,`path`] >> simp[])
+    >- (
+      map_every qx_gen_tac [`src`,`a`,`b`,`dst`] >> strip_tac >>
+      conj_tac >- (conj_tac
+        >- (simp[] >> irule chain_merge_wf >> simp[])
+        >> simp[] >> irule chain_merge_first_block_no_preds >>
+           metis_tac[lookup_block_member_label]) >>
+      conj_tac
+      >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_merge_data]) >>
+      simp[Abbr `Site`] >>
+      mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `a` |-> `a`, `b` |-> `b`, `g` |-> `dst`]
+        m2v_scfg_merge_prefix) >>
+      simp[] >> (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`, DISJ_IMP_THM])) >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "prefix")) >> simp[] >> rpt gen_tac >> strip_tac >>
+      asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
+      disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` (qx_choose_then `oldpath` strip_assume_tac))) >>
+      qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[])
+    >> (
+      rpt gen_tac >> strip_tac >>
+      conj_tac >- (conj_tac
+        >- (irule do_merge_jump_wf >> metis_tac[])
+        >> irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
+      conj_tac >- (simp[Abbr `Data`] >> drule_all m2v_scfg_bypass_data >> disch_then ACCEPT_TAC) >>
+      `!i. Read i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN` by simp[Abbr `Read`] >>
+      simp[Abbr `Site`] >> drule_all m2v_scfg_bypass_prefix >> disch_then ACCEPT_TAC))) >> simp[]
 QED
-
-Resume m2v_scfg_iter_observations[prune]:
-  qx_gen_tac `src` >> strip_tac >>
-  simp[remove_unreachable_blocks_wf, remove_unreachable_blocks_first_block_no_preds] >>
-  conj_tac
-  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_restrict_data, wf_function_def]) >>
-  simp[Abbr `Site`, remove_unreachable_blocks_entry] >> rpt gen_tac >> strip_tac >>
-  mp_tac (Q.INST [`f` |-> `src`, `g` |-> `remove_unreachable_blocks src`] m2v_scfg_prune_prefix) >>
-  simp[] >> disch_then (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
-  strip_tac >> qexistsl [`bb`,`j`,`path`] >> simp[]
-QED
-
-Resume m2v_scfg_iter_observations[repair]:
-  qx_gen_tac `src` >> strip_tac >> simp[fix_all_phis_wf, fix_all_phis_first_block_no_preds] >>
-  conj_tac
-  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_fix_phis_data, wf_function_def]) >>
-  simp[Abbr `Site`, fix_all_phis_entry] >>
-  mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `g` |-> `fix_all_phis src`]
-    m2v_scfg_fix_all_phis_prefix) >>
-  simp[] >> (impl_tac >- (simp[Abbr `Read`] >> gen_tac >> strip_tac >> simp[] >> metis_tac[])) >>
-  disch_then (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
-  asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
-  qexistsl [`oldbb`,`oldj`,`path`] >> simp[]
-QED
-
-Resume m2v_scfg_iter_observations[subst]:
-  map_every qx_gen_tac [`src`,`lm`] >> strip_tac >> simp[subst_block_labels_fn_wf] >>
-  conj_tac
-  >- metis_tac[subst_block_labels_fn_first_block_no_preds, wf_function_def] >>
-  conj_tac
-  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_subst_data, wf_function_def]) >>
-  simp[Abbr `Site`] >> conj_tac
-  >- simp[scfg_entry_labels, fn_labels_def, subst_block_labels_fn_def,
-          subst_block_labels_block_def, MAP_MAP_o, combinTheory.o_DEF] >>
-  mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `lm` |-> `lm`,
-    `g` |-> `subst_block_labels_fn lm src`] m2v_scfg_subst_prefix) >>
-  simp[] >> (impl_tac >- (simp[Abbr `Read`] >> gen_tac >> strip_tac >> simp[] >> metis_tac[])) >>
-  disch_then (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
-  asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` strip_assume_tac)) >>
-  qexistsl [`oldbb`,`oldj`,`path`] >> simp[]
-QED
-
-Resume m2v_scfg_iter_observations[merge]:
-  map_every qx_gen_tac [`src`,`a`,`b`,`dst`] >> strip_tac >>
-  conj_tac >- (conj_tac
-    >- (simp[] >> irule chain_merge_wf >> simp[])
-    >> simp[] >> irule chain_merge_first_block_no_preds >>
-       metis_tac[lookup_block_member_label]) >>
-  conj_tac
-  >- (simp[Abbr `Data`] >> metis_tac[m2v_scfg_merge_data]) >>
-  simp[Abbr `Site`] >>
-  mp_tac (Q.INST [`C` |-> `Read`, `f` |-> `src`, `a` |-> `a`, `b` |-> `b`, `g` |-> `dst`]
-    m2v_scfg_merge_prefix) >>
-  simp[] >> (impl_tac >- (asm_rewrite_tac[] >> simp[Abbr `Read`, DISJ_IMP_THM])) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "prefix")) >> simp[] >> rpt gen_tac >> strip_tac >>
-  asm_x "prefix" (qspecl_then [`path`,`bb`,`j`] mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `oldbb` (qx_choose_then `oldj` (qx_choose_then `oldpath` strip_assume_tac))) >>
-  qexistsl [`oldbb`,`oldj`,`oldpath`] >> simp[]
-QED
-
-Resume m2v_scfg_iter_observations[bypass]:
-  rpt gen_tac >> strip_tac >>
-  conj_tac >- (conj_tac
-    >- (irule do_merge_jump_wf >> metis_tac[])
-    >> irule do_merge_jump_first_block_no_preds >> metis_tac[]) >>
-  conj_tac >- (simp[Abbr `Data`] >> drule_all m2v_scfg_bypass_data >> disch_then ACCEPT_TAC) >>
-  `!i. Read i ==> i.inst_opcode = MLOAD \/ i.inst_opcode = RETURN` by simp[Abbr `Read`] >>
-  simp[Abbr `Site`] >> drule_all m2v_scfg_bypass_prefix >> disch_then ACCEPT_TAC
-QED
-
-Finalise m2v_scfg_iter_observations
 
 Theorem m2v_write_member_row[local]:
   (k <= 4 ==> l <= 4) ==>
@@ -4834,17 +4792,6 @@ Proof
   simp[m2v_af_insts_map, MEM_MAP] >> metis_tac[m2v_af_inst_fixed_iff]
 QED
 
-Theorem m2v_af_cfg[local]:
-  fn_cfg_edge (af_transform_function fn) = fn_cfg_edge fn
-Proof
-  `!dfg info i. get_successors (af_transform_inst dfg info i) = get_successors i` by
-    (rpt gen_tac >> Cases_on `af_rewrite_inst dfg info i` >> simp[af_transform_inst_def] >>
-     drule af_rewrite_inst_cases >> strip_tac >> gvs[get_successors_def, is_terminator_def]) >>
-  irule o1MakeSsaCfgTheory.cfg_blocks_edges >>
-  simp[af_transform_function_def, MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f,
-       af_transform_block_def, simplifyCfgGraphShapeTheory.bb_succs_map_preserve]
-QED
-
 Theorem m2v_af_prefix[local]:
   i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\ i.inst_opcode <> ASSIGN ==>
   (fn_path_inst_before (af_transform_function fn) path j p i <=>
@@ -4878,8 +4825,15 @@ Proof
     (EL j bb.bb_instructions).inst_opcode <> SUB /\
     (EL j bb.bb_instructions).inst_opcode <> ASSIGN)` by (fs[] >> metis_tac[]) >>
   qpat_x_assum `_ = MLOAD \/ _ = RETURN` kall_tac >> conj_tac
-  >- (`!p. is_fn_path (af_transform_function fn) p ==> is_fn_path fn p` suffices_by metis_tac[] >>
-      Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def, m2v_af_cfg]) >>
+  >- (`fn_cfg_edge (af_transform_function fn) = fn_cfg_edge fn` by
+      (`!dfg info i. get_successors (af_transform_inst dfg info i) = get_successors i` by
+         (rpt gen_tac >> Cases_on `af_rewrite_inst dfg info i` >> simp[af_transform_inst_def] >>
+          drule af_rewrite_inst_cases >> strip_tac >> gvs[get_successors_def, is_terminator_def]) >>
+       irule o1MakeSsaCfgTheory.cfg_blocks_edges >>
+       simp[af_transform_function_def, MAP_MAP_o, combinTheory.o_DEF, MAP_EQ_f,
+            af_transform_block_def, simplifyCfgGraphShapeTheory.bb_succs_map_preserve]) >>
+      `!p. is_fn_path (af_transform_function fn) p ==> is_fn_path fn p` suffices_by metis_tac[] >>
+      Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
   conj_tac
   >- (Cases_on `fn.fn_blocks` >>
       simp[af_transform_function_def, fn_entry_label_def, entry_block_def, af_transform_block_def]) >>
@@ -5014,7 +4968,8 @@ Theorem m2v_af_info_zero_fold[local]:
       ?b. vi_lookup (FOLDL af_compute_info_step info is) (Var v) = VarInfo (SOME b) 0w
 Proof
   Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `af_compute_info_step info h` mp_tac) >>
+  rename1 `MEM inst (fn_insts fn)` >>
+  first_x_assum (qspec_then `af_compute_info_step info inst` mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[m2v_af_info_zero_step]) >> simp[]
 QED
 
@@ -5373,7 +5328,7 @@ Proof
   simp_tac bool_ss [m2v_scfg_before_append, m2v_scfg_before_single, NOT_CONS_NIL] >>
   `!P. (?b. MEM b fn.fn_blocks /\ b.bb_label = bb.bb_label /\ P b) <=> P bb` by
     (rpt gen_tac >> eq_tac >> strip_tac
-     >- (`b = bb` by (irule m2v_scfg_label_unique >> simp[] >> qexists `fn` >> fs[wf_function_def]) >> gvs[]) >>
+     >- (`b = bb` by (irule makeSsaCurrentCfgTheory.distinct_labels_same_block >> simp[] >> qexists `fn` >> fs[wf_function_def]) >> gvs[]) >>
      qexists `bb` >> simp[]) >>
   simp[pin_block_mem, PULL_EXISTS, pin_list_mem] >> metis_tac[]
 QED
