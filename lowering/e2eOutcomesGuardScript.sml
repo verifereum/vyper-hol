@@ -610,7 +610,15 @@ Proof
         `vs`, `marks`] mp_tac vyper_call_correct_at_marks_own >>
       impl_tac
       >- (asm_simp_tac bool_ss [Abbr `vs0`, Abbr `txp`] >>
-          metis_tac[]) >>
+          qx_gen_tac `H'` >> disch_tac >>
+          qpat_assum `tx with code := _ = tx` (fn tx_eq =>
+            qpat_assum `!H'. _ ==> (_ /\ _) \/ _`
+              (qspec_then `H'` mp_tac o REWRITE_RULE [tx_eq])) >>
+          impl_tac >- first_assum ACCEPT_TAC >>
+          disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+          >- (disj1_tac >> asm_rewrite_tac[]) >>
+          disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+          qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[]) >>
       strip_tac >> gvs[] >> metis_tac[]) >>
   map_every qx_gen_tac [`res`, `am'`, `rqs`, `obs`, `pre`, `rq`,
     `co`, `sfx`] >> strip_tac >>
@@ -863,7 +871,7 @@ Proof
   qpat_x_assum `txp = _` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
   asm_rewrite_tac[] >>
   conj_tac
-  >- (qx_gen_tac `H` >> strip_tac >>
+  >- (qx_gen_tac `H` >> strip_tac >> disj1_tac >>
       drule_all call_focus_callback_inputs >> strip_tac >>
       qpat_assum `!D. (?fr. terminates _) /\ _ ==> _`
         (qspec_then `cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE)` mp_tac) >>
