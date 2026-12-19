@@ -8,45 +8,6 @@ Ancestors
   dfAnalyzeDefs cfgAnalysis list loadElimAbsoluteKey
   loadElimConfiguredGeneration loadElimGenerationSound venomWf
 
-Theorem le_occ_prefix_frozen_store_test_current:
-  le_occ_prefix C fn s0 es i s /\
-  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
-  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
-  (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
-  wf_alias_sets ctx.lctx_aliases /\
-  fn_entry_label fn = SOME s0.vs_current_bb /\
-  is_fixpoint (df_process_block Forward NONE load_join load_transfer
-    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
-    (load_analyze ctx fn) /\
-  dfg_assigns_sound (dfg_build_function fn) s0 /\
-  bp_ptr_sound ctx.lctx_bp s0 /\ alloca_inv s0 /\ allocas_in_word s0 /\
-  bp_ptrs_bounded ctx.lctx_bp fn s0 /\
-  le_step_preserves ctx.lctx_bp (dfg_build_function fn) fn /\
-  (!bb u t. MEM bb fn.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-    eval_phis u bb.bb_instructions = OK t /\
-    dfg_assigns_sound (dfg_build_function fn) u ==>
-    dfg_assigns_sound (dfg_build_function fn) t) /\
-  FLOOKUP (unwrap_load_lattice
-    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME vs /\
-  vs <> [] /\
-  EVERY (\a. case (a,value) of (Var _,Var _) =>
-    normalize_operand ctx.lctx_dfg [] a = normalize_operand ctx.lctx_dfg [] value
-    | _ => a = value) vs ==>
-  le_key_read ctx.lctx_addr_space key s = eval_operand value s
-Proof
-  strip_tac >>
-  `dfg_assigns_sound (dfg_build_function fn) s /\
-   (!bb n fuel u t. MEM (StepOcc bb n fuel u t) es ==>
-     dfg_assigns_sound (dfg_build_function fn) u /\
-     dfg_assigns_sound (dfg_build_function fn) t)` by
-    (irule le_occ_prefix_frozen_dfg >> metis_tac[]) >>
-  irule le_occ_prefix_store_test_current >> simp[] >>
-  qexistsl [`C`, `es`, `fn`, `i`, `s0`, `vs`] >> gvs[] >>
-  first_assum ACCEPT_TAC
-QED
-
 Theorem le_configured_store_nop_test:
   le_configured_context ctx /\
   ctx.lctx_config.lc_store = SOME i.inst_opcode /\

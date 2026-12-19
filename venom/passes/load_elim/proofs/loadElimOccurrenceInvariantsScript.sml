@@ -158,30 +158,6 @@ Proof
   simp[le_step_invariants_def, alloca_inv_def] >> metis_tac[alloca_inv_def]
 QED
 
-Theorem le_occ_prefix_frozen_dfg:
-  le_occ_prefix C fn s0 es i s /\
-  wf_function fn /\ fn_inst_wf fn /\
-  fn_entry_label fn = SOME s0.vs_current_bb /\
-  (!v. bp_get_ptrs bp v = []) /\
-  dfg_assigns_sound (dfg_build_function fn) s0 /\
-  bp_ptr_sound bp s0 /\ alloca_inv s0 /\ allocas_in_word s0 /\
-  bp_ptrs_bounded bp fn s0 /\
-  le_step_preserves bp (dfg_build_function fn) fn /\
-  (!bb u t. MEM bb fn.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-    eval_phis u bb.bb_instructions = OK t /\
-    dfg_assigns_sound (dfg_build_function fn) u ==>
-    dfg_assigns_sound (dfg_build_function fn) t) ==>
-  dfg_assigns_sound (dfg_build_function fn) s /\
-  (!bb n fuel u t. MEM (StepOcc bb n fuel u t) es ==>
-    dfg_assigns_sound (dfg_build_function fn) u /\
-    dfg_assigns_sound (dfg_build_function fn) t)
-Proof
-  strip_tac >> drule_all le_occ_prefix_frozen_invariants >> strip_tac >>
-  conj_tac >- fs[le_step_invariants_def] >>
-  drule le_occ_invariants_step_dfg >> simp[]
-QED
-
 Theorem le_occ_prefix_call_ctx:
   !C fn s0 es i s. le_occ_prefix C fn s0 es i s ==>
     s.vs_call_ctx = s0.vs_call_ctx

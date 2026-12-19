@@ -232,23 +232,42 @@ Proof
   drule_all le_occ_prefix_exit_singleton_value_structural >> simp[]
 QED
 
+Theorem le_padded_exec_key_read_at:
+  padded_exec_equiv G s t /\
+  (!v. key = LK_Op (Var v) ==> v NOTIN G) /\
+  (!ml aid. key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) ==>
+     sites' aid = sites aid) ==>
+  le_key_read_at sites' space key t = le_key_read_at sites space key s
+Proof
+  strip_tac >>
+  `le_key_address_at sites' space key t = le_key_address_at sites space key s` by
+    (Cases_on `key`
+     >- (simp[le_key_address_at_def] >>
+         rename1 `eval_operand op t` >>
+         `eval_operand op t = eval_operand op s` suffices_by simp[] >>
+         irule le_padded_operand_agreement >>
+         fs[padded_exec_equiv_def] >> metis_tac[]) >>
+     irule le_key_address_at_same_location >> metis_tac[]) >>
+  simp[le_key_read_at_def] >>
+  Cases_on `le_key_address_at sites space key s` >> simp[] >>
+  Cases_on `space` >> simp[le_read_address_def]
+  >- metis_tac[padded_exec_equiv_mload] >>
+  fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality,
+     sload_def, contract_storage_def, tload_def, contract_transient_def]
+QED
+
 Theorem le_padded_exec_key_read:
   padded_exec_equiv G s t /\
   (!v. key = LK_Op (Var v) ==> v NOTIN G) ==>
   le_key_read space key t = le_key_read space key s
 Proof
-  strip_tac >> irule le_key_read_transport >> reverse conj_tac
-  >- (Cases_on `key`
-      >- (rename1 `le_key_address space (LK_Op op) t = _` >>
-          `eval_operand op t = eval_operand op s` by
-            (irule le_padded_operand_agreement >> fs[padded_exec_equiv_def] >> metis_tac[]) >>
-          simp[]) >>
-      fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality,
-         le_key_address_def, memloc_runtime_region_def]) >>
-  rpt strip_tac >> Cases_on `space` >> simp[le_read_address_def]
-  >- metis_tac[padded_exec_equiv_mload] >>
-  fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality,
-     sload_def, contract_storage_def, tload_def, contract_transient_def]
+  strip_tac >>
+  `t.vs_allocas = s.vs_allocas` by
+    fs[padded_exec_equiv_def, execution_frame_def, venom_state_component_equality] >>
+  `le_key_read_at (FLOOKUP t.vs_allocas) space key t =
+   le_key_read_at (FLOOKUP s.vs_allocas) space key s` by
+    (irule le_padded_exec_key_read_at >> simp[] >> qexists `G` >> simp[]) >>
+  pop_assum (ACCEPT_TAC o REWRITE_RULE [le_key_read_at_allocas])
 QED
 
 Theorem le_frozen_aligned_homogeneous_value:
