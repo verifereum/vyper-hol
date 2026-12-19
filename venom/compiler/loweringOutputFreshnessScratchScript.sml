@@ -3141,3 +3141,86 @@ Proof
     compile_internal_fn_bodies_def, comp_ignore_bind_def,
     exprSimAccountsTheory.comp_bind_comp_return]
 QED
+
+val internal_entry_actions = ``\(params:(string # bool) list) has_return_buf.
+  do rb <- (if has_return_buf then
+       do opnd <- emit_op PARAM [Lit 0w]; return (SOME opnd) od
+     else return NONE);
+     captured <- compile_internal_param_decls params (if has_return_buf then 1 else 0);
+     rpc <- emit_op RETPC_PARAM [Lit (n2w (SND captured))];
+     return (rb,captured,rpc)
+  od``;
+
+val internal_body_actions = ``\ce rb (captured:(string # bool # operand) list # num)
+    rpc imm_opt nr nk tr view stmts rt.
+  do registered <- materialize_internal_params
+       (ce with <| ce_return_buf :=
+         (case (rb,ce.ce_return_buf) of
+            (SOME param_op, SOME (MemLoc _ sz)) => SOME (PtrVar param_op sz)
+          | _ => ce.ce_return_buf);
+          ce_return_pc := SOME (PtrVar rpc 0) |>) (FST captured);
+     (case rt of SOME ty => if ce.ce_returns_count > 0 then
+         do compile_alloc_buffer (type_memory_bytes ce ty); return () od
+       else return () | NONE => return ());
+     (if nr then compile_nonreentrant_lock nk tr view else return ());
+     compile_stmts (registered with <|ce_imm_alloca := imm_opt; ce_alloca_locals := T|>) NoLoop
+       (case rt of SOME ty => ty | NONE => BaseT BoolT) stmts;
+     cs <- comp_get;
+     (if block_is_terminated cs then return () else
+        do (if nr then compile_nonreentrant_unlock nk tr view else return ());
+           (case rt of NONE => emit_inst RET [rpc] [] | SOME _ => emit_inst INVALID [] [])
+        od);
+     return ()
+  od``;
+
+Theorem compile_internal_function_actions:
+  compile_internal_function ce params has_rb nr nk tr view ctor cap stmts rt =
+    do entry <- ^internal_entry_actions params has_rb;
+       imm_opt <- (if ctor /\ cap > 0 then
+         do p <- compile_fixed_region_with_id cap; return (SOME (SND p).buf_operand) od
+         else return NONE);
+       ^internal_body_actions ce (FST entry) (FST (SND entry)) (SND (SND entry))
+         imm_opt nr nk tr view stmts rt
+    od
+Proof
+  simp_tac (bool_ss ++ ETA_ss) [compile_internal_function_def, comp_ignore_bind_def,
+    comp_bind_assoc, fragFuelTheory.comp_bind_return, FST, SND]
+QED
+
+Triviality internal_entry_outputs:
+  ^(inst [alpha |-> ``:operand option # ((string # bool # operand) list # num) # operand``]
+    preserves_outputs) reserved (^internal_entry_actions params has_rb)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  preserve_outputs_tac (CONJUNCTS output_state_materialize_params)
+QED
+
+Triviality internal_body_outputs:
+  ^preserves_unit_outputs reserved (^internal_body_actions ce rb captured rpc imm_opt nr nk tr view stmts rt)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  body_outputs_with_tac [stmt_body_step] function_body_outputs
+QED
+
+Theorem lowering_internal_immutable_base_output:
+  ^ordinary_output_state_ok {} first /\
+  ^internal_entry_actions params has_rb first = ((rb,captured,rpc),start) /\
+  compile_fixed_region_with_id cap start = ((aid,buf),entry) /\
+  ^internal_body_actions ce rb captured rpc (SOME buf.buf_operand) nr nk tr view stmts rt entry = ((),last) /\
+  ci_mono entry last ==>
+  !v i. buf.buf_operand = Var v /\ MEM i (state_insts last) /\ MEM v i.inst_outputs ==>
+    i = mk_inst aid ASSIGN [Lit 0w] [v]
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  match_mp_tac (BETA_RULE (Q.INST [
+    `action` |-> `^internal_body_actions ce rb captured rpc (SOME buf.buf_operand) nr nk tr view stmts rt`,
+    `sz` |-> `cap:num`] fixed_region_then_outputs)) >>
+  conj_tac
+  >- (mp_tac (BETA_RULE (Q.SPEC `first` (BETA_RULE (Q.INST [
+        `protected` |-> `{}:string set`, `reserved` |-> `{}:string set`]
+        internal_entry_outputs)))) >>
+      ASM_REWRITE_TAC [SND] >> simp_tac bool_ss []) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  gen_tac >> MATCH_ACCEPT_TAC (BETA_RULE internal_body_outputs)
+QED
