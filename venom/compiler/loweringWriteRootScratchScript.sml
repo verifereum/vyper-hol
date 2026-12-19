@@ -10697,3 +10697,128 @@ Proof
   write_register_args_cases_tac moduleLoweringTheory.compile_register_constructor_args_def >>
   write_registered_arg_bind_tac
 QED
+
+
+val kwarg_addresses = ``MAP (\(name,dst,ty,expr). dst):
+  (string # operand # type # expr) list -> operand list``;
+
+Triviality write_step_keep_address:
+  MEM dst kept /\
+  ^write_step last (^abi_pre [dst]) action (\v. ^abi_pre [dst]) ==>
+  ^write_step last (^abi_pre kept) action (\v. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `\issued st. ^abi_pre [dst] issued st /\ ^abi_frame P func kept issued`,
+    `post'` |-> `\v issued st. ^abi_pre [dst] issued st /\ ^abi_frame P func kept issued`]
+    write_step_consequence)) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+      PURE_REWRITE_TAC [EVERY_DEF, AND_CLAUSES] >> BETA_TAC >>
+      conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `EVERY _ kept`
+          (mp_tac o full_beta o Q.SPEC `dst` o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  conj_tac >| [ALL_TAC, SIMP_TAC bool_ss []] >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre` |-> `^abi_pre [dst]`, `post` |-> `\v. ^abi_pre [dst]`,
+    `frame` |-> `\issued. ^abi_frame P func kept issued`]
+    write_step_keep_issued)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  MATCH_ACCEPT_TAC (GEN_ALL (full_beta abi_frame_mono))
+QED
+
+Triviality write_step_init_kwargs:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func ==>
+  !vars offset supplied.
+    EVERY (\dst. MEM dst kept) (^kwarg_addresses vars) ==>
+    ^abi_decode_step last (^abi_pre kept)
+      (compile_init_kwargs ce vars offset supplied hi) (\u. ^abi_pre kept)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  Induct >- (PURE_REWRITE_TAC [MAP, EVERY_DEF, IMP_CLAUSES,
+    moduleLoweringTheory.compile_init_kwargs_def] >> rpt gen_tac >>
+    abi_return_tac ``kept:operand list``) >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [MAP, pairTheory.UNCURRY, pairTheory.FST,
+    pairTheory.SND, EVERY_DEF] >> BETA_TAC)) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_init_kwargs_def] >>
+  PURE_REWRITE_TAC [LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  IF_CASES_TAC
+  >- (no_write_abi_decode_tac [] >>
+      no_write_abi_decode_tac [no_write_abi_arg_guard] >>
+      abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+      >- (match_mp_tac (full_beta (Q.INST [`dst` |-> `arg1:operand`] write_step_keep_address)) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          mp_tac (full_beta write_step_abi_decode) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+          disch_then (CONJUNCTS_THEN2 match_mp_tac kall_tac) >> simp[]) >>
+      gen_tac >> first_assum (fn th => match_mp_tac (SPEC_ALL th) >> first_assum ACCEPT_TAC)) >>
+  abi_bind_tac ``:operand`` ``kept:operand list`` >>
+  conj_tac
+  >- (abi_base_step_tac ``:operand`` ``kept:operand list`` >>
+      match_mp_tac (full_beta write_step_lower_value) >>
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      match_mp_tac (full_beta write_step_expressions) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >> abi_bind_tac ``:unit`` ``kept:operand list`` >> conj_tac
+  >- (IF_CASES_TAC >- (abi_emit_tac ``kept:operand list`` >> rpt strip_tac >> gvs[]) >>
+      IF_CASES_TAC
+      >- (match_mp_tac (full_beta (Q.INST [`dst` |-> `arg1:operand`] write_step_keep_address)) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          PURE_REWRITE_TAC [EVERY_DEF, AND_CLAUSES] >> BETA_TAC >>
+          MATCH_ACCEPT_TAC (full_beta write_step_store_bytestring)) >>
+      IF_CASES_TAC >- (abi_emit_tac ``kept:operand list`` >> rpt strip_tac >> gvs[]) >>
+      match_mp_tac (full_beta (Q.INST [`dst` |-> `arg1:operand`] write_step_keep_address)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      PURE_REWRITE_TAC [EVERY_DEF, AND_CLAUSES] >> BETA_TAC >>
+      mp_tac (full_beta write_step_typed_memory) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (CONJUNCTS_THEN2 (MATCH_ACCEPT_TAC o SPEC_ALL) kall_tac)) >>
+  gen_tac >> first_assum (fn th => match_mp_tac (SPEC_ALL th) >> first_assum ACCEPT_TAC)
+QED
+
+
+
+val kwarg_vars_ty = ``:(string # operand # type # expr) list``;
+
+Triviality write_step_create_kwarg_allocas:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !specs kept. ^(inst [alpha |-> kwarg_vars_ty] write_step) last (^abi_pre kept)
+    (compile_create_kwarg_allocas ce specs)
+    (\vars. ^abi_pre (^kwarg_addresses vars ++ kept))
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  Induct
+  >- (PURE_REWRITE_TAC [moduleLoweringTheory.compile_create_kwarg_allocas_def, MAP, APPEND] >>
+      gen_tac >> ho_match_mp_tac (full_beta write_step_return_with_post) >> simp[]) >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> gen_tac >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_create_kwarg_allocas_def] >>
+  abi_allocate_tac ``kept:operand list`` `allocated` >>
+  write_bind_tac kwarg_vars_ty `\vars. ^abi_pre (^kwarg_addresses vars ++ (allocated.buf_operand::kept))` >>
+  conj_tac >- first_assum (MATCH_ACCEPT_TAC o SPEC_ALL) >>
+  gen_tac >> ho_match_mp_tac (full_beta write_step_return_with_post) >>
+  simp[MAP, EVERY_APPEND] >> metis_tac[]
+QED
+
+Triviality write_root_invariant_register_kwarg_vars:
+  !vars ce. ^write_root_invariant P first last func ce issued reserved st /\
+    ^abi_frame P func (^kwarg_addresses vars) issued ==>
+    ^write_root_invariant P first last func (compile_register_kwarg_vars ce vars) issued reserved st
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Induct
+  >- simp[moduleLoweringTheory.compile_register_kwarg_vars_def] >>
+  qx_gen_tac `entry` >> PairCases_on `entry` >> gen_tac >>
+  PURE_ONCE_REWRITE_TAC [moduleLoweringTheory.compile_register_kwarg_vars_def] >>
+  rpt (CHANGED_TAC (PURE_REWRITE_TAC [MAP, pairTheory.UNCURRY, pairTheory.FST,
+    pairTheory.SND, EVERY_DEF] >> BETA_TAC)) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  first_assum (fn ih => match_mp_tac (SPEC_ALL ih)) >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_root_invariant_rebind_usable) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
