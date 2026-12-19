@@ -3,7 +3,7 @@ Ancestors
   list rich_list pair callLayoutDefs compileVyper compileEnv emitHelper venomInst
   exprLowering exprLoweringProps fragExec functionInlinerDefs functionInlinerPtrCheck vyperTypeContract
   compilerInstructionSuffix loweringShapeDefs intCallStep intCallResult moduleLowering
-  venomExecSemantics relation
+  venomExecSemantics relation functionInlinerContract fcgAnalysisProps venomWf
   ptrOkCheck vyperCompiler ptrDiscipline pointerConfinedDefs o1LowerDloadClosure memLocDefs
   pred_set words finite_map linkedStructMemorySize
   loweringParamPrefix supportedStmtTraverseFalse linkedNsidProps linkedGroupedDefaultSyntax whitelistLinkedBodyCallSites linkedInternalSelection linkedCheckedDeclarationNames whitelistCheckerSelectorProps
@@ -8121,4 +8121,86 @@ Proof
          asm_rewrite_tac []) >>
      simp_tac bool_ss []) >>
   rule_assum_tac BETA_RULE >> fs[EVERY_MEM, combinTheory.o_DEF]
+QED
+
+val reachable_invoke_arity_at = ``\ctx.
+  !func inst nm args callee.
+    MEM func (reachable_ctx ctx).ctx_functions /\ MEM inst (fn_insts func) /\
+    inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,args) /\
+    lookup_function nm (reachable_ctx ctx).ctx_functions = SOME callee ==>
+    LENGTH (rotate_invoke_ops inst.inst_operands) =
+    LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))``;
+
+Triviality lookup_member_in_distinct_context:
+  ctx_distinct_fn_names ctx /\ MEM func ctx.ctx_functions ==>
+  lookup_function func.fn_name ctx.ctx_functions = SOME func
+Proof
+  strip_tac >>
+  `MEM func.fn_name (MAP (\f. f.fn_name) ctx.ctx_functions)` by
+    (simp[MEM_MAP] >> qexists_tac `func` >> simp[]) >>
+  drule lookup_function_exists_for_name >> strip_tac >>
+  drule_then assume_tac lookup_function_selected_name >>
+  drule_then assume_tac lookup_function_MEM >>
+  fs[ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+  irule distinct_function_names_unique >> metis_tac[]
+QED
+
+Triviality reachable_context_invoke_arity:
+  ctx_wf ctx /\ ctx.ctx_entry = SOME entry /\
+  (!func. lookup_function entry ctx.ctx_functions = SOME func ==>
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (fn_insts func)) /\
+  (!inst nm args callee. inst.inst_opcode = INVOKE /\ Q inst /\
+     decode_invoke inst = SOME (nm,args) /\
+     lookup_function nm ctx.ctx_functions = SOME callee ==>
+     EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (fn_insts callee) /\
+     LENGTH (rotate_invoke_ops inst.inst_operands) =
+       LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) (fn_entry_insts callee))) ==>
+  ^reachable_invoke_arity_at ctx
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!nm. fcg_path ctx entry nm ==>
+     !func. lookup_function nm ctx.ctx_functions = SOME func ==>
+        EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (fn_insts func)` by
+    (PURE_REWRITE_TAC [fcgDefsTheory.fcg_path_def] >>
+     ho_match_mp_tac relationTheory.RTC_ALT_RIGHT_INDUCT >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qx_genl_tac [`src`,`tgt`] >>
+     simp_tac bool_ss [fcgDefsTheory.fn_directly_calls_def, PULL_EXISTS] >>
+     qx_genl_tac [`caller`,`inst`,`args`] >>
+     disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+     qx_gen_tac `callee` >> strip_tac >>
+     `decode_invoke inst = SOME (tgt,args)` by simp[decode_invoke_def] >>
+     qpat_x_assum `!func. lookup_function src _ = SOME func ==> _`
+       (drule_then (assume_tac o PURE_REWRITE_RULE [EVERY_MEM])) >>
+     `Q inst` by
+       (qpat_assum `!i. MEM i (fn_insts caller) ==> _`
+          (mp_tac o BETA_RULE o Q.SPEC `inst`) >> asm_simp_tac bool_ss []) >>
+     qpat_x_assum `!inst nm args callee. _`
+       (qspecl_then [`inst`,`tgt`,`args`,`callee`] mp_tac) >> simp[]) >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `MEM func ctx.ctx_functions /\ fcg_is_reachable (fcg_analyze ctx) func.fn_name` by
+     fs[reachable_ctx_def, MEM_FILTER] >>
+  `ctx_distinct_fn_names ctx` by fs[ctx_wf_def] >>
+  `lookup_function func.fn_name ctx.ctx_functions = SOME func` by
+    drule_all_then ACCEPT_TAC lookup_member_in_distinct_context >>
+  `fcg_path ctx entry func.fn_name` by
+    (drule_all fcg_analyze_reachable_sound >> simp[]) >>
+  `Q inst` by
+    (qpat_x_assum `!nm. fcg_path ctx entry nm ==> _`
+       (fn th => qpat_assum `fcg_path ctx entry func.fn_name`
+          (mp_tac o Q.SPEC `func` o MATCH_MP (Q.SPEC `func.fn_name` th))) >>
+     asm_simp_tac bool_ss [] >>
+     disch_then (mp_tac o BETA_RULE o Q.SPEC `inst` o REWRITE_RULE [EVERY_MEM]) >>
+     asm_simp_tac bool_ss []) >>
+  `lookup_function nm ctx.ctx_functions = SOME callee` by
+    (qpat_assum `lookup_function nm (reachable_ctx ctx).ctx_functions = SOME callee`
+       (fn th => assume_tac (MATCH_MP lookup_function_selected_name th) >>
+                 assume_tac (MATCH_MP lookup_function_MEM th)) >>
+     `MEM callee ctx.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+     `lookup_function callee.fn_name ctx.ctx_functions = SOME callee` by
+        (irule lookup_member_in_distinct_context >> simp[]) >>
+     qpat_assum `callee.fn_name = nm` (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `!inst nm args callee. _`
+    (qspecl_then [`inst`,`nm`,`args`,`callee`] mp_tac) >> simp[]
 QED
