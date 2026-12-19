@@ -44,8 +44,7 @@ Theorem focus_producer_finalizer_static_own:
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
     dead_wf D /\
-    (fin = asm_opt_finalizer ==>
-       !fn inst s.
+    (!fn inst s.
          raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
            unit.cu_context fn inst s /\
          gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
@@ -73,8 +72,7 @@ Theorem focus_producer_finalizer_static_own:
         dead_wf D /\
         o1_pre_walk_inv D unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-        (fin = asm_opt_finalizer ==>
-           mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+        (mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
                      s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
              unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
         ((ctx_sim D unit.cu_context out.po_unit.cu_context
@@ -108,6 +106,13 @@ Theorem focus_producer_finalizer_static_own:
            (!i stk PG G tn fn inst s oms om hs h.
               i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
               lowered_mem_fact eom out.po_unit.cu_context fn inst s /\ inst_create_size_ok inst s) /\
+           (!i stk PG G tn fn inst s oms om hs h.
+              i < j0 /\
+              EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+              e2eRequestCutDefs$request_cut (LENGTH s0.vs_requests) s /\
+              ~in_static_abort_prefix fn s ==>
+              code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s)
+                out.po_unit.cu_context) /\
            ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0 /\
            (?pad. create_halt_exempt
              (\fn' i u. lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
@@ -166,7 +171,8 @@ Proof
       mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `pre` |-> `pre`, `t` |-> `t`,
         `nm` |-> `nm`, `stage` |-> `stage`, `cpl` |-> `cpl`,
         `orc` |-> `orc`] focus_static_replay_exit_for) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      (impl_tac >- (rpt conj_tac >>
+        (first_assum ACCEPT_TAC ORELSE (disch_tac >> first_assum ACCEPT_TAC)))) >>
       disch_then ACCEPT_TAC) >>
   qpat_x_assum `(vs0.vs_call_ctx.cc_static /\ _) \/ _`
     (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS)
