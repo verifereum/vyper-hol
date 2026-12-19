@@ -317,16 +317,16 @@ Theorem jump_origin_ptr_path:
   is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   i.inst_opcode <> GAS /\
   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-  ptr_safe_step F D lo 0 ctx func PG G tn i s /\
+  ptr_safe_step retaint D lo 0 ctx func PG G tn i s /\
   step_inst_base i s = OK (jump_to lbl s) /\ ~s.vs_halted ==>
-  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to lbl s), G, tn)
 Proof
   strip_tac >>
   `step_inst 0 ctx i s = OK (jump_to lbl s)` by simp[step_inst_non_invoke] >>
   `dalloca_no_wrap i s` by
     (simp[dalloca_no_wrap_def] >> metis_tac[is_terminator_def]) >>
-  `gas_origin_ptr_edge F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  `gas_origin_ptr_edge retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
      (OK (jump_to lbl s), G, tn)` by
     (PURE_REWRITE_TAC[gas_origin_ptr_edge_def] >> conj_tac
      >- (rewrite_tac[gas_origin_edge_def] >> conj_tac >- simp[] >>
@@ -337,7 +337,7 @@ Proof
      qexistsl_tac [`0`, `bb`, `i`, `OK (jump_to lbl s)`] >>
      simp[gas_count_step_def] >> metis_tac[]) >>
   `~(jump_to lbl s).vs_halted` by simp[jump_to_def] >>
-  `gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (jump_to lbl s, G, tn)
+  `gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (jump_to lbl s, G, tn)
      [] (OK (jump_to lbl s), G, tn)` by simp[gas_origin_ptr_path_rules] >>
   drule_all (cj 2 gas_origin_ptr_path_rules) >> simp[]
 QED
@@ -346,13 +346,13 @@ Theorem jmp_origin_ptr_path:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid JMP [Label lbl] []) /\
   ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
-  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to lbl s), G, tn)
 Proof
   strip_tac >>
   `step_inst_base (mk_inst iid JMP [Label lbl] []) s = OK (jump_to lbl s)` by
     simp[mk_inst_def, step_jmp_behavior] >>
-  `ptr_safe_step F D lo 0 ctx func PG G tn (mk_inst iid JMP [Label lbl] []) s` by
+  `ptr_safe_step retaint D lo 0 ctx func PG G tn (mk_inst iid JMP [Label lbl] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,
           contextCodegenRelTheory.source_memory_read_ranges_def, op_taint_def] >>
@@ -374,14 +374,14 @@ Theorem jnz_origin_ptr_path:
     SOME (mk_inst iid JNZ [cond; Label l1; Label l2] []) /\
   eval_operand cond s = SOME w /\ op_taint tn cond = {} /\
   ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s ==>
-  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (jump_to (if w <> 0w then l1 else l2) s), G, tn)
 Proof
   strip_tac >>
   `step_inst_base (mk_inst iid JNZ [cond; Label l1; Label l2] []) s =
      OK (jump_to (if w <> 0w then l1 else l2) s)` by
     (simp[mk_inst_def] >> drule step_jnz_behavior >> rw[]) >>
-  `ptr_safe_step F D lo 0 ctx func PG G tn
+  `ptr_safe_step retaint D lo 0 ctx func PG G tn
      (mk_inst iid JNZ [cond; Label l1; Label l2] []) s` by
     (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
           mk_inst_def, codegenRelTheory.source_memory_write_ranges_def,

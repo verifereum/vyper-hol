@@ -696,10 +696,10 @@ Theorem gas_outcome_full_mods_pure:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path retaint (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (OK t, G', tn') /\
      Q H res (ee with gas_obs := []) G' tn' t) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> irule linked_outcome_nil_endpoint >>
