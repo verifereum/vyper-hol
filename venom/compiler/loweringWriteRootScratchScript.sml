@@ -8025,3 +8025,97 @@ Proof
   PURE_REWRITE_TAC [comp_ignore_bind_def, LET_THM] >> BETA_TAC >>
   rpt (FIRST [write_control_tac ``ce:compile_env`` [], gen_tac])
 QED
+
+Triviality write_step_check_create_result:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^write_base_invariant P first last func ce reserved)
+    (compile_check_create_result result rof) (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinCreateTheory.compile_check_create_result_def,
+    comp_ignore_bind_def] >> IF_CASES_TAC >| [ALL_TAC, write_base_return_tac] >>
+  abi_base_tac ``:operand`` >>
+  ntac 5 write_no_write_bind_tac >>
+  abi_allocate_tac ``[]:operand list`` `failure` >>
+  abi_store_tac ``[failure.buf_operand]:operand list`` >>
+  ntac 2 write_no_write_bind_tac >>
+  abi_consequence_tac ``:operand`` `^abi_pre []` `\v. ^abi_pre []` >>
+  abi_return_tac ``[]:operand list``
+QED
+
+Triviality no_write_create_opcode:
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (case salt of
+       NONE => emit_op CREATE [value; code_addr; len]
+     | SOME s => emit_op CREATE2 [value; code_addr; len; s])
+Proof
+  BETA_TAC >> Cases_on `salt` >>
+  PURE_REWRITE_TAC [optionTheory.option_case_def] >>
+  simp (map no_write_emit_rule [`CREATE`,`CREATE2`])
+QED
+
+Triviality write_step_create_dispatch:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^write_base_invariant P first last func ce reserved)
+    (compile_create_dispatch code_addr len value salt rof) (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinCreateTheory.compile_create_dispatch_def] >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_create_opcode)) >>
+  gen_tac >> match_mp_tac (full_beta write_step_check_create_result) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_create_proxy_buf:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^write_base_invariant P first last func ce reserved)
+    (compile_create_proxy_buf target) (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> abi_base_tac ``:operand`` >>
+  PURE_REWRITE_TAC [builtinCreateTheory.compile_create_proxy_buf_def, comp_ignore_bind_def] >>
+  abi_allocate_tac ``[]:operand list`` `buf` >>
+  PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC >>
+  abi_store_tac ``[buf.buf_operand]:operand list`` >>
+  write_no_write_bind_tac >>
+  abi_add_lit_tac ``[buf.buf_operand]:operand list`` `preamble` >>
+  abi_store_tac ``[preamble; buf.buf_operand]:operand list`` >>
+  abi_add_lit_tac ``[preamble; buf.buf_operand]:operand list`` `suffix` >>
+  abi_store_tac ``[suffix; preamble; buf.buf_operand]:operand list`` >>
+  abi_consequence_tac ``:operand`` `^abi_pre []` `\v. ^abi_pre []` >>
+  abi_return_tac ``[]:operand list``
+QED
+
+Triviality write_step_create_copy:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^abi_slot_step last (^write_base_invariant P first last func ce reserved)
+    (compile_create_copy target value salt rof) (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [builtinCreateTheory.compile_create_copy_def, LET_THM,
+    comp_ignore_bind_def] >> BETA_TAC >>
+  ntac 5 ((write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` ORELSE
+    write_bind_tac ``:unit`` `\v. ^write_base_invariant P first last func ce reserved`) >>
+    conj_tac >- (match_mp_tac (full_beta write_base_nonwriting) >> prove_nonwrite_tac) >>
+    gen_tac) >>
+  write_bind_tac ``:operand`` `\dst. ^abi_pre [dst]` >>
+  conj_tac
+  >- (abi_consequence_tac ``:operand`` `^write_base_invariant P first last func ce reserved`
+        `\dst. ^write_at P first last func ce reserved dst` >>
+      match_mp_tac (full_beta write_step_dynamic_alloc) >> simp[]) >>
+  qx_gen_tac `code_base` >>
+  abi_store_tac ``[code_base]:operand list`` >>
+  abi_add_lit_tac ``[code_base]:operand list`` `code_dst` >>
+  abi_store_tac ``[code_dst; code_base]:operand list`` >>
+  ntac 2 write_no_write_bind_tac >>
+  abi_consequence_tac ``:operand`` `^write_base_invariant P first last func ce reserved`
+    `\v. ^write_base_invariant P first last func ce reserved` >>
+  write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_create_opcode)) >>
+  gen_tac >> match_mp_tac (full_beta write_step_check_create_result) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
