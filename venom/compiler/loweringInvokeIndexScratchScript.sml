@@ -25,7 +25,7 @@ Ancestors
   ctorCallFreeExpr ctorCallFreeBoolChain boolChainOperandsSupported exprLoweringEquations
   stmtLowering stmtLoweringMono symbolicSourceCompilerStmtFrame
   ctorCallFreeStmtStorage ctorCallFreeStmtReturns ctorCallFreeStmtControl ctorCallFreeStmtLogs ctorCallFreeStmtAssign
-  loweringRuntimeOpcodes stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
+  loweringRuntimeOpcodes entryInternalPrologueAppend intCallPrologueStages intCallPrologueShape stmtSimReturn loweringCreateSource vyperTypeExprResult bodyIntCallDefaultSliceOccurrenceAccessMods
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -4790,4 +4790,72 @@ Proof
       match_mp_tac (BETA_RULE declared_local_keeps_index_env) >> simp[]) >>
   disch_then (qspecl_then [`ce`,`lc`,`ret`,`ss`] mp_tac o cj 2) >>
   BETA_TAC >> fs[]
+QED
+
+Triviality index_fixed_region_emits:
+  ci_mono st (SND (compile_fixed_region_with_id len st)) /\
+  EVERY (\i. i.inst_opcode = ASSIGN)
+    (added_insts st (SND (compile_fixed_region_with_id len st)))
+Proof
+  simp[contextTheory.compile_fixed_region_with_id_def, fresh_id_def, fresh_var_def,
+       emit_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  simp[ci_mono_def, cs_extends_def, added_insts_def, state_insts_def,
+       all_blocks_def, FLAT_APPEND, APPEND_ASSOC] >>
+  PURE_REWRITE_TAC [GSYM LENGTH_APPEND, APPEND_ASSOC, DROP_LENGTH_APPEND,
+                     EVERY_DEF, mk_inst_def] >> simp[]
+QED
+
+Triviality index_prologue_argument_code:
+  ci_mono st (SND (compile_internal_prologue_args ce params at st)) /\
+  EVERY (\i. i.inst_opcode <> INVOKE)
+    (added_insts st (SND (compile_internal_prologue_args ce params at st)))
+Proof
+  Cases_on `compile_internal_prologue_args ce params at st` >>
+  drule compile_internal_prologue_args_shape >> strip_tac >> simp[] >>
+  conj_tac
+  >- (simp[ci_mono_def] >> irule cs_extends_same_block >> simp[]) >>
+  `same_blocks st r` by simp[same_blocks_def] >>
+  drule emitted_insts_same_blocks >> simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
+  gvs[EVERY_MEM] >> rpt strip_tac >> res_tac >> gvs[]
+QED
+
+Triviality index_internal_prologue:
+  ^index_environment tops deploy target ce /\
+  compile_internal_function_entry ce params has_rb ctor cap rt st = ((bound,pc,imm),after) ==>
+  ^index_environment tops deploy target bound /\
+  cs_extends st after /\
+  EVERY (\i. i.inst_opcode <> INVOKE) (added_insts st after)
+Proof
+  BETA_TAC >> strip_tac >> drule compile_internal_function_entry_stages >> strip_tac >>
+  drule compile_internal_prologue_args_shape >> strip_tac >>
+  conj_tac >- simp[] >>
+  drule_all cs_extends_internal_entry_stages >> strip_tac >>
+  conj_tac >- metis_tac[cs_extends_trans] >>
+  `added_insts st after = added_insts st reserved ++ added_insts reserved rb_end ++
+    added_insts rb_end args_end ++ added_insts args_end pc_end ++ added_insts pc_end after` by
+    (imp_res_tac cs_extends_trans >> imp_res_tac added_insts_append >> fs[APPEND_ASSOC]) >>
+  simp[EVERY_APPEND] >> rpt conj_tac
+  >- (qpat_x_assum `_ st = (imm,reserved)` mp_tac >>
+      Cases_on `ctor /\ 0 < cap` >>
+      simp[comp_bind_def, comp_return_def, added_insts_empty]
+      >- (Cases_on `compile_fixed_region_with_id cap st` >> simp[] >> strip_tac >>
+          gvs[] >> mp_tac (Q.INST [`len` |-> `cap`,`st` |-> `st`] index_fixed_region_emits) >>
+          simp[EVERY_MEM]) >>
+      strip_tac >> gvs[comp_return_def, added_insts_empty])
+  >- (qpat_x_assum `_ reserved = (rb,rb_end)` mp_tac >>
+      Cases_on `has_rb` >> simp[comp_bind_def, comp_return_def, added_insts_empty]
+      >- (Cases_on `emit_op PARAM [Lit 0w] reserved` >> simp[] >> strip_tac >>
+          gvs[] >> drule added_insts_emit_op >> strip_tac >> simp[mk_inst_def]) >>
+      strip_tac >> gvs[comp_return_def, added_insts_empty])
+  >- (mp_tac (Q.INST [`ce` |-> `ce`,`params` |-> `params`,
+         `at` |-> `if has_rb then 1 else 0`,`st` |-> `rb_end`] index_prologue_argument_code) >>
+      simp[])
+  >- (drule added_insts_emit_op >> strip_tac >> simp[mk_inst_def]) >>
+  qpat_x_assum `_ pc_end = ((),after)` mp_tac >>
+  Cases_on `rt` >> simp[comp_return_def, added_insts_empty] >>
+  Cases_on `ce.ce_returns_count = 0` >> simp[comp_return_def, added_insts_empty] >>
+  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  TRY (strip_tac >> gvs[comp_return_def, added_insts_empty] >> NO_TAC) >>
+  Cases_on `compile_alloc_buffer (type_memory_bytes ce x) pc_end` >>
+  simp[] >> strip_tac >> gvs[] >> drule added_insts_allocate >> strip_tac >> simp[mk_inst_def]
 QED
