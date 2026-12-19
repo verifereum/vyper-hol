@@ -24,6 +24,7 @@ Ancestors
   simplifyCfgMergeStatic simplifyCfgBypassStatic simplifyCfgInvariant
   cfgTransform cfgTransformProps
   affineFoldingCorrectness affineFoldingProofs dfgAnalysisProps
+  o2ScfgDjumpSccp sccpCorrectnessProofs
 
 (* ===== Common store-line transport ===== *)
 
@@ -2450,6 +2451,288 @@ Proof
     (simp[df_at_def] >> Cases_on `FLOOKUP (sccp_df_analyze fn).ds_inst (lbl,j)` >>
      simp[] >> metis_tac[]) >>
   fs[Abbr `P`] >> metis_tac[]
+QED
+
+(* ===== SCCP indexed source and target sites ===== *)
+
+Theorem m2v_sccp_block_site[local]:
+  (sccp_transform_block f bb).bb_label = bb.bb_label /\
+  LENGTH (sccp_transform_block f bb).bb_instructions = LENGTH bb.bb_instructions /\
+  (!n. n < LENGTH bb.bb_instructions ==>
+    EL n (sccp_transform_block f bb).bb_instructions =
+      if (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_executable then
+        sccp_inst (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals
+          (EL n bb.bb_instructions)
+      else EL n bb.bb_instructions)
+Proof
+  simp[scfg_sccp_block_image]
+QED
+
+Theorem m2v_sccp_site_transport[local]:
+  wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g ==>
+  g.fn_blocks = MAP (sccp_transform_block f) f.fn_blocks /\
+  fn_entry_label g = fn_entry_label f /\
+  (!path. is_fn_path g path ==> is_fn_path f path) /\
+  (!path j k n i. fn_path_inst_before g path j (k,n) i <=>
+     k < LENGTH path /\ (k = LENGTH path - 1 ==> n < j) /\
+     ?bb. MEM bb f.fn_blocks /\ bb.bb_label = EL k path /\
+          n < LENGTH bb.bb_instructions /\
+          EL n (sccp_transform_block f bb).bb_instructions = i)
+Proof
+  strip_tac >> drule scfg_sccp_blocks >> strip_tac >>
+  simp[scfg_sccp_entry, fn_path_inst_before_def, MEM_MAP, PULL_EXISTS,
+       cj 1 m2v_sccp_block_site, cj 2 m2v_sccp_block_site] >>
+  `ALL_DISTINCT (fn_labels f) /\ ALL_DISTINCT (fn_labels g)` by
+    metis_tac[wf_function_def, scfg_sccp_labels] >>
+  `!a b. fn_cfg_edge g a b ==> fn_cfg_edge f a b` by
+    (simp[simplifyCfgLabelPropsTheory.fn_cfg_edge_iff_fn_succ] >>
+     metis_tac[scfg_sccp_succ_subset]) >>
+  metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]
+QED
+
+Theorem m2v_sccp_mem_sites[local]:
+  sccp_function f = SOME g ==>
+  !i. MEM i (fn_insts g) <=>
+     ?bb n. MEM bb f.fn_blocks /\ n < LENGTH bb.bb_instructions /\
+            i = EL n (sccp_transform_block f bb).bb_instructions
+Proof
+  strip_tac >> drule scfg_sccp_blocks >> strip_tac >>
+  gen_tac >> pure_once_rewrite_tac[mssa_mem_fn_insts] >>
+  simp[MEM_MAP, PULL_EXISTS] >>
+  simp_tac std_ss [MEM_EL, cj 2 m2v_sccp_block_site, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
+Theorem m2v_sccp_inst_form[local]:
+  fn_inst_wf f /\ MEM bb f.fn_blocks /\ n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\ ni = EL n (sccp_transform_block f bb).bb_instructions /\
+  vals = (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals ==>
+  ni.inst_outputs = i.inst_outputs /\
+  (ni = i \/ ni = i with inst_operands := MAP (const_subst_op vals) i.inst_operands \/
+   (i.inst_opcode = JNZ /\ ni.inst_opcode = JMP) \/
+   ((i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) /\ ni = mk_nop_inst i))
+Proof
+  strip_tac >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, MEM_EL] >>
+  qpat_x_assum `ni = EL _ _` mp_tac >>
+  simp[scfg_sccp_block_image] >> strip_tac >>
+  mp_tac (Q.INST [`b` |-> `bb.bb_label`] scfg_sccp_inst_form) >>
+  simp[] >> strip_tac >> gvs[]
+QED
+
+Theorem m2v_sccp_var_preimage[local]:
+  const_subst_op vals op = Var v <=>
+  op = Var v /\ !w. const_lookup vals v <> CL_Const w
+Proof
+  Cases_on `op` >> simp[const_subst_op_def] >>
+  rename1 `const_lookup vals u` >>
+  Cases_on `u = v` >> gvs[] >> CASE_TAC >> simp[]
+QED
+
+Theorem m2v_sccp_inst_origin[local]:
+  fn_inst_wf f /\ MEM bb f.fn_blocks /\ n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\ ni = EL n (sccp_transform_block f bb).bb_instructions /\
+  ni.inst_opcode <> JMP /\ ni.inst_opcode <> NOP ==>
+  ni.inst_opcode = i.inst_opcode /\ ni.inst_outputs = i.inst_outputs /\
+  (ni.inst_opcode = ALLOCA ==> ni = i) /\
+  (!v. MEM (Var v) ni.inst_operands ==> MEM (Var v) i.inst_operands) /\
+  (!v rest. ni.inst_operands = Var v :: rest ==>
+    ?tail. i.inst_operands = Var v :: tail /\ LENGTH tail = LENGTH rest)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inst_wf i` by metis_tac[fn_inst_wf_def, MEM_EL] >>
+  mp_tac (Q.INST [`vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals`]
+    m2v_sccp_inst_form) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  qpat_x_assum `ni = EL _ _` kall_tac >> qpat_x_assum `i = EL _ _` kall_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac STRIP_ASSUME_TAC)
+  >- fs[]
+  >- (qpat_x_assum `ni = i with inst_operands := _` SUBST_ALL_TAC >>
+      simp[] >> rpt conj_tac
+      >- (strip_tac >> gvs[inst_wf_def, const_subst_op_def, instruction_component_equality])
+      >- simp[MEM_MAP, m2v_sccp_var_preimage, PULL_EXISTS] >>
+      simp[MAP_EQ_CONS, m2v_sccp_var_preimage, PULL_EXISTS, EQ_SYM_EQ])
+  >> fs[passSharedDefsTheory.mk_nop_inst_def]
+QED
+
+Theorem m2v_sccp_data_origin[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g /\ MEM ni (fn_insts g) /\
+  ni.inst_opcode <> JMP /\ ni.inst_opcode <> NOP ==>
+  ?i. MEM i (fn_insts f) /\
+      ni.inst_opcode = i.inst_opcode /\ ni.inst_outputs = i.inst_outputs /\
+      (ni.inst_opcode = ALLOCA ==> ni = i) /\
+      (!v. MEM (Var v) ni.inst_operands ==> MEM (Var v) i.inst_operands) /\
+      (!v rest. ni.inst_operands = Var v :: rest ==>
+        ?tail. i.inst_operands = Var v :: tail /\ LENGTH tail = LENGTH rest)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule m2v_sccp_mem_sites >> disch_then (qspec_then `ni` mp_tac) >> simp[] >>
+  strip_tac >> qexists `EL n bb.bb_instructions` >>
+  conj_tac >- metis_tac[MEM_fn_insts, MEM_EL] >>
+  irule m2v_sccp_inst_origin >> simp[] >> qexistsl [`bb`, `f`, `n`] >> simp[]
+QED
+
+Theorem m2v_sccp_addr_back[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g ==>
+  !ao v. m2v_addr_member 6 g ao v ==> m2v_addr_member 5 f ao v
+Proof
+  strip_tac >> gen_tac >>
+  ho_match_mp_tac m2v_addr_member_ind >> simp[cj 1 m2v_addr_member_rules] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      rename1 `MEM ni (fn_insts g)` >> mp_tac m2v_sccp_data_origin >>
+      simp[] >> strip_tac >>
+      irule (cj 2 m2v_addr_member_rules) >> metis_tac[LENGTH_NIL, LENGTH]) >>
+  rpt strip_tac >>
+  rename1 `MEM ni (fn_insts g)` >> mp_tac m2v_sccp_data_origin >>
+  simp[] >> strip_tac >>
+  irule (cj 3 m2v_addr_member_rules) >> metis_tac[]
+QED
+
+Theorem m2v_sccp_output_count[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g ==>
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts g)) =
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts f))
+Proof
+  strip_tac >>
+  `MAP (\i. i.inst_outputs) (fn_insts g) = MAP (\i. i.inst_outputs) (fn_insts f)` by
+    (drule scfg_sccp_blocks >> strip_tac >>
+     simp[fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+     AP_TERM_TAC >> irule MAP_CONG >> simp[] >> rpt strip_tac >>
+     simp[Once LIST_EQ_REWRITE, cj 2 m2v_sccp_block_site] >> rpt strip_tac >>
+     rename1 `n < LENGTH bb.bb_instructions` >>
+     mp_tac (Q.INST [`i` |-> `EL n bb.bb_instructions`,
+                      `ni` |-> `EL n (sccp_transform_block f bb).bb_instructions`,
+                      `vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals`]
+       m2v_sccp_inst_form) >> simp[EL_MAP, cj 2 m2v_sccp_block_site]) >>
+  pop_assum (mp_tac o Q.AP_TERM `\l. LENGTH (FILTER (MEM v) l)`) >>
+  simp[FILTER_MAP, combinTheory.o_DEF]
+QED
+
+Theorem m2v_sccp_assign_site[local]:
+  n < LENGTH bb.bb_instructions /\ i = EL n bb.bb_instructions /\
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\
+  (!c. const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals u <>
+       CL_Const c) ==>
+  EL n (sccp_transform_block f bb).bb_instructions = i
+Proof
+  strip_tac >> simp[cj 3 m2v_sccp_block_site] >>
+  qpat_x_assum `i = EL _ _` (SUBST_ALL_TAC o SYM) >>
+  IF_CASES_TAC >> simp[sccp_inst_def, m2v_sccp_var_preimage, instruction_component_equality]
+QED
+
+Theorem m2v_sccp_write_forward[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g /\
+  (!bb n u c. m2v_write_member 5 f ao u ==>
+    const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb n).sl_vals u <> CL_Const c) ==>
+  !w. m2v_write_member 5 f ao w ==> m2v_write_member 6 g ao w
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_output_count >> strip_tac >>
+  drule m2v_sccp_mem_sites >> strip_tac >>
+  ho_match_mp_tac m2v_write_member_strongind >> simp[cj 1 m2v_write_member_rules] >>
+  rpt strip_tac >> rename1 `i.inst_operands = [Var u]` >>
+  `?bb n. MEM bb f.fn_blocks /\ n < LENGTH bb.bb_instructions /\ i = EL n bb.bb_instructions`
+    by metis_tac[mssa_mem_fn_insts, MEM_EL] >>
+  `EL n (sccp_transform_block f bb).bb_instructions = i` by
+    (irule m2v_sccp_assign_site >> simp[] >> qexists_tac `u` >> simp[]) >>
+  `MEM i (fn_insts g)` by metis_tac[] >>
+  irule (cj 2 m2v_write_member_rules) >> simp[] >> metis_tac[]
+QED
+
+Theorem m2v_sccp_writer_site[local]:
+  fn_inst_wf f /\ MEM bb f.fn_blocks /\ n < LENGTH bb.bb_instructions /\
+  i = EL n bb.bb_instructions /\ ni = EL n (sccp_transform_block f bb).bb_instructions /\
+  mem_write_ops i = SOME ops /\ ops.iao_ofst = Var w /\
+  (!c. const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals w <>
+       CL_Const c) ==>
+  ?nops. mem_write_ops ni = SOME nops /\ nops.iao_ofst = Var w
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`vals` |-> `(df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals`]
+    m2v_sccp_inst_form) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  qpat_x_assum `ni = EL _ _` kall_tac >> qpat_x_assum `i = EL _ _` kall_tac >>
+  disch_then (CONJUNCTS_THEN2 kall_tac STRIP_ASSUME_TAC)
+  >- fs[]
+  >- (qabbrev_tac `subst = const_subst_op (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label n).sl_vals` >>
+      `subst (Var w) = Var w` by simp[Abbr `subst`, m2v_sccp_var_preimage] >>
+      `OPTREL (\a b. a.iao_ofst = subst b.iao_ofst /\ MEM b.iao_ofst i.inst_operands)
+          (mem_write_ops ni) (mem_write_ops i)` by
+        (irule mssa_write_offset_map >> fs[]) >>
+      qpat_x_assum `ni = i with inst_operands := _` kall_tac >>
+      Cases_on `mem_write_ops ni` >> fs[optionTheory.OPTREL_def] >> metis_tac[optionTheory.SOME_11])
+  >> fs[memLocDefsTheory.mem_write_ops_def]
+QED
+
+Theorem m2v_sccp_guard_back[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g /\
+  MEM a (fn_insts g) /\ a.inst_opcode = ALLOCA /\
+  (?st v x. MEM st (fn_insts g) /\ st.inst_opcode = MSTORE /\
+            st.inst_operands = [Var v; x] /\ m2v_addr_member 6 g ao v) ==>
+  MEM a (fn_insts f) /\
+  (?st v x. MEM st (fn_insts f) /\ st.inst_opcode = MSTORE /\
+            st.inst_operands = [Var v; x] /\ m2v_addr_member 5 f ao v)
+Proof
+  strip_tac >> conj_tac
+  >- (mp_tac (Q.INST [`ni` |-> `a`] m2v_sccp_data_origin) >> simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`ni` |-> `st`] m2v_sccp_data_origin) >> simp[] >> strip_tac >>
+  gvs[LENGTH_EQ_NUM_compute] >>
+  metis_tac[m2v_sccp_addr_back]
+QED
+
+Theorem m2v_sccp_read_site[local]:
+  fn_inst_wf f /\ sccp_function f = SOME g /\ MEM nb g.fn_blocks /\
+  j < LENGTH nb.bb_instructions /\
+  (ni.inst_opcode = MLOAD \/ ni.inst_opcode = RETURN) /\
+  ni = EL j nb.bb_instructions /\ ni.inst_operands = Var v :: rest ==>
+  ?bb tail. MEM bb f.fn_blocks /\ bb.bb_label = nb.bb_label /\
+    j < LENGTH bb.bb_instructions /\
+    (EL j bb.bb_instructions).inst_opcode = ni.inst_opcode /\
+    (EL j bb.bb_instructions).inst_operands = Var v :: tail
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule scfg_sccp_blocks >>
+  strip_tac >> qpat_x_assum `MEM nb g.fn_blocks` mp_tac >> simp[MEM_MAP] >>
+  disch_then (qx_choose_then `bb` (map_every assume_tac o CONJUNCTS)) >>
+  `j < LENGTH bb.bb_instructions` by fs[cj 2 m2v_sccp_block_site] >>
+  mp_tac (Q.INST [`i` |-> `EL j bb.bb_instructions`, `n` |-> `j`] m2v_sccp_inst_origin) >>
+  (impl_tac >- fs[]) >> strip_tac >> qexists_tac `bb` >>
+  simp[cj 1 m2v_sccp_block_site] >> metis_tac[]
+QED
+
+Theorem m2v_sccp_alloca_before[local]:
+  wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
+  fn_path_inst_before g path j q a /\ a.inst_opcode = ALLOCA ==>
+  fn_path_inst_before f path j q a
+Proof
+  Cases_on `q` >> rename1 `fn_path_inst_before g path j (k,n) a` >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_site_transport >> strip_tac >>
+  qpat_x_assum `fn_path_inst_before g path j (k,n) a` mp_tac >> simp[] >>
+  strip_tac >> simp[fn_path_inst_before_def] >> qexists_tac `bb` >> simp[] >>
+  mp_tac (Q.INST [`i` |-> `EL n bb.bb_instructions`, `ni` |-> `a`] m2v_sccp_inst_origin) >>
+  simp[]
+QED
+
+Theorem m2v_sccp_writer_before[local]:
+  wf_function f /\ fn_inst_wf f /\ sccp_function f = SOME g /\
+  fn_path_inst_before f path j q i /\ mem_write_ops i = SOME ops /\
+  ops.iao_ofst = Var w /\
+  (!bb n c. const_lookup (df_at sccp_bottom (sccp_df_analyze f) bb n).sl_vals w <>
+            CL_Const c) ==>
+  ?ni nops. fn_path_inst_before g path j q ni /\ mem_write_ops ni = SOME nops /\
+            nops.iao_ofst = Var w
+Proof
+  Cases_on `q` >> rename1 `fn_path_inst_before f path j (k,n) i` >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all m2v_sccp_site_transport >> strip_tac >>
+  qpat_x_assum `fn_path_inst_before f path j (k,n) i` mp_tac >>
+  simp[fn_path_inst_before_def] >> strip_tac >>
+  mp_tac (Q.INST [`ni` |-> `EL n (sccp_transform_block f bb).bb_instructions`]
+    m2v_sccp_writer_site) >> simp[] >>
+  disch_then (qx_choose_then `nops` strip_assume_tac) >>
+  qexistsl [`EL n (sccp_transform_block f bb).bb_instructions`, `nops`] >>
+  simp[] >> qexists_tac `bb` >> simp[]
 QED
 
 (* ===== SimplifyCFG ordered prefixes ===== *)
