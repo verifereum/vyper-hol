@@ -26,7 +26,8 @@ Proof
       (update_var out (a+b) s) tn)
     (OK ((update_var out (a+b) s) with vs_inst_idx := SUC s.vs_inst_idx))` by
     (simp[mk_inst_def] >> irule (SRULE [mk_inst_def]
-       (Q.INST [`i` |-> `mk_inst id ADD [left;right] [out]`]
+       (Q.INST [`i` |-> `mk_inst id ADD [left;right] [out]`,
+                `retaint` |-> `F`]
          straight_line_ptr_edge)) >>
      simp[GSYM mk_inst_def, ptr_inst_ok_copy_len_binop, step_ADD,
           is_terminator_def]) >>
