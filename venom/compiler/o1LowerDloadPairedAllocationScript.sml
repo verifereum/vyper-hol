@@ -154,7 +154,7 @@ Theorem lower_dload_copy_load_microsteps:
   ?s2 s3 s4.
     step_inst fuel C
       <|inst_id := add_id; inst_opcode := ADD;
-        inst_operands := [off; Label "code_end"]; inst_outputs := [bv]|> s = OK s2 /\
+        inst_operands := [Label "code_end"; off]; inst_outputs := [bv]|> s = OK s2 /\
     step_inst fuel C
       <|inst_id := copy_id; inst_opcode := CODECOPY;
         inst_operands := [Var av; Var bv; Lit 32w]; inst_outputs := []|> s2 = OK s3 /\

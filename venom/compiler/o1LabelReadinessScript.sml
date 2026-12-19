@@ -189,7 +189,7 @@ QED
 
 Triviality ao_label_absent:
   algebraicOptDefs$ao_transform_function_supply s fn = (out,s') /\
-  EVERY label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
+  EVERY o2_label_positions_ok (fn_insts fn) /\ ~MEM l (fn_ir_labels fn) ==>
   EVERY (\i. ~MEM (Label l) i.inst_operands) (fn_insts out)
 Proof
   simp[algebraicOptDefsTheory.ao_transform_function_supply_def, AllCaseEqs()] >>
@@ -307,9 +307,9 @@ Proof
         branchOptSupplyProofsTheory.branch_opt_function_supply_label_origin) >>
       metis_tac[])
   >~ [`algebraicOptDefs$ao_transform_function_supply _ _ = _`]
-  >- (drule o1ContractCfgNormTheory.o1_fn_shape_label_positions_ok >>
-      strip_tac >>
-      gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+  >- (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
+      `EVERY o2_label_positions_ok (fn_insts fn)` by
+        (fs[EVERY_MEM] >> metis_tac[o2UnitShapeDefsTheory.inst_shape_ok_o2_label_positions_ok]) >>
       `~MEM "runtime_begin" (fn_ir_labels fn)` by
         (Cases_on `fn.fn_blocks` >>
          gvs[irSupplyTheory.fn_ir_labels_def, irSupplyFreshPropsTheory.blocks_ir_labels_mem,
