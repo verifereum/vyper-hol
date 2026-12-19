@@ -828,7 +828,7 @@ Resume le_round_block_run[ordinary]:
     `EL tn.vs_inst_idx tb.bb_instructions`, `tn`] mp_tac) >>
   simp[] >> metis_tac[optionTheory.SOME_11]
 QED
-Finalise le_round_block_run
+Finalise le_round_block_run[local]
 
 Overload "le_round_entry_relation"[local] = ``
   \C fn out s0 G captures.
@@ -908,7 +908,7 @@ Resume le_round_run[exit]:
   impl_tac >- (simp[] >> goal_assum (drule_at Any) >> metis_tac[]) >>
   simp[]
 QED
-Finalise le_round_run
+Finalise le_round_run[local]
 
 Theorem le_frozen_round_run:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\

@@ -667,7 +667,7 @@ Resume le_frozen_aligned_store_read[names]:
      qexistsl [`ob`, `ctx`, `os.vs_inst_idx`, `vs`] >> gvs[]) >>
   fs[SUBSET_DEF] >> metis_tac[]
 QED
-Finalise le_frozen_aligned_store_read
+Finalise le_frozen_aligned_store_read[local]
 
 Theorem le_frozen_aligned_store_step:
   wf_function original /\ fn_inst_wf original /\ le_reachable_ssa original /\
