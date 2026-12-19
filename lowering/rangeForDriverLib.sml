@@ -277,13 +277,15 @@ val range_first_replay_tac =
      simp[NoAsms, exprSimHypsDefsTheory.expr_sim_inv_gas_obs]);
 
 (* Select the full or prefix guard, using the same successful e1 read. *)
-fun range_second_guard_tac guard =
-  qpat_assum guard irule >>
+val range_second_guard_evidence_tac =
   asm "read1" (mp_then Any mp_tac vyperStatePreservationTheory.bind_split) >>
   simp[NoAsms] >> disch_then (qx_choosel_then [`tv`,`src1`] strip_assume_tac) >>
   qexistsl_tac [`es with gas_obs := gas_explicit marks1 s0.vs_gas_readings`,
     `tv`,`src1`,`src1`,`v1`,`mid1 with gas_obs := []`] >>
   conj_tac >> first_assum ACCEPT_TAC;
+
+fun range_second_guard_tac guard =
+  qpat_assum guard irule >> range_second_guard_evidence_tac;
 
 val range_second_pre_tac =
   `expr_body_pre cenv cx env e2 mid1` by
@@ -810,20 +812,21 @@ fun range_computed_init_tac initializer =
        (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
          (return (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))))`;
 
-val range_computed_init_prefix_tac =
+fun range_computed_init_prefix_tac mode =
   `!u tv. ctor_immutable_kept lo [] cenv cx tR tnR u tv <=>
            ctor_immutable_kept lo [] cenv cx t2 tn2 u tv` by
     (qpat_assum `tR.vs_memory = t2.vs_memory` (fn mem =>
        qpat_assum `tnR.t_mem = tn2.t_mem` (fn taint =>
          simp[NoAsms, ctor_immutable_kept_def, mem, taint]))) >>
-  `!H. gas_origin_ptr_path F (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-       (t2,G2,tn2) [] (OK tR,gR,tnR)` by
+  sg (`!H. gas_origin_ptr_path ` @ mode @ `
+       (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       (t2,G2,tn2) [] (OK tR,gR,tnR)`) >-
     (qx_gen_tac `H` >> simp[NoAsms, Abbr `tR`] >>
-     qpat_assum `!D. gas_origin_ptr_path F _ (t2,G2,tn2) [] _`
+     qpat_assum `!D. gas_origin_ptr_path _ _ (t2,G2,tn2) [] _`
        (qspec_then `DF H` ACCEPT_TAC)) >>
-  qpat_x_assum `gas_outcome_full_mods F _ _ _ _ _ (mid2,tR,gR,tnR) _ _` (fn suffix =>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (mid2,tR,gR,tnR) _ _` (fn suffix =>
     qpat_assum `!u tv. ctor_immutable_kept lo [] cenv cx tR tnR u tv <=> _` (fn imm =>
-      qpat_assum `!H. gas_origin_ptr_path F (DF H,_,_,_,_,_) _ [] (OK tR,gR,tnR)` (fn prefix =>
+      qpat_assum `!H. gas_origin_ptr_path _ (DF H,_,_,_,_,_) _ [] (OK tR,gR,tnR)` (fn prefix =>
         assume_tac (MATCH_MP gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix
           (CONJ prefix (BETA_RULE (REWRITE_RULE [imm] suffix)))))));
 
@@ -1023,7 +1026,7 @@ fun range_join_rounds_entry_with_tac no_phi =
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by no_phi >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                  gas_origin_ptr_path F _ _ _ (OK t,_,_)`
+                  gas_origin_ptr_path _ _ _ _ (OK t,_,_)`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (mp_then (Pos hd) mp_tac

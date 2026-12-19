@@ -227,16 +227,12 @@ val range_retaint_statement = ``
 ``
 val () =
   let
-    val original =
+    val checked =
       bodyFullForRangeTheory.compile_for_range_frag_full
-      |> ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def,
-                            bodyFullPredsModsTheory.body_iterator_full_ok_mods_def]
-      |> ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]
+      |> ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]
       |> concl
-    val (mode, statement) = dest_forall range_retaint_statement
-    val weaker = subst [mode |-> boolSyntax.F] statement
   in
-    if aconv weaker original
-    then print "Range certificate typechecks and agrees at F after unfolding its inputs\n"
-    else raise Fail "Range certificate differs at F"
+    if aconv checked range_retaint_statement
+    then print "Checked range theorem matches the verified generic statement\n"
+    else raise Fail "Checked range theorem differs from the verified generic statement"
   end

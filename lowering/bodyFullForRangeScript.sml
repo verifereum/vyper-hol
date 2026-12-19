@@ -6056,7 +6056,7 @@ Proof
 QED
 
 Theorem compile_for_range_frag_full:
-!cx id typ e1 e2 n body DF lo d PG tops bindings ctx shadow_ctx func
+!retaint cx id typ e1 e2 n body DF lo d PG tops bindings ctx shadow_ctx func
  shadow_func cenv env env' ret_ty lctx RetQ es.
  (
   (!func0 ctx0 c0 e0 sa0 s0 G0 tn0 c1 e1 sa1 s1 G1 tn1 c2 e2 s2 G2 tn2.
@@ -6152,9 +6152,9 @@ Theorem compile_for_range_frag_full:
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) /\
   (!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
     es0.scopes <> [] /\
-    gas_outcome_full_mods F (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
+    gas_outcome_full_mods retaint (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
       (eval_stmts cx0 body0) (es0,s,G,tn) Q R ==>
-    gas_outcome_full_mods F (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
+    gas_outcome_full_mods retaint (DF0,lo0,d0,ctx0,func0,PG0) cenv.ce_modules cx0 st0
       (finally (try (do eval_stmts cx0 body0; return F od)
          handle_loop_exception) pop_scope) (es0,s,G,tn)
       (\H res' ee G tn t. ?res sc.
@@ -6182,11 +6182,74 @@ Theorem compile_for_range_frag_full:
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
       (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL (NONE,vs),t') /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
-      (INL x,t'') ==> body_for_full_ok_mods F mods exps cx tyv id body vs) /\
+      (INL x,t'') ==>
+    body_for_full_ok_mods retaint mods exps cx tyv id body vs) /\
   (!tenv s'' tyv t.
     tenv = get_tenv cx /\
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-      (INL tyv,t) ==> body_iterator_full_ok_mods mods exps cx (Range e1 e2)) /\
+      (INL tyv,t) ==>
+    ((
+      (!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+        contract_inv mods exps ctx cenv cx /\
+        module_body_inv mods src tops cenv cx /\
+        shadow_body_inv_mods mods exps ctx shadow_ctx /\
+        body_const_cells_agree mods cx env es /\
+        expr_body_pre_mods mods cenv cx env e1 es ==>
+        expr_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+          cenv cx ty e1 es /\
+        expr_vv_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+          cenv cx ty e1 es) /\
+      ((!a t n elems.
+         e1 = Builtin a (MakeArray t n) elems /\
+         builtin_args_length_ok (MakeArray t n) (LENGTH elems) ==>
+         body_exprs_full_ok_mods mods exps cx elems) /\
+       (!t c a b.
+         e1 = IfExp t c a b ==>
+         body_expr_full_ok_mods mods exps cx c /\
+         ((?s tv s'. eval_expr cx c s = (INL tv, s')) ==>
+          body_expr_full_ok_mods mods exps cx a /\
+          body_expr_full_ok_mods mods exps cx b))) /\
+      (!ann sub1 sub2 DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+        e1 = Subscript ann sub1 sub2 /\
+        contract_inv mods exps ctx cenv cx /\
+        module_body_inv mods src tops cenv cx /\
+        shadow_body_inv_mods mods exps ctx shadow_ctx /\
+        body_const_cells_agree mods cx env es /\
+        expr_map_pre_mods mods cenv cx env e1 es ==>
+        expr_map_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+          cenv cx ty e1 es)) /\
+     ((?s tv t s1 v t1. eval_expr cx e1 s = (INL tv,t) /\
+                       read_result cx tv s1 = (INL v,t1)) ==>
+      (
+        (!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+          contract_inv mods exps ctx cenv cx /\
+          module_body_inv mods src tops cenv cx /\
+          shadow_body_inv_mods mods exps ctx shadow_ctx /\
+          body_const_cells_agree mods cx env es /\
+          expr_body_pre_mods mods cenv cx env e2 es ==>
+          expr_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+            cenv cx ty e2 es /\
+          expr_vv_sim_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+            cenv cx ty e2 es) /\
+        ((!a t n elems.
+           e2 = Builtin a (MakeArray t n) elems /\
+           builtin_args_length_ok (MakeArray t n) (LENGTH elems) ==>
+           body_exprs_full_ok_mods mods exps cx elems) /\
+         (!t c a b.
+           e2 = IfExp t c a b ==>
+           body_expr_full_ok_mods mods exps cx c /\
+           ((?s tv s'. eval_expr cx c s = (INL tv, s')) ==>
+            body_expr_full_ok_mods mods exps cx a /\
+            body_expr_full_ok_mods mods exps cx b))) /\
+        (!ann sub1 sub2 DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+          e2 = Subscript ann sub1 sub2 /\
+          contract_inv mods exps ctx cenv cx /\
+          module_body_inv mods src tops cenv cx /\
+          shadow_body_inv_mods mods exps ctx shadow_ctx /\
+          body_const_cells_agree mods cx env es /\
+          expr_map_pre_mods mods cenv cx env e2 es ==>
+          expr_map_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+            cenv cx ty e2 es))))) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt (main_module mods) bindings (For id typ (Range e1 e2) n body) /\
@@ -6205,10 +6268,10 @@ Theorem compile_for_range_frag_full:
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
          IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Range e1 e2) n body)) /\
-  frame_ret_ok_full_mods F mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  frame_ret_ok_full_mods retaint mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx RetQ cenv ret_ty
  ) ==>
- stmt_frag_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+ stmt_frag_full retaint (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
    cx lctx RetQ cenv
    (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) n body]) (stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) n body))
    (stmt_env (gas_shadow_env T cenv) lctx ret_ty
@@ -6239,12 +6302,12 @@ Proof
     (irule contract_inv_cenv_modules >>
      qexistsl [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
   qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
-              _ ==> gas_outcome_full_mods F _ cenv.ce_modules _ _
+              _ ==> gas_outcome_full_mods retaint _ cenv.ce_modules _ _
                       (finally _ pop_scope) _ _ _`
     (fn transport => qpat_assum `cenv.ce_modules = mods`
       (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
-  mp_tac (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `T`, `retaint` |-> `F`] range_full_round)) >>
-  impl_tac >- (conj_tac >- ACCEPT_TAC (Q.INST [`retaint` |-> `F`] range_full_body_entry) >>
+  mp_tac (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `T`] range_full_round)) >>
+  impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
                rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rangeForDriverLib.range_driver_layout_tac ALL_TAC >>
   rangeForDriverLib.range_driver_cases_tac (suspend "literal") (suspend "checked")
@@ -6312,11 +6375,11 @@ fun range_join_init_tac replay scopes immutables =
      simp[storage_trace_frame_lifts, storage_trace_frame_checks,
           storage_trace_frame_return, storage_trace_frame_ignore_bind]) >>
   BETA_TAC >>
-  qpat_assum `gas_outcome_full_mods F _ _ _ _ init _ _ _`
+  qpat_assum `gas_outcome_full_mods retaint _ _ _ _ init _ _ _`
     (EXISTS_TAC o rand o rator o concl) >>
   reverse conj_tac >-
     (irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
-     qpat_assum `gas_outcome_full_mods F _ _ _ _ init _ _ _` (irule_at Any) >>
+     qpat_assum `gas_outcome_full_mods retaint _ _ _ _ init _ _ _` (irule_at Any) >>
      simp[NoAsms] >> rpt gen_tac >> strip_tac >>
      qpat_x_assum `res = INR ex` SUBST_ALL_TAC >>
      `?m. ex = Error (RuntimeError m)` by
@@ -6338,8 +6401,8 @@ fun defer_exists_conv tm =
 
 val range_join_rounds_source_tac =
   rangeForDriverLib.range_join_rounds_source_tac
-    `body_for_full_ok_mods F mods exps cx tyv id body rs`
-    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods F _ _ _ _ _ _ _`;
+    `body_for_full_ok_mods retaint mods exps cx tyv id body rs`
+    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods retaint _ _ _ _ _ _ _`;
 
 val range_join_rounds_post_tac =
   irule gas_outcome_full_mods_post_mono >>
@@ -6423,7 +6486,7 @@ Resume compile_for_range_frag_full[literal]:
   rangeForDriverLib.range_literal_bounds_with_scope_tac range_end_words
     (`lookup_scopes id es.scopes = NONE` by
        drule_all_then ACCEPT_TAC expr_sim_inv_mods_scope_lookup_none) >>
-  rangeForDriverLib.range_literal_init_tac (Q.INST [`retaint` |-> `F`] range_full_init) >>
+  rangeForDriverLib.range_literal_init_tac range_full_init >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `sa`]
        bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas) >>
@@ -6485,12 +6548,11 @@ Resume compile_for_range_frag_full[literal_rounds]:
 QED
 
 fun range_bound_run_tac endpoint source entry_args ready =
-  sg (`expr_sim_full F (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
+  sg (`expr_sim_full retaint (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
       endpoint @ ` ` @ source) >-
-    (qpat_assum (`body_expr_full_ok_mods mods exps cx ` @ endpoint)
-       (mp_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
-     simp[NoAsms,bodyFullPostsModsTheory.expr_sim_full_mods_widened] >> strip_tac >>
-     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es. _` drule_all >>
+    (qpat_assum (`!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+         _ ==> expr_sim_full_mods retaint _ cenv cx ty ` @ endpoint @ ` es /\ _`)
+       (drule_all o PURE_REWRITE_RULE [bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
      simp[]) >>
   pop_assum mp_tac >>
   pure_once_rewrite_tac [bodySimFullTheory.expr_sim_full_def] >>
@@ -6529,11 +6591,12 @@ Resume compile_for_range_frag_full[checked]:
     (rpt strip_tac >> irule range_bound_body_pre_mods >>
      rpt conj_tac >>
      asm_rewrite_tac [] >> qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _`
+  qpat_assum `!tenv s'' tyv t. _ ==>
+      (_ /\ ((?s tv t s1 v t1. eval_expr cx e1 s = (INL tv,t) /\
+        read_result cx tv s1 = (INL v,t1)) ==> _))`
     (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`] mp_tac) >>
   impl_tac >- simp[lift_option_type_def, return_def] >>
-  disch_then (mp_then Any strip_assume_tac
-    bodyFullRangeProjectionTheory.body_iterator_full_ok_range) >>
+  disch_then strip_assume_tac >>
   range_join_endpoints_tac >>
   qexistsl [`G0`,`cenv`,`d`,`op1`,`op2`,`s0`,`s1`,`sa`,`spre`,`tn0`,`tyv`] >>
   BETA_TAC >>
@@ -6555,18 +6618,18 @@ fun range_bound_post_tac endpoint entry sa buffer =
          (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   let
     val bind_input = ` (bind (eval_expr cx ` @ endpoint @ `) (read_result cx)) ` @ entry
-    val general = `gas_outcome_full_mods F cfg mods' cx st0` @ bind_input @ ` Q0 R0`
-    val outcome = `gas_outcome_full_mods F _ _ _ _` @ bind_input @ ` _ _`
+    val general = `gas_outcome_full_mods retaint cfg mods' cx st0` @ bind_input @ ` Q0 R0`
+    val outcome = `gas_outcome_full_mods retaint _ _ _ _` @ bind_input @ ` _ _`
   in
     qmatch_asmsub_abbrev_tac general >>
-    sg (`gas_outcome_full_mods F cfg mods' cx st0` @ bind_input @ `
+    sg (`gas_outcome_full_mods retaint cfg mods' cx st0` @ bind_input @ `
         (\H res ee G tn t. Q0 H res ee G tn t /\
           (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)) R0`) >-
       (unabbrev_all_tac >> irule gas_outcome_full_mods_post_path >>
        qpat_assum outcome (irule_at Any) >>
        BETA_TAC >> rpt gen_tac >> strip_tac >> conj_tac
        >- (qexists `v` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-       qpat_assum `gas_origin_ptr_path F _ _ _ (OK t,_,_)`
+       qpat_assum `gas_origin_ptr_path retaint _ _ _ (OK t,_,_)`
          (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
        asm_rewrite_tac []) >>
     qpat_x_assum general kall_tac >>
@@ -6615,9 +6678,10 @@ Resume compile_for_range_frag_full[first_success]:
     (`expr_sim_inv_mods mods cenv cx env (mid1 with gas_obs := [])` suffices_by simp[] >>
      irule (cj 1 (REWRITE_RULE [ETA_AX,GSYM AND_IMP_INTRO] bodySimStmtFactsTheory.expr_body_pre_eval_mods)) >>
      asm "read1" (irule_at Any) >> simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs]) >>
-  `body_expr_full_ok_mods mods exps cx e2` by
-    (rangeForDriverLib.range_second_guard_tac
-      `(?s tv t s1 v t1. eval_expr cx e1 s = _ /\ _) ==> body_expr_full_ok_mods mods exps cx e2`) >>
+  qpat_assum `(?s tv t s1 v t1. eval_expr cx e1 s = (INL tv,t) /\
+       read_result cx tv s1 = (INL v,t1)) ==> _` mp_tac >>
+  impl_tac >- rangeForDriverLib.range_second_guard_evidence_tac >>
+  disch_then strip_assume_tac >>
   `expr_body_pre_mods mods cenv cx env e2 mid1` by first_assum (drule_then ACCEPT_TAC) >>
   `return_buf_frame d cenv s1 t1 /\
    (!bw capacity. d = SOME (bw,capacity) ==> allocas_from (w2n bw + capacity) t1)` by
@@ -6697,15 +6761,15 @@ Resume compile_for_range_frag_full[checked_init]:
   rangeForDriverLib.range_computed_sub_returns_tac >>
   rangeForDriverLib.range_computed_sub_inputs_tac >>
   rangeForDriverLib.range_computed_sub_tac
-    (Q.INST [`retaint` |-> `F`] range_computed_rounds_step) >>
+    range_computed_rounds_step >>
   rangeForDriverLib.range_computed_sub_frame_tac >>
   rangeForDriverLib.range_computed_sub_vars_tac >>
   rangeForDriverLib.range_computed_sub_rel_tac >>
   rangeForDriverLib.range_computed_sub_alloca_tac >>
   rangeForDriverLib.range_computed_sub_operands_tac >>
   rangeForDriverLib.range_computed_sub_anchor_tac >>
-  rangeForDriverLib.range_computed_init_tac (Q.INST [`retaint` |-> `F`] range_full_init) >>
-  rangeForDriverLib.range_computed_init_prefix_tac >>
+  rangeForDriverLib.range_computed_init_tac range_full_init >>
+  rangeForDriverLib.range_computed_init_prefix_tac `retaint` >>
   rangeForDriverLib.range_computed_init_source_tac >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `st`]
