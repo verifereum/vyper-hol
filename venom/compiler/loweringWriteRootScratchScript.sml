@@ -4706,6 +4706,138 @@ Proof
   SIMP_TAC bool_ss []
 QED
 
+val no_write_ordinary_tac =
+  rpt (FIRST [no_writes_step_tac, IF_CASES_TAC, CASE_TAC,
+    pairarg_tac >> BETA_TAC, gen_tac]);
+
+Triviality no_write_clamp:
+  ^(inst [alpha |-> ``:unit``] no_write_step) (compile_clamp value ty) /\
+  ^(inst [alpha |-> ``:operand``] no_write_step) (clamp_and_return value ty)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> conj_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.clamp_and_return_def,
+    exprLoweringTheory.compile_clamp_def, LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  Cases_on `type_bounds ty` >>
+  PURE_ASM_REWRITE_TAC [pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >> BETA_TAC >>
+  no_write_ordinary_tac
+QED
+
+val no_write_arithmetic_bind_tac =
+  ho_match_mp_tac (full_beta no_write_bind) >> conj_tac;
+
+val no_write_arithmetic_atom_tac =
+  close_write_tac (SIMP_TAC (srw_ss()) (map full_beta
+    [no_write_clamp, no_write_primitives, no_write_emit_void] @
+    [mk_inst_def, mem_write_ops_def]));
+
+fun no_write_arithmetic_step_tac (goal as (_, tm)) =
+  let
+    val body = snd (dest_forall tm)
+    val action = rator (rand (rand (lhand body)))
+    val head = fst (strip_comb action)
+  in
+    (if same_const head ``comp_bind`` then
+       no_write_arithmetic_bind_tac
+     else if is_cond action then IF_CASES_TAC
+     else if can TypeBase.dest_case action then CASE_TAC
+     else (no_write_arithmetic_atom_tac ORELSE IF_CASES_TAC)) goal
+  end handle HOL_ERR _ =>
+    (FIRST [gen_tac, pairarg_tac >> BETA_TAC] goal);
+
+Triviality no_write_binop:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_binop bop x y ty bas exp)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Cases_on `bop` >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_binop_def,
+    exprLoweringTheory.compile_safe_add_def, exprLoweringTheory.compile_safe_sub_def,
+    exprLoweringTheory.compile_safe_mul_def, exprLoweringTheory.compile_mul_overflow_check_def,
+    exprLoweringTheory.compile_safe_div_def, exprLoweringTheory.compile_safe_mod_def,
+    exprLoweringTheory.compile_safe_decimal_div_def, exprLoweringTheory.compile_safe_pow_def,
+    exprLoweringTheory.compile_compare_def, exprLoweringTheory.wrap_truncate_def,
+    builtinSimpleTheory.compile_select_def, LET_THM, comp_ignore_bind_def] >> BETA_TAC >>
+  PURE_REWRITE_TAC [TypeBase.case_def_of ``:binop``] >>
+  rpt no_write_arithmetic_step_tac
+QED
+
+Triviality no_write_augassign_load:
+  ^(inst [alpha |-> ``:operand``] no_write_step)
+    (if loc = LocCode then compile_ptr_load ctor imm loc dst
+     else emit_op (case loc of LocStorage => SLOAD | LocTransient => TLOAD | _ => MLOAD) [dst])
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> Cases_on `loc` >>
+  simp (full_beta no_write_ptr_load :: map no_write_emit_rule [`MLOAD`, `SLOAD`, `TLOAD`])
+QED
+
+Triviality write_step_augassign_store:
+  fn_ptr_ok P func ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved dst)
+    (if loc = LocCode then compile_ptr_store ctor imm loc dst value
+     else emit_void (case loc of LocStorage => SSTORE | LocTransient => TSTORE | _ => MSTORE)
+       [dst; value])
+    (\u. ^write_at P first last func ce reserved dst)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  `(if loc = LocCode then compile_ptr_store ctor imm loc dst value
+    else emit_void (case loc of LocStorage => SSTORE | LocTransient => TSTORE | _ => MSTORE)
+      [dst;value]) =
+   (if loc = LocCalldata then emit_void MSTORE [dst;value]
+    else compile_ptr_store ctor imm loc dst value)` by
+    (Cases_on `loc` >> simp[compile_ptr_store_def]) >>
+  pop_assum SUBST1_TAC >> IF_CASES_TAC
+  >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  match_mp_tac (full_beta write_step_ptr_store) >> first_assum ACCEPT_TAC
+QED
+
+Triviality write_step_augassign:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\ fn_ptr_ok P func /\
+  ^write_expr_callback P first last func ce reserved (e :: target_indices bt) /\
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (compile_expr ce ty e)
+    (\v. ^write_base_invariant P first last func ce reserved) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_stmt ce lctx ret_ty (AugAssign ty bt bop e))
+    (\u. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 4 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  PURE_REWRITE_TAC [stmtLoweringTheory.compile_stmt_def] >>
+  write_bind_tac write_desc_type `^write_desc_post P first last func ce reserved` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_compile_get_target_ptr) >>
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+      gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM]) >>
+  qx_gen_tac `desc` >> PairCases_on `desc` >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return, pairTheory.FST,
+    pairTheory.SND] >> BETA_TAC)) >>
+  Cases_on `desc1` >> PURE_REWRITE_TAC [optionTheory.option_case_def] >> BETA_TAC
+  >- (forget_write_address_tac ``:unit`` >>
+      match_mp_tac (full_beta write_base_nonwriting) >>
+      simp[full_beta no_write_emit_void, mk_inst_def, mem_write_ops_def]) >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [fragFuelTheory.comp_bind_return] >> BETA_TAC)) >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_augassign_load) >>
+  gen_tac >>
+  write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved desc0` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_operand_frame) >>
+      match_mp_tac (full_beta write_step_lower_value) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >>
+  ho_match_mp_tac (full_beta write_step_nonwriting_bind) >>
+  conj_tac >- MATCH_ACCEPT_TAC (full_beta no_write_binop) >>
+  gen_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_at P first last func ce reserved desc0`,
+    `post'` |-> `\u. ^write_at P first last func ce reserved desc0`]
+    (INST_TYPE [alpha |-> ``:unit``] write_step_consequence))) >>
+  conj_tac >- SIMP_TAC bool_ss [] >>
+  conj_tac >- (match_mp_tac (full_beta write_step_augassign_store) >> simp[]) >>
+  SIMP_TAC bool_ss []
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
