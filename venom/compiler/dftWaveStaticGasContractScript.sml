@@ -171,7 +171,7 @@ Proof
   simp[gas_res_rel_def]
 QED
 
-Theorem dft_wave_create_exempt[local]:
+Theorem dft_wave_create_exempt:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
