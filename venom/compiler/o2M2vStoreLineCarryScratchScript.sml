@@ -4152,6 +4152,309 @@ Proof
   drule_all m2v_scfg_write_from_prefix >> simp[]
 QED
 
+(* ===== Phi elimination: source copy chains and protected sites ===== *)
+
+Theorem m2v_phi_var_operand[local]:
+  !ops. MEM u (phiDefs$phi_var_operands ops) ==> MEM (Var u) ops
+Proof
+  recInduct phiDefsTheory.phi_var_operands_ind >>
+  simp[phiDefsTheory.phi_var_operands_def] >> metis_tac[]
+QED
+
+(* A successful origin search supplies a chain of actual source edges.
+   Barriers report their own output and visited nodes report no origin. *)
+Theorem m2v_phi_origins_addr[local]:
+  (!dfg V vars.
+     dfg = dfg_build_function fn ==> m2v_addr_member k fn ao root ==>
+     root IN phiOrigins$get_origins_list dfg V vars ==>
+     ?u. MEM u vars /\ m2v_addr_member k fn ao u) /\
+  (!dfg V i.
+     dfg = dfg_build_function fn ==> m2v_addr_member k fn ao root ==>
+     !v. MEM i (fn_insts fn) /\ i.inst_outputs = [v] /\
+         root IN phiOrigins$get_origins dfg V i ==>
+         m2v_addr_member k fn ao v)
+Proof
+  ho_match_mp_tac phiOriginsTheory.get_origins_ind >> rpt conj_tac
+  >- simp[phiOriginsTheory.get_origins_set_eqs]
+  >- (rpt strip_tac >> gvs[] >>
+      qpat_x_assum `root IN _` mp_tac >>
+      once_rewrite_tac[phiOriginsTheory.get_origins_set_eqs] >>
+      Cases_on `phiDefs$dfg_lookup (dfg_build_function fn) v` >> simp[] >>
+      strip_tac >> fs[] >>
+      metis_tac[phiCopyRegionTheory.dfg_build_function_lookup_correct]) >>
+  rpt strip_tac >> gvs[] >>
+  qpat_x_assum `root IN _` mp_tac >>
+  once_rewrite_tac[phiOriginsTheory.get_origins_set_eqs] >>
+  Cases_on `i.inst_opcode = PHI` >> simp[]
+  >- (Cases_on `i.inst_id IN V` >> simp[] >>
+      IF_CASES_TAC >> simp[] >> strip_tac
+      >- gvs[] >>
+      qpat_x_assum `_ ==> root IN _ ==> _` mp_tac >> simp[] >> strip_tac >>
+      irule (cj 3 m2v_addr_member_rules) >>
+      metis_tac[m2v_phi_var_operand]) >>
+  reverse (Cases_on `i.inst_opcode = ASSIGN`) >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `phiDefs$assign_var_operand i` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `i.inst_id IN V` >> simp[] >>
+  rename1 `phiDefs$assign_var_operand i = SOME u` >>
+  `i.inst_operands = [Var u]` by
+    fs[phiDefsTheory.assign_var_operand_def, AllCaseEqs()] >>
+  Cases_on `phiDefs$dfg_lookup (dfg_build_function fn) u` >> simp[] >>
+  strip_tac >> irule (cj 2 m2v_addr_member_rules)
+  >- (qexistsl_tac [`i`,`u`] >> gvs[]) >>
+  qexistsl_tac [`i`,`u`] >> simp[] >>
+  metis_tac[phiCopyRegionTheory.dfg_build_function_lookup_correct]
+QED
+
+Theorem m2v_phi_inst_origin[local]:
+  MEM j (fn_insts (phiTransform$transform_function fn)) ==>
+  MEM j (fn_insts fn) \/
+  ?i root. MEM i (fn_insts fn) /\
+    phiOrigins$phi_single_origin (dfg_build_function fn) i = SOME root /\
+    j.inst_opcode = ASSIGN /\ j.inst_operands = [Var root] /\
+    j.inst_outputs = i.inst_outputs
+Proof
+  strip_tac >> drule phiTransformTheory.phi_transform_function_inst_mem >>
+  strip_tac >> gvs[] >>
+  rename1 `MEM i (fn_insts fn)` >>
+  Cases_on `phiOrigins$phi_single_origin (dfg_build_function fn) i` >>
+  simp[phiTransformTheory.transform_inst_def] >> metis_tac[]
+QED
+
+Theorem m2v_phi_addr_copy[local]:
+  MEM i (fn_insts (phiTransform$transform_function fn)) /\
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [Var u] /\ i.inst_outputs = [v] /\
+  m2v_addr_member k fn ao u ==>
+  m2v_addr_member k fn ao v
+Proof
+  strip_tac >> drule m2v_phi_inst_origin >> strip_tac
+  >- (irule (cj 2 m2v_addr_member_rules) >> metis_tac[]) >>
+  gvs[] >> drule phiOriginsTheory.phi_single_origin_boundary >>
+  simp[phiOriginsTheory.compute_origins_def] >> strip_tac >> gvs[] >>
+  irule (cj 2 m2v_phi_origins_addr) >> metis_tac[pred_setTheory.IN_SING]
+QED
+
+Theorem m2v_phi_addr_back[local]:
+  (l <= 4 ==> k <= 4) ==>
+  !v. m2v_addr_member l (phiTransform$transform_function fn) ao v ==>
+      m2v_addr_member k fn ao v
+Proof
+  strip_tac >> ho_match_mp_tac m2v_addr_member_ind >> rpt conj_tac
+  >- simp[m2v_addr_member_rules]
+  >- metis_tac[m2v_phi_addr_copy]
+  >- (rpt strip_tac >> drule m2v_phi_inst_origin >> strip_tac >> gvs[] >>
+      irule (cj 3 m2v_addr_member_rules) >> metis_tac[]) >>
+  rpt strip_tac >> drule m2v_phi_inst_origin >>
+  strip_tac >- (irule (cj 4 m2v_addr_member_rules) >> metis_tac[]) >>
+  gvs[is_sccp_foldable_def]
+QED
+
+Theorem m2v_phi_nonphi_forward[local]:
+  MEM i (fn_insts fn) /\ i.inst_opcode <> PHI ==>
+  MEM i (fn_insts (phiTransform$transform_function fn))
+Proof
+  strip_tac >> drule fn_insts_mem_block >> strip_tac >>
+  rename1 `MEM i bb.bb_instructions` >>
+  simp[unitLabelMapIdentityTheory.fn_insts_MEM, phiTransformTheory.transform_function_def,
+       MEM_MAP, PULL_EXISTS] >>
+  qexists_tac `bb` >> simp[] >>
+  Cases_on `cfg_reachable_of (cfg_analyze fn) bb.bb_label` >> simp[]
+  >- (`phiTransform$transform_inst (dfg_build_function fn) i = i` by
+        simp[phiTransformTheory.transform_inst_non_phi, is_phi_inst_def] >>
+      metis_tac[phiTransformTheory.MEM_transform_inst_transform_block]) >>
+  metis_tac[phiTransformTheory.phi_partition_insts_perm, sortingTheory.PERM_MEM_EQ]
+QED
+
+Theorem m2v_phi_output_count[local]:
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts (phiTransform$transform_function fn))) =
+  LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))
+Proof
+  `PERM (MAP (\i. MEM v i.inst_outputs) (fn_insts (phiTransform$transform_function fn)))
+        (MAP (\i. MEM v i.inst_outputs) (fn_insts fn))` by
+    (irule phiTransformTheory.phi_transform_function_map_perm >>
+     simp[phiTransformTheory.transform_inst_preserves_outputs]) >>
+  pop_assum (qspec_then `T` mp_tac o REWRITE_RULE [sortingTheory.PERM_alt]) >>
+  simp[FILTER_MAP, combinTheory.o_DEF]
+QED
+
+Theorem m2v_phi_write_forward[local]:
+  (k <= 4 ==> l <= 4) ==>
+  !w. m2v_write_member k fn ao w ==>
+      m2v_write_member l (phiTransform$transform_function fn) ao w
+Proof
+  strip_tac >> ho_match_mp_tac m2v_write_member_ind >> rpt conj_tac
+  >- simp[m2v_phi_output_count, m2v_write_member_rules]
+  >- (rpt strip_tac >> `i.inst_opcode <> PHI` by simp[] >>
+      drule_all m2v_phi_nonphi_forward >> strip_tac >>
+      irule (cj 2 m2v_write_member_rules) >>
+      simp[m2v_phi_output_count] >> metis_tac[]) >>
+  rpt strip_tac >> `i.inst_opcode <> PHI` by simp[] >>
+  drule_all m2v_phi_nonphi_forward >> strip_tac >>
+  irule (cj 3 m2v_write_member_rules) >>
+  simp[m2v_phi_output_count] >> metis_tac[]
+QED
+
+(* The partition only changes the positions of pseudos relative to the
+   protected non-pseudos: a well-formed block already has its terminator last. *)
+Theorem m2v_phi_filter_partition[local]:
+  bb_well_formed bb /\ (!i. P i ==> ~is_pseudo i.inst_opcode) ==>
+  FILTER P (phi_partition_insts bb.bb_instructions) = FILTER P bb.bb_instructions
+Proof
+  strip_tac >> drule m2v_mssa_partition >> strip_tac >>
+  `FILTER P (FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions) = []` by
+    (simp[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `(\i. P i /\ ~is_pseudo i.inst_opcode) = P` by (simp[FUN_EQ_THM] >> metis_tac[]) >>
+  simp[phiTransformTheory.phi_partition_insts_def, FILTER_APPEND] >>
+  qpat_x_assum `_ ++ _ = FILTER _ _`
+    (mp_tac o Q.AP_TERM `FILTER P`) >>
+  simp[FILTER_APPEND, FILTER_FILTER, CONJ_COMM]
+QED
+
+Theorem m2v_phi_filter_partition_commutes[local]:
+  FILTER P (phi_partition_insts xs) = phi_partition_insts (FILTER P xs)
+Proof
+  simp[phiTransformTheory.phi_partition_insts_def, FILTER_APPEND] >>
+  metis_tac[FILTER_COMM]
+QED
+
+Theorem m2v_phi_filter_map[local]:
+  (!i. P i ==> ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN) ==>
+  !xs. FILTER P (MAP (phiTransform$transform_inst dfg) xs) = FILTER P xs
+Proof
+  strip_tac >> Induct >> simp[] >> qx_gen_tac `i` >>
+  Cases_on `phiOrigins$phi_single_origin dfg i` >> simp[phiTransformTheory.transform_inst_def] >>
+  rename1 `phiOrigins$phi_single_origin dfg i = SOME root` >>
+  drule phiOriginsTheory.phi_single_origin_is_phi >> simp[is_phi_inst_def] >>
+  strip_tac >>
+  `~P i` by metis_tac[is_pseudo_def] >>
+  `~P (i with <|inst_opcode := ASSIGN; inst_operands := [Var root]|>)` by
+    (strip_tac >> first_x_assum drule >> simp[]) >> simp[]
+QED
+
+Theorem m2v_phi_matching_blocks[local]:
+  wf_function fn /\ (!i. P i ==> ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN) ==>
+  (!bb. MEM bb fn.fn_blocks ==> ?bb'.
+    MEM bb' (phiTransform$transform_function fn).fn_blocks /\
+    bb'.bb_label = bb.bb_label /\
+    FILTER P bb'.bb_instructions = FILTER P bb.bb_instructions) /\
+  (!bb'. MEM bb' (phiTransform$transform_function fn).fn_blocks ==> ?bb.
+    MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\
+    FILTER P bb.bb_instructions = FILTER P bb'.bb_instructions)
+Proof
+  strip_tac >>
+  `!bb r. MEM bb fn.fn_blocks ==>
+    FILTER P (if r then phiTransform$transform_block (dfg_build_function fn) bb
+              else bb with bb_instructions := phi_partition_insts bb.bb_instructions).bb_instructions =
+    FILTER P bb.bb_instructions` by
+    (rpt strip_tac >> `bb_well_formed bb` by fs[wf_function_def] >>
+     `FILTER P (phi_partition_insts bb.bb_instructions) = FILTER P bb.bb_instructions` by
+       (irule m2v_phi_filter_partition >> metis_tac[]) >>
+     Cases_on `r` >> simp[phiTransformTheory.transform_block_def, phiTransformTheory.transform_insts_def] >>
+     drule m2v_phi_filter_map >> disch_tac >>
+     once_rewrite_tac[m2v_phi_filter_partition_commutes] >> asm_rewrite_tac[] >>
+     once_rewrite_tac[GSYM m2v_phi_filter_partition_commutes] >> asm_rewrite_tac[]) >>
+  simp[phiTransformTheory.transform_function_def, MEM_MAP, PULL_EXISTS,
+       phiTransformTheory.phi_guarded_block_label] >> metis_tac[]
+QED
+
+(* Equal filtered records give the ordered-ID transport with exact, rather
+   than merely ID-matched, instructions. *)
+Theorem m2v_path_before_by_filter[local]:
+  wf_function f /\ wf_function g /\
+  (!bb. MEM bb f.fn_blocks ==> ?bb'.
+    MEM bb' g.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+    FILTER P bb'.bb_instructions = FILTER P bb.bb_instructions) /\
+  MEM br f.fn_blocks /\ MEM br' g.fn_blocks /\ br.bb_label = br'.bb_label /\
+  j < LENGTH br.bb_instructions /\ j' < LENGTH br'.bb_instructions /\
+  P (EL j br.bb_instructions) /\
+  EL j br.bb_instructions = EL j' br'.bb_instructions /\
+  path <> [] /\ LAST path = br.bb_label ==>
+  !inst. P inst /\ (?p. fn_path_inst_before f path j p inst) ==>
+    ?p'. fn_path_inst_before g path j' p' inst
+Proof
+  strip_tac >> rpt strip_tac >> Cases_on `p` >> gvs[] >>
+  rename1 `fn_path_inst_before f path j (k,i) inst` >>
+  `MEM inst (fn_insts g)` by
+    (drule m2v_path_inst_member >>
+     simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> strip_tac >>
+     qpat_assum `!bb. MEM bb f.fn_blocks ==> _` drule >> strip_tac >>
+     `MEM inst (FILTER P bb.bb_instructions)` by simp[MEM_FILTER] >>
+     metis_tac[MEM_FILTER]) >>
+  `!bb. MEM bb f.fn_blocks ==> ?bb'.
+    MEM bb' g.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+    MAP instruction_inst_id (FILTER P bb'.bb_instructions) =
+    MAP instruction_inst_id (FILTER P bb.bb_instructions)` by metis_tac[] >>
+  `?i' inst'. fn_path_inst_before g path j' (k,i') inst' /\
+              inst'.inst_id = inst.inst_id /\ P inst'` by
+    (irule m2v_path_before_by_id >>
+     fs[wf_function_def] >> metis_tac[]) >>
+  `inst' = inst` by
+    (irule venomInstIdsPropsTheory.fn_inst_ids_distinct_inj >>
+     fs[wf_function_def] >> metis_tac[m2v_path_inst_member]) >>
+  qexists_tac `(k,i')` >> gvs[]
+QED
+
+Theorem m2v_phi_filtered_site[local]:
+  wf_function fn /\ (!i. P i ==> ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN) /\
+  out = phiTransform$transform_function fn /\
+  MEM bb out.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+  P (EL j bb.bb_instructions) /\ path <> [] /\ LAST path = bb.bb_label ==>
+  ?bb0 j0. MEM bb0 fn.fn_blocks /\ bb0.bb_label = bb.bb_label /\
+    j0 < LENGTH bb0.bb_instructions /\
+    EL j0 bb0.bb_instructions = EL j bb.bb_instructions /\
+    (!i. P i ==>
+      ((?p. fn_path_inst_before fn path j0 p i) <=>
+       (?p. fn_path_inst_before out path j p i)))
+Proof
+  strip_tac >>
+  `wf_function out` by metis_tac[phiElimCorrectnessTheory.phi_elim_preserves_wf_function] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `P` |-> `P`] m2v_phi_matching_blocks) >>
+  (impl_tac >- simp[]) >>
+  qpat_x_assum `out = phiTransform$transform_function fn` (SUBST_ALL_TAC o SYM) >>
+  strip_tac >>
+  qpat_assum `!b. MEM b out.fn_blocks ==> _` drule >> strip_tac >>
+  rename1 `FILTER P bb0.bb_instructions = FILTER P bb.bb_instructions` >>
+  `MEM (EL j bb.bb_instructions) (FILTER P bb0.bb_instructions)` by
+    (qpat_assum `FILTER P bb0.bb_instructions = _` (once_rewrite_tac o single) >>
+     simp[MEM_FILTER, EL_MEM]) >>
+  pop_assum (strip_assume_tac o REWRITE_RULE [MEM_FILTER, MEM_EL]) >>
+  rename1 `EL j bb.bb_instructions = EL j0 bb0.bb_instructions` >>
+  qexistsl_tac [`bb0`,`j0`] >> simp[] >>
+  rpt strip_tac >> eq_tac >> strip_tac >>
+  irule m2v_path_before_by_filter >> metis_tac[]
+QED
+
+Theorem m2v_phi_site_transport[local]:
+  wf_function fn /\ out = phiTransform$transform_function fn /\
+  MEM bb out.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+  ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
+   (EL j bb.bb_instructions).inst_opcode = RETURN) /\
+  is_fn_path out path /\ path <> [] /\ LAST path = bb.bb_label ==>
+  is_fn_path fn path /\ fn_entry_label fn = fn_entry_label out /\
+  ?bb0 j0. MEM bb0 fn.fn_blocks /\ bb0.bb_label = bb.bb_label /\
+    j0 < LENGTH bb0.bb_instructions /\
+    EL j0 bb0.bb_instructions = EL j bb.bb_instructions /\
+    (!i. (i.inst_opcode = ALLOCA \/ (?ops. mem_write_ops i = SOME ops)) ==>
+      ((?p. fn_path_inst_before fn path j0 p i) <=>
+       (?p. fn_path_inst_before out path j p i)))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac
+  >- metis_tac[phiSsaTheory.phi_transform_path] >>
+  conj_tac >- metis_tac[phiSsaTheory.phi_transform_entry_label] >>
+  qabbrev_tac `P = \i:instruction. ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN` >>
+  `P (EL j bb.bb_instructions)` by gvs[Abbr `P`, is_pseudo_def] >>
+  `!i. P i ==> ~is_pseudo i.inst_opcode /\ i.inst_opcode <> ASSIGN` by simp[Abbr `P`] >>
+  drule_all (Q.INST [`P` |-> `P`] m2v_phi_filtered_site) >> strip_tac >>
+  qpat_x_assum `out = phiTransform$transform_function fn` kall_tac >>
+  qexistsl_tac [`bb0`,`j0`] >> simp[] >> rpt strip_tac >>
+  qpat_assum `!i. P i ==> (_ <=> _)` (qspec_then `i` mp_tac) >>
+  (impl_tac >- (
+    simp[Abbr `P`, is_pseudo_def] >>
+    `i.inst_opcode <> ASSIGN` by (strip_tac >> fs[memLocDefsTheory.mem_write_ops_def]) >>
+    metis_tac[m2v_mem_write_not_pseudo])) >> simp[]
+QED
+
 (* Hypotheses as simplify_cfg_o2_first_step's, plus the line at row 0. *)
 Theorem m2v_store_line_simplify_cfg_carry:
   !fn.
