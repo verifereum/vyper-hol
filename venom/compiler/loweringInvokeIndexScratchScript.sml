@@ -21,6 +21,7 @@ Ancestors
   loweringWriteRootScratch loweringOutputFreshnessScratch structFieldsProps valueEncodingProps
   runtimeConstantSubstitutionProps ctorCallFreeRules constSubstCorrect whitelistCheckerConsts
   actualDecoderPackaging loweringUnitInstructionCutScratch loweringInterleavedParamScratch allocaFrontierBound
+  ctorCallFreeMemory ctorCallFreeABI builtinBytes builtinAbi exprBopLowering
 
 Triviality emitted_insts_same_blocks:
   same_blocks first last ==> added_insts first last = emitted_insts first last
@@ -3078,4 +3079,155 @@ Proof
   qpat_x_assum `!b. MEM b (all_blocks start) ==> _` (qspec_then `bb` mp_tac) >>
   qpat_x_assum `FST d = bb.bb_label` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
   simp[]
+QED
+
+val no_invoke_opcode_rule =
+  SIMP_RULE (srw_ss()) [DISJ_IMP_THM, FORALL_AND_THM] o
+    Q.INST [`P` |-> `\opc. opc <> INVOKE`];
+
+Triviality type_builtin_operand_steps:
+  (!v cv. ^contained_operand_invokes func Q (compile_type_convert v cv)) /\
+  (!v ty. ^contained_operand_invokes func Q (compile_clamp_basetype v ty)) /\
+  (!len ptr off. ^contained_operand_invokes func Q (compile_extract32_load len ptr off)) /\
+  (!src info lo hi n. ^contained_operand_invokes func Q (lower_abi_decode src info lo hi n)) /\
+  (!n v old. ^contained_operand_invokes func Q (compile_bytestring_widen_copy n v old))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac >>
+  conj_tac
+  >~ [`ci_mono _ (SND (compile_type_convert _ _ _))`]
+  >- (Cases_on `cv` >>
+      simp[Once compile_type_convert_def, LET_THM] >>
+      rpt (FIRST [
+        CHANGED_TAC (simp[ci_mono_emit_op, ci_mono_emit_void, ci_mono_comp_return,
+          Once load_bytestring_as_word_def, ci_mono_compile_int_clamp]),
+        IF_CASES_TAC, pairarg_tac, ho_match_mp_tac ci_mono_bind,
+        ho_match_mp_tac ci_mono_ignore_bind, conj_tac, gen_tac]))
+  >~ [`ci_mono _ (SND (compile_bytestring_widen_copy _ _ _ _))`]
+  >- (simp[compile_bytestring_widen_copy_def] >>
+      irule ci_mono_bind >> simp[ci_mono_compile_alloc_buffer] >>
+      gen_tac >> irule ci_mono_ignore_bind >>
+      simp[ci_mono_compile_copy_memory, ci_mono_comp_return])
+  >~ [`ci_mono _ (SND (lower_abi_decode _ _ _ _ _ _))`]
+  >- simp[ci_mono_lower_abi_decode]
+  >~ [`ci_mono _ (SND (compile_clamp_basetype _ _ _))`]
+  >- simp[ci_mono_compile_clamp_basetype]
+  >~ [`ci_mono _ (SND (compile_extract32_load _ _ _ _))`]
+  >- simp[ci_mono_compile_extract32_load]
+  >> strip_tac >> irule no_invoke_steps_imply_contained >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+  simp(map no_invoke_opcode_rule
+    [outcomes_free_type_convert, outcomes_free_clamp_basetype, outcomes_free_extract32_load,
+     outcomes_free_lower_abi_decode, outcomes_free_bytestring_widen_copy]) >>
+  let
+    fun frame th = SIMP_RULE (srw_ss()) [compile_state_component_equality]
+      (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` th))
+  in
+    simp([compile_state_component_equality] @
+      map (SIMP_RULE (srw_ss()) [compile_state_component_equality])
+        [code_prefix_frame_primitives, code_prefix_frame_abi_steps] @
+      map frame [symbolic_frame_type_convert, symbolic_frame_clamp_basetype,
+         symbolic_frame_extract32_load, symbolic_frame_lower_abi_decode,
+         symbolic_frame_bytestring_widen_copy, symbolic_frame_emit_op,
+         symbolic_frame_emit_void, symbolic_frame_emit_inst, symbolic_frame_alloc_buffer,
+         symbolic_frame_copy_memory])
+  end
+QED
+
+Triviality zero_words_no_invoke:
+  !n ptr st. ci_mono st (SND (compile_zero_words ptr n st)) /\
+    EVERY (\i. i.inst_opcode = INVOKE ==> Q i)
+      (added_insts st (SND (compile_zero_words ptr n st)))
+Proof
+  Induct >> simp[compile_zero_words_def, added_insts_return_every] >>
+  invoke_free_steps_tac []
+QED
+
+Triviality empty_complex_no_invoke:
+  ^(inst [alpha |-> ``:buffer``] contained_invokes) func Q
+    (compile_builtin_empty_complex n lw)
+Proof
+  BETA_TAC >> Cases_on `lw` >> simp[compile_builtin_empty_complex_def] >>
+  invoke_contained_steps_tac [zero_words_no_invoke] >>
+  simp[zero_words_no_invoke]
+QED
+
+val type_buffer_opcodes = map no_invoke_opcode_rule
+  [outcomes_free_compile_bytestring_src,
+   outcomes_free_lower_abi_encode, outcomes_free_abi_encode_values_to_buf,
+   cj 2 outcomes_free_abi_encode, opcode_every_unwrap_value]
+fun index_prefix_frame_rule th = SIMP_RULE (srw_ss()) [compile_state_component_equality]
+  (Q.ISPEC `^code_prefix_frame` (Q.GEN `R` th))
+val index_prefix_frames =
+  map (SIMP_RULE (srw_ss()) [compile_state_component_equality])
+    [code_prefix_frame_primitives, code_prefix_frame_abi_steps,
+     code_prefix_frame_staging_steps] @
+  map index_prefix_frame_rule [symbolic_frame_bytestring_src, symbolic_frame_emit_op,
+     symbolic_frame_emit_void, symbolic_frame_alloc_buffer, symbolic_frame_bind,
+     symbolic_frame_return, symbolic_frame_lower_abi_encode,
+     symbolic_frame_abi_encode_payload, symbolic_frame_abi_encode_values_to_buf];
+
+Triviality type_builtin_buffer_steps:
+  (!src. ^(inst [alpha |-> ``:operand # operand``] contained_invokes) func Q
+    (compile_bytestring_src src)) /\
+  (!mid n ce single vs tys. ^contained_operand_invokes func Q
+    (lower_abi_encode mid n (compile_abi_encode_payload ce single vs tys)))
+Proof
+  BETA_TAC >>
+  rpt conj_tac >> rpt gen_tac >> conj_tac
+  >~ [`ci_mono _ (SND (compile_bytestring_src _ _))`]
+  >- simp[ci_mono_compile_bytestring_src]
+  >~ [`ci_mono _ (SND (lower_abi_encode _ _ _ _))`]
+  >- simp[ci_mono_lower_abi_encode, ci_mono_compile_abi_encode_payload]
+  >> strip_tac >> irule no_invoke_steps_imply_contained >>
+  irule (BETA_RULE (Q.INST [`P` |-> `\opc. opc <> INVOKE`] opcode_preservation_suffix)) >>
+  simp(compile_state_component_equality :: index_prefix_frames @ type_buffer_opcodes) >>
+  reverse conj_tac
+  >- (irule (index_prefix_frame_rule symbolic_frame_lower_abi_encode) >> simp index_prefix_frames >>
+      gen_tac >> irule (index_prefix_frame_rule symbolic_frame_abi_encode_payload) >> simp index_prefix_frames >>
+      rpt gen_tac >> irule (index_prefix_frame_rule symbolic_frame_abi_encode_values_to_buf) >>
+      simp index_prefix_frames) >>
+  rpt strip_tac >> irule (no_invoke_opcode_rule outcomes_free_lower_abi_encode) >>
+      simp[] >> rpt gen_tac >> strip_tac >>
+      Cases_on `single` >> simp(compile_abi_encode_payload_def :: type_buffer_opcodes) >>
+      rpt (FIRST [irule (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode <> INVOKE`] every_state_insts_bind)),
+        irule (BETA_RULE (Q.INST [`P` |-> `\i. i.inst_opcode <> INVOKE`] every_state_insts_ignore_bind)),
+        conj_tac, gen_tac, IF_CASES_TAC,
+        CHANGED_TAC (simp(type_buffer_opcodes @
+          [no_invoke_opcode_rule opcode_every_emit_void, every_state_insts_return]))]) >>
+  simp[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  pairarg_tac >>
+  mp_tac (Q.INST [`opc` |-> `MSTORE`, `ops` |-> `[dst;x]`, `st` |-> `st''`]
+    (no_invoke_opcode_rule opcode_every_emit_void)) >> simp[]
+QED
+
+Triviality contained_type_builtin_invokes:
+  (!e ety. MEM e args ==> ^contained_value_invokes func Q (cfn ce ety e)) /\
+  type_builtin_arity tb <= LENGTH args ==>
+  ^contained_value_invokes func Q (compile_type_builtin_dispatch_body cfn ce vt ty tb rt args)
+Proof
+  BETA_TAC >> strip_tac >>
+  strip_assume_tac (BETA_RULE type_builtin_operand_steps) >>
+  strip_assume_tac (BETA_RULE type_builtin_buffer_steps) >>
+  `!e ety. MEM e args ==> ^contained_operand_invokes func Q (lower_value cfn ce ety e)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >>
+     metis_tac[]) >>
+  `^contained_values_invokes func Q (compile_abi_encode_args cfn ce args)` by
+    (BETA_TAC >> simp[compile_abi_encode_args_def] >>
+     irule contained_ext_call_args_invokes >> simp[]) >>
+  Cases_on `tb` >> fs[loweringShapePropsTheory.type_builtin_arity_def] >>
+  TRY (`MEM (HD args) args` by (Cases_on `args` >> fs[])) >>
+  TRY (`MEM (EL 1 args) args` by
+    (irule (iffRL MEM_EL) >> qexists_tac `1` >> simp[])) >>
+  simp[compile_type_builtin_dispatch_body_def, LET_THM, invoke_value_wrapper_state] >>
+  rpt (FIRST [
+    invoke_uncurry_tac,
+    CHANGED_TAC (simp[ci_mono_refl, added_insts_empty, ci_mono_unwrap_value,
+      staging_steps_no_invoke, no_invoke_steps_imply_contained,
+      SIMP_RULE std_ss [FORALL_AND_THM] (BETA_RULE empty_complex_no_invoke),
+      invoke_value_wrapper_state]),
+    IF_CASES_TAC, pairarg_tac, gen_tac])
+  >~ [`fn_has_code _ (SND (compile_builtin_empty_complex _ _ _)) _ ==> _`]
+  >- (strip_tac >> irule (cj 2 (BETA_RULE empty_complex_no_invoke)) >>
+      qexists_tac `func` >> first_assum ACCEPT_TAC) >>
+  Cases_on `rt` >> simp[invoke_value_wrapper_state]
 QED
