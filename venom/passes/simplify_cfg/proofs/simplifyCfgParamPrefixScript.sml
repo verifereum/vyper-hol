@@ -7,7 +7,7 @@ Ancestors
   o1ComposeSupport o1ContractSimplifyCfg
   venomCompilerWf venomPipelineRunner venomPassSchedule irSupply
   venomPipelineRunnerProps venomFnScheduleRunnerProps o1FnScheduleDecompHelpers simplifyCfgLabelProps
-  unitLabelMap venomFnScheduleRunner venomPassDispatcher unitShapeDefs
+  unitLabelMap venomFnScheduleRunner venomPassDispatcher unitShapeDefs mappedFnProperty
 
 (* The same prefix is tracked by entry label throughout merging and cleanup. *)
 val block_prefix = ``\entry params bb.
@@ -460,12 +460,10 @@ Proof
   pure_rewrite_tac[GSYM MAP, LAST_MAP] >> simp[]
 QED
 
-Theorem subst_label_map_entry_shape[local]:
-  wf_function f /\ first_block_no_preds f /\ first_block_no_phi f /\
+Theorem subst_label_map_preserves_wf_function:
+  wf_function f /\
   (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
-  wf_function (subst_label_map_fn lm f) /\
-  first_block_no_preds (subst_label_map_fn lm f) /\
-  first_block_no_phi (subst_label_map_fn lm f)
+  wf_function (subst_label_map_fn lm f)
 Proof
   strip_tac >>
   `!bb. MEM bb f.fn_blocks ==>
@@ -476,12 +474,25 @@ Proof
     (rpt strip_tac >> simp[subst_label_map_block_def] >>
      irule bb_well_formed_map_opcode_preserving >>
      fs[wf_function_def, subst_label_map_inst_def]) >>
-  conj_tac
-  >- (fs[wf_function_def, fn_succs_closed_def, fn_inst_ids_distinct_def] >>
-      simp[subst_label_map_fn_def, fn_has_entry_def, MEM_MAP, PULL_EXISTS,
-        MAP_MAP_o, combinTheory.o_DEF, subst_label_map_block_def,
-        subst_label_map_inst_def] >>
-      fs[fn_has_entry_def, subst_label_map_block_def] >> metis_tac[]) >>
+  fs[wf_function_def, fn_succs_closed_def, fn_inst_ids_distinct_def] >>
+  simp[subst_label_map_fn_def, fn_has_entry_def, MEM_MAP, PULL_EXISTS,
+       MAP_MAP_o, combinTheory.o_DEF, subst_label_map_block_def,
+       subst_label_map_inst_def] >>
+  fs[fn_has_entry_def, subst_label_map_block_def] >> metis_tac[]
+QED
+
+Theorem subst_label_map_entry_shape[local]:
+  wf_function f /\ first_block_no_preds f /\ first_block_no_phi f /\
+  (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
+  wf_function (subst_label_map_fn lm f) /\
+  first_block_no_preds (subst_label_map_fn lm f) /\
+  first_block_no_phi (subst_label_map_fn lm f)
+Proof
+  strip_tac >> conj_tac >- metis_tac[subst_label_map_preserves_wf_function] >>
+  `!bb. MEM bb f.fn_blocks ==>
+     bb_succs (subst_label_map_block lm bb) = bb_succs bb` by
+    (rpt strip_tac >> irule subst_label_map_succs >>
+     fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]) >>
   Cases_on `f.fn_blocks` >> fs[wf_function_def, fn_has_entry_def] >>
   simp[first_block_no_preds_def, first_block_no_phi_def, subst_label_map_fn_def,
     EVERY_MAP, subst_label_map_block_def, subst_label_map_inst_def] >>
@@ -501,26 +512,31 @@ Proof
 QED
 
 Theorem run_simplify_cfg_one[local]:
+  (!f. P f ==> ALL_DISTINCT (fn_labels f)) /\
+  (!f. P f ==> P (simplify_cfg_fn f)) /\
+  (!lm f. P f /\ (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
+     P (subst_label_map_fn lm f)) /\
   ALL_DISTINCT (unit_label_namespace unit) /\
-  EVERY ^entry_shape unit.cu_context.ctx_functions /\
+  EVERY P unit.cu_context.ctx_functions /\
   run_configured_fn_passes execute_configured_fn_pass rp [CFP_Simple VP_SimplifyCFG]
     name unit s = SOME (out,s') ==>
   ALL_DISTINCT (unit_label_namespace out) /\
-  EVERY ^entry_shape out.cu_context.ctx_functions
+  EVERY P out.cu_context.ctx_functions
 Proof
   strip_tac >>
   drule run_configured_fn_passes_success >> strip_tac >>
   fs[unit_labels_wf_def] >>
   drule lookup_unique_function_member >> strip_tac >>
-  `^entry_shape fn` by fs[EVERY_MEM] >>
+  `P fn` by fs[EVERY_MEM] >>
+  `ALL_DISTINCT (fn_labels fn)` by metis_tac[] >>
   Cases_on `simplify_cfg_fn_with_labels fn` >>
   fs[run_configured_fn_pass_fold_def, AllCaseEqs()] >>
-  `^entry_shape fn'` by
-    (mp_tac (Q.INST [`f` |-> `fn`] simplify_cfg_fn_param_layout) >>
-     simp[simplify_cfg_fn_def] >> metis_tac[]) >>
+  `P fn'` by
+    (qpat_x_assum `!f. P f ==> P (simplify_cfg_fn f)` (qspec_then `fn` mp_tac) >>
+     gvs[simplify_cfg_fn_def]) >>
   `label_map_transition (fn_labels fn) labels (fn_labels fn')` by
     (mp_tac (Q.INST [`func` |-> `fn`] simplify_cfg_fn_with_labels_transition) >>
-     fs[wf_function_def]) >>
+     simp[]) >>
   drule replace_unique_function_MAP >> strip_tac >>
   fs[apply_unit_label_map_def, AllCaseEqs()] >>
   drule resolve_label_map_sources >> strip_tac >>
@@ -529,7 +545,7 @@ Proof
        EVERY_MAP, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
   qx_gen_tac `original` >> disch_tac >>
   Cases_on `original.fn_name = name` >> simp[] >>
-  irule (BETA_RULE subst_label_map_shape) >>
+  qpat_x_assum `!lm f. P f /\ _ ==> P (subst_label_map_fn lm f)` irule >>
   `!l. MEM l (MAP FST labels) ==>
      MEM l (fn_labels fn) /\ ~MEM l (fn_labels fn')` by
     (fs[label_map_transition_def, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
@@ -537,19 +553,29 @@ Proof
   rpt strip_tac >> metis_tac[lookup_unique_function_unique, unit_distinct_function_labels]
 QED
 
-Theorem run_simplify_cfg_layout[local]:
-  !names unit s out s'.
-    ALL_DISTINCT (unit_label_namespace unit) /\
-    EVERY ^entry_shape unit.cu_context.ctx_functions /\
-    run_named_fn_schedules execute_configured_fn_pass rp
-      [CFP_Simple VP_SimplifyCFG] names unit s = SOME (out,s') ==>
-    EVERY ^entry_shape out.cu_context.ctx_functions
+Theorem run_pre_walk_simplify_cfg_every:
+  (!f. P f ==> ALL_DISTINCT (fn_labels f)) /\
+  (!f. P f ==> P (simplify_cfg_fn f)) /\
+  (!lm f. P f /\ (!l. MEM l (fn_labels f) ==> ~MEM l (MAP FST lm)) ==>
+     P (subst_label_map_fn lm f)) /\
+  ALL_DISTINCT (unit_label_namespace unit) /\
+  EVERY P unit.cu_context.ctx_functions /\
+  run_pipeline_stage rp (PS_MapFunctions [CFP_Simple VP_SimplifyCFG])
+    unit s = SOME (out,s') ==>
+  ALL_DISTINCT (unit_label_namespace out) /\
+  EVERY P out.cu_context.ctx_functions
 Proof
-  Induct >- simp[run_named_fn_schedules_def] >>
-  rpt strip_tac >>
-  drule run_named_fn_schedules_cons_success >> strip_tac >>
-  drule_all run_simplify_cfg_one >> strip_tac >>
-  first_x_assum irule >> metis_tac[]
+  strip_tac >>
+  mp_tac (Q.INST [`holds` |->
+    `\(u : compilation_unit) (a : ir_supply).
+        ALL_DISTINCT (unit_label_namespace u) /\ EVERY P u.cu_context.ctx_functions`,
+    `passes` |-> `[CFP_Simple VP_SimplifyCFG]`]
+    run_pipeline_stage_mapped_invariant) >>
+  simp[] >> impl_tac >-
+    (rpt gen_tac >> strip_tac >>
+     irule run_simplify_cfg_one >> simp[] >>
+     qexistsl_tac [`name`, `rp`, `a`, `b`, `u`] >> simp[]) >>
+  simp[]
 QED
 
 Theorem run_pre_walk_simplify_cfg_param_layout_ok:
@@ -564,6 +590,12 @@ Proof
     (Cases_on `sh` >>
      fs[o1_ctx_shape_at_def, o1_ctx_shape_def, o1_fn_shape_at_def,
         o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  fs[run_pipeline_stage_def, run_mapped_functions_def] >>
-  drule_all run_simplify_cfg_layout >> simp[EVERY_MEM]
+  mp_tac (Q.INST [`P` |-> `^entry_shape`, `rp` |-> `rpolicy`,
+     `s` |-> `init_ir_supply unit`, `s'` |-> `supply`]
+    run_pre_walk_simplify_cfg_every) >>
+  BETA_TAC >> simp[] >> impl_tac >-
+    (conj_tac >- simp[wf_function_def] >>
+     conj_tac >- metis_tac[simplify_cfg_fn_param_layout] >>
+     metis_tac[subst_label_map_shape]) >>
+  simp[EVERY_MEM]
 QED

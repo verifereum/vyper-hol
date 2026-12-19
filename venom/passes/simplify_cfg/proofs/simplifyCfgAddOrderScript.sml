@@ -46,9 +46,12 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem simplify_cfg_fn_single_writers:
+Theorem simplify_cfg_fn_dalloca_writers:
   wf_function fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
-  fn_inst_wf fn /\ icf_outputs_single_def {DALLOCA} fn ==>
+  EVERY (\i. i.inst_opcode = DALLOCA ==> LENGTH i.inst_outputs = 1) (fn_insts fn) /\
+  icf_outputs_single_def {DALLOCA} fn ==>
+  EVERY (\i. i.inst_opcode = DALLOCA ==> LENGTH i.inst_outputs = 1)
+    (fn_insts (simplify_cfg_fn fn)) /\
   icf_outputs_single_def {DALLOCA} (simplify_cfg_fn fn)
 Proof
   strip_tac >>
@@ -56,13 +59,16 @@ Proof
   `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts (simplify_cfg_fn fn)))` by
     fs[wf_function_def, fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id] >>
   drule (Q.INST [`ops` |-> `{DALLOCA}`] simplify_cfg_fn_writer_origins |> SIMP_RULE (srw_ss()) []) >>
-  strip_tac >> irule icf_outputs_single_def_from_singletons >> simp[] >> rpt strip_tac >>
+  strip_tac >>
+  `EVERY (\i. i.inst_opcode = DALLOCA ==> LENGTH i.inst_outputs = 1)
+     (fn_insts (simplify_cfg_fn fn))` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  simp[] >> irule icf_outputs_single_def_from_singletons >> simp[] >> rpt strip_tac >>
   rename1 `MEM v i.inst_outputs` >>
   `?old. MEM old (fn_insts fn) /\ i.inst_id = old.inst_id /\
          i.inst_outputs = old.inst_outputs /\ old.inst_opcode = DALLOCA` by metis_tac[] >>
   `i.inst_outputs = [v]` by
-    (`inst_wf old` by (fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
-     gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+    (`?x. i.inst_outputs = [x]` by (gvs[EVERY_MEM, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
+     gvs[]) >>
   qabbrev_tac `writers = FILTER (\j. MEM v j.inst_outputs) (fn_insts (simplify_cfg_fn fn))` >>
   `MEM i writers` by simp[Abbr `writers`, MEM_FILTER] >>
   `EVERY (\j. j.inst_id = i.inst_id) writers` by
@@ -73,4 +79,15 @@ Proof
   `ALL_DISTINCT (MAP (\j. j.inst_id) writers)` by
     (simp[Abbr `writers`] >> metis_tac[sublist_ALL_DISTINCT, MAP_SUBLIST, FILTER_sublist]) >>
   Cases_on `writers` >> gvs[] >> Cases_on `t` >> gvs[]
+QED
+
+Theorem simplify_cfg_fn_single_writers:
+  wf_function fn /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
+  fn_inst_wf fn /\ icf_outputs_single_def {DALLOCA} fn ==>
+  icf_outputs_single_def {DALLOCA} (simplify_cfg_fn fn)
+Proof
+  strip_tac >> irule (cj 2 simplify_cfg_fn_dalloca_writers) >> simp[] >>
+  fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_mem, EVERY_MEM] >>
+  rpt strip_tac >> rename1 `inst.inst_opcode = DALLOCA` >>
+  `inst_wf inst` by metis_tac[] >> gvs[inst_wf_def]
 QED
