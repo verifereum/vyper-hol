@@ -13330,3 +13330,69 @@ Proof
       ASM_REWRITE_TAC [pairTheory.SND, IMP_CLAUSES]) >>
   conj_tac >> first_assum ACCEPT_TAC
 QED
+
+Triviality deploy_unit_mods_write_roots:
+  lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME unit /\
+  lowering_context_ok unit.cu_context ==>
+  EVERY (^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm)))
+    unit.cu_context.ctx_functions
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  drule (full_beta lowering_deploy_unique_nonassign_outputs) >>
+  disch_then ASSUME_TAC >>
+  `!func. MEM func unit.cu_context.ctx_functions ==> ^unique_nonassign_definitions func` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> rpt strip_tac >>
+     qpat_assum `!f i v. _ ==> _` match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  RULE_ASSUM_TAC full_beta >>
+  Cases_on `classify_functions_unit mods exps` >>
+  rename1 `classify_functions_unit mods exps = classification` >>
+  PairCases_on `classification` >>
+  rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor_opt,ctors)` >>
+  Cases_on `ctor_opt`
+  >- (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+      simp[lower_vyper_deploy_unit_mods_def, set_constructor_package_target_def, AllCaseEqs()] >>
+      strip_tac >>
+      match_mp_tac (full_beta (Q.INST [`rp` |-> `rpolicy:resolved_compiler_policy`,
+        `bc` |-> `runtime_bc:byte list`, `cap` |-> `imm_len_mods mods`,
+        `args` |-> `[]`, `data_sz` |-> `0n`, `stmts` |-> `[]:stmt list`,
+        `pay` |-> `F`, `nr` |-> `F`, `key` |-> `0n`, `tr` |-> `F`,
+        `ce` |-> `(ARB:compile_env) with ce_target := rpolicy.rpol_target`]
+        simple_deploy_run_write_roots)) >>
+      conj_tac >- fs[immSectionDeadTheory.imm_len_mods_def] >> first_assum ACCEPT_TAC) >>
+  rename1 `classify_functions_unit mods exps = (exts,ints,fb,SOME constructor,ctors)` >>
+  Cases_on `set_constructor_package_target rpolicy.rpol_target
+    (package_constructor_unit mods T (K global_nonreentrant_slot) constructor)` >>
+  rename1 `set_constructor_package_target _ _ = cpkg` >> PairCases_on `cpkg` >>
+  drule (full_beta constructor_package_write_env) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  qabbrev_tac `sources = order_internals_unit (deploy_internal_order_unit (SOME constructor)
+                       (ints ++ ctors)) (ints ++ ctors)` >>
+  `run_deploy_lowering T rpolicy runtime_bc (imm_len_mods mods) cpkg1 0
+    (MAP (set_internal_package_target rpolicy.rpol_target o
+       package_internal_fn_unit mods T (K global_nonreentrant_slot) T (imm_len_mods mods)) sources)
+    cpkg0 cpkg6 cpkg2 cpkg3 cpkg4 cpkg5 "__deploy" = SOME unit` by
+    (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
+     simp[lower_vyper_deploy_unit_mods_def, GSYM immSectionDeadTheory.imm_len_mods_def, AllCaseEqs(), Abbr `sources`]) >>
+  match_mp_tac (full_beta (Q.INST [
+    `rp` |-> `rpolicy:resolved_compiler_policy`,
+    `bc` |-> `runtime_bc:byte list`, `cap` |-> `imm_len_mods mods`,
+    `ce` |-> `cpkg0:compile_env`, `args` |-> `cpkg1`, `pay` |-> `cpkg2:bool`,
+    `nr` |-> `cpkg3:bool`, `nk` |-> `cpkg4:num`, `tr` |-> `cpkg5:bool`,
+    `stmts` |-> `cpkg6:stmt list`, `data_sz` |-> `0n`,
+    `packages` |-> `MAP (set_internal_package_target rpolicy.rpol_target o
+      package_internal_fn_unit mods T (K global_nonreentrant_slot) T (imm_len_mods mods))
+      (sources:(num option # function_mutability # bool # bool # string #
+                  (string # type) list # expr list # type # stmt list) list)`]
+    constructor_run_write_roots)) >>
+  PURE_REWRITE_TAC [REFL_CLAUSE, AND_CLAUSES] >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Theorem lowering_deploy_write_single_root:
+  ^lowering_deploy_write_single_root_statement
+Proof
+  simp[GSYM lower_vyper_deploy_unit_mods_singleton] >>
+  MATCH_ACCEPT_TAC (full_beta deploy_unit_mods_write_roots)
+QED
