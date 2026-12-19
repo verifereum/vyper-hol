@@ -6299,3 +6299,107 @@ Proof
   PURE_ONCE_REWRITE_TAC [EVERY_MEM] >>
   disch_then (qspec_then `inst` mp_tac) >> asm_simp_tac bool_ss []
 QED
+
+val deploy_invoke_index_at = subst [``deploy:bool`` |-> ``T``] invoke_index_at;
+
+Triviality constructor_register_index_environment:
+  !args ce off size st.
+    ^index_environment tops T target ce ==>
+    ^index_environment tops T target
+      (FST (compile_register_constructor_args ce args off size st))
+Proof
+  BETA_TAC >> Induct >> simp[compile_register_constructor_args_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_register_constructor_args_def] >>
+  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
+  Cases_on `var_location_memory_size x` >> simp[] >> strip_tac >>
+  simp[comp_bind_def] >> pairarg_tac >> simp[] >>
+  drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[]
+QED
+
+Triviality index_deploy_epilogue:
+  ^contained_unit_invokes func Q (compile_constructor_epilogue n cap buf)
+Proof
+  BETA_TAC >> Cases_on `0 < cap` >> simp[compile_constructor_epilogue_def] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality index_simple_deploy:
+  ^contained_unit_invokes func Q (compile_simple_deploy n cap)
+Proof
+  BETA_TAC >> simp[compile_simple_deploy_def] >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality index_deploy_constructor_body:
+  ^index_environment tops T target registered /\
+  (!inner. ^index_environment tops T target inner ==>
+    ^contained_unit_invokes func Q (compile_stmts inner NoLoop NoneT ss)) ==>
+  ^contained_unit_invokes func Q (do
+    (if nr then compile_nonreentrant_lock key tr view else return ());
+    exit_lbl <- fresh_label "ctor_exit";
+    compile_stmts (registered with ce_ctor_exit_label := SOME exit_lbl) NoLoop NoneT ss;
+    cs <- comp_get;
+    (if block_is_terminated cs then return () else emit_inst JMP [Label exit_lbl] []);
+    new_block exit_lbl;
+    (if nr then compile_nonreentrant_unlock key tr view else return ());
+    compile_constructor_epilogue n cap imm;
+    return ()
+  od)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `nr` >> simp_tac bool_ss [] >>
+  (ho_match_mp_tac added_insts_contained_ignore >> conj_tac
+   >- invoke_contained_steps_tac [index_nonreentrant_lock] >>
+   ho_match_mp_tac added_insts_contained_bind >> conj_tac
+   >- simp[added_insts_fresh_label_every] >>
+   qx_gen_tac `exit` >> BETA_TAC >>
+   ho_match_mp_tac added_insts_contained_ignore >> conj_tac
+   >- (qpat_x_assum `!inner. _ ==> !st. ci_mono _ (SND (compile_stmts inner _ _ _ _)) /\ _`
+        (qspec_then `registered with ce_ctor_exit_label := SOME exit` mp_tac) >> fs[]) >>
+   invoke_contained_steps_tac [return_emit_steps_invokes, added_insts_comp_get_every,
+                             full_beta index_deploy_epilogue] >>
+   TRY IF_CASES_TAC >>
+   invoke_contained_steps_tac [return_emit_steps_invokes, full_beta index_deploy_epilogue] >>
+   MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (full_beta index_deploy_epilogue))))
+QED
+
+Triviality index_deploy_generator:
+  ^index_environment tops T target ce /\
+  (!inner. ^index_environment tops T target inner ==>
+    ^contained_unit_invokes func Q (compile_stmts inner NoLoop NoneT ss)) ==>
+  ^contained_unit_invokes func Q
+    (compile_generate_deploy T n cap args data_size [] ce ss pay nr key tr)
+Proof
+  BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  simp_tac bool_ss [compile_generate_deploy_def, compile_internal_fn_bodies_def] >>
+  ho_match_mp_tac added_insts_contained_ignore >> conj_tac
+  >- (Cases_on `pay` >> simp[] >> invoke_contained_steps_tac []) >>
+  ho_match_mp_tac added_insts_contained_bind >> conj_tac
+  >- (Cases_on `0 < cap` >> asm_simp_tac bool_ss [] >>
+      invoke_contained_steps_tac [index_fixed_region_emits] >>
+      mp_tac (Q.INST [`len` |-> `cap:num`] index_fixed_region_emits) >> simp[EVERY_MEM] >> metis_tac[]) >>
+  qx_gen_tac `imm` >> BETA_TAC >> gen_tac >>
+  qabbrev_tac `prepared = ce with ce_imm_alloca := (if cap > 0 then SOME imm else NONE)` >>
+  `^index_environment tops T target prepared` by
+    (qunabbrev_tac `prepared` >> BETA_TAC >> fs[]) >>
+  Cases_on `compile_register_constructor_args prepared args 0 data_size st` >>
+  rename1 `compile_register_constructor_args _ _ _ _ _ = (registered,mid)` >>
+  `^index_environment tops T target registered` by
+    (mp_tac (Q.SPECL [`args`,`prepared`,`0n`,`data_size`,`st`]
+        (full_beta constructor_register_index_environment)) >>
+     RULE_ASSUM_TAC (SIMP_RULE bool_ss [] o full_beta) >> fs[]) >>
+  simp_tac bool_ss [comp_bind_def, UNCURRY, FST, SND] >>
+  asm_simp_tac bool_ss [] >>
+  match_mp_tac (Q.INST [`b` |-> `mid:compile_state`] added_insts_contained_join) >>
+  mp_tac (Q.SPECL [`args`,`prepared`,`0n`,`data_size`,`st`]
+    (full_beta register_constructor_no_invoke)) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
+  Cases_on `ce.ce_nonreentrant` >> PairCases_on `r` >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [SND] o full_beta) >>
+  asm_simp_tac bool_ss [pair_case_thm, UNCURRY, LET_THM] >>
+  mp_tac (full_beta (Q.INST [`registered` |-> `registered`,`view` |-> `r2`]
+    index_deploy_constructor_body)) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (qspec_then `mid` mp_tac) >> simp_tac bool_ss [FST,SND,UNCURRY,LET_THM]
+QED
