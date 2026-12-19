@@ -39,29 +39,27 @@ QED
 
 Theorem ptr_safe_dead_mono:
   (!D lo fuel ctx fn PG G tn inst s D'.
-     ptr_safe_step F D lo fuel ctx fn PG G tn inst s /\
+     ptr_safe_step retaint D lo fuel ctx fn PG G tn inst s /\
      (!a st. D.d_stor a st SUBSET D'.d_stor a st) /\
      (!a st. D.d_trans a st SUBSET D'.d_trans a st) /\
      (!i. D.d_imm i SUBSET D'.d_imm i) /\
      (!r. D.d_ret r SUBSET D'.d_ret r) ==>
-     ptr_safe_step F D' lo fuel ctx fn PG G tn inst s) /\
+     ptr_safe_step retaint D' lo fuel ctx fn PG G tn inst s) /\
   (!D lo fuel ctx fn PG G tn bb s D'.
-     ptr_safe_block F D lo fuel ctx fn PG G tn bb s /\
+     ptr_safe_block retaint D lo fuel ctx fn PG G tn bb s /\
      (!a st. D.d_stor a st SUBSET D'.d_stor a st) /\
      (!a st. D.d_trans a st SUBSET D'.d_trans a st) /\
      (!i. D.d_imm i SUBSET D'.d_imm i) /\
      (!r. D.d_ret r SUBSET D'.d_ret r) ==>
-     ptr_safe_block F D' lo fuel ctx fn PG G tn bb s) /\
+     ptr_safe_block retaint D' lo fuel ctx fn PG G tn bb s) /\
   (!D lo fuel ctx fn PG G tn s D'.
-     ptr_safe_blocks F D lo fuel ctx fn PG G tn s /\
+     ptr_safe_blocks retaint D lo fuel ctx fn PG G tn s /\
      (!a st. D.d_stor a st SUBSET D'.d_stor a st) /\
      (!a st. D.d_trans a st SUBSET D'.d_trans a st) /\
      (!i. D.d_imm i SUBSET D'.d_imm i) /\
      (!r. D.d_ret r SUBSET D'.d_ret r) ==>
-     ptr_safe_blocks F D' lo fuel ctx fn PG G tn s)
+     ptr_safe_blocks retaint D' lo fuel ctx fn PG G tn s)
 Proof
-  qabbrev_tac `retaint = F` >>
-  qpat_x_assum `Abbrev (retaint = F)` kall_tac >>
   qspec_tac (`retaint`, `retaint`) >> CONV_TAC (TOP_DEPTH_CONV FORALL_AND_CONV) >>
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
@@ -267,12 +265,12 @@ Proof
 QED
 
 Theorem gas_path_ptr_edge_dead_mono:
-  gas_path_ptr_edge F D lo ctx fn PG G tn s n G' tn' r /\
+  gas_path_ptr_edge retaint D lo ctx fn PG G tn s n G' tn' r /\
   (!a st. D.d_stor a st SUBSET D'.d_stor a st) /\
   (!a st. D.d_trans a st SUBSET D'.d_trans a st) /\
   (!i. D.d_imm i SUBSET D'.d_imm i) /\
   (!r. D.d_ret r SUBSET D'.d_ret r) ==>
-  gas_path_ptr_edge F D' lo ctx fn PG G tn s n G' tn' r
+  gas_path_ptr_edge retaint D' lo ctx fn PG G tn s n G' tn' r
 Proof
   rewrite_tac[gas_path_ptr_edge_def] >> strip_tac >> simp[] >>
   qexists_tac `fuel` >> gvs[] >>
