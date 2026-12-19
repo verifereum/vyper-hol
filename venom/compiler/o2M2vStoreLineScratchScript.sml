@@ -143,31 +143,6 @@ Definition m2v_store_line_def:
           m2v_write_member k fn ao w
 End
 
-(* The same line with the write after every occurrence of a before the
-   read, i.e. after the latest one. *)
-Definition m2v_store_line_latest_def:
-  m2v_store_line_latest k fn <=>
-    !a ao.
-      MEM a (fn_insts fn) /\ a.inst_opcode = ALLOCA /\
-      a.inst_outputs = [ao] /\ a.inst_operands = [Lit (32w : bytes32)] /\
-      (?st v x. MEM st (fn_insts fn) /\ st.inst_opcode = MSTORE /\
-                st.inst_operands = [Var v; x] /\ m2v_addr_member k fn ao v) ==>
-      !bb j v rest path p.
-        MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
-        ((EL j bb.bb_instructions).inst_opcode = MLOAD \/
-         (EL j bb.bb_instructions).inst_opcode = RETURN) /\
-        (EL j bb.bb_instructions).inst_operands = Var v :: rest /\
-        m2v_addr_member k fn ao v /\
-        is_fn_path fn path /\ path <> [] /\
-        (?entry. fn_entry_label fn = SOME entry /\ HD path = entry) /\
-        LAST path = bb.bb_label /\
-        fn_path_inst_before fn path j p a ==>
-        ?q w_inst ops w.
-          fn_path_inst_before fn path j q w_inst /\ ($< LEX $<) p q /\
-          mem_write_ops w_inst = SOME ops /\ ops.iao_ofst = Var w /\
-          m2v_write_member k fn ao w
-End
-
 (* ===== Statements ===== *)
 
 (* At Mem2Var's input the line gives the reader's premise.  Each hypothesis
@@ -177,15 +152,6 @@ Theorem m2v_store_line_promotable_wf_paths:
   !fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
        m2v_store_line 8 fn ==>
        m2v_promotable_wf_paths fn
-Proof
-  cheat (* statement only *)
-QED
-
-(* The two readings agree wherever every use is written on every path
-   before it, which every row 0..8 gives. *)
-Theorem m2v_store_line_latest_iff:
-  !k fn. wf_function fn /\ fn_defs_reach_uses fn ==>
-         (m2v_store_line_latest k fn <=> m2v_store_line k fn)
 Proof
   cheat (* statement only *)
 QED
