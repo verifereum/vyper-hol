@@ -1,18 +1,9 @@
 Theory functionInlinerDecodeWindow
 Ancestors
   functionInlinerRestoreContract functionInlinerDecodeHeadroom
-  extendRestoreGeometry loweringCallBudgetHistory venomInst venomWf
+  extendRestoreGeometry extendRestoreCopyAssignment loweringCallBudgetHistory venomInst venomWf
   arithmetic list pred_set
   simplifyCfgDefs venomInstIdsProps venomFnInstsProofs rich_list relation pointerConfinedProps
-
-Theorem restore_window_endpoints_outside_mids:
-  extend_restore_ok fn.fn_blocks opening a mids closing r ==>
-  ~MEM opening mids /\ ~MEM closing mids
-Proof
-  rw[extend_restore_ok_def, LET_THM] >>
-  fs[EVERY_MEM, MEM_MAP, MEM_FLAT] >>
-  metis_tac[EL_MEM]
-QED
 
 Theorem extend_decode_window_positions:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\

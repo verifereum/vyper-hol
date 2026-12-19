@@ -3825,12 +3825,115 @@ Triviality peak_extend_prefix_shape:
     (do src <- unwrap_value ce vv;
         size <- peak_extend_size ce elem src;
         return (size,src)
-     od) (\res st. plain_operand st (FST res))
+     od) (\res st. plain_operand st (FST res) /\ plain_operand st (SND res))
 Proof
   irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
-  simp[loweringShapePropsTheory.unwrap_value_shape_mode] >> gen_tac >> BETA_TAC >>
-  irule shape_step_bind_mode >> qexists_tac `\op st. plain_operand st op` >>
-  simp[peak_extend_size_shape, shape_step_return_mode]
+  simp[loweringShapePropsTheory.unwrap_value_shape_mode] >> qx_gen_tac `src` >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\op st. plain_operand st op /\ plain_operand st src` >>
+  simp[shape_step_return_mode] >>
+  mp_tac peak_extend_size_shape >>
+  simp[shape_mode_step_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >> first_x_assum drule_all >> strip_tac >>
+  simp[] >> metis_tac[plain_operand_mono_mode]
+QED
+
+Triviality peak_extend_after_prefix_assignment:
+  (!v. src = Var v \/ sz = Var v \/ dst = Var v \/
+       ce.ce_imm_alloca = SOME (Var v) ==> input v) ==>
+  peak_copy_assignment_action allowed pending [] input (\_. input)
+    (do scratch <- compile_alloc_dynamic sz;
+        (do peak_extend_stage_copy ce src sty elem sz scratch;
+            peak_extend_finish_copy ce dst loc elem cap scratch od);
+        emit_void SETFMP [scratch]
+     od)
+Proof
+  strip_tac >> simp[compile_alloc_dynamic_def] >>
+  irule peak_copy_assignment_op_bind >> simp[] >>
+  gen_tac >> irule peak_copy_assignment_forget >> simp[] >>
+  irule peak_copy_assignment_keep_ignore >> conj_tac
+  >- (irule peak_copy_assignment_keep_ignore >> conj_tac
+      >- (irule peak_extend_stage_copy_assignment >> metis_tac[]) >>
+      irule peak_extend_finish_copy_assignment >> metis_tac[]) >>
+  irule peak_copy_assignment_emit_void >> simp[]
+QED
+
+Definition peak_window_assignment_def:
+  peak_window_assignment ready opening j mids closing r <=>
+    ?labels. !bb. bb = opening \/ MEM bb mids \/ bb = closing ==>
+      extend_copy_block_assignment labels
+        (if bb = opening then not_fresh_at ready else labels bb.bb_label)
+        (if bb = opening then j else 0)
+        (if bb = closing then SUC r else LENGTH bb.bb_instructions) bb
+End
+
+Triviality peak_window_assignment_append:
+  peak_window_assignment ready opening j mids closing r /\
+  (opening = closing <=> opening' = closing') /\
+  (opening <> closing ==> opening' = opening) /\
+  closing'.bb_label = closing.bb_label /\
+  closing'.bb_instructions = closing.bb_instructions ++ tail /\
+  r < LENGTH closing.bb_instructions /\
+  ~MEM closing mids /\ ~MEM closing' mids ==>
+  peak_window_assignment ready opening' j mids closing' r
+Proof
+  simp[peak_window_assignment_def] >> strip_tac >>
+  qexists_tac `labels` >> gen_tac >> strip_tac
+  >- (Cases_on `opening = closing` >> fs[] >>
+      first_x_assum (qspec_then `opening` mp_tac) >> simp[] >>
+      simp[extend_copy_block_assignment_def, EL_APPEND_EQN,
+           extend_copy_assigned_at_append, DECIDE ``k < SUC r /\ r < n ==> SUC k <= n``,
+           DECIDE ``k < SUC r /\ r < n ==> k < n``] >> metis_tac[])
+  >- (Cases_on `opening = closing` >> fs[] >>
+      first_x_assum (qspec_then `bb` mp_tac) >> simp[] >> metis_tac[]) >>
+  first_x_assum (qspec_then `closing` mp_tac) >>
+  Cases_on `opening = closing` >> fs[] >>
+  simp[extend_copy_block_assignment_def, EL_APPEND_EQN,
+       extend_copy_assigned_at_append, DECIDE ``k < SUC r /\ r < n ==> SUC k <= n``,
+       DECIDE ``k < SUC r /\ r < n ==> k < n``] >> metis_tac[]
+QED
+
+Triviality peak_copy_assignment_window:
+  peak_copy_assignment {} pending (not_fresh_at ready) output ready restored /\
+  compile_state_ok ready /\
+  peak_restore_region ready restored opening (LENGTH ready.cs_current_insts) mids closing r /\
+  opening.bb_label = ready.cs_current_bb /\
+  peak_new_position ready restored opening (LENGTH ready.cs_current_insts) ==>
+  peak_window_assignment ready opening (LENGTH ready.cs_current_insts) mids closing r
+Proof
+  strip_tac >>
+  `MEM opening (all_blocks restored) /\ MEM closing (all_blocks restored) /\
+    EVERY (\bb. MEM bb (all_blocks restored)) mids /\ r < LENGTH closing.bb_instructions` by
+    fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  `opening = closing ==> mids = []` by
+    (Cases_on `opening = closing` >>
+     fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def]) >>
+  `!bb. opening <> closing /\ (MEM bb mids \/ bb = closing) ==>
+          bb.bb_label <> ready.cs_current_bb /\ ~MEM bb ready.cs_blocks` by
+    (gen_tac >> disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+     `bb.bb_label IN compiler_labels_future ready.cs_next_label` by
+       (fs[peak_restore_region_def, EVERY_MEM] >> metis_tac[]) >>
+     fs[compile_state_ok_def, bound_labels_def, DISJOINT_ALT, MEM_MAP] >> metis_tac[]) >>
+  simp[peak_window_assignment_def] >>
+  qpat_x_assum `peak_copy_assignment _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [peak_copy_assignment_def, LET_THM]) >>
+  qexists_tac `labels` >>
+  rpt gen_tac >> disch_then assume_tac >> simp[extend_copy_block_assignment_def] >>
+  rpt gen_tac >> strip_tac >>
+  `bb <> opening ==> bb.bb_label <> ready.cs_current_bb /\ ~MEM bb ready.cs_blocks` by
+    (strip_tac >> qpat_x_assum `!bb. opening <> closing /\ _ ==> _` match_mp_tac >>
+     metis_tac[MEM]) >>
+  `MEM bb (all_blocks restored)` by
+    (qpat_x_assum `EVERY _ mids` (assume_tac o REWRITE_RULE [EVERY_MEM]) >>
+     metis_tac[]) >>
+  `k < LENGTH bb.bb_instructions` by
+    (Cases_on `bb = closing` >> fs[] >> decide_tac) >>
+  `~MEM bb ready.cs_blocks` by metis_tac[peak_new_position_data] >>
+  `peak_new_position ready restored bb k` by
+    (irule peak_new_position_intro >> simp[] >>
+     Cases_on `bb = opening` >> fs[]) >>
+  qpat_x_assum `!bb k. peak_new_position _ _ bb k ==> _` (drule_then strip_assume_tac) >>
+  Cases_on `bb = opening` >> fs[] >> metis_tac[]
 QED
 
 Theorem peak_compile_extend_array_emission[local]:
@@ -3855,7 +3958,10 @@ Theorem peak_compile_extend_array_emission[local]:
         [EL a opening.bb_instructions] ++ inl_restore_interior opening a mids closing r ++
         [EL r closing.bb_instructions] /\
       extend_copy_output_frame [] ready c /\
-      extend_copy_window_frame st c root (extend_copy_window_slices opening a mids closing r)
+      extend_copy_window_frame st c root (extend_copy_window_slices opening a mids closing r) /\
+      (shape_base_state st /\ loweringShapeProps$cenv_shape_mode_ok F st ce /\
+       loweringShapeProps$value_shape_ok st vv /\ plain_operand st dst ==>
+       peak_window_assignment ready opening a mids closing r)
 Proof
   strip_tac >>
   qabbrev_tac `prefix = do src <- unwrap_value ce vv;
@@ -3924,18 +4030,40 @@ Proof
     metis_tac[peak_new_position_data, peak_blocks_same_label] >>
   `peak_new_position st c b0 (LENGTH a.cs_current_insts)` by
     metis_tac[peak_new_position_lift_later] >>
+  `shape_base_state st /\ loweringShapeProps$cenv_shape_mode_ok F st ce /\
+   loweringShapeProps$value_shape_ok st vv ==>
+   shape_base_state a /\ plain_operand a (FST sz_src) /\ plain_operand a (SND sz_src)` by
+    (strip_tac >>
+     mp_tac peak_extend_prefix_shape >>
+     qpat_assum `Abbrev (prefix = _)` (fn th => PURE_ONCE_REWRITE_TAC
+       [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     simp[shape_mode_step_def, shape_state_def] >>
+     disch_then (qspecl_then [`st`,`sz_src`,`a`] mp_tac) >> simp[]) >>
   qexistsl_tac [`b0`,`LENGTH a.cs_current_insts`,`mids`,`v`,`a`] >> simp[] >>
-  reverse conj_tac
-  >- (strip_tac >>
-      mp_tac peak_extend_prefix_shape >>
-      qpat_assum `Abbrev (prefix = _)` (fn th => PURE_ONCE_REWRITE_TAC
-        [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-      simp[shape_mode_step_def, shape_state_def] >>
-      disch_then (qspecl_then [`st`,`sz_src`,`a`] mp_tac) >>
-      simp[plain_operand_def] >> metis_tac[]) >>
-  `st.cs_next_label <= a.cs_next_label` by fs[peak_emit_step_def] >>
-  drule compiler_labels_future_antimono >> strip_tac >>
-  fs[peak_restore_region_def, EVERY_MEM, SUBSET_DEF] >> metis_tac[]
+  conj_tac
+  >- (`st.cs_next_label <= a.cs_next_label` by fs[peak_emit_step_def] >>
+      drule compiler_labels_future_antimono >> strip_tac >>
+      fs[peak_restore_region_def, EVERY_MEM, SUBSET_DEF] >> metis_tac[]) >>
+  conj_tac >- (strip_tac >> res_tac >> fs[plain_operand_def]) >>
+  strip_tac >> res_tac >>
+  `!w. FST sz_src = Var w \/ SND sz_src = Var w \/ dst = Var w \/
+       ce.ce_imm_alloca = SOME (Var w) ==> not_fresh_at a w` by
+    (fs[plain_operand_def, loweringShapePropsTheory.cenv_shape_mode_ok_def] >>
+     metis_tac[not_fresh_at_mono]) >>
+  `peak_copy_assignment {} (\_ _. F) (not_fresh_at a) (not_fresh_at a) a c` by
+    (mp_tac (Q.INST [`src` |-> `SND (sz_src : operand # operand)`,
+                     `sz` |-> `FST (sz_src : operand # operand)`,
+                     `input` |-> `not_fresh_at a`,
+                     `allowed` |-> `{} : string set`,
+                     `pending` |-> `\(_ : string) (_ : string). F`]
+                   peak_extend_after_prefix_assignment) >>
+     impl_tac >- metis_tac[] >>
+     simp[peak_copy_assignment_action_def, LET_THM, comp_bind_def] >>
+     disch_then (qspec_then `a` mp_tac) >>
+     qpat_assum `Abbrev (copy = _)` (fn th => PURE_ONCE_REWRITE_TAC
+       [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     simp[comp_ignore_bind_def, comp_bind_def]) >>
+  metis_tac[peak_copy_assignment_window]
 QED
 
 Theorem peak_compile_extend_array_window_frame:
@@ -5450,6 +5578,7 @@ Definition peak_scoped_restore_def:
       shape_base_state ready /\
       (!w. MEM (Var w) (EL j opening.bb_instructions).inst_operands ==>
            not_fresh_at ready w) /\
+      peak_window_assignment ready opening j mids closing r /\
       added_insts ready restored =
         [EL j opening.bb_instructions] ++ inl_restore_interior opening j mids closing r ++
         [EL r closing.bb_instructions] /\
@@ -5483,7 +5612,7 @@ QED
 Theorem peak_scope_step_extend_array:
   compile_state_ok a /\ shape_base_state a /\
   loweringShapeProps$cenv_shape_mode_ok F a ce /\
-  loweringShapeProps$value_shape_ok a vv ==>
+  loweringShapeProps$value_shape_ok a vv /\ plain_operand a dst ==>
   peak_scope_step {} a (SND (compile_extend_array ce dst loc el cap sty vv a))
 Proof
   strip_tac >> Cases_on `compile_extend_array ce dst loc el cap sty vv a` >>
@@ -5548,6 +5677,14 @@ Proof
   drule_all extend_copy_window_slices_append >> strip_tac >>
   `inl_restore_interior b0' j mids bk' r = inl_restore_interior opening j mids closing r` by
     metis_tac[extend_copy_window_slices_flat] >>
+  `opening <> closing ==> b0' = opening` by
+    (strip_tac >> `MEM opening b.cs_blocks` by fs[peak_restore_region_def] >>
+     metis_tac[peak_finished_blocks_extend, peak_finished_block_in_stream, peak_blocks_same_label]) >>
+  `~MEM closing mids /\ ~MEM bk' mids` by
+    metis_tac[peak_restore_region_def, restore_window_endpoints_outside_mids] >>
+  `peak_window_assignment ready b0' j mids bk' r` by
+    (irule peak_window_assignment_append >> simp[] >>
+     qexistsl_tac [`closing`,`opening`,`q`] >> simp[]) >>
   `peak_new_position a c b0' j` by metis_tac[peak_new_position_lift_old] >>
   qexistsl_tac [`b0'`,`bk'`] >> simp[EL_APPEND_EQN, TAKE_APPEND1] >>
   qexistsl_tac [`ready`,`restored`] >> simp[EL_APPEND_EQN, TAKE_APPEND1] >>

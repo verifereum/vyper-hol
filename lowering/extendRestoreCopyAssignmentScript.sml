@@ -2,6 +2,15 @@ Theory extendRestoreCopyAssignment
 Ancestors
   loweringCallBudgetHistory venomInst list arithmetic
 
+Theorem restore_window_endpoints_outside_mids:
+  extend_restore_ok bbs opening a mids closing r ==>
+  ~MEM opening mids /\ ~MEM closing mids
+Proof
+  rw[extend_restore_ok_def, LET_THM] >>
+  fs[EVERY_MEM, MEM_MAP, MEM_FLAT] >>
+  metis_tac[EL_MEM]
+QED
+
 Definition extend_copy_assigned_at_def:
   extend_copy_assigned_at input lo insts k v <=>
     input v \/ ?j. lo <= j /\ j < k /\ MEM v (EL j insts).inst_outputs

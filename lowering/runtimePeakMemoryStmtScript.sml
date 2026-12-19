@@ -3581,12 +3581,16 @@ Triviality peak_scope_compile_extend:
     (SND (compile_stmt ce lc ty (Extend bt e) a))
 Proof
   strip_tac >>
+  `!op. shape_mode_stable F (\st. plain_operand st op)` by
+    (gen_tac >> mp_tac (Q.INST [`static` |-> `F`]
+       (Q.SPEC `[op]` shape_stable_plain_operands_mode)) >> simp[]) >>
   `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
   simp[Once compile_stmt_def] >>
   scope_prepend [
     `internal` |-> `IS_SOME ce.ce_return_pc`,
     `P` |-> `\st. cenv_shape_mode_ok F st ce`,
     `Q` |-> `\ref st. cenv_shape_mode_ok F st ce /\
+       plain_operand st (FST (FST ref)) /\
        EVERY (plain_operand st) (FLAT (MAP (\(base,idx,_). [base;idx]) (SND ref)))`] >>
   simp[peak_stage_target_ref, peak_stage_compile_expr] >> conj_tac
   >~ [`shape_mode_step _ _ _ _ _ _`] >-
@@ -3604,23 +3608,25 @@ Proof
   fs[] >>
   scope_prepend [
     `internal` |-> `IS_SOME ce.ce_return_pc`,
-    `P` |-> `\st. cenv_shape_mode_ok F st ce /\ EVERY (plain_operand st) args`,
-    `Q` |-> `\vv st. cenv_shape_mode_ok F st ce /\
+    `P` |-> `\st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\
+                   EVERY (plain_operand st) args`,
+    `Q` |-> `\vv st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\
                     EVERY (plain_operand st) args /\ value_shape_ok st vv`] >>
   simp[peak_stage_compile_expr, peak_expr_stage_lift] >> qexists_tac `args` >> simp[] >> conj_tac
   >>~- ([`shape_mode_step _ _ _ _ _ _`],
      (irule shape_step_conseq_mode >>
       irule_at Any shape_step_frame_mode >> irule_at Any (cj 1 compile_expr_shape_mode) >>
-      qexists_tac `\st. cenv_shape_mode_ok F st ce /\ EVERY (plain_operand st) args` >>
+      qexists_tac `\st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\
+                        EVERY (plain_operand st) args` >>
       simp[cenv_shape_ok_stable_mode, shape_stable_conj_mode,
            shape_stable_plain_operands_mode, supported_exists_false])) >>
   rpt gen_tac >> strip_tac >> simp[comp_ignore_bind_def] >>
   rename1 `compile_extend_array ce dst loc elem cap src vv` >>
   scope_prepend [
     `internal` |-> `IS_SOME ce.ce_return_pc`,
-    `P` |-> `\st. cenv_shape_mode_ok F st ce /\
+    `P` |-> `\st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\
                    EVERY (plain_operand st) args /\ value_shape_ok st vv`,
-    `Q` |-> `\u st. cenv_shape_mode_ok F st ce /\ value_shape_ok st vv`] >>
+    `Q` |-> `\u st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\ value_shape_ok st vv`] >>
   simp[] >>
   (conj_tac
    >- (rpt strip_tac >>
@@ -3628,7 +3634,7 @@ Proof
    >- (qexists_tac `args` >> simp[] >>
        FIRST [irule shape_step_return_mode >> simp[],
          irule shape_step_conseq_mode >> irule_at Any compile_recheck_target_shape_mode >>
-         qexists_tac `\st. cenv_shape_mode_ok F st ce /\ value_shape_ok st vv` >>
+         qexists_tac `\st. cenv_shape_mode_ok F st ce /\ plain_operand st dst /\ value_shape_ok st vv` >>
          simp[Abbr `args`, cenv_shape_ok_stable_mode, value_shape_ok_stable_mode,
               shape_stable_conj_mode]]))
 QED
