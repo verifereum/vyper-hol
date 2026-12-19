@@ -4065,3 +4065,33 @@ Proof
   invoke_contained_steps_tac [] >>
   FIRST (map MATCH_ACCEPT_TAC [revert_reason_invokes, cj 2 revert_reason_invokes])
 QED
+
+Triviality contained_stmts_cons_invokes:
+  (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
+  E ce /\ (!inner. E inner ==>
+    ^contained_unit_invokes func Q (compile_stmt inner lc ty s) /\
+    ^contained_unit_invokes func Q (compile_stmts inner lc ty ss)) ==>
+  ^contained_unit_invokes func Q (compile_stmts ce lc ty (s::ss))
+Proof
+  strip_tac >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> BETA_TAC >>
+  match_mp_tac added_insts_contained_bind >> conj_tac >- simp[added_insts_comp_get_every] >>
+  simp[] >> gen_tac >> IF_CASES_TAC >- simp[added_insts_return_every] >>
+  irule (BETA_RULE declaration_env_invokes) >> qexists_tac `E` >> simp[] >>
+  gen_tac >> strip_tac >>
+  qpat_x_assum `!inner. E inner ==> _` (qspec_then `inner` mp_tac) >>
+  simp[] >> BETA_TAC >> strip_tac >>
+  invoke_contained_steps_tac []
+QED
+
+Triviality contained_if_stmt_invokes:
+  ^contained_value_invokes func Q (compile_expr ce (BaseT BoolT) e) /\
+  ^contained_unit_invokes func Q (compile_stmts ce lc ty yes) /\
+  ^contained_unit_invokes func Q (compile_stmts ce lc ty no) ==>
+  ^contained_unit_invokes func Q (compile_stmt ce lc ty (If e yes no))
+Proof
+  BETA_TAC >> strip_tac >> drule contained_lower_value_invokes >> strip_tac >>
+  assume_tac (cj 3 (BETA_RULE contained_local_invokes)) >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+  invoke_contained_steps_tac [added_insts_comp_get_every] >>
+  IF_CASES_TAC >> invoke_contained_steps_tac []
+QED
