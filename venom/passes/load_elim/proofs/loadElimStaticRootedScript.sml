@@ -7,7 +7,7 @@ Ancestors
   venomExecSemantics venomExecProofs venomState venomInst venomWf venomWfProps
   venomInstIdsProps venomFnInstsProofs cfgDefs dftGasFromListTraceDefs
   finite_map list rich_list words pred_set alist
-  o2RootOccurrence
+  o2RootOccurrence codegenRel memLocDefs contextCodegenRel arithmetic
 
 Overload static_tracked[local] = ``
   \fn v aid off.
@@ -214,4 +214,43 @@ Proof
        `P` |-> `\R i s. T`] le_frame_visits_occurrence) >> simp[] >> metis_tac[]) >>
   drule le_occ_prefix_static_value >> simp[] >> strip_tac >>
   gvs[le_site_at_def, bp_ptr_from_op_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem le_static_access_geometry:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s /\ vs = frame_visits [] (trace_function fuel C fn s) /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,t) /\
+  dfg = dfg_build_function fn /\ bp = bp_analyze (cfg_analyze fn) fn /\
+  le_static_sites_ok fn vs k /\ le_static_access_ok fn inst t /\
+  ~mem_check_exempt fn inst t /\
+  (mem_write_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_write_ranges inst t) \/
+   mem_read_ops inst = SOME ops /\ MEM (w2n w,len) (source_memory_read_ranges inst t)) /\
+  0 < len /\ ops.iao_ofst = Var v /\ lookup_var v t = SOME w /\
+  bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+  ~bp_may_include_untracked_root dfg bp [] v /\
+  ~allocation_is_dynamic dfg (Allocation aid) ==>
+  aid IN le_static_ids fn /\
+  ?b z. le_site_at dfg vs k aid = SOME (b,z) /\ b <= w2n w /\ w2n w + len <= b + z /\
+        (!d. delta = SOME d ==> w2n w = b + d)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all le_static_rooted_trace >> strip_tac >> simp[] >>
+  `bp_get_ptrs bp v = [Ptr (Allocation aid) delta]` by
+    fs[bp_ptr_from_op_def, AllCaseEqs()] >>
+  `?b' z'. FLOOKUP t.vs_allocas aid = SOME (b',z') /\ b' <= w2n w /\ w2n w + len <= b' + z'` by
+    (qpat_x_assum `le_static_access_ok fn inst t` mp_tac >>
+     PURE_REWRITE_TAC[le_static_access_ok_def] >>
+     disch_then (drule_then (qspecl_then [`ops`, `v`, `aid`, `w2n w`, `len`] mp_tac)) >>
+     gvs[]) >>
+  `FLOOKUP t.vs_allocas aid = SOME (b,z)` by gvs[le_site_at_def] >>
+  `b + z < dimword (:256)` by
+    (qpat_x_assum `le_static_sites_ok fn vs k` mp_tac >>
+     simp[le_static_sites_ok_def] >> metis_tac[]) >>
+  `b <= w2n w /\ w2n w + len <= b + z` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  simp[] >> rpt strip_tac >>
+  `ssa_form fn` by fs[wf_ssa_def] >>
+  `b + z <= dimword (:256)` by decide_tac >>
+  `bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) (SOME d))` by metis_tac[] >>
+  `w = n2w (b + d)` by metis_tac[] >>
+  drule_all le_fixed_offset_within_site >> simp[]
 QED
