@@ -190,28 +190,31 @@ Proof
   >- (disj2_tac >> qexists_tac `inst` >> metis_tac[]) >>
   mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`] rta_block_image_cases) >>
   (impl_tac >- metis_tac[]) >> strip_tac >> gvs[] >>
-  gvs[MEM_APPEND] >>
-  rpt strip_tac >> gvs[mk_iszero_inst_def, mk_assert_inst_def, mk_jmp_inst_def] >>
-  TRY (qpat_assum `MEM inst prefix` (K all_tac) >>
-       disj2_tac >> qexists_tac `inst` >> simp[MEM_APPEND] >>
-       qmatch_asmsub_abbrev_tac `dst.bb_instructions = prefix ++ tail` >>
-       mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`,
-         `prefix` |-> `prefix`, `term` |-> `term`, `out` |-> `tail`,
-         `use` |-> `inst`, `v` |-> `v`] rta_retained_use_definition) >> simp[Abbr `tail`])
-  >| [
+  gvs[MEM_APPEND] >> rpt strip_tac
+  >>~- ([`MEM inst prefix`, `MEM (Var v) inst.inst_operands`],
+        disj2_tac >> qexists_tac `inst` >> simp[MEM_APPEND] >>
+        qmatch_asmsub_abbrev_tac `dst.bb_instructions = prefix ++ tail` >>
+        mp_tac (Q.INST [`out` |-> `tail`, `use` |-> `inst`]
+          rta_retained_use_definition) >> simp[Abbr `tail`]) >>
+  gvs[mk_jmp_inst_def]
+  >~ [`MEM (Var v) (mk_iszero_inst _ _ _).inst_operands`]
+  >- (gvs[mk_iszero_inst_def] >>
     disj2_tac >> qexists_tac `term` >> simp[] >>
     mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`,
       `prefix` |-> `prefix`, `term` |-> `term`, `use` |-> `mk_iszero_inst iz (Var v) tmp`,
       `tail` |-> `[mk_assert_inst as (Var tmp); mk_jmp_inst term.inst_id b]`,
       `v` |-> `v`] rta_jnz_use_definition) >>
-    simp[mk_iszero_inst_def, mk_assert_inst_def, mk_jmp_inst_def],
+    simp[mk_iszero_inst_def, mk_assert_inst_def, mk_jmp_inst_def])
+  >~ [`MEM (Var v) (mk_assert_inst _ (Var _)).inst_operands`]
+  >- (gvs[mk_iszero_inst_def, mk_assert_inst_def, mk_jmp_inst_def] >>
     disj1_tac >> qexists_tac `LENGTH prefix` >> simp[EL_APPEND_EQN] >>
-    qexists_tac `SUC (LENGTH prefix)` >> simp[EL_APPEND_EQN, arithmeticTheory.ADD1],
-    disj2_tac >> qexists_tac `term` >> simp[] >>
-    mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`,
-      `prefix` |-> `prefix`, `term` |-> `term`, `use` |-> `mk_assert_inst as (Var v)`,
-      `tail` |-> `[mk_jmp_inst term.inst_id a]`, `v` |-> `v`]
-      rta_jnz_use_definition) >> simp[mk_assert_inst_def, mk_jmp_inst_def]]
+    qexists_tac `SUC (LENGTH prefix)` >> simp[EL_APPEND_EQN, arithmeticTheory.ADD1]) >>
+  gvs[mk_assert_inst_def] >>
+  disj2_tac >> qexists_tac `term` >> simp[] >>
+  mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`,
+    `prefix` |-> `prefix`, `term` |-> `term`, `use` |-> `mk_assert_inst as (Var v)`,
+    `tail` |-> `[mk_jmp_inst term.inst_id a]`, `v` |-> `v`]
+    rta_jnz_use_definition) >> simp[mk_assert_inst_def, mk_jmp_inst_def]
 QED
 
 Triviality rta_function_image:
