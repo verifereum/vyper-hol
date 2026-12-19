@@ -2659,6 +2659,37 @@ Proof
   irule pv_closure_set >> simp[pv_closure_def]
 QED
 
+Triviality ptr_use_check_noninvoke_complete:
+  inst.inst_opcode <> INVOKE /\ ptr_use_ok (K {}) (set vars) inst ==>
+  ptr_use_ok_check (K []) vars inst
+Proof
+  simp[ptr_use_ok_def, ptr_use_ok_check_def, EVERY_MEM] >>
+  strip_tac >> qx_gen_tac `arg` >> Cases_on `arg` >> simp[] >> rpt strip_tac >>
+  rename1 `MEM (Var v) inst.inst_operands` >>
+  first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
+  (impl_tac
+   >- (spose_not_then strip_assume_tac >> fs[ptr_cmp_exempt_def] >> metis_tac[]) >>
+   strip_tac >> Cases_on `mem_write_ops inst` >> Cases_on `mem_read_ops inst` >>
+   fs[addr_operand_is_def])
+QED
+
+Triviality fn_ptr_params_from_noninvoke_uses:
+  MEM decl (fn_insts func) /\ decl.inst_opcode = PARAM /\
+  decl.inst_operands = [Lit idx] /\ inst_output decl = SOME root /\
+  (!i. MEM i (fn_insts func) /\ i.inst_opcode <> INVOKE ==>
+    ptr_use_ok (K {}) (pointer_derived_vars func {root}) i) ==>
+  MEM (w2n idx) (fn_ptr_params func)
+Proof
+  strip_tac >>
+  qspecl_then [`func`, `[root]`] strip_assume_tac (GENL [``func:ir_function``, ``vars:string list``]
+    pv_closure_resolves) >>
+  `EVERY (\i. i.inst_opcode = INVOKE \/ ptr_use_ok_check (K []) closure i)
+      (fn_insts func)` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     Cases_on `i.inst_opcode = INVOKE` >> simp[] >> irule ptr_use_check_noninvoke_complete >> fs[]) >>
+  simp[fn_ptr_params_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> qexists_tac `decl` >> simp[]
+QED
+
 Triviality typed_internal_call_occurrence:
   (!env e. well_typed_expr env e /\
      supported_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) e ==>
