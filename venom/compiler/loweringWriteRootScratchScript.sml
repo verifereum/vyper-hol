@@ -12632,24 +12632,16 @@ Proof
   fs[mk_inst_def, is_pointer_preserving_op_def]
 QED
 
+val constructor_entry_actions = rhs (concl compile_deploy_entry_actions);
+val constructor_payable_check = rand (rator constructor_entry_actions);
+val constructor_entry_tail = rand (rand constructor_entry_actions);
+
 Triviality constructor_entry_tail_steps:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
   fn_ptr_ok P func /\ ce.ce_alloca_locals ==>
   ^(inst [alpha |-> ``:unit``] write_base_step) P first last func
     (ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE) reserved
-    (do registered <- compile_register_constructor_args
-         (ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE) args 0 data;
-        (if nr then let (_,_,_,view) = ce.ce_nonreentrant in
-          compile_nonreentrant_lock key tr view else return ());
-        exit_lbl <- fresh_label "ctor_exit";
-        compile_stmts (registered with ce_ctor_exit_label := SOME exit_lbl) NoLoop NoneT ss;
-        cs <- comp_get;
-        (if block_is_terminated cs then return () else emit_inst JMP [Label exit_lbl] []);
-        new_block exit_lbl;
-        (if nr then let (_,_,_,view) = ce.ce_nonreentrant in
-          compile_nonreentrant_unlock key tr view else return ());
-        compile_constructor_epilogue n cap imm
-     od)
+    (^constructor_entry_tail imm)
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
@@ -12657,8 +12649,152 @@ Proof
   ASM_SIMP_TAC bool_ss [LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND, comp_ignore_bind_def] >>
   match_mp_tac (SIMP_RULE bool_ss [comp_ignore_bind_def] (full_beta (Q.INST [
     `ce` |-> `ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE`,
-    `view` |-> `r2:bool`, `ctor_stmts` |-> `ss:stmt list`, `imm_sz` |-> `cap:num`,
-    `runtime_sz` |-> `n:num`, `imm_alloca` |-> `imm:operand`, `data_size` |-> `data:num`]
+    `view` |-> `r2:bool`, `ctor_stmts` |-> `stmts:stmt list`, `imm_sz` |-> `cap:num`,
+    `runtime_sz` |-> `n:num`, `imm_alloca` |-> `imm:operand`, `data_size` |-> `data_sz:num`, `key` |-> `nk:num`]
     write_step_constructor_after_fixed_base))) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> simp[]
+QED
+
+Triviality final_write_root_invariant:
+  ^write_root_invariant P first last func ce issued reserved last /\
+  (!i. MEM i (fn_insts func) ==> MEM i (added_insts first last)) ==>
+  ^function_write_roots P func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  PURE_REWRITE_TAC [EVERY_MEM] >> BETA_TAC >> rpt strip_tac >>
+  match_mp_tac (full_beta (Q.INST [`inst` |-> `e:instruction`, `st` |-> `last:compile_state`, `first` |-> `first:compile_state`,
+    `ce` |-> `ce:compile_env`, `issued` |-> `issued:string set`,
+    `reserved` |-> `reserved:string -> instruction -> bool`]
+    write_root_invariant_write)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (first_assum match_mp_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Triviality constructor_entry_cut_write_roots:
+  compile_generate_deploy T n cap args data_sz [] ce stmts pay nr nk tr
+    (initial_compile_state "__deploy") = ((),last) /\
+  fn_has_code (initial_compile_state "__deploy") last func /\
+  (!i. MEM i (fn_insts func) ==> MEM i (added_insts (initial_compile_state "__deploy") last)) /\
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  fn_ptr_ok P func /\ ce.ce_alloca_locals /\ ^empty_write_env ce ==>
+  ^function_write_roots P func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  qabbrev_tac `first = initial_compile_state "__deploy"` >>
+  qabbrev_tac `paycheck = ^constructor_payable_check` >>
+  Cases_on `paycheck first` >> rename1 `paycheck first = (u,checked)` >> Cases_on `u` >>
+  `^(inst [alpha |-> ``:unit``] no_write_step) (paycheck:unit compiler)` by
+    (qunabbrev_tac `paycheck` >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     MATCH_ACCEPT_TAC (full_beta no_write_check_not_payable)) >>
+  RULE_ASSUM_TAC full_beta >>
+  `ci_mono first checked` by
+    (qpat_assum `paycheck first = ((),checked)` (fn run =>
+       qpat_assum `!st. ci_mono st (SND (paycheck st)) /\ _`
+         (qspec_then `first` (ACCEPT_TAC o REWRITE_RULE [run, pairTheory.SND] o CONJUNCT1)))) >>
+  `EVERY (\i. ~is_pointer_preserving_op i.inst_opcode) (added_insts first checked)` by
+    (mp_tac (Q.INST [`s` |-> `first:compile_state`] constructor_payable_check_prefix) >>
+     qpat_assum `Abbrev (paycheck = _)`
+       (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     ASM_REWRITE_TAC [pairTheory.SND]) >>
+  `!imm. ^(inst [alpha |-> ``:unit``] write_base_step) P first last func
+      (ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE) (\v i. F)
+      (^constructor_entry_tail imm)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> gen_tac >>
+     match_mp_tac (full_beta (Q.INST [`reserved` |-> `\v:string i:instruction. F`]
+       constructor_entry_tail_steps)) >>
+     ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  `?imm new.
+    (if cap > 0 then
+      (?aid buf. compile_fixed_region_with_id cap checked = ((aid,buf),new) /\
+                 imm = buf.buf_operand)
+     else new = checked /\ imm = Lit 0w) /\
+    ^constructor_entry_tail imm new = ((),last)` by
+    (qpat_assum `compile_generate_deploy T _ _ _ _ [] _ _ _ _ _ _ _ = _` mp_tac >>
+     PURE_REWRITE_TAC [compile_deploy_entry_actions] >> CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     qpat_assum `Abbrev (paycheck = _)`
+       (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     PURE_REWRITE_TAC [comp_ignore_bind_def] >>
+     ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY] >>
+     Cases_on `cap > 0` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+     ASM_SIMP_TAC bool_ss [comp_bind_assoc, fragFuelTheory.comp_bind_return]
+     >- (Cases_on `compile_fixed_region_with_id cap checked` >> PairCases_on `q` >>
+         ASM_SIMP_TAC bool_ss [Once comp_bind_def, pairTheory.UNCURRY] >> simp[])
+     >> simp[]) >>
+  RULE_ASSUM_TAC (CONV_RULE (TOP_DEPTH_CONV BETA_CONV)) >>
+  qpat_assum `!imm. (!st. ci_mono st _) /\ _` (qspec_then `imm` (CONJUNCTS_THEN ASSUME_TAC)) >>
+  `ci_mono new last` by
+    (qpat_assum `!st. ci_mono st _` (qspec_then `new` mp_tac) >>
+     fs[comp_ignore_bind_def]) >>
+  `ci_mono checked new` by
+    (qpat_x_assum `if cap > 0 then _ else _` mp_tac >>
+     Cases_on `cap > 0` >> PURE_ASM_REWRITE_TAC [COND_CLAUSES]
+     >- (disch_then (qx_choosel_then [`aid`,`buf`] (CONJUNCTS_THEN2 ASSUME_TAC kall_tac)) >>
+         drule fixed_region_instruction >> disch_then strip_assume_tac >> first_assum ACCEPT_TAC)
+     >> simp[ci_mono_refl]) >>
+  `ci_mono checked last` by
+    (match_mp_tac (Q.INST [`b` |-> `new:compile_state`] ci_mono_trans) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `ci_mono first last` by
+    (match_mp_tac (Q.INST [`b` |-> `checked:compile_state`] ci_mono_trans) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `^write_root_invariant P first last func ce {} (\v i. F) first` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> match_mp_tac (full_beta write_root_invariant_start) >>
+     ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  RULE_ASSUM_TAC full_beta >>
+  mp_tac (full_beta (Q.INST [`m` |-> `paycheck:unit compiler`,
+    `ce` |-> `ce:compile_env`, `P` |-> `P:string -> num set`,
+    `first` |-> `first:compile_state`, `last` |-> `last:compile_state`, `func` |-> `func:ir_function`,
+    `reserved` |-> `\v:string i:instruction. F`] (INST_TYPE [alpha |-> ``:unit``] write_base_nonwriting))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qspecl_then [`{}:string set`,`first`,`()`,`checked`] mp_tac o CONJUNCT2) >>
+  impl_tac >- (ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `checked_issued` (CONJUNCTS_THEN2 kall_tac ASSUME_TAC)) >>
+  `?issued. ^write_root_invariant P first last func
+      (ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE) issued (\v i. F) new` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     Cases_on `cap > 0`
+     >- (qpat_x_assum `if cap > 0 then _ else _` mp_tac >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+         disch_then (qx_choosel_then [`aid`,`buf`] (CONJUNCTS_THEN2 ASSUME_TAC SUBST_ALL_TAC)) >>
+         mp_tac (full_beta (Q.INST [`st` |-> `checked:compile_state`,
+           `issued` |-> `checked_issued:string set`, `next` |-> `new:compile_state`,
+           `sz` |-> `cap:num`, `first` |-> `first:compile_state`, `last` |-> `last:compile_state`]
+           issue_initial_fixed_region)) >>
+         impl_tac
+         >- (ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+             qx_gen_tac `v` >> disch_tac >> qx_gen_tac `i` >> strip_tac >>
+             mp_tac (full_beta (Q.INST [`entry` |-> `new:compile_state`]
+               lowering_deploy_entry_immutable_base_output)) >>
+             impl_tac
+             >- (qunabbrev_tac `paycheck` >> qunabbrev_tac `first` >>
+                 CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+                 ASM_REWRITE_TAC [pairTheory.SND, GSYM arithmeticTheory.GREATER_DEF]) >>
+             disch_then (qspecl_then [`v`,`i`] match_mp_tac) >>
+             conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- (
+               match_mp_tac rich_listTheory.MEM_DROP_IMP >> qexists_tac `LENGTH (state_insts first)` >>
+                PURE_REWRITE_TAC [GSYM added_insts_def] >>
+                qpat_assum `!i. MEM i (fn_insts func) ==> _` match_mp_tac >> first_assum ACCEPT_TAC) >>
+             first_assum ACCEPT_TAC) >>
+         PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+         disch_then (qx_choose_then `vname` (CONJUNCTS_THEN2 SUBST_ALL_TAC ASSUME_TAC)) >>
+         qexists_tac `vname INSERT checked_issued` >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `if cap > 0 then _ else _` mp_tac >> PURE_ASM_REWRITE_TAC [COND_CLAUSES] >>
+     disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC kall_tac) >> qexists_tac `checked_issued` >>
+     `ce with ce_imm_alloca := NONE = ce` by simp[compile_env_component_equality] >>
+     PURE_REWRITE_TAC [ASSUME ``~(cap > (0:num))``, COND_CLAUSES,
+       ASSUME ``ce with ce_imm_alloca := NONE = ce``, AND_CLAUSES] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `ci_mono first checked /\ _ /\ _ /\ ?fixed. _`
+       (ACCEPT_TAC o funpow 3 CONJUNCT2)) >>
+  RULE_ASSUM_TAC full_beta >>
+  qpat_assum `!issued st v next. _ ==> _` (qspecl_then [`issued`,`new`,`()`,`last`] mp_tac) >>
+  impl_tac >- (conj_tac >- first_assum (ACCEPT_TAC o full_beta) >>
+    conj_tac >- fs[comp_ignore_bind_def] >> MATCH_ACCEPT_TAC ci_mono_refl) >>
+  disch_then (qx_choose_then `final_issued` (CONJUNCTS_THEN2 kall_tac ASSUME_TAC)) >>
+  match_mp_tac (full_beta (Q.INST [`first` |-> `first:compile_state`, `last` |-> `last:compile_state`,
+    `ce` |-> `ce with ce_imm_alloca := if cap > 0 then SOME imm else NONE`,
+    `issued` |-> `final_issued:string set`, `reserved` |-> `\v:string i:instruction. F`]
+    final_write_root_invariant)) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
