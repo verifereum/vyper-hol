@@ -1,6 +1,7 @@
 Theory algebraicOptRangeProofs
 Ancestors
-  rangeAnalysisDefs rangeAnalysisProofs algebraicOptDefs venomExecSemantics unitShapeDefs
+  rangeAnalysisDefs rangeAnalysisProofs algebraicOptDefs venomExecSemantics
+  unitShapeDefs o2UnitShapeDefs
   passSimulationDefs dfgAnalysisProps
 
 (* Coincident JNZ targets select the true-edge refinement.  This is a
@@ -344,7 +345,7 @@ Theorem ao_range_backedge_wf:
   wf_function ao_range_backedge_probe /\
   wf_ssa ao_range_backedge_probe /\
   fn_inst_wf ao_range_backedge_probe /\
-  EVERY label_positions_ok (fn_insts ao_range_backedge_probe)
+  EVERY o2_label_positions_ok (fn_insts ao_range_backedge_probe)
 Proof
   rpt conj_tac
   >- EVAL_TAC
@@ -683,7 +684,7 @@ End
 Theorem ao_range_external_wf:
   wf_function ao_range_external_probe /\
   fn_inst_wf ao_range_external_probe /\
-  EVERY label_positions_ok (fn_insts ao_range_external_probe)
+  EVERY o2_label_positions_ok (fn_insts ao_range_external_probe)
 Proof
   rpt conj_tac >> EVAL_TAC
 QED
@@ -1244,14 +1245,17 @@ Proof
   >- (unabbrev_all_tac >> gvs[listTheory.MEM] >> EVAL_TAC)
   >> (unabbrev_all_tac >> gvs[listTheory.MEM] >> EVAL_TAC)
 QED
+
 Theorem ao_range_source_jnz_distinct:
   !fn inst c t f.
-    EVERY label_positions_ok (fn_insts fn) /\
+    EVERY o2_label_positions_ok (fn_insts fn) /\
     MEM inst (fn_insts fn) /\
     inst.inst_opcode = JNZ /\
     inst.inst_operands = [c;Label t;Label f] ==> t <> f
 Proof
   rpt strip_tac >>
-  `label_positions_ok inst` by gvs[listTheory.EVERY_MEM] >>
-  gvs[unitShapeDefsTheory.label_positions_ok_def]
+  `o2_label_positions_ok inst` by gvs[listTheory.EVERY_MEM] >>
+  qpat_x_assum `o2_label_positions_ok inst` mp_tac >>
+  simp[Once o2_label_positions_ok_def] >>
+  simp[unitShapeDefsTheory.label_positions_ok_def]
 QED

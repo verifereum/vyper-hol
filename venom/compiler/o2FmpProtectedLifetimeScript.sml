@@ -9,7 +9,7 @@ Theorem fmp_stretch_protected_lifetime:
   lookup_function name X.ctx_functions = SOME f /\
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts f) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb f.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -19,7 +19,7 @@ Theorem fmp_stretch_protected_lifetime:
         ?pre post. bb.bb_instructions = pre ++ d::j::post)) ==>
   !x. code_end_var out.fpo_function x ==>
     ?d op. MEM d (fn_insts out.fpo_function) /\ d.inst_opcode = ADD /\
-      d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
+      d.inst_operands = [Label "code_end"; op] /\ d.inst_outputs = [x] /\
       (!k. MEM k (fn_insts out.fpo_function) /\ MEM x k.inst_outputs ==> k = d) /\
       (!bb j. MEM bb out.fpo_function.fn_blocks /\ MEM j bb.bb_instructions /\
         MEM (Var x) j.inst_operands ==>
@@ -38,6 +38,8 @@ Proof
     fs[o1_fn_shape_at_def, fn_is_context_entry_def] >>
   `fn_inst_ids_distinct out.fpo_function` by (
     drule_all fmp_stage_lowered_wf >> simp[wf_function_def]) >>
+  `fn_shape_ok_at ShapeO2 f` by fs[o1_fn_shape_at_def] >>
+  drule fn_shape_ok_at_dalloca_label_free >> strip_tac >>
   mp_tac (Q.INST [`g` |-> `out.fpo_function`, `ctx` |-> `observed.cu_context`,
     `runner` |-> `FST (fresh_ir_var sp)`] fmp_lowered_protected_lifetime) >>
   simp[]
