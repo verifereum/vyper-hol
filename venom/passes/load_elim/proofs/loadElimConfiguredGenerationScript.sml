@@ -212,6 +212,31 @@ Proof
   gvs[mem_write_ops_def, source_memory_write_ranges_def, fixed_source_write_range_def]
 QED
 
+Theorem le_configured_generation_location_range:
+  le_configured_context ctx /\ le_transfer_generates ctx inst key op /\
+  le_inst_operands_valid ctx.lctx_dfg inst s /\
+  eval_operand (HD inst.inst_operands) s = SOME w /\
+  (!v aid delta.
+    (HD inst.inst_operands = Var v \/
+     normalize_operand ctx.lctx_dfg [] (HD inst.inst_operands) = Var v) /\
+    load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key =
+      operand_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space (Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v ==>
+    ?b z. sites aid = SOME (b,z) /\ b <= w2n w /\
+       w2n w + addr_space_word_scale ctx.lctx_addr_space <= b + z /\
+       (!d. delta = SOME d ==> w2n w = b + d)) ==>
+  le_location_range sites (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space key)
+    (w2n w) (addr_space_word_scale ctx.lctx_addr_space)
+Proof
+  strip_tac >>
+  `MEM (HD inst.inst_operands) inst.inst_operands` by fs[le_transfer_generates_def] >>
+  drule_all le_inst_operands_valid_eval >> strip_tac >>
+  drule_all le_configured_generation_key_memloc >> strip_tac >>
+  qpat_x_assum `load_key_to_memloc _ _ _ _ = _` SUBST_ALL_TAC >>
+  irule le_operand_location_range >> simp[] >> metis_tac[]
+QED
+
 Theorem le_configured_unrooted_generation_range:
   le_configured_context ctx /\ le_transfer_generates ctx inst key op /\
   le_inst_operands_valid ctx.lctx_dfg inst s /\
@@ -221,11 +246,8 @@ Theorem le_configured_unrooted_generation_range:
     (w2n w) (addr_space_word_scale ctx.lctx_addr_space)
 Proof
   strip_tac >>
-  `MEM (HD inst.inst_operands) inst.inst_operands` by fs[le_transfer_generates_def] >>
-  drule_all le_inst_operands_valid_eval >> strip_tac >>
-  drule_all le_configured_generation_key_memloc >> strip_tac >>
-  qpat_x_assum `load_key_to_memloc _ _ _ _ = _` SUBST_ALL_TAC >>
-  irule le_operand_location_range >> simp[] >>
-  rpt strip_tac >> gvs[operand_to_memloc_def, basePtrDefsTheory.bp_segment_from_ops_def] >>
-  metis_tac[]
+  mp_tac (Q.INST [`ctx` |-> `ctx`, `inst` |-> `inst`, `key` |-> `key`, `op` |-> `op`,
+    `s` |-> `s`, `sites` |-> `sites`, `w` |-> `w`] le_configured_generation_location_range) >>
+  simp[] >> disch_then irule >> rpt strip_tac >>
+  gvs[operand_to_memloc_def, basePtrDefsTheory.bp_segment_from_ops_def]
 QED

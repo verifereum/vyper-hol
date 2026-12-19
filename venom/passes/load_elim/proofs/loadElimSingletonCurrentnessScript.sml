@@ -9,7 +9,7 @@ Ancestors
   loadElimDefs loadElimTransferProvenance dfgCorrectnessProof loadElimOperandValidity
   venomExecSemantics venomState venomEffects venomInst
   finite_map list pred_set words passSharedProps passSharedDefs venomWf venomMemDefs
-  memLocDefs arithmetic
+  memLocDefs arithmetic codegenRel
 
 Theorem le_mutable_no_write_read:
   MEM (space,eff) [(AddrSp_Memory,Eff_MEMORY);
@@ -128,6 +128,66 @@ Resume le_configured_retained_step_keeps[invalidation]:
 QED
 
 Finalise le_configured_retained_step_keeps
+
+Theorem le_memory_invalidation_write_range:
+  le_configured_context ctx /\ ctx.lctx_addr_space = AddrSp_Memory /\ inst_wf inst /\
+  le_inst_operands_valid ctx.lctx_dfg inst s /\
+  (ctx.lctx_config.lc_store = SOME inst.inst_opcode /\
+   wk = load_get_write_key ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory
+          (normalize_operand ctx.lctx_dfg []) inst \/
+   (is_copy_opcode inst.inst_opcode \/ inst.inst_opcode = EXTCODECOPY) /\
+   wk = LK_Loc (bp_get_write_location ctx.lctx_dfg ctx.lctx_bp inst AddrSp_Memory)) /\
+  MEM (off,len) (source_memory_write_ranges inst s) /\ 0 < len /\
+  (!ops w v aid delta.
+    mem_write_ops inst = SOME ops /\ eval_operand ops.iao_ofst s = SOME w /\ off = w2n w /\
+    (ops.iao_ofst = Var v \/ normalize_operand ctx.lctx_dfg [] ops.iao_ofst = Var v) /\
+    bp_ptr_from_op ctx.lctx_bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root ctx.lctx_dfg ctx.lctx_bp [] v ==>
+    ?b z. sites aid = SOME (b,z) /\ b <= off /\ off + len <= b + z /\
+          (!d. delta = SOME d ==> off = b + d)) ==>
+  le_location_range sites (load_key_to_memloc ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory wk) off len
+Proof
+  strip_tac
+  >- (`MEM (off,len) (le_space_write_ranges ctx.lctx_addr_space inst s)` by
+        simp[le_space_write_ranges_def] >>
+      drule_all le_configured_store_write_generation >> strip_tac >>
+      drule_all le_configured_store_opcode >> simp[] >> strip_tac >>
+      `inst.inst_opcode IN {MSTORE; MSTORE8; SSTORE; TSTORE}` by gvs[] >>
+      drule_all inst_wf_store_shape >> strip_tac >>
+      qpat_x_assum `wk = _` SUBST_ALL_TAC >>
+      qpat_assum `ctx.lctx_addr_space = _` (fn eq =>
+        mp_tac (REWRITE_RULE [eq] (Q.INST [`w` |-> `n2w off`, `op` |-> `value`,
+          `key` |-> `load_get_write_key ctx.lctx_dfg ctx.lctx_bp AddrSp_Memory
+            (normalize_operand ctx.lctx_dfg []) inst`] le_configured_generation_location_range))) >>
+      simp[w2n_n2w, LESS_MOD] >>
+      impl_tac
+      >- (rpt conj_tac
+          >- metis_tac[]
+          >> rpt strip_tac >>
+          qpat_x_assum `!ops w v aid delta. _`
+            (qspecl_then [
+              `<|iao_ofst := op1; iao_size := SOME (Lit 32w);
+                 iao_max_size := SOME (Lit 32w)|>`,
+              `n2w off`, `v`, `aid`, `delta`] mp_tac) >>
+          gvs[mem_write_ops_def, w2n_n2w, LESS_MOD]) >>
+      simp[]) >>
+  mp_tac (Q.INST [`dfg` |-> `ctx.lctx_dfg`, `bp` |-> `ctx.lctx_bp`]
+    le_copy_write_range_operands) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `wk = _` SUBST_ALL_TAC >>
+  simp[load_key_to_memloc_def] >>
+  qpat_x_assum `bp_get_write_location _ _ _ _ = _` (fn th => rewrite_tac[th]) >>
+  (mp_tac (Q.INST [`sites` |-> `sites`, `dfg` |-> `ctx.lctx_dfg`, `bp` |-> `ctx.lctx_bp`,
+      `ops` |-> `ops`, `s` |-> `s`, `w` |-> `x`, `len` |-> `len`] le_segment_location_range) >>
+   impl_tac
+   >- (simp[] >> conj_tac
+       >- (rpt strip_tac >> gvs[eval_operand_def]) >>
+       rpt strip_tac >>
+       qpat_x_assum `!ops w v aid delta. _`
+         (qspecl_then [`ops`, `x`, `v`, `aid`, `delta`] mp_tac) >>
+       impl_tac >- gvs[] >> gvs[]) >>
+   simp[])
+QED
 
 Theorem le_configured_retained_step_read_local:
   le_configured_context ctx /\
