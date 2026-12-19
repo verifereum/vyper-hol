@@ -5,7 +5,7 @@ Ancestors
   arithmetic list pred_set
   simplifyCfgDefs venomInstIdsProps venomFnInstsProofs rich_list relation pointerConfinedProps
 
-Triviality restore_window_endpoints_outside_mids:
+Theorem restore_window_endpoints_outside_mids:
   extend_restore_ok fn.fn_blocks opening a mids closing r ==>
   ~MEM opening mids /\ ~MEM closing mids
 Proof
@@ -342,17 +342,26 @@ Proof
   fs[MEM_FLAT, MEM_MAP] >> metis_tac[ALL_DISTINCT_EL_IMP, EL_MEM]
 QED
 
-Theorem inl_restore_same_position:
-  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
+Theorem inl_restore_same_position_ids:
+  fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
   i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
   EL i bb.bb_instructions = EL j cb.bb_instructions ==>
   bb = cb /\ i = j
 Proof
   strip_tac >>
   `ALL_DISTINCT (fn_insts fn)` by
-    metis_tac[wf_function_def, fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
+    metis_tac[fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
   fs[fn_insts_def, fn_insts_blocks_flat] >>
   metis_tac[distinct_block_instruction_positions]
+QED
+
+Theorem inl_restore_same_position:
+  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
+  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
+  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
+  bb = cb /\ i = j
+Proof
+  metis_tac[wf_function_def, inl_restore_same_position_ids]
 QED
 
 Theorem inl_restore_interior_as_positions:
@@ -389,8 +398,8 @@ Proof
   >- metis_tac[]
 QED
 
-Theorem inl_restore_interior_position:
-  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+Theorem inl_restore_interior_position_ids:
+  fn_inst_ids_distinct fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
   EVERY (\b. MEM b fn.fn_blocks) mids /\
   MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions ==>
   (MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r) <=>
@@ -402,8 +411,18 @@ Proof
         (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
          Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >>
          metis_tac[]) >>
-      metis_tac[inl_restore_same_position]) >>
+      metis_tac[inl_restore_same_position_ids]) >>
   metis_tac[]
+QED
+
+Theorem inl_restore_interior_position:
+  wf_function fn /\ MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+  EVERY (\b. MEM b fn.fn_blocks) mids /\
+  MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions ==>
+  (MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r) <=>
+   inl_restore_inside opening a mids closing r bb k)
+Proof
+  metis_tac[wf_function_def, inl_restore_interior_position_ids]
 QED
 
 
