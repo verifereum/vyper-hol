@@ -4397,8 +4397,8 @@ Resume peak_scope_compile_range[body]:
   irule peak_scope_program_op >>
   simp (ETA_AX :: peak_extend_window_targets_mk_inst :: peak_scope_stable_rules @ peak_scope_emit_rules) >>
   conj_tac >-
-    (Cases_on `rounds` >> simp[Abbr `live`, plain_operand_def,
-        stackPlanTypesTheory.is_label_operand_def]) >>
+    (Cases_on `rounds` >> Cases_on `start_op` >>
+     simp[Abbr `live`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
   conj_tac >- simp[Abbr `live`] >>
   gen_tac >> rename1 `emit_op EQ [_; end_val]` >>
   irule peak_scope_program_jmp >> simp peak_scope_stable_rules >>
