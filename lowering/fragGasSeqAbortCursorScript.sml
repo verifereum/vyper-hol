@@ -67,7 +67,7 @@ Resume run_inst_seq_abort_origin_ptr_cursor[continue]:
   `mem_safe_step 0 ctx h s` by simp[mem_safe_step_non_invoke] >>
   `gas_origin_ptr_edge retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (mid with vs_inst_idx := SUC s.vs_inst_idx),
-     step_prov PG G h mid, step_taint h s mid tn)` by
+     step_prov PG G h mid, mode_step_taint retaint h s mid tn)` by
     (drule_all straight_line_origin_ptr_edge_mem_safe >> simp[]) >>
   drule (cj 2 gas_origin_ptr_path_rules) >> simp[] >>
   disch_then irule >> first_x_assum irule >> simp[]
