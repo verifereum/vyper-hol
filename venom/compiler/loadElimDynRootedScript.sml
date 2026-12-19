@@ -6,7 +6,7 @@ Ancestors
   o1PassContract o1PassLift o2DynRootsDefs venomExecSemantics venomExecProofs cfgNormBase frameCfgBoundary venomFnInstsProofs venomInstProofs
   ptrDiscipline venomInst venomInstIdsProps venomState venomWf
   finite_map list rich_list words arithmetic pred_set
-  o2RootOccurrence analysisSimProofsBase
+  o2RootOccurrence analysisSimProofsBase loadElimReachableNormalize
 
 Definition le_dyn_value_def:
   le_dyn_value fn (vs : list_visit list) k <=>
@@ -406,7 +406,7 @@ Proof
   metis_tac[eval_phis_prev_bb]
 QED
 
-Theorem le_occ_available_assign_roots:
+Triviality le_occ_available_assign_roots:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
   le_occ_prefix C fn s0 es inst s /\
@@ -440,6 +440,23 @@ Proof
          op_root_def, FLOOKUP_set_prov]) >>
   mp_tac (Q.SPEC `eb.bb_instructions` phi_prefix_all_phi) >>
   simp[EVERY_MEM] >> disch_then (qspec_then `di` mp_tac) >> simp[]
+QED
+
+Theorem le_occ_available_normalize_roots:
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\ le_occ_prefix C fn s0 es inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ inst.inst_opcode <> PHI /\
+  (!u. op = Var u ==> def_available_at fn bb (SOME inst) u) /\
+  normalize_operand (dfg_build_function fn) visited op = Var v /\
+  R = FOLDL (le_occ_root_step fn) empty_roots es ==>
+  ?u. op = Var u /\ FLOOKUP R.re_vars u = FLOOKUP R.re_vars v
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label` by
+    metis_tac[lookup_block_MEM, le_occ_prefix_reachable] >>
+  irule le_reachable_normalize_var_relation >>
+  qexistsl [`bb`, `dfg_build_function fn`, `fn`, `inst`, `visited`] >> simp[] >>
+  metis_tac[le_occ_available_assign_roots]
 QED
 
 Definition le_occ_allocates_def[local]:

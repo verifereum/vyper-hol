@@ -515,39 +515,10 @@ Theorem le_available_normalize_ptrs:
   normalize_operand dfg visited op = Var v ==>
   ?u. op = Var u /\ bp_get_ptrs bp u = bp_get_ptrs bp v
 Proof
-  recInduct normalize_operand_ind >> rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      Cases_on `MEM v visited` >- gvs[Once normalize_operand_def] >>
-      Cases_on `FLOOKUP dfg.dfg_defs v` >- gvs[Once normalize_operand_def] >>
-      rename1 `FLOOKUP dfg.dfg_defs v = SOME di` >>
-      reverse (Cases_on `di.inst_opcode = ASSIGN`)
-      >- gvs[Once normalize_operand_def] >>
-      Cases_on `di.inst_operands` >- gvs[Once normalize_operand_def] >>
-      Cases_on `t` >> gvs[Once normalize_operand_def] >>
-      Cases_on `h` >> gvs[Once normalize_operand_def] >>
-      rename1 `di.inst_operands = [Var src]` >>
-      `dfg_get_def (dfg_build_function fn) v = SOME di` by simp[dfg_get_def_def] >>
-      drule dfg_build_function_correct >> strip_tac >>
-      `?db. MEM db fn.fn_blocks /\ MEM di db.bb_instructions` by
-        metis_tac[fn_insts_mem_block] >>
-      `inst_wf di` by metis_tac[fn_inst_wf_def] >>
-      `di.inst_outputs = [v]` by
-        (fs[inst_wf_def] >> Cases_on `di.inst_outputs` >> gvs[] >>
-         Cases_on `t` >> gvs[]) >>
-      `ssa_form fn` by metis_tac[le_reachable_ssa_unique] >>
-      `fn_reachable fn db.bb_label` by
-        metis_tac[le_available_definition_reachable, MEM] >>
-      `def_available_at fn db (SOME di) src` by
-        (irule le_reachable_ssa_ordinary_available >> simp[]) >>
-      `def_available_at fn bb (SOME inst) src` by
-        (irule le_available_via_definition >> simp[] >>
-         qexistsl [`db`, `di`, `v`] >> simp[]) >>
-      `bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) v =
-       bp_get_ptrs (bp_analyze (cfg_analyze fn) fn) src` by
-        metis_tac[le_bp_available_assign_ptrs] >>
-      metis_tac[])
-  >- simp[normalize_operand_def]
-  >- simp[normalize_operand_def]
+  rpt strip_tac >>
+  irule le_reachable_normalize_var_relation >>
+  qexistsl [`bb`, `dfg`, `fn`, `inst`, `visited`] >> simp[] >>
+  metis_tac[le_bp_available_assign_ptrs, le_reachable_ssa_unique]
 QED
 
 Triviality le_bp_phi_scan_before[local]:
