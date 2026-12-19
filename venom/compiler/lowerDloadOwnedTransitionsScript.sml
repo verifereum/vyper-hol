@@ -108,7 +108,8 @@ Resume ld_owned_endpoint_next_static[align]:
     vs0 C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
     fn next g.lf_src` by
     (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC [th]) >>
-     irule frame_reachable_while_next >> metis_tac[]) >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.SPEC `F` frame_reachable_while_next)) >>
+     metis_tac[]) >>
   `ld_sync lo P C vs0 stk PG (step_prov PG G inst ss)
      (step_taint inst s ss tn) fn next g.lf_src g.lf_tgt Ar (g::fs) N` by metis_tac[] >>
   simp[NoAsms, Abbr `Goal`] >>
