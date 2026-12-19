@@ -70,10 +70,10 @@ Proof
 QED
 
 Theorem gas_outcome_full_mods_source_cong:
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R /\
   (!gs. source' (es with gas_obs := gs) = source (es with gas_obs := gs)) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source'
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source'
     (es, s, G, tn) Q R
 Proof
   rw[gas_outcome_full_mods_def, gas_bad_storage_at_def] >>
