@@ -4,7 +4,8 @@ Ancestors
   venomWf venomInst simplifyCfgDefs unitShapeDefs venomWeakSsaDefs venomPassDispatcher
   o2ScfgDjumpSccpO2Shape o2ScfgDjumpSccpShape o2ScfgDjumpSccp sccpWeakSsa
   o2ScfgOpcodeAbsenceEarly o2ScfgOpcodeAbsenceLocal o2ScfgOpcodeAbsenceFrame o2ScfgOpcodeAbsenceSsa
-  o2ScfgOpcodeAbsenceCfg o2ScfgOpcodeAbsenceMemMerge o2ScfgOpcodeAbsenceAlgebraic list
+  o2ScfgOpcodeAbsenceCfg o2ScfgOpcodeAbsenceMemMerge o2ScfgOpcodeAbsenceAlgebraic
+  copyFwdOpcodes list
 
 Theorem o2_sccp_row:
   !b rp unit s f out.
@@ -32,6 +33,16 @@ Proof
   >- metis_tac[scfg_sccp_entry_facts]
   >- metis_tac[scfg_fn_ok_weak_ssa, sccp_ssa_weak, scfg_sccp_entry_facts] >>
   metis_tac[scfg_sccp_entry_facts]
+QED
+
+Triviality forwarding_opcode_absence:
+  (!inst. MEM inst (fn_insts g) ==>
+    inst.inst_opcode = NOP \/
+    ?src. MEM src (fn_insts f) /\ inst.inst_opcode = src.inst_opcode) ==>
+  excluded <> NOP /\ EVERY (\i. i.inst_opcode <> excluded) (fn_insts f) ==>
+  EVERY (\i. i.inst_opcode <> excluded) (fn_insts g)
+Proof
+  simp[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem o2_fn_pass_preserves_opcode_absence:
@@ -63,10 +74,13 @@ Proof
       scfg_opcode_absence_mem_merge, scfg_opcode_absence_branch,
       scfg_opcode_absence_assert_combiner, scfg_opcode_absence_fmp_prune,
       scfg_opcode_absence_sue, scfg_opcode_absence_cfg_norm]
+    val forwarding = map (MATCH_MP forwarding_opcode_absence o Q.GEN `inst`)
+        [ircf_opcode_origin, ricf_opcode_origin]
     fun cases opcode =
       (first_assum (mp_tac o MATCH_MP (at_opcode opcode scfg_opcode_absence_simplify)) >>
        fs[] >> NO_TAC) ::
-      map (fn th => drule_all_then ACCEPT_TAC (at_opcode opcode th)) direct
+      map (fn th => drule_all_then ACCEPT_TAC (at_opcode opcode th)) direct @
+      map (fn th => irule (at_opcode opcode th) >> first_assum ACCEPT_TAC) forwarding
   in
     FIRST (cases `MEMTOP` @ cases `DJMP`)
   end

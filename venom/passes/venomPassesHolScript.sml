@@ -84,6 +84,7 @@ Ancestors
   (* invoke copy forwarding *)
   internalReturnCopyFwdProofs
   readonlyInvokeCopyFwdProofs
+  copyFwdOpcodes
   (* SSA insertion for variables absent from liveness *)
   o1LabelFlowOwnPreWalk
   o1LabelFlowOwnFirstSsa
