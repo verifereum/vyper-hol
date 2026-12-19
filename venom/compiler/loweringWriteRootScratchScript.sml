@@ -3883,6 +3883,87 @@ Proof
   SIMP_TAC bool_ss []
 QED
 
+Triviality write_step_store_aggregate_member:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+    (\v. ^write_base_invariant P first last func ce reserved) ==>
+  ^(inst [alpha |-> ``:unit``] write_step) last
+    (^write_at P first last func ce reserved buf)
+    (do vv <- cfn cenv (expr_type e) e;
+        dst <- emit_op ADD [buf; Lit (n2w off)];
+        v <- unwrap_value cenv vv;
+        compile_store_memory cenv v dst ty (lowered_value_type cenv e)
+     od)
+    (\u. ^write_at P first last func ce reserved buf)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  write_bind_tac ``:vyper_value`` `\vv. ^write_at P first last func ce reserved buf` >>
+  conj_tac
+  >- (ho_match_mp_tac (full_beta (Q.INST [
+        `frame` |-> `\issued. ^usable_write_operand P func issued buf`]
+        (INST_TYPE [alpha |-> ``:vyper_value``] write_step_keep_issued))) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      MATCH_ACCEPT_TAC (GEN_ALL (full_beta usable_write_operand_mono))) >>
+  qx_gen_tac `vv` >>
+  ho_match_mp_tac (full_beta write_step_add_literal_bind) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `dst` >>
+  write_bind_tac ``:operand`` `\v. ^write_at P first last func ce reserved dst` >>
+  conj_tac
+  >- (match_mp_tac (full_beta write_step_operand_frame) >>
+      match_mp_tac (full_beta write_step_unwrap_value) >> simp[]) >>
+  gen_tac >> match_mp_tac (full_beta write_step_store_memory) >> simp[]
+QED
+
+fun write_aggregate_member_tac member tail result_ty post =
+  mp_tac (full_beta (Q.INST [
+    `pre` |-> `^write_at P first last func ce reserved buf`,
+    `midpost` |-> `^write_at P first last func ce reserved buf`,
+    `final` |-> post, `m` |-> member, `tail` |-> tail]
+    (INST_TYPE [alpha |-> ``:unit``, beta |-> result_ty] write_step_ignore_bind))) >>
+  impl_tac
+  >- (conj_tac
+      >- (match_mp_tac (full_beta write_step_store_aggregate_member) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          first_assum match_mp_tac >> simp[MEM]) >>
+      first_assum (irule o SPEC_ALL) >>
+      gen_tac >> disch_tac >> first_assum match_mp_tac >> simp[MEM]) >>
+  REPEAT (CHANGED_TAC (PURE_REWRITE_TAC [comp_ignore_bind_def, comp_bind_assoc] >>
+                       BETA_TAC)) >> DISCH_THEN ACCEPT_TAC;
+
+Triviality write_step_make_array_elems:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  !es idx.
+    (!e. MEM e es ==> ^(inst [alpha |-> ``:vyper_value``] write_step) last
+      (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+      (\v. ^write_base_invariant P first last func ce reserved)) ==>
+    ^(inst [alpha |-> ``:operand``] write_step) last
+      (^write_at P first last func ce reserved buf)
+      (compile_make_array_elems cfn cenv es ty elem_sz length_word buf idx)
+      (\v. ^write_at P first last func ce reserved buf)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >> Induct
+  >- (PURE_REWRITE_TAC [exprLoweringTheory.compile_make_array_elems_def, MEM, IMP_CLAUSES, FORALL_SIMP] >>
+      MATCH_ACCEPT_TAC (full_beta (Q.INST [
+        `pre` |-> `^write_at P first last func ce reserved buf`]
+        (INST_TYPE [alpha |-> ``:operand``] write_step_return_frame)))) >>
+  rpt gen_tac >> disch_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_make_array_elems_def, LET_THM] >>
+  BETA_TAC >>
+  write_aggregate_member_tac
+    `do vv <- cfn cenv (expr_type h) h;
+        dst <- emit_op ADD [buf; Lit (n2w (if length_word then 32 + idx * elem_sz else idx * elem_sz))];
+        v <- unwrap_value cenv vv;
+        compile_store_memory cenv v dst ty (lowered_value_type cenv h)
+     od`
+    `compile_make_array_elems cfn cenv es ty elem_sz length_word buf (idx + 1)`
+    ``:operand`` `\v. ^write_at P first last func ce reserved buf`
+QED
+
 Triviality no_write_fresh_vars:
   !n. ^(inst [alpha |-> ``:string list``] no_write_step) (fresh_vars n)
 Proof
