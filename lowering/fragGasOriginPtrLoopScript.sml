@@ -282,7 +282,7 @@ Theorem emitted_origin_ptr_path:
     !pre i post u. emitted_insts st st' = pre ++ i::post /\
       run_inst_seq pre s = OK u ==>
       unitTransformDefs$dalloca_no_wrap i u) /\
-  inst_seq_ptr retaint D lo ctx func PG G tn (emitted_insts st st') s H qt /\
+  inst_seq_ptr F D lo ctx func PG G tn (emitted_insts st st') s H qt /\
   run_inst_seq (emitted_insts st st') s = OK t ==>
   gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG) (s, G, tn) []
     (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts), H, qt)
