@@ -3938,61 +3938,75 @@ Proof
   simp[comp_get_def, ci_mono_refl, added_insts_empty]
 QED
 
-Triviality contained_local_invokes:
-  (!ce name ty. ^contained_env_invokes func Q (declare_local ce name ty)) /\
-  (!ce name. ^contained_unit_invokes func Q (emit_local_alloca ce name)) /\
-  (!lbl. ^contained_unit_invokes func Q (emit_jmp_if_not_terminated lbl))
+val contained_unit_invokes_guarded = inst [alpha |-> ``:unit``] contained_invokes_guarded;
+val contained_env_invokes_guarded = inst [alpha |-> ``:compile_env``] contained_invokes_guarded;
+
+fun invokes_of_contained th = DISCH_ALL (cj 2 (UNDISCH (SPEC_ALL th)));
+
+fun stmt_contained_steps_tac thms =
+  rpt (FIRST [
+    CHANGED_TAC (invoke_contained_steps_tac_guarded thms),
+    ho_match_mp_tac (invokes_of_contained added_insts_contained_bind_guarded) >> conj_tac,
+    ho_match_mp_tac (invokes_of_contained added_insts_contained_ignore_guarded) >> conj_tac,
+    (Cases_on `raw_code` >> fs[FORALL_AND_THM] >> NO_TAC)]);
+
+Triviality contained_local_invokes_guarded:
+  (!ce name ty. ^contained_env_invokes_guarded func Q (declare_local ce name ty)) /\
+  (!ce name. ^contained_unit_invokes_guarded func Q (emit_local_alloca ce name)) /\
+  (!lbl. ^contained_unit_invokes_guarded func Q (emit_jmp_if_not_terminated lbl))
 Proof
   BETA_TAC >> rpt conj_tac >> rpt gen_tac
   >- (simp[declare_local_def, LET_THM] >> IF_CASES_TAC >>
       simp[added_insts_return_every] >>
-      invoke_contained_steps_tac [added_insts_fresh_var_every])
+      stmt_contained_steps_tac [added_insts_fresh_var_every])
   >- (simp[emit_local_alloca_def, added_insts_return_every, fixed_emit_no_invoke] >>
       rpt BasicProvers.TOP_CASE_TAC >>
       simp[added_insts_return_every, fixed_emit_no_invoke]) >>
   simp[emit_jmp_if_not_terminated_def, added_insts_return_every, fixed_emit_no_invoke] >>
-  invoke_contained_steps_tac [added_insts_comp_get_every] >>
+  stmt_contained_steps_tac [added_insts_comp_get_every] >>
   rename1 `block_is_terminated current` >> Cases_on `block_is_terminated current` >>
   simp[added_insts_return_every, fixed_emit_no_invoke]
 QED
 
-Triviality declaration_env_invokes:
+Triviality declaration_env_invokes_guarded:
   (!ce name ty st. E ce ==>
      E (FST (declare_local ce name ty st))) /\
-  E ce /\ (!inner. E inner ==> ^contained_unit_invokes func Q (k inner)) ==>
-  ^contained_unit_invokes func Q (comp_bind (declare_stmt_local ce stmt) k)
+  E ce /\ (!inner. E inner ==> ^contained_unit_invokes_guarded func Q (k inner)) ==>
+  ^contained_unit_invokes_guarded func Q (comp_bind (declare_stmt_local ce stmt) k)
 Proof
   BETA_TAC >> strip_tac >> Cases_on `stmt` >>
   simp[declare_stmt_local_def, fragFuelTheory.comp_bind_return] >>
   TRY (first_x_assum match_mp_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
+  TRY (qpat_assum `!inner. E inner ==> _` (qspec_then `ce` mp_tac) >>
+       Cases_on `raw_code` >> simp[] >> NO_TAC) >>
   qx_gen_tac `st` >>
   Cases_on `declare_local ce s t st` >>
   rename1 `declare_local ce name ty st = (inner,declared)` >>
   `E inner` by
     (first_x_assum (qspecl_then [`ce`,`name`,`ty`,`st`] mp_tac) >> simp[]) >>
-  `ci_mono st declared /\ (fn_has_code st declared func ==>
+  `ci_mono st declared /\ (raw_code \/ fn_has_code st declared func ==>
      EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts st declared))` by
     (mp_tac (Q.INST [`func` |-> `func`,`Q` |-> `Q`]
-       (cj 1 (BETA_RULE contained_local_invokes))) >>
-     disch_then (qspecl_then [`ce`,`name`,`ty`,`st`] mp_tac) >> simp[]) >>
+       (cj 1 (BETA_RULE contained_local_invokes_guarded))) >>
+     disch_then (qspecl_then [`ce`,`name`,`ty`,`st`] mp_tac) >> Cases_on `raw_code` >> simp[]) >>
   Cases_on `k inner declared` >> rename1 `k inner declared = (u,finished)` >>
-  `ci_mono declared finished /\ (fn_has_code declared finished func ==>
+  `ci_mono declared finished /\ (raw_code \/ fn_has_code declared finished func ==>
      EVERY (\i. i.inst_opcode = INVOKE ==> Q i) (added_insts declared finished))` by
     (first_x_assum (qspec_then `inner` mp_tac) >> simp[] >>
-     disch_then (qspec_then `declared` mp_tac) >> simp[]) >>
+     disch_then (qspec_then `declared` mp_tac) >> Cases_on `raw_code` >> simp[]) >>
   simp[comp_bind_def] >>
-  irule added_insts_contained_join >> qexists_tac `declared` >> simp[]
+  irule added_insts_contained_join_guarded >> qexists_tac `declared` >> Cases_on `raw_code` >> fs[]
 QED
 
-Triviality statement_fixed_steps_invokes:
-  (!bop a b ty lo hi. ^contained_operand_invokes func Q (compile_binop bop a b ty lo hi)) /\
-  (!ctor imm loc dst v. ^contained_unit_invokes func Q (compile_ptr_store ctor imm loc dst v)) /\
-  (!imm dst v loc. ^contained_unit_invokes func Q (compile_store_at_loc imm dst v loc)) /\
-  (!a b n bound signed. ^contained_unit_invokes func Q (compile_range_bound_checks a b n bound signed)) /\
-  (!ce src dst n loc slots dt et. ^contained_unit_invokes func Q
+Triviality statement_fixed_steps_invokes_guarded:
+  (!bop a b ty lo hi. ^contained_operand_invokes_guarded func Q (compile_binop bop a b ty lo hi)) /\
+  (!ctor imm loc dst v. ^contained_unit_invokes_guarded func Q (compile_ptr_store ctor imm loc dst v)) /\
+  (!imm dst v loc. ^contained_unit_invokes_guarded func Q (compile_store_at_loc imm dst v loc)) /\
+  (!a b n bound signed. ^contained_unit_invokes_guarded func Q (compile_range_bound_checks a b n bound signed)) /\
+  (!ce src dst n loc slots dt et. ^contained_unit_invokes_guarded func Q
      (compile_iter_elem_copy ce src dst n loc slots dt et)) /\
-  (!cenv. ^contained_unit_invokes func Q (compile_return_unlock cenv)) /\
-  (!cenv msg ty n. ^contained_unit_invokes func Q (compile_revert_with_reason cenv msg ty n))
+  (!cenv. ^contained_unit_invokes_guarded func Q (compile_return_unlock cenv)) /\
+  (!cenv msg ty n. ^contained_unit_invokes_guarded func Q (compile_revert_with_reason cenv msg ty n))
 Proof
   BETA_TAC >>
   strip_assume_tac code_prefix_frame_primitives >>
@@ -4052,180 +4066,187 @@ Proof
        map no_invoke_opcode_rule [outcomes_free_bytelike_literal])
 QED
 
-Triviality contained_reason_message_invokes:
-  ^contained_value_invokes func Q (compile_expr ce (expr_type e) e) ==>
-  ^contained_value_invokes func Q (compile_reason_message ce e)
+Triviality contained_reason_message_invokes_guarded:
+  ^contained_value_invokes_guarded func Q (compile_expr ce (expr_type e) e) ==>
+  ^contained_value_invokes_guarded func Q (compile_reason_message ce e)
 Proof
   BETA_TAC >> strip_tac >> Cases_on `e` >>
-  simp[compile_reason_message_def] >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  simp[compile_reason_message_def] >> TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM] >> NO_TAC) >>
   rename1 `compile_reason_message ce (Literal ty lit)` >>
   Cases_on `ty` >> simp[compile_reason_message_def] >>
-  TRY (fs[compile_reason_message_def, expr_type_def] >> NO_TAC) >>
+  TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM, compile_reason_message_def, expr_type_def] >> NO_TAC) >>
   rename1 `compile_reason_message ce (Literal (BaseT bt) lit)` >>
   Cases_on `bt` >> Cases_on `lit` >> simp[compile_reason_message_def] >>
-  TRY (fs[expr_type_def] >> NO_TAC) >>
-  invoke_contained_steps_tac [bytelike_literal_no_invoke]
+  TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM, expr_type_def] >> NO_TAC) >>
+  stmt_contained_steps_tac [bytelike_literal_no_invoke]
 QED
 
-Triviality contained_assert_raise_small:
+Triviality contained_assert_raise_small_guarded:
   (!e ty. ~supported_expr_exists R e ==>
-    ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
-  ^contained_unit_invokes func Q (compile_stmt ce lc ty Pass) /\
+    ^contained_value_invokes_guarded func Q (compile_expr ce ty e)) ==>
+  ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty Pass) /\
   (!e. ~supported_expr_exists R e ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Expr e))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Expr e))) /\
   (!e. ~supported_expr_exists R e ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assert e AssertBare))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Assert e AssertBare))) /\
   (!e. ~supported_expr_exists R e ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assert e AssertUnreachable))) /\
-  ^contained_unit_invokes func Q (compile_stmt ce lc ty (Raise RaiseBare)) /\
-  (^contained_unit_invokes func Q (compile_stmt ce lc ty Break) /\
-   ^contained_unit_invokes func Q (compile_stmt ce lc ty Continue))
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Assert e AssertUnreachable))) /\
+  ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Raise RaiseBare)) /\
+  (^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty Break) /\
+   ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty Continue))
 Proof
   BETA_TAC >> strip_tac >>
   `!e ty. ~supported_expr_exists R e ==>
-    ^contained_operand_invokes func Q (lower_value compile_expr ce ty e)` by
+    ^contained_operand_invokes_guarded func Q (lower_value compile_expr ce ty e)` by
     (BETA_TAC >> rpt gen_tac >> strip_tac >>
-     match_mp_tac contained_lower_value_invokes >> simp[]) >>
+     match_mp_tac (BETA_RULE contained_lower_value_invokes_guarded) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   rule_assum_tac BETA_RULE >>
   rpt conj_tac >> rpt gen_tac >> TRY disch_tac >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
   TRY (simp[compile_empty_revert_def, LET_THM] >> NO_TAC) >>
-  invoke_contained_steps_tac [] >>
+  stmt_contained_steps_tac [] >>
   TRY (Cases_on `lc` >> simp[compile_stmt_def, fixed_emit_no_invoke, added_insts_return_every] >>
-       invoke_contained_steps_tac [] >> NO_TAC) >>
+       stmt_contained_steps_tac [] >> NO_TAC) >>
   PURE_REWRITE_TAC [compile_empty_revert_def] >>
-  invoke_contained_steps_tac []
+  stmt_contained_steps_tac []
 QED
 
-Triviality contained_saved_log_topics_invokes:
-  !rows. ^(inst [alpha |-> ``:operand list``] contained_invokes) func Q
+Triviality contained_saved_log_topics_invokes_guarded:
+  !rows. ^(inst [alpha |-> ``:operand list``] contained_invokes_guarded) func Q
     (compile_log_saved_topics ce rows)
 Proof
   BETA_TAC >>
-  `!src flag. ^contained_operand_invokes func Q (compile_encode_log_topic src flag)` by
+  `!src flag. ^contained_operand_invokes_guarded func Q (compile_encode_log_topic src flag)` by
     (BETA_TAC >> rpt gen_tac >> Cases_on `flag` >> simp[contextTheory.compile_encode_log_topic_def] >>
-     invoke_contained_steps_tac []) >>
+     stmt_contained_steps_tac []) >>
   rule_assum_tac BETA_RULE >>
   Induct >> simp[compile_log_saved_topics_def, added_insts_return_every] >>
   gen_tac >> PairCases_on `h` >> simp[compile_log_saved_topics_def] >>
-  invoke_contained_steps_tac [ci_mono_unwrap_value, staging_steps_no_invoke,
+  stmt_contained_steps_tac [ci_mono_unwrap_value, staging_steps_no_invoke,
     no_invoke_steps_imply_contained]
 QED
 
-Triviality contained_positional_snapshots_invokes:
-  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q
+Triviality contained_positional_snapshots_invokes_guarded:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes_guarded func Q
     (compile_expr ce ty e)) /\
   ~supported_exprs_exists R es ==>
-  ^contained_values_invokes func Q
+  ^contained_values_invokes_guarded func Q
     (compile_ext_call_args compile_expr ce [] (MAP (lowered_value_type ce) es) es)
 Proof
   BETA_TAC >> strip_tac >> mp_tac (Q.SPECL [`es`,
     `MAP (lowered_value_type ce) es`,`compile_expr`,`ce`,`[]`,`func`,`Q`]
-      contained_ext_call_args_invokes) >>
+      contained_ext_call_args_invokes_guarded) >>
   fs[supported_exprs_exists_every, EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality contained_custom_error_invokes:
-  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q
+Triviality contained_custom_error_invokes_guarded:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes_guarded func Q
     (compile_expr ce ty e)) /\
   ~supported_exprs_exists R (custom_error_exprs err) ==>
-  ^contained_unit_invokes func Q (compile_revert_with_custom_error ce err)
+  ^contained_unit_invokes_guarded func Q (compile_revert_with_custom_error ce err)
 Proof
-  strip_tac >> drule contained_positional_snapshots_invokes >>
+  strip_tac >> drule contained_positional_snapshots_invokes_guarded >>
   disch_then (qspec_then `custom_error_exprs err` mp_tac) >> simp[] >>
   strip_tac >> Cases_on `err` >> BETA_TAC >>
   simp[compile_revert_with_custom_error_def, LET_THM] >>
   rename1 `ce.ce_error_info (nsid_to_string id)` >>
   Cases_on `ce.ce_error_info (nsid_to_string id)` >> simp[fixed_emit_no_invoke] >>
   rule_assum_tac BETA_RULE >>
-  invoke_contained_steps_tac [create_operand_copies_no_invoke] >>
-  IF_CASES_TAC >> invoke_contained_steps_tac [create_operand_copies_no_invoke]
+  stmt_contained_steps_tac [create_operand_copies_no_invoke] >>
+  IF_CASES_TAC >> stmt_contained_steps_tac [create_operand_copies_no_invoke]
 QED
 
-Triviality contained_log_invokes:
-  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q
+Triviality contained_log_invokes_guarded:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes_guarded func Q
     (compile_expr ce ty e)) /\
   ~supported_exprs_exists R es ==>
-  ^contained_unit_invokes func Q (compile_stmt ce lc ty (Log id es))
+  ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Log id es))
 Proof
-  strip_tac >> imp_res_tac contained_positional_snapshots_invokes >>
+  strip_tac >> imp_res_tac contained_positional_snapshots_invokes_guarded >>
   BETA_TAC >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
   Cases_on `ce.ce_event_info (nsid_to_string id)` >> simp[fixed_emit_no_invoke] >>
   PairCases_on `x` >> simp[] >> rule_assum_tac BETA_RULE >>
-  invoke_contained_steps_tac
-    [SIMP_RULE (srw_ss()) [FORALL_AND_THM] (BETA_RULE contained_saved_log_topics_invokes)]
-  >- (MATCH_ACCEPT_TAC (cj 2 (Q.SPECL [`raw_topics`,`st`]
-        (BETA_RULE contained_saved_log_topics_invokes)))) >>
-  IF_CASES_TAC >> invoke_contained_steps_tac [create_operand_copies_no_invoke]
+  stmt_contained_steps_tac
+    [SIMP_RULE (srw_ss()) [FORALL_AND_THM] (BETA_RULE contained_saved_log_topics_invokes_guarded)]
+  >>
+  IF_CASES_TAC >> stmt_contained_steps_tac [create_operand_copies_no_invoke]
 QED
 
-val revert_reason_invokes = SPEC_ALL (cj 7 (BETA_RULE statement_fixed_steps_invokes));
+val revert_reason_invokes = SPEC_ALL (cj 7 (BETA_RULE statement_fixed_steps_invokes_guarded));
 
-Triviality contained_assert_raise_invokes:
+Triviality contained_assert_raise_invokes_guarded:
   (!e ty. ~supported_expr_exists R e ==>
-    ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
+    ^contained_value_invokes_guarded func Q (compile_expr ce ty e)) ==>
   (!e ar. ~supported_stmt_expr_exists R (Assert e ar) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assert e ar))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Assert e ar))) /\
   (!rr. ~supported_stmt_expr_exists R (Raise rr) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Raise rr)))
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Raise rr)))
 Proof
   strip_tac >> rule_assum_tac BETA_RULE >>
-  drule (BETA_RULE contained_assert_raise_small) >>
+  drule (BETA_RULE contained_assert_raise_small_guarded) >>
   disch_then (qspecl_then [`ty`,`lc`] strip_assume_tac) >>
-  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
   `!e ty. ~supported_expr_exists R e ==>
-    ^contained_operand_invokes func Q (lower_value compile_expr ce ty e)` by
+    ^contained_operand_invokes_guarded func Q (lower_value compile_expr ce ty e)` by
     (BETA_TAC >> rpt gen_tac >> strip_tac >>
-     match_mp_tac contained_lower_value_invokes >> simp[]) >>
+     match_mp_tac (BETA_RULE contained_lower_value_invokes_guarded) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   `!e. ~supported_expr_exists R e ==>
-    ^contained_value_invokes func Q (compile_reason_message ce e)` by
-    (BETA_TAC >> metis_tac[BETA_RULE contained_reason_message_invokes]) >>
+    ^contained_value_invokes_guarded func Q (compile_reason_message ce e)` by
+    (BETA_TAC >> metis_tac[BETA_RULE contained_reason_message_invokes_guarded]) >>
   `!err. ~EXISTS (supported_expr_exists R) (custom_error_exprs err) ==>
-    ^contained_unit_invokes func Q (compile_revert_with_custom_error ce err)` by
-    (BETA_TAC >> gen_tac >> strip_tac >> irule (BETA_RULE contained_custom_error_invokes) >>
-     qexists_tac `R` >> simp[supported_exprs_exists_every, EVERY_MEM, EXISTS_MEM]) >>
+    ^contained_unit_invokes_guarded func Q (compile_revert_with_custom_error ce err)` by
+    (BETA_TAC >> gen_tac >> strip_tac >>
+     match_mp_tac (BETA_RULE (Q.INST [`R` |-> `R`] contained_custom_error_invokes_guarded)) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `~EXISTS _ (custom_error_exprs err)` mp_tac >>
+     simp_tac bool_ss [supported_exprs_exists_every, EVERY_MEM, EXISTS_MEM,
+       NOT_EXISTS_THM, DE_MORGAN_THM, GSYM IMP_DISJ_THM]) >>
   rule_assum_tac BETA_RULE >>
   BETA_TAC >> conj_tac
   >- (gen_tac >> Cases >>
-      simp[supported_stmt_expr_exists_def, supported_assert_exists_def] >> strip_tac >> simp[] >>
+      simp[supported_stmt_expr_exists_def, supported_assert_exists_def] >> strip_tac >>
+      TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM] >> NO_TAC) >>
       PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
-      invoke_contained_steps_tac [] >>
+      stmt_contained_steps_tac [] >>
       FIRST (map MATCH_ACCEPT_TAC [revert_reason_invokes, cj 2 revert_reason_invokes])) >>
   Cases >> simp[supported_stmt_expr_exists_def, supported_raise_exists_def] >> TRY strip_tac >>
+  TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM] >> NO_TAC) >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM, fixed_emit_no_invoke] >>
-  invoke_contained_steps_tac [] >>
+  stmt_contained_steps_tac [] >>
   FIRST (map MATCH_ACCEPT_TAC [revert_reason_invokes, cj 2 revert_reason_invokes])
 QED
 
-Triviality contained_stmts_cons_invokes:
+Triviality contained_stmts_cons_invokes_guarded:
   (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
   E ce /\ (!cs inner. ~block_is_terminated cs /\ E inner ==>
-    ^contained_unit_invokes func Q (compile_stmt inner lc ty s) /\
-    ^contained_unit_invokes func Q (compile_stmts inner lc ty ss)) ==>
-  ^contained_unit_invokes func Q (compile_stmts ce lc ty (s::ss))
+    ^contained_unit_invokes_guarded func Q (compile_stmt inner lc ty s) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmts inner lc ty ss)) ==>
+  ^contained_unit_invokes_guarded func Q (compile_stmts ce lc ty (s::ss))
 Proof
   strip_tac >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> BETA_TAC >>
-  match_mp_tac added_insts_contained_bind >> conj_tac >- simp[added_insts_comp_get_every] >>
+  match_mp_tac added_insts_contained_bind_guarded >> conj_tac >- simp[added_insts_comp_get_every] >>
   simp[] >> qx_gen_tac `cs` >> IF_CASES_TAC >- simp[added_insts_return_every] >>
-  irule (BETA_RULE declaration_env_invokes) >> qexists_tac `E` >> simp[] >>
+  irule (BETA_RULE declaration_env_invokes_guarded) >> qexists_tac `E` >> simp[] >>
   gen_tac >> strip_tac >>
   qpat_x_assum `!cs inner. ~block_is_terminated cs /\ E inner ==> _`
     (qspecl_then [`cs`,`inner`] mp_tac) >>
   simp[] >> BETA_TAC >> strip_tac >>
-  invoke_contained_steps_tac []
+  stmt_contained_steps_tac []
 QED
 
-Triviality contained_if_stmt_invokes:
-  ^contained_value_invokes func Q (compile_expr ce (BaseT BoolT) e) /\
-  ^contained_unit_invokes func Q (compile_stmts ce lc ty yes) /\
-  ^contained_unit_invokes func Q (compile_stmts ce lc ty no) ==>
-  ^contained_unit_invokes func Q (compile_stmt ce lc ty (If e yes no))
+Triviality contained_if_stmt_invokes_guarded:
+  ^contained_value_invokes_guarded func Q (compile_expr ce (BaseT BoolT) e) /\
+  ^contained_unit_invokes_guarded func Q (compile_stmts ce lc ty yes) /\
+  ^contained_unit_invokes_guarded func Q (compile_stmts ce lc ty no) ==>
+  ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (If e yes no))
 Proof
-  BETA_TAC >> strip_tac >> drule contained_lower_value_invokes >> strip_tac >>
-  assume_tac (cj 3 (BETA_RULE contained_local_invokes)) >>
+  BETA_TAC >> strip_tac >> drule (BETA_RULE contained_lower_value_invokes_guarded) >> strip_tac >>
+  assume_tac (cj 3 (BETA_RULE contained_local_invokes_guarded)) >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
-  invoke_contained_steps_tac [added_insts_comp_get_every] >>
-  IF_CASES_TAC >> invoke_contained_steps_tac []
+  stmt_contained_steps_tac [added_insts_comp_get_every] >>
+  IF_CASES_TAC >> stmt_contained_steps_tac []
 QED
 
 Triviality return_emit_steps_invokes:
@@ -4286,35 +4307,35 @@ Proof
     opcode_every_internal_return_from_env, opcode_every_external_return])
 QED
 
-Triviality contained_return_stmt_invokes:
-  (!e. eo = SOME e ==> ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
-  ^contained_unit_invokes func Q (compile_stmt ce lc ty (Return eo))
+Triviality contained_return_stmt_invokes_guarded:
+  (!e. eo = SOME e ==> ^contained_value_invokes_guarded func Q (compile_expr ce ty e)) ==>
+  ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Return eo))
 Proof
   Cases_on `eo` >> BETA_TAC >> simp[] >>
-  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def]
   >- (Cases_on `ce.ce_return_pc` >> simp[] >>
       TRY (rename1 `ce.ce_return_pc = SOME place` >> Cases_on `place` >> simp[]) >>
-      invoke_contained_steps_tac [] >>
+      stmt_contained_steps_tac [] >>
       Cases_on `ce.ce_ctor_exit_label` >> simp[fixed_emit_no_invoke] >>
       Cases_on `ce.ce_nonreentrant` >> rename1 `(nr,rest)` >> PairCases_on `rest` >>
-      simp[] >> Cases_on `nr` >> invoke_contained_steps_tac [return_emit_steps_invokes]) >>
-  strip_tac >> drule contained_lower_value_invokes >> strip_tac >>
-  invoke_contained_steps_tac [] >>
+      simp[] >> Cases_on `nr` >> stmt_contained_steps_tac [return_emit_steps_invokes]) >>
+  strip_tac >> drule (BETA_RULE contained_lower_value_invokes_guarded) >> strip_tac >>
+  stmt_contained_steps_tac [] >>
   Cases_on `ce.ce_return_pc` >> simp[LET_THM] >>
   TRY (rename1 `ce.ce_return_pc = SOME place` >> Cases_on `place` >> simp[]) >>
-  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [return_emit_steps_invokes]),
+  rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [return_emit_steps_invokes]),
     IF_CASES_TAC])
 QED
 
-Triviality local_env_invokes:
+Triviality local_env_invokes_guarded:
   (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
-  E ce /\ (!inner. E inner ==> ^contained_unit_invokes func Q (k inner)) ==>
-  ^contained_unit_invokes func Q (comp_bind (declare_local ce name ty) k)
+  E ce /\ (!inner. E inner ==> ^contained_unit_invokes_guarded func Q (k inner)) ==>
+  ^contained_unit_invokes_guarded func Q (comp_bind (declare_local ce name ty) k)
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`stmt` |-> `AnnAssign name ty e`] declaration_env_invokes) >>
-  simp[declare_stmt_local_def]
+  mp_tac (Q.INST [`stmt` |-> `AnnAssign name ty e`] declaration_env_invokes_guarded) >>
+  Cases_on `raw_code` >> fs[declare_stmt_local_def, FORALL_AND_THM]
 QED
 
 fun split_index_step_case (asl,g) =
@@ -4331,54 +4352,55 @@ fun split_index_step_case (asl,g) =
 
 fun loop_invokes_tac thms =
   let
-    val rewrites = map BETA_RULE [contained_local_invokes, statement_fixed_steps_invokes,
+    val rewrites = map BETA_RULE [contained_local_invokes_guarded, statement_fixed_steps_invokes_guarded,
                                  subscript_steps_no_invoke, staging_steps_no_invoke]
     val exact = map (MATCH_ACCEPT_TAC o cj 2 o SPEC_ALL)
       (List.concat (map CONJUNCTS (List.take (rewrites,2))))
   in
     rpt (FIRST [
-      (irule (BETA_RULE local_env_invokes) >> qexists_tac `E` >> simp[] >>
+      (irule (BETA_RULE local_env_invokes_guarded) >> qexists_tac `E` >> simp[] >>
        rpt gen_tac >> disch_tac),
       CHANGED_TAC (simp (rewrites @ thms @ [fixed_emit_no_invoke, added_insts_return_every,
         added_insts_fresh_label_every, added_insts_fresh_var_every, added_insts_new_block_every,
         LET_THM, ci_mono_compile_store_memory, no_invoke_steps_imply_contained])),
-      (ho_match_mp_tac added_insts_contained_bind ORELSE irule added_insts_contained_bind) >> conj_tac,
-      (ho_match_mp_tac added_insts_contained_ignore ORELSE irule added_insts_contained_ignore) >> conj_tac,
+      (ho_match_mp_tac added_insts_contained_bind_guarded ORELSE irule added_insts_contained_bind_guarded) >> conj_tac,
+      (ho_match_mp_tac added_insts_contained_ignore_guarded ORELSE irule added_insts_contained_ignore_guarded) >> conj_tac,
       gen_tac, FIRST exact])
   end;
 
-Triviality contained_range_stmt_invokes:
+Triviality contained_range_stmt_invokes_guarded:
   (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
   E ce /\
-  ^contained_value_invokes func Q (compile_expr ce fty start_e) /\
-  ^contained_value_invokes func Q (compile_expr ce fty end_e) /\
-  (!inner exit incr. E inner ==> ^contained_unit_invokes func Q
+  ^contained_value_invokes_guarded func Q (compile_expr ce fty start_e) /\
+  ^contained_value_invokes_guarded func Q (compile_expr ce fty end_e) /\
+  (!inner exit incr. E inner ==> ^contained_unit_invokes_guarded func Q
     (compile_stmts inner (InLoop exit incr) ty ss)) ==>
-  ^contained_unit_invokes func Q
+  ^contained_unit_invokes_guarded func Q
     (compile_stmt ce lc ty (For id fty (Range start_e end_e) bound ss))
 Proof
   strip_tac >>
-  `^contained_operand_invokes func Q (lower_value compile_expr ce fty start_e) /\
-   ^contained_operand_invokes func Q (lower_value compile_expr ce fty end_e)` by
+  `^contained_operand_invokes_guarded func Q (lower_value compile_expr ce fty start_e) /\
+   ^contained_operand_invokes_guarded func Q (lower_value compile_expr ce fty end_e)` by
     (BETA_TAC >> rule_assum_tac BETA_RULE >> conj_tac >>
-     match_mp_tac contained_lower_value_invokes >> simp[]) >>
+     match_mp_tac (BETA_RULE contained_lower_value_invokes_guarded) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   rule_assum_tac BETA_RULE >>
   BETA_TAC >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
   rpt (FIRST [CHANGED_TAC (loop_invokes_tac []),
-    split_index_step_case, IF_CASES_TAC])
+    split_index_step_case, IF_CASES_TAC]) >> Cases_on `raw_code` >> fs[FORALL_AND_THM]
 QED
 
-Triviality contained_array_stmt_invokes:
+Triviality contained_array_stmt_invokes_guarded:
   (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) /\
   E ce /\
-  ^contained_value_invokes func Q (compile_expr ce (expr_type e) e) /\
-  (!inner exit incr. E inner ==> ^contained_unit_invokes func Q
+  ^contained_value_invokes_guarded func Q (compile_expr ce (expr_type e) e) /\
+  (!inner exit incr. E inner ==> ^contained_unit_invokes_guarded func Q
     (compile_stmts inner (InLoop exit incr) ty ss)) ==>
-  ^contained_unit_invokes func Q (compile_stmt ce lc ty (For id fty (Array e) bound ss))
+  ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (For id fty (Array e) bound ss))
 Proof
   BETA_TAC >> strip_tac >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
   rpt (FIRST [CHANGED_TAC (loop_invokes_tac []),
-    split_index_step_case, IF_CASES_TAC])
+    split_index_step_case, IF_CASES_TAC]) >> Cases_on `raw_code` >> fs[FORALL_AND_THM]
 QED
 
 Triviality code_prefix_frame_word_copy:
@@ -4453,43 +4475,43 @@ Proof
           opcode_every_tuple_load_all, opcode_every_store_memory, opcode_every_store_slots])
 QED
 
-Triviality contained_target_recheck_invokes:
-  !ancestors. ^contained_unit_invokes func Q (compile_recheck_target ce ancestors)
+Triviality contained_target_recheck_invokes_guarded:
+  !ancestors. ^contained_unit_invokes_guarded func Q (compile_recheck_target ce ancestors)
 Proof
   BETA_TAC >> Induct >> simp[exprLoweringTheory.compile_recheck_target_def, added_insts_return_every] >>
   gen_tac >> PairCases_on `h` >> simp[exprLoweringTheory.compile_recheck_target_def] >>
-  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [BETA_RULE subscript_steps_no_invoke]),
+  rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [BETA_RULE subscript_steps_no_invoke]),
     IF_CASES_TAC])
 QED
 
-Triviality contained_slot_loop_invokes:
-  (!name n. ^(inst [alpha |-> ``:string # string # string``] contained_invokes) func Q
+Triviality contained_slot_loop_invokes_guarded:
+  (!name n. ^(inst [alpha |-> ``:string # string # string``] contained_invokes_guarded) func Q
     (begin_slot_loop name n)) /\
-  (!loop. ^contained_unit_invokes func Q (end_slot_loop loop))
+  (!loop. ^contained_unit_invokes_guarded func Q (end_slot_loop loop))
 Proof
   BETA_TAC >> conj_tac
   >- (simp[contextTheory.begin_slot_loop_def] >>
-      invoke_contained_steps_tac [added_insts_fresh_var_every]) >>
-  PairCases >> simp[contextTheory.end_slot_loop_def] >> invoke_contained_steps_tac []
+      stmt_contained_steps_tac [added_insts_fresh_var_every]) >>
+  PairCases >> simp[contextTheory.end_slot_loop_def] >> stmt_contained_steps_tac []
 QED
 
-Triviality contained_empty_slots_invokes:
-  (!ce slot ty op. op <> INVOKE ==> ^contained_unit_invokes func Q
+Triviality contained_empty_slots_invokes_guarded:
+  (!ce slot ty op. op <> INVOKE ==> ^contained_unit_invokes_guarded func Q
     (compile_store_empty_slots ce slot ty op)) /\
-  (!ce slot tys off op. op <> INVOKE ==> ^contained_unit_invokes func Q
+  (!ce slot tys off op. op <> INVOKE ==> ^contained_unit_invokes_guarded func Q
     (compile_clear_slot_members ce slot tys off op))
 Proof
   BETA_TAC >>
-  `!n op slot off. op <> INVOKE ==> ^contained_unit_invokes func Q
+  `!n op slot off. op <> INVOKE ==> ^contained_unit_invokes_guarded func Q
     (clear_slot_words op slot off n)` by
     (BETA_TAC >> Induct >> simp[contextTheory.clear_slot_words_def, added_insts_return_every] >> rpt gen_tac >> strip_tac >>
-     invoke_contained_steps_tac []) >>
+     stmt_contained_steps_tac []) >>
   rule_assum_tac BETA_RULE >>
-  strip_assume_tac (BETA_RULE contained_slot_loop_invokes) >>
+  strip_assume_tac (BETA_RULE contained_slot_loop_invokes_guarded) >>
   ho_match_mp_tac contextTheory.compile_store_empty_slots_ind >> rpt conj_tac >>
   rpt gen_tac >> TRY (strip_tac >> disch_tac) >>
   PURE_ONCE_REWRITE_TAC [contextTheory.compile_store_empty_slots_def] >>
-  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac []), IF_CASES_TAC,
+  rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac []), IF_CASES_TAC,
     split_index_step_case])
 QED
 
@@ -4511,86 +4533,87 @@ Proof
     outcomes_free_ptr_load, outcomes_free_ptr_store])
 QED
 
-Triviality contained_extend_array_invokes:
-  ^contained_unit_invokes func Q (compile_extend_array ce dst loc ty cap sty vv)
+Triviality contained_extend_array_invokes_guarded:
+  ^contained_unit_invokes_guarded func Q (compile_extend_array ce dst loc ty cap sty vv)
 Proof
-  `!src. ^contained_operand_invokes func Q (stage_extend_source ce src sty ty)` by
+  `!src. ^contained_operand_invokes_guarded func Q (stage_extend_source ce src sty ty)` by
     (BETA_TAC >> gen_tac >>
      simp[stage_extend_source_def, contextTheory.compile_alloc_dynamic_def,
           contextTheory.compile_copy_memory_dynamic_def, LET_THM] >>
-     strip_assume_tac (BETA_RULE contained_slot_loop_invokes) >>
-     rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [return_emit_steps_invokes]), IF_CASES_TAC])) >>
-  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+     strip_assume_tac (BETA_RULE contained_slot_loop_invokes_guarded) >>
+     rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [return_emit_steps_invokes]), IF_CASES_TAC])) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
   rule_assum_tac BETA_RULE >>
   BETA_TAC >> Cases_on `loc` >>
   simp[compile_extend_array_def, contextTheory.compile_copy_memory_dynamic_def, LET_THM] >>
-  invoke_contained_steps_tac [extend_copy_steps_invokes, BETA_RULE subscript_steps_no_invoke,
+  stmt_contained_steps_tac [extend_copy_steps_invokes, BETA_RULE subscript_steps_no_invoke,
     ci_mono_unwrap_value, staging_steps_no_invoke, no_invoke_steps_imply_contained]
 QED
 
-Triviality contained_tuple_unpack_invokes:
+Triviality contained_tuple_unpack_invokes_guarded:
   (!bt. ~supported_target_exists R bt ==>
-    ^contained_pointer_invokes func Q (compile_get_target_ptr compile_expr ce bt)) ==>
+    ^contained_pointer_invokes_guarded func Q (compile_get_target_ptr compile_expr ce bt)) ==>
   !targets ty stage src. ~supported_assignments_exists R targets ==>
-    ^contained_unit_invokes func Q (compile_tuple_unpack ce ty stage targets src)
+    ^contained_unit_invokes_guarded func Q (compile_tuple_unpack ce ty stage targets src)
 Proof
   BETA_TAC >> strip_tac >>
-  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
   `!targets tys vals. ~supported_assignments_exists R targets ==>
-    ^contained_unit_invokes func Q (compile_tuple_store_all ce tys targets vals)` by
+    ^contained_unit_invokes_guarded func Q (compile_tuple_store_all ce tys targets vals)` by
     (BETA_TAC >> Induct >> simp[supported_assignment_exists_def] >>
      rpt gen_tac >> Cases_on `tys` >> Cases_on `vals` >>
      simp[compile_tuple_store_all_def, added_insts_return_every] >>
      rename1 `compile_tuple_store_all ce (ty::tys) (target::targets) (v::vals)` >>
      Cases_on `target` >>
      simp[supported_assignment_exists_def, compile_tuple_store_all_def] >> strip_tac >>
-     rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [assignment_emit_steps_invokes]),
+     rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [assignment_emit_steps_invokes]),
        IF_CASES_TAC])) >>
   rule_assum_tac BETA_RULE >>
   rpt gen_tac >> strip_tac >> PURE_REWRITE_TAC [compile_tuple_unpack_def, LET_THM] >>
-  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [assignment_emit_steps_invokes]),
+  rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [assignment_emit_steps_invokes]),
     IF_CASES_TAC])
 QED
 
 val assignment_steps_tac =
-  rpt (FIRST [CHANGED_TAC (invoke_contained_steps_tac [
-    fragFuelTheory.comp_bind_return, assignment_emit_steps_invokes, BETA_RULE contained_extend_array_invokes,
+  rpt (FIRST [CHANGED_TAC (stmt_contained_steps_tac [
+    fragFuelTheory.comp_bind_return, assignment_emit_steps_invokes, BETA_RULE contained_extend_array_invokes_guarded,
     materialization_no_invoke, BETA_RULE subscript_steps_no_invoke,
     staging_steps_no_invoke, ci_mono_unwrap_value, ci_mono_compile_store_memory,
     no_invoke_steps_imply_contained]),
     split_index_step_case, IF_CASES_TAC]);
 
-Triviality contained_assignment_stmt_invokes:
-  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
+Triviality contained_assignment_stmt_invokes_guarded:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes_guarded func Q (compile_expr ce ty e)) ==>
   (!name vt e. ~supported_stmt_expr_exists R (AnnAssign name vt e) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (AnnAssign name vt e))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (AnnAssign name vt e))) /\
   (!tgt e. ~supported_stmt_expr_exists R (Assign tgt e) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assign tgt e))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Assign tgt e))) /\
   (!vt bt op e. ~supported_stmt_expr_exists R (AugAssign vt bt op e) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (AugAssign vt bt op e))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (AugAssign vt bt op e))) /\
   (!bt e. ~supported_stmt_expr_exists R (Append bt e) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Append bt e))) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Append bt e))) /\
   (!bt e. ~supported_stmt_expr_exists R (Extend bt e) ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Extend bt e)))
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty (Extend bt e)))
 Proof
   BETA_TAC >> strip_tac >>
-  `!e vt. ~supported_expr_exists R e ==> ^contained_operand_invokes func Q
+  `!e vt. ~supported_expr_exists R e ==> ^contained_operand_invokes_guarded func Q
     (lower_value compile_expr ce vt e)` by
-    (BETA_TAC >> rpt gen_tac >> strip_tac >> irule contained_lower_value_invokes >> simp[]) >>
+    (BETA_TAC >> rpt gen_tac >> strip_tac >> irule (BETA_RULE contained_lower_value_invokes_guarded) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   `!bt. ~supported_target_exists R bt ==>
-     ^contained_target_invokes func Q (compile_target_reference compile_expr ce bt)` by
+     ^contained_target_invokes_guarded func Q (compile_target_reference compile_expr ce bt)` by
     (BETA_TAC >> rpt gen_tac >> strip_tac >>
-     irule (BETA_RULE contained_target_reference_invokes) >> qexists_tac `R` >> simp[]) >>
+     irule (BETA_RULE contained_target_reference_invokes_guarded) >> qexists_tac `R` >> Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   `!bt. ~supported_target_exists R bt ==>
-     ^contained_pointer_invokes func Q (compile_get_target_ptr compile_expr ce bt)` by
+     ^contained_pointer_invokes_guarded func Q (compile_get_target_ptr compile_expr ce bt)` by
     (BETA_TAC >> rpt gen_tac >> strip_tac >>
-     irule (BETA_RULE contained_target_pointer_invokes) >> qexists_tac `R` >> simp[]) >>
+     irule (BETA_RULE contained_target_pointer_invokes_guarded) >> qexists_tac `R` >> Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   rule_assum_tac BETA_RULE >>
-  drule (BETA_RULE contained_tuple_unpack_invokes) >> strip_tac >>
-  strip_assume_tac (BETA_RULE contained_local_invokes) >>
-  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
-  strip_assume_tac (BETA_RULE contained_empty_slots_invokes) >>
-  assume_tac (BETA_RULE contained_target_recheck_invokes) >>
+  drule (BETA_RULE contained_tuple_unpack_invokes_guarded) >> strip_tac >>
+  strip_assume_tac (BETA_RULE contained_local_invokes_guarded) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes_guarded) >>
+  strip_assume_tac (BETA_RULE contained_empty_slots_invokes_guarded) >>
+  assume_tac (BETA_RULE contained_target_recheck_invokes_guarded) >>
   rpt conj_tac
   >- (rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
       PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
@@ -4608,26 +4631,27 @@ Proof
   rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
   assignment_steps_tac >>
-  MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (BETA_RULE contained_extend_array_invokes)))
+  MATCH_ACCEPT_TAC (cj 2 (SPEC_ALL (BETA_RULE contained_extend_array_invokes_guarded)))
 QED
 
 val solve_index_stmt_tac =
-  FIRST [irule (BETA_RULE contained_log_invokes) >> qexists_tac `R` >> simp[],
-         irule (BETA_RULE contained_return_stmt_invokes) >> simp[],
-         irule (BETA_RULE contained_if_stmt_invokes) >> simp[]];
+  FIRST [irule (BETA_RULE contained_log_invokes_guarded) >> qexists_tac `R` >> simp[],
+         irule (BETA_RULE contained_return_stmt_invokes_guarded) >> simp[],
+         irule (BETA_RULE contained_if_stmt_invokes_guarded) >> simp[]] >>
+  TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM] >> NO_TAC);
 
-Triviality contained_stmt_invokes_mutual:
+Triviality contained_stmt_invokes_mutual_guarded:
   (!ce e vt. E ce /\ ~supported_expr_exists R e ==>
-    ^contained_value_invokes func Q (compile_expr ce vt e)) /\
+    ^contained_value_invokes_guarded func Q (compile_expr ce vt e)) /\
   (!ce name ty st. E ce ==> E (FST (declare_local ce name ty st))) ==>
   (!ce lc ty stmt. E ce /\ ~supported_stmt_expr_exists R stmt ==>
-    ^contained_unit_invokes func Q (compile_stmt ce lc ty stmt)) /\
+    ^contained_unit_invokes_guarded func Q (compile_stmt ce lc ty stmt)) /\
   (!ce lc ty ss. E ce /\ ~supported_stmts_expr_exists R ss ==>
-    ^contained_unit_invokes func Q (compile_stmts ce lc ty ss))
+    ^contained_unit_invokes_guarded func Q (compile_stmts ce lc ty ss))
 Proof
   strip_tac >>
   `!ce. E ce ==> !e vt. ~supported_expr_exists R e ==>
-     ^contained_value_invokes func Q (compile_expr ce vt e)` by metis_tac[] >>
+     ^contained_value_invokes_guarded func Q (compile_expr ce vt e)` by metis_tac[] >>
   ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
   simp[supported_stmt_expr_exists_def, supported_assignment_exists_def,
        supported_iterator_exists_def, supported_expr_exists_def] >>
@@ -4637,39 +4661,35 @@ Proof
   disch_then (fn expr =>
     assume_tac (BETA_RULE expr) >>
     MAP_EVERY (strip_assume_tac o (fn th => MATCH_MP (BETA_RULE th) (BETA_RULE expr)))
-      [contained_assert_raise_small, contained_assert_raise_invokes,
-       contained_assignment_stmt_invokes]) >>
+      [contained_assert_raise_small_guarded, contained_assert_raise_invokes_guarded,
+       contained_assignment_stmt_invokes_guarded]) >>
   rule_assum_tac (SIMP_RULE bool_ss [supported_stmt_expr_exists_def,
     supported_assignment_exists_def, supported_assert_exists_def, supported_raise_exists_def]) >>
-  TRY (simp[] >> NO_TAC) >>
+  TRY (Cases_on `raw_code` >> fs[FORALL_AND_THM] >> NO_TAC) >>
   TRY (first_assum (fn th => irule th >>
-     fs[supported_assignment_exists_def, supported_assert_exists_def, supported_raise_exists_def] >>
-     NO_TAC)) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM, supported_assignment_exists_def,
+       supported_assert_exists_def, supported_raise_exists_def] >> NO_TAC)) >>
   TRY (solve_index_stmt_tac >> NO_TAC) >> rpt gen_tac
   >~ [`compile_stmts ce lc ty (stmt::ss) st`] >-
-    (irule (BETA_RULE contained_stmts_cons_invokes) >> qexists_tac `E` >>
+    (irule (BETA_RULE contained_stmts_cons_invokes_guarded) >> qexists_tac `E` >>
      simp[] >> qx_genl_tac [`cs`,`inner`] >> strip_tac >>
      qpat_x_assum `!cs ce. ~block_is_terminated cs ==> _ ==> !st.
           ci_mono st (SND (compile_stmt ce lc ty stmt st)) /\ _`
        (qspecl_then [`cs`,`inner`] mp_tac) >>
      qpat_x_assum `!cs ce. ~block_is_terminated cs ==> _ ==> !st.
           ci_mono st (SND (compile_stmts ce lc ty ss st)) /\ _`
-       (qspecl_then [`cs`,`inner`] mp_tac) >> simp[])
+       (qspecl_then [`cs`,`inner`] mp_tac) >> Cases_on `raw_code` >> fs[FORALL_AND_THM])
   >~ [`compile_stmt ce lc ty (For id fty (Range start_e end_e) bound ss) st`] >-
-    (irule (BETA_RULE contained_range_stmt_invokes) >> simp[] >> qexists_tac `E` >> simp[] >>
-     qx_genl_tac [`inner`,`exit`,`incr`] >> strip_tac >>
-     qpat_x_assum `!ce exit incr. _ ==> !st.
-        ci_mono st (SND (compile_stmts ce (InLoop exit incr) ty ss st)) /\ _`
-       (qspecl_then [`inner`,`exit`,`incr`] mp_tac) >> simp[])
+    (match_mp_tac (BETA_RULE (Q.INST [`E` |-> `E`] contained_range_stmt_invokes_guarded)) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM])
   >~ [`compile_stmt ce lc ty (For id fty (Array arr_e) bound ss) st`] >-
-    (irule (BETA_RULE contained_array_stmt_invokes) >> simp[] >> qexists_tac `E` >> simp[] >>
-     qx_genl_tac [`inner`,`exit`,`incr`] >> strip_tac >>
-     qpat_x_assum `!ce exit incr. _ ==> !st.
-        ci_mono st (SND (compile_stmts ce (InLoop exit incr) ty ss st)) /\ _`
-       (qspecl_then [`inner`,`exit`,`incr`] mp_tac) >> simp[]) >>
+    (match_mp_tac (BETA_RULE (Q.INST [`E` |-> `E`] contained_array_stmt_invokes_guarded)) >>
+     Cases_on `raw_code` >> fs[FORALL_AND_THM]) >>
   PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
-  invoke_contained_steps_tac []
+  stmt_contained_steps_tac []
 QED
+
+val contained_stmt_invokes_mutual = contained_guard `F` contained_stmt_invokes_mutual_guarded;
 
 val default_excluded_root = ``\e. expr_call_root e \/ expr_short_builtin_root e``;
 
@@ -7017,4 +7037,39 @@ Proof
   IF_CASES_TAC >> PURE_REWRITE_TAC [COND_CLAUSES] >>
   FIRST [MATCH_ACCEPT_TAC raw_invalid_expr_invokes,
     FIRST_ASSUM (fn th => match_mp_tac th >> ASM_REWRITE_TAC [])]
+QED
+
+Triviality stmt_supported_exists_false:
+  (!s. ~supported_stmt_expr_exists (\x. F) s) /\
+  (!ss. ~supported_stmts_expr_exists (\x. F) ss)
+Proof
+  `(!p t. p = (\x. F) ==> ~supported_assignment_exists p t) /\
+   (!p ts. p = (\x. F) ==> ~supported_assignments_exists p ts)` by
+    (ho_match_mp_tac supported_assignment_exists_ind >>
+     rw[supported_assignment_exists_def, supported_exists_false]) >>
+  `!opt. ~supported_opt_exists (\x. F) opt` by
+    (Cases >> simp[supported_expr_exists_def, supported_exists_false]) >>
+  `!it. ~supported_iterator_exists (\x. F) it` by
+    (Cases >> simp[supported_iterator_exists_def, supported_exists_false]) >>
+  `!r. ~supported_assert_exists (\x. F) r` by
+    (Cases >> simp[supported_assert_exists_def, supported_exists_false, EXISTS_MEM]) >>
+  `!r. ~supported_raise_exists (\x. F) r` by
+    (Cases >> simp[supported_raise_exists_def, supported_exists_false, EXISTS_MEM]) >>
+  `(!p s. p = (\x. F) ==> ~supported_stmt_expr_exists p s) /\
+   (!p ss. p = (\x. F) ==> ~supported_stmts_expr_exists p ss)` by
+    (ho_match_mp_tac supported_stmt_expr_exists_ind >>
+     rw[supported_stmt_expr_exists_def, supported_exists_false]) >>
+  simp[]
+QED
+
+Theorem lowering_stmt_invokes_internal:
+  (!ce lc ty stmt st. ci_mono st (SND (compile_stmt ce lc ty stmt st)) /\
+    EVERY ^internal_invoke_prefix (added_insts st (SND (compile_stmt ce lc ty stmt st)))) /\
+  (!ce lc ty stmts st. ci_mono st (SND (compile_stmts ce lc ty stmts st)) /\
+    EVERY ^internal_invoke_prefix (added_insts st (SND (compile_stmts ce lc ty stmts st))))
+Proof
+  mp_tac (raw_invoke_rule (Q.INST [`E` |-> `\env. T`, `R` |-> `\e. F`]
+    contained_stmt_invokes_mutual_guarded)) >>
+  asm_simp_tac bool_ss [lowering_expr_invokes_internal, supported_exists_false,
+    stmt_supported_exists_false]
 QED
