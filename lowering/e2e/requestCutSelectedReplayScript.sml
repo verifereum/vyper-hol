@@ -440,12 +440,12 @@ val request_cut_symbolic_plan_own =
 fun own_steps th = PURE_REWRITE_RULE [sym_steps_mode_def, COND_CLAUSES] th;
 
 val request_cut_replay_own =
-  PURE_REWRITE_RULE [OR_CLAUSES, IMP_CLAUSES, AND_CLAUSES] (BETA_RULE (Q.INST
-    [`guarded` |-> `T`, `asm_lo` |-> `lo_reloc prog prog'`,
+  BETA_RULE (Q.INST
+    [`asm_lo` |-> `lo_reloc prog prog'`,
      `symbolic` |-> `sym_steps_own prog (asm_data_env prog' vs0.vs_code) vs0.vs_code`,
      `frame` |-> `normal_frame_symbolic_plan_own T (lo_reloc prog prog')
        (asm_data_env prog' vs0.vs_code) vs0.vs_code rpolicy out.po_unit cpl prog vs0 es0`]
-    focus_stopped_filling_replay_for));
+    focus_stopped_filling_replay_for);
 
 val request_cut_frame_projection_own =
   let
@@ -1505,6 +1505,13 @@ Theorem focus_finalizer_selected_request_replay_own:
             (!i stk PG G tn fn inst s oms om hs h.
                i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
                lowered_mem_fact eom out.po_unit.cu_context fn inst s /\ inst_create_size_ok inst s) /\
+            (!i stk PG G tn fn inst s oms om hs h.
+               i < j0 /\
+               EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+               e2eRequestCutDefs$request_cut (LENGTH s0.vs_requests) s /\
+               ~in_static_abort_prefix fn s ==>
+               code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s)
+                 out.po_unit.cu_context) /\
             ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0 /\
             (?pad. create_halt_exempt
               (\fn' i u. lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
@@ -1560,6 +1567,13 @@ Theorem focus_finalizer_selected_request_replay_own:
           (!i stk PG G tn fn inst s oms om hs h.
              i < j0 /\ EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
              lowered_mem_fact eom out.po_unit.cu_context fn inst s /\ inst_create_size_ok inst s) /\
+          (!i stk PG G tn fn inst s oms om hs h.
+             i < j0 /\
+             EL i (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+             e2eRequestCutDefs$request_cut (LENGTH s0.vs_requests) s /\
+             ~in_static_abort_prefix fn s ==>
+             code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s)
+               out.po_unit.cu_context) /\
           ~lowered_mem_fact eom out.po_unit.cu_context fn0 inst0 s0 /\
           (?pad. create_halt_exempt
             (\fn' i u. lowered_mem_fact eom out.po_unit.cu_context fn' i u /\
@@ -1641,8 +1655,7 @@ Proof
      LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
     (disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   request_cut_setup_own >>
-  mp_tac (PURE_REWRITE_RULE [OR_CLAUSES, IMP_CLAUSES, AND_CLAUSES]
-    (Q.INST [`guarded` |-> `T`] focus_walk_stopped_selection_own)) >>
+  mp_tac focus_walk_stopped_selection_own >>
   (impl_tac >- discharge_replay_hypotheses) >>
   PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   replay_select >>
