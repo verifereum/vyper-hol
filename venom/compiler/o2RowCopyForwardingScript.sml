@@ -226,12 +226,16 @@ Overload copy_row_inst_edit[local] = ``
          j.inst_operands = i.inst_operands) /\
        (copy_row_add_ok i ==> copy_row_add_ok j))``
 
+Overload copy_row_block_phis[local] = ``
+  \bb. FILTER (\i. i.inst_opcode = PHI) bb.bb_instructions``
+
 Overload copy_row_fn_edit[local] = ``
   \origin shaped carry protected f g.
     LIST_REL (copy_row_inst_edit origin shaped carry protected) (fn_insts f) (fn_insts g) /\
     MAP (\bb. (bb.bb_label, bb_succs bb)) g.fn_blocks =
     MAP (\bb. (bb.bb_label, bb_succs bb)) f.fn_blocks /\
-    (EVERY bb_well_formed f.fn_blocks ==> EVERY bb_well_formed g.fn_blocks)``
+    (EVERY bb_well_formed f.fn_blocks ==> EVERY bb_well_formed g.fn_blocks) /\
+    (shaped ==> MAP copy_row_block_phis g.fn_blocks = MAP copy_row_block_phis f.fn_blocks)``
 
 Triviality copy_row_fn_insts_append:
   fn_insts_blocks (bs ++ cs) = fn_insts_blocks bs ++ fn_insts_blocks cs
@@ -310,6 +314,13 @@ Proof
   gvs[bb_well_formed_def, LAST_EL] >> metis_tac[]
 QED
 
+Triviality copy_row_phi_filter:
+  !xs ys. LIST_REL (copy_row_inst_edit origin T carry protected) xs ys ==>
+  FILTER (\i. i.inst_opcode = PHI) ys = FILTER (\i. i.inst_opcode = PHI) xs
+Proof
+  Induct >> Cases_on `ys` >> simp[] >> rpt strip_tac >> gvs[]
+QED
+
 Triviality copy_row_block_edit:
   next.bb_label = bb.bb_label /\
   LIST_REL (copy_row_inst_edit origin shaped carry protected) bb.bb_instructions next.bb_instructions ==>
@@ -319,7 +330,12 @@ Proof
   BETA_TAC >> strip_tac >> drule (BETA_RULE copy_row_block_succs) >>
   drule LIST_REL_LENGTH >> strip_tac >> strip_tac >>
   simp[fn_insts_def, copy_row_fn_insts_append, fn_insts_blocks_def,
-       LIST_REL_APPEND_EQ, LIST_REL_refl] >> fs[] >> strip_tac >> mp_tac (SPEC_ALL copy_row_block_wf) >> asm_simp_tac bool_ss []
+       LIST_REL_APPEND_EQ, LIST_REL_refl] >> fs[] >>
+  conj_tac
+  >- (strip_tac >> mp_tac (SPEC_ALL copy_row_block_wf) >> asm_simp_tac bool_ss []) >>
+  strip_tac >> gvs[] >>
+  mp_tac (Q.SPECL [`bb.bb_instructions`, `next.bb_instructions`] copy_row_phi_filter) >>
+  BETA_TAC >> asm_simp_tac bool_ss []
 QED
 
 Triviality copy_row_edit_ids:
@@ -1513,6 +1529,34 @@ Proof
   disch_then (mp_tac o MATCH_MP (BETA_RULE copy_row_pre_ssa_result_intro) o
      (fn th => CONJ (CONJUNCT1 th) (CONJUNCT2 (CONJUNCT2 th))) o BETA_RULE) >>
   simp[]
+QED
+
+Overload copy_row_phi_result[local] = ``
+  \f g. copy_row_shape_live g /\
+        MAP copy_row_block_phis g.fn_blocks = MAP copy_row_block_phis f.fn_blocks``
+
+Theorem ircf_transform_shape_phis:
+  o1_fn_shape_at ShapeO2 input_ctx f ==>
+  copy_row_phi_result f (ircf_transform_function meta fns rma f)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `T`, `carry` |-> `F`,
+    `protected` |-> `K F`, `extra` |-> `K (K T)`] ircf_copy_row_fn_edit) >>
+  BETA_TAC >> simp[] >>
+  drule_then assume_tac copy_row_shape_init >>
+  fs[o1_fn_shape_at_def, wf_function_def, icf_build_ctx_def] >> metis_tac[]
+QED
+
+Theorem ricf_transform_shape_phis:
+  o1_fn_shape_at ShapeO2 input_ctx f ==>
+  copy_row_phi_result f (ricf_transform_function rule meta fns rma f)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `T`, `carry` |-> `F`,
+    `protected` |-> `K F`, `extra` |-> `K (K T)`] ricf_copy_row_fn_edit) >>
+  BETA_TAC >> simp[] >>
+  drule_then assume_tac copy_row_shape_init >>
+  fs[o1_fn_shape_at_def, wf_function_def, icf_build_ctx_def] >> metis_tac[]
 QED
 
 Triviality ircf_copy_row_step_edit:
