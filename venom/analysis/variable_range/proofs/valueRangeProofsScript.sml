@@ -76,23 +76,6 @@ Proof
   Cases >> rw[vr_union_def]
 QED
 
-(* ===== Meet (Intersect) ===== *)
-
-(* vr_intersect is a lower bound of both arguments *)
-Theorem vr_intersect_lower_l:
-  ∀a b. vr_leq (vr_intersect a b) a
-Proof
-  Cases >> Cases >> rw[vr_intersect_def, vr_leq_def, integerTheory.INT_MIN, integerTheory.INT_MAX] >>
-  rw[] >> intLib.ARITH_TAC
-QED
-
-Theorem vr_intersect_lower_r:
-  ∀a b. vr_leq (vr_intersect a b) b
-Proof
-  Cases >> Cases >> rw[vr_intersect_def, vr_leq_def, integerTheory.INT_MIN, integerTheory.INT_MAX] >>
-  rw[] >> intLib.ARITH_TAC
-QED
-
 (* ===== Widening ===== *)
 
 (* Widening produces an upper bound of the new value *)
@@ -129,9 +112,29 @@ Proof
   rw[in_range_def]
 QED
 
-(* Constant range contains exactly that constant *)
+(* Either word reading may establish membership. *)
+Theorem in_range_signed_intro:
+  ∀lo hi w. lo ≤ w2i w ∧ w2i w ≤ hi ⇒ in_range (VR_Range lo hi) w
+Proof
+  simp[in_range_def]
+QED
+
+Theorem in_range_unsigned_intro:
+  ∀lo hi w. lo ≤ &w2n w ∧ &w2n w ≤ hi ⇒ in_range (VR_Range lo hi) w
+Proof
+  simp[in_range_def]
+QED
+
+Theorem in_range_elim:
+  ∀lo hi w. in_range (VR_Range lo hi) w ⇒
+    (lo ≤ w2i w ∧ w2i w ≤ hi) ∨ (lo ≤ &w2n w ∧ &w2n w ≤ hi)
+Proof
+  simp[in_range_def]
+QED
+
+(* Constant membership selects one of the two readings. *)
 Theorem in_range_constant:
-  ∀v w. in_range (vr_constant v) w ⇔ w2i w = v
+  ∀v w. in_range (vr_constant v) w ⇔ w2i w = v ∨ &w2n w = v
 Proof
   rw[in_range_def, vr_constant_def] >> intLib.ARITH_TAC
 QED
@@ -160,44 +163,90 @@ Proof
   qexists_tac `b` >> rw[vr_union_upper_r]
 QED
 
-(* Intersect soundness: if w is in the intersect, it's in both *)
-Theorem in_range_intersect:
-  ∀a b w.
-    in_range (vr_intersect a b) w ⇒
-    in_range a w ∧ in_range b w
+val dim256 = fcpLib.INDEX_CONV ``dimindex(:256)``;
+
+(* Relate the signed and unsigned readings, including both global bounds. *)
+Theorem word_readings_256:
+  ∀w : 256 word.
+    INT256_MIN ≤ w2i w ∧ w2i w ≤ INT256_MAX ∧
+    (0 : int) ≤ &w2n w ∧ &w2n w ≤ UINT256_MAX_int ∧
+    (w2i w = &w2n w ∨
+     (w2i w = &w2n w - &(2 ** 256) ∧ w2i w < 0 ∧ INT256_MAX < &w2n w))
 Proof
-  Cases >> Cases >>
-  rw[in_range_def, vr_intersect_def, integerTheory.INT_MIN, integerTheory.INT_MAX] >>
-  rw[] >> intLib.ARITH_TAC
+  gen_tac >>
+  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] w2i_ge)) >>
+  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] w2i_le)) >>
+  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)) >>
+  simp[INT256_MIN_def, INT256_MAX_def, UINT256_MAX_def,
+       integer_wordTheory.INT_MAX_def, integer_wordTheory.UINT_MAX_def,
+       wordsTheory.INT_MIN_def, dimword_def, dim256] >>
+  qabbrev_tac `u = w2n w` >>
+  simp[w2i_eq_w2n, wordsTheory.INT_MIN_def, dimword_def, dim256, Abbr `u`] >>
+  IF_CASES_TAC >> simp[] >> intLib.ARITH_TAC
 QED
 
-(* Intersect introduction: if w is in both ranges, it's in the intersect *)
+Triviality meet_shared_reading:
+  ∀lo1 hi1 lo2 hi2 (w : 256 word).
+    ((lo1 ≤ w2i w ∧ w2i w ≤ hi1 ∧ lo2 ≤ w2i w ∧ w2i w ≤ hi2) ∨
+     (lo1 ≤ &w2n w ∧ &w2n w ≤ hi1 ∧ lo2 ≤ &w2n w ∧ &w2n w ≤ hi2)) ⇒
+    in_range (vr_meet (VR_Range lo1 hi1) (VR_Range lo2 hi2)) w
+Proof
+  rw[vr_meet_def, vr_iv_def, integerTheory.INT_MIN, integerTheory.INT_MAX] >>
+  rw[in_range_def] >> intLib.ARITH_TAC
+QED
+
+Triviality as_signed_contains:
+  ∀lo hi w. in_range (VR_Range lo hi) w ⇒
+    vr_as_signed (VR_Range lo hi) = VR_Top ∨
+    ∃l h. vr_as_signed (VR_Range lo hi) = VR_Range l h ∧
+          l ≤ w2i w ∧ w2i w ≤ h
+Proof
+  rpt gen_tac >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
+  rw[vr_as_signed_def, vr_iv_def, in_range_def] >>
+  intLib.ARITH_TAC
+QED
+
+Triviality meet_as_signed:
+  ∀lo1 hi1 lo2 hi2 w.
+    in_range (VR_Range lo1 hi1) w ∧ in_range (VR_Range lo2 hi2) w ⇒
+    in_range (vr_meet (vr_as_signed (VR_Range lo1 hi1))
+                      (vr_as_signed (VR_Range lo2 hi2))) w
+Proof
+  rpt strip_tac >>
+  qpat_assum `in_range (VR_Range lo1 hi1) w`
+    (strip_assume_tac o MATCH_MP as_signed_contains) >>
+  qpat_assum `in_range (VR_Range lo2 hi2) w`
+    (strip_assume_tac o MATCH_MP as_signed_contains) >>
+  ASM_REWRITE_TAC[] >>
+  TRY (simp[vr_meet_def, in_range_def] >> NO_TAC) >>
+  irule meet_shared_reading >> simp[]
+QED
+
+Triviality meet_compatible_readings:
+  ∀lo1 hi1 lo2 hi2 w.
+    ¬(lo1 < 0 ∧ hi2 > INT256_MAX ∨ lo2 < 0 ∧ hi1 > INT256_MAX) ∧
+    in_range (VR_Range lo1 hi1) w ∧ in_range (VR_Range lo2 hi2) w ⇒
+    in_range (vr_meet (VR_Range lo1 hi1) (VR_Range lo2 hi2)) w
+Proof
+  rpt strip_tac >> irule meet_shared_reading >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
+  fs[in_range_def] >> rpt strip_tac >> intLib.ARITH_TAC
+QED
+
+(* Intersection preserves membership shared by both operands. *)
 Theorem in_range_intersect_intro:
   ∀a b w.
     in_range a w ∧ in_range b w ⇒
     in_range (vr_intersect a b) w
 Proof
-  Cases >> Cases >>
-  rw[in_range_def, vr_intersect_def, integerTheory.INT_MIN, integerTheory.INT_MAX] >>
-  rw[] >> intLib.ARITH_TAC
-QED
-
-val dim256 = fcpLib.INDEX_CONV ``dimindex(:256)``;
-
-(* w2i bounds specialized to :256 *)
-Theorem w2i_bounds_256[local]:
-  ∀w : 256 word.
-    -&INT_MIN (:256) ≤ w2i w ∧ w2i w ≤ &UINT_MAX (:256)
-Proof
-  gen_tac >>
-  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] w2i_ge)) >>
-  mp_tac (Q.SPEC `w` (INST_TYPE [alpha |-> ``:256``] w2i_le)) >>
-  simp[INT_MIN_def, INT_MAX_def, UINT_MAX_def,
-       wordsTheory.INT_MIN_def, dimword_def, dim256] >>
-  qabbrev_tac `n = w2n w` >>
-  qabbrev_tac `m = w2n (-w)` >>
-  simp[w2i_def, dim256, dimword_def] >>
-  IF_CASES_TAC >> intLib.ARITH_TAC
+  Cases >> Cases >> simp[in_range_top, in_range_bottom, vr_intersect_def] >>
+  TRY (simp[vr_meet_def, in_range_top] >> NO_TAC) >>
+  rpt gen_tac >> strip_tac >> IF_CASES_TAC
+  >- (IF_CASES_TAC >> simp[] >>
+      IF_CASES_TAC >> simp[] >>
+      irule meet_as_signed >> simp[]) >>
+  irule meet_compatible_readings >> fs[]
 QED
 
 (* Clamp introduction: if w is in the range and within bounds, it's in the clamp. *)
@@ -208,22 +257,10 @@ Theorem in_range_clamp_intro:
     (∀hi. hi_opt = SOME hi ⇒ w2i w ≤ hi) ⇒
     in_range (vr_clamp r lo_opt hi_opt) w
 Proof
-  Cases >> rpt strip_tac
-  >- ((* VR_Top *)
-      Cases_on `lo_opt` >> Cases_on `hi_opt` >>
-      simp[vr_clamp_def, LET_THM, in_range_def,
-           INT256_MIN_def, UINT256_MAX_def] >>
-      rpt strip_tac >> fs[] >>
-      rpt IF_CASES_TAC >> fs[in_range_def] >>
-      mp_tac (Q.SPEC `w` w2i_bounds_256) >>
-      simp[integer_wordTheory.INT_MIN] >>
-      intLib.ARITH_TAC)
-  >- ((* VR_Bottom *)
-      simp[in_range_def, vr_clamp_def])
-  >> (* VR_Range *)
+  rpt strip_tac >> simp[vr_clamp_def] >>
+  irule in_range_intersect_intro >> simp[] >>
+  mp_tac (Q.SPEC `w` word_readings_256) >>
   Cases_on `lo_opt` >> Cases_on `hi_opt` >>
-  simp[vr_clamp_def, LET_THM, integerTheory.INT_MAX,
-       integerTheory.INT_MIN] >>
-  rpt strip_tac >> fs[in_range_def] >>
-  rpt IF_CASES_TAC >> fs[in_range_def] >> intLib.ARITH_TAC
+  fs[vr_iv_def, integerTheory.INT_MAX, integerTheory.INT_MIN, in_range_def] >>
+  rw[in_range_def] >> intLib.ARITH_TAC
 QED
