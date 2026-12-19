@@ -7,7 +7,8 @@ Ancestors
   loadElimHomogeneousCurrentness loadElimLastWriter
   contextCodegenRel venomExecSemantics venomExecProofs venomExecProps venomInstProps
   loadElimRoundNames loadElimKeyShapeInvariant loadElimDefs loadElimResultComposition
-  loadElimSites loadElimConfiguredGeneration o2DynRootsDefs cfgTransformProofs
+  loadElimSites loadElimConfiguredGeneration loadElimOccurrenceCoverage
+  loadElimSingletonAvailability o2DynRootsDefs cfgTransformProofs
   venomState stateEquiv stateFrame venomInst venomWf venomFnInstsProofs
   finite_map pred_set arithmetic list
 
@@ -211,6 +212,43 @@ Overload "le_round_position" = ``
     ?bb tb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb out.fn_blocks = SOME tb /\
       t.vs_inst_idx + LENGTH bb.bb_instructions = s.vs_inst_idx + LENGTH tb.bb_instructions``
+
+Theorem le_round_history_first_exemption:
+  le_occ_prefix C original os0 oes oi os /\ le_occ_prefix C fn s0 es i s /\
+  LIST_REL (le_round_history_pair original fn G) oes es /\
+  ~EVERY (le_occ_nonexempt original) oes /\
+  (!ob bb. MEM ob original.fn_blocks /\ MEM bb fn.fn_blocks /\ ob.bb_label = bb.bb_label ==>
+    LENGTH ob.bb_instructions <= LENGTH bb.bb_instructions) ==>
+  ?opre pre rest oi' u j r.
+    es = pre ++ rest /\ rest <> [] /\ EVERY (le_occ_nonexempt original) opre /\
+    le_occ_prefix C original os0 opre oi' u /\ mem_check_exempt original oi' u /\
+    le_occ_prefix C fn s0 pre j r /\
+    LIST_REL (le_round_history_pair original fn G) opre pre /\
+    le_round_position original fn G u r
+Proof
+  strip_tac >> drule_all le_occ_prefix_first_exemption >> strip_tac >>
+  qpat_x_assum `~EVERY _ oes` kall_tac >>
+  qpat_x_assum `oes = _` SUBST_ALL_TAC >>
+  qpat_x_assum `LIST_REL _ (_ ++ _) es` mp_tac >>
+  SIMP_TAC (srw_ss()) [LIST_REL_SPLIT1, LIST_REL_CONS1, PULL_EXISTS] >>
+  qx_genl_tac [`pre'`, `e`, `rest`] >> strip_tac >>
+  namedCases_on `e` ["tb m k r t", "tb r t"] >>
+  fs[le_frozen_occ_coordinates_def, le_occ_pre_def] >>
+  `le_occ_prefix C fn s0 (pre' ++ StepOcc tb m k r t :: rest) i s` by
+    (qpat_assum `le_occ_prefix C fn s0 _ i s`
+      (mp_tac o PURE_REWRITE_RULE[GSYM APPEND_ASSOC, APPEND]) >> simp[]) >>
+  `le_occ_prefix C fn s0 pre' (EL m tb.bb_instructions) r` by
+    metis_tac[le_occ_prefix_step_split] >>
+  `le_occ_valid C original (StepOcc bb n fuel u v) /\
+   le_occ_valid C fn (StepOcc tb m k r t)` by
+    metis_tac[le_occ_prefix_member, MEM_APPEND, MEM] >>
+  fs[le_occ_valid_def] >>
+  qexistsl [`pre`, `pre'`, `StepOcc tb r.vs_inst_idx k r t :: rest`,
+    `EL u.vs_inst_idx bb.bb_instructions`, `u`, `EL r.vs_inst_idx tb.bb_instructions`, `r`] >>
+  simp[] >>
+  `LENGTH bb.bb_instructions <= LENGTH tb.bb_instructions` by metis_tac[] >>
+  decide_tac
+QED
 
 Overload "le_round_preserves_allocations" = ``
   \fn out. !bb tb n.
