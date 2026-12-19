@@ -9,10 +9,50 @@ Ancestors
   loadElimSingletonCurrentness loadElimOperandValidity loadElimKeyReadOperational
   basePtrDefs dfgDefs dfgAnalysisProps cfgDefs contextCodegenRel codegenRel memLocDefs venomMemDefs
   venomExecSemantics venomExecProofs venomInst venomState venomWf finite_map words arithmetic rich_list
-  dftGasFromListTraceDefs list
+  dftGasFromListTraceDefs dftGasFromListTracePrefix list
   concretizePtrBPOrigins concretizeMemLocDefs basePtrConvergence
   pointerConfinedDefs lowerDloadPtrClosure pred_set
   loadElimOccurrenceCoverage o2HistoryTraceBridge loadElimSingletonAvailability
+
+Triviality le_frame_visits_fuel_prefix:
+  n <= m ==>
+  ?suffix. frame_visits [] (trace_function m C fn s0) =
+    frame_visits [] (trace_function n C fn s0) ++ suffix
+Proof
+  Cases_on `fn_entry_label fn` >> simp[trace_function_def] >>
+  strip_tac >>
+  mp_tac (Q.SPECL [`[]`, `0`, `n`, `C`, `fn`,
+    `s0 with <| vs_current_bb := x; vs_inst_idx := 0 |>`, `m`] (cj 3 trace_prefix)) >>
+  simp[] >> strip_tac >>
+  simp[o2DynRootsDefsTheory.frame_visits_def, FILTER_APPEND_DISTRIB]
+QED
+
+Theorem le_occ_prefix_trace_visit_at:
+  le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_entry_state fn s0 /\
+  vs = frame_visits [] (trace_function fuel C fn s0) /\
+  LENGTH (le_occ_visits es) < LENGTH vs ==>
+  ?e. EL (LENGTH (le_occ_visits es)) vs = (e,fn,i,s)
+Proof
+  strip_tac >> drule_all le_occ_prefix_trace_visits >>
+  disch_then (qx_choosel_then [`n`, `pre`, `suffix`] strip_assume_tac) >>
+  qabbrev_tac `k = LENGTH (le_occ_visits es)` >>
+  `k < LENGTH (le_occ_visits es ++ [(i,s)])` by simp[Abbr `k`] >>
+  drule_all frame_history_trace_prefix_index >>
+  disch_then (qspec_then `suffix` mp_tac) >>
+  simp[Abbr `k`, EL_LENGTH_APPEND_0] >> strip_tac >>
+  rename1 `EL (LENGTH (le_occ_visits es)) (pre ++ suffix) = (tag,fn,i,s)` >>
+  qexists `tag` >>
+  Cases_on `n <= fuel`
+  >- (mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
+        `n` |-> `n`, `m` |-> `fuel`] le_frame_visits_fuel_prefix) >>
+      simp[] >> strip_tac >> gvs[EL_APPEND1]) >>
+  `fuel <= n` by decide_tac >>
+  mp_tac (Q.INST [`C` |-> `C`, `fn` |-> `fn`, `s0` |-> `s0`,
+    `n` |-> `fuel`, `m` |-> `n`] le_frame_visits_fuel_prefix) >>
+  simp[] >> disch_then (qx_choose_then `extra` strip_assume_tac) >>
+  `pre ++ suffix = frame_visits [] (trace_function fuel C fn s0) ++ extra` by metis_tac[] >>
+  gvs[EL_APPEND1]
+QED
 
 Theorem le_occ_nonexempt_visits:
   !es. EVERY (le_occ_nonexempt fn) es <=>
