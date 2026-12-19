@@ -661,7 +661,7 @@ Theorem gas_outcome_full_mods_bad_nil:
   ~s.vs_halted /\
   (!tail. ~storage_trace_domain cx st0
             (SND (source (es with gas_obs := tail))).storage_trace) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> rewrite_tac[gas_outcome_full_mods_def] >>
@@ -676,12 +676,12 @@ Theorem linked_outcome_nil_endpoint[local]:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path retaint (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      ((?t. r = OK t /\ Q H res (ee with gas_obs := []) G' tn' t) \/
       (exit_result r /\ create_size_exit_ok ctx res r /\
        R H res (ee with gas_obs := []) (G', tn') r))) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> Cases_on `storage_trace_domain cx st0 ee.storage_trace`
@@ -712,11 +712,11 @@ Theorem gas_outcome_full_mods_exit:
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\
   exit_result r /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-     gas_origin_ptr_path F (DF H, lo, explicit, ctx, func, PG)
+     gas_origin_ptr_path retaint (DF H, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (r, G', tn') /\
      create_size_exit_ok ctx res r /\
      R H res (ee with gas_obs := []) (G', tn') r) ==>
-  gas_outcome_full_mods F (DF, lo, explicit, ctx, func, PG) mods cx st0 source
+  gas_outcome_full_mods retaint (DF, lo, explicit, ctx, func, PG) mods cx st0 source
     (es, s, G, tn) Q R
 Proof
   strip_tac >> irule linked_outcome_nil_endpoint >>

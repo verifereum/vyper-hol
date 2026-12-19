@@ -106,7 +106,7 @@ QED
 (* With no step, the focus stops where it starts. *)
 Theorem gas_origin_ptr_focus_nil:
   ~s.vs_halted ==>
-  gas_origin_ptr_focus F (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_focus retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (func, PG, G, tn, s)
 Proof
   metis_tac[gas_origin_ptr_focus_rules, gas_origin_ptr_path_rules]

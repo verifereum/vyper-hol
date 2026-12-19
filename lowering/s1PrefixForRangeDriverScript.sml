@@ -34,7 +34,7 @@ local
     in list_mk_forall (vars, mk_imp (ante, list_mk_comb (prefix, List.drop (xs, 2)))) end
   val clauses = strip_conj pre
   val guards = List.take (List.drop (clauses, 4), 2)
-  val [cfg,cx,lctx,retq,cenv,_,compiled,shadow,source,es] = actuals
+  val [_,cfg,cx,lctx,retq,cenv,_,compiled,shadow,source,es] = actuals
   val invocation = rhs (concl (PURE_REWRITE_CONV [stmt_frag_prefix_def]
       (boolSyntax.list_mk_icomb (``stmt_frag_prefix``,
         [cfg,cx,lctx,retq,cenv,compiled,shadow,source,es]))))
