@@ -311,3 +311,81 @@ Proof
      Cases_on `suffix` >> gvs[ALL_DISTINCT_APPEND, MEM_APPEND] >> metis_tac[]) >>
   simp[] >> metis_tac[SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES] (Q.SPEC `0` (Q.SPEC `users` param_insts_from_at)), arithmeticTheory.ADD_COMM]
 QED
+
+Triviality parameter_filter_agrees_on_user_prologue:
+  EVERY (\i. i.inst_opcode = PARAM \/ i.inst_opcode = ALLOCA \/
+             i.inst_opcode = MSTORE) insts ==>
+  FILTER (\i. is_param_opcode i.inst_opcode) insts =
+  FILTER (\i. i.inst_opcode = PARAM) insts
+Proof
+  Induct_on `insts` >> simp[] >>
+  rpt strip_tac >> gvs[is_param_opcode_iff]
+QED
+
+Triviality entry_reservation_and_return_buffer_opcodes:
+  start.cs_current_insts = [] /\
+  (if ctor /\ ilen > 0 then
+     do ar <- compile_fixed_region_with_id ilen;
+        return (SOME (SND ar).buf_operand) od
+   else return NONE) start = (imm,reserved) /\
+  (if has_buf then
+     do p <- emit_op PARAM [Lit 0w]; return (SOME p) od
+   else return NONE) reserved = (rb,rb_end) ==>
+  FILTER (\i. is_param_opcode i.inst_opcode) rb_end.cs_current_insts =
+    FILTER (\i. i.inst_opcode = PARAM) rb_end.cs_current_insts /\
+  LENGTH (FILTER (\i. i.inst_opcode = PARAM) rb_end.cs_current_insts) =
+    (if has_buf then 1 else 0)
+Proof
+  Cases_on `ctor` >> Cases_on `ilen = 0` >> Cases_on `has_buf` >>
+  simp[compile_fixed_region_with_id_def, emit_op_def, comp_bind_def, comp_ignore_bind_def,
+      comp_return_def, fresh_id_def, fresh_var_def, emit_def, FILTER_APPEND,
+      mk_inst_def, is_param_opcode_iff] >>
+  rpt strip_tac >> gvs[FILTER_APPEND, mk_inst_def, is_param_opcode_iff]
+QED
+
+Theorem internal_function_parameter_prefix_with_retpc:
+  compile_internal_function ce params has_buf nr key trans view ctor ilen
+    stmts ret_ty start = ((),end_fn) /\
+  fn_has_code start end_fn func /\ start.cs_current_insts = [] /\
+  entry_block func = SOME entry /\ entry.bb_label = start.cs_current_bb ==>
+  ?args_end cut pc users i suffix.
+    cs_extends start args_end /\ cs_extends cut end_fn /\
+    emit_op RETPC_PARAM [Lit (n2w (LENGTH users))] args_end = (pc,cut) /\
+    entry.bb_instructions = cut.cs_current_insts ++ suffix /\
+    FILTER (\i. is_param_opcode i.inst_opcode) cut.cs_current_insts = users ++ [i] /\
+    FILTER (\i. i.inst_opcode = PARAM) cut.cs_current_insts = users /\
+    LENGTH users = (if has_buf then 1 else 0) + LENGTH params /\
+    i.inst_opcode = RETPC_PARAM /\ param_inst_at (LENGTH users) i
+Proof
+  strip_tac >> drule internal_function_entry_cut >> strip_tac >>
+  drule compile_internal_function_entry_stages >> strip_tac >>
+  drule_all cs_extends_internal_entry_stages >> strip_tac >>
+  drule_all entry_reservation_and_return_buffer_opcodes >> strip_tac >>
+  drule internal_entry_reserved_prefix >> strip_tac >>
+  drule internal_entry_return_param >> strip_tac >>
+  rename1 `compile_internal_prologue_args ce params _ rb_end = (pr,args_end)` >>
+  drule compile_internal_prologue_args_shape >> strip_tac >>
+  drule interleaved_prologue_user_params >>
+  disch_then (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 ASSUME_TAC kall_tac)) >>
+  `added_insts rb_end args_end = new` by
+    (simp[added_insts_def, state_insts_def, all_blocks_def, FLAT_APPEND] >>
+     PURE_REWRITE_TAC [GSYM LENGTH_APPEND, APPEND_ASSOC, DROP_LENGTH_APPEND] >> REFL_TAC) >>
+  drule parameter_filter_agrees_on_user_prologue >> strip_tac >>
+  rename1 `emit_op RETPC_PARAM _ args_end = (pc,pc_end)` >>
+  drule loweringShapeRulesTheory.emit_op_facts >> strip_tac >>
+  `cs_extends start args_end /\ cs_extends start pc_end /\ cs_extends pc_end end_fn` by
+    metis_tac[cs_extends_trans] >>
+  `fn_has_code start pc_end func` by
+    metis_tac[fn_has_code_mid, cs_extends_refl] >>
+  `lookup_block start.cs_current_bb func.fn_blocks = SOME entry` by
+    (Cases_on `func.fn_blocks` >> fs[entry_block_def, lookup_block_def, FIND_thm] >> gvs[]) >>
+  `pc_end.cs_current_bb = start.cs_current_bb` by metis_tac[] >>
+  `isPREFIX pc_end.cs_current_insts entry.bb_instructions` by
+    metis_tac[fn_has_code_def, optionTheory.SOME_11] >>
+  qpat_x_assum `isPREFIX _ _`
+    (strip_assume_tac o REWRITE_RULE [rich_listTheory.IS_PREFIX_APPEND]) >>
+  qexistsl_tac [`args_end`,`pc_end`,`pc`,
+    `FILTER (\i. i.inst_opcode = PARAM) args_end.cs_current_insts`,
+    `mk_inst args_end.cs_next_id RETPC_PARAM [Lit (n2w (SND pr))] [out]`] >>
+  fs[FILTER_APPEND, mk_inst_def, is_param_opcode_iff, param_inst_at_def]
+QED
