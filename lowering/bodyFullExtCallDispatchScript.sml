@@ -11,6 +11,7 @@ Ancestors exprBopSimProps[qualified,ignore_grammar] exprSimProps[qualified,ignor
   decoderGhostFramePtr contextCodegenRel loweringStateRelDefs
   vyperStorageTrace vyperStorageFootprint vyperFiniteStoragePreservation exprSimRawCall extCallOracleStep
   stateRelProj[qualified,ignore_grammar] venomMemDefs[qualified,ignore_grammar]
+  ghostSitePlacement[qualified,ignore_grammar]
   bodyFullUnwrapRun[qualified,ignore_grammar] bodyPtrBopRepresentationFrame[qualified,ignore_grammar]
 
 Theorem extcall_dispatch_default_bytes[local]:
@@ -891,6 +892,7 @@ Theorem extcall_dispatch_selected:
       (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) /\
       alloca_history func z /\ allocas_from lo z /\
       lo <= z.vs_alloca_next /\ s0.vs_alloca_next <= z.vs_alloca_next /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gu z) /\
       EVERY (\p. op_taint tu p = {}) [addr;buf;default_op] /\
       (!dv. default_opt = SOME dv /\ ~is_word_type default_ty ==>
         ptr_mem_ok cx default_ty dv default_op Gu tu z /\
@@ -1055,6 +1057,26 @@ Proof
   `!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem` by
     (qpat_assum `tu.t_mem = _ DIFF _` (PURE_REWRITE_TAC o single) >>
      simp[DIFF_DEF]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gu z` by
+    (`Gu = DRESTRICT G (COMPL {out})` by
+       (qpat_assum `Gu = step_prov _ _ _ _` (PURE_ONCE_REWRITE_TAC o single) >>
+        rewrite_tac[step_prov_def, out_prov_def] >>
+        map_every (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
+          [`inst.inst_opcode = _`, `inst.inst_outputs = _`] >>
+        Cases_on `stat` >> simp[NoAsms, set_prov_def]) >>
+     `z.vs_initial_fmp = s.vs_initial_fmp` by
+       (simp[NoAsms, Abbr `z`, jump_to_def, next_inst_def] >>
+        first_assum ACCEPT_TAC) >>
+     `z.vs_alloca_next = s.vs_alloca_next` by
+       (simp[NoAsms, Abbr `z`, jump_to_def, next_inst_def] >>
+        first_assum ACCEPT_TAC) >>
+     strip_tac >>
+     drule_then (qspec_then `COMPL {out}` mp_tac)
+       ghostSitePlacementTheory.ghost_sites_placed_restrict >>
+     rewrite_tac[ghost_sites_placed_def] >>
+     map_every (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
+       [`Gu = DRESTRICT _ _`, `z.vs_initial_fmp = _`, `z.vs_alloca_next = _`] >>
+     simp[NoAsms]) >>
   qexistsl_tac [`ea`,`z`,`Gu`,`tu`] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (qx_gen_tac `h` >> disch_tac >>

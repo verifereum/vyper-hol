@@ -93,6 +93,7 @@ Theorem abi_malformed_bytestring_reentry:
   abi_decoder_coherent ce env sf ty tv /\
   type_to_abi_dec_info sf ce ty = DecBytestring n /\
   type_memory_bytes ce ty <= outsz /\ base_op <> Lit 0w /\
+  p+32+n < dimword (:256) /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s ==>
@@ -170,9 +171,9 @@ Proof
   `abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz (mstore at 0w s)` by
     (irule abi_malformed_child_entry >>
-     `p < dimword (:256) /\ d+outsz < dimword (:256) /\
+     `p <= L /\ d+outsz < dimword (:256) /\
       eval_operand dst (mstore at 0w s) = SOME (n2w d) /\
-      eval_operand src (mstore at 0w s) = SOME (n2w p) /\
+      eval_operand src (mstore at 0w s) = SOME (n2w (B+p)) /\
       EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst] /\
       local_ptrs_reserved cenv st` by
        fs[abi_malformed_entry_def, abi_malformed_resource_post_def] >>
@@ -187,20 +188,21 @@ QED
 (* The bytes tail changes only registers and memory.  This complements the
    existing memory-value theorem with the missing whole-state boundary. *)
 Theorem abi_malformed_bytes_step_mask[local]:
-  MEM inst.inst_opcode [ADD; NOT; AND; MSTORE; MCOPY] /\
+  MEM inst.inst_opcode [ADD; NOT; AND; LT; GT; ISZERO; ASSERT; MLOAD; MSTORE; MCOPY] /\
   step_inst_base inst s = OK t ==>
   t = s with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|>
 Proof
-  simp[] >> strip_tac
+  strip_tac >>
+  Cases_on `MEM inst.inst_opcode [ADD; NOT; AND; LT; GT; ISZERO; ASSERT]`
   >- (mp_tac (Q.SPECL [`inst`, `s`, `t`] step_pure_opcode_frame) >>
-      simp[] >> strip_tac >>
-      fs[venom_state_component_equality])
-  >- (mp_tac (Q.SPECL [`inst`, `s`, `t`] step_pure_opcode_frame) >>
-      simp[] >> strip_tac >>
-      fs[venom_state_component_equality])
-  >- (mp_tac (Q.SPECL [`inst`, `s`, `t`] step_pure_opcode_frame) >>
-      simp[] >> strip_tac >>
-      fs[venom_state_component_equality]) >>
+      impl_tac >- (conj_tac >- fs[] >> first_assum ACCEPT_TAC) >>
+      simp[venom_state_component_equality]) >>
+  Cases_on `inst.inst_opcode = MLOAD`
+  >- (qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+      asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
+      simp[exec_read1_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+      simp[update_var_def, venom_state_component_equality]) >>
+  `inst.inst_opcode = MSTORE \/ inst.inst_opcode = MCOPY` by fs[] >>
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
   simp[exec_write2_def, AllCaseEqs(), mstore_def, mcopy_def,
@@ -208,8 +210,8 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Theorem abi_malformed_bytes_sequence_mask[local]:
-  !is s t. EVERY (\i. MEM i.inst_opcode [ADD; NOT; AND; MSTORE; MCOPY]) is /\
+Theorem abi_malformed_bytes_sequence_mask:
+  !is s t. EVERY (\i. MEM i.inst_opcode [ADD; NOT; AND; LT; GT; ISZERO; ASSERT; MLOAD; MSTORE; MCOPY]) is /\
   run_inst_seq is s = OK t ==>
   t = s with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|>
 Proof
@@ -235,7 +237,7 @@ Proof
   simp[DROP_LENGTH_APPEND, mk_inst_def]
 QED
 
-Theorem abi_malformed_store_copy_mask[local]:
+Theorem abi_malformed_store_copy_mask:
   mcopy d a n (mstore at w s) =
     s with vs_memory := (mcopy d a n (mstore at w s)).vs_memory
 Proof

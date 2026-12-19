@@ -135,8 +135,8 @@ Resume registration_actual_endpoint_relations_from_prefix_at[actual_stmt]:
    cenv.ce_module_vars = cenv0.ce_module_vars` by
     (qpat_assum `cenv = cenv0 with ce_vars := cenv.ce_vars`
       (fn th => pure_once_rewrite_tac[th]) >> simp[]) >>
-  `unit_alloca_budget unit.cu_context < dimword (:256)` by
-    (drule lower_vyper_runtime_unit_context_entry >> metis_tac[lowering_context_ok_alloca_budget]) >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    (drule lower_vyper_runtime_unit_context_entry >> metis_tac[lowering_context_ok_alloca_headroom]) >>
   `alloca_room unit.cu_context efn s0` by
     (drule_all registration_frontier_alloca_room >> simp[]) >>
   irule stateRelProjTheory.stmt_state_rel_intro >>

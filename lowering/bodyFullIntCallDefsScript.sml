@@ -185,6 +185,7 @@ Definition intcall_entry_full_mods_def:
     ghost_inv_at (DF H) lo d cenv cx (es1 with scopes := prev) G tn t /\
     alloca_history func t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    ghost_sites_placed ctx G t /\
     (!inst. active_inst func inst t ==>
        frag_reachable ctx func s0 func inst t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
@@ -390,6 +391,7 @@ Definition intcall_entry_full_def:
     ghost_inv_at (DF H) lo d cenv cx (es1 with scopes := prev) G tn t /\
     alloca_history func t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    ghost_sites_placed ctx G t /\
     (!inst. active_inst func inst t ==>
        frag_reachable ctx func s0 func inst t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\

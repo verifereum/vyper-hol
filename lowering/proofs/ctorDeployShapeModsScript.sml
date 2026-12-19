@@ -31,9 +31,8 @@ Proof
   simp[] >> strip_tac >> irule unit_entry_no_params_from_first >> simp[]
 QED
 
-Theorem checked_lower_vyper_deploy_unit_source_shape_mods:
-  lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME unit /\
-  check_contract T layouts addr mods = SOME art ==>
+Theorem lowered_deploy_unit_source_shape_mods:
+  lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME unit ==>
   o1_source_unit_ok unit /\ unit_entry_no_params unit
 Proof
   strip_tac >>
@@ -73,4 +72,12 @@ Proof
        gen_tac >> rename1 `MEM f _ ==> _` >> PairCases_on `f` >>
        simp[dynamic_raw_stmt_shape])) >>
   strip_tac >> conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem checked_lower_vyper_deploy_unit_source_shape_mods:
+  lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc = SOME unit /\
+  check_contract T layouts addr mods = SOME art ==>
+  o1_source_unit_ok unit /\ unit_entry_no_params unit
+Proof
+  strip_tac >> drule_then ACCEPT_TAC lowered_deploy_unit_source_shape_mods
 QED

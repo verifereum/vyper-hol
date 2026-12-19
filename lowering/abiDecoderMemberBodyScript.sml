@@ -270,6 +270,31 @@ Proof
   `st.cs_next_var <= middle.cs_next_var` by
     (Cases_on `abi_decoder_dynamic (type_to_abi_dec_info sf ce ty)` >>
      Cases_on `hi = Lit 0w` >> gvs[Excl "enc_def"]) >>
+  `abi_decoder_coherent ce env sf ty tv /\
+    has_types (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)) (preavs ++ av::avs) /\
+    LENGTH pretys = LENGTH preavs` by
+    (mp_tac abi_decoder_members_child_facts >>
+     impl_tac >- asm_simp_tac bool_ss [] >> simp[]) >>
+  drule abi_decoder_coherent_dynamic >> strip_tac >>
+  qhdtm_assum `abi_decoder_ranges`
+    (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
+  `has_types (MAP (vyper_to_abi_type env) pretys ++
+      vyper_to_abi_type env ty :: MAP (vyper_to_abi_type env) tys)
+    (preavs ++ av::avs)` by fs[MAP_APPEND, Excl "enc_def"] >>
+  drule canonical_member_ranges >> impl_tac >- simp[] >>
+  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  SUBGOAL_THEN ``is_dynamic (vyper_to_abi_type env ty) ==>
+    hi = Lit 0w \/ ?hb. eval_operand hi initial = SOME (n2w hb) /\
+    sb + (head_lengths (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)) 0 +
+      SUM (MAP2 abi_member_tail_size (MAP (vyper_to_abi_type env) pretys) preavs)) <= hb /\
+    hb < dimword (:256)`` assume_tac
+  >- (strip_tac >>
+      qpat_x_assum `hi = Lit 0w \/ _`
+        (DISJ_CASES_THEN2 assume_tac (qx_choose_then `h` strip_assume_tac))
+      >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+      disj2_tac >> qexists_tac `h` >> asm_simp_tac bool_ss [] >>
+      fs[head_lengths_acc, MAP_APPEND, Excl "enc_def"] >>
+      first_x_assum drule >> decide_tac) >>
   mp_tac (Q.INST [`st'` |-> `middle`,
     `dyn` |-> `abi_decoder_dynamic (type_to_abi_dec_info
       (sf:string |-> (string # vyperAST$type # num) list) ce ty)`,
@@ -278,7 +303,7 @@ Proof
     `payload_off` |-> `head_lengths (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)) 0 +
       SUM (MAP2 abi_member_tail_size (MAP (vyper_to_abi_type env) pretys) preavs)`]
     abi_decode_member_setup_reach) >>
-  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[]) >> strip_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   `eval_operand (FST ops) prepared = SOME (n2w (sb + abi_tuple_child_offset
     (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)) (preavs ++ av::avs) (LENGTH pretys)))`

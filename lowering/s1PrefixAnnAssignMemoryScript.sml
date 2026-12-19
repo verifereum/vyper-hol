@@ -68,6 +68,8 @@ Proof
   drule_all annassign_full_alloc_entry >>
   disch_then (qspecl_then [`PG`, `gas_explicit_sites ctx shadow_ctx`]
     (qx_choosel_then [`w`, `entry`, `Ga`, `tna`] strip_assume_tac)) >>
+  qpat_assum `ghost_sites_placed ctx G0 s0 ==> ghost_sites_placed ctx Ga entry`
+    (drule_then assume_tac) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by

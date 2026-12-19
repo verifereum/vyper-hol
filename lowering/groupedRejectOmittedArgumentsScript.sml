@@ -449,7 +449,8 @@ Proof
      >- qpat_assum `selected_registration_resources unit.cu_context fn site 0 sa u`
           ACCEPT_TAC
      >- qpat_assum `fn_inst_ids_distinct fn` ACCEPT_TAC
-     >- qpat_assum `unit_alloca_budget unit.cu_context < dimword (:256)` ACCEPT_TAC
+     >- metis_tac[vyperLoweringCorrectTheory.lower_vyper_runtime_unit_context_entry,
+                  allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom]
      >- qpat_assum `ctx_has_dalloca unit.cu_context ==> unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
            w2n vs.vs_initial_fmp < 2 ** 254` ACCEPT_TAC
      >- simp[venom_state_accfupds]
@@ -532,6 +533,7 @@ Theorem row22_omitted_seed_path_if_no_exempt:
     ghost_inv_at (DF H) 0 NONE (ce with ce_vars := FEMPTY) cx es G tn s) /\
   expr_sim_inv (ce with ce_vars := FEMPTY) cx env es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
+  ghost_sites_placed ctx G s /\
   alloca_history fn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!f inst u. frag_reachable ctx fn s f inst u ==> dalloca_fmp_headroom inst u) /\
   ~s.vs_halted /\ at_point sa s /\

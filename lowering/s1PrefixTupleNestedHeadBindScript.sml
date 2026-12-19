@@ -57,13 +57,15 @@ Theorem tuple_widened_nested_head_bind:
       (?c2 sh2 obs2.
         tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
           (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
-          (SUC j) c2 sh2 fin q Gf tf' obs2)) ==>
+          (SUC j) c2 sh2 fin q Gf tf' obs2 /\
+        cs_extends c c2 /\ ghost_sites_placed ctx Gf q)) ==>
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
     (assign_tuple_targets cx (EL j gs) (EL j vs)) (src,s,G,tn)
     (\H res mid G2 tn2 s2. ?c2 sh2 obs2.
       tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
         (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
-        (SUC j) c2 sh2 mid s2 G2 tn2 obs2)
+        (SUC j) c2 sh2 mid s2 G2 tn2 obs2 /\
+      cs_extends c c2 /\ ghost_sites_placed ctx G2 s2)
     (\H res ee gt r. ISR res) /\
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (assign_tuple_targets cx (EL j gs) (EL j vs)) (src,s,G,tn)
@@ -95,7 +97,11 @@ Proof
       strip_tac >> irule gas_outcome_full_pure >> simp[] >>
       qexistsl_tac [`Gf`,`fin`,`INL ()`,`q`,`tf'`] >>
       `fin with gas_obs := [] = fin` by simp[evaluation_state_component_equality] >>
-      simp[] >> rpt strip_tac >> goal_assum (drule_at Any)) >>
+      simp[] >> rpt strip_tac >>
+      qpat_assum `tuple_widened_store_entry _ _ _ _ _ (SUC j) c2 sh2 fin q Gf tf' obs2` (fn cursor =>
+        qpat_assum `cs_extends c c2` (fn extends =>
+          qpat_assum `ghost_sites_placed ctx Gf q` (fn placed =>
+            POP_ASSUM_LIST kall_tac >> metis_tac[cursor,extends,placed])))) >>
   simp[Once evaluate_def] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ placeQ placeR`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>

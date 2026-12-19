@@ -54,11 +54,11 @@ Proof
 QED
 
 Theorem abi_decode_prefix_header_tail_phases:
-  abi_decode_loop_prefix (Var counter) src MLOAD (Var input) start = (labels,loop_body) /\
+  abi_decode_loop_prefix (Var counter) src MLOAD base_op start = (labels,loop_body) /\
   fn_has_code start loop_body fn ==>
   ?sa sb sc sd se sf sg idx addr count_op lt done.
     emit_op MLOAD [Var counter] sa = (Var idx,sb) /\
-    compile_abi_dec_addr (Var input) src sb = (addr,sc) /\
+    compile_abi_dec_addr base_op src sb = (addr,sc) /\
     emit_op MLOAD [addr] sc = (count_op,sd) /\
     emit_op LT [Var idx;count_op] sd = (lt,se) /\
     emit_op ISZERO [lt] se = (done,sf) /\

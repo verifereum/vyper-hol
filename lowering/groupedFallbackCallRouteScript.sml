@@ -158,7 +158,7 @@ Theorem grouped_fallback_empty_body_state[local]:
   t.vs_initial_fmp = vs.vs_initial_fmp /\
   (ctx_has_dalloca ctx ==> unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
-  unit_alloca_budget ctx < dimword (:256) /\
+  unit_alloca_budget ctx < 2 ** 254 /\
   ce.ce_vars = FEMPTY /\ ce.ce_modules = [(NONE,tops)] /\ ce.ce_module = NONE /\ ~ce.ce_is_ctor /\
   ce.ce_imm_alloca = NONE /\ ce.ce_return_pc = NONE /\ ce.ce_return_buf = NONE /\
   immutable_section_layout ce tops /\ storage_vars_rel ce cx /\ transient_vars_rel ce cx ==>
@@ -383,6 +383,8 @@ Resume grouped_fallback_call_route[body]:
       regions_consistent_def, storage_locks_separated_def, storage_well_formed_on_def,
       storage_roots_fit_def, storage_trace_backends_well_formed_def] >>
   `storage_vars_rel ce cx /\ transient_vars_rel ce cx` by simp[Abbr `cx`] >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    metis_tac[lower_vyper_runtime_unit_context_entry, lowering_context_ok_alloca_headroom] >>
   drule_all grouped_fallback_empty_body_state >>
   disch_then (qspec_then `J` strip_assume_tac) >>
   `!D. gas_origin_ptr_path

@@ -535,6 +535,7 @@ Theorem extcall_call_stage_full_lo_frame:
   alloca_history func s /\ allocas_from lo s /\
   lo <= s.vs_alloca_next /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  ghost_sites_placed ctx G s /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
@@ -565,6 +566,7 @@ Theorem extcall_call_stage_full_lo_frame:
     (!H. valid_horizon cx st0 H ee'.storage_trace ==>
        ghost_inv_at (DF H) lo d cenv cx ee' Gu tu z) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu /\
+    ghost_sites_placed ctx Gu z /\
     (!p n. p+n <= lo ==>
       mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory) /\
     (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) /\
@@ -798,6 +800,7 @@ Theorem extcall_call_stage_full:
   alloca_history func s /\ allocas_from lo s /\
   lo <= s.vs_alloca_next /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  ghost_sites_placed ctx G s /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\

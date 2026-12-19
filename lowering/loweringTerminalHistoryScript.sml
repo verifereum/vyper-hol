@@ -122,7 +122,7 @@ QED
 
 Finalise lower_budget_checked_callee_entry
 
-Triviality terminal_decode_prefix:
+Theorem terminal_decode_prefix:
   !remaining D lo explicit ctx root h marks p bb fuel a abort_state.
     remaining = LENGTH bb.bb_instructions - p.bp_state.vs_inst_idx /\
     lower_budget_path T (D,lo,explicit,ctx) root h marks p /\

@@ -17,12 +17,12 @@ QED
 Theorem decode_framed_head[local]:
   src <> Label ex /\ hi <> Label ex ==>
   decode_framed ex
-    (if hi = Lit 0w then comp_return (Lit 0w)
+    (if b then comp_return (Lit 0w)
      else do h <- emit_op ADD [src; Lit 32w];
              compile_abi_decode_range_check src h hi; comp_return h od)
     (\v. v <> Label ex)
 Proof
-  strip_tac >> irule decode_straight_framed >> Cases_on `hi = Lit 0w` >> simp[]
+  strip_tac >> irule decode_straight_framed >> Cases_on `b` >> simp[]
   >- (irule decode_straight_return >> simp[]) >>
   match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
   conj_tac >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[] >>
@@ -79,20 +79,23 @@ Resume decode_framed_mutual[bytes]:
   conj_tac
   >- (irule decode_straight_framed >> Cases_on `hi = Lit 0w` >> simp[]
       >- (irule decode_straight_return >> simp[]) >>
+      Cases_on `opc = MLOAD` >> simp[]
+      >- (ntac 2 (match_mp_tac (GEN_ALL decode_straight_bind) >>
+            qexists_tac `\v. v <> Label ex` >> conj_tac
+            >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[]) >>
+          simp[decode_straight_end_check]) >>
       match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
       conj_tac >- simp[decode_straight_emit_op] >>
       simp[decode_straight_range_check]) >>
-  Cases_on `bop = Lit 0w` >> simp[LET_THM]
-  >- (irule decode_framed_copy >> simp[]) >>
-  ntac 4 (match_mp_tac (GEN_ALL decode_framed_bind) >>
-       qexists_tac `\v. v <> Label ex` >> conj_tac
-       >- (irule decode_straight_framed >> simp[decode_straight_emit_op]) >>
-       rpt strip_tac >> gvs[]) >>
-  match_mp_tac (GEN_ALL decode_framed_ignore_bind) >> qexists_tac `\u. T` >>
-  conj_tac >- (irule decode_straight_framed >> simp[decode_straight_emit_void]) >>
-  match_mp_tac (GEN_ALL decode_framed_bind) >> qexists_tac `\v. v <> Label ex` >>
-  conj_tac >- (irule decode_straight_framed >> simp[decode_straight_emit_op]) >>
-  rpt strip_tac >> gvs[] >> irule decode_straight_framed >> simp[decode_straight_emit_void]
+  Cases_on `opc = MLOAD` >> simp[LET_THM]
+  >- (ntac 6 (match_mp_tac (GEN_ALL decode_framed_bind) >>
+        qexists_tac `\v. v <> Label ex` >> conj_tac
+        >- (irule decode_straight_framed >> simp[decode_straight_emit_op]) >>
+        rpt strip_tac >> gvs[]) >>
+      match_mp_tac (GEN_ALL decode_framed_ignore_bind) >> qexists_tac `\u. T` >>
+      conj_tac >- (irule decode_straight_framed >> simp[decode_straight_emit_void]) >>
+      irule decode_straight_framed >> simp[decode_straight_emit_void]) >>
+  irule decode_framed_copy >> simp[]
 QED
 Resume decode_framed_mutual[array]:
   strip_tac >> gen_tac >> strip_tac >>
@@ -110,6 +113,11 @@ Resume decode_framed_mutual[array]:
   conj_tac
   >- (irule decode_straight_framed >> Cases_on `hi = Lit 0w` >> simp[]
       >- (irule decode_straight_return >> simp[]) >>
+      Cases_on `opc = MLOAD` >> simp[]
+      >- (ntac 3 (match_mp_tac (GEN_ALL decode_straight_bind) >>
+            qexists_tac `\v. v <> Label ex` >> conj_tac
+            >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[]) >>
+          simp[decode_straight_end_check]) >>
       ntac 2 (match_mp_tac (GEN_ALL decode_straight_bind) >>
         qexists_tac `\v. v <> Label ex` >> conj_tac
         >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[]) >>
@@ -136,12 +144,14 @@ Resume decode_framed_mutual[array]:
 QED
 Resume decode_framed_mutual[complex]:
   strip_tac >> gen_tac >> strip_tac >> Cases_on `hi = Lit 0w` >> gvs[] >>
+  Cases_on `opc = MLOAD` >> gvs[] >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[LET_THM] >>
   rpt (match_mp_tac (GEN_ALL decode_framed_bind) >> qexists_tac `\v. v <> Label ex` >>
        conj_tac >- (irule decode_straight_framed >> simp[decode_straight_emit_op]) >>
        rpt strip_tac >> gvs[]) >>
   rpt (match_mp_tac (GEN_ALL decode_framed_ignore_bind) >> qexists_tac `\u. T` >>
-       conj_tac >- (irule decode_straight_framed >> simp[decode_straight_range_check])) >>
+       conj_tac >- (irule decode_straight_framed >>
+                    simp[decode_straight_range_check, decode_straight_end_check])) >>
   first_x_assum irule >> simp[]
 QED
 Resume decode_framed_mutual[elems]:

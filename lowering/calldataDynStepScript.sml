@@ -21,8 +21,9 @@ Proof
   strip_tac >>
   qpat_x_assum `abi_decode_array_element_setup _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   Cases_on `dec_info_needs_offset di` >> Cases_on `hi = Lit 0w` >>
-  asm_simp_tac bool_ss [abi_decode_array_element_setup_def,
+  asm_simp_tac (srw_ss()) [abi_decode_array_element_setup_def,
     abi_decode_indexed_address_def, compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def,
     comp_bind_def, comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
     fresh_id_def, emit_def, comp_ignore_bind_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>

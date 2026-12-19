@@ -43,6 +43,7 @@ Theorem body_assign_local_memory_rhs_frontier:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  ghost_sites_placed ctx G0 s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -61,6 +62,7 @@ Theorem body_assign_local_memory_rhs_frontier:
        u.vs_current_bb = sB.cs_current_bb /\
        u.vs_inst_idx = LENGTH sB.cs_current_insts /\
        alloca_history func u /\
+       ghost_sites_placed ctx G u /\
        (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
        s0.vs_alloca_next <= u.vs_alloca_next /\
        ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
@@ -178,8 +180,17 @@ Resume body_assign_local_memory_rhs_frontier[unwrap]:
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
-  `stmt_state_rel H ctx func cenv cx ee z` by fs[expr_post_def] >>
-  drule stmt_state_rel_allocas_below_fmp >> simp[]
+  `stmt_state_rel H ctx func cenv cx ee z` by fs[expr_post_def]
+  >~ [`ctx_has_dalloca ctx ==> allocas_below_fmp z`]
+  >-
+    (qpat_assum `stmt_state_rel H ctx func cenv cx ee z`
+       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
+  qpat_assum `~is_word_type (post_value_type cenv e) ==> !rt w. _`
+    (fn th => qpat_assum `~is_word_type (post_value_type cenv e)`
+      (mp_tac o MATCH_MP th)) >>
+  disch_then (qspecl_then [`rt`,`w`] (drule_all_then assume_tac)) >>
+  qpat_assum `type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= _`
+    (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])
 QED
 
 Finalise body_assign_local_memory_rhs_frontier

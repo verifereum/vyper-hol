@@ -717,7 +717,7 @@ QED
 
 Theorem deploy_ctor_complete_complex_head_bound[local]:
   abi_decoder_members ce env sf tys tvs avs vs ==>
-  FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys) <=
+  FOLDR (\(_,asz,_) acc. acc + asz) 0 (abi_decoder_member_infos sf ce tys) <=
     LENGTH (enc (Tuple (MAP (vyper_to_abi_type env) tys)) (ListV avs))
 Proof
   strip_tac >> drule abi_decoder_members_relations >> strip_tac >>
@@ -755,9 +755,10 @@ Theorem deploy_ctor_complex_execute_complete:
   actual.vs_outcomes = initial.vs_outcomes /\ actual.vs_tx_ctx = initial.vs_tx_ctx /\ actual.vs_block_ctx = initial.vs_block_ctx
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule abi_decoder_complex_trace >> strip_tac >>
+  drule abi_decoder_complex_trace >> simp[] >> strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_complex_code >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`opc` |-> `DLOAD`]
+    abi_decoder_complex_code)) >> strip_tac >>
   rename1 `abi_decode_complex_head_guard src hi _ st = ((),middle)` >>
   `middle.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
   `abi_decoder_operand_live st.cs_next_var src /\
@@ -770,7 +771,7 @@ Proof
        not_fresh_at_def] >> metis_tac[]) >>
   drule deploy_ctor_complete_complex_head_bound >> strip_tac >>
   mp_tac (Q.INST [`st'` |-> `middle`, `head_sz` |->
-    `FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys)`]
+    `FOLDR (\(_,asz,_) acc. acc + asz) 0 (abi_decoder_member_infos sf ce tys)`]
     deploy_ctor_complex_guard_complete_frame_fragment) >>
   (impl_tac >- (qpat_x_assum `LIST_REL _ _ _` kall_tac >>
     asm_simp_tac bool_ss [] >>
@@ -1371,9 +1372,10 @@ Theorem deploy_ctor_complex_execute_complete_gas:
   actual.vs_outcomes = initial.vs_outcomes /\ actual.vs_tx_ctx = initial.vs_tx_ctx /\ actual.vs_block_ctx = initial.vs_block_ctx
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule abi_decoder_complex_trace >> strip_tac >>
+  drule abi_decoder_complex_trace >> simp[] >> strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_complex_code >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`opc` |-> `DLOAD`]
+    abi_decoder_complex_code)) >> strip_tac >>
   rename1 `abi_decode_complex_head_guard src hi _ st = ((),middle)` >>
   `middle.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
   `abi_decoder_operand_live st.cs_next_var src /\
@@ -1385,14 +1387,17 @@ Proof
      simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def,
        not_fresh_at_def] >> metis_tac[]) >>
   drule deploy_ctor_complete_complex_head_bound >> strip_tac >>
+  `FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys) <=
+    LENGTH (enc (Tuple (MAP (vyper_to_abi_type env) tys)) (ListV avs))` by
+    (ONCE_REWRITE_TAC [ADD_COMM] >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`st'` |-> `middle`, `head_sz` |->
     `FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys)`]
     deploy_ctor_complex_guard_complete_gas_path) >>
   (impl_tac >- (qpat_x_assum `LIST_REL _ _ _` kall_tac >>
     asm_simp_tac bool_ss [] >>
-    Cases_on `hi = Lit 0w` >- simp[] >>
+    Cases_on `hi = Lit 0w` >- gvs[] >>
     qpat_x_assum `hi = Lit 0w \/ _` mp_tac >>
-    asm_simp_tac bool_ss [] >> strip_tac >> qexists `h` >> asm_simp_tac bool_ss [] >> decide_tac)) >>
+    asm_simp_tac bool_ss [] >> strip_tac >> conj_tac >- gvs[] >> qexists `h` >> asm_simp_tac bool_ss [] >> decide_tac)) >>
   disch_then strip_assume_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   qpat_assum `abi_decoder_address_frame _ initial prepared`

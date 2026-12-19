@@ -10,7 +10,7 @@ Ancestors
   fragGasOrigin gasEvents memSafeRun fragGasSeqAbort venomInstProofs instIdxIndep fragGasPathPtr gasCount ptrSafeRun
   augAssignPtrScalarRun augAssignPtrScalarCertificate augAssignPtrScalarSafety
   augAssignPtrScalarExec ptrDiscipline emitHelper pred_set finite_map
-  fragGasOriginPtrDead
+  fragGasOriginPtrDead gasOriginGhostSitePlacement
   unitTransformDefs freshWrites contextCodegenRel codegenRel loweringStateRelDefs
 
 Theorem array_scalar_step_abort_frame[local]:
@@ -560,6 +560,25 @@ Proof
   simp[run_inst_seq_def, update_var_def, FLOOKUP_UPDATE]
 QED
 
+Theorem scalar_shape_seq_ghost_sites_placed[local]:
+  inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+  run_inst_seq code s = OK t /\ EVERY scalar_shape code /\
+  ghost_sites_placed ctx G s ==>
+  ghost_sites_placed ctx G' t
+Proof
+  strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+  qpat_assum `inst_seq_ptr D lo ctx fn PG G tn code s G' tn'` (irule_at Any) >>
+  simp[] >>
+  `!i. MEM i code ==> ~is_terminator i.inst_opcode /\
+       i.inst_opcode <> INVOKE /\ i.inst_opcode <> PARAM /\
+       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA` by
+    (fs[EVERY_MEM] >> gen_tac >> disch_tac >>
+     qpat_assum `!i. MEM i code ==> scalar_shape i` (drule_then assume_tac) >>
+     drule_then strip_assume_tac scalar_shape_control >>
+     fs[scalar_shape_def,scalar_binary_def,scalar_unary_def] >> gvs[]) >>
+  simp[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem array_elem_ptr_nonalias_uniform:
   array_elem_ptr bop idx dyn ws esz sa = (p,sb) /\
   eval_operand bop s = SOME b /\ eval_operand idx s = SOME iw /\
@@ -570,6 +589,7 @@ Theorem array_elem_ptr_nonalias_uniform:
   run_inst_seq_mem_ok (emitted_insts sa sb) s /\
   ?t H tm. run_inst_seq (emitted_insts sa sb) s = OK t /\
     (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H tm) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx H t) /\
     op_taint tm p = {} /\ op_prov H p = op_prov G bop /\
     tm.t_mem = tn.t_mem /\ tm.t_stor = tn.t_stor /\
     tm.t_trans = tn.t_trans /\ tm.t_imm = tn.t_imm /\
@@ -591,6 +611,10 @@ Proof
      `?H' tm'. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s H' tm'`
        by (irule array_elem_ptr_exists >> metis_tac[]) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx H t` by
+    (strip_tac >> qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ _ _ _ _`
+       (qspec_then `ARB:dead` assume_tac) >>
+     drule_all_then ACCEPT_TAC scalar_shape_seq_ghost_sites_placed) >>
   qexistsl [`t`, `H`, `tm`] >> simp[] >>
   drule_all array_elem_ptr_nonalias_metadata >> strip_tac >> simp[] >>
   drule_all scalar_shape_seq_metadata_frame >> strip_tac >> simp[] >>
@@ -680,7 +704,9 @@ Theorem array_bounds_check_nonalias_uniform:
       FLOOKUP H x = FLOOKUP G x /\ FLOOKUP tm.t_var x = FLOOKUP tn.t_var x /\
       FLOOKUP t.vs_vars x = FLOOKUP s.vs_vars x) /\
     (t with vs_vars := s.vs_vars) =
-      (if idx_in_range sgn iw nw then s else revert_state (set_returndata [] s))
+      (if idx_in_range sgn iw nw then s else revert_state (set_returndata [] s)) /\
+    (idx_in_range sgn iw nw /\ ghost_sites_placed ctx G s ==>
+      ghost_sites_placed ctx H t)
 Proof
   strip_tac >>
   `!pre ins post u. emitted_insts sa sb = pre ++ ins::post ==>
@@ -702,6 +728,9 @@ Proof
         (irule emitted_origin_ptr_path >> simp[] >>
          qexistsl [`emitted_insts sa sb`, `sa`] >> fs[same_blocks_def] >>
          metis_tac[]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx H t` by
+        (strip_tac >> drule array_bounds_check_shape >> strip_tac >>
+         drule_all_then ACCEPT_TAC scalar_shape_seq_ghost_sites_placed) >>
       qexistsl [`H`, `tm`] >> simp[] >>
       conj_tac
       >- (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> gvs[]) >>
