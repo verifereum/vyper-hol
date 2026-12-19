@@ -100,12 +100,15 @@ Proof
       venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT,
       finite_mapTheory.FLOOKUP_UPDATE] >>
      gvs[ptr_covers_def, venomStateTheory.lookup_var_def, op_taint_def] >> metis_tac[]) >>
-  `inst_seq_ptr F
+  `ld.inst_opcode <> ALLOCA /\ st.inst_opcode <> ALLOCA` by
+    simp[Abbr `ld`, Abbr `st`, venomInstTheory.mk_inst_def] >>
+  `inst_seq_ptr retaint
     (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>)
     lo ctx func PG G tn [ld;st] s G2 tn2` by
     (qpat_x_assum `_ \/ _` kall_tac >>
      qpat_x_assum `s.vs_inst_idx = _` kall_tac >>
-     simp[inst_seq_ptr_def, Abbr `G2`, Abbr `tn2`, Abbr `G1`, Abbr `tn1`,
+     simp[inst_seq_ptr_def, mode_step_taint_non_alloca,
+          Abbr `G2`, Abbr `tn2`, Abbr `G1`, Abbr `tn1`,
           Abbr `q`] >>
      conj_tac
      >- (gvs[ptr_covers_def] >>
