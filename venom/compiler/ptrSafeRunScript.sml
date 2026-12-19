@@ -931,7 +931,8 @@ Theorem ptr_point_next[local]:
     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
     step_inst f0 ctx inst s = OK s' ==>
     ptr_point retaint D lo ctx stk fn PG (step_prov PG G inst s')
-      (step_taint inst s s' tn) (s' with vs_inst_idx := SUC s.vs_inst_idx)
+      (mode_step_taint retaint inst s s' tn)
+      (s' with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   rpt gen_tac >> simp[ptr_point_def] >> strip_tac >>
   drule_all active_inst_lookup >> strip_tac >>
@@ -940,7 +941,7 @@ Proof
   `s'.vs_current_bb = s.vs_current_bb` by
     metis_tac[step_preserves_control_flow] >>
   `!fuel. ghost_step retaint fuel ctx PG G tn inst s =
-          (step_prov PG G inst s', step_taint inst s s' tn)` by
+          (step_prov PG G inst s', mode_step_taint retaint inst s s' tn)` by
     metis_tac[ghost_step_non_invoke] >>
   conj_tac
   >- (gen_tac >>
