@@ -386,6 +386,25 @@ Proof
   gvs[dyn_alloc_site_def]
 QED
 
+Theorem le_round_occ_phi_site_agree:
+  le_round_preserves_allocations fn out /\ DISJOINT G (set (fn_all_vars fn)) /\
+  LIST_REL (le_round_history_pair fn out G) hs (pre ++ PhiOcc tb r q :: rest) ==>
+  ?front bb s p tail.
+    hs = front ++ PhiOcc bb s p :: tail /\
+    LIST_REL (le_round_history_pair fn out G) front pre /\
+    LIST_REL (le_round_history_pair fn out G) tail rest /\
+    bb.bb_label = tb.bb_label /\ s.vs_prev_bb = r.vs_prev_bb /\
+    padded_exec_equiv G s r /\ le_occ_site dfg fn front s = le_occ_site dfg out pre r
+Proof
+  simp[LIST_REL_SPLIT2, LIST_REL_CONS2, PULL_EXISTS] >> rpt gen_tac >> strip_tac >>
+  rename1 `le_frozen_occ_coordinates fn out e (PhiOcc tb r q)` >>
+  namedCases_on `e` ["bb n k s p", "bb s p"] >>
+  fs[le_frozen_occ_coordinates_def, le_occ_pre_def, le_padded_control_normalized] >>
+  qexistsl [`ys1`, `bb`, `s`, `p`, `t'`] >> simp[] >>
+  match_mp_tac (Q.INST [`G` |-> `G`] le_round_occ_site_agree) >>
+  simp[le_frozen_occ_coordinates_def, le_padded_control_normalized] >> first_assum ACCEPT_TAC
+QED
+
 Triviality le_round_step_occ_pair:
   le_occ_prefix C fn s0 es i s /\ wf_function fn /\ fn_inst_wf fn /\
   fn_entry_label fn = SOME s0.vs_current_bb /\
