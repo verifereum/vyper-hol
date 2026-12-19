@@ -4,6 +4,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   runtimeSymSrcClassifiedSource[qualified,ignore_grammar]
   bodySimEntry[qualified,ignore_grammar] nonreentrantEntry[qualified,ignore_grammar]
   fragGasCopyLoop[qualified,ignore_grammar] opcodeClass[qualified,ignore_grammar]
+  bodyFullUnwrapRun[qualified,ignore_grammar] fragGasSeqAbortCursor[qualified,ignore_grammar]
   exprPtrUnwrapFrames[qualified,ignore_grammar]
   bodyFullGhostFrame[qualified,ignore_grammar] augAssignFullStoreGhost[qualified,ignore_grammar]
   ghostPcTransportPtr[qualified,ignore_grammar]
@@ -1424,7 +1425,8 @@ Theorem intcall_callee_scratch_joint[local]:
     tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
     (!i. i IN tn'.t_mem <=>
          i IN tn.t_mem \/ (s.vs_alloca_next <= i /\ i < u.vs_alloca_next)) /\
-    !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn')
+    !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK u,G',tn')
 Proof
   strip_tac >> drule_then strip_assume_tac abiBufferAllocationCodeTheory.compile_alloc_buffer_code >>
   qabbrev_tac `out = STRING #"%" (toString sa.cs_next_var)` >>
@@ -1456,7 +1458,7 @@ Proof
   `fmp_room ctx func u` by
     (qspecl_then [`ctx`,`func`,`t`,`u`] mp_tac fmp_room_fields_cong >>
      simp[Abbr `u`]) >>
-  `!D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,func,PG) (s,G,tn) []
      (OK u,step_prov PG G ins t,step_taint ins s t tn)` by
     (`emitted_insts sa sb = [ins]` by simp[Abbr `ins`, Abbr `out`, Abbr `w`] >>
      rpt gen_tac >>
@@ -1464,15 +1466,16 @@ Proof
        (simp[Abbr `ins`] >> irule exprPtrUnwrapAllocationTheory.unwrap_alloc_ptr_check >>
         simp[] >> simp[Abbr `t`, update_var_def]) >>
      simp[NoAsms, Abbr `u`] >>
-     irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `sa` >>
-     simp[emitHelperPropsTheory.inst_extends_def, run_inst_seq_def,
+     mp_tac (Q.SPECL [`[ins]`, `sa`, `sb`, `s`, `t`, `G`, `tn`,
+                      `step_prov PG G ins t`, `step_taint ins s t tn`]
+       bodyFullUnwrapRunTheory.emitted_origin_ptr_path) >>
+     simp[run_inst_seq_def,
           fragExecMemTheory.run_inst_seq_mem_ok_last, fragGasSeqPtrTheory.inst_seq_ptr_def] >>
      simp[Abbr `ins`, mk_inst_def, is_terminator_def,
           instMemFrontierTheory.below_frontier_no_ranges,
           memSafeRunTheory.inst_dload_in_section_def] >>
-     rpt strip_tac >> Cases_on `pre` >> gvs[]) >>
+     impl_tac >- (rpt strip_tac >> Cases_on `pre` >> gvs[]) >>
+     simp[]) >>
   `step_prov PG G ins t = G |+ (out,(s.vs_alloca_next,w2n w)) /\
    step_taint ins s t tn = tn with <| t_mem := tn.t_mem UNION
        {i | s.vs_alloca_next <= i /\ i < s.vs_alloca_next + w2n w};
@@ -1959,10 +1962,10 @@ Theorem intcall_callee_lock_path[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ key_taint tn.t_trans (n2w key) = {} ==>
   ?G' tn'. (!D. inst_seq_ptr D lo ctx callee PG G tn (emitted_insts sa sb) s G' tn') /\
     (!u. run_inst_seq (emitted_insts sa sb) s = OK u ==>
-         !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
+         !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
            (OK (u with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
     (!a u. run_inst_seq (emitted_insts sa sb) s = Abort a u ==>
-         ?j. !D explicit. gas_origin_ptr_path F (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
+         ?j. !D explicit. gas_origin_ptr_path retaint (D,lo,explicit,ctx,callee,PG) (s,G,tn) []
            (Abort a (u with vs_inst_idx := j),G',tn'))
 Proof
   strip_tac >>
@@ -1988,15 +1991,18 @@ Proof
      qpat_assum `emitted_insts _ _ = _ ++ _` SUBST1_TAC >> simp[]) >>
   qexistsl_tac [`G'`,`tn'`] >> conj_tac >- first_assum MATCH_ACCEPT_TAC >>
   conj_tac
-  >- (rpt strip_tac >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
-      conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `sa` >> simp[]) >>
+  >- (rpt strip_tac >>
+      mp_tac (Q.SPECL [`emitted_insts sa sb`, `sa`, `sb`, `s`, `u`, `G`, `tn`,
+                       `G'`, `tn'`]
+        (Q.INST [`func` |-> `callee`] bodyFullUnwrapRunTheory.emitted_origin_ptr_path)) >>
+      fs[emitHelperPropsTheory.inst_extends_def, listTheory.EVERY_MEM]) >>
   rpt strip_tac >>
   `?bb. lookup_block s.vs_current_bb callee.fn_blocks = SOME bb /\
         isPREFIX (emitted_insts sa sb) (DROP s.vs_inst_idx bb.bb_instructions)` by
     (fs[emitHelperPropsTheory.inst_extends_def] >>
      drule_all stmtReasonLitFragMemoryTheory.fn_has_code_code >> metis_tac[]) >>
-  drule_all fragGasCopyLoopTheory.run_inst_seq_abort_origin_ptr_uniform >>
-  disch_then (qx_choose_then `j` assume_tac) >>
+  drule_all fragGasSeqAbortCursorTheory.run_inst_seq_abort_origin_ptr_cursor >>
+  disch_then (qspec_then `retaint` (qx_choose_then `j` strip_assume_tac)) >>
   qexists_tac `j` >> rpt gen_tac >>
   first_assum irule >> first_assum MATCH_ACCEPT_TAC
 QED
