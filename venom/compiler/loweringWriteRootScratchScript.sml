@@ -140,8 +140,11 @@ val write_root_invariant = ``\P first last func ce issued reserved st.
               MEM v inst.inst_outputs ==> reserved v inst) /\
     (!name loc. FLOOKUP ce.ce_vars name = SOME loc /\
                 var_location_loc loc = LocMemory ==>
-      ?v sz. loc = PtrVar (Var v) sz /\ v IN issued /\
-             v NOTIN fixed /\ ^one_origin P func v) /\
+      ?opnd sz. loc = PtrVar opnd sz /\
+        (case opnd of
+           Var v => (v IN issued /\ v NOTIN fixed /\ ^one_origin P func v) \/
+             (!root. root IN ptr_roots P func ==> v NOTIN pointer_derived_vars func {root})
+         | _ => T)) /\
     (!loc. ce.ce_return_buf = SOME loc ==>
       ?v sz. loc = PtrVar (Var v) sz /\ v IN issued /\
              v NOTIN fixed /\ ^one_origin P func v) /\
@@ -157,8 +160,7 @@ Triviality write_root_invariant_start:
   ce.ce_return_buf = NONE /\ ce.ce_imm_alloca = NONE ==>
   ^write_root_invariant P first last func ce {} (\v inst. F) first
 Proof
-  simp[ci_mono_refl, added_insts_def] >> strip_tac >>
-  qexists_tac `{}` >> simp[] >> metis_tac[]
+  simp[ci_mono_refl, added_insts_def] >> metis_tac[]
 QED
 
 Triviality write_root_invariant_write:
@@ -320,8 +322,11 @@ Proof
     (qpat_x_assum `!a. a IN issued ==> _` (qspec_then `v` mp_tac) >> simp[]) >>
   `!nm loc. FLOOKUP (ce.ce_vars |+ (name,PtrVar (Var v) sz)) nm = SOME loc /\
             var_location_loc loc = LocMemory ==>
-     ?x n. loc = PtrVar (Var x) n /\ x IN issued /\ x NOTIN fixed /\
-           ^one_origin P func x` by
+     ?opnd n. loc = PtrVar opnd n /\
+       (case opnd of
+          Var x => (x IN issued /\ x NOTIN fixed /\ ^one_origin P func x) \/
+            (!root. root IN ptr_roots P func ==> x NOTIN pointer_derived_vars func {root})
+        | _ => T)` by
     (BETA_TAC >> rpt gen_tac >> Cases_on `name = nm` >> simp[FLOOKUP_UPDATE]
      >- (strip_tac >> gvs[]) >>
      strip_tac >> qpat_x_assum `!key loc. FLOOKUP ce.ce_vars key = SOME loc /\ _ ==> _`
@@ -472,7 +477,12 @@ Proof
         (irule added_insts_function_member >> qexistsl_tac [`st`, `last`] >>
          fs[ci_mono_def] >> metis_tac[fn_has_code_split]) >>
       fs[] >> metis_tac[])
-  >- metis_tac[]
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `!nm loc. FLOOKUP ce.ce_vars nm = SOME loc /\ _ ==> _`
+        (qspecl_then [`name`, `loc`] mp_tac) >>
+      impl_tac >- simp[] >>
+      disch_then (Q.X_CHOOSE_THEN `opnd` (Q.X_CHOOSE_THEN `sz` strip_assume_tac)) >>
+      qexistsl_tac [`opnd`, `sz`] >> Cases_on `opnd` >> fs[])
   >- metis_tac[]
   >- first_assum ACCEPT_TAC
   >- metis_tac[] >>
