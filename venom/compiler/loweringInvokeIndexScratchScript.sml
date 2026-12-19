@@ -3936,26 +3936,6 @@ Proof
   invoke_contained_steps_tac [bytelike_literal_no_invoke]
 QED
 
-Triviality contained_log_eval_all_invokes:
-  !es. (!e. MEM e es ==>
-    ^contained_value_invokes func Q (compile_expr ce (expr_type e) e)) ==>
-  ^(inst [alpha |-> ``:(operand # type) list``] contained_invokes) func Q
-    (compile_log_eval_all ce es)
-Proof
-  BETA_TAC >> Induct >> simp[compile_log_eval_all_def, added_insts_return_every] >>
-  gen_tac >> strip_tac >>
-  `^(inst [alpha |-> ``:(operand # type) list``] contained_invokes) func Q
-    (compile_log_eval_all ce es)` by (BETA_TAC >> first_x_assum match_mp_tac >> metis_tac[MEM]) >>
-  `^contained_operand_invokes func Q (lower_value compile_expr ce (expr_type h) h)` by
-    (BETA_TAC >> match_mp_tac contained_lower_value_invokes >> metis_tac[MEM]) >>
-  `!val_op. ^contained_operand_invokes func Q
-    (compile_log_save_arg ce (lowered_value_type ce h) val_op es)` by
-    (BETA_TAC >> simp[compile_log_save_arg_def] >> gen_tac >> IF_CASES_TAC >>
-     simp[added_insts_return_every, materialization_no_invoke]) >>
-  rule_assum_tac BETA_RULE >>
-  invoke_contained_steps_tac []
-QED
-
 Triviality contained_assert_raise_small:
   (!e ty. ~supported_expr_exists R e ==>
     ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
@@ -3984,4 +3964,104 @@ Proof
        invoke_contained_steps_tac [] >> NO_TAC) >>
   PURE_REWRITE_TAC [compile_empty_revert_def] >>
   invoke_contained_steps_tac []
+QED
+
+Triviality contained_saved_log_topics_invokes:
+  !rows. ^(inst [alpha |-> ``:operand list``] contained_invokes) func Q
+    (compile_log_saved_topics ce rows)
+Proof
+  BETA_TAC >>
+  `!src flag. ^contained_operand_invokes func Q (compile_encode_log_topic src flag)` by
+    (BETA_TAC >> rpt gen_tac >> Cases_on `flag` >> simp[contextTheory.compile_encode_log_topic_def] >>
+     invoke_contained_steps_tac []) >>
+  rule_assum_tac BETA_RULE >>
+  Induct >> simp[compile_log_saved_topics_def, added_insts_return_every] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_log_saved_topics_def] >>
+  invoke_contained_steps_tac [ci_mono_unwrap_value, staging_steps_no_invoke,
+    no_invoke_steps_imply_contained]
+QED
+
+Triviality contained_positional_snapshots_invokes:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q
+    (compile_expr ce ty e)) /\
+  ~supported_exprs_exists R es ==>
+  ^contained_values_invokes func Q
+    (compile_ext_call_args compile_expr ce [] (MAP (lowered_value_type ce) es) es)
+Proof
+  BETA_TAC >> strip_tac >> mp_tac (Q.SPECL [`es`,
+    `MAP (lowered_value_type ce) es`,`compile_expr`,`ce`,`[]`,`func`,`Q`]
+      contained_ext_call_args_invokes) >>
+  fs[supported_exprs_exists_every, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality contained_custom_error_invokes:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q
+    (compile_expr ce ty e)) /\
+  ~supported_exprs_exists R (custom_error_exprs err) ==>
+  ^contained_unit_invokes func Q (compile_revert_with_custom_error ce err)
+Proof
+  strip_tac >> drule contained_positional_snapshots_invokes >>
+  disch_then (qspec_then `custom_error_exprs err` mp_tac) >> simp[] >>
+  strip_tac >> Cases_on `err` >> BETA_TAC >>
+  simp[compile_revert_with_custom_error_def, LET_THM] >>
+  rename1 `ce.ce_error_info (nsid_to_string id)` >>
+  Cases_on `ce.ce_error_info (nsid_to_string id)` >> simp[fixed_emit_no_invoke] >>
+  rule_assum_tac BETA_RULE >>
+  invoke_contained_steps_tac [create_operand_copies_no_invoke] >>
+  IF_CASES_TAC >> invoke_contained_steps_tac [create_operand_copies_no_invoke]
+QED
+
+Triviality contained_log_invokes:
+  (!e ty. ~supported_expr_exists R e ==> ^contained_value_invokes func Q
+    (compile_expr ce ty e)) /\
+  ~supported_exprs_exists R es ==>
+  ^contained_unit_invokes func Q (compile_stmt ce lc ty (Log id es))
+Proof
+  strip_tac >> imp_res_tac contained_positional_snapshots_invokes >>
+  BETA_TAC >> PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM] >>
+  Cases_on `ce.ce_event_info (nsid_to_string id)` >> simp[fixed_emit_no_invoke] >>
+  PairCases_on `x` >> simp[] >> rule_assum_tac BETA_RULE >>
+  invoke_contained_steps_tac
+    [SIMP_RULE (srw_ss()) [FORALL_AND_THM] (BETA_RULE contained_saved_log_topics_invokes)]
+  >- (MATCH_ACCEPT_TAC (cj 2 (Q.SPECL [`raw_topics`,`st`]
+        (BETA_RULE contained_saved_log_topics_invokes)))) >>
+  IF_CASES_TAC >> invoke_contained_steps_tac [create_operand_copies_no_invoke]
+QED
+
+val revert_reason_invokes = SPEC_ALL (cj 7 (BETA_RULE statement_fixed_steps_invokes));
+
+Triviality contained_assert_raise_invokes:
+  (!e ty. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (compile_expr ce ty e)) ==>
+  (!e ar. ~supported_stmt_expr_exists R (Assert e ar) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Assert e ar))) /\
+  (!rr. ~supported_stmt_expr_exists R (Raise rr) ==>
+    ^contained_unit_invokes func Q (compile_stmt ce lc ty (Raise rr)))
+Proof
+  strip_tac >> rule_assum_tac BETA_RULE >>
+  drule (BETA_RULE contained_assert_raise_small) >>
+  disch_then (qspecl_then [`ty`,`lc`] strip_assume_tac) >>
+  strip_assume_tac (BETA_RULE statement_fixed_steps_invokes) >>
+  `!e ty. ~supported_expr_exists R e ==>
+    ^contained_operand_invokes func Q (lower_value compile_expr ce ty e)` by
+    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+     match_mp_tac contained_lower_value_invokes >> simp[]) >>
+  `!e. ~supported_expr_exists R e ==>
+    ^contained_value_invokes func Q (compile_reason_message ce e)` by
+    (BETA_TAC >> metis_tac[BETA_RULE contained_reason_message_invokes]) >>
+  `!err. ~EXISTS (supported_expr_exists R) (custom_error_exprs err) ==>
+    ^contained_unit_invokes func Q (compile_revert_with_custom_error ce err)` by
+    (BETA_TAC >> gen_tac >> strip_tac >> irule (BETA_RULE contained_custom_error_invokes) >>
+     qexists_tac `R` >> simp[supported_exprs_exists_every, EVERY_MEM, EXISTS_MEM]) >>
+  rule_assum_tac BETA_RULE >>
+  BETA_TAC >> conj_tac
+  >- (gen_tac >> Cases >>
+      simp[supported_stmt_expr_exists_def, supported_assert_exists_def] >> strip_tac >> simp[] >>
+      PURE_ONCE_REWRITE_TAC [compile_stmt_def] >>
+      invoke_contained_steps_tac [] >>
+      FIRST (map MATCH_ACCEPT_TAC [revert_reason_invokes, cj 2 revert_reason_invokes])) >>
+  Cases >> simp[supported_stmt_expr_exists_def, supported_raise_exists_def] >> TRY strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_stmt_def] >> simp[LET_THM, fixed_emit_no_invoke] >>
+  invoke_contained_steps_tac [] >>
+  FIRST (map MATCH_ACCEPT_TAC [revert_reason_invokes, cj 2 revert_reason_invokes])
 QED
