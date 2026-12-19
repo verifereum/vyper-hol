@@ -3038,6 +3038,96 @@ Proof
          qpat_assum `!v. array_base = Var v ==> _` drule >> simp[]]
 QED
 
+
+Triviality write_step_scalar_operand:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^scalar_emit P func opc operands ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (emit_op opc operands)
+    (\v. ^write_at P first last func ce reserved v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+    `post'` |-> `\v issued st. ^write_base_invariant P first last func ce reserved issued st /\
+      ^write_scalar P func issued v`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+  conj_tac >- simp[] >> conj_tac
+  >- (match_mp_tac (full_beta write_step_scalar) >> simp[]) >>
+  simp[] >> rpt strip_tac >> gvs[] >>
+  irule (full_beta scalar_one_origin) >> simp[]
+QED
+
+Triviality write_step_compile_mapping_subscript:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved)
+    (compile_mapping_subscript slot key)
+    (\v. ^write_at P first last func ce reserved v)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >> strip_tac >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_mapping_subscript_def, LET_THM] >> BETA_TAC >>
+  write_bind_tac ``:buffer`` `\buf. ^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_alloc_buffer) >> simp[]) >>
+  qx_gen_tac `buf` >>
+  write_ignore_tac `^write_at P first last func ce reserved buf.buf_operand` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  write_bind_tac ``:operand`` `\dst. ^write_at P first last func ce reserved dst` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_add_literal) >> simp[]) >>
+  qx_gen_tac `dst` >>
+  write_ignore_tac `^write_at P first last func ce reserved dst` >>
+  conj_tac >- (match_mp_tac (full_beta write_step_store_or_copy) >> simp[]) >>
+  ho_match_mp_tac (full_beta (Q.INST [
+    `pre'` |-> `^write_base_invariant P first last func ce reserved`,
+    `post'` |-> `\v. ^write_at P first last func ce reserved v`]
+    (INST_TYPE [alpha |-> ``:operand``] write_step_consequence))) >>
+  conj_tac >- simp[] >> conj_tac >| [ALL_TAC, simp[]] >>
+  match_mp_tac (full_beta write_step_scalar_operand) >>
+  simp[mk_inst_def, mem_write_ops_def, is_pointer_preserving_op_def]
+QED
+
+Triviality no_write_bytestring_hash:
+  ^(inst [alpha |-> ``:operand``] no_write_step) (compile_bytestring_hash key_op)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.compile_bytestring_hash_def] >>
+  ntac 2 (ho_match_mp_tac (full_beta (INST_TYPE [alpha |-> ``:operand``, beta |-> ``:operand``] no_write_bind)) >> conj_tac
+    >- simp (map no_write_emit_rule [`ADD`, `MLOAD`]) >> gen_tac) >>
+  MATCH_ACCEPT_TAC (no_write_emit_rule `SHA3`)
+QED
+
+Triviality write_step_lower_mapping_key:
+  ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func /\
+  ^(inst [alpha |-> ``:vyper_value``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (cfn cenv (expr_type e) e)
+    (\v. ^write_base_invariant P first last func ce reserved) ==>
+  ^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (lower_mapping_key cfn cenv kt e)
+    (\v. ^write_base_invariant P first last func ce reserved)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  `^(inst [alpha |-> ``:operand``] write_step) last
+    (^write_base_invariant P first last func ce reserved) (lower_value cfn cenv (expr_type e) e)
+    (\v. ^write_base_invariant P first last func ce reserved)` by
+    (CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+     match_mp_tac (full_beta write_step_lower_value) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  PURE_REWRITE_TAC [exprLoweringTheory.lower_mapping_key_def] >>
+  IF_CASES_TAC
+  >| [ALL_TAC, first_assum (ACCEPT_TAC o full_beta)] >>
+  Cases_on `bytestring_literal_hash e` >>
+  qpat_assum `bytestring_literal_hash _ = _`
+    (fn eq => PURE_REWRITE_TAC [eq, optionTheory.option_case_def]) >>
+  BETA_TAC
+  >- (write_bind_tac ``:operand`` `\v. ^write_base_invariant P first last func ce reserved` >>
+      conj_tac >- first_assum (ACCEPT_TAC o full_beta) >>
+      gen_tac >> match_mp_tac (full_beta write_base_nonwriting) >>
+      MATCH_ACCEPT_TAC (full_beta no_write_bytestring_hash)) >>
+  write_base_return_tac
+QED
+
 Triviality write_step_store_multi_results:
   ALL_DISTINCT (state_insts last) /\ ^unique_nonassign_definitions func ==>
   !operands offset. ^(inst [alpha |-> ``:unit``] write_step) last
