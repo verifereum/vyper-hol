@@ -635,3 +635,13 @@ val selected_replay_new = ``
 ``;
 val () = print_text "h4, h5: focus_finalizer_selected_request_replay_own, OLD" (close_tm selected_replay_old);
 val () = print_text "h4, h5: focus_finalizer_selected_request_replay_own, NEW" selected_replay_new;
+
+fun tyvars_line label t =
+  print (label ^ ": " ^ (case type_vars_in_term t of
+      [] => "NO TYPE VARIABLES"
+    | tvs => "TYPE VARIABLES " ^ String.concatWith " " (map type_to_string tvs) ^ " AT " ^
+             String.concatWith ", " (map (fn v => fst (dest_var v) ^ " : " ^ type_to_string (type_of v))
+               (filter (fn v => not (null (type_vars (type_of v))))
+                 (op_mk_set aconv (find_terms is_var t))))) ^ "\n");
+val () = List.app (uncurry tyvars_line)
+  [("selected_replay_old", selected_replay_old), ("selected_replay_new", selected_replay_new)];

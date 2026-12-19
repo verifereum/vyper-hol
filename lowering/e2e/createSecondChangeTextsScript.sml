@@ -187,7 +187,10 @@ val gaslink_signed = ``
                      code_end_offset_ok (\c fn' inst' u. fn' = fn /\ inst' = inst /\ u = s) out.po_unit.cu_context))))
 ``;
 
-val gaslink_new = ``
+(* The new body as a quotation: the H' binder carries the stored definition's
+   type, as gaslink_signed's does; gaslink_new_untyped is the same text
+   without that annotation (the literal as first written at 0e2d3fd404). *)
+val gaslink_new_q = `
 ∀fin policy tops runtime_bc am tx ret es r es'.
   vyper_call_staging fin policy tops runtime_bc am tx ret es ∧
   s1_request_prefix tops ∧ run_call es = SOME (r,es') ∧
@@ -207,7 +210,7 @@ val gaslink_new = ``
          unit_alloca_budget unit.cu_context +
          32 * ctx_dload_count unit.cu_context ≤ w2n fmp ∧
          raw_variant fmp vs (opt_entry_state_own prog prog' cp es) ∧
-         (∀H'.
+         (∀H':(bool # bytes32 # type_value) list # num list.
             (∃fr. terminates (run_context fr unit.cu_context vs)) ∧
             raw_unit_memory_ok unit.cu_context vs ∧
             ptr_discipline 0 unit.cu_context vs ∧
@@ -379,7 +382,41 @@ val gaslink_new = ``
                 code_end_offset_ok
                   (λc fn' inst' u. fn' = fn ∧ inst' = inst ∧ u = s)
                   out.po_unit.cu_context))
-``;
+`;
+
+val hprime_annotation = ":(bool # bytes32 # type_value) list # num list";
+fun quote_text q = String.concat (map (fn QUOTE s => s | ANTIQUOTE _ => raise Fail "antiquote") q);
+fun drop_once pat s =
+  let val (a, b) = Substring.position pat (Substring.full s)
+  in if Substring.isEmpty b then raise Fail "annotation not found"
+     else Substring.string a ^ Substring.string (Substring.triml (size pat) b) end;
+val gaslink_new = Term gaslink_new_q;
+val gaslink_new_untyped = Term [QUOTE (drop_once hprime_annotation (quote_text gaslink_new_q))];
+fun hprime_type label t =
+  case find_terms (fn x => is_forall x andalso fst (dest_var (fst (dest_forall x))) = "H'") t of
+      [] => raise Fail (label ^ ": no H' binder")
+    | xs => (case mk_set (map (type_of o fst o dest_forall) xs) of
+                 [ty] => ty
+               | _ => raise Fail (label ^ ": H' binders of different types"));
+fun tyvars_line label t =
+  print (label ^ ": " ^ (case type_vars_in_term t of
+      [] => "NO TYPE VARIABLES"
+    | tvs => "TYPE VARIABLES " ^ String.concatWith " " (map type_to_string tvs)) ^ "\n");
+val stored_gaslink = rhs (concl e2eRequestCutDefsTheory.call_guard_gas_link_stmt_def);
+val () =
+  let val (tmS, tyS) = match_term gaslink_new_untyped gaslink_new
+  in if null tmS andalso length tyS = 1 andalso length (type_vars_in_term gaslink_new_untyped) = 1 andalso
+        aconv (inst tyS gaslink_new_untyped) gaslink_new
+     then print ("h1: gaslink_new IS THE 0e2d3fd404 LITERAL WITH ITS ONE TYPE VARIABLE INSTANTIATED (" ^
+                 type_to_string (#redex (hd tyS)) ^ " := " ^ type_to_string (#residue (hd tyS)) ^ "), NOTHING ELSE CHANGED\n")
+     else raise Fail "h1: annotation changed more than the type variable"
+  end;
+val () = if hprime_type "gaslink_signed" gaslink_signed = hprime_type "stored" stored_gaslink andalso
+            hprime_type "gaslink_new" gaslink_new = hprime_type "stored" stored_gaslink
+         then print "h1: H' IN gaslink_signed AND gaslink_new HAS THE STORED DEFINITION'S TYPE\n"
+         else raise Fail "h1: H' type differs from the stored definition";
+val () = List.app (uncurry tyvars_line)
+  [("gaslink_signed", gaslink_signed), ("gaslink_new", gaslink_new)];
 
 fun is_hprime_clause t =
   is_forall t andalso fst (dest_var (fst (dest_forall t))) = "H'";
@@ -490,5 +527,8 @@ val () = which "call_at_horizon_static_abort_composition"
 val () = which "linked_call_at_horizon_static_abort_composition"
   (concl linkedCallHorizonCompositionTheory.linked_call_at_horizon_static_abort_composition)
   linked_composition_old linked_composition_new;
+val () = List.app (uncurry tyvars_line)
+  [("composition_old", composition_old), ("composition_new", composition_new),
+   ("linked_composition_old", linked_composition_old), ("linked_composition_new", linked_composition_new)];
 val () = print_text "h2: call_at_horizon_static_abort_composition, NEW" composition_new;
 val () = print_text "h3: linked_call_at_horizon_static_abort_composition, NEW" linked_composition_new;

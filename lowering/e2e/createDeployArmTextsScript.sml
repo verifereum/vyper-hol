@@ -994,3 +994,13 @@ val () = if aconv new_goal_lit new_goal andalso
          then print "ONLY THE PER-FILLING GOAL MOVES, AS DERIVED\n" else raise Fail "more than the goal moved";
 val () = print_text "deploy arm: per-filling goal, OLD" (close_tm goal);
 val () = print_text "deploy arm: per-filling goal, NEW" (close_tm new_goal);
+
+fun tyvars_line label t =
+  print (label ^ ": " ^ (case type_vars_in_term t of
+      [] => "NO TYPE VARIABLES"
+    | tvs => "TYPE VARIABLES " ^ String.concatWith " " (map type_to_string tvs) ^ " AT " ^
+             String.concatWith ", " (map (fn v => term_to_string v ^ " : " ^ type_to_string (type_of v))
+               (filter (fn v => not (null (type_vars (type_of v))))
+                 (op_mk_set aconv (find_terms (fn x => is_var x orelse is_const x) t))))) ^ "\n");
+val () = List.app (uncurry tyvars_line)
+  [("lifted_old", lifted_old), ("lifted_new", lifted_new)];
