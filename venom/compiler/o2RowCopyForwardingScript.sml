@@ -10,6 +10,7 @@ Ancestors
   venomState unitShapeDefs copyPhiVarOrigin venomWfProps irSupply
   o2WalkRetpcFrame o2WalkLabelPositions o2WalkCert o2WalkCertIntro o2WalkSsaOutputs
   o2UnitShapeProps o2FnRowCheck icfOutputsSingle dretDesugarDefs unitLabelMapIdentity
+  o1ContractMakeSsaPtrOk
 
 (* A rewritten operand came from an unmarked variable. Its replacement
    carries neither a label nor an opaque return address. *)
@@ -1563,7 +1564,8 @@ Triviality ircf_copy_row_step_edit:
   fn_pass_step rp (CFP_Simple VP_InternalReturnCopyForwarding) unit s f out /\
   o1_fn_shape_at ShapeO2 unit.cu_context f /\ wf_ssa f ==>
   copy_row_fn_edit f T T (copy_row_protected f) f out.fpo_function /\
-  (all_reachable f ==> wf_ssa out.fpo_function)
+  (all_reachable f ==> wf_ssa out.fpo_function) /\
+  copy_row_cert_live f out.fpo_function
 Proof
   strip_tac >> drule_all copy_row_live_init >>
   strip_tac >>
@@ -1573,14 +1575,15 @@ Proof
     `meta` |-> `icf_fn_meta_of unit.cu_context`,
     `fns` |-> `unit.cu_context.ctx_functions`,
     `rma` |-> `readonly_mem_analyze unit.cu_context`]
-    ircf_copy_row_fn_edit) >> simp[]
+    ircf_copy_row_fn_edit) >> simp[] >> metis_tac[]
 QED
 
 Triviality ricf_copy_row_step_edit:
   fn_pass_step rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) unit s f out /\
   o1_fn_shape_at ShapeO2 unit.cu_context f /\ wf_ssa f ==>
   copy_row_fn_edit f T T (copy_row_protected f) f out.fpo_function /\
-  (all_reachable f ==> wf_ssa out.fpo_function)
+  (all_reachable f ==> wf_ssa out.fpo_function) /\
+  copy_row_cert_live f out.fpo_function
 Proof
   strip_tac >> drule_all copy_row_live_init >>
   strip_tac >>
@@ -1591,7 +1594,7 @@ Proof
     `fns` |-> `unit.cu_context.ctx_functions`,
     `rma` |-> `readonly_mem_analyze unit.cu_context`]
     ricf_copy_row_fn_edit |> Q.INST [
-      `rule` |-> `copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions`]) >> simp[]
+      `rule` |-> `copyForwardingBlockDefs$icf_pin_block unit.cu_context.ctx_functions`]) >> simp[] >> metis_tac[]
 QED
 
 Triviality copy_row_edit_add:
@@ -1759,4 +1762,177 @@ Theorem o2_ricf_wf_ssa:
   wf_ssa out.fpo_function
 Proof
   strip_tac >> drule_all_then strip_assume_tac ricf_copy_row_step_edit >> simp[]
+QED
+
+Triviality copy_walk_data_label:
+  LIST_REL (copy_walk_operand f carry) i.inst_operands j.inst_operands /\
+  j.inst_opcode = i.inst_opcode /\ fn_data_label_operand i l ==>
+  fn_data_label_operand j l
+Proof
+  simp[fn_data_label_operand_def] >> strip_tac >>
+  Cases_on `j.inst_operands` >> fs[] >>
+  Cases_on `t` >> fs[] >>
+  Cases_on `t'` >> fs[] >> gvs[]
+QED
+
+Triviality copy_walk_mem_labels:
+  MEM (SOME l) (MAP get_label xs) <=> MEM (Label l) xs
+Proof
+  Induct_on `xs` >> simp[] >> Cases_on `h` >> simp[get_label_def] >> metis_tac[]
+QED
+
+Triviality copy_row_inst_certificate:
+  copy_row_inst_edit f T T protected i j /\ walk_cert_inst ShapeO2 ctx f s i ==>
+  walk_cert_inst ShapeO2 ctx f s j
+Proof
+  strip_tac >>
+  `inst_wf j /\ j.inst_opcode <> DRET /\ inst_shape_ok_at ShapeO2 j` by
+    (mp_tac (Q.INST [`origin` |-> `f`, `carry` |-> `T`] copy_row_edit_inst_shape) >> fs[walk_cert_inst_def]) >>
+  Cases_on `j.inst_opcode = i.inst_opcode`
+  >- (
+    fs[walk_cert_inst_def] >>
+    `MAP get_label j.inst_operands = MAP get_label i.inst_operands` by
+      metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`carry` |-> `T`] copy_walk_operand_list_labels)] >>
+    `inst_label_refs_ok_at ShapeO2 (fn_labels f) j` by
+      (gvs[inst_label_refs_ok_at_def] >> rpt strip_tac >>
+       `MEM (Label l) i.inst_operands` by metis_tac[copy_walk_mem_labels] >>
+       metis_tac[SIMP_RULE (srw_ss()) [] (Q.INST [`carry` |-> `T`] copy_walk_data_label)]) >>
+    `j.inst_opcode = INVOKE ==>
+       ?l rest. j.inst_operands = Label l :: rest /\ MEM l (ctx_fn_names ctx)` by
+      (disch_tac >> fs[] >> Cases_on `j.inst_operands` >> fs[] >> gvs[]) >>
+    fs[] >> metis_tac[]) >>
+  gvs[walk_cert_inst_def, mk_nop_inst_def, inst_label_refs_ok_at_def, is_param_opcode_def]
+QED
+
+Overload copy_walk_retpc_writer[local] = ``
+  \f i. i.inst_opcode = RETPC_PARAM \/ EXISTS (retpc_var f) i.inst_outputs \/
+    ((i.inst_opcode = ASSIGN \/ i.inst_opcode = PHI) /\
+     ?v. retpc_var f v /\ MEM (Var v) i.inst_operands)``
+
+Triviality copy_row_retpc_filter:
+  !xs ys. LIST_REL (copy_row_inst_edit f T T protected) xs ys /\
+    EVERY inst_wf xs /\
+    EVERY (\i. EXISTS (retpc_var f) i.inst_outputs ==> copy_walk_chain_writer f i) xs ==>
+    FILTER (copy_walk_retpc_writer f) ys = FILTER (copy_walk_retpc_writer f) xs
+Proof
+  Induct >> namedCases_on `ys` ["", "j js"] >>
+  simp_tac bool_ss [LIST_REL_def, FILTER, EVERY_DEF] >>
+  gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `inst_wf i` >>
+  `copy_walk_retpc_writer f i \/ copy_walk_retpc_writer f j ==> i = j` by
+    (strip_tac >>
+     mp_tac (Q.INST [`origin` |-> `f`] copy_row_edit_retpc_chain) >>
+     gvs[mk_nop_inst_def] >> metis_tac[]) >>
+  `FILTER (copy_walk_retpc_writer f) js = FILTER (copy_walk_retpc_writer f) xs` by
+    (BETA_TAC >> first_x_assum irule >> BETA_TAC >> asm_simp_tac bool_ss []) >>
+  BETA_TAC >> IF_CASES_TAC >> IF_CASES_TAC >> asm_simp_tac bool_ss [] >>
+  metis_tac[]
+QED
+
+Triviality copy_row_retpc_shape:
+  copy_row_fn_edit f T T protected f g /\ fn_inst_wf f /\
+  reachable_fn f = f /\ reachable_fn g = g /\
+  retpc_shape_ok f /\ opaque_use_ok g /\
+  (!v. retpc_var g v <=> retpc_var f v) ==>
+  retpc_shape_ok g
+Proof
+  BETA_TAC >> strip_tac >>
+  mp_tac (Q.INST [`fn` |-> `f`, `dst` |-> `g`] retpc_frame_transport) >>
+  impl_tac >- (
+    asm_simp_tac bool_ss [] >> rpt conj_tac
+    >- (mp_tac (Q.SPECL [`fn_insts f`, `fn_insts g`] copy_row_retpc_filter) >>
+        BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >>
+        impl_tac
+        >- (conj_tac >- first_assum ACCEPT_TAC >>
+            fs[EVERY_MEM, retpc_shape_ok_def, EXISTS_MEM] >>
+            metis_tac[fn_inst_wf_def, fn_insts_mem_block, MEM]) >>
+        disch_then ACCEPT_TAC)
+    >- (simp_tac bool_ss [EVERY_MEM] >> rpt gen_tac >>
+        rpt disch_tac >>
+        drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+        RULE_ASSUM_TAC BETA_RULE >>
+        rename1 `MEM old (fn_insts f)` >>
+        `i.inst_opcode = old.inst_opcode` by
+          (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >> fs[]) >>
+        qpat_x_assum `retpc_shape_ok f` (mp_tac o REWRITE_RULE [retpc_shape_ok_def]) >>
+        asm_rewrite_tac [] >>
+        disch_then (qspec_then `old` mp_tac o CONJUNCT1) >>
+        impl_tac >- metis_tac[] >>
+        strip_tac >> fs[] >>
+        rename1 `retpc_var f marked` >>
+        mp_tac (SIMP_RULE (srw_ss()) [] (Q.INST [`origin` |-> `f`, `v` |-> `marked`,
+          `ys` |-> `i.inst_operands`] copy_walk_retpc_last)) >>
+        simp[] >> metis_tac[]) >>
+    simp[EVERY_MEM] >> metis_tac[opaque_use_ok_retpc_use]) >>
+  simp[]
+QED
+
+Triviality copy_row_first_block_no_phi:
+  MAP copy_row_block_phis g.fn_blocks = MAP copy_row_block_phis f.fn_blocks /\
+  f.fn_blocks <> [] /\ first_block_no_phi f ==>
+  first_block_no_phi g
+Proof
+  Cases_on `f.fn_blocks` >> Cases_on `g.fn_blocks` >>
+  gvs[first_block_no_phi_def, GSYM FILTER_EQ_NIL] >> metis_tac[]
+QED
+
+Triviality copy_row_walk_certificate:
+  o1_fn_shape_at ShapeO2 ctx f /\ wf_ssa f /\ all_reachable f /\
+  copy_row_fn_edit f T T protected f out.fpo_function /\
+  wf_ssa out.fpo_function /\ copy_row_cert_live f out.fpo_function /\
+  out.fpo_label_map = [] /\ out.fpo_supply = s ==>
+  walk_cert ShapeO2 px ctx s f out
+Proof
+  qabbrev_tac `g = out.fpo_function` >>
+  BETA_TAC >> strip_tac >>
+  drule_then strip_assume_tac (BETA_RULE copy_row_cfg_labels_edges) >>
+  `wf_function f` by fs[o1_fn_shape_at_def] >>
+  `wf_function g` by
+    (mp_tac (Q.INST [`origin` |-> `f`, `shaped` |-> `T`, `carry` |-> `T`]
+        copy_row_edit_wf) >> fs[]) >>
+  `all_reachable g` by metis_tac[copy_row_same_cfg_reachable] >>
+  `reachable_fn f = f /\ reachable_fn g = g` by metis_tac[mssa_reachable_fn_identity] >>
+  `EVERY bb_well_formed g.fn_blocks /\ fn_inst_ids_distinct g` by fs[wf_function_def, EVERY_MEM] >>
+  `f.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `first_block_no_phi g` by
+    (mp_tac (SPEC_ALL copy_row_first_block_no_phi) >> fs[o1_fn_shape_at_def]) >>
+  `retpc_shape_ok f ==> retpc_shape_ok g` by
+    (mp_tac (SPEC_ALL copy_row_retpc_shape) >> fs[o1_fn_shape_at_def]) >>
+  `EVERY (walk_cert_inst ShapeO2 ctx f s) (fn_insts g)` by
+    (drule_then assume_tac (Q.INST [`s` |-> `s`] (SPEC_ALL walk_cert_insts_self)) >>
+     fs[EVERY_MEM] >> gen_tac >> strip_tac >>
+     drule_all_then strip_assume_tac LIST_REL_MEM_IMP_R >>
+     mp_tac (Q.INST [`i` |-> `x`, `j` |-> `e`] copy_row_inst_certificate) >>
+     BETA_TAC >> RULE_ASSUM_TAC BETA_RULE >> fs[] >> metis_tac[]) >>
+  qpat_assum `Abbrev (g = _)` (fn th =>
+    simp[walk_cert_def, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  fs[fn_labels_def] >> metis_tac[]
+QED
+
+Theorem o2_ircf_walk_cert:
+  fn_pass_step rp (CFP_Simple VP_InternalReturnCopyForwarding) unit s f out /\
+  o1_fn_shape_at ShapeO2 unit.cu_context f /\ o2_fn_row 23 f ==>
+  walk_cert ShapeO2 px unit.cu_context s f out
+Proof
+  strip_tac >>
+  `wf_ssa f /\ all_reachable f` by fs[o2_fn_row_def] >>
+  drule_all_then strip_assume_tac ircf_copy_row_step_edit >>
+  `out.fpo_label_map = [] /\ out.fpo_supply = s` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `protected` |-> `copy_row_protected f`]
+    copy_row_walk_certificate) >> fs[]
+QED
+
+Theorem o2_ricf_walk_cert:
+  fn_pass_step rp (CFP_Simple VP_ReadonlyInvokeArgCopyForwarding) unit s f out /\
+  o1_fn_shape_at ShapeO2 unit.cu_context f /\ o2_fn_row 24 f ==>
+  walk_cert ShapeO2 px unit.cu_context s f out
+Proof
+  strip_tac >>
+  `wf_ssa f /\ all_reachable f` by fs[o2_fn_row_def] >>
+  drule_all_then strip_assume_tac ricf_copy_row_step_edit >>
+  `out.fpo_label_map = [] /\ out.fpo_supply = s` by
+    gvs[fn_pass_step_def, execute_configured_fn_pass_def, fn_pass_output_def] >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `protected` |-> `copy_row_protected f`]
+    copy_row_walk_certificate) >> fs[]
 QED
