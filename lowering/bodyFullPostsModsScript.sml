@@ -297,7 +297,7 @@ Definition expr_map_sim_full_mods_def[nocompute]:
 End
 
 Definition stmt_frag_full_mods_def[nocompute]:
-  stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+  stmt_frag_full_mods retaint (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv (accs : var_access list)
     (m : compile_env compiler) (shadow_m : compile_env compiler)
     source es <=>
@@ -330,7 +330,7 @@ Definition stmt_frag_full_mods_def[nocompute]:
         ghost_inv_at_mods (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
       s0.vs_current_bb = sa.cs_current_bb /\
       s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-      gas_outcome_full_mods F
+      gas_outcome_full_mods retaint
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 source (es, s0, G0, tn0)
         (\H res ee G tn t. ?cenv''.
