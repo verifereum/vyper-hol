@@ -154,7 +154,7 @@ Proof
 QED
 
 Theorem return_buf_allocas_path:
-  gas_origin_ptr_path F (D, lo, explicit, ctx, func, PG)
+  gas_origin_ptr_path retaint (D, lo, explicit, ctx, func, PG)
     (s, G, tn) marks (OK t, G', tn') /\
   return_buf_frame d cenv sa s /\ return_buf_sep d cenv es s ==>
   !bw capacity. d = SOME (bw, capacity) ==>
