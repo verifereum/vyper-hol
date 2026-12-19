@@ -5,8 +5,7 @@ The runner links two generated programs: the compiler emitted by
 compilerNativeEmitTheory and the JSON frontend's CV translation emitted by
 vyperTestEmitTheory. Its sources are listed in bytecode_parity_json.mlb,
 which MLton can also build; Poly/ML gets the same files, in order, as `use`s,
-and polyc links the exported object. With --pin-decode it builds the
-swapped-decoder runner from bytecode_parity_json_pindecode.mlb instead.
+and polyc links the exported object.
 """
 
 import argparse
@@ -39,17 +38,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-holbuild", action="store_true",
                         help="use the generated sources already on disk")
-    variant = parser.add_mutually_exclusive_group()
-    variant.add_argument("--pin-decode", action="store_true",
-                        help="build bytecode_parity_json_pindecode.exe, whose "
-                             "compiler has the test copy of the decoder")
-    variant.add_argument("--venom-position", action="store_true",
-                         help="build the JSON runner with Venom pipeline tracing")
+    parser.add_argument("--venom-position", action="store_true",
+                        help="build the JSON runner with Venom pipeline tracing")
     args = parser.parse_args()
     name = "bytecode_parity_json"
-    if args.pin_decode:
-        name += "_pindecode"
-    elif args.venom_position:
+    if args.venom_position:
         name += "_venom_position"
     mlb = NATIVE / f"{name}.mlb"
     exe = NATIVE / f"{name}.exe"

@@ -40,12 +40,13 @@ Before #5280, `_lower_dynarray_pop` copied a receiver whose index could
 resize it and then popped the copy. Vyper rejects that expression at the
 current pin.
 
-## Bounded memory ABI decoding
+## ABI decoding in the main oracle corpus
 
-- `main/abi_dynamic`: the memory `abi_decode` path still emits
-  relative-position and head bounds checks before the load in both profiles.
-  See [bounded memory ABI decoding](pending-bounded-decode-guards.md).
-- `main/abi_static`: the same memory `abi_decode` checks differ in both profiles.
+- `main/abi_dynamic` remains outside the native runner's fixture set.
+- `main/abi_static` remains outside the native runner's fixture set.
+
+See [bounded memory ABI decoding](pending-bounded-decode-guards.md) for
+the fixtures the native runner checks.
 
 ## Constant folding (#543), not #5127
 

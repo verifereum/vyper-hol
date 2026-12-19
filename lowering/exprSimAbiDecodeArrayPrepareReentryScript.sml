@@ -8,22 +8,23 @@ Ancestors
   exprSimAbiDecodeCompositePrefix exprSimAbiDecodeMemberExecute instIdxIndep
   abiDecoderReentry abiDecoderVarSequence
   abiDecoderVarExtend abiDecoderReentryPointer abiDecoderArrayInitExec abiDecoderArrayLoopInit
-  abiDecoderDynarrayPrefix abiDecoderDynarrayBound
+  abiDecoderDynarrayPrefix abiDecoderDynarrayBound abiDecoderDynarrayMemoryPrefix
   abiDecoderBytesBound abiDecoderGuards abiDecoderArrayHeader abiDecoderSequenceReach
+  abiDecoderRange abiDecoderReservation
   abiDecoderSiteEffect actualDecoderSites valueEncodingProps
   abiDecoderContract abiDecoderFrame valueEncoding abiEncoder compileEnv emitHelper emitHelperProps
   exprLoweringProps venomState venomInst words list rich_list arithmetic
   vyperABI vyperValue contractABI
 
 Theorem abi_decode_array_prefix_guard_opcodes[local]:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn abi_sz st = (addr,st') ==>
+  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,st') ==>
   EVERY (\i. MEM i.inst_opcode [ADD; MUL; LT; GT; AND; ISZERO; MLOAD; ASSERT])
     (emitted_insts st st')
 Proof
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  simp[abi_decode_dynarray_position_prefix_def, abi_decode_bytes_head_def,
+  simp[abi_decode_dynarray_memory_prefix_def, abi_decode_dynarray_memory_end_guard_def,
     compile_abi_dec_addr_def, abi_decode_count_guard_def,
-    abi_decode_dynarray_payload_guard_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_end_check_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
@@ -31,15 +32,15 @@ Proof
 QED
 
 Theorem abi_decode_dynarray_memory_prefix_reject_reentry:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn
+  abi_decode_dynarray_memory_prefix src base_op hi maxn
     (abi_member_head_size at) st = (addr,st') /\ hi <> Lit 0w /\
   eval_operand src s = SOME(n2w p) /\
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+p) s.vs_memory) /\
   bs = mem_bytes_at (b+p) (h-p) s.vs_memory /\
-  p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  p <= h /\ p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size at < dimword(:256)) /\
+  (n <= maxn ==> p+32+n*abi_member_head_size at < dimword(:256)) /\
   abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var base_op /\
   abi_decoder_operand_live st.cs_next_var hi /\
@@ -69,16 +70,16 @@ Proof
 QED
 
 Theorem abi_decode_array_prepare_reentry_opcodes[local]:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn abi_sz st = (addr,guard_st) /\
+  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,guard_st) /\
   abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) ==>
   EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st header_st) /\
   EVERY (\i. abi_bytes_opcode i.inst_opcode \/ i.inst_opcode = MUL)
     (emitted_insts st header_st)
 Proof
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  simp[abi_decode_dynarray_position_prefix_def, abi_decode_bytes_head_def,
+  simp[abi_decode_dynarray_memory_prefix_def, abi_decode_dynarray_memory_end_guard_def,
     compile_abi_dec_addr_def, abi_decode_count_guard_def,
-    abi_decode_dynarray_payload_guard_def, compile_abi_decode_range_check_def,
+    compile_abi_decode_end_check_def,
     abi_decode_array_header_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
@@ -89,7 +90,7 @@ Proof
 QED
 
 Theorem abi_decode_dynarray_prepare_sequence_reentry:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn abi_sz st = (addr,guard_st) /\
+  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,guard_st) /\
   abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) /\
   hi <> Lit 0w /\
   eval_operand src s = SOME(n2w p) /\ eval_operand dst s = SOME(n2w d) /\
@@ -125,30 +126,61 @@ Proof
     (abi_decoder_prune_vars st.cs_next_var s) = n2w n` by
     simp[abi_decode_load_def, abi_decode_source_def, mload_def,
       mem_word_at_def, mem_bytes_at_def, abi_decoder_prune_vars_def] >>
-  mp_tac (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var s`,
-    `sb` |-> `p`, `B` |-> `b`, `opc` |-> `MLOAD`] abi_decode_array_prepare_sequence) >>
-  (impl_tac >- (asm_rewrite_tac[] >> qexists `h` >>
-    gvs[])) >>
+  qabbrev_tac `pruned = abi_decoder_prune_vars st.cs_next_var s` >>
+  mp_tac (Q.INST [`s` |-> `pruned:venom_state`, `st'` |-> `guard_st`]
+    abi_decode_dynarray_memory_prefix_sequence) >>
+  impl_tac >-
+    (qpat_x_assum `n = _` (K ALL_TAC) >> asm_simp_tac bool_ss [] >>
+     qexists_tac `h` >> asm_simp_tac bool_ss []) >>
   strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st guard_st) pruned = OK guarded` >>
+  `eval_operand dst guarded = SOME(n2w d)` by metis_tac[] >>
+  `abi_decode_load MLOAD (n2w(b+p):bytes32) guarded = n2w n` by
+    (qpat_assum `abi_decode_load MLOAD _ pruned = _`
+       (mp_tac o PURE_REWRITE_RULE [abi_decode_load_def, abi_decode_source_def, mload_def]) >>
+     asm_simp_tac bool_ss [abi_decode_load_def, abi_decode_source_def, mload_def]) >>
+  drule_all abi_decode_array_header_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts guard_st header_st) guarded = OK prepared` >>
+  `run_inst_seq (emitted_insts st header_st) pruned = OK prepared /\
+    inst_extends st header_st` by
+    (irule abi_decode_sequence_chain >> qexistsl_tac [`guarded`,`guard_st`] >> simp[]) >>
+  `abi_decode_frame d 32 pruned prepared` by
+    (asm_simp_tac bool_ss [abi_decode_frame_def] >>
+     qpat_assum `abi_decode_frame d 32 guarded prepared`
+       (mp_tac o PURE_REWRITE_RULE [abi_decode_frame_def]) >>
+     asm_simp_tac bool_ss [] >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   drule_all abi_decode_array_prepare_reentry_opcodes >> strip_tac >>
+  `!op w. eval_operand op pruned = SOME w ==> eval_operand op prepared = SOME w` by
+    (rpt strip_tac >> qpat_assum `!op w. _ ==> eval_operand op prepared = _` irule >>
+     qpat_assum `!op w. _ ==> eval_operand op guarded = _` irule >>
+     first_assum ACCEPT_TAC) >>
+  qunabbrev_tac `pruned` >>
   drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
   drule_all abi_decoder_vars_extend_eval >> strip_tac >>
   drule_all abi_decoder_vars_extend_observations >> strip_tac >>
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ ~is_alloca_op i.inst_opcode)
+      (emitted_insts st header_st)` by
+    (qpat_assum `EVERY (\i. abi_bytes_opcode i.inst_opcode \/ i.inst_opcode = MUL) _` mp_tac >>
+     simp_tac bool_ss [EVERY_MEM, abi_bytes_opcode_def, abi_word_opcode_def] >>
+     disch_then (fn th => rpt strip_tac >> first_assum (strip_assume_tac o MATCH_MP th)) >>
+     gvs[is_terminator_def, is_alloca_op_def]) >>
+  drule_all abi_decode_sequence_allocation_frame >> strip_tac >>
   qexists `actual` >>
-  gvs[abi_decode_frame_def, abi_decoder_prune_vars_def] >> metis_tac[]
+  gs[abi_decode_frame_def, abi_decoder_prune_vars_def] >>
+  rpt strip_tac >> first_assum irule >> simp[]
 QED
 
 Theorem abi_decode_dynarray_memory_prepare_outcome_reentry:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn
+  abi_decode_dynarray_memory_prefix src base_op hi maxn
     (abi_member_head_size at) st = (addr,guard_st) /\
   abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) /\
   hi <> Lit 0w /\
   eval_operand src s = SOME(n2w p) /\ eval_operand dst s = SOME(n2w d) /\
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
-  d < dimword(:256) /\ p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  d < dimword(:256) /\ p <= h /\ p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   n = w2n (mem_word_at (b+p) s.vs_memory) /\
   bs = mem_bytes_at (b+p) (h-p) s.vs_memory /\ maxn < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size at < dimword(:256)) /\
+  (n <= maxn ==> p+32+n*abi_member_head_size at < dimword(:256)) /\
   abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var dst /\
   abi_decoder_operand_live st.cs_next_var base_op /\
@@ -176,14 +208,14 @@ Proof
   disj2_tac >>
   drule_all abi_decode_dynarray_memory_prefix_reject_reentry >>
   disch_then (qspecl_then [`ty`, `env`] strip_assume_tac) >>
-  drule abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule abi_decode_array_header_shape >> strip_tac >>
   fs[abi_decode_source_opcode_def] >>
   metis_tac[run_inst_seq_abort_extends]
 QED
 
 Theorem abi_decode_dynarray_prepare_site_effect:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn abi_sz st = (addr,guard_st) /\
+  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,guard_st) /\
   abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) /\
   run_inst_seq (emitted_insts st header_st) s = OK t /\
   abi_decode_frame d 32 s t /\ decode_site_resources ctx func s /\
@@ -209,16 +241,16 @@ Proof
 QED
 
 Theorem abi_decode_dynarray_memory_prepare_fetched_reentry:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn
+  abi_decode_dynarray_memory_prefix src base_op hi maxn
     (abi_member_head_size at) st = (addr,guard_st) /\
   abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) /\
   hi <> Lit 0w /\
   eval_operand src s = SOME(n2w p) /\ eval_operand dst s = SOME(n2w d) /\
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
-  d < dimword(:256) /\ p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  d < dimword(:256) /\ p <= h /\ p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   n = w2n (mem_word_at (b+p) s.vs_memory) /\
   bs = mem_bytes_at (b+p) (h-p) s.vs_memory /\ maxn < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size at < dimword(:256)) /\
+  (n <= maxn ==> p+32+n*abi_member_head_size at < dimword(:256)) /\
   abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var dst /\
   abi_decoder_operand_live st.cs_next_var base_op /\
@@ -240,7 +272,7 @@ Theorem abi_decode_dynarray_memory_prepare_fetched_reentry:
 Proof
   strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule_all abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule_all abi_decode_array_header_shape >> strip_tac >>
   `inst_extends st header_st` by metis_tac[inst_extends_trans] >>
   `header_st.cs_blocks = st.cs_blocks /\

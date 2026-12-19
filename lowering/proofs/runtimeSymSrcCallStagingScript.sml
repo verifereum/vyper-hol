@@ -1,7 +1,7 @@
 Theory runtimeSymSrcCallStaging
 Ancestors
   runtimeSymSrcContextComplete runtimeSymSrcContext runtimeSymSrcContextTypedBase
-  runtimeSymSrcContextCopy
+  runtimeSymSrcContextCopy runtimeSymSrcAbiDecode
   runtimeSymSrcEmission runtimeSymSrcBlockEmission runtimeSymSrcInterfaces exprLowering builtinSimple
   compileEnv emitHelper loweringShapeDefs venomInst list stackPlanTypes
   supportedExprs supportedExprTraverse
@@ -140,7 +140,7 @@ Theorem runtime_sym_default_return_path_cond:
   compile_default_return_path ce rt dt buf result def addr skip mn mx info s = (v,s') ==>
   EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
 Proof
-  disch_tac >>
+  disch_then kall_tac >>
   simp[compile_default_return_path_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >>
@@ -156,7 +156,10 @@ Proof
       imp_res_tac runtime_sym_new_block_result >> fs[] >>
       drule_at (Pat `compile_return_value_decode _ _ _ = _`)
         runtime_sym_return_value_decode >> simp[] >> strip_tac >>
-      first_x_assum drule_all >> strip_tac >>
+      qpat_assum `emit_op ADD [buf;_] _ = _`
+        (mp_then Any mp_tac runtime_sym_emit_op_result) >> simp[] >> strip_tac >>
+      qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
+        (mp_then Any mp_tac runtime_sym_abi_decode_to_buf) >> simp[is_label_operand_def] >> strip_tac >>
       drule_all runtime_sym_jump >> strip_tac >>
       imp_res_tac runtime_sym_new_block_result >> fs[]) >>
   drule_all runtime_sym_extcodesize_check >> strip_tac >>
@@ -164,7 +167,10 @@ Proof
   imp_res_tac runtime_sym_new_block_result >> fs[] >>
   drule_at (Pat `compile_return_value_decode _ _ _ = _`)
     runtime_sym_return_value_decode >> simp[] >> strip_tac >>
-  first_x_assum drule_all >> strip_tac >>
+  qpat_assum `emit_op ADD [buf;_] _ = _`
+        (mp_then Any mp_tac runtime_sym_emit_op_result) >> simp[] >> strip_tac >>
+  qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
+        (mp_then Any mp_tac runtime_sym_abi_decode_to_buf) >> simp[is_label_operand_def] >> strip_tac >>
   drule_all runtime_sym_jump >> strip_tac >>
   imp_res_tac runtime_sym_new_block_result >> fs[]
 QED

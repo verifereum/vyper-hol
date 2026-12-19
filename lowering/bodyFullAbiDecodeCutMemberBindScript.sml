@@ -9,6 +9,8 @@ Ancestors
   exprSimAbiGasBridge abiEncoderObserver relation bodyFullAbiDecodeCutNoncrossing
   exprSimAbiDecodeCompositePrefix abiDecoderReentryPointer abiDecoderVarSequence
   abiDecoderContract loweringShapeRules emitHelperProps venomInstProps
+  abiDecodePtrBytesMember abiDecodeRejectArrayPrefix abiDecodeRejectArrayCountLoad
+  abiDecoderOffset abiDecoderRange abiDecoderReentry decodeAbortDefs emitHelper venomInst
 Libs
   bodyFullAbiDecodeRuntimeLoopSyntaxLib bodyFullAbiDecodeLoopObservedSyntaxLib
   bodyFullAbiDecodeCutPathLib
@@ -104,8 +106,10 @@ Proof
       `tvs = []` by
         (qpat_assum `LIST_REL _ _ _` (mp_tac o MATCH_MP LIST_REL_LENGTH) >>
          qpat_assum `LENGTH pretys = LENGTH pretvs` mp_tac >>
-         Cases_on `tys` >> gvs[abi_decoder_member_infos_def] >>
-         Cases_on `tvs` >> simp[]) >>
+         qpat_assum `abi_decoder_member_infos sf ce tys = []` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         Cases_on `tys` >> Cases_on `tvs` >>
+         simp[abi_decoder_member_infos_def]) >>
       qexistsl_tac [`OK s`, `G`, `tn`] >> conj_tac
       >- (rpt strip_tac >> irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[]) >>
       conj_tac >- (rpt strip_tac >> irule (cj 1 gas_path_rules) >> simp[]) >>
@@ -171,7 +175,7 @@ Proof
        (type_to_abi_dec_info sf ce ty) env sf ty tv live protected
        head_start tail_start u Gu tnu (d+vo) /\
      (^contained) protected /\ (^input_origin) u /\ Span head_start tail_start /\ Good head_start u`
-  >- (rpt (CHANGED_TAC BETA_TAC) >> asm_rewrite_tac[] >> simp[]) >>
+  >- (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!dst src env sf ty tv live protected st fi s G tn d.
     ((abi_decoder_coherent _ _ _ _ _ /\ _) /\ _) ==> _`
     (fn th => asm_x "head_entry" (mp_tac o MATCH_MP th)) >>
@@ -513,11 +517,11 @@ val crosses_cut = ``\a b. a.cs_blocks = outer_start.cs_blocks /\
 (* The primitive selector is lifted separately above. Only actual recursive
    compiler calls need this noncrossing replay interface. *)
 val member_child_replay = ``
-  !a b s u r dst' src' input' hi'.
+  !a b s u r dst' src' hi'.
     (^cut_span) a b /\ ~(^crosses_cut) a b /\ hi' <> Lit 0w /\
-    ((?ei. compile_abi_decode_to_buf dst' src' MLOAD (Var input') hi' ei a = ((),b)) \/
+    ((?ei. compile_abi_decode_to_buf dst' src' MLOAD (Lit 0w) hi' ei a = ((),b)) \/
      (?rest ao' vo'. compile_abi_decode_complex_elems dst' src' MLOAD
-         (Var input') hi' rest ao' vo' a = ((),b))) /\
+         (Lit 0w) hi' rest ao' vo' a = ((),b))) /\
     (^cut_ready) a s u /\ (!obs. fn_has_code a b obs ==> gas_path ctx obs s 0 r) /\
     (^slice_outcome) b r ==> (^cut_result) u b r``;
 
@@ -599,9 +603,11 @@ fun mark_noncrossing_child operands child_call =
      asm "child_entry" (map_every assume_tac o CONJUNCTS) >>
      conj_tac >- asm "child_span" ACCEPT_TAC >>
      conj_tac >- asm "noncrossing" ACCEPT_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (qpat_assum `?sv hv off h ib isz. _ = Var sv /\ hi = Var hv /\ _`
+                    (qx_choosel_then [`sv`,`hv`,`off`,`h`,`ib`,`isz`]
+                      (fn th => simp[List.nth (CONJUNCTS th,1), operand_distinct]))) >>
      conj_tac >- (qpat_assum `opc = MLOAD` SUBST_ALL_TAC >>
-                  qpat_assum `base_op = Var input` SUBST_ALL_TAC >> child_call) >>
+                  qpat_assum `base_op = Lit 0w` SUBST_ALL_TAC >> child_call) >>
      conj_tac >- asm "child_related" ACCEPT_TAC >>
      conj_tac >- asm "observer_path" ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
   pop_assum (mk_asm "child_replay" o BETA_RULE) >>
@@ -661,7 +667,7 @@ Resume abi_decode_cut_member_from_prefix[head]:
   Q_TAC ASM_CASES_TAC `(^crosses_cut) a b`
   >- (pop_assum (mk_asm "crosses" o BETA_RULE) >> mark_crossing_child) >>
   pop_assum (mk_asm "noncrossing" o BETA_RULE) >>
-  mark_noncrossing_child [`elem_dst`,`elem_src`,`input`,`hi`]
+  mark_noncrossing_child [`elem_dst`,`elem_src`,`hi`]
     (disj1_tac >> qexists `ei` >> asm_rewrite_tac[])
 QED
 
@@ -673,7 +679,7 @@ Resume abi_decode_cut_member_from_prefix[tail]:
   Q_TAC ASM_CASES_TAC `(^crosses_cut) a b`
   >- (pop_assum (mk_asm "crosses" o BETA_RULE) >> mark_crossing_child) >>
   pop_assum (mk_asm "noncrossing" o BETA_RULE) >>
-  mark_noncrossing_child [`dst`,`src`,`input`,`hi`]
+  mark_noncrossing_child [`dst`,`src`,`hi`]
     (disj2_tac >> qexistsl [`rest`,`ao+asz`,`vo+msz`] >> asm_rewrite_tac[])
 QED
 

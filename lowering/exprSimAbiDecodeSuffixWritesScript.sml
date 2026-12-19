@@ -139,6 +139,13 @@ Proof
   simp[compile_abi_dec_addr_def] >> IF_CASES_TAC >> simp writes_simps
 QED
 
+Theorem abi_decode_fresh_writes_ptr_bound[local]:
+  abi_decode_fresh_writes (compile_abi_decode_ptr_bound ptr_op parent_op hi)
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 WRITES_BIND >> simp writes_simps
+QED
+
 Theorem abi_decode_fresh_writes_member_pointer:
   abi_decode_fresh_writes (compile_getelemptr_abi src dyn off opc base_op hi)
 Proof
@@ -147,7 +154,7 @@ Proof
   WRITES_BIND_WITH [abi_decode_fresh_writes_addr] >> ntac 2 WRITES_BIND >>
   ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_fresh_writes_return] >>
-      ntac 2 WRITES_BIND >> simp writes_simps) >>
+      simp[abi_decode_fresh_writes_ptr_bound]) >>
   simp[abi_decode_fresh_writes_return]
 QED
 
@@ -158,9 +165,16 @@ Proof
   ntac 5 WRITES_BIND >> simp writes_simps
 QED
 
+Theorem abi_decode_fresh_writes_end_check:
+  abi_decode_fresh_writes (compile_abi_decode_end_check end_op hi_op)
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 WRITES_BIND >> simp writes_simps
+QED
+
 Theorem abi_decode_fresh_writes_head_check:
   abi_decode_fresh_writes
-    (if hi = Lit 0w then comp_return (Lit 0w)
+    (if b then comp_return (Lit 0w)
      else do head_end <- emit_op ADD [src; Lit 32w];
              compile_abi_decode_range_check src head_end hi;
              comp_return head_end
@@ -178,7 +192,9 @@ Proof
   WRITES_BIND_WITH [abi_decode_fresh_writes_addr] >> ntac 2 WRITES_BIND >>
   ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_fresh_writes_return] >>
-      ntac 2 WRITES_BIND >> WRITES_IGNORE >>
+      ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
+      >- simp[abi_decode_fresh_writes_ptr_bound] >>
+      IF_CASES_TAC >- simp[abi_decode_fresh_writes_return] >>
       WRITES_BIND >> simp[abi_decode_fresh_writes_range_check]) >>
   simp[abi_decode_fresh_writes_return]
 QED
@@ -214,10 +230,12 @@ Resume abi_decode_fresh_writes_mutual[bytes]:
   ntac 3 WRITES_BIND >> WRITES_IGNORE >>
   ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_fresh_writes_return] >>
+      IF_CASES_TAC
+      >- (ntac 2 WRITES_BIND >> simp[abi_decode_fresh_writes_end_check]) >>
       WRITES_BIND >> simp[abi_decode_fresh_writes_range_check]) >>
   IF_CASES_TAC
-  >- (Cases_on `opc` >> simp writes_simps) >>
-  ntac 4 WRITES_BIND >> WRITES_IGNORE >> WRITES_BIND >> simp writes_simps
+  >- (ntac 6 WRITES_BIND >> WRITES_IGNORE >> simp writes_simps) >>
+  Cases_on `opc` >> simp writes_simps
 QED
 
 Resume abi_decode_fresh_writes_mutual[array]:
@@ -227,6 +245,8 @@ Resume abi_decode_fresh_writes_mutual[array]:
   ntac 3 WRITES_BIND >> WRITES_IGNORE >>
   ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[abi_decode_fresh_writes_return] >>
+      IF_CASES_TAC
+      >- (ntac 3 WRITES_BIND >> simp[abi_decode_fresh_writes_end_check]) >>
       ntac 2 WRITES_BIND >> simp[abi_decode_fresh_writes_range_check]) >>
   WRITES_BIND >> WRITES_IGNORE >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
@@ -243,7 +263,8 @@ Resume abi_decode_fresh_writes_mutual[complex]:
         mp_tac) >> simp[]) >>
   WRITES_BIND >>
   ho_match_mp_tac abi_decode_fresh_writes_ignore_bind >> conj_tac
-  >- simp[abi_decode_fresh_writes_range_check] >>
+  >- (IF_CASES_TAC >>
+      simp[abi_decode_fresh_writes_range_check, abi_decode_fresh_writes_end_check]) >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz:num,_) acc. abi_sz + acc) 0 elems`
     mp_tac) >> simp[]
 QED
