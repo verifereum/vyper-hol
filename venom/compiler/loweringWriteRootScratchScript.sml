@@ -11594,3 +11594,58 @@ Proof
   impl_tac >- (ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC) >>
   DISCH_THEN ACCEPT_TAC
 QED
+
+Triviality grouped_runner_head_member:
+  run_grouped_lowering groups packages fb rp label = SOME unit ==>
+  MEM (HD unit.cu_context.ctx_functions) unit.cu_context.ctx_functions
+Proof
+  simp[run_grouped_lowering_def] >> pairarg_tac >> simp[AllCaseEqs()] >>
+  strip_tac >> gvs[extract_context_with_internals_def, AllCaseEqs(),
+    mk_venom_context_def, mk_raw_function_def]
+QED
+
+Triviality linear_runner_head_member:
+  run_lowering sels external_fns packages fb rp bc mb dense info label = SOME unit ==>
+  MEM (HD unit.cu_context.ctx_functions) unit.cu_context.ctx_functions
+Proof
+  disch_then (strip_assume_tac o MATCH_MP run_lowering_entry) >>
+  Cases_on `unit.cu_context.ctx_functions` >> fs[lookup_function_def, FIND_thm]
+QED
+
+Triviality lowering_runtime_entry_write_roots:
+  lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+  lowering_context_ok unit.cu_context ==>
+  ^function_write_roots (\nm. set (ctx_ptr_param_list unit.cu_context nm))
+    (HD unit.cu_context.ctx_functions)
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  drule lowering_runtime_unique_nonassign_outputs >> disch_then (assume_tac o full_beta) >>
+  qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
+  simp[lower_vyper_runtime_unit_mods_def] >> pairarg_tac >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 kall_tac mp_tac) >>
+  rename1 `classify_functions_unit _ _ = (exts,_,_,_,_)` >>
+  Cases_on `EXISTS (external_has_defaults o SND) exts` >> simp[]
+  >- (Cases_on `EVERY (external_defaults_no_sha256 o SND) exts` >> simp[] >>
+      strip_tac >>
+      drule grouped_runner_head_member >> strip_tac >>
+      drule_at (Pat `run_grouped_lowering _ _ _ _ _ = _`)
+        (full_beta runtime_entry_roots_from_grouped_runner) >>
+      impl_tac
+      >- (simp[EVERY_MAP, EVERY_MEM, package_external_group_unit_labels,
+            full_beta unit_external_group_write_env, full_beta unit_fallback_package_write_env,
+            unit_internal_packages_have_labels] >>
+          rpt strip_tac >> first_assum (fn th => match_mp_tac (SPEC_ALL th) >>
+            rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      DISCH_THEN ACCEPT_TAC) >>
+  strip_tac >> drule linear_runner_head_member >> strip_tac >>
+  drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = _`)
+    (full_beta runtime_entry_roots_from_linear_runner) >>
+  impl_tac
+  >- (simp[loweringShapePropsTheory.build_selectors_fn_labels, EVERY_MAP, EVERY_MEM, combinTheory.o_DEF,
+        full_beta unit_external_package_write_env, full_beta unit_fallback_package_write_env,
+        unit_internal_packages_have_labels] >>
+      rpt strip_tac >> first_assum (fn th => match_mp_tac (SPEC_ALL th) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  DISCH_THEN ACCEPT_TAC
+QED
