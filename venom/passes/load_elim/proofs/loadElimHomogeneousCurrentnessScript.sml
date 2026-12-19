@@ -557,6 +557,94 @@ QED
 
 Finalise le_occ_prefix_homogeneous_generator_value
 
+Theorem le_occ_prefix_singleton_generator_witness:
+  le_occ_prefix C fn s0 h i s /\
+  wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  fn_entry_label fn = SOME s0.vs_current_bb /\
+  is_fixpoint (df_process_block Forward NONE load_join load_transfer
+    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
+    (load_analyze ctx fn) /\
+  (!bb n fuel u t. MEM (StepOcc bb n fuel u t) h ==>
+    le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u) /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) s.vs_current_bb s.vs_inst_idx)) key = SOME [op] /\
+  (!pre bb n fuel u t mid.
+    h = pre ++ StepOcc bb n fuel u t :: mid /\
+    le_transfer_generates ctx (EL n bb.bb_instructions) key op /\
+    EVERY (le_singleton_retained_occ ctx fn key op) mid ==>
+    (!ml w. key = LK_Loc ml /\
+      eval_operand (HD (EL n bb.bb_instructions).inst_operands) u = SOME w ==>
+      le_location_range
+        (sites (pre ++ [StepOcc bb n fuel u t]) (le_occ_after (StepOcc bb n fuel u t)))
+        ml (w2n w) (addr_space_word_scale ctx.lctx_addr_space)) /\
+    (!ml aid. key = LK_Loc ml /\ ml.ml_alloca = SOME (Allocation aid) ==>
+      sites h s aid =
+      sites (pre ++ [StepOcc bb n fuel u t]) (le_occ_after (StepOcc bb n fuel u t)) aid) /\
+    (!a. le_key_address_at
+      (sites (pre ++ [StepOcc bb n fuel u t]) (le_occ_after (StepOcc bb n fuel u t)))
+      ctx.lctx_addr_space key (le_occ_after (StepOcc bb n fuel u t)) = SOME a ==>
+      EVERY (le_occ_keeps ctx.lctx_addr_space a) mid)) ==>
+  ?a g mid. le_lattice_witness ctx sites dfg_empty key op op a h s g mid
+Proof
+  strip_tac >>
+  `!x. normalize_operand dfg_empty [] x = x` by
+    (Cases >> simp[normalize_operand_def, dfg_empty_def]) >>
+  drule le_occ_prefix_homogeneous_suffix >>
+  disch_then (qspecl_then [`ctx`, `dfg_empty`, `key`, `[op]`, `op`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qabbrev_tac `g = StepOcc bb n fuel u t` >>
+  `MEM g h` by simp[] >>
+  `le_occ_valid C fn g` by metis_tac[le_occ_prefix_member] >>
+  `EVERY (le_singleton_retained_occ ctx fn key op) suffix` by
+    (fs[EVERY_MEM] >> rpt strip_tac >> irule le_empty_graph_retained_singleton >>
+     metis_tac[MEM_APPEND, MEM]) >>
+  qpat_x_assum `!pre bb n fuel u t mid. _ ==> _`
+    (qspecl_then [`pre`, `bb`, `n`, `fuel`, `u`, `t`, `suffix`] mp_tac) >>
+  impl_tac >- fs[Abbr `g`] >>
+  qpat_assum `Abbrev (g = _)`
+    (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  strip_tac >>
+  `!x. key = LK_Op (Var x) ==> ~MEM x (EL n bb.bb_instructions).inst_outputs` by
+    (`MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\ n < LENGTH bb.bb_instructions` by
+       (fs[Abbr `g`] >> metis_tac[le_occ_step_static]) >>
+     metis_tac[le_generator_key_output_separate]) >>
+  `step_inst fuel C (EL n bb.bb_instructions) u = OK t` by
+    fs[Abbr `g`, le_occ_valid_def] >>
+  `le_inst_operands_valid ctx.lctx_dfg (EL n bb.bb_instructions) u` by
+    (fs[Abbr `g`] >> metis_tac[]) >>
+  qspec_then `sites (pre ++ [g]) (le_occ_after g)` mp_tac
+    (Q.GEN `sites` (Q.INST [`inst` |-> `EL n bb.bb_instructions`, `s` |-> `u`]
+      le_configured_generation_address_at)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `le_occ_post g = t` by simp[Abbr `g`, le_occ_post_def] >>
+  `le_key_address_at (sites (pre ++ [g]) (le_occ_after g)) ctx.lctx_addr_space
+      key (le_occ_after g) = SOME a` by simp[le_key_address_at_occ_after] >>
+  `EVERY (\q. !x. (op = Var x \/ key = LK_Op (Var x)) ==>
+      x NOTIN le_occ_writes q) suffix` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     `MEM q h` by simp[] >>
+     metis_tac[le_retained_occ_value_no_write, le_retained_occ_key_no_write]) >>
+  `h = pre ++ g::suffix` by
+    (qpat_x_assum `h = _` SUBST1_TAC >>
+     PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >> simp[]) >>
+  `le_key_address_at (sites h s) ctx.lctx_addr_space key s = SOME a` by
+    (irule EQ_TRANS >> irule_at Any le_occ_prefix_kept_key_address >>
+     qexistsl [`sites (pre ++ [g]) (le_occ_after g)`, `s0`, `pre`, `suffix`,
+       `i`, `g`, `fn`, `C`] >>
+     conj_tac >- metis_tac[] >>
+     conj_tac
+     >- (simp[EVERY_MEM] >> rpt strip_tac >>
+         qpat_x_assum `EVERY (\q. !x. _ \/ _ ==> _) suffix`
+           (mp_tac o REWRITE_RULE[EVERY_MEM]) >> simp[] >>
+         qexists_tac `q` >> simp[] >> qexists_tac `x` >> simp[]) >>
+     simp[]) >>
+  qexistsl [`a`, `g`, `suffix`] >> simp[le_lattice_witness_def] >>
+  qexistsl [`bb`, `n`, `fuel`, `u`, `t`] >>
+  simp[Abbr `g`]
+QED
+
 Theorem le_occ_prefix_homogeneous_generator_read:
   le_occ_prefix C fn s0 es i s /\
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
