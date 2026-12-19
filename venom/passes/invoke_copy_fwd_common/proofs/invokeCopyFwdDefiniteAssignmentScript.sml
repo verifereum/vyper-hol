@@ -2,7 +2,8 @@ Theory invokeCopyFwdDefiniteAssignment
 Ancestors
   invokeCopyFwdTransport invokeCopyFwdCommonDefs readonlyMemoryArgsOrigin
   dfgAnalysisProps venomWfProps venomWf venomExecProofs venomFnInstsProofs venomInst
-  unitShapeDefs finite_map list rich_list arithmetic
+  unitShapeDefs invokeCopyFwdOperandEdits readonlyInvokeCopyFwdPlan
+  internalReturnCopyFwdDefs finite_map list rich_list arithmetic pred_set
 
 Triviality unique_writer_input_on_all_paths:
   fn_inst_ids_distinct fn /\ fn_defs_reach_uses fn /\ MEM bb fn.fn_blocks /\
@@ -112,6 +113,52 @@ Proof
   metis_tac[cj 2 copy_phi_var_rules]
 QED
 
+Theorem icf_multi_defined_vars_same_outputs:
+  MAP (\i. i.inst_outputs) (fn_insts f) =
+  MAP (\i. i.inst_outputs) (fn_insts g) ==>
+  icf_multi_defined_vars f = icf_multi_defined_vars g
+Proof
+  strip_tac >> simp[icf_multi_defined_vars_def, EXTENSION] >> gen_tac >>
+  `!fn. LENGTH (case FLOOKUP (fn_var_defs fn) x of SOME defs => defs | NONE => []) =
+        SUM (MAP (\ops. LENGTH (FILTER ($= x) ops))
+          (MAP (\i. i.inst_outputs) (fn_insts fn)))` by
+    simp[fn_var_defs_producers, LENGTH_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+  `LENGTH (case FLOOKUP (fn_var_defs f) x of SOME defs => defs | NONE => []) =
+   LENGTH (case FLOOKUP (fn_var_defs g) x of SOME defs => defs | NONE => [])` by
+    (pop_assum (fn th => REWRITE_TAC [th]) >> asm_rewrite_tac[]) >>
+  Cases_on `FLOOKUP (fn_var_defs f) x` >>
+  Cases_on `FLOOKUP (fn_var_defs g) x` >> fs[]
+QED
+
+Triviality def_on_all_paths_later_inst:
+  fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\
+  i <= j /\ j < LENGTH bb.bb_instructions /\
+  def_on_all_paths fn bb (SOME (EL i bb.bb_instructions)) v ==>
+  def_on_all_paths fn bb (SOME (EL j bb.bb_instructions)) v
+Proof
+  strip_tac >>
+  `i < LENGTH bb.bb_instructions` by decide_tac >>
+  qpat_x_assum `def_on_all_paths _ _ _ _` mp_tac >>
+  simp[def_on_all_paths_def] >> disch_tac >> rpt strip_tac >>
+  first_x_assum (qspec_then `path` mp_tac) >> simp[] >> strip_tac
+  >- (disj1_tac >> metis_tac[]) >>
+  rename1 `EL use bb.bb_instructions = EL i bb.bb_instructions` >>
+  `use = i` by metis_tac[inst_ids_el_eq] >>
+  rename1 `MEM v (EL root_def bb.bb_instructions).inst_outputs` >>
+  disj2_tac >> qexists_tac `root_def` >> simp[] >>
+  qexists_tac `j` >> simp[] >> decide_tac
+QED
+
+Triviality fn_defs_reach_use_at:
+  fn_defs_reach_uses fn /\ MEM bb fn.fn_blocks /\
+  i < LENGTH bb.bb_instructions /\
+  (EL i bb.bb_instructions).inst_opcode <> PHI /\
+  MEM (Var v) (EL i bb.bb_instructions).inst_operands ==>
+  def_on_all_paths fn bb (SOME (EL i bb.bb_instructions)) v
+Proof
+  simp[fn_defs_reach_uses_def] >> metis_tac[EL_MEM]
+QED
+
 Theorem icf_assign_root_available_at_later_inst:
   fn_inst_ids_distinct fn /\ fn_defs_reach_uses fn /\ MEM bb fn.fn_blocks /\
   i <= j /\ j < LENGTH bb.bb_instructions /\
@@ -121,19 +168,58 @@ Theorem icf_assign_root_available_at_later_inst:
     SOME root ==>
   def_on_all_paths fn bb (SOME (EL j bb.bb_instructions)) root
 Proof
-  strip_tac >>
-  `i < LENGTH bb.bb_instructions` by decide_tac >>
-  `def_on_all_paths fn bb (SOME (EL i bb.bb_instructions)) v` by
-    (fs[fn_defs_reach_uses_def] >> metis_tac[EL_MEM]) >>
-  drule_all icf_assign_root_def_on_all_paths >>
-  simp[def_on_all_paths_def] >> disch_tac >> rpt strip_tac >>
-  first_x_assum (qspec_then `path` mp_tac) >> simp[] >> strip_tac
-  >- (disj1_tac >> metis_tac[]) >>
-  rename1 `EL use bb.bb_instructions = EL i bb.bb_instructions` >>
-  `use = i` by metis_tac[inst_ids_el_eq] >>
-  rename1 `MEM root (EL root_def bb.bb_instructions).inst_outputs` >>
-  disj2_tac >> qexists_tac `root_def` >> simp[] >>
-  qexists_tac `j` >> simp[] >> decide_tac
+  strip_tac >> `i < LENGTH bb.bb_instructions` by decide_tac >>
+  drule_all_then assume_tac fn_defs_reach_use_at >>
+  drule_all_then assume_tac icf_assign_root_def_on_all_paths >>
+  metis_tac[def_on_all_paths_later_inst]
+QED
+
+Theorem ircf_edit_uses_available:
+  fn_inst_ids_distinct fn /\ fn_defs_reach_uses fn /\
+  MEM bb fn.fn_blocks /\ bb_well_formed bb /\
+  ctx.icf_dfg = dfg_build_function fn /\
+  ctx.icf_multi_defined = icf_multi_defined_vars fn /\
+  ircf_try_forward ctx bb k = SOME xs ==>
+  !j. j < LENGTH bb.bb_instructions ==>
+    if (EL j xs).inst_opcode = PHI then EL j xs = EL j bb.bb_instructions
+    else (EL j bb.bb_instructions).inst_opcode <> PHI ==>
+      !v. MEM (Var v) (EL j xs).inst_operands ==>
+          def_on_all_paths fn bb (SOME (EL j bb.bb_instructions)) v
+Proof
+  strip_tac >> drule_all_then strip_assume_tac ircf_forwarded_operands >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >> rpt strip_tac >>
+  `MEM (Var v) (EL j bb.bb_instructions).inst_operands \/ k < j /\ v = root` by
+    metis_tac[]
+  >- metis_tac[fn_defs_reach_use_at] >>
+  irule icf_assign_root_available_at_later_inst >> simp[] >>
+  qexistsl_tac [`k`, `src`, `{}`] >> simp[] >> metis_tac[]
+QED
+
+Theorem ricf_edit_uses_available:
+  fn_inst_ids_distinct fn /\ fn_defs_reach_uses fn /\
+  MEM bb fn.fn_blocks /\ bb_well_formed bb /\
+  edit.rfe_ctx.icf_dfg = dfg_build_function fn /\
+  edit.rfe_ctx.icf_multi_defined = icf_multi_defined_vars fn /\
+  ricf_event_ok edit bb ==>
+  !j. j < LENGTH bb.bb_instructions ==>
+    if (EL j (ricf_event_apply edit bb).bb_instructions).inst_opcode = PHI then
+      EL j (ricf_event_apply edit bb).bb_instructions = EL j bb.bb_instructions
+    else (EL j bb.bb_instructions).inst_opcode <> PHI ==>
+      !v. MEM (Var v) (EL j (ricf_event_apply edit bb).bb_instructions).inst_operands ==>
+          def_on_all_paths fn bb (SOME (EL j bb.bb_instructions)) v
+Proof
+  strip_tac >> drule_all_then strip_assume_tac ricf_forwarded_operands >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >> rpt strip_tac >>
+  `MEM (Var v) (EL j bb.bb_instructions).inst_operands \/
+   edit.rfe_index < j /\ ricf_event_source edit bb = Var v` by metis_tac[]
+  >- metis_tac[fn_defs_reach_use_at] >>
+  qpat_x_assum `!v. ricf_event_source _ _ = Var v ==> _` drule >> strip_tac
+  >- (irule def_on_all_paths_later_inst >> simp[] >>
+      qexists_tac `edit.rfe_index` >> simp[] >>
+      `edit.rfe_index <= j` by decide_tac >>
+      irule fn_defs_reach_use_at >> simp[]) >>
+  irule icf_assign_root_available_at_later_inst >> simp[] >>
+  qexistsl_tac [`edit.rfe_index`, `src`, `{}`] >> simp[] >> metis_tac[]
 QED
 
 val block_output_positions = ``\old new.
