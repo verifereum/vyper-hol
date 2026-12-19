@@ -330,6 +330,47 @@ Definition le_location_range_def:
               b <= a /\ a + n <= b + z
 End
 
+Theorem le_segment_location_range:
+  eval_operand ops.iao_ofst s = SOME w /\
+  (!sz. ops.iao_size = SOME (Lit sz) ==> len = w2n sz) /\
+  (!v aid delta. ops.iao_ofst = Var v /\
+    bp_ptr_from_op bp (Var v) = SOME (Ptr (Allocation aid) delta) /\
+    ~bp_may_include_untracked_root dfg bp [] v ==>
+    ?b z. sites aid = SOME (b,z) /\ b <= w2n w /\ w2n w + len <= b + z /\
+          (!d. delta = SOME d ==> w2n w = b + d)) ==>
+  le_location_range sites (bp_segment_from_ops dfg bp ops) (w2n w) len
+Proof
+  strip_tac >>
+  qabbrev_tac `sz = case ops.iao_size of SOME (Lit szword) => SOME (w2n szword) | _ => NONE` >>
+  `!m. m = sz ==> m = NONE \/ m = SOME len` by
+    (simp[Abbr `sz`] >> namedCases_on `ops.iao_size` ["", "szop"] >>
+     simp[] >> Cases_on `szop` >> fs[]) >>
+  namedCases_on `ops.iao_ofst` ["lit", "v", "lbl"]
+  >- (fs[eval_operand_def] >>
+      simp[bp_segment_from_ops_def, le_location_range_def] >>
+      qpat_x_assum `!m. m = sz ==> _` mp_tac >> simp[Abbr `sz`])
+  >- (Cases_on `bp_ptr_from_op bp (Var v)` >>
+      Cases_on `bp_may_include_untracked_root dfg bp [] v` >>
+      gvs[bp_segment_from_ops_def, le_location_range_def, Abbr `sz`] >>
+      rename1 `bp_ptr_from_op bp (Var v) = SOME ptr` >>
+      namedCases_on `ptr` ["alloc delta"] >> namedCases_on `alloc` ["aid"] >>
+      gvs[le_location_range_def] >> metis_tac[]) >>
+  simp[bp_segment_from_ops_def, le_location_range_def, ml_undefined_def]
+QED
+
+Theorem le_fixed_key_location_range:
+  le_key_address_at sites space (LK_Loc ml) s = SOME a /\
+  (!aid b z. ml.ml_alloca = SOME (Allocation aid) /\ sites aid = SOME (b,z) ==>
+     a + addr_space_word_scale space <= b + z) ==>
+  le_location_range sites ml a (addr_space_word_scale space)
+Proof
+  strip_tac >> Cases_on `ml.ml_offset` >> Cases_on `ml.ml_size` >>
+  Cases_on `ml.ml_alloca` >> gvs[le_key_address_at_def, le_location_range_def] >>
+  rename1 `ml.ml_alloca = SOME alloc` >> Cases_on `alloc` >>
+  gvs[le_key_address_at_def, le_location_range_def, AllCaseEqs()] >>
+  PairCases_on `p` >> fs[] >> decide_tac
+QED
+
 Theorem le_site_nonalias_ranges:
   wf_alias_sets aliases /\ ~ma_may_alias aliases rd wr /\
   le_location_range sites rd a n /\ le_location_range sites wr b m /\
