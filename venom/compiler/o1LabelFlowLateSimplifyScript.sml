@@ -75,7 +75,7 @@ QED
    via update_phi_bypass.  Positive ADD/ASSIGN producer transport through
    these operations is still owed, as is preservation of code_end seed
    operand contents through subst_block_labels_fn.  simplify_cfg_seed_source
-   preserves only opcode/output origin, not [op; Label "code_end"], and
+   preserves only opcode/output origin, not [Label "code_end"; op], and
    simplify_cfg_copy_source permits a PHI origin: neither alone discharges
    the code_end_var obligation.
 

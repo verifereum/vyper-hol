@@ -1,6 +1,6 @@
 Theory o1CodeEndSourceTransport
 Ancestors
-  o1ContractMakeSsaReplay
+  o1ContractMakeSsaReplay o1ContractMakeSsaObs
   o1LabelReadinessSsa o1LabelReadinessSimplify o1LabelReadinessCfgNorm
   o1CodeEndCfgBoundary o1ContractSimplifyCfg
   o1ContractMakeSsa o1ContractMakeSsaSrc makeSsaCurrentLockstep
@@ -72,8 +72,10 @@ Proof
   rpt strip_tac >> rename1 `raw_reachable vs C' fn' inst' s'` >>
   reverse (Cases_on `inst'.inst_opcode = DLOAD \/ inst'.inst_opcode = DLOADBYTES`)
   >- fs[inst_dload_in_section_def] >>
-  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]) >>
+  `inst'.inst_opcode <> ASSIGN /\ inst'.inst_opcode <> NOP /\
+   ~is_pseudo inst'.inst_opcode` by
+    (qpat_x_assum `inst'.inst_opcode = DLOAD \/ _` strip_assume_tac >>
+     simp[is_pseudo_def]) >>
   drule_all make_ssa_src_stage_observation >> strip_tac >>
   `s'.vs_data_section = s.vs_data_section` by
     metis_tac[raw_reachable_code_data] >>

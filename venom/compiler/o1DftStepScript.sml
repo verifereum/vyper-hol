@@ -532,7 +532,7 @@ QED
    - Pseudos: the output is FILTER is_pseudo ++ schedule, and PHIs are
      already a prefix (bb_well_formed).
    - Flips touch two-operand ADD/MUL/OR/XOR/AND/EQ and GT/LT/SGT/SLT,
-     keep arity and opcode class.  ADD [op; Label "code_end"] has at
+     keep arity and opcode class.  ADD [Label "code_end"; op] has at
      most one child, so it is never flipped (the flipped form would fail
      label_positions_ok).
    - The return-PC shape needs SSA (o1DftRetpc). *)

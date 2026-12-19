@@ -34,7 +34,7 @@ Proof
      metis_tac[MEM_EL]) >>
   `~retpc_var fn out` by
     (irule noncopy_output_not_retpc >> simp[] >> qexists_tac `inst` >> simp[]) >>
-  `ricf_opaque_frame_agree fn D
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D
     (ircf_dead (ricf_original_copy_ids C) s stk) sites
     (ricf_complete_params PG s.vs_params) G rt s t` by
     fs[ricf_execution_invariant_def] >>

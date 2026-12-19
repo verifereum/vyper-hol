@@ -16,7 +16,7 @@ Ancestors
   finite_map list pred_set words
 
 Theorem ricf_delegate_frame_consume[local]:
-  ricf_opaque_frame_agree fn D X sites PG G tn s t /\
+  ricf_opaque_frame_agree dyn fn D X sites PG G tn s t /\
   request_agree_except D rq1 rq2 /\
   rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
   rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
@@ -25,7 +25,7 @@ Theorem ricf_delegate_frame_consume[local]:
   (!db sb sz k. (db,sb,sz) IN ricf_site_triples sites /\ k < sz ==>
     ~(ro <= db+k /\ db+k < ro + LENGTH (TAKE rs r.vs_returndata)) /\
     ~(ro <= sb+k /\ sb+k < ro + LENGTH (TAKE rs r.vs_returndata))) ==>
-  w = z /\ ricf_opaque_frame_agree fn D X sites PG G
+  w = z /\ ricf_opaque_frame_agree dyn fn D X sites PG G
     (ricf_call_taint tn rq1 s r ro rs) r u
 Proof
   strip_tac >>
@@ -92,11 +92,11 @@ Proof
    eval_operand azop t = SOME az /\ eval_operand rsop t = SOME rs` by
     metis_tac[MEM] >>
   qpat_x_assum `!op x. _` (K ALL_TAC) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
   `s.vs_call_ctx = t.vs_call_ctx` by
-    (qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_call_ctx >> simp[ricf_opaque_view_def]) >>
   `step_inst fuel Ct inst t = exec_delegatecall inst t gas addr ao' az ro' rs` by
@@ -127,7 +127,7 @@ Proof
          match_mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
      asm_rewrite_tac []) >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-    (qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
+    (qpat_x_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
      drule taint_agree_shared >> simp[ricf_opaque_view_def, ld_shared_agree_def]) >>
   `t.vs_outcomes <> []` by fs[ld_shared_agree_def] >>
@@ -183,7 +183,7 @@ Proof
   Cases_on `consume_call_outcome rq2 (w2n ro') (w2n rs) t` >>
   rename1 `consume_call_outcome rq2 (w2n ro') (w2n rs) t =
     (target_result,target_state)` >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t /\
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t /\
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by
@@ -191,13 +191,14 @@ Proof
         n a U B HP H ledger E sites maps targets tn`
        (strip_assume_tac o REWRITE_RULE [ricf_execution_invariant_def]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `w = target_result /\ ricf_opaque_frame_agree fn D
+  `w = target_result /\ ricf_opaque_frame_agree (ctx_has_dalloca C) fn D
     (ircf_dead (ricf_original_copy_ids C) s stk) sites
     (ricf_complete_params PG s.vs_params) G mask r target_state` by
     (qabbrev_tac `source_off = w2n ro` >>
      qabbrev_tac `target_off = w2n ro'` >>
      qabbrev_tac `output_size = w2n rs` >>
-     mp_tac (Q.INST [`X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`,
        `ro` |-> `source_off`, `ro'` |-> `target_off`, `rs` |-> `output_size`,
        `u` |-> `target_state`, `z` |-> `target_result`] ricf_delegate_frame_consume) >>
@@ -205,17 +206,17 @@ Proof
        Excl "consume_call_outcome_eq"] >> metis_tac[arithmeticTheory.ADD_COMM])) >>
      simp[Abbr `mask`, Abbr `source_off`, Abbr `output_size`]) >>
   `r.vs_returndata = target_state.vs_returndata` by
-    (qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ r target_state` mp_tac >>
+    (qpat_x_assum `ricf_opaque_frame_agree (ctx_has_dalloca C) _ _ _ _ _ _ _ r target_state` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def,
        Excl "consume_call_outcome_eq"] >> strip_tac >>
      drule taint_agree_read_fields >> simp[ricf_opaque_view_def]) >>
   `r.vs_gas_readings = s.vs_gas_readings /\
    target_state.vs_gas_readings = t.vs_gas_readings` by
     metis_tac[gasOracleReplayTheory.gas_consume_outcome_readings, pairTheory.SND] >>
-  `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
+  `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C)
     mask maps stk targets r target_state` by
     (qpat_assum
-       `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t`
+       `ricf_opaque_live_stack_agree (ctx_has_dalloca C) D (ricf_original_copy_ids C) tn maps stk targets s t`
        (map_every assume_tac o CONJUNCTS o
         PURE_REWRITE_RULE [ricf_opaque_live_stack_agree_def]) >>
      PURE_REWRITE_TAC [ricf_opaque_live_stack_agree_def] >>
@@ -227,7 +228,8 @@ Proof
      qabbrev_tac `source_off = w2n ro` >>
      qabbrev_tac `target_off = w2n ro'` >>
      qabbrev_tac `output_size = w2n rs` >>
-     mp_tac (Q.INST [`fn` |-> `(EL j stk).cf_fn`,
+     mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `fn` |-> `(EL j stk).cf_fn`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C)
          (EL j stk).cf_state (DROP (SUC j) stk)`,
        `sites` |-> `EL j maps`,
@@ -243,7 +245,7 @@ Proof
      simp[ricf_consume_call_merge, merge_callee_state_def, Abbr `mask`, ricf_call_taint_def,
        Abbr `source_off`, Abbr `target_off`, Abbr `output_size`,
        Excl "consume_call_outcome_eq"] >>
-     (impl_tac >- (gvs[Excl "consume_call_outcome_eq"] >>
+     (impl_tac >- (gvs[merge_callee_state_def, Excl "consume_call_outcome_eq"] >>
        metis_tac[arithmeticTheory.ADD_COMM])) >> simp[]) >>
   `r.vs_vars = s.vs_vars /\ r.vs_params = s.vs_params /\
    r.vs_allocas = s.vs_allocas` by metis_tac[ricf_consume_call_footprint] >>
@@ -292,11 +294,12 @@ Proof
        read_byte_write_memory_with_expansion, Excl "consume_call_outcome_eq"] >>
      rpt strip_tac >> IF_CASES_TAC >>
      simp[Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
-  `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
+  `ricf_opaque_frame_agree (ctx_has_dalloca C) fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) (set_prov G [out] NONE)
     (mask with t_var := set_var_taint mask.t_var [out] {})
     (update_var out w r) (update_var out w target_state)` by
-    (mp_tac (Q.INST [`tn` |-> `mask`, `s` |-> `r`, `t` |-> `target_state`,
+    (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `tn` |-> `mask`, `s` |-> `r`, `t` |-> `target_state`,
        `X` |-> `ircf_dead (ricf_original_copy_ids C) s stk`,
        `PG` |-> `ricf_complete_params PG s.vs_params`, `p` |-> `NONE`,
        `m` |-> `{}:num set`, `x` |-> `w:256 word`, `y` |-> `w:256 word`]
@@ -310,7 +313,8 @@ Proof
     simp[is_terminator_def, Excl "consume_call_outcome_eq"] >>
     rpt conj_tac
     >- gvs[ircf_dead_def, update_var_def, Excl "consume_call_outcome_eq"]
-    >- (mp_tac (Q.INST [`ids` |-> `ricf_original_copy_ids C`, `tn` |-> `mask`,
+    >- (mp_tac (Q.INST [`dyn` |-> `ctx_has_dalloca C`,
+       `ids` |-> `ricf_original_copy_ids C`, `tn` |-> `mask`,
           `s` |-> `r`, `t` |-> `target_state`,
           `tv` |-> `set_var_taint mask.t_var [out] {}`,
           `x` |-> `target_result:256 word`, `y` |-> `target_result:256 word`]

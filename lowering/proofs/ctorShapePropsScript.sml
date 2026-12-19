@@ -34,7 +34,7 @@ Proof
             lowered_inst_mode_ok_def, mk_inst_def, raw_opcode_ok_def,
             inst_shape_ok_def, label_positions_ok_def, inst_jump_labels_ok_def,
             is_read0_opcode_def, is_terminator_def, is_param_opcode_def] >>
-          metis_tac[plain_operand_mono_mode, plain_operand_def]) >>
+          rpt strip_tac >> simp[operand_case_not_label]) >>
       qx_gen_tac `imm_dst` >> simp[] >>
       match_mp_tac shape_step_ignore_bind_mode >>
       qexists_tac `\u st. plain_operand st deploy_buf` >> conj_tac

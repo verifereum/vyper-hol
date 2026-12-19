@@ -54,10 +54,10 @@ Theorem ricf_cert_copy_successor:
     (tn0.t_mem DIFF {i | db <= i /\ i < db+w2n z}) UNION
     {db+q | q < w2n z /\ sb+q IN tn0.t_mem} /\
   s.vs_inst_idx = t.vs_inst_idx /\
-  ricf_cert_core D ids stk PG G
+  ricf_cert_core dyn D ids stk PG G
     (if s.vs_prev_bb = NONE then un else entry_taint_vars fn s un)
     fn sites maps targets G0 un cur curs u t ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (step_prov PG G inst u) (step_taint inst s u tn)
     fn sites maps targets G0 un cur curs s1
     (t with vs_inst_idx := SUC s.vs_inst_idx)

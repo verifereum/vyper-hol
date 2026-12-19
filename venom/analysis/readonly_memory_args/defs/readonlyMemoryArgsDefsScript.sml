@@ -24,6 +24,8 @@
  *   rma_analyze_fn         — analyze one function for mutable params
  *   rma_fixpoint_step      — one iteration over all functions
  *   rma_analyze            — fixpoint computation
+ *   icf_fn_meta_of         — invoke metadata of every function of a context
+ *   readonly_mem_analyze   — the analysis of a context at its own metadata
  *   rma_get_readonly_idxs  — extract readonly indices from result
  *
  * Helper:

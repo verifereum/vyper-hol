@@ -7,13 +7,13 @@ Ancestors
 (* Append to the live logs, including when viewing a suspended caller.
    No historical saved memory is identified with the current memory. *)
 Theorem ricf_frame_logs_append:
-  ricf_frame_agree D X sites PG H tn s t ==>
-  ricf_frame_agree D X sites PG H tn
+  ricf_frame_agree dyn D X sites PG H tn s t ==>
+  ricf_frame_agree dyn D X sites PG H tn
     (s with vs_logs := s.vs_logs ++ [ev])
     (t with vs_logs := t.vs_logs ++ [ev])
 Proof
   strip_tac >>
-  `taint_agree D X tn
+  `taint_agree dyn D X tn
     (s with vs_logs := s.vs_logs ++ [ev])
     ((t with <|vs_vars := s.vs_vars; vs_params := s.vs_params|>)
       with vs_logs := t.vs_logs ++ [ev])` by
@@ -26,8 +26,8 @@ Proof
 QED
 
 Theorem ricf_cert_logs_append:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t ==>
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets H un cur curs s t ==>
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (s with vs_logs := s.vs_logs ++ [ev]) H)
     (ricf_effective_taint fn (s with vs_logs := s.vs_logs ++ [ev]) un) fn
     sites maps targets H un cur curs
@@ -35,7 +35,7 @@ Theorem ricf_cert_logs_append:
     (t with vs_logs := t.vs_logs ++ [ev])
 Proof
   strip_tac >>
-  qpat_x_assum `ricf_cert_core _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `ricf_cert_core dyn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_cert_core_def, ricf_live_boundary_core_def]) >>
   irule ricf_cert_reconstruct >> rpt conj_tac
   >- (gvs[ircf_cross_def] >> metis_tac[])
@@ -51,7 +51,7 @@ QED
 (* Physical LOG tails are reversed.  The addresses may be relocated;
    the consumer supplies equality of the actual bytes and scalar topics. *)
 Theorem ricf_cert_step_log:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core dyn D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   inst.inst_opcode = LOG /\ ti.inst_opcode = LOG /\
   inst.inst_outputs = [] /\ ti.inst_outputs = [] /\
   inst.inst_operands = Lit tc :: REVERSE (addr::len::tops) /\
@@ -66,7 +66,7 @@ Theorem ricf_cert_step_log:
           data := read_memory (w2n p) (w2n n) s|> ==>
   step_inst_base inst s = OK (s with vs_logs := s.vs_logs ++ [ev]) /\
   step_inst_base ti t = OK (t with vs_logs := t.vs_logs ++ [ev]) /\
-  ricf_cert_core D ids stk PG
+  ricf_cert_core dyn D ids stk PG
     (ricf_effective_prov fn (s with vs_logs := s.vs_logs ++ [ev]) H)
     (ricf_effective_taint fn (s with vs_logs := s.vs_logs ++ [ev]) un) fn
     sites maps targets H un cur curs

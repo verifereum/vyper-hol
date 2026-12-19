@@ -1,16 +1,8 @@
 Theory assignElimCorrectness
 Ancestors
-  assignElimDefs assignElimMap assignElimStructure passSharedDefs venomInst
+  assignElimDefs assignElimMap assignElimStructure assignElimResolveProps[qualified, ignore_grammar]
+  passSharedDefs venomInst
   venomFnInstsProofs finite_map list
-
-Triviality assign_elim_resolve_label_origin:
-  !n op. assign_elim_resolve m n op = Label name ==>
-    op = Label name \/ ?v. FLOOKUP m v = SOME (Label name)
-Proof
-  Induct >> simp[assign_elim_resolve_def] >>
-  Cases >> simp[] >>
-  Cases_on `FLOOKUP m s` >> simp[] >> metis_tac[]
-QED
 
 Triviality assign_elim_copies_label_origin:
   FLOOKUP (assign_elim_copies fn) v = SOME (Label name) ==>
@@ -18,7 +10,7 @@ Triviality assign_elim_copies_label_origin:
 Proof
   simp[assign_elim_copies_def, FLOOKUP_o_f] >>
   Cases_on `FLOOKUP (assign_elim_copy fn) v` >> simp[] >>
-  strip_tac >> drule assign_elim_resolve_label_origin >> strip_tac >> gvs[] >>
+  strip_tac >> drule assignElimResolvePropsTheory.assign_elim_resolve_label_origin >> strip_tac >> gvs[] >>
   qpat_x_assum `FLOOKUP _ _ = SOME (Label name)`
     (strip_assume_tac o MATCH_MP assign_elim_copy_lookup) >>
   qexists_tac `i` >> simp[] >> metis_tac[MEM_fn_insts]

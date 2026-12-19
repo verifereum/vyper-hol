@@ -78,11 +78,11 @@ Theorem bp_literal_base_transfer:
    (inst.inst_opcode = ADD /\ inst.inst_operands = [Label l; Var x]) \/
    (inst.inst_opcode = SUB /\ inst.inst_operands = [Var x; Label l])) /\
   bp_get_ptrs r x <> [] ==>
-  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r x
+  bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r out UNION bp_bases r x
 Proof
   rpt strip_tac >>
-  simp[bp_handle_inst_def, bp_inst_output_def, bp_bases_def, bp_get_ptrs_update,
-       bp_offset_base_set, bp_sub_offset_base_set]
+  simp[bp_handle_inst_def, bp_inst_output_def, bp_bases_join] >>
+  simp[bp_bases_def, bp_offset_base_set, bp_sub_offset_base_set]
 QED
 
 Theorem bp_bases_other_var:
@@ -97,18 +97,29 @@ Proof
   simp[bp_bases_def]
 QED
 
+Theorem bp_descriptor_union_absorb[local]:
+  bp_descriptor inst = SOME d /\ MEM d ds /\ sw_admissible ds X ==>
+  (\v. X v UNION bp_descriptor_step inst X v) = bp_descriptor_step inst X
+Proof
+  strip_tac >>
+  `X (sw_out d) SUBSET sw_rhs d X` by metis_tac[sw_admissible_def] >>
+  rw[FUN_EQ_THM, bp_descriptor_step_def, sw_update_def] >>
+  fs[SUBSET_DEF, IN_APP] >> metis_tac[]
+QED
+
 (* Universal boundary probes, including empty sources and PHI feedback. *)
 Theorem bp_assign_descriptor_refines:
   inst_output inst = SOME out /\ inst.inst_opcode = ASSIGN /\
   inst.inst_operands = [Var x] ==>
-  bp_bases (SND (bp_handle_inst r inst)) = bp_descriptor_step inst (bp_bases r)
+  bp_bases (SND (bp_handle_inst r inst)) =
+    (\v. bp_bases r v UNION bp_descriptor_step inst (bp_bases r) v)
 Proof
-  rpt strip_tac >> irule EQ_EXT >> qx_gen_tac `v` >>
+  strip_tac >> irule EQ_EXT >> qx_gen_tac `v` >>
   simp[bp_descriptor_step_def, bp_descriptor_def, bp_inst_output_def,
     sw_update_def, sw_out_def, sw_rhs_def] >>
   Cases_on `v = out`
-  >- (gvs[] >> metis_tac[bp_assign_base_transfer]) >>
-  simp[] >> irule bp_bases_other_var >> fs[bp_inst_output_def]
+  >- (gvs[] >> drule_all bp_assign_base_transfer >> simp[]) >>
+  simp[bp_bases_other_var, bp_inst_output_def, IN_APP]
 QED
 
 Theorem bp_phi_descriptor_refines:
@@ -121,21 +132,29 @@ Proof
   Cases_on `v = out`
   >- (gvs[] >> drule_all bp_phi_base_transfer >>
       simp[LIST_TO_SET_MAP]) >>
-  simp[] >> irule bp_bases_other_var >> fs[bp_inst_output_def]
+  simp[bp_bases_other_var, bp_inst_output_def, IN_APP]
 QED
 
 
 Theorem bp_root_descriptor_refines:
   bp_inst_output inst = SOME out /\ MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] ==>
-  bp_bases (SND (bp_handle_inst r inst)) = bp_descriptor_step inst (bp_bases r)
+  bp_bases (SND (bp_handle_inst r inst)) =
+    (\v. bp_bases r v UNION bp_descriptor_step inst (bp_bases r) v)
 Proof
-  rpt strip_tac >> irule EQ_EXT >> qx_gen_tac `v` >>
+  strip_tac >> irule EQ_EXT >> qx_gen_tac `v` >>
   Cases_on `v = out`
-  >- (fs[] >> gvs[bp_descriptor_step_def, bp_descriptor_def, bp_bases_def,
-        bp_handle_inst_def, sw_update_def, sw_out_def, sw_rhs_def,
-        bp_get_ptrs_update, ptr_from_alloca_def, ptr_base_def]) >>
-  fs[bp_descriptor_step_def, bp_descriptor_def, sw_update_def, sw_out_def] >>
-  irule bp_bases_other_var >> simp[]
+  >- gvs[bp_descriptor_step_def, bp_descriptor_def, bp_handle_inst_def,
+         bp_bases_join, sw_update_def, sw_out_def, sw_rhs_def,
+         ptr_from_alloca_def, ptr_base_def] >>
+  gvs[bp_descriptor_step_def, bp_descriptor_def, sw_update_def, sw_out_def] >>
+  simp[bp_bases_other_var, IN_APP]
+QED
+
+Theorem sw_rhs_covers_output[local]:
+  MEM (out,seed,sources) ds /\ sw_admissible ds X ==>
+  X out UNION sw_rhs (out,seed,sources) X = sw_rhs (out,seed,sources) X
+Proof
+  simp[GSYM SUBSET_UNION_ABSORPTION] >> metis_tac[sw_admissible_def, sw_out_def]
 QED
 
 Theorem bp_add_descriptor_refines:
@@ -147,6 +166,7 @@ Theorem bp_add_descriptor_refines:
   bp_bases (SND (bp_handle_inst r inst)) = bp_descriptor_step inst (bp_bases r)
 Proof
   rpt strip_tac >>
+  drule_all sw_rhs_covers_output >> strip_tac >>
   irule EQ_EXT >> qx_gen_tac `v` >>
   simp[bp_descriptor_step_def, bp_descriptor_def, bp_inst_output_def,
     sw_update_def, sw_out_def, sw_rhs_def] >>
@@ -154,20 +174,15 @@ Proof
   >- (gvs[] >>
       Cases_on `bp_get_ptrs r x = []`
       >- (Cases_on `bp_get_ptrs r y = []`
-          >- (`sw_rhs (out,{},{x;y}) (bp_bases r) = {}` by
-                simp[sw_rhs_def, bp_bases_def] >>
-              `bp_bases r out = {}` by
-                metis_tac[sw_admissible_def, sw_out_def, SUBSET_EMPTY] >>
-              simp[bp_handle_inst_def, bp_inst_output_def, bp_bases_def] >>
-              metis_tac[bp_bases_empty]) >>
-          `bp_bases (SND (bp_handle_inst r inst)) out = bp_bases r y` by
-            (irule bp_affine_add_right_base_transfer >> metis_tac[]) >>
-          simp[bp_bases_def]) >>
+          >- gvs[bp_handle_inst_def, bp_inst_output_def, bp_add_possible_ptrs_def,
+                 bp_bases_def, sw_rhs_def] >>
+          drule_all bp_affine_add_right_base_transfer >>
+          gvs[sw_rhs_def, bp_bases_def]) >>
       `bp_get_ptrs r y = []` by
-        (irule bp_supported_add_right_empty >>
-         metis_tac[bp_supported_def]) >>
-      drule_all bp_affine_add_base_transfer >> simp[bp_bases_def]) >>
-  simp[] >> irule bp_bases_other_var >> fs[bp_inst_output_def]
+        (irule bp_supported_add_right_empty >> metis_tac[bp_supported_def]) >>
+      drule_all bp_affine_add_base_transfer >>
+      gvs[sw_rhs_def, bp_bases_def]) >>
+  simp[bp_bases_other_var, bp_inst_output_def, IN_APP]
 QED
 
 Theorem bp_literal_descriptor_refines:
@@ -181,19 +196,18 @@ Theorem bp_literal_descriptor_refines:
   MEM (out,{},{x}) ds /\ sw_admissible ds (bp_bases r) ==>
   bp_bases (SND (bp_handle_inst r inst)) = bp_descriptor_step inst (bp_bases r)
 Proof
-  rpt strip_tac >> (irule EQ_EXT >> qx_gen_tac `v` >>
+  rpt strip_tac >>
+  drule_all sw_rhs_covers_output >> strip_tac >>
+  irule EQ_EXT >> qx_gen_tac `v` >>
   simp[bp_descriptor_step_def, bp_descriptor_def, bp_inst_output_def,
     sw_update_def, sw_out_def, sw_rhs_def] >>
-  Cases_on `v = out`
-  >- (gvs[] >> Cases_on `bp_get_ptrs r x = []`
-      >- (`sw_rhs (out,{},{x}) (bp_bases r) = {}` by
-            simp[sw_rhs_def, bp_bases_def] >>
-          `bp_bases r out = {}` by
-            metis_tac[sw_admissible_def, sw_out_def, SUBSET_EMPTY] >>
-          simp[bp_handle_inst_def, bp_inst_output_def, bp_bases_def] >>
-          metis_tac[bp_bases_empty]) >>
-      metis_tac[bp_literal_base_transfer]) >>
-  simp[] >> irule bp_bases_other_var >> fs[bp_inst_output_def])
+  (Cases_on `v = out`
+  >- (gvs[] >>
+      Cases_on `bp_get_ptrs r x = []`
+      >- gvs[bp_handle_inst_def, bp_inst_output_def, bp_add_possible_ptrs_def,
+             bp_bases_def, sw_rhs_def] >>
+      gvs[sw_rhs_def] >> metis_tac[bp_literal_base_transfer]) >>
+   simp[bp_bases_other_var, bp_inst_output_def, IN_APP])
 QED
 
 Theorem bp_sub_descriptor_refines:
@@ -207,33 +221,31 @@ Proof
   rpt strip_tac >>
   `bp_get_ptrs r y = []` by
     (irule bp_supported_sub_right_empty >> metis_tac[]) >>
+  drule_all sw_rhs_covers_output >> strip_tac >>
   irule EQ_EXT >> qx_gen_tac `v` >>
   simp[bp_descriptor_step_def, bp_descriptor_def, bp_inst_output_def,
     sw_update_def, sw_out_def, sw_rhs_def] >>
   Cases_on `v = out`
-  >- (gvs[] >> Cases_on `bp_get_ptrs r x = []`
-      >- (`sw_rhs (out,{},{x}) (bp_bases r) = {}` by
-            simp[sw_rhs_def, bp_bases_def] >>
-          `bp_bases r out = {}` by
-            metis_tac[sw_admissible_def, sw_out_def, SUBSET_EMPTY] >>
-          simp[bp_handle_inst_def, bp_inst_output_def, bp_bases_def] >>
-          metis_tac[bp_bases_empty]) >>
-      irule bp_affine_sub_base_transfer >> metis_tac[]) >>
-  simp[] >> irule bp_bases_other_var >> fs[bp_inst_output_def]
+  >- (gvs[] >>
+      Cases_on `bp_get_ptrs r x = []`
+      >- gvs[bp_handle_inst_def, bp_inst_output_def, bp_add_possible_ptrs_def,
+             bp_bases_def, sw_rhs_def] >>
+      drule_all bp_affine_sub_base_transfer >> gvs[sw_rhs_def]) >>
+  simp[bp_bases_other_var, bp_inst_output_def, IN_APP]
 QED
 
 Theorem bp_descriptor_none:
   bp_descriptor inst = NONE ==> bp_handle_inst r inst = (F,r)
 Proof
-  Cases_on `bp_inst_output inst` >> simp[bp_descriptor_def, bp_handle_inst_def] >>
-  Cases_on `inst.inst_opcode` >> simp[] >> (
-  Cases_on `inst.inst_operands` >> simp[] >>
+  Cases_on `bp_inst_output inst` >> simp[bp_add_possible_ptrs_def, bp_descriptor_def, bp_handle_inst_def] >>
+  Cases_on `inst.inst_opcode` >> simp[bp_add_possible_ptrs_def] >> (
+  Cases_on `inst.inst_operands` >> simp[bp_add_possible_ptrs_def] >>
   rename1 `inst.inst_operands = h::t` >>
   Cases_on `t`
-  >- (Cases_on `h` >> simp[]) >> simp[] >>
+  >- (Cases_on `h` >> simp[bp_add_possible_ptrs_def]) >> simp[bp_add_possible_ptrs_def] >>
   rename1 `inst.inst_operands = h::h2::t2` >>
-  Cases_on `t2` >> simp[] >>
-  Cases_on `h` >> Cases_on `h2` >> simp[])
+  Cases_on `t2` >> simp[bp_add_possible_ptrs_def] >>
+  Cases_on `h` >> Cases_on `h2` >> simp[bp_add_possible_ptrs_def])
 QED
 
 Theorem bp_descriptor_refines:
@@ -246,6 +258,8 @@ Proof
   rpt strip_tac >> Cases_on `bp_descriptor inst`
   >- (drule bp_descriptor_none >>
       simp[bp_descriptor_step_def]) >>
+  `(\v. bp_bases r v UNION bp_descriptor_step inst (bp_bases r) v) =
+    bp_descriptor_step inst (bp_bases r)` by metis_tac[bp_descriptor_union_absorb] >>
   Cases_on `bp_inst_output inst`
   >- gvs[bp_descriptor_def] >>
   rename1 `bp_inst_output inst = SOME out` >>
@@ -257,7 +271,7 @@ Proof
   (Cases_on `inst.inst_operands` >> gvs[] >>
    rename1 `inst.inst_operands = h::t` >> Cases_on `t`
    >- (Cases_on `h` >> gvs[] >>
-       irule bp_assign_descriptor_refines >> simp[]) >>
+       metis_tac[bp_assign_descriptor_refines]) >>
    rename1 `inst.inst_operands = h::h2::t2` >>
    Cases_on `t2` >> gvs[] >>
    Cases_on `h` >> Cases_on `h2` >> gvs[] >>

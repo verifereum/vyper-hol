@@ -29,14 +29,14 @@ QED
    equality.  Saved frames explicitly use the same storage-owner address;
    this is a consumer premise, not a consequence of the certificate. *)
 Theorem ricf_cert_selfdestruct_halt:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   inst.inst_opcode = SELFDESTRUCT /\ inst.inst_outputs = [] /\
   (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
   (!j. j < LENGTH stk ==>
     (EL j stk).cf_state.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address) /\
   step_inst fuel C inst s = Halt u ==>
   ?v. step_inst fuel C' inst t = Halt v /\
-    ricf_cert_return_core D ids stk maps targets curs un u v /\
+    ricf_cert_return_core (ctx_has_dalloca C) D ids stk maps targets curs un u v /\
     ircf_cross un cur u v
 Proof
   strip_tac >>
@@ -66,7 +66,7 @@ Proof
 QED
 
 Theorem ricf_cert_selfdestruct:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets H un cur curs s t /\
+  ricf_cert_core (ctx_has_dalloca C) D ids stk PG G tn fn sites maps targets H un cur curs s t /\
   inst.inst_opcode = SELFDESTRUCT /\ inst.inst_outputs = [] /\
   inst.inst_operands = [a] /\ ~s.vs_call_ctx.cc_static /\
   eval_operand a s = SOME beneficiary /\ eval_operand a t = SOME beneficiary /\
@@ -74,7 +74,7 @@ Theorem ricf_cert_selfdestruct:
     (EL j stk).cf_state.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address) ==>
   ?u v. step_inst fuel C inst s = Halt u /\
     step_inst fuel C' inst t = Halt v /\
-    ricf_control_result D ids stk PG fn sites maps targets H un cur curs
+    ricf_control_result (ctx_has_dalloca C) D ids stk PG fn sites maps targets H un cur curs
       (Halt u) (Halt v)
 Proof
   strip_tac >>
