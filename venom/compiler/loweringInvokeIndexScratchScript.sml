@@ -2585,6 +2585,19 @@ Proof
   gvs[]
 QED
 
+Triviality checked_component_type:
+  (well_typed_expr env (Attribute ty object_expr member_name) ==>
+    well_formed_type env.type_defs ty /\
+    (!n. ty = BaseT (BytesT (Fixed n)) ==> n <= 32 /\ is_word_type ty)) /\
+  (well_typed_expr env (Subscript ty object_expr idx) ==>
+    well_formed_type env.type_defs ty /\
+    (!n. ty = BaseT (BytesT (Fixed n)) ==> n <= 32 /\ is_word_type ty))
+Proof
+  simp[well_typed_expr_def] >>
+  (strip_tac >> rpt strip_tac >>
+   fs[well_formed_type_def, vyperValueTheory.evaluate_type_def, is_word_type_def])
+QED
+
 Triviality typed_internal_call_occurrence:
   (!env e. well_typed_expr env e /\
      supported_expr_exists ($= (Call ty (IntCall ann callee) args dflt)) e ==>
