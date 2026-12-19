@@ -5216,8 +5216,9 @@ Triviality write_step_materialize_all_internal_params:
 Proof
   CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
   disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
-  mp_tac (full_beta (Q.SPECL [`params`, `ce`]
-    (UNDISCH write_step_materialize_internal_params))) >>
+  mp_tac (full_beta (DISCH_ALL (Q.SPECL [`params`, `ce`]
+    (UNDISCH write_step_materialize_internal_params)))) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> disch_then (funpow 2 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
@@ -12101,4 +12102,103 @@ Proof
     (runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) int_fns) int_fns`,
     `start`,`final`,`data`] >>
   simp[]
+QED
+
+Triviality runtime_internal_member_write_env:
+  MEM (nm,env,params,has_ret_buf,nr,key,ut,view,ctor,imm,stmts,ret)
+    (MAP (set_internal_package_target target o
+          package_internal_fn_unit mods tr nkeys F 0) sources) ==>
+  ~ctor /\
+  (!name opnd sz. FLOOKUP env.ce_vars name <> SOME (PtrVar opnd sz)) /\
+  env.ce_imm_alloca = NONE /\
+  (if has_ret_buf then ?off sz. env.ce_return_buf = SOME (MemLoc off sz)
+   else env.ce_return_buf = NONE) /\
+  (!name off sz. FLOOKUP env.ce_vars name = SOME (MemLoc off sz) ==>
+    MEM name (MAP FST params))
+Proof
+  PURE_REWRITE_TAC [MEM_MAP, combinTheory.o_DEF] >> BETA_TAC >>
+  strip_tac >>
+  qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) =
+      set_internal_package_target _ (package_internal_fn_unit _ _ _ F 0 _)`
+    (ACCEPT_TAC o PURE_REWRITE_RULE [MEM_MAP] o MATCH_MP runtime_internal_package_write_env o SYM)
+QED
+
+Triviality runtime_internal_roots_from_package:
+  MEM (func.fn_name,env,params,has_ret_buf,nr,key,ut,view,ctor,imm,stmts,ret)
+    (MAP (set_internal_package_target target o
+          package_internal_fn_unit mods tr nkeys F 0) sources) /\
+  compile_internal_function env params has_ret_buf nr key ut view ctor imm stmts ret entry =
+    ((),after) /\
+  fn_has_code entry after func /\
+  (!inst. MEM inst (fn_insts func) ==> MEM inst (added_insts entry after)) /\
+  ALL_DISTINCT (state_insts after) /\
+  fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) func /\
+  ^unique_nonassign_definitions func /\
+  (has_ret_buf /\
+   compile_internal_function env params T nr key ut view F imm stmts ret entry = ((),after) ==>
+    MEM 0 (ctx_ptr_param_list ctx func.fn_name)) ==>
+  ^function_write_roots (\nm. set (ctx_ptr_param_list ctx nm)) func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 7 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  drule runtime_internal_member_write_env >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `compile_internal_function env params has_ret_buf nr key ut view F imm stmts ret entry =
+    ((),after)` by fs[] >>
+  match_mp_tac (full_beta (Q.INST [
+    `P` |-> `\nm. set (ctx_ptr_param_list ctx nm)`,
+    `entry` |-> `entry:compile_state`, `after` |-> `after:compile_state`,
+    `env` |-> `env:compile_env`, `params` |-> `params:(string # bool) list`,
+    `has_ret_buf` |-> `has_ret_buf:bool`, `nr` |-> `nr:bool`,
+    `key` |-> `key:num`, `tr` |-> `ut:bool`, `view` |-> `view:bool`,
+    `imm` |-> `imm:num`, `stmts` |-> `stmts:stmt list`, `ret` |-> `ret:type option`]
+    runtime_internal_cut_write_roots)) >>
+  ntac 10 (conj_tac >- first_assum ACCEPT_TAC) >>
+  Cases_on `has_ret_buf` >> fs[]
+QED
+
+Triviality runtime_internal_roots_from_cut:
+  compile_internal_fn_bodies
+    (MAP (set_internal_package_target target o
+          package_internal_fn_unit mods tr nkeys F 0)
+        (sources:(num option # function_mutability # bool # bool # string #
+                  (string # type) list # expr list # type # stmt list) list)) start = ((),final) /\
+  extract_context_with_internals "__entry"
+    (MAP (set_internal_package_target target o
+          package_internal_fn_unit mods tr nkeys F 0) sources) final = SOME (ctx,data) /\
+  EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start) /\
+  lowering_context_ok ctx /\ MEM func ctx.ctx_functions /\
+  func.fn_name <> "__entry" /\ ^unique_nonassign_definitions func /\
+  (!ce params nr key ut view imm body ret entry after.
+    compile_internal_function ce params T nr key ut view F imm body ret entry = ((),after) /\
+    fn_has_code entry after func ==>
+    MEM 0 (ctx_ptr_param_list ctx func.fn_name)) ==>
+  ^function_write_roots (\nm. set (ctx_ptr_param_list ctx nm)) func
+Proof
+  CONV_TAC (TOP_DEPTH_CONV BETA_CONV) >>
+  disch_then (funpow 7 (CONJUNCTS_THEN2 ASSUME_TAC) ASSUME_TAC) >>
+  drule_at (Pat `compile_internal_fn_bodies _ _ = _`)
+    (Q.INST [`entry_name` |-> `"__entry"`] packaged_internal_write_cut) >>
+  disch_then (qspecl_then [`func`, `data`, `ctx`] mp_tac) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- MATCH_ACCEPT_TAC unit_internal_packages_have_labels >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qmatch_asmsub_rename_tac `compile_internal_function ce params has_buf nr key uses_trans view
+    ctor ilen ss ret entry = ((),after)` >>
+  mp_tac (full_beta (Q.INST [`ctx` |-> `ctx:venom_context`,
+    `env` |-> `ce:compile_env`, `params` |-> `params:(string # bool) list`,
+    `has_ret_buf` |-> `has_buf:bool`, `nr` |-> `nr:bool`, `key` |-> `key:num`,
+    `ut` |-> `uses_trans:bool`, `view` |-> `view:bool`, `ctor` |-> `ctor:bool`,
+    `imm` |-> `ilen:num`, `stmts` |-> `ss:stmt list`, `ret` |-> `ret:type option`,
+    `entry` |-> `entry:compile_state`, `after` |-> `after:compile_state`,
+    `sources` |-> `sources:(num option # function_mutability # bool # bool # string #
+                 (string # type) list # expr list # type # stmt list) list`]
+    (INST_TYPE [alpha |-> ``:expr list``] runtime_internal_roots_from_package))) >>
+  impl_tac >| [ALL_TAC, DISCH_THEN ACCEPT_TAC] >>
+  ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
+  strip_tac >> first_x_assum irule >>
+  qexistsl_tac [`after`,`ss`,`ce`,`entry`,`ilen`,`key`,`nr`,`params`,`ret`,`uses_trans`,`view`] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
