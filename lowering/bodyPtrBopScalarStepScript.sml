@@ -147,5 +147,6 @@ Proof
   `(mk_inst id opc ops [tmp]).inst_opcode <> INVOKE /\
    ~is_terminator (mk_inst id opc ops [tmp]).inst_opcode` by
     (gvs[MEM, mk_inst_def, is_terminator_def]) >>
-  drule_all straight_line_ptr_edge >> gvs[MEM, mk_inst_def]
+  drule_all (Q.INST [`retaint` |-> `F`] straight_line_ptr_edge) >>
+  gvs[MEM, mk_inst_def]
 QED
